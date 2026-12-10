@@ -6,7 +6,7 @@
 //! see the layout, the theme and the header colours working.
 
 use crate::color::ToColor32;
-use eframe::egui::{self, Color32, Ui};
+use eframe::egui::{Color32, Ui};
 
 use crate::color::Rgba;
 use crate::hosted::{HostedPanels, HttpLogHostOf, PerformanceHostOf, ShellHost};
@@ -177,28 +177,6 @@ pub struct PanelContext<'a> {
     pub release_outline: Option<Color32>,
 }
 
-impl PanelContext<'_> {
-    fn now_ms(&self) -> i64 {
-        self.host.now.timestamp_millis()
-    }
-}
-
-/// The dock tab bar above a tab body drawn in `ui`: egui_dock lays the body
-/// out under the bar, inside the body's inner margin. The status panels put
-/// their ≡ in its corner (`caspar_panel_status::style::in_tab`).
-pub fn tab_bar_above(ui: &Ui, dock: &egui_dock::Style) -> egui::Rect {
-    let margin = dock.tab.tab_body.inner_margin;
-    let body = ui.max_rect();
-    let bottom = body.top() - f32::from(margin.top);
-    egui::Rect::from_min_max(
-        egui::pos2(
-            body.left() - f32::from(margin.left),
-            bottom - dock.tab_bar.height,
-        ),
-        egui::pos2(body.right() + f32::from(margin.right), bottom),
-    )
-}
-
 /// Draws panel `kind`.
 pub fn draw(kind: PanelKind, ui: &mut Ui, cx: &mut PanelContext<'_>) {
     match kind {
@@ -265,7 +243,8 @@ pub fn draw(kind: PanelKind, ui: &mut Ui, cx: &mut PanelContext<'_>) {
             );
         }
         PanelKind::StatusBar => {
-            let now = cx.now_ms();
+            // Message timeouts run on QTimer: monotonic.
+            let now = cx.hosted.mono.now_ms();
             cx.hosted.status_bar.ui(ui, now);
         }
         PanelKind::Performance => {
@@ -277,7 +256,8 @@ pub fn draw(kind: PanelKind, ui: &mut Ui, cx: &mut PanelContext<'_>) {
         PanelKind::HttpLog => cx.hosted.http_log.ui(ui, &mut HttpLogHostOf(&mut cx.host)),
         PanelKind::Sheets => cx.hosted.sheets.ui(ui),
         PanelKind::Duration => {
-            let now = cx.now_ms();
+            // DurationWidget counts with QElapsedTimer: monotonic.
+            let now = cx.hosted.mono.now_ms();
             let (colour, shadow) = duration_colours(&cx.host.shell.config);
             cx.hosted.duration.ui(ui, now, colour, shadow);
         }

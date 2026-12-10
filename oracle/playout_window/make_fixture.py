@@ -13,6 +13,7 @@ deterministic; commit the outputs together with the transcript captured from
 the C++ client (build.sh).
 """
 import os
+import sys
 import re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -72,8 +73,12 @@ def child(kind, name, layer, label):
             </item>""" % (kind, label, name, layer))
 
 
-def timing_rows():
-    """Rows for delays, durations, auto-play and auto-loop."""
+def timing_rows(frames=False):
+    """Rows for delays, durations, auto-play and auto-loop.
+
+    With frames, the times are in frames (DelayType Frames) for a 59.94
+    channel: 30 frames is 500 ms there and 1200 ms on a 25 fps one."""
+    t = (lambda ms: round(ms * 0.06)) if frames else (lambda ms: ms)
     def still(label, layer, delay, duration, autoplay="false"):
         return """    <item>
         <type>STILL</type>
@@ -107,12 +112,14 @@ def timing_rows():
         return "    " + still(label, layer, delay, duration, autoplay).replace("\n", "\n    ")
 
     rows = [
-        ("Delayed still: 600 ms delay, 1000 ms duration", still("Delayed", 70, 600, 1000)),
+        ("Delayed still: 600 ms delay, 1000 ms duration", still("Delayed", 70, t(600), t(1000))),
         ("Auto-play group: three stills of 500 ms", group("Chain", [
-            nested("Chain 1", 71, 0, 500, "true"),
-            nested("Chain 2", 72, 200, 500, "true"),
-            nested("Chain 3", 73, 0, 500, "true")], "true")),
+            nested("Chain 1", 71, 0, t(500), "true"),
+            nested("Chain 2", 72, t(200), t(500), "true"),
+            nested("Chain 3", 73, 0, t(500), "true")], "true")),
         ("Stopper: a still without auto-play, so the chain ends here", still("Stopper", 76, 0, 0)),
+        # With frames the looping group's stills keep their 400: what the
+        # clients make of a duration there is the point (see playout-window.md).
         ("Looping auto-play group: two stills of 400 ms, loop", group("Loop", [
             nested("Loop 1", 74, 0, 400, "true"),
             nested("Loop 2", 75, 0, 400, "true")], "true", loop="true")),
@@ -120,7 +127,16 @@ def timing_rows():
     return rows
 
 
-def main():
+# The same matrix again with the preview redirect on (PVW, Ctrl+P): a server
+# with a 25 fps channel 1 and a 59.94 fps preview channel 2, a shadow server
+# on an address of its own with one channel, and delays in frames.
+PVW_SETTINGS = ["set formats 1080i5000,720p5994", "set preview-channel 2", "set shadow on",
+                "set shadow-address 127.0.0.2", "set shadow-formats 1080i5000",
+                "set delay-type Frames"]
+
+
+def main(pvw=False):
+    name = "playout_window_pvw" if pvw else "playout_window"
     text = open(DEFAULTS, encoding="utf-8").read()
     items = re.findall(r"    <item>\n.*?\n    </item>", text, re.S)
     by_type = {}
@@ -150,13 +166,13 @@ def main():
                 child("STILL", "CG1080I50", 60, "Group still"), child("MOVIE", "AMB", 61, "Group movie")))
         rows.append((kind, it))
 
-    timing = timing_rows()
+    timing = timing_rows(frames=pvw)
     xml = ['<?xml version="1.0" encoding="UTF-8"?>', "<items>",
            "    <allowremotetriggering>true</allowremotetriggering>"]
     xml += [it for _, it in rows]
     xml += [it for _, it in timing]
     xml.append("</items>")
-    with open(os.path.join(FIXTURES, "playout_window.xml"), "w", encoding="utf-8") as f:
+    with open(os.path.join(FIXTURES, name + ".xml"), "w", encoding="utf-8") as f:
         f.write("\n".join(xml) + "\n")
 
     keys = {a: k for a, k, _, _ in ACTIONS}
@@ -170,8 +186,12 @@ def main():
            "# step's lines and those after it carry their time from that step, to the",
            "# nearest 100 ms, until unmark).",
            "set gpi-inputs 12",
-           "set settle 450",
-           ""]
+           "set settle 450"]
+    if pvw:
+        out += ["# Every action with the preview redirect on: Ctrl+P (HotkeyTogglePreview).",
+                "# Times in frames, on the preview channel's 59.94 fps."] + PVW_SETTINGS
+        out += ["", "key ctrl+p"]
+    out.append("")
     for source in ("key", "gpi", "osc"):
         out.append("# ---- from %s" % {"key": "the keys", "gpi": "the GPI box", "osc": "OSC /control/"}[source])
         for row, (kind, _) in enumerate(rows):
@@ -189,13 +209,13 @@ def main():
         out.append("select %d  # %s" % (len(rows) + i, what))
         out.append("mark")
         out.append("key F2")
-        out.append("wait 3000")
+        out.append("wait %d" % (5000 if pvw else 3000))
         out.append("unmark")
         out.append("key F1")
         out.append("key F12")
-    with open(os.path.join(FIXTURES, "playout_window.scenario"), "w", encoding="utf-8") as f:
+    with open(os.path.join(FIXTURES, name + ".scenario"), "w", encoding="utf-8") as f:
         f.write("\n".join(out) + "\n")
 
 
 if __name__ == "__main__":
-    main()
+    main(pvw="--pvw" in sys.argv)

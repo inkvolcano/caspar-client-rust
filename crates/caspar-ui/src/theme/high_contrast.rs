@@ -89,6 +89,7 @@ impl SystemColors {
             selected_text: self.highlight_text,
             radius: 0,
             high_contrast: true,
+            tabs: super::TabGeometry::FLAT,
         }
     }
 }

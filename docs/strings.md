@@ -20,8 +20,7 @@ crate does not exist yet.
 
 Rust checkouts scanned: `caspar-client-rust`.
 
-Rust sources scanned: 1 checkout(s), 37 crates, 21,454 string literals. C++: 1,841 user-visible strings.
-Rust sources scanned: 1 checkout(s), 37 crates, 21,102 string literals. C++: 1,841 user-visible strings.
+Rust sources scanned: 1 checkout(s), 37 crates, 22,078 string literals. C++: 1,841 user-visible strings.
 
 ## Hand-checked findings
 
@@ -55,23 +54,6 @@ Rows read against both sources. The rest of the report is mechanical.
 | caspar-ui, caspar-panel-rundown | 3 | 1 |  |  |  | 2 |  |  |  | 6 | 100% |
 | caspar-updater | 42 |  | 13 | 1 |  |  |  |  |  | 56 | 98% |
 | **all** | 1657 | 2 | 160 | 6 | 2 | 13 | 1 | 0 | 0 | 1841 | 99% |
-| caspar-ops | 77 |  | 14 |  |  |  |  | 4 |  | 95 | 95% |
-| caspar-panel-action | 1 |  |  |  |  |  |  |  |  | 1 | 100% |
-| caspar-panel-inspector | 471 |  | 22 |  |  |  | 1 |  |  | 494 | 99% |
-| caspar-panel-library | 73 |  | 7 |  |  |  |  | 3 |  | 83 | 96% |
-| caspar-panel-rundown | 151 |  | 4 |  |  |  |  | 4 |  | 159 | 97% |
-| caspar-panel-rundown, caspar-common |  |  | 1 |  |  |  |  |  |  | 1 | 100% |
-| caspar-panel-settings, caspar-settings | 465 | 1 | 56 | 2 | 2 | 5 |  |  |  | 531 | 99% |
-| caspar-panel-status | 64 |  | 21 |  |  |  |  |  |  | 85 | 100% |
-| caspar-playout | 43 |  | 1 | 1 |  |  |  | 1 |  | 46 | 95% |
-| caspar-preview | 49 |  | 11 |  |  |  |  | 2 |  | 62 | 96% |
-| caspar-push | 54 |  | 3 | 2 |  |  |  |  |  | 59 | 96% |
-| caspar-rundown | 1 |  | 1 |  |  |  |  | 1 |  | 3 | 66% |
-| caspar-sheets | 30 |  | 2 |  |  |  |  |  |  | 32 | 100% |
-| caspar-ui, caspar-client | 115 |  | 4 |  |  |  | 1 | 8 |  | 128 | 92% |
-| caspar-ui, caspar-panel-rundown | 3 | 1 |  |  |  |  |  | 2 |  | 6 | 66% |
-| caspar-updater | 41 |  | 13 | 1 |  |  |  | 1 |  | 56 | 96% |
-| **all** | 1638 | 2 | 160 | 6 | 2 | 5 | 2 | 26 | 0 | 1841 | 98% |
 
 "Same wording" counts exact, mnemonic, format, fragments and not shown. Strings found only in another crate count
 as ported (the column "Found in" below names that crate); a host crate often draws text that the
@@ -87,10 +69,6 @@ original keeps in the widget's own file.
 | caspar-updater | `src/Widgets/ServerDownloadDialog.cpp:145` | Install Into | `caspar-updater/src/ui.rs:572` | (differs in case or spacing only) |
 | caspar-panel-settings, caspar-settings | `src/Widgets/SettingsDialog.cpp:2255` | pixels | `caspar-panel-settings/src/catalog.rs:581` | (differs in case or spacing only) |
 | caspar-panel-settings, caspar-settings | `src/Widgets/SettingsDialog.cpp:2277` | seconds | `caspar-panel-settings/src/catalog.rs:585` | (differs in case or spacing only) |
-| caspar-updater | `src/Widgets/ServerDownloadDialog.cpp:145` | Install Into | `caspar-updater/src/ui.rs:565` | (differs in case or spacing only) |
-| caspar-panel-settings, caspar-settings | `src/Widgets/SettingsDialog.cpp:2255` | pixels | `caspar-panel-settings/src/catalog.rs:581` | (differs in case or spacing only) |
-| caspar-panel-settings, caspar-settings | `src/Widgets/SettingsDialog.cpp:2277` | seconds | `caspar-panel-settings/src/catalog.rs:585` | (differs in case or spacing only) |
-| caspar-panel-inspector | `src/Widgets/Inspector/InspectorTemplateWidget.ui:31` | Flash layer | `caspar-panel-inspector/src/command_props.rs:1571` | flashlayer |
 | caspar-playout | `src/Widgets/Rundown/RundownTemplateWidget.ui:75` | Template | `caspar-playout/src/media/template.rs:523` | (differs in case or spacing only) |
 
 ## Missing from crates that exist
@@ -100,88 +78,6 @@ is expected to miss that file's widget text until the panel or shell crate that 
 those rows still show which strings the UI owner must add.
 
 None.
-<details><summary>caspar-ops: 4 strings in 2 files</summary>
-
-- `src/Widgets/ReadinessDialog.cpp`
-  - 80 (setToolTip): Select the item in the rundown
-  - 119 (setText): The rundown is gone - open one and check again.
-- `src/Widgets/RundownVersionsDialog.cpp`
-  - 104 (setToolTip): Open this version on its own, to look at it or copy items from it. The rundown is not changed.
-  - 112 (setToolTip): Make this version the rundown again. The rundown as it is now is kept as a version first.
-
-</details>
-
-<details><summary>caspar-panel-library: 3 strings in 1 files</summary>
-
-- `src/Widgets/Library/LibraryWidget.ui`
-  - 166 (text): Id
-  - 176 (text): DeviceName
-  - 186 (text): ThumbnailId
-
-</details>
-
-<details><summary>caspar-panel-rundown: 4 strings in 1 files</summary>
-
-- `src/Widgets/Rundown/RundownTreeWidget.cpp`
-  - 349 (addAction, tr): Every 5 seconds
-  - 350 (addAction, tr): Every 10 seconds
-  - 351 (addAction, tr): Every 30 seconds
-  - 352 (addAction, tr): Every 60 seconds
-
-</details>
-
-<details><summary>caspar-playout: 1 strings in 1 files</summary>
-
-- `src/Widgets/Rundown/RundownBlendModeWidget.ui`
-  - 75 (text): Blending
-
-</details>
-
-<details><summary>caspar-preview: 2 strings in 1 files</summary>
-
-- `src/Widgets/NdiPanelWidget.cpp`
-  - 67 (setText): &lt;div style='color: #ccc; text-align: center; padding: 20px;'&gt;&lt;b&gt;NDI is off for this safe start.&lt;/b&gt;&lt;br&gt;&lt;br&gt;Start the client normally to have it back.&lt;/div&gt;
-  - 82 (setText): &lt;div style='color: #ccc; text-align: center; padding: 20px;'&gt;&lt;b&gt;NDI Runtime not installed&lt;/b&gt;&lt;br&gt;&lt;br&gt;Download the free NDI Runtime from:&lt;br&gt;&lt;a href='https://ndi…
-
-</details>
-
-<details><summary>caspar-rundown: 1 strings in 1 files</summary>
-
-- `src/Widgets/Rundown/RundownGroupWidget.cpp`
-  - 479 (setToolTip): How long this group runs: the items in it, or its own Duration when one is typed.
-
-</details>
-
-<details><summary>caspar-ui, caspar-client: 8 strings in 2 files</summary>
-
-- `src/Widgets/MainWindow.cpp`
-  - 383 (getSaveFileName): PDF (\*.pdf)
-  - 798 (getSaveFileName): CSV files (\*.csv)
-- `src/Widgets/PanelHelper.h`
-  - 100 (addAction): Also in Settings &gt; Panels &gt; Layout
-  - 382 (addAction): Span Left
-  - 383 (addAction): Span Right
-  - 384 (addAction, setText): Unspan
-  - 385 (addAction): Span More
-  - 412 (setText): Span Less
-
-</details>
-
-<details><summary>caspar-ui, caspar-panel-rundown: 2 strings in 1 files</summary>
-
-- `src/Widgets/Rundown/OpenRundownFromUrlDialog.ui`
-  - 32 (text): Icon
-  - 47 (text): Url
-
-</details>
-
-<details><summary>caspar-updater: 1 strings in 1 files</summary>
-
-- `src/Widgets/UpdateDialog.cpp`
-  - 209 (setToolTip): Close the client, copy the downloaded build over this installation, and start it again.⏎⏎Only available once a download has been verified against the checksum the⏎release published. The build you are…
-
-</details>
-
 ## Not ported yet
 
 Strings whose owning crate is not in the scanned checkouts. Counts only; the full list is in the table below.
@@ -194,7 +90,7 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 43 | setWindowTitle | Assignments — %1 | format | `caspar-push/src/assignments.rs:129` |
+| 43 | setWindowTitle | Assignments — %1 | format | `caspar-push/src/assignments.rs:128` |
 | 57 | QLabel | A tick means that machine takes that pack. The \* row is what a machine gets⏎when it is not listed here. A machine listed with nothing ticked takes nothing,⏎wh… | exact | `caspar-push/src/main.rs:351` |
 | 75 | QPushButton | Add machine... | exact | `caspar-push/src/main.rs:430` |
 | 77 | setToolTip | For a machine that has not checked in yet, or one you are setting up before⏎it exists. The name is its machine name, exactly as Windows reports it. | exact | `caspar-push/src/main.rs:432` |
@@ -205,13 +101,13 @@ None.
 | 94 | QPushButton | Save | exact | `caspar-push/src/main.rs:406` |
 | 95 | setToolTip | Write this back. Nothing is written until you press it. | exact | `caspar-push/src/main.rs:407` |
 | 99 | QPushButton | Close | exact | `caspar-push/src/main.rs:402` |
-| 341 | setText | \*  (any other machine) | exact | `caspar-push/src/assignments.rs:327` |
-| 349 | setToolTip | This machine has not checked in, so either it is off, it does not pull from here, or the name is wrong. | exact | `caspar-push/src/assignments.rs:333` |
-| 423 | question | Machines taking nothing | exact | `caspar-push/src/assignments.rs:393` |
-| 424 | question | %1 row(s) have nothing ticked, which tells those machines to take no packs at all:⏎⏎    %2⏎⏎Save anyway? | format | `caspar-push/src/assignments.rs:395` |
+| 341 | setText | \*  (any other machine) | exact | `caspar-push/src/assignments.rs:329` |
+| 349 | setToolTip | This machine has not checked in, so either it is off, it does not pull from here, or the name is wrong. | exact | `caspar-push/src/assignments.rs:335` |
+| 423 | question | Machines taking nothing | exact | `caspar-push/src/assignments.rs:395` |
+| 424 | question | %1 row(s) have nothing ticked, which tells those machines to take no packs at all:⏎⏎    %2⏎⏎Save anyway? | format | `caspar-push/src/assignments.rs:397` |
 | 539 | getText | Add machine | exact | `caspar-push/src/main.rs:447` |
 | 540 | getText | Machine name, exactly as that computer reports it: | exact | `caspar-push/src/main.rs:448` |
-| 559 | setToolTip | Added by hand. It has not checked in. | exact | `caspar-push/src/assignments.rs:460` |
+| 559 | setToolTip | Added by hand. It has not checked in. | exact | `caspar-push/src/assignments.rs:462` |
 
 </details>
 
@@ -253,13 +149,13 @@ None.
 | 352 | setHorizontalHeaderLabels | State | exact | `caspar-push/src/main.rs:234` |
 | 352 | setHorizontalHeaderLabels | Size | exact | `caspar-push/src/main.rs:234` |
 | 381 | setText | source | exact | `caspar-push/src/main.rs:516` |
-| 394 | QTableWidgetItem | name | exact | `caspar-push/src/assignments.rs:520` |
+| 394 | QTableWidgetItem | name | exact | `caspar-push/src/assignments.rs:522` |
 | 398 | QTableWidgetItem | port | exact | `caspar-common/src/server_config_schema.rs:700` |
 | 399 | QTableWidgetItem | token | case | `caspar-push/src/main.rs:112` |
 | 441 | QTableWidgetItem | Gallery | exact | `caspar-push/src/settings.rs:41` |
 | 455 | getExistingDirectory | Templates folder | exact | `caspar-push/src/main.rs:63` |
-| 1161 | question | Clear from the relay | exact | `caspar-push/src/window.rs:675` |
-| 1162 | question | Take %1 file(s) off the relay?⏎⏎Clients keep whatever they already installed. Only the copy here goes, so no client will fetch these again. | format | `caspar-push/src/window.rs:677` |
+| 1161 | question | Clear from the relay | exact | `caspar-push/src/window.rs:674` |
+| 1162 | question | Take %1 file(s) off the relay?⏎⏎Clients keep whatever they already installed. Only the copy here goes, so no client will fetch these again. | format | `caspar-push/src/window.rs:676` |
 
 </details>
 
@@ -279,12 +175,12 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 13 | setText | CasparCG Client %1.%2.%3 | format | `caspar-panel-settings/src/info_dialogs.rs:54` |
-| 16 | setText | Based on Qt %1 (32 bit) | format | `caspar-panel-settings/src/info_dialogs.rs:57` |
-| 18 | setText | Based on Qt %1 (64 bit) | format | `caspar-panel-settings/src/info_dialogs.rs:57` |
-| 21 | setText | Built on %1 | format | `caspar-panel-settings/src/info_dialogs.rs:58` |
-| 22 | setText | From revision %1 | format | `caspar-panel-settings/src/info_dialogs.rs:59` |
-| 23 | setText | Database revision %1 | format | `caspar-panel-settings/src/info_dialogs.rs:60` |
+| 13 | setText | CasparCG Client %1.%2.%3 | format | `caspar-panel-settings/src/info_dialogs.rs:55` |
+| 16 | setText | Based on Qt %1 (32 bit) | format | `caspar-panel-settings/src/info_dialogs.rs:58` |
+| 18 | setText | Based on Qt %1 (64 bit) | format | `caspar-panel-settings/src/info_dialogs.rs:58` |
+| 21 | setText | Built on %1 | format | `caspar-panel-settings/src/info_dialogs.rs:59` |
+| 22 | setText | From revision %1 | format | `caspar-panel-settings/src/info_dialogs.rs:60` |
+| 23 | setText | Database revision %1 | format | `caspar-panel-settings/src/info_dialogs.rs:61` |
 
 </details>
 
@@ -292,8 +188,8 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 25 | windowTitle | About | exact | `caspar-panel-settings/src/info_dialogs.rs:78` |
-| 40 | text | &OK | exact | `caspar-panel-settings/src/device_dialog.rs:862` |
+| 25 | windowTitle | About | exact | `caspar-panel-settings/src/info_dialogs.rs:79` |
+| 40 | text | &OK | exact | `caspar-panel-settings/src/device_dialog.rs:924` |
 | 124 | text | &lt;!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.0//EN" "http://www.w3.org/TR/REC-html40/strict.dtd"&gt;⏎&lt;html&gt;⏎&lt;head&gt;⏎&lt;meta name="qrichtext" conten… | not shown | Qt rich text; info\_dialogs.rs::about\_ui draws the same sentences and links as labels |
 
 </details>
@@ -320,16 +216,6 @@ None.
 | 295 | QLabel | No Activity | exact | `caspar-panel-status/src/activity.rs:663` |
 | 468 | setText, tr | LOOP | exact | `caspar-panel-status/src/activity.rs:810` |
 | 926 | setText | Channel %1 | format | `caspar-panel-status/src/activity.rs:679` |
-| 121 | addAction | Show No Activity | exact | `caspar-panel-status/src/activity.rs:609` |
-| 132 | addAction | Big & Bold Mode | exact | `caspar-panel-status/src/activity.rs:614` |
-| 143 | QMenu | Minimum Height | exact | `caspar-panel-status/src/activity.rs:619` |
-| 150 | addAction | None | exact | `caspar-panel-status/src/activity.rs:622` |
-| 150 | addAction | %1 px | format | `caspar-panel-status/src/activity.rs:624` |
-| 166 | addAction, setText | Collapse | exact | `caspar-panel-status/src/activity.rs:637` |
-| 196 | setText | Expand | exact | `caspar-panel-status/src/activity.rs:637` |
-| 295 | QLabel | No Activity | exact | `caspar-panel-status/src/activity.rs:662` |
-| 468 | setText, tr | LOOP | exact | `caspar-panel-status/src/activity.rs:809` |
-| 926 | setText | Channel %1 | format | `caspar-panel-status/src/activity.rs:678` |
 
 </details>
 
@@ -338,7 +224,6 @@ None.
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
 | 26 | title | Activity | exact | `caspar-panel-status/src/activity.rs:608` |
-| 26 | title | Activity | exact | `caspar-panel-status/src/activity.rs:649` |
 
 </details>
 
@@ -377,7 +262,6 @@ None.
 | 428 | setText | Collected to⏎%1 | format | `caspar-updater/src/bug_report.rs:698` |
 | 429 | setInformativeText | Send that file with a line on what you were doing when it happened.⏎⏎Tokens, API keys and passwords were removed from the database copy.⏎⏎%0 | format | `caspar-updater/src/bug_report.rs:702` |
 | 433 | addButton | Open Folder | exact | `caspar-updater/src/ui.rs:601` |
-| 433 | addButton | Open Folder | exact | `caspar-updater/src/ui.rs:594` |
 
 </details>
 
@@ -390,11 +274,6 @@ None.
 | 299 | addMenu | Clock 1 Timezone | exact | `caspar-panel-status/src/clock.rs:261` |
 | 300 | addMenu | Clock 2 Timezone | exact | `caspar-panel-status/src/clock.rs:262` |
 | 302 | addAction, setText | Collapse | exact | `caspar-panel-status/src/activity.rs:638` |
-| 112 | setText | Expand | exact | `caspar-panel-status/src/activity.rs:637` |
-| 246 | addAction | Local | exact | `caspar-panel-status/src/clock.rs:24` |
-| 299 | addMenu | Clock 1 Timezone | exact | `caspar-panel-status/src/clock.rs:260` |
-| 300 | addMenu | Clock 2 Timezone | exact | `caspar-panel-status/src/clock.rs:261` |
-| 302 | addAction, setText | Collapse | exact | `caspar-panel-status/src/activity.rs:637` |
 
 </details>
 
@@ -410,18 +289,18 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 41 | QLabel | Server path | exact | `caspar-panel-settings/src/device_dialog.rs:629` |
-| 45 | setPlaceholderText | Optional - casparcg.exe, or the folder holding it | exact | `caspar-panel-settings/src/device_dialog.rs:633` |
-| 50 | setToolTip | Browse for server executable | exact | `caspar-panel-settings/src/device_dialog.rs:637` |
-| 80 | setWindowTitle | Edit CasparCG Server | exact | `caspar-panel-settings/src/device_dialog.rs:92` |
-| 175 | setWindowTitle | Add Device | exact | `caspar-panel-settings/src/device_dialog.rs:210` |
-| 177 | setText | The name already exists in the database. Please choose a unique name. | exact | `caspar-panel-settings/src/device_dialog.rs:211` |
-| 281 | setWindowTitle | Test Connection | exact | `caspar-panel-settings/src/device_dialog.rs:549` |
-| 282 | setText | Successfully connected to CasparCG server: %1:%2 | format | `caspar-panel-settings/src/device_dialog.rs:702` |
-| 308 | getExistingDirectory | Select Template Folder | exact | `caspar-panel-settings/src/device_dialog.rs:669` |
-| 315 | getExistingDirectory | Select Media Folder | exact | `caspar-panel-settings/src/device_dialog.rs:672` |
-| 322 | getOpenFileName | Select CasparCG Server Executable | exact | `caspar-panel-settings/src/device_dialog.rs:675` |
-| 324 | getOpenFileName | Executables (\*.exe);;All Files (\*) | exact | `caspar-panel-settings/src/device_dialog.rs:677` |
+| 41 | QLabel | Server path | exact | `caspar-panel-settings/src/device_dialog.rs:637` |
+| 45 | setPlaceholderText | Optional - casparcg.exe, or the folder holding it | exact | `caspar-panel-settings/src/device_dialog.rs:641` |
+| 50 | setToolTip | Browse for server executable | exact | `caspar-panel-settings/src/device_dialog.rs:645` |
+| 80 | setWindowTitle | Edit CasparCG Server | exact | `caspar-panel-settings/src/device_dialog.rs:93` |
+| 175 | setWindowTitle | Add Device | exact | `caspar-panel-settings/src/device_dialog.rs:211` |
+| 177 | setText | The name already exists in the database. Please choose a unique name. | exact | `caspar-panel-settings/src/device_dialog.rs:212` |
+| 281 | setWindowTitle | Test Connection | exact | `caspar-panel-settings/src/device_dialog.rs:553` |
+| 282 | setText | Successfully connected to CasparCG server: %1:%2 | format | `caspar-panel-settings/src/device_dialog.rs:713` |
+| 308 | getExistingDirectory | Select Template Folder | exact | `caspar-panel-settings/src/device_dialog.rs:679` |
+| 315 | getExistingDirectory | Select Media Folder | exact | `caspar-panel-settings/src/device_dialog.rs:682` |
+| 322 | getOpenFileName | Select CasparCG Server Executable | exact | `caspar-panel-settings/src/device_dialog.rs:685` |
+| 324 | getOpenFileName | Executables (\*.exe);;All Files (\*) | exact | `caspar-panel-settings/src/device_dialog.rs:687` |
 
 </details>
 
@@ -429,26 +308,26 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 25 | windowTitle | New CasparCG Server | exact | `caspar-panel-settings/src/device_dialog.rs:94` |
-| 47 | text | Name | exact | `caspar-panel-settings/src/device_dialog.rs:530` |
-| 60 | text | Address | exact | `caspar-panel-settings/src/device_dialog.rs:536` |
-| 70 | placeholderText | IP address / Hostname | exact | `caspar-panel-settings/src/device_dialog.rs:538` |
-| 77 | text | Port | exact | `caspar-panel-settings/src/device_dialog.rs:542` |
-| 106 | toolTip | Test Connection | exact | `caspar-panel-settings/src/device_dialog.rs:549` |
-| 116 | text | Description | exact | `caspar-panel-settings/src/device_dialog.rs:561` |
-| 126 | placeholderText | Optional | exact | `caspar-panel-settings/src/device_dialog.rs:563` |
-| 133 | text | Username | exact | `caspar-panel-settings/src/device_dialog.rs:567` |
-| 150 | text | Password | exact | `caspar-panel-settings/src/device_dialog.rs:568` |
-| 170 | text | Template path | exact | `caspar-panel-settings/src/device_dialog.rs:569` |
-| 180 | placeholderText | Optional - path to template files | exact | `caspar-panel-settings/src/device_dialog.rs:573` |
-| 190 | toolTip | Browse for template folder | exact | `caspar-panel-settings/src/device_dialog.rs:577` |
-| 200 | text | Media path | exact | `caspar-panel-settings/src/device_dialog.rs:584` |
-| 210 | placeholderText | Optional - path to media files | exact | `caspar-panel-settings/src/device_dialog.rs:588` |
-| 220 | toolTip | Browse for media folder | exact | `caspar-panel-settings/src/device_dialog.rs:592` |
-| 230 | text | Preview on channel (requires restart) | exact | `caspar-panel-settings/src/device_dialog.rs:603` |
-| 256 | text | Locked on channel | exact | `caspar-panel-settings/src/device_dialog.rs:617` |
-| 282 | text | Shadow server | exact | `caspar-panel-settings/src/device_dialog.rs:627` |
-| 305 | text | &OK | exact | `caspar-panel-settings/src/device_dialog.rs:862` |
+| 25 | windowTitle | New CasparCG Server | exact | `caspar-panel-settings/src/device_dialog.rs:95` |
+| 47 | text | Name | exact | `caspar-panel-settings/src/device_dialog.rs:525` |
+| 60 | text | Address | exact | `caspar-panel-settings/src/device_dialog.rs:531` |
+| 70 | placeholderText | IP address / Hostname | exact | `caspar-panel-settings/src/device_dialog.rs:533` |
+| 77 | text | Port | exact | `caspar-panel-settings/src/device_dialog.rs:537` |
+| 106 | toolTip | Test Connection | exact | `caspar-panel-settings/src/device_dialog.rs:553` |
+| 116 | text | Description | exact | `caspar-panel-settings/src/device_dialog.rs:569` |
+| 126 | placeholderText | Optional | exact | `caspar-panel-settings/src/device_dialog.rs:571` |
+| 133 | text | Username | exact | `caspar-panel-settings/src/device_dialog.rs:575` |
+| 150 | text | Password | exact | `caspar-panel-settings/src/device_dialog.rs:576` |
+| 170 | text | Template path | exact | `caspar-panel-settings/src/device_dialog.rs:577` |
+| 180 | placeholderText | Optional - path to template files | exact | `caspar-panel-settings/src/device_dialog.rs:581` |
+| 190 | toolTip | Browse for template folder | exact | `caspar-panel-settings/src/device_dialog.rs:585` |
+| 200 | text | Media path | exact | `caspar-panel-settings/src/device_dialog.rs:592` |
+| 210 | placeholderText | Optional - path to media files | exact | `caspar-panel-settings/src/device_dialog.rs:596` |
+| 220 | toolTip | Browse for media folder | exact | `caspar-panel-settings/src/device_dialog.rs:600` |
+| 230 | text | Preview on channel (requires restart) | exact | `caspar-panel-settings/src/device_dialog.rs:611` |
+| 256 | text | Locked on channel | exact | `caspar-panel-settings/src/device_dialog.rs:625` |
+| 282 | text | Shadow server | exact | `caspar-panel-settings/src/device_dialog.rs:635` |
+| 305 | text | &OK | exact | `caspar-panel-settings/src/device_dialog.rs:924` |
 
 </details>
 
@@ -456,20 +335,20 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 89 | setWindowTitle | Find and Replace | exact | `caspar-ops/src/ui/dialogs.rs:240` |
-| 100 | setPlaceholderText | Leave empty to remove what is found | exact | `caspar-ops/src/ui/dialogs.rs:288` |
-| 105 | QCheckBox | Match case | exact | `caspar-ops/src/ui/dialogs.rs:294` |
-| 106 | QCheckBox | Whole words | exact | `caspar-ops/src/ui/dialogs.rs:295` |
-| 107 | QRadioButton | This rundown | exact | `caspar-ops/src/ui/dialogs.rs:301` |
-| 108 | QRadioButton | All open rundowns | exact | `caspar-ops/src/ui/dialogs.rs:298` |
-| 117 | QGroupBox | Look in | exact | `caspar-ops/src/ui/dialogs.rs:308` |
-| 136 | setHeaderLabels | Rundown | exact | `caspar-ops/src/ui/dialogs.rs:341` |
-| 136 | setHeaderLabels | Item | exact | `caspar-ops/src/ui/dialogs.rs:342` |
-| 136 | setHeaderLabels | Where | exact | `caspar-ops/src/ui/dialogs.rs:343` |
-| 136 | setHeaderLabels | Text | exact | `caspar-ops/src/ui/dialogs.rs:344` |
-| 148 | addButton | Show | exact | `caspar-ops/src/ui/dialogs.rs:250` |
-| 149 | addButton | Find All | exact | `caspar-ops/src/ui/dialogs.rs:251` |
-| 150 | addButton | Replace All | exact | `caspar-ops/src/ui/dialogs.rs:252` |
+| 89 | setWindowTitle | Find and Replace | exact | `caspar-ops/src/ui/dialogs.rs:369` |
+| 100 | setPlaceholderText | Leave empty to remove what is found | exact | `caspar-ops/src/ui/dialogs.rs:417` |
+| 105 | QCheckBox | Match case | exact | `caspar-ops/src/ui/dialogs.rs:423` |
+| 106 | QCheckBox | Whole words | exact | `caspar-ops/src/ui/dialogs.rs:424` |
+| 107 | QRadioButton | This rundown | exact | `caspar-ops/src/ui/dialogs.rs:430` |
+| 108 | QRadioButton | All open rundowns | exact | `caspar-ops/src/ui/dialogs.rs:427` |
+| 117 | QGroupBox | Look in | exact | `caspar-ops/src/ui/dialogs.rs:437` |
+| 136 | setHeaderLabels | Rundown | exact | `caspar-ops/src/ui/dialogs.rs:470` |
+| 136 | setHeaderLabels | Item | exact | `caspar-ops/src/ui/dialogs.rs:471` |
+| 136 | setHeaderLabels | Where | exact | `caspar-ops/src/ui/dialogs.rs:472` |
+| 136 | setHeaderLabels | Text | exact | `caspar-ops/src/ui/dialogs.rs:473` |
+| 148 | addButton | Show | exact | `caspar-ops/src/ui/dialogs.rs:379` |
+| 149 | addButton | Find All | exact | `caspar-ops/src/ui/dialogs.rs:380` |
+| 150 | addButton | Replace All | exact | `caspar-ops/src/ui/dialogs.rs:381` |
 | 174 | setText | Find All again to see what would change. | exact | `caspar-ops/src/find_replace.rs:162` |
 | 233 | setText | Type what to find. | exact | `caspar-ops/src/find_replace.rs:185` |
 | 233 | setText | Tick at least one kind of text to look in. | exact | `caspar-ops/src/find_replace.rs:187` |
@@ -490,7 +369,7 @@ None.
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
 | 13 | windowTitle | Help | exact | `caspar-common/src/button_box.rs:234` |
-| 22 | text | &OK | exact | `caspar-panel-settings/src/device_dialog.rs:862` |
+| 22 | text | &OK | exact | `caspar-panel-settings/src/device_dialog.rs:924` |
 
 </details>
 
@@ -502,10 +381,6 @@ None.
 | 51 | addAction | Clear Log | exact | `caspar-panel-status/src/http_log.rs:155` |
 | 52 | addAction | Log Playout Actions | exact | `caspar-panel-status/src/http_log.rs:159` |
 | 57 | addAction, setText | Collapse | exact | `caspar-panel-status/src/activity.rs:638` |
-| 22 | setText | Expand | exact | `caspar-panel-status/src/activity.rs:637` |
-| 51 | addAction | Clear Log | exact | `caspar-panel-status/src/http_log.rs:154` |
-| 52 | addAction | Log Playout Actions | exact | `caspar-panel-status/src/http_log.rs:158` |
-| 57 | addAction, setText | Collapse | exact | `caspar-panel-status/src/activity.rs:637` |
 
 </details>
 
@@ -522,10 +397,10 @@ None.
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
 | 13 | windowTitle | Import CasparCG Servers | exact | `caspar-panel-settings/src/catalog.rs:739` |
-| 22 | text | &OK | exact | `caspar-panel-settings/src/device_dialog.rs:862` |
+| 22 | text | &OK | exact | `caspar-panel-settings/src/device_dialog.rs:924` |
 | 51 | text | Icon | not shown | header text replaced with "" in the constructor |
-| 56 | text | Name | exact | `caspar-panel-settings/src/device_dialog.rs:530` |
-| 61 | text | Description | exact | `caspar-panel-settings/src/device_dialog.rs:561` |
+| 56 | text | Name | exact | `caspar-panel-settings/src/device_dialog.rs:525` |
+| 61 | text | Description | exact | `caspar-panel-settings/src/device_dialog.rs:569` |
 
 </details>
 
@@ -533,13 +408,13 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 32 | text | Tween | exact | `caspar-panel-inspector/src/form.rs:261` |
-| 69 | text | Position Y | exact | `caspar-panel-inspector/src/form.rs:489` |
-| 116 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:247` |
-| 141 | text | frm | exact | `caspar-panel-inspector/src/form.rs:234` |
-| 163 | text | Position X | exact | `caspar-panel-inspector/src/form.rs:488` |
-| 176 | text | Trigger on next | exact | `caspar-panel-inspector/src/form.rs:299` |
-| 186 | text | Defer | exact | `caspar-panel-inspector/src/form.rs:296` |
+| 32 | text | Tween | exact | `caspar-panel-inspector/src/form.rs:262` |
+| 69 | text | Position Y | exact | `caspar-panel-inspector/src/form.rs:490` |
+| 116 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:248` |
+| 141 | text | frm | exact | `caspar-panel-inspector/src/form.rs:235` |
+| 163 | text | Position X | exact | `caspar-panel-inspector/src/form.rs:489` |
+| 176 | text | Trigger on next | exact | `caspar-panel-inspector/src/form.rs:300` |
+| 186 | text | Defer | exact | `caspar-panel-inspector/src/form.rs:297` |
 
 </details>
 
@@ -547,14 +422,14 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 89 | text | Use auto | exact | `caspar-panel-inspector/src/form.rs:636` |
-| 99 | text | Trigger on next | exact | `caspar-panel-inspector/src/form.rs:299` |
-| 119 | text | Direction | exact | `caspar-panel-inspector/src/form.rs:270` |
-| 129 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:247` |
-| 166 | text | Transition | exact | `caspar-panel-inspector/src/form.rs:238` |
-| 176 | text | Tween | exact | `caspar-panel-inspector/src/form.rs:261` |
-| 186 | text | frm | exact | `caspar-panel-inspector/src/form.rs:234` |
-| 196 | text | Loop | exact | `caspar-panel-inspector/src/form.rs:616` |
+| 89 | text | Use auto | exact | `caspar-panel-inspector/src/form.rs:637` |
+| 99 | text | Trigger on next | exact | `caspar-panel-inspector/src/form.rs:300` |
+| 119 | text | Direction | exact | `caspar-panel-inspector/src/form.rs:271` |
+| 129 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:248` |
+| 166 | text | Transition | exact | `caspar-panel-inspector/src/form.rs:239` |
+| 176 | text | Tween | exact | `caspar-panel-inspector/src/form.rs:262` |
+| 186 | text | frm | exact | `caspar-panel-inspector/src/form.rs:235` |
+| 196 | text | Loop | exact | `caspar-panel-inspector/src/form.rs:617` |
 
 </details>
 
@@ -562,7 +437,7 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 35 | text | Blend Mode | exact | `caspar-panel-inspector/src/form.rs:355` |
+| 35 | text | Blend Mode | exact | `caspar-panel-inspector/src/form.rs:356` |
 
 </details>
 
@@ -570,11 +445,11 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 52 | text | Brightness | exact | `caspar-panel-inspector/src/form.rs:365` |
-| 62 | text | frm | exact | `caspar-panel-inspector/src/form.rs:234` |
-| 72 | text | Tween | exact | `caspar-panel-inspector/src/form.rs:261` |
-| 95 | text | Defer | exact | `caspar-panel-inspector/src/form.rs:296` |
-| 105 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:247` |
+| 52 | text | Brightness | exact | `caspar-panel-inspector/src/form.rs:366` |
+| 62 | text | frm | exact | `caspar-panel-inspector/src/form.rs:235` |
+| 72 | text | Tween | exact | `caspar-panel-inspector/src/form.rs:262` |
+| 95 | text | Defer | exact | `caspar-panel-inspector/src/form.rs:297` |
+| 105 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:248` |
 
 </details>
 
@@ -582,10 +457,10 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 42 | text | Threshold | exact | `caspar-panel-inspector/src/form.rs:453` |
-| 62 | text | Softness | exact | `caspar-panel-inspector/src/form.rs:459` |
-| 81 | text | Key | exact | `caspar-panel-inspector/src/form.rs:446` |
-| 118 | text | Spill | exact | `caspar-panel-inspector/src/form.rs:465` |
+| 42 | text | Threshold | exact | `caspar-panel-inspector/src/form.rs:454` |
+| 62 | text | Softness | exact | `caspar-panel-inspector/src/form.rs:460` |
+| 81 | text | Key | exact | `caspar-panel-inspector/src/form.rs:447` |
+| 118 | text | Spill | exact | `caspar-panel-inspector/src/form.rs:466` |
 
 </details>
 
@@ -593,8 +468,8 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 25 | text | Clear Channel | exact | `caspar-panel-inspector/src/form.rs:762` |
-| 35 | text | Trigger on next | exact | `caspar-panel-inspector/src/form.rs:299` |
+| 25 | text | Clear Channel | exact | `caspar-panel-inspector/src/form.rs:763` |
+| 35 | text | Trigger on next | exact | `caspar-panel-inspector/src/form.rs:300` |
 
 </details>
 
@@ -602,14 +477,14 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 62 | text | Width | exact | `caspar-panel-inspector/src/form.rs:537` |
-| 87 | text | frm | exact | `caspar-panel-inspector/src/form.rs:234` |
-| 99 | text | Height | exact | `caspar-panel-inspector/src/form.rs:553` |
-| 133 | text | Left | exact | `caspar-panel-inspector/src/form.rs:515` |
-| 153 | text | Top | exact | `caspar-panel-inspector/src/form.rs:516` |
-| 163 | text | Tween | exact | `caspar-panel-inspector/src/form.rs:261` |
-| 197 | text | Defer | exact | `caspar-panel-inspector/src/form.rs:296` |
-| 207 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:247` |
+| 62 | text | Width | exact | `caspar-panel-inspector/src/form.rs:538` |
+| 87 | text | frm | exact | `caspar-panel-inspector/src/form.rs:235` |
+| 99 | text | Height | exact | `caspar-panel-inspector/src/form.rs:554` |
+| 133 | text | Left | exact | `caspar-panel-inspector/src/form.rs:516` |
+| 153 | text | Top | exact | `caspar-panel-inspector/src/form.rs:517` |
+| 163 | text | Tween | exact | `caspar-panel-inspector/src/form.rs:262` |
+| 197 | text | Defer | exact | `caspar-panel-inspector/src/form.rs:297` |
+| 207 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:248` |
 
 </details>
 
@@ -617,11 +492,11 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 35 | text | frm | exact | `caspar-panel-inspector/src/form.rs:234` |
-| 58 | text | Contrast | exact | `caspar-panel-inspector/src/form.rs:374` |
-| 68 | text | Tween | exact | `caspar-panel-inspector/src/form.rs:261` |
-| 78 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:247` |
-| 115 | text | Defer | exact | `caspar-panel-inspector/src/form.rs:296` |
+| 35 | text | frm | exact | `caspar-panel-inspector/src/form.rs:235` |
+| 58 | text | Contrast | exact | `caspar-panel-inspector/src/form.rs:375` |
+| 68 | text | Tween | exact | `caspar-panel-inspector/src/form.rs:262` |
+| 78 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:248` |
+| 115 | text | Defer | exact | `caspar-panel-inspector/src/form.rs:297` |
 
 </details>
 
@@ -629,14 +504,14 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 25 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:247` |
-| 35 | text | Bottom | exact | `caspar-panel-inspector/src/form.rs:518` |
-| 45 | text | Right | exact | `caspar-panel-inspector/src/form.rs:517` |
-| 70 | text | frm | exact | `caspar-panel-inspector/src/form.rs:234` |
-| 89 | text | Left | exact | `caspar-panel-inspector/src/form.rs:515` |
-| 136 | text | Top | exact | `caspar-panel-inspector/src/form.rs:516` |
-| 169 | text | Defer | exact | `caspar-panel-inspector/src/form.rs:296` |
-| 186 | text | Tween | exact | `caspar-panel-inspector/src/form.rs:261` |
+| 25 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:248` |
+| 35 | text | Bottom | exact | `caspar-panel-inspector/src/form.rs:519` |
+| 45 | text | Right | exact | `caspar-panel-inspector/src/form.rs:518` |
+| 70 | text | frm | exact | `caspar-panel-inspector/src/form.rs:235` |
+| 89 | text | Left | exact | `caspar-panel-inspector/src/form.rs:516` |
+| 136 | text | Top | exact | `caspar-panel-inspector/src/form.rs:517` |
+| 169 | text | Defer | exact | `caspar-panel-inspector/src/form.rs:297` |
+| 186 | text | Tween | exact | `caspar-panel-inspector/src/form.rs:262` |
 
 </details>
 
@@ -644,18 +519,18 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 25 | text | Invoke | exact | `caspar-panel-inspector/src/form.rs:809` |
-| 38 | text | Clear | exact | `caspar-panel-inspector/src/form.rs:811` |
-| 57 | text | Play | exact | `caspar-panel-inspector/src/form.rs:803` |
-| 67 | text | Load | exact | `caspar-panel-inspector/src/form.rs:806` |
-| 77 | text | Stop | exact | `caspar-panel-inspector/src/form.rs:802` |
-| 87 | text | Update | exact | `caspar-panel-inspector/src/form.rs:808` |
-| 133 | text | Pause | exact | `caspar-panel-inspector/src/form.rs:844` |
-| 143 | text | Next | exact | `caspar-panel-inspector/src/form.rs:807` |
-| 156 | text | Clear Channel | exact | `caspar-panel-inspector/src/form.rs:762` |
-| 169 | text | Preview | exact | `caspar-panel-inspector/src/form.rs:810` |
-| 179 | text | Trigger on next | exact | `caspar-panel-inspector/src/form.rs:299` |
-| 192 | text | Clear Video layer | exact | `caspar-panel-inspector/src/form.rs:850` |
+| 25 | text | Invoke | exact | `caspar-panel-inspector/src/form.rs:810` |
+| 38 | text | Clear | exact | `caspar-panel-inspector/src/form.rs:812` |
+| 57 | text | Play | exact | `caspar-panel-inspector/src/form.rs:804` |
+| 67 | text | Load | exact | `caspar-panel-inspector/src/form.rs:807` |
+| 77 | text | Stop | exact | `caspar-panel-inspector/src/form.rs:803` |
+| 87 | text | Update | exact | `caspar-panel-inspector/src/form.rs:809` |
+| 133 | text | Pause | exact | `caspar-panel-inspector/src/form.rs:845` |
+| 143 | text | Next | exact | `caspar-panel-inspector/src/form.rs:808` |
+| 156 | text | Clear Channel | exact | `caspar-panel-inspector/src/form.rs:763` |
+| 169 | text | Preview | exact | `caspar-panel-inspector/src/form.rs:811` |
+| 179 | text | Trigger on next | exact | `caspar-panel-inspector/src/form.rs:300` |
+| 192 | text | Clear Video layer | exact | `caspar-panel-inspector/src/form.rs:851` |
 
 </details>
 
@@ -663,13 +538,13 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 25 | text | frm | exact | `caspar-panel-inspector/src/form.rs:234` |
-| 45 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:247` |
-| 65 | text | Device | exact | `caspar-panel-inspector/src/form.rs:728` |
-| 75 | text | Tween | exact | `caspar-panel-inspector/src/form.rs:261` |
-| 118 | text | Format | exact | `caspar-panel-inspector/src/form.rs:730` |
-| 128 | text | Transition | exact | `caspar-panel-inspector/src/form.rs:238` |
-| 138 | text | Direction | exact | `caspar-panel-inspector/src/form.rs:270` |
+| 25 | text | frm | exact | `caspar-panel-inspector/src/form.rs:235` |
+| 45 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:248` |
+| 65 | text | Device | exact | `caspar-panel-inspector/src/form.rs:729` |
+| 75 | text | Tween | exact | `caspar-panel-inspector/src/form.rs:262` |
+| 118 | text | Format | exact | `caspar-panel-inspector/src/form.rs:731` |
+| 128 | text | Transition | exact | `caspar-panel-inspector/src/form.rs:239` |
+| 138 | text | Direction | exact | `caspar-panel-inspector/src/form.rs:271` |
 
 </details>
 
@@ -677,13 +552,13 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 25 | text | Tween | exact | `caspar-panel-inspector/src/form.rs:261` |
-| 35 | text | Use auto | exact | `caspar-panel-inspector/src/form.rs:636` |
-| 45 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:247` |
-| 55 | text | frm | exact | `caspar-panel-inspector/src/form.rs:234` |
-| 78 | text | Trigger on next | exact | `caspar-panel-inspector/src/form.rs:299` |
-| 88 | text | Direction | exact | `caspar-panel-inspector/src/form.rs:270` |
-| 98 | text | Transition | exact | `caspar-panel-inspector/src/form.rs:238` |
+| 25 | text | Tween | exact | `caspar-panel-inspector/src/form.rs:262` |
+| 35 | text | Use auto | exact | `caspar-panel-inspector/src/form.rs:637` |
+| 45 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:248` |
+| 55 | text | frm | exact | `caspar-panel-inspector/src/form.rs:235` |
+| 78 | text | Trigger on next | exact | `caspar-panel-inspector/src/form.rs:300` |
+| 88 | text | Direction | exact | `caspar-panel-inspector/src/form.rs:271` |
+| 98 | text | Transition | exact | `caspar-panel-inspector/src/form.rs:239` |
 
 </details>
 
@@ -691,8 +566,8 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 60 | setText | %0.mxf | format | `caspar-panel-inspector/src/form.rs:974` |
-| 65 | setText | %0.mp4 | format | `caspar-panel-inspector/src/form.rs:975` |
+| 60 | setText | %0.mxf | format | `caspar-panel-inspector/src/form.rs:975` |
+| 65 | setText | %0.mp4 | format | `caspar-panel-inspector/src/form.rs:976` |
 
 </details>
 
@@ -700,12 +575,12 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 22 | text | Output | exact | `caspar-panel-inspector/src/form.rs:745` |
-| 35 | text | Codec | exact | `caspar-panel-inspector/src/form.rs:747` |
-| 52 | text | dnxhd | exact | `caspar-panel-inspector/src/form.rs:749` |
-| 57 | text | h264 | exact | `caspar-panel-inspector/src/form.rs:749` |
-| 65 | text | Preset | exact | `caspar-panel-inspector/src/form.rs:753` |
-| 78 | text | With alpha | exact | `caspar-panel-inspector/src/form.rs:754` |
+| 22 | text | Output | exact | `caspar-panel-inspector/src/form.rs:746` |
+| 35 | text | Codec | exact | `caspar-panel-inspector/src/form.rs:748` |
+| 52 | text | dnxhd | exact | `caspar-panel-inspector/src/form.rs:750` |
+| 57 | text | h264 | exact | `caspar-panel-inspector/src/form.rs:750` |
+| 65 | text | Preset | exact | `caspar-panel-inspector/src/form.rs:754` |
+| 78 | text | With alpha | exact | `caspar-panel-inspector/src/form.rs:755` |
 
 </details>
 
@@ -713,16 +588,16 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 25 | text | Position X | exact | `caspar-panel-inspector/src/form.rs:488` |
-| 35 | text | Tween | exact | `caspar-panel-inspector/src/form.rs:261` |
-| 45 | text | Use Mipmapping | exact | `caspar-panel-inspector/src/form.rs:507` |
-| 55 | text | Size Y | exact | `caspar-panel-inspector/src/form.rs:503` |
-| 119 | text | Trigger on next | exact | `caspar-panel-inspector/src/form.rs:299` |
-| 136 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:247` |
-| 156 | text | Position Y | exact | `caspar-panel-inspector/src/form.rs:489` |
-| 166 | text | Size X | exact | `caspar-panel-inspector/src/form.rs:502` |
-| 199 | text | Defer | exact | `caspar-panel-inspector/src/form.rs:296` |
-| 261 | text | frm | exact | `caspar-panel-inspector/src/form.rs:234` |
+| 25 | text | Position X | exact | `caspar-panel-inspector/src/form.rs:489` |
+| 35 | text | Tween | exact | `caspar-panel-inspector/src/form.rs:262` |
+| 45 | text | Use Mipmapping | exact | `caspar-panel-inspector/src/form.rs:508` |
+| 55 | text | Size Y | exact | `caspar-panel-inspector/src/form.rs:504` |
+| 119 | text | Trigger on next | exact | `caspar-panel-inspector/src/form.rs:300` |
+| 136 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:248` |
+| 156 | text | Position Y | exact | `caspar-panel-inspector/src/form.rs:490` |
+| 166 | text | Size X | exact | `caspar-panel-inspector/src/form.rs:503` |
+| 199 | text | Defer | exact | `caspar-panel-inspector/src/form.rs:297` |
+| 261 | text | frm | exact | `caspar-panel-inspector/src/form.rs:235` |
 
 </details>
 
@@ -730,15 +605,15 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 18 | QLabel | Link to Gateway: | exact | `caspar-panel-inspector/src/sections.rs:1074` |
-| 22 | QLabel | Exit Label: | exact | `caspar-panel-inspector/src/sections.rs:1086` |
-| 26 | QLabel | Selected Exit: | exact | `caspar-panel-inspector/src/sections.rs:1097` |
-| 35 | QCheckBox | Enable time condition | exact | `caspar-panel-inspector/src/sections.rs:1120` |
-| 37 | QLabel | If time at gateway | exact | `caspar-panel-inspector/src/sections.rs:1132` |
-| 38 | QLabel | this time | exact | `caspar-panel-inspector/src/sections.rs:1142` |
-| 52 | QLabel | Then use: | exact | `caspar-panel-inspector/src/sections.rs:1162` |
-| 56 | QLabel | Else use: | exact | `caspar-panel-inspector/src/sections.rs:1163` |
-| 133 | addItem | (Unlinked) | exact | `caspar-panel-inspector/src/sections.rs:1026` |
+| 18 | QLabel | Link to Gateway: | exact | `caspar-panel-inspector/src/sections.rs:1086` |
+| 22 | QLabel | Exit Label: | exact | `caspar-panel-inspector/src/sections.rs:1098` |
+| 26 | QLabel | Selected Exit: | exact | `caspar-panel-inspector/src/sections.rs:1109` |
+| 35 | QCheckBox | Enable time condition | exact | `caspar-panel-inspector/src/sections.rs:1132` |
+| 37 | QLabel | If time at gateway | exact | `caspar-panel-inspector/src/sections.rs:1144` |
+| 38 | QLabel | this time | exact | `caspar-panel-inspector/src/sections.rs:1154` |
+| 52 | QLabel | Then use: | exact | `caspar-panel-inspector/src/sections.rs:1174` |
+| 56 | QLabel | Else use: | exact | `caspar-panel-inspector/src/sections.rs:1175` |
+| 133 | addItem | (Unlinked) | exact | `caspar-panel-inspector/src/sections.rs:1038` |
 
 </details>
 
@@ -746,8 +621,8 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 22 | text | GPO Port | exact | `caspar-panel-inspector/src/form.rs:782` |
-| 75 | text | Trigger on next | exact | `caspar-panel-inspector/src/form.rs:299` |
+| 22 | text | GPO Port | exact | `caspar-panel-inspector/src/form.rs:783` |
+| 75 | text | Trigger on next | exact | `caspar-panel-inspector/src/form.rs:300` |
 
 </details>
 
@@ -755,11 +630,11 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 52 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:247` |
-| 85 | text | Defer | exact | `caspar-panel-inspector/src/form.rs:296` |
-| 95 | text | Tween | exact | `caspar-panel-inspector/src/form.rs:261` |
-| 118 | text | frm | exact | `caspar-panel-inspector/src/form.rs:234` |
-| 128 | text | Grid | exact | `caspar-panel-inspector/src/form.rs:425` |
+| 52 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:248` |
+| 85 | text | Defer | exact | `caspar-panel-inspector/src/form.rs:297` |
+| 95 | text | Tween | exact | `caspar-panel-inspector/src/form.rs:262` |
+| 118 | text | frm | exact | `caspar-panel-inspector/src/form.rs:235` |
+| 128 | text | Grid | exact | `caspar-panel-inspector/src/form.rs:426` |
 
 </details>
 
@@ -767,37 +642,22 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 38 | QLabel, tr | Auto-Loop | exact | `caspar-panel-inspector/src/form.rs:174` |
-| 44 | setSuffix, tr |  sec | exact | `caspar-panel-inspector/src/form.rs:1422` |
-| 67 | QLabel, tr | Watch Folder | exact | `caspar-panel-inspector/src/sections.rs:1380` |
-| 68 | QCheckBox, tr | Add new files from a media folder | exact | `caspar-panel-inspector/src/sections.rs:1422` |
-| 69 | setToolTip, tr | New clips, stills and audio files in a folder inside the server's media become items at⏎the end of this group. Deleted items are not put back; a file that disa… | exact | `caspar-panel-inspector/src/sections.rs:1423` |
-| 74 | QLabel, tr | Server | exact | `caspar-panel-inspector/src/output.rs:723` |
-| 78 | QLabel, tr | Folder | exact | `caspar-panel-inspector/src/sections.rs:1382` |
-| 81 | setToolTip, tr | A folder inside the server's media folder, e.g. INCOMING. Its subfolders count too. | exact | `caspar-panel-inspector/src/sections.rs:1442` |
-| 84 | QLabel, tr | New items on | exact | `caspar-panel-inspector/src/sections.rs:1383` |
-| 89 | setPrefix, tr | channel  | exact | `caspar-panel-inspector/src/sections.rs:1465` |
-| 92 | setPrefix, tr | layer  | exact | `caspar-panel-inspector/src/sections.rs:1466` |
-| 97 | QCheckBox, tr | Also add the files already there | exact | `caspar-panel-inspector/src/sections.rs:1471` |
-| 98 | setToolTip, tr | When the watch starts or its folder changes. Off: only files that arrive from now on. | exact | `caspar-panel-inspector/src/sections.rs:1472` |
-| 200 | setText, tr | Off. | exact | `caspar-panel-inspector/src/sections.rs:1334` |
-| 202 | setText, tr | Choose or type a folder. | exact | `caspar-panel-inspector/src/sections.rs:1338` |
-| 204 | setText, tr | Looking at %1 on %2 every %3 s. %4 file(s) handled so far. | format | `caspar-panel-inspector/src/sections.rs:1341` |
-| 44 | setSuffix, tr |  sec | exact | `caspar-panel-inspector/src/form.rs:1402` |
-| 67 | QLabel, tr | Watch Folder | exact | `caspar-panel-inspector/src/sections.rs:1381` |
-| 68 | QCheckBox, tr | Add new files from a media folder | exact | `caspar-panel-inspector/src/sections.rs:1423` |
-| 69 | setToolTip, tr | New clips, stills and audio files in a folder inside the server's media become items at⏎the end of this group. Deleted items are not put back; a file that disa… | exact | `caspar-panel-inspector/src/sections.rs:1424` |
-| 74 | QLabel, tr | Server | exact | `caspar-panel-inspector/src/output.rs:723` |
-| 78 | QLabel, tr | Folder | exact | `caspar-panel-inspector/src/sections.rs:1383` |
-| 81 | setToolTip, tr | A folder inside the server's media folder, e.g. INCOMING. Its subfolders count too. | exact | `caspar-panel-inspector/src/sections.rs:1443` |
-| 84 | QLabel, tr | New items on | exact | `caspar-panel-inspector/src/sections.rs:1384` |
-| 89 | setPrefix, tr | channel  | exact | `caspar-panel-inspector/src/sections.rs:1466` |
-| 92 | setPrefix, tr | layer  | exact | `caspar-panel-inspector/src/sections.rs:1467` |
-| 97 | QCheckBox, tr | Also add the files already there | exact | `caspar-panel-inspector/src/sections.rs:1472` |
-| 98 | setToolTip, tr | When the watch starts or its folder changes. Off: only files that arrive from now on. | exact | `caspar-panel-inspector/src/sections.rs:1473` |
-| 200 | setText, tr | Off. | exact | `caspar-panel-inspector/src/sections.rs:1335` |
-| 202 | setText, tr | Choose or type a folder. | exact | `caspar-panel-inspector/src/sections.rs:1339` |
-| 204 | setText, tr | Looking at %1 on %2 every %3 s. %4 file(s) handled so far. | format | `caspar-panel-inspector/src/sections.rs:1342` |
+| 38 | QLabel, tr | Auto-Loop | exact | `caspar-panel-inspector/src/form.rs:175` |
+| 44 | setSuffix, tr |  sec | exact | `caspar-panel-inspector/src/form.rs:1423` |
+| 67 | QLabel, tr | Watch Folder | exact | `caspar-panel-inspector/src/sections.rs:1392` |
+| 68 | QCheckBox, tr | Add new files from a media folder | exact | `caspar-panel-inspector/src/sections.rs:1434` |
+| 69 | setToolTip, tr | New clips, stills and audio files in a folder inside the server's media become items at⏎the end of this group. Deleted items are not put back; a file that disa… | exact | `caspar-panel-inspector/src/sections.rs:1435` |
+| 74 | QLabel, tr | Server | exact | `caspar-panel-inspector/src/output.rs:724` |
+| 78 | QLabel, tr | Folder | exact | `caspar-panel-inspector/src/sections.rs:1394` |
+| 81 | setToolTip, tr | A folder inside the server's media folder, e.g. INCOMING. Its subfolders count too. | exact | `caspar-panel-inspector/src/sections.rs:1454` |
+| 84 | QLabel, tr | New items on | exact | `caspar-panel-inspector/src/sections.rs:1395` |
+| 89 | setPrefix, tr | channel  | exact | `caspar-panel-inspector/src/sections.rs:1477` |
+| 92 | setPrefix, tr | layer  | exact | `caspar-panel-inspector/src/sections.rs:1478` |
+| 97 | QCheckBox, tr | Also add the files already there | exact | `caspar-panel-inspector/src/sections.rs:1483` |
+| 98 | setToolTip, tr | When the watch starts or its folder changes. Off: only files that arrive from now on. | exact | `caspar-panel-inspector/src/sections.rs:1484` |
+| 200 | setText, tr | Off. | exact | `caspar-panel-inspector/src/sections.rs:1346` |
+| 202 | setText, tr | Choose or type a folder. | exact | `caspar-panel-inspector/src/sections.rs:1350` |
+| 204 | setText, tr | Looking at %1 on %2 every %3 s. %4 file(s) handled so far. | format | `caspar-panel-inspector/src/sections.rs:1353` |
 
 </details>
 
@@ -805,9 +665,9 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 25 | text | Notes | exact | `caspar-panel-inspector/src/sections.rs:254` |
-| 51 | text | Auto play | exact | `caspar-panel-inspector/src/form.rs:620` |
-| 88 | text | Loop | exact | `caspar-panel-inspector/src/form.rs:616` |
+| 25 | text | Notes | exact | `caspar-panel-inspector/src/sections.rs:264` |
+| 51 | text | Auto play | exact | `caspar-panel-inspector/src/form.rs:621` |
+| 88 | text | Loop | exact | `caspar-panel-inspector/src/form.rs:617` |
 
 </details>
 
@@ -815,14 +675,14 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 75 | text | Direction | exact | `caspar-panel-inspector/src/form.rs:270` |
-| 85 | text | Trigger on next | exact | `caspar-panel-inspector/src/form.rs:299` |
-| 95 | text | Transition | exact | `caspar-panel-inspector/src/form.rs:238` |
-| 105 | text | Use auto | exact | `caspar-panel-inspector/src/form.rs:636` |
-| 115 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:247` |
-| 175 | text | URL | exact | `caspar-panel-inspector/src/form.rs:664` |
-| 185 | text | Tween | exact | `caspar-panel-inspector/src/form.rs:261` |
-| 195 | text | frm | exact | `caspar-panel-inspector/src/form.rs:234` |
+| 75 | text | Direction | exact | `caspar-panel-inspector/src/form.rs:271` |
+| 85 | text | Trigger on next | exact | `caspar-panel-inspector/src/form.rs:300` |
+| 95 | text | Transition | exact | `caspar-panel-inspector/src/form.rs:239` |
+| 105 | text | Use auto | exact | `caspar-panel-inspector/src/form.rs:637` |
+| 115 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:248` |
+| 175 | text | URL | exact | `caspar-panel-inspector/src/form.rs:665` |
+| 185 | text | Tween | exact | `caspar-panel-inspector/src/form.rs:262` |
+| 195 | text | frm | exact | `caspar-panel-inspector/src/form.rs:235` |
 
 </details>
 
@@ -830,10 +690,8 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 65 | setTitle | New HTTP GET Data | format | `caspar-panel-inspector/src/sections.rs:1936` |
-| 163 | setTitle | Edit HTTP GET Data | format | `caspar-panel-inspector/src/sections.rs:2037` |
-| 65 | setTitle | New HTTP GET Data | format | `caspar-panel-inspector/src/sections.rs:1937` |
-| 163 | setTitle | Edit HTTP GET Data | format | `caspar-panel-inspector/src/sections.rs:2038` |
+| 65 | setTitle | New HTTP GET Data | format | `caspar-panel-inspector/src/sections.rs:1951` |
+| 163 | setTitle | Edit HTTP GET Data | format | `caspar-panel-inspector/src/sections.rs:2054` |
 
 </details>
 
@@ -841,18 +699,12 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 49 | toolTip | Remove device | exact | `caspar-panel-inspector/src/sections.rs:1998` |
-| 56 | text | URL | exact | `caspar-panel-inspector/src/form.rs:664` |
-| 119 | toolTip | Add new device | exact | `caspar-panel-inspector/src/sections.rs:1995` |
-| 128 | text | Trigger on next | exact | `caspar-panel-inspector/src/form.rs:299` |
-| 185 | text | Key | exact | `caspar-panel-inspector/src/form.rs:446` |
+| 49 | toolTip | Remove device | exact | `caspar-panel-inspector/src/sections.rs:2015` |
+| 56 | text | URL | exact | `caspar-panel-inspector/src/form.rs:665` |
+| 119 | toolTip | Add new device | exact | `caspar-panel-inspector/src/sections.rs:2012` |
+| 128 | text | Trigger on next | exact | `caspar-panel-inspector/src/form.rs:300` |
+| 185 | text | Key | exact | `caspar-panel-inspector/src/form.rs:447` |
 | 190 | text | Value | exact | `caspar-panel-inspector/src/key_value_dialog.rs:171` |
-| 49 | toolTip | Remove device | exact | `caspar-panel-inspector/src/sections.rs:1999` |
-| 56 | text | URL | exact | `caspar-panel-inspector/src/form.rs:664` |
-| 119 | toolTip | Add new device | exact | `caspar-panel-inspector/src/sections.rs:1996` |
-| 128 | text | Trigger on next | exact | `caspar-panel-inspector/src/form.rs:299` |
-| 185 | text | Key | exact | `caspar-panel-inspector/src/form.rs:446` |
-| 190 | text | Value | exact | `caspar-panel-inspector/src/key_value_dialog.rs:169` |
 
 </details>
 
@@ -860,10 +712,8 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 65 | setTitle | New HTTP POST Data | format | `caspar-panel-inspector/src/sections.rs:1936` |
-| 163 | setTitle | Edit HTTP POST Data | format | `caspar-panel-inspector/src/sections.rs:2037` |
-| 65 | setTitle | New HTTP POST Data | format | `caspar-panel-inspector/src/sections.rs:1937` |
-| 163 | setTitle | Edit HTTP POST Data | format | `caspar-panel-inspector/src/sections.rs:2038` |
+| 65 | setTitle | New HTTP POST Data | format | `caspar-panel-inspector/src/sections.rs:1951` |
+| 163 | setTitle | Edit HTTP POST Data | format | `caspar-panel-inspector/src/sections.rs:2054` |
 
 </details>
 
@@ -871,17 +721,12 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 53 | text | Key | exact | `caspar-panel-inspector/src/form.rs:446` |
+| 53 | text | Key | exact | `caspar-panel-inspector/src/form.rs:447` |
 | 58 | text | Value | exact | `caspar-panel-inspector/src/key_value_dialog.rs:171` |
-| 69 | text | URL | exact | `caspar-panel-inspector/src/form.rs:664` |
-| 81 | text | Trigger on next | exact | `caspar-panel-inspector/src/form.rs:299` |
-| 134 | toolTip | Remove device | exact | `caspar-panel-inspector/src/sections.rs:1998` |
-| 175 | toolTip | Add new device | exact | `caspar-panel-inspector/src/sections.rs:1995` |
-| 58 | text | Value | exact | `caspar-panel-inspector/src/key_value_dialog.rs:169` |
-| 69 | text | URL | exact | `caspar-panel-inspector/src/form.rs:664` |
-| 81 | text | Trigger on next | exact | `caspar-panel-inspector/src/form.rs:299` |
-| 134 | toolTip | Remove device | exact | `caspar-panel-inspector/src/sections.rs:1999` |
-| 175 | toolTip | Add new device | exact | `caspar-panel-inspector/src/sections.rs:1996` |
+| 69 | text | URL | exact | `caspar-panel-inspector/src/form.rs:665` |
+| 81 | text | Trigger on next | exact | `caspar-panel-inspector/src/form.rs:300` |
+| 134 | toolTip | Remove device | exact | `caspar-panel-inspector/src/sections.rs:2015` |
+| 175 | toolTip | Add new device | exact | `caspar-panel-inspector/src/sections.rs:2012` |
 
 </details>
 
@@ -889,10 +734,10 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 25 | text | Speed | exact | `caspar-panel-inspector/src/form.rs:710` |
-| 62 | text | Premultiply | exact | `caspar-panel-inspector/src/form.rs:721` |
-| 88 | text | Blur | exact | `caspar-panel-inspector/src/form.rs:698` |
-| 135 | text | Progressive | exact | `caspar-panel-inspector/src/form.rs:722` |
+| 25 | text | Speed | exact | `caspar-panel-inspector/src/form.rs:711` |
+| 62 | text | Premultiply | exact | `caspar-panel-inspector/src/form.rs:722` |
+| 88 | text | Blur | exact | `caspar-panel-inspector/src/form.rs:699` |
+| 135 | text | Progressive | exact | `caspar-panel-inspector/src/form.rs:723` |
 
 </details>
 
@@ -908,7 +753,7 @@ None.
 | 152 | QLabel | Function | exact | `caspar-panel-inspector/src/invoke.rs:289` |
 | 156 | QLabel, setPlaceholderText | Label | exact | `caspar-panel-inspector/src/invoke.rs:289` |
 | 160 | QLabel | Call | exact | `caspar-panel-inspector/src/invoke.rs:289` |
-| 166 | QLabel | Key | exact | `caspar-panel-inspector/src/form.rs:446` |
+| 166 | QLabel | Key | exact | `caspar-panel-inspector/src/form.rs:447` |
 | 287 | setToolTip | Operator label shown on Simple Mode buttons (invokes without a label are hidden there) | exact | `caspar-panel-inspector/src/invoke.rs:327` |
 | 293 | setToolTip | Invoke this label | exact | `caspar-panel-inspector/src/invoke.rs:330` |
 | 303 | QPushButton | F7 | exact | `caspar-panel-inspector/src/invoke.rs:333` |
@@ -920,7 +765,7 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 25 | text | Defer | exact | `caspar-panel-inspector/src/form.rs:296` |
+| 25 | text | Defer | exact | `caspar-panel-inspector/src/form.rs:297` |
 
 </details>
 
@@ -928,15 +773,15 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 25 | text | Gamma | exact | `caspar-panel-inspector/src/form.rs:415` |
-| 45 | text | Tween | exact | `caspar-panel-inspector/src/form.rs:261` |
-| 106 | text | Max out | exact | `caspar-panel-inspector/src/form.rs:414` |
-| 116 | text | Min in | exact | `caspar-panel-inspector/src/form.rs:411` |
-| 133 | text | Defer | exact | `caspar-panel-inspector/src/form.rs:296` |
-| 170 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:247` |
-| 180 | text | Max in | exact | `caspar-panel-inspector/src/form.rs:412` |
-| 217 | text | Min out | exact | `caspar-panel-inspector/src/form.rs:413` |
-| 242 | text | frm | exact | `caspar-panel-inspector/src/form.rs:234` |
+| 25 | text | Gamma | exact | `caspar-panel-inspector/src/form.rs:416` |
+| 45 | text | Tween | exact | `caspar-panel-inspector/src/form.rs:262` |
+| 106 | text | Max out | exact | `caspar-panel-inspector/src/form.rs:415` |
+| 116 | text | Min in | exact | `caspar-panel-inspector/src/form.rs:412` |
+| 133 | text | Defer | exact | `caspar-panel-inspector/src/form.rs:297` |
+| 170 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:248` |
+| 180 | text | Max in | exact | `caspar-panel-inspector/src/form.rs:413` |
+| 217 | text | Min out | exact | `caspar-panel-inspector/src/form.rs:414` |
+| 242 | text | frm | exact | `caspar-panel-inspector/src/form.rs:235` |
 
 </details>
 
@@ -944,26 +789,26 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 33 | QLabel | Media | exact | `caspar-panel-inspector/src/sections.rs:254` |
-| 38 | setToolTip | What the server's media scanner found for this file. | exact | `caspar-panel-inspector/src/sections.rs:266` |
-| 43 | QLabel | Reference | exact | `caspar-panel-inspector/src/sections.rs:254` |
-| 45 | setToolTip | A picture of what this item puts on air, shown when you hover its row in the rundown. | exact | `caspar-panel-inspector/src/sections.rs:271` |
-| 56 | QPushButton | Choose... | exact | `caspar-panel-inspector/src/sections.rs:322` |
-| 57 | setToolTip | Pick a picture file. You can also drop a picture file onto the row in the rundown. | exact | `caspar-panel-inspector/src/sections.rs:322` |
-| 58 | QPushButton | Clear | exact | `caspar-panel-inspector/src/form.rs:811` |
-| 59 | QPushButton, setText | From Preview | exact | `caspar-panel-inspector/src/sections.rs:325` |
-| 60 | setToolTip | Take the picture from the server's preview channel - by NDI, or a still the server writes (Settings &gt; General &gt; Reference picture from preview). | exact | `caspar-panel-inspector/src/sections.rs:331` |
-| 71 | QLabel | Notes | exact | `caspar-panel-inspector/src/sections.rs:254` |
-| 72 | setToolTip | A note for whoever runs this rundown, shown when you hover the row. | exact | `caspar-panel-inspector/src/sections.rs:360` |
-| 74 | setPlaceholderText | A note for the operator, e.g. wait for the applause | exact | `caspar-panel-inspector/src/sections.rs:365` |
-| 86 | QLabel | Fire at | exact | `caspar-panel-inspector/src/sections.rs:254` |
+| 33 | QLabel | Media | exact | `caspar-panel-inspector/src/sections.rs:264` |
+| 38 | setToolTip | What the server's media scanner found for this file. | exact | `caspar-panel-inspector/src/sections.rs:276` |
+| 43 | QLabel | Reference | exact | `caspar-panel-inspector/src/sections.rs:264` |
+| 45 | setToolTip | A picture of what this item puts on air, shown when you hover its row in the rundown. | exact | `caspar-panel-inspector/src/sections.rs:281` |
+| 56 | QPushButton | Choose... | exact | `caspar-panel-inspector/src/sections.rs:332` |
+| 57 | setToolTip | Pick a picture file. You can also drop a picture file onto the row in the rundown. | exact | `caspar-panel-inspector/src/sections.rs:332` |
+| 58 | QPushButton | Clear | exact | `caspar-panel-inspector/src/form.rs:812` |
+| 59 | QPushButton, setText | From Preview | exact | `caspar-panel-inspector/src/sections.rs:335` |
+| 60 | setToolTip | Take the picture from the server's preview channel - by NDI, or a still the server writes (Settings &gt; General &gt; Reference picture from preview). | exact | `caspar-panel-inspector/src/sections.rs:341` |
+| 71 | QLabel | Notes | exact | `caspar-panel-inspector/src/sections.rs:264` |
+| 72 | setToolTip | A note for whoever runs this rundown, shown when you hover the row. | exact | `caspar-panel-inspector/src/sections.rs:370` |
+| 74 | setPlaceholderText | A note for the operator, e.g. wait for the applause | exact | `caspar-panel-inspector/src/sections.rs:375` |
+| 86 | QLabel | Fire at | exact | `caspar-panel-inspector/src/sections.rs:264` |
 | 87 | setToolTip | A time of day this item plays at, every day - only while Rundown &gt; Arm Time Triggers is on. | exact | `caspar-panel-inspector/src/sections.rs:88` |
-| 89 | setPlaceholderText | hh:mm:ss - plays at that time while time triggers are armed | exact | `caspar-panel-inspector/src/sections.rs:378` |
-| 161 | setToolTip | Not a time of day - write it as hh:mm:ss or hh:mm, e.g. 19:59:50. | exact | `caspar-panel-inspector/src/sections.rs:377` |
-| 210 | setText | No picture | exact | `caspar-panel-inspector/src/sections.rs:299` |
-| 211 | setToolTip | Choose a picture, or drop a picture file onto the row in the rundown. | exact | `caspar-panel-inspector/src/sections.rs:303` |
-| 232 | setText | Taking... | exact | `caspar-panel-inspector/src/sections.rs:325` |
-| 244 | warning | Reference Picture | exact | `caspar-panel-inspector/src/sections.rs:350` |
+| 89 | setPlaceholderText | hh:mm:ss - plays at that time while time triggers are armed | exact | `caspar-panel-inspector/src/sections.rs:388` |
+| 161 | setToolTip | Not a time of day - write it as hh:mm:ss or hh:mm, e.g. 19:59:50. | exact | `caspar-panel-inspector/src/sections.rs:387` |
+| 210 | setText | No picture | exact | `caspar-panel-inspector/src/sections.rs:309` |
+| 211 | setToolTip | Choose a picture, or drop a picture file onto the row in the rundown. | exact | `caspar-panel-inspector/src/sections.rs:313` |
+| 232 | setText | Taking... | exact | `caspar-panel-inspector/src/sections.rs:335` |
+| 244 | warning | Reference Picture | exact | `caspar-panel-inspector/src/sections.rs:360` |
 | 268 | getOpenFileName, warning | Reference Image | exact | `caspar-panel-inspector/src/sections.rs:96` |
 | 269 | getOpenFileName | Pictures (%1) | format | `caspar-panel-inspector/src/sections.rs:23` |
 | 278 | warning | %1 could not be read as a picture. | format | `caspar-panel-inspector/src/sections.rs:32` |
@@ -983,9 +828,8 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 37 | QLabel, tr | Auto-Loop | exact | `caspar-panel-inspector/src/form.rs:174` |
-| 43 | setSuffix, tr |  sec | exact | `caspar-panel-inspector/src/form.rs:1422` |
-| 43 | setSuffix, tr |  sec | exact | `caspar-panel-inspector/src/form.rs:1402` |
+| 37 | QLabel, tr | Auto-Loop | exact | `caspar-panel-inspector/src/form.rs:175` |
+| 43 | setSuffix, tr |  sec | exact | `caspar-panel-inspector/src/form.rs:1423` |
 
 </details>
 
@@ -993,21 +837,19 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 65 | text | Transition | exact | `caspar-panel-inspector/src/form.rs:238` |
-| 85 | text | frm | exact | `caspar-panel-inspector/src/form.rs:234` |
-| 132 | toolTip | Start playback at this frame | exact | `caspar-panel-inspector/src/form.rs:1600` |
-| 132 | toolTip | Start playback at this frame | exact | `caspar-panel-inspector/src/form.rs:1570` |
-| 135 | text | Seek | exact | `caspar-panel-inspector/src/form.rs:593` |
-| 165 | text | Trigger on next | exact | `caspar-panel-inspector/src/form.rs:299` |
-| 201 | text | Freeze on load | exact | `caspar-panel-inspector/src/form.rs:617` |
-| 211 | text | Direction | exact | `caspar-panel-inspector/src/form.rs:270` |
-| 221 | toolTip | Stop playback at this frame relative to the seek frame | exact | `caspar-panel-inspector/src/form.rs:1602` |
-| 221 | toolTip | Stop playback at this frame relative to the seek frame | exact | `caspar-panel-inspector/src/form.rs:1572` |
-| 224 | text | Length | exact | `caspar-panel-inspector/src/form.rs:605` |
-| 261 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:247` |
-| 271 | text | Tween | exact | `caspar-panel-inspector/src/form.rs:261` |
-| 281 | text | Loop | exact | `caspar-panel-inspector/src/form.rs:616` |
-| 301 | text | Auto play | exact | `caspar-panel-inspector/src/form.rs:620` |
+| 65 | text | Transition | exact | `caspar-panel-inspector/src/form.rs:239` |
+| 85 | text | frm | exact | `caspar-panel-inspector/src/form.rs:235` |
+| 132 | toolTip | Start playback at this frame | exact | `caspar-panel-inspector/src/form.rs:1601` |
+| 135 | text | Seek | exact | `caspar-panel-inspector/src/form.rs:594` |
+| 165 | text | Trigger on next | exact | `caspar-panel-inspector/src/form.rs:300` |
+| 201 | text | Freeze on load | exact | `caspar-panel-inspector/src/form.rs:618` |
+| 211 | text | Direction | exact | `caspar-panel-inspector/src/form.rs:271` |
+| 221 | toolTip | Stop playback at this frame relative to the seek frame | exact | `caspar-panel-inspector/src/form.rs:1603` |
+| 224 | text | Length | exact | `caspar-panel-inspector/src/form.rs:606` |
+| 261 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:248` |
+| 271 | text | Tween | exact | `caspar-panel-inspector/src/form.rs:262` |
+| 281 | text | Loop | exact | `caspar-panel-inspector/src/form.rs:617` |
+| 301 | text | Auto play | exact | `caspar-panel-inspector/src/form.rs:621` |
 
 </details>
 
@@ -1015,30 +857,18 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 55 | setPlaceholderText | MACHINE (Source) | exact | `caspar-panel-inspector/src/sections.rs:2234` |
-| 56 | setToolTip | The NDI source to play, as the server lists it: MACHINE (Source).⏎Pick one the server found, or type a name for a source that is not up yet. | exact | `caspar-panel-inspector/src/sections.rs:2237` |
-| 59 | setText | Find | exact | `caspar-panel-inspector/src/sections.rs:2256` |
-| 60 | setToolTip | Ask this item's server which NDI sources it can see | exact | `caspar-panel-inspector/src/sections.rs:2256` |
-| 70 | QCheckBox | Low bandwidth | exact | `caspar-panel-inspector/src/sections.rs:2266` |
-| 71 | setToolTip | Receive the source's low-bandwidth stream (a smaller picture), for a⏎multiviewer or a busy network. The server's LOW\_BANDWIDTH option. | exact | `caspar-panel-inspector/src/sections.rs:2267` |
-| 160 | setText | Choose a server under Output to list its NDI sources. | exact | `caspar-panel-inspector/src/sections.rs:2129` |
-| 164 | setText | %1 source(s) on %2. Find asks again. | format | `caspar-panel-inspector/src/sections.rs:2195` |
-| 205 | setText | %1 is not in Settings &gt; Servers. | format | `caspar-panel-inspector/src/sections.rs:2134` |
-| 211 | setText | Asking %1 for its NDI sources... | format | `caspar-panel-inspector/src/sections.rs:2137` |
-| 229 | setText | %1 sees no NDI sources. A name can still be typed. | format | `caspar-panel-inspector/src/sections.rs:2218` |
-| 230 | setText | %1 source(s) on %2. | format | `caspar-panel-inspector/src/sections.rs:2220` |
-| 55 | setPlaceholderText | MACHINE (Source) | exact | `caspar-panel-inspector/src/sections.rs:2235` |
-| 56 | setToolTip | The NDI source to play, as the server lists it: MACHINE (Source).⏎Pick one the server found, or type a name for a source that is not up yet. | exact | `caspar-panel-inspector/src/sections.rs:2238` |
-| 59 | setText | Find | exact | `caspar-panel-inspector/src/sections.rs:2257` |
-| 60 | setToolTip | Ask this item's server which NDI sources it can see | exact | `caspar-panel-inspector/src/sections.rs:2257` |
-| 70 | QCheckBox | Low bandwidth | exact | `caspar-panel-inspector/src/sections.rs:2267` |
-| 71 | setToolTip | Receive the source's low-bandwidth stream (a smaller picture), for a⏎multiviewer or a busy network. The server's LOW\_BANDWIDTH option. | exact | `caspar-panel-inspector/src/sections.rs:2268` |
-| 160 | setText | Choose a server under Output to list its NDI sources. | exact | `caspar-panel-inspector/src/sections.rs:2130` |
-| 164 | setText | %1 source(s) on %2. Find asks again. | format | `caspar-panel-inspector/src/sections.rs:2196` |
-| 205 | setText | %1 is not in Settings &gt; Servers. | format | `caspar-panel-inspector/src/sections.rs:2135` |
-| 211 | setText | Asking %1 for its NDI sources... | format | `caspar-panel-inspector/src/sections.rs:2138` |
-| 229 | setText | %1 sees no NDI sources. A name can still be typed. | format | `caspar-panel-inspector/src/sections.rs:2219` |
-| 230 | setText | %1 source(s) on %2. | format | `caspar-panel-inspector/src/sections.rs:2221` |
+| 55 | setPlaceholderText | MACHINE (Source) | exact | `caspar-panel-inspector/src/sections.rs:2251` |
+| 56 | setToolTip | The NDI source to play, as the server lists it: MACHINE (Source).⏎Pick one the server found, or type a name for a source that is not up yet. | exact | `caspar-panel-inspector/src/sections.rs:2254` |
+| 59 | setText | Find | exact | `caspar-panel-inspector/src/sections.rs:2273` |
+| 60 | setToolTip | Ask this item's server which NDI sources it can see | exact | `caspar-panel-inspector/src/sections.rs:2273` |
+| 70 | QCheckBox | Low bandwidth | exact | `caspar-panel-inspector/src/sections.rs:2283` |
+| 71 | setToolTip | Receive the source's low-bandwidth stream (a smaller picture), for a⏎multiviewer or a busy network. The server's LOW\_BANDWIDTH option. | exact | `caspar-panel-inspector/src/sections.rs:2284` |
+| 160 | setText | Choose a server under Output to list its NDI sources. | exact | `caspar-panel-inspector/src/sections.rs:2146` |
+| 164 | setText | %1 source(s) on %2. Find asks again. | format | `caspar-panel-inspector/src/sections.rs:2212` |
+| 205 | setText | %1 is not in Settings &gt; Servers. | format | `caspar-panel-inspector/src/sections.rs:2151` |
+| 211 | setText | Asking %1 for its NDI sources... | format | `caspar-panel-inspector/src/sections.rs:2154` |
+| 229 | setText | %1 sees no NDI sources. A name can still be typed. | format | `caspar-panel-inspector/src/sections.rs:2235` |
+| 230 | setText | %1 source(s) on %2. | format | `caspar-panel-inspector/src/sections.rs:2237` |
 
 </details>
 
@@ -1046,12 +876,12 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 38 | text | Trigger on next | exact | `caspar-panel-inspector/src/form.rs:299` |
-| 48 | text | Opacity | exact | `caspar-panel-inspector/src/form.rs:401` |
-| 68 | text | Tween | exact | `caspar-panel-inspector/src/form.rs:261` |
-| 99 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:247` |
-| 109 | text | frm | exact | `caspar-panel-inspector/src/form.rs:234` |
-| 173 | text | Defer | exact | `caspar-panel-inspector/src/form.rs:296` |
+| 38 | text | Trigger on next | exact | `caspar-panel-inspector/src/form.rs:300` |
+| 48 | text | Opacity | exact | `caspar-panel-inspector/src/form.rs:402` |
+| 68 | text | Tween | exact | `caspar-panel-inspector/src/form.rs:262` |
+| 99 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:248` |
+| 109 | text | frm | exact | `caspar-panel-inspector/src/form.rs:235` |
+| 173 | text | Defer | exact | `caspar-panel-inspector/src/form.rs:297` |
 
 </details>
 
@@ -1059,17 +889,17 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 22 | text | Output | exact | `caspar-panel-inspector/src/form.rs:745` |
-| 32 | text | Type | exact | `caspar-panel-inspector/src/form.rs:874` |
-| 55 | text | Path | exact | `caspar-panel-inspector/src/form.rs:866` |
-| 65 | text | Message | exact | `caspar-panel-inspector/src/form.rs:872` |
-| 75 | text | Trigger on next | exact | `caspar-panel-inspector/src/form.rs:299` |
-| 122 | text | Boolean | exact | `caspar-panel-inspector/src/form.rs:876` |
-| 127 | text | Double | exact | `caspar-panel-inspector/src/form.rs:876` |
-| 132 | text | Float | exact | `caspar-panel-inspector/src/form.rs:876` |
-| 137 | text | Integer | exact | `caspar-panel-inspector/src/form.rs:876` |
-| 142 | text | String | exact | `caspar-panel-inspector/src/form.rs:876` |
-| 150 | text | Use bundle | exact | `caspar-panel-inspector/src/form.rs:881` |
+| 22 | text | Output | exact | `caspar-panel-inspector/src/form.rs:746` |
+| 32 | text | Type | exact | `caspar-panel-inspector/src/form.rs:875` |
+| 55 | text | Path | exact | `caspar-panel-inspector/src/form.rs:867` |
+| 65 | text | Message | exact | `caspar-panel-inspector/src/form.rs:873` |
+| 75 | text | Trigger on next | exact | `caspar-panel-inspector/src/form.rs:300` |
+| 122 | text | Boolean | exact | `caspar-panel-inspector/src/form.rs:877` |
+| 127 | text | Double | exact | `caspar-panel-inspector/src/form.rs:877` |
+| 132 | text | Float | exact | `caspar-panel-inspector/src/form.rs:877` |
+| 137 | text | Integer | exact | `caspar-panel-inspector/src/form.rs:877` |
+| 142 | text | String | exact | `caspar-panel-inspector/src/form.rs:877` |
+| 150 | text | Use bundle | exact | `caspar-panel-inspector/src/form.rs:882` |
 
 </details>
 
@@ -1077,8 +907,8 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 104 | setText | fr | exact | `caspar-panel-inspector/src/output.rs:344` |
-| 272 | setText | Bank %1 (%2) | format | `caspar-panel-inspector/src/output.rs:452` |
+| 104 | setText | fr | exact | `caspar-panel-inspector/src/output.rs:345` |
+| 272 | setText | Bank %1 (%2) | format | `caspar-panel-inspector/src/output.rs:453` |
 
 </details>
 
@@ -1086,18 +916,18 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 25 | text | Delay | exact | `caspar-panel-inspector/src/output.rs:727` |
-| 35 | text | Channel | exact | `caspar-panel-inspector/src/form.rs:824` |
-| 45 | text | Video layer | exact | `caspar-panel-inspector/src/form.rs:833` |
-| 74 | text | Allow Remote Triggering | exact | `caspar-panel-inspector/src/output.rs:885` |
-| 81 | text | Server | exact | `caspar-panel-inspector/src/output.rs:723` |
-| 105 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:247` |
-| 136 | text | ms | exact | `caspar-panel-inspector/src/output.rs:267` |
-| 202 | toolTip | OSC path: /control/UID/play (send integer 1 to trigger). Commands: play, playnow, stop, load, pause, next, update, invoke, preview, clear | exact | `caspar-panel-inspector/src/output.rs:26` |
-| 209 | text | Target | exact | `caspar-panel-inspector/src/output.rs:724` |
-| 254 | text | Allow GPI | exact | `caspar-panel-inspector/src/output.rs:874` |
-| 264 | toolTip | UID | exact | `caspar-panel-inspector/src/output.rs:905` |
-| 274 | text | Bank | exact | `caspar-panel-inspector/src/output.rs:729` |
+| 25 | text | Delay | exact | `caspar-panel-inspector/src/output.rs:728` |
+| 35 | text | Channel | exact | `caspar-panel-inspector/src/form.rs:825` |
+| 45 | text | Video layer | exact | `caspar-panel-inspector/src/form.rs:834` |
+| 74 | text | Allow Remote Triggering | exact | `caspar-panel-inspector/src/output.rs:886` |
+| 81 | text | Server | exact | `caspar-panel-inspector/src/output.rs:724` |
+| 105 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:248` |
+| 136 | text | ms | exact | `caspar-panel-inspector/src/output.rs:268` |
+| 202 | toolTip | OSC path: /control/UID/play (send integer 1 to trigger). Commands: play, playnow, stop, load, pause, next, update, invoke, preview, clear | exact | `caspar-panel-inspector/src/output.rs:27` |
+| 209 | text | Target | exact | `caspar-panel-inspector/src/output.rs:725` |
+| 254 | text | Allow GPI | exact | `caspar-panel-inspector/src/output.rs:875` |
+| 264 | toolTip | UID | exact | `caspar-panel-inspector/src/output.rs:906` |
+| 274 | text | Bank | exact | `caspar-panel-inspector/src/output.rs:730` |
 
 </details>
 
@@ -1105,20 +935,20 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 49 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:247` |
-| 59 | text | Tween | exact | `caspar-panel-inspector/src/form.rs:261` |
-| 91 | text | frm | exact | `caspar-panel-inspector/src/form.rs:234` |
-| 103 | text | Upper Right X | exact | `caspar-panel-inspector/src/form.rs:571` |
-| 113 | text | Upper Right Y | exact | `caspar-panel-inspector/src/form.rs:572` |
-| 123 | text | Upper Left Y | exact | `caspar-panel-inspector/src/form.rs:570` |
-| 133 | text | Upper Left X | exact | `caspar-panel-inspector/src/form.rs:569` |
-| 156 | text | Use Mipmapping | exact | `caspar-panel-inspector/src/form.rs:507` |
-| 209 | text | Lower Right X | exact | `caspar-panel-inspector/src/form.rs:573` |
-| 219 | text | Lower Right Y | exact | `caspar-panel-inspector/src/form.rs:574` |
-| 229 | text | Lower Left X | exact | `caspar-panel-inspector/src/form.rs:575` |
-| 246 | text | Trigger on next | exact | `caspar-panel-inspector/src/form.rs:299` |
-| 259 | text | Lower Left Y | exact | `caspar-panel-inspector/src/form.rs:576` |
-| 289 | text | Defer | exact | `caspar-panel-inspector/src/form.rs:296` |
+| 49 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:248` |
+| 59 | text | Tween | exact | `caspar-panel-inspector/src/form.rs:262` |
+| 91 | text | frm | exact | `caspar-panel-inspector/src/form.rs:235` |
+| 103 | text | Upper Right X | exact | `caspar-panel-inspector/src/form.rs:572` |
+| 113 | text | Upper Right Y | exact | `caspar-panel-inspector/src/form.rs:573` |
+| 123 | text | Upper Left Y | exact | `caspar-panel-inspector/src/form.rs:571` |
+| 133 | text | Upper Left X | exact | `caspar-panel-inspector/src/form.rs:570` |
+| 156 | text | Use Mipmapping | exact | `caspar-panel-inspector/src/form.rs:508` |
+| 209 | text | Lower Right X | exact | `caspar-panel-inspector/src/form.rs:574` |
+| 219 | text | Lower Right Y | exact | `caspar-panel-inspector/src/form.rs:575` |
+| 229 | text | Lower Left X | exact | `caspar-panel-inspector/src/form.rs:576` |
+| 246 | text | Trigger on next | exact | `caspar-panel-inspector/src/form.rs:300` |
+| 259 | text | Lower Left Y | exact | `caspar-panel-inspector/src/form.rs:577` |
+| 289 | text | Defer | exact | `caspar-panel-inspector/src/form.rs:297` |
 
 </details>
 
@@ -1126,21 +956,21 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 32 | text | Stop | exact | `caspar-panel-inspector/src/form.rs:802` |
-| 37 | text | Play | exact | `caspar-panel-inspector/src/form.rs:803` |
-| 42 | text | Play Now | exact | `caspar-panel-inspector/src/form.rs:804` |
-| 47 | text | Pause / Resume | exact | `caspar-panel-inspector/src/form.rs:805` |
-| 52 | text | Load | exact | `caspar-panel-inspector/src/form.rs:806` |
-| 57 | text | Next | exact | `caspar-panel-inspector/src/form.rs:807` |
-| 62 | text | Update | exact | `caspar-panel-inspector/src/form.rs:808` |
-| 67 | text | Invoke | exact | `caspar-panel-inspector/src/form.rs:809` |
-| 72 | text | Preview | exact | `caspar-panel-inspector/src/form.rs:810` |
-| 77 | text | Clear | exact | `caspar-panel-inspector/src/form.rs:811` |
-| 82 | text | Clear Video Layer | exact | `caspar-panel-inspector/src/form.rs:812` |
-| 87 | text | Clear Channel | exact | `caspar-panel-inspector/src/form.rs:762` |
-| 92 | text | Go to Top | exact | `caspar-panel-inspector/src/form.rs:814` |
-| 97 | text | Go to Bottom | exact | `caspar-panel-inspector/src/form.rs:815` |
-| 105 | text | Playout | exact | `caspar-panel-inspector/src/form.rs:799` |
+| 32 | text | Stop | exact | `caspar-panel-inspector/src/form.rs:803` |
+| 37 | text | Play | exact | `caspar-panel-inspector/src/form.rs:804` |
+| 42 | text | Play Now | exact | `caspar-panel-inspector/src/form.rs:805` |
+| 47 | text | Pause / Resume | exact | `caspar-panel-inspector/src/form.rs:806` |
+| 52 | text | Load | exact | `caspar-panel-inspector/src/form.rs:807` |
+| 57 | text | Next | exact | `caspar-panel-inspector/src/form.rs:808` |
+| 62 | text | Update | exact | `caspar-panel-inspector/src/form.rs:809` |
+| 67 | text | Invoke | exact | `caspar-panel-inspector/src/form.rs:810` |
+| 72 | text | Preview | exact | `caspar-panel-inspector/src/form.rs:811` |
+| 77 | text | Clear | exact | `caspar-panel-inspector/src/form.rs:812` |
+| 82 | text | Clear Video Layer | exact | `caspar-panel-inspector/src/form.rs:813` |
+| 87 | text | Clear Channel | exact | `caspar-panel-inspector/src/form.rs:763` |
+| 92 | text | Go to Top | exact | `caspar-panel-inspector/src/form.rs:815` |
+| 97 | text | Go to Bottom | exact | `caspar-panel-inspector/src/form.rs:816` |
+| 105 | text | Playout | exact | `caspar-panel-inspector/src/form.rs:800` |
 
 </details>
 
@@ -1148,7 +978,7 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 28 | text | Output | exact | `caspar-panel-inspector/src/form.rs:745` |
+| 28 | text | Output | exact | `caspar-panel-inspector/src/form.rs:746` |
 
 </details>
 
@@ -1156,12 +986,12 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 38 | text | Trigger on next | exact | `caspar-panel-inspector/src/form.rs:299` |
-| 85 | text | Defer | exact | `caspar-panel-inspector/src/form.rs:296` |
-| 95 | text | Tween | exact | `caspar-panel-inspector/src/form.rs:261` |
-| 165 | text | frm | exact | `caspar-panel-inspector/src/form.rs:234` |
-| 175 | text | Rotation | exact | `caspar-panel-inspector/src/form.rs:476` |
-| 185 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:247` |
+| 38 | text | Trigger on next | exact | `caspar-panel-inspector/src/form.rs:300` |
+| 85 | text | Defer | exact | `caspar-panel-inspector/src/form.rs:297` |
+| 95 | text | Tween | exact | `caspar-panel-inspector/src/form.rs:262` |
+| 165 | text | frm | exact | `caspar-panel-inspector/src/form.rs:235` |
+| 175 | text | Rotation | exact | `caspar-panel-inspector/src/form.rs:477` |
+| 185 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:248` |
 
 </details>
 
@@ -1169,9 +999,9 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 38 | text | Channel | exact | `caspar-panel-inspector/src/form.rs:824` |
-| 48 | text | Output delay | exact | `caspar-panel-inspector/src/form.rs:825` |
-| 73 | text | frm | exact | `caspar-panel-inspector/src/form.rs:234` |
+| 38 | text | Channel | exact | `caspar-panel-inspector/src/form.rs:825` |
+| 48 | text | Output delay | exact | `caspar-panel-inspector/src/form.rs:826` |
+| 73 | text | frm | exact | `caspar-panel-inspector/src/form.rs:235` |
 
 </details>
 
@@ -1179,10 +1009,10 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 25 | text | Video layer | exact | `caspar-panel-inspector/src/form.rs:833` |
-| 61 | text | Channel | exact | `caspar-panel-inspector/src/form.rs:824` |
-| 71 | text | Output delay | exact | `caspar-panel-inspector/src/form.rs:825` |
-| 96 | text | frm | exact | `caspar-panel-inspector/src/form.rs:234` |
+| 25 | text | Video layer | exact | `caspar-panel-inspector/src/form.rs:834` |
+| 61 | text | Channel | exact | `caspar-panel-inspector/src/form.rs:825` |
+| 71 | text | Output delay | exact | `caspar-panel-inspector/src/form.rs:826` |
+| 96 | text | frm | exact | `caspar-panel-inspector/src/form.rs:235` |
 
 </details>
 
@@ -1190,11 +1020,11 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 25 | text | Tween | exact | `caspar-panel-inspector/src/form.rs:261` |
-| 35 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:247` |
-| 58 | text | Defer | exact | `caspar-panel-inspector/src/form.rs:296` |
-| 68 | text | frm | exact | `caspar-panel-inspector/src/form.rs:234` |
-| 139 | text | Saturation | exact | `caspar-panel-inspector/src/form.rs:383` |
+| 25 | text | Tween | exact | `caspar-panel-inspector/src/form.rs:262` |
+| 35 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:248` |
+| 58 | text | Defer | exact | `caspar-panel-inspector/src/form.rs:297` |
+| 68 | text | frm | exact | `caspar-panel-inspector/src/form.rs:235` |
+| 139 | text | Saturation | exact | `caspar-panel-inspector/src/form.rs:384` |
 
 </details>
 
@@ -1202,21 +1032,18 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 40 | text | Shell commands are turned off. Settings → General → Rundown. | exact | `caspar-panel-inspector/src/form.rs:1535` |
-| 40 | text | Shell commands are turned off. Settings → General → Rundown. | exact | `caspar-panel-inspector/src/form.rs:1505` |
-| 53 | text | Command | exact | `caspar-panel-inspector/src/form.rs:889` |
-| 63 | placeholderText | program and arguments | exact | `caspar-panel-inspector/src/form.rs:892` |
-| 66 | toolTip | Quote any path that contains a space, the way you would in a terminal. | exact | `caspar-panel-inspector/src/form.rs:894` |
-| 73 | text | Run in | exact | `caspar-panel-inspector/src/form.rs:897` |
-| 83 | placeholderText | working folder (optional) | exact | `caspar-panel-inspector/src/form.rs:900` |
-| 90 | text | Trigger on next | exact | `caspar-panel-inspector/src/form.rs:299` |
-| 107 | text | Wait for it | exact | `caspar-panel-inspector/src/form.rs:904` |
-| 117 | text | hold the rundown until it exits | exact | `caspar-panel-inspector/src/form.rs:1317` |
-| 120 | toolTip | The client stops responding until the program exits or the timeout runs out. | exact | `caspar-panel-inspector/src/form.rs:1318` |
-| 117 | text | hold the rundown until it exits | exact | `caspar-panel-inspector/src/form.rs:1298` |
-| 120 | toolTip | The client stops responding until the program exits or the timeout runs out. | exact | `caspar-panel-inspector/src/form.rs:1299` |
-| 127 | text | Give up after | exact | `caspar-panel-inspector/src/form.rs:906` |
-| 146 | suffix |  s | exact | `caspar-panel-inspector/src/form.rs:911` |
+| 40 | text | Shell commands are turned off. Settings → General → Rundown. | exact | `caspar-panel-inspector/src/form.rs:1536` |
+| 53 | text | Command | exact | `caspar-panel-inspector/src/form.rs:890` |
+| 63 | placeholderText | program and arguments | exact | `caspar-panel-inspector/src/form.rs:893` |
+| 66 | toolTip | Quote any path that contains a space, the way you would in a terminal. | exact | `caspar-panel-inspector/src/form.rs:895` |
+| 73 | text | Run in | exact | `caspar-panel-inspector/src/form.rs:898` |
+| 83 | placeholderText | working folder (optional) | exact | `caspar-panel-inspector/src/form.rs:901` |
+| 90 | text | Trigger on next | exact | `caspar-panel-inspector/src/form.rs:300` |
+| 107 | text | Wait for it | exact | `caspar-panel-inspector/src/form.rs:905` |
+| 117 | text | hold the rundown until it exits | exact | `caspar-panel-inspector/src/form.rs:1318` |
+| 120 | toolTip | The client stops responding until the program exits or the timeout runs out. | exact | `caspar-panel-inspector/src/form.rs:1319` |
+| 127 | text | Give up after | exact | `caspar-panel-inspector/src/form.rs:907` |
+| 146 | suffix |  s | exact | `caspar-panel-inspector/src/form.rs:912` |
 
 </details>
 
@@ -1224,20 +1051,20 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 24 | tr | Button | exact | `caspar-panel-inspector/src/sections.rs:438` |
-| 26 | QCheckBox, tr | Show as button | exact | `caspar-panel-inspector/src/sections.rs:441` |
-| 27 | setToolTip | Show this item as a button on the Simple Mode grid | exact | `caspar-panel-inspector/src/sections.rs:441` |
-| 30 | QCheckBox, tr | Show next button | exact | `caspar-panel-inspector/src/sections.rs:450` |
-| 31 | setToolTip | Add a Next control to this item's button | exact | `caspar-panel-inspector/src/sections.rs:450` |
-| 34 | tr | Invokes | exact | `caspar-panel-inspector/src/sections.rs:438` |
-| 36 | QCheckBox, tr | Show invokes on group button | exact | `caspar-panel-inspector/src/sections.rs:460` |
-| 38 | setToolTip | When this template sits inside a group, show its labeled invokes as sub-buttons on the group's button | exact | `caspar-panel-inspector/src/sections.rs:461` |
-| 41 | tr | Dropdown | exact | `caspar-panel-inspector/src/sections.rs:438` |
-| 43 | QCheckBox, tr | Treat as dropdown | exact | `caspar-panel-inspector/src/sections.rs:471` |
-| 45 | setToolTip | Treat this group as a list to choose from: playing the group fires only the selected child | exact | `caspar-panel-inspector/src/sections.rs:472` |
-| 48 | tr | Shotbox | exact | `caspar-panel-inspector/src/sections.rs:438` |
-| 50 | QCheckBox, tr | Treat as shotbox | exact | `caspar-panel-inspector/src/sections.rs:486` |
-| 52 | setToolTip | Show this group as one key holding a row per child: the child's label on the⏎left, its own controls on the right.⏎⏎The group itself never fires. Each row fires… | exact | `caspar-panel-inspector/src/sections.rs:487` |
+| 24 | tr | Button | exact | `caspar-panel-inspector/src/sections.rs:448` |
+| 26 | QCheckBox, tr | Show as button | exact | `caspar-panel-inspector/src/sections.rs:451` |
+| 27 | setToolTip | Show this item as a button on the Simple Mode grid | exact | `caspar-panel-inspector/src/sections.rs:451` |
+| 30 | QCheckBox, tr | Show next button | exact | `caspar-panel-inspector/src/sections.rs:460` |
+| 31 | setToolTip | Add a Next control to this item's button | exact | `caspar-panel-inspector/src/sections.rs:460` |
+| 34 | tr | Invokes | exact | `caspar-panel-inspector/src/sections.rs:448` |
+| 36 | QCheckBox, tr | Show invokes on group button | exact | `caspar-panel-inspector/src/sections.rs:470` |
+| 38 | setToolTip | When this template sits inside a group, show its labeled invokes as sub-buttons on the group's button | exact | `caspar-panel-inspector/src/sections.rs:471` |
+| 41 | tr | Dropdown | exact | `caspar-panel-inspector/src/sections.rs:448` |
+| 43 | QCheckBox, tr | Treat as dropdown | exact | `caspar-panel-inspector/src/sections.rs:481` |
+| 45 | setToolTip | Treat this group as a list to choose from: playing the group fires only the selected child | exact | `caspar-panel-inspector/src/sections.rs:482` |
+| 48 | tr | Shotbox | exact | `caspar-panel-inspector/src/sections.rs:448` |
+| 50 | QCheckBox, tr | Treat as shotbox | exact | `caspar-panel-inspector/src/sections.rs:496` |
+| 52 | setToolTip | Show this group as one key holding a row per child: the child's label on the⏎left, its own controls on the right.⏎⏎The group itself never fires. Each row fires… | exact | `caspar-panel-inspector/src/sections.rs:497` |
 
 </details>
 
@@ -1245,14 +1072,14 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 38 | text | Direction | exact | `caspar-panel-inspector/src/form.rs:270` |
-| 91 | text | Color | exact | `caspar-panel-inspector/src/form.rs:682` |
-| 138 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:247` |
-| 151 | text | frm | exact | `caspar-panel-inspector/src/form.rs:234` |
-| 161 | text | Trigger on next | exact | `caspar-panel-inspector/src/form.rs:299` |
-| 171 | text | Tween | exact | `caspar-panel-inspector/src/form.rs:261` |
-| 181 | text | Use auto | exact | `caspar-panel-inspector/src/form.rs:636` |
-| 211 | text | Transition | exact | `caspar-panel-inspector/src/form.rs:238` |
+| 38 | text | Direction | exact | `caspar-panel-inspector/src/form.rs:271` |
+| 91 | text | Color | exact | `caspar-panel-inspector/src/form.rs:683` |
+| 138 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:248` |
+| 151 | text | frm | exact | `caspar-panel-inspector/src/form.rs:235` |
+| 161 | text | Trigger on next | exact | `caspar-panel-inspector/src/form.rs:300` |
+| 171 | text | Tween | exact | `caspar-panel-inspector/src/form.rs:262` |
+| 181 | text | Use auto | exact | `caspar-panel-inspector/src/form.rs:637` |
+| 211 | text | Transition | exact | `caspar-panel-inspector/src/form.rs:239` |
 
 </details>
 
@@ -1260,9 +1087,8 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 33 | QLabel, tr | Auto-Loop | exact | `caspar-panel-inspector/src/form.rs:174` |
-| 39 | setSuffix, tr |  sec | exact | `caspar-panel-inspector/src/form.rs:1422` |
-| 39 | setSuffix, tr |  sec | exact | `caspar-panel-inspector/src/form.rs:1402` |
+| 33 | QLabel, tr | Auto-Loop | exact | `caspar-panel-inspector/src/form.rs:175` |
+| 39 | setSuffix, tr |  sec | exact | `caspar-panel-inspector/src/form.rs:1423` |
 
 </details>
 
@@ -1270,14 +1096,14 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 75 | text | Use auto | exact | `caspar-panel-inspector/src/form.rs:636` |
-| 85 | text | frm | exact | `caspar-panel-inspector/src/form.rs:234` |
-| 132 | text | Trigger on next | exact | `caspar-panel-inspector/src/form.rs:299` |
-| 169 | text | Auto play | exact | `caspar-panel-inspector/src/form.rs:620` |
-| 189 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:247` |
-| 199 | text | Direction | exact | `caspar-panel-inspector/src/form.rs:270` |
-| 209 | text | Tween | exact | `caspar-panel-inspector/src/form.rs:261` |
-| 219 | text | Transition | exact | `caspar-panel-inspector/src/form.rs:238` |
+| 75 | text | Use auto | exact | `caspar-panel-inspector/src/form.rs:637` |
+| 85 | text | frm | exact | `caspar-panel-inspector/src/form.rs:235` |
+| 132 | text | Trigger on next | exact | `caspar-panel-inspector/src/form.rs:300` |
+| 169 | text | Auto play | exact | `caspar-panel-inspector/src/form.rs:621` |
+| 189 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:248` |
+| 199 | text | Direction | exact | `caspar-panel-inspector/src/form.rs:271` |
+| 209 | text | Tween | exact | `caspar-panel-inspector/src/form.rs:262` |
+| 219 | text | Transition | exact | `caspar-panel-inspector/src/form.rs:239` |
 
 </details>
 
@@ -1286,28 +1112,20 @@ None.
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
 | 61 | QLabel | Auto-play | exact | `caspar-panel-inspector/src/template.rs:695` |
-| 79 | QLabel | Auto-Loop | exact | `caspar-panel-inspector/src/form.rs:174` |
-| 88 | setSuffix, tr |  sec | exact | `caspar-panel-inspector/src/form.rs:1422` |
-| 88 | setSuffix, tr |  sec | exact | `caspar-panel-inspector/src/form.rs:1402` |
-| 115 | QPushButton | Update | exact | `caspar-panel-inspector/src/form.rs:808` |
-| 118 | setToolTip | Send the template data below to the on-air template | exact | `caspar-panel-inspector/src/template.rs:934` |
+| 79 | QLabel | Auto-Loop | exact | `caspar-panel-inspector/src/form.rs:175` |
+| 88 | setSuffix, tr |  sec | exact | `caspar-panel-inspector/src/form.rs:1423` |
+| 115 | QPushButton | Update | exact | `caspar-panel-inspector/src/form.rs:809` |
+| 118 | setToolTip | Send the template data below to the on-air template | exact | `caspar-panel-inspector/src/template.rs:936` |
 | 134 | addItem | Ignore | exact | `caspar-panel-inspector/src/template.rs:21` |
 | 135 | addItem | innerText | exact | `caspar-panel-inspector/src/template.rs:21` |
 | 136 | addItem | innerHTML | exact | `caspar-panel-inspector/src/template.rs:21` |
-| 311 | setTitle | New Template Data | exact | `caspar-panel-inspector/src/simple_inspector.rs:277` |
-| 337 | setText | f%1 | format | `caspar-panel-inspector/src/simple_inspector.rs:278` |
-| 487 | setTitle | Edit Template Data | exact | `caspar-panel-inspector/src/simple_inspector.rs:283` |
+| 311 | setTitle | New Template Data | exact | `caspar-panel-inspector/src/simple_inspector.rs:281` |
+| 337 | setText | f%1 | format | `caspar-panel-inspector/src/simple_inspector.rs:282` |
+| 487 | setTitle | Edit Template Data | exact | `caspar-panel-inspector/src/simple_inspector.rs:287` |
 | 905 | QPushButton, tr | Refresh | exact | `caspar-panel-inspector/src/template.rs:611` |
 | 908 | setToolTip | Read the tab again now | exact | `caspar-panel-inspector/src/template.rs:612` |
 | 927 | setHeaderLabels | Column | exact | `caspar-panel-inspector/src/template.rs:643` |
 | 927 | setHeaderLabels | Value | exact | `caspar-panel-inspector/src/key_value_dialog.rs:171` |
-| 311 | setTitle | New Template Data | exact | `caspar-panel-inspector/src/simple_inspector.rs:276` |
-| 337 | setText | f%1 | format | `caspar-panel-inspector/src/simple_inspector.rs:277` |
-| 487 | setTitle | Edit Template Data | exact | `caspar-panel-inspector/src/simple_inspector.rs:282` |
-| 905 | QPushButton, tr | Refresh | exact | `caspar-panel-inspector/src/template.rs:611` |
-| 908 | setToolTip | Read the tab again now | exact | `caspar-panel-inspector/src/template.rs:612` |
-| 927 | setHeaderLabels | Column | exact | `caspar-panel-inspector/src/template.rs:643` |
-| 927 | setHeaderLabels | Value | exact | `caspar-panel-inspector/src/key_value_dialog.rs:169` |
 | 964 | setText, tr | sheetConnection | exact | `caspar-panel-inspector/src/template.rs:505` |
 | 968 | setText, tr | declared without a "tab" — nothing can be read | exact | `caspar-panel-inspector/src/template.rs:509` |
 | 987 | setToolTip, tr | Sets are found by counting runs of member rows, the way the template's own findTeams() does. | exact | `caspar-panel-inspector/src/template.rs:528` |
@@ -1325,26 +1143,24 @@ None.
 
 </details>
 
-<details><summary><code>src/Widgets/Inspector/InspectorTemplateWidget.ui</code>: 13/14 same wording (caspar-panel-inspector)</summary>
+<details><summary><code>src/Widgets/Inspector/InspectorTemplateWidget.ui</code>: 14/14 same wording (caspar-panel-inspector)</summary>
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
 | 31 | text | Flash layer | not shown | hidden in the constructor (labelFlashlayerField-&gt;hide()) |
-| 31 | text | Flash layer | similar | `caspar-panel-inspector/src/command_props.rs:1571` |
 | 57 | text | Use stored data | exact | `caspar-panel-inspector/src/template.rs:690` |
 | 94 | text | Use uppercase data | exact | `caspar-panel-inspector/src/template.rs:691` |
-| 131 | text | Trigger on next | exact | `caspar-panel-inspector/src/form.rs:299` |
+| 131 | text | Trigger on next | exact | `caspar-panel-inspector/src/form.rs:300` |
 | 168 | text | Send as JSON | exact | `caspar-panel-inspector/src/template.rs:693` |
 | 205 | text | Newline behavior | exact | `caspar-panel-inspector/src/template.rs:694` |
-| 266 | toolTip | Add new field | exact | `caspar-panel-inspector/src/template.rs:908` |
-| 294 | toolTip | Remove field | exact | `caspar-panel-inspector/src/template.rs:905` |
-| 325 | text | Key | exact | `caspar-panel-inspector/src/form.rs:446` |
+| 266 | toolTip | Add new field | exact | `caspar-panel-inspector/src/template.rs:910` |
+| 294 | toolTip | Remove field | exact | `caspar-panel-inspector/src/template.rs:907` |
+| 325 | text | Key | exact | `caspar-panel-inspector/src/form.rs:447` |
 | 330 | text | Value | exact | `caspar-panel-inspector/src/key_value_dialog.rs:171` |
-| 330 | text | Value | exact | `caspar-panel-inspector/src/key_value_dialog.rs:169` |
-| 363 | toolTip | Import field names (and optionally values) from window.debugData in the HTML template | exact | `caspar-panel-inspector/src/template.rs:947` |
-| 366 | text | Import Fields | exact | `caspar-panel-inspector/src/template.rs:946` |
-| 376 | toolTip | When checked, import both keys and values. When unchecked, import only field names with empty values. | exact | `caspar-panel-inspector/src/template.rs:942` |
-| 379 | text | + values | exact | `caspar-panel-inspector/src/template.rs:943` |
+| 363 | toolTip | Import field names (and optionally values) from window.debugData in the HTML template | exact | `caspar-panel-inspector/src/template.rs:949` |
+| 366 | text | Import Fields | exact | `caspar-panel-inspector/src/template.rs:948` |
+| 376 | toolTip | When checked, import both keys and values. When unchecked, import only field names with empty values. | exact | `caspar-panel-inspector/src/template.rs:944` |
+| 379 | text | + values | exact | `caspar-panel-inspector/src/template.rs:945` |
 
 </details>
 
@@ -1352,28 +1168,28 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 22 | QCheckBox | Fill | exact | `caspar-panel-inspector/src/sections.rs:593` |
-| 24 | QLabel | X | exact | `caspar-panel-inspector/src/sections.rs:819` |
-| 26 | QLabel | Y | exact | `caspar-panel-inspector/src/sections.rs:819` |
-| 29 | QLabel | W | exact | `caspar-panel-inspector/src/sections.rs:819` |
-| 36 | QCheckBox | Opacity | exact | `caspar-panel-inspector/src/form.rs:401` |
-| 42 | QCheckBox | Rotation | exact | `caspar-panel-inspector/src/form.rs:476` |
-| 50 | QCheckBox | Anchor | exact | `caspar-panel-inspector/src/sections.rs:593` |
+| 22 | QCheckBox | Fill | exact | `caspar-panel-inspector/src/sections.rs:603` |
+| 24 | QLabel | X | exact | `caspar-panel-inspector/src/sections.rs:831` |
+| 26 | QLabel | Y | exact | `caspar-panel-inspector/src/sections.rs:831` |
+| 29 | QLabel | W | exact | `caspar-panel-inspector/src/sections.rs:831` |
+| 36 | QCheckBox | Opacity | exact | `caspar-panel-inspector/src/form.rs:402` |
+| 42 | QCheckBox | Rotation | exact | `caspar-panel-inspector/src/form.rs:477` |
+| 50 | QCheckBox | Anchor | exact | `caspar-panel-inspector/src/sections.rs:603` |
 | 59 | QCheckBox | Crop | exact | `caspar-panel-inspector/src/panel.rs:125` |
-| 61 | QLabel | L | exact | `caspar-panel-inspector/src/sections.rs:819` |
-| 63 | QLabel | T | exact | `caspar-panel-inspector/src/sections.rs:819` |
-| 66 | QLabel | R | exact | `caspar-panel-inspector/src/sections.rs:819` |
-| 68 | QLabel | B | exact | `caspar-panel-inspector/src/sections.rs:819` |
-| 73 | QCheckBox | Clip | exact | `caspar-panel-inspector/src/sections.rs:593` |
-| 87 | QCheckBox | Bright | exact | `caspar-panel-inspector/src/sections.rs:593` |
-| 92 | QCheckBox | Contrast | exact | `caspar-panel-inspector/src/form.rs:374` |
-| 97 | QCheckBox | Saturat. | exact | `caspar-panel-inspector/src/sections.rs:593` |
-| 102 | QCheckBox | Volume | exact | `caspar-panel-inspector/src/form.rs:392` |
-| 108 | QCheckBox | Entrance | exact | `caspar-panel-inspector/src/sections.rs:594` |
-| 115 | setSuffix |  fr | exact | `caspar-panel-inspector/src/sections.rs:936` |
-| 134 | QLabel | From | exact | `caspar-panel-inspector/src/sections.rs:903` |
-| 136 | QLabel | To | exact | `caspar-panel-inspector/src/sections.rs:903` |
-| 139 | QLabel | Dur | exact | `caspar-panel-inspector/src/sections.rs:903` |
+| 61 | QLabel | L | exact | `caspar-panel-inspector/src/sections.rs:831` |
+| 63 | QLabel | T | exact | `caspar-panel-inspector/src/sections.rs:831` |
+| 66 | QLabel | R | exact | `caspar-panel-inspector/src/sections.rs:831` |
+| 68 | QLabel | B | exact | `caspar-panel-inspector/src/sections.rs:831` |
+| 73 | QCheckBox | Clip | exact | `caspar-panel-inspector/src/sections.rs:603` |
+| 87 | QCheckBox | Bright | exact | `caspar-panel-inspector/src/sections.rs:603` |
+| 92 | QCheckBox | Contrast | exact | `caspar-panel-inspector/src/form.rs:375` |
+| 97 | QCheckBox | Saturat. | exact | `caspar-panel-inspector/src/sections.rs:603` |
+| 102 | QCheckBox | Volume | exact | `caspar-panel-inspector/src/form.rs:393` |
+| 108 | QCheckBox | Entrance | exact | `caspar-panel-inspector/src/sections.rs:604` |
+| 115 | setSuffix |  fr | exact | `caspar-panel-inspector/src/sections.rs:948` |
+| 134 | QLabel | From | exact | `caspar-panel-inspector/src/sections.rs:915` |
+| 136 | QLabel | To | exact | `caspar-panel-inspector/src/sections.rs:915` |
+| 139 | QLabel | Dur | exact | `caspar-panel-inspector/src/sections.rs:915` |
 
 </details>
 
@@ -1381,11 +1197,11 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 25 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:247` |
-| 83 | text | Volume | exact | `caspar-panel-inspector/src/form.rs:392` |
-| 93 | text | Defer | exact | `caspar-panel-inspector/src/form.rs:296` |
-| 103 | text | Tween | exact | `caspar-panel-inspector/src/form.rs:261` |
-| 126 | text | frm | exact | `caspar-panel-inspector/src/form.rs:234` |
+| 25 | text | Duration | exact | `caspar-panel-inspector/src/form.rs:248` |
+| 83 | text | Volume | exact | `caspar-panel-inspector/src/form.rs:393` |
+| 93 | text | Defer | exact | `caspar-panel-inspector/src/form.rs:297` |
+| 103 | text | Tween | exact | `caspar-panel-inspector/src/form.rs:262` |
+| 126 | text | frm | exact | `caspar-panel-inspector/src/form.rs:235` |
 
 </details>
 
@@ -1396,15 +1212,12 @@ None.
 | 137 | setText | %1 items selected. A change here is made to all of them - transitions, clip and template settings to those of the same kind. | format | `caspar-panel-inspector/src/panel.rs:66` |
 | 142 | addTab | Inspector | exact | `caspar-panel-inspector/src/panel.rs:573` |
 | 157 | addAction, setText | Collapse | exact | `caspar-panel-inspector/src/panel.rs:578` |
-| 142 | addTab | Inspector | exact | `caspar-panel-inspector/src/panel.rs:567` |
-| 157 | addAction, setText | Collapse | exact | `caspar-panel-inspector/src/panel.rs:571` |
 | 180 | setText | Simple Mode | exact | `caspar-panel-inspector/src/panel.rs:137` |
 | 217 | setText | Template Settings | exact | `caspar-panel-inspector/src/panel.rs:142` |
 | 266 | setText | Embedded Transform | exact | `caspar-panel-inspector/src/panel.rs:149` |
 | 277 | setText | Shell Command | exact | `caspar-panel-inspector/src/panel.rs:150` |
 | 286 | setText | NDI Input | exact | `caspar-panel-inspector/src/panel.rs:151` |
 | 528 | setText | Expand | exact | `caspar-panel-inspector/src/panel.rs:578` |
-| 528 | setText | Expand | exact | `caspar-panel-inspector/src/panel.rs:571` |
 
 </details>
 
@@ -1413,20 +1226,20 @@ None.
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
 | 151 | text | Metadata | exact | `caspar-panel-inspector/src/panel.rs:138` |
-| 174 | text | Output | exact | `caspar-panel-inspector/src/form.rs:745` |
-| 197 | text | Invoke | exact | `caspar-panel-inspector/src/form.rs:809` |
+| 174 | text | Output | exact | `caspar-panel-inspector/src/form.rs:746` |
+| 197 | text | Invoke | exact | `caspar-panel-inspector/src/form.rs:810` |
 | 220 | text | Template | exact | `caspar-panel-inspector/src/panel.rs:141` |
 | 243 | text | Video | exact | `caspar-panel-inspector/src/panel.rs:95` |
-| 266 | text | Blend Mode | exact | `caspar-panel-inspector/src/form.rs:355` |
-| 289 | text | Brightness | exact | `caspar-panel-inspector/src/form.rs:365` |
-| 312 | text | Contrast | exact | `caspar-panel-inspector/src/form.rs:374` |
+| 266 | text | Blend Mode | exact | `caspar-panel-inspector/src/form.rs:356` |
+| 289 | text | Brightness | exact | `caspar-panel-inspector/src/form.rs:366` |
+| 312 | text | Contrast | exact | `caspar-panel-inspector/src/form.rs:375` |
 | 335 | text | Clipping | exact | `caspar-panel-inspector/src/panel.rs:99` |
 | 358 | text | Transform | exact | `caspar-panel-inspector/src/panel.rs:100` |
-| 381 | text | Grid | exact | `caspar-panel-inspector/src/form.rs:425` |
+| 381 | text | Grid | exact | `caspar-panel-inspector/src/form.rs:426` |
 | 404 | text | Levels | exact | `caspar-panel-inspector/src/panel.rs:102` |
-| 427 | text | Opacity | exact | `caspar-panel-inspector/src/form.rs:401` |
-| 450 | text | Saturation | exact | `caspar-panel-inspector/src/form.rs:383` |
-| 473 | text | Volume | exact | `caspar-panel-inspector/src/form.rs:392` |
+| 427 | text | Opacity | exact | `caspar-panel-inspector/src/form.rs:402` |
+| 450 | text | Saturation | exact | `caspar-panel-inspector/src/form.rs:384` |
+| 473 | text | Volume | exact | `caspar-panel-inspector/src/form.rs:393` |
 | 496 | text | DeckLink Input | exact | `caspar-panel-inspector/src/panel.rs:106` |
 | 519 | text | GPI Output | exact | `caspar-panel-inspector/src/panel.rs:107` |
 | 542 | text | Image Scroller | exact | `caspar-panel-inspector/src/panel.rs:108` |
@@ -1444,7 +1257,7 @@ None.
 | 818 | text | Playout Command | exact | `caspar-panel-inspector/src/panel.rs:120` |
 | 841 | text | Fade Out | exact | `caspar-panel-inspector/src/panel.rs:121` |
 | 864 | text | Free Transform | exact | `caspar-panel-inspector/src/panel.rs:122` |
-| 887 | text | Rotation | exact | `caspar-panel-inspector/src/form.rs:476` |
+| 887 | text | Rotation | exact | `caspar-panel-inspector/src/form.rs:477` |
 | 910 | text | Anchor Point | exact | `caspar-panel-inspector/src/panel.rs:124` |
 | 933 | text | Crop | exact | `caspar-panel-inspector/src/panel.rs:125` |
 | 956 | text | HTTP GET Request | exact | `caspar-panel-inspector/src/panel.rs:126` |
@@ -1461,10 +1274,10 @@ None.
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
 | 13 | addItem | Text | exact | `caspar-panel-inspector/src/key_value_dialog.rs:6` |
-| 14 | addItem | Integer | exact | `caspar-panel-inspector/src/form.rs:876` |
+| 14 | addItem | Integer | exact | `caspar-panel-inspector/src/form.rs:877` |
 | 15 | addItem | Decimal | exact | `caspar-panel-inspector/src/key_value_dialog.rs:8` |
-| 16 | addItem | Boolean | exact | `caspar-panel-inspector/src/form.rs:876` |
-| 17 | addItem | Color | exact | `caspar-panel-inspector/src/form.rs:682` |
+| 16 | addItem | Boolean | exact | `caspar-panel-inspector/src/form.rs:877` |
+| 17 | addItem | Color | exact | `caspar-panel-inspector/src/form.rs:683` |
 | 18 | addItem | Cycle | exact | `caspar-panel-inspector/src/key_value_dialog.rs:11` |
 
 </details>
@@ -1478,12 +1291,7 @@ None.
 | 46 | placeholderText | option1\|option2\|option3 | exact | `caspar-panel-inspector/src/key_value_dialog.rs:199` |
 | 66 | text | Value | exact | `caspar-panel-inspector/src/key_value_dialog.rs:171` |
 | 85 | text | &OK | exact | `caspar-panel-inspector/src/key_value_dialog.rs:214` |
-| 23 | text | Mode | exact | `caspar-panel-inspector/src/key_value_dialog.rs:183` |
-| 36 | text | Values | exact | `caspar-panel-inspector/src/key_value_dialog.rs:194` |
-| 46 | placeholderText | option1\|option2\|option3 | exact | `caspar-panel-inspector/src/key_value_dialog.rs:197` |
-| 66 | text | Value | exact | `caspar-panel-inspector/src/key_value_dialog.rs:169` |
-| 85 | text | &OK | exact | `caspar-panel-inspector/src/key_value_dialog.rs:212` |
-| 95 | text | Key | exact | `caspar-panel-inspector/src/form.rs:446` |
+| 95 | text | Key | exact | `caspar-panel-inspector/src/form.rs:447` |
 
 </details>
 
@@ -1539,18 +1347,12 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 94 | QLabel | Default | exact | `caspar-panel-library/src/view.rs:176` |
-| 97 | QLabel | CH | exact | `caspar-panel-library/src/view.rs:180` |
-| 105 | QLabel | L | exact | `caspar-panel-library/src/view.rs:192` |
-| 135 | addTab | Library | exact | `caspar-panel-library/src/panel.rs:27` |
-| 150 | addAction, setText | Collapse | exact | `caspar-panel-library/src/view.rs:159` |
-| 161 | setText | Expand | exact | `caspar-panel-library/src/view.rs:159` |
-| 94 | QLabel | Default | exact | `caspar-panel-library/src/view.rs:175` |
-| 97 | QLabel | CH | exact | `caspar-panel-library/src/view.rs:179` |
-| 105 | QLabel | L | exact | `caspar-panel-library/src/view.rs:191` |
-| 135 | addTab | Library | exact | `caspar-panel-library/src/panel.rs:27` |
-| 150 | addAction, setText | Collapse | exact | `caspar-panel-library/src/view.rs:158` |
-| 161 | setText | Expand | exact | `caspar-panel-library/src/view.rs:158` |
+| 94 | QLabel | Default | exact | `caspar-panel-library/src/view.rs:199` |
+| 97 | QLabel | CH | exact | `caspar-panel-library/src/view.rs:203` |
+| 105 | QLabel | L | exact | `caspar-panel-library/src/view.rs:215` |
+| 135 | addTab | Library | exact | `caspar-panel-library/src/panel.rs:28` |
+| 150 | addAction, setText | Collapse | exact | `caspar-panel-library/src/view.rs:182` |
+| 161 | setText | Expand | exact | `caspar-panel-library/src/view.rs:182` |
 | 239 | setText | Audio | exact | `caspar-panel-library/src/rows.rs:54` |
 | 249 | setText | Image | exact | `caspar-panel-library/src/tools.rs:67` |
 | 259 | setText | Image Scroller | exact | `caspar-panel-library/src/tools.rs:74` |
@@ -1596,11 +1398,11 @@ None.
 | 622 | setText | Route Video Layer | exact | `caspar-panel-library/src/tools.rs:354` |
 | 631 | setText | Separator | exact | `caspar-panel-library/src/tools.rs:361` |
 | 640 | setText | Solid Color | exact | `caspar-panel-library/src/tools.rs:368` |
-| 653 | addAction | Add item | exact | `caspar-panel-library/src/panel.rs:65` |
-| 656 | addAction | Add stored data | exact | `caspar-panel-library/src/panel.rs:68` |
-| 659 | addAction | Add image | exact | `caspar-panel-library/src/panel.rs:66` |
-| 660 | addAction | Add as image scroller | exact | `caspar-panel-library/src/panel.rs:67` |
-| 665 | addAction | Delete | exact | `caspar-panel-library/src/panel.rs:69` |
+| 653 | addAction | Add item | exact | `caspar-panel-library/src/panel.rs:66` |
+| 656 | addAction | Add stored data | exact | `caspar-panel-library/src/panel.rs:69` |
+| 659 | addAction | Add image | exact | `caspar-panel-library/src/panel.rs:67` |
+| 660 | addAction | Add as image scroller | exact | `caspar-panel-library/src/panel.rs:68` |
+| 665 | addAction | Delete | exact | `caspar-panel-library/src/panel.rs:70` |
 | 698 | setToolTip | How the Library is ordered.⏎⏎Size and date come from the server's own listing. Items it did not⏎report a size or a date for sort to the end rather than to the … | exact | `caspar-panel-library/src/view.rs:34` |
 | 846 | setItemText | Audio (%1) | format | `caspar-panel-library/src/rows.rs:68` |
 | 847 | setItemText | Images (%1) | format | `caspar-panel-library/src/rows.rs:69` |
@@ -1619,26 +1421,18 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 81 | placeholderText | Filter the Library | exact | `caspar-panel-library/src/view.rs:496` |
-| 161 | text | Name | exact | `caspar-panel-library/src/presets.rs:112` |
+| 81 | placeholderText | Filter the Library | exact | `caspar-panel-library/src/view.rs:601` |
+| 161 | text | Name | exact | `caspar-panel-library/src/presets.rs:119` |
 | 166 | text | Id | not shown | the Library trees have headerVisible false |
 | 171 | text | Label | exact | `caspar-common/src/find_replace_rules.rs:34` |
 | 176 | text | DeviceName | not shown | the Library trees have headerVisible false |
 | 181 | text | Type | exact | `caspar-common/src/server_config_schema.rs:804` |
 | 186 | text | ThumbnailId | not shown | the Library trees have headerVisible false |
-| 81 | placeholderText | Filter the Library | exact | `caspar-panel-library/src/view.rs:492` |
-| 161 | text | Name | exact | `caspar-panel-library/src/presets.rs:112` |
-| 166 | text | Id | missing |  |
-| 171 | text | Label | exact | `caspar-common/src/find_replace_rules.rs:34` |
-| 176 | text | DeviceName | missing |  |
-| 181 | text | Type | exact | `caspar-common/src/server_config_schema.rs:804` |
-| 186 | text | ThumbnailId | missing |  |
-| 191 | text | Library | exact | `caspar-panel-library/src/panel.rs:27` |
+| 191 | text | Library | exact | `caspar-panel-library/src/panel.rs:28` |
 | 217 | text | Mixer | exact | `caspar-panel-library/src/tools.rs:10` |
 | 243 | text | Other | exact | `caspar-panel-library/src/tools.rs:10` |
 | 354 | text | Timecode | exact | `caspar-common/src/rundown_helper.rs:25` |
 | 784 | text | Value | exact | `caspar-panel-inspector/src/key_value_dialog.rs:171` |
-| 784 | text | Value | exact | `caspar-panel-inspector/src/key_value_dialog.rs:169` |
 
 </details>
 
@@ -1647,7 +1441,6 @@ None.
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
 | 13 | windowTitle | Live | exact | `caspar-preview/src/live.rs:22` |
-| 13 | windowTitle | Live | exact | `caspar-preview/src/live.rs:18` |
 
 </details>
 
@@ -1656,25 +1449,16 @@ None.
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
 | 26 | setText | Expand | exact | `caspar-preview/src/widgets.rs:9` |
-| 69 | setTitle | Dropdown | exact | `caspar-panel-inspector/src/sections.rs:438` |
-| 75 | setTitle | Audio Track | exact | `caspar-preview/src/live.rs:416` |
-| 78 | setTitle | Audio | exact | `caspar-preview/src/live.rs:415` |
-| 81 | addAction | Mute | exact | `caspar-preview/src/live.rs:424` |
-| 85 | setTitle | Connect to | exact | `caspar-preview/src/live.rs:401` |
-| 90 | addAction | Window Mode | exact | `caspar-preview/src/live.rs:429` |
+| 69 | setTitle | Dropdown | exact | `caspar-panel-inspector/src/sections.rs:448` |
+| 75 | setTitle | Audio Track | exact | `caspar-preview/src/live.rs:422` |
+| 78 | setTitle | Audio | exact | `caspar-preview/src/live.rs:421` |
+| 81 | addAction | Mute | exact | `caspar-preview/src/live.rs:430` |
+| 85 | setTitle | Connect to | exact | `caspar-preview/src/live.rs:407` |
+| 90 | addAction | Window Mode | exact | `caspar-preview/src/live.rs:435` |
 | 93 | addAction, setText | Collapse | exact | `caspar-preview/src/widgets.rs:9` |
 | 147 | addAction | Device: %1, Channel: %2 (Fill) | format | `caspar-preview/src/live.rs:185` |
 | 148 | addAction | Device: %1, Channel: %2 (Key) | format | `caspar-preview/src/live.rs:185` |
-| 153 | addAction | Disconnect | exact | `caspar-preview/src/live.rs:409` |
-| 75 | setTitle | Audio Track | exact | `caspar-preview/src/live.rs:411` |
-| 78 | setTitle | Audio | exact | `caspar-preview/src/live.rs:410` |
-| 81 | addAction | Mute | exact | `caspar-preview/src/live.rs:419` |
-| 85 | setTitle | Connect to | exact | `caspar-preview/src/live.rs:396` |
-| 90 | addAction | Window Mode | exact | `caspar-preview/src/live.rs:424` |
-| 93 | addAction, setText | Collapse | exact | `caspar-preview/src/widgets.rs:9` |
-| 147 | addAction | Device: %1, Channel: %2 (Fill) | format | `caspar-preview/src/live.rs:181` |
-| 148 | addAction | Device: %1, Channel: %2 (Key) | format | `caspar-preview/src/live.rs:181` |
-| 153 | addAction | Disconnect | exact | `caspar-preview/src/live.rs:404` |
+| 153 | addAction | Disconnect | exact | `caspar-preview/src/live.rs:415` |
 
 </details>
 
@@ -1683,7 +1467,6 @@ None.
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
 | 38 | title | Live | exact | `caspar-preview/src/live.rs:22` |
-| 38 | title | Live | exact | `caspar-preview/src/live.rs:18` |
 
 </details>
 
@@ -1711,7 +1494,7 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 31 | QLabel | LOUDNESS | exact | `caspar-preview/src/loudness_readout.rs:164` |
+| 31 | QLabel | LOUDNESS | exact | `caspar-preview/src/loudness_readout.rs:181` |
 | 80 | setText | I %1  M %2 | format | `caspar-preview/src/loudness_readout.rs:67` |
 | 82 | setText | I %1%2 | format | `caspar-preview/src/loudness_readout.rs:72` |
 | 83 | setText | LUFS S · R128, NDI | exact | `caspar-preview/src/loudness_readout.rs:75` |
@@ -1721,7 +1504,6 @@ None.
 </details>
 
 <details><summary><code>src/Widgets/MainWindow.cpp</code>: 107/107 same wording (caspar-ui, caspar-client)</summary>
-<details><summary><code>src/Widgets/MainWindow.cpp</code>: 105/107 same wording (caspar-ui, caspar-client)</summary>
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
@@ -1731,8 +1513,7 @@ None.
 | 309 | addButton | Open | exact | `caspar-ui/src/shortcuts/key_names.rs:223` |
 | 310 | addButton | Delete | exact | `caspar-ui/src/shortcuts/key_names.rs:284` |
 | 311 | addButton | Not Now | exact | `caspar-rundown-io/src/recovery.rs:43` |
-| 356 | setTitle | Open Recent Rundown | exact | `caspar-ui/src/app.rs:1532` |
-| 356 | setTitle | Open Recent Rundown | exact | `caspar-ui/src/app.rs:1419` |
+| 356 | setTitle | Open Recent Rundown | exact | `caspar-ui/src/app.rs:1670` |
 | 360 | addAction | New Rundown | exact | `caspar-ui/src/menu.rs:241` |
 | 360 | addAction | Ctrl+N | exact | `caspar-ui/src/menu.rs:241` |
 | 361 | addAction | Open Rundown... | exact | `caspar-ui/src/menu.rs:242` |
@@ -1750,7 +1531,6 @@ None.
 | 376 | addAction | Export Run Sheet... | exact | `caspar-ui/src/menu.rs:257` |
 | 383 | getSaveFileName, warning | Export Run Sheet | exact | `caspar-ui/src/host/sheets.rs:52` |
 | 383 | getSaveFileName | PDF (\*.pdf) | exact | `caspar-ui/src/host/sheets.rs:55` |
-| 383 | getSaveFileName | PDF (\*.pdf) | missing |  |
 | 392 | addAction | Export As-Run Log... | exact | `caspar-ui/src/menu.rs:258` |
 | 394 | addAction | Quit | exact | `caspar-ui/src/menu.rs:260` |
 | 407 | addAction | Find and Replace... | exact | `caspar-ui/src/menu.rs:269` |
@@ -1758,8 +1538,7 @@ None.
 | 410 | addAction | Settings... | exact | `caspar-ui/src/menu.rs:271` |
 | 410 | addAction | Ctrl+, | exact | `caspar-ui/src/menu.rs:271` |
 | 414 | addAction | Compact View | exact | `caspar-ui/src/menu.rs:277` |
-| 419 | addAction | Simple Mode | exact | `caspar-ui/src/app.rs:2093` |
-| 419 | addAction | Simple Mode | exact | `caspar-ui/src/app.rs:1853` |
+| 419 | addAction | Simple Mode | exact | `caspar-ui/src/app.rs:2115` |
 | 428 | addAction | Split Horizontal | exact | `caspar-ui/src/menu.rs:281` |
 | 428 | addAction | Ctrl+\\ | exact | `caspar-ui/src/menu.rs:281` |
 | 429 | addAction | Split Vertical | exact | `caspar-ui/src/menu.rs:282` |
@@ -1799,7 +1578,7 @@ None.
 | 494 | addAction | Next | exact | `caspar-ui/src/menu.rs:331` |
 | 495 | addAction | Update | exact | `caspar-ui/src/menu.rs:332` |
 | 496 | addAction | Invoke | exact | `caspar-ui/src/menu.rs:333` |
-| 497 | addAction | Preview | exact | `caspar-ui/src/appearance.rs:30` |
+| 497 | addAction | Preview | exact | `caspar-ui/src/appearance.rs:31` |
 | 499 | addAction | Clear | exact | `caspar-ui/src/menu.rs:336` |
 | 500 | addAction | Clear Video Layer | exact | `caspar-ui/src/menu.rs:337` |
 | 501 | addAction | Clear Channel | exact | `caspar-ui/src/menu.rs:338` |
@@ -1822,30 +1601,19 @@ None.
 | 604 | setText | File | exact | `caspar-ui/src/menu.rs:239` |
 | 605 | setText | Edit | exact | `caspar-ui/src/menu.rs:264` |
 | 606 | setText | View | exact | `caspar-ui/src/menu.rs:275` |
-| 607 | setText | Library | exact | `caspar-ui/src/appearance.rs:27` |
-| 608 | setText | Rundown | exact | `caspar-ui/src/app.rs:2112` |
+| 607 | setText | Library | exact | `caspar-ui/src/appearance.rs:28` |
+| 608 | setText | Rundown | exact | `caspar-ui/src/app.rs:2125` |
 | 609 | setText | Playout | exact | `caspar-ui/src/menu.rs:324` |
 | 610 | setText | Other | exact | `caspar-ui/src/gateway_parity.rs:534` |
 | 611 | setText | Help | exact | `caspar-ui/src/menu.rs:357` |
-| 628 | addAction | Clear Menu | exact | `caspar-ui/src/app.rs:1545` |
+| 628 | addAction | Clear Menu | exact | `caspar-ui/src/app.rs:1683` |
 | 784 | information, getItem, getSaveFileName, warning | Export As-Run Log | exact | `caspar-ui/src/host/as_run_export.rs:28` |
 | 785 | information | Nothing has gone to air yet, so there is no as-run log to export.⏎⏎Every play, stop, next and clear sent to a server is written to it as it happens, one file a… | exact | `caspar-ui/src/host/as_run_export.rs:35` |
-| 792 | getItem | Day to export: | exact | `caspar-ui/src/host/as_run_export.rs:186` |
+| 792 | getItem | Day to export: | exact | `caspar-ui/src/host/as_run_export.rs:191` |
 | 798 | getSaveFileName | CSV files (\*.csv) | exact | `caspar-ui/src/host/as_run_export.rs:31` |
 | 809 | warning | Could not write %1. | format | `caspar-ui/src/host/as_run_export.rs:84` |
-| 1235 | question | Restart the Client? | exact | `caspar-ui/src/app.rs:1885` |
-| 608 | setText | Rundown | exact | `caspar-ui/src/app.rs:1872` |
-| 609 | setText | Playout | exact | `caspar-ui/src/menu.rs:324` |
-| 610 | setText | Other | exact | `caspar-ui/src/gateway_parity.rs:496` |
-| 611 | setText | Help | exact | `caspar-ui/src/menu.rs:357` |
-| 628 | addAction | Clear Menu | exact | `caspar-ui/src/app.rs:1432` |
-| 784 | information, getItem, getSaveFileName, warning | Export As-Run Log | exact | `caspar-ui/src/host/as_run_export.rs:28` |
-| 785 | information | Nothing has gone to air yet, so there is no as-run log to export.⏎⏎Every play, stop, next and clear sent to a server is written to it as it happens, one file a… | exact | `caspar-ui/src/host/as_run_export.rs:32` |
-| 792 | getItem | Day to export: | exact | `caspar-ui/src/host/as_run_export.rs:183` |
-| 798 | getSaveFileName | CSV files (\*.csv) | missing |  |
-| 809 | warning | Could not write %1. | format | `caspar-ui/src/host/as_run_export.rs:81` |
-| 1235 | question | Restart the Client? | exact | `caspar-ui/src/app.rs:1669` |
-| 1236 | question | These changes take effect when the client starts again:⏎⏎%1⏎⏎Restart it now? Rundowns with unsaved changes are asked about first. | format | `caspar-panel-settings/src/settings_dialog.rs:133` |
+| 1235 | question | Restart the Client? | exact | `caspar-ui/src/app.rs:1927` |
+| 1236 | question | These changes take effect when the client starts again:⏎⏎%1⏎⏎Restart it now? Rundowns with unsaved changes are asked about first. | format | `caspar-panel-settings/src/settings_dialog.rs:135` |
 
 </details>
 
@@ -1854,10 +1622,8 @@ None.
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
 | 13 | windowTitle | CasparCG Client | exact | `caspar-ui/src/shell.rs:51` |
-| 266 | text | Exit | exact | `caspar-ui/src/native_menu.rs:81` |
-| 271 | text | Settings | exact | `caspar-ui/src/app.rs:1949` |
 | 266 | text | Exit | exact | `caspar-ui/src/shortcuts/key_names.rs:266` |
-| 271 | text | Settings | exact | `caspar-ui/src/app.rs:1729` |
+| 271 | text | Settings | exact | `caspar-ui/src/app.rs:1991` |
 
 </details>
 
@@ -1868,24 +1634,14 @@ None.
 | 29 | setText | Expand | exact | `caspar-preview/src/widgets.rs:9` |
 | 67 | setText | &lt;div style='color: #ccc; text-align: center; padding: 20px;'&gt;&lt;b&gt;NDI is off for this safe start.&lt;/b&gt;&lt;br&gt;&lt;br&gt;Start the client norma… | exact | `caspar-panel-ndi/src/panel.rs:17` |
 | 82 | setText | &lt;div style='color: #ccc; text-align: center; padding: 20px;'&gt;&lt;b&gt;NDI Runtime not installed&lt;/b&gt;&lt;br&gt;&lt;br&gt;Download the free NDI Runtim… | exact | `caspar-panel-ndi/src/panel.rs:20` |
-| 119 | QMenu | Outputs | exact | `caspar-panel-ndi/src/ui.rs:148` |
+| 119 | QMenu | Outputs | exact | `caspar-panel-ndi/src/ui.rs:151` |
 | 134 | QMenu | Layout | exact | `caspar-docs/src/changelog.rs:176` |
-| 154 | addAction | Mute All | exact | `caspar-panel-ndi/src/ui.rs:165` |
-| 155 | addAction | Unmute All | exact | `caspar-panel-ndi/src/ui.rs:169` |
-| 159 | QMenu | Quality | exact | `caspar-panel-ndi/src/ui.rs:174` |
-| 162 | QMenu | Bandwidth | exact | `caspar-panel-ndi/src/ui.rs:177` |
-| 185 | QMenu | Frame Rate Limit | exact | `caspar-panel-ndi/src/ui.rs:182` |
-| 208 | QMenu | Scaling | exact | `caspar-panel-ndi/src/ui.rs:187` |
-| 67 | setText | &lt;div style='color: #ccc; text-align: center; padding: 20px;'&gt;&lt;b&gt;NDI is off for this safe start.&lt;/b&gt;&lt;br&gt;&lt;br&gt;Start the client norma… | missing |  |
-| 82 | setText | &lt;div style='color: #ccc; text-align: center; padding: 20px;'&gt;&lt;b&gt;NDI Runtime not installed&lt;/b&gt;&lt;br&gt;&lt;br&gt;Download the free NDI Runtim… | missing |  |
-| 119 | QMenu | Outputs | exact | `caspar-panel-ndi/src/ui.rs:156` |
-| 134 | QMenu | Layout | exact | `caspar-docs/src/changelog.rs:176` |
-| 154 | addAction | Mute All | exact | `caspar-panel-ndi/src/ui.rs:173` |
-| 155 | addAction | Unmute All | exact | `caspar-panel-ndi/src/ui.rs:177` |
-| 159 | QMenu | Quality | exact | `caspar-panel-ndi/src/ui.rs:182` |
-| 162 | QMenu | Bandwidth | exact | `caspar-panel-ndi/src/ui.rs:185` |
-| 185 | QMenu | Frame Rate Limit | exact | `caspar-panel-ndi/src/ui.rs:190` |
-| 208 | QMenu | Scaling | exact | `caspar-panel-ndi/src/ui.rs:195` |
+| 154 | addAction | Mute All | exact | `caspar-panel-ndi/src/ui.rs:168` |
+| 155 | addAction | Unmute All | exact | `caspar-panel-ndi/src/ui.rs:172` |
+| 159 | QMenu | Quality | exact | `caspar-panel-ndi/src/ui.rs:177` |
+| 162 | QMenu | Bandwidth | exact | `caspar-panel-ndi/src/ui.rs:180` |
+| 185 | QMenu | Frame Rate Limit | exact | `caspar-panel-ndi/src/ui.rs:185` |
+| 208 | QMenu | Scaling | exact | `caspar-panel-ndi/src/ui.rs:190` |
 | 233 | addAction, setText | Collapse | exact | `caspar-preview/src/widgets.rs:9` |
 
 </details>
@@ -1903,12 +1659,9 @@ None.
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
 | 18 | setText | No Source | exact | `caspar-panel-ndi/src/viewer.rs:15` |
-| 25 | QMenu | Set Source | exact | `caspar-panel-ndi/src/ui.rs:310` |
-| 27 | addAction | Disconnect | exact | `caspar-preview/src/live.rs:409` |
-| 29 | addAction | Mute | exact | `caspar-preview/src/live.rs:424` |
-| 25 | QMenu | Set Source | exact | `caspar-panel-ndi/src/ui.rs:318` |
-| 27 | addAction | Disconnect | exact | `caspar-preview/src/live.rs:404` |
-| 29 | addAction | Mute | exact | `caspar-preview/src/live.rs:419` |
+| 25 | QMenu | Set Source | exact | `caspar-panel-ndi/src/ui.rs:313` |
+| 27 | addAction | Disconnect | exact | `caspar-preview/src/live.rs:415` |
+| 29 | addAction | Mute | exact | `caspar-preview/src/live.rs:430` |
 | 71 | setText | Connecting... | exact | `caspar-panel-ndi/src/viewer.rs:17` |
 | 271 | setText | Signal Lost | exact | `caspar-panel-ndi/src/viewer.rs:19` |
 | 287 | addAction | (No sources found) | exact | `caspar-panel-ndi/src/viewer.rs:21` |
@@ -1919,9 +1672,9 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 43 | setWindowTitle | Edit OSC Output | exact | `caspar-panel-settings/src/device_dialog.rs:278` |
+| 43 | setWindowTitle | Edit OSC Output | exact | `caspar-panel-settings/src/device_dialog.rs:279` |
 | 85 | setWindowTitle | Add OSC Output | exact | `caspar-panel-settings/src/catalog.rs:750` |
-| 87 | setText | The name already exists in the database. Please choose a unique name. | exact | `caspar-panel-settings/src/device_dialog.rs:211` |
+| 87 | setText | The name already exists in the database. Please choose a unique name. | exact | `caspar-panel-settings/src/device_dialog.rs:212` |
 
 </details>
 
@@ -1929,14 +1682,14 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 25 | windowTitle | New OSC Output | exact | `caspar-panel-settings/src/device_dialog.rs:280` |
-| 44 | text | Name | exact | `caspar-panel-settings/src/device_dialog.rs:530` |
-| 57 | text | Address | exact | `caspar-panel-settings/src/device_dialog.rs:536` |
-| 73 | placeholderText | IP address / Hostname | exact | `caspar-panel-settings/src/device_dialog.rs:538` |
-| 80 | text | Port | exact | `caspar-panel-settings/src/device_dialog.rs:542` |
-| 106 | text | Description | exact | `caspar-panel-settings/src/device_dialog.rs:561` |
-| 116 | placeholderText | Optional | exact | `caspar-panel-settings/src/device_dialog.rs:563` |
-| 139 | text | &OK | exact | `caspar-panel-settings/src/device_dialog.rs:862` |
+| 25 | windowTitle | New OSC Output | exact | `caspar-panel-settings/src/device_dialog.rs:281` |
+| 44 | text | Name | exact | `caspar-panel-settings/src/device_dialog.rs:525` |
+| 57 | text | Address | exact | `caspar-panel-settings/src/device_dialog.rs:531` |
+| 73 | placeholderText | IP address / Hostname | exact | `caspar-panel-settings/src/device_dialog.rs:533` |
+| 80 | text | Port | exact | `caspar-panel-settings/src/device_dialog.rs:537` |
+| 106 | text | Description | exact | `caspar-panel-settings/src/device_dialog.rs:569` |
+| 116 | placeholderText | Optional | exact | `caspar-panel-settings/src/device_dialog.rs:571` |
+| 139 | text | &OK | exact | `caspar-panel-settings/src/device_dialog.rs:924` |
 
 </details>
 
@@ -1948,10 +1701,6 @@ None.
 | 100 | addAction | Also in Settings &gt; Panels &gt; Layout | exact | `caspar-common/src/panel_layout_menu.rs:29` |
 | 115 | QMenu | Anchor | exact | `caspar-common/src/panel_layout_menu.rs:31` |
 | 373 | addMenu | Move | exact | `caspar-common/src/panel_layout_menu.rs:35` |
-| 71 | QMenu | Size Mode | exact | `caspar-panel-settings/src/settings_dialog.rs:2047` |
-| 100 | addAction | Also in Settings &gt; Panels &gt; Layout | missing |  |
-| 115 | QMenu | Anchor | exact | `caspar-panel-inspector/src/sections.rs:593` |
-| 373 | addMenu | Move | exact | `caspar-ops/src/ui/simple_mode.rs:568` |
 | 374 | addAction | Up | exact | `caspar-ui/src/shortcuts/key_names.rs:22` |
 | 375 | addAction | Down | exact | `caspar-ui/src/shortcuts/key_names.rs:24` |
 | 377 | addAction | Left | exact | `caspar-ui/src/shortcuts/key_names.rs:21` |
@@ -1972,10 +1721,6 @@ None.
 | 51 | QLabel | CPU | exact | `caspar-panel-status/src/performance.rs:450` |
 | 56 | QLabel | MEM | exact | `caspar-panel-status/src/performance.rs:453` |
 | 137 | addAction, setText | Collapse | exact | `caspar-panel-status/src/activity.rs:638` |
-| 37 | setText | Expand | exact | `caspar-panel-status/src/activity.rs:637` |
-| 51 | QLabel | CPU | exact | `caspar-panel-status/src/performance.rs:449` |
-| 56 | QLabel | MEM | exact | `caspar-panel-status/src/performance.rs:452` |
-| 137 | addAction, setText | Collapse | exact | `caspar-panel-status/src/activity.rs:637` |
 | 373 | setText | N/A | exact | `caspar-client/build.rs:80` |
 
 </details>
@@ -2013,8 +1758,8 @@ None.
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
 | 25 | windowTitle | Save Preset | exact | `caspar-panel-library/src/presets.rs:106` |
-| 53 | text | Name | exact | `caspar-panel-library/src/presets.rs:112` |
-| 82 | text | &OK | exact | `caspar-panel-library/src/presets.rs:130` |
+| 53 | text | Name | exact | `caspar-panel-library/src/presets.rs:119` |
+| 82 | text | &OK | exact | `caspar-panel-library/src/presets.rs:137` |
 
 </details>
 
@@ -2023,10 +1768,8 @@ None.
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
 | 130 | setText | Expand | exact | `caspar-preview/src/widgets.rs:9` |
-| 202 | setToolTip | Play / pause | exact | `caspar-preview/src/preview/mod.rs:1102` |
-| 209 | setToolTip | Stop and rewind | exact | `caspar-preview/src/preview/mod.rs:1111` |
-| 202 | setToolTip | Play / pause | exact | `caspar-preview/src/preview/mod.rs:1101` |
-| 209 | setToolTip | Stop and rewind | exact | `caspar-preview/src/preview/mod.rs:1110` |
+| 202 | setToolTip | Play / pause | exact | `caspar-preview/src/preview/mod.rs:1118` |
+| 209 | setToolTip | Stop and rewind | exact | `caspar-preview/src/preview/mod.rs:1130` |
 | 276 | addAction, setText | Collapse | exact | `caspar-preview/src/widgets.rs:9` |
 
 </details>
@@ -2040,27 +1783,18 @@ None.
 </details>
 
 <details><summary><code>src/Widgets/ReadinessDialog.cpp</code>: 9/9 same wording (caspar-ops)</summary>
-<details><summary><code>src/Widgets/ReadinessDialog.cpp</code>: 7/9 same wording (caspar-ops)</summary>
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 50 | setWindowTitle | Check Before Going Live | exact | `caspar-ops/src/ui/dialogs.rs:398` |
-| 64 | setHeaderLabels | What | exact | `caspar-ops/src/ui/dialogs.rs:449` |
-| 64 | setHeaderLabels | Item | exact | `caspar-ops/src/ui/dialogs.rs:342` |
-| 64 | setHeaderLabels | Why | exact | `caspar-ops/src/ui/dialogs.rs:451` |
-| 78 | QPushButton | Show | exact | `caspar-ops/src/ui/dialogs.rs:250` |
-| 80 | setToolTip | Select the item in the rundown | exact | `caspar-ops/src/ui/dialogs.rs:412` |
-| 83 | QPushButton | Check Again | exact | `caspar-ops/src/ui/dialogs.rs:413` |
-| 87 | QPushButton | Close | exact | `caspar-ops/src/ui/dialogs.rs:415` |
+| 50 | setWindowTitle | Check Before Going Live | exact | `caspar-ops/src/ui/dialogs.rs:530` |
+| 64 | setHeaderLabels | What | exact | `caspar-ops/src/ui/dialogs.rs:581` |
+| 64 | setHeaderLabels | Item | exact | `caspar-ops/src/ui/dialogs.rs:471` |
+| 64 | setHeaderLabels | Why | exact | `caspar-ops/src/ui/dialogs.rs:583` |
+| 78 | QPushButton | Show | exact | `caspar-ops/src/ui/dialogs.rs:379` |
+| 80 | setToolTip | Select the item in the rundown | exact | `caspar-ops/src/ui/dialogs.rs:544` |
+| 83 | QPushButton | Check Again | exact | `caspar-ops/src/ui/dialogs.rs:545` |
+| 87 | QPushButton | Close | exact | `caspar-ops/src/ui/dialogs.rs:547` |
 | 119 | setText | The rundown is gone - open one and check again. | not shown | runChecks calls refresh() right after, which replaces it with "The rundown is gone." |
-| 64 | setHeaderLabels | What | exact | `caspar-ops/src/ui/dialogs.rs:448` |
-| 64 | setHeaderLabels | Item | exact | `caspar-ops/src/ui/dialogs.rs:342` |
-| 64 | setHeaderLabels | Why | exact | `caspar-ops/src/ui/dialogs.rs:450` |
-| 78 | QPushButton | Show | exact | `caspar-ops/src/ui/dialogs.rs:250` |
-| 80 | setToolTip | Select the item in the rundown | missing |  |
-| 83 | QPushButton | Check Again | exact | `caspar-ops/src/ui/dialogs.rs:412` |
-| 87 | QPushButton | Close | exact | `caspar-ops/src/ui/dialogs.rs:414` |
-| 119 | setText | The rundown is gone - open one and check again. | missing |  |
 
 </details>
 
@@ -2076,16 +1810,12 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 13 | windowTitle | Open Rundown from repository | exact | `caspar-panel-rundown/src/open_from_url.rs:32` |
+| 13 | windowTitle | Open Rundown from repository | exact | `caspar-panel-rundown/src/open_from_url.rs:33` |
 | 32 | text | Icon | not shown | header text replaced with "" in the constructor |
-| 37 | text | Name | exact | `caspar-panel-rundown/src/open_from_url.rs:344` |
-| 42 | text | Description | exact | `caspar-panel-settings/src/device_dialog.rs:561` |
+| 37 | text | Name | exact | `caspar-panel-rundown/src/open_from_url.rs:445` |
+| 42 | text | Description | exact | `caspar-panel-settings/src/device_dialog.rs:569` |
 | 47 | text | Url | not shown | column 3 is hidden in the constructor |
-| 32 | text | Icon | missing |  |
-| 37 | text | Name | exact | `caspar-panel-rundown/src/open_from_url.rs:344` |
-| 42 | text | Description | exact | `caspar-panel-settings/src/device_dialog.rs:561` |
-| 47 | text | Url | missing |  |
-| 71 | text | &OK | mnemonic | `caspar-panel-rundown/src/open_from_url.rs:40` |
+| 71 | text | &OK | mnemonic | `caspar-panel-rundown/src/open_from_url.rs:41` |
 
 </details>
 
@@ -2109,8 +1839,7 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 159 | QPushButton | ← Return | exact | `caspar-panel-rundown/src/panel.rs:1467` |
-| 159 | QPushButton | ← Return | exact | `caspar-panel-rundown/src/panel.rs:1372` |
+| 159 | QPushButton | ← Return | exact | `caspar-panel-rundown/src/panel.rs:1853` |
 
 </details>
 
@@ -2158,8 +1887,7 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 159 | QPushButton | ← Return | exact | `caspar-panel-rundown/src/panel.rs:1467` |
-| 159 | QPushButton | ← Return | exact | `caspar-panel-rundown/src/panel.rs:1372` |
+| 159 | QPushButton | ← Return | exact | `caspar-panel-rundown/src/panel.rs:1853` |
 
 </details>
 
@@ -2231,8 +1959,7 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 158 | QPushButton | ← Return | exact | `caspar-panel-rundown/src/panel.rs:1467` |
-| 158 | QPushButton | ← Return | exact | `caspar-panel-rundown/src/panel.rs:1372` |
+| 158 | QPushButton | ← Return | exact | `caspar-panel-rundown/src/panel.rs:1853` |
 
 </details>
 
@@ -2265,7 +1992,7 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 71 | text | Group | exact | `caspar-rundown/src/edit.rs:140` |
+| 71 | text | Group | exact | `caspar-rundown/src/edit.rs:145` |
 
 </details>
 
@@ -2321,10 +2048,8 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 1236 | QLabel | FROZEN | exact | `caspar-panel-rundown/src/panel.rs:1395` |
-| 1240 | setToolTip | The server's time for this clip has not moved for three seconds while it plays. | exact | `caspar-panel-rundown/src/panel.rs:1414` |
-| 1236 | QLabel | FROZEN | exact | `caspar-panel-rundown/src/panel.rs:1300` |
-| 1240 | setToolTip | The server's time for this clip has not moved for three seconds while it plays. | exact | `caspar-panel-rundown/src/panel.rs:1319` |
+| 1236 | QLabel | FROZEN | exact | `caspar-panel-rundown/src/panel.rs:1742` |
+| 1240 | setToolTip | The server's time for this clip has not moved for three seconds while it plays. | exact | `caspar-panel-rundown/src/panel.rs:1761` |
 
 </details>
 
@@ -2428,7 +2153,7 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 90 | setToolTip | Shell commands are turned off. Settings → General → Rundown to allow them.⏎⏎%1 | format | `caspar-panel-rundown/src/rows.rs:286` |
+| 90 | setToolTip | Shell commands are turned off. Settings → General → Rundown to allow them.⏎⏎%1 | format | `caspar-panel-rundown/src/rows.rs:309` |
 
 </details>
 
@@ -2468,12 +2193,12 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 43 | setToolTip | The whole rundown: clip lengths, Duration settings, and a group's own Duration where one is typed.⏎Disabled items count nothing. | exact | `caspar-panel-rundown/src/panel.rs:2221` |
-| 48 | setToolTip | From the selected item to the end of the rundown. | exact | `caspar-panel-rundown/src/panel.rs:2225` |
-| 53 | QLabel | Hard out | exact | `caspar-panel-rundown/src/panel.rs:2262` |
-| 57 | setPlaceholderText | none | exact | `caspar-panel-rundown/src/panel.rs:2258` |
-| 59 | setToolTip | The time this rundown must be off air, such as 21:00 or 21:00:00.⏎Saved with the rundown. Clear it to turn back-timing off. | exact | `caspar-panel-rundown/src/panel.rs:2263` |
-| 67 | setToolTip | When the rundown ends if it starts from the selected item now. | exact | `caspar-panel-rundown/src/panel.rs:2238` |
+| 43 | setToolTip | The whole rundown: clip lengths, Duration settings, and a group's own Duration where one is typed.⏎Disabled items count nothing. | exact | `caspar-panel-rundown/src/panel.rs:2638` |
+| 48 | setToolTip | From the selected item to the end of the rundown. | exact | `caspar-panel-rundown/src/panel.rs:2642` |
+| 53 | QLabel | Hard out | exact | `caspar-panel-rundown/src/panel.rs:2679` |
+| 57 | setPlaceholderText | none | exact | `caspar-panel-rundown/src/panel.rs:2675` |
+| 59 | setToolTip | The time this rundown must be off air, such as 21:00 or 21:00:00.⏎Saved with the rundown. Clear it to turn back-timing off. | exact | `caspar-panel-rundown/src/panel.rs:2680` |
+| 67 | setToolTip | When the rundown ends if it starts from the selected item now. | exact | `caspar-panel-rundown/src/panel.rs:2655` |
 
 </details>
 
@@ -2481,30 +2206,16 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 189 | setTitle | Mixer | exact | `caspar-panel-rundown/src/panel.rs:2022` |
-| 43 | setToolTip | The whole rundown: clip lengths, Duration settings, and a group's own Duration where one is typed.⏎Disabled items count nothing. | exact | `caspar-panel-rundown/src/panel.rs:2119` |
-| 48 | setToolTip | From the selected item to the end of the rundown. | exact | `caspar-panel-rundown/src/panel.rs:2123` |
-| 53 | QLabel | Hard out | exact | `caspar-panel-rundown/src/panel.rs:2160` |
-| 57 | setPlaceholderText | none | exact | `caspar-panel-rundown/src/panel.rs:2156` |
-| 59 | setToolTip | The time this rundown must be off air, such as 21:00 or 21:00:00.⏎Saved with the rundown. Clear it to turn back-timing off. | exact | `caspar-panel-rundown/src/panel.rs:2161` |
-| 67 | setToolTip | When the rundown ends if it starts from the selected item now. | exact | `caspar-panel-rundown/src/panel.rs:2136` |
-
-</details>
-
-<details><summary><code>src/Widgets/Rundown/RundownTreeWidget.cpp</code>: 111/115 same wording (caspar-panel-rundown)</summary>
-
-| Line | Where | Text | Status | Found in |
-|---:|---|---|---|---|
-| 189 | setTitle | Mixer | exact | `caspar-panel-rundown/src/panel.rs:1919` |
-| 191 | addAction | Anchor Point | exact | `caspar-panel-rundown/src/menus.rs:20` |
-| 192 | addAction | Blend Mode | exact | `caspar-panel-rundown/src/menus.rs:21` |
+| 189 | setTitle | Mixer | exact | `caspar-panel-rundown/src/panel.rs:2432` |
+| 191 | addAction | Anchor Point | exact | `caspar-panel-rundown/src/menus.rs:23` |
+| 192 | addAction | Blend Mode | exact | `caspar-panel-rundown/src/menus.rs:24` |
 | 193 | addAction | Brightness | exact | `caspar-panel-rundown/src/icons.rs:28` |
-| 194 | addAction | Chroma Key | exact | `caspar-panel-rundown/src/menus.rs:23` |
-| 195 | addAction | Clipping | exact | `caspar-panel-rundown/src/menus.rs:24` |
+| 194 | addAction | Chroma Key | exact | `caspar-panel-rundown/src/menus.rs:26` |
+| 195 | addAction | Clipping | exact | `caspar-panel-rundown/src/menus.rs:27` |
 | 196 | addAction | Commit | exact | `caspar-panel-rundown/src/icons.rs:32` |
 | 197 | addAction | Contrast | exact | `caspar-panel-rundown/src/icons.rs:33` |
 | 198 | addAction | Crop | exact | `caspar-panel-rundown/src/icons.rs:34` |
-| 199 | addAction | Distort | exact | `caspar-panel-rundown/src/menus.rs:28` |
+| 199 | addAction | Distort | exact | `caspar-panel-rundown/src/menus.rs:31` |
 | 200 | addAction | Grid | exact | `caspar-panel-rundown/src/icons.rs:44` |
 | 201 | addAction | Levels | exact | `caspar-panel-rundown/src/icons.rs:50` |
 | 202 | addAction | Mask | exact | `caspar-panel-rundown/src/icons.rs:52` |
@@ -2512,61 +2223,47 @@ None.
 | 204 | addAction | Reset | exact | `caspar-panel-rundown/src/icons.rs:59` |
 | 205 | addAction | Rotation | exact | `caspar-panel-rundown/src/icons.rs:60` |
 | 206 | addAction | Saturation | exact | `caspar-panel-rundown/src/icons.rs:63` |
-| 207 | addAction | Transform | exact | `caspar-panel-rundown/src/menus.rs:36` |
+| 207 | addAction | Transform | exact | `caspar-panel-rundown/src/menus.rs:39` |
 | 208 | addAction | Volume | exact | `caspar-panel-rundown/src/icons.rs:68` |
-| 212 | setTitle | Library | exact | `caspar-panel-rundown/src/panel.rs:2021` |
+| 212 | setTitle | Library | exact | `caspar-panel-rundown/src/panel.rs:2431` |
 | 214 | addAction | Audio | exact | `caspar-panel-rundown/src/format.rs:245` |
 | 215 | addAction | Image | exact | `caspar-panel-rundown/src/format.rs:242` |
-| 216 | addAction | Image Scroller | exact | `caspar-panel-rundown/src/menus.rs:13` |
+| 216 | addAction | Image Scroller | exact | `caspar-panel-rundown/src/menus.rs:16` |
 | 217 | addAction | Template | exact | `caspar-panel-rundown/src/format.rs:244` |
 | 218 | addAction | Video | exact | `caspar-panel-rundown/src/format.rs:243` |
 | 222 | setTitle | Other | exact | `caspar-panel-rundown/src/format.rs:246` |
-| 212 | setTitle | Library | exact | `caspar-panel-rundown/src/panel.rs:1918` |
-| 214 | addAction | Audio | exact | `caspar-panel-rundown/src/format.rs:241` |
-| 215 | addAction | Image | exact | `caspar-panel-rundown/src/format.rs:238` |
-| 216 | addAction | Image Scroller | exact | `caspar-panel-rundown/src/menus.rs:13` |
-| 217 | addAction | Template | exact | `caspar-panel-rundown/src/format.rs:240` |
-| 218 | addAction | Video | exact | `caspar-panel-rundown/src/format.rs:239` |
-| 222 | setTitle | Other | exact | `caspar-panel-rundown/src/format.rs:242` |
-| 224 | addAction | Autoplay Gateway | exact | `caspar-panel-rundown/src/menus.rs:43` |
-| 225 | addAction | Autoplay Gateway Exit | exact | `caspar-panel-rundown/src/menus.rs:44` |
-| 226 | addAction | Command Gateway | exact | `caspar-panel-rundown/src/menus.rs:45` |
-| 227 | addAction | Command Gateway Exit | exact | `caspar-panel-rundown/src/menus.rs:46` |
-| 228 | addAction | Gateway | exact | `caspar-panel-rundown/src/menus.rs:47` |
-| 229 | addAction | Gateway Exit | exact | `caspar-panel-rundown/src/menus.rs:48` |
-| 230 | addAction | Channel Snapshot | exact | `caspar-panel-rundown/src/menus.rs:49` |
-| 231 | addAction | Clear Output | exact | `caspar-panel-rundown/src/menus.rs:50` |
-| 232 | addAction | Custom Command | exact | `caspar-panel-rundown/src/menus.rs:51` |
-| 233 | addAction | DeckLink Input | exact | `caspar-panel-rundown/src/menus.rs:52` |
-| 234 | addAction | NDI Input | exact | `caspar-panel-rundown/src/menus.rs:53` |
-| 235 | addAction | Fade Out | exact | `caspar-panel-rundown/src/menus.rs:54` |
-| 236 | addAction | File Recorder | exact | `caspar-panel-rundown/src/menus.rs:55` |
-| 237 | addAction | GPI Output | exact | `caspar-panel-rundown/src/menus.rs:56` |
-| 238 | addAction | HTML Page | exact | `caspar-panel-rundown/src/menus.rs:57` |
-| 239 | addAction | HTTP GET Request | exact | `caspar-panel-rundown/src/menus.rs:58` |
-| 240 | addAction | HTTP POST Request | exact | `caspar-panel-rundown/src/menus.rs:59` |
-| 241 | addAction | Shell Command | exact | `caspar-panel-rundown/src/menus.rs:60` |
-| 242 | addAction | OSC Output | exact | `caspar-panel-rundown/src/menus.rs:61` |
-| 243 | addAction | Playout Command | exact | `caspar-panel-rundown/src/menus.rs:62` |
-| 244 | addAction | Route Channel | exact | `caspar-panel-rundown/src/menus.rs:63` |
-| 245 | addAction | Route Video Layer | exact | `caspar-panel-rundown/src/menus.rs:64` |
-| 246 | addAction | Separator | exact | `caspar-panel-rundown/src/menus.rs:65` |
-| 247 | addAction | Stop All Auto-Loops | exact | `caspar-panel-rundown/src/menus.rs:66` |
-| 248 | addAction | Solid Color | exact | `caspar-panel-rundown/src/menus.rs:67` |
-| 251 | setTitle | Tools | exact | `caspar-panel-rundown/src/panel.rs:2019` |
-| 258 | setTitle | Mark Item | exact | `caspar-panel-rundown/src/panel.rs:606` |
-| 259 | addAction | As Used | exact | `caspar-panel-rundown/src/panel.rs:607` |
-| 260 | addAction | As Unused | exact | `caspar-panel-rundown/src/panel.rs:608` |
-| 261 | addAction | All as Used | exact | `caspar-panel-rundown/src/panel.rs:613` |
-| 262 | addAction | All as Unused | exact | `caspar-panel-rundown/src/panel.rs:620` |
-| 265 | setTitle | Colorize Item | exact | `caspar-panel-rundown/src/panel.rs:2123` |
-| 251 | setTitle | Tools | exact | `caspar-panel-rundown/src/panel.rs:1916` |
-| 258 | setTitle | Mark Item | exact | `caspar-panel-rundown/src/panel.rs:586` |
-| 259 | addAction | As Used | exact | `caspar-panel-rundown/src/panel.rs:587` |
-| 260 | addAction | As Unused | exact | `caspar-panel-rundown/src/panel.rs:588` |
-| 261 | addAction | All as Used | exact | `caspar-panel-rundown/src/panel.rs:593` |
-| 262 | addAction | All as Unused | exact | `caspar-panel-rundown/src/panel.rs:600` |
-| 265 | setTitle | Colorize Item | exact | `caspar-panel-rundown/src/panel.rs:2020` |
+| 224 | addAction | Autoplay Gateway | exact | `caspar-panel-rundown/src/menus.rs:46` |
+| 225 | addAction | Autoplay Gateway Exit | exact | `caspar-panel-rundown/src/menus.rs:48` |
+| 226 | addAction | Command Gateway | exact | `caspar-panel-rundown/src/menus.rs:52` |
+| 227 | addAction | Command Gateway Exit | exact | `caspar-panel-rundown/src/menus.rs:54` |
+| 228 | addAction | Gateway | exact | `caspar-panel-rundown/src/menus.rs:58` |
+| 229 | addAction | Gateway Exit | exact | `caspar-panel-rundown/src/menus.rs:59` |
+| 230 | addAction | Channel Snapshot | exact | `caspar-panel-rundown/src/menus.rs:60` |
+| 231 | addAction | Clear Output | exact | `caspar-panel-rundown/src/menus.rs:61` |
+| 232 | addAction | Custom Command | exact | `caspar-panel-rundown/src/menus.rs:62` |
+| 233 | addAction | DeckLink Input | exact | `caspar-panel-rundown/src/menus.rs:64` |
+| 234 | addAction | NDI Input | exact | `caspar-panel-rundown/src/menus.rs:68` |
+| 235 | addAction | Fade Out | exact | `caspar-panel-rundown/src/menus.rs:69` |
+| 236 | addAction | File Recorder | exact | `caspar-panel-rundown/src/menus.rs:70` |
+| 237 | addAction | GPI Output | exact | `caspar-panel-rundown/src/menus.rs:71` |
+| 238 | addAction | HTML Page | exact | `caspar-panel-rundown/src/menus.rs:72` |
+| 239 | addAction | HTTP GET Request | exact | `caspar-panel-rundown/src/menus.rs:73` |
+| 240 | addAction | HTTP POST Request | exact | `caspar-panel-rundown/src/menus.rs:74` |
+| 241 | addAction | Shell Command | exact | `caspar-panel-rundown/src/menus.rs:75` |
+| 242 | addAction | OSC Output | exact | `caspar-panel-rundown/src/menus.rs:76` |
+| 243 | addAction | Playout Command | exact | `caspar-panel-rundown/src/menus.rs:78` |
+| 244 | addAction | Route Channel | exact | `caspar-panel-rundown/src/menus.rs:82` |
+| 245 | addAction | Route Video Layer | exact | `caspar-panel-rundown/src/menus.rs:84` |
+| 246 | addAction | Separator | exact | `caspar-panel-rundown/src/menus.rs:88` |
+| 247 | addAction | Stop All Auto-Loops | exact | `caspar-panel-rundown/src/menus.rs:89` |
+| 248 | addAction | Solid Color | exact | `caspar-panel-rundown/src/menus.rs:90` |
+| 251 | setTitle | Tools | exact | `caspar-panel-rundown/src/panel.rs:2429` |
+| 258 | setTitle | Mark Item | exact | `caspar-panel-rundown/src/panel.rs:870` |
+| 259 | addAction | As Used | exact | `caspar-panel-rundown/src/panel.rs:871` |
+| 260 | addAction | As Unused | exact | `caspar-panel-rundown/src/panel.rs:872` |
+| 261 | addAction | All as Used | exact | `caspar-panel-rundown/src/panel.rs:877` |
+| 262 | addAction | All as Unused | exact | `caspar-panel-rundown/src/panel.rs:884` |
+| 265 | setTitle | Colorize Item | exact | `caspar-panel-rundown/src/panel.rs:2540` |
 | 268 | addAction | Bright Red | exact | `caspar-panel-rundown/src/palette.rs:96` |
 | 269 | addAction | Dark Red | exact | `caspar-panel-rundown/src/palette.rs:97` |
 | 270 | addAction | Soft Red | exact | `caspar-panel-rundown/src/palette.rs:98` |
@@ -2598,54 +2295,32 @@ None.
 | 308 | addAction | Cool Gray | exact | `caspar-panel-rundown/src/palette.rs:130` |
 | 309 | addAction | Charcoal | exact | `caspar-panel-rundown/src/palette.rs:131` |
 | 323 | addAction | Group | exact | `caspar-panel-rundown/src/icons.rs:45` |
-| 324 | addAction | Ungroup | exact | `caspar-panel-rundown/src/panel.rs:2035` |
-| 328 | addAction | Copy Properties | exact | `caspar-panel-rundown/src/panel.rs:2062` |
-| 329 | addAction | Paste Properties | exact | `caspar-panel-rundown/src/panel.rs:2069` |
-| 330 | addAction | Paste Properties (No Data) | exact | `caspar-panel-rundown/src/panel.rs:2076` |
-| 332 | addAction | Create Linked Clone | exact | `caspar-panel-rundown/src/panel.rs:2085` |
-| 333 | addAction | Unlink Clone | exact | `caspar-panel-rundown/src/panel.rs:2092` |
-| 335 | addAction | Absorb Transforms | exact | `caspar-panel-rundown/src/panel.rs:2101` |
-| 336 | addAction | Extract Transforms | exact | `caspar-panel-rundown/src/panel.rs:2108` |
-| 338 | addAction | Add Gateway Exit | exact | `caspar-panel-rundown/src/panel.rs:2117` |
-| 344 | QMenu, tr | Auto-Loop | exact | `caspar-panel-rundown/src/panel.rs:2145` |
-| 345 | addAction, tr | Enable Auto-Loop | exact | `caspar-panel-rundown/src/panel.rs:2146` |
-| 349 | addAction, tr | Every 5 seconds | exact | `caspar-panel-rundown/src/menus.rs:168` |
-| 350 | addAction, tr | Every 10 seconds | exact | `caspar-panel-rundown/src/menus.rs:169` |
-| 351 | addAction, tr | Every 30 seconds | exact | `caspar-panel-rundown/src/menus.rs:170` |
-| 352 | addAction, tr | Every 60 seconds | exact | `caspar-panel-rundown/src/menus.rs:171` |
-| 362 | addAction, tr | Custom Delay... | exact | `caspar-panel-rundown/src/panel.rs:2168` |
-| 367 | addAction | Save as Preset... | exact | `caspar-panel-rundown/src/panel.rs:2181` |
-| 369 | addAction | Remove | exact | `caspar-panel-rundown/src/panel.rs:2185` |
-| 324 | addAction | Ungroup | exact | `caspar-panel-rundown/src/panel.rs:1932` |
-| 328 | addAction | Copy Properties | exact | `caspar-panel-rundown/src/panel.rs:1959` |
-| 329 | addAction | Paste Properties | exact | `caspar-panel-rundown/src/panel.rs:1966` |
-| 330 | addAction | Paste Properties (No Data) | exact | `caspar-panel-rundown/src/panel.rs:1973` |
-| 332 | addAction | Create Linked Clone | exact | `caspar-panel-rundown/src/panel.rs:1982` |
-| 333 | addAction | Unlink Clone | exact | `caspar-panel-rundown/src/panel.rs:1989` |
-| 335 | addAction | Absorb Transforms | exact | `caspar-panel-rundown/src/panel.rs:1998` |
-| 336 | addAction | Extract Transforms | exact | `caspar-panel-rundown/src/panel.rs:2005` |
-| 338 | addAction | Add Gateway Exit | exact | `caspar-panel-rundown/src/panel.rs:2014` |
-| 344 | QMenu, tr | Auto-Loop | exact | `caspar-panel-rundown/src/panel.rs:2042` |
-| 345 | addAction, tr | Enable Auto-Loop | exact | `caspar-panel-rundown/src/panel.rs:2043` |
-| 349 | addAction, tr | Every 5 seconds | missing |  |
-| 350 | addAction, tr | Every 10 seconds | missing |  |
-| 351 | addAction, tr | Every 30 seconds | missing |  |
-| 352 | addAction, tr | Every 60 seconds | missing |  |
-| 362 | addAction, tr | Custom Delay... | exact | `caspar-panel-rundown/src/panel.rs:2066` |
-| 367 | addAction | Save as Preset... | exact | `caspar-panel-rundown/src/panel.rs:2079` |
-| 369 | addAction | Remove | exact | `caspar-panel-rundown/src/panel.rs:2083` |
-| 1535 | warning | Could not open rundown | exact | `caspar-rundown-io/src/file.rs:220` |
-| 1536 | warning | %1 could not be read.⏎⏎%2 | format | `caspar-rundown-io/src/file.rs:221` |
-| 1687 | getSaveFileName | Save Rundown | exact | `caspar-rundown-io/src/file.rs:248` |
-| 1687 | getSaveFileName | Rundown (\*.xml) | exact | `caspar-rundown-io/src/env.rs:84` |
-| 2286 | getInt, tr | Auto-Loop Delay | exact | `caspar-panel-rundown/src/menus.rs:178` |
-| 2287 | getInt, tr | Seconds between fires: | exact | `caspar-panel-rundown/src/menus.rs:180` |
-| 4560 | setToolTip | Go to the bottom: select the last item (Ctrl+End) | exact | `caspar-panel-rundown/src/panel.rs:532` |
-| 4561 | setToolTip | Go to the top: select the first item (Ctrl+Home) | exact | `caspar-panel-rundown/src/panel.rs:543` |
-| 2286 | getInt, tr | Auto-Loop Delay | exact | `caspar-panel-rundown/src/menus.rs:168` |
-| 2287 | getInt, tr | Seconds between fires: | exact | `caspar-panel-rundown/src/menus.rs:170` |
-| 4560 | setToolTip | Go to the bottom: select the last item (Ctrl+End) | exact | `caspar-panel-rundown/src/panel.rs:512` |
-| 4561 | setToolTip | Go to the top: select the first item (Ctrl+Home) | exact | `caspar-panel-rundown/src/panel.rs:523` |
+| 324 | addAction | Ungroup | exact | `caspar-panel-rundown/src/panel.rs:2452` |
+| 328 | addAction | Copy Properties | exact | `caspar-panel-rundown/src/panel.rs:2479` |
+| 329 | addAction | Paste Properties | exact | `caspar-panel-rundown/src/panel.rs:2486` |
+| 330 | addAction | Paste Properties (No Data) | exact | `caspar-panel-rundown/src/panel.rs:2493` |
+| 332 | addAction | Create Linked Clone | exact | `caspar-panel-rundown/src/panel.rs:2502` |
+| 333 | addAction | Unlink Clone | exact | `caspar-panel-rundown/src/panel.rs:2509` |
+| 335 | addAction | Absorb Transforms | exact | `caspar-panel-rundown/src/panel.rs:2518` |
+| 336 | addAction | Extract Transforms | exact | `caspar-panel-rundown/src/panel.rs:2525` |
+| 338 | addAction | Add Gateway Exit | exact | `caspar-panel-rundown/src/panel.rs:2534` |
+| 344 | QMenu, tr | Auto-Loop | exact | `caspar-panel-rundown/src/panel.rs:2562` |
+| 345 | addAction, tr | Enable Auto-Loop | exact | `caspar-panel-rundown/src/panel.rs:2563` |
+| 349 | addAction, tr | Every 5 seconds | exact | `caspar-panel-rundown/src/menus.rs:191` |
+| 350 | addAction, tr | Every 10 seconds | exact | `caspar-panel-rundown/src/menus.rs:192` |
+| 351 | addAction, tr | Every 30 seconds | exact | `caspar-panel-rundown/src/menus.rs:193` |
+| 352 | addAction, tr | Every 60 seconds | exact | `caspar-panel-rundown/src/menus.rs:194` |
+| 362 | addAction, tr | Custom Delay... | exact | `caspar-panel-rundown/src/panel.rs:2585` |
+| 367 | addAction | Save as Preset... | exact | `caspar-panel-rundown/src/panel.rs:2598` |
+| 369 | addAction | Remove | exact | `caspar-panel-rundown/src/panel.rs:2602` |
+| 1535 | warning | Could not open rundown | exact | `caspar-rundown-io/src/file.rs:229` |
+| 1536 | warning | %1 could not be read.⏎⏎%2 | format | `caspar-rundown-io/src/file.rs:230` |
+| 1687 | getSaveFileName | Save Rundown | exact | `caspar-rundown-io/src/file.rs:257` |
+| 1687 | getSaveFileName | Rundown (\*.xml) | exact | `caspar-rundown-io/src/env.rs:97` |
+| 2286 | getInt, tr | Auto-Loop Delay | exact | `caspar-panel-rundown/src/menus.rs:201` |
+| 2287 | getInt, tr | Seconds between fires: | exact | `caspar-panel-rundown/src/menus.rs:203` |
+| 4560 | setToolTip | Go to the bottom: select the last item (Ctrl+End) | exact | `caspar-panel-rundown/src/panel.rs:796` |
+| 4561 | setToolTip | Go to the top: select the first item (Ctrl+Home) | exact | `caspar-panel-rundown/src/panel.rs:807` |
 
 </details>
 
@@ -2653,7 +2328,7 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 74 | text | Item | exact | `caspar-ops/src/ui/dialogs.rs:342` |
+| 74 | text | Item | exact | `caspar-ops/src/ui/dialogs.rs:471` |
 
 </details>
 
@@ -2669,74 +2344,42 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 355 | addAction | Move Left | exact | `caspar-panel-rundown/src/panel.rs:470` |
-| 357 | addAction | Move Right | exact | `caspar-panel-rundown/src/panel.rs:478` |
-| 365 | addAction | Move to Other Pane | exact | `caspar-panel-rundown/src/panel.rs:490` |
-| 738 | setWindowTitle, addAction | Close Rundown | exact | `caspar-panel-rundown/src/panel.rs:689` |
+| 355 | addAction | Move Left | exact | `caspar-panel-rundown/src/panel.rs:734` |
+| 357 | addAction | Move Right | exact | `caspar-panel-rundown/src/panel.rs:742` |
+| 365 | addAction | Move to Other Pane | exact | `caspar-panel-rundown/src/panel.rs:754` |
+| 738 | setWindowTitle, addAction | Close Rundown | exact | `caspar-panel-rundown/src/panel.rs:953` |
 | 740 | setText | You have unsaved changes in your %1 rundown. Do you want to save before you close? | format | `caspar-panel-rundown/src/unsaved.rs:37` |
-| 857 | setTitle | Open Recent Rundown | exact | `caspar-panel-rundown/src/panel.rs:581` |
-| 863 | setTitle | Mark Item | exact | `caspar-panel-rundown/src/panel.rs:606` |
-| 864 | addAction | As Used | exact | `caspar-panel-rundown/src/panel.rs:607` |
-| 865 | addAction | As Unused | exact | `caspar-panel-rundown/src/panel.rs:608` |
-| 866 | addAction | All as Used | exact | `caspar-panel-rundown/src/panel.rs:613` |
-| 867 | addAction | All as Unused | exact | `caspar-panel-rundown/src/panel.rs:620` |
-| 871 | setTitle | Dropdown | exact | `caspar-panel-inspector/src/sections.rs:438` |
-| 872 | addAction | New Rundown | exact | `caspar-panel-rundown/src/panel.rs:563` |
-| 873 | addAction | Open Rundown... | exact | `caspar-panel-rundown/src/panel.rs:570` |
-| 874 | addAction | Open Rundown from repository... | exact | `caspar-panel-rundown/src/panel.rs:577` |
-| 878 | addAction | Save | exact | `caspar-panel-rundown/src/panel.rs:597` |
-| 879 | addAction | Save As... | exact | `caspar-panel-rundown/src/panel.rs:602` |
-| 883 | addAction | Copy Item Properties | exact | `caspar-panel-rundown/src/panel.rs:629` |
-| 884 | addAction | Paste Item Properties | exact | `caspar-panel-rundown/src/panel.rs:636` |
-| 885 | addAction | Paste Item Properties (No Data) | exact | `caspar-panel-rundown/src/panel.rs:643` |
-| 887 | addAction | Compact View | exact | `caspar-panel-rundown/src/panel.rs:650` |
-| 889 | addAction | Allow Remote Triggering | exact | `caspar-panel-rundown/src/panel.rs:659` |
-| 891 | addAction | Lock Rundown | exact | `caspar-panel-rundown/src/panel.rs:668` |
-| 894 | addAction | Insert Repository Changes | exact | `caspar-panel-rundown/src/panel.rs:677` |
-| 897 | addAction | Reload Rundown | exact | `caspar-panel-rundown/src/panel.rs:685` |
-| 903 | addAction | Split Horizontal | exact | `caspar-panel-rundown/src/panel.rs:696` |
-| 904 | addAction | Split Vertical | exact | `caspar-panel-rundown/src/panel.rs:703` |
-| 905 | addAction | Close Split | exact | `caspar-panel-rundown/src/panel.rs:707` |
-| 925 | addAction | Clear Menu | exact | `caspar-panel-rundown/src/panel.rs:593` |
-| 355 | addAction | Move Left | exact | `caspar-panel-rundown/src/panel.rs:450` |
-| 357 | addAction | Move Right | exact | `caspar-panel-rundown/src/panel.rs:458` |
-| 365 | addAction | Move to Other Pane | exact | `caspar-panel-rundown/src/panel.rs:470` |
-| 738 | setWindowTitle, addAction | Close Rundown | exact | `caspar-panel-rundown/src/panel.rs:669` |
-| 740 | setText | You have unsaved changes in your %1 rundown. Do you want to save before you close? | format | `caspar-panel-rundown/src/unsaved.rs:37` |
-| 857 | setTitle | Open Recent Rundown | exact | `caspar-panel-rundown/src/panel.rs:561` |
-| 863 | setTitle | Mark Item | exact | `caspar-panel-rundown/src/panel.rs:586` |
-| 864 | addAction | As Used | exact | `caspar-panel-rundown/src/panel.rs:587` |
-| 865 | addAction | As Unused | exact | `caspar-panel-rundown/src/panel.rs:588` |
-| 866 | addAction | All as Used | exact | `caspar-panel-rundown/src/panel.rs:593` |
-| 867 | addAction | All as Unused | exact | `caspar-panel-rundown/src/panel.rs:600` |
-| 871 | setTitle | Dropdown | exact | `caspar-panel-inspector/src/sections.rs:438` |
-| 872 | addAction | New Rundown | exact | `caspar-panel-rundown/src/panel.rs:543` |
-| 873 | addAction | Open Rundown... | exact | `caspar-panel-rundown/src/panel.rs:550` |
-| 874 | addAction | Open Rundown from repository... | exact | `caspar-panel-rundown/src/panel.rs:557` |
-| 878 | addAction | Save | exact | `caspar-panel-rundown/src/panel.rs:577` |
-| 879 | addAction | Save As... | exact | `caspar-panel-rundown/src/panel.rs:582` |
-| 883 | addAction | Copy Item Properties | exact | `caspar-panel-rundown/src/panel.rs:609` |
-| 884 | addAction | Paste Item Properties | exact | `caspar-panel-rundown/src/panel.rs:616` |
-| 885 | addAction | Paste Item Properties (No Data) | exact | `caspar-panel-rundown/src/panel.rs:623` |
-| 887 | addAction | Compact View | exact | `caspar-panel-rundown/src/panel.rs:630` |
-| 889 | addAction | Allow Remote Triggering | exact | `caspar-panel-rundown/src/panel.rs:639` |
-| 891 | addAction | Lock Rundown | exact | `caspar-panel-rundown/src/panel.rs:648` |
-| 894 | addAction | Insert Repository Changes | exact | `caspar-panel-rundown/src/panel.rs:657` |
-| 897 | addAction | Reload Rundown | exact | `caspar-panel-rundown/src/panel.rs:665` |
-| 903 | addAction | Split Horizontal | exact | `caspar-panel-rundown/src/panel.rs:676` |
-| 904 | addAction | Split Vertical | exact | `caspar-panel-rundown/src/panel.rs:683` |
-| 905 | addAction | Close Split | exact | `caspar-panel-rundown/src/panel.rs:687` |
-| 925 | addAction | Clear Menu | exact | `caspar-panel-rundown/src/panel.rs:573` |
+| 857 | setTitle | Open Recent Rundown | exact | `caspar-panel-rundown/src/panel.rs:845` |
+| 863 | setTitle | Mark Item | exact | `caspar-panel-rundown/src/panel.rs:870` |
+| 864 | addAction | As Used | exact | `caspar-panel-rundown/src/panel.rs:871` |
+| 865 | addAction | As Unused | exact | `caspar-panel-rundown/src/panel.rs:872` |
+| 866 | addAction | All as Used | exact | `caspar-panel-rundown/src/panel.rs:877` |
+| 867 | addAction | All as Unused | exact | `caspar-panel-rundown/src/panel.rs:884` |
+| 871 | setTitle | Dropdown | exact | `caspar-panel-inspector/src/sections.rs:448` |
+| 872 | addAction | New Rundown | exact | `caspar-panel-rundown/src/panel.rs:827` |
+| 873 | addAction | Open Rundown... | exact | `caspar-panel-rundown/src/panel.rs:834` |
+| 874 | addAction | Open Rundown from repository... | exact | `caspar-panel-rundown/src/panel.rs:841` |
+| 878 | addAction | Save | exact | `caspar-panel-rundown/src/panel.rs:861` |
+| 879 | addAction | Save As... | exact | `caspar-panel-rundown/src/panel.rs:866` |
+| 883 | addAction | Copy Item Properties | exact | `caspar-panel-rundown/src/panel.rs:893` |
+| 884 | addAction | Paste Item Properties | exact | `caspar-panel-rundown/src/panel.rs:900` |
+| 885 | addAction | Paste Item Properties (No Data) | exact | `caspar-panel-rundown/src/panel.rs:907` |
+| 887 | addAction | Compact View | exact | `caspar-panel-rundown/src/panel.rs:914` |
+| 889 | addAction | Allow Remote Triggering | exact | `caspar-panel-rundown/src/panel.rs:923` |
+| 891 | addAction | Lock Rundown | exact | `caspar-panel-rundown/src/panel.rs:932` |
+| 894 | addAction | Insert Repository Changes | exact | `caspar-panel-rundown/src/panel.rs:941` |
+| 897 | addAction | Reload Rundown | exact | `caspar-panel-rundown/src/panel.rs:949` |
+| 903 | addAction | Split Horizontal | exact | `caspar-panel-rundown/src/panel.rs:960` |
+| 904 | addAction | Split Vertical | exact | `caspar-panel-rundown/src/panel.rs:967` |
+| 905 | addAction | Close Split | exact | `caspar-panel-rundown/src/panel.rs:971` |
+| 925 | addAction | Clear Menu | exact | `caspar-panel-rundown/src/panel.rs:857` |
 | 968 | setWindowTitle | Quit Application | exact | `caspar-panel-rundown/src/unsaved.rs:29` |
 | 970 | setText | You have unsaved changes in your %1 rundown. Do you want to save it before you quit? | format | `caspar-panel-rundown/src/unsaved.rs:40` |
-| 1134 | getOpenFileName | Open Rundown | exact | `caspar-rundown-io/src/open.rs:31` |
-| 1134 | getOpenFileName | Rundown (\*.xml) | exact | `caspar-rundown-io/src/env.rs:84` |
-| 1490 | setPlaceholderText | Find in all rundowns... | exact | `caspar-panel-rundown/src/panel.rs:272` |
-| 1595 | setText | 0 of 0 | exact | `caspar-panel-rundown/src/search.rs:113` |
-| 1630 | setText | %1 of %2 | format | `caspar-panel-rundown/src/search.rs:112` |
-| 1490 | setPlaceholderText | Find in all rundowns... | exact | `caspar-panel-rundown/src/panel.rs:267` |
-| 1595 | setText | 0 of 0 | exact | `caspar-panel-rundown/src/search.rs:111` |
-| 1630 | setText | %1 of %2 | format | `caspar-panel-rundown/src/search.rs:110` |
+| 1134 | getOpenFileName | Open Rundown | exact | `caspar-rundown-io/src/open.rs:30` |
+| 1134 | getOpenFileName | Rundown (\*.xml) | exact | `caspar-rundown-io/src/env.rs:97` |
+| 1490 | setPlaceholderText | Find in all rundowns... | exact | `caspar-panel-rundown/src/panel.rs:335` |
+| 1595 | setText | 0 of 0 | exact | `caspar-panel-rundown/src/search.rs:127` |
+| 1630 | setText | %1 of %2 | format | `caspar-panel-rundown/src/search.rs:126` |
 
 </details>
 
@@ -2760,40 +2403,21 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 68 | information | Rundown Versions | exact | `caspar-ui/src/host/ops.rs:1081` |
+| 68 | information | Rundown Versions | exact | `caspar-ui/src/host/ops.rs:1488` |
 | 68 | information | This rundown has not been saved yet, so it has no versions. | exact | `caspar-ops/src/rundown_versions.rs:112` |
 | 80 | setWindowTitle | Rundown Versions - %1 | format | `caspar-ops/src/rundown_versions.rs:123` |
-| 91 | setHeaderLabels | Saved | exact | `caspar-ops/src/ui/dialogs.rs:570` |
-| 91 | setHeaderLabels | Size | exact | `caspar-ops/src/ui/dialogs.rs:571` |
-| 103 | QPushButton | Open in a New Tab | exact | `caspar-ops/src/ui/dialogs.rs:535` |
-| 104 | setToolTip | Open this version on its own, to look at it or copy items from it. The rundown is not changed. | exact | `caspar-ops/src/ui/dialogs.rs:536` |
-| 111 | QPushButton | Put Back... | exact | `caspar-ops/src/ui/dialogs.rs:537` |
-| 112 | setToolTip | Make this version the rundown again. The rundown as it is now is kept as a version first. | exact | `caspar-ops/src/ui/dialogs.rs:538` |
-| 116 | QPushButton | Open Folder | exact | `caspar-ops/src/ui/dialogs.rs:540` |
-| 122 | QPushButton | Close | exact | `caspar-ops/src/ui/dialogs.rs:415` |
+| 91 | setHeaderLabels | Saved | exact | `caspar-ops/src/ui/dialogs.rs:702` |
+| 91 | setHeaderLabels | Size | exact | `caspar-ops/src/ui/dialogs.rs:703` |
+| 103 | QPushButton | Open in a New Tab | exact | `caspar-ops/src/ui/dialogs.rs:667` |
+| 104 | setToolTip | Open this version on its own, to look at it or copy items from it. The rundown is not changed. | exact | `caspar-ops/src/ui/dialogs.rs:668` |
+| 111 | QPushButton | Put Back... | exact | `caspar-ops/src/ui/dialogs.rs:669` |
+| 112 | setToolTip | Make this version the rundown again. The rundown as it is now is kept as a version first. | exact | `caspar-ops/src/ui/dialogs.rs:670` |
+| 116 | QPushButton | Open Folder | exact | `caspar-ops/src/ui/dialogs.rs:672` |
+| 122 | QPushButton | Close | exact | `caspar-ops/src/ui/dialogs.rs:547` |
 | 148 | QTreeWidgetItem | %1 KB | format | `caspar-ops/src/rundown_versions.rs:145` |
 | 154 | setText | No versions yet. Each save that changes %1 keeps the one before it here, the newest %2. | format | `caspar-ops/src/rundown_versions.rs:153` |
 | 156 | setText | The %1 most recent saves of %2 before the current one, newest first. They are kept in %3. | format | `caspar-ops/src/rundown_versions.rs:158` |
-| 170 | question, warning | Put Back | exact | `caspar-ops/src/ui/dialogs.rs:592` |
-<details><summary><code>src/Widgets/RundownVersionsDialog.cpp</code>: 16/18 same wording (caspar-ops)</summary>
-
-| Line | Where | Text | Status | Found in |
-|---:|---|---|---|---|
-| 68 | information | Rundown Versions | exact | `caspar-ui/src/host/ops.rs:1005` |
-| 68 | information | This rundown has not been saved yet, so it has no versions. | exact | `caspar-ops/src/rundown_versions.rs:112` |
-| 80 | setWindowTitle | Rundown Versions - %1 | format | `caspar-ops/src/rundown_versions.rs:123` |
-| 91 | setHeaderLabels | Saved | exact | `caspar-ops/src/ui/dialogs.rs:567` |
-| 91 | setHeaderLabels | Size | exact | `caspar-ops/src/ui/dialogs.rs:568` |
-| 103 | QPushButton | Open in a New Tab | exact | `caspar-ops/src/ui/dialogs.rs:534` |
-| 104 | setToolTip | Open this version on its own, to look at it or copy items from it. The rundown is not changed. | missing |  |
-| 111 | QPushButton | Put Back... | exact | `caspar-ops/src/ui/dialogs.rs:535` |
-| 112 | setToolTip | Make this version the rundown again. The rundown as it is now is kept as a version first. | missing |  |
-| 116 | QPushButton | Open Folder | exact | `caspar-ops/src/ui/dialogs.rs:537` |
-| 122 | QPushButton | Close | exact | `caspar-ops/src/ui/dialogs.rs:414` |
-| 148 | QTreeWidgetItem | %1 KB | format | `caspar-ops/src/rundown_versions.rs:145` |
-| 154 | setText | No versions yet. Each save that changes %1 keeps the one before it here, the newest %2. | format | `caspar-ops/src/rundown_versions.rs:153` |
-| 156 | setText | The %1 most recent saves of %2 before the current one, newest first. They are kept in %3. | format | `caspar-ops/src/rundown_versions.rs:158` |
-| 170 | question, warning | Put Back | exact | `caspar-ops/src/ui/dialogs.rs:589` |
+| 170 | question, warning | Put Back | exact | `caspar-ops/src/ui/dialogs.rs:724` |
 | 171 | question | Make the version saved %1 the rundown again?⏎⏎The rundown as it is saved now is kept as a version first. Changes not saved yet are lost. | format | `caspar-ops/src/rundown_versions.rs:193` |
 | 180 | warning | That version could not be read. | exact | `caspar-ops/src/rundown_versions.rs:214` |
 | 191 | warning | %1 could not be written. | format | `caspar-ops/src/rundown_versions.rs:217` |
@@ -2838,8 +2462,8 @@ None.
 | 716 | QPushButton | Add %1 | format | `caspar-panel-settings/src/server_config.rs:1629` |
 | 838 | QCheckBox | On | exact | `caspar-panel-settings/src/server_config.rs:1653` |
 | 855 | addItem | Default (%1) | format | `caspar-panel-settings/src/server_config.rs:384` |
-| 860 | addItem | Yes | exact | `caspar-panel-settings/src/device_dialog.rs:108` |
-| 861 | addItem | No | exact | `caspar-panel-settings/src/device_dialog.rs:141` |
+| 860 | addItem | Yes | exact | `caspar-panel-settings/src/device_dialog.rs:109` |
+| 861 | addItem | No | exact | `caspar-panel-settings/src/device_dialog.rs:142` |
 | 887 | addItem | %1 (not a value the server takes) | format | `caspar-panel-settings/src/server_config.rs:427` |
 | 900 | setPlaceholderText | Required | exact | `caspar-panel-settings/src/server_config.rs:1113` |
 | 900 | setPlaceholderText | Default: %1 | format | `caspar-panel-settings/src/server_config.rs:1115` |
@@ -2862,7 +2486,7 @@ None.
 | 119 | QCheckBox | Show pre-releases (release candidates and betas) | exact | `caspar-updater/src/ui.rs:556` |
 | 131 | QLabel | Install into | exact | `caspar-updater/src/ui.rs:572` |
 | 141 | setToolTip | Each build gets a new folder of its own inside this one. Nothing in it is replaced. | exact | `caspar-updater/src/ui.rs:574` |
-| 143 | QPushButton | Choose... | exact | `caspar-panel-inspector/src/sections.rs:322` |
+| 143 | QPushButton | Choose... | exact | `caspar-panel-inspector/src/sections.rs:332` |
 | 145 | getExistingDirectory | Install Into | case | `caspar-updater/src/ui.rs:572` |
 | 152 | QCheckBox | Keep this server's casparcg.config (a dated backup is written beside it first) | exact | `caspar-updater/src/ui.rs:580` |
 | 156 | setToolTip | The new build's own config is kept beside it as casparcg.config.shipped, to look up new options. | exact | `caspar-updater/src/server_download.rs:637` |
@@ -2877,27 +2501,6 @@ None.
 | 230 | question | Stop the download? What has arrived so far is thrown away. | exact | `caspar-updater/src/server_download.rs:1100` |
 | 531 | question | %0⏎⏎The running server is not stopped or changed. | format | `caspar-updater/src/server_download.rs:873` |
 | 841 | question | Switch Server | exact | `caspar-updater/src/ui.rs:654` |
-| 109 | setHeaderLabels | Build | exact | `caspar-updater/src/ui.rs:504` |
-| 109 | setHeaderLabels | Published | exact | `caspar-updater/src/ui.rs:505` |
-| 109 | setHeaderLabels | Size | exact | `caspar-updater/src/ui.rs:506` |
-| 119 | QCheckBox | Show pre-releases (release candidates and betas) | exact | `caspar-updater/src/ui.rs:549` |
-| 131 | QLabel | Install into | exact | `caspar-updater/src/ui.rs:565` |
-| 141 | setToolTip | Each build gets a new folder of its own inside this one. Nothing in it is replaced. | exact | `caspar-updater/src/ui.rs:567` |
-| 143 | QPushButton | Choose... | exact | `caspar-panel-inspector/src/sections.rs:322` |
-| 145 | getExistingDirectory | Install Into | case | `caspar-updater/src/ui.rs:565` |
-| 152 | QCheckBox | Keep this server's casparcg.config (a dated backup is written beside it first) | exact | `caspar-updater/src/ui.rs:573` |
-| 156 | setToolTip | The new build's own config is kept beside it as casparcg.config.shipped, to look up new options. | exact | `caspar-updater/src/server_download.rs:637` |
-| 157 | setToolTip | There is no casparcg.config in the current server folder to keep. | exact | `caspar-updater/src/server_download.rs:639` |
-| 160 | QCheckBox | Point '%1' at the new folder when it is installed | format | `caspar-updater/src/ui.rs:576` |
-| 162 | setToolTip | Changes the server folder in Settings → Servers. The running server is not stopped: that is asked separately. | exact | `caspar-updater/src/ui.rs:578` |
-| 177 | QPushButton | Refresh List | exact | `caspar-updater/src/ui.rs:593` |
-| 180 | QPushButton | Open Folder | exact | `caspar-updater/src/ui.rs:594` |
-| 187 | QPushButton, question | Download and Install | exact | `caspar-updater/src/ui.rs:596` |
-| 192 | QPushButton | Close | exact | `caspar-updater/src/ui.rs:598` |
-| 230 | question | Stop Download | exact | `caspar-updater/src/ui.rs:667` |
-| 230 | question | Stop the download? What has arrived so far is thrown away. | exact | `caspar-updater/src/server_download.rs:1100` |
-| 531 | question | %0⏎⏎The running server is not stopped or changed. | format | `caspar-updater/src/server_download.rs:873` |
-| 841 | question | Switch Server | exact | `caspar-updater/src/ui.rs:647` |
 | 842 | question | The server is still running from the old folder.⏎⏎Stop it and its scanner, and start the new ones now?⏎⏎Every output of '%1' stops until the new server is up. | format | `caspar-updater/src/server_download.rs:1054` |
 
 </details>
@@ -2910,9 +2513,6 @@ None.
 | 147 | addAction, setText | Collapse | exact | `caspar-panel-status/src/activity.rs:638` |
 | 173 | QPushButton | PVW | exact | `caspar-panel-status/src/server_status.rs:1310` |
 | 187 | QPushButton | STEP | exact | `caspar-panel-status/src/server_status.rs:1325` |
-| 147 | addAction, setText | Collapse | exact | `caspar-panel-status/src/activity.rs:637` |
-| 173 | QPushButton | PVW | exact | `caspar-panel-status/src/server_status.rs:1309` |
-| 187 | QPushButton | STEP | exact | `caspar-panel-status/src/server_status.rs:1324` |
 | 281 | setText | Cache %1 | format | `caspar-panel-status/src/server_status.rs:122` |
 | 283 | setToolTip | The sheet cache is enabled but not listening on port %1.⏎Another service probably has the port — the PHP server uses 3000 too. | format | `caspar-panel-status/src/server_status.rs:124` |
 | 285 | setText | Off | exact | `caspar-panel-status/src/server_status.rs:126` |
@@ -2951,28 +2551,6 @@ None.
 | 1103 | getInt | Timed Channel Lock | exact | `caspar-panel-status/src/server_status.rs:1641` |
 | 1104 | getInt | Lock Ch%1 for how many minutes? | format | `caspar-panel-status/src/server_status.rs:1642` |
 | 1123 | QLabel | All | exact | `caspar-panel-status/src/server_status.rs:1564` |
-| 431 | setText | Expand | exact | `caspar-panel-status/src/activity.rs:637` |
-| 495 | setToolTip | AMCP Connection | exact | `caspar-panel-status/src/server_status.rs:1455` |
-| 501 | setToolTip | Media Data | exact | `caspar-panel-status/src/server_status.rs:1454` |
-| 519 | setText | Disconnect | exact | `caspar-panel-status/src/server_status.rs:1434` |
-| 519 | setText | Connect | exact | `caspar-panel-status/src/server_status.rs:1434` |
-| 530 | question | Disconnect? | exact | `caspar-panel-status/src/server_status.rs:1440` |
-| 531 | question | Are you sure you want to disconnect from %1? | format | `caspar-panel-status/src/server_status.rs:1441` |
-| 549 | setToolTip | Start, stop or restart this server and its scanner | exact | `caspar-panel-status/src/server_status.rs:26` |
-| 623 | setToolTip | Start, stop or restart this server and its scanner.⏎⏎CasparCG Server %1 is out; this server runs %2. | format | `caspar-panel-status/src/server_status.rs:430` |
-| 666 | addAction | CasparCG Server %1 is out (this server runs %2) | format | `caspar-panel-status/src/server_status.rs:447` |
-| 670 | addAction | Edit Server Config... | exact | `caspar-panel-status/src/server_status.rs:1414` |
-| 671 | setToolTip | Every setting in this server's casparcg.config. | exact | `caspar-panel-status/src/server_status.rs:1414` |
-| 675 | addAction | Download Server Build... | exact | `caspar-panel-status/src/server_status.rs:1419` |
-| 678 | setToolTip | Installing a server build is only done on Windows. | exact | `caspar-panel-status/src/server_status.rs:1420` |
-| 829 | warning | Not Stopped | exact | `caspar-panel-status/src/server_status.rs:924` |
-| 830 | warning | %1 did not stop. It may be running as administrator or as a Windows service, which a client running as a normal user cannot stop. | format | `caspar-panel-status/src/server_status.rs:418` |
-| 868 | warning | Not Started | exact | `caspar-panel-status/src/server_status.rs:821` |
-| 1050 | QLabel | Lock | exact | `caspar-panel-status/src/server_status.rs:1482` |
-| 1056 | QLabel | Ch%1 | format | `caspar-panel-status/src/server_status.rs:1484` |
-| 1103 | getInt | Timed Channel Lock | exact | `caspar-panel-status/src/server_status.rs:1640` |
-| 1104 | getInt | Lock Ch%1 for how many minutes? | format | `caspar-panel-status/src/server_status.rs:1641` |
-| 1123 | QLabel | All | exact | `caspar-panel-status/src/server_status.rs:1563` |
 
 </details>
 
@@ -2988,12 +2566,9 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 175 | QPushButton | Reset Section to Defaults... | exact | `caspar-panel-settings/src/settings_dialog.rs:941` |
-| 177 | setToolTip | Puts the settings in the section on screen back to how a new installation has them. | exact | `caspar-panel-settings/src/settings_dialog.rs:943` |
-| 181 | QPushButton | Cancel | exact | `caspar-panel-settings/src/settings_dialog.rs:930` |
-| 175 | QPushButton | Reset Section to Defaults... | exact | `caspar-panel-settings/src/settings_dialog.rs:923` |
-| 177 | setToolTip | Puts the settings in the section on screen back to how a new installation has them. | exact | `caspar-panel-settings/src/settings_dialog.rs:925` |
-| 181 | QPushButton | Cancel | exact | `caspar-panel-settings/src/settings_dialog.rs:912` |
+| 175 | QPushButton | Reset Section to Defaults... | exact | `caspar-panel-settings/src/settings_dialog.rs:947` |
+| 177 | setToolTip | Puts the settings in the section on screen back to how a new installation has them. | exact | `caspar-panel-settings/src/settings_dialog.rs:949` |
+| 181 | QPushButton | Cancel | exact | `caspar-panel-settings/src/settings_dialog.rs:936` |
 | 274 | addItem | Disable | exact | `caspar-panel-settings/src/catalog.rs:283` |
 | 275 | addItem | Info | exact | `caspar-panel-settings/src/catalog.rs:284` |
 | 276 | addItem | Error | exact | `caspar-panel-settings/src/catalog.rs:285` |
@@ -3006,10 +2581,8 @@ None.
 | 331 | QLabel | Try: | exact | `caspar-panel-settings/src/catalog.rs:768` |
 | 354 | QLabel | None of these can be verified from here - they are starting points to test. | exact | `caspar-panel-settings/src/catalog.rs:769` |
 | 393 | QGroupBox | Panel Sizing | exact | `caspar-panel-settings/src/catalog.rs:775` |
-| 403 | QLabel | Panel | exact | `caspar-panel-settings/src/settings_dialog.rs:2069` |
-| 404 | QLabel | Size Mode | exact | `caspar-panel-settings/src/settings_dialog.rs:2070` |
-| 403 | QLabel | Panel | exact | `caspar-panel-settings/src/settings_dialog.rs:2046` |
-| 404 | QLabel | Size Mode | exact | `caspar-panel-settings/src/settings_dialog.rs:2047` |
+| 403 | QLabel | Panel | exact | `caspar-panel-settings/src/settings_dialog.rs:2148` |
+| 404 | QLabel | Size Mode | exact | `caspar-panel-settings/src/settings_dialog.rs:2149` |
 | 430 | addItem | Fixed | exact | `caspar-panel-settings/src/catalog.rs:567` |
 | 431 | addItem | Resizable | exact | `caspar-panel-settings/src/catalog.rs:568` |
 | 432 | addItem | Expanding | exact | `caspar-panel-settings/src/catalog.rs:569` |
@@ -3025,8 +2598,7 @@ None.
 | 549 | addTab | Simple Mode | exact | `caspar-panel-settings/src/catalog.rs:24` |
 | 557 | QGroupBox | Cache Service | exact | `caspar-panel-settings/src/catalog.rs:786` |
 | 561 | QLabel | Service URL: | exact | `caspar-panel-settings/src/catalog.rs:787` |
-| 563 | setPlaceholderText | http://localhost:3000/local\_server.php | exact | `caspar-panel-settings/src/settings_dialog.rs:2200` |
-| 563 | setPlaceholderText | http://localhost:3000/local\_server.php | exact | `caspar-panel-settings/src/settings_dialog.rs:2177` |
+| 563 | setPlaceholderText | http://localhost:3000/local\_server.php | exact | `caspar-panel-settings/src/settings_dialog.rs:2279` |
 | 565 | setToolTip | The cache the client reads before it spends a call on the sheet API.⏎A 404 from here simply means a live read follows, which is what bypass mode does. | exact | `caspar-panel-settings/src/catalog.rs:787` |
 | 568 | setText | SheetsCacheUrl | exact | `caspar-panel-settings/src/catalog.rs:787` |
 | 571 | QLabel | Reads per minute: | exact | `caspar-panel-settings/src/catalog.rs:788` |
@@ -3036,26 +2608,18 @@ None.
 | 591 | setToolTip | Answers the same spreadsheetId and sheetNumber parameters the PHP service answers,⏎so a template pointed at this port needs no change. Takes effect on restart. | exact | `caspar-panel-settings/src/catalog.rs:790` |
 | 597 | QLabel | Port: | exact | `caspar-panel-settings/src/catalog.rs:765` |
 | 604 | QLabel | Cache folder: | exact | `caspar-panel-settings/src/catalog.rs:792` |
-| 606 | setPlaceholderText | %0/sheets\_data | format | `caspar-panel-settings/src/settings_dialog.rs:2226` |
-| 606 | setPlaceholderText | %0/sheets\_data | format | `caspar-panel-settings/src/settings_dialog.rs:2203` |
+| 606 | setPlaceholderText | %0/sheets\_data | format | `caspar-panel-settings/src/settings_dialog.rs:2305` |
 | 608 | setToolTip | File names match the PHP service, so an existing sheets\_data folder can be used as it stands. | exact | `caspar-panel-settings/src/catalog.rs:792` |
 | 610 | setText | SheetsCacheDirectory | exact | `caspar-panel-settings/src/catalog.rs:792` |
 | 616 | QCheckBox | Bypass — answer nothing, keep writing | exact | `caspar-panel-settings/src/catalog.rs:793` |
 | 618 | setToolTip | Reads answer 404 so graphics go live to the sheet, while writes still land.⏎The cache stays warm for the moment it is switched back on.⏎Also reachable at /bypa… | exact | `caspar-panel-settings/src/catalog.rs:793` |
-| 631 | setToolTip | Deletes the cached sheet files. Nothing is lost that a read will not fetch again —⏎the next request for each tab goes to the sheet and warms it back up. | exact | `caspar-panel-settings/src/settings_dialog.rs:2231` |
-| 643 | setWindowTitle | Clear Sheet Cache | exact | `caspar-panel-settings/src/settings_dialog.rs:2254` |
-| 645 | setText | Delete %1 cached sheet file(s)? | format | `caspar-panel-settings/src/settings_dialog.rs:2255` |
-| 646 | setInformativeText | %1⏎⏎Each tab is read from the sheet again the next time something asks for it, so this costs reads rather than data. | format | `caspar-panel-settings/src/settings_dialog.rs:2249` |
+| 631 | setToolTip | Deletes the cached sheet files. Nothing is lost that a read will not fetch again —⏎the next request for each tab goes to the sheet and warms it back up. | exact | `caspar-panel-settings/src/settings_dialog.rs:2310` |
+| 643 | setWindowTitle | Clear Sheet Cache | exact | `caspar-panel-settings/src/settings_dialog.rs:2333` |
+| 645 | setText | Delete %1 cached sheet file(s)? | format | `caspar-panel-settings/src/settings_dialog.rs:2334` |
+| 646 | setInformativeText | %1⏎⏎Each tab is read from the sheet again the next time something asks for it, so this costs reads rather than data. | format | `caspar-panel-settings/src/settings_dialog.rs:2328` |
 | 680 | QGroupBox | Template Projects | exact | `caspar-panel-settings/src/catalog.rs:794` |
 | 685 | QLabel | Ticked, a project's templates read the cache at localhost:3000 (local = true).⏎Unticked they use a relative path, which fails inside CasparCG and sends them⏎st… | exact | `caspar-panel-settings/src/catalog.rs:795` |
-| 694 | QPushButton | Rescan | exact | `caspar-panel-settings/src/settings_dialog.rs:2301` |
-| 631 | setToolTip | Deletes the cached sheet files. Nothing is lost that a read will not fetch again —⏎the next request for each tab goes to the sheet and warms it back up. | exact | `caspar-panel-settings/src/settings_dialog.rs:2208` |
-| 643 | setWindowTitle | Clear Sheet Cache | exact | `caspar-panel-settings/src/settings_dialog.rs:2231` |
-| 645 | setText | Delete %1 cached sheet file(s)? | format | `caspar-panel-settings/src/settings_dialog.rs:2232` |
-| 646 | setInformativeText | %1⏎⏎Each tab is read from the sheet again the next time something asks for it, so this costs reads rather than data. | format | `caspar-panel-settings/src/settings_dialog.rs:2226` |
-| 680 | QGroupBox | Template Projects | exact | `caspar-panel-settings/src/catalog.rs:794` |
-| 685 | QLabel | Ticked, a project's templates read the cache at localhost:3000 (local = true).⏎Unticked they use a relative path, which fails inside CasparCG and sends them⏎st… | exact | `caspar-panel-settings/src/catalog.rs:795` |
-| 694 | QPushButton | Rescan | exact | `caspar-panel-settings/src/settings_dialog.rs:2278` |
+| 694 | QPushButton | Rescan | exact | `caspar-panel-settings/src/settings_dialog.rs:2380` |
 | 707 | QGroupBox | Warming | exact | `caspar-panel-settings/src/catalog.rs:796` |
 | 711 | QLabel | Treat a tab as stale after: | exact | `caspar-panel-settings/src/catalog.rs:797` |
 | 716 | setToolTip | A tab asked for again within this window is left alone; past it, the next demand refreshes it. | exact | `caspar-panel-settings/src/catalog.rs:797` |
@@ -3065,8 +2629,7 @@ None.
 | 739 | QGroupBox | Strain Reporting | exact | `caspar-panel-settings/src/catalog.rs:800` |
 | 744 | QLabel | This client can only count its own reads exactly; reads made inside graphics are⏎estimated from the plays it fires. Publishing those figures lets something wit… | exact | `caspar-panel-settings/src/catalog.rs:801` |
 | 750 | QLabel | Report to URL: | exact | `caspar-panel-settings/src/catalog.rs:802` |
-| 752 | setPlaceholderText | leave empty to publish nothing | exact | `caspar-panel-settings/src/settings_dialog.rs:2348` |
-| 752 | setPlaceholderText | leave empty to publish nothing | exact | `caspar-panel-settings/src/settings_dialog.rs:2325` |
+| 752 | setPlaceholderText | leave empty to publish nothing | exact | `caspar-panel-settings/src/settings_dialog.rs:2427` |
 | 754 | setToolTip | A JSON body is POSTed here every ten seconds while sheets are in use.⏎Nothing is sent when this is empty, or when no sheet has been read in the last minute. | exact | `caspar-panel-settings/src/catalog.rs:802` |
 | 757 | setText | SheetsStrainReportUrl | exact | `caspar-panel-settings/src/catalog.rs:802` |
 | 764 | addTab | Sheets | exact | `caspar-panel-settings/src/catalog.rs:23` |
@@ -3075,12 +2638,9 @@ None.
 | 800 | QCheckBox | Let a dev machine install template packs on this client | exact | `caspar-panel-settings/src/catalog.rs:807` |
 | 802 | setToolTip | A template is HTML that CasparCG runs, so this stays off until it is wanted.⏎It uses the same port as the sheet cache, and turning it on starts that server⏎eve… | exact | `caspar-panel-settings/src/catalog.rs:807` |
 | 808 | QLabel | Token: | exact | `caspar-panel-settings/src/catalog.rs:808` |
-| 810 | setPlaceholderText | press Generate | exact | `caspar-panel-settings/src/settings_dialog.rs:2363` |
+| 810 | setPlaceholderText | press Generate | exact | `caspar-panel-settings/src/settings_dialog.rs:2444` |
 | 812 | setToolTip | The pusher has to send this. An empty token never matches, so switching the⏎feature on without setting one leaves the endpoint shut rather than open. | exact | `caspar-panel-settings/src/catalog.rs:808` |
-| 816 | QPushButton | Generate | exact | `caspar-panel-settings/src/settings_dialog.rs:2364` |
-| 810 | setPlaceholderText | press Generate | exact | `caspar-panel-settings/src/settings_dialog.rs:2340` |
-| 812 | setToolTip | The pusher has to send this. An empty token never matches, so switching the⏎feature on without setting one leaves the endpoint shut rather than open. | exact | `caspar-panel-settings/src/catalog.rs:808` |
-| 816 | QPushButton | Generate | exact | `caspar-panel-settings/src/settings_dialog.rs:2341` |
+| 816 | QPushButton | Generate | exact | `caspar-panel-settings/src/settings_dialog.rs:2445` |
 | 825 | QLabel | Install into: | exact | `caspar-panel-settings/src/catalog.rs:809` |
 | 830 | setToolTip | Left empty, packs go to the template path of the first device that has one,⏎which on an ordinary setup is the right answer and needs nothing filled in. | exact | `caspar-panel-settings/src/catalog.rs:809` |
 | 835 | QLabel | Needs the dev machine to be able to reach this one, so it suits a venue on the same⏎network. Where it cannot, use the box below instead - do not use both.⏎⏎pro… | exact | `caspar-panel-settings/src/catalog.rs:810` |
@@ -3088,12 +2648,9 @@ None.
 | 849 | QCheckBox | Check for new template packs | exact | `caspar-panel-settings/src/catalog.rs:812` |
 | 851 | setToolTip | This client asks what is there and fetches only the files that differ.⏎It works from behind any firewall, because nothing has to reach in to this machine.⏎File… | exact | `caspar-panel-settings/src/catalog.rs:812` |
 | 857 | QLabel | Source: | exact | `caspar-panel-settings/src/catalog.rs:813` |
-| 859 | setPlaceholderText | https://example.com/relay/relay.php   or   github:owner/repo | exact | `caspar-panel-settings/src/settings_dialog.rs:2386` |
+| 859 | setPlaceholderText | https://example.com/relay/relay.php   or   github:owner/repo | exact | `caspar-panel-settings/src/settings_dialog.rs:2467` |
 | 861 | setToolTip | A relay: the full address of its relay.php.⏎⏎A private GitHub repository: github:owner/repo, or github:owner/repo@branch⏎for a branch other than the default. E… | exact | `caspar-panel-settings/src/catalog.rs:813` |
-| 870 | setPlaceholderText | read-only token for whichever source is above | exact | `caspar-panel-settings/src/settings_dialog.rs:2393` |
-| 859 | setPlaceholderText | https://example.com/relay/relay.php   or   github:owner/repo | exact | `caspar-panel-settings/src/settings_dialog.rs:2363` |
-| 861 | setToolTip | A relay: the full address of its relay.php.⏎⏎A private GitHub repository: github:owner/repo, or github:owner/repo@branch⏎for a branch other than the default. E… | exact | `caspar-panel-settings/src/catalog.rs:813` |
-| 870 | setPlaceholderText | read-only token for whichever source is above | exact | `caspar-panel-settings/src/settings_dialog.rs:2370` |
+| 870 | setPlaceholderText | read-only token for whichever source is above | exact | `caspar-panel-settings/src/settings_dialog.rs:2474` |
 | 872 | setToolTip | For a relay: its DOWNLOAD\_TOKEN, the one that can only read. The upload token⏎belongs on the dev machine and should never be put here.⏎⏎For GitHub: a fine-gra… | exact | `caspar-panel-settings/src/catalog.rs:814` |
 | 881 | QLabel | GitHub: avatar → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token.⏎Give it only this one repository, with Cont… | exact | `caspar-panel-settings/src/catalog.rs:815` |
 | 890 | QLabel | Check every: | exact | `caspar-panel-settings/src/catalog.rs:816` |
@@ -3101,119 +2658,69 @@ None.
 | 899 | QLabel | Files per check: | exact | `caspar-panel-settings/src/catalog.rs:817` |
 | 903 | setToolTip | At most this many files are fetched per check; the rest follow on the next. | exact | `caspar-panel-settings/src/catalog.rs:817` |
 | 906 | QLabel | GitHub API: | exact | `caspar-panel-settings/src/catalog.rs:818` |
-| 908 | setPlaceholderText | https://api.github.com | exact | `caspar-panel-settings/src/settings_dialog.rs:2405` |
+| 908 | setPlaceholderText | https://api.github.com | exact | `caspar-panel-settings/src/settings_dialog.rs:2486` |
 | 909 | setToolTip | Empty for github.com. A GitHub Enterprise Server: https://&lt;host&gt;/api/v3.⏎Also used to look for client updates. | exact | `caspar-panel-settings/src/catalog.rs:818` |
 | 917 | QLabel | Packs: | exact | `caspar-panel-settings/src/catalog.rs:819` |
 | 922 | setToolTip | Tick the packs this client takes. Nothing ticked follows every pack at the source.⏎Get packs asks the source what it has; until then the list is what was saved… | exact | `caspar-panel-settings/src/catalog.rs:819` |
-| 926 | QPushButton | Get packs | exact | `caspar-panel-settings/src/settings_dialog.rs:2419` |
-| 929 | setToolTip | Ask the source which packs it has. Installs nothing. | exact | `caspar-panel-settings/src/settings_dialog.rs:2420` |
-| 908 | setPlaceholderText | https://api.github.com | exact | `caspar-panel-settings/src/settings_dialog.rs:2382` |
-| 909 | setToolTip | Empty for github.com. A GitHub Enterprise Server: https://&lt;host&gt;/api/v3.⏎Also used to look for client updates. | exact | `caspar-panel-settings/src/catalog.rs:818` |
-| 917 | QLabel | Packs: | exact | `caspar-panel-settings/src/catalog.rs:819` |
-| 922 | setToolTip | Tick the packs this client takes. Nothing ticked follows every pack at the source.⏎Get packs asks the source what it has; until then the list is what was saved… | exact | `caspar-panel-settings/src/catalog.rs:819` |
-| 926 | QPushButton | Get packs | exact | `caspar-panel-settings/src/settings_dialog.rs:2396` |
-| 929 | setToolTip | Ask the source which packs it has. Installs nothing. | exact | `caspar-panel-settings/src/settings_dialog.rs:2397` |
-| 948 | setText | Nothing ticked: this client follows every pack at the source. Press Get packs to choose. | exact | `caspar-panel-settings/src/session.rs:579` |
-| 949 | setText | As saved on this machine. Press Get packs to see what the source has. | exact | `caspar-panel-settings/src/session.rs:581` |
+| 926 | QPushButton | Get packs | exact | `caspar-panel-settings/src/settings_dialog.rs:2520` |
+| 929 | setToolTip | Ask the source which packs it has. Installs nothing. | exact | `caspar-panel-settings/src/settings_dialog.rs:2521` |
+| 948 | setText | Nothing ticked: this client follows every pack at the source. Press Get packs to choose. | exact | `caspar-panel-settings/src/session.rs:581` |
+| 949 | setText | As saved on this machine. Press Get packs to see what the source has. | exact | `caspar-panel-settings/src/session.rs:583` |
 | 953 | QCheckBox | Ignore what this machine is assigned and use the list above | exact | `caspar-panel-settings/src/catalog.rs:820` |
 | 955 | setToolTip | Normally the source decides which packs this machine takes, so one⏎person can run the whole estate from one place. Tick this and the⏎field above wins here inst… | exact | `caspar-panel-settings/src/catalog.rs:820` |
-| 967 | QPushButton | Test | exact | `caspar-panel-settings/src/settings_dialog.rs:2431` |
-| 970 | setToolTip | Reach the source and say what it is. Writes nothing. | exact | `caspar-panel-settings/src/settings_dialog.rs:2432` |
-| 973 | QPushButton | Check now | exact | `caspar-panel-settings/src/settings_dialog.rs:2435` |
-| 976 | setToolTip | Check now and install anything that differs. | exact | `caspar-panel-settings/src/settings_dialog.rs:2436` |
+| 967 | QPushButton | Test | exact | `caspar-panel-settings/src/settings_dialog.rs:2532` |
+| 970 | setToolTip | Reach the source and say what it is. Writes nothing. | exact | `caspar-panel-settings/src/settings_dialog.rs:2533` |
+| 973 | QPushButton | Check now | exact | `caspar-panel-settings/src/settings_dialog.rs:2536` |
+| 976 | setToolTip | Check now and install anything that differs. | exact | `caspar-panel-settings/src/settings_dialog.rs:2537` |
 | 980 | QLabel | The same packs as a push, fetched instead of received, so nothing inbound has to be⏎opened at the venue. A relay is a PHP file you host; GitHub costs nothing t… | exact | `caspar-panel-settings/src/catalog.rs:822` |
 | 987 | QLabel | Use a PRIVATE repository. Anyone can read a public one. | exact | `caspar-panel-settings/src/catalog.rs:821` |
-| 1035 | setText | Asking the relay... | exact | `caspar-panel-settings/src/settings_dialog.rs:2445` |
-| 1042 | setText | Already checking, or nothing is configured. | exact | `caspar-panel-settings/src/settings_dialog.rs:2451` |
-| 1047 | setText | Asking the source... | exact | `caspar-panel-settings/src/settings_dialog.rs:2456` |
-| 1059 | setText | Could not list the packs: %1 | format | `caspar-panel-settings/src/settings_dialog.rs:826` |
-| 967 | QPushButton | Test | exact | `caspar-panel-settings/src/settings_dialog.rs:2408` |
-| 970 | setToolTip | Reach the source and say what it is. Writes nothing. | exact | `caspar-panel-settings/src/settings_dialog.rs:2409` |
-| 973 | QPushButton | Check now | exact | `caspar-panel-settings/src/settings_dialog.rs:2412` |
-| 976 | setToolTip | Check now and install anything that differs. | exact | `caspar-panel-settings/src/settings_dialog.rs:2413` |
-| 980 | QLabel | The same packs as a push, fetched instead of received, so nothing inbound has to be⏎opened at the venue. A relay is a PHP file you host; GitHub costs nothing t… | exact | `caspar-panel-settings/src/catalog.rs:822` |
-| 987 | QLabel | Use a PRIVATE repository. Anyone can read a public one. | exact | `caspar-panel-settings/src/catalog.rs:821` |
-| 1035 | setText | Asking the relay... | exact | `caspar-panel-settings/src/settings_dialog.rs:2422` |
-| 1042 | setText | Already checking, or nothing is configured. | exact | `caspar-panel-settings/src/settings_dialog.rs:2428` |
-| 1047 | setText | Asking the source... | exact | `caspar-panel-settings/src/settings_dialog.rs:2433` |
-| 1059 | setText | Could not list the packs: %1 | format | `caspar-panel-settings/src/settings_dialog.rs:808` |
+| 1035 | setText | Asking the relay... | exact | `caspar-panel-settings/src/settings_dialog.rs:2546` |
+| 1042 | setText | Already checking, or nothing is configured. | exact | `caspar-panel-settings/src/settings_dialog.rs:2552` |
+| 1047 | setText | Asking the source... | exact | `caspar-panel-settings/src/settings_dialog.rs:2557` |
+| 1059 | setText | Could not list the packs: %1 | format | `caspar-panel-settings/src/settings_dialog.rs:832` |
 | 1071 | QGroupBox | Push From This Client (Master) | exact | `caspar-panel-settings/src/catalog.rs:823` |
 | 1076 | QCheckBox | This client is a master: it may push its own template edits to the source | exact | `caspar-panel-settings/src/catalog.rs:824` |
 | 1078 | setToolTip | Edits made to the packs on this machine can be sent back to the GitHub⏎repository every venue pulls from. Only from the button below, never on⏎its own. Leave t… | exact | `caspar-panel-settings/src/catalog.rs:824` |
 | 1084 | QLabel | Write token: | exact | `caspar-panel-settings/src/catalog.rs:825` |
-| 1086 | setPlaceholderText | a second GitHub token with Contents: read and write - not the pull token | exact | `caspar-panel-settings/src/settings_dialog.rs:2468` |
+| 1086 | setPlaceholderText | a second GitHub token with Contents: read and write - not the pull token | exact | `caspar-panel-settings/src/settings_dialog.rs:2569` |
 | 1088 | setToolTip | A fine-grained token for this one repository with Contents: read and write.⏎The pull token above is read-only on purpose and cannot be used here. | exact | `caspar-panel-settings/src/catalog.rs:825` |
 | 1093 | QLabel | Only from the button, never automatically. Sends the files that differ, as one commit,⏎after showing them and asking for a message. Never deletes anything at t… | exact | `caspar-panel-settings/src/catalog.rs:826` |
-| 1102 | QPushButton | Push my changes... | exact | `caspar-panel-settings/src/settings_dialog.rs:2480` |
-| 1105 | setToolTip | Read the repository, show what differs, ask for a commit message, then send. | exact | `caspar-panel-settings/src/settings_dialog.rs:2478` |
-| 1123 | setText | Reading the repository... | exact | `caspar-panel-settings/src/settings_dialog.rs:2492` |
-| 1145 | setText | Nothing differs: the repository already has everything this machine has. | exact | `caspar-panel-settings/src/settings_dialog.rs:847` |
-| 1157 | getText | Push to the source | exact | `caspar-panel-settings/src/settings_dialog.rs:853` |
-| 1158 | getText | %1 file(s) will be committed to %2:⏎⏎%3⏎⏎Commit message: | format | `caspar-panel-settings/src/session.rs:594` |
-| 1164 | setText | Not pushed. | exact | `caspar-panel-settings/src/settings_dialog.rs:889` |
+| 1102 | QPushButton | Push my changes... | exact | `caspar-panel-settings/src/settings_dialog.rs:2581` |
+| 1105 | setToolTip | Read the repository, show what differs, ask for a commit message, then send. | exact | `caspar-panel-settings/src/settings_dialog.rs:2579` |
+| 1123 | setText | Reading the repository... | exact | `caspar-panel-settings/src/settings_dialog.rs:2593` |
+| 1145 | setText | Nothing differs: the repository already has everything this machine has. | exact | `caspar-panel-settings/src/settings_dialog.rs:853` |
+| 1157 | getText | Push to the source | exact | `caspar-panel-settings/src/settings_dialog.rs:859` |
+| 1158 | getText | %1 file(s) will be committed to %2:⏎⏎%3⏎⏎Commit message: | format | `caspar-panel-settings/src/session.rs:596` |
+| 1164 | setText | Not pushed. | exact | `caspar-panel-settings/src/settings_dialog.rs:895` |
 | 1187 | QGroupBox | Report Back To A Relay | exact | `caspar-panel-settings/src/catalog.rs:827` |
 | 1192 | QLabel | Report to: | exact | `caspar-panel-settings/src/catalog.rs:828` |
-| 1195 | setPlaceholderText | optional - a relay address, for the estate view | exact | `caspar-panel-settings/src/settings_dialog.rs:2503` |
+| 1195 | setPlaceholderText | optional - a relay address, for the estate view | exact | `caspar-panel-settings/src/settings_dialog.rs:2604` |
 | 1197 | setToolTip | Where this machine says what it holds, so one person can see the whole⏎estate instead of visiting every venue.⏎⏎A relay you pull from is its own logbook and ne… | exact | `caspar-panel-settings/src/catalog.rs:828` |
 | 1206 | QLabel | Download token: | exact | `caspar-panel-settings/src/catalog.rs:829` |
-| 1209 | setPlaceholderText | the relay's DOWNLOAD\_TOKEN, from line 60 of relay.php - not the GitHub token | exact | `caspar-panel-settings/src/settings_dialog.rs:2510` |
+| 1209 | setPlaceholderText | the relay's DOWNLOAD\_TOKEN, from line 60 of relay.php - not the GitHub token | exact | `caspar-panel-settings/src/settings_dialog.rs:2611` |
 | 1211 | setToolTip | The relay's DOWNLOAD\_TOKEN - the second of the two defined at the top of⏎relay.php, line 60. Not the UPLOAD\_TOKEN above it: that one can write⏎templates to e… | exact | `caspar-panel-settings/src/catalog.rs:829` |
 | 1220 | QLabel | Report at least every: | exact | `caspar-panel-settings/src/catalog.rs:830` |
-| 1223 | setSuffix |  minutes | exact | `caspar-panel-settings/src/settings_dialog.rs:2610` |
-| 1224 | setSpecialValueText | only when something changes | exact | `caspar-panel-settings/src/settings_dialog.rs:2609` |
+| 1223 | setSuffix |  minutes | exact | `caspar-panel-settings/src/settings_dialog.rs:2711` |
+| 1224 | setSpecialValueText | only when something changes | exact | `caspar-panel-settings/src/settings_dialog.rs:2710` |
 | 1227 | setToolTip | How long this machine may stay quiet before it reports anyway.⏎⏎A check-in goes out as soon as anything changes - a template installed, or⏎a poll that started … | exact | `caspar-panel-settings/src/catalog.rs:830` |
-| 1239 | setToolTip | Reach the address above with the token above and say what answered.⏎Writes nothing, and tells you if the token is the wrong one of the two. | exact | `caspar-panel-settings/src/settings_dialog.rs:2520` |
-| 1086 | setPlaceholderText | a second GitHub token with Contents: read and write - not the pull token | exact | `caspar-panel-settings/src/settings_dialog.rs:2445` |
-| 1088 | setToolTip | A fine-grained token for this one repository with Contents: read and write.⏎The pull token above is read-only on purpose and cannot be used here. | exact | `caspar-panel-settings/src/catalog.rs:825` |
-| 1093 | QLabel | Only from the button, never automatically. Sends the files that differ, as one commit,⏎after showing them and asking for a message. Never deletes anything at t… | exact | `caspar-panel-settings/src/catalog.rs:826` |
-| 1102 | QPushButton | Push my changes... | exact | `caspar-panel-settings/src/settings_dialog.rs:2457` |
-| 1105 | setToolTip | Read the repository, show what differs, ask for a commit message, then send. | exact | `caspar-panel-settings/src/settings_dialog.rs:2455` |
-| 1123 | setText | Reading the repository... | exact | `caspar-panel-settings/src/settings_dialog.rs:2469` |
-| 1145 | setText | Nothing differs: the repository already has everything this machine has. | exact | `caspar-panel-settings/src/settings_dialog.rs:829` |
-| 1157 | getText | Push to the source | exact | `caspar-panel-settings/src/settings_dialog.rs:835` |
-| 1158 | getText | %1 file(s) will be committed to %2:⏎⏎%3⏎⏎Commit message: | format | `caspar-panel-settings/src/session.rs:594` |
-| 1164 | setText | Not pushed. | exact | `caspar-panel-settings/src/settings_dialog.rs:871` |
-| 1187 | QGroupBox | Report Back To A Relay | exact | `caspar-panel-settings/src/catalog.rs:827` |
-| 1192 | QLabel | Report to: | exact | `caspar-panel-settings/src/catalog.rs:828` |
-| 1195 | setPlaceholderText | optional - a relay address, for the estate view | exact | `caspar-panel-settings/src/settings_dialog.rs:2480` |
-| 1197 | setToolTip | Where this machine says what it holds, so one person can see the whole⏎estate instead of visiting every venue.⏎⏎A relay you pull from is its own logbook and ne… | exact | `caspar-panel-settings/src/catalog.rs:828` |
-| 1206 | QLabel | Download token: | exact | `caspar-panel-settings/src/catalog.rs:829` |
-| 1209 | setPlaceholderText | the relay's DOWNLOAD\_TOKEN, from line 60 of relay.php - not the GitHub token | exact | `caspar-panel-settings/src/settings_dialog.rs:2487` |
-| 1211 | setToolTip | The relay's DOWNLOAD\_TOKEN - the second of the two defined at the top of⏎relay.php, line 60. Not the UPLOAD\_TOKEN above it: that one can write⏎templates to e… | exact | `caspar-panel-settings/src/catalog.rs:829` |
-| 1220 | QLabel | Report at least every: | exact | `caspar-panel-settings/src/catalog.rs:830` |
-| 1223 | setSuffix |  minutes | exact | `caspar-panel-settings/src/settings_dialog.rs:2587` |
-| 1224 | setSpecialValueText | only when something changes | exact | `caspar-panel-settings/src/settings_dialog.rs:2586` |
-| 1227 | setToolTip | How long this machine may stay quiet before it reports anyway.⏎⏎A check-in goes out as soon as anything changes - a template installed, or⏎a poll that started … | exact | `caspar-panel-settings/src/catalog.rs:830` |
-| 1239 | setToolTip | Reach the address above with the token above and say what answered.⏎Writes nothing, and tells you if the token is the wrong one of the two. | exact | `caspar-panel-settings/src/settings_dialog.rs:2497` |
+| 1239 | setToolTip | Reach the address above with the token above and say what answered.⏎Writes nothing, and tells you if the token is the wrong one of the two. | exact | `caspar-panel-settings/src/settings_dialog.rs:2621` |
 | 1244 | QLabel | This machine reports what it holds, which build it runs and how its last poll⏎went. It sends nothing else, and nothing here changes where templates come⏎from. … | exact | `caspar-panel-settings/src/catalog.rs:831` |
 | 1289 | QGroupBox | Update This Client | exact | `caspar-panel-settings/src/catalog.rs:832` |
 | 1296 | QLabel | Update source: | exact | `caspar-panel-settings/src/catalog.rs:833` |
 | 1303 | setToolTip | Where builds of the client itself come from: one of the sources this build accepts.⏎⏎A template is a file the server reads. A build is a program that runs on⏎t… | exact | `caspar-panel-settings/src/catalog.rs:833` |
 | 1311 | QLabel | Update token: | exact | `caspar-panel-settings/src/catalog.rs:834` |
-| 1313 | setPlaceholderText | only needed if that repository is private | exact | `caspar-panel-settings/src/settings_dialog.rs:2561` |
+| 1313 | setPlaceholderText | only needed if that repository is private | exact | `caspar-panel-settings/src/settings_dialog.rs:2662` |
 | 1315 | setToolTip | Only needed if that repository is private. A public one - which is the⏎ordinary case for builds - needs nothing here.⏎⏎Read-only is enough. This never writes t… | exact | `caspar-panel-settings/src/catalog.rs:834` |
 | 1321 | QLabel | The program, not the graphics, and from its own repository rather than the one⏎above. Templates arrive on their own every few minutes because a template is a f… | exact | `caspar-panel-settings/src/catalog.rs:835` |
-| 1326 | QPushButton | Check for Updates... | exact | `caspar-panel-settings/src/settings_dialog.rs:2566` |
-| 1329 | setToolTip | The same as Help -&gt; Check for Updates. | exact | `caspar-panel-settings/src/settings_dialog.rs:2567` |
+| 1326 | QPushButton | Check for Updates... | exact | `caspar-panel-settings/src/settings_dialog.rs:2667` |
+| 1329 | setToolTip | The same as Help -&gt; Check for Updates. | exact | `caspar-panel-settings/src/settings_dialog.rs:2668` |
 | 1340 | addTab | Templates | exact | `caspar-panel-settings/src/catalog.rs:23` |
-| 1545 | setPlaceholderText | Search settings | exact | `caspar-panel-settings/src/settings_dialog.rs:983` |
-| 1652 | setText | \* takes effect when the client starts again; OK offers to restart it. Blue: changed from the default. Server, GPI and OSC output lists save as you change them. | exact | `caspar-panel-settings/src/settings_dialog.rs:88` |
+| 1545 | setPlaceholderText | Search settings | exact | `caspar-panel-settings/src/settings_dialog.rs:984` |
+| 1652 | setText | \* takes effect when the client starts again; OK offers to restart it. Blue: changed from the default. Server, GPI and OSC output lists save as you change them. | exact | `caspar-panel-settings/src/settings_dialog.rs:90` |
 | 1736 | setToolTip | %0%0Takes effect when the client starts again. | fragments | `caspar-panel-settings/src/catalog.rs:195` |
-| 1889 | question | Reset Section to Defaults | exact | `caspar-panel-settings/src/settings_dialog.rs:948` |
+| 1889 | question | Reset Section to Defaults | exact | `caspar-panel-settings/src/settings_dialog.rs:954` |
 | 1890 | question | Put the %1 settings in %2 back to how a new installation has them?⏎⏎Other changes made in this window are kept. Settings opens again on %2 to show the result. | format | `caspar-panel-settings/src/session.rs:167` |
-| 1982 | QListWidgetItem | Nothing matches | exact | `caspar-panel-settings/src/settings_dialog.rs:1011` |
-| 1313 | setPlaceholderText | only needed if that repository is private | exact | `caspar-panel-settings/src/settings_dialog.rs:2538` |
-| 1315 | setToolTip | Only needed if that repository is private. A public one - which is the⏎ordinary case for builds - needs nothing here.⏎⏎Read-only is enough. This never writes t… | exact | `caspar-panel-settings/src/catalog.rs:834` |
-| 1321 | QLabel | The program, not the graphics, and from its own repository rather than the one⏎above. Templates arrive on their own every few minutes because a template is a f… | exact | `caspar-panel-settings/src/catalog.rs:835` |
-| 1326 | QPushButton | Check for Updates... | exact | `caspar-panel-settings/src/settings_dialog.rs:2543` |
-| 1329 | setToolTip | The same as Help -&gt; Check for Updates. | exact | `caspar-panel-settings/src/settings_dialog.rs:2544` |
-| 1340 | addTab | Templates | exact | `caspar-panel-settings/src/catalog.rs:23` |
-| 1545 | setPlaceholderText | Search settings | exact | `caspar-panel-settings/src/settings_dialog.rs:960` |
-| 1652 | setText | \* takes effect when the client starts again; OK offers to restart it. Blue: changed from the default. Server, GPI and OSC output lists save as you change them. | exact | `caspar-panel-settings/src/settings_dialog.rs:88` |
-| 1736 | setToolTip | %0%0Takes effect when the client starts again. | fragments | `caspar-panel-settings/src/catalog.rs:195` |
-| 1889 | question | Reset Section to Defaults | exact | `caspar-panel-settings/src/settings_dialog.rs:930` |
-| 1890 | question | Put the %1 settings in %2 back to how a new installation has them?⏎⏎Other changes made in this window are kept. Settings opens again on %2 to show the result. | format | `caspar-panel-settings/src/session.rs:167` |
-| 1982 | QListWidgetItem | Nothing matches | exact | `caspar-panel-settings/src/settings_dialog.rs:988` |
+| 1982 | QListWidgetItem | Nothing matches | exact | `caspar-panel-settings/src/settings_dialog.rs:1032` |
 | 2238 | addSection | Startup | exact | `caspar-panel-settings/src/catalog.rs:578` |
 | 2239 | QCheckBox | Start in fullscreen | exact | `caspar-panel-settings/src/catalog.rs:579` |
 | 2255 | QLabel | pixels | case | `caspar-panel-settings/src/catalog.rs:581` |
@@ -3239,8 +2746,7 @@ None.
 | 2368 | setToolTip | http://&lt;host&gt;:&lt;port&gt;/urllist/&lt;profile&gt; | exact | `caspar-panel-settings/src/catalog.rs:611` |
 | 2380 | addSection, setWindowTitle | Database | exact | `caspar-panel-settings/src/catalog.rs:592` |
 | 2381 | QCheckBox | Store thumbnails in database | exact | `caspar-panel-settings/src/catalog.rs:593` |
-| 2387 | QPushButton | &Delete Now! | mnemonic | `caspar-panel-settings/src/settings_dialog.rs:1483` |
-| 2387 | QPushButton | &Delete Now! | mnemonic | `caspar-panel-settings/src/settings_dialog.rs:1460` |
+| 2387 | QPushButton | &Delete Now! | mnemonic | `caspar-panel-settings/src/settings_dialog.rs:1537` |
 | 2393 | addSection | Rundown | exact | `caspar-panel-settings/src/catalog.rs:15` |
 | 2394 | QCheckBox | Keep a recovery copy of unsaved rundowns | exact | `caspar-panel-settings/src/catalog.rs:614` |
 | 2396 | setToolTip | Writes a copy of any rundown with unsaved changes, and offers it back if the client did not shut down cleanly.⏎Your own rundown files are never written to by t… | exact | `caspar-panel-settings/src/catalog.rs:615` |
@@ -3258,14 +2764,14 @@ None.
 | 2447 | setToolTip | Windows does not sleep, start the screen saver or switch the display off while the client runs.⏎Nothing in Windows' power settings is changed; it ends when the… | exact | `caspar-panel-settings/src/catalog.rs:597` |
 | 2453 | addSection | Live Run Sheet | exact | `caspar-panel-settings/src/catalog.rs:23` |
 | 2455 | QCheckBox | Serve a live run sheet on the network | exact | `caspar-panel-settings/src/catalog.rs:637` |
-| 2465 | setToolTip | Every open rundown, with what is on air and countdowns to the end of each playing clip, as a page for any phone or laptop on the network. Read-only, and open t… | format | `caspar-panel-settings/src/session.rs:639` |
-| 2468 | setToolTip | http://&lt;this machine&gt;:%1/runsheet | format | `caspar-panel-settings/src/session.rs:630` |
+| 2465 | setToolTip | Every open rundown, with what is on air and countdowns to the end of each playing clip, as a page for any phone or laptop on the network. Read-only, and open t… | format | `caspar-panel-settings/src/session.rs:641` |
+| 2468 | setToolTip | http://&lt;this machine&gt;:%1/runsheet | format | `caspar-panel-settings/src/session.rs:632` |
 | 2480 | addSection | Shell Commands | exact | `caspar-panel-settings/src/catalog.rs:622` |
 | 2481 | QCheckBox | Allow Shell Command items to run | exact | `caspar-panel-settings/src/catalog.rs:623` |
 | 2483 | setToolTip | Shell Command items run a program on this machine.⏎Leave this off unless you trust every rundown you open here. | exact | `caspar-panel-settings/src/catalog.rs:624` |
-| 2501 | addItem | Every network | exact | `caspar-panel-settings/src/session.rs:646` |
-| 2502 | addItem | This machine only (127.0.0.1) | exact | `caspar-panel-settings/src/session.rs:648` |
-| 2510 | addItem | %0 (not on this machine now) | format | `caspar-panel-settings/src/session.rs:660` |
+| 2501 | addItem | Every network | exact | `caspar-panel-settings/src/session.rs:648` |
+| 2502 | addItem | This machine only (127.0.0.1) | exact | `caspar-panel-settings/src/session.rs:650` |
+| 2510 | addItem | %0 (not on this machine now) | format | `caspar-panel-settings/src/session.rs:662` |
 | 2512 | setToolTip | The client's web server: the live run sheet, the sheet cache templates read, and template pushes.⏎"This machine only" keeps servers and phones on other machine… | exact | `caspar-panel-settings/src/catalog.rs:641` |
 | 2526 | addSection | Records | exact | `caspar-panel-settings/src/catalog.rs:625` |
 | 2536 | addSection | Timing and Alarms | exact | `caspar-panel-settings/src/catalog.rs:630` |
@@ -3341,36 +2847,23 @@ None.
 | 2897 | addSection | Header Colors | exact | `caspar-panel-settings/src/catalog.rs:720` |
 | 2932 | QCheckBox | Customize individually | exact | `caspar-panel-settings/src/catalog.rs:723` |
 | 3002 | setText | RundownRepository | exact | `caspar-panel-settings/src/catalog.rs:611` |
-| 3099 | setText | Enable OGraf graphics support (rendering needs Qt WebEngine) | exact | `caspar-panel-settings/src/settings_dialog.rs:1305` |
-| 3101 | setToolTip | This client was built without Qt WebEngine, so a graphic cannot be rendered.⏎The Library and the Inspector still read manifests when this is on. | exact | `caspar-panel-settings/src/settings_dialog.rs:1304` |
-| 3150 | setText | Render templates in the Preview panel (needs Qt WebEngine) | exact | `caspar-panel-settings/src/settings_dialog.rs:1309` |
-| 3151 | setToolTip | This client was built without Qt WebEngine, so it cannot render a template. Everything else in the panel works. | exact | `caspar-panel-settings/src/settings_dialog.rs:1308` |
+| 3099 | setText | Enable OGraf graphics support (rendering needs Qt WebEngine) | exact | `caspar-panel-settings/src/settings_dialog.rs:1359` |
+| 3101 | setToolTip | This client was built without Qt WebEngine, so a graphic cannot be rendered.⏎The Library and the Inspector still read manifests when this is on. | exact | `caspar-panel-settings/src/settings_dialog.rs:1358` |
+| 3150 | setText | Render templates in the Preview panel (needs Qt WebEngine) | exact | `caspar-panel-settings/src/settings_dialog.rs:1363` |
+| 3151 | setToolTip | This client was built without Qt WebEngine, so it cannot render a template. Everything else in the panel works. | exact | `caspar-panel-settings/src/settings_dialog.rs:1362` |
 | 3628 | getOpenFileName | Import CasparCG Servers | exact | `caspar-panel-settings/src/catalog.rs:739` |
-| 3628 | getOpenFileName | CasparCG (\*.xml) | exact | `caspar-panel-settings/src/settings_dialog.rs:2626` |
-| 3666 | warning | Add Device | exact | `caspar-panel-settings/src/device_dialog.rs:210` |
-| 3667 | warning | Failed to add device to database.⏎⏎%1 | format | `caspar-panel-settings/src/settings_dialog.rs:1083` |
-| 3099 | setText | Enable OGraf graphics support (rendering needs Qt WebEngine) | exact | `caspar-panel-settings/src/settings_dialog.rs:1282` |
-| 3101 | setToolTip | This client was built without Qt WebEngine, so a graphic cannot be rendered.⏎The Library and the Inspector still read manifests when this is on. | exact | `caspar-panel-settings/src/settings_dialog.rs:1281` |
-| 3150 | setText | Render templates in the Preview panel (needs Qt WebEngine) | exact | `caspar-panel-settings/src/settings_dialog.rs:1286` |
-| 3151 | setToolTip | This client was built without Qt WebEngine, so it cannot render a template. Everything else in the panel works. | exact | `caspar-panel-settings/src/settings_dialog.rs:1285` |
-| 3628 | getOpenFileName | Import CasparCG Servers | exact | `caspar-panel-settings/src/catalog.rs:739` |
-| 3628 | getOpenFileName | CasparCG (\*.xml) | exact | `caspar-panel-settings/src/settings_dialog.rs:2603` |
-| 3666 | warning | Add Device | exact | `caspar-panel-settings/src/device_dialog.rs:210` |
-| 3667 | warning | Failed to add device to database.⏎⏎%1 | format | `caspar-panel-settings/src/settings_dialog.rs:1060` |
-| 3835 | QListWidgetItem | %0  —  not at the source | format | `caspar-panel-settings/src/session.rs:547` |
-| 3844 | setText | The source assigns this machine NO packs. That is what a poll uses, unless the box below is ticked. | exact | `caspar-panel-settings/src/session.rs:554` |
-| 3846 | setText | The source assigns this machine: %1. That is what a poll uses, unless the box below is ticked. | format | `caspar-panel-settings/src/session.rs:557` |
-| 3852 | setText | The source does not assign this machine, so the ticked packs are what it takes. Nothing ticked follows every pack. | exact | `caspar-panel-settings/src/session.rs:562` |
-| 4199 | setText | Successfully deleted all thumbnails from the database. | exact | `caspar-panel-settings/src/settings_dialog.rs:1491` |
+| 3628 | getOpenFileName | CasparCG (\*.xml) | exact | `caspar-panel-settings/src/settings_dialog.rs:2744` |
+| 3666 | warning | Add Device | exact | `caspar-panel-settings/src/device_dialog.rs:211` |
+| 3667 | warning | Failed to add device to database.⏎⏎%1 | format | `caspar-panel-settings/src/settings_dialog.rs:1132` |
+| 3835 | QListWidgetItem | %0  —  not at the source | format | `caspar-panel-settings/src/session.rs:549` |
+| 3844 | setText | The source assigns this machine NO packs. That is what a poll uses, unless the box below is ticked. | exact | `caspar-panel-settings/src/session.rs:556` |
+| 3846 | setText | The source assigns this machine: %1. That is what a poll uses, unless the box below is ticked. | format | `caspar-panel-settings/src/session.rs:559` |
+| 3852 | setText | The source does not assign this machine, so the ticked packs are what it takes. Nothing ticked follows every pack. | exact | `caspar-panel-settings/src/session.rs:564` |
+| 4199 | setText | Successfully deleted all thumbnails from the database. | exact | `caspar-panel-settings/src/settings_dialog.rs:1545` |
 | 4247 | addTab | Hotkeys | exact | `caspar-panel-settings/src/catalog.rs:16` |
 | 4257 | QLabel | Action | exact | `caspar-panel-settings/src/catalog.rs:726` |
-| 4258 | QLabel | Primary Hotkey | exact | `caspar-panel-settings/src/settings_dialog.rs:1734` |
-| 4259 | QLabel | Alternative Hotkey | exact | `caspar-panel-settings/src/settings_dialog.rs:1735` |
-| 4199 | setText | Successfully deleted all thumbnails from the database. | exact | `caspar-panel-settings/src/settings_dialog.rs:1468` |
-| 4247 | addTab | Hotkeys | exact | `caspar-panel-settings/src/catalog.rs:16` |
-| 4257 | QLabel | Action | exact | `caspar-panel-settings/src/catalog.rs:726` |
-| 4258 | QLabel | Primary Hotkey | exact | `caspar-panel-settings/src/settings_dialog.rs:1711` |
-| 4259 | QLabel | Alternative Hotkey | exact | `caspar-panel-settings/src/settings_dialog.rs:1712` |
+| 4258 | QLabel | Primary Hotkey | exact | `caspar-panel-settings/src/settings_dialog.rs:1795` |
+| 4259 | QLabel | Alternative Hotkey | exact | `caspar-panel-settings/src/settings_dialog.rs:1796` |
 | 4327 | QPushButton | Restore Defaults | exact | `caspar-panel-settings/src/catalog.rs:727` |
 | 4333 | QLabel | Preview Modifier Key (hold): | exact | `caspar-panel-settings/src/catalog.rs:728` |
 | 4353 | QCheckBox | Fire playout hotkeys when the key is let go | exact | `caspar-panel-settings/src/catalog.rs:729` |
@@ -3379,25 +2872,17 @@ None.
 | 4384 | QLabel | Second Esc within: | exact | `caspar-panel-settings/src/catalog.rs:732` |
 | 4391 | setToolTip | How quickly the second Esc must follow the first (build 314). | exact | `caspar-panel-settings/src/catalog.rs:732` |
 | 4400 | QLabel | Pressing Esc twice within the time set above clears every channel on every connected server. It works in every window of the client, so while it is on Esc does… | exact | `caspar-panel-settings/src/catalog.rs:733` |
-| 4605 | QLabel | No project.js found under any device's template path. | exact | `caspar-panel-settings/src/settings_dialog.rs:2270` |
-| 4629 | setPlaceholderText | Google API key | exact | `caspar-panel-settings/src/settings_dialog.rs:2281` |
-| 4631 | setToolTip | The API key in %1/project.js. Written as you type, so a half-typed key is a half-typed key on disk. Templates pick it up the next time they load. | format | `caspar-panel-settings/src/settings_dialog.rs:2278` |
-| 4651 | QCheckBox | Use cache | exact | `caspar-panel-settings/src/settings_dialog.rs:2296` |
-| 4655 | setToolTip | local = %1 — ticked, this project's templates read the cache at localhost | format | `caspar-panel-settings/src/settings_dialog.rs:2286` |
-| 4655 | setToolTip | true | exact | `caspar-panel-settings/src/appearance.rs:141` |
+| 4605 | QLabel | No project.js found under any device's template path. | exact | `caspar-panel-settings/src/settings_dialog.rs:2349` |
+| 4629 | setPlaceholderText | Google API key | exact | `caspar-panel-settings/src/settings_dialog.rs:2360` |
+| 4631 | setToolTip | The API key in %1/project.js. Written as you type, so a half-typed key is a half-typed key on disk. Templates pick it up the next time they load. | format | `caspar-panel-settings/src/settings_dialog.rs:2357` |
+| 4651 | QCheckBox | Use cache | exact | `caspar-panel-settings/src/settings_dialog.rs:2375` |
+| 4655 | setToolTip | local = %1 — ticked, this project's templates read the cache at localhost | format | `caspar-panel-settings/src/settings_dialog.rs:2365` |
+| 4655 | setToolTip | true | exact | `caspar-panel-settings/src/appearance.rs:142` |
 | 4655 | setToolTip | false | exact | `caspar-panel-settings/src/catalog.rs:337` |
-| 4656 | setToolTip | No 'local = true/false' in %1/project.js, so there is nothing to switch. | format | `caspar-panel-settings/src/settings_dialog.rs:2291` |
-| 4605 | QLabel | No project.js found under any device's template path. | exact | `caspar-panel-settings/src/settings_dialog.rs:2247` |
-| 4629 | setPlaceholderText | Google API key | exact | `caspar-panel-settings/src/settings_dialog.rs:2258` |
-| 4631 | setToolTip | The API key in %1/project.js. Written as you type, so a half-typed key is a half-typed key on disk. Templates pick it up the next time they load. | format | `caspar-panel-settings/src/settings_dialog.rs:2255` |
-| 4651 | QCheckBox | Use cache | exact | `caspar-panel-settings/src/settings_dialog.rs:2273` |
-| 4655 | setToolTip | local = %1 — ticked, this project's templates read the cache at localhost | format | `caspar-panel-settings/src/settings_dialog.rs:2263` |
-| 4655 | setToolTip | true | exact | `caspar-panel-settings/src/appearance.rs:141` |
-| 4655 | setToolTip | false | exact | `caspar-panel-settings/src/catalog.rs:337` |
-| 4656 | setToolTip | No 'local = true/false' in %1/project.js, so there is nothing to switch. | format | `caspar-panel-settings/src/settings_dialog.rs:2268` |
+| 4656 | setToolTip | No 'local = true/false' in %1/project.js, so there is nothing to switch. | format | `caspar-panel-settings/src/settings_dialog.rs:2370` |
 | 4662 | setToolTip | local = %1 | fragments | `caspar-panel-settings/src/catalog.rs:795` |
-| 4690 | setText | Clear cache  (empty) | exact | `caspar-panel-settings/src/session.rs:606` |
-| 4699 | setText | Clear cache  (%1 file%2, %3) | format | `caspar-panel-settings/src/session.rs:618` |
+| 4690 | setText | Clear cache  (empty) | exact | `caspar-panel-settings/src/session.rs:608` |
+| 4699 | setText | Clear cache  (%1 file%2, %3) | format | `caspar-panel-settings/src/session.rs:620` |
 
 </details>
 
@@ -3405,8 +2890,7 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 25 | windowTitle | Settings | exact | `caspar-ui/src/app.rs:1949` |
-| 25 | windowTitle | Settings | exact | `caspar-ui/src/app.rs:1729` |
+| 25 | windowTitle | Settings | exact | `caspar-ui/src/app.rs:1991` |
 | 44 | title | General | exact | `caspar-panel-settings/src/catalog.rs:14` |
 | 49 | title, text | Live Stream | exact | `caspar-panel-settings/src/catalog.rs:22` |
 | 112 | text | Network cache: | exact | `caspar-panel-settings/src/catalog.rs:764` |
@@ -3414,23 +2898,22 @@ None.
 | 173 | text | Player log level: | exact | `caspar-panel-settings/src/catalog.rs:762` |
 | 189 | text | Port: | exact | `caspar-panel-settings/src/catalog.rs:765` |
 | 208 | text | Disable audio in live stream | exact | `caspar-panel-settings/src/catalog.rs:766` |
-| 262 | text | milliseconds | exact | `caspar-panel-settings/src/settings_dialog.rs:2038` |
-| 262 | text | milliseconds | exact | `caspar-panel-settings/src/settings_dialog.rs:2015` |
+| 262 | text | milliseconds | exact | `caspar-panel-settings/src/settings_dialog.rs:2117` |
 | 268 | title | Servers | exact | `caspar-panel-settings/src/catalog.rs:21` |
 | 293 | text | Id | not shown | column 0 of the device and OSC output trees is hidden |
 | 298 | text | Icon | not shown | header text replaced with "" in the constructor |
-| 303 | text | Name | exact | `caspar-panel-settings/src/device_dialog.rs:530` |
-| 308 | text | Address | exact | `caspar-panel-settings/src/device_dialog.rs:536` |
-| 313 | text | Port | exact | `caspar-panel-settings/src/device_dialog.rs:542` |
-| 318 | text | Description | exact | `caspar-panel-settings/src/device_dialog.rs:561` |
-| 323 | text | Username | exact | `caspar-panel-settings/src/device_dialog.rs:567` |
-| 328 | text | Password | exact | `caspar-panel-settings/src/device_dialog.rs:568` |
-| 333 | text | Version | exact | `caspar-panel-settings/src/settings_dialog.rs:119` |
-| 338 | text | Shadow | exact | `caspar-panel-settings/src/settings_dialog.rs:120` |
+| 303 | text | Name | exact | `caspar-panel-settings/src/device_dialog.rs:525` |
+| 308 | text | Address | exact | `caspar-panel-settings/src/device_dialog.rs:531` |
+| 313 | text | Port | exact | `caspar-panel-settings/src/device_dialog.rs:537` |
+| 318 | text | Description | exact | `caspar-panel-settings/src/device_dialog.rs:569` |
+| 323 | text | Username | exact | `caspar-panel-settings/src/device_dialog.rs:575` |
+| 328 | text | Password | exact | `caspar-panel-settings/src/device_dialog.rs:576` |
+| 333 | text | Version | exact | `caspar-panel-settings/src/settings_dialog.rs:121` |
+| 338 | text | Shadow | exact | `caspar-panel-settings/src/settings_dialog.rs:122` |
 | 343 | text | Channels | exact | `caspar-panel-settings/src/server_config.rs:292` |
-| 348 | text | Channel Formats | exact | `caspar-panel-settings/src/settings_dialog.rs:122` |
-| 353 | text | Preview Channel | exact | `caspar-panel-settings/src/settings_dialog.rs:123` |
-| 358 | text | Locked Channel | exact | `caspar-panel-settings/src/settings_dialog.rs:124` |
+| 348 | text | Channel Formats | exact | `caspar-panel-settings/src/settings_dialog.rs:124` |
+| 353 | text | Preview Channel | exact | `caspar-panel-settings/src/settings_dialog.rs:125` |
+| 358 | text | Locked Channel | exact | `caspar-panel-settings/src/settings_dialog.rs:126` |
 | 384 | toolTip | Remove CasparCG Server | exact | `caspar-panel-settings/src/catalog.rs:738` |
 | 409 | toolTip | Add CasparCG Server | exact | `caspar-panel-settings/src/catalog.rs:737` |
 | 435 | text | CasparCG | exact | `caspar-panel-settings/src/catalog.rs:736` |
@@ -3458,8 +2941,8 @@ None.
 | 695 | text | Clear Video Layer | exact | `caspar-panel-settings/src/catalog.rs:256` |
 | 700 | text | Clear Channel | exact | `caspar-panel-settings/src/catalog.rs:257` |
 | 1280 | text | GPI Output | exact | `caspar-panel-settings/src/catalog.rs:755` |
-| 1303 | text | Rising Edge | exact | `caspar-panel-settings/src/settings_dialog.rs:108` |
-| 1308 | text | Falling Edge | exact | `caspar-panel-settings/src/settings_dialog.rs:108` |
+| 1303 | text | Rising Edge | exact | `caspar-panel-settings/src/settings_dialog.rs:110` |
+| 1308 | text | Falling Edge | exact | `caspar-panel-settings/src/settings_dialog.rs:110` |
 | 1504 | text | GPI Output 1: | format | `caspar-panel-settings/src/session.rs:418` |
 | 1520 | text | GPI Output 2: | format | `caspar-panel-settings/src/session.rs:418` |
 | 1536 | text | GPI Output 3: | format | `caspar-panel-settings/src/session.rs:418` |
@@ -3469,8 +2952,7 @@ None.
 | 1600 | text | GPI Output 7: | format | `caspar-panel-settings/src/session.rs:418` |
 | 1616 | text | GPI Output 8: | format | `caspar-panel-settings/src/session.rs:418` |
 | 1840 | text | GPI Device | exact | `caspar-panel-settings/src/catalog.rs:756` |
-| 1882 | text | Pulse Length: | exact | `caspar-panel-settings/src/settings_dialog.rs:2036` |
-| 1882 | text | Pulse Length: | exact | `caspar-panel-settings/src/settings_dialog.rs:2013` |
+| 1882 | text | Pulse Length: | exact | `caspar-panel-settings/src/settings_dialog.rs:2115` |
 | 2253 | text | Serial Port: | exact | `caspar-panel-settings/src/catalog.rs:757` |
 | 2269 | text | Baud Rate: | exact | `caspar-panel-settings/src/catalog.rs:758` |
 | 2314 | text | COM1 | exact | `caspar-panel-settings/src/catalog.rs:757` |
@@ -3484,7 +2966,7 @@ None.
 | 2581 | text | Enable OSC Monitor | exact | `caspar-panel-settings/src/catalog.rs:743` |
 | 2594 | text | Web Socket Port: | exact | `caspar-panel-settings/src/catalog.rs:748` |
 | 2613 | text | Enable OSC Control through Web Socket | exact | `caspar-panel-settings/src/catalog.rs:747` |
-| 2650 | text | &OK | exact | `caspar-panel-settings/src/device_dialog.rs:862` |
+| 2650 | text | &OK | exact | `caspar-panel-settings/src/device_dialog.rs:924` |
 | 2663 | text | \* It is recommended you restart CasparCG Client for the changes to take effect | not shown | labelSettingsInformation's text is replaced in the constructor (INFO\_LINE in settings\_dialog.rs) |
 
 </details>
@@ -3494,18 +2976,18 @@ None.
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
 | 16 | setWindowTitle | Sheet Actions — %1 | format | `caspar-sheets/src/actions_dialog.rs:124` |
-| 30 | QPushButton | Add Row Button | exact | `caspar-sheets/src/actions_dialog.rs:270` |
-| 31 | QPushButton | Add Standalone Button | exact | `caspar-sheets/src/actions_dialog.rs:273` |
-| 32 | QPushButton | Edit | exact | `caspar-sheets/src/actions_dialog.rs:280` |
-| 33 | QPushButton | Remove | exact | `caspar-sheets/src/actions_dialog.rs:277` |
-| 42 | QLabel | Row buttons appear next to every data row; use {COLUMN} placeholders in Label and Data.⏎Data format: key=value,key2={COLUMN} — sent to the template as componen… | exact | `caspar-sheets/src/actions_dialog.rs:287` |
+| 30 | QPushButton | Add Row Button | exact | `caspar-sheets/src/actions_dialog.rs:272` |
+| 31 | QPushButton | Add Standalone Button | exact | `caspar-sheets/src/actions_dialog.rs:275` |
+| 32 | QPushButton | Edit | exact | `caspar-sheets/src/actions_dialog.rs:282` |
+| 33 | QPushButton | Remove | exact | `caspar-sheets/src/actions_dialog.rs:279` |
+| 42 | QLabel | Row buttons appear next to every data row; use {COLUMN} placeholders in Label and Data.⏎Data format: key=value,key2={COLUMN} — sent to the template as componen… | exact | `caspar-sheets/src/actions_dialog.rs:289` |
 | 84 | addItem | Row | exact | `caspar-sheets/src/actions_dialog.rs:143` |
 | 86 | addItem | Standalone | exact | `caspar-sheets/src/actions_dialog.rs:144` |
-| 95 | setWindowTitle | Edit Action | exact | `caspar-sheets/src/actions_dialog.rs:317` |
-| 102 | QPushButton | Default | exact | `caspar-sheets/src/actions_dialog.rs:337` |
-| 125 | setPlaceholderText | e.g. SEVILLE/card | exact | `caspar-sheets/src/actions_dialog.rs:351` |
-| 139 | setPlaceholderText | name={NAME},number={NUMBER},card=yellow | exact | `caspar-sheets/src/actions_dialog.rs:380` |
-| 146 | addItem | Insert column placeholder... | exact | `caspar-sheets/src/actions_dialog.rs:388` |
+| 95 | setWindowTitle | Edit Action | exact | `caspar-sheets/src/actions_dialog.rs:320` |
+| 102 | QPushButton | Default | exact | `caspar-sheets/src/actions_dialog.rs:340` |
+| 125 | setPlaceholderText | e.g. SEVILLE/card | exact | `caspar-sheets/src/actions_dialog.rs:354` |
+| 139 | setPlaceholderText | name={NAME},number={NUMBER},card=yellow | exact | `caspar-sheets/src/actions_dialog.rs:383` |
+| 146 | addItem | Insert column placeholder... | exact | `caspar-sheets/src/actions_dialog.rs:391` |
 
 </details>
 
@@ -3514,7 +2996,6 @@ None.
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
 | 93 | setText | Expand | exact | `caspar-sheets/src/panel_ui.rs:93` |
-| 93 | setText | Expand | exact | `caspar-sheets/src/panel_ui.rs:92` |
 | 105 | addItem | 10s | exact | `caspar-sheets/src/panel.rs:27` |
 | 106 | addItem | 30s | exact | `caspar-sheets/src/panel.rs:28` |
 | 107 | addItem | 1m | exact | `caspar-sheets/src/panel.rs:29` |
@@ -3527,12 +3008,6 @@ None.
 | 145 | addAction, setText | Collapse | exact | `caspar-sheets/src/panel_ui.rs:95` |
 | 514 | addAction | (No columns loaded) | exact | `caspar-sheets/src/panel_ui.rs:76` |
 | 534 | addAction | Show All | exact | `caspar-sheets/src/panel_ui.rs:86` |
-| 137 | addAction | Refresh Projects | exact | `caspar-sheets/src/panel_ui.rs:64` |
-| 138 | addAction | Edit Actions... | exact | `caspar-sheets/src/panel_ui.rs:68` |
-| 142 | addMenu | Columns | exact | `caspar-sheets/src/panel_ui.rs:72` |
-| 145 | addAction, setText | Collapse | exact | `caspar-sheets/src/panel_ui.rs:94` |
-| 514 | addAction | (No columns loaded) | exact | `caspar-sheets/src/panel_ui.rs:75` |
-| 534 | addAction | Show All | exact | `caspar-sheets/src/panel_ui.rs:85` |
 
 </details>
 
@@ -3545,10 +3020,6 @@ None.
 | 71 | toolTip | Sheet tab | exact | `caspar-sheets/src/panel_ui.rs:149` |
 | 84 | toolTip | Refresh sheet data | exact | `caspar-sheets/src/panel_ui.rs:159` |
 | 97 | toolTip | Auto-refresh interval | exact | `caspar-sheets/src/panel_ui.rs:186` |
-| 64 | toolTip | Project (folder with project.js in a device template path) | exact | `caspar-sheets/src/panel_ui.rs:126` |
-| 71 | toolTip | Sheet tab | exact | `caspar-sheets/src/panel_ui.rs:148` |
-| 84 | toolTip | Refresh sheet data | exact | `caspar-sheets/src/panel_ui.rs:158` |
-| 97 | toolTip | Auto-refresh interval | exact | `caspar-sheets/src/panel_ui.rs:185` |
 
 </details>
 
@@ -3556,32 +3027,19 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 100 | QLabel | Drag up to 8 items here from a rundown or the Library. | exact | `caspar-ops/src/ui/shotbox.rs:140` |
+| 100 | QLabel | Drag up to 8 items here from a rundown or the Library. | exact | `caspar-ops/src/ui/shotbox.rs:145` |
 | 107 | addTab | Shotbox | exact | `caspar-ops/src/ui/shotbox.rs:84` |
 | 116 | setText | Expand | exact | `caspar-ops/src/trigger_banks.rs:185` |
 | 137 | addAction | Clear Shotbox... | exact | `caspar-ops/src/ui/shotbox.rs:88` |
 | 139 | addAction, setText | Collapse | exact | `caspar-ops/src/trigger_banks.rs:187` |
-| 361 | setToolTip | Drag to reorder. Right-click to remove. | exact | `caspar-ops/src/ui/shotbox.rs:219` |
-| 380 | setToolTip | %1 on %2 | format | `caspar-ops/src/ui/shotbox.rs:188` |
+| 361 | setToolTip | Drag to reorder. Right-click to remove. | exact | `caspar-ops/src/ui/shotbox.rs:224` |
+| 380 | setToolTip | %1 on %2 | format | `caspar-ops/src/ui/shotbox.rs:193` |
 | 396 | addButton | Play | exact | `caspar-ops/src/host.rs:231` |
 | 397 | addButton | Stop | exact | `caspar-ops/src/host.rs:230` |
-| 398 | addButton | Next - does what the item's own Next does, and nothing for an item without one | exact | `caspar-ops/src/ui/shotbox.rs:193` |
-| 466 | question | Clear Shotbox | exact | `caspar-ops/src/ui/shotbox.rs:115` |
-| 466 | question | Remove every item from the Shotbox?⏎⏎The items in your rundowns are not affected. | exact | `caspar-ops/src/shotbox.rs:474` |
-| 682 | addAction | Remove "%1" | format | `caspar-ops/src/ui/shotbox.rs:225` |
-| 100 | QLabel | Drag up to 8 items here from a rundown or the Library. | exact | `caspar-ops/src/ui/shotbox.rs:139` |
-| 107 | addTab | Shotbox | exact | `caspar-ops/src/ui/shotbox.rs:84` |
-| 116 | setText | Expand | exact | `caspar-ops/src/trigger_banks.rs:185` |
-| 137 | addAction | Clear Shotbox... | exact | `caspar-ops/src/ui/shotbox.rs:87` |
-| 139 | addAction, setText | Collapse | exact | `caspar-ops/src/trigger_banks.rs:187` |
-| 361 | setToolTip | Drag to reorder. Right-click to remove. | exact | `caspar-ops/src/ui/shotbox.rs:218` |
-| 380 | setToolTip | %1 on %2 | format | `caspar-ops/src/ui/shotbox.rs:187` |
-| 396 | addButton | Play | exact | `caspar-ops/src/host.rs:231` |
-| 397 | addButton | Stop | exact | `caspar-ops/src/host.rs:230` |
-| 398 | addButton | Next - does what the item's own Next does, and nothing for an item without one | exact | `caspar-ops/src/ui/shotbox.rs:192` |
-| 466 | question | Clear Shotbox | exact | `caspar-ops/src/ui/shotbox.rs:114` |
-| 466 | question | Remove every item from the Shotbox?⏎⏎The items in your rundowns are not affected. | exact | `caspar-ops/src/shotbox.rs:474` |
-| 682 | addAction | Remove "%1" | format | `caspar-ops/src/ui/shotbox.rs:224` |
+| 398 | addButton | Next - does what the item's own Next does, and nothing for an item without one | exact | `caspar-ops/src/ui/shotbox.rs:198` |
+| 466 | question | Clear Shotbox | exact | `caspar-ops/src/ui/shotbox.rs:120` |
+| 466 | question | Remove every item from the Shotbox?⏎⏎The items in your rundowns are not affected. | exact | `caspar-ops/src/shotbox.rs:451` |
+| 682 | addAction | Remove "%1" | format | `caspar-ops/src/ui/shotbox.rs:230` |
 
 </details>
 
@@ -3589,10 +3047,10 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 28 | setWindowTitle | Select Icon | exact | `caspar-panel-settings/src/info_dialogs.rs:716` |
-| 59 | QLabel | Custom: | exact | `caspar-panel-settings/src/info_dialogs.rs:759` |
-| 62 | setPlaceholderText | text or emoji | exact | `caspar-panel-settings/src/info_dialogs.rs:761` |
-| 65 | QPushButton | No Icon | exact | `caspar-panel-settings/src/info_dialogs.rs:766` |
+| 28 | setWindowTitle | Select Icon | exact | `caspar-ops/src/ui/simple_icon.rs:85` |
+| 59 | QLabel | Custom: | exact | `caspar-ops/src/ui/simple_icon.rs:128` |
+| 62 | setPlaceholderText | text or emoji | exact | `caspar-ops/src/ui/simple_icon.rs:130` |
+| 65 | QPushButton | No Icon | exact | `caspar-ops/src/ui/simple_icon.rs:135` |
 
 </details>
 
@@ -3600,23 +3058,15 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 84 | QPushButton | Update | exact | `caspar-panel-inspector/src/form.rs:808` |
-| 87 | setToolTip | Send the key/values below to the on-air template | exact | `caspar-panel-inspector/src/simple_inspector.rs:227` |
-| 97 | setToolTip | Add a key/value (with edit mode) | exact | `caspar-panel-inspector/src/simple_inspector.rs:215` |
-| 109 | setToolTip | Remove selected key | exact | `caspar-panel-inspector/src/simple_inspector.rs:211` |
+| 84 | QPushButton | Update | exact | `caspar-panel-inspector/src/form.rs:809` |
+| 87 | setToolTip | Send the key/values below to the on-air template | exact | `caspar-panel-inspector/src/simple_inspector.rs:231` |
+| 97 | setToolTip | Add a key/value (with edit mode) | exact | `caspar-panel-inspector/src/simple_inspector.rs:219` |
+| 109 | setToolTip | Remove selected key | exact | `caspar-panel-inspector/src/simple_inspector.rs:213` |
 | 137 | addTab | Inspector | exact | `caspar-panel-inspector/src/panel.rs:573` |
 | 145 | setText | Expand | exact | `caspar-panel-inspector/src/panel.rs:578` |
 | 164 | addAction, setText | Collapse | exact | `caspar-panel-inspector/src/panel.rs:578` |
-| 279 | setTitle | New Template Data | exact | `caspar-panel-inspector/src/simple_inspector.rs:277` |
-| 304 | setTitle | Edit Template Data | exact | `caspar-panel-inspector/src/simple_inspector.rs:283` |
-| 87 | setToolTip | Send the key/values below to the on-air template | exact | `caspar-panel-inspector/src/simple_inspector.rs:226` |
-| 97 | setToolTip | Add a key/value (with edit mode) | exact | `caspar-panel-inspector/src/simple_inspector.rs:214` |
-| 109 | setToolTip | Remove selected key | exact | `caspar-panel-inspector/src/simple_inspector.rs:210` |
-| 137 | addTab | Inspector | exact | `caspar-panel-inspector/src/panel.rs:567` |
-| 145 | setText | Expand | exact | `caspar-panel-inspector/src/panel.rs:571` |
-| 164 | addAction, setText | Collapse | exact | `caspar-panel-inspector/src/panel.rs:571` |
-| 279 | setTitle | New Template Data | exact | `caspar-panel-inspector/src/simple_inspector.rs:276` |
-| 304 | setTitle | Edit Template Data | exact | `caspar-panel-inspector/src/simple_inspector.rs:282` |
+| 279 | setTitle | New Template Data | exact | `caspar-panel-inspector/src/simple_inspector.rs:281` |
+| 304 | setTitle | Edit Template Data | exact | `caspar-panel-inspector/src/simple_inspector.rs:287` |
 
 </details>
 
@@ -3624,26 +3074,26 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 111 | QLabel | Grid: | exact | `caspar-ops/src/ui/simple_mode.rs:545` |
-| 118 | setToolTip | Columns | exact | `caspar-ops/src/ui/simple_mode.rs:551` |
-| 130 | setToolTip | Rows | exact | `caspar-ops/src/ui/simple_mode.rs:559` |
-| 149 | QPushButton | Move | exact | `caspar-ops/src/ui/simple_mode.rs:568` |
-| 153 | setToolTip | Move the selected button: press, then click a free slot | exact | `caspar-ops/src/ui/simple_mode.rs:569` |
-| 170 | QPushButton | Remove | exact | `caspar-ops/src/ui/simple_mode.rs:577` |
-| 173 | setToolTip | Remove the selected button from the grid (the rundown item itself is kept) | exact | `caspar-ops/src/ui/simple_mode.rs:579` |
+| 111 | QLabel | Grid: | exact | `caspar-ops/src/ui/simple_mode.rs:554` |
+| 118 | setToolTip | Columns | exact | `caspar-ops/src/ui/simple_mode.rs:560` |
+| 130 | setToolTip | Rows | exact | `caspar-ops/src/ui/simple_mode.rs:568` |
+| 149 | QPushButton | Move | exact | `caspar-ops/src/ui/simple_mode.rs:577` |
+| 153 | setToolTip | Move the selected button: press, then click a free slot | exact | `caspar-ops/src/ui/simple_mode.rs:578` |
+| 170 | QPushButton | Remove | exact | `caspar-ops/src/ui/simple_mode.rs:586` |
+| 173 | setToolTip | Remove the selected button from the grid (the rundown item itself is kept) | exact | `caspar-ops/src/ui/simple_mode.rs:588` |
 | 181 | QLabel, setText | Arrow keys move the cursor. Select a button to move or remove it; save the rundown to keep the arrangement. | exact | `caspar-ops/src/simple_mode.rs:56` |
-| 883 | QLabel | No rundown open. | exact | `caspar-ops/src/ui/simple_mode.rs:95` |
+| 883 | QLabel | No rundown open. | exact | `caspar-ops/src/ui/simple_mode.rs:96` |
 | 954 | QLabel | No items flagged for Simple Mode yet — switch to the normal interface,⏎select an item and enable "Show as button" in the inspector's Output section. | exact | `caspar-ops/src/simple_mode.rs:62` |
 | 1038 | setText | Click a free slot to place the button — press Move again to cancel. | exact | `caspar-ops/src/simple_mode.rs:59` |
-| 1132 | addAction | Remove from Grid | exact | `caspar-ops/src/ui/simple_mode.rs:255` |
-| 1237 | QLabel | Move items in with the Move button | exact | `caspar-ops/src/ui/simple_mode.rs:283` |
-| 1265 | addAction | Take out of Shotbox | exact | `caspar-ops/src/ui/simple_mode.rs:311` |
-| 1349 | addMenu | Label Size | exact | `caspar-ops/src/ui/simple_mode.rs:331` |
-| 1368 | addMenu | Button Size | exact | `caspar-ops/src/ui/simple_mode.rs:346` |
-| 1370 | addMenu | Width | exact | `caspar-ops/src/ui/simple_mode.rs:347` |
-| 1385 | addMenu | Height | exact | `caspar-ops/src/ui/simple_mode.rs:362` |
-| 1400 | addAction | Set Icon... | exact | `caspar-ops/src/ui/simple_mode.rs:378` |
-| 1567 | setToolTip | Choose which item in this group Play/F2 fires | exact | `caspar-ops/src/ui/simple_mode.rs:508` |
+| 1132 | addAction | Remove from Grid | exact | `caspar-ops/src/ui/simple_mode.rs:264` |
+| 1237 | QLabel | Move items in with the Move button | exact | `caspar-ops/src/ui/simple_mode.rs:292` |
+| 1265 | addAction | Take out of Shotbox | exact | `caspar-ops/src/ui/simple_mode.rs:320` |
+| 1349 | addMenu | Label Size | exact | `caspar-ops/src/ui/simple_mode.rs:340` |
+| 1368 | addMenu | Button Size | exact | `caspar-ops/src/ui/simple_mode.rs:355` |
+| 1370 | addMenu | Width | exact | `caspar-ops/src/ui/simple_mode.rs:356` |
+| 1385 | addMenu | Height | exact | `caspar-ops/src/ui/simple_mode.rs:371` |
+| 1400 | addAction | Set Icon... | exact | `caspar-ops/src/ui/simple_mode.rs:387` |
+| 1567 | setToolTip | Choose which item in this group Play/F2 fires | exact | `caspar-ops/src/ui/simple_mode.rs:517` |
 
 </details>
 
@@ -3659,8 +3109,8 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 122 | setToolTip | Fires at %1 every day while time triggers are armed (Rundown &gt; Arm Time Triggers). | format | `caspar-ops/src/time_triggers.rs:150` |
-| 123 | setToolTip | Fires at %1 every day once time triggers are armed (Rundown &gt; Arm Time Triggers). They are off now. | format | `caspar-ops/src/time_triggers.rs:153` |
+| 122 | setToolTip | Fires at %1 every day while time triggers are armed (Rundown &gt; Arm Time Triggers). | format | `caspar-ops/src/time_triggers.rs:159` |
+| 123 | setToolTip | Fires at %1 every day once time triggers are armed (Rundown &gt; Arm Time Triggers). They are off now. | format | `caspar-ops/src/time_triggers.rs:162` |
 
 </details>
 
@@ -3668,16 +3118,11 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 100 | QMenu | Minimum Height | exact | `caspar-ops/src/ui/trigger_banks.rs:28` |
-| 107 | addAction | None | exact | `caspar-ops/src/ui/trigger_banks.rs:31` |
-| 107 | addAction | %1 px | format | `caspar-ops/src/ui/trigger_banks.rs:33` |
+| 100 | QMenu | Minimum Height | exact | `caspar-ops/src/ui/trigger_banks.rs:38` |
+| 107 | addAction | None | exact | `caspar-ops/src/ui/trigger_banks.rs:41` |
+| 107 | addAction | %1 px | format | `caspar-ops/src/ui/trigger_banks.rs:43` |
 | 123 | addAction, setText | Collapse | exact | `caspar-ops/src/trigger_banks.rs:187` |
-| 150 | setText | B%1 | format | `caspar-ops/src/ui/trigger_banks.rs:78` |
-| 100 | QMenu | Minimum Height | exact | `caspar-ops/src/ui/trigger_banks.rs:27` |
-| 107 | addAction | None | exact | `caspar-ops/src/ui/trigger_banks.rs:30` |
-| 107 | addAction | %1 px | format | `caspar-ops/src/ui/trigger_banks.rs:32` |
-| 123 | addAction, setText | Collapse | exact | `caspar-ops/src/trigger_banks.rs:187` |
-| 150 | setText | B%1 | format | `caspar-ops/src/ui/trigger_banks.rs:77` |
+| 150 | setText | B%1 | format | `caspar-ops/src/ui/trigger_banks.rs:98` |
 | 175 | setText | Expand | exact | `caspar-ops/src/trigger_banks.rs:185` |
 
 </details>
@@ -3686,11 +3131,11 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 26 | title | Trigger Banks | exact | `caspar-ops/src/ui/trigger_banks.rs:24` |
+| 26 | title | Trigger Banks | exact | `caspar-ops/src/ui/trigger_banks.rs:65` |
 
 </details>
 
-<details><summary><code>src/Widgets/UpdateDialog.cpp</code>: 27/28 same wording (caspar-updater)</summary>
+<details><summary><code>src/Widgets/UpdateDialog.cpp</code>: 28/28 same wording (caspar-updater)</summary>
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
@@ -3722,27 +3167,6 @@ None.
 | 951 | setText | Close the client and put back %1? | format | `caspar-updater/src/client_update.rs:1238` |
 | 953 | setInformativeText | The client will close, the build the last install replaced will be copied⏎back over⏎%1⏎and the client will start again. Nothing is downloaded.⏎⏎The build runni… | format | `caspar-updater/src/client_update.rs:1240` |
 | 961 | setText | Close and put back | exact | `caspar-updater/src/client_update.rs:1244` |
-| 192 | addButton, setText | Download | exact | `caspar-updater/src/client_update.rs:517` |
-| 193 | addButton | Install and Restart | exact | `caspar-updater/src/ui.rs:268` |
-| 194 | addButton | Put Back Previous Build | exact | `caspar-updater/src/ui.rs:269` |
-| 195 | addButton | Show Download | exact | `caspar-updater/src/ui.rs:274` |
-| 209 | setToolTip | Close the client, copy the downloaded build over this installation, and start it again.⏎⏎Only available once a download has been verified against the checksum … | missing |  |
-| 231 | setToolTip | Fixed in this build. A build is a program that runs on this machine, so where one may come from is not a setting. | exact | `caspar-updater/src/client_update.rs:560` |
-| 564 | setText | Download to Roll Back | exact | `caspar-updater/src/client_update.rs:930` |
-| 858 | setWindowTitle | Roll back and restart | exact | `caspar-updater/src/client_update.rs:1080` |
-| 858 | setWindowTitle | Install and restart | exact | `caspar-updater/src/client_update.rs:1082` |
-| 860 | setText | Close the client and roll back to %1? | format | `caspar-updater/src/client_update.rs:1086` |
-| 860 | setText | Close the client and install %1? | format | `caspar-updater/src/client_update.rs:1088` |
-| 863 | setInformativeText | The client will close, %1 will be copied over⏎%2⏎and the client will start again.⏎⏎The build you are running now is kept, so Put Back Previous Build⏎can return… | format | `caspar-updater/src/client_update.rs:1091` |
-| 869 | setInformativeText | ⏎⏎The older build opens the same settings. Settings added by newer⏎builds stay in the database and are ignored by it; a copy of the⏎database as it is now is ke… | exact | `caspar-updater/src/client_update.rs:1093` |
-| 875 | setText | Close and roll back | exact | `caspar-updater/src/client_update.rs:1099` |
-| 875 | setText | Close and install | exact | `caspar-updater/src/client_update.rs:1101` |
-| 935 | setToolTip | Nothing to put back yet. Every install keeps the build it replaces, and this⏎puts that one back without a download. | exact | `caspar-updater/src/client_update.rs:1192` |
-| 937 | setToolTip | Put back %1, kept by the last install, without a download.⏎The build running now is kept in its place, so this can be undone the same way. | format | `caspar-updater/src/client_update.rs:1195` |
-| 949 | setWindowTitle | Put back the previous build | exact | `caspar-updater/src/client_update.rs:1207` |
-| 951 | setText | Close the client and put back %1? | format | `caspar-updater/src/client_update.rs:1208` |
-| 953 | setInformativeText | The client will close, the build the last install replaced will be copied⏎back over⏎%1⏎and the client will start again. Nothing is downloaded.⏎⏎The build runni… | format | `caspar-updater/src/client_update.rs:1210` |
-| 961 | setText | Close and put back | exact | `caspar-updater/src/client_update.rs:1214` |
 
 </details>
 
@@ -3750,9 +3174,9 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 15 | setWindowTitle | What's New | exact | `caspar-panel-settings/src/info_dialogs.rs:436` |
-| 25 | QCheckBox | Don't show on startup | exact | `caspar-panel-settings/src/info_dialogs.rs:503` |
-| 32 | QPushButton | OK | exact | `caspar-panel-settings/src/info_dialogs.rs:505` |
+| 15 | setWindowTitle | What's New | exact | `caspar-panel-settings/src/info_dialogs.rs:440` |
+| 25 | QCheckBox | Don't show on startup | exact | `caspar-panel-settings/src/info_dialogs.rs:507` |
+| 32 | QPushButton | OK | exact | `caspar-panel-settings/src/info_dialogs.rs:509` |
 
 </details>
 

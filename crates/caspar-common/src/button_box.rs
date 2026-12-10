@@ -244,6 +244,12 @@ impl StandardButton {
     }
 }
 
+/// The mnemonic letter of a text with Qt's `&` marker (`&Yes` -> 'Y',
+/// `N&o to All` -> 'O'), upper case; `&&` is a plain `&`.
+pub fn mnemonic_of(text: &str) -> Option<char> {
+    crate::mnemonic::key_of(text)
+}
+
 /// Removes Qt's `&` mnemonic markers (`&&` stays one `&`).
 pub fn strip_mnemonic(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
