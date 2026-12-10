@@ -545,7 +545,31 @@ fn tree_ui(
 ) {
     let tree_id = stable_id(("rundown-tree", tab.id.0));
     let settings = &view.settings;
+    // The tree is a focus widget, as the QTreeWidget is: registered every
+    // frame, or egui drops the focus a click gave it at the end of the frame
+    // and the arrow keys never reach the rundown. Focusable only, so the
+    // rows on top of it still get the clicks.
+    ui.interact(
+        ui.available_rect_before_wrap(),
+        tree_id,
+        Sense::focusable_noninteractive(),
+    );
     let has_focus = ui.memory(|m| m.has_focus(tree_id));
+    if has_focus {
+        // The arrows move the current row, not egui's focus to the next
+        // widget on screen.
+        ui.memory_mut(|m| {
+            m.set_focus_lock_filter(
+                tree_id,
+                egui::EventFilter {
+                    horizontal_arrows: true,
+                    vertical_arrows: true,
+                    tab: false,
+                    escape: false,
+                },
+            )
+        });
+    }
 
     if has_focus {
         let events = ui.input(|i| i.events.clone());
@@ -1826,6 +1850,16 @@ mod tests {
 
     /// One frame of a tab's tree in a 600x400 window; the labels painted.
     fn tree_frame(ctx: &egui::Context, tab: &RundownTab, state: &mut ViewState) -> Vec<String> {
+        tree_frame_with(ctx, tab, state, Vec::new()).0
+    }
+
+    /// [`tree_frame`] with input events; also returns the actions.
+    fn tree_frame_with(
+        ctx: &egui::Context,
+        tab: &RundownTab,
+        state: &mut ViewState,
+        events: Vec<egui::Event>,
+    ) -> (Vec<String>, Vec<RundownAction>) {
         let view = RundownView {
             panes: Vec::new(),
             split: None,
@@ -1838,15 +1872,19 @@ mod tests {
                 egui::Pos2::ZERO,
                 vec2(600.0, 400.0),
             )),
+            events,
             ..Default::default()
         };
         let timing = Timing::default();
+        let mut actions = Vec::new();
         let mut output = ctx.run_ui(input, |ui| {
-            let mut actions = Vec::new();
+            // Another focusable widget for egui's arrow-key focus moves to
+            // go to.
+            let _ = ui.button("elsewhere");
             tree_ui(ui, &view, tab, &timing, state, &mut actions, true, 0);
         });
         output.textures_delta.clear();
-        output
+        let texts = output
             .shapes
             .iter()
             .filter_map(|clipped| match &clipped.shape {
@@ -1854,7 +1892,8 @@ mod tests {
                 _ => None,
             })
             .filter(|text| text.starts_with("row "))
-            .collect()
+            .collect();
+        (texts, actions)
     }
 
     fn long_tab(rows: u64) -> RundownTab {
@@ -1864,6 +1903,41 @@ mod tests {
             .collect();
         tab.current = Some(ItemId(1));
         tab
+    }
+
+    #[test]
+    fn the_tree_keeps_keyboard_focus_after_a_click() {
+        // A click on a row gives the tree the focus (QTreeWidget is a focus
+        // widget); the arrow keys of the next frames must still reach it.
+        let ctx = egui::Context::default();
+        let mut state = ViewState::default();
+        let tab = long_tab(50);
+        tree_frame(&ctx, &tab, &mut state);
+        let tree_id = stable_id(("rundown-tree", tab.id.0));
+        ctx.memory_mut(|m| m.request_focus(tree_id));
+        for _ in 0..3 {
+            tree_frame(&ctx, &tab, &mut state);
+        }
+        assert!(ctx.memory(|m| m.has_focus(tree_id)));
+        // Each Down reaches the tree, and the focus stays on it.
+        let down = |pressed| egui::Event::Key {
+            key: egui::Key::ArrowDown,
+            physical_key: Some(egui::Key::ArrowDown),
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        for _ in 0..3 {
+            let (_, actions) =
+                tree_frame_with(&ctx, &tab, &mut state, vec![down(true), down(false)]);
+            assert!(
+                actions
+                    .iter()
+                    .any(|a| matches!(a, RundownAction::Select { .. })),
+                "{actions:?}"
+            );
+            assert!(ctx.memory(|m| m.has_focus(tree_id)));
+        }
     }
 
     #[test]

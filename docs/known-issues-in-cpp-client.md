@@ -461,6 +461,25 @@ Severity:
   writing.
 - **Rust:** keeps both; found by the `server_config_xml` fuzz target.
 
+## 33. Large shows: a widget per rundown row, and a UI thread saturated by OSC
+
+- **Where:** `src/Widgets/Rundown/RundownTreeBaseWidget.cpp` (`readRundown`
+  and `pasteSelectedItems` make an `AbstractRundownWidget` per row, set with
+  `QTreeWidget::setItemWidget`); OSC is handled on the same UI thread.
+- **Effect:** in the stress show of work item 149 (2,000-item rundowns,
+  50,000 clips on eight servers, OSC at 50 Hz from each), each rundown takes
+  about 1.27 GB and 17 s to open (41 s once a few are open), so nine tabs
+  use 11.7 GB; the OSC stream alone keeps one core busy, and a Down arrow in
+  the rundown takes 216 ms to show (median), with one key in four waiting
+  over a second.
+- **Reproduce:** `python3 tools/perf/stress-compare.py --cpp <client>`
+  (`docs/performance-stress.md`).
+- **Fix in C++:** a model/view rundown (`QTreeView` with a delegate that
+  paints rows) instead of a widget per row; OSC parsing off the UI thread
+  with coalesced updates.
+- **Rust:** paints only the rows on screen from a plain model: 273 MB for
+  ten such rundowns, an arrow key handled within 25 ms.
+
 ## Kept up to date
 
 Add a note here whenever a crate's deliberate differences (in its

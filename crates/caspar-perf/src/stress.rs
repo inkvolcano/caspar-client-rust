@@ -106,7 +106,7 @@ pub fn rundown_rows(tab: usize) -> Vec<Row> {
                 rows.push(group_row(1, format!("INNER {block}")));
             }
             let depth = if in_block < INNER_GROUP_ITEMS { 2 } else { 1 };
-            let clone_group = if item % clone_every == 0 && clones < CLONES_PER_TAB {
+            let clone_group = if item.is_multiple_of(clone_every) && clones < CLONES_PER_TAB {
                 clones += 1;
                 format!("clone-{}", (clones - 1) / CLONE_GROUP_SIZE)
             } else {
@@ -235,7 +235,7 @@ pub fn cls_reply(server: usize) -> Vec<u8> {
 fn osc_string(out: &mut Vec<u8>, s: &str) {
     out.extend_from_slice(s.as_bytes());
     out.push(0);
-    while out.len() % 4 != 0 {
+    while !out.len().is_multiple_of(4) {
         out.push(0);
     }
 }

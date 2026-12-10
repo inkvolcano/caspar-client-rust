@@ -108,6 +108,21 @@ def find_window(pid, timeout=180):
     return None
 
 
+def main_window(pid):
+    """The client's biggest visible window (not a dialog)."""
+    best, area = None, -1
+    out = subprocess.run(["xdotool", "search", "--onlyvisible", "--pid", str(pid)],
+                         capture_output=True, text=True).stdout.split()
+    for window in out:
+        try:
+            _, _, w, h = window_geometry(window)
+        except (KeyError, ValueError):
+            continue
+        if w * h > area:
+            best, area = window, w * h
+    return best
+
+
 def window_geometry(window):
     out = subprocess.run(["xdotool", "getwindowgeometry", "--shell", window],
                          capture_output=True, text=True).stdout
@@ -281,6 +296,9 @@ def run_client(name, cmd, env, x, args, serve_dir, open_tabs):
             build_ms = building_lines(env["HOME"])
         settled = settle(proc.pid)
         idle = measure_idle(proc.pid, args.seconds)
+        print(f"{name}: {idle}", file=sys.stderr)
+        window = main_window(proc.pid) or window
+        xdotool("windowactivate", "--sync", window)
         wx, wy, ww, wh = window_geometry(window)
         # Focus the rundown: click its first row, then take a strip of the
         # rows (badge and label columns) as the region that changes when
@@ -291,6 +309,7 @@ def run_client(name, cmd, env, x, args, serve_dir, open_tabs):
         time.sleep(1)
         region = (wx + args.row_x - 60, ry - 10, 200, min(500, wh - (ry - wy) - 60))
         latencies, misses, keys_cpu = measure_keys(x, proc.pid, region, args.keys, 0.25)
+        print(f"{name}: keys {sorted(latencies)} misses {misses} cpu {keys_cpu:.0f}", file=sys.stderr)
         subprocess.run(["import", "-window", "root", os.path.join(args.shots, f"stress-{name}.png")],
                        check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return {

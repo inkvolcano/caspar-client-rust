@@ -6,8 +6,8 @@
 //! ```
 //!
 //! `--budget` exits 1 when a phase goes over its budget (window ui p95 over
-//! a 60 Hz frame, input latency p95 over 50 ms; 250 ms for the Library
-//! filter). `--serve <dir>` runs only the servers, for the C++ client;
+//! a 60 Hz frame with only OSC, over two with input; input latency p95 over
+//! 50 ms; 250 ms for the Library filter; arrow keys that move nothing). `--serve <dir>` runs only the servers, for the C++ client;
 //! `--hold` opens the show and waits, for `tools/perf/stress-compare.py`.
 //!
 //! It opens the client window on a fresh database with eight servers
@@ -144,24 +144,19 @@ fn main() {
                 // The other tabs stay loaded, as open tabs are.
                 return Ok(Box::new(Held(app, tabs)));
             }
-            Ok(Box::new(Stress::new(
-                app,
-                tabs,
-                seconds,
-                report_out,
-                &cc.egui_ctx,
-            )))
+            let mut stress = Stress::new(app, tabs, seconds, report_out, &cc.egui_ctx);
+            stress.out = out.clone();
+            stress.budget = budget;
+            Ok(Box::new(stress))
         }),
     )
     .expect("window");
     osc_on.store(false, std::sync::atomic::Ordering::Relaxed);
-
-    let text = report.lock().unwrap().clone();
-    println!("{text}");
-    if let Some(path) = out {
-        std::fs::write(path, &text).expect("write report");
-    }
-    if budget && (text.contains("OVER BUDGET") || text.is_empty()) {
+    // The run ends in Stress::advance; a window closed before that is a
+    // failed run.
+    let _ = report;
+    if budget {
+        eprintln!("the window closed before the run finished");
         std::process::exit(1);
     }
 }
@@ -346,6 +341,9 @@ struct Measured {
     started: Option<Instant>,
     cpu_ticks: u64,
     note: String,
+    /// How often the rundown's current row moved, and the last one seen.
+    moves: usize,
+    current: Option<u64>,
 }
 
 struct Stress {
@@ -360,6 +358,9 @@ struct Stress {
     rows: Vec<String>,
     /// Budgets a phase went over, for `--budget`.
     over: Vec<String>,
+    /// `--out` and `--budget`.
+    out: Option<String>,
+    budget: bool,
     /// Inputs that have "arrived" and not been handled: when they arrived.
     arrived: Arc<Mutex<VecDeque<Instant>>>,
     /// The ones handed to the frame now running.
@@ -394,6 +395,8 @@ impl Stress {
             },
             rows: Vec::new(),
             over: Vec::new(),
+            out: None,
+            budget: false,
             arrived: Arc::new(Mutex::new(VecDeque::new())),
             in_frame: Vec::new(),
             pacer: None,
@@ -455,12 +458,14 @@ impl Stress {
         let rss = rss_mb();
         self.rss_peak = self.rss_peak.max(rss);
         let ms = |v: f64| v / 1000.0;
-        // The budgets `--budget` holds a run to: a frame at 60 Hz, and the
-        // input latency a person does not notice (a Library filter over
-        // 50,000 clips gets more, it rebuilds three lists).
+        // The budgets `--budget` holds a run to: a frame at 60 Hz with only
+        // OSC moving, two for the frames that handle input, and the input
+        // latency a person does not notice (a Library filter over 50,000
+        // clips gets more, it rebuilds three lists).
         let (ui_budget, latency_budget) = match self.phase {
             Phase::Filter => (250.0, 250.0),
-            _ => (16.7, 50.0),
+            Phase::Osc => (16.7, 50.0),
+            _ => (33.3, 50.0),
         };
         if self.phase != Phase::Library {
             if ms(pct(&m.ui_us, 95)) > ui_budget {
@@ -477,9 +482,18 @@ impl Stress {
                     ms(pct(&m.latency_us, 95))
                 ));
             }
+            if self.phase == Phase::Keys && m.moves == 0 {
+                self.over
+                    .push("keys: the Down arrows did not move the current row".into());
+            }
         } else if !m.note.starts_with("all") {
             self.over.push(format!("library: {}", m.note));
         }
+        let note = if self.phase == Phase::Keys {
+            format!("current row moved {} times", m.moves)
+        } else {
+            m.note.clone()
+        };
         let row = format!(
             "| {} | {:.1} s | {:.1} | {:.2} / {:.2} / {:.1} | {:.2} / {:.2} | {} | {:.0} % | {:.0} MB | {} |",
             self.phase.name(),
@@ -503,7 +517,7 @@ impl Stress {
             },
             cpu,
             rss,
-            m.note,
+            note,
         );
         eprintln!("{row}");
         self.rows.push(row);
@@ -552,7 +566,18 @@ impl Stress {
         }
         if self.phase == Phase::Done {
             self.write_report();
-            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            // Straight out: closing the window would stop at the unsaved
+            // rundown's prompt.
+            let text = self.report.lock().unwrap().clone();
+            println!("{text}");
+            if let Some(path) = &self.out {
+                std::fs::write(path, &text).expect("write report");
+            }
+            std::process::exit(if self.budget && !self.over.is_empty() {
+                1
+            } else {
+                0
+            });
         }
     }
 
@@ -659,7 +684,19 @@ impl eframe::App for Stress {
             self.measured.cpu_us.push((cpu * 1e6) as u64);
         }
         self.measured.frames += 1;
-        if self.measured.frames % 50 == 0 {
+        let current = self
+            .app
+            .hosted_mut()
+            .rundown
+            .model
+            .rundown()
+            .current()
+            .map(|id| id.raw());
+        if self.measured.frames > 1 && current != self.measured.current {
+            self.measured.moves += 1;
+        }
+        self.measured.current = current;
+        if self.measured.frames.is_multiple_of(50) {
             self.rss_peak = self.rss_peak.max(rss_mb());
         }
         self.advance(&ctx);

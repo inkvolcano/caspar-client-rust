@@ -1,7 +1,7 @@
 //! `RundownTimingBar`'s walk: what each row counts, the total, and how much is
 //! left from the selected row. The arithmetic is `RundownTiming`'s.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::format::{timecode_to_seconds, MILLISECONDS};
 use crate::model::{DisplaySettings, ItemId, RundownItem, RundownTab};
@@ -114,10 +114,21 @@ pub fn compute(tab: &RundownTab, settings: &DisplaySettings) -> Timing {
     timing.remaining_seconds = timing.total_seconds;
 
     if let Some(current) = tab.current {
+        // Once per rundown, not once per leaf: this runs every frame, and
+        // a walk of the whole tree per leaf made it quadratic (a 2,000-row
+        // rundown took milliseconds a frame with the current row far down).
         let current_ancestors = tab.ancestors(current);
+        let inside_current: HashSet<ItemId> = tab
+            .find(current)
+            .map(|(item, _)| {
+                let mut ids = HashSet::new();
+                collect_descendants(item, &mut ids);
+                ids
+            })
+            .unwrap_or_default();
         let mut before = 0.0;
         for leaf in &timing.leaves {
-            let leaf_inside_current = tab.ancestors(leaf.item).contains(&current);
+            let leaf_inside_current = inside_current.contains(&leaf.item);
             let current_inside_leaf = current_ancestors.contains(&leaf.item);
             if leaf.item == current || leaf_inside_current || current_inside_leaf {
                 break;
@@ -127,6 +138,13 @@ pub fn compute(tab: &RundownTab, settings: &DisplaySettings) -> Timing {
         timing.remaining_seconds = (timing.total_seconds - before).max(0.0);
     }
     timing
+}
+
+fn collect_descendants(item: &RundownItem, ids: &mut HashSet<ItemId>) {
+    for child in item.children() {
+        ids.insert(child.id);
+        collect_descendants(child, ids);
+    }
 }
 
 /// The clock half of the bar: `None` without a hard out, else how far over
