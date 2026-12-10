@@ -87,29 +87,33 @@ order, not document order); the port did not, and now does
 - Save as Preset replaces what the operator had on the clipboard. (Adding a
   preset does not: the original fixed that one.) <!-- difference: rundown-tabs/save-preset-replaces-what-operator-had -->
 
-## Left to other layers
+## Done by other layers
+
+What this crate hands on, and where it is done now.
 
 - **Files** (`caspar-rundown-io`, item 49): reading a file into a tab
   (`Out::OpenFile`), saving (`Out::Save`), the change hash, auto-save, the
   unsaved-changes questions (`Out::CloseRequested` is answered with
   `Workspace::finish_close`), the Open dialog's start folder and the recent
-  list. After a file has opened, or was saved under a new name, call
-  `Tab::set_active_rundown`. <!-- difference: rundown-tabs/files -->
+  list. `src/file_tab.rs` is the file layer's view of a tab; the window runs
+  it in `caspar-ui/src/host/rundown_file.rs` and `host/workspace_files.rs`,
+  which call `Tab::set_active_rundown` after a file has opened or was saved
+  under a new name. <!-- difference: rundown-tabs/files -->
 - **The view** (`caspar-panel-rundown`): drawing the panes and tabs, the tab
   context menu (`tabs::tab_menu`), which keys mean copy or paste and the lock
   check in front of them, the tab drag itself, equal splitter sizes on a new
   split, and the search field. The panel's `RundownAction`s map onto
   `Workspace` methods one to one. <!-- difference: rundown-tabs/view -->
-- **The shell**: registering `Workspace::gateway_entrances` and
-  `gateway_exit_labels` with `caspar_core::EventManager`'s providers, firing
-  every `Out::Fire` on the bus, building `RundownItemSelectedEvent` for
-  `Out::ItemSelected`, showing the dialogs (`Out::ShowOpenFromUrlDialog`,
-  `Out::ShowPresetDialog` with `caspar_panel_library::presets::PresetDialog`),
-  the repository device for `Out::OpenUrl`, and an OS clipboard behind
-  `SystemClipboard`. <!-- difference: rundown-tabs/shell -->
+- **The shell** (`caspar-ui/src/rundown_vm.rs`): the Inspector reads
+  `Workspace::gateway_entrances` and `gateway_exit_labels`
+  (`host/inspector.rs`), every `Out::Fire` goes on the bus, the dialogs for
+  `Out::ShowOpenFromUrlDialog` and `Out::ShowPresetDialog` are drawn, the
+  repository device answers `Out::OpenUrl` (`host/repository.rs`), and
+  `ShellClipboard` is the OS clipboard behind `SystemClipboard`.
+  `Out::ItemSelected` is not turned into a `RundownItemSelectedEvent`: the
+  panels that follow the selection read the current row each frame. <!-- difference: rundown-tabs/shell -->
 - **GPI**: `Workspace::gpi_binding_changed` keeps the binding on every tab;
   executing a pulse on every rundown is `caspar_ui::gpi::ShellGpi`. <!-- difference: rundown-tabs/gpi -->
-- `XmlCodec<caspar_commands::Command>`: one small impl once
-  `caspar_rundown::file` (item 28) is on main: `read` = `file::read`,
-  `write_items` = `rundown_xml::copy_items`, `write_rundown` =
-  `rundown_xml::serialise_rundown`. <!-- difference: rundown-tabs/xmlcodec-caspar-commands-command-one-small -->
+- `XmlCodec<caspar_commands::Command>` is `CommandCodec` (`src/command_codec.rs`):
+  `read` = `file::read`, `write_items` = `rundown_xml::copy_items`,
+  `write_rundown` = `rundown_xml::serialise_rundown`. <!-- difference: rundown-tabs/xmlcodec-caspar-commands-command-one-small -->
