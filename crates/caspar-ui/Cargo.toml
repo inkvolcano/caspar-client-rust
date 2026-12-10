@@ -15,10 +15,15 @@ caspar-core = { path = "../caspar-core" }
 caspar-log = { path = "../caspar-log" }
 caspar-db = { path = "../caspar-db" }
 caspar-panel-settings = { path = "../caspar-panel-settings" }
-tokio = { version = "1.54.1", features = ["rt"] }
+tokio = { version = "1.54.1", features = ["rt", "rt-multi-thread", "sync", "time"] }
 rfd = "0.18"
 caspar-gpi = { path = "../caspar-gpi" }
 caspar-rundown = { path = "../caspar-rundown" }
+caspar-repository = { path = "../caspar-repository" }
+caspar-commands = { path = "../caspar-commands" }
+caspar-panel-rundown = { path = "../caspar-panel-rundown" }
+caspar-web = { path = "../caspar-web" }
+log = "0.4"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 
 [dev-dependencies]
