@@ -192,6 +192,33 @@ impl<C: RundownCommand> Rundown<C> {
         self.selected = item.into_iter().collect();
     }
 
+    /// `QTreeWidget::scrollToItem`: the row is scrolled into view, and every
+    /// collapsed group above it is expanded first (`QTreeView::scrollTo`
+    /// expands the parents of the row it shows). A gateway's focus jump into
+    /// a collapsed group therefore opens it, and an open inner group plays as
+    /// part of its parent's autoplay chain from then on.
+    pub fn scroll_to(&mut self, item: ItemId) {
+        if !self.tree.contains(item) {
+            return;
+        }
+        self.expand_parents(item);
+        self.effects.push(Effect::ScrollTo { item });
+    }
+
+    /// The part of `QTreeView::scrollTo` that changes the rundown: every
+    /// collapsed group above `item` is expanded. For hosts that send their
+    /// own [`Effect::ScrollTo`].
+    pub fn expand_parents(&mut self, item: ItemId) {
+        if !self.tree.contains(item) {
+            return;
+        }
+        let mut parent = self.tree.parent(item);
+        while let Some(group) = parent {
+            self.tree.node_mut(group).expanded = true;
+            parent = self.tree.parent(group);
+        }
+    }
+
     /// The operator's selection: `current` with any number of rows selected.
     /// Rows that are not in the rundown are dropped. `selected` is in the
     /// order the operator picked the rows (Ctrl+click order; a Shift range
@@ -337,7 +364,7 @@ impl<C: RundownCommand> Rundown<C> {
                 previous,
             });
         }
-        self.effects.push(Effect::ScrollTo { item: target });
+        self.scroll_to(target);
     }
 
     // ----- disabled -----

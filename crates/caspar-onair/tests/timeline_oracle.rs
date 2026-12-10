@@ -56,6 +56,10 @@ use caspar_rundown::{
     ActionSource, CommandRundown, Host, ItemId, PlayoutType, RundownCommand, TriggerBanks,
 };
 
+/// Wider random shows and the shrinker (work item 348).
+#[path = "timeline_oracle/shows.rs"]
+mod shows;
+
 const MAIN: &str = "Studio A";
 const BACKUP: &str = "Backup";
 /// Both servers' address, as the client resolves it.
@@ -362,6 +366,23 @@ const UNITS: &[(&str, &str)] = &[
     ("Milliseconds", "Frames"),
 ];
 
+/// Drops an `autoloop` step on a row whose Auto-Loop an earlier step
+/// switched on and none switched off since: switching on a loop that may
+/// still count down is the deliberate difference
+/// `onair/running-auto-loop-not-restarted` (the original starts the countdown
+/// over, the port leaves it). `steps` are in time order.
+fn drop_repeated_auto_loop(steps: &mut Vec<(u64, String, String)>) {
+    let mut on = std::collections::BTreeSet::new();
+    steps.retain(|(_, action, row)| match action.as_str() {
+        "autoloop" => on.insert(row.clone()),
+        "autoloopoff" => {
+            on.remove(row);
+            true
+        }
+        _ => true,
+    });
+}
+
 fn random_case(name: String, rng: &mut Rng) -> Case {
     let (delay_type, duration_unit) = *rng.pick(UNITS);
     let mut generator = Generator {
@@ -413,6 +434,7 @@ fn random_case(name: String, rng: &mut Rng) -> Case {
         steps.push((at, action, row));
     }
     steps.sort_by_key(|step| step.0);
+    drop_repeated_auto_loop(&mut steps);
     Case {
         name,
         delay_type: delay_type.to_string(),
@@ -1001,6 +1023,51 @@ fn oracle() -> Option<PathBuf> {
     }
 }
 
+/// How long one case may take the oracle (its clock is virtual, so a case
+/// takes well under a second unless the original never goes idle).
+const ORACLE_CASE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// Runs the oracle on one case and collects what it wrote; `None` when it
+/// was still running after [`ORACLE_CASE_TIMEOUT`] (it is killed).
+fn oracle_output(command: &mut std::process::Command) -> Option<std::process::Output> {
+    use std::io::Read as _;
+    let mut child = command
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("the oracle runs");
+    // Drained on threads so a full pipe never stalls the oracle.
+    let mut stdout = child.stdout.take().unwrap();
+    let mut stderr = child.stderr.take().unwrap();
+    let out = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = stdout.read_to_end(&mut bytes);
+        bytes
+    });
+    let err = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = stderr.read_to_end(&mut bytes);
+        bytes
+    });
+    let started = std::time::Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().expect("the oracle can be waited for") {
+            break status;
+        }
+        if started.elapsed() > ORACLE_CASE_TIMEOUT {
+            let _ = child.kill();
+            let _ = child.wait();
+            return None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    };
+    Some(std::process::Output {
+        status,
+        stdout: out.join().unwrap(),
+        stderr: err.join().unwrap(),
+    })
+}
+
 /// Runs each case in its own oracle process (four at a time), so nothing
 /// one case left running reaches the next, and joins the transcripts.
 fn run_oracle(oracle: &Path, cases: &[Case]) -> String {
@@ -1012,13 +1079,14 @@ fn run_oracle(oracle: &Path, cases: &[Case]) -> String {
         std::fs::create_dir_all(&home).unwrap();
         let file = home.join("timeline.cases");
         std::fs::write(&file, &text).unwrap();
-        let output = std::process::Command::new(oracle)
-            .arg(&file)
-            .env("QT_QPA_PLATFORM", "offscreen")
-            .env("HOME", &home)
-            .env("XDG_RUNTIME_DIR", &home)
-            .output()
-            .expect("the oracle runs");
+        let output = oracle_output(
+            std::process::Command::new(oracle)
+                .arg(&file)
+                .env("QT_QPA_PLATFORM", "offscreen")
+                .env("HOME", &home)
+                .env("XDG_RUNTIME_DIR", &home),
+        )
+        .unwrap_or_else(|| panic!("the oracle hung on case {}:\n{text}", case.name));
         assert!(
             output.status.success(),
             "the oracle failed on case {}: {}",

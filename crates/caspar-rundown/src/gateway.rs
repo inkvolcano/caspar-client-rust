@@ -164,9 +164,7 @@ impl<C: RundownCommand> Rundown<C> {
         match self.find_gateway_partner(gateway_id, !from_is_exit, exit_label) {
             Some(location) => {
                 self.set_current(Some(location.item));
-                self.effects.push(Effect::ScrollTo {
-                    item: location.item,
-                });
+                self.scroll_to(location.item);
                 true
             }
             None => false,
