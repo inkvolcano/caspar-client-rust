@@ -1,8 +1,10 @@
 [package]
 name = "caspar-ops"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+publish = false
 description = "Show operations: simple mode, shotbox, trigger banks, time triggers, watch folders, find and replace, readiness, rundown versions, as-run log, media info, template installer"
 
 [features]
@@ -12,11 +14,12 @@ default = ["ui"]
 # the dev-dependency on itself below.
 mock = []
 # The egui panels and dialogs. Everything else builds and tests without a window.
-ui = ["dep:egui"]
+ui = ["dep:egui", "caspar-common/egui"]
 
 [dependencies]
 chrono = { workspace = true }
 caspar-common = { path = "../caspar-common" }
+caspar-commands = { path = "../caspar-commands" }
 caspar-db = { path = "../caspar-db" }
 qtcompat = { path = "../qtcompat" }
 gethostname = { workspace = true }
@@ -24,6 +27,7 @@ log = { workspace = true }
 roxmltree = { workspace = true }
 serde_json = { workspace = true }
 sha1 = { workspace = true }
+uuid = { workspace = true }
 egui = { workspace = true, optional = true }
 
 [target.'cfg(windows)'.dependencies]
@@ -32,6 +36,8 @@ windows-sys = { workspace = true, features = ["Win32_System_Power"] }
 [dev-dependencies]
 caspar-ops = { path = ".", features = ["mock"] }
 tempfile = { workspace = true }
+chrono-tz = { workspace = true }
+flate2 = { workspace = true }
 eframe = { workspace = true }
 
 [[example]]

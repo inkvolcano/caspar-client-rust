@@ -62,7 +62,7 @@ pub fn parse_list(reply: &str) -> Vec<String> {
         if open == 0 || close <= open + 1 {
             continue;
         }
-        if qtcompat::to_int(&line[..open]).is_none() {
+        if qtcompat::to_int(trimmed(&line[..open])).is_none() {
             continue;
         }
         let name = trimmed(&line[open + 1..close]);

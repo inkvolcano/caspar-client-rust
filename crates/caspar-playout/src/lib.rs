@@ -15,6 +15,8 @@
 //! * [`control`] - mixer and control items (item 14 of the plan).
 //!
 //! [`Context`]: media::Context
+#![forbid(unsafe_code)]
+#![deny(missing_docs)]
 
 pub mod clear_delayed;
 pub mod control;

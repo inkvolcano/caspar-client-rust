@@ -10,6 +10,12 @@ use caspar_commands::Command;
 use crate::item::{GatewayProps, RundownCommand};
 
 impl RundownCommand for Command {
+    fn allow_remote_triggering(&self) -> bool {
+        self.base().allow_remote_triggering()
+    }
+    fn remote_trigger_id(&self) -> &str {
+        self.base().remote_trigger_id()
+    }
     fn channel(&self) -> i32 {
         self.base().channel()
     }
@@ -72,6 +78,34 @@ impl RundownCommand for Command {
             Command::Still(c) => c.set_auto_play(auto_play),
             Command::Template(c) => c.set_auto_play(auto_play),
             Command::Group(c) => c.set_auto_play(auto_play),
+            _ => {}
+        }
+    }
+
+    fn auto_loop(&self) -> Option<(bool, i32)> {
+        match self {
+            Command::Movie(c) => Some((c.auto_loop(), c.auto_loop_delay())),
+            Command::Still(c) => Some((c.auto_loop(), c.auto_loop_delay())),
+            Command::Template(c) => Some((c.auto_loop(), c.auto_loop_delay())),
+            Command::Group(c) => Some((c.auto_loop(), c.auto_loop_delay())),
+            _ => None,
+        }
+    }
+    fn set_auto_loop(&mut self, auto_loop: bool) {
+        match self {
+            Command::Movie(c) => c.set_auto_loop(auto_loop),
+            Command::Still(c) => c.set_auto_loop(auto_loop),
+            Command::Template(c) => c.set_auto_loop(auto_loop),
+            Command::Group(c) => c.set_auto_loop(auto_loop),
+            _ => {}
+        }
+    }
+    fn set_auto_loop_delay(&mut self, seconds: i32) {
+        match self {
+            Command::Movie(c) => c.set_auto_loop_delay(seconds),
+            Command::Still(c) => c.set_auto_loop_delay(seconds),
+            Command::Template(c) => c.set_auto_loop_delay(seconds),
+            Command::Group(c) => c.set_auto_loop_delay(seconds),
             _ => {}
         }
     }
@@ -155,6 +189,16 @@ mod tests {
 
     fn movie() -> Command {
         Command::for_item_type("MOVIE").unwrap()
+    }
+
+    #[test]
+    fn remote_triggering_is_read_from_the_command() {
+        let mut command = Command::for_item_type("MOVIE").unwrap();
+        assert!(!RundownCommand::allow_remote_triggering(&command));
+        command.base_mut().set_allow_remote_triggering(true);
+        command.base_mut().set_remote_trigger_id("open");
+        assert!(RundownCommand::allow_remote_triggering(&command));
+        assert_eq!(RundownCommand::remote_trigger_id(&command), "open");
     }
 
     #[test]

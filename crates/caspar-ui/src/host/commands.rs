@@ -1,6 +1,7 @@
-//! The Library and Rundown menu commands and Other > Disable Commands:
-//! `MainWindow::refreshLibrary`, `markItemAsUsed` and friends, the Go to
-//! Top/Bottom lambdas, `lockRundown(bool)` and `disableCommandToggled`.
+//! The Edit, View, Library and Rundown menu commands and Other > Disable
+//! Commands: Undo/Redo, `MainWindow::refreshLibrary`, `markItemAsUsed` and
+//! friends, `copyItemProperties`/`pasteItemProperties`, `compactView(bool)`,
+//! the Go to Top/Bottom lambdas, `lockRundown(bool)` and `disableCommandToggled`.
 //!
 //! In the original each of these fires an `EventManager` event that the
 //! rundown widget (or the library manager) answers. Here the shell runs them
@@ -14,23 +15,63 @@
 //! | Mark > All as Used / Unused | `setAllUsed` | `MarkAllAsUsed`/`MarkAllAsUnused` |
 //! | Go to Top / Bottom | `rundownGoTo(bottom)`; the active tab's `goToEdge` | `RundownAction::GoToEdge` on the focused tab |
 //! | Lock Rundown | `LockRundownEvent(checked)`; the focused tab's `setLocked` | `RundownCommand::Lock(checked)` |
-//! | Disable Commands | `setDisableCommands(checked)` on every server | [`set_disable_commands`](caspar_core::deps::CasparDevice::set_disable_commands) on every server |
+//! | Disable Commands | `setDisableCommands(checked)` on every server | [`set_disable_commands`](caspar_core::interfaces::CasparDevice::set_disable_commands) on every server |
+//! | Edit > Undo / Redo | the active tab's stack in the `QUndoGroup` | `Rundown::undo`/`redo` |
+//! | Copy / Paste Item Properties | `CopyItemPropertiesEvent` / `PasteItemPropertiesEvent` to the active tab | `RundownCommand::CopyItemProperties`/`PasteItemProperties` |
+//! | Allow Remote Triggering | `AllowRemoteTriggeringEvent(checked)`; the active tab's switch and its OSC subscriptions | `RundownCommand::AllowRemoteTriggering(checked)`; `remote_triggers` subscribes from the rundown |
+//! | View > Split Horizontal / Vertical (Ctrl+\\, Ctrl+Shift+\\) | `RundownWidget::splitHorizontal`/`splitVertical` (`toggleSplitView`) | `RundownCommand::SplitHorizontal`/`SplitVertical` |
+//! | View > Compact View | `CompactViewEvent(checked)`; the rundown's dropdown sets the check back | the shell's check, which the rundown panel follows |
+//! | Settings > Hotkeys Trigger Bank n | `AssignBankEvent(n)`; the active tab's `assignBank` | [`CoreRundownVm::assign_bank`](crate::rundown_vm::CoreRundownVm::assign_bank) ([`run_action`]) |
+//! | Esc in the search field | `RundownWidget::hideSearch` | `RundownPanel::hide_search` ([`run_action`]) |
+//! | Playout > Stop ... Play Now, and their hotkeys | `MainWindow::executeStop` and friends: `ExecutePlayoutCommandEvent(type)`; the active tab's `executeCommand(type, KeyPress, nullptr, true)` | [`HostedPanels::execute_playout`] with the window's preview redirect |
 //!
-//! Play, Stop, Load and the other playout commands are not here (they go
-//! through the playout wiring), nor is remote triggering.
+//! The OSC and GPI triggers themselves are not here (`crate::remote`, `crate::gpi`).
 
 use caspar_core::events::RefreshLibraryEvent;
 use caspar_core::DeviceManager;
 use caspar_panel_rundown::menus::RundownCommand;
 use caspar_panel_rundown::{RundownAction, RundownViewModel};
+use caspar_rundown::{ActionSource, PlayoutType};
 
 use crate::hosted::{HostedPanels, Library};
 use crate::menu::Command;
 use crate::services::Services;
 use crate::shell::Shell;
+use crate::shortcuts::Action;
+use eframe::egui;
 
-/// The commands this module runs.
-pub const COMMANDS: [Command; 9] = [
+/// The Playout menu's commands and what each executes.
+pub const PLAYOUT: [(Command, PlayoutType); 12] = [
+    (Command::Stop, PlayoutType::Stop),
+    (Command::Play, PlayoutType::Play),
+    (Command::PlayNow, PlayoutType::PlayNow),
+    (Command::Load, PlayoutType::Load),
+    (Command::PauseResume, PlayoutType::PauseResume),
+    (Command::Next, PlayoutType::Next),
+    (Command::Update, PlayoutType::Update),
+    (Command::Invoke, PlayoutType::Invoke),
+    (Command::Preview, PlayoutType::Preview),
+    (Command::Clear, PlayoutType::Clear),
+    (Command::ClearVideoLayer, PlayoutType::ClearVideoLayer),
+    (Command::ClearChannel, PlayoutType::ClearChannel),
+];
+
+/// The playout a Playout menu command executes.
+pub fn playout_of(command: Command) -> Option<PlayoutType> {
+    PLAYOUT
+        .iter()
+        .find(|(c, _)| *c == command)
+        .map(|&(_, playout)| playout)
+}
+
+/// The commands this module runs besides [`PLAYOUT`].
+pub const COMMANDS: [Command; 17] = [
+    Command::Undo,
+    Command::Redo,
+    Command::CopyItemProperties,
+    Command::PasteItemProperties,
+    Command::CompactView,
+    Command::AllowRemoteTriggering,
     Command::RefreshLibrary,
     Command::MarkAsUsed,
     Command::MarkAsUnused,
@@ -40,6 +81,8 @@ pub const COMMANDS: [Command; 9] = [
     Command::GoToBottom,
     Command::LockRundown,
     Command::DisableCommands,
+    Command::SplitHorizontal,
+    Command::SplitVertical,
 ];
 
 /// Runs `command` if it is one of [`COMMANDS`], after [`Shell::run`] has
@@ -51,6 +94,18 @@ pub fn run(
     hosted: &mut HostedPanels,
     services: Option<&Services>,
 ) -> bool {
+    if let Some(playout) = playout_of(command) {
+        if shell.queued.last() == Some(&command) {
+            shell.queued.pop();
+        }
+        // `RundownTreeWidget::executePlayoutCommand` answers only on the
+        // active tab: none open, nothing happens.
+        if focused_tab(&hosted.rundown.model).is_some() {
+            let preview = shell.preview_mode || shell.preview_modifier_held;
+            hosted.execute_playout(services, playout, ActionSource::KeyPress, None, preview);
+        }
+        return true;
+    }
     if !COMMANDS.contains(&command) {
         return false;
     }
@@ -59,6 +114,25 @@ pub fn run(
     }
     let rundown = &mut hosted.rundown.model;
     match command {
+        // Edit > Undo / Redo: the active rundown's stack (the original's
+        // QUndoGroup), after the Inspector edit in progress is recorded.
+        Command::Undo => {
+            crate::host::undo::undo(rundown);
+        }
+        Command::Redo => {
+            crate::host::undo::redo(rundown);
+        }
+        // `CopyItemPropertiesEvent` / `PasteItemPropertiesEvent`: the active tab
+        // answers them as its own dropdown's Copy/Paste Item Properties.
+        Command::CopyItemProperties => {
+            rundown.apply(RundownAction::Rundown(RundownCommand::CopyItemProperties))
+        }
+        Command::PasteItemProperties => {
+            rundown.apply(RundownAction::Rundown(RundownCommand::PasteItemProperties))
+        }
+        // `compactView(bool)`: Shell::run has flipped the check, and the
+        // rundown panel follows it when it draws (panels::rundown).
+        Command::CompactView => {}
         Command::RefreshLibrary => match (services, &mut hosted.library) {
             // The media info cache hears the event on the bus.
             (Some(services), _) => services.core.events.fire(RefreshLibraryEvent::new(0)),
@@ -69,6 +143,16 @@ pub fn run(
                 hosted.ops.forget_media_info();
             }
         },
+        // View > Split Horizontal / Split Vertical (Ctrl+\, Ctrl+Shift+\):
+        // `RundownWidget::splitHorizontal` and `splitVertical`, the same
+        // toggle as the rundown's own menu (the same orientation again
+        // closes the split, the other one turns it).
+        Command::SplitHorizontal => {
+            rundown.apply(RundownAction::Rundown(RundownCommand::SplitHorizontal))
+        }
+        Command::SplitVertical => {
+            rundown.apply(RundownAction::Rundown(RundownCommand::SplitVertical))
+        }
         Command::MarkAsUsed => rundown.apply(RundownAction::Rundown(RundownCommand::MarkAsUsed)),
         Command::MarkAsUnused => {
             rundown.apply(RundownAction::Rundown(RundownCommand::MarkAsUnused))
@@ -88,6 +172,16 @@ pub fn run(
                 });
             }
         }
+        // `allowRemoteTriggering(bool)`: the active tab's switch; its OSC
+        // control subscriptions follow it (app.rs `remote_triggers`).
+        Command::AllowRemoteTriggering => {
+            if focused_tab(rundown).is_some() {
+                let on = shell.is_checked(Command::AllowRemoteTriggering);
+                rundown.apply(RundownAction::Rundown(
+                    RundownCommand::AllowRemoteTriggering(on),
+                ));
+            }
+        }
         Command::LockRundown => {
             // `RundownWidget::lockRundown(bool)` returns when no tab is open.
             if focused_tab(rundown).is_some() {
@@ -102,6 +196,25 @@ pub fn run(
         }
         _ => unreachable!("COMMANDS lists every command handled above"),
     }
+    true
+}
+
+/// The hotkey actions that are not menu commands and that the window does
+/// not run itself (it runs Ctrl+], Ctrl+[ and Ctrl+F in
+/// `CasparApp::apply_key_effects`): the hidden Trigger Bank actions
+/// (`fireAssignBankEvent`) and the search field's Esc. Returns whether it
+/// ran `action`.
+pub fn run_action(action: Action, hosted: &mut HostedPanels, ctx: &egui::Context) -> bool {
+    let rundown = &mut hosted.rundown;
+    match action {
+        Action::AssignBank(bank) => rundown.model.assign_bank(i32::from(bank)),
+        Action::HideSearch => rundown.hide_search(ctx),
+        Action::Command(_)
+        | Action::NextRundownTab
+        | Action::PreviousRundownTab
+        | Action::ShowSearch => return false,
+    }
+    ctx.request_repaint();
     true
 }
 
@@ -120,13 +233,33 @@ pub fn disable_commands(devices: &DeviceManager, disable: bool) {
 /// tab's dropdown locks or another tab gets focus; see DIFFERENCES.md.
 pub fn sync_checks(shell: &mut Shell, hosted: &HostedPanels) {
     let view = hosted.rundown.model.view();
-    let locked = view
+    let focused = view
         .panes
         .get(view.focused_pane)
-        .and_then(|pane| pane.tabs.get(pane.current))
-        .is_some_and(|tab| tab.locked);
+        .and_then(|pane| pane.tabs.get(pane.current));
+    let locked = focused.is_some_and(|tab| tab.locked);
     if shell.is_checked(Command::LockRundown) != locked {
         shell.set_checked(Command::LockRundown, locked);
+    }
+    // `allowRemoteTriggering(const AllowRemoteTriggeringEvent&)`: the check
+    // shows the focused tab's switch, whichever menu changed it.
+    let remote = focused.is_some_and(|tab| tab.allow_remote_triggering);
+    if shell.is_checked(Command::AllowRemoteTriggering) != remote {
+        shell.set_checked(Command::AllowRemoteTriggering, remote);
+    }
+    // `compactView(const CompactViewEvent&)`: the rundown's own Compact View
+    // (its dropdown) sets View > Compact View's check without firing it again.
+    let compact = view
+        .panes
+        .first()
+        .and_then(|pane| pane.tabs.first())
+        .map(|tab| tab.compact_view);
+    if let Some(compact) = compact {
+        if shell.is_checked(Command::CompactView) != compact
+            && hosted.shell_compact == shell.is_checked(Command::CompactView)
+        {
+            shell.set_checked(Command::CompactView, compact);
+        }
     }
 }
 
@@ -140,7 +273,7 @@ fn focused_tab(rundown: &impl RundownViewModel) -> Option<caspar_panel_rundown::
 mod tests {
     use std::sync::{Arc, Mutex};
 
-    use caspar_core::deps::{CasparDevice, DeviceEvent, SharedDevice, Store};
+    use caspar_core::interfaces::{CasparDevice, DeviceEvent, SharedDevice, Store};
     use caspar_core::{Bus, Event, Subscription};
     use caspar_db::DeviceModel;
 
@@ -159,6 +292,151 @@ mod tests {
     fn menu(shell: &mut Shell, hosted: &mut HostedPanels, command: Command) -> bool {
         shell.run(command);
         run(command, shell, hosted, None)
+    }
+
+    #[test]
+    fn view_split_entries_toggle_the_rundown_split() {
+        let (mut shell, mut hosted) = setup();
+        assert!(menu(&mut shell, &mut hosted, Command::SplitHorizontal));
+        let split = |hosted: &HostedPanels| hosted.rundown.model.workspace().split();
+        use caspar_rundown_tabs::Orientation;
+        assert_eq!(split(&hosted), Some(Orientation::Horizontal));
+        // The other orientation turns it; the same one again closes it.
+        assert!(menu(&mut shell, &mut hosted, Command::SplitVertical));
+        assert_eq!(split(&hosted), Some(Orientation::Vertical));
+        assert!(menu(&mut shell, &mut hosted, Command::SplitVertical));
+        assert_eq!(split(&hosted), None);
+    }
+
+    #[test]
+    fn each_tab_plays_on_a_player_of_its_own() {
+        let (mut shell, mut hosted) = setup();
+        let one = hosted.rundown.model.active_tab().unwrap();
+        let first = hosted.rundown.model.rundown().tree().top_level()[0];
+        hosted
+            .rundown
+            .model
+            .edit(|r| r.select(Some(first), &[first]));
+        assert!(menu(&mut shell, &mut hosted, Command::Play));
+        assert!(hosted.onair_of(one).is_some());
+
+        // A second rundown in front: Play there leaves the first tab's
+        // playing row alone and runs on a second player.
+        hosted
+            .rundown
+            .model
+            .handle_event(&Event::from(caspar_core::events::NewRundownEvent));
+        let two = hosted.rundown.model.active_tab().unwrap();
+        assert_ne!(one, two);
+        assert!(menu(&mut shell, &mut hosted, Command::Play));
+        assert!(hosted.onair_of(two).is_some());
+        let playing = |hosted: &HostedPanels, tab| {
+            let rundown = hosted.rundown.model.rundown_of(tab).unwrap();
+            rundown
+                .current_playing()
+                .values()
+                .copied()
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(playing(&hosted, one), [first]);
+        assert!(playing(&hosted, two).is_empty());
+
+        // A closed tab's player goes with it.
+        hosted.rundown.model.finish_close(two);
+        hosted.play(None);
+        assert!(hosted.onair_of(two).is_none());
+        assert!(hosted.onair_of(one).is_some());
+    }
+
+    // difference: ui/gateway-into-another-tab-next-pass
+    #[test]
+    fn a_command_gateway_plays_the_row_after_its_exit_in_another_tab() {
+        fn gateway(exit: Option<&str>) -> String {
+            format!(
+                "<item><type>COMMANDGATEWAY</type><label>g</label><channel>1</channel>\
+                 <videolayer>10</videolayer><delay>0</delay><duration>0</duration>\
+                 <allowgpi>false</allowgpi><allowremotetriggering>false</allowremotetriggering>\
+                 <remotetriggerid></remotetriggerid><storyid></storyid><triggerbank>0</triggerbank>\
+                 <gatewayid>c1</gatewayid><isexit>{}</isexit><exitlabel>{}</exitlabel>\
+                 <selectedexitlabel>Exit A</selectedexitlabel><conditionenabled>false</conditionenabled>\
+                 <conditionoperator>0</conditionoperator><conditionhour>0</conditionhour>\
+                 <conditionminute>0</conditionminute><conditionsecond>0</conditionsecond>\
+                 <conditionexitlabel></conditionexitlabel></item>",
+                exit.is_some(),
+                exit.unwrap_or_default()
+            )
+        }
+        let still = "<item><type>STILL</type><devicename>Studio A</devicename>\
+             <label>Target</label><name>Target</name><channel>1</channel>\
+             <videolayer>10</videolayer></item>";
+        let doc = |rows: String| format!("<?xml version=\"1.0\"?><items>{rows}</items>");
+
+        let shell = Shell::new(Config::schema_defaults(), false);
+        let mut hosted = HostedPanels::new(&shell.config, None, false);
+        hosted.rundown.model = CoreRundownVm::in_memory();
+        let vm = &mut hosted.rundown.model;
+        let one = vm.active_tab().unwrap();
+        vm.load_xml(one, &doc(gateway(None))).unwrap();
+        vm.handle_event(&Event::from(caspar_core::events::NewRundownEvent));
+        let two = vm.active_tab().unwrap();
+        vm.load_xml(two, &doc(gateway(Some("Exit A")) + still))
+            .unwrap();
+        let entrance = vm.rundown_of(one).unwrap().tree().top_level()[0];
+        let target = vm.rundown_of(two).unwrap().tree().top_level()[1];
+        vm.take_effects();
+
+        // Play on the entrance, as its tab's player runs it.
+        vm.apply(RundownAction::SelectTab { pane: 0, index: 0 });
+        assert_eq!(vm.active_tab(), Some(one));
+        hosted.execute_playout(
+            None,
+            PlayoutType::Play,
+            ActionSource::KeyPress,
+            Some(entrance),
+            false,
+        );
+        // The window's frame: the workspace takes the gateway to the other
+        // tab, whose own player plays the row after the exit.
+        let config = Config::schema_defaults();
+        let host = crate::rundown_host::IdleRundownHost { config: &config };
+        hosted.rundown.model.pump(&host);
+        hosted.play(None);
+        let there = hosted.rundown.model.rundown_of(two).unwrap();
+        assert_eq!(there.current(), Some(target));
+        assert_eq!(
+            there
+                .current_playing()
+                .values()
+                .copied()
+                .collect::<Vec<_>>(),
+            [target]
+        );
+        assert!(hosted.onair_of(two).is_some());
+    }
+
+    #[test]
+    fn the_playout_menu_executes_on_the_current_row() {
+        let (mut shell, mut hosted) = setup();
+        let first = hosted.rundown.model.rundown().tree().top_level()[0];
+        hosted
+            .rundown
+            .model
+            .edit(|r| r.select(Some(first), &[first]));
+        hosted.rundown.model.take_effects();
+        assert!(menu(&mut shell, &mut hosted, Command::Play));
+        // RundownTreeWidget::executeCommand ran on the row: it is the
+        // channel's playing row now.
+        let playing = hosted.rundown.model.rundown().current_playing().clone();
+        assert_eq!(
+            playing.values().copied().collect::<Vec<_>>(),
+            [first],
+            "{playing:?}"
+        );
+        // Every Playout entry is taken here, none waits.
+        for (command, _) in PLAYOUT {
+            assert!(menu(&mut shell, &mut hosted, command));
+            assert!(!shell.queued.contains(&command));
+        }
     }
 
     fn used(hosted: &HostedPanels) -> Vec<bool> {
@@ -191,6 +469,72 @@ mod tests {
         }
         menu(&mut shell, &mut hosted, Command::MarkAsUnused);
         assert!(used(&hosted).iter().all(|u| !u));
+    }
+
+    #[test]
+    fn undo_and_redo_walk_the_active_rundowns_stack() {
+        let (mut shell, mut hosted) = setup();
+        let before = hosted.rundown.model.rundown().tree().all().len();
+        hosted.rundown.model.edit(|r| r.remove_selected_items());
+        let after = hosted.rundown.model.rundown().tree().all().len();
+        assert!(after < before);
+        assert!(menu(&mut shell, &mut hosted, Command::Undo));
+        assert_eq!(hosted.rundown.model.rundown().tree().all().len(), before);
+        assert!(menu(&mut shell, &mut hosted, Command::Redo));
+        assert_eq!(hosted.rundown.model.rundown().tree().all().len(), after);
+        assert!(shell.queued.is_empty());
+    }
+
+    #[test]
+    fn copy_and_paste_item_properties_go_to_the_rundown() {
+        let (mut shell, mut hosted) = setup();
+        assert!(menu(&mut shell, &mut hosted, Command::CopyItemProperties));
+        assert!(menu(&mut shell, &mut hosted, Command::PasteItemProperties));
+        assert!(shell.queued.is_empty(), "nothing left waiting");
+    }
+
+    #[test]
+    fn compact_view_follows_the_menu_and_the_rundowns_own_dropdown() {
+        let (mut shell, mut hosted) = setup();
+        assert!(menu(&mut shell, &mut hosted, Command::CompactView));
+        assert!(shell.is_checked(Command::CompactView));
+        assert!(shell.queued.is_empty());
+        // What panels::rundown does when it draws.
+        hosted.shell_compact = true;
+        hosted.rundown_vm_mut().set_compact_view(true);
+        sync_checks(&mut shell, &hosted);
+        assert!(shell.is_checked(Command::CompactView));
+
+        // The rundown's dropdown turns it off: the main menu's check follows.
+        hosted
+            .rundown
+            .model
+            .apply(RundownAction::Rundown(RundownCommand::CompactView(false)));
+        sync_checks(&mut shell, &hosted);
+        assert!(!shell.is_checked(Command::CompactView));
+    }
+
+    #[test]
+    fn allow_remote_triggering_sets_the_rundowns_switch_and_the_check_follows_it() {
+        let (mut shell, mut hosted) = setup();
+        assert!(menu(
+            &mut shell,
+            &mut hosted,
+            Command::AllowRemoteTriggering
+        ));
+        assert!(hosted.rundown.model.rundown().allow_remote_triggering());
+        assert!(hosted.rundown.model.view().panes[0].tabs[0].allow_remote_triggering);
+        assert!(shell.queued.is_empty());
+        sync_checks(&mut shell, &hosted);
+        assert!(shell.is_checked(Command::AllowRemoteTriggering));
+
+        // The rundown's dropdown turns it off: the main menu's check follows.
+        hosted.rundown.model.apply(RundownAction::Rundown(
+            RundownCommand::AllowRemoteTriggering(false),
+        ));
+        assert!(!hosted.rundown.model.rundown().allow_remote_triggering());
+        sync_checks(&mut shell, &hosted);
+        assert!(!shell.is_checked(Command::AllowRemoteTriggering));
     }
 
     #[test]
@@ -235,9 +579,9 @@ mod tests {
     #[test]
     fn other_commands_stay_queued() {
         let (mut shell, mut hosted) = setup();
-        shell.run(Command::Play);
-        assert!(!run(Command::Play, &mut shell, &mut hosted, None));
-        assert_eq!(shell.queued, [Command::Play]);
+        shell.run(Command::ViewHelp);
+        assert!(!run(Command::ViewHelp, &mut shell, &mut hosted, None));
+        assert_eq!(shell.queued, [Command::ViewHelp]);
     }
 
     #[test]

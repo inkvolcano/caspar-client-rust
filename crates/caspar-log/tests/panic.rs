@@ -3,6 +3,7 @@
 
 use caspar_log::crash;
 
+// difference: log/panic-written-log
 #[test]
 fn a_panic_is_an_f_entry() {
     let home = tempfile::tempdir().unwrap();
@@ -37,4 +38,11 @@ fn a_panic_is_an_f_entry() {
         .text
         .contains("index out of bounds: the len is 0 but the index is 3"));
     assert!(entry.text.contains("\nstack backtrace:\n"));
+    // Module+offset frames under the backtrace, for cargo xtask symbolicate.
+    let frames = entry
+        .text
+        .split_once(&format!("\n{}", caspar_log::frames::HEADER))
+        .expect("a frames block")
+        .1;
+    assert!(frames.contains("\n  #0 "), "{frames}");
 }

@@ -2,39 +2,37 @@
 //! keep-alive connections reused per host (at most six at a time, Qt's
 //! channel count), TLS with the system's root certificates, redirects under
 //! Qt 6's default `NoLessSafeRedirectPolicy` (at most 50), Basic
-//! authentication from credentials in the URL, and gzip/deflate decoding.
+//! authentication as Qt's channels and credential cache do it (see
+//! DIFFERENCES.md), and gzip/deflate decoding.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use base64::Engine;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
-use tokio::sync::Semaphore;
+use tokio::sync::Notify;
 
 use crate::http::{self, Method, ResponseParser};
-use qtcompat::url::QUrl;
+use qtcompat::url::{qurl, recode, QUrl};
 
 /// `QHttpNetworkConnectionPrivate::defaultHttpChannelCount`.
 const CHANNELS_PER_HOST: usize = 6;
 /// `QNetworkRequest::maximumRedirectsAllowed()` default.
 const MAX_REDIRECTS: u32 = 50;
+/// `QNetworkAccessCache`'s `ExpiryTime`: an unused connection, and with it
+/// what its channels learned about authentication, goes after 120 s.
+const CONNECTION_CACHE_EXPIRY: Duration = Duration::from_secs(120);
 
 /// What a finished reply carries to the log: Qt's `HttpStatusCodeAttribute`
 /// (0 when there was no HTTP response) and `readAll()` as UTF-8.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reply {
+    /// Status.
     pub status: i32,
+    /// Body.
     pub body: String,
-}
-
-impl Reply {
-    fn network_error() -> Self {
-        Reply {
-            status: 0,
-            body: String::new(),
-        }
-    }
 }
 
 trait Stream: AsyncRead + AsyncWrite + Unpin + Send {}
@@ -51,19 +49,268 @@ struct PoolKey {
     port: u16,
 }
 
+/// `QAuthenticatorPrivate::Phase`, as far as Basic authentication uses it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Phase {
+    Start,
+    Done,
+}
+
+/// The parts of `QAuthenticatorPrivate` that Basic authentication reads.
+#[derive(Clone, Debug)]
+struct AuthData {
+    user: String,
+    password: String,
+    /// `method == Basic` (Digest, NTLM and Negotiate are not ported).
+    basic: bool,
+    /// Empty when the challenge named none (Qt's null QString).
+    realm: String,
+    phase: Phase,
+}
+
+/// `QAuthenticator`: null until something detaches it.
+#[derive(Clone, Debug, Default)]
+struct Authenticator(Option<AuthData>);
+
+impl Authenticator {
+    fn user(&self) -> &str {
+        self.0.as_ref().map_or("", |d| d.user.as_str())
+    }
+
+    fn password(&self) -> &str {
+        self.0.as_ref().map_or("", |d| d.password.as_str())
+    }
+
+    fn realm(&self) -> &str {
+        self.0.as_ref().map_or("", |d| d.realm.as_str())
+    }
+
+    fn phase(&self) -> Phase {
+        self.0.as_ref().map_or(Phase::Start, |d| d.phase)
+    }
+
+    fn is_basic(&self) -> bool {
+        self.0.as_ref().is_some_and(|d| d.basic)
+    }
+
+    /// `QAuthenticator::detach`.
+    fn detach(&mut self) -> &mut AuthData {
+        match &mut self.0 {
+            Some(d) => {
+                if d.phase == Phase::Done {
+                    d.phase = Phase::Start;
+                }
+            }
+            None => {
+                self.0 = Some(AuthData {
+                    user: String::new(),
+                    password: String::new(),
+                    basic: false,
+                    realm: String::new(),
+                    phase: Phase::Start,
+                })
+            }
+        }
+        self.0.as_mut().unwrap()
+    }
+
+    fn data(&mut self) -> &mut AuthData {
+        if self.0.is_none() {
+            self.detach();
+        }
+        self.0.as_mut().unwrap()
+    }
+
+    /// `QAuthenticator::setUser`.
+    fn set_user(&mut self, user: &str) {
+        if self.0.is_none() || self.user() != user {
+            self.detach().user = user.to_string();
+        }
+    }
+
+    /// `QAuthenticator::setPassword`.
+    fn set_password(&mut self, password: &str) {
+        if self.0.is_none() || self.password() != password {
+            self.detach().password = password.to_string();
+        }
+    }
+}
+
+/// One of the six channels of a `QHttpNetworkConnection`.
 #[derive(Default)]
-struct Pool {
-    idle: Vec<Connection>,
-    channels: Option<Arc<Semaphore>>,
+struct Channel {
+    conn: Option<Connection>,
+    busy: bool,
+    authenticator: Authenticator,
+    authentication_credentials_sent: bool,
+}
+
+/// A `QHttpNetworkConnection` as `QNetworkAccessManager` caches it: one per
+/// scheme, host and port, dropped (with its sockets and the channels'
+/// authenticators) 120 s after the last request on it finished.
+struct HostConnection {
+    channels: Vec<Channel>,
+    in_use: usize,
+    released: Instant,
+}
+
+impl HostConnection {
+    fn new() -> Self {
+        HostConnection {
+            channels: (0..CHANNELS_PER_HOST).map(|_| Channel::default()).collect(),
+            in_use: 0,
+            released: Instant::now(),
+        }
+    }
+
+    /// `QHttpNetworkConnectionPrivate::copyCredentials`.
+    fn copy_credentials(&mut self, from: Option<usize>, user: &str, password: &str) {
+        for (i, channel) in self.channels.iter_mut().enumerate() {
+            if Some(i) == from {
+                continue;
+            }
+            if channel.authenticator.user() != user {
+                channel.authenticator.set_user(user);
+            }
+            if channel.authenticator.password() != password {
+                channel.authenticator.set_password(password);
+            }
+        }
+    }
+}
+
+/// `QNetworkAccessAuthenticationManager`'s key: the URL without password,
+/// path and query, the user name, and the realm in place of the fragment.
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct CredentialKey {
+    origin: String,
+    user: String,
+    realm: String,
+}
+
+impl CredentialKey {
+    fn new(url: &QUrl, user: &str, realm: &str) -> Self {
+        CredentialKey {
+            origin: url.to_string_with(
+                qurl::REMOVE_USER_INFO
+                    | qurl::REMOVE_PATH
+                    | qurl::REMOVE_QUERY
+                    | qurl::REMOVE_FRAGMENT
+                    | recode::FULLY_ENCODED,
+            ),
+            user: key_user(user),
+            realm: realm.to_string(),
+        }
+    }
+}
+
+/// `QUrl::setUserName(user)` as the key stores it: a user name in either
+/// its pretty or its fully decoded form ends up the same.
+fn key_user(user: &str) -> String {
+    let chars: Vec<char> = user.chars().collect();
+    let mut out = String::new();
+    for (i, &c) in chars.iter().enumerate() {
+        match c {
+            '%' if !(chars.get(i + 1).is_some_and(|c| c.is_ascii_hexdigit())
+                && chars.get(i + 2).is_some_and(|c| c.is_ascii_hexdigit())) =>
+            {
+                out.push_str("%25")
+            }
+            ':' | '@' | '/' | '?' | '#' | '[' | ']' => out.push_str(&format!("%{:02X}", c as u32)),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+/// `QString::toLatin1()`: '?' for each UTF-16 unit outside Latin-1.
+fn latin1(s: &str) -> Vec<u8> {
+    let mut out = Vec::new();
+    for c in s.chars() {
+        let u = c as u32;
+        if u <= 0xFF {
+            out.push(u as u8);
+        } else {
+            out.extend(std::iter::repeat_n(b'?', c.len_utf16()));
+        }
+    }
+    out
+}
+
+/// `QAuthenticatorPrivate::parseDigestAuthenticationChallenge(...)["realm"]`.
+fn challenge_realm(challenge: &[u8]) -> String {
+    let mut options: HashMap<Vec<u8>, Vec<u8>> = HashMap::new();
+    let end = challenge.len();
+    let mut d = 0;
+    while d < end {
+        while d < end && matches!(challenge[d], b' ' | b'\n' | b'\r') {
+            d += 1;
+        }
+        let start = d;
+        while d < end && challenge[d] != b'=' {
+            d += 1;
+        }
+        let key = challenge[start..d].to_vec();
+        d += 1;
+        if d >= end {
+            break;
+        }
+        let quote = challenge[d] == b'"';
+        if quote {
+            d += 1;
+        }
+        if d >= end {
+            break;
+        }
+        let mut value = Vec::new();
+        while d < end {
+            let mut backslash = false;
+            if challenge[d] == b'\\' && d < end - 1 {
+                d += 1;
+                backslash = true;
+            }
+            if !backslash && ((quote && challenge[d] == b'"') || (!quote && challenge[d] == b',')) {
+                break;
+            }
+            value.push(challenge[d]);
+            d += 1;
+        }
+        while d < end && challenge[d] != b',' {
+            d += 1;
+        }
+        d += 1;
+        options.insert(key, value);
+    }
+    if let Some(qop) = options.get(b"qop".as_slice()) {
+        if !qop.is_empty() && !qop.split(|&b| b == b',').any(|o| o == b"auth") {
+            return String::new();
+        }
+    }
+    options
+        .get(b"realm".as_slice())
+        .map(|v| v.iter().map(|&b| b as char).collect())
+        .unwrap_or_default()
+}
+
+/// What a 401 led to.
+enum Challenge {
+    /// No method Qt (or the port) supports: the 401 is the reply.
+    Unsupported,
+    /// Credentials to try: send the request again.
+    Resend,
+    /// Authentication failed or no credentials: the 401 is the reply and
+    /// the channel is closed.
+    Failed,
 }
 
 /// One per `HttpRequest`, made on first use, like the original's
 /// `QNetworkAccessManager`.
 pub struct Client {
-    pools: Mutex<HashMap<PoolKey, Pool>>,
-    /// Basic credentials that a server accepted, sent unasked on later
-    /// requests to the same host and port, as Qt's authentication cache does.
-    auth_cache: Mutex<HashMap<PoolKey, String>>,
+    hosts: Mutex<HashMap<PoolKey, HostConnection>>,
+    channel_freed: Notify,
+    /// `QNetworkAccessAuthenticationManager`: credentials per key, for the
+    /// domain "/" (Qt's only domain).
+    credentials: Mutex<HashMap<CredentialKey, (String, String)>>,
     accept_language: String,
 }
 
@@ -102,40 +349,201 @@ enum Outcome {
 }
 
 impl Client {
+    /// Creates a `Client` with the original's defaults.
     pub fn new() -> Self {
         Self::with_accept_language(http::system_accept_language())
     }
 
+    /// Returns it with the accept language set.
     pub fn with_accept_language(accept_language: String) -> Self {
         Self {
-            pools: Mutex::new(HashMap::new()),
-            auth_cache: Mutex::new(HashMap::new()),
+            hosts: Mutex::new(HashMap::new()),
+            channel_freed: Notify::new(),
+            credentials: Mutex::new(HashMap::new()),
             accept_language,
         }
     }
 
-    fn channels(&self, key: &PoolKey) -> Arc<Semaphore> {
-        let mut pools = self.pools.lock().unwrap();
-        pools
-            .entry(key.clone())
-            .or_default()
-            .channels
-            .get_or_insert_with(|| Arc::new(Semaphore::new(CHANNELS_PER_HOST)))
-            .clone()
+    /// Wait for a free channel of `key`'s connection, as
+    /// `QHttpNetworkConnectionPrivate::_q_startNextRequest` picks one: the
+    /// first idle connected channel, else the first idle one. Also says
+    /// whether the connection was already in the cache.
+    async fn acquire(&self, key: &PoolKey) -> (usize, bool) {
+        loop {
+            let freed = self.channel_freed.notified();
+            {
+                let mut hosts = self.hosts.lock().unwrap();
+                let expired = hosts.get(key).is_some_and(|h| {
+                    h.in_use == 0 && h.released.elapsed() >= CONNECTION_CACHE_EXPIRY
+                });
+                if expired {
+                    hosts.remove(key);
+                }
+                let existed = hosts.contains_key(key);
+                let host = hosts.entry(key.clone()).or_insert_with(HostConnection::new);
+                let free = host
+                    .channels
+                    .iter()
+                    .position(|c| !c.busy && c.conn.is_some())
+                    .or_else(|| host.channels.iter().position(|c| !c.busy));
+                if let Some(i) = free {
+                    host.channels[i].busy = true;
+                    host.in_use += 1;
+                    return (i, existed);
+                }
+            }
+            freed.await;
+        }
     }
 
-    fn take_idle(&self, key: &PoolKey) -> Option<Connection> {
-        self.pools.lock().unwrap().get_mut(key)?.idle.pop()
+    fn release(&self, key: &PoolKey, channel: usize, conn: Option<Connection>) {
+        {
+            let mut hosts = self.hosts.lock().unwrap();
+            let host = hosts.get_mut(key).expect("acquired");
+            host.channels[channel].conn = conn;
+            host.channels[channel].busy = false;
+            host.in_use -= 1;
+            host.released = Instant::now();
+        }
+        self.channel_freed.notify_waiters();
     }
 
-    fn put_idle(&self, key: &PoolKey, conn: Connection) {
-        self.pools
-            .lock()
-            .unwrap()
-            .entry(key.clone())
-            .or_default()
-            .idle
-            .push(conn);
+    fn with_host<R>(&self, key: &PoolKey, f: impl FnOnce(&mut HostConnection) -> R) -> R {
+        f(self.hosts.lock().unwrap().get_mut(key).expect("acquired"))
+    }
+
+    /// `QNetworkAccessAuthenticationManager::fetchCachedCredentials`.
+    fn fetch_cached_credentials(&self, url: &QUrl, realm: &str) -> Option<(String, String)> {
+        let (user, password) = url.credentials().unwrap_or_default();
+        if !password.is_empty() {
+            return None;
+        }
+        let key = CredentialKey::new(url, &user, realm);
+        // every entry is for the domain "/", which a path must start with
+        if !url.path().starts_with('/') {
+            return None;
+        }
+        self.credentials.lock().unwrap().get(&key).cloned()
+    }
+
+    /// `QNetworkAccessAuthenticationManager::cacheCredentials`: under the
+    /// authenticator's user name and under none.
+    fn cache_credentials(&self, url: &QUrl, auth: &Authenticator) {
+        if auth.0.is_none() {
+            return;
+        }
+        let mut cache = self.credentials.lock().unwrap();
+        let value = (auth.user().to_string(), auth.password().to_string());
+        cache.insert(
+            CredentialKey::new(url, auth.user(), auth.realm()),
+            value.clone(),
+        );
+        if !auth.user().is_empty() {
+            cache.insert(CredentialKey::new(url, "", auth.realm()), value);
+        }
+    }
+
+    /// `QNetworkAccessManagerPrivate::authenticationRequired`, with nobody
+    /// connected to the `authenticationRequired` signal.
+    fn authentication_required(
+        &self,
+        auth: &mut Authenticator,
+        url: &QUrl,
+        url_for_last_authentication: &mut Option<QUrl>,
+    ) {
+        if url_for_last_authentication.as_ref() != Some(url) {
+            let (user, password) = url.credentials().unwrap_or_default();
+            if !user.is_empty()
+                && !password.is_empty()
+                && (user != auth.user() || password != auth.password())
+            {
+                auth.set_user(&user);
+                auth.set_password(&password);
+                *url_for_last_authentication = Some(url.clone());
+                self.cache_credentials(url, auth);
+                return;
+            }
+            if let Some((user, password)) = self.fetch_cached_credentials(url, auth.realm()) {
+                if user != auth.user() || password != auth.password() {
+                    auth.set_user(&user);
+                    auth.set_password(&password);
+                    *url_for_last_authentication = Some(url.clone());
+                    return;
+                }
+            }
+        }
+        *url_for_last_authentication = Some(url.clone());
+        self.cache_credentials(url, auth);
+    }
+
+    /// `QHttpNetworkConnectionPrivate::handleAuthenticateChallenge` for a 401.
+    fn handle_challenge(
+        &self,
+        key: &PoolKey,
+        channel: usize,
+        head: &http::ResponseHead,
+        url: &QUrl,
+        url_for_last_authentication: &mut Option<QUrl>,
+    ) -> Challenge {
+        let values: Vec<&str> = head
+            .headers
+            .iter()
+            .filter(|(k, _)| k.eq_ignore_ascii_case("www-authenticate"))
+            .map(|(_, v)| v.as_str())
+            .collect();
+        let supported = values.iter().any(|v| {
+            let method = v.split(' ').next().unwrap_or_default();
+            ["basic", "ntlm", "digest"]
+                .iter()
+                .any(|m| method.eq_ignore_ascii_case(m))
+        });
+        if !supported {
+            return Challenge::Unsupported;
+        }
+        // parseHttpResponse: Basic only (Digest and NTLM are not ported)
+        let basic = values
+            .iter()
+            .find(|v| v.to_ascii_lowercase().starts_with("basic"))
+            .map(|v| v.get(6..).unwrap_or_default().trim().to_string());
+        let mut hosts = self.hosts.lock().unwrap();
+        let host = hosts.get_mut(key).expect("acquired");
+        let ch = &mut host.channels[channel];
+        let auth = &mut ch.authenticator;
+        let data = auth.data();
+        data.basic = basic.is_some();
+        let Some(challenge) = basic else {
+            return Challenge::Unsupported;
+        };
+        let realm = challenge_realm(challenge.as_bytes());
+        if realm != data.realm {
+            if data.phase == Phase::Done {
+                data.phase = Phase::Start;
+            }
+            data.realm = realm;
+        }
+        if data.user.is_empty() && data.password.is_empty() {
+            data.phase = Phase::Done;
+        }
+        if auth.phase() == Phase::Done {
+            if ch.authentication_credentials_sent {
+                auth.detach().phase = Phase::Done;
+                ch.authentication_credentials_sent = false;
+            }
+            self.authentication_required(auth, url, url_for_last_authentication);
+            if auth.phase() != Phase::Done {
+                let (user, password) = (auth.user().to_string(), auth.password().to_string());
+                host.copy_credentials(Some(channel), &user, &password);
+            }
+        } else {
+            self.cache_credentials(url, auth);
+        }
+        let ch = &mut host.channels[channel];
+        if ch.authenticator.phase() == Phase::Done {
+            // reset so the next request on the channel starts clean
+            ch.authenticator = Authenticator::default();
+            return Challenge::Failed;
+        }
+        Challenge::Resend
     }
 
     async fn connect(key: &PoolKey) -> std::io::Result<Connection> {
@@ -190,36 +598,113 @@ impl Client {
         }
     }
 
-    /// Send one request on a pooled or new connection. A reused connection
-    /// that the server already closed is retried once on a new one, as
-    /// Qt's channel reconnect does.
-    async fn send_once(&self, key: &PoolKey, request: &[u8]) -> Outcome {
-        let channels = self.channels(key);
-        let _permit = channels
-            .acquire_owned()
-            .await
-            .expect("semaphore never closes");
+    /// The Authorization header `QHttpNetworkConnectionPrivate::prepareRequest`
+    /// adds on this channel, after taking credentials from the URL as
+    /// `QHttpProtocolHandler::sendRequest` does.
+    fn authorization(&self, key: &PoolKey, channel: usize, url: &QUrl) -> Option<String> {
+        self.with_host(key, |host| {
+            // QUrl::userName() and password() are FullyDecoded in Qt 6
+            if url.has_user_info_text() {
+                let (user, password) = url.credentials().unwrap_or_default();
+                let auth = &mut host.channels[channel].authenticator;
+                if user != auth.user() || (!password.is_empty() && password != auth.password()) {
+                    auth.set_user(&user);
+                    auth.set_password(&password);
+                    host.copy_credentials(Some(channel), &user, &password);
+                }
+            }
+            let ch = &mut host.channels[channel];
+            if !ch.authenticator.is_basic() {
+                return None;
+            }
+            let data = ch.authenticator.data();
+            data.phase = Phase::Done;
+            let mut plain = latin1(&data.user);
+            plain.push(b':');
+            plain.extend(latin1(&data.password));
+            ch.authentication_credentials_sent = true;
+            Some(format!(
+                "Basic {}",
+                base64::engine::general_purpose::STANDARD.encode(plain)
+            ))
+        })
+    }
+
+    /// Send one request (and its resends for authentication) on a channel
+    /// of `key`'s connection. A reused connection that the server already
+    /// closed is retried on a new one, as Qt's channel reconnect does.
+    async fn send_once(
+        &self,
+        key: &PoolKey,
+        method: Method,
+        url: &QUrl,
+        body: Option<&[u8]>,
+        url_for_last_authentication: &mut Option<QUrl>,
+    ) -> Outcome {
+        let (channel, existed) = self.acquire(key).await;
+        if existed {
+            // QHttpThreadDelegate::startRequest on a cached connection
+            if let Some((user, password)) = self.fetch_cached_credentials(url, "") {
+                if !user.is_empty() && !password.is_empty() {
+                    self.with_host(key, |h| h.copy_credentials(None, &user, &password));
+                }
+            }
+        }
+        let mut conn = self.with_host(key, |h| h.channels[channel].conn.take());
         let mut attempts = 0;
         loop {
             attempts += 1;
-            let (mut conn, reused) = match self.take_idle(key) {
-                Some(c) => (c, true),
-                None => match Self::connect(key).await {
-                    Ok(c) => (c, false),
-                    Err(_) => return Outcome::Failed,
-                },
-            };
-            match Self::exchange(&mut conn, request).await {
-                Ok((head, body, reusable)) => {
-                    if reusable {
-                        self.put_idle(key, conn);
+            let reused = conn.is_some();
+            if conn.is_none() {
+                match Self::connect(key).await {
+                    Ok(c) => conn = Some(c),
+                    Err(_) => {
+                        self.release(key, channel, None);
+                        return Outcome::Failed;
                     }
-                    return Outcome::Done(head, body);
+                }
+                // QHttpNetworkConnectionChannel::ensureConnection
+                self.with_host(key, |h| {
+                    let ch = &mut h.channels[channel];
+                    ch.authentication_credentials_sent = false;
+                    ch.authenticator.detach();
+                });
+            }
+            let authorization = self.authorization(key, channel, url);
+            let request = http::encode_request(
+                method,
+                url,
+                body,
+                &self.accept_language,
+                authorization.as_deref(),
+            );
+            match Self::exchange(conn.as_mut().unwrap(), &request).await {
+                Ok((head, body_bytes, reusable)) => {
+                    if !reusable {
+                        conn = None;
+                    }
+                    if head.status == 401 {
+                        match self.handle_challenge(
+                            key,
+                            channel,
+                            &head,
+                            url,
+                            url_for_last_authentication,
+                        ) {
+                            Challenge::Resend => continue,
+                            Challenge::Failed => conn = None,
+                            Challenge::Unsupported => {}
+                        }
+                    }
+                    self.release(key, channel, conn);
+                    return Outcome::Done(head, body_bytes);
                 }
                 Err(retryable) => {
+                    conn = None;
                     if reused && retryable && attempts < 3 {
                         continue;
                     }
+                    self.release(key, channel, None);
                     return Outcome::Failed;
                 }
             }
@@ -232,96 +717,62 @@ impl Client {
         let mut url = url;
         let mut body = body;
         let mut redirects_left = MAX_REDIRECTS;
-        let mut tried_auth = false;
-        let mut authorization: Option<String> = None;
+        // QNetworkReplyHttpImplPrivate::urlForLastAuthentication
+        let mut url_for_last_authentication: Option<QUrl> = None;
+        // A reply that fails after a redirect keeps the redirect's status
+        // (HttpStatusCodeAttribute is not cleared), with no body.
+        let mut status = 0;
+        let failed = |status: i32| Reply {
+            status,
+            body: String::new(),
+        };
         loop {
             let scheme = url.scheme().to_string();
             if !url.is_valid() || (scheme != "http" && scheme != "https") {
-                return Reply::network_error();
+                return failed(status);
             }
             let tls = scheme == "https";
             let host = url.host();
             if host.is_empty() {
-                return Reply::network_error();
+                return failed(status);
             }
             let key = PoolKey {
                 tls,
                 host,
                 port: url.port_or(if tls { 443 } else { 80 }),
             };
-            if authorization.is_none() {
-                authorization = self.auth_cache.lock().unwrap().get(&key).cloned();
-            }
-            let request = http::encode_request(
-                method,
-                &url,
-                body.as_deref(),
-                &self.accept_language,
-                authorization.as_deref(),
-            );
-            let (head, raw_body) = match self.send_once(&key, &request).await {
+            let (head, raw_body) = match self
+                .send_once(
+                    &key,
+                    method,
+                    &url,
+                    body.as_deref(),
+                    &mut url_for_last_authentication,
+                )
+                .await
+            {
                 Outcome::Done(head, raw_body) => (head, raw_body),
-                Outcome::Failed => return Reply::network_error(),
+                Outcome::Failed => return failed(status),
             };
-            let status = head.status as i32;
-            if tried_auth && status != 401 {
-                if let Some(auth) = &authorization {
-                    self.auth_cache
-                        .lock()
-                        .unwrap()
-                        .insert(key.clone(), auth.clone());
-                }
-            }
-
-            // 401 with credentials in the URL: answer a Basic challenge once
-            if status == 401 && !tried_auth {
-                if let Some((user, password)) = url.credentials() {
-                    let challenge = head.header_joined("www-authenticate").unwrap_or_default();
-                    if challenge.to_ascii_lowercase().contains("basic") {
-                        tried_auth = true;
-                        let token = base64::engine::general_purpose::STANDARD
-                            .encode(format!("{user}:{password}"));
-                        authorization = Some(format!("Basic {token}"));
-                        continue;
-                    }
-                }
-            }
+            status = head.status as i32;
 
             if matches!(status, 301 | 302 | 303 | 305 | 307 | 308) {
                 let Some(location) = head.header("location") else {
-                    return Reply {
-                        status,
-                        body: String::new(),
-                    };
+                    return failed(status);
                 };
                 let mut target = QUrl::from_encoded(location.as_bytes());
-                if !target.is_valid() {
-                    return Reply {
-                        status,
-                        body: String::new(),
-                    };
-                }
-                if redirects_left == 0 {
-                    return Reply {
-                        status,
-                        body: String::new(),
-                    };
+                if !target.is_valid() || redirects_left == 0 {
+                    return failed(status);
                 }
                 if target.is_relative() {
                     target = url.resolved(&target);
                 }
                 if target.scheme() != "http" && target.scheme() != "https" {
-                    return Reply {
-                        status,
-                        body: String::new(),
-                    };
+                    return failed(status);
                 }
                 // NoLessSafeRedirectPolicy
                 if url.scheme() == "https" && target.scheme() == "http" {
-                    return Reply {
-                        status,
-                        body: String::new(),
-                    };
+                    return failed(status);
                 }
                 redirects_left -= 1;
                 if !(status == 307 || status == 308) {
@@ -329,21 +780,13 @@ impl Client {
                     body = None;
                 }
                 url = target;
-                // credentials belong to the challenge they answered
-                authorization = None;
-                tried_auth = false;
                 continue;
             }
 
             let decoded = match head.header("content-encoding") {
                 Some(enc) => match http::decompress(enc, &raw_body) {
                     Some(d) => d,
-                    None => {
-                        return Reply {
-                            status,
-                            body: String::new(),
-                        }
-                    }
+                    None => return failed(status),
                 },
                 None => raw_body,
             };
@@ -352,5 +795,15 @@ impl Client {
                 body: http::body_text(&decoded),
             };
         }
+    }
+}
+
+#[cfg(test)]
+mod tls_tests {
+    // difference: web/http-1-1-over-tls
+    #[test]
+    fn tls_offers_no_alpn_so_https_stays_http_1_1() {
+        // No ALPN list: the server cannot pick h2, which Qt 6 would offer.
+        assert!(super::tls_config().alpn_protocols.is_empty());
     }
 }

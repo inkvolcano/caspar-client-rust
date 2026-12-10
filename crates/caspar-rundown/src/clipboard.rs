@@ -21,6 +21,7 @@ pub struct Clipboard<C> {
     /// followed by the rows directly in it when it is a group, the order
     /// `s_copiedCommands` kept. Paste as Linked Clones links back to them.
     pub source: RundownId,
+    /// The rows in the source rundown, in that order.
     pub source_rows: Vec<ItemId>,
     /// `s_isCutOperation`: the copy was made by Cut, so the next plain paste
     /// keeps the clone links.
@@ -97,12 +98,32 @@ impl<C: RundownCommand> Rundown<C> {
     /// pasted item are dropped.
     pub fn paste(&mut self, items: &[ItemData<C>], place: Place, options: PasteOptions) -> bool {
         self.begin_undo("Paste Items");
-        self.paste_inner(items, place, options);
+        self.paste_inner(items, place, options, true);
         self.end_undo();
         true
     }
 
-    fn paste_inner(&mut self, items: &[ItemData<C>], place: Place, options: PasteOptions) {
+    /// [`paste`](Self::paste) of the rows read before reading failed:
+    /// `pasteXml` returns from its `catch` before it settles trigger banks,
+    /// so those rows keep the banks they arrived with.
+    pub(crate) fn paste_unsettled(
+        &mut self,
+        items: &[ItemData<C>],
+        place: Place,
+        options: PasteOptions,
+    ) {
+        self.begin_undo("Paste Items");
+        self.paste_inner(items, place, options, false);
+        self.end_undo();
+    }
+
+    fn paste_inner(
+        &mut self,
+        items: &[ItemData<C>],
+        place: Place,
+        options: PasteOptions,
+        settle_banks: bool,
+    ) {
         self.last_paste_count = 0;
 
         if let Some(enabled) = options.allow_remote_triggering {
@@ -149,7 +170,9 @@ impl<C: RundownCommand> Rundown<C> {
             self.last_paste_count += 1;
         }
 
-        self.settle_banks_after_paste();
+        if settle_banks {
+            self.settle_banks_after_paste();
+        }
         self.effects.push(Effect::ItemsChanged);
     }
 

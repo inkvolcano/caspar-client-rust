@@ -3,7 +3,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use crate::deps::{GpiDevice, Store};
+use crate::interfaces::{GpiDevice, Store};
 use crate::sync::lock;
 use qtcompat::to_int_or_zero as to_int;
 
@@ -17,6 +17,7 @@ pub type GpiDeviceFactory<D> = Box<dyn Fn(&str, u32) -> D + Send + Sync>;
 /// do so halfway through.
 pub type SharedGpiDevice<D> = Arc<tokio::sync::Mutex<D>>;
 
+/// `GpiManager`: owns the GPI/GPO device and sets its ports up from Settings.
 pub struct GpiManager<D: GpiDevice> {
     database: Arc<dyn Store>,
     factory: GpiDeviceFactory<D>,
@@ -24,6 +25,7 @@ pub struct GpiManager<D: GpiDevice> {
 }
 
 impl<D: GpiDevice> GpiManager<D> {
+    /// Creates a `GpiManager` from the given parts.
     pub fn new(
         database: Arc<dyn Store>,
         factory: impl Fn(&str, u32) -> D + Send + Sync + 'static,

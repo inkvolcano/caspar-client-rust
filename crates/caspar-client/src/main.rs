@@ -7,6 +7,11 @@
 //! crash records (`caspar-log`), the startup guard and its safe start prompt,
 //! and the library, device, OSC and GPI managers (`caspar_core::ClientCore`,
 //! `caspar_ui::services`).
+#![deny(
+    unsafe_code,
+    unsafe_op_in_unsafe_fn,
+    clippy::undocumented_unsafe_blocks
+)]
 
 use std::process::ExitCode;
 
@@ -16,6 +21,7 @@ use std::process::ExitCode;
 compile_error!("caspar-client must be built with panic = \"unwind\" (docs/panics.md)");
 
 #[cfg(target_os = "macos")]
+#[allow(unsafe_code)] // endActivity: see docs/unsafe.md
 mod app_nap;
 
 use std::path::PathBuf;
@@ -26,19 +32,13 @@ use caspar_ui::shell::{version, APPLICATION_NAME};
 use caspar_ui::startup::{self, StartupGuard};
 use command_line::{parse, CommandLineArgs, Parsed};
 
+#[allow(unsafe_code)] // MessageBoxW and the console checks: see docs/unsafe.md
 mod command_line;
 
-/// `application.applicationVersion()`: "2.3.1.<git hash>", the hash from
-/// `GIT_VERSION` at build time, else `git rev-parse --short=10 HEAD`, else
-/// "N/A", as `src/CMakeLists.txt` fills `BUILD_VERSION`.
+/// `QCoreApplication::applicationVersion()`: `"2.3.1.<commit>"`, which
+/// `--version` prints after the name, as the C++ client's `showVersion` does.
 fn application_version() -> String {
-    format!(
-        "{}.{}.{}.{}",
-        version::MAJOR,
-        version::MINOR,
-        version::REVISION,
-        env!("CASPAR_GIT_VERSION")
-    )
+    version::application_version()
 }
 
 /// `loadDatabase`: in memory with `--dbmemory`, else `--sqlitepath`, else
@@ -70,6 +70,7 @@ fn client_alive(pid: u32) -> bool {
 /// before any window exists: the keyboard as the platform plugin reads it
 /// (Windows `GetAsyncKeyState`, Cocoa's modifier flags, xcb's
 /// `QueryPointer` mask). Wayland cannot say, and Qt says no there too.
+#[allow(unsafe_code)] // GetAsyncKeyState, CGEventSourceFlagsState: see docs/unsafe.md
 fn shift_held() -> bool {
     #[cfg(windows)]
     {
@@ -128,6 +129,8 @@ fn startup_check(home: &std::path::Path) -> (StartupGuard, bool, Last) {
 }
 
 fn main() -> ExitCode {
+    // `QElapsedTimer startClock`: the startup line counts from here.
+    caspar_ui::frame_stats::mark_process_start();
     // `AppNap appNap;` on Q_OS_MAC: held until main returns.
     #[cfg(target_os = "macos")]
     let _app_nap = app_nap::AppNap::new();
@@ -142,10 +145,17 @@ fn main() -> ExitCode {
         .cloned()
         .unwrap_or_else(|| "caspar-client".into());
     let args = command_line::strip_qt_arguments(raw.get(1..).unwrap_or(&[]));
-    // qInstallMessageHandler(messageHandler): the daily log file, and the
-    // panic hook and crash dumps (caspar-log).
     caspar_log::init(&home_dir());
     caspar_log::crash::install();
+    // The release tag a crash report's frames are read against
+    // (`cargo xtask symbolicate`; docs/crash-reports.md).
+    caspar_log::frames::set_release(&format!(
+        "v{}.{}.{}-{}",
+        version::MAJOR,
+        version::MINOR,
+        version::REVISION,
+        version::DEV_BUILD_ID
+    ));
 
     log::debug!("Starting {APPLICATION_NAME} {}", application_version());
 
@@ -183,9 +193,17 @@ fn main() -> ExitCode {
         database: Some(database),
         startup: Some(guard.clone()),
         did_not_close: last == Last::DidNotClose,
+        start_commands: Vec::new(),
         started_at: Some(started_at),
     };
-    match caspar_ui::run(options) {
+    let result = caspar_ui::run(options);
+    // The window and the QProcess children it owned are gone with
+    // `main`'s scope in the original: nothing the client started is left
+    // running, whichever way the window ended.
+    caspar_ui::shutdown::kill_children();
+    // Reports of panics caught while the window ran go in the log first.
+    caspar_log::crash::flush();
+    match result {
         Ok(()) => {
             // Closed normally.
             guard.closed();

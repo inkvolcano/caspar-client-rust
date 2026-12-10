@@ -1,8 +1,10 @@
 [package]
 name = "caspar-preview"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+publish = false
 description = "Live video, preview and audio panels of the CasparCG client"
 
 [features]
@@ -20,7 +22,7 @@ webview = ["dep:wry", "dep:raw-window-handle", "dep:gtk"]
 
 [dependencies]
 base64 = { workspace = true }
-caspar-common = { path = "../caspar-common" }
+caspar-common = { path = "../caspar-common", features = ["egui"] }
 caspar-ndi = { path = "../caspar-ndi" }
 cpal = { workspace = true, optional = true }
 egui = { version = "0.38", default-features = false }
@@ -38,6 +40,7 @@ gtk = { version = "0.19", optional = true }
 [dev-dependencies]
 caspar-preview = { path = ".", features = ["mock"] }
 eframe = { workspace = true }
+flate2 = { workspace = true }
 tempfile = { workspace = true }
 
 

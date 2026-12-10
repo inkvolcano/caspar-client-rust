@@ -40,12 +40,14 @@ pub struct SubscriptionId {
 }
 
 impl SubscriptionId {
+    /// The path.
     pub fn path(&self) -> &str {
         &self.path
     }
 }
 
 impl OscSubscriptionRegistry {
+    /// Creates an `OscSubscriptionRegistry` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
@@ -159,6 +161,7 @@ impl OscSubscription {
         Self::new(OscSubscriptionRegistry::instance(), path, handler)
     }
 
+    /// The path.
     pub fn path(&self) -> &str {
         self.id.path()
     }

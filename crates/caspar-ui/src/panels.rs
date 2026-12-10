@@ -5,7 +5,7 @@
 //! `MainWindow::widgetById`. A placeholder is deliberately plain: enough to
 //! see the layout, the theme and the header colours working.
 
-use eframe::egui::{Color32, Ui};
+use eframe::egui::{self, Color32, Ui};
 
 use crate::color::Rgba;
 use crate::hosted::{HostedPanels, HttpLogHostOf, PerformanceHostOf, ShellHost};
@@ -13,23 +13,41 @@ use crate::mock::MockData;
 use crate::theme::Palette;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// Every panel the window can place.
 pub enum PanelKind {
+    /// Audio Levels.
     AudioLevels,
+    /// Preview.
     Preview,
+    /// Library.
     Library,
+    /// Duration.
     Duration,
+    /// Server Status.
     ServerStatus,
+    /// Activity.
     Activity,
+    /// Trigger Banks.
     TriggerBanks,
+    /// Live.
     Live,
+    /// NDI.
     Ndi,
+    /// Performance.
     Performance,
+    /// HTTP Log.
     HttpLog,
+    /// Sheets.
     Sheets,
+    /// Shotbox.
     Shotbox,
+    /// Simple Inspector.
     SimpleInspector,
+    /// Inspector.
     Inspector,
+    /// Status Bar.
     StatusBar,
+    /// Clock.
     Clock,
 }
 
@@ -116,10 +134,13 @@ impl crate::layout::PanelSource for Panels {
 
 /// What a panel needs to draw itself.
 pub struct PanelContext<'a> {
+    /// Data for the panels not ported yet.
     pub data: &'a MockData,
+    /// The theme's colours.
     pub palette: &'a Palette,
     /// Seconds since start, for the moving placeholders.
     pub time: f64,
+    /// The selected mock row.
     pub selected: &'a mut Option<usize>,
     /// The ported panels.
     pub hosted: &'a mut HostedPanels,
@@ -138,6 +159,23 @@ impl PanelContext<'_> {
     }
 }
 
+/// The dock tab bar above a tab body drawn in `ui`: egui_dock lays the body
+/// out under the bar, inside the body's inner margin. The status panels put
+/// their ≡ in its corner (`caspar_panel_status::style::in_tab`).
+pub fn tab_bar_above(ui: &Ui, dock: &egui_dock::Style) -> egui::Rect {
+    let margin = dock.tab.tab_body.inner_margin;
+    let body = ui.max_rect();
+    let bottom = body.top() - f32::from(margin.top);
+    egui::Rect::from_min_max(
+        egui::pos2(
+            body.left() - f32::from(margin.left),
+            bottom - dock.tab_bar.height,
+        ),
+        egui::pos2(body.right() + f32::from(margin.right), bottom),
+    )
+}
+
+/// Draws panel `kind`.
 pub fn draw(kind: PanelKind, ui: &mut Ui, cx: &mut PanelContext<'_>) {
     match kind {
         PanelKind::AudioLevels | PanelKind::Preview | PanelKind::Live => {
@@ -159,12 +197,16 @@ pub fn draw(kind: PanelKind, ui: &mut Ui, cx: &mut PanelContext<'_>) {
         PanelKind::Library => cx.hosted.library.ui(ui),
         PanelKind::Inspector => {
             let hosted = &mut *cx.hosted;
+            let (channel, layer) = hosted.library.drop_target();
+            hosted.inspector.set_drop_target(channel, layer);
             hosted
                 .inspector
                 .ui(ui, &mut hosted.rundown.model, &mut cx.host);
         }
         PanelKind::SimpleInspector => {
             let hosted = &mut *cx.hosted;
+            let (channel, layer) = hosted.library.drop_target();
+            hosted.inspector.set_drop_target(channel, layer);
             hosted
                 .inspector
                 .simple_ui(ui, &mut hosted.rundown.model, &mut cx.host);
@@ -239,6 +281,7 @@ pub fn rundown(ui: &mut Ui, cx: &mut PanelContext<'_>, compact: bool) {
         cx.hosted.rundown_vm_mut().set_compact_view(compact);
     }
     let hosted = &mut *cx.hosted;
+    hosted.rundown.set_release_outline(cx.release_outline);
     hosted.action.below(ui, |ui| hosted.rundown.ui(ui));
 }
 

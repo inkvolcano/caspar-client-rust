@@ -36,7 +36,8 @@ TREE="$SRC/Widgets/Rundown/RundownTreeWidget.cpp"
         n="$(grep -nE "$start" "$TREE" | head -1 | cut -d: -f1)"
         [ -n "$n" ] || { echo "not found in $TREE: $start" >&2; exit 1; }
         echo "#line $n \"RundownTreeWidget.cpp\""
-        tail -n "+$n" "$TREE" | awk '{ print } /^}$/ { exit }'
+        # awk alone: `tail | awk '...exit'` dies of SIGPIPE under pipefail.
+        awk -v n="$n" 'NR >= n { print } NR >= n && /^}$/ { exit }' "$TREE"
     done
 } > "$OUT/original_transforms.inc"
 

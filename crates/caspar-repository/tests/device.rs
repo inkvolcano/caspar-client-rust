@@ -46,6 +46,7 @@ async fn keeps_retrying_until_the_repository_comes_up() {
     assert!(device.is_connected());
 }
 
+// difference: repository/message-cut-off-lost-connection-dropped
 #[tokio::test]
 async fn a_message_cut_off_by_a_lost_connection_is_dropped() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -77,6 +78,7 @@ async fn a_message_cut_off_by_a_lost_connection_is_dropped() {
     );
 }
 
+// difference: repository/malformed-add-or-remove-skipped
 #[tokio::test]
 async fn malformed_add_is_dropped_and_the_stream_continues() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -98,6 +100,7 @@ async fn malformed_add_is_dropped_and_the_stream_continues() {
     );
 }
 
+// difference: repository/disconnectdevice-reports-connection-change-even-when
 #[tokio::test]
 async fn writes_only_while_connected_and_disconnect_reports_itself() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -124,6 +127,7 @@ async fn writes_only_while_connected_and_disconnect_reports_itself() {
     assert_eq!(sock.read(&mut buf).await.unwrap(), 0, "socket closed");
 }
 
+// difference: repository/disconnect-cancels-pending-retry
 #[tokio::test]
 async fn disconnect_cancels_a_pending_retry() {
     // as caspar-amcp: once told to disconnect, a device stays down

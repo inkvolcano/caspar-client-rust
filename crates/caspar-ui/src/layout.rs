@@ -24,12 +24,17 @@ use caspar_common::panel_registry;
 
 /// Width the C++ gives the main column and each side column (`QSplitter::setSizes`).
 pub const MAIN_COLUMN_WIDTH: i32 = 1038;
+/// Starting width of a side column.
 pub const SIDE_COLUMN_WIDTH: i32 = 200;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// How a panel's height behaves (`PanelSizeMode_<id>`).
 pub enum SizeMode {
+    /// Fixed height.
     Fixed,
+    /// The operator can drag it.
     Resizable,
+    /// Takes spare height.
     Expanding,
 }
 
@@ -47,8 +52,11 @@ impl SizeMode {
 /// One panel as placed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PanelSlot {
+    /// The panel's id.
     pub id: String,
+    /// How its height behaves.
     pub mode: SizeMode,
+    /// Whether it is collapsed.
     pub collapsed: bool,
     /// The fixed height it is given, after fitting the column to the screen.
     /// `None` means it takes what the layout gives it.
@@ -64,6 +72,7 @@ pub struct PanelSlot {
 /// What a side column holds, top to bottom.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ColumnItem {
+    /// A panel.
     Panel(PanelSlot),
     /// Empty space that pushes what follows down (Qt `addStretch`).
     Stretch,
@@ -76,15 +85,21 @@ pub enum CompoundRow {
     /// `panel` is `None` when the id names no panel this client has: the row is
     /// still consumed, as in the C++.
     Span {
+        /// The panel, if this client has it.
         panel: Option<PanelSlot>,
+        /// The first column it covers.
         start: usize,
+        /// How many columns it covers.
         span: usize,
+        /// Whether it takes spare height.
         stretch: bool,
     },
     /// Ordinary panels, one sub-column per column of the group; an empty
     /// sub-column is a spacer.
     Segment {
+        /// Each column's items.
         columns: Vec<Vec<ColumnItem>>,
+        /// Whether the row takes spare height.
         stretch: bool,
     },
     /// Spare height at the bottom when no row takes it.
@@ -92,23 +107,29 @@ pub enum CompoundRow {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// What a column holds.
 pub enum ColumnContent {
     /// The rundown, or in Simple Mode the button grid.
     Main {
+        /// Simple Mode is on.
         simple_mode: bool,
     },
+    /// A side column's panels.
     Side {
+        /// Its items, top to bottom.
         items: Vec<ColumnItem>,
     },
     /// A side column with nothing in it, shown because `ShowEmptyPanels` is on.
     Empty,
     /// Neighbouring side columns merged because a panel spans them.
     Compound {
+        /// The rows.
         rows: Vec<CompoundRow>,
     },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// One column of the main window.
 pub struct Column {
     /// The column names this occupies (`mainwindow`, `panel1`, ...); more than
     /// one for a compound column.
@@ -117,12 +138,16 @@ pub struct Column {
     pub width: i32,
     /// Only the main column grows with the window.
     pub stretch: bool,
+    /// What it holds.
     pub content: ColumnContent,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// The main window's columns, as `MainWindow::setupUiLayout` builds them.
 pub struct Layout {
+    /// Simple Mode is on.
     pub simple_mode: bool,
+    /// The columns, left to right.
     pub columns: Vec<Column>,
 }
 

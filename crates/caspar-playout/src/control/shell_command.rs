@@ -9,22 +9,28 @@
 use super::{mark_used, trigger_execute, Context, ControlEffect, Effect, ItemBase};
 use crate::effect::Scheduler;
 use crate::PlayoutType;
+use caspar_common::child_process::TrackedChild;
 use std::io::Read;
-use std::process::{Child, Command, ExitStatus, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 /// The fields `ShellCommand` gives the widget.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ShellCommandItem {
+    /// State every command or item shares.
     pub base: ItemBase,
+    /// Command line.
     pub command_line: String,
+    /// Working directory.
     pub working_directory: String,
     /// Block until the program ends (up to `timeout` seconds) before the
     /// rundown moves on.
     pub wait_for_finish: bool,
     /// Seconds.
     pub timeout: i32,
+    /// Whether the item waits for the next `Next` trigger instead of firing on play.
     pub trigger_on_next: bool,
 }
 
@@ -33,7 +39,9 @@ pub struct ShellCommandItem {
 pub struct ShellRun {
     /// The trimmed command line, as logged.
     pub command_line: String,
+    /// The program, the command line's first word.
     pub program: String,
+    /// The rest of the command line, split into arguments.
     pub arguments: Vec<String>,
     /// `None` leaves the client's own working directory.
     pub working_directory: Option<String>,
@@ -241,9 +249,25 @@ fn qt_error(call: &str, error: &std::io::Error) -> String {
 /// A started program: `QProcess` with `MergedChannels`.
 pub struct ShellProcess {
     command_line: String,
-    child: Child,
-    reader: Option<JoinHandle<Vec<u8>>>,
+    /// Killed and waited for when let go, or by the client's shutdown, as
+    /// `~QProcess` does (with its "Destroyed while process" warning).
+    child: TrackedChild,
+    /// What the program wrote so far, filled by the reader thread.
+    output: Arc<Mutex<Vec<u8>>>,
+    /// The reader thread: done once every holder of the pipe's write end
+    /// has closed it. Never joined, so a program that left the pipe to a
+    /// child of its own (`cmd /c start ...`, `sh -c "x &"`) cannot hold up
+    /// the window.
+    reader: JoinHandle<()>,
+    /// When the program was seen to end, and how.
+    exited: Option<(ExitStatus, Instant)>,
 }
+
+/// How long after the program's end its output is still read. What it wrote
+/// before it ended is already in the pipe and is read within this time; Qt
+/// reads only what is waiting when `finished` comes (`_q_processDied`), so
+/// anything a program it started writes later is not its output.
+pub const OUTPUT_GRACE: Duration = Duration::from_millis(100);
 
 /// `QProcess::exitCode()` and whether the exit was a crash: on Unix a
 /// program ended by a signal reports the signal number.
@@ -279,28 +303,38 @@ impl ShellProcess {
         if let Some(dir) = &run.working_directory {
             command.current_dir(dir);
         }
-        let child = command.spawn().map_err(|e| fail(qt_error("execvp", &e)))?;
+        let child =
+            TrackedChild::spawn(&mut command, true).map_err(|e| fail(qt_error("execvp", &e)))?;
         // Drop our copies of the write end (moved into `command`), so the
         // reader sees end of file when the program exits.
         drop(command);
-        let reader = std::thread::spawn(move || {
-            let mut out = Vec::new();
-            let _ = read.read_to_end(&mut out);
-            out
-        });
+        let output = Arc::<Mutex<Vec<u8>>>::default();
+        let filled = output.clone();
+        let reader = std::thread::Builder::new()
+            .name("shell-output".into())
+            .spawn(move || {
+                let mut chunk = [0u8; 4096];
+                loop {
+                    match read.read(&mut chunk) {
+                        Ok(0) => break,
+                        Ok(n) => lock(&filled).extend_from_slice(&chunk[..n]),
+                        Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                        Err(_) => break,
+                    }
+                }
+            })
+            .map_err(|e| fail(qt_error("thread", &e)))?;
         Ok(ShellProcess {
             command_line: run.command_line.clone(),
             child,
-            reader: Some(reader),
+            output,
+            reader,
+            exited: None,
         })
     }
 
     fn finish(&mut self, status: ExitStatus) -> Vec<Effect> {
-        let output = self
-            .reader
-            .take()
-            .and_then(|r| r.join().ok())
-            .unwrap_or_default();
+        let output = std::mem::take(&mut *lock(&self.output));
         let (code, crashed) = exit_of(status);
         // fromLocal8Bit: UTF-8 on every platform the client ships for but
         // Windows, where it is the ANSI code page.
@@ -308,11 +342,22 @@ impl ShellProcess {
         finished_effects(&self.command_line, code, &output, crashed)
     }
 
-    /// The `finished` handler's effects if the program has ended.
+    /// The `finished` handler's effects if the program has ended and its
+    /// output has been read: the pipe is closed, or [`OUTPUT_GRACE`] has
+    /// passed since the end (a program it started may hold the pipe open
+    /// for as long as it runs). Never blocks.
     pub fn try_finish(&mut self) -> Option<Vec<Effect>> {
-        match self.child.try_wait() {
-            Ok(Some(status)) => Some(self.finish(status)),
-            _ => None,
+        let (status, at) = match self.exited {
+            Some(exited) => exited,
+            None => match self.child.try_wait() {
+                Ok(Some(status)) => *self.exited.insert((status, Instant::now())),
+                _ => return None,
+            },
+        };
+        if self.reader.is_finished() || at.elapsed() >= OUTPUT_GRACE {
+            Some(self.finish(status))
+        } else {
+            None
         }
     }
 
@@ -352,6 +397,12 @@ impl ShellProcess {
         effects.push(timed_out_effect(&self.command_line, seconds));
         effects
     }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// Carry out a [`ShellRun`] the way the original does when it waits: start,

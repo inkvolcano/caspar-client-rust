@@ -24,11 +24,18 @@ with the updated `ORIGINAL_COMMIT` file.
 
 | Program | Drives | Golden files |
 |---|---|---|
+| `repository/differential_oracle` (`oracle/repository/build.sh`) | `Repository/RrupDevice` and `RepositoryDevice` on the random RRUP streams `crates/caspar-repository/tests/differential.rs` writes, read by read through a scripted socket; set `RRUP_ORACLE` to its path to test fresh seeds (the nightly run does, 5000 cases) | `crates/caspar-repository/tests/data/differential.golden` |
+| `gpi/differential_oracle` (`oracle/gpi/differential.sh`) | `Gpi/gpio-client.cpp` (`serial_port_device`) against a scripted GPI box on a pty, one per case, on the random scripts `crates/caspar-gpi/tests/differential.rs` writes (noise, partial frames, fast toggles, subscriptions changing, GPO pulses, port counts, the box going away); set `GPI_ORACLE` to its path to test fresh seeds (the nightly run does, 400 cases) | `crates/caspar-gpi/tests/data/differential.golden` |
 | `amcp_oracle` | `Caspar/AmcpDevice`, `Caspar/CasparDevice` (commands, replies, and `readMessage` framing through Qt's UTF-8 decoder) | `crates/caspar-amcp/tests/golden/` |
 | `shortcuts/` (`shortcuts_oracle`, `map_oracle`) | Qt's `QKeySequence` text, `QLineEdit`/`QTextEdit` shortcut overrides and `QShortcutMap` (offscreen), and `Common/HotkeyRelease.h` on a scripted trace; also runs `tools/test-hotkeyrelease` | `crates/caspar-ui/tests/golden/shortcuts/` |
+| `locale_time/` (`locale_time_oracle`) | `Common/TimeTriggerRules.h` across DST changes and every local-time stamp the client writes or reads, per zone (`TZ=`), under eight locales that must agree; see `docs/locale-time.md` | `crates/caspar-ui/tests/golden/locale_time/` |
+| `sheets/` (`sheets_oracle`, `oracle/sheets/build.sh`) | `SheetDataResolver` (rows, template declarations, quota and strain), `SheetsProjectRegistry`, `SheetCacheServer` over a real socket, `RelayClient`'s pure functions and the Sheets panel's data XML, on the hand-written cases and on random (seeded) ones from `gen_cases.py` (item 176: unicode from every plane, formulas as text, empty and ragged rows, a 2,500-row sheet, relay manifests and trees); `gen_cases.py` also writes `common_rules/sheets_random_cases.txt` (run sheet starts, live run sheet, relay check-in) | `crates/caspar-sheets/tests/golden/`, `random/*.gz`; `crates/caspar-common/tests/golden/common_rules_sheets_random.txt` |
+| `dst_triggers/` (`dst_triggers_oracle`) | Random (seeded, `gen_cases.py`) time-trigger ticks, as-run writes and rundown version names around both DST changes in Amsterdam and four southern zones (item 172) | `crates/caspar-ops/tests/golden/dst_triggers/` |
+| `ops_differential/` (`ops_differential_oracle`) | Random (seeded, `gen_cases.py`) inputs through find/replace, readiness, rundown versions, Shotbox, time trigger, as-run, watch folder and template installer rules, `installFile` and `QDir::cleanPath` (item 175) | `crates/caspar-ops/tests/golden/differential/` |
 | `settings/settings_oracle` (`oracle/settings/build.sh`) | Qt's `QSettings` INI format, `QJsonDocument` compact output, `Common/LayoutPreset.h`, `PushWindow::loadSettings` | `crates/caspar-settings/tests/golden/` |
 | `playout-control/control_oracle` | `Caspar/CasparDevice` as the mixer rundown widgets call it, `QProcess::splitCommand`, the OSC item's `QString` conversions | `crates/caspar-playout/tests/golden/control.*` |
 | `ndi_layout_oracle` | NDI SDK headers in `lib/ndi/include`: struct, field and function-table layout | `crates/caspar-ndi/tests/golden/` |
+| `preview/preview_differential` (`preview/differential.sh`, also run by `preview/build.sh`) | Random cases from `crates/caspar-preview/tests/differential.rs` through `StreamCommand.h`, `PresenterOutputRules.h`, `ReferenceCaptureRules.h`, `NdiInputRules.h`, `LoudnessMeter.h` (random audio from a shared splitmix64 stream, readings compared bit for bit) and `MeterBallistics.h`; then fresh random cases straight against the oracle | `crates/caspar-preview/tests/golden/differential.golden.gz` |
 | `common_media/common_media_oracle` | Batch B of `src/Common`: media info, loudness/meters, NDI and presenter commands, reference capture/image strings, watch folders, OGraf, template preview/root/scan, and Qt's JSON reader/writer through them (`common_media/build.sh`) | `crates/caspar-common/tests/golden/common_media.txt` |
 | `theme/theme_oracle` | `Common/Global.h` colours and `ChannelColor`, `Common/ChannelBadge.h`, `QColor::fromHslF`, and the three themes' stylesheets rendered offscreen (pixels sampled per palette field, plus a gallery PNG) | `crates/caspar-ui/tests/golden/theme/` |
 | `commands/commands_oracle` | `Core/Commands` (all 45 types), `CloneGroupRegistry`, `KeyValueModel`; Boost 1.83 `read_xml` and typed `get`, `QXmlStreamWriter`, and the rundown file wrapper of `RundownTreeBaseWidget`/`RundownTreeWidget` (open, save, undo snapshot) (`commands/build.sh`, needs `libboost-dev`) | `crates/caspar-commands/tests/golden/` |
@@ -41,6 +48,48 @@ with the updated `ORIGINAL_COMMIT` file.
 | `rundown_io/oracle` (`oracle/rundown_io/build.sh`) | `RundownTreeWidget::openRundown`, `saveRundown`, `checkForSave`, `writeAutoSaveCopy`, `openAutoSaveCopy`, `RundownWidget`'s auto-save functions, quit and close prompts, `MainWindow::offerAutoSaveRecovery` and `RundownVersionsDialog::keepVersion`, cut out of the sources unchanged by `extract.py` and run on `tests/scenario.txt` with the widgets, dialogs, database and event bus stubbed | `crates/caspar-rundown-io/tests/golden/scenario.txt` |
 | `command_line/caspar-client` (`oracle/command_line/build.sh`) | `Shell/Main.cpp` `parseCommandLine` and the switch after it, cut out of the file unchanged, in a `QApplication` on xcb (so Qt's own `argv` options are taken first), once per line of `cases.txt` | `crates/caspar-client/tests/golden/command_line.golden` |
 | `panel_action/action_oracle` | `Widgets/Action/ActionWidget.ui` through `uic`, under each theme: tile sizes, `QListView` wrap points (widths 150-520 px), colours, tab size (`panel_action/build.sh`, needs `qt6-base-dev-tools` for `uic`) | `crates/caspar-panel-action/tests/golden/` |
+| `reverse/` (`oracle/reverse/build.sh`) | The other direction: the original's `DatabaseManager`, command `readProperties`, `importPreset`, `QSettings`, `LayoutPreset.h`, `RundownVersions.h` and `AsRunLog.h` reading what the Rust client wrote (see `reverse/README.md`); needs `libqt6sql6-sqlite` and `libboost-dev` | `crates/*/tests/reverse/` |
+| `differential_amcp/build.sh` | builds `amcp_oracle`, `playout/playout_oracle` and `playout-control/control_oracle` without touching any golden file, for the random differential tests (`crates/caspar-amcp/tests/differential.rs`, `crates/caspar-playout/tests/differential.rs`; CI: `.github/workflows/differential-amcp.yml`, 500 cases per PR, 10,000 nightly) | none: cases are generated each run |
+| `failure_modes/oracle` (`oracle/failure_modes/build.sh`) | `DatabaseManager::initialize` and `updateConfiguration` on a damaged, truncated and locked database, `parseRundownXml` on broken rundown files, `ServerConfigXml::parse` on broken configs, and `QFile` on a full disk (`/dev/full`); needs `libqt6sql6-sqlite` and `libboost-dev`, Linux only | `crates/caspar-e2e/tests/failure_modes/golden/original.txt` |
+| `smoke/` (`oracle/smoke/build.sh`) | the whole C++ application (CMake build of `src/`) under Xvfb against a scripted CasparCG server (`fake_server.py`), with `crates/caspar-e2e/tests/fixtures/smoke.xml` open, driven through `smoke.scenario` by real key presses (xdotool), a GPI box on a pty and OSC on the control port (`capture.py`); every AMCP line per step. `smoke/rust.sh` drives the Rust window through the same steps | `crates/caspar-e2e/tests/fixtures/smoke.transcript` |
 
 The only liberty taken is `#define private public` around the original's
 headers, so the reply parser can be fed lines without a socket.
+
+## Nightly run
+
+`.github/workflows/oracle-nightly.yml` runs every oracle each night against
+the latest `main` of the original client (`tools/ci/run-oracles.sh`, which keeps
+going past a failing oracle), then runs `cargo test` against the regenerated
+golden files. A red run means the original changed behaviour or an oracle no
+longer builds against it; the golden diff and each oracle's log are in the run's
+artefacts. Run it by hand from the Actions tab with another branch or commit
+of the original. Locally: `tools/ci/run-oracles.sh /path/to/casparcg-client`.
+
+## Drift watch
+
+The "Oracle nightly" workflow rebuilds every oracle against the latest
+casparcg-client main each night and leaves the regenerated golden files in
+its work tree. Its last step, `tools/ci/golden-drift-issue.py`, keeps one
+open issue labelled `golden-drift` in step with that tree:
+
+- a golden file changed, or an oracle no longer builds: the issue is opened,
+  with the C++ commits since the golden files were made, a table of changed
+  files by crate, and each diff (gzipped golden files are shown unpacked);
+- the drift changed since the issue was written: its description is
+  rewritten and a comment says so;
+- the same drift as last night: nothing is posted;
+- everything matches again: the issue is closed.
+
+`ORIGINAL_COMMIT` and `QT_VERSION` files are provenance and never count as
+drift on their own. To close the issue, port the C++ change, run the owning
+`oracle/<name>/build.sh` and commit the regenerated golden files with it.
+The issue quotes the original's output (golden-file diffs from
+inkvolcano/casparcg-client). That is fine while both repositories are
+private; if this one is made public, the issue body should drop the diffs.
+
+To see the report locally after running the oracles:
+
+```
+tools/ci/golden-drift-issue.py --client /tmp/casparcg-client --dry-run
+```

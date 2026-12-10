@@ -1,14 +1,17 @@
 [package]
 name = "caspar-core"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+publish = false
 
 [dependencies]
 tokio = { workspace = true, features = ["sync", "time", "rt", "rt-multi-thread", "macros"] }
 rusqlite = { workspace = true }
 tracing = { workspace = true }
 qtcompat = { path = "../qtcompat", features = ["url"] }
+caspar-commands = { path = "../caspar-commands" }
 caspar-common = { path = "../caspar-common" }
 caspar-amcp = { path = "../caspar-amcp" }
 caspar-db = { path = "../caspar-db" }

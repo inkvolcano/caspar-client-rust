@@ -1,0 +1,770 @@
+//! The Inspector in the window against the original's (item 161).
+//!
+//! Every case in `oracle/inspector_window/cases.txt` is played here the way
+//! an operator plays it: a rundown holding one item of the case's type is
+//! opened, its row is current, and the field is found on screen by its
+//! section and row label (through the AccessKit tree egui builds) and edited
+//! with pointer and key events. Then the rundown is saved, Edit > Undo is
+//! taken and it is saved again. The transcript must match what
+//! `oracle/inspector_window/build.sh` recorded from the C++ client's own
+//! InspectorWidget, RundownTreeWidget and InspectorUndo, except for the cases
+//! listed in `tests/golden/inspector_window.known` with the reason.
+
+use super::*;
+use crate::hosted::TimedLocks;
+use crate::services::Services;
+use crate::shell::Shell;
+use caspar_panel_status::server_status::ServerInfo;
+use chrono::TimeZone;
+use egui::accesskit::{Node, NodeId, Role, TreeUpdate};
+use egui::{Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect};
+use std::collections::BTreeMap;
+
+const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+const WIDTH: f32 = 460.0;
+const HEIGHT: f32 = 6000.0;
+
+#[derive(Clone, Debug)]
+struct Edit {
+    section: String,
+    label: String,
+    nth: usize,
+    action: String,
+    value: String,
+}
+
+#[derive(Clone, Debug)]
+struct Case {
+    item_type: String,
+    edits: Vec<Edit>,
+    line: String,
+}
+
+fn read_edit(parts: &[&str]) -> Edit {
+    let label = parts[1].trim();
+    let (label, nth) = match label.rfind('#') {
+        Some(hash) if hash > 0 => (&label[..hash], label[hash + 1..].parse().unwrap_or(0)),
+        _ => (label, 0),
+    };
+    Edit {
+        section: parts[0].trim().to_string(),
+        label: label.to_string(),
+        nth,
+        action: parts[2].trim().to_string(),
+        value: parts[3].trim().replace("\\n", "\n"),
+    }
+}
+
+fn read_cases() -> Vec<Case> {
+    let text = std::fs::read_to_string(format!("{ROOT}/oracle/inspector_window/cases.txt"))
+        .expect("cases.txt");
+    let mut cases: Vec<Case> = Vec::new();
+    for line in text.lines().map(str::trim) {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix('+') {
+            let parts: Vec<&str> = rest.split('|').collect();
+            let case = cases.last_mut().expect("an edit after a case");
+            case.edits.push(read_edit(&parts));
+            case.line.push('\n');
+            case.line.push_str(line);
+            continue;
+        }
+        let parts: Vec<&str> = line.split('|').collect();
+        assert_eq!(parts.len(), 5, "bad case {line}");
+        cases.push(Case {
+            item_type: parts[0].trim().to_string(),
+            edits: vec![read_edit(&parts[1..])],
+            line: line.to_string(),
+        });
+    }
+    cases
+}
+
+/// The golden transcript, case by case: the `== ` line(s) to the body.
+fn read_golden() -> BTreeMap<String, String> {
+    let text = std::fs::read_to_string(format!(
+        "{ROOT}/crates/caspar-ui/tests/golden/inspector_window.golden"
+    ))
+    .expect("golden");
+    split_transcript(&text)
+}
+
+fn split_transcript(text: &str) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    for block in text.split("\n== ").skip(1) {
+        // The case's own lines are the head; `+` lines belong to it.
+        let mut head = Vec::new();
+        let mut body = Vec::new();
+        for (i, line) in block.lines().enumerate() {
+            if i == 0 || (body.is_empty() && line.starts_with('+')) {
+                head.push(line);
+            } else {
+                body.push(line);
+            }
+        }
+        let mut key = head.join("\n");
+        // Cases repeat (the same edit after another one): number them.
+        let mut n = 1;
+        while out.contains_key(&key) {
+            n += 1;
+            key = format!("{}  [{n}]", head.join("\n"));
+        }
+        out.insert(key, body.join("\n").trim_end().to_string());
+    }
+    out
+}
+
+/// Case lines the window answers differently, on purpose, with the reason.
+fn read_known() -> BTreeMap<String, String> {
+    let path = format!("{ROOT}/crates/caspar-ui/tests/golden/inspector_window.known");
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return BTreeMap::new();
+    };
+    let mut out = BTreeMap::new();
+    let mut reason = String::new();
+    for line in text.lines() {
+        if let Some(r) = line.strip_prefix("# ") {
+            reason = r.to_string();
+        } else if !line.trim().is_empty() {
+            out.insert(line.replace("\\n", "\n"), reason.clone());
+        }
+    }
+    out
+}
+
+/// One item of each type at its defaults, as defaults.xml has it, on Studio A.
+fn read_defaults() -> BTreeMap<String, String> {
+    let text = std::fs::read_to_string(format!(
+        "{ROOT}/crates/caspar-commands/tests/compat/rundowns/defaults.xml"
+    ))
+    .expect("defaults.xml");
+    let mut out = BTreeMap::new();
+    let mut rest = text.as_str();
+    while let Some(start) = rest.find("\n    <item>\n") {
+        let end = rest[start..].find("\n    </item>").expect("item end") + start + 12;
+        let item = rest[start..end].replace(
+            "<devicename></devicename>",
+            "<devicename>Studio A</devicename>",
+        );
+        let kind = item
+            .split("<type>")
+            .nth(1)
+            .and_then(|t| t.split('<').next())
+            .unwrap_or_default()
+            .to_string();
+        out.entry(kind).or_insert(item);
+        rest = &rest[end..];
+    }
+    out
+}
+
+fn item_of(saved: &[u8]) -> String {
+    let text = String::from_utf8_lossy(saved).to_string();
+    match (text.find("    <item>"), text.rfind("</item>")) {
+        (Some(start), Some(end)) => text[start..end + 7].to_string(),
+        _ => text,
+    }
+}
+
+/// A node of the frame's AccessKit tree, where it is and what it says.
+#[derive(Clone, Debug)]
+struct Seen {
+    role: Role,
+    text: String,
+    rect: Rect,
+    disabled: bool,
+}
+
+fn seen(update: &TreeUpdate) -> Vec<Seen> {
+    let nodes: BTreeMap<NodeId, &Node> = update.nodes.iter().map(|(id, n)| (*id, n)).collect();
+    let mut out = Vec::new();
+    for node in nodes.values() {
+        let Some(b) = node.bounds() else {
+            continue;
+        };
+        let text = node
+            .label()
+            .map(str::to_string)
+            .or_else(|| node.value().map(str::to_string))
+            .unwrap_or_default();
+        out.push(Seen {
+            role: node.role(),
+            text: text.trim().to_string(),
+            rect: Rect::from_min_max(
+                Pos2::new(b.x0 as f32, b.y0 as f32),
+                Pos2::new(b.x1 as f32, b.y1 as f32),
+            ),
+            disabled: node.is_disabled(),
+        });
+    }
+    out
+}
+
+/// The fields a row's edit goes to. Sliders are left out, as the oracle
+/// leaves them out: each sits beside a spin box that edits the same value.
+fn is_input(role: Role) -> bool {
+    matches!(
+        role,
+        Role::SpinButton
+            | Role::TextInput
+            | Role::MultilineTextInput
+            | Role::ComboBox
+            | Role::CheckBox
+    )
+}
+
+/// The window: services on a fresh database with the two servers and the
+/// Library rows the oracle has, the Inspector, and one rundown at a time.
+struct Window {
+    services: Services,
+    shell: Shell,
+    timed: TimedLocks,
+    hosting: InspectorHosting,
+    vm: CoreRundownVm,
+    ctx: egui::Context,
+    now_ms: i64,
+    seen: Vec<Seen>,
+}
+
+impl Window {
+    fn new() -> Self {
+        let services =
+            Services::start(&caspar_core::client::DatabaseSource::Memory).expect("database");
+        {
+            let db = &services.core.database;
+            for (name, address, channels, formats) in [
+                ("Studio A", "127.0.0.1", 2, "1080i5000,1080i5000"),
+                (
+                    "Studio B",
+                    "127.0.0.2",
+                    4,
+                    "720p5000,720p5000,720p5000,720p5000",
+                ),
+            ] {
+                db.insert_device(&caspar_db::DeviceModel {
+                    name: name.into(),
+                    address: address.into(),
+                    port: 5250,
+                    version: "2.4.0".into(),
+                    shadow: "No".into(),
+                    channels,
+                    channel_formats: formats.into(),
+                    ..Default::default()
+                })
+                .expect("device");
+            }
+            let row = |name: &str, kind: &str| caspar_db::LibraryModel {
+                name: name.into(),
+                label: name.into(),
+                device_name: "Studio A".into(),
+                r#type: kind.into(),
+                id: 0,
+                thumbnail_id: 0,
+                timecode: String::new(),
+                size: -1,
+                timestamp: None,
+            };
+            db.update_library_media(
+                "127.0.0.1",
+                &[],
+                &[
+                    row("AMB", "MOVIE"),
+                    row("CG1080I50", "MOVIE"),
+                    row("GO1080P25", "MOVIE"),
+                    row("LOGO", "STILL"),
+                ],
+            );
+            db.update_library_template("127.0.0.1", &[], &[row("LOWER-THIRD", "TEMPLATE")]);
+            services.core.devices.refresh();
+        }
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        Self {
+            // The settings come from the database, as the window reads them.
+            shell: Shell::new(crate::app::settings_from(&services), false),
+            timed: TimedLocks::new(),
+            services,
+            hosting: InspectorHosting::new(),
+            vm: CoreRundownVm::in_memory(),
+            ctx,
+            now_ms: 1_000_000,
+            seen: Vec::new(),
+        }
+    }
+
+    fn frame(&mut self, events: Vec<Event>, modifiers: Modifiers) {
+        let _ = modifiers;
+        let raw = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(WIDTH, HEIGHT))),
+            events,
+            time: Some(self.now_ms as f64 / 1000.0),
+            ..RawInput::default()
+        };
+        let Self {
+            services,
+            shell,
+            timed,
+            hosting,
+            vm,
+            ctx,
+            now_ms,
+            ..
+        } = self;
+        let mut output = ctx.run_ui(raw, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
+                let mut host = ShellHost {
+                    shell,
+                    services: Some(services),
+                    writes: Vec::new(),
+                    servers: vec![ServerInfo {
+                        name: "Studio A".into(),
+                        channels: 2,
+                        connected: true,
+                        version: "2.4.0".into(),
+                    }],
+                    timed_locks: timed,
+                    now: chrono::Utc.timestamp_millis_opt(*now_ms).unwrap(),
+                    help: None,
+                    server_downloads: Vec::new(),
+                    server_configs: Vec::new(),
+                    sheets: None,
+                };
+                hosting.ui(ui, vm, &mut host);
+            });
+        });
+        output.textures_delta.clear();
+        if let Some(update) = output.platform_output.accesskit_update.take() {
+            self.seen = seen(&update);
+        }
+        self.now_ms += 20;
+    }
+
+    fn idle(&mut self, frames: usize) {
+        for _ in 0..frames {
+            self.frame(Vec::new(), Modifiers::NONE);
+        }
+    }
+
+    /// A list entry below the open list's scroll bar is wheeled into view first,
+    /// as the operator would, so the click lands on it and not past the list.
+    fn scroll_into_view(&mut self, mut option: Seen, text: &str) -> Seen {
+        for _ in 0..50 {
+            let bar = self
+                .seen
+                .iter()
+                .filter(|s| s.role == Role::ScrollBar)
+                .find(|s| {
+                    s.rect.min.x < option.rect.max.x
+                        && s.rect.max.x > option.rect.min.x
+                        && s.rect.min.y <= option.rect.min.y
+                })
+                .map(|s| s.rect);
+            let Some(bar) = bar else { return option };
+            if option.rect.max.y <= bar.max.y {
+                return option;
+            }
+            let over = egui::pos2(option.rect.center().x, bar.center().y);
+            self.frame(
+                vec![
+                    Event::PointerMoved(over),
+                    Event::MouseWheel {
+                        unit: egui::MouseWheelUnit::Point,
+                        delta: egui::vec2(0.0, -48.0),
+                        phase: egui::TouchPhase::Move,
+                        source: egui::MouseWheelSource::Unknown,
+                        modifiers: Modifiers::NONE,
+                    },
+                ],
+                Modifiers::NONE,
+            );
+            self.idle(2);
+            match self
+                .seen
+                .iter()
+                .filter(|s| s.text == text && s.rect.min.x == option.rect.min.x)
+                .find(|s| !is_input(s.role))
+            {
+                Some(found) => option = found.clone(),
+                None => return option,
+            }
+        }
+        option
+    }
+
+    fn click(&mut self, at: Pos2) {
+        self.frame(vec![Event::PointerMoved(at)], Modifiers::NONE);
+        self.frame(
+            vec![Event::PointerButton {
+                pos: at,
+                button: PointerButton::Primary,
+                pressed: true,
+                modifiers: Modifiers::NONE,
+            }],
+            Modifiers::NONE,
+        );
+        self.frame(
+            vec![Event::PointerButton {
+                pos: at,
+                button: PointerButton::Primary,
+                pressed: false,
+                modifiers: Modifiers::NONE,
+            }],
+            Modifiers::NONE,
+        );
+        self.idle(1);
+    }
+
+    fn key(&mut self, key: Key, modifiers: Modifiers) {
+        for pressed in [true, false] {
+            self.frame(
+                vec![Event::Key {
+                    key,
+                    physical_key: None,
+                    pressed,
+                    repeat: false,
+                    modifiers,
+                }],
+                modifiers,
+            );
+        }
+    }
+
+    fn type_text(&mut self, text: &str) {
+        for (i, line) in text.split('\n').enumerate() {
+            if i > 0 {
+                self.key(Key::Enter, Modifiers::NONE);
+            }
+            // One key per frame, as QTest::keyClicks types in the oracle.
+            for c in line.chars() {
+                self.frame(vec![Event::Text(c.to_string())], Modifiers::NONE);
+            }
+        }
+    }
+
+    fn select_all_and_type(&mut self, text: &str) {
+        self.key(Key::A, Modifiers::COMMAND);
+        if text.is_empty() {
+            self.key(Key::Delete, Modifiers::NONE);
+        } else {
+            self.type_text(text);
+        }
+    }
+
+    /// Opens a rundown of one item, its row current, as File > Open leaves it.
+    fn open(&mut self, item: &str) -> Vec<u8> {
+        let base = format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<items>\n    \
+             <allowremotetriggering>false</allowremotetriggering>{item}\n</items>\n"
+        );
+        // The last case's tab closes first (a frame with no rundown rows).
+        self.vm = CoreRundownVm::in_memory();
+        self.idle(1);
+        self.vm = CoreRundownVm::in_memory();
+        self.vm.edit(|r| {
+            r.open_xml(&base).expect("opens");
+            let first = r.tree().top_level()[0];
+            r.select(Some(first), &[first]);
+        });
+        // A new tab: well past the 500 ms resend filter.
+        self.now_ms += 5_000;
+        self.idle(3);
+        self.save()
+    }
+
+    fn save(&self) -> Vec<u8> {
+        self.vm.rundown().save_xml(false, "")
+    }
+
+    /// The section's span on screen: from its header to the next header.
+    fn section_span(&self, title: &str) -> Result<(f32, f32), String> {
+        let titles = self.hosting.panel.visible();
+        let headers: Vec<&Seen> = self
+            .seen
+            .iter()
+            .filter(|s| s.role == Role::Button && titles.contains(&s.text.as_str()))
+            .collect();
+        let header = headers
+            .iter()
+            .find(|s| s.text == title)
+            .ok_or_else(|| format!("no section \"{title}\" (shown: {})", titles.join(", ")))?;
+        let next = headers
+            .iter()
+            .map(|s| s.rect.min.y)
+            .filter(|&y| y > header.rect.max.y)
+            .fold(f32::MAX, f32::min);
+        Ok((header.rect.max.y, next))
+    }
+
+    /// The inputs on the row whose label (or tick box text) is `label`,
+    /// left to right.
+    fn row_inputs(&self, section: &str, label: &str) -> Result<Vec<Seen>, String> {
+        let (top, bottom) = self.section_span(section)?;
+        let inside = |s: &&Seen| s.rect.center().y > top && s.rect.center().y < bottom;
+        // Rows are tried top to bottom, so a repeated label ("X") means its first row.
+        let mut anchors: Vec<&Seen> = self
+            .seen
+            .iter()
+            .filter(inside)
+            .filter(|s| s.text == label)
+            .collect();
+        anchors.sort_by(|a, b| {
+            a.rect
+                .min
+                .y
+                .total_cmp(&b.rect.min.y)
+                .then(a.rect.min.x.total_cmp(&b.rect.min.x))
+        });
+        for anchor in anchors {
+            if !(anchor.role == Role::Label || anchor.role == Role::CheckBox) {
+                continue;
+            }
+            let (y0, y1) = (anchor.rect.min.y - 2.0, anchor.rect.max.y + 2.0);
+            let mut found: Vec<Seen> = self
+                .seen
+                .iter()
+                .filter(inside)
+                .filter(|s| is_input(s.role))
+                // On the row: centred on the label, or a taller box (Notes) beside it.
+                .filter(|s| {
+                    (s.rect.center().y >= y0 && s.rect.center().y <= y1)
+                        || (s.rect.min.y <= anchor.rect.center().y
+                            && s.rect.max.y >= anchor.rect.center().y)
+                })
+                .filter(|s| {
+                    s.rect.min.x >= anchor.rect.max.x - 1.0
+                        || (anchor.role == Role::CheckBox && s.rect == anchor.rect)
+                })
+                .cloned()
+                .collect();
+            found.sort_by(|a, b| a.rect.min.x.total_cmp(&b.rect.min.x));
+            found.dedup_by(|a, b| a.rect == b.rect);
+            if !found.is_empty() {
+                return Ok(found);
+            }
+        }
+        if std::env::var("INSPECTOR_WINDOW_DUMP").is_ok() {
+            eprintln!("-- {section} / {label}: span {top}..{bottom}");
+            for s in self.seen.iter().filter(|s| s.role == Role::Button) {
+                eprintln!("  button {:?} {:?}", s.text, s.rect);
+            }
+            for s in self.seen.iter().filter(inside) {
+                eprintln!("  {:?} {:?} {:?} {}", s.role, s.text, s.rect, s.disabled);
+            }
+        }
+        Err(format!("no field on the row \"{label}\""))
+    }
+
+    /// A collapsed section is opened the way the operator opens it: a click
+    /// on its header.
+    fn expand(&mut self, section: &str) -> Result<(), String> {
+        let (top, bottom) = self.section_span(section)?;
+        let has_body = self
+            .seen
+            .iter()
+            .any(|s| s.rect.center().y > top && s.rect.center().y < bottom && is_input(s.role));
+        if has_body {
+            return Ok(());
+        }
+        let header = self
+            .seen
+            .iter()
+            .find(|s| s.role == Role::Button && s.text == section)
+            .map(|s| s.rect.center())
+            .ok_or_else(|| format!("no header \"{section}\""))?;
+        self.click(header);
+        Ok(())
+    }
+
+    fn edit(&mut self, e: &Edit) -> Result<Option<String>, String> {
+        self.expand(&e.section)?;
+        let inputs = self.row_inputs(&e.section, &e.label)?;
+        let field = inputs.get(e.nth).cloned().ok_or_else(|| {
+            format!(
+                "no field {} on the row \"{}\" ({} found)",
+                e.nth,
+                e.label,
+                inputs.len()
+            )
+        })?;
+        let note = field
+            .disabled
+            .then(|| format!("note: {} is disabled", e.label));
+        let at = Pos2::new(field.rect.min.x + 4.0, field.rect.center().y);
+        match e.action.as_str() {
+            "spin" | "text" => {
+                self.click(at);
+                self.select_all_and_type(&e.value);
+                self.key(Key::Enter, Modifiers::NONE);
+                self.idle(2);
+            }
+            "plain" => {
+                self.click(at);
+                self.select_all_and_type(&e.value);
+                self.idle(2);
+            }
+            "check" | "click" => {
+                self.click(field.rect.center());
+            }
+            "combo" => {
+                // An editable box is a text box with a list button beside it
+                // here (DIFFERENCES.md); the list opens from that button.
+                let opener = if field.role == Role::TextInput {
+                    self.seen
+                        .iter()
+                        .filter(|s| s.role == Role::Button)
+                        .filter(|s| (s.rect.center().y - field.rect.center().y).abs() < 4.0)
+                        .filter(|s| s.rect.min.x >= field.rect.max.x - 1.0)
+                        .min_by(|a, b| a.rect.min.x.total_cmp(&b.rect.min.x))
+                        .map(|s| s.rect.center())
+                        .ok_or("no list button beside the box")?
+                } else {
+                    field.rect.center()
+                };
+                self.click(opener);
+                self.idle(1);
+                let option = self
+                    .seen
+                    .iter()
+                    .filter(|s| s.text == e.value && s.rect.min.y > field.rect.min.y)
+                    .filter(|s| !is_input(s.role))
+                    .min_by(|a, b| a.rect.min.y.total_cmp(&b.rect.min.y))
+                    .cloned();
+                if option.is_none() && std::env::var("INSPECTOR_WINDOW_DUMP").is_ok() {
+                    eprintln!("-- combo {} / {} at {:?}", e.section, e.label, field.rect);
+                    for s in self.seen.iter().filter(|s| {
+                        s.rect.min.y > field.rect.min.y - 30.0
+                            && s.rect.min.y < field.rect.max.y + 300.0
+                    }) {
+                        eprintln!("  {:?} {:?} {:?}", s.role, s.text, s.rect);
+                    }
+                }
+                let Some(option) = option else {
+                    return Err(format!("no entry \"{}\" in the list", e.value));
+                };
+                let option = self.scroll_into_view(option, &e.value);
+                self.click(option.rect.center());
+            }
+            other => return Err(format!("unknown action {other}")),
+        }
+        Ok(note)
+    }
+
+    /// One case, in the oracle's transcript form.
+    fn run(&mut self, case: &Case, defaults: &BTreeMap<String, String>) -> String {
+        let Some(item) = defaults.get(&case.item_type) else {
+            return format!("error: no item of type {} in defaults.xml", case.item_type);
+        };
+        let original = self.open(item);
+        let mut out = Vec::new();
+        // Nothing in the Inspector may grow from one frame to the next.
+        let widest = |w: &Window| w.seen.iter().map(|s| s.rect.max.x).fold(0.0, f32::max);
+        let before = widest(self);
+        self.idle(3);
+        // and every field is inside the panel, where it can be reached.
+        let outside: Vec<String> = self
+            .seen
+            .iter()
+            .filter(|s| (is_input(s.role) || s.role == Role::Button) && s.rect.max.x > WIDTH - 7.0)
+            .map(|s| format!("{:?} \"{}\" to x={:.0}", s.role, s.text, s.rect.max.x))
+            .collect();
+        if !outside.is_empty() {
+            out.push(format!("error: outside the panel: {}", outside.join(", ")));
+        }
+        if widest(self) > before + 0.5 {
+            out.push(format!(
+                "error: the Inspector grows wider every frame ({before} to {})",
+                widest(self)
+            ));
+        }
+        for e in &case.edits {
+            match self.edit(e) {
+                Ok(Some(note)) => out.push(note),
+                Ok(None) => {}
+                Err(problem) => {
+                    out.push(format!("error: {problem}"));
+                    return out.join("\n");
+                }
+            }
+        }
+        // The edit ends where the operator moves on.
+        crate::host::undo::commit_inspector_edit(&mut self.vm);
+        let edited = self.save();
+        out.push(if edited == original {
+            "unchanged".to_string()
+        } else {
+            item_of(&edited)
+        });
+        let undo_text = self
+            .vm
+            .rundown()
+            .undo_stack()
+            .undo_text()
+            .map(str::to_string)
+            .unwrap_or_default();
+        crate::host::undo::undo(&mut self.vm);
+        self.idle(2);
+        let restored = self.save();
+        out.push(if edited == original {
+            if undo_text.is_empty() {
+                "undo: nothing to undo".to_string()
+            } else {
+                format!("undo: \"{undo_text}\"")
+            }
+        } else if restored == original {
+            format!("undo: \"{undo_text}\" gives back the original")
+        } else {
+            format!("undo: \"{undo_text}\" leaves\n{}", item_of(&restored))
+        });
+        out.join("\n")
+    }
+}
+
+#[test]
+fn every_inspector_edit_saves_what_the_original_saves() {
+    let cases = read_cases();
+    let golden = read_golden();
+    let known = read_known();
+    let defaults = read_defaults();
+    let mut window = Window::new();
+    let mut transcript = String::from("# The Rust window, same cases.\n");
+    for case in &cases {
+        transcript.push_str(&format!(
+            "\n== {}\n{}\n",
+            case.line,
+            window.run(case, &defaults)
+        ));
+    }
+    let ours = split_transcript(&transcript);
+    if let Ok(dir) = std::env::var("INSPECTOR_WINDOW_OUT") {
+        std::fs::write(format!("{dir}/inspector_window.rust.txt"), &transcript).ok();
+    }
+
+    let mut differ = Vec::new();
+    let mut stale = Vec::new();
+    for (key, expected) in &golden {
+        let got = ours.get(key).map(String::as_str).unwrap_or("(not run)");
+        let case_line = key.split("  [").next().unwrap_or(key);
+        let listed = known.contains_key(key) || known.contains_key(case_line);
+        if got != expected && !listed {
+            differ.push(format!(
+                "== {key}\n--- original\n{expected}\n--- window\n{got}"
+            ));
+        } else if got == expected && listed {
+            stale.push(key.clone());
+        }
+    }
+    assert_eq!(ours.len(), golden.len(), "every case of the golden is run");
+    assert!(
+        differ.is_empty(),
+        "{} of {} cases differ from the original:\n\n{}",
+        differ.len(),
+        golden.len(),
+        differ.join("\n\n")
+    );
+    assert!(
+        stale.is_empty(),
+        "listed as known differences but now the same: {stale:?}"
+    );
+}

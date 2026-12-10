@@ -45,11 +45,13 @@ pub struct ActionResponse {
 
 /// The Action panel over a view model.
 pub struct ActionPanel<M: ActionViewModel> {
+    /// The view model the tiles come from.
     pub model: M,
     current: Option<usize>,
 }
 
 impl<M: ActionViewModel> ActionPanel<M> {
+    /// A panel over `model`, with nothing selected.
     pub fn new(model: M) -> Self {
         Self {
             model,
@@ -80,10 +82,13 @@ impl<M: ActionViewModel> ActionPanel<M> {
         layout::layout(&sizes, viewport_width, style.scrollbar_extent)
     }
 
+    /// Draws the panel and handles clicks and cursor keys for one frame.
     pub fn ui(&mut self, ui: &mut egui::Ui) -> ActionResponse {
         let before = self.current();
         let style = self.model.theme().style();
 
+        // No egui item spacing: the list sits straight under the tab.
+        ui.spacing_mut().item_spacing.y = 0.0;
         // The tab bar: one tab, always selected.
         let (tab_rect, _) = ui.allocate_exact_size(
             egui::vec2(style.tab_size.0 as f32, style.tab_size.1 as f32),
@@ -97,11 +102,20 @@ impl<M: ActionViewModel> ActionPanel<M> {
             FontId::proportional(FONT_SIZE),
             style.text,
         );
-        ui.add_space(1.0);
 
-        // The list: a 1 px frame around the viewport.
-        let outer = ui.available_rect_before_wrap();
+        // The list: a 1 px frame around the viewport, straight under the tab
+        // (no egui item spacing: Qt has none there).
+        let outer = egui::Rect::from_min_max(
+            egui::pos2(ui.max_rect().left(), tab_rect.bottom()),
+            ui.max_rect().right_bottom(),
+        );
         ui.painter().rect_filled(outer, 0, style.list_background);
+        ui.painter().rect_stroke(
+            outer,
+            0,
+            egui::Stroke::new(1.0, style.frame),
+            egui::StrokeKind::Inside,
+        );
         let viewport_width = (outer.width() - 2.0).max(0.0) as i32;
         let laid = self.layout(ui, viewport_width);
 

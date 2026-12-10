@@ -3,7 +3,7 @@
 //! `DeviceModel` is caspar-db's, which this crate re-exports; the suite is
 //! listed with the core work item, so it is ported here.
 
-use caspar_core::deps::DeviceModel;
+use caspar_core::interfaces::DeviceModel;
 
 #[test]
 fn construction_with_defaults() {

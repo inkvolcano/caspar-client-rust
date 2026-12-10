@@ -86,6 +86,9 @@ the client it belongs to, for anyone who needs the detail.
   instead of typing into a box. Esc keeps the old key, Backspace clears it.
 - On Windows, Alt+Backspace (undo) in a text field goes to the client's
   shortcuts instead of the field.
+- **Ctrl+F6 / Ctrl+Shift+F6** move the keyboard from panel to panel (new). If
+  you bound a hotkey to Ctrl+F6, the hotkey wins and the panel key does
+  nothing.
 - **Safe start:** holding Shift at start asks for a safe start on Windows,
   macOS and Linux on X11, as before. Under Wayland the key cannot be read (Qt
   could not read it there either); the "did not finish starting" question
@@ -181,11 +184,19 @@ number, every command goes to every shadow).
   differently. HTTP errors keep the original wording.
 - The Sheets run sheet PDF has the same table and page layout, set in
   Helvetica.
+- **A server that vanished is noticed.** When a server is switched off or
+  unplugged without closing its connection, the client shows it disconnected
+  after about 20 seconds and reconnects when it is back. The C++ client kept
+  showing it connected for about fifteen minutes. A server that is only slow
+  to answer is never disconnected for it, as before.
 
 ## Going back to the C++ client
 
 You can go back at any time without converting anything: the database and the
-rundown files are the ones the C++ client uses.
+rundown files are the ones the C++ client uses. This is checked by
+having the C++ client's own code read what the Rust client wrote: the
+database, saved rundowns, copied rows and presets, exported preset files,
+layout presets, rundown versions, as-run logs and the Push tool's settings.
 
 - **Windows:** Help > Check for Updates > **Put Back Previous Build** restores
   the build that the last install replaced, without a download, and the Rust
@@ -216,20 +227,24 @@ the window. Until each is, do not use the Rust client for a show that needs it.
   Preview, Clear, Play Now and Panic, with their hotkeys, GPI and OSC triggers.
   Rows fired by Simple Mode, the Shotbox and time triggers are logged but not
   sent. (Work item 100.)
-- **File menu.** New, Open, Open Recent, Save, Save As, Reload and Close,
-  auto-save and the crash recovery prompt. Rundowns from the Repository do
-  open. (Item 101.)
-- **Rundown tabs and split view.** One rundown tab for now; tabs, split panes
-  and the clipboard are ported (item 50) but not yet in the window.
+- ~~**File menu.** New, Open, Open Recent, Save, Save As, Reload and Close,
+  auto-save and the crash recovery prompt.~~ Joined.
+- ~~**Rundown tabs and split view.** Several rundowns in tabs, the split
+  view, copy and paste between rundowns, presets and gateways.~~ Joined.
+  Each tab plays its own items, as in the C++ client.
 - **Inspector.** Item properties cannot be edited in the window yet. (Item 102.)
 - **Live, Preview, audio meters and loudness.** (Item 103.)
 - **Server configuration** from Server Status says "not ported yet". (Item 104.)
 - **Watch folders** are not polled.
+- **Stored data dragged onto the Inspector's template data** is not taken
+  yet; double click it in the Library, or drop it on the selected template
+  row in the rundown, instead.
 - **Layout presets** can be used but not saved from Settings.
-- **Server Status** process control, sheet cache, relay and release checks are
-  empty.
-- Services still to be joined from Settings: relay, template push, GPI box,
-  web server and keep-awake.
+- **Server Status** process control and release checks are empty. (The sheet
+  cache and relay rows work.)
+- Services still to be joined from Settings: GPI box and keep-awake.
+  (Template push, Push my changes..., the relay, Settings > Sheets, the web
+  server address and the Live Run Sheet check are joined.)
 - **Install and Put Back on macOS and Linux** are by hand, as above.
 - Keypad Enter as a hotkey (see *Keyboard*), and HTTP cookies and non-Basic
   authentication (see *Network items*) are not planned for the first release.

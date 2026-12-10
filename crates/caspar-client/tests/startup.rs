@@ -162,11 +162,11 @@ fn markers_and_exit_code_of_a_normal_session() {
     assert!(!dir.join("running.marker").exists());
 
     let log = log(&home);
-    let version = concat!(
-        "Starting CasparCG Client 2.3.1.",
-        env!("CASPAR_GIT_VERSION")
+    let version = format!(
+        "Starting CasparCG Client 2.3.1.{}",
+        caspar_ui::shell::version::BUILD_VERSION
     );
-    assert!(log.contains(version), "{log}");
+    assert!(log.contains(&version), "{log}");
     assert!(log.contains("Using SQLite in memory database"), "{log}");
     assert!(log.contains("Starting the client took "), "{log}");
     assert!(!log.contains("did not close normally"), "{log}");
@@ -231,7 +231,6 @@ fn sqlitepath_relative_to_the_working_folder() {
 /// (`loadConfiguration` fires `OpenRundownEvent(args->rundown)`), and kept as
 /// given, so Open Recent lists it relative as the original did.
 #[test]
-#[ignore = "needs PR #121 (rundown files in the window); passes with it merged"]
 fn rundown_relative_to_the_working_folder() {
     if !display() {
         return;
@@ -258,7 +257,6 @@ fn rundown_relative_to_the_working_folder() {
 /// tab stays empty and nothing is said or remembered; the client runs and
 /// closes as usual.
 #[test]
-#[ignore = "needs PR #121 (rundown files in the window); passes with it merged"]
 fn rundown_that_is_not_there() {
     if !display() {
         return;

@@ -50,6 +50,9 @@ NDI_GOLDEN="$ROOT/crates/caspar-ndi/tests/golden"
 cp "$GOLDEN/ORIGINAL_COMMIT" "$NDI_GOLDEN/ORIGINAL_COMMIT"
 
 # Every oracle in its own folder: oracle/<name>/build.sh <client checkout>.
+# tools/ci/run-oracles.sh sets ORACLE_ROOT_ONLY=1 and runs each one itself, so
+# that one failing oracle does not stop the rest.
+[ -n "${ORACLE_ROOT_ONLY:-}" ] && exit 0
 for script in "$HERE"/*/build.sh; do
     [ -x "$script" ] || continue
     echo "running $script"

@@ -7,7 +7,9 @@ use caspar_amcp::commands as c;
 /// The fields `BlendModeCommand` gives the widget.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BlendModeItem {
+    /// State every command or item shares.
     pub base: ItemBase,
+    /// Blend mode.
     pub blend_mode: String,
 }
 

@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::io::Write;
 use std::sync::{Arc, Mutex};
 
-use caspar_updater::deps::{Device, Devices, Settings};
+use caspar_updater::host::{DeviceModel, Devices, Settings};
 use caspar_updater::http::scripted::ScriptedHttp;
 use caspar_updater::process_control::Processes;
 use caspar_updater::server_download::{size_text, InstallOutcome, Row, ServerDownload};
@@ -30,11 +30,11 @@ impl Settings for MapSettings {
 
 #[derive(Default)]
 struct DeviceList {
-    devices: Mutex<Vec<Device>>,
+    devices: Mutex<Vec<DeviceModel>>,
     connected: Mutex<Vec<String>>,
 }
 impl Devices for DeviceList {
-    fn all(&self) -> Vec<Device> {
+    fn all(&self) -> Vec<DeviceModel> {
         self.devices.lock().unwrap().clone()
     }
     fn set_server_path(&self, name: &str, path: &str) {
@@ -152,11 +152,11 @@ fn setup(zip: &[u8], digest: &str) -> Setup {
     );
 
     let devices = Arc::new(DeviceList::default());
-    devices.devices.lock().unwrap().push(Device {
+    devices.devices.lock().unwrap().push(DeviceModel {
         name: "Studio".into(),
         version: "2.4.3 abc Stable".into(),
         server_path: old.clone(),
-        ..Device::default()
+        ..DeviceModel::default()
     });
 
     Setup {

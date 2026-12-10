@@ -1,0 +1,124 @@
+# Visual parity fixture for the Live, Preview, Audio Levels and NDI panels
+# and the Presenter View dialog (work item 186). One block per picture, each
+# rendered in a fresh process by oracle/visual_media (the C++ client's
+# widgets) and by caspar-visual-media (the Rust panels), with the same data:
+#
+#   scene NAME                 starts a block; the picture is NAME.png
+#   panel live|preview|levels|ndi|presenter
+#   size W H                   the widget's size in pixels (panels keep their
+#                              own fixed height where the original sets one)
+#   config NAME VALUE          a configuration row (rest of the line is VALUE)
+#   device NAME|CHANNELS       a server (127.0.0.1:1, never connected)
+#   media NAME|DEVICE|TYPE     a library row with thumbnail.png as its thumbnail
+#   select NAME|DEVICE|TYPE    a library item selected (LibraryItemSelectedEvent)
+#   levels V1 .. V8            one OSC audio reading for the first server's
+#                              channel 1 (int32 peaks, as the server sends)
+#   safe-start                 SafeStart::setActive(true)
+#   ndi-available              the NDI panel as if the runtime had loaded
+#                              (the C++ client loads it on Windows only)
+#   collapse                   the panel menu's Collapse
+
+scene 01-live
+panel live
+size 300 188
+
+scene 02-live-collapsed
+panel live
+size 300 188
+collapse
+
+scene 03-preview-empty
+panel preview
+size 300 188
+
+scene 04-preview-thumbnail
+panel preview
+size 300 188
+device Studio A|2
+media AMB|Studio A|STILL
+select AMB|Studio A|STILL
+
+scene 05-preview-movie-not-found
+panel preview
+size 300 188
+config PreviewLegacyMode false
+config PreviewShowMovies true
+device Studio A|2
+select GO1080P25|Studio A|MOVIE
+
+scene 06-preview-collapsed
+panel preview
+size 300 188
+collapse
+
+scene 07-levels-no-server
+panel levels
+size 386 147
+
+scene 08-levels-one-server
+panel levels
+size 386 147
+device Studio A|2
+
+scene 09-levels-reading
+panel levels
+size 386 147
+device Studio A|2
+levels 1518500249 1073741824 536870912 214748364 67882551 21474836 2147483647 0
+
+scene 10-levels-two-servers
+panel levels
+size 386 147
+device Studio A|1
+device Studio B|2
+
+scene 11-levels-collapsed
+panel levels
+size 386 147
+collapse
+
+scene 12-ndi-runtime-missing
+panel ndi
+size 300 188
+
+scene 13-ndi-safe-start
+panel ndi
+size 300 188
+safe-start
+
+scene 14-ndi-one-output
+panel ndi
+size 300 188
+ndi-available
+
+scene 15-ndi-four-outputs
+panel ndi
+size 300 188
+ndi-available
+config NdiOutputCount 4
+config NdiLayout 2x2
+
+scene 16-ndi-collapsed
+panel ndi
+size 300 188
+ndi-available
+collapse
+
+scene 17-presenter-no-server
+panel presenter
+size 560 260
+
+scene 18-presenter-not-connected
+panel presenter
+size 560 260
+device Studio A|2
+
+scene 19-presenter-on
+panel presenter
+size 560 260
+device Studio A|2
+config LiveRunSheet true
+config PresenterOutputOn true
+config PresenterOutputServer Studio A
+config PresenterOutputChannel 2
+config PresenterOutputLayer 999

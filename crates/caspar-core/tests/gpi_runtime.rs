@@ -9,8 +9,8 @@ mod common;
 
 use std::sync::{Arc, Mutex};
 
-use caspar_core::deps::{GpiDevice, GpiPortModel, GpoPortModel, PlayoutType, Store};
 use caspar_core::gpi_runtime::{run_worker, GpiEvent};
+use caspar_core::interfaces::{GpiDevice, GpiPortModel, GpoPortModel, PlayoutType, Store};
 use caspar_core::{
     GpiBindings, GpiCommand, GpiManager, GpiOutputFields, GpiOutputs, GpiRuntime, GpiUpdate,
 };
@@ -118,6 +118,8 @@ fn take(log: &Log) -> Vec<String> {
     std::mem::take(&mut log.lock().unwrap())
 }
 
+// difference: core/gpi-box-driven-one-worker-task
+// difference: core/gpidevice-trigger-gpo-port-never-set
 #[tokio::test]
 async fn commands_reach_the_device_in_order() {
     let s = setup();
@@ -227,6 +229,7 @@ async fn pulses_become_the_bound_action_and_follow_binding_changes() {
     assert!(s.runtime.pump().is_empty());
 }
 
+// difference: core/isconnected-read-from-last-connectionstatechanged-ui
 #[tokio::test]
 async fn connection_state_is_tracked_for_every_handle() {
     let mut s = setup();
@@ -459,4 +462,17 @@ mod real_box {
         expect(&mut b, "21").await;
         expect(&mut b, "20").await;
     }
+}
+
+// difference: core/gpibindings-port-port-no-gpiport-row
+#[test]
+fn a_port_with_no_row_has_no_action() {
+    let bindings = GpiBindings::from_ports(&[GpiPortModel::new(0, true, PlayoutType::Play)]);
+    assert_eq!(bindings.get(0), Some(PlayoutType::Play));
+    assert_eq!(bindings.get(7), None);
+    // Asking did not add a row (the original's operator[] would have).
+    assert_eq!(
+        bindings,
+        GpiBindings::from_ports(&[GpiPortModel::new(0, true, PlayoutType::Play)])
+    );
 }

@@ -1,16 +1,19 @@
 [package]
 name = "caspar-panel-settings"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+publish = false
 description = "Settings and configuration dialogs of the CasparCG client, as egui views"
 
 [dependencies]
 chrono = { workspace = true }
 chrono-tz = { workspace = true }
 egui = { workspace = true }
-caspar-common = { path = "../caspar-common" }
+caspar-common = { path = "../caspar-common", features = ["egui"] }
 caspar-db = { path = "../caspar-db" }
+caspar-sheets = { path = "../caspar-sheets" }
 qtcompat = { path = "../qtcompat" }
 roxmltree = { workspace = true }
 

@@ -6,19 +6,32 @@ use crate::effect::{Effect, Scheduler};
 use crate::PlayoutType;
 use caspar_amcp::commands as amcp;
 
+/// The fields of `SolidColorCommand` this item plays with.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SolidColorCommand {
+    /// Channel on the server.
     pub channel: i32,
+    /// Video layer on the channel.
     pub videolayer: i32,
+    /// Delay before the item fires.
     pub delay: i32,
+    /// Duration of the item.
     pub duration: i32,
+    /// Whether the item is skipped when the rundown plays.
     pub disabled: bool,
+    /// Whether the item waits for the next `Next` trigger instead of firing on play.
     pub trigger_on_next: bool,
+    /// Colour.
     pub color: String,
+    /// Transition type (`CUT`, `MIX`, `PUSH`, ...).
     pub transition: String,
+    /// Transition duration, in frames.
     pub transition_duration: i32,
+    /// Tween (easing curve) of the transition.
     pub tween: String,
+    /// Transition direction (`LEFT` or `RIGHT`).
     pub direction: String,
+    /// Whether the clip is loaded with `AUTO`, to play when the current one ends.
     pub use_auto: bool,
 }
 
@@ -41,13 +54,17 @@ impl Default for SolidColorCommand {
     }
 }
 
+/// A solid colour item as it plays out: its command and play state.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SolidColor {
+    /// The item's command: the settings it plays with.
     pub command: SolidColorCommand,
+    /// Play state.
     pub state: PlayState,
 }
 
 impl SolidColor {
+    /// Creates a `SolidColor` from the given parts.
     pub fn new(command: SolidColorCommand) -> Self {
         SolidColor {
             command,
@@ -90,6 +107,7 @@ impl SolidColor {
         }
     }
 
+    /// Runs the item's stop action and returns the effects to carry out.
     pub fn execute_stop(&mut self, ctx: &Context) -> Vec<Effect> {
         let mut out = vec![Effect::Cancel(Scheduler::Main)];
         out.extend(layer::stop(
@@ -166,6 +184,7 @@ impl SolidColor {
         ctx.send_preview(|preview| vec![self.load_color(preview, false)])
     }
 
+    /// Runs the item's clear videolayer action and returns the effects to carry out.
     pub fn execute_clear_videolayer(&mut self, ctx: &Context) -> Vec<Effect> {
         let mut out = vec![Effect::Cancel(Scheduler::Main)];
         out.extend(layer::clear_videolayer(
@@ -177,6 +196,7 @@ impl SolidColor {
         out
     }
 
+    /// Runs the item's clear channel action and returns the effects to carry out.
     pub fn execute_clear_channel(&mut self, ctx: &Context) -> Vec<Effect> {
         let mut out = vec![Effect::Cancel(Scheduler::Main)];
         out.extend(layer::clear_channel(ctx, self.command.channel));
@@ -186,9 +206,12 @@ impl SolidColor {
 }
 
 /// `QString::toInt(nullptr, 16)` on a two-character slice: surrounding
-/// whitespace allowed, an optional sign and `0x`, and 0 for anything else.
+/// ASCII whitespace allowed (not other Unicode spaces), an optional sign and
+/// `0x`, and 0 for anything else. Qt parses a C string here, so the text
+/// ends at a NUL.
 fn hex_to_int(text: &str) -> i32 {
-    let t = text.trim();
+    let text = text.split('\0').next().unwrap_or("");
+    let t = text.trim_matches(|c: char| matches!(c, ' ' | '\t' | '\n' | '\x0b' | '\x0c' | '\r'));
     let (negative, digits) = match t.as_bytes().first() {
         Some(b'-') => (true, &t[1..]),
         Some(b'+') => (false, &t[1..]),
@@ -225,8 +248,15 @@ fn hex2(value: i32) -> String {
 /// or `#RRGGBB`) with red, green and blue multiplied by alpha, as CasparCG's
 /// colour producer expects, written `#aarrggbb`.
 pub fn premultiplied_color(color: &str) -> String {
-    let hex: Vec<char> = color.chars().filter(|c| *c != '#').collect();
-    let mid = |from: usize| -> String { hex.iter().skip(from).take(2).collect() };
+    // QString::length and mid count UTF-16 units: a character outside the
+    // BMP is two, and a slice holding half of one reads as no number.
+    let hex: Vec<u16> = color
+        .encode_utf16()
+        .filter(|u| *u != u16::from(b'#'))
+        .collect();
+    let mid = |from: usize| -> String {
+        String::from_utf16_lossy(&hex[from.min(hex.len())..(from + 2).min(hex.len())])
+    };
     let (alpha, red, green, blue) = if hex.len() >= 8 {
         (
             hex_to_int(&mid(0)),
@@ -255,6 +285,16 @@ pub fn premultiplied_color(color: &str) -> String {
 mod tests {
     use super::super::testing::*;
     use super::*;
+
+    #[test]
+    fn color_text_is_read_as_qt_reads_it() {
+        // Qt 6.4 through oracle/playout (tests/differential.rs found these):
+        // toInt(16) ends at a NUL, and lengths count UTF-16 units.
+        assert_eq!(premultiplied_color("A01\0"), "#ffa00100");
+        assert_eq!(premultiplied_color("dmZ44\0"), "#ff000004");
+        assert_eq!(premultiplied_color("\u{10000}Green\u{a1}"), "#00000000");
+        assert_eq!(premultiplied_color("\u{2003}as"), "#ff000000");
+    }
 
     #[test]
     fn load_is_scheduled_and_next_always_plays() {

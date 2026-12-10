@@ -5,10 +5,12 @@
 
 use std::collections::BTreeMap;
 
-use crate::deps::{ConfigStore, TriggerBankSource};
+use crate::host::{ConfigStore, TriggerBankSource};
 use crate::rules::qt::to_int;
 
+/// How many banks there are.
 pub const BANK_COUNT: i32 = 9;
+/// The panel's minimum height setting.
 pub const MIN_HEIGHT_SETTING: &str = "MinHeight_TriggerBanks";
 /// The Minimum Height menu's choices; 0 is "None".
 pub const MIN_HEIGHTS: [i32; 5] = [0, 30, 50, 80, 100];
@@ -18,23 +20,32 @@ pub const COMPACT_HEIGHT: i32 = 25;
 /// One assigned bank's row.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BankEntry {
+    /// The bank number, 1 to 9.
     pub bank: i32,
+    /// The item's label.
     pub label: String,
     /// "channel-layer"
     pub channel_text: String,
+    /// The channel.
     pub channel: i32,
 }
 
 /// Row sizes for normal and Big Bold display.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RowSizes {
+    /// The bank number's font size.
     pub bank_font: i32,
+    /// The bank number's width.
     pub bank_width: i32,
+    /// The bank number's height.
     pub bank_height: i32,
+    /// The label's font size.
     pub item_font: i32,
+    /// The channel badge's size.
     pub channel_size: (i32, i32),
 }
 
+/// The row sizes for normal or Big & Bold display.
 pub fn row_sizes(big_bold: bool) -> RowSizes {
     if big_bold {
         RowSizes {
@@ -56,18 +67,25 @@ pub fn row_sizes(big_bold: bool) -> RowSizes {
 }
 
 #[derive(Debug, Clone)]
+/// The Trigger Banks panel: which item each bank fires, without the widgets.
 pub struct TriggerBanks {
     /// By bank, so rows come out in bank order.
     pub entries: BTreeMap<i32, BankEntry>,
+    /// Bank icons are shown.
     pub show_bank_icons: bool,
+    /// Big & Bold display.
     pub big_bold: bool,
+    /// The panel is anywhere in the layout.
     pub placed: bool,
+    /// The panel is collapsed.
     pub collapsed: bool,
+    /// The panel's minimum height; 0 for none.
     pub min_height: i32,
     lit: [bool; BANK_COUNT as usize],
 }
 
 impl TriggerBanks {
+    /// A panel with its settings from `config`.
     pub fn new(config: &dyn ConfigStore) -> Self {
         let icons = config.get("ShowBankIcons");
         Self {
@@ -139,6 +157,7 @@ impl TriggerBanks {
         self.rebuild_all(source);
     }
 
+    /// Rebuilds every bank's row from `source`.
     pub fn rebuild_all(&mut self, source: &dyn TriggerBankSource) {
         self.entries.clear();
         for bank in 1..=BANK_COUNT {
@@ -149,15 +168,18 @@ impl TriggerBanks {
         self.update_icons(source);
     }
 
+    /// Sets and saves the minimum height.
     pub fn set_min_height(&mut self, config: &mut dyn ConfigStore, height: i32) {
         config.set(MIN_HEIGHT_SETTING, &height.to_string());
         self.min_height = height;
     }
 
+    /// Collapses or expands the panel.
     pub fn toggle_collapse(&mut self) {
         self.collapsed = !self.collapsed;
     }
 
+    /// The menu text: Expand or Collapse.
     pub fn collapse_action_text(&self) -> &'static str {
         if self.collapsed {
             "Expand"
@@ -170,7 +192,7 @@ impl TriggerBanks {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::{ItemData, MemoryConfig};
+    use crate::host::{ItemData, MemoryConfig};
     use std::collections::HashMap;
 
     struct Banks(HashMap<i32, ItemData>);

@@ -1,20 +1,24 @@
 //! The Trigger Banks panel: the B1-B9 indicators and a row per assigned bank.
 
-use egui::{Align, Button, Layout, RichText, Sense, Ui, Vec2};
+use egui::{Align, Layout, RichText, Ui, Vec2};
 
-use super::{channel_color, rgba};
-use crate::deps::ConfigStore;
+use super::{channel_color, chip, rgba};
+use crate::host::ConfigStore;
 use crate::trigger_banks::{row_sizes, TriggerBanks, BANK_COUNT, MIN_HEIGHTS};
 
+/// The Trigger Banks panel.
 pub struct TriggerBanksPanel {
+    /// The banks.
     pub banks: TriggerBanks,
 }
 
 impl TriggerBanksPanel {
+    /// A panel over `banks`.
     pub fn new(banks: TriggerBanks) -> Self {
         Self { banks }
     }
 
+    /// Draws the panel for one frame.
     pub fn ui(&mut self, ui: &mut Ui, config: &mut dyn ConfigStore) {
         ui.horizontal(|ui| {
             ui.label(RichText::new("Trigger Banks").strong());
@@ -38,15 +42,21 @@ impl TriggerBanksPanel {
                         self.banks.toggle_collapse();
                         ui.close();
                     }
-                });
+                })
+                .response
+                .accessible_name("Menu");
             });
         });
         if self.banks.collapsed {
             return;
         }
         ui.set_min_height(self.banks.min_height as f32);
+        // banksOuterLayout: 4 px apart; the icons 4 px below the header.
+        ui.spacing_mut().item_spacing = Vec2::new(4.0, 4.0);
         if self.banks.show_bank_icons {
+            ui.add_space(4.0);
             ui.horizontal(|ui| {
+                // Nine labels sharing the row (stretch 1 each), 20 px high.
                 let width = ((ui.available_width() - 4.0 * (BANK_COUNT - 1) as f32)
                     / BANK_COUNT as f32)
                     .max(16.0);
@@ -54,55 +64,72 @@ impl TriggerBanksPanel {
                     let (fill, text) = if self.banks.is_lit(bank) {
                         (rgba(255, 165, 0, 220), egui::Color32::WHITE)
                     } else {
-                        (rgba(60, 60, 60, 200), rgba(100, 100, 100, 200))
+                        // The original's grey on grey (100 on 60) vanishes
+                        // on the Light theme; the unlit label stays dim but
+                        // readable (item 121).
+                        let fill = rgba(60, 60, 60, 200);
+                        let under = ui.visuals().panel_fill;
+                        let text = caspar_common::contrast::readable_text_egui(
+                            egui::Color32::from_gray(170),
+                            fill,
+                            under,
+                        );
+                        (fill, text)
                     };
-                    ui.add_sized(
+                    chip(
+                        ui,
                         Vec2::new(width, 20.0),
-                        Button::new(
-                            RichText::new(format!("B{bank}"))
-                                .size(10.0)
-                                .strong()
-                                .color(text),
-                        )
-                        .fill(fill)
-                        .sense(Sense::hover()),
+                        fill,
+                        &format!("B{bank}"),
+                        10.0,
+                        text,
                     );
                 }
             });
         }
         let sizes = row_sizes(self.banks.big_bold);
-        for entry in self.banks.entries.values() {
+        // banksEntriesLayout: rows 2 px apart, 1 px margins inside each.
+        ui.spacing_mut().item_spacing.y = 0.0;
+        for (i, entry) in self.banks.entries.values().enumerate() {
+            ui.add_space(if i == 0 { 5.0 } else { 3.0 });
             ui.horizontal(|ui| {
-                ui.add_sized(
-                    Vec2::new(sizes.bank_width as f32, sizes.bank_height as f32),
-                    Button::new(
-                        RichText::new(format!("B{}", entry.bank))
-                            .size(sizes.bank_font as f32)
-                            .strong()
-                            .color(egui::Color32::WHITE),
-                    )
-                    .fill(rgba(255, 165, 0, 200))
-                    .sense(Sense::hover()),
+                let bank = Vec2::new(sizes.bank_width as f32, sizes.bank_height as f32);
+                chip(
+                    ui,
+                    bank,
+                    rgba(255, 165, 0, 200),
+                    &format!("B{}", entry.bank),
+                    sizes.bank_font as f32,
+                    egui::Color32::WHITE,
                 );
-                ui.label(
-                    RichText::new(&entry.label)
-                        .size(sizes.item_font as f32)
-                        .color(rgba(200, 200, 200, 200)),
+                let channel = Vec2::new(sizes.channel_size.0 as f32, sizes.channel_size.1 as f32);
+                // The item's label takes what is left and is cut there.
+                let width = (ui.available_width() - channel.x - 4.0).max(0.0);
+                ui.allocate_ui_with_layout(
+                    Vec2::new(width, bank.y),
+                    Layout::left_to_right(Align::Center),
+                    |ui| {
+                        ui.set_width(width);
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(&entry.label)
+                                    .size(sizes.item_font as f32)
+                                    .color(rgba(200, 200, 200, 200)),
+                            )
+                            .truncate(),
+                        );
+                    },
                 );
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.add_sized(
-                        Vec2::new(sizes.channel_size.0 as f32, sizes.channel_size.1 as f32),
-                        Button::new(
-                            RichText::new(&entry.channel_text)
-                                .size(if self.banks.big_bold { 14.0 } else { 10.0 })
-                                .strong()
-                                .color(egui::Color32::WHITE),
-                        )
-                        .fill(channel_color(entry.channel))
-                        .sense(Sense::hover()),
-                    );
-                });
+                chip(
+                    ui,
+                    channel,
+                    channel_color(entry.channel),
+                    &entry.channel_text,
+                    if self.banks.big_bold { 14.0 } else { 10.0 },
+                    egui::Color32::WHITE,
+                );
             });
+            ui.add_space(1.0);
         }
     }
 }

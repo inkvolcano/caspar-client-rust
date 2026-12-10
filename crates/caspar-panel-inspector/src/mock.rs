@@ -3,22 +3,32 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use crate::deps::{
+use crate::host::{
     DeviceInfo, FormatInfo, InspectorEvent, InspectorHost, ItemId, ItemKind, KeyValue, LibraryItem,
     ListKind, TemplateScanRead, Value,
 };
 use crate::section::Selection;
 
 #[derive(Default)]
+/// An [`InspectorHost`] over plain data, for tests and the example.
 pub struct MockHost {
+    /// Items: kind and properties.
     pub items: HashMap<ItemId, (ItemKind, BTreeMap<String, Value>)>,
+    /// Each item's Library entry.
     pub library: HashMap<ItemId, LibraryItem>,
+    /// Database lists.
     pub lists: HashMap<ListKind, Vec<String>>,
+    /// The servers.
     pub devices: Vec<DeviceInfo>,
+    /// Configuration rows.
     pub config: HashMap<String, String>,
+    /// Template files' text, by path.
     pub templates: HashMap<String, String>,
+    /// Events emitted, in order.
     pub events: Vec<InspectorEvent>,
+    /// The clipboard.
     pub clipboard: String,
+    /// The id the next item gets.
     pub next_id: ItemId,
 }
 

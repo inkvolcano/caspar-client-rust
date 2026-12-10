@@ -5,19 +5,26 @@
 
 use egui::{RichText, Ui};
 
-use crate::deps::SettingsBackend;
+use crate::host::SettingsBackend;
 
 /// What the About dialog shows about this build.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BuildInfo {
+    /// Major version.
     pub major: u32,
+    /// Minor version.
     pub minor: u32,
+    /// Revision.
     pub revision: u32,
+    /// Build time stamp.
     pub build_timestamp: String,
+    /// Build revision.
     pub build_revision: String,
+    /// Database version.
     pub database_version: String,
     /// The toolkit line: the original names its Qt; this names egui.
     pub toolkit: String,
+    /// Pointer width in bits.
     pub pointer_bits: u32,
 }
 
@@ -55,8 +62,17 @@ impl BuildInfo {
     }
 }
 
+/// Where the About dialog's licence link goes.
 pub const LICENSE_URL: &str = "https://raw.githubusercontent.com/CasparCG/Client/main/LICENSE";
+/// Where the About dialog's website link goes.
 pub const WEBSITE_URL: &str = "http://casparcg.com/";
+
+/// The trademark line NDI's licence asks for in an application's About box,
+/// with the link to ndi.video it asks for beside it. The original's About box
+/// has neither (DIFFERENCES.md).
+pub const NDI_TRADEMARK: &str = "NDI® is a registered trademark of Vizrt NDI AB.";
+/// Where [`NDI_TRADEMARK`] links to.
+pub const NDI_URL: &str = "https://ndi.video/";
 
 /// The About window's title, for the host's window (`AboutDialog.ui`).
 pub const ABOUT_TITLE: &str = "About";
@@ -80,6 +96,13 @@ pub fn about_ui(ui: &mut Ui, info: &BuildInfo) -> bool {
         ui.spacing_mut().item_spacing.x = 0.0;
         ui.label("More information is available at ");
         ui.hyperlink_to("casparcg.com", WEBSITE_URL);
+        ui.label(".");
+    });
+    ui.add_space(4.0);
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        ui.label(format!("{NDI_TRADEMARK} See "));
+        ui.hyperlink_to("ndi.video", NDI_URL);
         ui.label(".");
     });
     ui.add_space(8.0);
@@ -109,8 +132,11 @@ pub fn help_ui(ui: &mut Ui) -> bool {
 /// A block of the change list as the egui view draws it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Block {
+    /// A heading of this level.
     Heading(u8, String),
+    /// A paragraph.
     Paragraph(String),
+    /// A list item.
     Item(String),
 }
 
@@ -228,8 +254,15 @@ fn decode_entities(text: &str) -> String {
 
 /// The What's New window: the change list and "Don't show on startup".
 pub struct WhatsNewDialog {
+    /// Whether "hide on startup" is ticked.
     pub hide_on_startup: bool,
+    /// The change list.
     pub blocks: Vec<Block>,
+    /// Each block's height at a width, measured once, so a frame lays out
+    /// only the blocks in view. The list is long (CHANGES.html is over
+    /// 300 KB): laying all of it out every frame kept about 50 MB of text
+    /// layouts alive while the window was open (tests/leaks).
+    heights: Option<(f32, Vec<f32>)>,
 }
 
 impl WhatsNewDialog {
@@ -245,6 +278,7 @@ impl WhatsNewDialog {
         WhatsNewDialog {
             hide_on_startup: backend.config("HideWhatsNew") == "true",
             blocks,
+            heights: None,
         }
     }
 
@@ -279,31 +313,75 @@ impl WhatsNewDialog {
         if ok {
             self.accept(backend);
         }
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            for block in &self.blocks {
-                match block {
-                    Block::Heading(level, text) => {
-                        let size = match level {
-                            1 => 22.0,
-                            2 => 18.0,
-                            _ => 15.0,
-                        };
-                        ui.add_space(6.0);
-                        ui.label(RichText::new(text).strong().size(size));
-                    }
-                    Block::Paragraph(text) => {
-                        ui.label(text);
-                    }
-                    Block::Item(text) => {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label("\u{2022}");
-                            ui.label(text);
-                        });
-                    }
-                }
+        let blocks = &self.blocks;
+        let heights = &mut self.heights;
+        egui::ScrollArea::vertical().show_viewport(ui, |ui, viewport| {
+            let width = ui.available_width();
+            let gap = ui.spacing().item_spacing.y;
+            let origin = ui.max_rect().min;
+            if heights.as_ref().is_none_or(|(at, _)| *at != width) {
+                // Each block laid out once, unseen, for its height.
+                let measured = blocks
+                    .iter()
+                    .map(|block| {
+                        let rect =
+                            egui::Rect::from_min_size(origin, egui::vec2(width, f32::INFINITY));
+                        let mut child =
+                            ui.new_child(egui::UiBuilder::new().max_rect(rect).invisible());
+                        draw_block(&mut child, block);
+                        child.min_rect().height()
+                    })
+                    .collect();
+                *heights = Some((width, measured));
             }
+            let Some((_, heights)) = heights.as_ref() else {
+                return;
+            };
+            let mut top = 0.0;
+            for (block, height) in blocks.iter().zip(heights) {
+                let bottom = top + height;
+                if bottom >= viewport.min.y && top <= viewport.max.y {
+                    let rect = egui::Rect::from_min_size(
+                        origin + egui::vec2(0.0, top),
+                        egui::vec2(width, *height),
+                    );
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+                        draw_block(ui, block)
+                    });
+                }
+                top = bottom + gap;
+            }
+            // The whole list's height, so the scroll bar is right.
+            ui.expand_to_include_rect(egui::Rect::from_min_size(
+                origin,
+                egui::vec2(width, (top - gap).max(0.0)),
+            ));
         });
         ok
+    }
+}
+
+/// One block of the change list.
+fn draw_block(ui: &mut Ui, block: &Block) {
+    match block {
+        Block::Heading(level, text) => {
+            let size = match level {
+                1 => 22.0,
+                2 => 18.0,
+                _ => 15.0,
+            };
+            ui.add_space(6.0);
+            ui.label(RichText::new(text).strong().size(size));
+        }
+        Block::Paragraph(text) => {
+            ui.label(text);
+        }
+        Block::Item(text) => {
+            ui.horizontal_wrapped(|ui| {
+                ui.label("\u{2022}");
+                ui.label(text);
+            });
+        }
     }
 }
 
@@ -349,6 +427,7 @@ pub const ICONS: [&str; 36] = [
     "\u{1f4cd}",
     "\u{1f3af}",
 ];
+/// Icons in each row of the picker.
 pub const ICONS_PER_ROW: usize = 6;
 /// The custom field's `setMaxLength(4)`: four UTF-16 units.
 pub const CUSTOM_MAX_LENGTH: usize = 4;
@@ -358,11 +437,15 @@ pub const CUSTOM_MAX_LENGTH: usize = 4;
 pub enum IconChoice {
     /// The icon, trimmed; empty for none.
     Chosen(String),
+    /// Cancelled.
     Cancelled,
 }
 
+/// The Simple Mode icon picker.
 pub struct SimpleIconDialog {
+    /// The icon set when the dialog opened.
     pub current: String,
+    /// The custom icon text.
     pub custom: String,
 }
 
@@ -384,6 +467,7 @@ impl SimpleIconDialog {
     /// The window title, for the host's window.
     pub const TITLE: &'static str = "Select Icon";
 
+    /// A picker opened on the current icon.
     pub fn new(current_icon: &str) -> Self {
         SimpleIconDialog {
             current: current_icon.to_string(),
@@ -396,6 +480,7 @@ impl SimpleIconDialog {
         self.custom.trim().to_string()
     }
 
+    /// Draws the dialog; `Some` when it closed.
     pub fn ui(&mut self, ui: &mut Ui) -> Option<IconChoice> {
         let mut choice = None;
         egui::Grid::new("icon grid")
@@ -474,6 +559,16 @@ mod tests {
                 "Database revision 262".to_string(),
             ]
         );
+    }
+
+    #[test]
+    fn about_carries_the_ndi_trademark_line() {
+        // The wording NDI's SDK licence prescribes, and the link it asks for.
+        assert_eq!(
+            NDI_TRADEMARK,
+            "NDI\u{ae} is a registered trademark of Vizrt NDI AB."
+        );
+        assert_eq!(NDI_URL, "https://ndi.video/");
     }
 
     #[test]

@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex};
 
 use caspar_panel_settings::rules::CommonServerConfig;
 use caspar_panel_settings::server_config::{Request, ServerConfigDialog, ServerHost};
-use caspar_updater::deps::Devices;
+use caspar_updater::host::Devices;
 use caspar_updater::platform;
 use caspar_updater::process_control::{self as pc, Processes};
 use eframe::egui;
@@ -31,6 +31,7 @@ pub struct ShellServerHost {
 }
 
 impl ShellServerHost {
+    /// A host that runs process work on this runtime.
     pub fn new(processes: Arc<dyn Processes>, handle: tokio::runtime::Handle) -> Self {
         ShellServerHost {
             processes,
@@ -203,7 +204,9 @@ impl Pickers for NativePickers {
 
 /// The open window.
 pub struct ServerConfigWindow {
+    /// The dialog.
     pub dialog: ServerConfigDialog<CommonServerConfig>,
+    /// What the dialog reaches on this machine.
     pub host: ShellServerHost,
     /// Set when asked to open while already open: the next frame raises it.
     raise: bool,
@@ -312,7 +315,7 @@ impl ServerConfigWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use caspar_updater::deps::Device;
+    use caspar_updater::host::DeviceModel;
 
     struct NoProcesses;
     impl Processes for NoProcesses {
@@ -338,8 +341,8 @@ mod tests {
 
     struct OneServer(String);
     impl Devices for OneServer {
-        fn all(&self) -> Vec<Device> {
-            vec![Device {
+        fn all(&self) -> Vec<DeviceModel> {
+            vec![DeviceModel {
                 name: "Studio A".into(),
                 address: "127.0.0.1".into(),
                 port: 5250,
@@ -347,6 +350,7 @@ mod tests {
                 template_path: String::new(),
                 media_path: String::new(),
                 server_path: self.0.clone(),
+                ..DeviceModel::default()
             }]
         }
         fn set_server_path(&self, _: &str, _: &str) {}

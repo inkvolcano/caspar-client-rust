@@ -7,12 +7,16 @@ use crate::actions_dialog::{parse_color, DialogResult, SheetsActionsDialog};
 use crate::panel::{SheetsActionDef, SheetsPanelModel, POLL_CHOICES};
 use egui::{Color32, RichText, Stroke};
 
+/// The Sheets panel: the model and its dialog, drawn with egui.
 pub struct SheetsPanel {
+    /// The panel's state.
     pub model: SheetsPanelModel,
+    /// The actions dialog, while it is open.
     pub dialog: Option<SheetsActionsDialog>,
 }
 
 impl SheetsPanel {
+    /// A panel over `model`.
     pub fn new(model: SheetsPanelModel) -> Self {
         Self {
             model,
@@ -30,6 +34,7 @@ impl SheetsPanel {
         }
     }
 
+    /// Draws the panel for one frame.
     pub fn ui(&mut self, ui: &mut egui::Ui) {
         self.model.pump();
         if self.model.poll_seconds > 0 {
@@ -92,7 +97,9 @@ impl SheetsPanel {
                 self.model.toggle_collapsed();
                 ui.close();
             }
-        });
+        })
+        .response
+        .accessible_name("Menu");
     }
 
     fn toolbar(&mut self, ui: &mut egui::Ui) {
@@ -100,8 +107,11 @@ impl SheetsPanel {
             let projects: Vec<String> =
                 self.model.projects.iter().map(|p| p.name.clone()).collect();
             let mut picked = None;
+            // The combo boxes at their Qt size: as wide as their empty text
+            // and arrow, the poll box as wide as "30s".
             egui::ComboBox::from_id_salt("sheets-project")
                 .selected_text(self.model.project_name())
+                .width(56.0)
                 .show_ui(ui, |ui| {
                     for (i, name) in projects.iter().enumerate() {
                         if ui
@@ -111,7 +121,10 @@ impl SheetsPanel {
                             picked = Some(i);
                         }
                     }
-                });
+                })
+                .response
+                .on_hover_text("Project (folder with project.js in a device template path)")
+                .accessible_name("Project (folder with project.js in a device template path)");
             if let Some(i) = picked {
                 self.model.select_project(i);
             }
@@ -120,6 +133,7 @@ impl SheetsPanel {
             let mut picked = None;
             egui::ComboBox::from_id_salt("sheets-tab")
                 .selected_text(self.model.current_tab())
+                .width(56.0)
                 .show_ui(ui, |ui| {
                     for (i, name) in tabs.iter().enumerate() {
                         if ui
@@ -129,12 +143,22 @@ impl SheetsPanel {
                             picked = Some(i);
                         }
                     }
-                });
+                })
+                .response
+                .on_hover_text("Sheet tab")
+                .accessible_name("Sheet tab");
             if let Some(i) = picked {
                 self.model.select_tab(i);
             }
 
-            if ui.button("Refresh").clicked() {
+            // pushButtonRefresh: the ↻ glyph, its words in the tooltip
+            // and for screen readers.
+            if ui
+                .button("\u{21BB}")
+                .on_hover_text("Refresh sheet data")
+                .accessible_name("Refresh sheet data")
+                .clicked()
+            {
                 self.model.refresh();
             }
 
@@ -156,7 +180,10 @@ impl SheetsPanel {
                             poll = Some(seconds);
                         }
                     }
-                });
+                })
+                .response
+                .on_hover_text("Auto-refresh interval")
+                .accessible_name("Auto-refresh interval");
             if let Some(seconds) = poll {
                 self.model.set_poll_seconds(seconds);
             }
@@ -195,39 +222,48 @@ impl SheetsPanel {
         let has_row_buttons = !actions.row_buttons.is_empty();
         let mut pressed = None;
 
-        egui::ScrollArea::both()
-            .id_salt(("sheets-table", self.model.render_key()))
-            .auto_shrink([false, false])
+        // treeWidgetData: a framed list on the input background, there even
+        // before a sheet has loaded.
+        let visuals = ui.visuals().clone();
+        egui::Frame::new()
+            .fill(visuals.extreme_bg_color)
+            .stroke(visuals.widgets.noninteractive.bg_stroke)
+            .inner_margin(2)
             .show(ui, |ui| {
-                egui::Grid::new(("sheets-grid", self.model.render_key()))
-                    .striped(true)
-                    .num_columns(shown.len() + usize::from(has_row_buttons))
+                egui::ScrollArea::both()
+                    .id_salt(("sheets-table", self.model.render_key()))
+                    .auto_shrink([false, false])
                     .show(ui, |ui| {
-                        for &c in &shown {
-                            ui.strong(&headers[c]);
-                        }
-                        if has_row_buttons {
-                            ui.label("");
-                        }
-                        ui.end_row();
+                        egui::Grid::new(("sheets-grid", self.model.render_key()))
+                            .striped(true)
+                            .num_columns(shown.len() + usize::from(has_row_buttons))
+                            .show(ui, |ui| {
+                                for &c in &shown {
+                                    ui.strong(&headers[c]);
+                                }
+                                if has_row_buttons {
+                                    ui.label("");
+                                }
+                                ui.end_row();
 
-                        for (r, row) in self.model.rows.iter().enumerate() {
-                            for &c in &shown {
-                                ui.label(row.get(c).map(String::as_str).unwrap_or(""));
-                            }
-                            if has_row_buttons {
-                                ui.horizontal(|ui| {
-                                    ui.spacing_mut().item_spacing.x = 3.0;
-                                    for (i, label, key, lit) in self.model.row_buttons(r) {
-                                        let def = &actions.row_buttons[i];
-                                        if action_button(ui, &label, def, lit).clicked() {
-                                            pressed = Some((def.clone(), r, key));
-                                        }
+                                for (r, row) in self.model.rows.iter().enumerate() {
+                                    for &c in &shown {
+                                        ui.label(row.get(c).map(String::as_str).unwrap_or(""));
                                     }
-                                });
-                            }
-                            ui.end_row();
-                        }
+                                    if has_row_buttons {
+                                        ui.horizontal(|ui| {
+                                            ui.spacing_mut().item_spacing.x = 3.0;
+                                            for (i, label, key, lit) in self.model.row_buttons(r) {
+                                                let def = &actions.row_buttons[i];
+                                                if action_button(ui, &label, def, lit).clicked() {
+                                                    pressed = Some((def.clone(), r, key));
+                                                }
+                                            }
+                                        });
+                                    }
+                                    ui.end_row();
+                                }
+                            });
                     });
             });
 

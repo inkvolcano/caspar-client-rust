@@ -9,7 +9,7 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 use crate::bus::{Bus, Subscription};
-use crate::deps::{DeviceFactory, DeviceModel, SharedDevice, Store};
+use crate::interfaces::{DeviceFactory, DeviceModel, SharedDevice, Store};
 use crate::sync::lock;
 use qtcompat::Utf16Key as QtKey;
 
@@ -23,14 +23,20 @@ pub enum DeviceManagerEvent {
     /// A channel was locked or unlocked. An empty `device_name` says the
     /// change was to the lock that covers that channel on every server.
     ChannelLockChanged {
+        /// Server (device) name.
         device_name: String,
+        /// Channel on the server.
         channel: i32,
+        /// Whether the channel is now locked.
         locked: bool,
     },
     /// Once a second for each timed lock that is still running.
     TimedLockTick {
+        /// Server (device) name.
         device_name: String,
+        /// Channel on the server.
         channel: i32,
+        /// Seconds until the lock ends.
         remaining_secs: i32,
     },
 }
@@ -294,6 +300,7 @@ impl DeviceManager {
             .collect()
     }
 
+    /// The settings of the server named `name`, if there is one.
     pub fn device_model_by_name(&self, name: &str) -> Option<DeviceModel> {
         let model = lock(&self.inner.state)
             .device_models
@@ -319,10 +326,21 @@ impl DeviceManager {
         model
     }
 
+    /// The device count.
     pub fn device_count(&self) -> usize {
         lock(&self.inner.state).devices.len()
     }
 
+    /// How many of the servers are connected now.
+    pub fn connected_count(&self) -> usize {
+        lock(&self.inner.state)
+            .devices
+            .values()
+            .filter(|device| device.is_connected())
+            .count()
+    }
+
+    /// The connection to the server named `name`, if there is one.
     pub fn device_by_name(&self, name: &str) -> Option<SharedDevice> {
         lock(&self.inner.state)
             .devices
@@ -411,6 +429,7 @@ impl DeviceManager {
             .unwrap_or_default()
     }
 
+    /// The global locked channels.
     pub fn global_locked_channels(&self) -> BTreeSet<i32> {
         lock(&self.inner.state).global_locked_channels.clone()
     }
@@ -465,6 +484,7 @@ impl DeviceManager {
         });
     }
 
+    /// Whether it is timed lock.
     pub fn is_timed_lock(&self, device_name: &str, channel: i32) -> bool {
         lock(&self.inner.state).is_timed_lock(device_name, channel)
     }

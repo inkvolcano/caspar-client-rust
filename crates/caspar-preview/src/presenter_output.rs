@@ -11,13 +11,27 @@ use crate::services::presenter_output_rules as rules;
 use crate::services::{Services, Settings};
 use egui::Ui;
 
+/// The dialog's title.
 pub const TITLE: &str = "Presenter View On A Channel";
+/// The dialog's width.
 pub const WIDTH: f32 = 560.0;
+/// Qt's dialog margins and the spacing between its rows.
+const MARGIN: f32 = 11.0;
+const SPACING: f32 = 6.0;
+/// The form: label to field, and row to row (the fields are 20 apart).
+const FORM_SPACING: f32 = 6.0;
+const FORM_ROW_SPACING: f32 = -2.0;
+const FIELD_HEIGHT: f32 = 22.0;
+/// `QDialogButtonBox` buttons: at least 80 wide, 23 high.
+const BUTTON_WIDTH: f32 = 80.0;
+const BUTTON_HEIGHT: f32 = 23.0;
 
+/// The text at the top of the dialog.
 pub const ABOUT: &str = "The presenter view - what is on air with its countdown, and what comes next with its note - \
                          played by a server on one of its channels, for a confidence monitor. It fills the whole \
                          picture: choose a channel that goes to a monitor, not to air.";
 
+/// The Serve check box's tooltip.
 pub const SERVE_TOOLTIP: &str = "Turns on Settings > General > Serve a live run sheet on the network.\n\
                                  Anyone on the network can then open the run sheet; it changes nothing.";
 
@@ -46,6 +60,7 @@ fn last_place(settings: &dyn Settings) -> Option<Place> {
     })
 }
 
+/// The Presenter View On A Channel dialog: plays the live run sheet's presenter page on a server channel.
 pub struct PresenterOutputDialog {
     services: Services,
     servers: Vec<String>,
@@ -111,42 +126,54 @@ impl PresenterOutputDialog {
         dialog
     }
 
+    /// The servers in the combo box.
     pub fn servers(&self) -> &[String] {
         &self.servers
     }
+    /// The server chosen.
     pub fn current_server(&self) -> &str {
         self.servers
             .get(self.server_index)
             .map(String::as_str)
             .unwrap_or("")
     }
+    /// The channel chosen.
     pub fn channel(&self) -> i32 {
         self.channel
     }
+    /// The highest channel the chosen server has.
     pub fn channel_max(&self) -> i32 {
         self.channel_max
     }
+    /// The layer chosen.
     pub fn layer(&self) -> i32 {
         self.layer
     }
+    /// What the serving line says.
     pub fn serving_label(&self) -> &str {
         &self.serving_label
     }
+    /// Whether the Serve check box is shown.
     pub fn serve_visible(&self) -> bool {
         self.serve_visible
     }
+    /// The status line.
     pub fn status(&self) -> &str {
         &self.status
     }
+    /// Whether On can be pressed.
     pub fn on_enabled(&self) -> bool {
         self.on_enabled
     }
+    /// Whether Off can be pressed.
     pub fn off_enabled(&self) -> bool {
         self.off_enabled
     }
+    /// Off's text.
     pub fn off_text(&self) -> &str {
         &self.off_text
     }
+    /// Whether the dialog is open.
     pub fn is_open(&self) -> bool {
         self.open
     }
@@ -160,6 +187,7 @@ impl PresenterOutputDialog {
         }
     }
 
+    /// Chooses the channel, clamped to the server's channels.
     pub fn set_channel(&mut self, channel: i32) {
         let channel = channel.clamp(1, self.channel_max);
         if channel != self.channel {
@@ -168,6 +196,7 @@ impl PresenterOutputDialog {
         }
     }
 
+    /// Chooses the layer, clamped to 0..=9999.
     pub fn set_layer(&mut self, layer: i32) {
         self.layer = layer.clamp(0, 9999);
     }
@@ -211,6 +240,7 @@ impl PresenterOutputDialog {
         self.refresh();
     }
 
+    /// Reads the run sheet server's state and updates the dialog.
     pub fn refresh(&mut self) {
         let run_sheet = &self.services.run_sheet;
         let port = run_sheet.configured_port();
@@ -345,6 +375,12 @@ impl PresenterOutputDialog {
         self.refresh();
     }
 
+    /// The dialog's frame: the theme's dialog background and the 11 px
+    /// margins Qt's `QVBoxLayout` gives a dialog.
+    pub fn frame(style: &egui::Style) -> egui::Frame {
+        egui::Frame::window(style).inner_margin(MARGIN)
+    }
+
     /// Show the dialog as a window. False once it has been closed.
     pub fn show(&mut self, ctx: &egui::Context) -> bool {
         let mut open = self.open;
@@ -352,20 +388,23 @@ impl PresenterOutputDialog {
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
+            .frame(Self::frame(&ctx.global_style()))
             .default_width(WIDTH)
             .show(ctx, |ui| {
-                ui.set_width(WIDTH);
+                ui.set_width(WIDTH - 2.0 * MARGIN);
                 self.ui(ui);
             });
         self.open &= open;
         self.open
     }
 
+    /// Draws the dialog for one frame.
     pub fn ui(&mut self, ui: &mut Ui) {
-        ui.label(ABOUT);
+        ui.spacing_mut().item_spacing.y = SPACING;
+        ui.add(egui::Label::new(ABOUT).wrap());
 
-        ui.horizontal(|ui| {
-            if self.serve_visible {
+        if self.serve_visible {
+            ui.horizontal(|ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui
                         .button("Serve The Live Run Sheet")
@@ -374,25 +413,41 @@ impl PresenterOutputDialog {
                     {
                         self.serve();
                     }
-                    ui.with_layout(
-                        egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true),
-                        |ui| {
-                            ui.label(&self.serving_label);
-                        },
-                    );
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        ui.add(egui::Label::new(&self.serving_label).wrap());
+                    });
                 });
-            } else {
-                ui.label(&self.serving_label);
-            }
-        });
+            });
+        } else {
+            ui.add(egui::Label::new(&self.serving_label).wrap());
+        }
 
+        // QFormLayout: the labels in a column, the fields stretched across
+        // the rest.
+        let label_width = ["Server", "Channel", "Layer"]
+            .iter()
+            .map(|t| {
+                ui.painter()
+                    .layout_no_wrap(
+                        t.to_string(),
+                        egui::TextStyle::Body.resolve(ui.style()),
+                        egui::Color32::WHITE,
+                    )
+                    .size()
+                    .x
+            })
+            .fold(0.0, f32::max);
+        let field_width = (ui.available_width() - label_width - FORM_SPACING).max(40.0);
         egui::Grid::new("presenter-output-form")
             .num_columns(2)
+            .spacing([FORM_SPACING, FORM_ROW_SPACING])
+            .min_col_width(label_width)
             .show(ui, |ui| {
                 ui.label("Server");
                 let mut index = self.server_index;
                 egui::ComboBox::from_id_salt("presenter-output-server")
                     .selected_text(self.current_server().to_string())
+                    .width(field_width)
                     .show_ui(ui, |ui| {
                         for (i, name) in self.servers.iter().enumerate() {
                             ui.selectable_value(&mut index, i, name);
@@ -403,33 +458,57 @@ impl PresenterOutputDialog {
 
                 ui.label("Channel");
                 let mut channel = self.channel;
-                ui.add(egui::DragValue::new(&mut channel).range(1..=self.channel_max));
+                ui.add_sized(
+                    [field_width, FIELD_HEIGHT],
+                    egui::DragValue::new(&mut channel).range(1..=self.channel_max),
+                );
                 self.set_channel(channel);
                 ui.end_row();
 
                 ui.label("Layer");
                 let mut layer = self.layer;
-                ui.add(egui::DragValue::new(&mut layer).range(0..=9999));
+                ui.add_sized(
+                    [field_width, FIELD_HEIGHT],
+                    egui::DragValue::new(&mut layer).range(0..=9999),
+                );
                 self.set_layer(layer);
                 ui.end_row();
             });
 
         ui.add(egui::Label::new(&self.status).wrap().selectable(true));
 
+        // QDialogButtonBox at the bottom of the dialog.
+        let below = (ui.available_height() - BUTTON_HEIGHT).max(0.0);
+        ui.add_space(below);
         ui.horizontal(|ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button("Close").clicked() {
+                if ui
+                    .add_sized([BUTTON_WIDTH, BUTTON_HEIGHT], egui::Button::new("Close"))
+                    .clicked()
+                {
                     self.open = false;
                 }
                 let off_text = self.off_text.clone();
                 if ui
-                    .add_enabled(self.off_enabled, egui::Button::new(off_text))
+                    .add_enabled_ui(self.off_enabled, |ui| {
+                        ui.add_sized(
+                            [
+                                BUTTON_WIDTH.max(text_width(ui, &off_text) + 20.0),
+                                BUTTON_HEIGHT,
+                            ],
+                            egui::Button::new(off_text.as_str()),
+                        )
+                    })
+                    .inner
                     .clicked()
                 {
                     self.take_off();
                 }
                 if ui
-                    .add_enabled(self.on_enabled, egui::Button::new("Put On"))
+                    .add_enabled_ui(self.on_enabled, |ui| {
+                        ui.add_sized([BUTTON_WIDTH, BUTTON_HEIGHT], egui::Button::new("Put On"))
+                    })
+                    .inner
                     .clicked()
                 {
                     self.put_on();
@@ -437,6 +516,18 @@ impl PresenterOutputDialog {
             });
         });
     }
+}
+
+/// The width `text` takes in the body font.
+fn text_width(ui: &Ui, text: &str) -> f32 {
+    ui.painter()
+        .layout_no_wrap(
+            text.to_string(),
+            egui::TextStyle::Body.resolve(ui.style()),
+            egui::Color32::WHITE,
+        )
+        .size()
+        .x
 }
 
 #[cfg(test)]

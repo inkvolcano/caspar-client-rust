@@ -15,34 +15,49 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use crate::deps::{with_undo, CommandKind, ConfigStore, ItemId, OpsEvent, PlayoutType, Rundown};
+use crate::host::{with_undo, CommandKind, ConfigStore, ItemId, OpsEvent, PlayoutType, Rundown};
 use crate::rules::qt::{last_part, to_int};
 
 /// A shotbox key holds this many rows.
 pub const SHOTBOX_MAX_ROWS: usize = 4;
+/// A shotbox key's row height.
 pub const SHOTBOX_ROW_HEIGHT: i32 = 30;
+/// A shotbox key's title height.
 pub const SHOTBOX_TITLE_HEIGHT: i32 = 18;
+/// Space between keys.
 pub const GRID_SPACING: i32 = 6;
 /// Empty rows shown below the last occupied one.
 pub const SPARE_ROWS: i32 = 1;
+/// The smallest key.
 pub const MIN_CELL_SIZE: i32 = 90;
+/// The largest key.
 pub const MAX_CELL_SIZE: i32 = 420;
+/// Space inside a key's edge.
 pub const CELL_MARGIN: i32 = 5;
+/// Space between a key's parts.
 pub const CELL_SPACING: i32 = 3;
+/// An invoke row's height.
 pub const INVOKE_ROW_HEIGHT: i32 = 24;
+/// A dropdown's height.
 pub const DROPDOWN_HEIGHT: i32 = 30;
+/// A sub-label's height.
 pub const SUBLABEL_HEIGHT: i32 = 15;
+/// A badge's height.
 pub const BADGE_HEIGHT: i32 = 15;
+/// The tally strip's height.
 pub const TALLY_HEIGHT: i32 = 5;
 /// Pixel size of the icon glyph above a key's label.
 pub const ICON_SIZE: i32 = 26;
 /// A key's label size when none is set.
 pub const DEFAULT_LABEL_SIZE: i32 = 13;
 
+/// The hint while nothing is moving.
 pub const HINT_IDLE: &str =
     "Arrow keys move the cursor. Select a button to move or remove it; save the rundown to keep the arrangement.";
+/// The hint while a key is moving.
 pub const HINT_MOVING: &str =
     "Click a free slot to place the button \u{2014} press Move again to cancel.";
+/// Shown when no item is a button.
 pub const NO_ITEMS_HINT: &str =
     "No items flagged for Simple Mode yet \u{2014} switch to the normal interface,\n\
 select an item and enable \"Show as button\" in the inspector's Output section.";
@@ -55,7 +70,9 @@ pub const LABEL_SIZES: [(&str, i32); 5] = [
     ("Extra Large", 20),
     ("Huge", 26),
 ];
+/// The Width menu.
 pub const WIDTHS: [(&str, i32); 2] = [("Single", 1), ("Double", 2)];
+/// The Height menu.
 pub const HEIGHTS: [(&str, i32); 3] = [("Auto (fit content)", 0), ("Single", 1), ("Double", 2)];
 
 /// How tall text is, for sizing keys: the font metrics of the window that
@@ -72,52 +89,82 @@ pub trait TextMeasure {
 pub struct InvokeButton {
     /// The item the invoke fires on.
     pub item: ItemId,
+    /// The function invoked.
     pub function: String,
+    /// The button's label.
     pub label: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// An item placed in a slot.
 pub struct SlotEntry {
+    /// The item.
     pub item: ItemId,
+    /// Rows it spans.
     pub span_rows: i32,
+    /// Columns it spans.
     pub span_cols: i32,
 }
 
 /// What a cell of the grid is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CellKind {
+    /// An item's key.
     Key,
+    /// A separator.
     Separator,
-    Shotbox { rows: Vec<ItemId> },
+    /// A group treated as a shotbox.
+    Shotbox {
+        /// The items in its rows.
+        rows: Vec<ItemId>,
+    },
+    /// An empty slot.
     Empty,
 }
 
 /// One drawn cell, at its slot.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Cell {
+    /// The slot number.
     pub slot: i32,
+    /// The row.
     pub row: i32,
+    /// The column.
     pub column: i32,
+    /// Rows it spans.
     pub span_rows: i32,
+    /// Columns it spans.
     pub span_cols: i32,
+    /// What it holds.
     pub kind: CellKind,
     /// The item, for everything but an empty slot.
     pub item: Option<ItemId>,
 }
 
 #[derive(Debug, Clone)]
+/// Simple Mode: the rundown as a grid of keys, without the window.
 pub struct SimpleMode {
+    /// Grid columns.
     pub columns: i32,
+    /// Grid rows, as configured.
     pub rows: i32,
+    /// Rows drawn (more when keys are placed past the end).
     pub rendered_rows: i32,
+    /// A cell's size in pixels.
     pub cell_size: i32,
     /// Arrow-key cursor, over buttons and empty slots; -1 for none.
     pub cursor_slot: i32,
+    /// A key is being moved.
     pub move_mode: bool,
+    /// The key selected.
     pub selected: Option<ItemId>,
+    /// Play and Stop are shown on keys.
     pub show_play_stop: bool,
+    /// Preview controls are shown on keys.
     pub show_preview_controls: bool,
+    /// Placed items, by slot.
     pub slot_entries: BTreeMap<i32, SlotEntry>,
+    /// The cells drawn.
     pub cells: Vec<Cell>,
     /// No rundown open.
     pub no_rundown: bool,
@@ -157,6 +204,7 @@ pub fn grid_size(config: &dyn ConfigStore) -> (i32, i32) {
     (read("SimpleModeColumns", 4), read("SimpleModeRows", 3))
 }
 
+/// Saves the grid's size.
 pub fn set_grid_size(config: &mut dyn ConfigStore, columns: i32, rows: i32) {
     config.set("SimpleModeColumns", &columns.to_string());
     config.set("SimpleModeRows", &rows.to_string());
@@ -249,6 +297,7 @@ pub fn collect_invoke_buttons(r: &dyn Rundown, item: ItemId) -> Vec<InvokeButton
 }
 
 impl SimpleMode {
+    /// An empty grid.
     pub fn new() -> Self {
         Self::default()
     }
@@ -262,6 +311,7 @@ impl SimpleMode {
         }
     }
 
+    /// Columns `item`'s key spans.
     pub fn span_cols(&self, r: &dyn Rundown, item: ItemId) -> i32 {
         let width = r.item(item).map(|d| d.simple.width).unwrap_or(1);
         width.clamp(1, self.columns.max(1))
@@ -281,6 +331,7 @@ impl SimpleMode {
         (inner / count).max(20)
     }
 
+    /// Whether `item` is a dropdown group with children.
     pub fn is_dropdown(r: &dyn Rundown, item: ItemId) -> bool {
         r.item(item)
             .and_then(|d| d.group.as_ref())
@@ -539,6 +590,7 @@ impl SimpleMode {
         }
     }
 
+    /// Starts or stops moving the selected key.
     pub fn set_move_mode(&mut self, active: bool) {
         self.move_mode = active && self.selected.is_some();
     }
@@ -684,6 +736,7 @@ impl SimpleMode {
         });
     }
 
+    /// Sets a key's label size, as one undo step.
     pub fn set_label_size(&self, item: ItemId, size: i32, r: &mut dyn Rundown) {
         with_undo(r, "Change Label Size", |r| {
             if let Some(d) = r.item_mut(item) {
@@ -692,6 +745,7 @@ impl SimpleMode {
         });
     }
 
+    /// Sets a key's width, as one undo step.
     pub fn set_width(&self, item: ItemId, width: i32, r: &mut dyn Rundown) {
         with_undo(r, "Change Button Size", |r| {
             if let Some(d) = r.item_mut(item) {
@@ -700,6 +754,7 @@ impl SimpleMode {
         });
     }
 
+    /// Sets a key's height, as one undo step.
     pub fn set_height(&self, item: ItemId, height: i32, r: &mut dyn Rundown) {
         with_undo(r, "Change Button Size", |r| {
             if let Some(d) = r.item_mut(item) {
@@ -708,6 +763,7 @@ impl SimpleMode {
         });
     }
 
+    /// Sets a key's icon, as one undo step.
     pub fn set_icon(&self, item: ItemId, icon: &str, r: &mut dyn Rundown) {
         with_undo(r, "Set Button Icon", |r| {
             if let Some(d) = r.item_mut(item) {
@@ -729,6 +785,7 @@ impl SimpleMode {
         events.push(OpsEvent::ExecuteItem { kind, item });
     }
 
+    /// Fires an invoke button.
     pub fn fire_invoke(&self, invoke: &InvokeButton, events: &mut Vec<OpsEvent>) {
         events.push(OpsEvent::InvokeItem {
             item: invoke.item,
@@ -816,7 +873,7 @@ impl TextMeasure for EstimateMeasure {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::{GroupData, ItemData, MemoryConfig, SimpleModeProps, TemplateData};
+    use crate::host::{GroupData, ItemData, MemoryConfig, SimpleModeProps, TemplateData};
     use crate::mock::MockRundown;
 
     fn key(label: &str, slot: i32) -> ItemData {

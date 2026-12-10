@@ -112,9 +112,10 @@ fn the_binary_answers_like_the_original() {
             .unwrap();
         let stdout = String::from_utf8(out.stdout).unwrap();
         let stderr = String::from_utf8_lossy(&out.stderr);
-        let mut expected = case
-            .output
-            .replace("2.3.1.N/A", concat!("2.3.1.", env!("CASPAR_GIT_VERSION")));
+        let mut expected = case.output.replace(
+            "2.3.1.N/A",
+            &format!("2.3.1.{}", caspar_ui::shell::version::BUILD_VERSION),
+        );
         // The error goes to the log (qCritical), not to standard output.
         if let Some(rest) = expected.strip_prefix("ERROR ") {
             let (error, help) = rest.split_once('\n').unwrap();

@@ -9,8 +9,9 @@
 //!   Explorer and the taskbar use;
 //! - `FILEVERSION`/`PRODUCTVERSION` `MAJOR,MINOR,REVISION,0`;
 //! - the `FileVersion` string `RC_VERSION`, "2.3.1 <git hash>", with the hash
-//!   from `GIT_VERSION` in the environment, else `git rev-parse --short=10`,
-//!   else "N/A", in that order, as `src/CMakeLists.txt` does.
+//!   from `GIT_VERSION` in the environment when `GIT_TIMESTAMP` is set, else
+//!   `git rev-parse --short=10`, else "N/A", as `src/CMakeLists.txt` does
+//!   (and as caspar-ui's build script does for `shell::version`).
 //!
 //! Nothing happens on other targets.
 
@@ -26,10 +27,7 @@ fn main() {
     println!("cargo:rerun-if-changed={}", shell_rs.display());
     println!("cargo:rerun-if-changed={}", icon.display());
     println!("cargo:rerun-if-env-changed=GIT_VERSION");
-
-    // BUILD_VERSION of Version.h, for applicationVersion ("2.3.1.<hash>").
-    let git = git_version(&manifest);
-    println!("cargo:rustc-env=CASPAR_GIT_VERSION={git}");
+    println!("cargo:rerun-if-env-changed=GIT_TIMESTAMP");
 
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
@@ -39,6 +37,7 @@ fn main() {
     let major = version_const(&source, "MAJOR");
     let minor = version_const(&source, "MINOR");
     let revision = version_const(&source, "REVISION");
+    let git = git_version(&manifest);
 
     let rc = windows_rc(&major, &minor, &revision, &git, &icon);
     let out = PathBuf::from(env::var("OUT_DIR").unwrap()).join("Windows.rc");
@@ -66,10 +65,8 @@ fn version_const(source: &str, name: &str) -> String {
 }
 
 fn git_version(manifest: &Path) -> String {
-    if let Ok(v) = env::var("GIT_VERSION") {
-        if !v.is_empty() {
-            return v;
-        }
+    if env::var("GIT_TIMESTAMP").is_ok_and(|t| !t.is_empty()) {
+        return env::var("GIT_VERSION").unwrap_or_default();
     }
     Command::new("git")
         .args(["rev-parse", "--verify", "--short=10", "HEAD"])

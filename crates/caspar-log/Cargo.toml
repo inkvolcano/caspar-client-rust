@@ -1,14 +1,18 @@
 [package]
 name = "caspar-log"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+publish = false
 description = "The client's own log file (Shell/Main.cpp messageHandler), crash records and crash dumps"
 
 [dependencies]
 caspar-common = { path = "../caspar-common" }
 chrono = { workspace = true }
 log = { workspace = true, features = ["std"] }
+# Raw stack capture without std's process-wide backtrace lock (crash.rs).
+backtrace = { workspace = true }
 # "log": with no tracing subscriber installed, the crates that use tracing
 # reach the same log file through the log facade.
 tracing = { workspace = true, features = ["log"] }
@@ -20,6 +24,7 @@ libc = { workspace = true }
 windows-sys = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Storage_FileSystem",
+    "Win32_System_LibraryLoader",
     "Win32_System_Diagnostics_Debug",
     "Win32_System_Kernel",
     "Win32_System_Memory",

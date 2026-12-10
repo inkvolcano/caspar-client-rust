@@ -17,15 +17,19 @@ use tokio::runtime::Runtime;
 
 use crate::amcp_device::AmcpDevice;
 use crate::bus::Subscription;
-use crate::deps::{DeviceModel, SharedDevice, Store};
 use crate::device_manager::DeviceManager;
 use crate::event_manager::EventManager;
 use crate::events::{Event, StatusbarEvent};
+use crate::interfaces::{DeviceModel, SharedDevice, Store};
 use crate::library_manager::{LibraryManager, Services};
 use crate::osc::{OscListeners, WebSocketListener};
 use crate::osc_device_manager::OscDeviceManager;
 use crate::osc_websocket_manager::OscWebSocketManager;
 use caspar_osc::OscSubscriptionRegistry;
+
+/// How long quitting waits for the server connections to close (each has
+/// `caspar_amcp`'s flush budget, and they close side by side).
+const DISCONNECT_WAIT: std::time::Duration = std::time::Duration::from_millis(500);
 
 /// The user's home folder, as `QDir::homePath` gives it.
 pub fn home_dir() -> PathBuf {
@@ -53,6 +57,7 @@ pub fn database_location(home: &Path, sqlitepath: Option<&str>) -> PathBuf {
 pub enum DatabaseSource {
     /// `--dbmemory`.
     Memory,
+    /// A database file at this path.
     File(PathBuf),
 }
 
@@ -90,32 +95,43 @@ pub fn open_database(source: &DatabaseSource) -> Result<caspar_db::Database, Str
             })?
         }
     };
-    database.initialize().map_err(|e| format!("{e:?}"))?;
+    database.initialize().map_err(|e| e.to_string())?;
     Ok(database)
 }
 
 /// One server as the Server Status panel shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServerState {
+    /// Name.
     pub name: String,
+    /// Address.
     pub address: String,
+    /// Port.
     pub port: i32,
     /// Channels the server last reported (the `Device` table's), 0 before it has.
     pub channels: i32,
+    /// Whether the server is connected.
     pub connected: bool,
     /// The version it last reported, empty before it has.
     pub version: String,
+    /// Whether this is a shadow server: one that gets a copy of the commands
+    /// sent to the others.
     pub shadow: bool,
 }
 
 /// The database, the event bus, the servers and the library, running.
 pub struct ClientCore {
     runtime: Option<Runtime>,
+    /// Database.
     pub database: Arc<caspar_db::Database>,
+    /// Events.
     pub events: Arc<EventManager>,
+    /// Devices.
     pub devices: DeviceManager,
     library: Option<LibraryManager>,
     library_task: Option<tokio::task::JoinHandle<()>>,
+    /// [`ClientCore::shutdown_devices`] has run.
+    devices_down: bool,
     osc: Option<Osc>,
     started: bool,
 }
@@ -169,6 +185,7 @@ impl ClientCore {
             devices,
             library: Some(library),
             library_task: None,
+            devices_down: false,
             osc: None,
             started: false,
         })
@@ -277,22 +294,58 @@ impl ClientCore {
     }
 
     /// `main` after `application.exec()`: disconnect from every server and
-    /// stop the library.
+    /// stop the library. The same as [`shutdown_osc`](Self::shutdown_osc),
+    /// [`shutdown_devices`](Self::shutdown_devices) and
+    /// [`shutdown_library`](Self::shutdown_library) in that order; each
+    /// does its part once.
     pub fn shutdown(&mut self) {
         self.events.uninitialize();
-        if let Some(runtime) = self.runtime.take() {
-            {
-                let _guard = runtime.enter();
-                // OscWebSocketManager, then OscDeviceManager, then the
-                // servers, as Main.cpp uninitializes them. The listeners
-                // close with their managers.
-                if let Some(osc) = self.osc.take() {
-                    osc.web_socket.uninitialize();
-                    osc.devices.uninitialize();
-                    osc.dispatcher.abort();
-                }
-                self.devices.uninitialize();
+        self.shutdown_osc();
+        self.shutdown_devices();
+        self.shutdown_library();
+    }
+
+    /// `OscWebSocketManager::uninitialize`, then
+    /// `OscDeviceManager::uninitialize`, as `Main.cpp` does after the relay
+    /// and the sheet cache. The listeners close with their managers.
+    pub fn shutdown_osc(&mut self) {
+        let Some(runtime) = self.runtime.as_ref() else {
+            return;
+        };
+        let _guard = runtime.enter();
+        if let Some(osc) = self.osc.take() {
+            osc.web_socket.uninitialize();
+            osc.devices.uninitialize();
+            osc.dispatcher.abort();
+        }
+    }
+
+    /// `DeviceManager::uninitialize`: every server connection closed. Items
+    /// on air are left playing, as the original leaves them.
+    pub fn shutdown_devices(&mut self) {
+        if self.devices_down {
+            return;
+        }
+        self.devices_down = true;
+        let _guard = self.runtime.as_ref().map(|r| r.enter());
+        if self.runtime.is_some() {
+            self.devices.uninitialize();
+            // The connections close on the runtime, which the next stage
+            // shuts down, cancelling every task it still has. Wait for them
+            // (each writes what it still holds first, the Live panel's
+            // REMOVE among it), as `disconnectFromHost` let the event loop
+            // write it out.
+            let end = std::time::Instant::now() + DISCONNECT_WAIT;
+            while self.devices.connected_count() > 0 && std::time::Instant::now() < end {
+                std::thread::sleep(std::time::Duration::from_millis(5));
             }
+        }
+    }
+
+    /// `LibraryManager::uninitialize`, last; then the runtime the managers
+    /// ran on is let go, waiting at most half a second for its tasks.
+    pub fn shutdown_library(&mut self) {
+        if let Some(runtime) = self.runtime.take() {
             if let Some(task) = self.library_task.take() {
                 task.abort();
             }
@@ -340,6 +393,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&home);
     }
 
+    // difference: core/clientcore-main-cpp-s-start-stop
     #[test]
     fn the_database_is_where_load_database_puts_it() {
         let home = Path::new("/home/op");

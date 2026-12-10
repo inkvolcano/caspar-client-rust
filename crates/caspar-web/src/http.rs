@@ -14,15 +14,20 @@ use qtcompat::url::QUrl;
 /// zlib only) advertises. Linux distribution builds of Qt with brotli/zstd
 /// add those too; the release builds do not, so neither does the port.
 pub const ACCEPT_ENCODING: &str = "gzip, deflate";
+/// User agent.
 pub const USER_AGENT: &str = "Mozilla/5.0";
 
+/// Method.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Method {
+    /// `GET`.
     Get,
+    /// `POST`.
     Post,
 }
 
 impl Method {
+    /// The text form.
     pub fn as_str(self) -> &'static str {
         match self {
             Method::Get => "GET",
@@ -250,13 +255,18 @@ enum BodyMode {
 /// One parsed response head.
 #[derive(Clone, Debug, Default)]
 pub struct ResponseHead {
+    /// HTTP major version.
     pub major: u32,
+    /// HTTP minor version.
     pub minor: u32,
+    /// Status.
     pub status: u16,
+    /// Header names and values, in the order received.
     pub headers: Vec<(String, String)>,
 }
 
 impl ResponseHead {
+    /// Header.
     pub fn header(&self, name: &str) -> Option<&str> {
         self.headers
             .iter()
@@ -295,10 +305,14 @@ impl ResponseHead {
     }
 }
 
+/// Parse error.
 #[derive(Debug, PartialEq, Eq)]
 pub enum ParseError {
+    /// The status line is not `HTTP/x.y code reason`.
     BadStatusLine,
+    /// A header line has no colon.
     BadHeader,
+    /// A chunk of a chunked body is malformed.
     BadChunk,
 }
 
@@ -316,6 +330,7 @@ pub struct ResponseParser {
 }
 
 impl ResponseParser {
+    /// Creates a `ResponseParser` with the original's defaults.
     pub fn new() -> Self {
         Self {
             buf: Vec::new(),
@@ -329,10 +344,12 @@ impl ResponseParser {
         }
     }
 
+    /// The head.
     pub fn head(&self) -> Option<&ResponseHead> {
         self.head.as_ref()
     }
 
+    /// Whether it is done.
     pub fn is_done(&self) -> bool {
         self.done
     }
@@ -352,10 +369,12 @@ impl ResponseParser {
         self.done
     }
 
+    /// The into body.
     pub fn into_body(self) -> Vec<u8> {
         self.body
     }
 
+    /// Feed.
     pub fn feed(&mut self, data: &[u8]) -> Result<(), ParseError> {
         self.buf.extend_from_slice(data);
         loop {
@@ -606,6 +625,7 @@ pub fn body_text(body: &[u8]) -> String {
 mod tests {
     use super::*;
 
+    // difference: web/accept-encoding-gzip-deflate
     #[test]
     fn get_request_bytes_match_qt() {
         // captured from the C++ client (Qt 6) by the oracle server
@@ -623,6 +643,7 @@ mod tests {
         );
     }
 
+    // difference: web/accept-language-linux
     #[test]
     fn accept_language_follows_qt() {
         assert_eq!(accept_language_for(&qlocale_name("C.UTF-8")), "en,*");
@@ -712,6 +733,7 @@ mod tests {
         assert!(parser.head().unwrap().headers.is_empty());
     }
 
+    // difference: web/control-characters-host-header-percent-encoded
     /// Fuzz finding (qurl): an IPv6 zone id cannot break the Host header.
     #[test]
     fn zone_id_cannot_inject_headers() {
