@@ -40,7 +40,7 @@ pub fn size_text(bytes: i64) -> String {
     if bytes >= 1024 * 1024 * 1024 {
         return format!(
             "{} GB",
-            qtcompat::fmt_f(bytes as f64 / (1024.0 * 1024.0 * 1024.0), 1)
+            crate::qt::fmt_f(bytes as f64 / (1024.0 * 1024.0 * 1024.0), 1)
         );
     }
     // qRound64: half away from zero, by adding a half and truncating.
@@ -998,6 +998,11 @@ impl ServerDownload {
                 platform::to_native_separators(&self.current_folder)
             }
         )
+    }
+
+    /// After a switch: connect now rather than wait for the next retry.
+    pub fn connect_device(&self) {
+        self.devices.connect_if_disconnected(&self.device_name);
     }
 
     pub fn switch_question(&self) -> String {

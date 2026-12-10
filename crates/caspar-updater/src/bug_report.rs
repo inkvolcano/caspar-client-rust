@@ -258,7 +258,7 @@ pub fn about_text(
         let _ = writeln!(
             out,
             "  {} MB  {}",
-            qtcompat::fmt_f(*size as f64 / (1024.0 * 1024.0), 1),
+            crate::qt::fmt_f(*size as f64 / (1024.0 * 1024.0), 1),
             path
         );
     }
@@ -291,7 +291,7 @@ fn find_html(folder: &str, out: &mut Vec<(u64, String)>) {
 /// `QSysInfo::prettyProductName()`, near enough.
 fn product_name() -> String {
     if cfg!(windows) {
-        "Windows".to_string()
+        windows_product_name()
     } else if let Ok(release) = std::fs::read_to_string("/etc/os-release") {
         release
             .lines()
@@ -301,6 +301,60 @@ fn product_name() -> String {
     } else {
         std::env::consts::OS.to_string()
     }
+}
+
+/// Qt 6.4 on Windows: "Windows 10" or "Windows 11" (by build number, since
+/// the registry's ProductName says 10 on both), then " Version " and the
+/// DisplayVersion (or the older ReleaseId) when there is one.
+#[cfg(windows)]
+fn windows_product_name() -> String {
+    use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ};
+    let key = crate::platform::windows::wide(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
+    let read = |name: &str| -> Option<String> {
+        let name = crate::platform::windows::wide(name);
+        let mut buffer = [0u16; 256];
+        let mut size = (buffer.len() * 2) as u32;
+        // SAFETY: the key and value names are NUL-terminated UTF-16, and the
+        // buffer is as large as `size` says.
+        let status = unsafe {
+            RegGetValueW(
+                HKEY_LOCAL_MACHINE,
+                key.as_ptr(),
+                name.as_ptr(),
+                RRF_RT_REG_SZ,
+                std::ptr::null_mut(),
+                buffer.as_mut_ptr().cast(),
+                &mut size,
+            )
+        };
+        if status != 0 {
+            return None;
+        }
+        let units = (size as usize / 2).saturating_sub(1);
+        Some(String::from_utf16_lossy(&buffer[..units]))
+    };
+    let build: u32 = read("CurrentBuildNumber")
+        .and_then(|b| b.trim().parse().ok())
+        .unwrap_or(0);
+    let mut name = if build >= 22000 {
+        "Windows 11"
+    } else {
+        "Windows 10"
+    }
+    .to_string();
+    if let Some(release) = read("DisplayVersion")
+        .filter(|v| !v.is_empty())
+        .or_else(|| read("ReleaseId").filter(|v| !v.is_empty()))
+    {
+        name.push_str(" Version ");
+        name.push_str(&release);
+    }
+    name
+}
+
+#[cfg(not(windows))]
+fn windows_product_name() -> String {
+    "Windows".to_string()
 }
 
 fn write_about(

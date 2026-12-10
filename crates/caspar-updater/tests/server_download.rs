@@ -196,7 +196,11 @@ async fn the_list_and_what_it_says() {
         )
     );
     assert!(d.keep_config, "a config there is kept by default");
-    assert_eq!(d.parent_folder, s.root, "builds go beside the current one");
+    assert_eq!(
+        d.parent_folder,
+        caspar_updater::platform::to_native_separators(&s.root),
+        "builds go beside the current one"
+    );
 
     d.refresh().await;
     assert!(d.said.problem);
@@ -485,6 +489,8 @@ fn sizes_read_as_the_original_writes_them() {
     assert_eq!(size_text(0), "");
     assert_eq!(size_text(312_345_678), "298 MB");
     assert_eq!(size_text(1024 * 1024 * 1024 + 200 * 1024 * 1024), "1.2 GB");
+    // An exact tie: Qt rounds it away from zero, not to even.
+    assert_eq!(size_text(1280 * 1024 * 1024), "1.3 GB");
     assert_eq!(
         size_text(1024 * 1024 / 2),
         "1 MB",

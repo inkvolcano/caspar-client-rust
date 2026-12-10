@@ -12,8 +12,11 @@ pub mod deps;
 pub mod http;
 pub mod platform;
 pub mod process_control;
+mod qt;
 pub mod release_watcher;
 pub mod repo_publisher;
 pub mod restart;
 pub mod scripts;
 pub mod server_download;
+#[cfg(feature = "ui")]
+pub mod ui;
