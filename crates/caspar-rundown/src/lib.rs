@@ -14,6 +14,7 @@
 //! * [`scheduler`], [`autoloop`] and [`item_state`] are the timing pieces an
 //!   item runs on: delay and duration, the Auto-Loop countdown, and when a
 //!   playing movie or still lets the next item start.
+//! * [`transforms`] is Absorb Transforms and Extract Transforms.
 //! * [`timing`] and [`group_info`] are what the timing bar and a group's row
 //!   show.
 //!
@@ -38,6 +39,7 @@ pub mod repository;
 pub mod rundown;
 pub mod scheduler;
 pub mod timing;
+pub mod transforms;
 pub mod tree;
 pub mod undo;
 
@@ -52,6 +54,7 @@ pub use playout_engine::{AutoPlayQueue, Host};
 pub use remote::RundownControl;
 pub use repository::{RepositoryChange, RepositoryChangeKind};
 pub use rundown::{Rundown, Snapshot};
+pub use transforms::{Transform, TransformCommand};
 pub use tree::{ItemId, Tree};
 
 #[cfg(test)]
