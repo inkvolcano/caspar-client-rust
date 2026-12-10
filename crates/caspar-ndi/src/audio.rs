@@ -9,6 +9,7 @@
 /// Where a receiver writes interleaved 16-bit samples. Like a `QIODevice` in
 /// push mode, a write that does not fit is cut short rather than blocking.
 pub trait AudioOutput: Send {
+    /// Writes as many of the interleaved samples as fit; the rest are dropped.
     fn write(&mut self, interleaved: &[i16]);
 }
 
