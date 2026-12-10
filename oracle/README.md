@@ -25,3 +25,13 @@ behaviour and needs reading.
 
 The only liberty taken is `#define private public` around the original's
 headers, so the reply parser can be fed lines without a socket.
+
+## Nightly run
+
+`.github/workflows/oracle-nightly.yml` runs every oracle each night against
+the latest `main` of the original client (`tools/ci/run-oracles.sh`, which keeps
+going past a failing oracle), then runs `cargo test` against the regenerated
+golden files. A red run means the original changed behaviour or an oracle no
+longer builds against it; the golden diff and each oracle's log are in the run's
+artefacts. Run it by hand from the Actions tab with another branch or commit
+of the original. Locally: `tools/ci/run-oracles.sh /path/to/casparcg-client`.
