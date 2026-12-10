@@ -44,6 +44,11 @@ pub struct ThumbnailWorker {
     /// The server the thumbnails are fetched from (every entry's address).
     address: String,
 
+    /// Whether `current_name` was asked for and its wait is still running.
+    /// Cleared on the answer and when the wait runs out, so a request lost
+    /// with its connection is not counted as in flight for ever.
+    awaiting: bool,
+
     /// The servers whose answer this worker is connected to. A server is
     /// added when a thumbnail is asked of it and taken off when it answers.
     listening: Vec<Weak<dyn CasparDevice>>,
@@ -65,6 +70,7 @@ impl ThumbnailWorker {
             current_address: String::new(),
             thumbnail_models: thumbnail_models.into(),
             listening: Vec::new(),
+            awaiting: false,
         }
     }
 
@@ -92,26 +98,35 @@ impl ThumbnailWorker {
         &self.address
     }
 
-    /// Whether a request is out and its answer not in yet.
+    /// Whether a request is out, its answer not in yet and its wait not
+    /// run out.
     pub fn waiting_for_answer(&self) -> bool {
-        !self.listening.is_empty()
+        self.awaiting
     }
 
     /// A newer list of the same server's missing thumbnails: the ones not
     /// already queued, and not the one whose answer is awaited, are queued
-    /// behind the rest. A worker that had stopped (finished, or its server
-    /// was down) starts again, waiting as long as a new worker would.
+    /// behind the rest. A name that is already queued or awaited takes the
+    /// newer list's timestamp and size, so the picture is stored under the
+    /// file it was taken from. A worker that had stopped (finished, or its
+    /// server was down) starts again, waiting as long as a new worker would.
     pub fn merge(&mut self, thumbnail_models: Vec<ThumbnailModel>) {
-        let mut queued: std::collections::HashSet<String> = self
+        let mut queued: std::collections::HashMap<String, usize> = self
             .thumbnail_models
             .iter()
-            .map(|model| model.name.clone())
+            .enumerate()
+            .map(|(index, model)| (model.name.clone(), index))
             .collect();
-        if self.waiting_for_answer() {
-            queued.insert(self.current_name.clone());
-        }
         for model in thumbnail_models {
-            if queued.insert(model.name.clone()) {
+            if self.waiting_for_answer() && model.name == self.current_name {
+                self.current_timestamp = model.timestamp;
+                self.current_size = model.size;
+            } else if let Some(&index) = queued.get(&model.name) {
+                let entry = &mut self.thumbnail_models[index];
+                entry.timestamp = model.timestamp;
+                entry.size = model.size;
+            } else {
+                queued.insert(model.name.clone(), self.thumbnail_models.len());
                 self.thumbnail_models.push_back(model);
             }
         }
@@ -131,6 +146,8 @@ impl ThumbnailWorker {
     pub fn process(&mut self, services: &Services) {
         // Single shot: not running again until something below starts it.
         self.deadline = None;
+        // A request still unanswered here has had its two seconds.
+        self.awaiting = false;
 
         let Some(next) = self.thumbnail_models.front() else {
             services.events.fire(MediaChangedEvent::default());
@@ -178,6 +195,7 @@ impl ThumbnailWorker {
             self.listening.push(Arc::downgrade(&device));
         }
         device.retrieve_thumbnail(&self.current_name);
+        self.awaiting = true;
 
         self.thumbnail_models.pop_front();
 
@@ -201,6 +219,7 @@ impl ThumbnailWorker {
     ) {
         self.listening
             .retain(|known| !std::ptr::addr_eq(known.as_ptr(), Arc::as_ptr(device)));
+        self.awaiting = false;
         services.database.update_thumbnail(&ThumbnailModel::new(
             0,
             data,

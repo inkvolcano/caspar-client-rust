@@ -383,14 +383,17 @@ impl Driver {
     }
 }
 
-/// Start everything, run for `config.duration`, stop everything, judge.
 /// The client's own logger (`messageHandler`), writing `Client_<day>.log`
 /// into `folder` and not to stderr, so the run writes the log a show would.
 /// Installed once per process; `None` when another logger was there first.
+///
+/// The folder stays after the run, so the log of a failed run can be read;
+/// the folders earlier runs left are removed here, so at most one is kept.
 fn install_log(folder: &Path) -> Option<&'static Path> {
     static INSTALLED: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
     INSTALLED
         .get_or_init(|| {
+            remove_earlier_logs(folder);
             let logger: &'static caspar_log::Logger = Box::leak(Box::new(caspar_log::Logger::new(
                 folder.to_path_buf(),
                 false,
@@ -400,6 +403,43 @@ fn install_log(folder: &Path) -> Option<&'static Path> {
             Some(folder.to_path_buf())
         })
         .as_deref()
+}
+
+/// The `caspar-soak-<pid>-logs` folders beside `folder` that are not it.
+fn remove_earlier_logs(folder: &Path) {
+    let (Some(parent), Some(own)) = (folder.parent(), folder.file_name()) else {
+        return;
+    };
+    let Ok(entries) = std::fs::read_dir(parent) else {
+        return;
+    };
+    for entry in entries.filter_map(Result::ok) {
+        let name = entry.file_name();
+        let text = name.to_string_lossy();
+        // Another soak still running writes its log every second.
+        if name != own
+            && text.starts_with("caspar-soak-")
+            && text.ends_with("-logs")
+            && !written_lately(&entry.path())
+        {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
+/// Whether a file in `folder` was written in the last ten minutes.
+fn written_lately(folder: &Path) -> bool {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return false;
+    };
+    entries
+        .filter_map(Result::ok)
+        .filter_map(|e| e.metadata().ok()?.modified().ok())
+        .any(|modified| {
+            modified
+                .elapsed()
+                .map_or(true, |age| age < Duration::from_secs(600))
+        })
 }
 
 /// Bytes in the files of `folder`.
@@ -415,6 +455,7 @@ fn folder_bytes(folder: &Path) -> Option<u64> {
     )
 }
 
+/// Start everything, run for `config.duration`, stop everything, judge.
 pub fn run(config: &Config) -> Result<Report, String> {
     let log_folder =
         install_log(&std::env::temp_dir().join(format!("caspar-soak-{}-logs", std::process::id())));

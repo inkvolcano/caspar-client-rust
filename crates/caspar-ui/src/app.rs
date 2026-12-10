@@ -1797,6 +1797,11 @@ impl CasparApp {
                 self.execute(ctx, Command::Settings);
                 self.shell.reload_appearance();
                 self.shell.switch_theme();
+                let vm = self.hosted.rundown_vm_mut();
+                let mut settings =
+                    caspar_panel_rundown::RundownViewModel::view(&*vm).settings.clone();
+                settings.tree = self.shell.theme.rundown_tree_colors();
+                vm.set_settings(settings);
             }
         }
     }

@@ -30,6 +30,8 @@ use caspar_ui::{CasparApp, Options};
 use eframe::egui::{self, Context, Event, Pos2, RawInput, Rect, Shape, Vec2, ViewportId};
 
 const SIZE: Vec2 = Vec2::new(1460.0, 950.0);
+/// How long the status line posted for the opened rundown stays, and a little.
+const STATUS_LINE: Duration = Duration::from_millis(3300);
 
 fn still(channel: i32, label: &str) -> String {
     format!(
@@ -68,6 +70,7 @@ impl Window {
                 db.update_configuration(&caspar_db::ConfigurationModel::new(0, *key, *value));
             }
         }
+        let started = std::time::Instant::now();
         let ctx = Context::default();
         let cc = eframe::CreationContext::_new_kittest(ctx.clone());
         let app = CasparApp::new(
@@ -86,6 +89,13 @@ impl Window {
             shapes: Vec::new(),
             _folder: folder,
         };
+        window.settle();
+        // The startup rundown posts a 3 s status line; a window pictured
+        // while it shows would differ from one pictured after a Settings
+        // round trip by that line alone.
+        if let Some(left) = STATUS_LINE.checked_sub(started.elapsed()) {
+            std::thread::sleep(left);
+        }
         window.settle();
         window
     }
@@ -180,6 +190,21 @@ impl Window {
             find_text(&clipped.shape, text, &mut found);
         }
         found.is_some()
+    }
+
+    /// Settings > ..., then Cancel: the window reads its settings again.
+    fn cancel_settings(&mut self) {
+        self.app.queue_command(Command::Settings);
+        std::thread::sleep(Duration::from_millis(10));
+        for _ in 0..4 {
+            self.frame_with(Vec::new());
+        }
+        assert!(self.app.services_mut().expect("the window runs the client").settings_open());
+        for _ in 0..3 {
+            self.frame_with(Vec::new());
+        }
+        self.click_text("Cancel");
+        self.settle();
     }
 
     /// Everything the last frame painted, one line per shape.
@@ -448,6 +473,14 @@ fn appearance_changed_while_running_paints_as_a_fresh_start() {
         let switched = window.picture();
         drop(window);
         assert_same("theme Flat -> Light before a restart", &switched, &before);
+        // A later reload (Settings > Cancel reads the rundown settings again)
+        // keeps the rows in the running theme too.
+        let mut window = Window::open(&[("Theme", "Flat")], &file);
+        window.change_in_settings(|env, dialog| dialog.write(env, "Theme", "Light"));
+        window.cancel_settings();
+        let reloaded = window.picture();
+        drop(window);
+        assert_same("theme Flat -> Light, then Settings > Cancel", &reloaded, &before);
         let restarted = Window::open(&[("Theme", "Light")], &file).picture();
         assert!(
             !differences(&before, &restarted).is_empty(),

@@ -58,6 +58,11 @@ sent and answered, loops, OSC messages delivered, GPI pulses, Library
 refreshes and AMCP commands written, and the bytes in the log folder. Plot RSS against elapsed time to see the
 trend the verdict judged.
 
+The log folder (`caspar-soak-<pid>-logs` in the temp folder) is kept after
+the run so a failed run's log can be read; the next run removes the folders
+earlier runs left, unless one was written in the last ten minutes (a soak
+still running).
+
 ## Not covered
 
 The window itself (egui, the panels and their per-frame allocation). The
