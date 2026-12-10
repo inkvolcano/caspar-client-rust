@@ -52,7 +52,13 @@ CI-less cross checks (`cargo check --target x86_64-pc-windows-msvc` and
 - **JSON parsing** is Qt's own parser (`caspar_common::qt_json`), and the
   oracle replays saved targets with odd numbers, escapes, a BOM and invalid
   documents. One corner differs: a lone surrogate escape (`"\ud83c"`) reads
-  as U+FFFD, where Qt keeps the lone UTF-16 code unit.
+  as U+FFFD, where Qt keeps the lone UTF-16 code unit in its `QString`.
+  Not matched because a Rust `String` cannot hold a lone surrogate, and
+  carrying UTF-16 units instead would change `caspar_common::qt_json`'s
+  value type for every crate that uses it. What anyone sees is the same:
+  Qt draws the lone unit as a replacement glyph, and when the Push tool saves
+  again Qt's UTF-8 conversion writes it as `?` where the port writes U+FFFD.
+  Only a hand-edited settings file can contain one.
 - **Lossy UTF-8.** Invalid UTF-8 in an INI value becomes U+FFFD per invalid
   sequence (`String::from_utf8_lossy`); Qt's decoder substitutes per byte in
   some truncated sequences.
