@@ -706,11 +706,16 @@ name = "caspar-core"
 version = "0.1.0"
 dependencies = [
  "caspar-amcp",
+ "caspar-common",
  "caspar-db",
  "caspar-gpi",
+ "caspar-osc",
+ "futures-util",
  "qtcompat",
  "rusqlite",
+ "tempfile",
  "tokio",
+ "tokio-tungstenite",
  "tracing",
 ]
 
