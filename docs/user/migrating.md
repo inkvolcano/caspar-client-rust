@@ -66,8 +66,7 @@ the client it belongs to, for anyone who needs the detail.
 - **Item icons and menu symbols are drawn** (▶ ⏸ ■ ≡ 🔒 ⏱ and so on) rather than
   the old pictures. They mean the same things.
 - In the rundown, **Go to top / Go to bottom** sit at the right of the tab bar
-  instead of at the ends of the scroll bar, and are always shown. A tab's close
-  button is a small × after its title.
+  instead of at the ends of the scroll bar, and are always shown.
 - **Ctrl + and Ctrl − do not zoom** the window; there was no zoom before either.
 - About and the bug report's `about.txt` name egui where they named Qt.
 - Status bar messages are plain text. A message holding `<b>` or `&amp;` is

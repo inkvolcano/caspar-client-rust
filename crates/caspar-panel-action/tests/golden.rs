@@ -1,7 +1,7 @@
 //! The tile layout against the original, from `oracle/panel_action`: Qt's
 //! own `visualItemRect`s for the real ActionWidget.ui under each theme.
 
-use caspar_panel_action::layout::{item_size, layout, Size};
+use caspar_panel_action::layout::{item_size, layout, move_cursor, Move, Size};
 use caspar_panel_action::Theme;
 
 fn golden(theme: Theme) -> String {
@@ -36,6 +36,9 @@ struct Scenario {
     scroll: (i32, i32),
     extent: i32,
     items: Vec<Item>,
+    /// Where Qt's Up and Down went from each tile.
+    up: Vec<usize>,
+    down: Vec<usize>,
 }
 
 fn scenarios(text: &str) -> Vec<Scenario> {
@@ -49,7 +52,18 @@ fn scenarios(text: &str) -> Vec<Scenario> {
                 scroll: (0, 0),
                 extent: 0,
                 items: Vec::new(),
+                up: Vec::new(),
+                down: Vec::new(),
             }),
+            "scenario_cursor" => {
+                let s = out.last_mut().unwrap();
+                let to: Vec<usize> = words[2..].iter().map(|w| w.parse().unwrap()).collect();
+                if words[1] == "up" {
+                    s.up = to;
+                } else {
+                    s.down = to;
+                }
+            }
             "max_viewport" => out.last_mut().unwrap().max_viewport = words[1].parse().unwrap(),
             "scrollbar_extent" => out.last_mut().unwrap().extent = words[1].parse().unwrap(),
             "scroll" => {
@@ -206,4 +220,54 @@ fn colours_match_qt() {
             "{name}"
         );
     }
+}
+
+/// The keys a vertical move answers to and Qt's answers, per tile.
+fn check_cursor(rects: &[caspar_panel_action::layout::Rect], up: &[usize], down: &[usize], what: &str) {
+    assert_eq!(up.len(), rects.len(), "{what}");
+    assert_eq!(down.len(), rects.len(), "{what}");
+    for i in 0..rects.len() {
+        assert_eq!(move_cursor(rects, Some(i), Move::Up), Some(up[i]), "{what} Up from {i}");
+        assert_eq!(move_cursor(rects, Some(i), Move::Down), Some(down[i]), "{what} Down from {i}");
+    }
+}
+
+/// Up and Down from every tile against `QListView::moveCursor`, through
+/// the real key handling, in the scenarios (uneven widths and heights) and
+/// at every width of the sweep.
+#[test]
+fn up_and_down_match_qt_move_cursor() {
+    let mut checked = 0;
+    for theme in Theme::ALL {
+        let style = theme.style();
+        let text = golden(theme);
+        for sc in scenarios(&text) {
+            let sizes: Vec<Size> = sc.items.iter().map(|i| i.hint).collect();
+            let laid = layout(&sizes, sc.max_viewport, style.scrollbar_extent);
+            check_cursor(&laid.rects, &sc.up, &sc.down, &format!("{} {}", theme.name(), sc.name));
+            checked += sizes.len();
+        }
+        let hints = sweep_hints(&text);
+        let mut max_vp = 0;
+        let mut up = Vec::new();
+        for line in text.lines() {
+            let words: Vec<&str> = line.split(' ').collect();
+            match words[0] {
+                "sweep" => max_vp = field(line, "maxvp").parse().unwrap(),
+                "cursor" => {
+                    let to: Vec<usize> = words[3..].iter().map(|w| w.parse().unwrap()).collect();
+                    if words[2] == "up" {
+                        up = to;
+                    } else {
+                        let laid = layout(&hints, max_vp, style.scrollbar_extent);
+                        let what = format!("{} sweep {}", theme.name(), words[1]);
+                        check_cursor(&laid.rects, &up, &to, &what);
+                        checked += hints.len();
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    assert!(checked > 3 * 371 * 9, "{checked}");
 }
