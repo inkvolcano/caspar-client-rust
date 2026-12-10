@@ -485,6 +485,30 @@ pub fn draw_icon(ui: &mut Ui, icon: Icon) {
     );
 }
 
+/// Where [`mark_exec`] keeps the pass it was last called in.
+fn exec_key() -> Id {
+    Id::NULL.with("caspar-common-exec-dialog")
+}
+
+/// Says that a dialog the original `exec()`s, drawn as a plain window, is up
+/// this pass. Call it from the dialog's `show` every pass it is drawn. The
+/// window then counts it as modal ([`exec_open`]): Qt's `tryModalHelper`
+/// refuses every shortcut of the main window behind such a dialog, so its
+/// keys (Esc above all, which is the panic clear's) go to the dialog. An
+/// `egui::Modal` needs no mark: egui reports it as the top modal layer.
+pub fn mark_exec(ctx: &Context) {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data_mut(|d| d.insert_temp(exec_key(), pass));
+}
+
+/// A dialog called [`mark_exec`] in this pass or the one before: true while
+/// the keys of a pass are read, before the dialog is drawn again.
+pub fn exec_open(ctx: &Context) -> bool {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data(|d| d.get_temp::<u64>(exec_key()))
+        .is_some_and(|marked| marked + 1 >= pass)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

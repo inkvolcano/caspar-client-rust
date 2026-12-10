@@ -147,6 +147,8 @@ impl KeyValueDialog {
 
     /// Draws the dialog for one frame.
     pub fn show(&mut self, ctx: &egui::Context) -> DialogOutcome {
+        // `exec()`'d in the original: the window's shortcuts stop behind it.
+        caspar_common::dialog::mark_exec(ctx);
         let mut outcome = DialogOutcome::Open;
         let mut open = true;
         let mut window = egui::Window::new(self.title.clone())

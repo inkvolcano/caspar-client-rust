@@ -91,6 +91,11 @@ pub struct CasparApp {
     /// egui drops the focus on Esc before the frame's keys are read, so
     /// [`Self::handle_keys`] asks this instead of egui's memory.
     search_focused: bool,
+    /// A modal dialog was up when the last frame's keys were read.
+    was_modal: bool,
+    /// The shortcut context the last frame's keys were read in.
+    #[cfg(test)]
+    last_context: Option<shortcuts::map::Context>,
     styled: Option<(theme::Theme, f32, Option<theme::Palette>)>,
     /// The theme and section line the Library was last painted for.
     library_styled: Option<(theme::Theme, String)>,
@@ -352,6 +357,9 @@ impl CasparApp {
             whats_new_pending: true,
             show_settings: false,
             search_focused: false,
+            was_modal: false,
+            #[cfg(test)]
+            last_context: None,
             styled: None,
             library_styled: None,
             fullscreen,
@@ -1269,28 +1277,44 @@ impl CasparApp {
         // is never the panic clear's press. Modal here is every egui modal
         // (`caspar_common::dialog::MessageBox`, the window's own prompts, the
         // input dialogs; egui knows the top one from the last frame, the
-        // frame the box was drawn in before this key arrived), the rundown
-        // files' Close/Quit/Recover/warning boxes (drawn as plain windows,
-        // `exec()`'d in the original) and Settings (`exec()` too).
+        // frame the box was drawn in before this key arrived), and every
+        // dialog the original `exec()`s that is drawn as a plain window: the
+        // rundown files' Close/Quit/Recover/warning boxes, Settings (with a
+        // database and without), Help/About/What's New/Update/Bug Report and
+        // the help menu's server dialogs, Open Rundown from Repository and
+        // the As-Run export; and the panels' own `exec()` dialogs, which say
+        // so with `caspar_common::dialog::mark_exec` (the Inspector's
+        // key/value dialog).
         let modal_open = ctx.memory(|m| m.top_modal_layer()).is_some()
+            || caspar_common::dialog::exec_open(ctx)
             || self.files.dialog_open()
             || self.window_prompt.is_some()
+            || self.preset_dialog.is_open()
             || self.show_settings
-            || self.services.as_ref().is_some_and(Services::settings_open)
-            || caspar_common::dialog::modal_box_open(ctx);
-        // The search bar is always drawn in the Rust panel; it counts as
-        // open (`RundownSearch`'s Esc is live) while its field has the keys.
-        let search_visible = self.search_focused;
+            || self.services.as_ref().is_some_and(|s| s.settings_open())
+            || self.help.any_open()
+            || self.repository.dialog_open()
+            || self.as_run_export.is_open()
+            || caspar_common::dialog::modal_box_open(ctx)
+            || self.dialog_covers();
+        // `WindowDeactivate` (MainWindow::eventFilter): a box coming up
+        // deactivates the main window, which drops a held release hotkey.
+        if modal_open && !self.was_modal {
+            let effects = self.keyboard.focus_lost();
+            self.apply_key_effects(ctx, effects);
+        }
+        self.was_modal = modal_open;
+        // An open menu takes Esc, the arrows and Enter itself (QMenu accepts
+        // their `ShortcutOverride`), so no shortcut sees them.
+        let popup_open = egui::Popup::is_any_open(ctx);
+        // The search bar is never hidden (in the original either), so its Esc
+        // (a window shortcut) is live whenever the main window is: with the
+        // panic clear on, Esc in the main window is ambiguous and does
+        // nothing (difference ui/panic-double-esc-esc-does-nothing).
+        let search_visible = true;
         let situation = Situation {
             context: shortcuts::map::Context {
-                // A modal dialog is its own window in Qt: the main window's
-                // shortcuts stop while it is up. Settings on the database is
-                // the services' dialog, not `show_settings` (found by
-                // tests/keys.rs: F2 played from behind Settings).
-                main_window_active: focused
-                    && !modal_open
-                    && !self.preset_dialog.is_open()
-                    && !self.dialog_open(ctx),
+                main_window_active: focused && !modal_open && !popup_open && !self.dialog_open(ctx),
                 application_active: focused && !modal_open,
                 search_visible,
             },
@@ -1305,6 +1329,10 @@ impl CasparApp {
             split_view: false,
             now_ms: self.started.elapsed().as_millis() as u64,
         };
+        #[cfg(test)]
+        {
+            self.last_context = Some(situation.context);
+        }
         // eframe sends Ctrl+X/C/V as Cut, Copy and Paste with no key press;
         // outside a text field they are the keys the rundown and the
         // shortcut map read (found by tests/keys.rs: the rundown's Ctrl+C
@@ -1319,6 +1347,22 @@ impl CasparApp {
         let mut taken = vec![false; events.len()];
         let mut effects = Vec::new();
         for (index, event) in events.iter().enumerate() {
+            if popup_open
+                && matches!(
+                    event,
+                    egui::Event::Key {
+                        key: egui::Key::Escape
+                            | egui::Key::Enter
+                            | egui::Key::ArrowUp
+                            | egui::Key::ArrowDown
+                            | egui::Key::ArrowLeft
+                            | egui::Key::ArrowRight,
+                        ..
+                    }
+                )
+            {
+                continue;
+            }
             let key_events =
                 shortcuts::key_events(std::slice::from_ref(event), &mut self.last_modifiers);
             // The last one is the event's own key; any before it are the
@@ -1357,7 +1401,7 @@ impl CasparApp {
                     }
                 )
         });
-        if search_visible
+        if self.search_focused
             && esc_eaten
             && !effects.iter().any(|e| {
                 matches!(
@@ -2835,14 +2879,161 @@ mod window_prompt_tests {
         out.textures_delta.clear();
     }
 
-    /// The control for the test below: with nothing open, Esc is the panic
-    /// clear's first press.
+    /// The original's search bar is never hidden and its Esc is a window
+    /// shortcut, so in the main window Esc is the search's and the panic's
+    /// at once: Qt calls that ambiguous and neither fires, whatever has the
+    /// focus (difference ui/panic-double-esc-esc-does-nothing).
     #[test]
-    fn esc_in_the_bare_window_arms_the_panic_clear() {
+    fn esc_in_the_bare_window_is_never_the_panic_clear() {
         let (ctx, mut app) = panic_app();
         frame(&ctx, &mut app);
+        for _ in 0..3 {
+            press_esc(&ctx, &mut app);
+            assert!(!app.shell.panic_is_armed());
+        }
+        let context = app.last_context.unwrap();
+        assert!(context.main_window_active && context.application_active);
+        assert!(context.search_visible);
+    }
+
+    /// With the panic clear off, Esc anywhere in the main window is the
+    /// search's `hideSearch`: the search text goes.
+    #[test]
+    fn esc_in_the_main_window_hides_the_search_without_the_panic_clear() {
+        let (ctx, mut app) = app();
+        frame(&ctx, &mut app);
+        ctx.memory_mut(|m| m.request_focus(caspar_panel_rundown::panel::search_field_id()));
+        frame(&ctx, &mut app);
+        let mut f = eframe::Frame::_new_kittest();
+        let input = egui::RawInput {
+            events: vec![egui::Event::Text("clip".into())],
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| {
+            eframe::App::logic(&mut app, ui.ctx(), &mut f);
+            eframe::App::ui(&mut app, ui, &mut f)
+        });
+        out.textures_delta.clear();
+        assert_eq!(app.hosted.rundown.search_text(), "clip");
+        // The focus goes to the tree first; Esc is the search's from there.
+        ctx.memory_mut(|m| m.surrender_focus(caspar_panel_rundown::panel::search_field_id()));
+        frame(&ctx, &mut app);
         press_esc(&ctx, &mut app);
-        assert!(app.shell.panic_is_armed());
+        assert_eq!(app.hosted.rundown.search_text(), "");
+        assert!(!app.shell.panic_is_armed());
+    }
+
+    fn key_frame(ctx: &egui::Context, app: &mut CasparApp, key: egui::Key, pressed: bool) {
+        let mut f = eframe::Frame::_new_kittest();
+        let input = egui::RawInput {
+            events: vec![egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| {
+            eframe::App::logic(app, ui.ctx(), &mut f);
+            eframe::App::ui(app, ui, &mut f)
+        });
+        out.textures_delta.clear();
+    }
+
+    /// An open menu takes Esc itself (QMenu accepts its
+    /// `ShortcutOverride`): neither the panic nor the search's Esc sees it.
+    #[test]
+    fn esc_on_an_open_menu_is_the_menus() {
+        let (ctx, mut app) = panic_app();
+        frame(&ctx, &mut app);
+        egui::Popup::open_id(&ctx, egui::Id::unique("a test menu"));
+        assert!(egui::Popup::is_any_open(&ctx));
+        // With the panic on, the search's Esc would make the key ambiguous
+        // and eat it; the menu must get it instead. The map never sees it.
+        let before = app.last_context;
+        key_frame(&ctx, &mut app, egui::Key::Escape, true);
+        let context = app.last_context.unwrap();
+        assert!(!context.main_window_active, "{before:?} {context:?}");
+        // The key was left in the input for the menu.
+        assert!(ctx.input(|i| i.events.iter().any(|e| matches!(
+            e,
+            egui::Event::Key {
+                key: egui::Key::Escape,
+                ..
+            }
+        ))));
+        assert!(!app.shell.panic_is_armed());
+        assert!(app.keyboard.armed_action().is_none());
+    }
+
+    /// `WindowDeactivate`: a box coming up while a release hotkey is held
+    /// drops the hold, so letting go after the box sends nothing.
+    #[test]
+    fn a_box_coming_up_drops_a_held_release_hotkey() {
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut config = Config::schema_defaults();
+        config.set("HotkeyOnRelease", "true");
+        let mut app = CasparApp::new(
+            &cc,
+            Options {
+                config: Some(config),
+                ..Default::default()
+            },
+        );
+        frame(&ctx, &mut app);
+        key_frame(&ctx, &mut app, egui::Key::F2, true);
+        assert!(app.keyboard.armed_action().is_some());
+        app.shell.notices.push(("Title".into(), "Text".into()));
+        frame(&ctx, &mut app);
+        frame(&ctx, &mut app);
+        assert!(app.keyboard.armed_action().is_none());
+    }
+
+    /// Every dialog the original `exec()`s shadows the main window: no
+    /// window or application shortcut runs behind it.
+    #[test]
+    fn exec_dialogs_refuse_every_shortcut() {
+        type Open = fn(&mut CasparApp);
+        let dialogs: [(&str, Open); 6] = [
+            ("About", |app| app.help.about = true),
+            ("Help", |app| app.help.view_help = true),
+            ("fallback Settings", |app| app.show_settings = true),
+            ("rundown warning", |app| {
+                app.files.warn("Open Rundown", "No.")
+            }),
+            ("window notice", |app| {
+                app.shell.notices.push(("Title".into(), "Text".into()))
+            }),
+            ("Settings", |app| {
+                app.services.as_mut().unwrap().open_settings("")
+            }),
+        ];
+        for (name, open) in dialogs {
+            let ctx = egui::Context::default();
+            let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+            let mut config = Config::schema_defaults();
+            config.set("PanicDoubleEsc", "true");
+            let mut app = CasparApp::new(
+                &cc,
+                Options {
+                    config: Some(config),
+                    database: Some(caspar_core::client::DatabaseSource::Memory),
+                    ..Default::default()
+                },
+            );
+            frame(&ctx, &mut app);
+            open(&mut app);
+            frame(&ctx, &mut app);
+            frame(&ctx, &mut app);
+            let context = app.last_context.unwrap();
+            assert!(
+                !context.main_window_active && !context.application_active,
+                "{name}: {context:?}"
+            );
+        }
     }
 
     /// The rundown files' boxes (Close/Quit/Recover/warnings) are plain
@@ -2861,9 +3052,6 @@ mod window_prompt_tests {
             assert!(!app.shell.panic_is_armed());
         }
         assert!(!app.files.dialog_open(), "Esc answers the boxes");
-        frame(&ctx, &mut app);
-        press_esc(&ctx, &mut app);
-        assert!(app.shell.panic_is_armed());
     }
 
     /// With the rundown search field focused, Esc is both the search's and
@@ -2953,12 +3141,6 @@ mod window_prompt_tests {
             "{:?}",
             app.data.activity
         );
-
-        // With the boxes gone (one frame for egui to forget the modal
-        // layer), Esc is the panic clear's press again.
-        frame(&ctx, &mut app);
-        press_esc(&ctx, &mut app);
-        assert!(app.shell.panic_is_armed());
     }
 
     #[test]
