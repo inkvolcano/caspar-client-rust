@@ -1130,9 +1130,10 @@ Severity:
   A reload of the rundown raises it again. Seen in the status bar show
   (`tools/acceptance/status-show.txt`, item 412) with the fake server holding
   the last frame as a 2.x server does.
-- **Fix in C++:** keep the last reported total for the frozen check (a
-  `lastTotal` member set in `timeSubscriptionReceived` next to `lastTime`,
-  passed to `isFrozen` instead of `fileModel.getTotalTime()`).
+- **Fix in C++ (decided, nick 2026-12-10: fix both):** keep the last
+  reported total for the frozen check (a `lastTotal` member set in
+  `timeSubscriptionReceived` next to `lastTime`, passed to `isFrozen` instead
+  of `fileModel.getTotalTime()`); in `oracle/decided_fixes/apply.py`.
 - **Rust:** keeps the last reported total (`FrozenWatch::total`), so a
   finished clip does not alarm (`onair/finished-clip-is-not-frozen`).
 ## 71. Shadow servers: Route Video Layer plays the wrong channel after a Load
