@@ -38,8 +38,8 @@ at once, each on its own Xvfb display, against their own servers.
 (`compare.py transcript <dir>`) and compares two of them:
 
 - the events must be the same, with the same bytes, in the same order;
-- each event's gap from the client's previous event must agree within 0.4 s
-  or 1 % (4 s for the first, which depends on how long each program takes
+- each event's gap from the client's previous event must agree within
+  0.15 s or 6 % (4 s for the first, which depends on how long each program takes
   to start). Server-side events (`up`, `down`, the closes that go with
   them) keep their place in the order but are no client's timing;
 - the two must open the same distinct sockets with the same options.

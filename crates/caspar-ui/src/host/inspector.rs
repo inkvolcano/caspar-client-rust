@@ -707,14 +707,31 @@ pub fn ndi_list(address: &str, port: i32) -> (Vec<String>, String) {
         Ok(found) => found.collect::<Vec<_>>(),
         Err(_) => return unreachable("Host not found".into()),
     };
-    let Some(target) = addresses.first() else {
+    if addresses.is_empty() {
         return unreachable("Host not found".into());
-    };
+    }
     let left = || deadline.saturating_duration_since(Instant::now());
-    let mut stream = match TcpStream::connect_timeout(target, left()) {
-        Ok(stream) => stream,
-        Err(e) if e.kind() == std::io::ErrorKind::TimedOut => return late(),
-        Err(e) => return unreachable(socket_error(&e)),
+    // Every address, then the whole list again, as QTcpSocket::connectToHost
+    // tries them; an error only once all have failed.
+    let mut connected = None;
+    let mut failure = None;
+    for target in qtcompat::socket::connect_order(&addresses) {
+        if left().is_zero() {
+            return late();
+        }
+        match TcpStream::connect_timeout(&target, left()) {
+            Ok(stream) => {
+                connected = Some(stream);
+                break;
+            }
+            Err(e) => failure = Some(e),
+        }
+    }
+    let mut stream = match (connected, failure) {
+        (Some(stream), _) => stream,
+        (None, Some(e)) if e.kind() == std::io::ErrorKind::TimedOut => return late(),
+        (None, Some(e)) => return unreachable(socket_error(&e)),
+        (None, None) => return late(),
     };
     if let Err(e) = stream.write_all(b"NDI LIST\r\n") {
         return unreachable(socket_error(&e));
