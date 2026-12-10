@@ -304,13 +304,21 @@ impl Playout {
         env: &dyn Env,
         now_ms: u64,
     ) -> Vec<Event> {
-        let outputs = {
-            let rundown = &*rundown;
-            self.engine
-                .poll_with(env, now_ms, &mut |id| current(rundown, id))
-        };
+        // Each timer's outputs are acted on before the next timer of the
+        // pass runs, as Qt runs each slot to its end: a group's Auto-Loop
+        // tick plays its children, which restarts their own ticks, so a
+        // child tick due at the same millisecond no longer fires.
+        let pass = self.engine.pass();
         let mut events = Vec::new();
-        self.handle(rundown, outputs, host, env, now_ms, &mut events);
+        loop {
+            let outputs = {
+                let rundown = &*rundown;
+                self.engine
+                    .fire_one(env, now_ms, pass, &mut |id| current(rundown, id))
+            };
+            let Some(outputs) = outputs else { break };
+            self.handle(rundown, outputs, host, env, now_ms, &mut events);
+        }
         events
     }
 
@@ -324,7 +332,19 @@ impl Playout {
         item: ItemId,
         message: MovieOscMessage,
     ) -> Vec<Event> {
-        let outputs = self.engine.movie_osc(item, message);
+        // The original's movie row listens from the moment the rundown is
+        // open, played or not, and keeps the last time, clip and rate it
+        // heard on its layer whichever file they were for. Which message of
+        // a set completes it depends on that history (a row that heard
+        // another clip's time sees each update one report late), so the
+        // row's OSC state starts with its first message, not its first play
+        // (`tests/timeline_oracle.rs`).
+        if !self.engine.contains(item) {
+            if let Some((device, fresh)) = current(rundown, item) {
+                self.engine.set_item(item, &device, fresh);
+            }
+        }
+        let outputs = self.engine.movie_osc(item, message, env, now_ms);
         let mut events = Vec::new();
         self.handle(rundown, outputs, host, env, now_ms, &mut events);
         events
@@ -477,6 +497,22 @@ impl Playout {
                     // Passed on: the other rundowns hear the event too.
                     events.push(Event::Rundown(effect));
                 }
+                // The row's widget hears its command's `autoLoopChanged`
+                // (the context menu's Enable Auto-Loop).
+                Effect::AutoLoopChanged { item, auto_loop } => {
+                    if let Some((device, fresh)) = current(rundown, item) {
+                        self.engine.set_item(item, &device, fresh);
+                    }
+                    let outputs = self.engine.set_auto_loop(item, auto_loop, env, now_ms);
+                    self.handle(rundown, outputs, host, env, now_ms, events);
+                }
+                // `autoLoopDelayChanged` (Every N seconds, Custom Delay...).
+                Effect::AutoLoopDelayChanged { item, seconds } => {
+                    if let Some((device, fresh)) = current(rundown, item) {
+                        self.engine.set_item(item, &device, fresh);
+                    }
+                    self.engine.set_auto_loop_delay(item, seconds);
+                }
                 Effect::StructureChanged => {
                     self.engine.retain(|id| rundown.tree().contains(id));
                     events.push(Event::Rundown(effect));
@@ -525,9 +561,10 @@ impl Playout {
         {
             match output {
                 Output::Send { device, command } => events.push(Event::Send { device, command }),
-                Output::AutoPlay { item } => {
+                Output::AutoPlay { item, then } => {
                     rundown.auto_play_item(host, item);
                     self.drain(rundown, host, env, now_ms, events);
+                    self.engine.after_auto_play(item, then);
                 }
                 Output::GroupPlay { item } => {
                     // RundownTreeWidget::executeRundownItem.
@@ -560,11 +597,12 @@ impl Playout {
 fn output_item(output: &Output<ItemId>) -> Option<ItemId> {
     match output {
         Output::Send { .. } | Output::AutoLoopCountdown(_) => None,
-        Output::AutoPlay { item }
+        Output::AutoPlay { item, .. }
         | Output::GroupPlay { item }
         | Output::MarkUsed { item }
         | Output::Progress { item, .. }
         | Output::MovieProgress { item, .. }
+        | Output::Frozen { item, .. }
         | Output::Control { item, .. }
         | Output::TimerFailed { item, .. } => Some(*item),
     }

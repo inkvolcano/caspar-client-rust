@@ -150,43 +150,45 @@ impl HttpLogPanel {
 
     /// Draws the panel for one frame.
     pub fn ui(&mut self, ui: &mut egui::Ui, host: &mut dyn HttpLogHost) {
-        ui.horizontal(|ui| {
-            ui.strong("Http Log");
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                style::menu_button(ui, |ui| {
-                    if ui.button("Clear Log").clicked() {
-                        self.log.clear();
-                    }
-                    let mut playout = self.log.log_playout_actions;
-                    if ui.checkbox(&mut playout, "Log Playout Actions").changed() {
-                        self.log.log_playout_actions = playout;
-                        host.save_setting(
-                            "LogPlayoutActions",
-                            if playout { "true" } else { "false" },
-                        );
-                    }
-                    ui.separator();
-                    if ui
-                        .button(if self.collapsed { "Expand" } else { "Collapse" })
-                        .clicked()
-                    {
-                        self.collapsed = !self.collapsed;
-                        host.save_collapsed(self.collapsed);
-                    }
-                });
-            });
+        style::panel_header(ui, "Http Log", |ui| {
+            if ui.button("Clear Log").clicked() {
+                self.log.clear();
+            }
+            let mut playout = self.log.log_playout_actions;
+            if ui.checkbox(&mut playout, "Log Playout Actions").changed() {
+                self.log.log_playout_actions = playout;
+                host.save_setting("LogPlayoutActions", if playout { "true" } else { "false" });
+            }
+            ui.separator();
+            if ui
+                .button(if self.collapsed { "Expand" } else { "Collapse" })
+                .clicked()
+            {
+                self.collapsed = !self.collapsed;
+                host.save_collapsed(self.collapsed);
+            }
         });
         if self.collapsed {
             return;
         }
-        egui::ScrollArea::vertical()
-            .stick_to_bottom(true)
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                ui.add(
-                    egui::Label::new(RichText::new(self.log.text()).monospace()).selectable(true),
-                );
-            });
+        // A read-only QPlainTextEdit: the style sheet's text-field background
+        // and 1 px border, the body font (not monospace), wrapped lines.
+        let visuals = ui.visuals();
+        let field = egui::Frame::new()
+            .fill(visuals.extreme_bg_color)
+            .stroke(egui::Stroke::new(
+                1.0,
+                visuals.widgets.noninteractive.bg_stroke.color,
+            ))
+            .inner_margin(egui::Margin::same(4));
+        field.show(ui, |ui| {
+            egui::ScrollArea::vertical()
+                .stick_to_bottom(true)
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    ui.add(egui::Label::new(RichText::new(self.log.text())).selectable(true));
+                });
+        });
     }
 }
 
@@ -194,6 +196,7 @@ impl HttpLogPanel {
 mod tests {
     use super::*;
 
+    // difference: panel-status/http-log-lines-keep-n-from
     #[test]
     fn entries() {
         assert_eq!(

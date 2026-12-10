@@ -150,8 +150,20 @@ async fn stopping_a_listener_frees_its_port() {
         "the port is taken"
     );
     listener.stop();
-    tokio::time::sleep(Duration::from_millis(50)).await;
-    assert!(bind_websocket(port, tx).is_ok());
+    // Stopping aborts the listener's task; the runtime drops its socket the
+    // next time it gets to the task, which on a busy Windows runner can take
+    // longer than a fixed sleep (docs/testing/flakes.md). Wait for it.
+    let started = std::time::Instant::now();
+    loop {
+        match bind_websocket(port, tx.clone()) {
+            Ok(_) => break,
+            Err(e) => assert!(
+                started.elapsed() < Duration::from_secs(5),
+                "the port was not freed: {e}"
+            ),
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
 }
 
 #[tokio::test]
@@ -200,12 +212,14 @@ async fn the_websocket_listener_dispatches_json() {
     nothing_for(&mut events, Duration::from_millis(200)).await;
 }
 
+// difference: osc/host-name-did-not-resolve-sent
 #[test]
 fn an_unresolvable_host_is_an_error() {
     let result = OscSender::new().send("no-such-host.invalid", 9, "/a", &OscValue::Int(1), false);
     assert!(result.is_err());
 }
 
+// difference: osc/message-too-long-oscsender-s-256
 #[test]
 fn a_message_too_long_for_256_bytes_is_refused() {
     let long = "x".repeat(300);
@@ -216,6 +230,7 @@ fn a_message_too_long_for_256_bytes_is_refused() {
     ));
 }
 
+// difference: osc/monitor-batch-interval-0-or-less
 #[tokio::test]
 async fn a_zero_monitor_interval_still_flushes() {
     // OscRefreshRate is toInt() of a setting, so 0 happens; Qt flushed on
@@ -235,4 +250,31 @@ async fn a_zero_monitor_interval_still_flushes() {
         .unwrap();
 
     assert_eq!(next(&mut events).await.path, "127.0.0.1/channel/1/time");
+}
+
+// difference: osc/control-listener-s-400-ms-batch
+#[tokio::test]
+async fn a_control_message_is_dispatched_without_waiting_for_a_batch() {
+    let (tx, mut events) = unbounded_channel();
+    let listener = bind_control(0, tx).unwrap();
+    let port = listener.local_addr().port();
+    let started = std::time::Instant::now();
+    OscSender::new()
+        .send(
+            "127.0.0.1",
+            port,
+            "/control/abc/play",
+            &OscValue::Int(1),
+            false,
+        )
+        .unwrap();
+    let play = next(&mut events).await;
+    assert_eq!(play.path, "127.0.0.1/control/abc/play");
+    // The original's 400 ms batch timer would hold it back; allow a loaded
+    // machine half of that.
+    assert!(
+        started.elapsed() < Duration::from_millis(200),
+        "{:?}",
+        started.elapsed()
+    );
 }

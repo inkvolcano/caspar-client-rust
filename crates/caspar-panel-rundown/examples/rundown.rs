@@ -213,6 +213,8 @@ fn mock() -> Mock {
         paused: false,
         looping: true,
         length_seconds: 105.0,
+        in_text: "00:00:00:00".into(),
+        out_text: "00:01:45:00".into(),
     });
     playing.missing_media = Some("Interview is not in the Library of Server 1".into());
     playing.frozen = true;
@@ -265,7 +267,8 @@ fn mock() -> Mock {
     tab.current = Some(ItemId(1));
     tab.selected = vec![ItemId(1)];
     tab.hard_out = "23:30:00".into();
-    let second = RundownTab::new(2, "New Rundown");
+    let mut second = RundownTab::new(2, "New Rundown");
+    second.allow_remote_triggering = true;
 
     Mock {
         view: RundownView {
@@ -277,6 +280,7 @@ fn mock() -> Mock {
             focused_pane: 0,
             settings: DisplaySettings::default(),
             recent: vec!["/shows/morning.xml".into()],
+            menu: Default::default(),
         },
         next_id: 100,
     }

@@ -122,15 +122,96 @@ it has one:
   prepared statements against `QSqlQuery`'s per-call preparation and
   `QVariant` boxing.
 
+## On-air latency
+
+Work item 190. The time from a key press (F2, Play) on the selected rundown
+row, and from an OSC remote trigger (`/control/<id>/play`), to the first byte
+of the `PLAY` on the server's socket. Measured in the real window of each
+client by [`tools/latency/run.py`](../tools/latency/run.py): Xvfb, the key
+sent through XTest, a fake CasparCG server that notes when each line's first
+byte arrives, a 2,000-item rundown open (the OSC trigger names the last row),
+and the Library refreshing every second from 10,000 clips. Both clients run
+in the same harness on the same machine. Milliseconds, 100 samples each:
+
+| Client | F2 p50 | F2 p95 | F2 max | OSC p50 | OSC p95 | OSC max |
+|---|---:|---:|---:|---:|---:|---:|
+| C++ (`073ece65`) | 10.3 | 452 | 559 | 1.5 | 385 | 510 |
+| Rust | 12.6 | 39.2 | 67.2 | 5.0 | 22.3 | 43.0 |
+
+The C++ client is quick while idle and very slow while a Library refresh is
+being parsed on its GUI thread (`docs/known-issues-in-cpp-client.md` #55),
+so its median is the idle figure and its 95th percentile the refresh figure.
+The Rust client's figures are about one frame: a key or a trigger waits for
+the frame being drawn (with Mesa's software renderer under Xvfb, most of a
+frame is drawing), then goes out from the next one.
+
+### The budget and the gate
+
+[`tools/latency/budget.json`](../tools/latency/budget.json), checked by
+`.github/workflows/latency.yml`:
+
+| | p50 | p95 |
+|---|---:|---:|
+| F2 | 30 ms | 60 ms |
+| OSC | 25 ms | 50 ms |
+
+The 95th percentiles are well under the C++ client's (452 and 385 ms). The
+medians are not: the C++ client's idle path (10 ms for F2, 1.5 ms for OSC)
+is faster than one egui frame under a software renderer, so they are set
+from the Rust figures with room for a slower CI runner instead.
+
+Every PR and push to main is held to the median budgets only, and a run
+over budget is measured once more (`--retries 1`) before the job fails: the
+tail on a shared runner with a software renderer moves with the neighbours,
+the median much less. Every night (and by hand, with `with_cpp`) the
+workflow builds the C++ client and measures both in the same run, strictly
+(no retry): Rust is then held to the p95 budgets too, and its 95th
+percentiles must not be above the C++ ones.
+
+```
+sudo apt install xvfb openbox xdotool python3-xlib imagemagick sqlite3 libxkbcommon-x11-0
+cargo build --release -p caspar-client
+tools/latency/run.py --client rust=target/release/caspar-client --check tools/latency/budget.json
+tools/latency/run.py --client cpp=<casparcg-client>/build/Shell/casparcg-client \
+    --client rust=target/release/caspar-client --samples 100     # both, as in the table
+```
+
+Results, logs and a screenshot of each window go to `target/latency/`.
+`--refresh 0` turns the Library refresh off to see the idle path alone.
+
+### What the measurement found and fixed
+
+The first run had F2 at 42 ms median and 71 ms at the 95th percentile. Each
+frame did work in proportion to the rundown, and a play waited for a frame:
+
+* A play from a key or a menu went out at the start of the *next* frame,
+  up to 50 ms later: it now goes out at the end of the frame that saw the key
+  (`CasparApp::ui`), as the original sends from inside its key handler.
+* An OSC trigger waited for the next timed repaint: the control subscriptions
+  now wake the window (`RemoteTriggers::set_waker`), and the triggers are
+  taken before the frame is drawn (`App::logic`).
+* The rundown panel drew all 2,000 rows every frame: it now draws the rows
+  in view (and 200 px around), as a `QTreeWidget` paints only what is on
+  screen.
+* The rundown view model was rebuilt from every row several times a frame
+  (fixed on main at the same time with a fingerprint of each rundown in
+  `CoreRundownVm::pump`, which this PR's first version did with a lazy
+  view), and the repository host settled the rundowns every frame.
+* The Find and Replace, Readiness and Versions windows read the whole rundown
+  every frame even when none was open; they now read it only while one is.
+
 ## Not measured yet
+
+Startup, a 2,000-item rundown opened in the window, a Library load through
+the real core, OSC at 50 Hz and an idle window are now measured on every pull
+request by the CI performance gates (`docs/performance-gates.md`, item 189),
+against main and against budgets from the figures here. The C++ side of the
+items below is still not timed on the same machine.
 
 These need code that has not been ported or merged yet; the benches go in as
 those crates land.
 
-* **Startup time.** The original logs "Starting the client took N ms" (P22b,
-  build 271) but `PERFORMANCE.md` has no figure, so the C++ side needs a
-  build of the whole client. The Rust side can be timed once the shell loads
-  a real layout and database.
+* **Startup time**: measured in the window, see below.
 * **Rundown with 2,000 items built into rows** (the "Building N rundown items
   took M ms" log of build 269): needs `caspar-rundown` and the rundown panel.
   Packing, unpacking and the hard-out read of a 2,000-item rundown are
@@ -140,3 +221,129 @@ those crates land.
   (PR #8).
 * **Library vs server comparison** (P5: 4 ms with hash lookups at 10,000
   clips): needs the LibraryManager port in `caspar-core`.
+
+## The window (item 119)
+
+The benches above time the code behind the panels. This section times the
+packaged client's window itself, in the `PERFORMANCE.md` scenarios, with
+`tools/perf/shell-scenario.py`:
+
+```
+cargo build --release -p caspar-client -p caspar-perf
+target/release/perf-fixtures /tmp/perf-fixtures
+python3 tools/perf/shell-scenario.py --client target/release/caspar-client --causes
+```
+
+It runs the client under Xvfb in a throwaway `HOME`, with a fake server on
+`127.0.0.1:15250` (answers `VERSION`, `INFO`, and a `CLS` of the bench's
+10,000 clips) and, for `osc`, the server's OSC at 50 Hz on port 6250 (two
+channels, two playing layers, file time/frame/name and the eight-channel
+audio volume in every bundle). Each scenario runs 20 s after a 12 s warm-up.
+What's New is switched off, as an operator would close it (it costs ~4.6 ms
+a frame while it is up).
+
+* **empty**: a fresh database, no server, nothing open.
+* **loaded**: `--rundown` with the bench's 2,000-item rundown, and the server
+  connected with its 10,000 clips in the Library. Nothing moving.
+* **osc**: loaded, plus OSC at 50 Hz.
+
+The client records itself when `CASPARCG_FRAME_STATS=<file>` is set
+(`caspar-ui/src/frame_stats.rs`): one line per frame with the time the
+window's `App::ui` took, eframe's CPU time for the frame (ui, tessellation,
+painting), what asked for the frame (egui's repaint causes as `file:line`),
+and each panel's and each section's (`@dock`, `@menu`, ...) share. With
+`--causes` the script lists the top causes and the dearest panels. Every
+start also logs the original's line, `Starting the client took N ms, of
+which the window took N ms` (`Main.cpp`, P22b).
+
+CPU is the whole process, all threads, as a percentage of one core. Under
+Xvfb the GL is Mesa's llvmpipe, which renders on the CPU: most of the
+process CPU per frame is drawing that a real GPU does, so read the CPU column
+for its ratio between rows and the window columns for the client's own cost.
+
+### Before
+
+`main` at the start of this item (`e0c50ff`), same machine, same script
+(`--rundown` was not wired yet, so `loaded` had the server and Library but
+no rundown):
+
+| Scenario | CPU | Frames/s | Window ms/frame (med / p95) | Frame CPU ms (med / p95) | RSS MB | First frame |
+|---|---:|---:|---:|---:|---:|---:|
+| empty | 292.9 % | 83.5 | 0.62 / 0.86 | 2.28 / 3.14 | 135 | 133 ms |
+| loaded | 276.5 % | 75.0 | 0.76 / 1.00 | 2.79 / 3.69 | 148 | 180 ms |
+| osc | 274.5 % | 74.7 | 0.73 / 0.99 | 2.76 / 3.75 | 148 | 137 ms |
+
+An idle window drew as fast as the display let it, nearly three cores' worth.
+
+### After
+
+| Scenario | CPU | Frames/s | Window ms/frame (med / p95) | Frame CPU ms (med / p95) | RSS MB | First frame |
+|---|---:|---:|---:|---:|---:|---:|
+| empty | 13.5 % | 4.0 | 1.16 / 1.64 | 3.31 / 4.50 | 141 | 125 ms |
+| loaded | 27.5 % | 4.0 | 20.08 / 31.00 | 27.43 / 43.52 | 184 | 249 ms |
+| osc | 144.0 % | 23.4 | 14.92 / 22.29 | 21.22 / 30.29 | 184 | 263 ms |
+
+Startup, from `main` to the first frame, is 130 ms empty and 235-255 ms
+with the 2,000-item rundown named on the command line, of which building the
+window (every panel, the database, the managers) is 50-70 ms. The
+original logs the same line but `PERFORMANCE.md` has no figure for it.
+
+### What was fixed
+
+* **The title was sent every frame.** `ViewportCommand::Title` went out on
+  every frame, and every viewport command makes egui ask for another frame
+  at once, so the window never stopped drawing (83 frames a second, idle).
+  It is now sent when it changes. Alone, this took `empty` from 293 % to
+  72 % CPU at 20 frames a second.
+* **The window polled every 50 ms.** It asked for a frame 20 times a second
+  whatever happened, because the core's queues were only read in a frame.
+  Now the core wakes the window (`caspar_core::wake`): `Bus::publish`, the
+  OSC dispatcher and the GPI box call `wake()`, and the window's
+  `RepaintWaker` (`caspar-ui/src/repaint.rs`) asks egui for one frame,
+  coalescing everything that arrives before it and keeping at least 40 ms
+  between frames the core asks for (input is not held back). Panels ask for
+  their own timers (the clock each second, Server Status every 2 s, the
+  loudness readout every 250 ms). What nothing wakes for yet (a fetch
+  finishing on a worker thread) is caught by a 250 ms poll. Idle is now
+  about 4 frames a second: the clock, Server Status and that poll.
+* **The audio meters animated in silence.** Each meter asked for a frame
+  every 40 ms to let its bar fall, also with nothing to fall. It now asks
+  only while the bar or the peak is above the floor; a new reading wakes the
+  window through the OSC dispatcher.
+* **Find/Readiness/Versions copied the rundown every frame.** `OpsHost::windows`
+  built caspar-ops' view of the whole rundown (every row's data cloned into
+  a map) on every frame, also with none of its windows open: 2.7 ms a frame
+  at 2,000 rows. It returns at once now when no window is up.
+
+* **Opening a 2,000-item rundown took 2.5 s** with the one-tab shell of
+  item 49 (a view rebuild per row while remembering colours). That code was
+  replaced by the rundown tabs workspace before this merged; the scenario
+  measures 0.25 s to first frame on it.
+
+* **The rundown tabs cost ~7 ms a frame at 2,000 rows, at rest** (2.7 ms in
+  `@pre`, 4.3 ms in `@hosted-pump`). The repository host settled the tabs on
+  every frame, also with no repository rundown open, and every settle built
+  the Rundown panel's view again (1.0 ms) and, since linked clones are synced
+  across tabs, walked every row for the clone groups (0.8 ms); the remote
+  trigger subscriptions walked every row as well (0.5 ms). The view is now
+  built only when something was settled, came out of the workspace or a
+  rundown differs from what it was built from; the clone groups are synced in
+  the frame after a change; the repository host settles when a repository
+  said something; the trigger subscriptions follow the view's revision.
+  `@pre` 0.05 ms, `@hosted-pump` 0.04 ms; `loaded` window time 25.0 -> 19.1 ms
+  a frame (median), the rest being the Rundown panel drawing every row.
+
+### Still to do
+
+* **The rundown draws every row.** With 2,000 rows the Rundown panel takes
+  ~11 ms of the 15 ms window time in `loaded`, because rows off screen are
+  laid out and painted too. Item 149 (large-show stress) draws only the rows
+  in view (12 ms -> 2 ms on its branch); with it, `loaded` and `osc` should
+  fall to about 4 ms a frame.
+* **`osc` draws 24 frames a second** because the audio meters move: the
+  original's meters also step every 40 ms while sound plays, so this is the
+  same work. The CPU here is mostly llvmpipe painting full 1080p frames.
+* **Memory.** 136 MB resident for an empty window, of which most is Mesa,
+  the fonts and the glyph atlas; the Library and the rundown add ~40 MB.
+  The C++ client's figure on the same machine needs the whole Qt client
+  built (not done here).

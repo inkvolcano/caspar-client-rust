@@ -104,10 +104,9 @@ pub enum ContextCommand {
     Colorize(&'static str),
     /// Auto-Loop on or off.
     SetAutoLoop(bool),
-    /// 5, 10, 30 or 60 seconds.
+    /// 5, 10, 30 or 60 seconds, or the Custom Delay... dialog's number
+    /// (the panel asks for it itself, as `QInputDialog::getInt`).
     SetAutoLoopDelay(i32),
-    /// Custom Delay...: the model asks for the number.
-    CustomAutoLoopDelay,
     /// Save as Preset.
     SaveAsPreset,
     /// Remove.
@@ -155,9 +154,30 @@ pub struct ContextMenuState {
     pub remove: bool,
 }
 
-/// The types the Auto-Loop submenu applies to.
+/// The types the Auto-Loop submenu applies to
+/// (`forEachSelectedAutoLoopCommand`: movie, still, template and group
+/// commands).
 pub fn has_auto_loop(item_type: &str) -> bool {
-    matches!(item_type, "MOVIE" | "STILL" | "TEMPLATE")
+    matches!(item_type, "MOVIE" | "STILL" | "TEMPLATE" | "GROUP")
+}
+
+/// The Custom Delay... dialog: `QInputDialog::getInt(this, "Auto-Loop
+/// Delay", "Seconds between fires:", seed, 1, 3600, 1)`.
+pub mod custom_delay {
+    /// The window title.
+    pub const TITLE: &str = "Auto-Loop Delay";
+    /// The label over the number.
+    pub const LABEL: &str = "Seconds between fires:";
+    /// The smallest number the dialog takes.
+    pub const MIN: i32 = 1;
+    /// The largest.
+    pub const MAX: i32 = 3600;
+
+    /// The number the dialog starts at: the seed, held to the range as
+    /// QSpinBox holds it.
+    pub fn start(seed: i32) -> i32 {
+        seed.clamp(MIN, MAX)
+    }
 }
 
 /// What the original reads off a row for its menu; the model supplies the
@@ -434,6 +454,7 @@ mod tests {
         assert!(!state(&[13]).group, "depth two");
     }
 
+    // difference: panel-rundown/colorize-item-save-preset-remove-follow
     #[test]
     fn nothing_selected_disables_the_item_entries() {
         let s = state(&[]);
@@ -448,6 +469,7 @@ mod tests {
         tab.repository = true;
         let s = context_menu_state(&tab, |_| None);
         assert!(!s.tools && !s.remove && !s.paste_properties);
+        assert!(!s.colorize && !s.save_as_preset);
         assert!(s.mark && s.copy_properties, "reading is still allowed");
     }
 
@@ -462,6 +484,23 @@ mod tests {
         let s = context_menu_state(&tab, |_| None);
         assert_eq!(s.checked_color, Some("Dark Green"));
         assert!(!state(&[1, 2]).create_linked_clone, "multiple selection");
+    }
+
+    #[test]
+    fn groups_have_the_auto_loop_submenu_and_gateways_do_not() {
+        assert!(state(&[10]).auto_loop_visible);
+        assert!(!state(&[2]).auto_loop_visible);
+        let s = state(&[11]);
+        assert!(s.auto_loop_visible);
+        assert!(!s.auto_loop_enabled);
+        assert_eq!(s.auto_loop_delay, 5);
+    }
+
+    #[test]
+    fn the_custom_delay_starts_inside_its_range() {
+        assert_eq!(custom_delay::start(0), 1);
+        assert_eq!(custom_delay::start(30), 30);
+        assert_eq!(custom_delay::start(99_999), 3600);
     }
 
     #[test]

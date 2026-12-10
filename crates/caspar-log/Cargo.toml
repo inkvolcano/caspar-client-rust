@@ -11,6 +11,8 @@ description = "The client's own log file (Shell/Main.cpp messageHandler), crash 
 caspar-common = { path = "../caspar-common" }
 chrono = { workspace = true }
 log = { workspace = true, features = ["std"] }
+# Raw stack capture without std's process-wide backtrace lock (crash.rs).
+backtrace = { workspace = true }
 # "log": with no tracing subscriber installed, the crates that use tracing
 # reach the same log file through the log facade.
 tracing = { workspace = true, features = ["log"] }

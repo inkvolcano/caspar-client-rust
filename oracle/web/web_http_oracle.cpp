@@ -7,6 +7,7 @@
 //   R <path> <hex response>      response for a request path ("AUTH": 401
 //                                until a Basic Authorization header arrives)
 //   S <name> <method> <hex url> [<hex key> <hex value>]...
+//   N                            a new HttpRequest (and QNetworkAccessManager)
 // "PORT" in URLs and responses is the server's port; in the output it is
 // written back as PORT so runs compare.
 //
@@ -90,9 +91,14 @@ int main(int argc, char** argv)
         }
     });
 
-    HttpRequest request;
+    HttpRequest* request = new HttpRequest;
     int index = 0;
     std::function<void()> next = [&]() {
+        while (index < scenarios.size() && scenarios[index][0] == "N") {
+            request->deleteLater();
+            request = new HttpRequest;
+            ++index;
+        }
         if (index == scenarios.size()) {
             app.quit();
             return;
@@ -105,13 +111,18 @@ int main(int argc, char** argv)
         QString url = QString::fromUtf8(QByteArray::fromHex(f[3])).replace("PORT", portText);
         printf("== %s\n", f[1].constData());
         if (f[2] == "GET")
-            request.sendGet(url, query);
+            request->sendGet(url, query);
         else
-            request.sendPost(url, query);
+            request->sendPost(url, query);
     };
 
+    // WEB_ORACLE_SETTLE_MS: wait that long after a reply before reading what
+    // the server received, so a request Qt sends after finishing the reply
+    // (the one past the redirect limit) is counted where it belongs.
+    const int settle = qEnvironmentVariableIntValue("WEB_ORACLE_SETTLE_MS");
     QObject::connect(&HttpResponseLog::getInstance(), &HttpResponseLog::responseReceived,
                      [&](const QString& method, const QString& url, int status, const QString& body) {
+        QTimer::singleShot(settle, [&, method, url, status, body]() {
         QByteArray wire = received;
         wire.replace("zstd, br, gzip, deflate", "gzip, deflate");
         wire.replace(portText, "PORT");
@@ -120,6 +131,7 @@ int main(int argc, char** argv)
                status, body.toUtf8().toHex().constData());
         fflush(stdout);
         QTimer::singleShot(0, next);
+        });
     });
 
     QTimer::singleShot(0, next);

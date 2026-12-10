@@ -39,6 +39,7 @@ use crate::services::{
     Services, Settings,
 };
 use crate::widgets;
+use caspar_common::panel_tabs::{self, TabBar};
 use egui::{Sense, Ui, Vec2};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
@@ -1016,15 +1017,13 @@ impl PreviewPanel {
         self.tick(now_ms());
 
         let mut toggle = false;
-        ui.horizontal(|ui| {
-            let _ = ui.selectable_label(true, "Preview");
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let collapsed = self.collapsed;
-                widgets::panel_menu_button(ui, |ui| {
-                    toggle = widgets::expand_collapse_entry(ui, collapsed);
-                });
+        let collapsed = self.collapsed;
+        // `#tabWidgetPreview QTabBar::tab` is transparent, selected or not.
+        TabBar::new(&["Preview".to_string()], 0)
+            .plain_selected()
+            .show(ui, |ui| {
+                toggle = widgets::expand_collapse_entry(ui, collapsed);
             });
-        });
         if toggle {
             self.toggle_expand_collapse();
         }
@@ -1044,6 +1043,10 @@ impl PreviewPanel {
         } else {
             0.0
         };
+        // The tab page (`#tabWidgetPreview::pane`) holds the content and the
+        // bars inside its 1 px borders.
+        let page = panel_tabs::pane(ui);
+        let ui = &mut ui.new_child(egui::UiBuilder::new().max_rect(page));
         let content_size = Vec2::new(
             ui.available_width(),
             (ui.available_height() - bars).max(1.0),
@@ -1093,12 +1096,20 @@ impl PreviewPanel {
                         Icon::Play
                     },
                 );
-                if play.on_hover_text("Play / pause").clicked() {
+                if play
+                    .accessible_name(if self.showing_pause { "Pause" } else { "Play" })
+                    .on_hover_text("Play / pause")
+                    .clicked()
+                {
                     self.play_pause();
                 }
                 let (rect, stop) = ui.allocate_exact_size(Vec2::splat(BAR_HEIGHT), Sense::click());
                 icon_button(ui, rect, &stop, Icon::Stop);
-                if stop.on_hover_text("Stop and rewind").clicked() {
+                if stop
+                    .accessible_name("Stop")
+                    .on_hover_text("Stop and rewind")
+                    .clicked()
+                {
                     self.stop_playback();
                 }
 

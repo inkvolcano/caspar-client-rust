@@ -98,12 +98,32 @@ impl<C: RundownCommand> Rundown<C> {
     /// pasted item are dropped.
     pub fn paste(&mut self, items: &[ItemData<C>], place: Place, options: PasteOptions) -> bool {
         self.begin_undo("Paste Items");
-        self.paste_inner(items, place, options);
+        self.paste_inner(items, place, options, true);
         self.end_undo();
         true
     }
 
-    fn paste_inner(&mut self, items: &[ItemData<C>], place: Place, options: PasteOptions) {
+    /// [`paste`](Self::paste) of the rows read before reading failed:
+    /// `pasteXml` returns from its `catch` before it settles trigger banks,
+    /// so those rows keep the banks they arrived with.
+    pub(crate) fn paste_unsettled(
+        &mut self,
+        items: &[ItemData<C>],
+        place: Place,
+        options: PasteOptions,
+    ) {
+        self.begin_undo("Paste Items");
+        self.paste_inner(items, place, options, false);
+        self.end_undo();
+    }
+
+    fn paste_inner(
+        &mut self,
+        items: &[ItemData<C>],
+        place: Place,
+        options: PasteOptions,
+        settle_banks: bool,
+    ) {
         self.last_paste_count = 0;
 
         if let Some(enabled) = options.allow_remote_triggering {
@@ -150,7 +170,9 @@ impl<C: RundownCommand> Rundown<C> {
             self.last_paste_count += 1;
         }
 
-        self.settle_banks_after_paste();
+        if settle_banks {
+            self.settle_banks_after_paste();
+        }
         self.effects.push(Effect::ItemsChanged);
     }
 
@@ -369,10 +391,16 @@ impl<C: RundownCommand> Rundown<C> {
     /// after the paste at the drop, the dragged rows are removed from the
     /// rundown they came from. `rows` are that rundown's selected rows as
     /// they were when the drag began. Nothing is removed when nothing landed.
+    /// `StructureChanged` goes out so on-air drops the moved rows' timers and
+    /// auto-loops (the pasted copies are new rows).
     pub fn remove_dragged_rows(&mut self, rows: &[ItemId]) {
+        if rows.is_empty() {
+            return;
+        }
         for &id in rows.iter().rev() {
             self.destroy(id);
         }
+        self.effects.push(Effect::StructureChanged);
     }
 }
 

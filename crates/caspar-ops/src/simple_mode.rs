@@ -15,7 +15,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use crate::deps::{with_undo, CommandKind, ConfigStore, ItemId, OpsEvent, PlayoutType, Rundown};
+use crate::host::{with_undo, CommandKind, ConfigStore, ItemId, OpsEvent, PlayoutType, Rundown};
 use crate::rules::qt::{last_part, to_int};
 
 /// A shotbox key holds this many rows.
@@ -873,7 +873,7 @@ impl TextMeasure for EstimateMeasure {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::{GroupData, ItemData, MemoryConfig, SimpleModeProps, TemplateData};
+    use crate::host::{GroupData, ItemData, MemoryConfig, SimpleModeProps, TemplateData};
     use crate::mock::MockRundown;
 
     fn key(label: &str, slot: i32) -> ItemData {
@@ -988,6 +988,19 @@ mod tests {
             .cells
             .iter()
             .any(|c| matches!(&c.kind, CellKind::Shotbox { rows } if rows.len() == 4)));
+    }
+
+    // difference: ops/simple-mode-icon-picker
+    #[test]
+    fn the_icon_is_the_text_typed_as_one_undo_step() {
+        let mut r = MockRundown::new("/a.xml");
+        let a = r.add(None, key("A", -1));
+        let mut config = MemoryConfig::default();
+        let g = grid(&mut r, &mut config);
+        // Any text, emoji or not, is the icon: no picker checks it.
+        g.set_icon(a, "\u{1F3AC} go", &mut r);
+        assert_eq!(r.item(a).unwrap().simple.icon, "\u{1F3AC} go");
+        assert_eq!(r.undo_steps, ["Set Button Icon"]);
     }
 
     #[test]

@@ -5,23 +5,29 @@
   to `p += 0`, so the receive thread spun for ever on one core with all OSC
   input dead. One UDP datagram from anything on the network did it (the
   oracle records it as `HANG`). The port drops that datagram like any other
-  element that runs past the end ("packet too short for bundle element").
+  element that runs past the end ("packet too short for bundle element"). <!-- difference: osc/bundle-element-size-0xfffffffc-hung-osc -->
+- **Two blobs, the first running past the end, crashed the client.**
+  oscpack never throws the exception it builds for the first blob, then reads
+  the second blob's size up to 4 GB past the datagram (SIGSEGV; C++ known
+  issue 49). The port reads nothing past the datagram; the outcome is the
+  same as oscpack's wherever oscpack survives, and the differential test
+  accepts the oracle's `CRASH` only for such datagrams. <!-- difference: osc/two-blobs-first-running-past-end -->
 - **A message too long for `OscSender`'s 256 byte buffer ended the client.**
   oscpack threw `OutOfBufferMemoryException` out of `send`, uncaught. The port
-  returns `SendError::Encode` at exactly the same lengths and sends nothing.
+  returns `SendError::Encode` at exactly the same lengths and sends nothing. <!-- difference: osc/message-too-long-oscsender-s-256 -->
 - **A host name that did not resolve was sent to 0.0.0.0.** `gethostbyname`
   failing left the address 0, which reaches this machine on Linux. The port
-  returns `SendError::Resolve`.
+  returns `SendError::Resolve`. <!-- difference: osc/host-name-did-not-resolve-sent -->
 - **The control listener's 400 ms batch timer is not ported.** Since upstream
-  #195 control messages are dispatched at once and nothing fills that batch.
+  #195 control messages are dispatched at once and nothing fills that batch. <!-- difference: osc/control-listener-s-400-ms-batch -->
 - **Subscription handlers run on a snapshot of the subscribers**, after the
   registry's lock is released, so a handler may subscribe or unsubscribe. A
   subscription dropped by an earlier handler in the same dispatch is not
   called. In the original either invalidated the iterator `dispatch` was
-  using (a use-after-free for the dropped one).
+  using (a use-after-free for the dropped one). <!-- difference: osc/subscription-handlers-run-snapshot-subscribers -->
 - **A monitor batch interval of 0 (or less) is 1 ms.** `OscRefreshRate` is
   `toInt()` of a setting; Qt's `singleShot(0)` flushed on every event-loop
-  pass, and tokio's interval cannot be zero.
+  pass, and tokio's interval cannot be zero. <!-- difference: osc/monitor-batch-interval-0-or-less -->
 
 Kept on purpose, though odd: a blob whose declared size runs past the end of
 its message is accepted (oscpack builds the exception and never throws it);
@@ -35,8 +41,8 @@ Checked by `tools/method-parity-audit.py` (report: `docs/method-parity.md`). Mem
 Rust counterpart, and why:
 
 - `OscThread::*`: the QThread that ran oscpack's `SocketReceiveMultiplexer`. Each listener is a
-  tokio task (`listener::bind_control`, `bind_monitor`, `websocket::bind_websocket`), stopped by dropping its `ListenerHandle`.
+  tokio task (`listener::bind_control`, `bind_monitor`, `websocket::bind_websocket`), stopped by dropping its `ListenerHandle`. <!-- difference: osc/oscthread-qthread-ran-oscpack-s-socketreceivemultiplexer -->
 - `OscSubscription::notifySubscriber`, `OscSubscription::subscriptionReceived`: the registry
   called `notifySubscriber`, which emitted `subscriptionReceived` to the widget's slot. Here the
   widget hands its handler to `OscSubscription::new` and `OscSubscriptionRegistry::dispatch`
-  calls it directly, with the same path and arguments.
+  calls it directly, with the same path and arguments. <!-- difference: osc/oscsubscription-notifysubscriber-oscsubscription-subscriptionreceived-registry-called -->

@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use chrono::{Local, NaiveDateTime};
 
-use crate::deps::{ClientFacts, Devices};
+use crate::host::{ClientFacts, Devices};
 use crate::platform;
 use caspar_common::bug_report_rules as rules;
 
@@ -706,11 +706,49 @@ pub fn shown(collected: &Collected) -> Shown {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // difference: updater/qfile-copy-semantics-copy-never-overwrites
+    #[test]
+    fn a_copy_never_overwrites() {
+        let dir = tempfile::tempdir().unwrap();
+        let from = dir.path().join("from.txt");
+        let to = dir.path().join("to.txt");
+        std::fs::write(&from, "new").unwrap();
+        std::fs::write(&to, "old").unwrap();
+        let (from, to) = (from.to_str().unwrap(), to.to_str().unwrap());
+        assert!(!copy_file(from, to), "the step fails");
+        assert_eq!(std::fs::read_to_string(to).unwrap(), "old");
+        std::fs::remove_file(to).unwrap();
+        assert!(copy_file(from, to));
+        assert_eq!(std::fs::read_to_string(to).unwrap(), "new");
+    }
+
+    // difference: updater/operating-system-line-about-txt-approximated
+    #[cfg(not(windows))]
+    #[test]
+    fn the_os_line_is_os_releases_pretty_name() {
+        let name = product_name();
+        assert!(!name.is_empty());
+        match std::fs::read_to_string("/etc/os-release") {
+            Ok(release) => {
+                if let Some(pretty) = release.lines().find_map(|l| l.strip_prefix("PRETTY_NAME=")) {
+                    assert_eq!(name, pretty.trim_matches('"'));
+                }
+            }
+            Err(_) => assert_eq!(name, std::env::consts::OS),
+        }
+    }
+}
+
 #[cfg(all(test, windows))]
 mod windows_tests {
     use super::*;
 
     /// Exercises RegGetValueW: the values are read in full, with no NUL.
+    // difference: updater/operating-system-line-about-txt-approximated
     #[test]
     fn windows_product_name_is_read_from_the_registry() {
         let name = windows_product_name();

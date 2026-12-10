@@ -36,7 +36,7 @@ Timeout and error columns are the C++ arguments (`on` = the time triggers' armed
 | `Widgets/MainWindow.cpp:815` | `QString("As-run log for %1 saved to %2").arg(day, QDir::toNativeSeparators(target))` | 4000 |  | host/as_run_export.rs | OK |
 | `Widgets/MainWindow.cpp:900` | `"Press Esc again to CLEAR ALL outputs"` | 2000 |  | shell.rs `Shell::panic` | OK |
 | `Widgets/MainWindow.cpp:934` | `kept.isEmpty() ? QString("PANIC: Cleared all outputs") : QString("PANIC: Cleared all outputs except the loc...` | 5000 | yes | shell.rs `Shell::panic` | OK (important) |
-| `Widgets/MainWindow.cpp:1241` | `"The client was not restarted."` | 4000 |  | - | GAP G1: the restart question after Settings is not asked at all |
+| `Widgets/MainWindow.cpp:1241` | `"The client was not restarted."` | 4000 |  | app.rs `begin_restart` / `restart_cancelled` | FIXED (G1): `Restart the Client?` after Settings; Windows only, as in C++ |
 | `Widgets/MainWindow.cpp:1268` | `QString("PVW toggle: %1 → %2").arg(current).arg(!current)` | 3000 |  | shell.rs `TogglePreviewMode` | OK (`arg(bool)` = 0/1) |
 | `Widgets/MainWindow.cpp:1276` | `QString("STEP toggle: %1 → %2").arg(current).arg(!current)` | 3000 |  | shell.rs `ToggleAutostepMode` | OK |
 | `Widgets/MainWindow.cpp:1492` | `"Hotkey cancelled: nothing was sent"` | 2000 |  | shortcuts.rs `ReleaseOutcome::Cancelled` | OK |
@@ -78,7 +78,7 @@ Timeout and error columns are the C++ arguments (`on` = the time triggers' armed
 | `Widgets/Rundown/RundownTreeWidget.cpp:1604` | `""` | 3000 |  | host/repository.rs pump | OK |
 | `Widgets/Rundown/RundownTreeWidget.cpp:1697` | `"Saving rundown..."` | 3000 |  | file.rs `save` | FIXED: shown 4 s instead of 3 s |
 | `Widgets/Rundown/RundownTreeWidget.cpp:1724` | `""` | 3000 |  | file.rs `save` | FIXED: the empty message was dropped |
-| `Widgets/Rundown/RundownTreeWidget.cpp:1836` | `QString("%1 of %2 item%3 point at media that was not found - hover a warning mark to see why") .arg(result....` | 3000 |  | - | GAP G2: the missing-media scan is not run in the window |
+| `Widgets/Rundown/RundownTreeWidget.cpp:1836` | `QString("%1 of %2 item%3 point at media that was not found - hover a warning mark to see why") .arg(result....` | 3000 |  | `caspar-ui/src/host/missing_media.rs` `run_queued` | Same: next frame after a file is read (open, reload, recovery) or a watch folder's missing files change; only when something is missing; skipped while `WarnMissingMedia` is false |
 | `Widgets/Rundown/RundownTreeWidget.cpp:2503` | `QString("Absorbed %1 transform(s) into item").arg(absorbed)` | 3000 |  | caspar-rundown transforms.rs | OK |
 | `Widgets/Rundown/RundownTreeWidget.cpp:2629` | `QString("Extracted %1 transform(s) from item").arg(extracted)` | 3000 |  | transforms.rs | OK |
 | `Widgets/Rundown/RundownTreeWidget.cpp:2966` | `QString("PVW: override ch→%1 (dev=%2)") .arg(deviceModel->getPreviewChannel()).arg(deviceName)` | 3000 |  | caspar-rundown playout_engine.rs `apply_preview_override` | OK |
@@ -90,9 +90,9 @@ Timeout and error columns are the C++ arguments (`on` = the time triggers' armed
 | `Widgets/Rundown/RundownWidget.cpp:268` | `QString("Auto-saved %1 rundown%2").arg(written).arg(written == 1 ? "" : "s")` | 3000 |  | caspar-rundown-io autosave.rs | FIXED: shown 4 s instead of 3 s |
 | `Widgets/Rundown/RundownWidget.cpp:1221` | `"Reloading rundown..."` | 3000 |  | host/rundown_file.rs `reload`, app.rs (repository) | FIXED: 4 s, no trailing empty message |
 | `Widgets/Rundown/RundownWidget.cpp:1225` | `""` | 3000 |  | host/rundown_file.rs `reload`, app.rs (repository) | FIXED: was missing |
-| `Widgets/Rundown/RundownMovieWidget.cpp:1253` | `QString("FROZEN: %1 on %2 channel %3 has not moved for three seconds") .arg(this->model.getLabel().isEmpty(...` | 8000 | yes | - | GAP G3: nothing reports frozen clips (FrozenOutputs is never fed) |
-| `Widgets/Rundown/RundownTreeBaseWidget.cpp:2155` | `QString("Could not read %1 as a picture").arg(QFileInfo(imagePath).fileName())` | 4000 | yes | - | GAP G4: dropping a picture on a row says "Reference images: waits for ..." |
-| `Widgets/Rundown/RundownTreeBaseWidget.cpp:2166` | `QString("Reference image set from %1").arg(QFileInfo(imagePath).fileName())` | 3000 |  | - | GAP G4 |
+| `Widgets/Rundown/RundownMovieWidget.cpp:1253` | `QString("FROZEN: %1 on %2 channel %3 has not moved for three seconds") .arg(this->model.getLabel().isEmpty(...` | 8000 | yes | caspar-onair engine `FrozenCheck` -> `Output::Frozen` -> hosted.rs `frozen` | FIXED (G3) |
+| `Widgets/Rundown/RundownTreeBaseWidget.cpp:2155` | `QString("Could not read %1 as a picture").arg(QFileInfo(imagePath).fileName())` | 4000 | yes | rundown_vm.rs `set_reference_image` | FIXED (G4) |
+| `Widgets/Rundown/RundownTreeBaseWidget.cpp:2166` | `QString("Reference image set from %1").arg(QFileInfo(imagePath).fileName())` | 3000 |  | rundown_vm.rs `set_reference_image` | FIXED (G4) |
 | `Widgets/Rundown/RundownTreeBaseWidget.cpp:2254` | `reason` | 3000 |  | host/drag_drop.rs -> rundown_vm messages | OK |
 | `Widgets/Rundown/RundownTreeBaseWidget.cpp:2367` | `DropRules::nothingLandedNotice()` | 3000 |  | host/drag_drop.rs | OK |
 | `Widgets/Rundown/RundownTreeBaseWidget.cpp:2377` | `DropRules::copiedNotice(true)` | 3000 |  | host/drag_drop.rs | OK |
@@ -116,8 +116,7 @@ Timeout and error columns are the C++ arguments (`on` = the time triggers' armed
 | `app.rs` startup | `Unable to open database: ...` (sticky, important) | C++ logs `qCritical` and goes on without saying so on screen; kept (an operator should see it) |
 | `host/rundown_file.rs` recovery | `N more recovered rundowns need a tab of their own: kept for the next start` (20 s, important) | the Rust window has one rundown tab for now; goes when tabs land (`caspar-rundown-tabs`) |
 | `host/repository.rs` | repository download that does not parse (5 s, important) | C++ only leaves the paste error in `lastParseError` and shows an empty rundown; kept as a visible warning |
-| `host/ops.rs` Rundown Versions | `This rundown has not been saved yet, so it has no versions.` (5 s) | C++ shows it in an information box (gap G6) |
-| `app.rs`, `hosted.rs`, `rundown_vm.rs`, `host/inspector.rs` | `<what>: waits for the part of the client that does it` (3 s) | stand-ins for wiring not done yet; each is a gap below. **Removed** in this pass: `Opening <path> needs the rundown file port; not opened.` (Rundown Versions' Open in a New Tab now opens the file) |
+| `hosted.rs`, `rundown_vm.rs`, `host/inspector.rs` | `<what>: waits for the part of the client that does it` (3 s) | stand-ins for wiring not done yet; each is a gap below. **Removed** in this pass: `Opening <path> needs the rundown file port; not opened.` (Rundown Versions' Open in a New Tab now opens the file) |
 
 ## Server Status panel
 
@@ -136,7 +135,7 @@ host (`hosted.rs` `ServerStatusHost for ShellHost`) every frame and is fed devic
 | `recheckTimer` (30 s) | re-sends refused listings | `due_rechecks` | OK |
 | Connect button, `DisconnectMode` ask/hidden | confirm box, hidden button | `ServerStatusSettings::disconnect_mode` | OK |
 | `channelLockChanged` / `timedLockTick` | lock button 🔒/🔓, `m:ss` countdown | `lock_look` from `host.is_locked` / timed locks | OK |
-| `frozenFlash` (`FrozenOutputs::changed`) | `!` flashing on a frozen channel, tooltip | `set_frozen(host.frozen_channels())`, `frozen_look` | wired, but **never lit**: gap G3 |
+| `frozenFlash` (`FrozenOutputs::changed`) | `!` flashing on a frozen channel, tooltip | `set_frozen(host.frozen_channels())`, `frozen_look` | OK: lit by the movie rows since G3 was fixed |
 | `previewModeChanged` / `previewModifierHeld` | PVW button colour, lighter while the modifier is held | `pvw_look` | OK |
 | `autostepModeChanged` | STEP button colour | `step_look` | OK |
 | `cacheStatusTimer` -> `updateCacheStatus` | cache row dot, label, tooltip, Bypass/Serve/Off | `cache_row(host.cache_status())` (PR #136) | OK |
@@ -154,25 +153,28 @@ host (`hosted.rs` `ServerStatusHost for ShellHost`) every frame and is fed devic
 | `activeRundownChanged` | the bare title while the rundown's `baseName()` is `New Rundown`, else `<title> - <path>` | `window::title_with_rundown`, recomputed every frame in `app.rs` from the focused tab | OK (pull: follows the focused tab, which is when C++ fires the event too) |
 | Fired from | open, save, save as, new, recovery, tab switch | the focused tab's path | OK |
 
-## Open gaps
+## Gaps found by this audit
 
-Larger than a fix in place; for the main thread as new items.
+Fixed in the follow-up (same PR branch):
 
-- **G1. Restart after Settings.** `MainWindow::showSettingsDialog` asks `Restart the Client?` when
-  `Outcome::Accepted { restart, .. }` is not empty and runs `ClientRestart::restart`; on failure
-  `The client was not restarted.` (4 s). `app.rs` ignores `restart`. Needs a question box, then the
-  ordinary close flow (unsaved prompts) followed by `caspar_updater::restart::restart`.
-- **G2. Missing-media scan.** `checkMissingMedia` after open/refresh and its status line
-  (`N of M items point at media that was not found ...`). `MissingMediaScanner` is not run in the window.
-- **G3. Frozen clips.** `RundownMovieWidget::setFrozen`: FROZEN badge, `FROZEN: <label> on <server>
-  channel <n> has not moved for three seconds` (8 s, error) and the Server Status flash. Nothing feeds
-  `caspar_preview::frozen_outputs::FrozenOutputs` or `RundownItem.frozen`.
-- **G4. Reference image drop on a row.** `Reference image set from <file>` / `Could not read <file> as a
-  picture` (4 s, error); the window says `Reference images: waits for ...`.
-- **G5. HTTP and Shell Command items.** `hosted.rs` reports `HTTP requests` / `Shell commands: waits
-  for ...` instead of running them; their messages (timeouts fixed here) only show once they run.
-  Belongs with item 160 (playout from the window).
-- **G6. Rundown Versions on an unsaved rundown** shows a status line instead of the information box.
+- **G1. Restart after Settings.** `Restart the Client?` with the restart keys; Yes closes the window the
+  ordinary way (unsaved rundowns asked about) and starts the client again once it has closed
+  (`caspar_updater::restart`). A cancelled close, or any OS but Windows, says `The client was not
+  restarted.` (4 s).
+- **G3. Frozen clips.** `caspar-onair` watches each movie's OSC time as `RundownMovieWidget` does
+  (`FrozenCheck` timer, Settings > Frozen clip alarm, `caspar_common::frozen_rules`) and reports
+  `Output::Frozen`; the window sets the row's FROZEN badge, reports the channel to `FrozenOutputs` (the
+  Server Status `!` flash) and shows `FROZEN: ...` (8 s, error). A row deleted while frozen is forgotten.
+- **G4. Reference image drop on a row.** `Set Reference Image` undo step, `Reference image set from
+  <file>` (3 s) or `Could not read <file> as a picture` (4 s, error); a locked rundown ignores it.
+- **G6. Rundown Versions on an unsaved rundown** shows the information box (`Shell::notices`, drawn by
+  the window one at a time).
+
+Left to other threads:
+
+- **G2. Missing-media scan** (`checkMissingMedia` and its status line): FIXED (item 194), `caspar-ui/src/host/missing_media.rs`. Check Before Going Live uses the same scan and marks the rows. As in the original a Library refresh does not scan again.
+- **G5. HTTP and Shell Command items** do not run in the window yet (`hosted.rs` says `... waits for
+  ...`); their status messages, whose timeouts are fixed here, show once they run: PR #159.
 - Other `waits for ...` stand-ins still in the window: dragging between rundowns, dropping presets,
   stored data on a template row, rundown tab moves (`rundown_vm.rs`), Inspector Invoke/Update without a
-  playout taker (`host/inspector.rs`), menu commands and hotkey actions nothing handles (`app.rs`).
+  playout taker (`host/inspector.rs`). Menu commands and hotkey actions (`app.rs`): **removed** in item 200; every command and action has a handler, which `app::sweep_tests::every_command_and_action_has_a_handler` checks, and one added without a handler is a log warning, not a status line.

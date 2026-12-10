@@ -302,16 +302,30 @@ impl AudioMeter {
     /// Draws the meter.
     pub fn ui(&mut self, ui: &mut Ui) -> egui::Response {
         self.pump(now_ms());
-        let (rect, response) = ui.allocate_exact_size(SIZE, Sense::click());
+        // Click clears the clip light; not a Tab stop, as in the original.
+        let (rect, response) = ui.allocate_exact_size(SIZE, Sense::CLICK);
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::accesskit::Role::Meter, true, "Audio meter")
+        });
         if response.clicked() {
             self.clear_clip();
         }
         if ui.is_rect_visible(rect) {
             self.paint(ui, rect);
         }
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_millis(FALL_INTERVAL_MS));
+        // The bar and the peak fall on their own; a silent meter has
+        // nothing to animate, and a new reading wakes the window itself.
+        if self.is_moving() {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(FALL_INTERVAL_MS));
+        }
         response
+    }
+
+    /// Whether the bar or the peak is above silence, so still falling or
+    /// waiting to go stale.
+    pub fn is_moving(&self) -> bool {
+        self.meter.level() > DB_MIN || self.meter.peak() > DB_MIN
     }
 
     fn paint(&self, ui: &Ui, rect: Rect) {
@@ -362,8 +376,14 @@ impl AudioMeter {
             at(0.0, 85.0, 32.0, 15.0).center(),
             egui::Align2::CENTER_CENTER,
             &self.label,
-            egui::FontId::proportional(11.0),
-            ui.visuals().text_color(),
+            // `#labelAudioMeterChannel`: 9 px (Linux.css), grey; Light's is
+            // lighter.
+            egui::FontId::proportional(9.0),
+            if ui.visuals().dark_mode {
+                rgb(128, 128, 128)
+            } else {
+                rgb(160, 160, 160)
+            },
         );
     }
 }
@@ -399,6 +419,31 @@ mod tests {
     }
 
     #[test]
+    fn only_a_meter_above_silence_asks_for_frames() {
+        let mocks = Mocks::default();
+        mocks.devices.add("Main", 2, true);
+        let mut meter = AudioMeter::new(mocks.services());
+        meter.configure_for_device(1, "Main", 1);
+        meter.pump(0);
+        assert!(!meter.is_moving(), "a silent meter sleeps");
+
+        mocks.osc.send(
+            "127.0.0.1/channel/1/mixer/audio/volume",
+            vec![value_for(-10.0)],
+        );
+        meter.pump(1000);
+        assert!(meter.is_moving());
+
+        // No more readings: stale after a second, then bar and peak fall.
+        let mut now = 1000;
+        while meter.is_moving() && now < 20_000 {
+            now += 40;
+            meter.pump(now);
+        }
+        assert!(!meter.is_moving(), "fallen to silence by {now} ms");
+    }
+
+    #[test]
     fn a_direct_meter_follows_its_server_channel() {
         let mocks = Mocks::default();
         mocks.devices.add("Main", 2, true);
@@ -426,6 +471,7 @@ mod tests {
         assert!(meter.level() < -10.0);
     }
 
+    // difference: preview/osc-message-fewer-channels-than-meter
     #[test]
     fn a_short_message_is_skipped_rather_than_read_out_of_range() {
         let mocks = Mocks::default();
@@ -507,5 +553,26 @@ mod tests {
         assert!(meter.has_subscription());
         meter.empty_rundown();
         assert!(!meter.has_subscription());
+    }
+
+    // difference: preview/following-meter-no-command-does-not
+    #[test]
+    fn a_following_meter_with_no_command_does_not_subscribe_on_a_device_change() {
+        let mocks = Mocks::default();
+        mocks.devices.add("Main", 2, true);
+        mocks.devices.add("Backup", 2, true);
+        let mut meter = AudioMeter::new(mocks.services());
+        meter.configure_audio_meter(1);
+        let item = LibraryItem {
+            name: "AMB".into(),
+            kind: "MOVIE".into(),
+            device_name: "Main".into(),
+        };
+        meter.rundown_item_selected(Some(item), None);
+        meter.device_changed("Backup");
+        assert!(
+            !meter.has_subscription(),
+            "no command, no channel, nothing to follow"
+        );
     }
 }

@@ -90,6 +90,11 @@ pub struct Movie {
     pub has_sent_auto_play: bool,
     /// Autoplay was asked to fire at the end of the clip.
     pub fire_at_end_of_clip: bool,
+    /// How many runs of the clip this item has started (`executePlay`,
+    /// `executeNext`). A new count is a new run on the server, whose OSC
+    /// reports count again from the in point; whatever the server reports
+    /// of an earlier run is stale from then on.
+    pub runs: u64,
 }
 
 impl Movie {
@@ -201,6 +206,7 @@ impl Movie {
             out.push(Effect::MarkUsed);
         }
         self.state.started();
+        self.runs += 1;
         self.has_sent_auto_play = false;
         self.fire_at_end_of_clip = false;
         if c.auto_play {
@@ -259,6 +265,7 @@ impl Movie {
         }
         let out = ctx.send_each(vec![self.play_movie(self.command.channel, false)]);
         self.state.started();
+        self.runs += 1;
         self.has_sent_auto_play = false;
         self.fire_at_end_of_clip = false;
         self.send_auto_play = true;

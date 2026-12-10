@@ -1,0 +1,21 @@
+{
+    "page": {
+        "calls": [
+            {
+                "args": [
+                    "{\"f0\":\"caf�\",\"f1\":\"ok\"}"
+                ],
+                "fn": "update"
+            }
+        ],
+        "html": "<p id=\"out\">{\"f0\":\"caf�\",\"f1\":\"ok\"}</p>\n\n\n"
+    },
+    "scenario": "library-bom-latin1",
+    "scripts": [
+        "(function () { var id = 'casparcg-preview-fit'; var style = document.getElementById(id); if (!style) { style = document.createElement('style'); style.id = id;   (document.head || document.documentElement).appendChild(style); } style.textContent = 'html { width: 1920px; height: 1080px; overflow: hidden; transform-origin: 0 0; transform: translate(0.00px, 0.00px) scale(0.33333); } body { overflow: hidden; }';})();",
+        "try { if (window.update) window.update(\"{\\\"f0\\\":\\\"caf�\\\",\\\"f1\\\":\\\"ok\\\"}\"); } catch (e) {}"
+    ],
+    "shots": [
+        "updated"
+    ]
+}

@@ -5,13 +5,15 @@
 //! (the original's `DatabaseManager`). [`CoreServices`] is its
 //! `SettingsServices`: what reaches the event bus and the servers is real
 //! (status bar messages, library refreshes, OSC output and layout events,
-//! Test Connection on a live `AmcpDevice`); the services whose crates have
-//! not merged yet (relay) are answered by the settings crate's recording
-//! stand-in until they land. Template push and repository publishing go to
+//! Test Connection on a live `AmcpDevice`). Template push and repository
+//! publishing go to
 //! [`crate::settings_services::templates`], the update rows to
-//! [`crate::settings_services::updates`], and the sheet cache, sheet
-//! projects, live run sheet and web server to
-//! [`crate::settings_services::sheets`] when the client runs one.
+//! [`crate::settings_services::updates`], the relay calls to
+//! [`crate::settings_services::relay`] (the client's running relay client),
+//! and the sheet cache, sheet projects, live run sheet and web server to
+//! [`crate::settings_services::sheets`].
+//! Keep Awake, the reference source, stream presets and the rest go to
+//! [`crate::settings_services::misc`].
 //!
 //! With this the Servers section does what the original's does end to end:
 //! add, edit, remove and import write the `Device` table, then a
@@ -28,13 +30,14 @@ use caspar_core::events::{
     AutoRefreshLibraryEvent, Event, OscOutputChangedEvent, RefreshLibraryEvent, StatusbarEvent,
 };
 use caspar_core::{ConnectionTest, EventManager, GpiHandle, TestOutcome};
-use caspar_panel_settings::deps::{
+use caspar_panel_settings::host::{
     DeviceModel, GpiPortModel, GpoPortModel, LayoutPresetModel, OscOutputModel, PlayoutType,
     ServiceEvent, SettingsBackend, SettingsServices, SheetsProject,
 };
-use caspar_panel_settings::mock::RecordingServices;
 
 use crate::settings_services::appearance::AppearanceService;
+use crate::settings_services::misc::MiscServices;
+use crate::settings_services::relay::RelayService;
 use crate::settings_services::sheets::SheetsServices;
 use crate::settings_services::templates::TemplateServices;
 use crate::settings_services::updates::UpdateServices;
@@ -53,7 +56,7 @@ pub struct DbBackend {
 }
 
 impl DbBackend {
-    /// A backend over `database`, with layout preset writes refused.
+    /// A backend over `database`.
     pub fn new(database: Arc<caspar_db::Database>) -> Self {
         Self { database }
     }
@@ -186,7 +189,7 @@ pub struct CoreServices {
     events: Arc<EventManager>,
     runtime: Option<tokio::runtime::Handle>,
     test: Option<(String, i32, ConnectionTest)>,
-    /// The GPI box. `None` without a runtime: the calls go to `pending`.
+    /// The GPI box. `None` without a runtime: the GPI calls do nothing then.
     pub gpi: Option<GpiHandle>,
     /// `gpiBindingChanged` not yet passed to the rundowns' bindings;
     /// [`crate::services::Services::pump`] drains it into the GPI runtime.
@@ -196,10 +199,16 @@ pub struct CoreServices {
     /// Check for Updates... was pressed and the window has not opened the
     /// update dialog yet.
     update_requested: bool,
+    /// The relay client (`RelayClient::getInstance()`). Without a database
+    /// it reads settings held in memory.
+    pub relay: RelayService,
+    /// Keep Awake, the reference source, stream presets, addresses and the
+    /// rest ([`crate::settings_services::misc`]).
+    pub misc: MiscServices,
     /// The sheet cache, projects, live run sheet and web server
-    /// (`caspar-sheets`), shared with the Sheets panel. `None` without a
-    /// client (tests): those calls go to [`Self::pending`] then.
-    pub sheets: Option<SheetsServices>,
+    /// (`caspar-sheets`), shared with the Sheets panel. Without a client
+    /// (tests) it holds its settings in memory and serves nothing.
+    pub sheets: SheetsServices,
     /// Appearance, font size, meter clip level and the rundown's cached
     /// settings ([`crate::settings_services::appearance`]).
     pub appearance: AppearanceService,
@@ -207,11 +216,9 @@ pub struct CoreServices {
     /// ([`crate::settings_services::updates`]).
     pub updates: UpdateServices,
     /// Settings > Templates (template push and repository publishing), on
-    /// caspar-ops and caspar-updater. `None` without a database: the calls
-    /// go to `pending`.
-    pub templates: Option<TemplateServices>,
-    /// The services not ported yet.
-    pub pending: RecordingServices,
+    /// caspar-ops and caspar-updater. Without a client (tests) it reads an
+    /// empty database held in memory.
+    pub templates: TemplateServices,
 }
 
 impl CoreServices {
@@ -225,11 +232,12 @@ impl CoreServices {
             gpi_bindings: Vec::new(),
             hotkeys_changed: false,
             update_requested: false,
-            sheets: None,
+            relay: RelayService::detached(),
+            misc: MiscServices::default(),
+            sheets: SheetsServices::in_memory(),
             appearance: AppearanceService::default(),
             updates: UpdateServices::default(),
-            templates: None,
-            pending: RecordingServices::default(),
+            templates: TemplateServices::detached(),
         }
     }
 
@@ -252,10 +260,8 @@ impl CoreServices {
 
 impl SettingsServices for CoreServices {
     fn poll(&mut self) -> Vec<ServiceEvent> {
-        let mut events = self.pending.poll();
-        if let Some(templates) = &self.templates {
-            events.extend(templates.poll());
-        }
+        let mut events = self.relay.poll();
+        events.extend(self.templates.poll());
         if let Some((address, port, test)) = self.test.as_mut() {
             if let Some(outcome) = test.poll() {
                 events.push(ServiceEvent::ConnectionTested {
@@ -315,10 +321,10 @@ impl SettingsServices for CoreServices {
     }
 
     fn gpi_binding_changed(&mut self, gpi: i32, action: PlayoutType) {
+        // Without a box nothing listens for GPI pulses, so the rundowns'
+        // bindings have nothing to follow.
         if self.gpi.is_some() {
-            self.gpi_bindings.push((gpi, (action)));
-        } else {
-            self.pending.gpi_binding_changed(gpi, action);
+            self.gpi_bindings.push((gpi, action));
         }
     }
 
@@ -339,48 +345,40 @@ impl SettingsServices for CoreServices {
     }
 
     fn setup_gpi_port(&mut self, gpi: i32, rising_edge: bool) {
-        match &self.gpi {
-            Some(box_) => box_.setup_gpi_port(gpi, rising_edge),
-            None => self.pending.setup_gpi_port(gpi, rising_edge),
+        // Without a box (no runtime) there is no port to set up; the
+        // Configuration rows are already written and the box reads them
+        // when it starts.
+        if let Some(box_) = &self.gpi {
+            box_.setup_gpi_port(gpi, rising_edge);
         }
     }
 
     fn setup_gpo_port(&mut self, gpo: i32, pulse_length_millis: i32, rising_edge: bool) {
-        match &self.gpi {
-            Some(box_) => box_.setup_gpo_port(gpo, pulse_length_millis, rising_edge),
-            None => self
-                .pending
-                .setup_gpo_port(gpo, pulse_length_millis, rising_edge),
+        if let Some(box_) = &self.gpi {
+            box_.setup_gpo_port(gpo, pulse_length_millis, rising_edge);
         }
     }
 
     fn reinitialize_gpi(&mut self) {
-        match &self.gpi {
-            Some(box_) => box_.reinitialize(),
-            None => self.pending.reinitialize_gpi(),
+        if let Some(box_) = &self.gpi {
+            box_.reinitialize();
         }
     }
 
     fn keep_awake_enabled(&self) -> bool {
-        self.pending.keep_awake_enabled()
+        self.misc.keep_awake_enabled()
     }
 
     fn set_keep_awake(&mut self, on: bool) {
-        self.pending.set_keep_awake(on);
+        self.misc.set_keep_awake(on);
     }
 
     fn live_run_sheet_enabled(&self) -> bool {
-        match &self.sheets {
-            Some(sheets) => sheets.live_run_sheet_enabled(),
-            None => self.pending.live_run_sheet_enabled(),
-        }
+        self.sheets.live_run_sheet_enabled()
     }
 
     fn set_live_run_sheet(&mut self, on: bool) {
-        match &self.sheets {
-            Some(sheets) => sheets.set_live_run_sheet(on),
-            None => self.pending.set_live_run_sheet(on),
-        }
+        self.sheets.set_live_run_sheet(on)
     }
 
     fn server_release_notice_enabled(&self) -> bool {
@@ -392,122 +390,83 @@ impl SettingsServices for CoreServices {
     }
 
     fn reference_source(&self) -> String {
-        self.pending.reference_source()
+        self.misc.reference_source()
     }
 
     fn set_reference_source(&mut self, text: &str) {
-        self.pending.set_reference_source(text);
+        self.misc.set_reference_source(text);
     }
 
     fn template_rendering_available(&self) -> bool {
-        self.pending.template_rendering_available()
+        self.misc.template_rendering_available()
     }
 
     fn local_ipv4_addresses(&self) -> Vec<String> {
-        self.pending.local_ipv4_addresses()
+        self.misc.local_ipv4_addresses()
     }
 
     fn stream_presets(&self) -> Vec<(String, String, String)> {
-        self.pending.stream_presets()
+        self.misc.stream_presets()
     }
 
     fn sheet_cache_port(&self) -> i32 {
-        match &self.sheets {
-            Some(sheets) => sheets.sheet_cache_port(),
-            None => self.pending.sheet_cache_port(),
-        }
+        self.sheets.sheet_cache_port()
     }
 
     fn sheet_cache_directory(&self) -> String {
-        match &self.sheets {
-            Some(sheets) => sheets.sheet_cache_directory(),
-            None => self.pending.sheet_cache_directory(),
-        }
+        self.sheets.sheet_cache_directory()
     }
 
     fn cached_sheet_count(&self) -> (i32, i64) {
-        match &self.sheets {
-            Some(sheets) => sheets.cached_sheet_count(),
-            None => self.pending.cached_sheet_count(),
-        }
+        self.sheets.cached_sheet_count()
     }
 
     fn clear_sheet_cache(&mut self) -> Result<i32, String> {
-        match &self.sheets {
-            Some(sheets) => sheets.clear_sheet_cache(),
-            None => self.pending.clear_sheet_cache(),
-        }
+        self.sheets.clear_sheet_cache()
     }
 
     fn restart_web_server(&mut self) {
-        match &self.sheets {
-            Some(sheets) => sheets.restart_web_server(),
-            None => self.pending.restart_web_server(),
-        }
+        self.sheets.restart_web_server()
     }
 
     fn start_web_server(&mut self) {
-        match &self.sheets {
-            Some(sheets) => sheets.start_web_server(),
-            None => self.pending.start_web_server(),
-        }
+        self.sheets.start_web_server()
     }
 
     fn application_dir(&self) -> String {
-        std::env::current_exe()
-            .ok()
-            .and_then(|exe| exe.parent().map(|dir| dir.display().to_string()))
-            .unwrap_or_else(|| self.pending.application_dir())
+        self.misc.application_dir()
     }
 
     fn discover_sheet_projects(&mut self) -> Vec<SheetsProject> {
-        match &self.sheets {
-            Some(sheets) => sheets.discover_projects(),
-            None => self.pending.discover_sheet_projects(),
-        }
+        self.sheets.discover_projects()
     }
 
     fn read_local_flag(&self, folder: &str) -> (bool, bool) {
-        self.pending.read_local_flag(folder)
+        self.misc.read_local_flag(folder)
     }
 
     fn write_local_flag(&mut self, folder: &str, local: bool) -> Result<(), String> {
-        self.pending.write_local_flag(folder, local)
+        self.misc.write_local_flag(folder, local)
     }
 
     fn read_api_key(&self, folder: &str) -> String {
-        match &self.sheets {
-            Some(sheets) => sheets.read_api_key(folder),
-            None => self.pending.read_api_key(folder),
-        }
+        self.sheets.read_api_key(folder)
     }
 
     fn write_api_key(&mut self, folder: &str, key: &str) -> Result<(), String> {
-        match &self.sheets {
-            Some(sheets) => sheets.write_api_key(folder, key),
-            None => self.pending.write_api_key(folder, key),
-        }
+        self.sheets.write_api_key(folder, key)
     }
 
     fn template_push_enabled(&self) -> bool {
-        match &self.templates {
-            Some(templates) => templates.template_push_enabled(),
-            None => self.pending.template_push_enabled(),
-        }
+        self.templates.template_push_enabled()
     }
 
     fn template_push_token(&self) -> String {
-        match &self.templates {
-            Some(templates) => templates.template_push_token(),
-            None => self.pending.template_push_token(),
-        }
+        self.templates.template_push_token()
     }
 
     fn templates_root(&self) -> String {
-        match &self.templates {
-            Some(templates) => templates.templates_root(),
-            None => self.pending.templates_root(),
-        }
+        self.templates.templates_root()
     }
 
     fn new_token(&mut self) -> String {
@@ -517,99 +476,87 @@ impl SettingsServices for CoreServices {
     }
 
     fn relay_enabled(&self) -> bool {
-        self.pending.relay_enabled()
+        self.relay.enabled()
     }
 
     fn relay_url(&self) -> String {
-        self.pending.relay_url()
+        self.relay.url()
     }
 
     fn relay_token(&self) -> String {
-        self.pending.relay_token()
+        self.relay.token()
     }
 
     fn relay_poll_minutes(&self) -> i32 {
-        self.pending.relay_poll_minutes()
+        self.relay.poll_minutes()
     }
 
     fn relay_files_per_poll(&self) -> i32 {
-        self.pending.relay_files_per_poll()
+        self.relay.files_per_poll()
     }
 
     fn relay_pack_filter(&self) -> Vec<String> {
-        self.pending.relay_pack_filter()
+        self.relay.pack_filter()
     }
 
     fn relay_packs_decided_locally(&self) -> bool {
-        self.pending.relay_packs_decided_locally()
+        self.relay.packs_decided_locally()
     }
 
     fn relay_check_in_url(&self) -> String {
-        self.pending.relay_check_in_url()
+        self.relay.check_in_url()
     }
 
     fn relay_check_in_token(&self) -> String {
-        self.pending.relay_check_in_token()
+        self.relay.check_in_token()
     }
 
     fn relay_heartbeat_minutes(&self) -> i32 {
-        self.pending.relay_heartbeat_minutes()
+        self.relay.heartbeat_minutes()
     }
 
     fn relay_last_summary(&self) -> String {
-        self.pending.relay_last_summary()
+        self.relay.last_summary()
     }
 
     fn relay_source_label(&self) -> String {
-        self.pending.relay_source_label()
+        self.relay.source_label()
     }
 
     fn relay_start(&mut self) {
-        self.pending.relay_start();
+        self.relay.start();
     }
 
     fn relay_ping(&mut self) {
-        self.pending.relay_ping();
+        self.relay.ping();
     }
 
     fn relay_check_now(&mut self) -> bool {
-        self.pending.relay_check_now()
+        self.relay.check_now()
     }
 
     fn relay_list_packs(&mut self) {
-        self.pending.relay_list_packs();
+        self.relay.list_packs();
     }
 
     fn relay_ping_check_in(&mut self) {
-        self.pending.relay_ping_check_in();
+        self.relay.ping_check_in();
     }
 
     fn repo_is_master(&self) -> bool {
-        match &self.templates {
-            Some(templates) => templates.repo_is_master(),
-            None => self.pending.repo_is_master(),
-        }
+        self.templates.repo_is_master()
     }
 
     fn repo_push_token(&self) -> String {
-        match &self.templates {
-            Some(templates) => templates.repo_push_token(),
-            None => self.pending.repo_push_token(),
-        }
+        self.templates.repo_push_token()
     }
 
     fn repo_prepare(&mut self) {
-        match self.templates.as_mut() {
-            Some(templates) => templates.repo_prepare(),
-            None => self.pending.repo_prepare(),
-        }
+        self.templates.repo_prepare()
     }
 
     fn repo_push(&mut self, message: &str) {
-        match self.templates.as_mut() {
-            Some(templates) => templates.repo_push(message),
-            None => self.pending.repo_push(message),
-        }
+        self.templates.repo_push(message)
     }
 
     fn update_sources(&self) -> Vec<String> {
@@ -731,6 +678,7 @@ mod tests {
         assert!(!services.take_hotkeys_changed());
     }
 
+    // difference: ui/settings-caspar-panel-settings-dialog-real
     #[test]
     fn devices_round_trip_through_the_real_database() {
         let mut b = backend();
@@ -770,6 +718,7 @@ mod tests {
         assert!(b.schema_sql().contains("CREATE TABLE"));
     }
 
+    // difference: ui/file-folder-pickers-platform-s
     #[test]
     fn qt_filters_become_name_and_extensions() {
         assert_eq!(
@@ -788,7 +737,7 @@ mod tests {
 
     #[test]
     fn layout_presets_are_saved_in_layout_presets_json() {
-        use caspar_panel_settings::deps::LayoutRules;
+        use caspar_panel_settings::host::LayoutRules;
         use caspar_panel_settings::rules::CommonLayoutRules;
         let mut values = BTreeMap::new();
         values.insert("LayoutPanel1".to_string(), "Library".to_string());
@@ -810,6 +759,7 @@ mod tests {
         assert!(b.layout_presets("panel").iter().all(|p| p.name != "Show"));
     }
 
+    // difference: ui/settings-caspar-panel-settings-dialog-real
     #[test]
     fn services_fire_on_the_event_bus() {
         let events = Arc::new(EventManager::new());

@@ -64,6 +64,10 @@ The tests check models and behaviour, not pixels, so look at the window.
 Take the "before" screenshots on main first, then the "after" ones on the
 upgrade branch, with the same commands.
 
+Text: run `tests/visual/text/run.sh` before and after and compare its table
+with [visual/text.md](visual/text.md). egui's text options and their defaults
+change between releases; that page says which ones the client sets and why.
+
 On Linux without a display (CI or a cloud box), run under Xvfb. eframe needs
 `libxkbcommon-x11-0` (`apt install xvfb libxkbcommon-x11-0 imagemagick`).
 
@@ -92,6 +96,11 @@ behind it are checked through their own examples. Each panel crate has one
 `caspar-panel-rundown`, `-status`, `-settings`, `-action`, `-inspector`,
 `-ndi`, `caspar-ops`, `caspar-sheets`, `caspar-preview`, `caspar-screens`,
 `caspar-updater`); screenshot them the same way.
+
+For the status panels there is a scripted comparison with the C++ client:
+`tests/visual/status/run.sh ../casparcg-client` renders each fixture with
+both and writes side-by-side and difference images (see
+[visual/status.md](visual/status.md)). Run it before and after.
 
 Look in particular at:
 

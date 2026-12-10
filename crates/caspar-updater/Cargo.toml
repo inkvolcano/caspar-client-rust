@@ -11,10 +11,11 @@ description = "Client updates, CasparCG Server downloads and process control, te
 default = []
 # The egui dialogs over the logic. Off by default so the logic builds and tests
 # without a window system.
-ui = ["dep:egui"]
+ui = ["dep:egui", "caspar-common/egui"]
 
 [dependencies]
 caspar-common = { path = "../caspar-common" }
+caspar-db = { path = "../caspar-db" }
 qtcompat = { path = "../qtcompat" }
 caspar-ops = { path = "../caspar-ops", default-features = false }
 chrono = { workspace = true }
@@ -27,7 +28,7 @@ sha2 = { workspace = true }
 hex = { workspace = true }
 base64 = { workspace = true }
 rusqlite = { workspace = true }
-zip = { version = "2", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 gethostname = { workspace = true }
 egui = { workspace = true, optional = true }
 

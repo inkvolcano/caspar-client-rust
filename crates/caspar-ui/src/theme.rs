@@ -25,6 +25,7 @@
 pub mod channel;
 pub mod contrast;
 pub mod high_contrast;
+pub mod menu_chrome;
 pub mod qss;
 pub mod semantic;
 
@@ -149,12 +150,96 @@ impl Theme {
         high_contrast::palette().unwrap_or_else(|| self.palette())
     }
 
+    /// The rundown tree's colours (`#treeWidgetRundown` and its selection,
+    /// the alternate rows, the detail labels), read from the theme's
+    /// stylesheets; the OS high-contrast colours while they are on.
+    pub fn rundown_tree_colors(self) -> caspar_panel_rundown::palette::TreeColors {
+        use caspar_panel_rundown::palette::TreeColors;
+        let q = |c: Rgba| caspar_panel_rundown::qt::Rgba::new(c.r, c.g, c.b, c.a);
+        if let Some(p) = high_contrast::palette() {
+            return TreeColors {
+                base: q(p.base),
+                alternate: q(p.base),
+                selection: q(p.selection),
+                selection_border: q(p.selected_text),
+                detail_text: q(p.text),
+                detail_italic: false,
+            };
+        }
+        let sheet = self.stylesheet();
+        let flat = TreeColors::default();
+        let or = |c: Option<Rgba>, d: caspar_panel_rundown::qt::Rgba| c.map_or(d, q);
+        TreeColors {
+            base: or(
+                mid(sheet, &["#treeWidgetRundown"], "background-color"),
+                flat.base,
+            ),
+            alternate: or(
+                sheet.color("QWidget", "alternate-background-color"),
+                flat.alternate,
+            ),
+            selection: or(
+                mid(
+                    sheet,
+                    &["#treeWidgetRundown::item:selected"],
+                    "background-color",
+                ),
+                flat.selection,
+            ),
+            selection_border: or(
+                sheet.color("#treeWidgetRundown::item:selected", "border-color"),
+                flat.selection_border,
+            ),
+            detail_text: or(sheet.color("#labelDevice", "color"), flat.detail_text),
+            detail_italic: sheet.get("#labelDevice", "font-style") == Some("italic"),
+        }
+    }
+
+    /// The fill of a panel's selected tab where the theme gives that panel's
+    /// tab widget its own (`#tabWidgetClock QTabBar::tab { background-color:
+    /// transparent }` in Flat), or `None` where it takes the shared tab rule.
+    /// Flat draws most single-tab panels' titles as plain text this way.
+    pub fn panel_tab_fill(self, panel_id: &str) -> Option<Rgba> {
+        let name = panel_tab_widget(panel_id)?;
+        let sheet = self.stylesheet();
+        [
+            format!("#{name} QTabBar::tab:selected"),
+            format!("#{name} QTabBar::tab"),
+        ]
+        .iter()
+        .find_map(|selector| sheet.fill(selector, "background-color"))
+        .map(|fill| fill.representative())
+    }
+
     /// The theme's colours, read from its stylesheets.
     pub fn palette(self) -> Palette {
         static PALETTES: [OnceLock<Palette>; 3] =
             [OnceLock::new(), OnceLock::new(), OnceLock::new()];
         *PALETTES[self as usize].get_or_init(|| Palette::from_stylesheet(self.stylesheet()))
     }
+}
+
+/// The object name of the `QTabWidget` that holds a panel in the original
+/// (its `.ui` file, or the code that builds it), by panel registry id.
+pub fn panel_tab_widget(panel_id: &str) -> Option<&'static str> {
+    Some(match panel_id {
+        "AudioLevels" => "tabWidgetAudioLevels",
+        "Preview" => "tabWidgetPreview",
+        "Library" => "tabWidgetLibrary",
+        "ServerStatus" => "tabWidgetServer",
+        "Activity" => "tabWidgetActivity",
+        "TriggerBanks" => "tabWidgetBanks",
+        "Clock" => "tabWidgetClock",
+        "Live" => "tabWidgetLive",
+        "NDI" => "tabWidgetNdi",
+        "Performance" => "tabWidgetPerformance",
+        "HttpLog" => "tabWidgetHttpLog",
+        "Sheets" => "tabWidgetSheets",
+        "Inspector" => "tabWidgetInspector",
+        "Rundown" => "tabWidgetRundown",
+        "Action" => "tabWidgetAction",
+        _ => return None,
+    })
 }
 
 /// The colours one theme paints with, each read from the rule named beside it.
@@ -310,6 +395,7 @@ impl Palette {
         // egui's dark default (2c - c^2) draws Open Sans visibly heavier than
         // the original on the dark themes.
         v.text_options.color_transfer_function = epaint::FontColorTransferFunction::Off;
+        v.text_options.font_hinting = FONT_HINTING;
         v.override_text_color = Some(c(self.text));
         v.weak_text_color = Some(c(self.text_dim));
         v.panel_fill = c(self.window);
@@ -372,18 +458,24 @@ impl Palette {
         dock.tab_bar.bg_fill = c(self.window);
         dock.tab_bar.hline_color = c(self.pane_line);
         dock.tab_bar.corner_radius = CornerRadius::ZERO;
-        // 21 px at the default 12 px font, as the original's tab bar; taller
-        // with a larger font so the titles are not cut (Open Sans' line
-        // height is 1.36 em).
-        let body = TextStyle::Body.resolve(style).size;
-        dock.tab_bar.height = (body * 1.37 + 5.0).round().max(21.0);
+        dock.tab_bar.height = tab_bar_height(style);
         dock.separator.width = 4.0;
+        // egui_dock keeps both sides of every split at least `extra` tall
+        // (175 px by default), which evens out a column of short panels.
+        // A Qt column lets a panel be as short as its own size; here the
+        // floor is a panel showing just its tab bar.
+        dock.separator.extra = dock.tab_bar.height;
         dock.separator.color_idle = c(self.window);
         dock.separator.color_hovered = c(self.border);
         dock.separator.color_dragged = c(self.accent);
         dock.tab.tab_body.bg_fill = c(self.window);
         dock.tab.tab_body.stroke = Stroke::NONE;
         dock.tab.tab_body.corner_radius = CornerRadius::ZERO;
+        // A leaf without a title tab (`dock::NO_TITLE_TAB`) shows nothing
+        // in its place: no show-tab-bar triangle, no drag strip.
+        dock.buttons.show_tab_bar_size = 0.0;
+        dock.buttons.show_tab_bar_hover_expand = 0.0;
+        dock.tab.tab_body.hidden_tab_bar_drag_height = Some(0.0);
         dock.tab.hline_below_active_tab_name = false;
         dock.tab.active.bg_fill = c(self.tab_selected);
         dock.tab.active.text_color = c(if self.high_contrast {
@@ -406,6 +498,14 @@ impl Palette {
         dock.overlay.selection_color = c(self.selection);
         dock
     }
+}
+
+/// The dock tab bar's height: 21 px at the default 12 px font, as the
+/// original's tab bar; taller with a larger font so the titles are not cut
+/// (Open Sans' line height is 1.36 em).
+pub fn tab_bar_height(style: &egui::Style) -> f32 {
+    let body = TextStyle::Body.resolve(style).size;
+    (body * 1.37 + 5.0).round().max(21.0)
 }
 
 /// Paints a stylesheet brush over `rect`: solid, or the real linear gradient
@@ -473,6 +573,14 @@ pub fn font_size(value: &str) -> f32 {
         _ => 12.0,
     }
 }
+
+/// Whether glyph outlines are hinted (snapped to the pixel grid), as Qt
+/// draws them where the client runs: hinted on Windows (Qt 6.5's GDI engine)
+/// and on Linux desktops (fontconfig's default `hintslight`), unhinted on
+/// macOS (Core Text never hints). Measured against Qt glyph by glyph in
+/// `docs/visual/text.md`; egui's other text options (hinting target,
+/// sub-pixel binning) are closest to Qt at their defaults.
+pub const FONT_HINTING: bool = !cfg!(target_os = "macos");
 
 /// The ten Open Sans faces `loadFonts` registers, by file stem.
 pub const FACES: [(&str, &[u8]); 10] = [
@@ -688,6 +796,39 @@ pub fn apply(ctx: &egui::Context, theme: Theme, font_px: f32) {
         style.spacing.item_spacing = egui::vec2(4.0, 4.0);
         style.spacing.button_padding = egui::vec2(10.0, 3.0);
     });
+    caspar_common::panel_tabs::set_colors(ctx, tab_bar_colors(theme));
+}
+
+/// The colours of a side panel's own tab bar and tab page (Live, Preview,
+/// Audio Levels, NDI): `QTabBar::tab`, `QTabWidget::pane`,
+/// `#tabWidgetLive::pane` and the corner `QToolButton`.
+pub fn tab_bar_colors(theme: Theme) -> caspar_common::panel_tabs::TabBarColors {
+    let palette = theme.effective_palette();
+    let sheet = theme.stylesheet();
+    let c = |c: Rgba| c.to_color32();
+    let or = |selectors: &[&str], property: &str, fallback: Rgba| {
+        if palette.high_contrast {
+            return c(fallback);
+        }
+        c(mid(sheet, selectors, property).unwrap_or(fallback))
+    };
+    caspar_common::panel_tabs::TabBarColors {
+        window: c(palette.window),
+        tab_selected: c(palette.tab_selected),
+        pane_line: c(palette.pane_line),
+        pane: or(&["#tabWidgetLive::pane"], "background-color", palette.base),
+        pane_bottom: or(
+            &["#tabWidgetLive::pane"],
+            "border-bottom-color",
+            palette.window,
+        ),
+        selected_text: c(palette.selected_text),
+        text_dim: c(palette.text_dim),
+        button_border: or(&["QToolButton"], "border-color", palette.border),
+        button_hover_border: or(&["QToolButton:hover"], "border-color", palette.accent),
+        button_fill: or(&["QToolButton"], "background-color", palette.base),
+        button_text: c(palette.text_dim),
+    }
 }
 
 /// A theme's colour as egui wants it; for panels that paint by hand.
@@ -699,12 +840,94 @@ pub fn color(c: Rgba) -> Color32 {
 mod tests {
     use super::*;
 
+    // difference: ui/unknown-theme-values-flat
+    #[test]
+    fn a_dock_split_lets_a_panel_be_as_short_as_its_tab_bar() {
+        // egui_dock's default floor (175 px each side of a split) evened out
+        // the side columns, hiding the Inspector's Label field.
+        for theme in Theme::ALL {
+            let dock = theme.palette().dock_style(&egui::Style::default());
+            assert_eq!(
+                dock.separator.extra,
+                dock.tab_bar.height,
+                "{}",
+                theme.name()
+            );
+        }
+    }
+
     #[test]
     fn theme_names_round_trip() {
         for theme in Theme::ALL {
             assert_eq!(Theme::from_config(theme.name()), theme);
         }
         assert_eq!(Theme::from_config(""), Theme::Flat);
+        // A name with no stylesheet folder: Qt's unstyled look in the C++,
+        // Flat here.
+        assert_eq!(Theme::from_config("Fancy"), Theme::Flat);
+        assert_eq!(Theme::from_config("curve"), Theme::Flat);
+    }
+
+    // difference: ui/egui-s-ctrl-zoom-off
+    // difference: ui/os-light-dark-setting-does-not
+    #[test]
+    fn apply_turns_zoom_off_and_pins_the_theme_preference() {
+        for theme in Theme::ALL {
+            let ctx = egui::Context::default();
+            apply(&ctx, theme, 12.0);
+            let (zoom, pref) = ctx.options(|o| (o.zoom_with_keyboard, o.theme_preference));
+            assert!(!zoom, "{theme:?}: Ctrl +/- belongs to the shortcut table");
+            let want = if theme.effective_palette().dark {
+                egui::ThemePreference::Dark
+            } else {
+                egui::ThemePreference::Light
+            };
+            assert_eq!(pref, want, "{theme:?}");
+            // Both of egui's styles are the theme's, so whatever the OS says
+            // the same colours are drawn.
+            let dark = ctx.style_of(egui::Theme::Dark).visuals.panel_fill;
+            let light = ctx.style_of(egui::Theme::Light).visuals.panel_fill;
+            assert_eq!(dark, light, "{theme:?}");
+            assert_eq!(
+                dark,
+                theme.effective_palette().window.to_color32(),
+                "{theme:?}"
+            );
+        }
+    }
+
+    // difference: ui/text-blended-linearly
+    #[test]
+    fn text_is_blended_linearly_on_every_theme() {
+        for theme in Theme::ALL {
+            assert_eq!(
+                theme
+                    .palette()
+                    .visuals()
+                    .text_options
+                    .color_transfer_function,
+                epaint::FontColorTransferFunction::Off,
+                "{theme:?}"
+            );
+        }
+    }
+
+    // difference: ui/dock-tab-bar-grows-font-size
+    #[test]
+    fn the_dock_tab_bar_grows_with_the_font_size() {
+        let height = |px: f32| {
+            let ctx = egui::Context::default();
+            apply(&ctx, Theme::Flat, px);
+            Theme::Flat
+                .palette()
+                .dock_style(&ctx.global_style())
+                .tab_bar
+                .height
+        };
+        assert_eq!(height(12.0), 21.0, "the original's 21 px at the default");
+        assert_eq!(height(10.0), 21.0, "never below the original's");
+        assert!(height(24.0) > 30.0, "{}", height(24.0));
+        assert!(height(18.0) > height(12.0));
     }
 
     #[test]
@@ -722,6 +945,7 @@ mod tests {
         assert_eq!(p.radius, 0);
     }
 
+    // difference: ui/gradients-egui-widgets-flat
     #[test]
     fn curve_flattens_gradients_to_their_middle() {
         let p = Theme::Curve.palette();
@@ -731,6 +955,53 @@ mod tests {
         let button = sheet.fill("QPushButton", "background-color").unwrap();
         assert!(button.is_gradient());
         assert_eq!(p.button, button.representative());
+    }
+
+    // difference: panel-rundown/selection-alternating-row-colours
+    #[test]
+    fn rundown_tree_colours_are_each_themes_rules() {
+        use caspar_panel_rundown::qt::Rgba as Q;
+        let t = |theme: Theme| {
+            let c = theme.rundown_tree_colors();
+            (
+                c.base,
+                c.alternate,
+                c.selection,
+                c.selection_border,
+                c.detail_text,
+            )
+        };
+        assert!(Theme::Flat.rundown_tree_colors().detail_italic);
+        assert!(!Theme::Curve.rundown_tree_colors().detail_italic);
+        assert!(!Theme::Light.rundown_tree_colors().detail_italic);
+        assert_eq!(t(Theme::Light).4, Q::new(100, 100, 100, 255));
+        // Extended.css `#treeWidgetRundown`, Default.css `QWidget
+        // { alternate-background-color }`, `::item:selected`, `#labelDevice`.
+        assert_eq!(
+            t(Theme::Flat),
+            (
+                Q::new(28, 28, 28, 255),
+                Q::new(45, 45, 45, 255),
+                Q::new(0, 255, 0, 32),
+                Q::new(0, 255, 0, 255),
+                Q::new(190, 190, 190, 255)
+            )
+        );
+        assert_eq!(t(Theme::Curve).0, Q::new(55, 55, 55, 255));
+        assert_eq!(t(Theme::Curve).1, Q::new(64, 64, 64, 255));
+        assert_eq!(t(Theme::Curve).2, Q::new(0, 255, 0, 64));
+        assert_eq!(t(Theme::Light).0, Q::new(255, 255, 255, 255));
+        assert_eq!(t(Theme::Light).1, Q::new(240, 240, 240, 255));
+        assert_eq!(t(Theme::Flat), {
+            let d = caspar_panel_rundown::palette::TreeColors::default();
+            (
+                d.base,
+                d.alternate,
+                d.selection,
+                d.selection_border,
+                d.detail_text,
+            )
+        });
     }
 
     #[test]
@@ -808,6 +1079,7 @@ mod tests {
         }
     }
 
+    // difference: ui/symbols-emoji-come-from-bundled-fonts
     /// Every symbol is in one of the symbol fonts.
     #[test]
     fn the_symbol_fonts_have_their_glyphs() {

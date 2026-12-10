@@ -10,7 +10,7 @@
 //! into `MainWindow::closeEvent` -> `checkForSaveBeforeQuit`.
 //!
 //! The tabs are behind [`RundownTabs`], so the same flow runs over one tab
-//! (the shell today, [`OneTab`](super::one_rundown::OneTab)) and over the panes of the tab port.
+//! (each tab of the window's workspace).
 //!
 //! A `QMessageBox::exec()` blocks; an egui frame cannot. So a prompt is a
 //! [`Dialog`] this module draws each frame, and the step after it waits in
@@ -24,8 +24,8 @@ use caspar_panel_rundown::unsaved::{self, PromptKind, UnsavedPrompt};
 use caspar_rundown_io::autosave::{self, AutoSaveTimer};
 use caspar_rundown_io::open::{open_request, OpenRequest};
 use caspar_rundown_io::{
-    Answer, Env, Events, FileDialog, QuitCheck, QuitStep, Recovered, RecoveryChoice, RecoveryOffer,
-    RundownFile, SaveOutcome, SaveRequest, Store, Tab,
+    Answer, Env, Events, FileDialog, Opened, QuitCheck, QuitStep, Recovered, RecoveryChoice,
+    RecoveryOffer, RundownFile, SaveOutcome, SaveRequest, Store, Tab,
 };
 use eframe::egui;
 
@@ -101,10 +101,16 @@ impl NativeDialogs {
             .split_whitespace()
             .map(|p| p.trim_start_matches("*."))
             .collect();
-        rfd::FileDialog::new()
+        let native = rfd::FileDialog::new()
             .set_title(dialog.title)
-            .set_directory(&dialog.directory)
-            .add_filter(name, &extensions)
+            .add_filter(name, &extensions);
+        // Qt takes a file name in place of the folder as the name the save
+        // dialog starts on (Export Preset passes the preset's name).
+        if dialog.directory.is_empty() || std::path::Path::new(&dialog.directory).is_dir() {
+            native.set_directory(&dialog.directory)
+        } else {
+            native.set_file_name(&dialog.directory)
+        }
     }
 
     fn answer(path: Option<std::path::PathBuf>) -> String {
@@ -218,6 +224,9 @@ pub struct RundownFiles<K> {
     after_close: Option<Then>,
     status: Vec<StatusMessage>,
     recent: Vec<String>,
+    /// Tabs a rundown file was read into (`openRundown` got as far as
+    /// `checkMissingMedia()`), oldest first.
+    read: Vec<K>,
 }
 
 impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
@@ -236,7 +245,16 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
             after_close: None,
             status: Vec::new(),
             recent: Vec::new(),
+            read: Vec::new(),
         }
+    }
+
+    /// The tabs a rundown file was read into since the last call: File >
+    /// Open, Reload Rundown and a recovered auto-save, whether or not the XML
+    /// loaded. `openRundown` ends with `checkMissingMedia()` for each
+    /// ([`crate::host::missing_media`]).
+    pub fn take_read(&mut self) -> Vec<K> {
+        std::mem::take(&mut self.read)
     }
 
     /// `QDir::homePath()` the files are under.
@@ -410,9 +428,12 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
             // RundownWidget::openRundown names the new tab after the file
             // before reading it.
             tabs.active_rundown_changed(&path);
-            self.env_call(tabs, store, &key, |file, tab, env| {
+            let opened = self.env_call(tabs, store, &key, |file, tab, env| {
                 file.open(&path, tab, env)
             });
+            if matches!(opened, Some(Opened::Read { .. })) {
+                self.read.push(key);
+            }
             self.refresh_recent(tabs, store);
         }
     }
@@ -472,8 +493,21 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
         }
         self.status.push(StatusMessage::new("Reloading rundown..."));
         tabs.clear_for_reload(&key);
-        self.env_call(tabs, store, &key, |file, tab, env| file.reload(tab, env));
+        let opened = self.env_call(tabs, store, &key, |file, tab, env| file.reload(tab, env));
+        if matches!(opened, Some(Some(Opened::Read { .. }))) {
+            self.read.push(key);
+        }
         self.status.push(StatusMessage::new(""));
+    }
+
+    /// Quitting was agreed to: every unsaved rundown was dealt with.
+    pub fn quitting(&self) -> bool {
+        self.quitting
+    }
+
+    /// The quit check is still asking about unsaved rundowns.
+    pub fn quit_in_progress(&self) -> bool {
+        self.quit.is_some()
     }
 
     /// The window's close box or File > Quit (`MainWindow::closeEvent`).
@@ -615,10 +649,15 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
                 }
             };
             let original = entry.original.as_deref();
-            self.env_call(tabs, store, &key, |file, tab, env| {
-                file.open_auto_save_copy(&entry.path, original, tab, env)
-            })
-            .unwrap_or(Recovered::NotRead)
+            let recovered = self
+                .env_call(tabs, store, &key, |file, tab, env| {
+                    file.open_auto_save_copy(&entry.path, original, tab, env)
+                })
+                .unwrap_or(Recovered::NotRead);
+            if recovered != Recovered::NotRead {
+                self.read.push(key);
+            }
+            recovered
         });
         if kept > 0 {
             self.status.push(
@@ -688,84 +727,42 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
     }
 }
 
-/// "Recover Rundowns": the attention icon, the text, the smaller informative
-/// text, and Open (default, Enter), Delete, Not Now (Escape); no button
-/// takes keyboard focus.
+/// "Recover Rundowns": the attention icon, the text, the informative text,
+/// and Open (accept role, the default), Delete (destructive) and Not Now
+/// (reject, the escape button), every button `Qt::NoFocus`, in the
+/// platform's order (macOS: Delete, a gap, Not Now, Open).
+fn recovery_spec(offer: &RecoveryOffer) -> caspar_common::button_box::MessageSpec {
+    use caspar_common::button_box::{ButtonRole, Icon, MessageSpec};
+    let mut spec = MessageSpec::new(offer.title)
+        .icon(Icon::Warning)
+        .text(offer.text.as_str())
+        .informative(offer.informative);
+    let roles = [
+        ButtonRole::Accept,
+        ButtonRole::Destructive,
+        ButtonRole::Reject,
+    ];
+    for ((label, _), role) in caspar_rundown_io::recovery::BUTTONS.iter().zip(roles) {
+        spec.add_button(*label, role);
+    }
+    spec.default = Some(0);
+    spec.escape = Some(2);
+    spec.no_focus()
+}
+
 fn recovery_ui(ctx: &egui::Context, offer: &RecoveryOffer) -> Option<RecoveryChoice> {
-    let mut choice = ctx.input(|i| {
-        if i.key_pressed(egui::Key::Escape) {
-            Some(RecoveryChoice::NotNow)
-        } else if i.key_pressed(egui::Key::Enter) {
-            Some(RecoveryChoice::Open)
-        } else {
-            None
-        }
-    });
-    egui::Window::new(offer.title)
-        .id(egui::Id::NULL.with("caspar-recover-rundowns"))
-        .collapsible(false)
-        .resizable(false)
-        .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-        .order(egui::Order::Foreground)
-        .show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(egui::RichText::new("\u{26a0}").size(28.0));
-                ui.vertical(|ui| {
-                    ui.add(egui::Label::new(offer.text.as_str()).wrap());
-                    ui.add_space(6.0);
-                    ui.add(egui::Label::new(egui::RichText::new(offer.informative).small()).wrap());
-                });
-            });
-            ui.add_space(8.0);
-            egui::Sides::new().show(
-                ui,
-                |_| {},
-                |ui| {
-                    // Right to left, so they read Open, Delete, Not Now.
-                    for (label, value) in caspar_rundown_io::recovery::BUTTONS.iter().rev() {
-                        let button = egui::Button::new(*label).min_size(egui::vec2(75.0, 0.0));
-                        let response = ui.add(button);
-                        if response.clicked() {
-                            choice = Some(*value);
-                        }
-                        response.surrender_focus();
-                    }
-                },
-            );
-        });
-    choice
+    let id = egui::Id::NULL.with("caspar-recover-rundowns");
+    let answer = caspar_common::dialog::message_box(ctx, id, || recovery_spec(offer))?;
+    Some(caspar_rundown_io::recovery::BUTTONS[answer.index].1)
 }
 
 /// `QMessageBox::warning`: the text and OK. True once dismissed.
 fn warning_ui(ctx: &egui::Context, title: &str, text: &str) -> bool {
-    let mut done =
-        ctx.input(|i| i.key_pressed(egui::Key::Escape) || i.key_pressed(egui::Key::Enter));
-    egui::Window::new(title)
-        .id(egui::Id::NULL.with(("caspar-rundown-warning", title)))
-        .collapsible(false)
-        .resizable(false)
-        .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-        .order(egui::Order::Foreground)
-        .show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(egui::RichText::new("\u{26a0}").size(28.0));
-                ui.add(egui::Label::new(text).wrap());
-            });
-            ui.add_space(8.0);
-            egui::Sides::new().show(
-                ui,
-                |_| {},
-                |ui| {
-                    if ui
-                        .add(egui::Button::new("OK").min_size(egui::vec2(75.0, 0.0)))
-                        .clicked()
-                    {
-                        done = true;
-                    }
-                },
-            );
-        });
-    done
+    let id = egui::Id::NULL.with(("caspar-rundown-warning", title));
+    caspar_common::dialog::message_box(ctx, id, || {
+        caspar_common::button_box::MessageSpec::warning(title, text)
+    })
+    .is_some()
 }
 
 #[cfg(test)]
@@ -1045,6 +1042,27 @@ mod tests {
         assert_eq!(texts.last().map(String::as_str), Some(""));
     }
 
+    // difference: ui/prompts-do-not-block
+    #[test]
+    fn a_rundown_read_from_a_file_asks_for_the_missing_media_scan() {
+        let mut s = setup(false, false);
+        let path = s.path("Morning.xml");
+        std::fs::write(&path, ROWS).unwrap();
+        // A file that is not there is never read: no scan.
+        let gone = s.path("Gone.xml");
+        s.files.open(&mut s.tabs, &s.store, &mut s.answers, &gone);
+        assert!(s.files.take_read().is_empty());
+
+        s.files.open(&mut s.tabs, &s.store, &mut s.answers, &path);
+        let tab = s.tabs.active().unwrap();
+        assert_eq!(s.files.take_read(), [tab]);
+        assert!(s.files.take_read().is_empty());
+
+        // Reload Rundown goes through openRundown too.
+        s.files.reload(&mut s.tabs, &s.store);
+        assert_eq!(s.files.take_read(), [tab]);
+    }
+
     #[test]
     fn closing_an_unsaved_rundown_asks_first() {
         let mut s = setup(false, false);
@@ -1126,6 +1144,8 @@ mod tests {
         assert_eq!(s.tabs.path(1), path);
     }
 
+    // difference: ui/close-box-during-quit-prompts
+    // difference: ui/prompts-do-not-block
     #[test]
     fn quitting_asks_about_each_unsaved_rundown_in_turn() {
         let mut s = setup(true, false);
@@ -1213,6 +1233,7 @@ mod tests {
         assert!(autosave::pending(&s.home).is_empty());
     }
 
+    // difference: ui/auto-save-recovery-offer-need-database
     #[test]
     fn the_mock_shell_never_auto_saves_or_offers_recovery() {
         let mut s = setup(false, false);

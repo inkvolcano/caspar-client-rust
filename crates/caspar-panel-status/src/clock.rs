@@ -256,22 +256,17 @@ impl ClockPanel {
 
     /// Draws the panel for one frame.
     pub fn ui(&mut self, ui: &mut egui::Ui, host: &mut dyn ClockHost) {
-        ui.horizontal(|ui| {
-            ui.strong("Clock");
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                style::menu_button(ui, |ui| {
-                    ui.menu_button("Clock 1 Timezone", |ui| self.zone_menu(ui, host, 1));
-                    ui.menu_button("Clock 2 Timezone", |ui| self.zone_menu(ui, host, 2));
-                    ui.separator();
-                    if ui
-                        .button(if self.collapsed { "Expand" } else { "Collapse" })
-                        .clicked()
-                    {
-                        self.collapsed = !self.collapsed;
-                        host.save_collapsed(self.collapsed);
-                    }
-                });
-            });
+        style::panel_header(ui, "Clock", |ui| {
+            ui.menu_button("Clock 1 Timezone", |ui| self.zone_menu(ui, host, 1));
+            ui.menu_button("Clock 2 Timezone", |ui| self.zone_menu(ui, host, 2));
+            ui.separator();
+            if ui
+                .button(if self.collapsed { "Expand" } else { "Collapse" })
+                .clicked()
+            {
+                self.collapsed = !self.collapsed;
+                host.save_collapsed(self.collapsed);
+            }
         });
         if self.collapsed {
             return;
@@ -289,14 +284,7 @@ impl ClockPanel {
                             .color(rgba(140, 140, 140, 200)),
                     );
                 }
-                let (h, m, sec) = zone.time_at(now);
-                lcd::readout(
-                    ui,
-                    egui::vec2(130.0, 52.0),
-                    &format!("{h:02}:{m:02}:{sec:02}"),
-                    colour,
-                    Some(("88:88:88", s.shadow)),
-                );
+                lcd::clock_card(ui, zone.time_at(now), colour, s.shadow);
             });
         };
 
@@ -366,6 +354,7 @@ mod tests {
         }
     }
 
+    // difference: panel-status/unknown-stored-time-zones
     #[test]
     fn stored_zones() {
         assert_eq!(Zone::clock1(""), Zone::Local);

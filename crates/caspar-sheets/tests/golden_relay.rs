@@ -15,6 +15,16 @@ fn parse(json: &str) -> Map<String, Value> {
 
 #[test]
 fn the_pure_functions_answer_as_the_original_does() {
+    replay_relay("relay");
+}
+
+/// Random cases from `oracle/sheets/gen_cases.py` (item 176).
+#[test]
+fn the_pure_functions_answer_as_the_original_does_on_random_cases() {
+    replay_relay("random/relay");
+}
+
+fn replay_relay(mode: &str) {
     let settings = MemorySettings::new();
     let s: &dyn Settings = &settings;
     let mut out = String::new();
@@ -27,7 +37,7 @@ fn the_pure_functions_answer_as_the_original_does() {
             .join(" ")
     };
 
-    for line in cases("relay") {
+    for line in cases(mode) {
         let (kind, rest) = line.split_once('|').unwrap_or((line.as_str(), ""));
         out += &format!("case {}\n", shows(&line));
         match kind {
@@ -96,7 +106,7 @@ fn the_pure_functions_answer_as_the_original_does() {
             other => panic!("unknown case {other}"),
         }
     }
-    assert_golden("relay", &out);
+    assert_golden(mode, &out);
 }
 
 // ---- tools/test-assign.cpp ----

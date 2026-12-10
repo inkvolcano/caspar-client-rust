@@ -25,9 +25,9 @@
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
-use caspar_panel_settings::deps::SheetsProject;
 use caspar_sheets::cache_server::{self, CacheContext, RunSheetPages, SheetCacheServer};
 use caspar_sheets::live_run_sheet::{self, LiveRunSheet};
+use caspar_sheets::project::SheetsProject;
 use caspar_sheets::project::{self, SheetsProjectRegistry};
 use caspar_sheets::resolver::SheetDataResolver;
 use caspar_sheets::{InstallerPacks, MemorySettings, Settings};
@@ -168,14 +168,7 @@ impl SheetsServices {
     pub fn discover_projects(&self) -> Vec<SheetsProject> {
         let mut registry = self.registry.write().unwrap();
         registry.discover(&*self.settings);
-        registry
-            .projects()
-            .iter()
-            .map(|p| SheetsProject {
-                name: p.name.clone(),
-                folder: p.folder.clone(),
-            })
-            .collect()
+        registry.projects().to_vec()
     }
 
     /// The API key in the project's project.js, or empty.
@@ -258,6 +251,7 @@ mod tests {
     const PROJECT_JS: &str =
         "var spreadsheetId = \"SHEET1\";\nvar apiKey = \"OLDKEY\";\nvar local = false;\n";
 
+    // difference: ui/sheets-web-server-live-run-sheet
     #[test]
     fn projects_keys_and_flags_are_shared_with_the_panel() {
         let dir = tempfile::tempdir().unwrap();

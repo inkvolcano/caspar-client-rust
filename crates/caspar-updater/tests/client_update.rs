@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use caspar_common::client_release as cr;
 use caspar_updater::client_update::{self, ClientUpdater, UpdaterEnv};
-use caspar_updater::deps::Settings;
+use caspar_updater::host::Settings;
 use caspar_updater::http::scripted::ScriptedHttp;
 use sha2::{Digest, Sha256};
 
@@ -209,6 +209,7 @@ async fn up_to_date_says_so() {
     assert_eq!(u.notes, None, "no notes, no notes box");
 }
 
+// difference: updater/network-error-texts-close-qt-s
 #[tokio::test]
 async fn failures_are_said_in_the_originals_words() {
     let dir = tempfile::tempdir().unwrap();
@@ -258,6 +259,7 @@ async fn failures_are_said_in_the_originals_words() {
     );
 }
 
+// difference: updater/stored-updatesource-not-allowed-cleared
 #[tokio::test]
 async fn a_source_off_the_list_is_cleared_and_said_to_be() {
     let dir = tempfile::tempdir().unwrap();
@@ -294,6 +296,7 @@ async fn a_source_off_the_list_is_cleared_and_said_to_be() {
     assert!(!u.said.problem);
 }
 
+// difference: updater/stored-updatesource-not-allowed-cleared
 #[tokio::test]
 async fn the_cpp_clients_update_source_row_is_never_warned_about() {
     // What a venue upgraded from the C++ client may have stored. Whatever this
@@ -315,6 +318,7 @@ async fn the_cpp_clients_update_source_row_is_never_warned_about() {
     }
 }
 
+// difference: updater/every-compiled-source-asked-each-check
 #[tokio::test]
 async fn every_compiled_in_source_is_asked_and_merged() {
     if cr::allowed_sources().len() < 2 {
@@ -697,4 +701,102 @@ fn the_previous_build_is_named_from_its_note() {
     assert!(confirm
         .informative
         .contains("The build running now, 2.3.1 build 208, is kept in its place"));
+}
+
+/// The release v2.3.1-209 with checksums, its package `package` bytes.
+fn downloadable(package: &[u8]) -> ScriptedHttp {
+    let asset = "casparcg-client-v2.3.1-209-windows.zip";
+    let http = github(&[release("v2.3.1-209", "", true)]);
+    http.route(
+        "GET",
+        "https://api.github.com/assets/v2.3.1-209/sums",
+        200,
+        format!("{}  {asset}\n", sha(package)),
+    );
+    http.route(
+        "GET",
+        "https://api.github.com/assets/v2.3.1-209/zip",
+        200,
+        package.to_vec(),
+    );
+    http
+}
+
+#[tokio::test]
+async fn a_canceled_download_keeps_nothing() {
+    // Several 4 KB chunks, so the cancel lands between two of them.
+    let package = vec![b'z'; 64 * 1024];
+    let dir = tempfile::tempdir().unwrap();
+    let http = downloadable(&package);
+    let mut u = updater(&dir, MapSettings::with(&[]), &http);
+    u.check().await;
+    let job = u.begin_download().expect("a download is offered");
+    let cancel = job.canceller();
+    let outcome = job
+        .run(move |event| {
+            if let client_update::JobEvent::Percent(_) = event {
+                cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+        })
+        .await;
+    assert_eq!(
+        outcome,
+        client_update::DownloadOutcome::Problem("The download failed: Operation canceled".into())
+    );
+    u.finish_download(outcome);
+    assert!(u.said.problem);
+    assert!(!u.buttons().install);
+    assert_eq!(
+        std::fs::read_dir(u.env.staging_folder()).unwrap().count(),
+        0,
+        "no package, no .part, no record"
+    );
+}
+
+#[tokio::test]
+async fn a_download_canceled_before_the_package_fetches_nothing_more() {
+    let dir = tempfile::tempdir().unwrap();
+    let http = downloadable(PACKAGE);
+    let mut u = updater(&dir, MapSettings::with(&[]), &http);
+    u.check().await;
+    let job = u.begin_download().unwrap();
+    job.canceller()
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let outcome = job.run(|_| {}).await;
+    assert!(matches!(
+        outcome,
+        client_update::DownloadOutcome::Problem(_)
+    ));
+    assert!(!http.requests().iter().any(|r| r.url.ends_with("/zip")));
+    assert_eq!(
+        std::fs::read_dir(u.env.staging_folder()).unwrap().count(),
+        0
+    );
+}
+
+/// Closing the dialog stops its download, as closing the C++ dialog destroys
+/// its QNetworkAccessManager and with it the reply.
+// difference: updater/close-cancels-download
+#[cfg(feature = "ui")]
+#[test]
+fn closing_the_update_dialog_cancels_its_download() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let http = downloadable(PACKAGE);
+    let mut u = updater(&dir, MapSettings::with(&[]), &http);
+    rt.block_on(u.check());
+    let staging = u.env.staging_folder();
+    let mut dialog = caspar_updater::ui::UpdateDialog::new(u, rt.handle().clone());
+    // Spawned on a current-thread runtime nobody drives yet: nothing has run.
+    dialog.download(&egui::Context::default());
+    drop(dialog);
+    rt.block_on(async { tokio::time::sleep(std::time::Duration::from_millis(300)).await });
+    let left: Vec<_> = std::fs::read_dir(&staging)
+        .map(|d| d.map(|e| e.unwrap().file_name()).collect())
+        .unwrap_or_default();
+    assert!(left.is_empty(), "kept after close: {left:?}");
+    assert!(!http.requests().iter().any(|r| r.url.ends_with("/zip")));
 }

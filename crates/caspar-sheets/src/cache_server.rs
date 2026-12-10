@@ -372,7 +372,9 @@ impl Response {
         out.extend_from_slice(b"Access-Control-Allow-Origin: *\r\n");
         out.extend_from_slice(b"Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n");
         out.extend_from_slice(
-            b"Access-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\n",
+            // X-Template-Token added: a page that pushes templates must be
+            // allowed to send it after the preflight (DIFFERENCES.md).
+            b"Access-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin, X-Template-Token\r\n",
         );
         out.extend_from_slice(b"Cache-Control: no-store\r\n");
         if let Some(at) = self.cached_at {
@@ -432,6 +434,25 @@ impl Query {
     }
 }
 
+/// Whether a web page started the request (script, `<img>`, prefetch, link):
+/// an `Origin` header, or `Sec-Fetch-Site` other than absent (a tool) or
+/// `none` (a typed URL or a bookmark).
+fn started_by_a_page(request: &Request) -> bool {
+    !request.origin.is_empty() || !matches!(request.sec_fetch_site.as_str(), "" | "none")
+}
+
+/// Who wrong tokens are counted against. A page in this machine's browser
+/// arrives from the same address as the operator's Push tool, so pages are
+/// counted apart: a page's guesses lock out pages, never the tool
+/// (DIFFERENCES.md).
+fn lockout_key(peer: IpAddr, request: &Request) -> String {
+    if started_by_a_page(request) {
+        format!("{peer} (web page)")
+    } else {
+        peer.to_string()
+    }
+}
+
 /// Answer one request. `peer` is who sent it.
 pub fn handle(ctx: &CacheContext, request: &Request, peer: IpAddr) -> Response {
     let settings = &*ctx.settings;
@@ -479,8 +500,8 @@ pub fn handle(ctx: &CacheContext, request: &Request, peer: IpAddr) -> Response {
     // ---- strain ----
     if path.ends_with("/strain") || path == "/strain" {
         if method == "POST" {
-            let document = match serde_json::from_slice::<Value>(&request.body) {
-                Ok(Value::Object(o)) => o,
+            let document = match qjson::parse(&request.body) {
+                Some(Value::Object(o)) => o,
                 _ => return Response::json(400, r#"{"error":"Expected a JSON object"}"#),
             };
             return match ctx.resolver.accept_external_report(&document) {
@@ -514,22 +535,24 @@ pub fn handle(ctx: &CacheContext, request: &Request, peer: IpAddr) -> Response {
             // request no page started counts as this machine: no Origin, and
             // Sec-Fetch-Site absent (a tool) or "none" (a typed URL or a
             // bookmark). Anything else needs the token (DIFFERENCES.md).
-            let from = peer.to_string();
-            let started_by_a_page = !request.origin.is_empty()
-                || !matches!(request.sec_fetch_site.as_str(), "" | "none");
-            let peer = if started_by_a_page {
+            let from = lockout_key(peer, request);
+            let peer = if started_by_a_page(request) {
                 IpAddr::from([0, 0, 0, 0])
             } else {
                 peer
             };
-            if ctx.packs.is_throttled(&from) {
+            // This machine itself needs no token, so neither the lockout nor
+            // a token it happens to send applies: a page that guessed wrong
+            // five times from loopback must not lock the operator out.
+            let this_machine = may_change_bypass(peer, "", "");
+            if !this_machine && ctx.packs.is_throttled(&from) {
                 return Response::json(
                     429,
                     r#"{"error":"Too many wrong tokens from this address; try later"}"#,
                 );
             }
             let expected = ctx.packs.token();
-            if !may_change_bypass(peer, &request.push_token, &expected) {
+            if !this_machine && !may_change_bypass(peer, &request.push_token, &expected) {
                 // Guesses count towards the template push lockout, so this
                 // route is no quicker way to try tokens than /templates.
                 if !request.push_token.is_empty() {
@@ -603,7 +626,7 @@ fn templates(
             r#"{"error":"Template push is switched off on this client"}"#,
         );
     }
-    let peer = peer.to_string();
+    let peer = lockout_key(peer, request);
     if packs.is_throttled(&peer) {
         return Response::json(
             429,
@@ -775,6 +798,7 @@ pub fn join(base: &str, name: &str) -> String {
 mod bind_tests {
     use super::*;
 
+    // difference: sheets/listening-every-network
     #[tokio::test]
     async fn every_network_takes_ipv4_too() {
         let listener = qtcompat::net::listen_any(0).unwrap();

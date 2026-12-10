@@ -158,6 +158,13 @@ fn check_ascii_domain_name(domain: &str, dot: AceLeadingDot) -> Option<bool> {
 
 /// `mapDomainName` + NFC + `convertToAscii` for a name with non-ASCII
 /// characters.
+///
+/// Qt only maps (UTS #46, non-transitional, without the STD3 rules), puts the
+/// result in NFC and punycode-encodes each non-ASCII label. It does not run the
+/// UTS #46 validity checks on the way to ACE (joiners, a leading combining
+/// mark, bidi, an `xn--` label that does not decode), so neither does this:
+/// `QUrl::toAce("a\u{200d}.de")` is "xn--a-ugn.de" (the differential test in
+/// tests/differential.rs found this against Qt 6.4.2).
 fn non_ascii_to_ace(domain: &str, dot: AceLeadingDot) -> Option<String> {
     // Qt lowercases ASCII and rejects any ASCII character outside
     // [a-z0-9-_.] before mapping the rest.
@@ -166,24 +173,35 @@ fn non_ascii_to_ace(domain: &str, dot: AceLeadingDot) -> Option<String> {
             return None;
         }
     }
-    let ace = Uts46::new()
-        .to_ascii(
-            domain.as_bytes(),
-            AsciiDenyList::EMPTY,
-            Hyphens::Allow,
-            DnsLength::Ignore,
-        )
-        .ok()?
-        .into_owned();
-    // convertToAscii: an empty label is only allowed as a single leading dot
-    // with AllowLeadingDot, or as the trailing root.
-    let labels: Vec<&str> = ace.split('.').collect();
+    // A disallowed character maps to U+FFFD, which is itself disallowed;
+    // the second pass marks what the first lets through unmapped but Qt's
+    // table still disallows, such as an unassigned code point.
+    let adapter = idna_adapter::Adapter::new();
+    let mapped: String = adapter
+        .normalize_validate(adapter.map_normalize(domain.chars()))
+        .collect();
+    if mapped.contains('\u{FFFD}') {
+        return None;
+    }
+    let labels: Vec<&str> = mapped.split('.').collect();
+    let mut ace = String::with_capacity(mapped.len() + 8);
     for (i, label) in labels.iter().enumerate() {
+        // convertToAscii: an empty label is only allowed as a single leading
+        // dot with AllowLeadingDot, or as the trailing root.
         if label.is_empty()
             && i + 1 != labels.len()
             && (dot == AceLeadingDot::ForbidLeadingDot || i > 0)
         {
             return None;
+        }
+        if i > 0 {
+            ace.push('.');
+        }
+        if label.is_ascii() {
+            ace.push_str(label);
+        } else {
+            ace.push_str("xn--");
+            ace.push_str(&idna::punycode::encode_str(label)?);
         }
     }
     Some(ace)
@@ -272,12 +290,14 @@ pub fn ace_do(domain: &str, op: AceOperation, dot: AceLeadingDot) -> String {
     convert_to_unicode(&ace_result)
 }
 
-/// `QUrl::toAce`.
+/// `QUrl::toAce`, which forbids a leading dot: `QUrl::toAce(".a.de")` is empty
+/// (a URL's host keeps one, as `QUrl::toString(FullyEncoded)` shows; that goes
+/// through [`ace_do`] with [`AceLeadingDot::AllowLeadingDot`]).
 pub fn to_ace(domain: &str) -> String {
     ace_do(
         domain,
         AceOperation::ToAceOnly,
-        AceLeadingDot::AllowLeadingDot,
+        AceLeadingDot::ForbidLeadingDot,
     )
 }
 

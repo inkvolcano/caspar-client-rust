@@ -185,6 +185,7 @@ mod tests {
         assert_eq!(frames_to_milliseconds(2, 30.0), 66);
     }
 
+    // difference: rundown/itemscheduler-truncates-frame-rate-whole-number
     #[test]
     fn a_fractional_frame_rate_is_truncated_first() {
         // 30 frames at "29.97" is timed at 29 fps.

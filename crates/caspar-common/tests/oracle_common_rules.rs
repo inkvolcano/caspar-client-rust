@@ -453,10 +453,21 @@ fn same_number(golden: &str, actual: f64) -> bool {
 
 #[test]
 fn every_answer_is_the_originals() {
+    replay(GOLDEN, 700);
+}
+
+/// Random (seeded) run sheet start times, live run sheet states and picks, and
+/// relay check-in decisions, from `oracle/sheets/gen_cases.py` (item 176).
+#[test]
+fn random_run_sheet_and_check_in_answers_are_the_originals() {
+    replay(include_str!("golden/common_rules_sheets_random.txt"), 400);
+}
+
+pub(crate) fn replay(golden: &str, at_least: usize) {
     let mut checked = 0;
     let mut failures = Vec::new();
 
-    for (number, line) in GOLDEN.lines().enumerate() {
+    for (number, line) in golden.lines().enumerate() {
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
@@ -527,7 +538,10 @@ fn every_answer_is_the_originals() {
         checked += 1;
     }
 
-    assert!(checked > 700, "the golden file holds the cases ({checked})");
+    assert!(
+        checked > at_least,
+        "the golden file holds the cases ({checked})"
+    );
     assert!(
         failures.is_empty(),
         "{} of {checked} answers differ from the original:\n{}",

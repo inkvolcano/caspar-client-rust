@@ -29,5 +29,19 @@ g++ -std=c++17 -fPIC -O1 -w -I"$OUT" -I"$SRC/Web" -include "$OUT/Shared.h" \
 LANG=C LC_ALL= LANGUAGE= QT_LOGGING_RULES='*.debug=false;*.warning=false' \
     "$OUT/web_http_oracle" "$DATA/http_scenarios.txt" > "$DATA/http_golden.txt"
 
+# Differential check (item 178): random scenarios, Qt run three times
+DIFF="$DATA/differential"
+mkdir -p "$DIFF"
+python3 "$HERE/web_http_random.py" 1500 178 > "$OUT/random_scenarios.txt"
+for run in 1 2 3; do
+    LANG=C LC_ALL= LANGUAGE= QT_LOGGING_RULES='*.debug=false;*.warning=false' WEB_ORACLE_SETTLE_MS=40 \
+        "$OUT/web_http_oracle" "$OUT/random_scenarios.txt" > "$OUT/random_run$run.txt"
+done
+python3 "$HERE/web_http_variants.py" "$OUT/random_golden.txt" "$OUT/random_variants.txt" \
+    "$OUT/random_run1.txt" "$OUT/random_run2.txt" "$OUT/random_run3.txt"
+gzip -n -9 < "$OUT/random_scenarios.txt" > "$DIFF/scenarios.txt.gz"
+gzip -n -9 < "$OUT/random_golden.txt" > "$DIFF/golden.txt.gz"
+gzip -n -9 < "$OUT/random_variants.txt" > "$DIFF/variants.txt.gz"
+
 git -C "$CLIENT" rev-parse HEAD > "$DATA/ORIGINAL_COMMIT" 2>/dev/null || echo unknown > "$DATA/ORIGINAL_COMMIT"
 echo "caspar-web golden files regenerated"

@@ -70,11 +70,11 @@ pub struct OscSend {
 pub fn value(message_type: &str, message: &str) -> Option<OscValue> {
     Some(match message_type {
         "Boolean" => OscValue::Bool(message == "true"),
-        "Double" => OscValue::Double(qtcompat::to_double(message).unwrap_or(0.0)),
+        "Double" => OscValue::Double(qtcompat::to_double_or_zero(message)),
         // QString::toFloat converts as toDouble and narrows; a value past the
         // float range comes back as infinity (with ok false), which is what
         // `as f32` gives too.
-        "Float" => OscValue::Float(qtcompat::to_double(message).map_or(0.0, |d| d as f32)),
+        "Float" => OscValue::Float(qtcompat::to_double_or_zero(message) as f32),
         "Integer" => OscValue::Int(qtcompat::to_int(message).unwrap_or(0)),
         "String" => OscValue::String(message.to_string()),
         _ => return None,

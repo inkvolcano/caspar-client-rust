@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use crate::deps::*;
+use crate::host::*;
 
 #[derive(Debug, Default, Clone)]
 /// A [`Rundown`] in memory, for tests.

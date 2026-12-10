@@ -50,6 +50,8 @@ order the work happens in, and states the rules the port follows.
 | `Core/Commands` (45 command types) | ~9,000 | `caspar-core` | commands, XML (de)serialisation, registries |
 | `Core/` managers (Device, Event, Gpi, Osc, Library, Thumbnail) | ~5,000 | `caspar-core` | event bus replaces Qt signals |
 | `Widgets/Rundown` (autoplay, groups, timing) | 42,294 | `caspar-rundown` + `caspar-panel-rundown` | logic split out of the widgets first; the view is `caspar-panel-rundown` |
+| `Widgets/Rundown/RundownWidget` (tabs, split panes, cross-tab gateways, find in all rundowns), clipboard copy/paste, Save as Preset | 1,918 | `caspar-rundown-tabs` | every open rundown at once, without widgets; XML through `XmlCodec` |
+| `Widgets/Utils/ItemScheduler`, `AutoLoopController`, the item widgets' device and shadow calls | 250 + in the widgets | `caspar-onair` | joins `caspar-rundown`, `caspar-playout` and `caspar-core`: timers in Qt's order, auto-loop, shadows, autoplay hand-over |
 | `Widgets/Utils/ItemScheduler`, `AutoLoopController`, the item widgets' device and shadow calls | 250 + in the widgets | `caspar-onair` | joins `caspar-rundown`, `caspar-playout` and `caspar-core`: timers in Qt's order, auto-loop, shadows, autoplay hand-over |
 | `Widgets/Rundown/RundownWidget` (tabs, split panes, cross-tab gateways, find in all rundowns), clipboard copy/paste, Save as Preset | 1,918 | `caspar-rundown-tabs` | every open rundown at once, without widgets; XML through `XmlCodec` |
 | `Widgets/Inspector` | 11,103 | `caspar-ui` | |
@@ -192,7 +194,10 @@ colliding:
   pattern.
 - **Record every deliberate difference** with the reason in your crate's own
   `crates/<name>/DIFFERENCES.md` (not in this file, which every thread would
-  otherwise edit in the same place). The list below keeps the cross-cutting
+  otherwise edit in the same place). Give each new entry an id
+  (`python3 tools/differences-index.py --assign`) and a test that asserts the
+  Rust behaviour with a `// difference: <id>` comment above it, then rerun
+  the script to refresh `docs/differences-index.md`. The list below keeps the cross-cutting
   ones and those recorded before this rule.
 - **Oracles live in their own folder**: `oracle/<name>/build.sh` taking the
   path of the C++ checkout. `oracle/build.sh` runs every one of them, so it

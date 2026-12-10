@@ -1,0 +1,194 @@
+# Performance gates (work item 189, docs/performance-gates.md).
+#
+# * Pull requests: this build and main's are measured in turns on the same
+#   runner (tools/perf/pr-gates.sh) and the PR fails when a gate regresses by
+#   more than its margin or goes over its budget (crates/caspar-perf-gates
+#   src/gates.rs). The table goes to the job summary.
+# * Pushes to main: measured once and recorded in history.jsonl on the
+#   perf-history branch, with HISTORY.md rendered from it.
+# * Nightly: the same with an hour's idle window, compared with the last five
+#   nightly runs, and recorded.
+
+name: Performance gates
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "41 2 * * *"
+  workflow_dispatch:
+    inputs:
+      idle_seconds:
+        description: "Idle period in seconds (nightly: 3600)"
+        default: "3600"
+
+# A newer push to the same pull request cancels the run it replaces, so the
+# runner queue only holds runs of current code. Runs on main, schedules and
+# dispatches are never cancelled: every merge commit gets a result
+# (docs/testing/flakes.md).
+concurrency:
+  group: perf-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: 0
+  XVFB: xvfb-run -a -s "-screen 0 1920x1080x24"
+
+jobs:
+  pull-request:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: System packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends xvfb libxkbcommon-x11-0 libgl1-mesa-dri
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: perf
+
+      - name: Build this pull request
+        run: |
+          cargo build --release --locked -p caspar-client -p caspar-perf-gates
+          mkdir -p "$RUNNER_TEMP/head"
+          cp target/release/caspar-client target/release/perf-gates "$RUNNER_TEMP/head/"
+
+      # Main where this branch left it, so the comparison is about this PR's
+      # own changes. Built into the same target folder: only the crates that
+      # differ are compiled again.
+      - name: Build main
+        id: base
+        run: |
+          base=$(git merge-base HEAD "origin/${{ github.base_ref }}")
+          echo "commit=$(git rev-parse --short "$base")" >> "$GITHUB_OUTPUT"
+          git worktree add "$RUNNER_TEMP/base-src" "$base"
+          if [ ! -d "$RUNNER_TEMP/base-src/crates/caspar-perf-gates" ]; then
+            echo "Main has no performance gates yet: budgets only."
+            echo "dir=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          cargo build --release --locked \
+            --manifest-path "$RUNNER_TEMP/base-src/Cargo.toml" \
+            --target-dir target -p caspar-client -p caspar-perf-gates
+          mkdir -p "$RUNNER_TEMP/base"
+          cp target/release/caspar-client target/release/perf-gates "$RUNNER_TEMP/base/"
+          echo "dir=$RUNNER_TEMP/base" >> "$GITHUB_OUTPUT"
+
+      - name: Gates
+        env:
+          HEAD_COMMIT: ${{ github.event.pull_request.head.sha }}
+          BASE_COMMIT: ${{ steps.base.outputs.commit }}
+        run: |
+          $XVFB tools/perf/pr-gates.sh "$RUNNER_TEMP/head" ${{ steps.base.outputs.dir }} perf-out
+
+      - name: Job summary
+        if: always()
+        run: cat perf-out/summary.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: perf-${{ github.run_id }}
+          path: perf-out/
+          if-no-files-found: ignore
+
+  # Main and nightly: measure, compare where there is something to compare
+  # with, and record.
+  record:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write
+    env:
+      LABEL: ${{ github.event_name == 'push' && 'main' || 'nightly' }}
+      IDLE_SECONDS: ${{ github.event_name == 'push' && '30' || inputs.idle_seconds || '3600' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: System packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends xvfb libxkbcommon-x11-0 libgl1-mesa-dri
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: perf
+      - name: Build
+        run: cargo build --release --locked -p caspar-client -p caspar-perf-gates
+
+      - name: History so far
+        run: |
+          mkdir -p perf-out
+          if git fetch --depth 1 origin perf-history; then
+            git show FETCH_HEAD:history.jsonl > perf-out/history.jsonl || true
+          fi
+          touch perf-out/history.jsonl
+          target/release/perf-gates history --file perf-out/history.jsonl \
+            --baseline "$LABEL" --baseline-out perf-out/baseline.json --last 5
+
+      - name: Measure
+        run: |
+          $XVFB target/release/perf-gates run --out perf-out/run.json \
+            --label "$LABEL" --commit "$(git rev-parse --short HEAD)" \
+            --rounds 5 --idle-seconds "$IDLE_SECONDS"
+
+      # Against the last five runs of the same kind. Recorded either way, so
+      # the history shows the regression; the job fails so it is seen.
+      - name: Gates
+        id: gates
+        continue-on-error: true
+        run: |
+          base=()
+          if [ -f perf-out/baseline.json ]; then base=(--base perf-out/baseline.json); fi
+          target/release/perf-gates compare --head perf-out/run.json "${base[@]}" \
+            --summary perf-out/summary.md
+      - name: Job summary
+        if: always()
+        run: cat perf-out/summary.md >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Record in perf-history
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          work="$RUNNER_TEMP/history"
+          for attempt in 1 2 3 4; do
+            rm -rf "$work"
+            if git fetch --depth 1 origin perf-history; then
+              git worktree add --detach "$work" FETCH_HEAD
+            else
+              git worktree add --detach "$work" HEAD
+              git -C "$work" checkout --orphan perf-history-new
+              git -C "$work" rm -rq .
+            fi
+            touch "$work/history.jsonl"
+            target/release/perf-gates history --file "$work/history.jsonl" \
+              --append perf-out/run.json --render "$work/HISTORY.md" --last 60
+            git -C "$work" add history.jsonl HISTORY.md
+            git -C "$work" commit -qm "perf: $LABEL run of $(git rev-parse --short HEAD)"
+            if git -C "$work" push origin HEAD:refs/heads/perf-history; then
+              break
+            fi
+            git worktree remove --force "$work"
+            sleep $((attempt * 5))
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: perf-${{ github.run_id }}
+          path: perf-out/
+          if-no-files-found: ignore
+
+      - name: Fail on a gate
+        if: steps.gates.outcome == 'failure'
+        run: |
+          echo "::error::A performance gate failed; see the job summary."
+          exit 1

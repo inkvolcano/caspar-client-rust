@@ -27,11 +27,11 @@ Each of these is a section of `tests/scenario.txt` whose output is pinned in
   tab keeps the file it had, still marked unsaved. On a full disk the
   original is worse than silent: `QFile` takes a small write in full and
   only fails at `close()`, which is not checked, so the rundown is marked
-  saved and an empty file is left where it was (oracle/failure_modes).
+  saved and an empty file is left where it was (oracle/failure_modes). <!-- difference: rundown-io/save-cannot-written-says-so -->
 - **An auto-save on a full disk keeps the last good copy.** For the same
   reason the original's `writeAutoSaveCopy` renames an empty `.part` over
   the last recovery copy when the disk is full. The port checks every
-  write, so the old copy stays and the `.part` is removed.
+  write, so the old copy stays and the `.part` is removed. <!-- difference: rundown-io/auto-save-full-disk-keeps-last -->
 - **Two rundowns of one name each get a recovery copy.** The copy's file name
   comes from the rundown's name alone, so two unsaved rundowns (both
   `Untitled.xml`) or `Show.xml` opened from two folders overwrote each other's
@@ -39,58 +39,62 @@ Each of these is a section of `tests/scenario.txt` whose output is pinned in
   `autosave::tick` the second gets `<stem> 2.xml`, the third `<stem> 3.xml`.
   The original client recovers these too: it offers every `*.xml` in the
   folder. When a tab's copy moves to another name the old file is removed,
-  unless another open tab now owns that name.
+  unless another open tab now owns that name. <!-- difference: rundown-io/two-rundowns-one-name-each-get -->
 - **A rundown with a very long name gets a recovery copy.** The copy's
   stem is cut to 200 bytes (`auto_save_stem_for`). The original used the
   whole name, so for a name near the 255-character limit
   `<stem>.xml.part` was too long and no copy was ever written. Names this
   long are rare; shorter ones are unchanged. Checked by
-  `caspar-client/tests/windows_paths` (item 132).
+  `caspar-client/tests/windows_paths` (item 132). <!-- difference: rundown-io/rundown-very-long-name-gets-recovery -->
 - **A recovery copy that cannot be opened is kept.** After Open the original
   deletes every copy, including one that could not be read or whose XML was
   refused, so the only trace of that work was gone. The port removes the
   copies that are now on screen (and the `.part` files) and keeps the rest;
-  they are offered again at the next start, where Delete removes them.
+  they are offered again at the next start, where Delete removes them. <!-- difference: rundown-io/recovery-copy-cannot-opened-kept -->
 - **The message for a damaged recovery copy names the copy.** The original
   loads a copy through a scratch file and names that in the message
   ("Damaged.xml.restoring could not be read."). The port loads the bytes
-  directly and names the copy ("Damaged.xml").
+  directly and names the copy ("Damaged.xml"). <!-- difference: rundown-io/message-damaged-recovery-copy-names-copy -->
 
 ## Kept, though odd
 
 - A recovered rundown that never had a file is listed as "New Rundown" in the
   recovery prompt (the copy's marker carries that name); "(never saved)" only
-  appears for a copy with no marker or an empty one.
+  appears for a copy with no marker or an empty one. <!-- difference: rundown-io/recovered-rundown-never-had-file-listed -->
 - A recovery copy stays in the folder after its rundown is saved, until the
-  client quits cleanly. After a crash it is offered although nothing was lost.
+  client quits cleanly. After a crash it is offered although nothing was lost. <!-- difference: rundown-io/recovery-copy-stays-folder-after-rundown -->
 - Yes in the quit prompt for a rundown without a file opens the Save dialog;
-  cancelling that dialog still quits.
+  cancelling that dialog still quits. <!-- difference: rundown-io/yes-quit-prompt-rundown-without-file -->
 - Save removes the file before writing the new one (not atomic). The version
-  kept just before is the way back.
+  kept just before is the way back. <!-- difference: rundown-io/save-removes-file-before-writing-new -->
 - Opening a file drops every carriage return (Qt's text mode), also lone ones
-  inside values; saving writes exactly the serialised bytes.
-- Opening a file that cannot be read does nothing and says nothing.
+  inside values; saving writes exactly the serialised bytes. <!-- difference: rundown-io/opening-file-drops-every-carriage-return -->
+- Opening a file that cannot be read does nothing and says nothing. <!-- difference: rundown-io/opening-file-cannot-read-does-nothing -->
 
 ## Stand-ins to remove at merge
 
 - `src/qt.rs`: `QIODevice::Text` reading, `QFileInfo::absolutePath`,
   `QDir::entryList` with `*.suffix` filters, `QDir::toNativeSeparators`, MD5
-  hex and UTF-16 name order. They belong in `qtcompat`.
+  hex and UTF-16 name order. They belong in `qtcompat`. <!-- difference: rundown-io/src-qt-rs-qiodevice-text-reading -->
 - `caspar_ops::rundown_versions::keep_version` is used as it is; its
   `versions_kept` takes caspar-ops' own `ConfigStore`, so the setting is read
-  here through `Store`.
+  here through `Store`. <!-- difference: rundown-io/caspar-ops-rundown-versions-keep-version -->
 
-## Left for the shell
+## Done by the shell
 
-- Showing the dialogs: `FileDialog` (native open/save), `Prompt`
-  (Yes/No/Cancel, the "Fix layout parity issues" thread draws it),
-  `RecoveryOffer` (Open/Delete/Not Now; half a second after the window is up,
-  before What's New, not in a safe start).
-- Calling `AutoSaveTimer::apply` at startup and when Settings closes, and
-  `autosave::tick` when `due`.
-- `Tab::paste` for the real rundown (`caspar_commands::rundown_xml::read_items`
-  into `caspar_rundown::Rundown`), with the hard out and the missing-media
-  sweep, and tab text on `active_rundown_changed` (item 50).
+The window runs this crate in `caspar-ui/src/host/rundown_file.rs` (with
+`host/workspace_files.rs` for the tabs):
+
+- It shows the dialogs: `FileDialog` (native open/save), `Prompt`
+  (Yes/No/Cancel, drawn with `caspar_panel_rundown::unsaved`) and
+  `RecoveryOffer` (Open/Delete/Not Now; half a second after the window is
+  up, not in a safe start). <!-- difference: rundown-io/showing-dialogs-filedialog-native-open-save -->
+- It calls `AutoSaveTimer::apply` at startup and when Settings closes
+  (`RundownFiles::apply_settings`), and `autosave::tick` when `due`. <!-- difference: rundown-io/calling-autosavetimer-apply-startup-when-settings -->
+- `Tab::paste` for the real rundown is `caspar-rundown-tabs`'
+  `src/file_tab.rs` (the rows, the hard out, the first row made current);
+  the missing-media sweep after an open and the tab text on
+  `active_rundown_changed` are the window's. <!-- difference: rundown-io/tab-paste-real-rundown-caspar-commands -->
 
 ## Oracle
 

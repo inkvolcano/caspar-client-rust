@@ -1,0 +1,6 @@
+General /=invalid
+a\u{1}F3ACa=string:Aquoted\u{3d}
+group/kb/\u{3d}=string:@Variant\u{28}\u{29}\u{fffd}\u{fffd}@@lit
+groups:General |group
+keys:a\u{1}F3ACa
+status:ok

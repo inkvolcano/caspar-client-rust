@@ -47,7 +47,8 @@ make -j4 shell
 Then, from this repository:
 
 ```sh
-apt-get install xvfb openbox xdotool wmctrl sqlite3 imagemagick libxkbcommon-x11-0
+apt-get install xvfb openbox xdotool wmctrl sqlite3 imagemagick libxkbcommon-x11-0 \
+    gstreamer1.0-plugins-base gstreamer1.0-plugins-good
 CARGO_PROFILE_DEV_DEBUG=0 cargo build -p caspar-client
 tools/acceptance/run.py --cpp ../casparcg-client/build/Shell/casparcg-client --rust target/debug/caspar-client
 ```
@@ -61,11 +62,21 @@ the saved rundowns and the homes are in `target/acceptance/`.
 The keyboard, GPI and OSC reach both clients the same way. Two things need a
 click, at a place that differs per client: focusing the rundown (an empty
 area below the rows) and the Inspector's Label field. They are in `PROFILES`
-at the top of `run.py`, relative to the main window at the default size. The
-Rust profile has no Inspector Label position yet: set it once the Rust shell
-opens a rundown from `-r` (item 101) and look at `target/acceptance/rust-*.png`.
+at the top of `run.py`, relative to the main window at the default size.
+
+Both clients size the right column's panels the same way (a Qt box layout:
+fixed panels, size hints, the Activity and Inspector panels sharing the rest,
+the Server Status growing with its server rows), so the Inspector's Label
+field is on screen in both without moving anything. The Rust profile's Label
+point is lower than the C++ one by the dock's tab bar over each panel. Check
+`target/acceptance/rust-inspector.png` if the layout changes; the panel
+heights the C++ client uses come from `tools/layout-probe/`.
 
 ## Facts the C++ client showed
+
+- Without the GStreamer base and good plugins the C++ client crashes at start
+  (`QGstreamerMediaPlayer` in `PreviewWidget`), before its window shows; the
+  run then reports "no main window within 40 s" for the night phase.
 
 - A fresh database has no servers (the `Localhost` row is only seeded on
   Windows), so the harness adds one.

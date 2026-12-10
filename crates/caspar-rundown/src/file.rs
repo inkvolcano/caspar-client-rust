@@ -59,6 +59,26 @@ pub fn new_item(item_type: &str) -> Option<Item<Command>> {
     Some(ItemData::from(FileItem::new(item_type)?).item)
 }
 
+/// A new row for a Library item, as `RundownTreeWidget::insertRundownItem`
+/// makes it: `RundownItemFactory::createWidget` (see
+/// [`caspar_commands::item_factory::create`]), then the Library panel's drop
+/// channel and layer (`LibraryWidget::dropChannel`), which a gateway does
+/// not take. `None` for `GROUP` and a type the factory does not know.
+pub fn library_item(
+    item: &caspar_commands::item_factory::LibraryItem,
+    settings: caspar_commands::item_factory::FactorySettings,
+    channel: i32,
+    videolayer: i32,
+) -> Option<Item<Command>> {
+    let row = caspar_commands::item_factory::create(item, settings)?;
+    let mut row = ItemData::from(row).item;
+    if !row.kind().is_gateway() {
+        row.command.base_mut().set_channel(channel);
+        row.command.base_mut().set_videolayer(videolayer);
+    }
+    Some(row)
+}
+
 /// What reading rundown XML gives.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Document {
@@ -102,10 +122,16 @@ impl Rundown<Command> {
             }
         }
         options.allow_remote_triggering = document.allow_remote_triggering;
-        self.paste(&document.items, place, options);
         match document.error {
-            Some(error) => Err(error),
-            None => Ok(()),
+            Some(error) => {
+                // pasteXml leaves from its catch before settling banks.
+                self.paste_unsettled(&document.items, place, options);
+                Err(error)
+            }
+            None => {
+                self.paste(&document.items, place, options);
+                Ok(())
+            }
         }
     }
 

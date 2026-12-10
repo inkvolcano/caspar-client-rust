@@ -1,0 +1,6 @@
+"q"%u20ac=string:\u{0}@ByteArray\u{28}\u{29}
+%u20ac=string:caf\u{e9}
+%u20ac"q"%General=string:%41\u{fffd}\u{fffd}@Variant\u{28}\u{0}\u{0}\u{0}\u{6}\u{3}\u{f0}\u{29}
+groups:
+keys:"q"%u20ac|%u20ac|%u20ac"q"%General
+status:ok

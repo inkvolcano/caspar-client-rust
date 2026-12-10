@@ -27,7 +27,7 @@ use std::io::Read;
 
 use caspar_common::{rundown_versions as versions, time_trigger_rules as rules};
 use caspar_ops::as_run_writer::AsRunWriter;
-use caspar_ops::deps::{ItemData, MemoryConfig};
+use caspar_ops::host::{ItemData, MemoryConfig};
 use caspar_ops::mock::MockRundown;
 use caspar_ops::time_triggers::TimeTriggers;
 use chrono::{DateTime, LocalResult, NaiveDate, NaiveDateTime, NaiveTime, TimeZone};
@@ -332,6 +332,8 @@ fn check_versions(case: usize, tz: &Tz, args: &[&str], want: &[String]) {
     }
 }
 
+// difference: ops/fire-time-inside-repeated-autumn-hour
+// difference: ops/kept-original-does-time-inside-skipped
 #[test]
 fn time_triggers_as_run_and_versions_match_the_original_across_dst() {
     let golden = golden();
