@@ -31,6 +31,13 @@ keyboard in English, compared with the C++ client (Qt 6). Items 275 to 279.
   (`qtcompat::locale`, `qtcompat::spin`). What is saved, sent to the server
   and written in rundown files stays C locale (`0.5`).
 
+- **Text in other scripts.** Labels in any script, emoji sequences and
+  combining marks are kept exactly through the clipboard, rundown files and
+  the database. Long names are cut as Qt cuts them, between whole
+  characters. egui draws right-to-left text unreordered and unshaped and
+  emoji sequences as their parts: crates/caspar-ui/DIFFERENCES.md, Text in
+  other scripts.
+
 ## Checked
 
 - `oracle/keyboard_layouts/build.sh`: 3,582 presses (main block, function
@@ -50,6 +57,12 @@ keyboard in English, compared with the C++ client (Qt 6). Items 275 to 279.
   range, step and text (`settings_window.rs`, `inspector_window_tests.rs`),
   and a comma typed under `nl_NL` saves a point
   (`a_comma_locale_shows_commas_and_saves_points`).
+
+- `caspar-commands/tests/text_round_trip.rs` (copy, paste, save, open), and
+  the same strings in the rundown XML and database differentials against the
+  C++ client (500 and 30 live seeds run for item 276);
+  `caspar_widgets::elide_right` tests (clusters kept whole, spaces kept,
+  empty when "…" does not fit).
 
 ## Still to check by hand
 

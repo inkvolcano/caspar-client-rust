@@ -200,6 +200,33 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   own Compact View sets the menu's check, as `compactView(CompactViewEvent)`
   does. <!-- difference: ui/edit-undo-redo-rundown-copy-paste -->
 
+## Text in other scripts (egui's text layout)
+
+Labels, names and notes in any script are stored, copied, pasted and saved
+exactly (`caspar-commands/tests/text_round_trip.rs`, and the rundown XML and
+database differentials against the C++ client). Names too long for their
+place are cut as Qt cuts them: Library rows and Simple Mode labels end in
+"…" between whole characters (`caspar_widgets::elide_right`), rundown labels
+are cut at the row's edge with no "…" (the original's label is a 5000 px
+`QLabel`). How they are drawn differs, because egui lays text out glyph by
+glyph with no shaping engine, where Qt uses HarfBuzz and the Unicode
+bidirectional algorithm:
+
+- **Right-to-left text is drawn left to right.** Hebrew and Arabic letters
+  appear in the order they are stored, mixed lines are not reordered, and
+  bidi controls (U+202E, U+2067) do nothing. Arabic letters are not joined
+  (each shows its isolated form), and Indic conjuncts and Thai marks are not
+  formed. Typing and the cursor follow the stored order too. <!-- difference: ui/no-bidi-or-shaping (no test: egui has no bidi or shaping engine; seen by eye) -->
+- **Emoji are one-colour, and sequences are drawn as their parts.** A ZWJ
+  family shows as its people side by side, a flag as two letter boxes, a
+  skin tone as a separate swatch; Qt (with a colour emoji font installed)
+  draws each as one picture. Combining accents are drawn over the letter
+  without the font's mark positioning, so stacked accents can overlap. <!-- difference: ui/emoji-sequences-drawn-as-parts (no test: egui draws one glyph per character; seen by eye) -->
+- **The text cursor steps over characters, not graphemes.** In a text
+  field the arrow keys and Backspace can land between a letter and its
+  combining accent or inside an emoji sequence, where Qt moves over the
+  whole cluster. <!-- difference: ui/cursor-steps-characters (no test: egui's TextEdit cursor; seen by hand) -->
+
 ## Number fields (`src/number_locale.rs`)
 
 Every spin box shows and reads numbers in the system locale, as the

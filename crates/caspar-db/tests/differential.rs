@@ -170,6 +170,14 @@ const NAMES: &[&str] = &[
     " spaced ",
     "演播室",
     "🎬 clip",
+    // Right to left, emoji sequences, combining marks (item 276): stored and
+    // read back unit for unit, sorted and filtered as SQLite does.
+    "\u{5e9}\u{5dc}\u{5d5}\u{5dd}/\u{5e2}\u{5d5}\u{5dc}\u{5dd}",
+    "\u{645}\u{631}\u{62d}\u{628}\u{627} 12",
+    "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467} \u{1f1f3}\u{1f1f1}",
+    "caf\u{e9}",
+    "cafe\u{301}",
+    "CAFE\u{301}",
     "tab\tname",
     "line\nbreak",
     "~",
@@ -197,6 +205,7 @@ const CONFIG_VALUES: &[&str] = &[
     "~",
     "x\ny",
     "Bühne — 演播室 🎬",
+    "\u{202e}\u{5d0}\u{5d1} \u{1f44d}\u{1f3fd}\u{200d} e\u{301}\u{302}",
     "it's \"q\"",
     "C:\\Users\\Öffentlich\\cache",
     " ",

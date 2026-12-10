@@ -1441,6 +1441,7 @@ dependencies = [
  "eframe",
  "egui",
  "qtcompat",
+ "unicode-segmentation",
 ]
 
 [[package]]

@@ -464,15 +464,15 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             rect.right()
         };
 
-        let name_painter = painter.with_clip_rect(Rect::from_min_max(
-            egui::pos2(x, rect.top()),
-            egui::pos2(right - 2.0, rect.bottom()),
-        ));
-        name_painter.text(
+        // QTreeView's ElideRight: a long name ends in "…", cut between
+        // whole characters (item 276).
+        let font = egui::TextStyle::Body.resolve(ui.style());
+        let name = caspar_widgets::elide_right(ui, item.text(col::NAME), &font, right - 2.0 - x);
+        painter.text(
             egui::pos2(x, rect.center().y),
             egui::Align2::LEFT_CENTER,
-            item.text(col::NAME),
-            egui::TextStyle::Body.resolve(ui.style()),
+            name,
+            font,
             text_color,
         );
 

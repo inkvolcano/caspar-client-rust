@@ -1268,7 +1268,7 @@ fn row_ui(
         row_text
     };
     let shell = rows::shell_command_label(item, settings.allow_shell_commands);
-    let mut label_job = egui::text::LayoutJob::single_section(
+    let label_job = egui::text::LayoutJob::single_section(
         shell
             .as_ref()
             .map_or_else(|| rows::label_text(item), |(text, _)| text.clone()),
@@ -1279,11 +1279,17 @@ fn row_ui(
             ..Default::default()
         },
     );
-    label_job.wrap.max_rows = 1;
-    label_job.wrap.max_width = (rect.width() - LABEL_X - ACTIVE_STRIP).max(10.0);
+    // `labelLabel` is a QLabel 5000 px wide, so a long label is cut at the
+    // row's edge, mid-letter, with no "…" (item 276).
+    let label_width = (rect.width() - LABEL_X - ACTIVE_STRIP).max(10.0);
     let galley = ui.fonts_mut(|f| f.layout_job(label_job));
-    let label_rect = Rect::from_min_size(at(LABEL_X, 2.0), galley.size());
-    painter.galley(at(LABEL_X, 2.0), galley, row_text);
+    let label_rect = Rect::from_min_size(
+        at(LABEL_X, 2.0),
+        egui::vec2(galley.size().x.min(label_width), galley.size().y),
+    );
+    painter
+        .with_clip_rect(label_rect.intersect(painter.clip_rect()))
+        .galley(at(LABEL_X, 2.0), galley, row_text);
     if let Some((_, tooltip)) = shell.filter(|(_, tip)| !tip.is_empty()) {
         ui.interact(
             label_rect,
