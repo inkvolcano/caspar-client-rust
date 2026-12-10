@@ -50,6 +50,6 @@ PY
 cp -r "$root/fixture" "$root/cpp"
 cp -r "$root/fixture" "$root/rust"
 
-HOME="$root/cpp" "$cpp" "$out/cpp" 2>"$out/cpp.log"
-HOME="$root/rust" "$rust" "$out/rust" 2>"$out/rust.log"
+HOME="$root/cpp" GEOMETRY_OUT="$out/geometry/cpp" "$cpp" "$out/cpp" 2>"$out/cpp.log"
+HOME="$root/rust" CASPAR_GEOMETRY_DUMP="$out/geometry/rust" "$rust" "$out/rust" 2>"$out/rust.log"
 python3 "$here/compare.py" "$out/cpp" "$out/rust" "$out/compare"

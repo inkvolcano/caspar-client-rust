@@ -2750,28 +2750,30 @@ struct Viewer<'a> {
     content_heights: Vec<(String, f32)>,
 }
 
-/// The Appearance header colours for a panel in [`dock::OWN_TAB_WIDGET`]
-/// (it draws its tab bar with `caspar_common::panel_tabs`) and for the
-/// rundown's own tab row (`#tabWidgetRundown`, its header owner); none for
-/// the others, whose title tab the dock paints with [`Viewer::tab_look`].
-/// The high-contrast palette keeps the theme's marking, as `tab_look` does.
+/// The Appearance header colours for a panel that draws its own tab row
+/// (no dock title tab: [`dock::has_title_tab`]): the panels of
+/// [`dock::OWN_TAB_WIDGET`] and [`dock::NO_TITLE_TAB`] with
+/// `caspar_common::panel_tabs`, the rundown's own tab row
+/// (`#tabWidgetRundown`, its header owner). None for the others, whose
+/// title tab the dock paints with [`Viewer::tab_look`]. The high-contrast
+/// palette keeps the theme's marking, as `tab_look` does.
 fn own_tab_widget_header(
     tab: &Tab,
     cx: &PanelContext<'_>,
 ) -> caspar_common::panel_tabs::HeaderColors {
     let shell = &cx.host.shell;
-    if shell.theme.effective_palette().high_contrast {
+    if dock::has_title_tab(tab) || shell.theme.effective_palette().high_contrast {
         return Default::default();
     }
     let (owner, own_block) = match tab {
-        Tab::Panel(id) if dock::OWN_TAB_WIDGET.contains(&id.as_str()) => (
+        Tab::Panel(id) => (
             HeaderOwner::Panel(id),
             shell.appearance.block_is_panels_own(id),
         ),
         // `WidgetHeaderCSS` writes `#tabWidgetRundown QTabBar::tab:selected`
         // for the rundown's own colour: it beats the theme's tab rule.
         Tab::Rundown => (HeaderOwner::Rundown, true),
-        Tab::Panel(_) | Tab::SimpleMode => return Default::default(),
+        Tab::SimpleMode => return Default::default(),
     };
     let colors = shell.appearance.header(owner);
     caspar_common::panel_tabs::HeaderColors {
@@ -2847,6 +2849,8 @@ impl Viewer<'_> {
         if crate::dock::sizes_to_content(&key) {
             content_heights.push((key, ui.min_rect().bottom() - content_top));
         }
+        // Curve's and Light's box, over the panel's edge.
+        frame.paint_pane(ui, self.style);
     }
 
     /// The title tab's colours: the theme's, the panel's own tab fill
@@ -2872,6 +2876,15 @@ impl Viewer<'_> {
                 look.outline = Color32::TRANSPARENT;
             }
         }
+        // The panel's page under its tab bar, where the theme colours it
+        // (`#tabServer { background-color }`): the whole page, edge to
+        // edge, as Qt's page fills its `QTabWidget`. A panel that draws its
+        // own tab row (Audio Levels) fills its page under that row itself
+        // (`panel_tabs::pane`).
+        look.page = theme
+            .panel_page_fill(tab.key())
+            .filter(|_| !theme.effective_palette().high_contrast && dock::has_title_tab(tab))
+            .map(|fill| fill.to_color32());
         if let Some(block) = colors.block {
             look.fill = block.to_color32();
         }
@@ -3132,7 +3145,10 @@ impl CasparApp {
         self.hosted.post_status(messages, local_now);
         let palette = self.shell.theme.effective_palette();
         let theme_name = self.shell.theme.name();
-        let frame_style = palette.frame_style(&ctx.global_style());
+        // Curve and Light box each panel (`QTabWidget::pane`).
+        let frame_style = palette
+            .frame_style(&ctx.global_style())
+            .with_pane(self.shell.theme.pane_frame());
         let chrome = frame_style.chrome();
         self.chrome = chrome;
         let compact = self.shell.is_checked(Command::CompactView);
