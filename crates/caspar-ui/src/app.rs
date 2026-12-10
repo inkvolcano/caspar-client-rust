@@ -2129,6 +2129,31 @@ struct Viewer<'a> {
     content_heights: Vec<(String, f32)>,
 }
 
+/// The Appearance header colours for a panel in [`dock::OWN_TAB_WIDGET`]
+/// (it draws its tab bar with `caspar_common::panel_tabs`); none for the
+/// others, whose title tab the dock paints with [`Viewer::tab_look`]. The
+/// high-contrast palette keeps the theme's marking, as `tab_look` does.
+fn own_tab_widget_header(
+    tab: &Tab,
+    cx: &PanelContext<'_>,
+) -> caspar_common::panel_tabs::HeaderColors {
+    let Tab::Panel(id) = tab else {
+        return Default::default();
+    };
+    let shell = &cx.host.shell;
+    if !dock::OWN_TAB_WIDGET.contains(&id.as_str()) || shell.theme.effective_palette().high_contrast
+    {
+        return Default::default();
+    }
+    let colors = shell.appearance.header(HeaderOwner::Panel(id));
+    caspar_common::panel_tabs::HeaderColors {
+        line: colors.line.map(|c| c.to_color32()),
+        block: colors.block.map(|c| c.to_color32()),
+        text: colors.text.map(|c| c.to_color32()),
+        own_block: shell.appearance.block_is_panels_own(id),
+    }
+}
+
 /// What a panel's tab is called: on its tab, and to a screen reader.
 fn tab_title(tab: &Tab, hosted: &mut HostedPanels) -> String {
     match tab {
@@ -2172,16 +2197,23 @@ impl Viewer<'_> {
         let _timed = crate::frame_stats::PanelTimer::start(&key);
         // A panic in a panel is caught here: the panel shows the error and
         // the rest of the client, playout included, carries on (#105).
-        caspar_panel_status::style::in_tab(ui, frame.bar, |ui| {
-            guard.show(ui, &key, &name, |ui| match tab {
-                Tab::Panel(id) => match PanelKind::from_id(id) {
-                    Some(kind) => panels::draw(kind, ui, cx),
-                    None => {
-                        ui.label(format!("{id}: no such panel"));
-                    }
-                },
-                Tab::Rundown => panels::rundown(ui, cx, *compact),
-                Tab::SimpleMode => panels::simple_mode(ui, cx),
+        // A panel that draws its own tab widget gets the Appearance header
+        // colours for its tab bar (`WidgetHeaderCSS` reaches every
+        // QTabWidget).
+        let header = own_tab_widget_header(tab, cx);
+        let ctx = ui.ctx().clone();
+        caspar_common::panel_tabs::with_header(&ctx, header, || {
+            caspar_panel_status::style::in_tab(ui, frame.bar, |ui| {
+                guard.show(ui, &key, &name, |ui| match tab {
+                    Tab::Panel(id) => match PanelKind::from_id(id) {
+                        Some(kind) => panels::draw(kind, ui, cx),
+                        None => {
+                            ui.label(format!("{id}: no such panel"));
+                        }
+                    },
+                    Tab::Rundown => panels::rundown(ui, cx, *compact),
+                    Tab::SimpleMode => panels::simple_mode(ui, cx),
+                })
             })
         });
         if crate::dock::sizes_to_content(&key) {

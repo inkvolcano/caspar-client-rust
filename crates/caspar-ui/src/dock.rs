@@ -177,8 +177,9 @@ impl Chrome {
     /// What panel `id`'s leaf has on top of the C++ panel's height.
     pub fn over(&self, id: &str) -> f32 {
         // A panel without a title tab (`NO_TITLE_TAB`) is a bare widget in
-        // the column: no bar, no page margins.
-        if NO_TITLE_TAB.contains(&id) {
+        // the column: no bar, no page margins. One that draws its own tab
+        // widget (`OWN_TAB_WIDGET`) has its header inside the C++ height.
+        if NO_TITLE_TAB.contains(&id) || OWN_TAB_WIDGET.contains(&id) {
             return 0.0;
         }
         if header_in_tab_bar(id) {
@@ -224,8 +225,6 @@ pub fn qt_page(id: &str) -> Option<QtPage> {
         "HttpLog" => page(1.0, [0.0; 4]),
         // PerformancePanelWidget: 8/4 page margins.
         "Performance" => page(1.0, [8.0, 4.0, 8.0, 4.0]),
-        // LibraryWidget.ui: the toolbox on the whole page.
-        "Library" => page(0.0, [0.0; 4]),
         _ => None,
     }
 }
@@ -237,13 +236,7 @@ pub fn qt_page(id: &str) -> Option<QtPage> {
 pub fn header_in_tab_bar(id: &str) -> bool {
     matches!(
         id,
-        "Clock"
-            | "ServerStatus"
-            | "Activity"
-            | "TriggerBanks"
-            | "HttpLog"
-            | "Performance"
-            | "Library"
+        "Clock" | "ServerStatus" | "Activity" | "TriggerBanks" | "HttpLog" | "Performance"
     )
 }
 
@@ -1093,10 +1086,20 @@ pub const NO_TITLE_TAB: &[&str] = &[
     "Duration",
 ];
 
+/// Panels that draw their own `QTabWidget`, tabs, ≡ corner button and pane
+/// included, as the C++ widget is one (`LibraryWidget` builds
+/// `tabWidgetLibrary` round its page; Audio Levels' tabs are its channels,
+/// `tabWidgetAudioLevels`; item 418). The dock gives them their bare box:
+/// no title tab of its own over them and no page margins, so the page sits
+/// where Qt's does and the panels under them are not pushed down.
+pub const OWN_TAB_WIDGET: &[&str] = &["Library", "AudioLevels"];
+
 /// Whether `tab` is drawn under a title tab.
 pub fn has_title_tab(tab: &Tab) -> bool {
     match tab {
-        Tab::Panel(id) => !NO_TITLE_TAB.contains(&id.as_str()),
+        Tab::Panel(id) => {
+            !NO_TITLE_TAB.contains(&id.as_str()) && !OWN_TAB_WIDGET.contains(&id.as_str())
+        }
         Tab::Rundown | Tab::SimpleMode => true,
     }
 }
@@ -1997,7 +2000,7 @@ impl FrameStyle {
     /// the gap over the tab widget, the bar, the pane frame and the page
     /// margins. A panel `height` px tall inside is this much more as a leaf.
     pub fn around(&self, id: &str) -> f32 {
-        if NO_TITLE_TAB.contains(&id) {
+        if NO_TITLE_TAB.contains(&id) || OWN_TAB_WIDGET.contains(&id) {
             return 0.0;
         }
         let page = match qt_page(id) {
@@ -2046,7 +2049,7 @@ impl PanelFrame {
     /// The frame of panel `id` in `rect`: its C++ `QTabWidget` ([`qt_page`])
     /// where ported, else as [`PanelFrame::new`].
     pub fn for_panel(rect: Rect, id: &str, style: &FrameStyle) -> Self {
-        if NO_TITLE_TAB.contains(&id) {
+        if NO_TITLE_TAB.contains(&id) || OWN_TAB_WIDGET.contains(&id) {
             return Self::new(rect, false, style);
         }
         match qt_page(id) {
@@ -2637,7 +2640,28 @@ mod tests {
         let g = d.geometry(window(), Chrome::DEFAULT);
         assert_eq!(rect(&g, "StatusBar").height(), 220.0);
         assert!(!has_title_tab(&Tab::Panel("StatusBar".into())));
-        assert!(has_title_tab(&Tab::Panel("Library".into())));
+        assert!(has_title_tab(&Tab::Panel("Clock".into())));
+    }
+
+    #[test]
+    fn the_library_draws_its_own_tab_widget_in_a_bare_box() {
+        // LibraryWidget is its own QTabWidget (item 418): no dock tab over
+        // it, no page margins, and its C++ height already has the header.
+        let library = Tab::Panel("Library".into());
+        assert!(!has_title_tab(&library));
+        assert_eq!(Chrome::DEFAULT.over("Library"), 0.0);
+        let style = FrameStyle::plain(&egui::Style::default());
+        let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(290.0, 640.0));
+        let frame = PanelFrame::new(rect, has_title_tab(&library), &style);
+        assert_eq!(frame.content, rect, "the page starts at the box's edge");
+        assert_eq!(frame.bar.height(), 0.0);
+        // The window frames panels by id: the same bare box.
+        assert_eq!(PanelFrame::for_panel(rect, "Library", &style), frame);
+        assert_eq!(style.around("Library"), 0.0);
+        // Audio Levels' channel tabs are its tab widget's: no "Audio Levels"
+        // dock tab over them.
+        assert!(!has_title_tab(&Tab::Panel("AudioLevels".into())));
+        assert_eq!(Chrome::DEFAULT.over("AudioLevels"), 0.0);
     }
 
     #[test]
