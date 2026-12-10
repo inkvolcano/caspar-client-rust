@@ -120,11 +120,10 @@ pub struct CasparApp {
     menu_enabled: BTreeMap<Command, bool>,
     /// The startup line and, when asked for, the per-frame record.
     frame_stats: crate::frame_stats::FrameStats,
-    /// The rundowns' revision the remote trigger subscriptions were last
-    /// brought up to date with.
-    remote_synced: Option<u64>,
     /// The performance gates' first-frame hook ([`crate::perf`]).
     first_frame: crate::perf::FirstFrame,
+    /// The cold-start gate's servers-connected and Library-listed marks.
+    milestones: crate::perf::Milestones,
     /// The title last given to the window.
     window_title: Option<String>,
     /// Asks for a frame when the core has something for the window.
@@ -145,6 +144,13 @@ pub struct CasparApp {
     /// Events the rundown tabs fired themselves and will hear back on the
     /// bus; they have acted on them already.
     rundown_echo: std::collections::VecDeque<caspar_core::events::Event>,
+    /// The rundown rows the remote-trigger subscriptions were last made
+    /// for ([`CoreRundownVm::rows_generation`](crate::rundown_vm::CoreRundownVm::rows_generation)):
+    /// walking every row of every tab each frame cost a large show
+    /// milliseconds a frame.
+    remote_synced: Option<u64>,
+    /// The server names the rows use, as of a rows generation.
+    device_names: Option<(u64, std::collections::BTreeSet<String>)>,
     /// Save as Preset...: the name dialog.
     preset_dialog: caspar_panel_library::PresetDialog,
     dialogs: Box<dyn FileDialogs>,
@@ -384,12 +390,14 @@ impl CasparApp {
             frame_stats: crate::frame_stats::FrameStats::new(building.elapsed()),
             remote_synced: None,
             first_frame: crate::perf::FirstFrame::from_env(building.elapsed()),
+            milestones: crate::perf::Milestones::from_env(),
             window_title: None,
             waker,
             files,
             tab_files: TabFiles::new(),
             rundown_bus: None,
             rundown_echo: std::collections::VecDeque::new(),
+            device_names: None,
             preset_dialog: caspar_panel_library::PresetDialog::new(),
             smoke: crate::smoke::Smoke::from_env(),
             menu_labels: BTreeMap::new(),
@@ -664,10 +672,10 @@ impl CasparApp {
         let vm = self.hosted.rundown_vm_mut();
         let remote = services.remote_triggers();
         // Every open rundown listens, in front or not.
-        // Only when the rundowns may have changed: at rest this walked
-        // every row of every tab on every frame.
-        if self.remote_synced != Some(vm.revision()) {
-            self.remote_synced = Some(vm.revision());
+        // Only when some tab's rows changed: at rest this walked every row
+        // of every tab on every frame.
+        if self.remote_synced != Some(vm.rows_generation()) {
+            self.remote_synced = Some(vm.rows_generation());
             remote.sync(
                 vm.tab_ids()
                     .into_iter()
@@ -898,9 +906,22 @@ impl CasparApp {
         self.hosted.ops_playout(self.services.as_ref());
         if let Some(services) = self.services.as_mut() {
             // The rows' server and GPI icons follow the connections.
-            let names = self.hosted.rundown_vm_mut().device_names();
+            // The rows' server names, walked again only when some tab's rows
+            // changed: every row of a large show each frame cost
+            // milliseconds.
+            let generation = self.hosted.rundown_vm_mut().rows_generation();
+            if self
+                .device_names
+                .as_ref()
+                .is_none_or(|(at, _)| *at != generation)
+            {
+                let names = self.hosted.rundown_vm_mut().device_names();
+                self.device_names = Some((generation, names));
+            }
+            let names = self.device_names.as_ref().map(|(_, names)| names);
             let servers = names
                 .into_iter()
+                .flatten()
                 .filter(|name| {
                     services
                         .core
@@ -908,6 +929,7 @@ impl CasparApp {
                         .device_by_name(name)
                         .is_some_and(|d| d.is_connected())
                 })
+                .cloned()
                 .collect();
             let gpi = services.gpi().is_some_and(|g| g.is_connected());
             self.hosted
@@ -960,6 +982,47 @@ impl CasparApp {
             ctx.request_repaint_after(next - up);
         }
         self.notices = later;
+    }
+
+    /// Has the rundown auto-save timer fire on the next frame, as if its
+    /// interval had just passed (the stress run's auto-save phase).
+    pub fn auto_save_soon(&mut self) {
+        self.files.auto_save_soon(Instant::now());
+    }
+
+    /// Whether an auto-save tick is still copying or writing.
+    pub fn auto_save_busy(&self) -> bool {
+        self.files.auto_save_running()
+    }
+
+    /// Whether the "Recover Rundowns" box is up.
+    pub fn recovery_offered(&self) -> bool {
+        matches!(
+            self.files.dialog(),
+            Some(crate::host::rundown_file::Dialog::Recovery(_))
+        )
+    }
+
+    /// Answers the "Recover Rundowns" box with Open, as the operator's click
+    /// does (the stress run's recovery check). Returns false when the box is
+    /// not up.
+    pub fn recover_auto_saves(&mut self) -> bool {
+        if !self.recovery_offered() {
+            return false;
+        }
+        let reply =
+            crate::host::rundown_file::Reply::Recovery(caspar_rundown_io::RecoveryChoice::Open);
+        self.with_files(|files, tabs, store, dialogs| {
+            files.answer(reply, tabs, store, dialogs);
+        });
+        true
+    }
+
+    /// File > Open with `path` chosen in the dialog (or Open Recent's
+    /// entry), for harnesses that drive the window from outside
+    /// (`examples/stress_show.rs`).
+    pub fn open_rundown_file(&mut self, path: &str) {
+        self.with_files(|files, tabs, store, dialogs| files.open(tabs, store, dialogs, path));
     }
 
     /// Runs `command` in the next frame, as if it were picked from the menu
@@ -2128,6 +2191,16 @@ impl eframe::App for CasparApp {
         self.guard.window_banner(&ctx);
         self.frame_stats.frame(&ctx, began, frame.info().cpu_usage);
         self.first_frame.frame_built();
+        if self.milestones.pending() {
+            let servers = self.services.as_ref().map_or((0, 0), |s| {
+                (
+                    s.core.devices.connected_count(),
+                    s.core.devices.device_count(),
+                )
+            });
+            self.milestones
+                .frame(servers, self.hosted.library.listed_clips());
+        }
         crate::frame_stats::watchdog_end();
     }
 
@@ -2400,6 +2473,7 @@ impl CasparApp {
             self.rebuild_dock(height);
         }
         self.rundown_tabs();
+        crate::frame_stats::mark("rundown-tabs");
         let produced = self.hosted.pump(local_now, self.services.as_ref());
         crate::frame_stats::mark("hosted-pump");
         self.shell.status.extend(produced);

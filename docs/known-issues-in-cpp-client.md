@@ -68,6 +68,9 @@ Severity:
 | 52 | Duration | Degraded | The Duration (iNews) counter never counts down; its total reads `:00` | any item with a duration |
 | 53 | OSC | Degraded | On 59.94/29.97 channels the frame rate is read as 60000/30000, so end-of-clip AutoPlay waits for the clip's last report | any AutoPlay chain after a clip on a 59.94 or 29.97 channel |
 | 59 | DB | Degraded | A new database has no `DurationUnit` row: rows show a Duration in frames that plays in milliseconds | every new install, until the unit is chosen once |
+| 64 | Rundown | Degraded | A 2,000-item rundown takes 1.27 GB and 17-41 s to open; under full OSC an arrow key takes 216 ms to show, one in four over a second | large shows (many rows, many servers sending OSC) |
+| 65 | Recovery | Degraded | After a crash with ten rundowns open, the tenth recovered rundown is read over the ninth and the copies are deleted | ten tabs open at a crash |
+| 66 | Auto-save | Degraded | Every auto-save holds the window 430-500 ms with nine 2,000-item rundowns, even when nothing changed | large shows with auto-save on |
 
 ## 1. AMCP: the client goes deaf to a server after a `400` reply
 
@@ -983,6 +986,61 @@ Severity:
   (`LibraryPanel::on_devices_at_start`), so a show file and an operator's
   habits carry over; the duplicate-name refusal belongs with the Settings
   decision. Found by the Library differential test (item 366).
+
+## 64. Large shows: a widget per rundown row, and a UI thread saturated by OSC
+
+- **Where:** `src/Widgets/Rundown/RundownTreeBaseWidget.cpp` (`readRundown`
+  and `pasteSelectedItems` make an `AbstractRundownWidget` per row, set with
+  `QTreeWidget::setItemWidget`); OSC is handled on the same UI thread.
+- **Effect:** in the stress show of work item 149 (2,000-item rundowns,
+  50,000 clips on eight servers, OSC at 50 Hz from each), each rundown takes
+  about 1.27 GB and 17 s to open (41 s once a few are open), so nine tabs
+  use 11.7 GB; the OSC stream alone keeps one core busy, and a Down arrow in
+  the rundown takes 216 ms to show (median), with one key in four waiting
+  over a second.
+- **Reproduce:** `python3 tools/perf/stress-compare.py --cpp <client>`
+  (`docs/performance-stress.md`).
+- **Fix in C++:** a model/view rundown (`QTreeView` with a delegate that
+  paints rows) instead of a widget per row; OSC parsing off the UI thread
+  with coalesced updates.
+- **Rust:** paints only the rows on screen from a plain model and rebuilds
+  a tab's rows only when they change: about 320 MB for ten such rundowns,
+  opened in about 3 s, an arrow key handled within 17 ms (median, 35 ms
+  p95).
+
+## 65. Recovery: with a full window the last rundown is lost
+
+- **Where:** `MainWindow::offerAutoSaveRecovery`. Each copy fires a
+  `NewRundownEvent` and is read into `activeTreeWidget()`; the copies are
+  deleted afterwards with `RundownWidget::clearAutoSaves()`.
+- **Effect:** the window holds ten tabs. After a crash with ten rundowns
+  open, the empty start tab plus nine recovered ones fill it, so the tenth
+  `NewRundownEvent` opens nothing and the tenth copy is read over the ninth
+  recovered rundown. Both are gone once the copies are deleted: one of the
+  ten rundowns is lost, with no message.
+- **Fix in C++:** check that a tab was opened before reading into it, and
+  read into the empty start tab first; keep a copy that was not opened.
+- **Rust:** reads a copy into an empty untitled tab when the window is full
+  (`ui/recovery-fills-the-empty-tab`). The nightly stress workflow kills the
+  window with ten 2,000-item rundowns open and checks that all ten come back
+  exactly (`stress_show --crash` / `--recover`). Found by item 288.
+
+## 66. Auto-save: every tick freezes the window to serialise every rundown
+
+- **Where:** `RundownWidget::autoSaveTick` calls
+  `RundownTreeWidget::writeAutoSaveCopy` for every tab on the GUI thread;
+  each serialises its whole rundown to compare it with the last copy.
+- **Effect:** with nine 2,000-item rundowns open, each auto-save holds the
+  window (and with it keys, hotkeys and OSC triggers) for 430 ms when
+  nothing changed and 500 ms when every rundown is written
+  (`oracle/stress_probe`).
+- **Fix in C++:** remember whether the rundown changed since the last copy
+  (the undo stack's clean index) instead of serialising it, and write the
+  copy on another thread.
+- **Rust:** copies two tabs' rows a frame and serialises, compares and
+  writes them on an "auto-save" thread: input is handled within 11 ms
+  (p95) while ten such rundowns are saved (`ui/auto-save-on-another-thread`). Found by
+  item 288.
 
 ## Kept up to date
 

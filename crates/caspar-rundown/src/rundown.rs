@@ -159,6 +159,11 @@ impl<C: RundownCommand> Rundown<C> {
         std::mem::take(&mut self.effects)
     }
 
+    /// What [`Rundown::take_effects`] would hand out, left in place.
+    pub fn pending_effects(&self) -> &[Effect] {
+        &self.effects
+    }
+
     // ----- lock -----
 
     /// Whether it is locked.

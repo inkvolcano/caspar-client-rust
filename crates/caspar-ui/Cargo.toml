@@ -90,6 +90,8 @@ egui_kittest = { version = "0.38", default-features = false, features = ["eframe
 # `system_fonts` feature), installed by hand in a headless context.
 egui_system_font_provider = "0.38"
 rusqlite = { workspace = true }
+# examples/stress_show.rs
+caspar-perf = { path = "../caspar-perf" }
 
 # Only an example names it; in the library it turns on the PNG/JPEG/BMP/GIF
 # decoders behind egui_extras' image loaders.
