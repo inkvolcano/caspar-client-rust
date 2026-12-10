@@ -412,8 +412,9 @@ async fn run(
             continue;
         };
 
-        // Nagle stays on, as on the original's QTcpSocket (no LowDelayOption):
-        // the commands of a burst leave in the same segments (oracle/wire).
+        // Nagle stays on, as on the original's QTcpSocket (no LowDelayOption),
+        // nick's call (item 413): a command written while an earlier one is
+        // unanswered waits for the server's ACK, as in the C++ client.
         if let Some(keepalive) = &options.keepalive {
             set_keepalive(&stream, keepalive);
         }
