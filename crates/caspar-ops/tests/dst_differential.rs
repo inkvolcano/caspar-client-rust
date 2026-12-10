@@ -27,7 +27,7 @@ use std::io::Read;
 
 use caspar_common::{rundown_versions as versions, time_trigger_rules as rules};
 use caspar_ops::as_run_writer::AsRunWriter;
-use caspar_ops::deps::{ItemData, MemoryConfig};
+use caspar_ops::host::{ItemData, MemoryConfig};
 use caspar_ops::mock::MockRundown;
 use caspar_ops::time_triggers::TimeTriggers;
 use chrono::{DateTime, LocalResult, NaiveDate, NaiveDateTime, NaiveTime, TimeZone};

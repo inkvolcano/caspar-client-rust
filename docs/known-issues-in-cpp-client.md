@@ -64,7 +64,9 @@ Severity:
 | 45 | Time triggers | On-air | In the repeated autumn hour a "Fire at" time fires twice, an hour apart, or once, depending on hidden C library state | a Fire at time inside the hour the clock shows twice |
 | 46 | Time triggers | Degraded | A "Fire at" time inside the skipped spring hour does not fire that night (kept in the port) | a Fire at time inside the hour the clock skips |
 | 47 | Versions | Minor | Rundown versions saved in the repeated autumn hour are ordered by wall clock, so Keep N can delete the version just saved | saves in the hour the clock shows twice |
-| 37 | DB | Minor | Reopening a rundown already in Open Recent logs a critical SQL error every time | daily use: any recent rundown opened again |
+| 51 | Activity | Minor | "No Activity" stays on screen above the rows that are playing | playing anything after a start or a clear |
+| 52 | Duration | Degraded | The Duration (iNews) counter never counts down; its total reads `:00` | any item with a duration |
+| 53 | OSC | Degraded | On 59.94/29.97 channels the frame rate is read as 60000/30000, so end-of-clip AutoPlay waits for the clip's last report | any AutoPlay chain after a clip on a 59.94 or 29.97 channel |
 
 ## 1. AMCP: the client goes deaf to a server after a `400` reply
 
@@ -696,6 +698,112 @@ Severity:
   `setConnected`.
 - **Rust:** each connection gets a new decoder (caspar-repository
   `DIFFERENCES.md`). Found by the differential test (item 177).
+## 50. Readiness: a name with %1 in it reads wrong in Check Before Going Live
+
+- **What happens:** the locked-channel finding is built with
+  `QString(...).arg(item.label).arg(item.channel).arg(item.device)`. Each
+  `.arg()` fills the lowest `%N` left, so a label like `%1` or `Promo %2`
+  (or a server name with `%N`) is filled again by the next call: an item
+  labelled `%1` on channel 2 of `Main` reads "'2' goes to channel Main on
+  %3, which is locked".
+- **Reproduce:** label an item `%1`, lock its channel, Rundown > Check
+  Before Going Live. Found by `oracle/ops_differential` (item 175), 81 of
+  600 random readiness cases.
+- **Fix in C++:** one call, `.arg(item.label, QString::number(item.channel), item.device)`.
+- **Rust:** names are written as typed (caspar-ops `DIFFERENCES.md`).
+
+## 49. OSC: one UDP datagram crashes the client
+
+- **Where:** oscpack `osc/OscReceivedElements.cpp:690-700`
+  (`ReceivedMessage::Init`, the `BLOB_TYPE_TAG` case). When a blob's declared
+  size runs past the end of the message, oscpack builds
+  `MalformedMessageException("arguments exceed message size")` without
+  `throw`, so the check does nothing. A second `b` tag then reads its size
+  with `ToUInt32(argument)` at wherever the first size pointed, up to 4 GB past
+  the datagram.
+- **Effect:** the client dies with SIGSEGV (no exception the listeners'
+  guard could catch). Anything that can send UDP to the OSC monitor (6250) or
+  control (3250) port can do it, both on by default. Smallest form, 20 bytes:
+  address `/a`, tags `,bb`, first blob size `0x80000000`.
+- **Reproduce:**
+  `python3 -c "import socket;socket.socket(2,2).sendto(bytes.fromhex('2f6100002c626200800000000000000000000000'),('CLIENT_IP',6250))"`.
+  The OSC differential oracle (`oracle/osc/differential.sh`) records it as
+  `CRASH 11`; AddressSanitizer points at `OscReceivedElements.cpp:696`.
+- **Fix in C++:** add the missing `throw` on both lines in the blob case
+  (or check `argument > end` before reading the next size).
+- **Rust:** never reads past the datagram; a blob past the end makes any
+  later argument with data fail as "arguments exceed message size". Found by
+  the differential test (item 167).
+
+## 51. Activity: "No Activity" stays above the rows that are playing
+
+- **Where:** `ActivityPanelWidget::channelActivity` and `playbackProgress`
+  add rows without calling `updateNoActivityLabel`; only removing a row, the
+  setup and the menu's show/hide call it.
+- **Effect:** after a start or after the last row went away, the grey
+  "No Activity" line stays at the top of the panel while items play under it,
+  until a row is removed.
+- **Reproduce:** `tests/visual/status/run.sh` (fixture `activity`): the C++
+  capture shows "No Activity" above three rows.
+- **Fix in C++:** call `updateNoActivityLabel()` at the end of both
+  handlers.
+- **Rust:** the label shows only while there are no rows
+  (`ActivityModel::shows_no_activity`). Listed in `docs/visual/status.md`.
+
+## 52. Duration: the counter never counts down
+
+- **Where:** `DurationWidget::durationChanged` sets its start with
+  `QTime::fromString("00:00:00:00")` (or `"00:00:00.00"`). The default
+  `Qt::TextDate` format is `HH:mm:ss`, so the time is invalid, every
+  `addMSecs` on it stays invalid, and `Timecode::fromTime` of it gives
+  `":00"`.
+- **Effect:** the Duration (iNews) panel's LCD stays at zero, the progress
+  bar runs, and the total under it reads `:00` instead of the item's length.
+- **Reproduce:** `tests/visual/status/run.sh` (fixture `duration`, a
+  1 min 23 s item); the oracle's log prints
+  `DurationWidget::durationChanged :00`.
+- **Fix in C++:** start from `QTime(0, 0)`.
+- **Rust:** counts down from the duration and shows the total
+  (`caspar_panel_status::duration`).
+
+## 53. OSC: a 59.94 channel's frame rate is read as 60000
+
+- **What happens:** `RundownMovieWidget::fpsSubscriptionReceived`
+  (`src/Widgets/Rundown/RundownMovieWidget.cpp`) sets the frame rate from
+  `arguments.at(0)` of `/channel/N/framerate`. CasparCG 2.4 sends
+  `[numerator * field_count, denominator]` (`src/core/video_channel.cpp`),
+  so a 59.94 channel reports `[60000, 1001]` and the widget takes 60000
+  frames a second (29.97: 30000). `updateOscWidget` fires the end-of-clip
+  AutoPlay when `remaining <= 2 / fps`: 33 µs instead of 33 ms. The
+  hand-over then comes only when the server's last report shows no time
+  left, one or more frames late. `RundownAudioWidget` reads the rate the
+  same way. 50 and 25 fps channels (`[50, 1]`, `[25, 1]`) are not affected.
+- **Reproduce:** a 1080p5994 channel, a group with AutoPlay holding a clip
+  and a still with a duration; play it and compare when the still's `PLAY`
+  goes out with the clip's length. Found reading the 2.4.3 server source
+  for issue #194.
+- **Fix in C++:** `arguments.at(0).toDouble() / arguments.at(1).toDouble()`
+  when there are two arguments and the second is above zero.
+- **Rust:** divides (`caspar_onair::osc::frames_per_second`, caspar-onair
+  `DIFFERENCES.md`).
+
+## 54. Light theme: the stylesheets are not in the build
+
+- **Where:** `src/Widgets/CMakeLists.txt` adds `Stylesheets/Curve/*` and
+  `Stylesheets/Flat/*` to the widgets resources but not `Stylesheets/Light/*`
+  (`Widgets.qrc`, which the CMake build does not use, lists all three).
+- **Effect:** with Theme = Light, `loadStyleSheets` finds no Light files and
+  applies only the `QWidget { font-size }` line: the client is drawn in plain
+  Fusion, not the Light theme.
+- **Reproduce:** `tests/visual/library/cpp/harness.cpp` with
+  `HARNESS_DEBUG=1` and theme Light prints a 29-character stylesheet (Flat:
+  36,458).
+- **Fix in C++:** add the three `Stylesheets/Light/*.css` files to the
+  resource list in `Widgets/CMakeLists.txt`.
+- **Rust:** the stylesheets are embedded for all three themes, so Light looks
+  as its stylesheets say. Even with the files in, Light draws the Library's
+  Tools category labels white on white (`docs/visual/library.md`). Found by
+  the visual parity run (item 183).
 
 ## 49. Library: a refresh holds back hotkeys and OSC triggers for up to half a second
 
@@ -713,7 +821,7 @@ Severity:
   hand), and parsing the reply off the GUI thread.
 - **Rust:** the same reply takes 11.5 ms to parse
   (`amcp/cls_10k_clips_to_media_list`) and a refresh does not hold up a
-  play: 95th percentile 34 ms (F2) and 24 ms (OSC) on the same machine.
+  play: 95th percentile 39 ms (F2) and 22 ms (OSC) on the same machine.
   Found by item 190.
 
 ## Kept up to date

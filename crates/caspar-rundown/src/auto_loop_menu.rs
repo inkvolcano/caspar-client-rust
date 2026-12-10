@@ -49,16 +49,39 @@ impl<C: RundownCommand> Rundown<C> {
             .map_or(DEFAULT_DELAY, |(_, delay)| delay)
     }
 
+    /// One row's switch, as the Inspector's Auto-Loop box sets it
+    /// (`setAutoLoop` and the widget's `autoLoopChanged`). Nothing happens
+    /// for a row without an auto-loop. Returns whether the row has one.
+    pub fn set_item_auto_loop(&mut self, item: ItemId, enabled: bool) -> bool {
+        if !self.tree.contains(item) || self.tree.command(item).auto_loop().is_none() {
+            return false;
+        }
+        self.tree.command_mut(item).set_auto_loop(enabled);
+        self.effects.push(Effect::AutoLoopChanged {
+            item,
+            auto_loop: enabled,
+        });
+        true
+    }
+
+    /// One row's delay, as the Inspector's Auto-Loop delay sets it
+    /// (`setAutoLoopDelay` and `autoLoopDelayChanged`).
+    pub fn set_item_auto_loop_delay(&mut self, item: ItemId, seconds: i32) -> bool {
+        if !self.tree.contains(item) || self.tree.command(item).auto_loop().is_none() {
+            return false;
+        }
+        self.tree.command_mut(item).set_auto_loop_delay(seconds);
+        self.effects
+            .push(Effect::AutoLoopDelayChanged { item, seconds });
+        true
+    }
+
     /// Enable Auto-Loop: every target's switch is set to `enabled` (the
     /// entry's new checked state). Returns the rows changed.
     pub fn set_selected_auto_loop(&mut self, enabled: bool) -> Vec<ItemId> {
         let targets = self.auto_loop_targets();
         for &item in &targets {
-            self.tree.command_mut(item).set_auto_loop(enabled);
-            self.effects.push(Effect::AutoLoopChanged {
-                item,
-                auto_loop: enabled,
-            });
+            self.set_item_auto_loop(item, enabled);
         }
         targets
     }
@@ -68,9 +91,7 @@ impl<C: RundownCommand> Rundown<C> {
     pub fn set_selected_auto_loop_delay(&mut self, seconds: i32) -> Vec<ItemId> {
         let targets = self.auto_loop_targets();
         for &item in &targets {
-            self.tree.command_mut(item).set_auto_loop_delay(seconds);
-            self.effects
-                .push(Effect::AutoLoopDelayChanged { item, seconds });
+            self.set_item_auto_loop_delay(item, seconds);
         }
         targets
     }
@@ -146,6 +167,28 @@ mod tests {
         assert_eq!(r.tree().command(ids[1]).auto_loop(), None);
         assert_eq!(r.selected_auto_loop(), Some((true, 30)));
         assert_eq!(r.custom_auto_loop_delay_seed(), 30);
+    }
+
+    #[test]
+    fn one_row_is_set_and_reported_and_others_are_left_alone() {
+        let (mut r, ids) = rundown(&["TEMPLATE", "AUDIO"]);
+        assert!(r.set_item_auto_loop(ids[0], true));
+        assert!(r.set_item_auto_loop_delay(ids[0], 12));
+        assert!(!r.set_item_auto_loop(ids[1], true));
+        assert_eq!(r.tree().command(ids[0]).auto_loop(), Some((true, 12)));
+        assert_eq!(
+            r.take_effects(),
+            vec![
+                Effect::AutoLoopChanged {
+                    item: ids[0],
+                    auto_loop: true
+                },
+                Effect::AutoLoopDelayChanged {
+                    item: ids[0],
+                    seconds: 12
+                },
+            ]
+        );
     }
 
     #[test]

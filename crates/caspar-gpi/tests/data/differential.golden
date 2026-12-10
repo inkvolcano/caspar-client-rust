@@ -1,0 +1,2679 @@
+case 0
+[wire]
+:0
+71
+71
+:0
+70
+71
+i?
+:1
+:0
+01
+[events]
+connection 0
+connection 1
+unsubscribed 2
+unsubscribed -3
+unsubscribed 4
+unsubscribed -31
+unsubscribed -36
+unsubscribed -38
+tally 79 1
+unsubscribed 10
+tally 79 0
+unsubscribed 7
+unsubscribed 4
+unsubscribed 6
+unsubscribed -1
+tally 79 1
+unsubscribed 76
+tally 11 1
+unsubscribed 7
+tally 11 1
+unsubscribed 4
+unsubscribed 4
+unsubscribed 4
+unsubscribed 4
+unsubscribed 4
+unsubscribed 4
+unsubscribed 4
+unsubscribed 38
+unsubscribed -133
+unsubscribed -3
+tally 11 0
+unsubscribed 1
+tally 79 0
+unsubscribed 7
+unsubscribed 7
+unsubscribed 7
+unsubscribed 7
+unsubscribed 7
+unsubscribed 8
+tally 79 1
+tally 79 0
+[calls]
+fire 1 ok
+count gpi -86
+fire 0 ok
+case 1
+[wire]
+:0
+71
+:1
+:0
+:1
+:0
+:1
+:0
+/1
+:1
+:0
+:1
+:0
+:1
+:0
+:1
+:0
+:1
+[events]
+connection 0
+connection 1
+connection 0
+connection 1
+unsubscribed 7
+unsubscribed -1
+unsubscribed -77
+unsubscribed -3
+unsubscribed 5
+unsubscribed 5
+unsubscribed 3
+unsubscribed 1
+unsubscribed -53
+unsubscribed 72
+unsubscribed 1
+unsubscribed 1
+unsubscribed 0
+unsubscribed 0
+unsubscribed 1
+unsubscribed 1
+unsubscribed -89
+tally 79 1
+unsubscribed 10
+unsubscribed 0
+unsubscribed 6
+unsubscribed 6
+unsubscribed 10
+unsubscribed 40
+unsubscribed -35
+unsubscribed -38
+tally 79 0
+unsubscribed 0
+unsubscribed -35
+unsubscribed -35
+unsubscribed 65
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed 30
+unsubscribed -35
+unsubscribed 7
+tally 79 1
+unsubscribed 0
+unsubscribed -25
+unsubscribed 3
+unsubscribed 3
+unsubscribed 3
+unsubscribed 3
+unsubscribed 3
+unsubscribed 3
+unsubscribed 3
+unsubscribed 3
+unsubscribed 3
+unsubscribed 3
+unsubscribed 50
+unsubscribed 50
+unsubscribed 50
+unsubscribed 50
+unsubscribed 50
+unsubscribed 50
+unsubscribed 50
+unsubscribed 50
+unsubscribed 50
+unsubscribed 2
+unsubscribed 2
+unsubscribed 2
+unsubscribed 2
+unsubscribed 2
+unsubscribed 2
+unsubscribed 2
+unsubscribed 2
+unsubscribed -91
+unsubscribed -169
+unsubscribed 0
+unsubscribed 72
+unsubscribed 1
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed 1
+unsubscribed 72
+unsubscribed 0
+unsubscribed 0
+unsubscribed 1
+tally 79 0
+tally 79 1
+[calls]
+fire 0 ok
+fire 0 ok
+fire 0 ok
+fire 0 ok
+fire 0 ok
+fire 0 ok
+fire 0 ok
+case 2
+[wire]
+00
+:0
+00
+:0
+o?
+i?
+91
+[events]
+connection 0
+connection 1
+unsubscribed 0
+unsubscribed 8
+unsubscribed 50
+gpi 7
+unsubscribed -119
+unsubscribed 4
+unsubscribed 4
+unsubscribed 4
+unsubscribed 4
+unsubscribed 4
+unsubscribed 4
+unsubscribed 4
+unsubscribed 4
+unsubscribed 4
+unsubscribed 4
+unsubscribed -167
+tally 79 1
+tally 79 0
+[calls]
+count gpo 3
+count gpi 0
+count gpo 3
+case 3
+[wire]
+50
+50
+81
+o?
+<1
+51
+50
+51
+50
+51
+50
+51
+50
+51
+50
+51
+50
+51
+50
+80
+81
+80
+81
+80
+81
+[events]
+connection 0
+connection 1
+unsubscribed -3
+unsubscribed 1
+unsubscribed -64
+unsubscribed 1
+unsubscribed -38
+unsubscribed -38
+tally 79 1
+tally 79 0
+[calls]
+count gpo 38
+fire 0 ok
+fire 0 ok
+fire 0 ok
+fire 0 ok
+fire 0 ok
+fire 0 ok
+fire 0 ok
+fire 1 ok
+fire 1 ok
+fire 1 ok
+case 4
+[wire]
+80
+80
+40
+41
+40
+41
+40
+40
+40
+80
+[events]
+connection 0
+connection 1
+unsubscribed 2
+unsubscribed -1
+unsubscribed -1
+unsubscribed -1
+unsubscribed -1
+unsubscribed -1
+unsubscribed -1
+unsubscribed -1
+unsubscribed -1
+unsubscribed -1
+unsubscribed 0
+unsubscribed 4
+unsubscribed 1
+unsubscribed 1
+unsubscribed 1
+unsubscribed 1
+unsubscribed 1
+unsubscribed 1
+unsubscribed -135
+tally 79 1
+unsubscribed 5
+unsubscribed 5
+tally 79 0
+unsubscribed 5
+unsubscribed 55
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -110
+tally 79 1
+unsubscribed -3
+unsubscribed 50
+unsubscribed -100
+tally 79 0
+unsubscribed 3
+unsubscribed 3
+unsubscribed 3
+unsubscribed 3
+unsubscribed 3
+unsubscribed 3
+unsubscribed 3
+unsubscribed 3
+unsubscribed 3
+unsubscribed 0
+unsubscribed -73
+unsubscribed 1
+unsubscribed 1
+unsubscribed 1
+unsubscribed 1
+unsubscribed 0
+unsubscribed 1
+unsubscribed 1
+unsubscribed 72
+unsubscribed 1
+unsubscribed 1
+tally 79 1
+connection 0
+connection 1
+tally 79 0
+[calls]
+fire 1 ok
+fire 1 ok
+fire 1 expired
+case 5
+[wire]
+61
+91
+61
+91
+o?
+60
+61
+60
+61
+60
+61
+[events]
+connection 0
+connection 1
+unsubscribed -172
+unsubscribed 6
+unsubscribed 2
+unsubscribed -1
+unsubscribed 2
+tally 79 1
+unsubscribed 2
+tally 0 1
+tally 0 1
+tally 0 0
+tally 0 0
+tally 0 0
+tally 0 0
+tally 0 1
+tally 79 0
+unsubscribed -87
+unsubscribed 4
+unsubscribed 3
+unsubscribed 3
+unsubscribed 3
+unsubscribed 4
+unsubscribed 4
+unsubscribed 4
+unsubscribed 10
+unsubscribed 4
+unsubscribed 7
+unsubscribed 7
+unsubscribed 7
+unsubscribed 7
+unsubscribed 7
+unsubscribed 7
+unsubscribed -3
+unsubscribed -3
+unsubscribed -3
+unsubscribed -35
+tally 79 1
+unsubscribed 7
+tally 79 0
+tally 79 1
+[calls]
+count gpo 7
+fire 0 ok
+fire 0 ok
+count gpo 7
+fire 0 ok
+case 6
+[wire]
+:1
+71
+71
+:1
+:1
+o?
+[events]
+connection 0
+connection 1
+unsubscribed 5
+unsubscribed 5
+unsubscribed 5
+unsubscribed 5
+tally 9 0
+unsubscribed -112
+unsubscribed 10
+unsubscribed 6
+unsubscribed 11
+unsubscribed 11
+unsubscribed 11
+unsubscribed 11
+unsubscribed 11
+unsubscribed 11
+unsubscribed 11
+tally 79 1
+unsubscribed 0
+unsubscribed -58
+unsubscribed -113
+unsubscribed 0
+unsubscribed 11
+unsubscribed -3
+unsubscribed 2
+unsubscribed 10
+unsubscribed -100
+unsubscribed -37
+tally 79 0
+unsubscribed -3
+unsubscribed 0
+unsubscribed 5
+unsubscribed 5
+unsubscribed 5
+unsubscribed 5
+unsubscribed 5
+unsubscribed 5
+unsubscribed 5
+unsubscribed 5
+unsubscribed 5
+unsubscribed 50
+unsubscribed -38
+tally 79 1
+tally 79 0
+[calls]
+count gpo 8
+case 7
+[wire]
+91
+91
+90
+91
+90
+91
+90
+91
+90
+91
+o?
+41
+[events]
+connection 0
+connection 1
+unsubscribed 5
+unsubscribed 0
+unsubscribed 1
+unsubscribed 0
+unsubscribed 0
+unsubscribed 1
+tally 79 1
+unsubscribed -69
+unsubscribed 1
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed 55
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+tally 79 0
+unsubscribed -49
+unsubscribed 6
+unsubscribed -38
+unsubscribed 6
+unsubscribed 5
+unsubscribed 7
+unsubscribed 0
+unsubscribed -66
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+tally 79 1
+unsubscribed 10
+unsubscribed 2
+unsubscribed 2
+unsubscribed 2
+unsubscribed 2
+unsubscribed 2
+unsubscribed 2
+unsubscribed 2
+unsubscribed 2
+unsubscribed -78
+unsubscribed 7
+tally 79 0
+unsubscribed 10
+unsubscribed 77
+unsubscribed 0
+tally 79 1
+unsubscribed 7
+unsubscribed 2
+unsubscribed -1
+unsubscribed -60
+unsubscribed 0
+tally 79 0
+unsubscribed 11
+unsubscribed 6
+unsubscribed 9
+unsubscribed 2
+unsubscribed 2
+unsubscribed 2
+unsubscribed 2
+unsubscribed 2
+unsubscribed 2
+unsubscribed 2
+unsubscribed 2
+unsubscribed 9
+unsubscribed 9
+unsubscribed 9
+unsubscribed 9
+unsubscribed 9
+unsubscribed 9
+unsubscribed 9
+unsubscribed 9
+unsubscribed 9
+unsubscribed 9
+unsubscribed -80
+unsubscribed 34
+unsubscribed 15
+unsubscribed -157
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+tally 79 1
+tally 79 0
+[calls]
+fire 0 ok
+fire 0 ok
+fire 0 ok
+fire 0 ok
+count gpo -172
+case 8
+[wire]
+i?
+o?
+[events]
+connection 0
+connection 1
+unsubscribed 2
+unsubscribed 7
+tally 79 1
+unsubscribed 2
+unsubscribed -148
+unsubscribed 2
+unsubscribed 2
+tally 79 0
+unsubscribed 4
+unsubscribed -100
+tally 79 1
+unsubscribed 8
+unsubscribed 8
+tally 79 0
+tally 79 1
+[calls]
+count gpi -124
+count gpo 1
+count gpi -124
+case 9
+[wire]
+<1
+<1
+<0
+<1
+<0
+<1
+80
+<0
+<1
+<0
+<1
+[events]
+connection 0
+connection 1
+unsubscribed 0
+unsubscribed 43
+unsubscribed 5
+unsubscribed -20
+unsubscribed -38
+tally 79 1
+unsubscribed -137
+unsubscribed 5
+unsubscribed 9
+unsubscribed -1
+unsubscribed 54
+unsubscribed 3
+tally 79 0
+unsubscribed 7
+unsubscribed 7
+unsubscribed -1
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed -49
+unsubscribed -35
+unsubscribed 61
+unsubscribed -96
+tally 79 1
+unsubscribed 4
+unsubscribed 4
+unsubscribed 4
+unsubscribed 4
+unsubscribed 4
+unsubscribed 4
+unsubscribed 4
+unsubscribed -65
+unsubscribed 2
+unsubscribed 2
+tally 79 0
+unsubscribed -35
+tally 79 1
+gpi 8
+unsubscribed -1
+unsubscribed -3
+unsubscribed -3
+unsubscribed 4
+tally 79 0
+unsubscribed -49
+unsubscribed -49
+unsubscribed -49
+unsubscribed -49
+tally 79 1
+tally 79 0
+[calls]
+count gpo 9
+fire 0 ok
+fire 0 ok
+fire 0 ok
+fire 0 ok
+case 10
+[wire]
+31
+60
+30
+31
+30
+31
+30
+31
+[events]
+connection 0
+connection 1
+unsubscribed 3
+unsubscribed 0
+unsubscribed -1
+tally 79 1
+unsubscribed 4
+tally 79 0
+tally 79 1
+[calls]
+fire 0 ok
+fire 0 ok
+fire 0 ok
+case 11
+[wire]
+o?
+30
+[events]
+connection 0
+connection 1
+unsubscribed -119
+gpi 5
+unsubscribed -63
+unsubscribed -172
+unsubscribed -1
+unsubscribed -1
+unsubscribed -1
+unsubscribed -1
+unsubscribed -1
+unsubscribed -1
+unsubscribed -1
+tally 79 1
+tally 2 1
+unsubscribed -174
+unsubscribed 1
+unsubscribed 0
+unsubscribed 15
+unsubscribed -142
+unsubscribed 1
+unsubscribed 1
+tally 79 0
+unsubscribed 27
+gpi 5
+gpi 5
+unsubscribed 8
+gpi 5
+unsubscribed -18
+unsubscribed 72
+unsubscribed 72
+unsubscribed 1
+unsubscribed 0
+unsubscribed 1
+unsubscribed 1
+unsubscribed 72
+unsubscribed 1
+unsubscribed 0
+unsubscribed 0
+unsubscribed 1
+unsubscribed 1
+unsubscribed 0
+unsubscribed 1
+unsubscribed 0
+unsubscribed 1
+unsubscribed 0
+unsubscribed 1
+tally 79 1
+unsubscribed 4
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed -116
+unsubscribed 0
+unsubscribed 7
+unsubscribed 8
+unsubscribed 8
+unsubscribed 3
+tally 79 0
+unsubscribed 4
+unsubscribed -115
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+tally 79 1
+tally 79 0
+[calls]
+count gpo 44
+case 12
+[wire]
+:1
+:1
+:0
+:1
+:0
+:1
+:0
+:1
+:0
+[events]
+connection 0
+connection 1
+unsubscribed 2
+unsubscribed 4
+unsubscribed 4
+unsubscribed 4
+unsubscribed 4
+unsubscribed 4
+unsubscribed 4
+unsubscribed 4
+unsubscribed 4
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed -65
+unsubscribed 1
+unsubscribed -35
+unsubscribed -60
+tally 79 1
+unsubscribed 4
+unsubscribed 8
+tally 79 0
+unsubscribed 3
+unsubscribed 3
+unsubscribed 3
+unsubscribed 3
+unsubscribed 3
+unsubscribed 3
+unsubscribed 3
+unsubscribed 3
+tally 79 1
+tally 79 0
+[calls]
+fire 0 ok
+fire 0 ok
+fire 0 ok
+case 13
+[wire]
+<1
+<1
+<0
+<1
+<1
+50
+<0
+51
+50
+51
+50
+[events]
+connection 0
+connection 1
+unsubscribed -121
+unsubscribed 4
+unsubscribed 6
+unsubscribed 11
+unsubscribed 1
+unsubscribed 2
+tally 79 1
+tally 5 1
+unsubscribed 6
+tally 5 0
+unsubscribed 6
+unsubscribed 11
+unsubscribed 11
+unsubscribed 11
+tally 79 0
+connection 0
+connection 1
+unsubscribed 8
+unsubscribed -78
+unsubscribed 0
+unsubscribed 3
+tally 5 0
+unsubscribed 1
+unsubscribed -3
+unsubscribed -3
+unsubscribed -3
+unsubscribed -3
+unsubscribed -3
+tally 79 1
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed -35
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+tally -1 1
+tally -1 1
+tally -1 1
+tally -1 0
+tally -1 0
+tally -1 0
+tally -1 0
+tally -1 0
+tally -1 1
+tally -1 1
+tally -1 1
+tally 79 0
+unsubscribed 2
+tally 7 1
+unsubscribed -38
+unsubscribed 0
+unsubscribed 1
+unsubscribed 72
+unsubscribed 72
+unsubscribed 72
+unsubscribed 0
+unsubscribed 0
+unsubscribed 1
+unsubscribed 2
+unsubscribed 0
+unsubscribed 1
+unsubscribed 1
+unsubscribed -5
+tally 79 1
+tally 7 1
+unsubscribed 4
+unsubscribed -38
+tally 79 0
+tally 79 1
+[calls]
+fire 0 ok
+fire 1 ok
+fire 1 ok
+case 14
+[wire]
+21
+20
+21
+21
+20
+21
+20
+21
+20
+21
+21
+[events]
+connection 0
+connection 1
+unsubscribed 50
+unsubscribed -1
+unsubscribed 0
+unsubscribed -35
+unsubscribed -35
+unsubscribed -164
+unsubscribed -49
+unsubscribed -151
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+tally 79 1
+connection 0
+connection 1
+connection 0
+connection 1
+unsubscribed 1
+unsubscribed 1
+unsubscribed 3
+unsubscribed 3
+unsubscribed 3
+unsubscribed 3
+unsubscribed 3
+tally 79 0
+tally 79 1
+[calls]
+fire 0 ok
+fire 0 ok
+fire 0 ok
+fire 0 ok
+case 15
+[wire]
+11
+:1
+11
+:1
+10
+o?
+[events]
+connection 0
+connection 1
+connection 0
+connection 1
+tally 79 1
+[calls]
+count gpo 2
+case 16
+[wire]
+90
+41
+41
+90
+40
+41
+40
+41
+40
+41
+40
+41
+40
+41
+40
+41
+i?
+40
+41
+40
+41
+91
+90
+60
+[events]
+connection 0
+connection 1
+unsubscribed -38
+unsubscribed -38
+unsubscribed 72
+unsubscribed 1
+unsubscribed 1
+unsubscribed 1
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed 1
+unsubscribed 1
+unsubscribed 0
+unsubscribed 0
+unsubscribed 1
+unsubscribed 72
+unsubscribed 0
+unsubscribed 1
+unsubscribed 72
+unsubscribed 72
+unsubscribed 1
+unsubscribed 1
+unsubscribed 1
+unsubscribed 1
+unsubscribed 48
+tally 79 1
+unsubscribed 44
+tally 79 0
+tally 79 1
+unsubscribed -116
+tally 79 0
+unsubscribed -49
+unsubscribed 10
+unsubscribed 10
+unsubscribed 11
+unsubscribed -53
+tally 79 1
+tally 79 0
+[calls]
+fire 1 ok
+fire 1 ok
+fire 1 ok
+fire 1 ok
+fire 1 ok
+fire 1 ok
+count gpi 6
+fire 1 ok
+fire 1 ok
+fire 0 ok
+case 17
+[wire]
+<0
+<1
+<0
+<1
+<0
+[events]
+connection 0
+connection 1
+unsubscribed -35
+unsubscribed -38
+unsubscribed -38
+unsubscribed -59
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+tally 79 1
+unsubscribed -49
+unsubscribed 7
+tally 79 0
+unsubscribed 35
+unsubscribed -12
+unsubscribed -35
+unsubscribed -35
+unsubscribed 67
+tally 79 1
+unsubscribed 50
+unsubscribed -164
+unsubscribed 1
+unsubscribed 50
+unsubscribed 50
+unsubscribed 50
+unsubscribed 50
+unsubscribed 50
+unsubscribed 7
+unsubscribed 7
+unsubscribed 7
+unsubscribed 8
+unsubscribed 8
+tally 79 0
+unsubscribed 5
+unsubscribed 5
+unsubscribed -75
+unsubscribed -35
+tally 79 1
+unsubscribed 6
+unsubscribed 3
+unsubscribed 3
+unsubscribed -138
+unsubscribed 4
+tally 79 0
+unsubscribed 11
+unsubscribed 11
+unsubscribed 11
+unsubscribed 11
+unsubscribed 11
+unsubscribed 11
+unsubscribed 11
+unsubscribed 2
+unsubscribed 2
+unsubscribed 2
+unsubscribed 2
+unsubscribed 2
+unsubscribed 2
+unsubscribed 2
+unsubscribed 2
+unsubscribed 2
+unsubscribed 3
+unsubscribed 11
+tally 79 1
+tally 79 0
+[calls]
+fire 0 ok
+fire 0 ok
+case 18
+[wire]
+80
+80
+i?
+41
+81
+80
+81
+80
+81
+80
+81
+80
+81
+[events]
+connection 0
+connection 1
+unsubscribed 9
+unsubscribed 9
+unsubscribed 9
+unsubscribed 9
+unsubscribed 9
+unsubscribed 9
+unsubscribed 9
+unsubscribed 10
+unsubscribed 10
+unsubscribed 10
+unsubscribed 10
+unsubscribed -49
+unsubscribed -1
+tally 11 0
+tally 11 1
+tally 79 1
+unsubscribed 4
+unsubscribed 4
+unsubscribed 4
+unsubscribed 4
+tally 79 0
+unsubscribed -49
+unsubscribed 10
+unsubscribed -141
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -18
+tally 79 1
+unsubscribed 1
+unsubscribed 1
+unsubscribed 1
+unsubscribed 1
+tally 11 1
+unsubscribed 2
+unsubscribed 2
+unsubscribed 2
+unsubscribed 2
+unsubscribed 2
+unsubscribed 9
+unsubscribed -49
+tally 79 0
+unsubscribed 9
+unsubscribed -3
+unsubscribed 2
+unsubscribed 2
+unsubscribed 9
+unsubscribed -107
+unsubscribed 2
+unsubscribed 0
+tally 79 1
+unsubscribed -40
+unsubscribed 10
+unsubscribed 9
+tally 79 0
+unsubscribed 50
+unsubscribed 8
+unsubscribed 0
+unsubscribed -35
+tally 79 1
+tally 79 0
+[calls]
+count gpi -98
+fire 2 ok
+fire 2 ok
+fire 2 ok
+fire 2 ok
+fire 0 expired
+fire 0 expired
+case 19
+[wire]
+60
+60
+60
+61
+60
+61
+60
+61
+60
+30
+61
+60
+61
+50
+60
+61
+<0
+[events]
+connection 0
+connection 1
+tally 3 0
+tally 1 1
+unsubscribed 11
+unsubscribed -112
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+tally 79 1
+unsubscribed 10
+unsubscribed 4
+unsubscribed 5
+tally 3 0
+tally 79 0
+unsubscribed 0
+tally 1 0
+tally 1 0
+tally 79 1
+unsubscribed -1
+unsubscribed -1
+unsubscribed -1
+unsubscribed -1
+unsubscribed -1
+unsubscribed -1
+unsubscribed -1
+unsubscribed -1
+unsubscribed -1
+unsubscribed -3
+unsubscribed 8
+unsubscribed 4
+unsubscribed 6
+unsubscribed 6
+unsubscribed 6
+unsubscribed 6
+unsubscribed 6
+unsubscribed 6
+unsubscribed 6
+unsubscribed 6
+unsubscribed 6
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 50
+unsubscribed 4
+unsubscribed 4
+unsubscribed 4
+tally 79 0
+unsubscribed -80
+unsubscribed -92
+tally 79 1
+tally 79 0
+[calls]
+fire 1 ok
+fire 1 ok
+fire 1 ok
+fire 1 ok
+fire 1 expired
+fire 1 expired
+fire 3 ok
+case 20
+[wire]
+/0
+70
+/0
+70
+/1
+/0
+:1
+[events]
+connection 0
+connection 1
+unsubscribed 8
+tally 4 0
+tally 4 0
+unsubscribed -1
+tally 7 0
+tally 7 1
+tally 7 1
+tally 7 1
+tally 79 1
+unsubscribed 6
+unsubscribed 1
+unsubscribed -1
+unsubscribed 2
+unsubscribed 15
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+tally 79 0
+unsubscribed 1
+unsubscribed 1
+unsubscribed 1
+unsubscribed 1
+unsubscribed -49
+unsubscribed 10
+unsubscribed 11
+unsubscribed 0
+tally 79 1
+gpi 7
+unsubscribed 8
+unsubscribed 9
+unsubscribed 0
+tally 4 0
+unsubscribed 2
+unsubscribed 1
+tally 79 0
+unsubscribed -100
+unsubscribed 45
+unsubscribed -49
+unsubscribed 1
+tally 79 1
+unsubscribed -93
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed 3
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+tally 79 0
+tally 79 1
+[calls]
+fire 0 ok
+count gpo -7
+case 21
+[wire]
+o?
+[events]
+connection 0
+connection 1
+tally 79 1
+[calls]
+count gpo 6
+count gpo 6
+case 22
+[wire]
+71
+71
+71
+70
+71
+70
+71
+70
+71
+[events]
+connection 0
+connection 1
+unsubscribed 5
+unsubscribed 11
+unsubscribed 31
+unsubscribed 5
+unsubscribed 7
+unsubscribed 7
+unsubscribed 7
+unsubscribed 7
+unsubscribed 7
+unsubscribed 7
+unsubscribed 7
+unsubscribed 7
+unsubscribed 7
+tally 79 1
+unsubscribed 11
+unsubscribed -1
+unsubscribed 10
+unsubscribed 3
+unsubscribed -49
+tally 79 0
+unsubscribed 11
+unsubscribed 6
+unsubscribed 6
+unsubscribed 6
+unsubscribed 0
+unsubscribed 9
+unsubscribed -1
+unsubscribed -1
+unsubscribed -1
+unsubscribed -1
+unsubscribed -1
+unsubscribed -1
+unsubscribed -1
+unsubscribed -1
+unsubscribed -1
+unsubscribed -8
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed 4
+unsubscribed 6
+tally 79 1
+tally 79 0
+[calls]
+fire 1 ok
+fire 1 ok
+fire 1 ok
+count gpo 2
+case 23
+[wire]
+91
+91
+91
+i?
+o?
+[events]
+connection 0
+connection 1
+unsubscribed 11
+tally 79 1
+unsubscribed -17
+unsubscribed -3
+unsubscribed -49
+unsubscribed -49
+unsubscribed -49
+unsubscribed -49
+unsubscribed -49
+unsubscribed -49
+unsubscribed -49
+unsubscribed -49
+unsubscribed -49
+unsubscribed -38
+unsubscribed -121
+unsubscribed -38
+tally 79 0
+tally 79 1
+[calls]
+count gpi 7
+count gpi 7
+count gpo 3
+case 24
+[wire]
+80
+80
+81
+80
+80
+81
+80
+81
+80
+60
+o?
+60
+[events]
+connection 0
+connection 1
+connection 0
+connection 1
+unsubscribed 58
+unsubscribed -4
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed 0
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed 66
+unsubscribed -90
+unsubscribed 2
+unsubscribed 0
+unsubscribed 1
+tally 79 1
+unsubscribed 65
+unsubscribed -49
+unsubscribed -34
+tally 79 0
+unsubscribed -170
+unsubscribed -35
+unsubscribed -104
+unsubscribed -137
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -124
+tally 79 1
+unsubscribed 2
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed -144
+unsubscribed -1
+unsubscribed -1
+unsubscribed 1
+unsubscribed 1
+unsubscribed 1
+unsubscribed 1
+unsubscribed 1
+unsubscribed 1
+unsubscribed -101
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+tally 79 0
+tally 9 1
+tally 9 0
+gpi 50
+unsubscribed -43
+unsubscribed 10
+tally 79 1
+tally 79 0
+[calls]
+fire 0 ok
+fire 0 ok
+fire 0 ok
+count gpo 1
+case 25
+[wire]
+i?
+[events]
+connection 0
+connection 1
+unsubscribed 0
+tally 11 0
+tally 11 1
+tally 79 1
+unsubscribed -154
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -35
+unsubscribed -35
+unsubscribed 43
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -27
+unsubscribed -159
+tally 79 0
+unsubscribed 10
+unsubscribed 3
+unsubscribed 0
+tally 79 1
+tally 79 0
+[calls]
+count gpi 9
+case 26
+[wire]
+61
+61
+20
+60
+61
+60
+61
+21
+20
+21
+20
+21
+20
+[events]
+connection 0
+connection 1
+unsubscribed 11
+unsubscribed 48
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 6
+unsubscribed 0
+tally 79 1
+unsubscribed 10
+unsubscribed -55
+unsubscribed 64
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed 54
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+tally 79 0
+unsubscribed 11
+unsubscribed -49
+unsubscribed 11
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 4
+tally 9 1
+tally 9 0
+tally 9 0
+tally 9 1
+tally 9 0
+tally 79 1
+unsubscribed 11
+unsubscribed -139
+unsubscribed 4
+unsubscribed -3
+unsubscribed -3
+unsubscribed -3
+unsubscribed -3
+unsubscribed -3
+unsubscribed -3
+unsubscribed 7
+unsubscribed 4
+tally 79 0
+unsubscribed 0
+unsubscribed 2
+tally 79 1
+tally 79 0
+[calls]
+fire 0 ok
+fire 0 ok
+fire 1 ok
+fire 1 ok
+fire 1 ok
+case 27
+[wire]
+i?
+o?
+[events]
+connection 0
+connection 1
+unsubscribed 6
+unsubscribed 11
+unsubscribed 1
+unsubscribed 3
+unsubscribed -156
+tally 79 1
+unsubscribed 8
+unsubscribed -55
+unsubscribed 46
+unsubscribed 16
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed 61
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+tally 79 0
+unsubscribed 9
+unsubscribed 75
+tally 79 1
+tally 79 0
+[calls]
+count gpi 1
+count gpi 1
+count gpo 6
+count gpo 6
+case 28
+[wire]
+61
+61
+60
+61
+60
+61
+60
+61
+60
+61
+60
+61
+60
+61
+40
+i?
+60
+61
+60
+61
+o?
+[events]
+connection 0
+connection 1
+unsubscribed 4
+unsubscribed 4
+unsubscribed 4
+unsubscribed 4
+unsubscribed 4
+unsubscribed 4
+unsubscribed 4
+unsubscribed 4
+unsubscribed 4
+unsubscribed 4
+unsubscribed 9
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed -49
+tally 5 1
+unsubscribed 1
+tally 79 1
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed -88
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -121
+unsubscribed -38
+tally 79 0
+unsubscribed -35
+unsubscribed 0
+unsubscribed 0
+tally 79 1
+unsubscribed 11
+unsubscribed -123
+unsubscribed 4
+unsubscribed 8
+unsubscribed -49
+unsubscribed 55
+unsubscribed 1
+unsubscribed 1
+unsubscribed 0
+unsubscribed 0
+tally 79 0
+unsubscribed 3
+unsubscribed 7
+unsubscribed 3
+unsubscribed 1
+unsubscribed -38
+unsubscribed -38
+unsubscribed -173
+unsubscribed -38
+unsubscribed 12
+unsubscribed -38
+tally 79 1
+unsubscribed 0
+unsubscribed 10
+unsubscribed 11
+unsubscribed 0
+unsubscribed 9
+unsubscribed 9
+unsubscribed 9
+unsubscribed 7
+unsubscribed 7
+unsubscribed 7
+unsubscribed 7
+unsubscribed -7
+tally 79 0
+tally 79 1
+[calls]
+fire 0 ok
+fire 0 ok
+fire 0 ok
+fire 0 ok
+fire 0 ok
+fire 0 ok
+count gpi 6
+count gpi 6
+fire 0 ok
+fire 0 ok
+count gpo 33
+case 29
+[wire]
+51
+51
+50
+51
+61
+30
+31
+30
+31
+30
+31
+30
+[events]
+connection 0
+connection 1
+unsubscribed -49
+tally 50 1
+tally 50 0
+tally 50 0
+tally 50 1
+tally 50 0
+unsubscribed -141
+unsubscribed 0
+unsubscribed 15
+unsubscribed -95
+unsubscribed 1
+unsubscribed 1
+unsubscribed 0
+unsubscribed 1
+unsubscribed -100
+tally 79 1
+unsubscribed -35
+unsubscribed -86
+gpi -1
+unsubscribed 2
+tally 79 0
+tally 79 1
+[calls]
+fire 0 ok
+fire 2 ok
+fire 2 ok
+fire 2 ok
+case 30
+[wire]
+i?
+[events]
+connection 0
+connection 1
+unsubscribed 4
+unsubscribed 4
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+tally 79 1
+unsubscribed 50
+tally 79 0
+unsubscribed -1
+unsubscribed -3
+unsubscribed 5
+unsubscribed 5
+unsubscribed 5
+unsubscribed 5
+unsubscribed 5
+unsubscribed 5
+unsubscribed 5
+unsubscribed 5
+gpi 8
+tally 10 1
+unsubscribed 50
+unsubscribed 43
+unsubscribed 50
+unsubscribed 50
+unsubscribed 50
+unsubscribed 50
+unsubscribed 5
+unsubscribed 5
+unsubscribed 5
+unsubscribed 5
+unsubscribed 5
+unsubscribed 5
+unsubscribed 5
+unsubscribed 5
+unsubscribed 5
+tally 79 1
+unsubscribed -67
+tally 79 0
+unsubscribed 1
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -35
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+tally 79 1
+tally 79 0
+[calls]
+count gpi 1
+case 31
+[wire]
+/1
+i?
+00
+/0
+/1
+/0
+/1
+/0
+/1
+[events]
+connection 0
+connection 1
+gpi -49
+unsubscribed 7
+tally 1 1
+tally 79 1
+tally 50 1
+tally 50 1
+tally 50 1
+tally 50 0
+tally 50 1
+tally 50 0
+unsubscribed 11
+tally 50 1
+unsubscribed 2
+unsubscribed -118
+unsubscribed 11
+unsubscribed -93
+tally 1 1
+tally 1 1
+unsubscribed 0
+tally 1 1
+unsubscribed 72
+unsubscribed 0
+unsubscribed 0
+tally 79 0
+unsubscribed -16
+unsubscribed 3
+unsubscribed -1
+unsubscribed -23
+tally 79 1
+unsubscribed 7
+unsubscribed -114
+unsubscribed -114
+tally 1 1
+tally 79 0
+unsubscribed 3
+unsubscribed 3
+unsubscribed 3
+unsubscribed 3
+unsubscribed 3
+unsubscribed 3
+unsubscribed 3
+unsubscribed 3
+unsubscribed 3
+unsubscribed 3
+unsubscribed 6
+unsubscribed 6
+unsubscribed 6
+unsubscribed 6
+unsubscribed 6
+unsubscribed 6
+unsubscribed 6
+unsubscribed 31
+tally 1 1
+unsubscribed -21
+unsubscribed 0
+tally 1 1
+tally 1 1
+tally 1 1
+tally 79 1
+tally 79 0
+[calls]
+count gpi 9
+fire 0 ok
+fire 0 ok
+fire 0 ok
+case 32
+[wire]
+21
+20
+21
+21
+20
+21
+20
+[events]
+connection 0
+connection 1
+connection 0
+connection 1
+unsubscribed 50
+tally 79 1
+unsubscribed -3
+unsubscribed 3
+unsubscribed -3
+unsubscribed -3
+unsubscribed -3
+unsubscribed -3
+unsubscribed -3
+unsubscribed 10
+unsubscribed 13
+tally 79 0
+unsubscribed 10
+unsubscribed 10
+unsubscribed 10
+unsubscribed 10
+unsubscribed 10
+unsubscribed 10
+unsubscribed 10
+unsubscribed 10
+unsubscribed 10
+tally 79 1
+unsubscribed 0
+unsubscribed 5
+tally 1 1
+unsubscribed 6
+unsubscribed 6
+unsubscribed 6
+unsubscribed 6
+unsubscribed 6
+unsubscribed 6
+unsubscribed 6
+unsubscribed 6
+unsubscribed 6
+tally 1 1
+unsubscribed 9
+unsubscribed -52
+tally 79 0
+tally 79 1
+[calls]
+fire 0 ok
+fire 1 ok
+count gpo -108
+case 33
+[wire]
+/1
+/1
+/0
+61
+/1
+/0
+/1
+/0
+[events]
+connection 0
+connection 1
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed 7
+unsubscribed 7
+unsubscribed 6
+unsubscribed -11
+unsubscribed 1
+unsubscribed 1
+unsubscribed -133
+unsubscribed -35
+unsubscribed -35
+tally 79 1
+unsubscribed 6
+unsubscribed 3
+unsubscribed -3
+unsubscribed -23
+unsubscribed -38
+unsubscribed -38
+unsubscribed -151
+unsubscribed 50
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed 11
+unsubscribed 5
+tally 79 0
+unsubscribed 6
+unsubscribed 3
+unsubscribed 3
+unsubscribed 3
+unsubscribed -49
+unsubscribed 7
+unsubscribed 6
+unsubscribed 11
+unsubscribed 3
+unsubscribed 12
+tally 79 1
+tally 79 0
+[calls]
+fire 1 ok
+fire 1 ok
+case 34
+[wire]
+/0
+80
+/0
+80
+/1
+/0
+/1
+/0
+/1
+/0
+81
+80
+81
+80
+/0
+80
+<0
+<1
+<0
+/1
+/0
+/1
+/0
+/1
+/0
+o?
+81
+80
+81
+80
+81
+80
+61
+[events]
+connection 0
+connection 1
+connection 0
+connection 1
+unsubscribed 2
+unsubscribed -170
+unsubscribed 0
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+tally 79 1
+unsubscribed -125
+gpi 8
+unsubscribed 50
+unsubscribed 9
+unsubscribed 65
+unsubscribed -138
+tally 79 0
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+unsubscribed -147
+unsubscribed -38
+unsubscribed -38
+unsubscribed -38
+tally 79 1
+unsubscribed 6
+unsubscribed 6
+unsubscribed 6
+unsubscribed 6
+unsubscribed 6
+unsubscribed 6
+unsubscribed 6
+unsubscribed 6
+unsubscribed 4
+unsubscribed -1
+unsubscribed 5
+unsubscribed -106
+unsubscribed -3
+unsubscribed -13
+tally 79 0
+unsubscribed 7
+unsubscribed 5
+unsubscribed 10
+unsubscribed -49
+tally 79 1
+tally 79 0
+[calls]
+fire 0 ok
+fire 0 ok
+fire 0 ok
+fire 1 ok
+fire 1 ok
+count gpi -85
+fire 2 ok
+fire 0 ok
+fire 0 ok
+fire 0 ok
+count gpo 6
+fire 1 ok
+fire 1 ok
+fire 1 ok
+case 35
+[wire]
+51
+51
+50
+51
+51
+[events]
+connection 0
+connection 1
+unsubscribed 0
+unsubscribed -1
+unsubscribed 0
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+tally 79 1
+unsubscribed -3
+unsubscribed 10
+gpi 4
+unsubscribed -135
+unsubscribed -12
+unsubscribed -38
+tally 79 0
+unsubscribed 9
+unsubscribed -3
+unsubscribed -1
+unsubscribed -3
+unsubscribed 9
+unsubscribed -19
+unsubscribed 5
+gpi 4
+gpi 4
+gpi 4
+unsubscribed 1
+unsubscribed 6
+tally 79 1
+tally 79 0
+[calls]
+fire 0 ok
+case 36
+[wire]
+70
+70
+71
+70
+70
+70
+71
+70
+70
+71
+70
+71
+70
+[events]
+connection 0
+connection 1
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed 0
+unsubscribed 76
+unsubscribed -38
+unsubscribed -38
+tally 79 1
+unsubscribed 1
+unsubscribed 1
+unsubscribed 1
+unsubscribed -25
+unsubscribed 0
+unsubscribed -136
+unsubscribed -87
+unsubscribed 36
+unsubscribed -38
+tally 79 0
+connection 0
+connection 1
+connection 0
+connection 1
+unsubscribed -38
+unsubscribed -138
+unsubscribed 0
+unsubscribed 1
+unsubscribed 1
+unsubscribed 0
+unsubscribed 0
+unsubscribed 1
+unsubscribed 0
+unsubscribed -151
+tally 79 1
+tally 79 0
+[calls]
+fire 0 ok
+fire 1 ok
+fire 0 expired
+fire 1 ok
+fire 1 ok
+case 37
+[wire]
+<0
+<0
+[events]
+connection 0
+connection 1
+unsubscribed 50
+unsubscribed -149
+tally 79 1
+unsubscribed -12
+unsubscribed -35
+tally 79 0
+connection 0
+connection 1
+tally 2 1
+unsubscribed 1
+unsubscribed 1
+unsubscribed 1
+unsubscribed 1
+unsubscribed 1
+unsubscribed 1
+unsubscribed 1
+unsubscribed 1
+unsubscribed 1
+unsubscribed -159
+unsubscribed -49
+unsubscribed 9
+unsubscribed -49
+unsubscribed -49
+unsubscribed -49
+unsubscribed -49
+unsubscribed -49
+unsubscribed -49
+unsubscribed -49
+unsubscribed -49
+unsubscribed -49
+unsubscribed -49
+unsubscribed -49
+unsubscribed -49
+unsubscribed -49
+unsubscribed -1
+tally 4 1
+unsubscribed 11
+unsubscribed 11
+unsubscribed 11
+unsubscribed 11
+unsubscribed 11
+tally 79 1
+connection 0
+connection 1
+unsubscribed -3
+unsubscribed 58
+unsubscribed -38
+tally 79 0
+tally 79 1
+[calls]
+case 38
+[wire]
+30
+30
+i?
+31
+30
+31
+30
+[events]
+connection 0
+connection 1
+unsubscribed 11
+unsubscribed 5
+unsubscribed -49
+unsubscribed 9
+unsubscribed 9
+unsubscribed 9
+unsubscribed -49
+unsubscribed 11
+unsubscribed 64
+unsubscribed -3
+unsubscribed 9
+unsubscribed 8
+tally 79 1
+unsubscribed 0
+gpi 4
+tally 79 0
+unsubscribed -3
+unsubscribed -3
+unsubscribed -3
+unsubscribed -3
+unsubscribed -3
+unsubscribed -3
+unsubscribed -3
+unsubscribed -3
+unsubscribed -3
+unsubscribed -49
+unsubscribed 9
+unsubscribed 3
+unsubscribed 6
+unsubscribed 10
+unsubscribed -148
+unsubscribed 72
+unsubscribed 1
+unsubscribed 1
+tally 79 1
+tally 79 0
+[calls]
+count gpi 8
+count gpo 4
+fire 0 ok
+fire 0 ok
+case 39
+[wire]
+:0
+:0
+:1
+:0
+:1
+:0
+:1
+:0
+31
+30
+31
+[events]
+connection 0
+connection 1
+unsubscribed 1
+tally 79 1
+unsubscribed 0
+gpi -49
+gpi 4
+unsubscribed 11
+unsubscribed 6
+unsubscribed 6
+unsubscribed 6
+unsubscribed 6
+unsubscribed 5
+unsubscribed -35
+tally 79 0
+tally 79 1
+unsubscribed 3
+unsubscribed 39
+unsubscribed 6
+unsubscribed 6
+unsubscribed 6
+unsubscribed 6
+unsubscribed 6
+unsubscribed 6
+unsubscribed 6
+unsubscribed 6
+unsubscribed 6
+unsubscribed 1
+unsubscribed 9
+tally 79 0
+unsubscribed 7
+unsubscribed 7
+unsubscribed 7
+unsubscribed 7
+unsubscribed 7
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed 8
+unsubscribed -156
+unsubscribed -38
+tally 79 1
+unsubscribed -24
+unsubscribed 7
+unsubscribed 8
+unsubscribed 10
+tally 79 0
+tally 79 1
+[calls]
+fire 0 ok
+fire 0 ok
+fire 0 ok
+fire 1 ok

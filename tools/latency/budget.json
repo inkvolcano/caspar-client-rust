@@ -13,6 +13,6 @@
     "machine": "4-core Intel Xeon @ 2.10 GHz (cloud container), Linux, Xvfb 1600x1000, Mesa llvmpipe",
     "samples": 100,
     "cpp": {"commit": "073ece65", "key": {"p50": 10.31, "p95": 452.04, "max": 559.02}, "osc": {"p50": 1.53, "p95": 385.1, "max": 509.84}},
-    "rust": {"key": {"p50": 21.36, "p95": 33.96, "max": 58.0}, "osc": {"p50": 11.58, "p95": 24.2, "max": 42.47}}
+    "rust": {"key": {"p50": 12.62, "p95": 39.16, "max": 67.22}, "osc": {"p50": 4.97, "p95": 22.26, "max": 42.95}}
   }
 }

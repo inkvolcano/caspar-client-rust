@@ -15,8 +15,8 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
-use crate::deps::{CasparDevice, SharedDevice, ThumbnailModel};
 use crate::events::{MediaChangedEvent, StatusbarEvent};
+use crate::interfaces::{CasparDevice, SharedDevice, ThumbnailModel};
 use crate::library_manager::Services;
 
 // Paced by the server's answers rather than by a fixed clock. One thumbnail

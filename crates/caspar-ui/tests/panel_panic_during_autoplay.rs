@@ -17,7 +17,7 @@ use std::cell::Cell;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use caspar_core::deps::Store;
+use caspar_core::interfaces::Store;
 use caspar_core::{AmcpDevice, DeviceManager, EventManager};
 use caspar_db::{ConfigurationModel, DeviceModel};
 use caspar_onair::{CoreEnv, CoreHost, OnAir};
@@ -287,6 +287,7 @@ fn a_panel_panic_during_autoplay_does_not_stop_playout() {
 
     // The client log has the report, as a [C] entry: the client went on.
     let _ = std::panic::take_hook();
+    caspar_log::crash::flush();
     let text = std::fs::read_to_string(logger.path().unwrap()).unwrap();
     let entries = caspar_common::log_lines::parse(&text);
     let report = entries

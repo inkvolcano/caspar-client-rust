@@ -17,7 +17,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use caspar_core::deps::{DeviceEvent, SharedDevice};
+use caspar_core::interfaces::{DeviceEvent, SharedDevice};
 use caspar_core::{DeviceManager, DeviceManagerEvent, Subscription};
 use caspar_panel_status::server_status::ServerStatusModel;
 
@@ -138,7 +138,7 @@ pub fn refresh_listing(devices: &DeviceManager, server: &str, command: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use caspar_core::deps::{CasparDevice, Store};
+    use caspar_core::interfaces::{CasparDevice, Store};
     use caspar_core::Bus;
     use caspar_db::DeviceModel;
     use caspar_panel_status::server_status::ServerStatusSettings;

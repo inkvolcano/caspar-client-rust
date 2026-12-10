@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 
 use caspar_updater::bug_report::BugReportEnv;
 use caspar_updater::client_update::{ClientUpdater, UpdaterEnv};
-use caspar_updater::deps::{ClientFacts, Device, Devices, Settings};
+use caspar_updater::host::{ClientFacts, DeviceModel, Devices, Settings};
 use caspar_updater::http::scripted::ScriptedHttp;
 use caspar_updater::process_control::System;
 use caspar_updater::server_download::ServerDownload;
@@ -35,14 +35,14 @@ struct Mock {
     server_path: Mutex<String>,
 }
 impl Devices for Mock {
-    fn all(&self) -> Vec<Device> {
-        vec![Device {
+    fn all(&self) -> Vec<DeviceModel> {
+        vec![DeviceModel {
             name: "Studio A".into(),
             address: "127.0.0.1".into(),
             port: 5250,
             version: "2.4.3 7a5e4e2 Stable".into(),
             server_path: self.server_path.lock().unwrap().clone(),
-            ..Device::default()
+            ..DeviceModel::default()
         }]
     }
     fn set_server_path(&self, _: &str, path: &str) {

@@ -8,7 +8,7 @@
 /// is 28.999998 when multiplied in float, shows as 29 and not 28.
 pub fn int_from_float_arg(value: f32) -> i32 {
     let text = qtcompat::fmt_g(value as f64);
-    let parsed: f32 = qtcompat::to_double(&text).map(|v| v as f32).unwrap_or(0.0);
+    let parsed: f32 = qtcompat::to_double_or_zero(&text) as f32;
     parsed as i32
 }
 

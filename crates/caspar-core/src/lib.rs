@@ -21,10 +21,10 @@
 //! * **Timers are tokio's.** `QTimer` and `QElapsedTimer` are
 //!   `tokio::time`, so tests run against a paused clock.
 //!
-//! [`deps`] is what this crate uses of the crates beneath it: the database,
+//! [`interfaces`] is what this crate uses of the crates beneath it: the database,
 //! a server, the GPI box and the OSC listeners as traits (implemented for the
-//! real types: see [`amcp_device`] and [`osc`]), and a stand-in for the one
-//! crate that is not merged yet (caspar-commands).
+//! real types: see [`amcp_device`] and [`osc`]), and the shared command an
+//! event carries (caspar-commands' `Command`).
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
@@ -32,19 +32,20 @@ pub mod amcp_device;
 pub mod bus;
 pub mod client;
 pub mod connection_test;
-pub mod deps;
 pub mod device_manager;
 pub mod event_manager;
 pub mod events;
 pub mod gpi_manager;
 pub mod gpi_output;
 pub mod gpi_runtime;
+pub mod interfaces;
 pub mod library_manager;
 pub mod osc;
 pub mod osc_device_manager;
 pub mod osc_websocket_manager;
 pub mod repository;
 pub mod thumbnail_worker;
+pub mod wake;
 
 mod sync;
 

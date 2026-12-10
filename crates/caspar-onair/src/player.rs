@@ -324,7 +324,7 @@ impl Playout {
         item: ItemId,
         message: MovieOscMessage,
     ) -> Vec<Event> {
-        let outputs = self.engine.movie_osc(item, message);
+        let outputs = self.engine.movie_osc(item, message, env, now_ms);
         let mut events = Vec::new();
         self.handle(rundown, outputs, host, env, now_ms, &mut events);
         events
@@ -581,6 +581,7 @@ fn output_item(output: &Output<ItemId>) -> Option<ItemId> {
         | Output::MarkUsed { item }
         | Output::Progress { item, .. }
         | Output::MovieProgress { item, .. }
+        | Output::Frozen { item, .. }
         | Output::Control { item, .. }
         | Output::TimerFailed { item, .. } => Some(*item),
     }
