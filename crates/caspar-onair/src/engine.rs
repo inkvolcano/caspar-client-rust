@@ -60,6 +60,16 @@ struct Slot {
     device: String,
     auto_loop: AutoLoop,
     osc: MovieOsc,
+    /// A movie's current run: its `Movie::runs` count and when it started.
+    run: Option<MovieRun>,
+}
+
+/// When a movie's run started, so that reports of an earlier run of the
+/// same file can be told apart (`osc::from_this_run`, issue #194).
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct MovieRun {
+    count: u64,
+    started_ms: u64,
 }
 
 #[derive(Debug, Clone)]
@@ -113,6 +123,7 @@ impl<K: Copy + Ord> Engine<K> {
                         device: device.to_string(),
                         auto_loop: AutoLoop::new(),
                         osc: MovieOsc::default(),
+                        run: None,
                     },
                 );
             }
@@ -416,11 +427,22 @@ impl<K: Copy + Ord> Engine<K> {
     /// One OSC value for a movie arrived. When the set for its file is
     /// complete this is `updateOscWidget`: the movie reports that it has
     /// started, and later that it is about to end, to the autoplay chain.
-    pub fn movie_osc(&mut self, key: K, message: crate::osc::MovieOscMessage) -> Vec<Output<K>> {
+    ///
+    /// A set that says the clip has played longer than it has been since
+    /// the item's PLAY went out is of an earlier run of the same file
+    /// (`osc::from_this_run`): it still shows as progress, as in the
+    /// original, but it does not move the autoplay chain (issue #194).
+    pub fn movie_osc(
+        &mut self,
+        key: K,
+        message: crate::osc::MovieOscMessage,
+        now_ms: u64,
+    ) -> Vec<Output<K>> {
         let mut out = Vec::new();
         let Some(Slot {
             item: PlayItem::Movie(movie),
             osc,
+            run,
             ..
         }) = self.slots.get_mut(&key)
         else {
@@ -429,6 +451,13 @@ impl<K: Copy + Ord> Engine<K> {
         let Some(update) = osc.receive(message, &movie.command.video_name) else {
             return out;
         };
+        let this_run = run.is_none_or(|run| {
+            crate::osc::from_this_run(update.elapsed, now_ms.saturating_sub(run.started_ms))
+        });
+        if !this_run {
+            out.push(Output::MovieProgress { item: key, update });
+            return out;
+        }
         let mut early = false;
         if movie.send_auto_play && !movie.has_sent_auto_play {
             out.push(Output::AutoPlay { item: key });
@@ -510,6 +539,17 @@ impl<K: Copy + Ord> Engine<K> {
         let Some(effects) = act(&mut slot.item, &ctx, &outside) else {
             return;
         };
+        if let PlayItem::Movie(movie) = &slot.item {
+            if movie.runs > 0 && slot.run.map(|run| run.count) != Some(movie.runs) {
+                // A new run: what the server said of the last one, and any
+                // set of values half collected, is of no use to it.
+                slot.run = Some(MovieRun {
+                    count: movie.runs,
+                    started_ms: now_ms,
+                });
+                slot.osc = MovieOsc::default();
+            }
+        }
         let units = ScheduleUnits::new(&settings.delay_type, &settings.duration_unit);
         for effect in effects {
             self.apply(key, is_group, effect, &units, now_ms, out);

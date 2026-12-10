@@ -324,7 +324,7 @@ impl Playout {
         item: ItemId,
         message: MovieOscMessage,
     ) -> Vec<Event> {
-        let outputs = self.engine.movie_osc(item, message);
+        let outputs = self.engine.movie_osc(item, message, now_ms);
         let mut events = Vec::new();
         self.handle(rundown, outputs, host, env, now_ms, &mut events);
         events
