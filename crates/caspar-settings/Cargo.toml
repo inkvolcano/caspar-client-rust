@@ -13,7 +13,7 @@ qtcompat = { path = "../qtcompat" }
 plist = "1"
 
 [target.'cfg(windows)'.dependencies]
-winreg = "0.55"
+winreg = "0.56"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 core-foundation = "0.10"
