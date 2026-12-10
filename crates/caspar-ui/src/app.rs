@@ -380,6 +380,13 @@ impl CasparApp {
         cc.egui_ctx.set_fonts(theme::fonts());
         // The rundown's reference images are PNG, JPEG, BMP or GIF bytes.
         egui_extras::install_image_loaders(&cc.egui_ctx);
+        // Context menus from the keyboard (Shift+F10 on Windows) and the
+        // text fields' standard menu (work item 423).
+        cc.egui_ctx
+            .add_plugin(caspar_common::context_key::ContextMenus::new({
+                let clipboard = crate::rundown_vm::ShellClipboard::default();
+                move || caspar_rundown_tabs::clipboard::SystemClipboard::text(&clipboard)
+            }));
         let mut opened = None;
         let mut database_error = None;
         if let Some(source) = &options.database {
@@ -1382,6 +1389,37 @@ impl CasparApp {
     /// Every key through [`shortcuts::Keyboard`], in the order Qt runs it:
     /// the focused field, the shortcut map, the window's filter, the widget.
     /// Keys a shortcut took are removed, so no widget sees them as well.
+    /// What the keyboard context menus need to know of the shortcuts now:
+    /// whether Shift+F10 is one (then on Windows it opens no menu), and which
+    /// standard edit keys are (a text field's menu leaves their key out).
+    fn tell_context_menus(&self, ctx: &egui::Context, context: shortcuts::map::Context) {
+        use caspar_common::context_key::{set_bound, Bound, Platform};
+        use shortcuts::keys::{key, Combo, Mods};
+        let has = |mods: Mods, k: i32| {
+            self.keyboard
+                .map()
+                .has_shortcut(Combo::new(mods, k), context)
+        };
+        let ctrl = Mods::CTRL;
+        let redo = if caspar_common::context_key::platform(ctx) == Platform::Windows {
+            has(ctrl, key::Y)
+        } else {
+            has(ctrl | Mods::SHIFT, key::Z)
+        };
+        set_bound(
+            ctx,
+            Bound {
+                shift_f10: has(Mods::SHIFT, key::F10),
+                undo: has(ctrl, key::Z),
+                redo,
+                cut: has(ctrl, key::X),
+                copy: has(ctrl, key::C),
+                paste: has(ctrl, key::V),
+                select_all: has(ctrl, key::A),
+            },
+        );
+    }
+
     fn handle_keys(&mut self, ctx: &egui::Context) {
         // `InspectorUndo`'s `ShortcutOverride` filter: Ctrl+Z / Ctrl+Y first
         // records the Inspector edit in progress. Then Undo and Redo are
@@ -1460,6 +1498,7 @@ impl CasparApp {
         {
             self.last_context = Some(situation.context);
         }
+        self.tell_context_menus(ctx, situation.context);
         // eframe sends Ctrl+X/C/V as Cut, Copy and Paste with no key press;
         // outside a text field they are the keys the rundown and the
         // shortcut map read (found by tests/keys.rs: the rundown's Ctrl+C
@@ -2270,6 +2309,8 @@ impl eframe::App for CasparApp {
             self.guard.record(crate::panel_guard::FRAME, caught);
             ctx.request_repaint();
         }
+        // The text fields' standard context menu (work item 423).
+        caspar_common::context_key::end_frame(ui);
         // What this frame's keys, clicks, menus and OSC triggers played goes
         // to the servers now, as the original sends from inside the key or
         // signal handler, not at the start of the next frame, which may be

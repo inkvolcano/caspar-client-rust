@@ -115,7 +115,10 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         response.widget_info(|| {
             egui::WidgetInfo::labeled(egui::accesskit::Role::Tree, true, page.initial_title())
         });
-        if response.gained_focus() {
+        // Also when the focus came back in the middle of a frame (a closed
+        // keyboard context menu gives it back), which egui does not report
+        // as gained.
+        if response.gained_focus() || response.has_focus() {
             self.focus = Some(page);
         }
         if response.lost_focus() {
@@ -286,14 +289,13 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         let mut drag_started: Option<usize> = None;
         let mut chosen: Option<MenuAction> = None;
         let menu = self.context_menu(page);
-        // The Menu key on the focused tree: Qt sends the tree a keyboard
-        // QContextMenuEvent, and `customContextMenuRequested` shows the same
-        // menu as a right click, for the selection (work item 358).
+        // The Menu key (Shift+F10 on Windows) on the focused tree: Qt sends
+        // the tree a keyboard QContextMenuEvent, and
+        // `customContextMenuRequested` shows the right-click menu for the
+        // selection at the centre of the current row (work items 358, 423).
         let tree_id = tree_focus_id(page);
-        let menu_key = enabled
-            && self.focus == Some(page)
-            && ui.ctx().memory(|m| m.has_focus(tree_id))
-            && ui.input(|i| i.key_pressed(egui::Key::Menu));
+        let menu_key =
+            enabled && self.focus == Some(page) && caspar_common::context_key::opens(ui, tree_id);
         let current = self.tree(page).current();
 
         let height = row_height(ui, page);
@@ -338,33 +340,37 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                 }
                 if let Some(entries) = &menu {
                     if self.tree(page).is_selected(row) {
-                        let mut draw = |ui: &mut Ui| {
-                            for entry in entries {
-                                match entry {
-                                    MenuEntry::Separator => {
-                                        ui.separator();
-                                    }
-                                    MenuEntry::Action(action) => {
-                                        if ui.button(action.text()).clicked() {
-                                            chosen = Some(*action);
-                                            ui.close();
-                                        }
-                                    }
-                                }
-                            }
-                        };
-                        response.context_menu(&mut draw);
-                        caspar_common::menu::key_context_menu(
-                            ui,
-                            &response,
-                            menu_key && current == Some(row),
-                            tree_id,
-                            &mut draw,
-                        );
+                        response.context_menu(|ui| menu_ui(ui, entries, &mut chosen));
                     }
                 }
             }
         });
+        // Where the keyboard menu opens: `visualRect(currentIndex())`, the
+        // first row's when none is current (focusing the view makes it so),
+        // past the indentation of the row's level.
+        let row_rect = |index: usize, row: usize| {
+            let indent = match page {
+                Page::Tools if self.tree(page).is_top_level(row) => 10.0,
+                Page::Tools => 20.0,
+                _ => 0.0,
+            };
+            let top = scrolled.inner_rect.top() - scrolled.state.clamped_offset().y
+                + index as f32 * height;
+            egui::Rect::from_min_max(
+                egui::pos2(scrolled.inner_rect.left() + indent, top),
+                egui::pos2(scrolled.inner_rect.right(), top + height),
+            )
+        };
+        let at = caspar_common::context_key::row_point(
+            current.and_then(|c| visible.iter().position(|&r| r == c).map(|i| row_rect(i, c))),
+            visible.first().map(|&r| row_rect(0, r)),
+            scrolled.inner_rect,
+        );
+        if let Some(entries) = &menu {
+            caspar_common::context_key::show(ui, tree_id, menu_key, at, |ui| {
+                menu_ui(ui, entries, &mut chosen)
+            });
+        }
         self.tree_views[page.index()] = (
             scrolled.inner_rect.height(),
             scrolled.state.clamped_offset().y,
@@ -655,6 +661,23 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
     }
 }
 
+/// The entries of a tree's context menu; the one chosen goes in `chosen`.
+fn menu_ui(ui: &mut Ui, entries: &[MenuEntry], chosen: &mut Option<MenuAction>) {
+    for entry in entries {
+        match entry {
+            MenuEntry::Separator => {
+                ui.separator();
+            }
+            MenuEntry::Action(action) => {
+                if ui.button(action.text()).clicked() {
+                    *chosen = Some(*action);
+                    ui.close();
+                }
+            }
+        }
+    }
+}
+
 /// Height of the header row: the 22x22 ≡ button.
 const HEADER_ROW_HEIGHT: f32 = 22.0;
 /// Height of the CH/L row: 22 px spin boxes plus the row's 2 px margins.
@@ -909,10 +932,11 @@ mod tests {
     #[test]
     fn the_menu_key_opens_the_row_menu_and_return_adds_the_item() {
         let ctx = egui::Context::default();
+        caspar_common::context_key::set_platform(&ctx, caspar_common::context_key::Platform::Linux);
         let mut panel = LibraryPanel::new(MockViewModel::new());
         frame(&ctx, &mut panel, Vec::new());
         frame(&ctx, &mut panel, Vec::new());
-        let (first, _) = frame(&ctx, &mut panel, vec![tab()]).expect("focus");
+        let (first, tree) = frame(&ctx, &mut panel, vec![tab()]).expect("focus");
         assert_eq!(first, tree_focus_id(Page::Tools));
         // Home is a category (no menu); Down is its first tool.
         frame(&ctx, &mut panel, vec![key(egui::Key::Home)]);
@@ -921,6 +945,17 @@ mod tests {
         frame(&ctx, &mut panel, vec![key(egui::Key::Menu)]);
         let texts = painted_after(&ctx, &mut panel);
         assert!(texts.iter().any(|t| t == "Add item"), "{texts:?}");
+        // At the centre of the tool's row (item 423): its row is the second,
+        // its rect starts past a 20 px indentation.
+        let menu = caspar_common::context_key::menu_rect(&ctx, first).expect("menu");
+        let row = TOOL_ROW_HEIGHT;
+        assert_eq!(
+            menu.min,
+            egui::pos2(
+                ((tree.left() + 20.0 + tree.right()) / 2.0).floor(),
+                (tree.top() + row * 1.5).floor()
+            )
+        );
         frame(&ctx, &mut panel, vec![key(egui::Key::ArrowDown)]);
         frame(&ctx, &mut panel, vec![key(egui::Key::Enter)]);
         let fired = MockViewModel::deliver(&mut panel);
@@ -932,6 +967,45 @@ mod tests {
         );
         let texts = painted_after(&ctx, &mut panel);
         assert!(!texts.iter().any(|t| t == "Add item"), "menu closed");
+    }
+
+    /// Item 423: Esc closes the keyboard menu and the tree has the keys
+    /// again; on macOS the Menu key opens nothing (Qt's Cocoa plugin makes
+    /// no keyboard context menu event).
+    #[test]
+    fn esc_closes_the_key_menu_and_the_tree_keeps_the_keys() {
+        use caspar_common::context_key::{set_platform, Platform};
+        for platform in [Platform::Linux, Platform::MacOs] {
+            let ctx = egui::Context::default();
+            set_platform(&ctx, platform);
+            let mut panel = LibraryPanel::new(MockViewModel::new());
+            frame(&ctx, &mut panel, Vec::new());
+            frame(&ctx, &mut panel, Vec::new());
+            let (tree, _) = frame(&ctx, &mut panel, vec![tab()]).expect("focus");
+            frame(&ctx, &mut panel, vec![key(egui::Key::Home)]);
+            frame(&ctx, &mut panel, vec![key(egui::Key::ArrowDown)]);
+            MockViewModel::deliver(&mut panel);
+            frame(&ctx, &mut panel, vec![key(egui::Key::Menu)]);
+            let texts = painted_after(&ctx, &mut panel);
+            assert_eq!(
+                texts.iter().any(|t| t == "Add item"),
+                platform == Platform::Linux,
+                "{platform:?}"
+            );
+            if platform == Platform::MacOs {
+                assert!(ctx.memory(|m| m.has_focus(tree)));
+                continue;
+            }
+            let (focused, _) =
+                frame(&ctx, &mut panel, vec![key(egui::Key::Escape)]).expect("focus back");
+            assert_eq!(focused, tree, "{platform:?}");
+            let texts = painted_after(&ctx, &mut panel);
+            assert!(!texts.iter().any(|t| t == "Add item"));
+            // The tree moves again: the menu did not take the arrows away.
+            let before = panel.tree(Page::Tools).current();
+            frame(&ctx, &mut panel, vec![key(egui::Key::ArrowUp)]);
+            assert_ne!(panel.tree(Page::Tools).current(), before);
+        }
     }
 
     /// The texts one more frame of `panel` paints in `ctx`.

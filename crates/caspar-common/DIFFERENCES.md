@@ -127,3 +127,24 @@ element, checks repeated attributes after the whole tag, and words the `<`,
   `TrackedChild` kills it, waits `DROP_WAIT` (20 ms), and leaves the rest of
   the wait to a `child-reaper` thread; the program stays tracked, so the
   quit sequence still waits for it. <!-- difference: common/tracked-child-drop-waits-briefly -->
+
+## Context menus from the keyboard (item 423, `context_key.rs`, `text_menu.rs`)
+
+See `docs/parity/context-menu-keys.md` for the Qt rules followed.
+
+- **A right click on a spin box that is not being typed in opens no menu.**
+  Qt opens the spin box menu on any right click. An Inspector number field
+  is an egui `DragValue`, which becomes a text field only once it has the
+  focus (Tab or a click), and only then does it have the menu, from the
+  Menu key or a right click. <!-- difference: common/spin-box-right-click-needs-focus (no test: an egui limit, DragValue draws no text field to open the menu on until it has the focus) -->
+- **The text menu's entries run as the keys egui fields take.** Qt calls
+  `QLineEdit::undo()` and friends; the Rust menu replays Ctrl+Z, Cut,
+  Copy, Paste, Delete or Ctrl+A to the field, so what each entry does is
+  what that key does in the field (egui's undo groups typing differently
+  from Qt's, see the `caspar-ui` undo entries). <!-- difference: common/text-menu-entries-are-keys -->
+
+## Left for later
+
+- Menus opened from the keyboard and the text field menus use egui's menu
+  look until PR #366 (`caspar_common::menu` drawn like QMenu) merges; then
+  `context_key::popup` and `text_menu` draw their entries with it. <!-- difference: common/menus-opened-from-keyboard-text-field -->

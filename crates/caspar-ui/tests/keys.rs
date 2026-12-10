@@ -490,6 +490,95 @@ fn alt_opens_the_menu_bar_without_a_mouse() {
     w.key(Key::Escape);
 }
 
+/// Item 423: the Menu key opens the focused widget's context menu as Qt
+/// does: the rundown row menu, Esc closing it with the keys back on the
+/// tree; a text field's standard menu, whose letters run an entry and which
+/// leaves out the key of an entry a window shortcut uses (Undo, Ctrl+Z, once
+/// the rundown can undo). On Windows Shift+F10 does the same, and is not F10.
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn context_menus_from_the_keyboard() {
+    use caspar_common::context_key::{set_platform, Platform};
+    // An entry only the row menu paints.
+    const ROW_ENTRY: &str = "Copy Properties";
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.frames(3);
+    w.click_text("Two", |r| r.min.x < 1100.0);
+    assert!(!w.shows(ROW_ENTRY));
+    w.key(Key::Menu);
+    assert!(w.shows(ROW_ENTRY), "Menu opened the row menu");
+    w.key(Key::Escape);
+    assert!(!w.shows(ROW_ENTRY), "Esc closed it");
+    assert_eq!(w.ran(), [], "the menu's keys ran no shortcut");
+    w.press("Ctrl+D");
+    assert!(w.disabled("Two"), "the tree has the keys again");
+
+    // Shift+F10 on Windows: with the default Preview Modifier (Shift) it is
+    // Clear on the preview channel, a shortcut, so Qt keeps it from Windows
+    // and no menu opens (`QWindowsKeyMapper` asks
+    // `hasShortcutForKeySequence`).
+    set_platform(w.ctx(), Platform::Windows);
+    w.press("Shift+F10");
+    assert!(!w.shows(ROW_ENTRY), "Shift+F10 is the preview Clear");
+    set_platform(w.ctx(), Platform::Linux);
+
+    // A text field: Qt's standard menu at the cursor.
+    w.click_text("Filter the Library", |_| true);
+    w.type_text("abc");
+    w.frames(2);
+    w.key(Key::Menu);
+    for entry in [
+        "Undo",
+        "Redo",
+        "Cut",
+        "Copy",
+        "Paste",
+        "Delete",
+        "Select All",
+    ] {
+        assert!(w.shows(entry), "{entry} in the field's menu");
+    }
+    // Ctrl+D above left the rundown something to undo: Edit > Undo (Ctrl+Z)
+    // is enabled, so the field's Undo shows no key (`ACCEL_KEY`).
+    assert!(!w.shows("Ctrl+Z"), "Undo's key is the window's");
+    assert!(w.shows("Ctrl+A"));
+    // Up: the last entry, Select All; Return runs it.
+    w.key(Key::ArrowUp);
+    w.key(Key::Enter);
+    w.frames(2);
+    assert!(!w.shows("Select All"), "the menu closed");
+    // `t`, Cut's mnemonic, cuts the selection at once.
+    w.key(Key::Menu);
+    assert!(w.shows("Cut"));
+    w.type_text("t");
+    w.frames(3);
+    assert!(!w.shows("Cut"), "the menu closed");
+    assert!(!w.shows("abc"), "the text was cut");
+    assert!(w.ctx().text_edit_focused(), "the field has the keys again");
+}
+
+/// Item 423: with another Preview Modifier, Shift+F10 is no shortcut, and
+/// on Windows it opens the focused widget's context menu instead of being
+/// a key (Windows' `WM_CONTEXTMENU`); elsewhere it stays a plain key.
+#[test]
+fn shift_f10_opens_the_menu_on_windows_when_no_shortcut_has_it() {
+    use caspar_common::context_key::{set_platform, Platform};
+    const ROW_ENTRY: &str = "Copy Properties";
+    let mut w = Window::open(RUNDOWN, &[("PreviewModifier", "Ctrl")]);
+    w.frames(3);
+    w.click_text("Two", |r| r.min.x < 1100.0);
+    set_platform(w.ctx(), Platform::Linux);
+    w.press("Shift+F10");
+    assert!(!w.shows(ROW_ENTRY), "a plain key on Linux");
+    set_platform(w.ctx(), Platform::Windows);
+    w.press("Shift+F10");
+    assert!(w.shows(ROW_ENTRY), "Shift+F10 opened the row menu");
+    let ran = format!("{:?}", w.ran());
+    assert!(!ran.contains("Clear"), "Shift+F10 is no F10: {ran}");
+    w.key(Key::Escape);
+    assert!(!w.shows(ROW_ENTRY));
+}
+
 // ---------------------------------------------------------------------------
 // What the keys do, run for real.
 

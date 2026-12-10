@@ -17,6 +17,8 @@ pub mod check_in_target;
 pub mod child_process;
 pub mod client_release;
 pub mod clip_window;
+#[cfg(feature = "egui")]
+pub mod context_key;
 pub mod contrast;
 #[cfg(feature = "egui")]
 pub mod dialog;
@@ -76,6 +78,8 @@ pub mod template_root;
 pub mod template_scan;
 #[cfg(feature = "egui")]
 pub mod text_fit;
+#[cfg(feature = "egui")]
+pub mod text_menu;
 pub mod time_trigger_rules;
 pub mod timecode;
 pub mod undo_snapshot;
