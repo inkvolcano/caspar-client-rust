@@ -20,7 +20,10 @@ pub enum Opened {
     NotRead,
     /// The file is now this tab's rundown. `loaded` is false when its XML
     /// was refused; the operator has been told which file and why.
-    Read { loaded: bool },
+    Read {
+        /// Whether the rundown's XML was taken.
+        loaded: bool,
+    },
 }
 
 /// What File > Save or Save As needs next.

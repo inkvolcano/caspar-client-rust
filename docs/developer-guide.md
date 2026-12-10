@@ -381,8 +381,9 @@ workspace, which executes it there (`HostedPanels::played`).
    and add a reproduction for each bug the original has to
    [known-issues-in-cpp-client.md](known-issues-in-cpp-client.md). See
    [Differences and known issues](#differences-and-known-issues).
-9. **Document the public API** and, once it stops moving, add
-   `#![deny(missing_docs)]`. See [Documentation](#documentation).
+9. **Document the public API.** Every crate root carries
+   `#![deny(missing_docs)]`, so an undocumented public item does not build.
+   See [Documentation](#documentation).
 10. **Open the PR against `main`.** Merge `origin/main` into your branch first;
     if `Cargo.lock` conflicts, take `main`'s and run `cargo build`.
 
@@ -603,12 +604,14 @@ terms and which C++ it ports, for example
 pub fn play_movie(...) -> String
 ```
 
-A crate whose public API has stopped moving adds `#![deny(missing_docs)]` to
-its `lib.rs`, and is added to `STABLE` in
-`crates/caspar-docs/tests/missing_docs.rs`, which fails if a listed crate
-loses the attribute and lists the crates that do not have it yet. Crates still
-being ported (or that several branches are editing at once) wait, so that the
-attribute does not make every parallel PR fail.
+Every library and binary root in the workspace has `#![deny(missing_docs)]`:
+an undocumented public item, field or variant does not build. A new crate or
+binary adds the attribute in its first commit;
+`crates/caspar-docs/tests/missing_docs.rs` reads the workspace members from
+the root `Cargo.toml` and fails if any `src/lib.rs`, `src/main.rs` or
+`src/bin/*.rs` lacks it. The `doc` CI job builds the docs with
+`RUSTDOCFLAGS=-D warnings`, so a broken intra-doc link or an unescaped
+`<placeholder>` (put it in backticks) fails as well.
 
 Build the docs locally with
 

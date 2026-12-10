@@ -38,8 +38,8 @@ pub type ItemXml = Vec<(String, String)>;
 /// One copy in the Shotbox.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ShotItem {
-    /// The item, as the panel and its checks read it. With a [`row`]
-    /// (`Self::row`) it follows the row.
+    /// The item, as the panel and its checks read it. With a
+    /// [`row`](Self::row) it follows the row.
     pub data: ItemData,
     /// The command's own properties, written back as they were read (only
     /// for a factory that keeps no [`row`](Self::row)).

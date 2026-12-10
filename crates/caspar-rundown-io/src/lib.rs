@@ -30,6 +30,7 @@
 //!
 //! Checked against the original's own functions by `oracle/rundown_io`; see
 //! `tests/oracle.rs` and `DIFFERENCES.md`.
+#![deny(missing_docs)]
 #![forbid(unsafe_code)]
 
 pub mod autosave;

@@ -51,11 +51,17 @@ use crate::verdict::{judge, Limits, Sample, Verdict};
 /// How a run is set up.
 #[derive(Debug, Clone)]
 pub struct Config {
+    /// How long to run (`--duration`).
     pub duration: Duration,
+    /// How often to sample (`--sample`).
     pub sample_every: Duration,
+    /// How often to time an AMCP round trip (`--probe`).
     pub probe_every: Duration,
+    /// How often the GPI box toggles an input (`--gpi`).
     pub gpi_every: Duration,
+    /// How often the Library is refreshed (`--refresh`).
     pub refresh_every: Duration,
+    /// How much growth is allowed.
     pub limits: Limits,
     /// Where to write every sample, if anywhere.
     pub csv: Option<PathBuf>,
@@ -68,6 +74,8 @@ pub struct Config {
 }
 
 impl Config {
+    /// The defaults of the command line for a run of `duration`, starting
+    /// `server_program` as the fake server.
     pub fn new(duration: Duration, server_program: PathBuf) -> Self {
         Config {
             duration,
@@ -86,7 +94,9 @@ impl Config {
 
 /// What a run measured and what it made of it.
 pub struct Report {
+    /// Every sample, oldest first.
     pub samples: Vec<Sample>,
+    /// What the samples add up to.
     pub verdict: Verdict,
 }
 
