@@ -5,7 +5,7 @@
 //!
 //! The panel never reaches into the rest of the client: it reads and writes
 //! item properties and asks for lists through [`deps::InspectorHost`], and it
-//! sends what happened as [`deps::InspectorEvent`]s. [`mock::MockHost`] is an
+//! sends what happened as [`deps::InspectorEvent`]s. `mock::MockHost` (feature `mock`) is an
 //! in-memory host for the example and the tests.
 //!
 //! ```text
@@ -19,6 +19,7 @@ pub mod dialog_position;
 pub mod form;
 pub mod invoke;
 pub mod key_value_dialog;
+#[cfg(any(test, feature = "mock"))]
 pub mod mock;
 pub mod output;
 pub mod panel;

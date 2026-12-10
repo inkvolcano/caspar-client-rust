@@ -388,4 +388,5 @@ pub fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
+#[cfg(any(test, feature = "mock"))]
 pub mod mock;

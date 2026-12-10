@@ -7,6 +7,7 @@
 
 pub mod audio_out;
 pub mod ffmpeg;
+#[cfg(any(test, feature = "mock"))]
 pub mod mock;
 pub mod pam;
 pub mod ts;
