@@ -241,16 +241,16 @@ async fn a_rundown_plays_on_its_server_and_the_shadow_in_order_and_on_time() {
     // AmcpDevice::writeMessage does.
     let expected: [(u64, &str); 10] = [
         // Play Now is sent inside the key press...
-        (0, "PLAY 1-30 \"loop\" CUT 1 Linear RIGHT"),
+        (0, "PLAY 1-30 \"loop\" CUT 0 Linear RIGHT"),
         // ...the scheduled plays after it, in the order they were scheduled.
-        (0, "PLAY 1-10 \"a\" CUT 1 Linear RIGHT"),
-        (0, "PLAY 1-20 \"one\" CUT 1 Linear RIGHT"),
-        (400, "PLAY 1-11 \"b\" CUT 1 Linear RIGHT"),
-        (700, "PLAY 1-20 \"two\" CUT 1 Linear RIGHT"),
+        (0, "PLAY 1-10 \"a\" CUT 0 Linear RIGHT"),
+        (0, "PLAY 1-20 \"one\" CUT 0 Linear RIGHT"),
+        (400, "PLAY 1-11 \"b\" CUT 0 Linear RIGHT"),
+        (700, "PLAY 1-20 \"two\" CUT 0 Linear RIGHT"),
         (1000, "STOP 1-11"),
-        (1034, "PLAY 2-10 \"n\" CUT 1 Linear RIGHT"),
-        (1200, "PLAY 1-20 \"three\" CUT 1 Linear RIGHT"),
-        (2000, "PLAY 1-30 \"loop\" CUT 1 Linear RIGHT"),
+        (1034, "PLAY 2-10 \"n\" CUT 0 Linear RIGHT"),
+        (1200, "PLAY 1-20 \"three\" CUT 0 Linear RIGHT"),
+        (2000, "PLAY 1-30 \"loop\" CUT 0 Linear RIGHT"),
         (2600, "STOP 1-30"),
     ];
     // The last still stays up and the stopped loop never plays again:
@@ -323,7 +323,7 @@ async fn a_server_that_is_down_is_skipped_and_the_shadow_still_plays() {
     let (at, line) = within("the shadow's command", backup.lines.recv())
         .await
         .unwrap();
-    assert_eq!(line, "PLAY 1-10 \"a\" CUT 1 Linear RIGHT");
+    assert_eq!(line, "PLAY 1-10 \"a\" CUT 0 Linear RIGHT");
     let at = at.saturating_duration_since(zero).as_millis() as u64;
     assert!((100..=100 + LATE).contains(&at), "read at {at} ms");
 }

@@ -55,7 +55,7 @@ pub struct Playback {
 }
 
 /// A gateway or its exit: the badge shows arrows instead of a channel.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Gateway {
     /// Whether this is an exit.
     pub is_exit: bool,
@@ -64,6 +64,13 @@ pub struct Gateway {
     /// For an exit, the label of the gateway it belongs to; the row reads
     /// "exit: label".
     pub exit_label: String,
+    /// The gateway's id, which "\u{2190} Return" on an exit asks for.
+    pub gateway_id: String,
+    /// An entrance's exit buttons, in order
+    /// (`caspar_rundown::Rundown::gateway_exit_buttons`). Empty on an exit.
+    pub exits: Vec<String>,
+    /// The exit the entrance takes now, drawn highlighted.
+    pub selected_exit: String,
 }
 
 /// A group's own parts.
@@ -147,6 +154,15 @@ pub struct RundownItem {
     pub highlight: Highlight,
     /// Set by the missing-media scan: what the warning says.
     pub missing_media: Option<String>,
+    /// A playing movie whose OSC time has not moved for a while
+    /// (`caspar_common::frozen_rules`): the row shows a red FROZEN badge.
+    pub frozen: bool,
+    /// The server's preview channel (0: none). While the preview redirect is
+    /// on ([`DisplaySettings::preview_redirect`]) a selected row's badge
+    /// shows it instead of the row's own channel.
+    pub preview_channel: i32,
+    /// A Shell Command row's command line, which the row shows as its label.
+    pub command_line: String,
     /// Counts the item's executions. The active strip flashes each time it
     /// goes up while the item is active, as `ActiveAnimation::start(1)` does
     /// at the end of every `executeCommand`.
@@ -190,6 +206,9 @@ impl RundownItem {
             group: None,
             highlight: Highlight::None,
             missing_media: None,
+            frozen: false,
+            preview_channel: 0,
+            command_line: String::new(),
             play_count: 0,
         }
     }
@@ -332,6 +351,11 @@ pub struct DisplaySettings {
     pub active_indicator: String,
     /// Settings > Autostep highlight; empty for the default purple.
     pub autostep_highlight: String,
+    /// Plays go to the preview channel now: Preview mode is on, or the
+    /// Preview Modifier key is held (`shouldPreviewRedirect`).
+    pub preview_redirect: bool,
+    /// Settings > Allow Shell Command items to run (`AllowShellCommands`).
+    pub allow_shell_commands: bool,
 }
 
 impl Default for DisplaySettings {
@@ -345,6 +369,8 @@ impl Default for DisplaySettings {
             channel_colors: ChannelColorSettings::default(),
             active_indicator: String::new(),
             autostep_highlight: String::new(),
+            preview_redirect: false,
+            allow_shell_commands: false,
         }
     }
 }
@@ -382,6 +408,44 @@ pub enum DragPayload {
     LibraryItem(String),
     /// One picture file from outside: a row's reference image.
     ImageFile(String),
+    /// Stored data from the Library (`application/library-dataitem`,
+    /// `<treeWidgetData>,,name`). Only a selected template row takes it.
+    LibraryData(String),
+}
+
+impl DragPayload {
+    /// What a drag that egui carries means to the rundown: its own rows, or
+    /// a Library drag (`caspar_panel_library::drag::LibraryDrag`).
+    pub fn from_dnd(ctx: &egui::Context) -> Option<DragPayload> {
+        if let Some(own) = egui::DragAndDrop::payload::<DragPayload>(ctx) {
+            return Some((*own).clone());
+        }
+        egui::DragAndDrop::payload::<caspar_panel_library::drag::LibraryDrag>(ctx)
+            .and_then(|drag| Self::from_library(&drag))
+    }
+
+    /// A Library drag as the rundown takes it.
+    pub fn from_library(drag: &caspar_panel_library::drag::LibraryDrag) -> Option<DragPayload> {
+        use caspar_panel_library::drag::{LIBRARY_DATA_ITEM_MIME, LIBRARY_ITEM_MIME};
+        if drag.mime == LIBRARY_ITEM_MIME {
+            Some(DragPayload::LibraryItem(drag.data.clone()))
+        } else if drag.mime == LIBRARY_DATA_ITEM_MIME {
+            Some(DragPayload::LibraryData(drag.data.clone()))
+        } else {
+            None
+        }
+    }
+
+    /// `RundownTemplateWidget::dropEvent`: the stored data's name, when the
+    /// payload is stored data.
+    pub fn template_data(&self) -> Option<String> {
+        match self {
+            DragPayload::LibraryData(data) if data.starts_with("<treeWidgetData>") => {
+                data.split(",,").nth(1).map(str::to_string)
+            }
+            _ => None,
+        }
+    }
 }
 
 /// Which item of the Tools menu was picked: the `Rundown::` type to add.
@@ -501,6 +565,36 @@ pub enum RundownAction {
         tab: TabId,
         /// "HH:MM:SS", or empty for none.
         hard_out: String,
+    },
+
+    // Gateway rows' buttons.
+    /// An exit button on a gateway entrance: the entrance takes that exit
+    /// from now on (`Rundown::select_gateway_exit`).
+    SelectGatewayExit {
+        /// The tab.
+        tab: TabId,
+        /// The gateway entrance.
+        item: ItemId,
+        /// The exit's label.
+        label: String,
+    },
+    /// "\u{2190} Return" on a gateway exit: select its entrance
+    /// (`Rundown::focus_jump_to_entrance`).
+    ReturnToEntrance {
+        /// The tab.
+        tab: TabId,
+        /// The gateway's id.
+        gateway_id: String,
+    },
+
+    /// Stored data from the Library dropped on the selected template row:
+    /// add it to the Inspector's template data (`AddTemplateDataEvent`, with
+    /// stored data on).
+    AddTemplateData {
+        /// The tab.
+        tab: TabId,
+        /// The stored data.
+        value: String,
     },
 
     // Search lands on a row in some tab.

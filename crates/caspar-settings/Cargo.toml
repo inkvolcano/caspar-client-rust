@@ -1,6 +1,6 @@
 [package]
 name = "caspar-settings"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
 description = "Where the C++ client and its Push tool keep their settings, read and written the way Qt does: QSettings INI, Windows registry and macOS preferences, the data folder, and named layouts"
@@ -18,4 +18,4 @@ core-foundation = "0.10"
 core-foundation-sys = "0.8"
 
 [dev-dependencies]
-tempfile = "3"
+tempfile = { workspace = true }

@@ -23,6 +23,7 @@ const STABLE: &[&str] = &[
     "caspar-perf",
     "caspar-preview",
     "caspar-push",
+    "caspar-screens",
     "caspar-sheets",
     "caspar-ui",
     "caspar-updater",

@@ -219,10 +219,11 @@ the window. Until each is, do not use the Rust client for a show that needs it.
 - **Server configuration** from Server Status says "not ported yet". (Item 104.)
 - **Watch folders** are not polled.
 - **Layout presets** can be used but not saved from Settings.
-- **Server Status** process control, sheet cache, relay and release checks are
-  empty.
-- Services still to be joined from Settings: relay, template push, GPI box,
-  web server and keep-awake.
+- **Server Status** process control and release checks are empty. (The sheet
+  cache and relay rows work.)
+- Services still to be joined from Settings: the relay page's Test and List
+  buttons (the relay itself polls), template push, GPI box, web server and
+  keep-awake.
 - **Install and Put Back on macOS and Linux** are by hand, as above.
 - Keypad Enter as a hotkey (see *Keyboard*), and HTTP cookies and non-Basic
   authentication (see *Network items*) are not planned for the first release.

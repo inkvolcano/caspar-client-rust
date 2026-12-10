@@ -5,7 +5,7 @@
 //! `MainWindow::widgetById`. A placeholder is deliberately plain: enough to
 //! see the layout, the theme and the header colours working.
 
-use eframe::egui::{self, Color32, RichText, Ui};
+use eframe::egui::{Color32, Ui};
 
 use crate::color::Rgba;
 use crate::hosted::{HostedPanels, HttpLogHostOf, PerformanceHostOf, ShellHost};
@@ -159,10 +159,6 @@ impl PanelContext<'_> {
     }
 }
 
-fn placeholder_note(ui: &mut Ui, text: &str) {
-    ui.label(RichText::new(text).small().weak());
-}
-
 /// Draws panel `kind`.
 pub fn draw(kind: PanelKind, ui: &mut Ui, cx: &mut PanelContext<'_>) {
     match kind {
@@ -183,7 +179,18 @@ pub fn draw(kind: PanelKind, ui: &mut Ui, cx: &mut PanelContext<'_>) {
             cx.rebuild_layout |= requests.rebuild_layout;
         }
         PanelKind::Library => cx.hosted.library.ui(ui),
-        PanelKind::Inspector | PanelKind::SimpleInspector => inspector(ui, cx),
+        PanelKind::Inspector => {
+            let hosted = &mut *cx.hosted;
+            hosted
+                .inspector
+                .ui(ui, &mut hosted.rundown.model, &mut cx.host);
+        }
+        PanelKind::SimpleInspector => {
+            let hosted = &mut *cx.hosted;
+            hosted
+                .inspector
+                .simple_ui(ui, &mut hosted.rundown.model, &mut cx.host);
+        }
         PanelKind::Clock => cx.hosted.clock.ui(ui, &mut cx.host),
         PanelKind::ServerStatus => cx.hosted.server_status.ui(ui, &mut cx.host),
         PanelKind::Activity => cx.hosted.activity.ui(ui, &mut cx.host),
@@ -243,31 +250,6 @@ fn duration_colours(config: &crate::config::Config) -> (Color32, Color32) {
         ),
         pick("ClockShadowColor", Color32::from_rgb(55, 55, 55)),
     )
-}
-
-fn inspector(ui: &mut Ui, cx: &PanelContext<'_>) {
-    let Some(item) = cx.selected.and_then(|i| cx.data.rundown.get(i)) else {
-        placeholder_note(ui, "Select a rundown item to inspect it.");
-        return;
-    };
-    egui::Grid::new("inspector")
-        .num_columns(2)
-        .striped(true)
-        .show(ui, |ui| {
-            for (k, v) in [
-                ("Type", item.kind.to_string()),
-                ("Label", item.label.to_string()),
-                ("Device", item.device.to_string()),
-                ("Channel", item.channel.to_string()),
-                ("Video layer", item.layer.to_string()),
-                ("Delay", item.delay.to_string()),
-                ("Duration", item.duration.to_string()),
-            ] {
-                ui.label(k);
-                ui.label(v);
-                ui.end_row();
-            }
-        });
 }
 
 /// The main column: the rundown panel.

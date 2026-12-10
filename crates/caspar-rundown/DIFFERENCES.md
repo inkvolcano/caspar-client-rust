@@ -10,6 +10,12 @@ port's tests state the behaviour chosen here.
   link, note, story id and (for anything but a group) its trigger bank. The
   port moves the row itself, so it keeps its id and everything on its command
   (`edit::tests::grouped_rows_keep_everything_on_their_commands`).
+- **A linked clone and a Ctrl+drag copy keep the whole command** but for the
+  trigger bank and the Simple Mode slot. The original made them through the
+  same `cloneItem()`, so the copy of a disabled item was enabled, lost its
+  note, story id and embedded transforms, and took the preview channel as its
+  own channel when it was made during a preview
+  (`command_impl::tests::a_duplicate_keeps_the_command_but_not_its_bank_or_simple_mode_slot`).
 - **An inner group moves up and down inside its outer group.** The original
   took the row number inside the outer group and used it at the top level, so
   Move Up put an inner group somewhere in the top level and Move Down never

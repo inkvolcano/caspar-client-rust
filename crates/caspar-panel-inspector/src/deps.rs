@@ -1,25 +1,27 @@
-//! Stand-ins for crates that are not merged yet.
+//! What the panel needs from the rest of the client.
 //!
-//! The Inspector edits rundown items (`caspar-core` commands), reads the
-//! database (`caspar-db`), and asks a handful of subsystems for answers (media
-//! scanner, reference pictures, sheets, NDI, watch folders). None of those
-//! crates is merged, so this file names the interface the panel needs from
-//! each of them, as [`InspectorHost`]. The shell implements it over the real
-//! crates; `examples/inspector.rs` implements it over mock data.
+//! The Inspector edits rundown items (caspar-commands' `Command`), reads the
+//! database (caspar-db's models) and asks a handful of subsystems for answers
+//! (media scanner, reference pictures, sheets, NDI, watch folders). The data
+//! types are the real crates' own; [`InspectorHost`] is the interface the
+//! panel asks through. The shell implements it over the running client
+//! (`caspar-ui/src/host/inspector.rs`); `mock::MockHost` (feature `mock`) implements
+//! it over in-memory data for the example and the tests.
 //!
-//! Each item says which crate it stands in for. Reconciliation happens at
-//! merge: the names of the properties are the C++ getter names without `get`,
-//! so `getTransitionDuration()` is `"transitionDuration"`.
+//! Properties are named as the C++ getters without `get`, so
+//! `getTransitionDuration()` is `"transitionDuration"`.
 
 use std::fmt;
 
-/// A rundown item, as the host knows it. Stands in for `AbstractCommand*`.
+use caspar_commands::Command;
+
+/// A rundown item, as the host knows it: the `AbstractCommand*` the C++ holds.
 /// An id whose item has gone away answers `None` from [`InspectorHost::kind`],
 /// which is what the C++ `QPointer<...>` checks were for.
 pub type ItemId = u64;
 
-/// Which command type an item is (the C++ `dynamic_cast` targets).
-/// Stands in for caspar-core's command enum.
+/// Which command type an item is (the C++ `dynamic_cast` targets): one per
+/// [`Command`] variant. The panel keys its sections on it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ItemKind {
     /// Mixer anchor point.
@@ -112,19 +114,67 @@ pub enum ItemKind {
     Volume,
 }
 
-/// The library entry behind the selected item (`LibraryModel`). Stands in for
-/// caspar-core's `LibraryModel`.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct LibraryItem {
-    /// The server's name.
-    pub device_name: String,
-    /// The media or template name.
-    pub name: String,
-    /// The label.
-    pub label: String,
-    /// `Rundown::MOVIE`, `Rundown::TEMPLATE`, ... as the C++ spells them.
-    pub kind: String,
+impl ItemKind {
+    /// The kind of a command: the class the C++ `dynamic_cast`s find.
+    pub fn of(command: &Command) -> ItemKind {
+        match command {
+            Command::Anchor(_) => ItemKind::Anchor,
+            Command::Audio(_) => ItemKind::Audio,
+            Command::BlendMode(_) => ItemKind::BlendMode,
+            Command::Brightness(_) => ItemKind::Brightness,
+            Command::Chroma(_) => ItemKind::Chroma,
+            Command::ClearOutput(_) => ItemKind::ClearOutput,
+            Command::Clip(_) => ItemKind::Clip,
+            Command::Commit(_) => ItemKind::Commit,
+            Command::Contrast(_) => ItemKind::Contrast,
+            Command::Crop(_) => ItemKind::Crop,
+            Command::Custom(_) => ItemKind::Custom,
+            Command::DeckLinkInput(_) => ItemKind::DeckLinkInput,
+            Command::FadeToBlack(_) => ItemKind::FadeToBlack,
+            Command::FileRecorder(_) => ItemKind::FileRecorder,
+            Command::Fill(_) => ItemKind::Fill,
+            Command::Gateway(_) => ItemKind::Gateway,
+            Command::GpiOutput(_) => ItemKind::GpiOutput,
+            Command::Grid(_) => ItemKind::Grid,
+            Command::Group(_) => ItemKind::Group,
+            Command::Html(_) => ItemKind::Html,
+            Command::HttpGet(_) => ItemKind::HttpGet,
+            Command::HttpPost(_) => ItemKind::HttpPost,
+            Command::ImageScroller(_) => ItemKind::ImageScroller,
+            Command::Keyer(_) => ItemKind::Keyer,
+            Command::Levels(_) => ItemKind::Levels,
+            Command::Movie(_) => ItemKind::Movie,
+            Command::NdiInput(_) => ItemKind::NdiInput,
+            Command::Opacity(_) => ItemKind::Opacity,
+            Command::OscOutput(_) => ItemKind::OscOutput,
+            Command::Perspective(_) => ItemKind::Perspective,
+            Command::Playout(_) => ItemKind::Playout,
+            Command::Print(_) => ItemKind::Print,
+            Command::Reset(_) => ItemKind::Reset,
+            Command::Rotation(_) => ItemKind::Rotation,
+            Command::RouteChannel(_) => ItemKind::RouteChannel,
+            Command::RouteVideolayer(_) => ItemKind::RouteVideolayer,
+            Command::Saturation(_) => ItemKind::Saturation,
+            Command::Separator(_) => ItemKind::Separator,
+            Command::Shell(_) => ItemKind::Shell,
+            Command::SolidColor(_) => ItemKind::SolidColor,
+            Command::Still(_) => ItemKind::Still,
+            Command::StopAutoLoops(_) => ItemKind::StopAutoLoops,
+            Command::Template(_) => ItemKind::Template,
+            Command::Volume(_) => ItemKind::Volume,
+        }
+    }
+
+    /// The kind of a rundown row by its type name (`MOVIE`, `GROUP`, ...);
+    /// `None` for a type no command answers.
+    pub fn from_type(type_name: &str) -> Option<ItemKind> {
+        Command::for_item_type(type_name).map(|c| ItemKind::of(&c))
+    }
 }
+
+/// The library entry behind the selected item (`LibraryModel`). Its
+/// `r#type` is `Rundown::MOVIE`, `Rundown::TEMPLATE`, ... as the C++ spells them.
+pub use caspar_db::models::LibraryModel as LibraryItem;
 
 /// The library type names the Inspector compares against (`Rundown::` in Global.h).
 pub mod rundown_type {
@@ -150,63 +200,12 @@ pub mod rundown_type {
 /// 3 boolean, 4 colour, 5 cycle) and cycle values.
 pub use caspar_db::models::KeyValueModel as KeyValue;
 
-/// The embedded transform of a content item (`TransformData`). Stands in for
-/// caspar-core's `TransformData`.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct TransformData {
-    /// Position and scale.
-    pub fill: Option<TransformFill>,
-    /// Opacity, 0 to 1.
-    pub opacity: Option<f32>,
-    /// Rotation in degrees.
-    pub rotation: Option<f32>,
-    /// Anchor point.
-    pub anchor: Option<(f32, f32)>,
-    /// left, top, right, bottom
-    pub crop: Option<[f32; 4]>,
-    /// x, y, width, height
-    pub clip: Option<[f32; 4]>,
-    /// Brightness.
-    pub brightness: Option<f32>,
-    /// Contrast.
-    pub contrast: Option<f32>,
-    /// Saturation.
-    pub saturation: Option<f32>,
-    /// Volume.
-    pub volume: Option<f32>,
-    /// An entrance animation.
-    pub entrance: Option<TransformEntrance>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-/// A transform's fill: position and scale.
-pub struct TransformFill {
-    /// Left, as a ratio of the width.
-    pub x: f32,
-    /// Top, as a ratio of the height.
-    pub y: f32,
-    /// Horizontal scale.
-    pub scale_x: f32,
-    /// Vertical scale.
-    pub scale_y: f32,
-    /// The fifth member of `TransformData::Fill`; the Inspector always writes false.
-    pub flag: bool,
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-/// An entrance animation: one property tweened in.
-pub struct TransformEntrance {
-    /// The property animated.
-    pub property: String,
-    /// Its starting value.
-    pub from: f32,
-    /// Its end value.
-    pub to: f32,
-    /// Length in frames.
-    pub duration: i32,
-    /// The tween.
-    pub tween: String,
-}
+/// The embedded transform of a content item (`TransformData`), with its parts.
+pub use caspar_commands::transform::{
+    Anchor as TransformAnchor, Clip as TransformClip, Crop as TransformCrop,
+    Entrance as TransformEntrance, Fill as TransformFill,
+};
+pub use caspar_commands::TransformData;
 
 /// A property value. The C++ getters return `bool`, `int`, `float` or
 /// `QString`; the few structured ones have their own variants.
@@ -312,36 +311,15 @@ pub enum ListKind {
     Device,
 }
 
-/// A server as the database has it (`DeviceModel`). Stands in for caspar-db.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct DeviceInfo {
-    /// The database id.
-    pub id: i32,
-    /// The server's name.
-    pub name: String,
-    /// Its address.
-    pub address: String,
-    /// Its AMCP port.
-    pub port: i32,
-    /// Comma separated, one per channel, as `getChannelFormats()` returns it.
-    pub channel_formats: String,
-    /// Its locked channel; 0 for none.
-    pub locked_channel: i32,
-    /// Its template folder.
-    pub template_path: String,
-    /// Whether it is a shadow system.
-    pub shadow: bool,
-}
+/// A server as the database has it (`DeviceModel`).
+pub use caspar_db::models::DeviceModel as DeviceInfo;
 
-/// A video format (`FormatModel`). Stands in for caspar-db.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct FormatInfo {
-    /// Width in pixels.
-    pub width: i32,
-    /// Height in pixels.
-    pub height: i32,
-    /// `getFramesPerSecond()` is a string in the database; this is its `toDouble()`.
-    pub fps: f64,
+/// A video format (`FormatModel`).
+pub use caspar_db::models::FormatModel as FormatInfo;
+
+/// `FormatModel::getFramesPerSecond().toDouble()`: 0 when it is not a number.
+pub fn format_fps(format: &FormatInfo) -> f64 {
+    qtcompat::to_double(&format.frames_per_second).unwrap_or(0.0)
 }
 
 /// Things the Inspector tells the rest of the client (`EventManager::fire...`).
@@ -373,14 +351,9 @@ pub enum InspectorEvent {
     ExecutePlayout(PlayoutType),
 }
 
-/// The playout command a section asks for (`Playout::PlayoutType`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PlayoutType {
-    /// Invoke.
-    Invoke,
-    /// Update.
-    Update,
-}
+/// The playout command a section asks for (`Playout::PlayoutType`); the
+/// Inspector asks for `Invoke` and `Update`.
+pub use caspar_common::playout::PlayoutType;
 
 /// An answer that may still be on its way.
 #[derive(Clone, Debug, PartialEq)]

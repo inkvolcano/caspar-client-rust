@@ -6,7 +6,7 @@
 //! `SettingsServices`: what reaches the event bus and the servers is real
 //! (status bar messages, library refreshes, OSC output and layout events,
 //! Test Connection on a live `AmcpDevice`); the services whose crates have
-//! not merged yet (relay, sheets, template push, updater, web server)
+//! not merged yet (relay, sheets, template push, web server)
 //! are answered by the settings crate's recording stand-in until they land.
 //!
 //! With this the Servers section does what the original's does end to end:
@@ -29,6 +29,8 @@ use caspar_panel_settings::deps::{
     ServiceEvent, SettingsBackend, SettingsServices, SheetsProject,
 };
 use caspar_panel_settings::mock::RecordingServices;
+
+use crate::settings_services::updates::UpdateServices;
 
 /// The original's lookups return an empty model when nothing matches.
 fn found<T>(model: T, name: &str) -> Option<T> {
@@ -187,6 +189,9 @@ pub struct CoreServices {
     /// Check for Updates... was pressed and the window has not opened the
     /// update dialog yet.
     update_requested: bool,
+    /// Update source, token and the server release rows
+    /// ([`crate::settings_services::updates`]).
+    pub updates: UpdateServices,
     /// The services not ported yet.
     pub pending: RecordingServices,
 }
@@ -202,6 +207,7 @@ impl CoreServices {
             gpi_bindings: Vec::new(),
             hotkeys_changed: false,
             update_requested: false,
+            updates: UpdateServices::default(),
             pending: RecordingServices::default(),
         }
     }
@@ -348,11 +354,11 @@ impl SettingsServices for CoreServices {
     }
 
     fn server_release_notice_enabled(&self) -> bool {
-        self.pending.server_release_notice_enabled()
+        self.updates.server_release_notice_enabled()
     }
 
     fn set_server_release_notice(&mut self, on: bool) {
-        self.pending.set_server_release_notice(on);
+        self.updates.set_server_release_notice(on);
     }
 
     fn reference_source(&self) -> String {
@@ -527,15 +533,15 @@ impl SettingsServices for CoreServices {
     }
 
     fn update_sources(&self) -> Vec<String> {
-        self.pending.update_sources()
+        self.updates.update_sources()
     }
 
     fn update_source(&self) -> String {
-        self.pending.update_source()
+        self.updates.update_source()
     }
 
     fn update_token(&self) -> String {
-        self.pending.update_token()
+        self.updates.update_token()
     }
 
     /// The window opens the Help menu's update dialog
@@ -584,11 +590,11 @@ impl SettingsServices for CoreServices {
     }
 
     fn server_releases_api(&self) -> String {
-        self.pending.server_releases_api()
+        self.updates.server_releases_api()
     }
 
     fn server_nightlies_root(&self) -> String {
-        self.pending.server_nightlies_root()
+        self.updates.server_nightlies_root()
     }
 }
 

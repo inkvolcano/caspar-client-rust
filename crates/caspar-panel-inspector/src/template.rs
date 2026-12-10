@@ -324,7 +324,7 @@ impl TemplateSection {
     /// `addTemplateData`: a value dropped from elsewhere replaces the table
     /// with a single `f0` row.
     pub fn add_template_data(&mut self, cx: &mut Ctx, value: &str, stored_data: bool) {
-        if self.library.as_ref().map(|l| l.kind.as_str())
+        if self.library.as_ref().map(|l| l.r#type.as_str())
             != Some(crate::deps::rundown_type::TEMPLATE)
         {
             return;

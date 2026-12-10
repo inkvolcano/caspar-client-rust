@@ -105,7 +105,8 @@ impl MockHost {
                 device_name: "Studio".into(),
                 name: name.into(),
                 label: name.into(),
-                kind: library_kind.into(),
+                r#type: library_kind.into(),
+                ..LibraryItem::default()
             },
         );
         id
@@ -180,16 +181,8 @@ impl InspectorHost for MockHost {
 
     fn format(&self, name: &str) -> FormatInfo {
         match name {
-            "720p5000" => FormatInfo {
-                width: 1280,
-                height: 720,
-                fps: 50.0,
-            },
-            _ => FormatInfo {
-                width: 1920,
-                height: 1080,
-                fps: 25.0,
-            },
+            "720p5000" => FormatInfo::new(0, name, 1280, 720, "50"),
+            _ => FormatInfo::new(0, name, 1920, 1080, "25"),
         }
     }
 
