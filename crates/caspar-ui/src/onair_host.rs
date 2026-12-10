@@ -427,17 +427,23 @@ impl OnAirHost {
         // Qt delivers posted events before timers: otherwise every playing
         // clip's frozen check would find its time standing still.
         let mut shot_outputs = Vec::new();
+        let mut rows = Vec::new();
         for (owner, message) in self.movies.take() {
             match owner {
-                Owner::Row(item) => events.extend(
-                    self.playout
-                        .movie_osc(rundown, host, env, now, item, message),
-                ),
+                Owner::Row(item) => rows.push((item, message)),
                 Owner::Shot(key) => {
                     shot_outputs.extend(self.shots.movie_osc(key, message, env, now))
                 }
             }
         }
+        events.extend(self.playout.movie_osc_all(
+            rundown,
+            host,
+            env,
+            now,
+            self.rows_generation,
+            rows,
+        ));
         events.extend(self.playout.poll(rundown, host, env, now));
         events.append(&mut self.ended);
         events.extend(self.finished_programs());
@@ -458,8 +464,9 @@ impl OnAirHost {
     /// The rundown's [`CoreRundownVm::tab_rows_generation`](crate::rundown_vm::CoreRundownVm::tab_rows_generation)
     /// before a [`frame`](Self::frame): the same number as last time means
     /// the movie rows have not changed. Not set, every resync walks the rows.
-    pub fn set_rows_generation(&mut self, generation: u64) {
-        self.rows_generation = Some(generation);
+    /// `None` while the tab has edits its rows were not built from yet.
+    pub fn set_rows_generation(&mut self, generation: Option<u64>) {
+        self.rows_generation = generation;
     }
 
     /// Whether [`frame`](Self::frame) has work now with no effects given:

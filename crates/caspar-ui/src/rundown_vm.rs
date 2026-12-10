@@ -484,6 +484,13 @@ impl CoreRundownVm {
         self.tab_generations.get(&tab).copied().unwrap_or(0)
     }
 
+    /// Whether the rows of `tab` were built after its last edit: until they
+    /// are, [`CoreRundownVm::tab_rows_generation`] does not say yet that
+    /// the tab changed.
+    pub fn tab_rows_settled(&self, tab: TabId) -> bool {
+        !self.stale_all && !self.stale.contains(&tab)
+    }
+
     /// The tab Edit > Undo and Redo act on: the undo group's active stack
     /// (`QUndoGroup::activeStack`). Usually the focused pane's current tab,
     /// but the original moves it only where `RundownWidget` calls

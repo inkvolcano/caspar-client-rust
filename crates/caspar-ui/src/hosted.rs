@@ -515,7 +515,12 @@ impl HostedPanels {
         for tab in tabs {
             let tab_effects = effects.remove(&tab).unwrap_or_default();
             let onair = self.onair.entry(tab).or_default();
-            onair.set_rows_generation(self.rundown.model.tab_rows_generation(tab));
+            let model = &self.rundown.model;
+            onair.set_rows_generation(
+                model
+                    .tab_rows_settled(tab)
+                    .then(|| model.tab_rows_generation(tab)),
+            );
             onair.poll_programs();
             if tab_effects.is_empty() && !onair.due() {
                 continue;
