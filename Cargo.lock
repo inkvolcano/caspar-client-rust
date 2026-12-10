@@ -1137,6 +1137,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "caspar-real-server"
+version = "2.3.1"
+dependencies = [
+ "base64 0.23.1",
+ "caspar-commands",
+ "caspar-core",
+ "caspar-db",
+ "caspar-onair",
+ "caspar-rundown",
+ "image",
+ "roxmltree",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "caspar-repository"
 version = "2.3.1"
 dependencies = [
