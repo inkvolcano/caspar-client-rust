@@ -93,12 +93,9 @@ impl VolumeCommand {
     }
 
     pub(crate) fn write_own(&self, writer: &mut XmlWriter) {
-        writer.write_text_element("volume", &qt::number_f32(self.volume));
-        writer.write_text_element(
-            "transitionDuration",
-            &qt::number_i32(self.transition_duration),
-        );
+        writer.write_text_element("volume", &qtcompat::fmt_g(f64::from(self.volume)));
+        writer.write_text_element("transitionDuration", &self.transition_duration.to_string());
         writer.write_text_element("tween", &self.tween);
-        writer.write_text_element("defer", qt::bool_text(self.defer));
+        writer.write_text_element("defer", text::bool_text(self.defer));
     }
 }

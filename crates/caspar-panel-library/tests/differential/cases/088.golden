@@ -1,0 +1,30 @@
+== loaded
+servers|All|0|All=1|S_1=0
+filter||0
+sort|name
+page|Audio (0)
+page|Images (0)
+page|Templates (2)
+row|a b/𐐨ω00710|3948|a b/𐐨ω00710|S 1|TEMPLATE|0|02:39:23:07
+row|clips/２|557|clips/２|S_1|TEMPLATE|0|01:16:17:12
+page|Videos (1)
+row|go١٢ıǄ|2309|go١٢ıǄ|S_1|MOVIE|37|01:07:55.17
+page|Stored Data (1)
+row|9カi|30|9カi|Ünïcode|DATA|42|02:58:32:00
+page|Presets (5)
+row|0OPENERi|1|<items><item/></items>
+row|CLIPS/Bb|12|
+row|I|20|<items><item/></items>
+row|😀|51|<items/>
+row|10a2|69|<items/>
+== filter\pOpener
+servers|All|0|All=1|S_1=0
+filter|Opener|1
+sort|name
+page|Audio (0)
+page|Images (0)
+page|Templates (0)
+page|Videos (0)
+page|Stored Data (0)
+page|Presets (1)
+row|0OPENERi|1|<items><item/></items>

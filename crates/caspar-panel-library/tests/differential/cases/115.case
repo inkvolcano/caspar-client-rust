@@ -1,0 +1,19 @@
+config|OgrafEnabled|false
+config|UseDropFrameNotation|true
+config|LibrarySortBy|Largest
+server|12|Ｓtudio|127.0.0.5|No
+server|15|x|127.0.0.3|yes
+item|999|CLIPS/ΩＡ|12|4|15|01:24:56:29|2000|20251201120000
+item|3415|ssi9ａ|12|2|5|01:01:27:18|4000|20171104171813
+item|640|aς|12|1|12|00:48:31:06|53304589570|20180108203316
+item|2979|-2|12|5|43|\z|2000|
+item|1809|z|15|3|7|12:34|3000|20210611214235
+item|3034|_/ß-ss|12|2|-7|02:51:34:04|301899571051|20210828180409
+item|1940|Ünï/ss𐐨Z|12|2|\z|00:27:28:02|0|20180928163306
+item|3135|ambａ|12|5|44|00:57:57:20|1024|20170904054403
+item|3623|_/OPENER𐐀9😀|12|2|13|00:00:10|4000|\z
+preset|8|é|<items><item/></items>
+preset|17|�'|
+preset|34|a b/B|
+preset|3|%/Ａİ２|
+step|filter|-

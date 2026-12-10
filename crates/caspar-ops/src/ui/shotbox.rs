@@ -96,7 +96,12 @@ impl ShotboxPanel {
                     )
                     .clicked()
                     {
+                        // toggleExpandCollapse: PanelHelper::setPanelCollapsed.
                         self.collapsed = !self.collapsed;
+                        cx.config.set(
+                            "PanelCollapsed_Shotbox",
+                            if self.collapsed { "true" } else { "" },
+                        );
                         ui.close();
                     }
                 })
