@@ -7,6 +7,8 @@
 //! writes to a wire or a disk is checked against the compiled original by
 //! `oracle/sheets` (golden files in `tests/golden`).
 
+#![deny(missing_docs)]
+
 pub mod actions_dialog;
 pub mod cache_server;
 pub mod connection;

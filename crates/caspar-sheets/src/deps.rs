@@ -16,15 +16,20 @@ use std::sync::RwLock;
 /// A device as far as the sheets code cares: its name and its template folder.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Device {
+    /// The server's name.
     pub name: String,
+    /// Its template folder.
     pub template_path: String,
 }
 
 /// `DatabaseManager::getConfigurationByName` / `updateConfiguration` / `getDevice`.
 /// A missing setting reads as empty, as it does in the original.
 pub trait Settings: Send + Sync {
+    /// The value of row `name`; empty when there is none.
     fn get(&self, name: &str) -> String;
+    /// Sets row `name` to `value`.
     fn set(&self, name: &str, value: &str);
+    /// Every configured server.
     fn devices(&self) -> Vec<Device>;
 
     /// `getDeviceByName`: an empty device when there is none.
@@ -44,15 +49,18 @@ pub struct MemorySettings {
 }
 
 impl MemorySettings {
+    /// Empty settings.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// These settings with `name` set to `value`.
     pub fn with(self, name: &str, value: &str) -> Self {
         self.set(name, value);
         self
     }
 
+    /// Replaces the servers.
     pub fn set_devices(&self, devices: Vec<Device>) {
         *self.devices.write().unwrap() = devices;
     }
@@ -87,15 +95,23 @@ impl Settings for MemorySettings {
 /// `TemplateInstaller`, the receiving half of a template push. The cache server
 /// routes `/templates` to it and the relay client installs through it.
 pub trait TemplatePacks: Send + Sync {
+    /// Whether template push is on.
     fn is_enabled(&self) -> bool;
+    /// The push token clients must send.
     fn token(&self) -> String;
+    /// The templates folder.
     fn templates_root(&self) -> String;
+    /// What `/templates/identify` answers.
     fn identify(&self) -> Value;
+    /// Whether `peer` is locked out after bad tokens.
     fn is_throttled(&self, peer: &str) -> bool;
+    /// Counts a bad token from `peer`.
     fn note_bad_token(&self, peer: &str);
+    /// Clears `peer`'s bad tokens.
     fn note_good_token(&self, peer: &str);
     /// Relative path -> digest; Git blob digests when `git_style`.
     fn pack_digests(&self, pack: &str, git_style: bool) -> BTreeMap<String, String>;
+    /// What `/templates/packs` answers.
     fn list_packs(&self) -> Value;
     /// The description and whether the pack was found.
     fn describe_pack(&self, pack: &str) -> (Value, bool);

@@ -23,10 +23,12 @@ pub const PAGE_HTML: &str = include_str!("live_run_sheet_page.html");
 /// `Rundown::DEFAULT_NAME`: the name of a rundown that was never saved.
 pub const DEFAULT_RUNDOWN_NAME: &str = "";
 
+/// Whether the live run sheet is on (`LiveRunSheet`).
 pub fn is_enabled(settings: &dyn Settings) -> bool {
     settings.get("LiveRunSheet") == "true"
 }
 
+/// Turns the live run sheet on or off.
 pub fn set_enabled(settings: &dyn Settings, on: bool) {
     settings.set("LiveRunSheet", if on { "true" } else { "false" });
 }
@@ -37,8 +39,11 @@ pub use caspar_common::playout::PlayoutType;
 /// A clip's own time from the server (`AbstractRundownWidget::clipTime`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ClipTime {
+    /// Seconds played.
     pub elapsed: f64,
+    /// The clip's length in seconds.
     pub total: f64,
+    /// Whether it is paused.
     pub paused: bool,
 }
 
@@ -47,14 +52,23 @@ pub struct ClipTime {
 pub struct ItemView {
     /// The UI's id for the item's command.
     pub id: u64,
+    /// Depth in the tree; 0 at the top.
     pub depth: i32,
+    /// The label.
     pub label: String,
+    /// The media or template name.
     pub name: String,
+    /// The item type.
     pub kind: String,
+    /// The server's name.
     pub device_name: String,
+    /// The channel.
     pub channel: i32,
+    /// The video layer.
     pub layer: i32,
+    /// The item's note.
     pub note: String,
+    /// Whether the item is disabled.
     pub disabled: bool,
     /// Planned length in seconds from the timing bar, `-1` for none.
     pub length: f64,
@@ -69,20 +83,26 @@ pub struct ItemView {
 pub struct RundownView {
     /// The rundown's path (`getActiveRundown`), empty for an unsaved one.
     pub path: String,
+    /// Whether the rundown's tab is the one shown.
     pub on_screen: bool,
     /// The timing bar's hard out, empty for none.
     pub hard_out: String,
+    /// The items, in tree order.
     pub items: Vec<ItemView>,
 }
 
 /// One channel's loudness, as the meters panel has it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LoudnessView {
+    /// The server's name.
     pub server: String,
+    /// The channel.
     pub channel: i32,
     /// LUFS; not finite = no reading.
     pub short_term: f64,
+    /// Integrated loudness, LUFS.
     pub integrated: f64,
+    /// Whether there is a reading.
     pub measured: bool,
 }
 
@@ -112,6 +132,7 @@ pub struct LiveRunSheet {
 }
 
 impl LiveRunSheet {
+    /// A run sheet reading `settings`.
     pub fn new(settings: Arc<dyn Settings>) -> Self {
         Self {
             settings,

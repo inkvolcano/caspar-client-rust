@@ -8,27 +8,37 @@ use egui::{Color32, RichText};
 /// The editor's form for one definition (`editDefinition`).
 #[derive(Debug, Clone)]
 pub struct DefinitionForm {
+    /// The button's label; may contain `{COLUMN}` placeholders.
     pub label: String,
     /// Empty = default.
     pub color: String,
+    /// The template it plays.
     pub template_name: String,
+    /// The channel it plays on.
     pub channel: i32,
+    /// The video layer it plays on.
     pub videolayer: i32,
+    /// The template data, as `key=value` pairs.
     pub data: String,
+    /// What the button does (play, update, stop or toggle).
     pub action: String,
     /// What OK does with it.
     pub target: FormTarget,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Where a saved form goes.
 pub enum FormTarget {
+    /// A new row button.
     NewRow,
+    /// A new standalone button.
     NewStandalone,
     /// The n-th item of the list (row buttons first, then standalone).
     Edit(usize),
 }
 
 impl DefinitionForm {
+    /// A form filled from `def`, saving to `target`.
     pub fn new(def: &SheetsActionDef, target: FormTarget) -> Self {
         Self {
             label: def.label.clone(),
@@ -68,22 +78,31 @@ impl DefinitionForm {
 /// What the dialog ended with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DialogResult {
+    /// OK: the tab's actions as edited.
     Saved(SheetsTabActions),
+    /// Cancel.
     Cancelled,
 }
 
 /// The dialog.
 #[derive(Debug, Clone)]
 pub struct SheetsActionsDialog {
+    /// The sheet tab whose actions are edited.
     pub tab_name: String,
+    /// The tab's column headers, for placeholders.
     pub headers: Vec<String>,
+    /// The library's template names.
     pub template_names: Vec<String>,
+    /// The actions being edited.
     pub actions: SheetsTabActions,
+    /// The selected entry of the list (row buttons first, then standalone).
     pub selected: Option<usize>,
+    /// The definition form, while it is open.
     pub form: Option<DefinitionForm>,
 }
 
 impl SheetsActionsDialog {
+    /// A dialog editing `actions` of tab `tab_name`.
     pub fn new(
         tab_name: &str,
         headers: Vec<String>,
@@ -100,6 +119,7 @@ impl SheetsActionsDialog {
         }
     }
 
+    /// The dialog's title.
     pub fn title(&self) -> String {
         format!("Sheet Actions \u{2014} {}", self.tab_name)
     }
@@ -134,6 +154,7 @@ impl SheetsActionsDialog {
         }
     }
 
+    /// Opens the form for a new row button.
     pub fn add_row_button(&mut self) {
         self.form = Some(DefinitionForm::new(
             &SheetsActionDef::default(),
@@ -141,6 +162,7 @@ impl SheetsActionsDialog {
         ));
     }
 
+    /// Opens the form for a new standalone button.
     pub fn add_standalone_button(&mut self) {
         self.form = Some(DefinitionForm::new(
             &SheetsActionDef::default(),
@@ -148,6 +170,7 @@ impl SheetsActionsDialog {
         ));
     }
 
+    /// Opens the form on the selected definition.
     pub fn edit_selected(&mut self) {
         if let Some(index) = self.selected {
             if let Some(def) = self.definition(index).cloned() {
@@ -156,6 +179,7 @@ impl SheetsActionsDialog {
         }
     }
 
+    /// Removes the selected definition.
     pub fn remove_selected(&mut self) {
         let Some(index) = self.selected else { return };
         let rows = self.actions.row_buttons.len();
