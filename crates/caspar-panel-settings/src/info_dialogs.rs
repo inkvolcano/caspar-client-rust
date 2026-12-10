@@ -630,10 +630,12 @@ impl WhatsNewDialog {
         // only Enter follows the focused link.
         let page_key = if self.link_focus {
             ui.input_mut(|i| {
-                if i.consume_key(egui::Modifiers::NONE, egui::Key::Space) {
-                    Some(1.0)
-                } else if i.consume_key(egui::Modifiers::SHIFT, egui::Key::Space) {
+                // Shift first: consume_key(NONE, ..) also takes Shift+Space
+                // (it ignores Shift the pattern does not name).
+                if i.consume_key(egui::Modifiers::SHIFT, egui::Key::Space) {
                     Some(-1.0)
+                } else if i.consume_key(egui::Modifiers::NONE, egui::Key::Space) {
+                    Some(1.0)
                 } else {
                     None
                 }
@@ -1057,8 +1059,9 @@ mod tests {
         // however many lines), Enter follows the focused one, Space pages,
         // and its accessible text is the whole document.
         let long = "word ".repeat(200);
+        let more: String = (0..100).map(|i| format!("<p>p{i}</p>")).collect();
         let html = format!(
-            "<body><h2>Notes</h2><p>See <a href=\"https://example.com/\">the <b>site</b> {long}end</a> now.</p></body>"
+            "<body><h2>Notes</h2><p>See <a href=\"https://example.com/\">the <b>site</b> {long}end</a> now.</p>{more}</body>"
         );
         let ctx = egui::Context::default();
         ctx.enable_accesskit();
@@ -1076,7 +1079,7 @@ mod tests {
                 .collect()
         };
         assert_eq!(nodes(egui::Role::Heading), ["Notes"]);
-        assert_eq!(nodes(egui::Role::Paragraph).len(), 1);
+        assert!(nodes(egui::Role::Paragraph)[0].starts_with("See the site"));
         // A link over many lines is one link.
         let links = nodes(egui::Role::Link);
         assert_eq!(links.len(), 1, "{links:?}");
@@ -1101,6 +1104,50 @@ mod tests {
         );
         assert!(!ok);
         assert!(opened(&out).is_empty(), "Space followed the link");
+        // Space pages down and Shift+Space back up (QTextEdit's read-only
+        // keys), seen in which paragraphs screen readers are given.
+        let shown = |out: &egui::FullOutput| -> Vec<String> {
+            let mut v: Vec<String> = out
+                .platform_output
+                .accesskit_update
+                .as_ref()
+                .expect("accesskit")
+                .nodes
+                .iter()
+                .filter(|(_, n)| n.role() == egui::Role::Paragraph)
+                .filter_map(|(_, n)| n.label().map(str::to_owned))
+                .collect();
+            v.sort();
+            v
+        };
+        while !dialog.laid_out() {
+            dialog_pass(&ctx, &mut dialog, &mut backend, Vec::new());
+        }
+        let (_, top) = dialog_pass(&ctx, &mut dialog, &mut backend, Vec::new());
+        dialog_pass(
+            &ctx,
+            &mut dialog,
+            &mut backend,
+            vec![press(egui::Key::Space, none)],
+        );
+        for _ in 0..30 {
+            dialog_pass(&ctx, &mut dialog, &mut backend, Vec::new());
+        }
+        let (_, down) = dialog_pass(&ctx, &mut dialog, &mut backend, Vec::new());
+        let p0 = "p0".to_owned();
+        assert!(shown(&top).contains(&p0));
+        assert!(!shown(&down).contains(&p0), "Space did not page down");
+        dialog_pass(
+            &ctx,
+            &mut dialog,
+            &mut backend,
+            vec![press(egui::Key::Space, egui::Modifiers::SHIFT)],
+        );
+        for _ in 0..30 {
+            dialog_pass(&ctx, &mut dialog, &mut backend, Vec::new());
+        }
+        let (_, up) = dialog_pass(&ctx, &mut dialog, &mut backend, Vec::new());
+        assert!(shown(&up).contains(&p0), "Shift+Space did not page back up");
         // Enter does, and is not OK.
         let (ok, out) = dialog_pass(
             &ctx,
