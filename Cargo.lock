@@ -1030,6 +1030,7 @@ name = "caspar-playout"
 version = "0.1.0"
 dependencies = [
  "caspar-amcp",
+ "caspar-commands",
  "caspar-common",
  "qtcompat",
 ]
@@ -1107,11 +1108,13 @@ dependencies = [
 name = "caspar-rundown-tabs"
 version = "0.1.0"
 dependencies = [
+ "caspar-commands",
  "caspar-common",
  "caspar-core",
  "caspar-db",
  "caspar-panel-rundown",
  "caspar-rundown",
+ "caspar-rundown-io",
  "caspar-web",
  "qtcompat",
  "tempfile",
@@ -1162,6 +1165,7 @@ dependencies = [
 name = "caspar-ui"
 version = "0.1.0"
 dependencies = [
+ "arboard",
  "caspar-amcp",
  "caspar-commands",
  "caspar-common",
@@ -1181,6 +1185,7 @@ dependencies = [
  "caspar-repository",
  "caspar-rundown",
  "caspar-rundown-io",
+ "caspar-rundown-tabs",
  "caspar-settings",
  "caspar-sheets",
  "caspar-updater",

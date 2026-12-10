@@ -11,8 +11,6 @@
 //! "The rundown" below (`rundown()`, `edit()`, `path()`) is the active
 //! one: the current tab of the focused pane.
 
-use std::collections::HashMap;
-
 use caspar_commands::Command as Cmd;
 use caspar_core::events::Event;
 use caspar_panel_rundown::keys::KeyCommand;
@@ -97,8 +95,6 @@ impl SystemClipboard for ShellClipboard {
 
 pub struct CoreRundownVm {
     workspace: Workspace<Cmd>,
-    /// The timing bar's hard out, by tab. It is saved with the rundown.
-    hard_out: HashMap<TabId, String>,
     settings: DisplaySettings,
     view: RundownView,
     /// Status bar messages for the shell to show, oldest first.
@@ -130,7 +126,6 @@ impl CoreRundownVm {
         let workspace = Workspace::new(Box::new(CommandCodec), clipboard, TriggerBanks::default());
         let mut vm = CoreRundownVm {
             workspace,
-            hard_out: HashMap::new(),
             settings: DisplaySettings::default(),
             view: RundownView {
                 panes: Vec::new(),
@@ -330,18 +325,14 @@ impl CoreRundownVm {
     }
 
     pub fn hard_out_of(&self, tab: TabId) -> &str {
-        self.hard_out.get(&tab).map_or("", String::as_str)
+        self.workspace.tab(tab).map_or("", |t| t.hard_out.as_str())
     }
 
     pub fn set_hard_out_of(&mut self, tab: TabId, hard_out: &str) {
-        self.hard_out.insert(tab, hard_out.to_string());
+        if let Some(entry) = self.workspace.tab_mut(tab) {
+            entry.hard_out = hard_out.to_string();
+        }
         self.rebuild();
-    }
-
-    /// The bytes File > Save writes for a tab.
-    pub fn serialise(&self, tab: TabId) -> Option<Vec<u8>> {
-        let entry = self.workspace.tab(tab)?;
-        Some(entry.serialise(&CommandCodec, self.hard_out_of(tab)))
     }
 
     pub fn set_color(&mut self, tab: TabId, id: ItemId, color: &str) {
@@ -390,8 +381,9 @@ impl CoreRundownVm {
             entry.select_first();
         }
         // openRundown: timingBar->setHardOut(RundownTiming::hardOutIn(data)).
-        self.hard_out
-            .insert(tab, caspar_common::rundown_timing::hard_out_in(xml));
+        if let Some(entry) = self.workspace.tab_mut(tab) {
+            entry.hard_out = caspar_common::rundown_timing::hard_out_in(xml);
+        }
         self.settle();
         result
     }
@@ -446,16 +438,14 @@ impl CoreRundownVm {
                 Out::ShowOpenFromUrlDialog => self.url_dialog = true,
                 Out::OpenUrl { tab, url } => self.urls.push((tab, url)),
                 Out::OpenedFromUrl { tab, data } => {
-                    self.hard_out
-                        .insert(tab, caspar_common::rundown_timing::hard_out_in(&data));
+                    if let Some(entry) = self.workspace.tab_mut(tab) {
+                        entry.hard_out = caspar_common::rundown_timing::hard_out_in(&data);
+                    }
                     self.opened_from_url.push((tab, data));
                 }
                 Out::Save { tab, save_as } => self.files.push(FileRequest::Save { tab, save_as }),
                 Out::CloseRequested { tab } => self.files.push(FileRequest::Close { tab }),
-                Out::Closed { tab } => {
-                    self.hard_out.remove(&tab);
-                    self.closed.push(tab);
-                }
+                Out::Closed { tab } => self.closed.push(tab),
                 Out::ShowPresetDialog { tab } => self.preset_dialog = Some(tab),
                 Out::FocusTree { tab } => self.focus = Some(tab),
                 Out::Rundown { tab, effect } => self.effects.push((tab, effect)),
@@ -805,17 +795,25 @@ impl CoreRundownVm {
     }
 
     fn menu(&mut self, command: MenuCommand) {
+        use crate::menu::Command as Shell;
         let w = &mut self.workspace;
         match command {
-            MenuCommand::New => w.create_new_rundown(),
-            MenuCommand::Open => w.open_rundown_from_disk(),
+            // The entries about the rundown's file are the window's: the
+            // file host runs them, with its prompts and dialogs.
+            MenuCommand::New => self.shell_commands.push(Shell::NewRundown),
+            MenuCommand::Open => self.shell_commands.push(Shell::OpenRundown),
+            MenuCommand::OpenRecent(path) => {
+                match self.view.recent.iter().position(|p| *p == path) {
+                    Some(index) => self.shell_commands.push(Shell::OpenRecent(index)),
+                    None => w.open_rundown(&path),
+                }
+            }
+            MenuCommand::ClearRecent => self.shell_commands.push(Shell::ClearOpenRecent),
+            MenuCommand::Save => self.shell_commands.push(Shell::Save),
+            MenuCommand::SaveAs => self.shell_commands.push(Shell::SaveAs),
+            MenuCommand::Reload => self.shell_commands.push(Shell::ReloadRundown),
+            MenuCommand::Close => self.shell_commands.push(Shell::CloseRundown),
             MenuCommand::OpenFromRepository => w.open_rundown_from_repo(),
-            MenuCommand::OpenRecent(path) => w.open_rundown(&path),
-            MenuCommand::ClearRecent => self
-                .shell_commands
-                .push(crate::menu::Command::ClearOpenRecent),
-            MenuCommand::Save => w.save_rundown_to_disk(false),
-            MenuCommand::SaveAs => w.save_rundown_to_disk(true),
             MenuCommand::MarkAsUsed => w.mark_item_as_used(true),
             MenuCommand::MarkAsUnused => w.mark_item_as_used(false),
             MenuCommand::MarkAllAsUsed => w.mark_all_items_as_used(true),
@@ -827,8 +825,6 @@ impl CoreRundownVm {
             MenuCommand::AllowRemoteTriggering(on) => w.toggle_allow_remote_triggering(on),
             MenuCommand::Lock(on) => w.toggle_lock_rundown(on),
             MenuCommand::InsertRepositoryChanges => w.insert_repository_changes(),
-            MenuCommand::Reload => w.reload_current_rundown(),
-            MenuCommand::Close => w.close_current_rundown(),
             MenuCommand::SplitHorizontal => w.split_horizontal(),
             MenuCommand::SplitVertical => w.split_vertical(),
             MenuCommand::CloseSplit => w.close_split_view(),
@@ -985,7 +981,9 @@ impl RundownViewModel for CoreRundownVm {
             RundownAction::ContextMenu { tab, command } => self.context(self.tab_of(tab), command),
             RundownAction::Rundown(command) => self.menu(command),
             RundownAction::SetHardOut { tab, hard_out } => {
-                self.hard_out.insert(TabId(tab.0), hard_out);
+                if let Some(entry) = self.workspace.tab_mut(TabId(tab.0)) {
+                    entry.hard_out = hard_out;
+                }
             }
             RundownAction::Reveal {
                 pane,

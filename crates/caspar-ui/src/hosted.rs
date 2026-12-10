@@ -116,6 +116,9 @@ pub struct HostedPanels {
     pub ndi: caspar_panel_ndi::NdiPanelView,
     /// Preview, Live and Audio Levels (`caspar-preview`).
     pub media: crate::host::preview::MediaPanels,
+    /// The rundowns' effects the panels do not show (executing rows on
+    /// servers), each with its tab, for the on-air host to take.
+    pub playout_effects: Vec<(caspar_rundown_tabs::TabId, caspar_rundown::Effect)>,
     /// View > Compact View as last handed to the rundown.
     pub shell_compact: bool,
     /// Shotbox, Trigger Banks, Simple Mode and the show-operation dialogs
@@ -198,6 +201,7 @@ impl HostedPanels {
             server_status,
             ndi: crate::ndi::panel(config, safe_start),
             media: crate::host::preview::MediaPanels::new(config, services, safe_start),
+            playout_effects: Vec::new(),
             shell_compact: false,
             ops: crate::host::ops::OpsHost::new(config, services, safe_start),
             sheets: crate::host::sheets::HostedSheets::new(services),
@@ -246,7 +250,7 @@ impl HostedPanels {
         for text in messages {
             status.push(StatusMessage::timed(text, 3000));
         }
-        for effect in effects {
+        for (tab, effect) in effects {
             use caspar_rundown::Effect as E;
             match effect {
                 E::Statusbar {
@@ -291,11 +295,10 @@ impl HostedPanels {
                     .duration
                     .duration_changed(DurationChanged { duration }, now_ms),
                 // Playout over a device waits for the commands port.
-                _ => {}
+                // Playout over a device is the on-air host's.
+                other => self.playout_effects.push((tab, other)),
             }
         }
-        self.sheets
-            .pump(&mut self.activity, &mut self.http_log, &time, now_ms);
         status
     }
 

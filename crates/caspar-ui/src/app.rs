@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use crate::appearance::HeaderOwner;
 use crate::config::Config;
 use crate::dock::{self, Tab};
-use crate::host::one_rundown::{OneRundown, OneTab};
+use crate::host::workspace_files::{TabFiles, WorkspaceTabs};
 use crate::host::repository::{Handled, RepositoryHost};
 use crate::host::rundown_file::{FileDialogs, NativeDialogs, NoStore, RundownFiles};
 use crate::hosted::{HostedPanels, ShellHost, TimedLocks};
@@ -23,7 +23,6 @@ use crate::shell::{Effect, PanicTarget, Shell, StatusMessage};
 use crate::shortcuts::{self, Action, Keyboard, Situation};
 use crate::theme;
 use caspar_common::panel_registry;
-use caspar_panel_rundown::RundownViewModel;
 
 /// What the binary hands the window (`CommandLineArgs` and the safe start).
 #[derive(Clone, Debug, Default)]
@@ -74,9 +73,16 @@ pub struct CasparApp {
     /// (`QAction::setEnabled`).
     menu_enabled: BTreeMap<Command, bool>,
     /// Open, save, auto-save, recovery and the unsaved-changes prompts.
-    files: RundownFiles<caspar_panel_rundown::model::TabId>,
-    /// The one rundown tab's file.
-    one: OneRundown,
+    files: RundownFiles<caspar_rundown_tabs::TabId>,
+    /// The file state of every rundown tab.
+    tab_files: TabFiles,
+    /// The bus as the rundown tabs hear it, with a database.
+    rundown_bus: Option<caspar_core::Subscription<caspar_core::events::Event>>,
+    /// Events the rundown tabs fired themselves and will hear back on the
+    /// bus; they have acted on them already.
+    rundown_echo: std::collections::VecDeque<caspar_core::events::Event>,
+    /// Save as Preset...: the name being typed, while the dialog is up.
+    preset_name: Option<String>,
     dialogs: Box<dyn FileDialogs>,
 }
 
@@ -167,7 +173,10 @@ impl CasparApp {
             notices,
             menu_enabled: BTreeMap::new(),
             files,
-            one: OneRundown::default(),
+            tab_files: TabFiles::new(),
+            rundown_bus: None,
+            rundown_echo: std::collections::VecDeque::new(),
+            preset_name: None,
             dialogs: Box::new(NativeDialogs),
         };
         app.with_files(|files, tabs, store, _| {
@@ -188,24 +197,18 @@ impl CasparApp {
     fn with_files<R>(
         &mut self,
         f: impl FnOnce(
-            &mut RundownFiles<caspar_panel_rundown::model::TabId>,
-            &mut OneTab<'_>,
+            &mut RundownFiles<caspar_rundown_tabs::TabId>,
+            &mut WorkspaceTabs<'_>,
             &dyn caspar_rundown_io::Store,
             &mut dyn FileDialogs,
         ) -> R,
     ) -> R {
-        let repository = self.repository.source().is_some();
         let store: &dyn caspar_rundown_io::Store = match &self.services {
             Some(services) => &*services.core.database,
             None => &NoStore,
         };
-        let mut tabs = OneTab::new(&mut self.one, &mut self.hosted.rundown.model, repository);
+        let mut tabs = WorkspaceTabs::new(&mut self.tab_files, &mut self.hosted.rundown.model);
         let result = f(&mut self.files, &mut tabs, store, self.dialogs.as_mut());
-        let removed = tabs.removed;
-        if removed {
-            // The repository rundown that was in the tab is gone.
-            self.repository.forget();
-        }
         let status = self.files.take_status();
         self.shell.status.extend(status);
         result
@@ -246,15 +249,17 @@ impl CasparApp {
                 });
             }
             Command::ReloadRundown => {
-                if self.repository.source().is_some() {
-                    // A repository rundown is downloaded again.
-                    let vm = self.hosted.rundown_vm_mut();
-                    let url = vm.path().to_string();
-                    self.shell
-                        .status
-                        .push(StatusMessage::timed("Reloading rundown...", 4000));
-                    let opened = self.repository.open(&url, self.hosted.rundown_vm_mut());
-                    self.shell.status.extend(opened);
+                let vm = self.hosted.rundown_vm_mut();
+                let repository = vm
+                    .active_tab()
+                    .and_then(|tab| vm.workspace().tab(tab))
+                    .is_some_and(|tab| tab.is_repository_rundown());
+                if repository {
+                    // A repository rundown is downloaded again
+                    // (`RundownWidget::reloadRundown`); the repository host
+                    // reconnects the tab.
+                    vm.workspace_mut().reload_current_rundown();
+                    vm.settle();
                 } else {
                     self.with_files(|files, tabs, store, _| files.reload(tabs, store));
                 }
@@ -303,7 +308,8 @@ impl CasparApp {
         };
         let vm = self.hosted.rundown_vm_mut();
         let remote = services.remote_triggers();
-        remote.sync([vm.rundown()]);
+        // Every open rundown listens, in front or not.
+        remote.sync(vm.tab_ids().into_iter().filter_map(|tab| vm.rundown_of(tab)));
         let received = remote.take();
         if received.is_empty() {
             return;
@@ -315,15 +321,189 @@ impl CasparApp {
         };
         let situation = crate::remote::Situation {
             host: &host,
-            active: Some(0),
+            active: vm.active_index(),
             preview_active: self.shell.preview_mode || self.shell.preview_modifier_held,
             mark_used_items: config.get("MarkUsedItems") == "true",
         };
-        vm.edit(|rundown| {
+        vm.with_rundowns(|rundowns| {
             for message in &received {
-                crate::remote::deliver(message, &mut [rundown], &situation);
+                crate::remote::deliver(message, rundowns, &situation);
             }
         });
+        vm.pump(&host);
+    }
+
+    /// The rundown tabs and the rest of the client: what others fired on
+    /// the bus reaches the tabs, gateways that lead to another tab are
+    /// followed, and what the tabs fired or asked for goes where it belongs.
+    fn rundown_tabs(&mut self) {
+        use caspar_core::events::Event;
+        use crate::rundown_vm::FileRequest;
+
+        // The bus, as RundownWidget's slots hear it. The entries about a
+        // rundown's file are the file host's, with its prompts.
+        if let Some(services) = self.services.as_ref() {
+            let bus = self
+                .rundown_bus
+                .get_or_insert_with(|| services.core.events.subscribe());
+            let mut file_commands = Vec::new();
+            for event in bus.drain() {
+                if self.rundown_echo.front() == Some(&event) {
+                    self.rundown_echo.pop_front();
+                    continue;
+                }
+                match &event {
+                    Event::NewRundown(_) => file_commands.push(Command::NewRundown),
+                    Event::OpenRundown(e) if e.path.is_empty() => {
+                        file_commands.push(Command::OpenRundown)
+                    }
+                    Event::SaveRundown(e) => file_commands.push(if e.save_as {
+                        Command::SaveAs
+                    } else {
+                        Command::Save
+                    }),
+                    Event::CloseRundown(_) => file_commands.push(Command::CloseRundown),
+                    Event::ReloadRundown(_) => file_commands.push(Command::ReloadRundown),
+                    _ => self.hosted.rundown.model.handle_event(&event),
+                }
+            }
+            for command in file_commands {
+                self.file_command(command);
+            }
+        }
+
+        match self.services.as_ref() {
+            Some(services) => {
+                let host = crate::rundown_host::CoreRundownHost {
+                    core: &services.core,
+                    config: &self.shell.config,
+                };
+                self.hosted.rundown.model.pump(&host);
+            }
+            None => {
+                let host = crate::rundown_host::IdleRundownHost {
+                    config: &self.shell.config,
+                };
+                self.hosted.rundown.model.pump(&host);
+            }
+        }
+
+        for event in self.hosted.rundown.model.take_fired() {
+            match self.services.as_ref() {
+                Some(services) => {
+                    self.rundown_echo.push_back(event.clone());
+                    services.core.events.fire(event);
+                }
+                // Without a bus only the status bar listens.
+                None => {
+                    if let Event::Statusbar(e) = event {
+                        let mut message = StatusMessage::new(e.message);
+                        if e.timeout > 0 {
+                            message.timeout = Some(Duration::from_millis(e.timeout as u64));
+                        }
+                        message.important = e.is_error;
+                        self.shell.status.push(message);
+                    }
+                }
+            }
+        }
+
+        for request in self.hosted.rundown.model.take_file_requests() {
+            match request {
+                FileRequest::Choose => {
+                    self.file_command(Command::OpenRundown);
+                }
+                FileRequest::Save { save_as, .. } => {
+                    self.file_command(if save_as {
+                        Command::SaveAs
+                    } else {
+                        Command::Save
+                    });
+                }
+                // A tab's close button: the unsaved-changes prompt first.
+                FileRequest::Close { tab } => {
+                    self.with_files(|files, tabs, store, _| files.close_tab(tabs, store, tab));
+                }
+                // An OpenRundownEvent with a path made the tab already
+                // (Open Recent in the rundown's own menu when the list
+                // moved on): read the file into it.
+                FileRequest::Open { tab, path, .. } => match std::fs::read(&path) {
+                    Ok(bytes) => {
+                        let xml = String::from_utf8_lossy(&bytes);
+                        if let Err(reason) = self.hosted.rundown.model.load_xml(tab, &xml) {
+                            self.shell
+                                .status
+                                .push(StatusMessage::timed(reason, 8000).important());
+                        }
+                    }
+                    Err(error) => self.shell.status.push(
+                        StatusMessage::timed(format!("Unable to open {path}: {error}"), 8000)
+                            .important(),
+                    ),
+                },
+            }
+        }
+
+        if self.hosted.rundown.model.take_preset_dialog().is_some() {
+            self.preset_name = Some(String::new());
+        }
+    }
+
+    /// `PresetDialog`: Save as Preset... asks for the preset's name. The
+    /// rows are on the clipboard already; OK stores them under the name.
+    fn preset_dialog(&mut self, ctx: &egui::Context) {
+        let Some(name) = self.preset_name.as_mut() else {
+            return;
+        };
+        let mut accepted = false;
+        let mut rejected = false;
+        egui::Window::new("New Preset")
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label("Name:");
+                    let edit = ui.text_edit_singleline(name);
+                    edit.request_focus();
+                    if edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                        accepted = true;
+                    }
+                });
+                ui.horizontal(|ui| {
+                    // The original's OK is off until a name is typed.
+                    if ui
+                        .add_enabled(!name.is_empty(), egui::Button::new("OK"))
+                        .clicked()
+                    {
+                        accepted = true;
+                    }
+                    if ui.button("Cancel").clicked() {
+                        rejected = true;
+                    }
+                });
+                if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                    rejected = true;
+                }
+            });
+        if accepted && !name.is_empty() {
+            let name = self.preset_name.take().unwrap_or_default();
+            match self.services.as_ref() {
+                Some(services) => {
+                    let mut store = services.core.database.clone();
+                    self.hosted
+                        .rundown
+                        .model
+                        .finish_save_as_preset(&name, &mut store);
+                }
+                None => self.shell.status.push(StatusMessage::timed(
+                    "Save as Preset: no database is open",
+                    4000,
+                )),
+            }
+        } else if rejected {
+            self.preset_name = None;
+        }
     }
 
     /// The timers `main` sets once the window is up: the start counts as
@@ -392,9 +572,12 @@ impl CasparApp {
     /// The repository rundowns' downloads and changes, and the menu entries
     /// a repository rundown switches (`MainWindow::repositoryRundown`).
     fn repository_host(&mut self) {
-        let messages = self.repository.pump(self.hosted.rundown_vm_mut());
-        self.shell.status.extend(messages);
-        if let Some(states) = self.repository.take_menu_state() {
+        self.repository
+            .pump(self.hosted.rundown_vm_mut(), &self.shell.config);
+        if let Some(states) = self
+            .repository
+            .take_menu_state(&self.hosted.rundown.model)
+        {
             for (command, enabled) in states {
                 self.menu_enabled.insert(command, enabled);
                 self.keyboard.set_enabled(Action::Command(command), enabled);
@@ -896,31 +1079,14 @@ impl CasparApp {
 /// The active rundown's path (`ActiveRundownChangedEvent`): the current tab
 /// of the focused pane, "New Rundown" when there is none.
 fn active_rundown_path(hosted: &mut HostedPanels) -> String {
-    let view = hosted.rundown_vm_mut().view();
-    view.panes
-        .get(view.focused_pane)
-        .or_else(|| view.panes.first())
-        .and_then(|p| p.tabs.get(p.current))
-        .map(|t| t.path.clone())
+    Some(hosted.rundown_vm_mut().path())
         .filter(|path| !path.is_empty())
         .unwrap_or_else(|| crate::rundown_vm::NEW_RUNDOWN.to_string())
 }
 
-/// The rundown's tab title: its file name, or "New Rundown".
+/// The rundown panel's title: the active tab's.
 fn rundown_title(hosted: &mut HostedPanels) -> String {
-    let vm = hosted.rundown_vm_mut();
-    let path = vm
-        .view()
-        .panes
-        .first()
-        .and_then(|p| p.tabs.get(p.current))
-        .map(|t| t.path.clone())
-        .unwrap_or_default();
-    path.rsplit(['/', '\\'])
-        .next()
-        .filter(|name| !name.is_empty())
-        .unwrap_or(crate::rundown_vm::NEW_RUNDOWN)
-        .to_string()
+    hosted.rundown_vm_mut().title()
 }
 
 struct Viewer<'a> {
@@ -1106,6 +1272,7 @@ impl eframe::App for CasparApp {
             self.dock = build_dock(&self.shell.config, height);
         }
         self.remote_triggers();
+        self.rundown_tabs();
         let produced = self.hosted.pump(local_now, self.services.as_ref());
         self.shell.status.extend(produced);
         crate::host::ops::OpsHost::pump(
@@ -1119,8 +1286,9 @@ impl eframe::App for CasparApp {
         self.overlays(&ctx, central.response.rect);
         self.dialogs(&ctx);
         self.hosted.media.windows(&ctx);
-        let opened = self.repository.ui(&ctx, self.hosted.rundown_vm_mut());
-        self.shell.status.extend(opened);
+        self.repository
+            .ui(&ctx, self.hosted.rundown_vm_mut(), &self.shell.config);
+        self.preset_dialog(&ctx);
         // The rundown's own menu and keys (Open Rundown from repository...,
         // Insert Repository Changes) run as the window's menu entries.
         for command in self.hosted.rundown_vm_mut().take_shell_commands() {

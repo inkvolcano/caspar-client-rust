@@ -16,6 +16,7 @@ caspar-common = { path = "../caspar-common" }
 caspar-core = { path = "../caspar-core" }
 caspar-db = { path = "../caspar-db" }
 caspar-rundown = { path = "../caspar-rundown" }
+caspar-rundown-io = { path = "../caspar-rundown-io" }
 qtcompat = { path = "../qtcompat" }
 tracing = "0.1.44"
 caspar-panel-rundown = { path = "../caspar-panel-rundown", optional = true }

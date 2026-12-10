@@ -5,7 +5,7 @@
 pub mod action;
 pub mod commands;
 pub mod help;
-pub mod one_rundown;
+pub mod workspace_files;
 pub mod ops;
 pub mod preview;
 pub mod repository;
