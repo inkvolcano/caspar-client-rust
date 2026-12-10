@@ -42,14 +42,19 @@ GROUP | Group | Watch Folder | check | flip
 GROUP | Group | Watch Folder | check | on
 + Group | Folder | leave | INCOMING
 # Sliders that write on valueChanged.
-OPACITY | Opacity | Opacity | slider-click |
+# (Opacity and Gamma start at their maximum: lowered first, so a click right
+# of the handle and the keys have room to move.)
+OPACITY | Opacity | Opacity | spin | 40
++ Opacity | Opacity | slider-click |
 OPACITY | Opacity | Opacity | slider-drag |
-OPACITY | Opacity | Opacity | slider-key |
+OPACITY | Opacity | Opacity | spin | 40
++ Opacity | Opacity | slider-key |
 VOLUME | Volume | Volume | slider-click |
 BRIGHTNESS | Brightness | Brightness | slider-drag |
 ROTATION | Rotation | Rotation | slider-key |
 ROTATION | Rotation | Rotation | slider-drag |
-LEVELS | Levels | Gamma | slider-click |
+LEVELS | Levels | Gamma | spin | 40
++ Levels | Gamma | slider-click |
 """
 
 
@@ -78,10 +83,12 @@ def main():
             out.append(f"{head} | {action} | {value}")
     seen = set()
     unique = []
-    for line in out + [l for l in EXTRAS.strip().splitlines()]:
-        if line.startswith(("#", "+")) or line not in seen:
+    for line in out:
+        if line.startswith("#") or line not in seen:
             unique.append(line)
             seen.add(line)
+    # The extras are written as they are (a case may repeat with other + lines).
+    unique += EXTRAS.strip().splitlines()
     sys.stdout.write("\n".join(unique) + "\n")
 
 

@@ -70,5 +70,6 @@ echo "inspector_window.golden regenerated from $(cat "$GOLDEN/inspector_window.O
 if [ "$status" != 0 ]; then
     echo "some cases could not be run in the original (see the error: lines)" >&2
     grep -n '^error:' "$GOLDEN/inspector_window.golden" >&2 || true
+    grep -n '^error:' "$GOLDEN/inspector_timing.golden" >&2 || true
 fi
 exit "$status"

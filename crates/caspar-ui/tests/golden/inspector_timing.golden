@@ -3065,10 +3065,11 @@ key "G": -
 leave: watchfolder  -> INCOMING
 undo steps: 1
 
-== OPACITY | Opacity | Opacity | slider-click |
-click right of the handle: -
+== OPACITY | Opacity | Opacity | spin | 40
++ Opacity | Opacity | slider-click |
+click right of the handle: opacity 0.4 -> 0.5
 leave: -
-undo steps: 0
+undo steps: 1
 
 == OPACITY | Opacity | Opacity | slider-drag |
 press on the handle: -
@@ -3079,13 +3080,14 @@ let go: -
 leave: -
 undo steps: 1
 
-== OPACITY | Opacity | Opacity | slider-key |
-Right: -
-Right: -
-Page Up: -
-End: -
+== OPACITY | Opacity | Opacity | spin | 40
++ Opacity | Opacity | slider-key |
+Right: opacity 0.4 -> 0.41
+Right: opacity 0.41 -> 0.42
+Page Up: opacity 0.42 -> 0.52
+End: opacity 0.52 -> 1
 leave: -
-undo steps: 0
+undo steps: 1
 
 == VOLUME | Volume | Volume | slider-click |
 click right of the handle: volume 1 -> 1.1
@@ -3118,7 +3120,8 @@ let go: -
 leave: -
 undo steps: 1
 
-== LEVELS | Levels | Gamma | slider-click |
-click right of the handle: -
+== LEVELS | Levels | Gamma | spin | 40
++ Levels | Gamma | slider-click |
+click right of the handle: gamma 0.4 -> 0.5
 leave: -
-undo steps: 0
+undo steps: 1

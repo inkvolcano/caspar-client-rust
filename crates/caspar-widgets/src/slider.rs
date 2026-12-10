@@ -37,6 +37,8 @@ struct Grab {
     wheel: f64,
     /// The press under way was handled (so its release is no click to handle).
     pressed: bool,
+    /// The slider took the wheel and egui is still handing out that scroll.
+    swallow: bool,
 }
 
 /// A horizontal `QSlider` over `min..=max` (integers, as Qt's are).
@@ -256,19 +258,27 @@ impl<'a> Slider<'a> {
                 }
             }
             // ---- the wheel ----
-            if response.contains_pointer() && (response.has_focus() || !wheel_needs_focus) {
+            let over = response.contains_pointer();
+            if over && (response.has_focus() || !wheel_needs_focus) {
                 let (angle, page) = ui.input(|i| {
                     let mut angle = 0.0f64;
                     for event in &i.events {
                         if let egui::Event::MouseWheel { unit, delta, .. } = event {
+                            // QAbstractSlider::wheelEvent falls back to the x
+                            // delta (macOS turns Shift+wheel into one).
+                            let d = if delta.y != 0.0 { delta.y } else { delta.x } as f64;
                             angle += match unit {
-                                egui::MouseWheelUnit::Line => delta.y as f64 * 120.0,
-                                egui::MouseWheelUnit::Page => delta.y as f64 * 360.0,
-                                egui::MouseWheelUnit::Point => delta.y as f64 * 120.0 / 50.0,
+                                egui::MouseWheelUnit::Line => d * 120.0,
+                                egui::MouseWheelUnit::Page => d * 360.0,
+                                egui::MouseWheelUnit::Point => d * 120.0 / 50.0,
                             };
                         }
                     }
-                    (angle, i.modifiers.ctrl || i.modifiers.shift)
+                    // Qt's ControlModifier is Command on macOS.
+                    (
+                        angle,
+                        i.modifiers.command || i.modifiers.ctrl || i.modifiers.shift,
+                    )
                 });
                 if angle != 0.0 {
                     let offset = angle / 120.0;
@@ -281,13 +291,34 @@ impl<'a> Slider<'a> {
                         grab.wheel -= whole;
                         whole as i32
                     };
+                    let was = v;
                     v = step(v, steps, min, max);
-                    // The slider takes the wheel: nothing behind it scrolls.
+                    // QAbstractSliderPrivate::scrollByDelta: a wheel that moves
+                    // nothing (at an end) is ignored and scrolls the page; less
+                    // than a step is kept for the next notch and taken.
+                    let taken = if steps == 0 {
+                        grab.wheel != 0.0
+                    } else {
+                        v != was
+                    };
+                    if !taken {
+                        grab.wheel = 0.0;
+                    }
+                    grab.swallow = taken;
+                }
+            }
+            // The slider took the wheel: nothing behind it scrolls, also not
+            // with what egui hands out of that notch over the next frames.
+            if grab.swallow {
+                if over {
                     ui.input_mut(|i| {
                         i.events
                             .retain(|e| !matches!(e, egui::Event::MouseWheel { .. }));
                         i.smooth_scroll_delta = egui::Vec2::ZERO;
                     });
+                }
+                if !over || !ui.input(|i| i.is_scrolling()) {
+                    grab.swallow = false;
                 }
             }
             ui.data_mut(|d| d.insert_temp(id, grab));
@@ -532,6 +563,54 @@ mod tests {
         let delay = output.viewport_output[&egui::ViewportId::ROOT].repaint_delay;
         assert!(delay <= std::time::Duration::from_millis(50), "{delay:?}");
         frame(&ctx, vec![press(at, false)], 2.7, &mut v);
+    }
+
+    /// Runs frames from `t` every 16 ms, the first with `events`, and adds up
+    /// the scroll a scroll area behind the slider would still get.
+    fn leaked_scroll(ctx: &egui::Context, events: Vec<egui::Event>, t: f64, v: &mut i32) -> f32 {
+        let mut leaked = 0.0;
+        let mut events = Some(events);
+        for n in 0..40 {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(400.0, 100.0))),
+                    events: events.take().unwrap_or_default(),
+                    time: Some(t + n as f64 * 0.016),
+                    ..Default::default()
+                },
+                |ui| {
+                    ui.spacing_mut().slider_width = 220.0;
+                    let _ = Slider::new(v, 0, 100).wheel_needs_focus(true).show(ui);
+                    leaked += ui.input(|i| i.smooth_scroll_delta.y.abs());
+                },
+            );
+            output.textures_delta.clear();
+        }
+        leaked
+    }
+
+    #[test]
+    fn a_focused_slider_keeps_the_whole_notch_and_lets_it_go_at_an_end() {
+        let ctx = egui::Context::default();
+        let mut v = 50;
+        let (_, _, rect) = frame(&ctx, vec![], 0.0, &mut v);
+        let at = Geometry::new(rect).handle_rect(50, 0, 100).center();
+        frame(&ctx, vec![egui::Event::PointerMoved(at)], 0.1, &mut v);
+        frame(&ctx, vec![press(at, true)], 0.2, &mut v);
+        frame(&ctx, vec![press(at, false)], 0.3, &mut v);
+        let notch = |y: f32| egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Line,
+            delta: egui::vec2(0.0, y),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Unknown,
+            modifiers: egui::Modifiers::NONE,
+        };
+        assert_eq!(leaked_scroll(&ctx, vec![notch(1.0)], 1.0, &mut v), 0.0);
+        assert_eq!(v, 53);
+        // At the top a notch up moves nothing, so the page gets it.
+        v = 100;
+        assert!(leaked_scroll(&ctx, vec![notch(1.0)], 3.0, &mut v) > 0.0);
+        assert_eq!(v, 100);
     }
 
     #[test]
