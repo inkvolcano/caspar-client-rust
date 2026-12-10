@@ -8,6 +8,7 @@ pub mod commands;
 pub mod help;
 pub mod inspector;
 pub mod main_menu;
+pub mod media_info;
 pub mod ops;
 pub mod preview;
 pub mod repository;

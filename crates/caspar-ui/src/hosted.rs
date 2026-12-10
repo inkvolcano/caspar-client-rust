@@ -188,7 +188,7 @@ impl HostedPanels {
             config.get("ShowSTEPButton"),
             config.get("DisconnectMode"),
         ));
-        HostedPanels {
+        let mut panels = HostedPanels {
             library,
             rundown,
             status_bar: StatusBar::default(),
@@ -207,7 +207,12 @@ impl HostedPanels {
                 config.get("Theme"),
             )),
             inspector: crate::host::inspector::InspectorHosting::new(),
-        }
+        };
+        // One MediaInfoClient: the Inspector asks it, a Library refresh
+        // empties it (the ops host).
+        panels.inspector.media =
+            crate::host::media_info::MediaLookups::on(panels.ops.media_info.clone());
+        panels
     }
 
     /// The shell's status messages go to the status bar, oldest first.

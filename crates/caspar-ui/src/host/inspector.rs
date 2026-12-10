@@ -222,6 +222,8 @@ pub struct InspectorHosting {
     /// Invoke and Update asked for by the Inspector, for the play wiring.
     playout: Vec<PlayoutType>,
     scans: template_scan::Cache,
+    /// The media line's scanner lookups.
+    pub media: crate::host::media_info::MediaLookups,
 }
 
 impl InspectorHosting {
@@ -260,7 +262,9 @@ impl InspectorHosting {
         let ctx = ui.ctx().clone();
         let mut undo = std::mem::take(&mut self.undo);
         let (mut playout, mut scans) = self.take_bridge_state();
+        let mut media = std::mem::take(&mut self.media);
         let mut bridge = Bridge::new(vm, shell, &mut playout, &mut scans, Some(ctx));
+        bridge.media = Some(&mut media);
         self.sync(&mut undo, &mut bridge);
         bridge.undo = Some(undo);
         self.panel.ui(ui, &mut bridge);
@@ -271,6 +275,7 @@ impl InspectorHosting {
         self.undo = undo;
         self.playout = playout;
         self.scans = scans;
+        self.media = media;
     }
 
     /// What a [`Bridge`] borrows, taken out for the frame so the panels can
@@ -463,6 +468,8 @@ pub struct Bridge<'a, 'b> {
     /// The undo watcher while the panel draws, so a write can first hand
     /// it the field events reported before it ([`Bridge::set`]).
     undo: Option<InspectorUndo>,
+    /// The scanner lookups while the Inspector panel draws.
+    media: Option<&'a mut crate::host::media_info::MediaLookups>,
 }
 
 impl<'a, 'b> Bridge<'a, 'b> {
@@ -488,6 +495,7 @@ impl<'a, 'b> Bridge<'a, 'b> {
             ctx,
             ids,
             undo: None,
+            media: None,
         }
     }
 
@@ -608,6 +616,31 @@ impl<'a, 'b> Bridge<'a, 'b> {
 }
 
 impl InspectorHost for Bridge<'_, '_> {
+    fn media_info(
+        &mut self,
+        device: &str,
+        name: &str,
+        still: bool,
+    ) -> caspar_panel_inspector::deps::Pending<Option<caspar_panel_inspector::deps::MediaInfo>>
+    {
+        let now_ms = self.shell.now.timestamp_millis();
+        let help = self.shell.help;
+        let setting = self.shell.shell.config.get("ScannerPort").to_string();
+        let devices = crate::host::ops::ShellDevices(self.shell.services);
+        match self.media.as_deref_mut() {
+            Some(media) => media.lookup(
+                &devices,
+                |server| help.and_then(|h| h.server_executable(server)),
+                &setting,
+                device,
+                name,
+                still,
+                now_ms,
+            ),
+            None => caspar_panel_inspector::deps::Pending::Ready(None),
+        }
+    }
+
     fn kind(&self, item: PanelId) -> Option<ItemKind> {
         let id = self.id(item)?;
         ItemKind::from_type(&self.vm.rundown().tree().item(id).type_name)

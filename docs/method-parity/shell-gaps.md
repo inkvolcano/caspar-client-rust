@@ -62,10 +62,11 @@ playout" thread (item 28) first: N1 to N3 may be on its list.
 - **N7. Server Status host stubs.** Cache and relay done: `ShellHost` reads
   `host/sheets.rs` `SheetStatus` (the cache server and the `RelayClient`, whose poll now starts
   with the window unless in a safe start and restarts after Settings), and the rows' Bypass and
-  Check buttons work. Still open: `open_server_config` says "not ported yet" though
-  caspar-panel-settings has the Server Config dialog; the host's `MediaInfoClient` should take
-  its port from `server_config_file::ScannerPorts`; the bug report's about.txt could read the
-  relay's last poll from `SheetStatus` now.
+  Check buttons work. Server Status's config button opens the Server Config dialog
+  (`host/server_config.rs`, PR #114). The Inspector's media line now asks the scanner through
+  `host/media_info.rs` on the port from `server_config_file::ScannerPorts` (nothing called the
+  `MediaInfoClient` before). Still open: the bug report's about.txt could read the relay's last
+  poll from `SheetStatus`.
 
 ## Not ported on purpose
 
