@@ -8,10 +8,42 @@
 //! the panel above the spacer instead. Then the n-way splits are folded into
 //! binary ones ([`to_dock_state`]).
 
+use eframe::egui;
+use std::collections::BTreeMap;
+
 use egui_dock::{DockState, Node, NodeIndex, Split, SurfaceIndex};
 
 use crate::layout::{ColumnContent, ColumnItem, CompoundRow, Layout, PanelSlot};
 use caspar_common::panel_registry;
+
+/// Draws `add` (a panel's ≡ menu button) at the right end of the dock tab
+/// bar above the tab body `ui` is drawing in, where the original's
+/// `QTabWidget::setCornerWidget` puts it. Panels whose title is the dock tab
+/// use this instead of a header row of their own, so the window shows one
+/// header per panel, as Qt does (item 183).
+///
+/// The tab bar is found from the body: it sits right above the body's clip
+/// rect, [`crate::theme::tab_bar_height`] tall.
+pub fn tab_bar_corner(ui: &egui::Ui, id: egui::Id, add: impl FnOnce(&mut egui::Ui)) {
+    const BUTTON: f32 = 22.0;
+    let style = ui.ctx().global_style();
+    let bar = crate::theme::tab_bar_height(&style);
+    // The body's clip rect is the whole tab body, margins included.
+    let body = ui.clip_rect();
+    let bar_top = body.top() - bar;
+    let right = body.right() - 2.0;
+    let pos = egui::pos2(right, bar_top + ((bar - BUTTON) / 2.0).max(0.0));
+    egui::Area::new(id)
+        .order(egui::Order::Middle)
+        .pivot(egui::Align2::RIGHT_TOP)
+        .fixed_pos(pos)
+        .constrain(false)
+        .show(ui.ctx(), |ui| {
+            ui.spacing_mut().button_padding = egui::vec2(6.0, 1.0);
+            ui.spacing_mut().interact_size.y = BUTTON;
+            add(ui);
+        });
+}
 
 /// What a dock tab shows.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -210,16 +242,86 @@ pub fn plan(layout: &Layout, reference: f32) -> Plan {
             (column.width as f32, plan)
         })
         .collect();
-    if parts.len() == 1 {
-        return parts
+    let plan = if parts.len() == 1 {
+        parts
             .into_iter()
             .next()
             .map(|(_, p)| p)
-            .unwrap_or(Plan::Leaf(Tab::Rundown));
+            .unwrap_or(Plan::Leaf(Tab::Rundown))
+    } else {
+        Plan::Split {
+            horizontal: true,
+            parts,
+        }
+    };
+    let mut last = BTreeMap::new();
+    let mut n = 0;
+    last_places(&plan, &mut last, &mut n);
+    let mut n = 0;
+    keep_last(plan, &last, &mut n, &mut spacer)
+}
+
+/// Where each panel is placed last, counting leaves left to right and top
+/// to bottom.
+fn last_places(plan: &Plan, last: &mut BTreeMap<String, usize>, n: &mut usize) {
+    match plan {
+        Plan::Leaf(tab) => {
+            if let Tab::Panel(id) = tab {
+                last.insert(id.clone(), *n);
+            }
+            *n += 1;
+        }
+        Plan::Split { parts, .. } => parts.iter().for_each(|(_, p)| last_places(p, last, n)),
     }
-    Plan::Split {
-        horizontal: true,
-        parts,
+}
+
+/// A panel listed in two columns shows once, in the last: `MainWindow`
+/// adds each column's widgets in column order, and adding a widget a second
+/// time moves it, so the earlier column loses it. Two tabs of one panel
+/// would also give egui two widgets with the same ids.
+fn keep_last(
+    plan: Plan,
+    last: &BTreeMap<String, usize>,
+    n: &mut usize,
+    spacer: &mut usize,
+) -> Plan {
+    match plan {
+        Plan::Leaf(tab) => {
+            let here = *n;
+            *n += 1;
+            match &tab {
+                Tab::Panel(id) if last.get(id) != Some(&here) => {
+                    *spacer += 1;
+                    Plan::Leaf(Tab::Spacer(*spacer))
+                }
+                _ => Plan::Leaf(tab),
+            }
+        }
+        Plan::Split { horizontal, parts } => {
+            let mut kept: Vec<(f32, Plan)> = parts
+                .into_iter()
+                .map(|(w, p)| (w, keep_last(p, last, n, spacer)))
+                .collect();
+            // A moved panel leaves no gap in a stack; a column it emptied
+            // keeps its place, as an empty container does in the original.
+            if !horizontal && kept.len() > 1 {
+                kept.retain(|(_, p)| !matches!(p, Plan::Leaf(Tab::Spacer(_))));
+                if kept.is_empty() {
+                    *spacer += 1;
+                    return Plan::Leaf(Tab::Spacer(*spacer));
+                }
+            }
+            if kept.len() == 1 {
+                return kept
+                    .pop()
+                    .map(|(_, p)| p)
+                    .unwrap_or(Plan::Leaf(Tab::Spacer(0)));
+            }
+            Plan::Split {
+                horizontal,
+                parts: kept,
+            }
+        }
     }
 }
 
@@ -438,6 +540,46 @@ mod tests {
         }
         assert!(tabs.contains(&Tab::Rundown));
         assert_eq!(tabs.len(), layout.panel_ids().len() + 1);
+    }
+
+    #[test]
+    fn a_panel_in_two_columns_shows_once_in_the_last() {
+        // The four-column preset of tests/visual/window-chrome: Clock is in
+        // panel2 by default and in panel3 as well; the C++ window shows it
+        // in panel3 only.
+        let mut config = Config::schema_defaults();
+        for (k, v) in [
+            ("LayoutColumnOrder", "panel1,mainwindow,panel2,panel3"),
+            ("LayoutPanel3", "Live,Performance,Clock"),
+        ] {
+            config.set(k, v);
+        }
+        let layout = layout::build(&config, &AllPanels, 0);
+        let p = plan(&layout, 900.0);
+        let Plan::Split { parts, .. } = &p else {
+            panic!()
+        };
+        let mut column_tabs = Vec::new();
+        for (_, column) in parts {
+            let mut n = 0;
+            let mut last = BTreeMap::new();
+            last_places(column, &mut last, &mut n);
+            column_tabs.push(last.into_keys().collect::<Vec<_>>());
+        }
+        assert!(
+            !column_tabs[2].contains(&"Clock".to_string()),
+            "{column_tabs:?}"
+        );
+        assert!(
+            column_tabs[3].contains(&"Clock".to_string()),
+            "{column_tabs:?}"
+        );
+        let state = to_dock_state(&p);
+        let clocks = tabs(&state)
+            .into_iter()
+            .filter(|t| *t == Tab::Panel("Clock".into()))
+            .count();
+        assert_eq!(clocks, 1);
     }
 
     #[test]

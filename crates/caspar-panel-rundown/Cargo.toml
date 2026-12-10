@@ -15,6 +15,7 @@ caspar-web = { path = "../caspar-web" }
 md-5 = { workspace = true }
 tokio = { workspace = true, features = ["rt", "sync"] }
 egui = { workspace = true }
+image = { workspace = true }
 qtcompat = { path = "../qtcompat", features = ["url"] }
 
 [dev-dependencies]
