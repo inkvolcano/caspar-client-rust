@@ -12,6 +12,11 @@
 //! test runs itself again in a child process with `FONTCONFIG_FILE` set. It
 //! is skipped on machines without the two fonts, and off Linux.
 
+#![allow(
+    clippy::disallowed_methods,
+    reason = "tests may wait for threads, servers and clocks"
+)]
+
 use std::path::Path;
 use std::process::Command;
 

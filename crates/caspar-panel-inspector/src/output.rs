@@ -788,6 +788,8 @@ impl Section for OutputSection {
                     {
                         self.target_previous = self.target_text.clone();
                     }
+                    // TargetComboBaseWidget is a QComboBox (item 428): its
+                    // list is a list box to screen readers (editable_combo).
                     let _ = combo.button.clone().accessible_name("Targets");
                     let _ = combo.edit.clone().accessible_name("Target");
                     crate::undo::probe(ui, &combo.edit);

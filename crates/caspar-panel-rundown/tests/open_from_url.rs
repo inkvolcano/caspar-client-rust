@@ -2,6 +2,11 @@
 //! local HTTP server, compared with the original compiled against Qt
 //! (oracle/open_from_url/build.sh writes tests/open_from_url/golden.txt).
 
+#![allow(
+    clippy::disallowed_methods,
+    reason = "tests and examples may wait for threads, servers and clocks"
+)]
+
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
