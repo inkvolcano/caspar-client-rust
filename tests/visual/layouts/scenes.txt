@@ -12,6 +12,8 @@ Flat-collapsed Flat PanelCollapsed_Library=true PanelCollapsed_Inspector=true Pa
 Flat-empty-panels Flat LayoutPanel2= ShowEmptyPanels=true
 Flat-empty-panels-hidden Flat LayoutPanel2= ShowEmptyPanels=false
 Flat-all-panels-one-column Flat LayoutPanel1=AudioLevels,Preview,Library,Duration,StatusBar,Clock,ServerStatus,Activity,TriggerBanks,Live,NDI,Performance,HttpLog,Sheets,Shotbox,Inspector LayoutPanel2=
+Flat-listed-twice Flat LayoutPanel1=AudioLevels,Inspector,Library LayoutPanel2=Clock,Inspector
+Flat-listed-twice-column-emptied Flat LayoutColumnOrder=panel1,mainwindow,panel2,panel3 LayoutPanel3=Live,Clock LayoutPanel2=Live
 Flat-maximised Flat size=1920x1080
 Flat-minimum Flat size=400x300
 Flat-split-horizontal Flat keys=ctrl+backslash
@@ -31,6 +33,8 @@ Curve-collapsed Curve PanelCollapsed_Library=true PanelCollapsed_Inspector=true 
 Curve-empty-panels Curve LayoutPanel2= ShowEmptyPanels=true
 Curve-empty-panels-hidden Curve LayoutPanel2= ShowEmptyPanels=false
 Curve-all-panels-one-column Curve LayoutPanel1=AudioLevels,Preview,Library,Duration,StatusBar,Clock,ServerStatus,Activity,TriggerBanks,Live,NDI,Performance,HttpLog,Sheets,Shotbox,Inspector LayoutPanel2=
+Curve-listed-twice Curve LayoutPanel1=AudioLevels,Inspector,Library LayoutPanel2=Clock,Inspector
+Curve-listed-twice-column-emptied Curve LayoutColumnOrder=panel1,mainwindow,panel2,panel3 LayoutPanel3=Live,Clock LayoutPanel2=Live
 Curve-maximised Curve size=1920x1080
 Curve-minimum Curve size=400x300
 Curve-split-horizontal Curve keys=ctrl+backslash
@@ -50,6 +54,8 @@ Light-collapsed Light PanelCollapsed_Library=true PanelCollapsed_Inspector=true 
 Light-empty-panels Light LayoutPanel2= ShowEmptyPanels=true
 Light-empty-panels-hidden Light LayoutPanel2= ShowEmptyPanels=false
 Light-all-panels-one-column Light LayoutPanel1=AudioLevels,Preview,Library,Duration,StatusBar,Clock,ServerStatus,Activity,TriggerBanks,Live,NDI,Performance,HttpLog,Sheets,Shotbox,Inspector LayoutPanel2=
+Light-listed-twice Light LayoutPanel1=AudioLevels,Inspector,Library LayoutPanel2=Clock,Inspector
+Light-listed-twice-column-emptied Light LayoutColumnOrder=panel1,mainwindow,panel2,panel3 LayoutPanel3=Live,Clock LayoutPanel2=Live
 Light-maximised Light size=1920x1080
 Light-minimum Light size=400x300
 Light-split-horizontal Light keys=ctrl+backslash

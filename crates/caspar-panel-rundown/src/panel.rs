@@ -2601,11 +2601,17 @@ mod tests {
     fn an_empty_rundown_is_framed_firebrick_and_pending_changes_darkorange() {
         use egui::Color32;
         let mut tab = super::RundownTab::new(1, "New Rundown");
-        assert_eq!(super::tree_frame_color(&tab), Some(Color32::from_rgb(178, 34, 34)));
+        assert_eq!(
+            super::tree_frame_color(&tab),
+            Some(Color32::from_rgb(178, 34, 34))
+        );
         tab.items.push(super::RundownItem::new(1, "MOVIE", "clip"));
         assert_eq!(super::tree_frame_color(&tab), None);
         tab.repository_changes_pending = true;
-        assert_eq!(super::tree_frame_color(&tab), Some(Color32::from_rgb(255, 140, 0)));
+        assert_eq!(
+            super::tree_frame_color(&tab),
+            Some(Color32::from_rgb(255, 140, 0))
+        );
     }
 
     // difference: panel-rundown/preview-channel-badge-goes-back-soon

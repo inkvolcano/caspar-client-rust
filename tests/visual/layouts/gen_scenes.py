@@ -32,6 +32,9 @@ LAYOUTS = [
     ("empty-panels", "LayoutPanel2= ShowEmptyPanels=true"),
     ("empty-panels-hidden", "LayoutPanel2= ShowEmptyPanels=false"),
     ("all-panels-one-column", "LayoutPanel1=" + ALL_PANELS + " LayoutPanel2="),
+    ("listed-twice", "LayoutPanel1=AudioLevels,Inspector,Library LayoutPanel2=Clock,Inspector"),
+    ("listed-twice-column-emptied", "LayoutColumnOrder=panel1,mainwindow,panel2,panel3 "
+                                    "LayoutPanel3=Live,Clock LayoutPanel2=Live"),
     ("maximised", "size=1920x1080"),
     ("minimum", "size=400x300"),
     ("split-horizontal", "keys=ctrl+backslash"),
