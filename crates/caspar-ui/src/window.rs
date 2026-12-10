@@ -104,6 +104,10 @@ pub struct ScreenClamp {
     fullscreen_asked: bool,
     /// The other windows sent back to a screen on the last frame.
     rescued: Vec<(ViewportId, Pos2)>,
+    /// egui's zoom (`QT_SCALE_FACTOR`, which Qt multiplies into every
+    /// screen's scale): egui's points are this much bigger than the
+    /// screen's own logical pixels.
+    zoom: f32,
 }
 
 /// A size the clamp set because the screen was too small.
@@ -184,6 +188,7 @@ impl ScreenClamp {
             cursor: Box::new(|| None),
             fullscreen_asked: false,
             rescued: Vec::new(),
+            zoom: 1.0,
         }
     }
 
@@ -193,6 +198,13 @@ impl ScreenClamp {
     /// puts a new window only when it leaves fullscreen.
     pub fn start_fullscreen(&mut self) {
         self.fullscreen_asked = true;
+    }
+
+    /// egui's zoom factor (`QT_SCALE_FACTOR`), for
+    /// [`ScreenClamp::available_height`] before the first frame; each
+    /// frame reads it from the context after that.
+    pub fn set_zoom(&mut self, zoom: f32) {
+        self.zoom = zoom;
     }
 
     /// Where the pointer is, for tests.
@@ -219,7 +231,7 @@ impl ScreenClamp {
                 let per_point = match s.units {
                     caspar_screens::Units::Physical => p.scale.unwrap_or(1.0) as f32,
                     caspar_screens::Units::Logical => 1.0,
-                };
+                } * self.zoom;
                 Some(p.available.height as f32 / per_point)
             }) {
                 return Some(primary);
@@ -267,6 +279,9 @@ impl ScreenClamp {
     /// Call once per frame, from `App::logic` so that it also runs while
     /// the window is hidden or off every screen.
     pub fn apply(&mut self, ctx: &Context) {
+        // Read outside `ctx.input`: the context is locked inside it.
+        let zoom = ctx.zoom_factor();
+        self.zoom = zoom;
         let (monitor, inner, outer, ppp, fullscreen, maximized, occluded, minimized) =
             ctx.input(|i| {
                 let v = i.viewport();
@@ -274,7 +289,8 @@ impl ScreenClamp {
                     v.monitor_size.filter(|m| m.x > 0.0 && m.y > 0.0),
                     v.inner_rect,
                     v.outer_rect,
-                    v.native_pixels_per_point.unwrap_or(1.0),
+                    // With the zoom: QT_SCALE_FACTOR changes the scale too.
+                    v.native_pixels_per_point.unwrap_or(1.0) * zoom,
                     v.fullscreen.unwrap_or(false),
                     v.maximized.unwrap_or(false),
                     v.occluded.unwrap_or(false),
@@ -328,10 +344,11 @@ impl ScreenClamp {
         }
         self.bring_back_other_windows(ctx);
 
+        let zoom = self.zoom;
         let per_point = self
             .screens
             .as_ref()
-            .map_or(1.0, |s| s.units_per_point(ppp));
+            .map_or(zoom, |s| units_per_point(s, ppp / zoom, zoom));
         let frame = outer.map(|r| to_desktop(r, per_point));
         if frame.is_some_and(|f| f.x <= MINIMIZED_AT && f.y <= MINIMIZED_AT) {
             return;
@@ -445,7 +462,9 @@ impl ScreenClamp {
                     inner
                         .filter(|_| self.places)
                         .zip(self.screens.as_ref())
-                        .and_then(|(i, screens)| first_position(screens, cursor, i, outer?, wanted))
+                        .and_then(|(i, screens)| {
+                            first_position(screens, cursor, i, outer?, wanted, zoom)
+                        })
                         .filter(|&to| to != frame.top_left())
                 };
                 if let Some(to) = to {
@@ -565,11 +584,12 @@ impl ScreenClamp {
     /// as Qt and the OS do for the original's dialogs.
     fn bring_back_other_windows(&mut self, ctx: &Context) {
         self.rescued.clear();
+        let zoom = self.zoom;
         let Some(screens) = &self.screens else {
             return;
         };
         if ctx
-            .input(|i| stranded_viewports(&i.raw.viewports, screens))
+            .input(|i| stranded_viewports(&i.raw.viewports, screens, zoom))
             .is_empty()
         {
             return;
@@ -584,7 +604,7 @@ impl ScreenClamp {
         let Some(screens) = &self.screens else {
             return;
         };
-        let stranded = ctx.input(|i| stranded_viewports(&i.raw.viewports, screens));
+        let stranded = ctx.input(|i| stranded_viewports(&i.raw.viewports, screens, zoom));
         for &(id, to) in &stranded {
             ctx.send_viewport_cmd_to(id, ViewportCommand::OuterPosition(to));
         }
@@ -605,6 +625,7 @@ fn first_position(
     inner: Rect,
     outer: Rect,
     wanted: Vec2,
+    zoom: f32,
 ) -> Option<caspar_screens::Point> {
     let size = caspar_screens::Size::new(wanted.x.round() as i32, wanted.y.round() as i32);
     let opening = caspar_screens::opening(size, screens, cursor)?;
@@ -616,7 +637,7 @@ fn first_position(
             .and_then(|s| s.scale)
             .unwrap_or(1.0) as f32,
         caspar_screens::Units::Logical => 1.0,
-    };
+    } * zoom;
     let borders = (inner.min - outer.min) * scale;
     Some(caspar_screens::Point::new(
         opening.inside.x - borders.x.round() as i32,
@@ -629,13 +650,14 @@ fn first_position(
 fn stranded_viewports(
     viewports: &eframe::egui::ViewportIdMap<eframe::egui::ViewportInfo>,
     screens: &Screens,
+    zoom: f32,
 ) -> Vec<(ViewportId, Pos2)> {
     viewports
         .iter()
         .filter(|(id, _)| **id != ViewportId::ROOT)
         .filter(|(_, v)| !v.minimized.unwrap_or(false))
         .filter_map(|(id, v)| {
-            let per_point = screens.units_per_point(v.native_pixels_per_point?);
+            let per_point = units_per_point(screens, v.native_pixels_per_point?, zoom);
             let frame = to_desktop(v.outer_rect?, per_point);
             if frame.x <= MINIMIZED_AT && frame.y <= MINIMIZED_AT {
                 return None;
@@ -644,6 +666,13 @@ fn stranded_viewports(
             Some((*id, Pos2::new(to.x as f32, to.y as f32) / per_point))
         })
         .collect()
+}
+
+/// Desktop units per egui point: the screen's scale where the OS counts
+/// physical pixels, times egui's zoom (`QT_SCALE_FACTOR`, which Qt
+/// multiplies into every screen's scale) either way.
+fn units_per_point(screens: &Screens, native_pixels_per_point: f32, zoom: f32) -> f32 {
+    screens.units_per_point(native_pixels_per_point) * zoom
 }
 
 /// egui's points to the desktop's units, rounded as Qt rounds geometry.
@@ -716,7 +745,21 @@ mod tests {
         monitor: Vec2,
         ppp: f32,
     ) -> Vec<ViewportCommand> {
+        zoomed_frame(clamp, outer, inner, monitor, ppp, 1.0)
+    }
+
+    /// [`frame`] with egui's zoom at `zoom` (`QT_SCALE_FACTOR`): `ppp` is
+    /// the screen's own scale, and every rect is in zoomed points.
+    fn zoomed_frame(
+        clamp: &mut ScreenClamp,
+        outer: Rect,
+        inner: Vec2,
+        monitor: Vec2,
+        ppp: f32,
+        zoom: f32,
+    ) -> Vec<ViewportCommand> {
         let ctx = Context::default();
+        ctx.set_zoom_factor(zoom);
         let mut input = RawInput::default();
         let info = input.viewports.entry(ViewportId::ROOT).or_default();
         info.native_pixels_per_point = Some(ppp);
@@ -763,6 +806,69 @@ mod tests {
     /// A clamp for a window that is just opening.
     fn opening(screens: Rc<RefCell<Screens>>) -> ScreenClamp {
         ScreenClamp::with_source(Box::new(move || Some(screens.borrow().clone())))
+    }
+
+    #[test]
+    fn qt_scale_factor_makes_the_screens_smaller_in_points() {
+        // QT_SCALE_FACTOR=2.5 (egui's zoom) on a 100 % laptop, as the
+        // Windows side-by-side pictures run: Qt multiplies it into the
+        // screen's scale, so the cap is the work area over 2.5, and so is
+        // the height the panels are fitted to.
+        for (scale, zoom) in [(1.0f32, 2.5f32), (1.5, 2.0)] {
+            let screens = Rc::new(RefCell::new(desk(scale as f64, false)));
+            let per_point = scale * zoom;
+            let mut fresh = opening(screens.clone());
+            fresh.set_zoom(zoom);
+            assert_eq!(
+                fresh.available_height(),
+                Some(1032.0 / per_point),
+                "before the first frame, {scale} x {zoom}"
+            );
+            let mut clamp = clamp_on(screens);
+            let monitor = Vec2::new(1920.0, 1080.0) / per_point;
+            let outer =
+                Rect::from_min_size(Pos2::new(20.0, 20.0) / per_point, Vec2::new(300.0, 200.0));
+            let commands = zoomed_frame(
+                &mut clamp,
+                outer,
+                Vec2::new(300.0, 170.0),
+                monitor,
+                scale,
+                zoom,
+            );
+            let work = Vec2::new(1920.0, 1032.0) / per_point;
+            assert!(
+                commands.contains(&ViewportCommand::MaxInnerSize(work)),
+                "{scale} x {zoom}: {commands:?}"
+            );
+            assert_eq!(clamp.available_height(), Some(1032.0 / per_point));
+        }
+    }
+
+    #[test]
+    fn qt_scale_factor_counts_where_the_os_gives_logical_pixels() {
+        // macOS gives screens in logical pixels: the zoom still divides.
+        let mut logical = desk(2.0, false);
+        logical.units = Units::Logical;
+        logical.screens[0].geometry = SRect::new(0, 0, 1440, 900);
+        logical.screens[0].available = SRect::new(0, 25, 1440, 875);
+        let mut clamp = clamp_on(Rc::new(RefCell::new(logical)));
+        let zoom = 2.0;
+        let monitor = Vec2::new(1440.0, 900.0) / zoom;
+        let outer = Rect::from_min_size(Pos2::new(10.0, 30.0), Vec2::new(300.0, 200.0));
+        let commands = zoomed_frame(
+            &mut clamp,
+            outer,
+            Vec2::new(300.0, 170.0),
+            monitor,
+            2.0,
+            zoom,
+        );
+        let work = Vec2::new(1440.0, 875.0) / zoom;
+        assert!(
+            commands.contains(&ViewportCommand::MaxInnerSize(work)),
+            "{commands:?}"
+        );
     }
 
     #[test]
@@ -1153,13 +1259,13 @@ mod tests {
         };
         let stranded = Rect::from_min_size(Pos2::new(2400.0, 200.0), Vec2::new(1280.0, 750.0));
         assert_eq!(
-            stranded_viewports(&viewports(stranded, false), &screens),
+            stranded_viewports(&viewports(stranded, false), &screens, 1.0),
             [(live, Pos2::new(320.0, 141.0))]
         );
-        assert!(stranded_viewports(&viewports(stranded, true), &screens).is_empty());
+        assert!(stranded_viewports(&viewports(stranded, true), &screens, 1.0).is_empty());
         // One the laptop shows is left where it is.
         let shown = Rect::from_min_size(Pos2::new(1500.0, 200.0), Vec2::new(1280.0, 750.0));
-        assert!(stranded_viewports(&viewports(shown, false), &screens).is_empty());
+        assert!(stranded_viewports(&viewports(shown, false), &screens, 1.0).is_empty());
     }
 
     /// nick's PC: 3840x2400 at 250% (240 DPI), a 48 px task bar (120 px),

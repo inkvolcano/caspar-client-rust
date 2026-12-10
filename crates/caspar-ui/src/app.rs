@@ -403,6 +403,9 @@ impl CasparApp {
             // Not placed until it leaves fullscreen, as the C++ window.
             screen.start_fullscreen();
         }
+        // QT_SCALE_FACTOR (egui's zoom, set before the app is made) makes
+        // the screens that much smaller in points.
+        screen.set_zoom(cc.egui_ctx.zoom_factor());
         let fitted_to = screen_height(&mut screen);
         let dock = build_dock(&shell.config, fitted_to);
         let min_size = min_size_for(&shell.config, &dock);
