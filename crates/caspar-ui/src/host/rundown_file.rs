@@ -24,8 +24,8 @@ use caspar_panel_rundown::unsaved::{self, PromptKind, UnsavedPrompt};
 use caspar_rundown_io::autosave::{self, AutoSaveTimer};
 use caspar_rundown_io::open::{open_request, OpenRequest};
 use caspar_rundown_io::{
-    Answer, Env, Events, FileDialog, QuitCheck, QuitStep, Recovered, RecoveryChoice, RecoveryOffer,
-    RundownFile, SaveOutcome, SaveRequest, Store, Tab,
+    Answer, Env, Events, FileDialog, Opened, QuitCheck, QuitStep, Recovered, RecoveryChoice,
+    RecoveryOffer, RundownFile, SaveOutcome, SaveRequest, Store, Tab,
 };
 use eframe::egui;
 
@@ -75,6 +75,9 @@ pub trait RundownTabs {
     fn clear_for_reload(&mut self, key: &Self::Key);
     /// The recent rundowns, newest first, for the menus that list them.
     fn set_recent(&mut self, _recent: &[String]) {}
+    /// The tab's file was read (`RundownTreeWidget::openRundown` ends with
+    /// `treeWidgetRundown->setFocus()`): its rows take the keyboard focus.
+    fn opened(&mut self, _key: &Self::Key) {}
 }
 
 /// The native file dialogs (`QFileDialog::getOpenFileName` /
@@ -416,9 +419,12 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
             // RundownWidget::openRundown names the new tab after the file
             // before reading it.
             tabs.active_rundown_changed(&path);
-            self.env_call(tabs, store, &key, |file, tab, env| {
+            let opened = self.env_call(tabs, store, &key, |file, tab, env| {
                 file.open(&path, tab, env)
             });
+            if matches!(opened, Some(Opened::Read { .. })) {
+                tabs.opened(&key);
+            }
             self.refresh_recent(tabs, store);
         }
     }
@@ -478,7 +484,10 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
         }
         self.status.push(StatusMessage::new("Reloading rundown..."));
         tabs.clear_for_reload(&key);
-        self.env_call(tabs, store, &key, |file, tab, env| file.reload(tab, env));
+        let opened = self.env_call(tabs, store, &key, |file, tab, env| file.reload(tab, env));
+        if matches!(opened, Some(Some(Opened::Read { .. }))) {
+            tabs.opened(&key);
+        }
         self.status.push(StatusMessage::new(""));
     }
 

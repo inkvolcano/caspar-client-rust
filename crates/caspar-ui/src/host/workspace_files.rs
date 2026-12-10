@@ -121,6 +121,10 @@ impl RundownTabs for WorkspaceTabs<'_> {
         self.vm.settle();
     }
 
+    fn opened(&mut self, key: &TabId) {
+        self.vm.request_focus(*key);
+    }
+
     fn set_recent(&mut self, recent: &[String]) {
         self.vm.set_recent(recent.to_vec());
     }

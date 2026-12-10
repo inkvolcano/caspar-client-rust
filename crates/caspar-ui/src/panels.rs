@@ -266,6 +266,11 @@ pub fn rundown(ui: &mut Ui, cx: &mut PanelContext<'_>, compact: bool) {
     }
     let hosted = &mut *cx.hosted;
     hosted.rundown.set_release_outline(cx.release_outline);
+    // The workspace's FocusTree and a file just read: the focused pane's
+    // tree takes the keyboard (`treeWidgetRundown->setFocus()`).
+    if hosted.rundown.model.take_focus().is_some() {
+        hosted.rundown.focus_tree();
+    }
     hosted.action.below(ui, |ui| hosted.rundown.ui(ui));
 }
 

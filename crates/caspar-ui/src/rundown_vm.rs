@@ -708,6 +708,12 @@ impl CoreRundownVm {
         std::mem::take(&mut self.closed)
     }
 
+    /// `treeWidgetRundown->setFocus()` from the window (a file was read into
+    /// `tab`): see [`take_focus`](Self::take_focus).
+    pub fn request_focus(&mut self, tab: TabId) {
+        self.focus = Some(tab);
+    }
+
     /// The tab whose rows should take the keyboard focus.
     pub fn take_focus(&mut self) -> Option<TabId> {
         self.focus.take()

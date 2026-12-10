@@ -53,6 +53,9 @@ struct ViewState {
     /// The Custom Delay... dialog while it is open: the tab it was opened
     /// on and the number in it.
     auto_loop_dialog: Option<(TabId, i32)>,
+    /// [`RundownPanel::focus_tree`] was called: the focused pane's tree
+    /// takes the keyboard focus on the next frame.
+    focus_tree: bool,
 }
 
 /// How wide the outline over a row a held release hotkey will fire is
@@ -87,6 +90,14 @@ impl<M: RundownViewModel> RundownPanel<M> {
     /// away (`clearReleaseHint`).
     pub fn set_release_outline(&mut self, colour: Option<Color32>) {
         self.state.release_outline = colour;
+    }
+
+    /// `treeWidgetRundown->setFocus()`: the focused pane's tree takes the
+    /// keyboard focus when the panel is next drawn, so the arrow keys move
+    /// the current row. The original does this after opening a rundown,
+    /// adding a row, closing the search bar and switching tabs.
+    pub fn focus_tree(&mut self) {
+        self.state.focus_tree = true;
     }
 
     /// Draws the panel for one frame and passes what was done to the model.
@@ -650,10 +661,17 @@ fn tree_ui(
             },
         )
     });
+    if focused && std::mem::take(&mut state.focus_tree) {
+        ui.memory_mut(|m| m.request_focus(tree_id));
+    }
     let has_focus = ui.memory(|m| m.has_focus(tree_id));
 
     if has_focus {
         let events = ui.input(|i| i.events.clone());
+        // Where the keys of this frame have moved the current row so far:
+        // several presses can arrive in one frame, and each moves on from
+        // the last (Qt handles them one event at a time).
+        let mut cursor = tab.current;
         for event in events {
             if let egui::Event::Key {
                 key,
@@ -691,6 +709,7 @@ fn tree_ui(
                         rows.last()
                     };
                     if let Some(row) = edge {
+                        cursor = Some(row.item.id);
                         actions.push(RundownAction::Select {
                             tab: tab.id,
                             item: row.item.id,
@@ -701,7 +720,8 @@ fn tree_ui(
                     continue;
                 }
                 if keys::is_navigation(key, m) {
-                    if let Some(next) = rows::cursor_step(tab, key == Key::Down) {
+                    if let Some(next) = rows::cursor_step_from(tab, cursor, key == Key::Down) {
+                        cursor = Some(next);
                         actions.push(RundownAction::Select {
                             tab: tab.id,
                             item: next,
@@ -2031,6 +2051,126 @@ mod tests {
         let down = search_frame(&ctx, &mut state, vec![tab_key()]).expect("▼ focused");
         assert!(down.left() >= up.right(), "{down:?} after {up:?}");
         assert_eq!(down.size(), vec2(28.0, 20.0));
+    }
+
+    /// One frame of the first pane with `events`; the actions it made.
+    fn pane_frame(
+        ctx: &egui::Context,
+        view: &RundownView,
+        state: &mut ViewState,
+        events: Vec<egui::Event>,
+    ) -> Vec<RundownAction> {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                vec2(800.0, 400.0),
+            )),
+            events,
+            ..Default::default()
+        };
+        let mut actions = Vec::new();
+        let mut output = ctx.run_ui(input, |ui| {
+            pane_ui(ui, view, 0, state, &mut actions, 0);
+        });
+        output.textures_delta.clear();
+        actions
+    }
+
+    fn key(key: egui::Key) -> egui::Event {
+        egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    #[test]
+    fn focus_tree_lets_the_arrow_keys_move_the_current_row_without_a_click() {
+        // RundownTreeWidget::openRundown ends with treeWidgetRundown->setFocus():
+        // Down right after opening moves to the second row.
+        let mut tab = RundownTab::new(1, "");
+        tab.items = vec![
+            RundownItem::new(10, "MOVIE", "a"),
+            RundownItem::new(11, "STILL", "b"),
+        ];
+        tab.current = Some(ItemId(10));
+        let view = RundownView {
+            panes: vec![Pane {
+                tabs: vec![tab],
+                current: 0,
+            }],
+            split: None,
+            focused_pane: 0,
+            settings: DisplaySettings::default(),
+            recent: Vec::new(),
+        };
+        let ctx = egui::Context::default();
+        let mut state = ViewState::default();
+        pane_frame(&ctx, &view, &mut state, Vec::new());
+        let unfocused = pane_frame(&ctx, &view, &mut state, vec![key(egui::Key::ArrowDown)]);
+        assert!(
+            !unfocused
+                .iter()
+                .any(|a| matches!(a, RundownAction::Select { .. })),
+            "{unfocused:?}"
+        );
+
+        state.focus_tree = true;
+        pane_frame(&ctx, &view, &mut state, Vec::new());
+        pane_frame(&ctx, &view, &mut state, Vec::new());
+        let moved = pane_frame(&ctx, &view, &mut state, vec![key(egui::Key::ArrowDown)]);
+        assert!(
+            moved.iter().any(|a| matches!(
+                a,
+                RundownAction::Select {
+                    item: ItemId(11),
+                    ..
+                }
+            )),
+            "{moved:?}"
+        );
+        // QTreeWidget's own Home and End: first and last visible row.
+        let end = pane_frame(&ctx, &view, &mut state, vec![key(egui::Key::End)]);
+        assert!(
+            end.iter().any(|a| matches!(
+                a,
+                RundownAction::Select {
+                    item: ItemId(11),
+                    ..
+                }
+            )),
+            "{end:?}"
+        );
+        // Down then Up in one frame: Up moves on from where Down went.
+        let burst = pane_frame(
+            &ctx,
+            &view,
+            &mut state,
+            vec![key(egui::Key::ArrowDown), key(egui::Key::ArrowUp)],
+        );
+        assert!(
+            matches!(
+                burst.last(),
+                Some(RundownAction::Select {
+                    item: ItemId(10),
+                    ..
+                })
+            ),
+            "{burst:?}"
+        );
+        let home = pane_frame(&ctx, &view, &mut state, vec![key(egui::Key::Home)]);
+        assert!(
+            home.iter().any(|a| matches!(
+                a,
+                RundownAction::Select {
+                    item: ItemId(10),
+                    ..
+                }
+            )),
+            "{home:?}"
+        );
     }
 
     fn tab() -> RundownTab {
