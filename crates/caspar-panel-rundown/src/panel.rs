@@ -19,8 +19,9 @@ use crate::keys::{self, Key, KeyCommand, Modifiers};
 use crate::markers::{self, BADGE_WIDTH};
 use crate::menus::{self, ContextCommand, RundownCommand};
 use crate::model::{
-    DisplaySettings, DragPayload, Highlight, ItemId, Pane, RevealSelect, RundownAction,
-    RundownItem, RundownTab, RundownView, RundownViewModel, SplitOrientation, TabId, TabRow,
+    DisplaySettings, DragPayload, Highlight, ItemId, MouseButton, Pane, RevealSelect,
+    RundownAction, RundownItem, RundownTab, RundownView, RundownViewModel, SplitOrientation, TabId,
+    TabRow,
 };
 use crate::palette::{COLORIZE_MENU, DEFAULT_GROUP_COLOR};
 use crate::rows::{self, StatusIcon, VisibleRow};
@@ -76,6 +77,9 @@ struct ViewState {
     drags_inside: HashSet<TabId>,
     /// The panes a tab drag is over now (`QEvent::DragEnter` on a pane).
     tab_drags_over: HashSet<usize>,
+    /// The mouse on the trees: presses held and the last press, for
+    /// double clicks.
+    mouse: TreeMouse,
     /// Each tree's scroll area as last drawn: content height, view height
     /// and offset, for the Qt scroll bar beside it.
     scroll: HashMap<TabId, (f32, f32, f32)>,
@@ -113,6 +117,19 @@ struct ScrollGeometry {
     viewport: Rect,
     content_height: f32,
     offset: f32,
+}
+
+/// What the trees remember of the mouse between frames.
+#[derive(Default)]
+struct TreeMouse {
+    /// Buttons pressed on a tree and not yet released: the tree has the
+    /// mouse until they come up (Qt's implicit grab).
+    held: HashMap<MouseButton, TabId>,
+    /// A row drag started since the press: `QDrag::exec` takes the release.
+    dragging: bool,
+    /// The last press on a tree (time, button, where, tab, whether it was
+    /// already the second of a double click).
+    last_press: Option<(f64, egui::PointerButton, Pos2, TabId, bool)>,
 }
 
 /// How wide the outline over a row a held release hotkey will fire is
@@ -1571,6 +1588,7 @@ fn tree_ui(
         // The tree keeps its current row in view (`scrollTo`, ensure
         // visible) when the current row changes.
         let current_moved = state.last_current.insert(tab.id, tab.current) != Some(tab.current);
+        let mut hits: Vec<RowHit> = Vec::new();
         for (index, row) in rows.iter().enumerate() {
             let top = ui.cursor().top();
             let height = rows::row_height(row.item, tab.compact_view);
@@ -1589,7 +1607,7 @@ fn tree_ui(
                 }
                 continue;
             }
-            let rect = row_ui(
+            let (rect, hovered) = row_ui(
                 ui,
                 RowContext {
                     tab,
@@ -1607,6 +1625,11 @@ fn tree_ui(
                 dropped_image.as_deref(),
             );
             last_row_bottom = Some(rect.bottom());
+            hits.push(RowHit {
+                item: Some(row.item.id),
+                rect: rect.intersect(ui.clip_rect()),
+                hovered,
+            });
             // A drawn row may still be in the margin below or above the
             // view, or only partly in it.
             if current_moved && tab.current == Some(row.item.id) {
@@ -1619,10 +1642,18 @@ fn tree_ui(
         // scroll range ends at the last row.
         let rest = ui.available_size().max(vec2(0.0, 0.0));
         // Not a Tab stop: the tree is (as one QTreeWidget).
-        let (_, response) = ui.allocate_exact_size(rest, Sense::CLICK);
-        if response.clicked() {
-            ui.memory_mut(|m| m.request_focus(tree_id));
-        }
+        let (rect, response) = ui.allocate_exact_size(rest, Sense::CLICK);
+        let clip = ui.clip_rect();
+        hits.push(RowHit {
+            item: None,
+            rect: rect.intersect(clip),
+            hovered: response.hovered() || response.is_pointer_button_down_on(),
+        });
+        mouse(ui, tab, tree_id, clip, &hits, state, actions);
+        // `customContextMenuRequested` is the whole tree's: under the
+        // rows too.
+        let dialog = &mut state.auto_loop_dialog;
+        response.context_menu(|ui| context_menu(ui, tab, actions, dialog));
         if let Some(payload) = dnd_hover(ui, &response) {
             if accepts(tab, &payload) {
                 // RundownTreeBaseWidget: setDropAction(Qt::CopyAction).
@@ -1985,7 +2016,7 @@ fn row_ui(
     drop_line: &mut Option<f32>,
     hovered_image: Option<&str>,
     dropped_image: Option<&str>,
-) -> Rect {
+) -> (Rect, bool) {
     let RowContext {
         tab,
         settings,
@@ -2633,33 +2664,15 @@ fn row_ui(
         );
     }
 
-    // Interaction.
+    // Interaction. Presses and releases are the tree's (see `mouse`); a
+    // double click opens or closes a group there, and playing is the
+    // shell's keys' and buttons' job.
     let mods = ui.input(|i| i.modifiers);
     let ctrl = mods.command || mods.ctrl;
-    if response.clicked() || response.secondary_clicked() {
-        ui.memory_mut(|m| m.request_focus(tree_id));
-        if !(response.secondary_clicked() && selected) {
-            actions.push(RundownAction::Select {
-                tab: tab.id,
-                item: item.id,
-                toggle: ctrl && response.clicked(),
-                extend: mods.shift && response.clicked(),
-            });
-        }
-    }
-    // A double click opens or closes a group and does nothing else
-    // (`itemDoubleClicked`); playing is the shell's keys' and buttons' job.
-    if let Some(group) = &item.group {
-        if response.double_clicked() {
-            actions.push(RundownAction::SetExpanded {
-                tab: tab.id,
-                item: item.id,
-                expanded: !group.expanded,
-            });
-        }
-    }
-    // Qt's 10 px (`startDragDistance`), not egui's 6 px or a long press.
+    // Qt's 10 px (`startDragDistance`), not egui's 6 px or a long press:
+    // a press held still keeps its release, which Qt selects on.
     if drag_look::drag_started(&response) {
+        state.mouse.dragging = true;
         let items = if selected {
             tab.selected.clone()
         } else {
@@ -2673,6 +2686,26 @@ fn row_ui(
                 linked_clone: ctrl,
             },
         );
+    }
+    // A screen reader's click on the row (Narrator Invoke, VoiceOver
+    // VO+Space) is a plain left click on it, as Qt's accessible
+    // QTreeWidgetItem press is.
+    if ui.input(|i| i.has_accesskit_action_request(response.id, egui::accesskit::Action::Click)) {
+        actions.push(RundownAction::MousePress {
+            tab: tab.id,
+            item: Some(item.id),
+            button: MouseButton::Left,
+            ctrl: false,
+            shift: false,
+            double: false,
+        });
+        actions.push(RundownAction::MouseRelease {
+            tab: tab.id,
+            item: Some(item.id),
+            button: MouseButton::Left,
+            ctrl: false,
+            shift: false,
+        });
     }
     let row_place = |pointer: Pos2| {
         let open_group = item.is_group() && item.is_expanded() && !item.children().is_empty();
@@ -2754,11 +2787,116 @@ fn row_ui(
             .on_hover_ui(|ui| reference_image_tooltip(ui, item));
     }
 
+    let hovered = response.hovered() || response.is_pointer_button_down_on();
     let context_response = response.clone();
     let dialog = &mut state.auto_loop_dialog;
     context_response.context_menu(|ui| context_menu(ui, tab, actions, dialog));
 
-    full
+    (full, hovered)
+}
+
+/// A row (or the space under the rows, `item: None`) where the pointer can
+/// press on the tree.
+struct RowHit {
+    item: Option<ItemId>,
+    rect: Rect,
+    /// The pointer is on it and not on something drawn over it (a
+    /// gateway's buttons).
+    hovered: bool,
+}
+
+/// The mouse buttons on one tree, as `QAbstractItemView` gets them: each
+/// press on a row or under the rows (any button) focuses the tree and goes
+/// to the model with the row and modifiers, the second press of a double
+/// click marked; each release of a button pressed here goes too, with the
+/// row it came up on, unless a drag took it. What they select is the
+/// model's (`caspar_rundown::mouse`).
+fn mouse(
+    ui: &Ui,
+    tab: &RundownTab,
+    tree_id: egui::Id,
+    clip: Rect,
+    hits: &[RowHit],
+    state: &mut ViewState,
+    actions: &mut Vec<RundownAction>,
+) {
+    let (events, time) = ui.input(|i| (i.events.clone(), i.time));
+    let delay = ui.ctx().options(|o| o.input_options.max_double_click_delay);
+    let distance = ui.ctx().options(|o| o.input_options.max_click_dist);
+    for event in events {
+        let egui::Event::PointerButton {
+            pos,
+            button,
+            pressed,
+            modifiers,
+        } = event
+        else {
+            continue;
+        };
+        let Some(which) = (match button {
+            egui::PointerButton::Primary => Some(MouseButton::Left),
+            egui::PointerButton::Secondary => Some(MouseButton::Right),
+            egui::PointerButton::Middle => Some(MouseButton::Middle),
+            egui::PointerButton::Extra1 | egui::PointerButton::Extra2 => None,
+        }) else {
+            continue;
+        };
+        let ctrl = modifiers.command || modifiers.ctrl;
+        let shift = modifiers.shift;
+        if pressed {
+            if !clip.contains(pos) {
+                continue;
+            }
+            // Rows share their edges; the lower row has the edge (egui's hover
+            // and Qt's `indexAt` both give it the lower row), so the search
+            // runs from the last drawn.
+            let Some(hit) = hits.iter().rev().find(|h| h.rect.contains(pos)) else {
+                continue;
+            };
+            if !hit.hovered {
+                continue;
+            }
+            let double = state.mouse.last_press.is_some_and(|(t, b, p, t_tab, was)| {
+                !was && b == button
+                    && t_tab == tab.id
+                    && time - t <= delay
+                    && (p - pos).length() <= distance
+            });
+            state.mouse.last_press = Some((time, button, pos, tab.id, double));
+            state.mouse.held.insert(which, tab.id);
+            state.mouse.dragging = false;
+            ui.memory_mut(|m| m.request_focus(tree_id));
+            actions.push(RundownAction::MousePress {
+                tab: tab.id,
+                item: hit.item,
+                button: which,
+                ctrl,
+                shift,
+                double,
+            });
+        } else if state.mouse.held.get(&which) == Some(&tab.id) {
+            state.mouse.held.remove(&which);
+            if std::mem::take(&mut state.mouse.dragging) {
+                continue;
+            }
+            // The tree took the focus on the press; egui hands a focusable
+            // widget's focus away on a click that is not on it (the rows
+            // are drawn over the tree's Tab stop), so it is asked for again.
+            ui.memory_mut(|m| m.request_focus(tree_id));
+            let item = hits
+                .iter()
+                .rev()
+                .find(|h| clip.contains(pos) && h.rect.contains(pos))
+                .and_then(|h| h.item);
+            actions.push(RundownAction::MouseRelease {
+                tab: tab.id,
+                item,
+                button: which,
+                ctrl,
+                shift,
+            });
+        }
+    }
 }
 
 /// `OscTimeWidget` on the row: what the shell's `OscTime` worked out.
@@ -3871,6 +4009,225 @@ mod tree_keys {
         actions
     }
 
+    fn pressed(actions: &[RundownAction]) -> Vec<Option<ItemId>> {
+        actions
+            .iter()
+            .filter_map(|a| match a {
+                RundownAction::MousePress { item, .. } => Some(*item),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn released(actions: &[RundownAction]) -> Vec<Option<ItemId>> {
+        actions
+            .iter()
+            .filter_map(|a| match a {
+                RundownAction::MouseRelease { item, .. } => Some(*item),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn every_button_goes_to_the_model_and_a_second_press_is_a_double() {
+        let mut tab = RundownTab::new(1, "");
+        tab.items = vec![RundownItem::new(1, "MOVIE", "a")];
+        let ctx = egui::Context::default();
+        let mut state = ViewState::default();
+        frame(&ctx, &tab, &mut state, Vec::new());
+        let row = pos2(200.0, 20.0);
+        let under = pos2(200.0, 300.0);
+        frame(&ctx, &tab, &mut state, vec![egui::Event::PointerMoved(row)]);
+        let event = |pos, button, pressed| egui::Event::PointerButton {
+            pos,
+            button,
+            pressed,
+            modifiers: egui::Modifiers::SHIFT,
+        };
+        for button in [egui::PointerButton::Secondary, egui::PointerButton::Middle] {
+            let press = frame(&ctx, &tab, &mut state, vec![event(row, button, true)]);
+            assert!(press.iter().any(|a| matches!(
+                a,
+                RundownAction::MousePress {
+                    item: Some(ItemId(1)),
+                    shift: true,
+                    double: false,
+                    ..
+                }
+            )));
+            frame(&ctx, &tab, &mut state, vec![event(row, button, false)]);
+            let again = frame(&ctx, &tab, &mut state, vec![event(row, button, true)]);
+            assert!(again
+                .iter()
+                .any(|a| matches!(a, RundownAction::MousePress { double: true, .. })));
+            frame(&ctx, &tab, &mut state, vec![event(row, button, false)]);
+            // Apart from the last double click.
+            for _ in 0..40 {
+                frame(&ctx, &tab, &mut state, Vec::new());
+            }
+        }
+        frame(
+            &ctx,
+            &tab,
+            &mut state,
+            vec![egui::Event::PointerMoved(under)],
+        );
+        let press = frame(
+            &ctx,
+            &tab,
+            &mut state,
+            vec![event(under, egui::PointerButton::Primary, true)],
+        );
+        assert_eq!(pressed(&press), [None], "under the rows");
+    }
+
+    /// Rows share their edges, and a press on an edge is the lower row's
+    /// (Qt's `indexAt`): no point of the tree is no row's.
+    #[test]
+    fn a_press_on_the_line_between_rows_is_the_lower_rows() {
+        let mut tab = RundownTab::new(1, "");
+        tab.items = vec![
+            RundownItem::new(1, "MOVIE", "a"),
+            RundownItem::new(2, "MOVIE", "b"),
+        ];
+        let ctx = egui::Context::default();
+        let mut state = ViewState::default();
+        frame(&ctx, &tab, &mut state, Vec::new());
+        let button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let mut seen = Vec::new();
+        let mut y = 0.0;
+        while y < 150.0 {
+            let at = pos2(200.0, y);
+            frame(&ctx, &tab, &mut state, vec![egui::Event::PointerMoved(at)]);
+            let press = frame(&ctx, &tab, &mut state, vec![button(at, true)]);
+            let release = frame(&ctx, &tab, &mut state, vec![button(at, false)]);
+            let press = pressed(&press);
+            if !seen.is_empty() {
+                assert_eq!(press.len(), 1, "a press at y {y} went nowhere");
+                assert_eq!(released(&release), press, "released elsewhere at y {y}");
+            }
+            if let Some(&item) = press.first() {
+                if seen.last() != Some(&item) {
+                    seen.push(item);
+                }
+            }
+            y += 0.5;
+        }
+        assert_eq!(seen, [Some(ItemId(1)), Some(ItemId(2)), None]);
+    }
+
+    /// A press held still is a click, however long: Qt starts a row drag
+    /// only after the pointer moves `startDragDistance`, so the release
+    /// still reaches the model (it selects there).
+    #[test]
+    fn a_long_still_press_keeps_its_release_and_a_move_drags() {
+        let mut tab = RundownTab::new(1, "");
+        tab.items = vec![RundownItem::new(1, "MOVIE", "a")];
+        let ctx = egui::Context::default();
+        let mut state = ViewState::default();
+        frame(&ctx, &tab, &mut state, Vec::new());
+        let row = pos2(200.0, 20.0);
+        let button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(&ctx, &tab, &mut state, vec![egui::Event::PointerMoved(row)]);
+        frame(&ctx, &tab, &mut state, vec![button(row, true)]);
+        // 1.2 s at 60 frames a second, and a move short of the distance.
+        for step in 0..72 {
+            let at = row + vec2((step % 5) as f32, 0.0);
+            frame(&ctx, &tab, &mut state, vec![egui::Event::PointerMoved(at)]);
+        }
+        assert!(!state.mouse.dragging);
+        let release = frame(&ctx, &tab, &mut state, vec![button(row, false)]);
+        assert_eq!(released(&release), [Some(ItemId(1))]);
+
+        // Past the distance it is a drag, which takes the release.
+        frame(&ctx, &tab, &mut state, vec![button(row, true)]);
+        let away = row + vec2(6.0, 5.0);
+        frame(
+            &ctx,
+            &tab,
+            &mut state,
+            vec![egui::Event::PointerMoved(away)],
+        );
+        frame(
+            &ctx,
+            &tab,
+            &mut state,
+            vec![egui::Event::PointerMoved(away)],
+        );
+        assert!(state.mouse.dragging);
+        let release = frame(&ctx, &tab, &mut state, vec![button(away, false)]);
+        assert!(released(&release).is_empty());
+    }
+
+    /// A screen reader's click on a row is a left click on it.
+    #[test]
+    fn a_screen_reader_click_on_a_row_is_a_click() {
+        let mut tab = RundownTab::new(1, "");
+        tab.items = vec![RundownItem::new(1, "MOVIE", "a")];
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut state = ViewState::default();
+        let view = RundownView {
+            panes: Vec::new(),
+            split: None,
+            focused_pane: 0,
+            settings: DisplaySettings::default(),
+            recent: Vec::new(),
+            menu: Default::default(),
+        };
+        let mut run = |events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(600.0, 400.0))),
+                events,
+                ..Default::default()
+            };
+            let mut actions = Vec::new();
+            let mut output = ctx.run_ui(input, |ui| {
+                tree_ui(
+                    ui,
+                    &view,
+                    &tab,
+                    &Timing::default(),
+                    &mut state,
+                    &mut actions,
+                    true,
+                    0,
+                );
+            });
+            output.textures_delta.clear();
+            (actions, output.platform_output.accesskit_update)
+        };
+        let (_, update) = run(Vec::new());
+        let row = update
+            .expect("an AccessKit update")
+            .nodes
+            .into_iter()
+            .find(|(_, node)| node.role() == egui::accesskit::Role::TreeItem)
+            .map(|(id, _)| id)
+            .expect("the row's node");
+        let (actions, _) = run(vec![egui::Event::AccessKitActionRequest(
+            egui::accesskit::ActionRequest {
+                action: egui::accesskit::Action::Click,
+                target_tree: egui::accesskit::TreeId::ROOT,
+                target_node: row,
+                data: None,
+            },
+        )]);
+        assert_eq!(pressed(&actions), [Some(ItemId(1))]);
+        assert_eq!(released(&actions), [Some(ItemId(1))]);
+    }
+
     fn selected(actions: &[RundownAction]) -> Vec<ItemId> {
         actions
             .iter()
@@ -4198,9 +4555,12 @@ mod tree_keys {
             modifiers: egui::Modifiers::NONE,
         };
         frame(&ctx, &tab, &mut state, vec![egui::Event::PointerMoved(row)]);
-        frame(&ctx, &tab, &mut state, vec![button(true)]);
-        let click = frame(&ctx, &tab, &mut state, vec![button(false)]);
-        assert_eq!(selected(&click), [ItemId(1)]);
+        // The row is the press's, as Qt selects on the press; the release
+        // goes to the model too.
+        let press = frame(&ctx, &tab, &mut state, vec![button(true)]);
+        assert_eq!(pressed(&press), [Some(ItemId(1))]);
+        let release = frame(&ctx, &tab, &mut state, vec![button(false)]);
+        assert_eq!(released(&release), [Some(ItemId(1))]);
         frame(&ctx, &tab, &mut state, Vec::new());
         assert!(ctx.memory(|m| m.has_focus(stable_id(("rundown-tree", tab.id.0)))));
         let group = frame(
