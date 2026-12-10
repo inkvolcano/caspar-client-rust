@@ -14,7 +14,7 @@ default = []
 playback = ["caspar-ndi/playback"]
 
 [dependencies]
-caspar-common = { path = "../caspar-common" }
+caspar-common = { path = "../caspar-common", features = ["egui"] }
 caspar-db = { path = "../caspar-db" }
 caspar-ndi = { path = "../caspar-ndi" }
 egui = { workspace = true }

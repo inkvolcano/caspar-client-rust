@@ -12,12 +12,12 @@ timers. See `src/lib.rs` for how the pieces map.
   1900 ms, 1950 ms or 2000 ms depending on where in the second it was
   started. The port counts 1000 ms per tick. The Delay and Duration timers
   (`ItemScheduler`) are precise timers in the original and are matched to the
-  millisecond.
+  millisecond. <!-- difference: onair/auto-loop-ticks-exactly-once-second -->
 - **A rundown plays on its own task, not on the window's thread.** The
   original's timers are served by the GUI event loop, so a slow repaint or a
   modal dialog delays a scheduled play. Here the timers of a rundown are
   served by a tokio task and are not held up by drawing. The order of
-  commands is unchanged: they are decided and written under one lock.
+  commands is unchanged: they are decided and written under one lock. <!-- difference: onair/rundown-plays-own-task-not-window -->
 
 - **A panic in the engine does not stop the rundown.** In the original a
   crash in an item's timer slot ends the client. Here each timer runs under
@@ -30,7 +30,7 @@ timers. See `src/lib.rs` for how the pieces map.
   catches whatever is left, so it never ends. A hand-over that failed is
   lost: an autoplay chain stops on the item that was playing, as if Stop
   had been pressed on the rest. Tests: `tests/recovery.rs`,
-  `tests/recovery_onair.rs`.
+  `tests/recovery_onair.rs`. <!-- difference: onair/panic-engine-does-not-stop-rundown -->
 
 ## Original behaviour kept on purpose
 
@@ -39,41 +39,41 @@ timers. See `src/lib.rs` for how the pieces map.
   loop, after every other item the same key press reached has been
   scheduled. `Player::execute` therefore returns no command for it and the
   next `poll` does. Play Now, and Play on a movie with AutoPlay, send inside
-  the call.
+  the call. <!-- difference: onair/delay-0-not-now -->
 - **Timers due at the same moment fire in the order they were started**, and
   starting a timer again moves it behind the others
-  (`tests/golden/timers.golden`).
+  (`tests/golden/timers.golden`). <!-- difference: onair/timers-due-same-moment-fire-order -->
 - **A timer started by another timer's slot waits for the next pass of the
   event loop**, even with nothing to wait for: when a still's Duration ends
   and autoplay schedules the next item, timers that were already due are
-  served first. `Engine::poll` is one pass; `OnAir` runs the next at once.
+  served first. `Engine::poll` is one pass; `OnAir` runs the next at once. <!-- difference: onair/timer-started-another-timer-s-slot -->
 - **A stop is due Delay + Duration after the item was scheduled**, not
-  Duration after it actually played.
+  Duration after it actually played. <!-- difference: onair/stop-due-delay-duration-after-item -->
 - **The scheduler reads `DelayType` and `DurationUnit` when it is called**,
   not what the item passes it, so the two units are independent and a
-  change of setting does not move a timer that is already running.
+  change of setting does not move a timer that is already running. <!-- difference: onair/scheduler-reads-delaytype-durationunit-when-called -->
 - **Frames are converted at the channel's rate truncated to a whole
-  number** (29.97 is 29), and with no rate at all a delay in frames is 0.
+  number** (29.97 is 29), and with no rate at all a delay in frames is 0. <!-- difference: onair/frames-converted-channel-s-rate-truncated -->
 - **Every command is offered to every shadow** whether or not the item's
   own server is connected, and a server that is its own shadow gets it
-  twice.
+  twice. <!-- difference: onair/every-command-offered-every-shadow -->
 - **Servers and settings are read again for every command and every
   timer.** A shadow that connects between an item's play and its stop gets
-  the stop.
+  the stop. <!-- difference: onair/servers-settings-read-again-every-command -->
 - **A stop from the Duration timer does not end an Auto-Loop**; only the
   operator's Stop, a Clear, Stop All Auto-Loops, or a Clear Output on the
-  item's channel does.
+  item's channel does. <!-- difference: onair/stop-from-duration-timer-does-not -->
 - **`clearDelayedCommands` differs per item type** (see
   `caspar-playout/src/clear_delayed.rs`): a movie keeps its autoplay flags,
   a template keeps its hand-over, a solid colour keeps "playing". In the
   original it is only ever called by the Shotbox when a row is removed;
   `EventManager::fireClearDelayedCommands` has no caller and
   `RundownTreeWidget::clearDelayedCommands` walks an item that is never
-  set.
+  set. <!-- difference: onair/cleardelayedcommands-differs-per-item-type -->
 
 - **A removed row sends no "loop ended" event.** Destroying an item widget
   whose Auto-Loop is running leaves its row in the Activity panel showing
-  the last countdown; `Engine::remove` sends nothing either.
+  the last countdown; `Engine::remove` sends nothing either. <!-- difference: onair/removed-row-sends-no-loop-ended -->
 
 ## Gateways across tabs
 
@@ -83,39 +83,52 @@ timers. See `src/lib.rs` for how the pieces map.
   them. `TabsPlayout` lets the emitting tab finish its call first. The
   rundown emits a cross-tab gateway as the last thing it does for that
   action, so nothing is sent between the two in either client and the
-  commands reach the servers in the same order.
+  commands reach the servers in the same order. <!-- difference: onair/order-other-tab-s-commands -->
 - **Endless chains are cut.** Two autoplay gateways whose exits lead into
   each other's tab with nothing playable between them recurse in the
   original until the stack runs out; `TabsPlayout` stops after 32 rounds
-  (and `Workspace::pump` after its own bound) and logs a warning.
+  (and `Workspace::pump` after its own bound) and logs a warning. <!-- difference: onair/endless-chains-cut -->
 - **The row flash.** A gateway widget's `executeCommand` only flashes the
   row when it is active (its `animation`), which is the rundown panel's to
-  draw; nothing is sent, here or there.
+  draw; nothing is sent, here or there. <!-- difference: onair/row-flash -->
 
 ## Left for the layers above
 
 - **The command type.** `PlayoutSource` is implemented for the real
   `caspar_commands::Command` by the thread joining commands, rundown and
-  playout (item 28); this crate's tests use their own command type.
+  playout (item 28); this crate's tests use their own command type. <!-- difference: onair/command-type -->
 - **OSC subscriptions.** `osc::filters` gives the four addresses a movie
   listens to and `Player::movie_osc` takes the values; subscribing them in
   the `OscSubscriptionRegistry` when a row's server, channel or layer
   changes belongs to whoever hosts the rundown (the registry dispatches on
-  the UI side).
+  the UI side). <!-- difference: onair/osc-subscriptions -->
 - **What control items ask for besides AMCP** (GPO pulse, OSC out, HTTP,
   programs, key presses, Go To Top/Bottom) comes out as
   `Event::Item(Output::Control { .. })` for the host to carry out. Stop All
   Auto-Loops is carried out here for this rundown and passed on for the
-  others.
+  others. <!-- difference: onair/what-control-items-ask-besides-amcp -->
 - **Events for the panels** (activity, countdown, playback progress, the
   still's progress bar, status bar lines) come out as `Event`s; mapping
-  them onto `caspar_core::EventManager` is the host's.
+  them onto `caspar_core::EventManager` is the host's. <!-- difference: onair/events-panels -->
 - **Cross-tab autoplay and gateways**: `Player` and `Playout` pass
   `Effect::CrossTabGateway*` on untouched. `gateway::TabsPlayout` (item 139)
   is the layer that answers them: one `Playout` per tab of a
   `caspar_rundown_tabs::Workspace`, which finds the other tab; what that
   tab then plays goes through its own `Playout`. A window should drive its
-  rundowns through `TabsPlayout`, not one `Player` per tab.
+  rundowns through `TabsPlayout`, not one `Player` per tab. <!-- difference: onair/cross-tab-autoplay-gateways -->
+
+- **A report of an earlier run does not move the AutoPlay chain** (issue #194).
+  `RundownMovieWidget::updateOscWidget` takes any complete set for the item's file as the
+  current run's, so batches of an earlier run of the same file on that layer, still on their
+  way or read in the same pass as the new `PLAY`, could fire the start report and then the
+  end-of-clip hand-over at once. The engine notes when each run starts (`Movie::runs`, counted
+  by `executePlay` and `executeNext`) and acts on a set for AutoPlay only when the clip has not
+  played longer than it has been since then, with half a second and 1 % of slack
+  (`osc::from_this_run`). The time played is counted from the in point, as `file/time` counts from
+  the start of the file: `file/clip`'s in point, or the item's Seek before the run's first
+  `file/clip` and from a server that sends none. Such a set still shows as progress. A new run also starts the
+  half-collected set afresh, where the widget's `FileModel` kept the last run's values.
+  `tests/autoplay_handover.rs` pins it.
 
 ## The oracle
 
@@ -132,3 +145,12 @@ the same scenarios on the engine with a counted clock. It needs only
   engine counts a time only while the layer's last name message names the item's file
   (`osc::names_file`, the same rule the movie's progress and autoplay use), and another file taking
   the layer clears the row's FROZEN state.
+
+- **The frame rate is the server's fraction.** `RundownMovieWidget::fpsSubscriptionReceived` reads
+  only the first value of `/channel/N/framerate`, which a 2.x server sends as
+  `[numerator * field_count, denominator]`. On a 59.94 channel that is 60000, so the end-of-clip
+  AutoPlay window ("two frames before the end") is 33 µs and the next item waits for the clip's
+  last report. The port divides by the second value when there is one (`osc::frames_per_second`,
+  also used by the window's movie rows and caspar-soak). 50 and 25 fps channels read the same as
+  before. C++ known issue 53.
+  the layer clears the row's FROZEN state. <!-- difference: onair/frozen-clips-follow-item-s-own -->

@@ -286,13 +286,12 @@ fn movie_message(filter: usize, arguments: &[OscValue]) -> Option<MovieOscMessag
         0 => pair().map(|(time, total)| MovieOscMessage::Time { time, total }),
         1 => pair().map(|(clip_in, length)| MovieOscMessage::Clip { clip_in, length }),
         // `[rate, 1]` from a 2.x server, or one number.
-        2 => match arguments {
-            [rate, divisor, ..] => Some(MovieOscMessage::FramesPerSecond(
-                number(rate)? / number(divisor)?.max(1.0),
-            )),
-            [rate] => number(rate).map(MovieOscMessage::FramesPerSecond),
-            [] => None,
-        },
+        2 => Some(MovieOscMessage::FramesPerSecond(
+            caspar_onair::osc::frames_per_second(
+                number(arguments.first()?)?,
+                arguments.get(1).and_then(number),
+            ),
+        )),
         _ => match arguments.first()? {
             OscValue::String(name) => Some(MovieOscMessage::Name(name.clone())),
             _ => None,

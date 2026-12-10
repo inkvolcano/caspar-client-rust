@@ -478,8 +478,14 @@ impl OutputSection {
                 cx.set(item, property, value.clone());
             }
         }
+        // `allCommands` holds the shown item too when it is selected; only a
+        // primary already written is skipped. (Skipping it always left Allow
+        // GPI and Allow Remote Triggering unset on a single selected item.)
         for other in self.all.clone() {
-            if Some(other) != primary && cx.host.kind(other).is_some() {
+            if include_primary && Some(other) == primary {
+                continue;
+            }
+            if cx.host.kind(other).is_some() {
                 cx.set(other, property, value.clone());
             }
         }
@@ -668,6 +674,14 @@ impl Section for OutputSection {
         self.allow_remote = false;
         self.remote_id.clear();
         self.bank.clear();
+    }
+
+    fn label_changed(&mut self, _cx: &mut Ctx, label: &str) {
+        // The C++ widgets share one LibraryModel, so a label typed in Metadata
+        // is what targetChanged compares against; keep this copy in step.
+        if let Some(model) = &mut self.model {
+            model.label = label.to_string();
+        }
     }
 
     fn device_changed(&mut self, cx: &mut Ctx, device: &str) {
