@@ -76,6 +76,11 @@ pub struct CasparApp {
     /// Menu entries switched on or off since the menus were built
     /// (`QAction::setEnabled`).
     menu_enabled: BTreeMap<Command, bool>,
+    /// Save as Preset from the hosted rundown's selection, until the tabs
+    /// workspace fires it ([`crate::host::main_menu::SelectionFollower`]).
+    selection_menu: crate::host::main_menu::SelectionFollower,
+    /// File > Export As-Run Log... while its boxes are up.
+    as_run_export: crate::host::as_run_export::AsRunExport,
 }
 
 /// The screen height the layout fits panels to before the window knows its
@@ -171,6 +176,8 @@ impl CasparApp {
             startup: options.startup,
             notices,
             menu_enabled: BTreeMap::new(),
+            selection_menu: Default::default(),
+            as_run_export: Default::default(),
         }
     }
 
@@ -275,8 +282,40 @@ impl CasparApp {
                     let height = ctx.content_rect().height();
                     self.dock = build_dock(&self.shell.config, height);
                 }
+                WindowEvent::MenuEnabled(command, enabled) => {
+                    self.set_menu_enabled(command, enabled);
+                }
             }
         }
+    }
+
+    /// `QAction::setEnabled`: the entry greys and its shortcut stops.
+    fn set_menu_enabled(&mut self, command: Command, enabled: bool) {
+        if self.menu_enabled.get(&command) != Some(&enabled) {
+            self.menu_enabled.insert(command, enabled);
+            self.keyboard.set_enabled(Action::Command(command), enabled);
+        }
+    }
+
+    /// The menu entries the window works out for itself rather than hears
+    /// on the bus: Save as Preset from the hosted rundown (until the tabs
+    /// workspace fires it) and Sheet Cache Bypass from the setting
+    /// (`otherMenu` `aboutToShow`; egui draws the menu every frame it is
+    /// open, so it is read every frame).
+    fn follow_menus(&mut self) {
+        let rundown = self.hosted.rundown.model.rundown();
+        let events = self.selection_menu.follow(
+            rundown.current().is_some(),
+            rundown.selected().len(),
+            rundown.tree().len(),
+        );
+        for event in &events {
+            for (command, enabled) in crate::host::main_menu::changes_for(event) {
+                self.set_menu_enabled(command, enabled);
+            }
+        }
+        let bypass = self.hosted.sheets.bypass_menu_enabled();
+        self.set_menu_enabled(Command::SheetCacheBypass, bypass);
     }
 
     /// The repository rundowns' downloads and changes, and the menu entries
@@ -286,8 +325,7 @@ impl CasparApp {
         self.shell.status.extend(messages);
         if let Some(states) = self.repository.take_menu_state() {
             for (command, enabled) in states {
-                self.menu_enabled.insert(command, enabled);
-                self.keyboard.set_enabled(Action::Command(command), enabled);
+                self.set_menu_enabled(command, enabled);
             }
         }
     }
@@ -309,6 +347,12 @@ impl CasparApp {
                         4000,
                     ));
                 }
+                return;
+            }
+            Command::ExportAsRunLog => {
+                // `exportAsRunLog`: the folder as the writer uses it.
+                let folder = caspar_ops::as_run_writer::folder(&self.shell.config);
+                self.as_run_export.start(&folder);
                 return;
             }
             Command::ClearOpenRecent => {
@@ -401,6 +445,7 @@ impl CasparApp {
                     && !self.show_settings
                     && !self.help.any_open()
                     && !self.repository.dialog_open()
+                    && !self.as_run_export.is_open()
                     && !egui::Popup::is_any_open(ctx),
                 application_active: focused,
                 search_visible: false,
@@ -718,11 +763,30 @@ impl CasparApp {
                 // The cache, template push or live run sheet may have been
                 // switched on.
                 self.hosted.sheets.start_cache_server();
+                // A new address or interval only counts once the relay's
+                // timer is rebuilt on it (`RelayClient::start`).
+                self.hosted.sheets.start_relay();
                 let height = ctx.content_rect().height();
                 self.dock = build_dock(&self.shell.config, height);
             }
         }
         self.hosted.sheets.dialogs(ctx);
+        if let Some(day) = self.as_run_export.ui(ctx) {
+            let home = std::env::home_dir().unwrap_or_default();
+            let saved = self.as_run_export.save(&day, &home, |suggested| {
+                let mut dialog = rfd::FileDialog::new()
+                    .set_title(crate::host::as_run_export::TITLE)
+                    .add_filter("CSV files", &["csv"]);
+                if let Some(name) = suggested.file_name() {
+                    dialog = dialog.set_file_name(name.to_string_lossy());
+                }
+                if let Some(dir) = suggested.parent() {
+                    dialog = dialog.set_directory(dir);
+                }
+                dialog.save_file()
+            });
+            self.shell.status.extend(saved);
+        }
         // Settings > Check for Updates... (`SettingsDialog::openUpdateDialog`).
         if let Some(services) = self.services.as_mut() {
             if services.take_update_requested() {
@@ -914,6 +978,7 @@ impl eframe::App for CasparApp {
         self.startup_timers(&ctx);
         self.window_events(&ctx);
         self.repository_host();
+        self.follow_menus();
 
         let fired = egui::Panel::top("menu-bar")
             .show(ui, |ui| self.menu_bar(ui))
@@ -932,6 +997,7 @@ impl eframe::App for CasparApp {
         let servers = self.server_infos();
 
         let release_outline = self.release_hint(&ctx).map(|h| h.outline());
+        let sheet_status = self.hosted.sheets.status();
         let central = egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
@@ -948,6 +1014,7 @@ impl eframe::App for CasparApp {
                     now: local_now.with_timezone(&chrono::Utc),
                     help: Some(&self.help),
                     server_downloads: Vec::new(),
+                    sheets: Some(sheet_status),
                 };
                 host.expire_timed_locks();
                 let mut viewer = Viewer {

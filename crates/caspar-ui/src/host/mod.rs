@@ -3,8 +3,10 @@
 //! and runs them on the hosted panels and the running client.
 
 pub mod action;
+pub mod as_run_export;
 pub mod commands;
 pub mod help;
+pub mod main_menu;
 pub mod ops;
 pub mod preview;
 pub mod repository;
