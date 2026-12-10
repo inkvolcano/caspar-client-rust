@@ -66,6 +66,8 @@ pub struct CasparApp {
     menus: Vec<Menu>,
     keyboard: Keyboard,
     last_modifiers: egui::Modifiers,
+    /// An input method's open pre-edit: its keys reach no shortcut.
+    composition: shortcuts::egui_input::Composition,
     had_focus: bool,
     dock: DockState<Tab>,
     /// Keeps each column of panels sized as its QVBoxLayout would.
@@ -230,6 +232,8 @@ impl CasparApp {
         cc.egui_ctx.set_fonts(theme::fonts());
         // The rundown's reference images are PNG, JPEG, BMP or GIF bytes.
         egui_extras::install_image_loaders(&cc.egui_ctx);
+        // Spin boxes show numbers as Qt's system locale does (item 277).
+        caspar_widgets::set_number_locale(&cc.egui_ctx, crate::number_locale::system());
         let mut opened = None;
         let mut database_error = None;
         if let Some(source) = &options.database {
@@ -317,6 +321,7 @@ impl CasparApp {
             menus,
             keyboard,
             last_modifiers: egui::Modifiers::NONE,
+            composition: Default::default(),
             had_focus: true,
             dock,
             column_fit,
@@ -1278,8 +1283,13 @@ impl CasparApp {
                 _ => None,
             };
             let count = key_events.len();
+            let also = shortcuts::egui_input::possible_keys(event);
             for (n, key_event) in key_events.into_iter().enumerate() {
-                let out = self.keyboard.key(key_event, situation);
+                let out = if n + 1 == count {
+                    self.keyboard.key_with(key_event, &also, situation)
+                } else {
+                    self.keyboard.key(key_event, situation)
+                };
                 if n + 1 == count
                     && own == Some(key_event.key)
                     && !out
@@ -1735,7 +1745,7 @@ impl CasparApp {
                         .show(ui, |ui| {
                             ui.label("Theme:");
                             let current = self.shell.theme;
-                            egui::ComboBox::from_id_salt("theme")
+                            caspar_widgets::ComboBox::from_id_salt("theme")
                                 .selected_text(current.name())
                                 .show_ui(ui, |ui| {
                                     for t in theme::Theme::ALL {
@@ -1751,7 +1761,11 @@ impl CasparApp {
                             ui.label("Font size:");
                             let mut size = self.shell.font_px as i32;
                             if ui
-                                .add(egui::DragValue::new(&mut size).range(8..=24).suffix(" px"))
+                                .add(
+                                    caspar_widgets::SpinBox::new(&mut size)
+                                        .range(8..=24)
+                                        .suffix(" px"),
+                                )
                                 .changed()
                             {
                                 self.shell.config.set("FontSize", size.to_string());
@@ -1889,7 +1903,7 @@ impl TabViewer for Viewer<'_> {
         let _timed = crate::frame_stats::PanelTimer::start(&key);
         // A panic in a panel is caught here: the panel shows the error and
         // the rest of the client, playout included, carries on (#105).
-        caspar_panel_status::style::in_tab(ui, bar, |ui| {
+        caspar_widgets::in_tab(ui, bar, |ui| {
             guard.show(ui, &key, &name, |ui| match tab {
                 Tab::Panel(id) => match PanelKind::from_id(id) {
                     Some(kind) => panels::draw(kind, ui, cx),
@@ -1968,6 +1982,18 @@ impl TabViewer for Viewer<'_> {
 }
 
 impl eframe::App for CasparApp {
+    /// While an input method composes in a text field, the keys are its own
+    /// (Qt's `QInputMethod` sees them before the shortcut map and the field).
+    /// Taken out before egui reads them: egui already drops the focus on
+    /// Esc when the frame begins.
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        let field = ctx
+            .text_edit_focused()
+            .then(|| ctx.memory(|m| m.focused()))
+            .flatten();
+        self.composition.filter(field, &mut raw_input.events);
+    }
+
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.screen.apply(ctx);
         self.playout(ctx);

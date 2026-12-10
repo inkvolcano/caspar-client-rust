@@ -73,22 +73,30 @@ The first comparison differed in about a third of every picture. Fixed in
 * **Group**: labels right-aligned, fields stretched, the watch status wraps
   under the fields.
 
+## Controls and chrome (items 208-210)
+
+* **One header.** The "Inspector" line under the dock tab is gone: the ≡ menu
+  sits in the tab bar's corner, as the original's `setCornerWidget` puts it
+  (`caspar_widgets::panel_header`; the harness draws the panel inside
+  `caspar_widgets::in_tab` as the shell does). Every Rust picture is about
+  26 px shorter for it.
+* **Spin boxes** are `caspar_widgets::SpinBox`: the number on the left, the
+  style sheet's up and down arrow images on the right (the `:off` image at the
+  minimum or maximum), the wheel, arrow and page keys stepping as `QSpinBox`.
+* **Combo boxes** are `caspar_widgets::ComboBox` with the sheet's chevron
+  (`ArrowDown.png`) in a 16 px drop-down; Target is an editable combo box in
+  one frame, as the original's, instead of a line edit and a separate button.
+* **Check boxes** are `caspar_widgets::CheckBox`: the sheet's 13 px indicator
+  (rgb 28 inside a 65 grey border in Flat, blue border on hover) with the
+  original tick image, text 19 px from the box, rows 22 px apart.
+
 ## Differences accepted
 
 These remain, and are left with a reason:
 
-* **"Inspector" twice.** The Rust panel draws its own "Inspector" line with the
-  "≡" menu under the dock tab; the C++ puts "≡" in the tab bar's corner. Every
-  Rust panel does this the same way, so it belongs to the main window chrome
-  (item 188), not to this panel.
-* **Spin boxes** are egui's drag values: the number is centred and there are
-  no up/down arrows. Typing, the wheel (after a click) and dragging work.
-* **Combo boxes** draw egui's ▼ rather than the stylesheet's chevron image.
-* **Check boxes and buttons** use egui's own shapes in the theme's colours
-  (the tick and the button corners differ by a pixel or two).
-* **Row pitch.** Field rows are 28 px apart in both; rows of check boxes are
-  24 px in Rust and 22 px in the C++ (egui's check box is taller), so a section
-  of check boxes is a few pixels taller.
+* **Check box rows beside a label** in the Video and Output sections are
+  24 px apart in Rust and 24 to 26 px in the C++ (the .ui grids' spacing);
+  rows of check boxes on their own are 22 px in both.
 * **Text rendering.** egui and Qt rasterise Open Sans differently (hinting and
   sub-pixel placement), which is most of the red left in every difference
   picture, and why no picture can match to the pixel.
@@ -111,49 +119,49 @@ different).
 
 | Item | C++ height | Rust height | Differing pixels |
 |---|---|---|---|
-| [01-blendmode](inspector/01-blendmode.png) | 771 | 760 | 19% |
-| [02-brightness](inspector/02-brightness.png) | 853 | 837 | 19% |
-| [03-contrast](inspector/03-contrast.png) | 853 | 837 | 19% |
-| [04-clip](inspector/04-clip.png) | 937 | 921 | 18% |
-| [05-chromakey](inspector/05-chromakey.png) | 855 | 844 | 19% |
-| [06-decklinkinput](inspector/06-decklinkinput.png) | 911 | 900 | 19% |
-| [07-ndiinput](inspector/07-ndiinput.png) | 947 | 910 | 20% |
-| [08-filerecorder](inspector/08-filerecorder.png) | 842 | 838 | 18% |
-| [09-fill](inspector/09-fill.png) | 989 | 969 | 18% |
-| [10-grid](inspector/10-grid.png) | 853 | 837 | 19% |
-| [11-gpioutput](inspector/11-gpioutput.png) | 797 | 782 | 17% |
-| [12-keyer](inspector/12-keyer.png) | 769 | 753 | 19% |
-| [13-levels](inspector/13-levels.png) | 965 | 949 | 19% |
-| [14-audio](inspector/14-audio.png) | 1336 | 1390 | 21% |
-| [15-movie](inspector/15-movie.png) | 1446 | 1498 | 21% |
-| [16-still](inspector/16-still.png) | 1364 | 1418 | 21% |
-| [17-opacity](inspector/17-opacity.png) | 879 | 861 | 19% |
-| [18-saturation](inspector/18-saturation.png) | 853 | 837 | 19% |
-| [19-template](inspector/19-template.png) | 1680 | 1753 | 22% |
-| [20-volume](inspector/20-volume.png) | 853 | 837 | 19% |
-| [21-commit](inspector/21-commit.png) | 703 | 701 | 18% |
-| [22-imagescroller](inspector/22-imagescroller.png) | 1254 | 1310 | 22% |
-| [23-separator](inspector/23-separator.png) | 703 | 701 | 16% |
-| [24-print](inspector/24-print.png) | 771 | 760 | 19% |
-| [25-clearoutput](inspector/25-clearoutput.png) | 795 | 778 | 19% |
-| [26-solidcolor](inspector/26-solidcolor.png) | 935 | 918 | 19% |
-| [27-customcommand](inspector/27-customcommand.png) | 1077 | 1062 | 19% |
-| [28-oscoutput](inspector/28-oscoutput.png) | 907 | 889 | 17% |
-| [29-playoutcommand](inspector/29-playoutcommand.png) | 771 | 760 | 17% |
-| [30-fadetoblack](inspector/30-fadetoblack.png) | 907 | 890 | 19% |
-| [31-perspective](inspector/31-perspective.png) | 1101 | 1081 | 17% |
-| [32-rotation](inspector/32-rotation.png) | 879 | 861 | 19% |
-| [33-anchor](inspector/33-anchor.png) | 907 | 889 | 18% |
-| [34-crop](inspector/34-crop.png) | 937 | 921 | 18% |
-| [35-httpget](inspector/35-httpget.png) | 1200 | 898 | 38% |
-| [36-httppost](inspector/36-httppost.png) | 1200 | 898 | 38% |
-| [37-reset](inspector/37-reset.png) | 703 | 701 | 18% |
-| [38-html](inspector/38-html.png) | 1338 | 1394 | 22% |
-| [39-routechannel](inspector/39-routechannel.png) | 799 | 788 | 19% |
-| [40-routevideolayer](inspector/40-routevideolayer.png) | 827 | 816 | 19% |
-| [41-autoplaygateway](inspector/41-autoplaygateway.png) | 797 | 784 | 18% |
-| [42-focusgateway](inspector/42-focusgateway.png) | 797 | 784 | 18% |
-| [43-commandgateway](inspector/43-commandgateway.png) | 797 | 784 | 18% |
-| [44-stopautoloops](inspector/44-stopautoloops.png) | 703 | 701 | 18% |
-| [45-shellcommand](inspector/45-shellcommand.png) | 915 | 884 | 20% |
-| [46-group](inspector/46-group.png) | 1041 | 1050 | 17% |
+| [01-blendmode](inspector/01-blendmode.png) | 771 | 723 | 20% |
+| [02-brightness](inspector/02-brightness.png) | 853 | 800 | 19% |
+| [03-contrast](inspector/03-contrast.png) | 853 | 800 | 19% |
+| [04-clip](inspector/04-clip.png) | 937 | 884 | 17% |
+| [05-chromakey](inspector/05-chromakey.png) | 855 | 807 | 20% |
+| [06-decklinkinput](inspector/06-decklinkinput.png) | 911 | 863 | 18% |
+| [07-ndiinput](inspector/07-ndiinput.png) | 947 | 874 | 21% |
+| [08-filerecorder](inspector/08-filerecorder.png) | 842 | 802 | 19% |
+| [09-fill](inspector/09-fill.png) | 989 | 932 | 17% |
+| [10-grid](inspector/10-grid.png) | 853 | 800 | 19% |
+| [11-gpioutput](inspector/11-gpioutput.png) | 797 | 746 | 19% |
+| [12-keyer](inspector/12-keyer.png) | 769 | 716 | 19% |
+| [13-levels](inspector/13-levels.png) | 965 | 912 | 18% |
+| [14-audio](inspector/14-audio.png) | 1336 | 1353 | 18% |
+| [15-movie](inspector/15-movie.png) | 1446 | 1461 | 18% |
+| [16-still](inspector/16-still.png) | 1364 | 1381 | 19% |
+| [17-opacity](inspector/17-opacity.png) | 879 | 824 | 19% |
+| [18-saturation](inspector/18-saturation.png) | 853 | 800 | 19% |
+| [19-template](inspector/19-template.png) | 1680 | 1716 | 20% |
+| [20-volume](inspector/20-volume.png) | 853 | 800 | 19% |
+| [21-commit](inspector/21-commit.png) | 703 | 665 | 18% |
+| [22-imagescroller](inspector/22-imagescroller.png) | 1254 | 1273 | 19% |
+| [23-separator](inspector/23-separator.png) | 703 | 665 | 17% |
+| [24-print](inspector/24-print.png) | 771 | 724 | 20% |
+| [25-clearoutput](inspector/25-clearoutput.png) | 795 | 742 | 19% |
+| [26-solidcolor](inspector/26-solidcolor.png) | 935 | 882 | 18% |
+| [27-customcommand](inspector/27-customcommand.png) | 1077 | 1026 | 20% |
+| [28-oscoutput](inspector/28-oscoutput.png) | 907 | 852 | 19% |
+| [29-playoutcommand](inspector/29-playoutcommand.png) | 771 | 723 | 20% |
+| [30-fadetoblack](inspector/30-fadetoblack.png) | 907 | 854 | 19% |
+| [31-perspective](inspector/31-perspective.png) | 1101 | 1044 | 17% |
+| [32-rotation](inspector/32-rotation.png) | 879 | 824 | 19% |
+| [33-anchor](inspector/33-anchor.png) | 907 | 852 | 18% |
+| [34-crop](inspector/34-crop.png) | 937 | 884 | 17% |
+| [35-httpget](inspector/35-httpget.png) | 1200 | 862 | 39% |
+| [36-httppost](inspector/36-httppost.png) | 1200 | 862 | 39% |
+| [37-reset](inspector/37-reset.png) | 703 | 665 | 18% |
+| [38-html](inspector/38-html.png) | 1338 | 1357 | 18% |
+| [39-routechannel](inspector/39-routechannel.png) | 799 | 751 | 20% |
+| [40-routevideolayer](inspector/40-routevideolayer.png) | 827 | 779 | 19% |
+| [41-autoplaygateway](inspector/41-autoplaygateway.png) | 797 | 748 | 19% |
+| [42-focusgateway](inspector/42-focusgateway.png) | 797 | 748 | 19% |
+| [43-commandgateway](inspector/43-commandgateway.png) | 797 | 748 | 19% |
+| [44-stopautoloops](inspector/44-stopautoloops.png) | 703 | 665 | 18% |
+| [45-shellcommand](inspector/45-shellcommand.png) | 915 | 847 | 20% |
+| [46-group](inspector/46-group.png) | 1041 | 1014 | 17% |

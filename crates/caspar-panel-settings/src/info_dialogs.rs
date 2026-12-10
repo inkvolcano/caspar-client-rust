@@ -500,7 +500,7 @@ impl WhatsNewDialog {
     pub fn ui(&mut self, ui: &mut Ui, backend: &mut dyn SettingsBackend) -> bool {
         let mut ok = false;
         ui.horizontal(|ui| {
-            ui.checkbox(&mut self.hide_on_startup, "Don't show on startup");
+            caspar_widgets::checkbox(ui, &mut self.hide_on_startup, "Don't show on startup");
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.button("OK").clicked() {
                     ok = true;

@@ -34,6 +34,23 @@
 
 ## Keyboard (`src/shortcuts.rs`)
 
+Under other keyboard layouts the shortcuts follow Qt's `possibleKeys`
+(`egui_input::possible_keys`), checked against Qt's own xkb code on eight
+layouts (`tests/keyboard_layouts.rs`, `oracle/keyboard_layouts`). While an
+input method composes, its keys reach no shortcut, as in Qt
+(`egui_input::Composition`). Where they differ:
+
+- **A key whose character egui has no key for is the key at that place on a
+  US keyboard.** egui-winit does this so Ctrl+C works on Cyrillic and Greek
+  layouts (Qt does the same there). On Latin layouts Qt does not: Ctrl with
+  AZERTY's `$` key does nothing in the original, here it is Ctrl+] (next
+  rundown tab); Ctrl+AltGr with a letter is Ctrl with that letter here.
+  The window cannot tell, because eframe passes on only egui's key. <!-- difference: ui/layout-keys-without-egui-key -->
+- **On AZERTY the banks are Ctrl+& ... Ctrl+ç (the digit keys without
+  Shift).** Qt makes them Ctrl+Shift with the digit key, where the digits
+  are. egui reports AZERTY's Shift+& the same way as a US keyboard's Shift+2
+  (`@`, which egui has no key for), so taking Shift off would also fire the
+  banks from Ctrl+Shift+2 on US keyboards, where Qt fires nothing. <!-- difference: ui/azerty-banks-without-shift -->
 - **No keypad flag, one Enter.** egui does not say whether a key came from the
   keypad, and reports Return and the keypad's Enter both as `Enter`. The Rust
   client sees every key as a main-keyboard key and every Enter as Return.
@@ -183,6 +200,45 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   own Compact View sets the menu's check, as `compactView(CompactViewEvent)`
   does. <!-- difference: ui/edit-undo-redo-rundown-copy-paste -->
 
+## Text in other scripts (egui's text layout)
+
+Labels, names and notes in any script are stored, copied, pasted and saved
+exactly (`caspar-commands/tests/text_round_trip.rs`, and the rundown XML and
+database differentials against the C++ client). Names too long for their
+place are cut as Qt cuts them: Library rows and Simple Mode labels end in
+"…" between whole characters (`caspar_widgets::elide_right`), rundown labels
+are cut at the row's edge with no "…" (the original's label is a 5000 px
+`QLabel`). How they are drawn differs, because egui lays text out glyph by
+glyph with no shaping engine, where Qt uses HarfBuzz and the Unicode
+bidirectional algorithm:
+
+- **Right-to-left text is drawn left to right.** Hebrew and Arabic letters
+  appear in the order they are stored, mixed lines are not reordered, and
+  bidi controls (U+202E, U+2067) do nothing. Arabic letters are not joined
+  (each shows its isolated form), and Indic conjuncts and Thai marks are not
+  formed. Typing and the cursor follow the stored order too. <!-- difference: ui/no-bidi-or-shaping (no test: egui has no bidi or shaping engine; seen by eye) -->
+- **Emoji are one-colour, and sequences are drawn as their parts.** A ZWJ
+  family shows as its people side by side, a flag as two letter boxes, a
+  skin tone as a separate swatch; Qt (with a colour emoji font installed)
+  draws each as one picture. Combining accents are drawn over the letter
+  without the font's mark positioning, so stacked accents can overlap. <!-- difference: ui/emoji-sequences-drawn-as-parts (no test: egui draws one glyph per character; seen by eye) -->
+- **The text cursor steps over characters, not graphemes.** In a text
+  field the arrow keys and Backspace can land between a letter and its
+  combining accent or inside an emoji sequence, where Qt moves over the
+  whole cluster. <!-- difference: ui/cursor-steps-characters (no test: egui's TextEdit cursor; seen by hand) -->
+
+## Number fields (`src/number_locale.rs`)
+
+Every spin box shows and reads numbers in the system locale, as the
+original's `QSpinBox`es do (`0,500` under `nl_NL`); files, the database and
+AMCP keep C-locale numbers (`a_comma_locale_shows_commas_and_saves_points`).
+
+- **Separators changed by hand in Windows or macOS region settings are not
+  followed.** Qt asks the OS for the decimal and group characters
+  (`GetLocaleInfo`, `CFLocale`), which include a user's own choice; here the
+  region's locale name picks them from Qt's locale table. Linux reads
+  `LC_ALL`/`LC_NUMERIC`/`LANG` exactly as Qt does. <!-- difference: ui/number-locale-custom-separators (no test: needs a changed region setting on Windows or macOS) -->
+
 ## Window (`src/app.rs`, `src/window.rs`, `src/dock.rs`)
 
 Found by the method-level parity audit (`tools/method-parity-shell.py`,
@@ -195,10 +251,6 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
 - **No `PanelResizeHandle`.** The original puts a drag handle under each
   fixed-height side panel. The dock's own splitters resize here, with
   `dock::enforce_min_widths` and the layout's panel heights. <!-- difference: ui/no-panelresizehandle -->
-- **No `WheelGuard`.** It stops a wheel over an unfocused spin box, combo box
-  or slider from changing it and passes the wheel to the scroll area. egui's
-  combo boxes, drag values and sliders take no wheel input, so the page
-  scrolls already. <!-- difference: ui/no-wheelguard -->
 - **Settings > Start in fullscreen** is honoured as `loadConfiguration` does,
   besides `-f`. **File > Open Recent Rundown** reads the database's list each
   time it opens and **Clear Menu** deletes it there (`openRecentMenuHovered`,

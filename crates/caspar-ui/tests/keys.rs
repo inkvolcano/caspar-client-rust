@@ -33,6 +33,7 @@ use caspar_ui::shortcuts::field::{self, Focus};
 use caspar_ui::shortcuts::keys::{KeySequence, Mods};
 use caspar_ui::shortcuts::Action;
 use caspar_ui::KeyRecording;
+use eframe::egui::{Event, ImeEvent, Key, Modifiers};
 
 use harness::Window;
 
@@ -879,6 +880,59 @@ fn ctrl_h_k_u_do_not_edit_a_text_field() {
     assert!(w.find("To").is_some(), "Backspace: {:?}", w.labels());
 }
 
+/// An input method composing in a text field (Pinyin, kana, a dead key)
+/// owns the keys until it commits: F2 does not play, Esc does not start the
+/// panic clear, and the field is not edited by them (item 275). Afterwards
+/// the committed text is in the field and the keys work again.
+#[test]
+fn an_input_method_pre_edit_keeps_its_keys() {
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.click_text("Two", |r| r.min.x < 1100.0);
+    w.click_inspector_label();
+    assert!(w.ctx().text_edit_focused());
+    w.press("End");
+    w.app.record_keys(KeyRecording::RecordOnly);
+    let preedit = |text: &str| {
+        Event::Ime(ImeEvent::Preedit {
+            text: text.into(),
+            active_range_chars: None,
+        })
+    };
+    w.frame_with(vec![preedit("ce")]);
+    for keys in ["F2", "Esc", "Ctrl+F", "Backspace"] {
+        w.press(keys);
+        assert_eq!(w.ran(), [], "{keys} during the pre-edit");
+    }
+    w.frame_with(vec![preedit(""), Event::Ime(ImeEvent::Commit("测".into()))]);
+    w.frames(1);
+    assert!(w.find("Two测").is_some(), "{:?}", w.labels());
+    w.press("F2");
+    assert_eq!(w.ran().len(), 1, "F2 after the commit");
+}
+
+/// Keys as eframe sends them under a layout: on a US keyboard Ctrl+Shift+\\
+/// arrives as `|` (egui's logical key) with the `\\` key's place beside it,
+/// and still splits the rundown, as Qt's possibleKeys makes it (item 279,
+/// tests/keyboard_layouts.rs has every key of eight layouts).
+#[test]
+fn layout_keys_reach_the_shortcuts() {
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.click_text("One", |r| r.min.x < 1100.0);
+    w.app.record_keys(KeyRecording::RecordOnly);
+    let held = harness::ctrl() | Modifiers::SHIFT;
+    let key = |pressed| Event::Key {
+        key: Key::Pipe,
+        physical_key: Some(Key::Backslash),
+        pressed,
+        repeat: false,
+        modifiers: held,
+    };
+    w.frame_with(vec![Event::ModifiersChanged(held)]);
+    w.frame_with(vec![key(true)]);
+    w.frame_with(vec![key(false), Event::ModifiersChanged(Modifiers::NONE)]);
+    assert_eq!(w.ran(), [Action::Command(Command::SplitVertical)]);
+}
+
 /// Library > Presets: Del removes the selected preset.
 #[test]
 fn library_preset_delete_key() {
@@ -1280,6 +1334,7 @@ mod harness {
             info.monitor_size = Some(Vec2::new(2560.0, 1440.0));
             info.inner_rect = Some(Rect::from_min_size(Pos2::ZERO, SIZE));
             info.focused = Some(true);
+            eframe::App::raw_input_hook(&mut self.app, &self.ctx, &mut input);
             let app = &mut self.app;
             let frame = &mut self.frame;
             let mut output = self.ctx.run_ui(input, |ui| {

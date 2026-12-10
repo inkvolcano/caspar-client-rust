@@ -181,7 +181,7 @@ impl AsRunExport {
                 let mut open = true;
                 boxed(ctx).open(&mut open).show(ctx, |ui| {
                     ui.label("Day to export:");
-                    egui::ComboBox::from_id_salt("as-run-day")
+                    caspar_widgets::ComboBox::from_id_salt("as-run-day")
                         .selected_text(days.get(*chosen).cloned().unwrap_or_default())
                         .show_ui(ui, |ui| {
                             for (i, day) in days.iter().enumerate() {

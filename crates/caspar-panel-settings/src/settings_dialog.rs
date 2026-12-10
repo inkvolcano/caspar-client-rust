@@ -16,7 +16,8 @@
 use std::collections::BTreeMap;
 use std::time::Instant;
 
-use egui::{Color32, ComboBox, DragValue, RichText, ScrollArea, Ui};
+use caspar_widgets::SpinBox;
+use egui::{Color32, RichText, ScrollArea, Ui};
 
 use crate::appearance::ChannelColor;
 use crate::catalog::{self, IntRead, Kind, Read, Row, SECTIONS};
@@ -1289,7 +1290,7 @@ impl SettingsDialog {
                 };
                 let (text, row_tip) = self.styled(env, row, label);
                 let tip = tip.map(str::to_string).unwrap_or(row_tip);
-                let response = ui.checkbox(&mut checked, text);
+                let response = caspar_widgets::checkbox(ui, &mut checked, text);
                 if response.changed() {
                     self.write(env, row.id, if checked { on } else { off });
                 }
@@ -1304,24 +1305,37 @@ impl SettingsDialog {
                 suffix,
                 read,
             } => {
+                // Font size, Interval and Network cache have their unit as a
+                // label beside a spin box as wide as the combo boxes (`new
+                // QLabel("pixels")`, `labelSeconds`, `labelMilliseconds`); the
+                // others use `setSuffix`.
+                let beside = matches!(
+                    row.id,
+                    "FontSize" | "RefreshLibraryInterval" | "NetworkCache"
+                );
+                let spin = |value: &mut i32, ui: &mut Ui| {
+                    let spin = SpinBox::new(value).range(min..=max).step(f64::from(step));
+                    if beside {
+                        ui.horizontal(|ui| {
+                            let r = ui.add(spin.width(ui.spacing().combo_width));
+                            ui.label(suffix.trim());
+                            r
+                        })
+                        .inner
+                    } else {
+                        ui.add(spin.suffix(suffix))
+                    }
+                };
                 if row.id == "FontSize" {
                     let mut size = self.font_size;
-                    if ui
-                        .add(DragValue::new(&mut size).range(min..=max).suffix(suffix))
-                        .changed()
-                    {
+                    if spin(&mut size, ui).changed() {
                         self.font_size = size;
                         self.session.font_size_changed(size, Instant::now());
                     }
                     return;
                 }
                 let mut value = int_value(&env.backend.config(row.id), min, max, read);
-                let response = ui.add(
-                    DragValue::new(&mut value)
-                        .range(min..=max)
-                        .speed(step as f64 / 4.0)
-                        .suffix(suffix),
-                );
+                let response = spin(&mut value, ui);
                 if response.changed() {
                     self.write(env, row.id, &value.to_string());
                 }
@@ -1337,10 +1351,11 @@ impl SettingsDialog {
             } => {
                 let mut value = double_value(&env.backend.config(row.id), min, max, default);
                 let response = ui.add(
-                    DragValue::new(&mut value)
+                    // addDoubleSetting: one decimal, steps of 0.5.
+                    SpinBox::new(&mut value)
                         .range(min..=max)
-                        .speed(0.1)
-                        .fixed_decimals(1)
+                        .step(0.5)
+                        .decimals(1)
                         .suffix(suffix),
                 );
                 if response.changed() {
@@ -1396,7 +1411,7 @@ impl SettingsDialog {
                 let stored = env.backend.config(row.id);
                 let mut index = combo_index(items, &stored, row.tag);
                 let before = index;
-                ComboBox::from_id_salt(row.id)
+                caspar_widgets::ComboBox::from_id_salt(row.id)
                     .selected_text(items[index].0)
                     .show_ui(ui, |ui| {
                         for (i, (shown, _)) in items.iter().enumerate() {
@@ -1474,7 +1489,10 @@ impl SettingsDialog {
             "KeepAwake" => {
                 let mut on = env.services.keep_awake_enabled();
                 let (text, tip) = self.styled(env, row, row.label.to_string());
-                if ui.checkbox(&mut on, text).on_hover_text(tip).changed() {
+                if caspar_widgets::checkbox(ui, &mut on, text)
+                    .on_hover_text(tip)
+                    .changed()
+                {
                     env.services.set_keep_awake(on);
                 }
             }
@@ -1485,7 +1503,10 @@ impl SettingsDialog {
                     env.services.sheet_cache_port(),
                 );
                 let (text, _) = self.styled(env, row, row.label.to_string());
-                if ui.checkbox(&mut on, text).on_hover_text(tip).changed() {
+                if caspar_widgets::checkbox(ui, &mut on, text)
+                    .on_hover_text(tip)
+                    .changed()
+                {
                     env.services.set_live_run_sheet(on);
                     if on {
                         env.services.start_web_server();
@@ -1495,7 +1516,7 @@ impl SettingsDialog {
             "ServerReleaseNotice" => {
                 let mut on = env.services.server_release_notice_enabled();
                 if ui
-                    .checkbox(&mut on, row.label)
+                    .add(caspar_widgets::CheckBox::new(&mut on, row.label))
                     .on_hover_text(catalog::tip(row))
                     .changed()
                 {
@@ -1508,7 +1529,7 @@ impl SettingsDialog {
                     &env.backend.config("WebServerAddress"),
                 );
                 let before = index;
-                ComboBox::from_id_salt("WebServerAddress")
+                caspar_widgets::ComboBox::from_id_salt("WebServerAddress")
                     .selected_text(items[index].0.clone())
                     .show_ui(ui, |ui| {
                         for (i, (shown, _)) in items.iter().enumerate() {
@@ -1525,7 +1546,7 @@ impl SettingsDialog {
                     double_value(&env.backend.config("LoudnessTarget"), -40.0, -5.0, -23.0);
                 let mut index = catalog::loudness_preset_index(target);
                 let before = index;
-                ComboBox::from_id_salt("LoudnessPreset")
+                caspar_widgets::ComboBox::from_id_salt("LoudnessPreset")
                     .selected_text(catalog::LOUDNESS_PRESETS[index].0)
                     .show_ui(ui, |ui| {
                         for (i, (shown, _)) in catalog::LOUDNESS_PRESETS.iter().enumerate() {
@@ -1552,7 +1573,7 @@ impl SettingsDialog {
                 }
                 let shown = stored.clone();
                 let mut chosen = None;
-                ComboBox::from_id_salt(row.id)
+                caspar_widgets::ComboBox::from_id_salt(row.id)
                     .selected_text(shown)
                     .width(260.0)
                     .show_ui(ui, |ui| {
@@ -1624,17 +1645,14 @@ impl SettingsDialog {
             "StreamQuality" => {
                 let stored = qtcompat::to_int(&env.backend.config("StreamQuality")).unwrap_or(0);
                 let mut quality = (100 - stored).clamp(0, 100);
-                if ui
-                    .add(DragValue::new(&mut quality).range(0..=100))
-                    .changed()
-                {
+                if ui.add(SpinBox::new(&mut quality).range(0..=100)).changed() {
                     self.write(env, "StreamQuality", &(100 - quality).to_string());
                 }
             }
             "t.try" => {
                 let presets = env.services.stream_presets();
                 let mut chosen = None;
-                ComboBox::from_id_salt("stream preset")
+                caspar_widgets::ComboBox::from_id_salt("stream preset")
                     .selected_text("")
                     .width(300.0)
                     .show_ui(ui, |ui| {
@@ -1756,7 +1774,7 @@ impl SettingsDialog {
             } else {
                 stored.clone()
             };
-            ComboBox::from_id_salt("PreviewModifier")
+            caspar_widgets::ComboBox::from_id_salt("PreviewModifier")
                 .selected_text(current.clone())
                 .show_ui(ui, |ui| {
                     for m in catalog::PREVIEW_MODIFIERS {
@@ -1770,7 +1788,10 @@ impl SettingsDialog {
         });
         let mut release = env.backend.config("HotkeyOnRelease") == "true";
         if ui
-            .checkbox(&mut release, catalog::row("HotkeyOnRelease").label)
+            .add(caspar_widgets::CheckBox::new(
+                &mut release,
+                catalog::row("HotkeyOnRelease").label,
+            ))
             .changed()
         {
             env.backend
@@ -1780,7 +1801,10 @@ impl SettingsDialog {
         ui.label(RichText::new(catalog::row("h.releasehelp").label).color(HELP_COLOR));
         let mut panic = env.backend.config("PanicDoubleEsc") == "true";
         if ui
-            .checkbox(&mut panic, catalog::row("PanicDoubleEsc").label)
+            .add(caspar_widgets::CheckBox::new(
+                &mut panic,
+                catalog::row("PanicDoubleEsc").label,
+            ))
             .changed()
         {
             env.backend
@@ -1796,9 +1820,10 @@ impl SettingsDialog {
                 IntRead::Strict(500),
             );
             let response = ui.add(
-                DragValue::new(&mut ms)
+                // panicWindow->setSingleStep(100)
+                SpinBox::new(&mut ms)
                     .range(200..=3000)
-                    .speed(25.0)
+                    .step(100.0)
                     .suffix(" ms"),
             );
             if response.changed() {
@@ -1971,7 +1996,7 @@ impl SettingsDialog {
                     .unwrap_or(0);
                 // The action on the left and the edge beside it, as the
                 // original's form places them.
-                ComboBox::from_id_salt(("gpi action", i))
+                caspar_widgets::ComboBox::from_id_salt(("gpi action", i))
                     .selected_text(GPI_ACTIONS[action])
                     .show_ui(ui, |ui| {
                         for (n, a) in GPI_ACTIONS.iter().enumerate() {
@@ -1980,7 +2005,7 @@ impl SettingsDialog {
                     })
                     .response
                     .accessible_name(format!("GPI Input {} Action", i + 1));
-                ComboBox::from_id_salt(("gpi edge", i))
+                caspar_widgets::ComboBox::from_id_salt(("gpi edge", i))
                     .selected_text(EDGES[edge])
                     .show_ui(ui, |ui| {
                         for (n, e) in EDGES.iter().enumerate() {
@@ -2002,7 +2027,7 @@ impl SettingsDialog {
                     let port = self.gpo[i];
                     let mut edge = if port.rising_edge { 0 } else { 1 };
                     let mut pulse = port.pulse_length_millis;
-                    ComboBox::from_id_salt(("gpo edge", i))
+                    caspar_widgets::ComboBox::from_id_salt(("gpo edge", i))
                         .selected_text(EDGES[edge])
                         .show_ui(ui, |ui| {
                             for (n, e) in EDGES.iter().enumerate() {
@@ -2011,7 +2036,7 @@ impl SettingsDialog {
                         });
                     ui.horizontal(|ui| {
                         ui.label("Pulse Length:");
-                        ui.add(DragValue::new(&mut pulse).range(1..=10000));
+                        ui.add(SpinBox::new(&mut pulse).range(1..=10000));
                         ui.label("milliseconds");
                     });
                     self.set_gpo(env, i, edge == 0, pulse);
@@ -2052,7 +2077,7 @@ impl SettingsDialog {
                         .iter()
                         .position(|(_, d)| d == mode)
                         .unwrap_or(0);
-                    ComboBox::from_id_salt(("size", id.as_str()))
+                    caspar_widgets::ComboBox::from_id_salt(("size", id.as_str()))
                         .selected_text(catalog::SIZE_MODES[index].0)
                         .show_ui(ui, |ui| {
                             for (n, (shown, _)) in catalog::SIZE_MODES.iter().enumerate() {
@@ -2070,7 +2095,10 @@ impl SettingsDialog {
             .copied()
             .unwrap_or(false);
         if ui
-            .checkbox(&mut empty, "Show empty panel columns")
+            .add(caspar_widgets::CheckBox::new(
+                &mut empty,
+                "Show empty panel columns",
+            ))
             .changed()
         {
             self.ok_fields.check.insert("ShowEmptyPanels", empty);
@@ -2078,7 +2106,7 @@ impl SettingsDialog {
         let row = catalog::row("ShowLegacyPanels");
         let mut legacy = env.backend.config("ShowLegacyPanels") == "true";
         if ui
-            .checkbox(&mut legacy, row.label)
+            .add(caspar_widgets::CheckBox::new(&mut legacy, row.label))
             .on_hover_text(catalog::tip(row))
             .changed()
         {
@@ -2102,7 +2130,7 @@ impl SettingsDialog {
             for key in ["SimpleModeShowPlayStop", "SimpleModeShowPreview"] {
                 let row = catalog::row(key);
                 let mut on = self.ok_fields.check.get(key).copied().unwrap_or(true);
-                let mut response = ui.checkbox(&mut on, row.label);
+                let mut response = caspar_widgets::checkbox(ui, &mut on, row.label);
                 if !catalog::tip(row).is_empty() {
                     response = response.on_hover_text(catalog::tip(row));
                 }
@@ -2140,9 +2168,9 @@ impl SettingsDialog {
     ) {
         let value = self.ok_fields.int.entry(key).or_insert(min);
         ui.add(
-            DragValue::new(value)
+            SpinBox::new(value)
                 .range(min..=max)
-                .speed((step as f64 / 4.0).max(0.25))
+                .step(f64::from(step).max(1.0))
                 .suffix(suffix),
         );
     }
@@ -2150,7 +2178,7 @@ impl SettingsDialog {
     fn ok_check(&mut self, ui: &mut Ui, key: &'static str) {
         let row = catalog::row(key);
         let on = self.ok_fields.check.entry(key).or_insert(false);
-        let response = ui.checkbox(on, row.label);
+        let response = caspar_widgets::checkbox(ui, on, row.label);
         if !catalog::tip(row).is_empty() {
             response.on_hover_text(catalog::tip(row));
         }
@@ -2270,7 +2298,7 @@ impl SettingsDialog {
                         )
                     };
                     let mut on = *local;
-                    if ui.add_enabled(*found, egui::Checkbox::new(&mut on, "Use cache")).on_hover_text(tip).changed() {
+                    if ui.add_enabled(*found, caspar_widgets::CheckBox::new(&mut on, "Use cache")).on_hover_text(tip).changed() {
                         writes.push((i, None, Some(on)));
                     }
                 });
@@ -2389,7 +2417,7 @@ impl SettingsDialog {
                         .max_height(120.0)
                         .show(ui, |ui| {
                             for item in self.ok_fields.relay_packs.iter_mut() {
-                                ui.checkbox(&mut item.ticked, &item.text);
+                                caspar_widgets::checkbox(ui, &mut item.ticked, &item.text);
                             }
                         });
                     get_packs = ui
@@ -2518,7 +2546,7 @@ impl SettingsDialog {
         Self::group(ui, "Update This Client", |ui| {
             egui::Grid::new("update").num_columns(2).show(ui, |ui| {
                 ui.label("Update source:");
-                ComboBox::from_id_salt("UpdateSource")
+                caspar_widgets::ComboBox::from_id_salt("UpdateSource")
                     .selected_text(self.ok_fields.update_source.clone())
                     .width(300.0)
                     .show_ui(ui, |ui| {
@@ -2565,28 +2593,19 @@ pub fn text_placeholder(services: &dyn SettingsServices, id: &str, catalog: &str
 
 /// `spinBoxRelayHeartbeat`: 0 to 10080 minutes, with 0 shown as its special
 /// value text.
-fn heartbeat_spin(value: &mut i32) -> DragValue<'_> {
-    DragValue::new(value)
+fn heartbeat_spin(value: &mut i32) -> SpinBox<'_> {
+    SpinBox::new(value)
         .range(0..=10080)
-        .speed(0.25)
-        .custom_formatter(|n, _| heartbeat_text(n as i32))
-        .custom_parser(|text| {
-            let text = text.trim();
-            if text == HEARTBEAT_SPECIAL {
-                return Some(0.0);
-            }
-            text.trim_end_matches(HEARTBEAT_SUFFIX.trim())
-                .trim()
-                .parse::<i32>()
-                .ok()
-                .map(f64::from)
-        })
+        .special_value_text(HEARTBEAT_SPECIAL)
+        .suffix(HEARTBEAT_SUFFIX)
 }
 
 const HEARTBEAT_SPECIAL: &str = "only when something changes";
 const HEARTBEAT_SUFFIX: &str = " minutes";
 
-/// `QSpinBox::textFromValue` with `setSpecialValueText`: the minimum shows the text.
+/// `QSpinBox::textFromValue` with `setSpecialValueText`: the minimum shows the
+/// text (what `heartbeat_spin` shows; kept for the tests that pin the wording).
+#[cfg(test)]
 fn heartbeat_text(minutes: i32) -> String {
     if minutes == 0 {
         HEARTBEAT_SPECIAL.to_string()

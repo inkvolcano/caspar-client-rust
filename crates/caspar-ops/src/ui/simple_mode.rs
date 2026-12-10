@@ -2,8 +2,8 @@
 //! Move, Remove, hint). Arrow keys walk the cursor while the panel has focus.
 
 use egui::{
-    Align2, Button, Color32, CornerRadius, DragValue, FontId, Key, Rect, RichText, Sense, Stroke,
-    StrokeKind, Ui, UiBuilder, Vec2,
+    Align2, Button, Color32, CornerRadius, FontId, Key, Rect, RichText, Sense, Stroke, StrokeKind,
+    Ui, UiBuilder, Vec2,
 };
 
 use super::{
@@ -287,7 +287,9 @@ impl SimpleModePanel {
                         let row_response = ui
                             .horizontal(|ui| {
                                 ui.set_height(crate::simple_mode::SHOTBOX_ROW_HEIGHT as f32 - 8.0);
-                                ui.label(RichText::new(SimpleMode::key_label(r, row)).size(11.0).color(rgba(235, 235, 235, 230)));
+                                // Elided, not wrapped: qMax(20, box->width() - 110).
+                                let key_label = caspar_widgets::elide_right(ui, &SimpleMode::key_label(r, row), &egui::FontId::proportional(11.0), (rect.width() - 110.0).max(20.0));
+                                ui.label(RichText::new(key_label).size(11.0).color(rgba(235, 235, 235, 230)));
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                     let mut control = |ui: &mut Ui, glyph: &str, colour: Color32, kind: PlayoutType| {
                                         if ui.add_sized(Vec2::new(24.0, 22.0), Button::new(RichText::new(glyph).size(10.0).color(Color32::WHITE)).fill(colour)).clicked() {
@@ -496,13 +498,22 @@ impl SimpleModePanel {
                         );
                         if SimpleMode::is_dropdown(r, item) {
                             let (choices, chosen) = SimpleMode::dropdown_choices(r, item);
+                            // One line, elided, the whole text as the tip
+                            // (showSelection).
+                            let shown = caspar_widgets::elide_right(
+                                ui,
+                                &choices[chosen],
+                                &egui::FontId::proportional(11.0),
+                                body.width() - 4.0,
+                            );
                             ui.label(
-                                RichText::new(&choices[chosen])
+                                RichText::new(shown)
                                     .size(11.0)
                                     .color(rgba(190, 200, 225, 230)),
-                            );
+                            )
+                            .on_hover_text(&choices[chosen]);
                             let mut index = chosen;
-                            egui::ComboBox::from_id_salt(("dropdown", item))
+                            caspar_widgets::ComboBox::from_id_salt(("dropdown", item))
                                 .width(body.width())
                                 .show_index(ui, &mut index, choices.len(), |i| choices[i].clone())
                                 .on_hover_text("Choose which item in this group Play/F2 fires");
@@ -547,7 +558,12 @@ impl SimpleModePanel {
                     .color(rgba(170, 170, 170, 200)),
             );
             let c = ui
-                .add(DragValue::new(&mut columns).range(1..=12))
+                .add(
+                    caspar_widgets::SpinBox::new(&mut columns)
+                        .range(1..=12)
+                        // WheelGuard: the wheel only after a click.
+                        .wheel_needs_focus(true),
+                )
                 .on_hover_text("Columns");
             ui.label(
                 RichText::new("\u{d7}")
@@ -555,7 +571,12 @@ impl SimpleModePanel {
                     .color(rgba(170, 170, 170, 200)),
             );
             let r = ui
-                .add(DragValue::new(&mut rows).range(1..=12))
+                .add(
+                    caspar_widgets::SpinBox::new(&mut rows)
+                        .range(1..=12)
+                        // WheelGuard: the wheel only after a click.
+                        .wheel_needs_focus(true),
+                )
                 .on_hover_text("Rows");
             if c.changed() || r.changed() {
                 set_grid_size(cx.config, columns, rows);

@@ -1295,7 +1295,7 @@ impl FormSection {
                 let st = &mut self.state[i];
                 if self.spec.quirk == Quirk::Shell && *label == "Wait for it" {
                     let response = ui
-                        .add_enabled(st.enabled, egui::Checkbox::new(&mut st.on, "hold the rundown until it exits"))
+                        .add_enabled(st.enabled, caspar_widgets::CheckBox::new(&mut st.on, "hold the rundown until it exits"))
                         .on_hover_text("The client stops responding until the program exits or the timeout runs out.");
                     crate::undo::probe(ui, &response);
                     changed = response.changed();
@@ -1324,7 +1324,7 @@ impl FormSection {
                     slider_moved = section::slider(ui, &mut st.int, st.min, st.max, true);
                     section::field_of_width(ui, spin_w, |ui| {
                         spin_moved =
-                            section::double_spin(ui, &mut st.float, -360.0, 360.0, 2, 0.1, "");
+                            section::double_spin(ui, &mut st.float, -360.0, 360.0, 2, 1.0, "");
                     });
                 });
                 if let Some(item) = cx.alive(self.item) {

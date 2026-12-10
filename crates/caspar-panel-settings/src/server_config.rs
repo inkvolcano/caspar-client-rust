@@ -1391,7 +1391,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
             ui.label(&self.file_label);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let before = self.version;
-                egui::ComboBox::from_id_salt("server version")
+                caspar_widgets::ComboBox::from_id_salt("server version")
                     .selected_text(self.version.text())
                     .show_ui(ui, |ui| {
                         for v in Version::ALL {
@@ -1650,7 +1650,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                         Editor::Presence(on) => {
                             let mut checked = *on;
                             if ui
-                                .checkbox(&mut checked, "On")
+                                .add(caspar_widgets::CheckBox::new(&mut checked, "On"))
                                 .on_hover_text(&row.tip)
                                 .changed()
                             {
@@ -1659,7 +1659,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                         }
                         Editor::Combo(items, at) => {
                             let mut index = *at;
-                            egui::ComboBox::from_id_salt(("field", i, &row.field.path))
+                            caspar_widgets::ComboBox::from_id_salt(("field", i, &row.field.path))
                                 .selected_text(items.get(index).map(|i| i.0.as_str()).unwrap_or(""))
                                 .width(260.0)
                                 .show_ui(ui, |ui| {

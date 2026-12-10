@@ -179,9 +179,10 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                 ui.label("CH");
                 let mut channel = self.drop_channel;
                 if ui
-                    .add_sized(
-                        spin_size(ui, CHANNEL_SPIN_SIZE),
-                        egui::DragValue::new(&mut channel).range(1..=99),
+                    .add(
+                        caspar_widgets::SpinBox::new(&mut channel)
+                            .range(1..=99)
+                            .width(spin_size(ui, CHANNEL_SPIN_SIZE).x),
                     )
                     .accessible_name("Default channel")
                     .changed()
@@ -191,9 +192,10 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                 ui.label("L");
                 let mut layer = self.drop_videolayer;
                 if ui
-                    .add_sized(
-                        spin_size(ui, LAYER_SPIN_SIZE),
-                        egui::DragValue::new(&mut layer).range(1..=999),
+                    .add(
+                        caspar_widgets::SpinBox::new(&mut layer)
+                            .range(1..=999)
+                            .width(spin_size(ui, LAYER_SPIN_SIZE).x),
                     )
                     .accessible_name("Default video layer")
                     .changed()
@@ -462,15 +464,15 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             rect.right()
         };
 
-        let name_painter = painter.with_clip_rect(Rect::from_min_max(
-            egui::pos2(x, rect.top()),
-            egui::pos2(right - 2.0, rect.bottom()),
-        ));
-        name_painter.text(
+        // QTreeView's ElideRight: a long name ends in "…", cut between
+        // whole characters (item 276).
+        let font = egui::TextStyle::Body.resolve(ui.style());
+        let name = caspar_widgets::elide_right(ui, item.text(col::NAME), &font, right - 2.0 - x);
+        painter.text(
             egui::pos2(x, rect.center().y),
             egui::Align2::LEFT_CENTER,
-            item.text(col::NAME),
-            egui::TextStyle::Body.resolve(ui.style()),
+            name,
+            font,
             text_color,
         );
 
@@ -697,7 +699,9 @@ mod tests {
 
         // Keep tabbing: the 45x22 and 50x22 spin boxes, then the ≡ button,
         // come last; the sort combo is skipped.
+        // The spin boxes' stops are their line edits, inside the boxes.
         let mut sizes = Vec::new();
+        let mut spins = Vec::new();
         for _ in 0..8 {
             let Some((id, rect)) = frame(&ctx, &mut panel, vec![tab()]) else {
                 break;
@@ -706,11 +710,14 @@ mod tests {
                 break;
             }
             sizes.push(rect.size());
+            spins.push(caspar_widgets::line_edit(&ctx, id).is_some());
         }
         let n = sizes.len();
         assert!(n >= 3, "{sizes:?}");
-        assert_eq!(sizes[n - 3], CHANNEL_SPIN_SIZE);
-        assert_eq!(sizes[n - 2], LAYER_SPIN_SIZE);
+        assert_eq!(spins[n - 3..], [true, true, false], "{sizes:?}");
+        assert!(sizes[n - 3].x < CHANNEL_SPIN_SIZE.x, "{sizes:?}");
+        assert!(sizes[n - 2].x < LAYER_SPIN_SIZE.x, "{sizes:?}");
+        assert!(sizes[n - 3].x < sizes[n - 2].x, "{sizes:?}");
         assert!(
             !sizes.iter().any(|s| s.x >= 130.0),
             "sort combo in {sizes:?}"

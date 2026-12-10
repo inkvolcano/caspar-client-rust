@@ -26,12 +26,10 @@ mkdir -p "$OUT/cmake"
 
 rm -rf "$OUT/src"
 cp -a "$CLIENT/src" "$OUT/src"
-# The client's CMake reads beside src/ (../lib for oscpack, ../CHANGES.html
-# for its resources, ../README and ../LICENSE for packaging): link the rest
-# of the checkout in.
-for f in "$CLIENT"/*; do
-    name="$(basename "$f")"
-    if [ "$name" != src ]; then ln -sfn "$f" "$OUT/$name"; fi
+# The client's CMake reads ../README, ../LICENSE, ../resources and ../lib.
+for f in README LICENSE CHANGES.html CHANGES.md MANUAL.html CHANGELOG resources lib tools; do
+    rm -rf "${OUT:?}/$f"
+    ln -s "$CLIENT/$f" "$OUT/$f"
 done
 mkdir -p "$OUT/src/InspectorWindowOracle"
 cp "$HERE/CMakeLists.txt.in" "$OUT/src/InspectorWindowOracle/CMakeLists.txt"
@@ -46,6 +44,10 @@ cmake --build "$OUT/cmake" --target inspector_window_oracle inspector_sequence_o
 
 GOLDEN="$ROOT/crates/caspar-ui/tests/golden"
 mkdir -p "$GOLDEN"
+# Item 278: every spin box of every item type, for oracle/number_fields.
+SPIN_FIELDS=1 QT_QPA_PLATFORM=offscreen "$OUT/cmake/InspectorWindowOracle/inspector_window_oracle" \
+    "$HERE/cases.txt" "$ROOT/crates/caspar-commands/tests/compat/rundowns/defaults.xml" \
+    > "$ROOT/crates/caspar-ui/tests/golden/number_fields/inspector.txt" 2> "$OUT/spin.log"
 status=0
 QT_QPA_PLATFORM=offscreen "$OUT/cmake/InspectorWindowOracle/inspector_window_oracle" \
     "$HERE/cases.txt" "$ROOT/crates/caspar-commands/tests/compat/rundowns/defaults.xml" \

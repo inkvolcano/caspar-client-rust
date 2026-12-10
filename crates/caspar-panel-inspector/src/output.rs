@@ -737,64 +737,65 @@ impl Section for OutputSection {
                 layout.label(ui, "Server", true);
                 let devices = self.devices.clone();
                 let warn = self.device_warn();
-                ui.scope(|ui| {
-                    if let Some(colour) = warn {
-                        ui.visuals_mut().widgets.inactive.bg_stroke =
-                            egui::Stroke::new(1.0, colour);
-                    }
-                    let picked = layout.wide(ui, |ui| {
-                        section::combo(
-                            ui,
-                            "output-device",
-                            &devices,
-                            &mut self.device_index,
-                            self.device_enabled,
-                        )
-                    });
-                    if picked.is_some() {
-                        self.device_picked(cx);
-                    }
+                let picked = layout.wide(ui, |ui| {
+                    section::combo_with_border(
+                        ui,
+                        "output-device",
+                        &devices,
+                        &mut self.device_index,
+                        self.device_enabled,
+                        warn,
+                    )
                 });
+                if picked.is_some() {
+                    self.device_picked(cx);
+                }
             });
             ui.horizontal(|ui| {
                 layout.label(ui, "Target", true);
                 layout.wide(ui, |ui| {
-                    // The line edit and its drop-down button share the field.
-                    let edit_w =
-                        layout.field_w + layout.unit_span - 22.0 - ui.spacing().item_spacing.x;
+                    // An editable combo box: the line edit and its drop-down
+                    // share one frame.
+                    let width = layout.field_w + layout.unit_span;
                     let pressed = ui.input(|i| i.pointer.any_pressed());
                     let warn = self.target_warn();
-                    let response = section::field_of_width(ui, edit_w, |ui| {
-                        section::line_edit(ui, &mut self.target_text, self.target_enabled, warn, "")
-                    });
-                    if pressed && response.is_pointer_button_down_on() {
-                        self.target_previous = self.target_text.clone();
-                    }
-                    let mut changed = response.changed();
                     let targets = self.targets.clone();
-                    ui.add_enabled_ui(self.target_enabled, |ui| {
-                        let menu = ui.menu_button("\u{25be}", |ui| {
-                            egui::ScrollArea::vertical()
-                                .max_height(300.0)
-                                .show(ui, |ui| {
+                    let current = self.target_text.clone();
+                    let mut picked = None;
+                    let combo = ui
+                        .add_enabled_ui(self.target_enabled, |ui| {
+                            caspar_widgets::editable_combo(
+                                ui,
+                                "output-target",
+                                &mut self.target_text,
+                                width,
+                                warn,
+                                |ui| {
                                     for name in &targets {
-                                        if ui
-                                            .selectable_label(*name == self.target_text, name)
-                                            .clicked()
-                                        {
-                                            self.target_text = name.clone();
-                                            changed = true;
+                                        if ui.selectable_label(*name == current, name).clicked() {
+                                            picked = Some(name.clone());
                                             ui.close();
                                         }
                                     }
-                                });
-                        });
-                        if pressed && menu.response.is_pointer_button_down_on() {
-                            self.target_previous = self.target_text.clone();
-                        }
-                        let _ = menu.response.clone().accessible_name("Targets");
-                        crate::undo::probe(ui, &menu.response);
-                    });
+                                },
+                            )
+                        })
+                        .inner;
+                    if pressed
+                        && (combo.edit.is_pointer_button_down_on()
+                            || combo.button.is_pointer_button_down_on())
+                    {
+                        self.target_previous = self.target_text.clone();
+                    }
+                    let _ = combo.button.clone().accessible_name("Targets");
+                    let _ = combo.edit.clone().accessible_name("Target");
+                    crate::undo::probe(ui, &combo.edit);
+                    crate::undo::probe(ui, &combo.button);
+                    let mut changed = combo.edit.changed();
+                    if let Some(name) = picked {
+                        self.target_text = name;
+                        changed = true;
+                    }
                     if changed {
                         self.target_edited(cx);
                     }
