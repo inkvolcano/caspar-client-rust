@@ -557,24 +557,79 @@ impl SheetStatus {
 
 /// Runs `command` if it is one of [`COMMANDS`], after [`Shell::run`] has
 /// flipped its check mark, and takes it off `shell.queued`. Returns whether
-/// it ran. Export Run Sheet asks for the file through the window's
-/// [`FileDialogs`](crate::host::rundown_file::FileDialogs).
+/// it ran. Export Run Sheet asks for the file with the system dialog
+/// ([`crate::picker`]); while it is up, what it asked with and the rundown
+/// it read are kept in `waiting`: finish it on later passes with
+/// [`finish_export`].
 pub fn run(
     command: Command,
     shell: &mut Shell,
     hosted: &mut HostedPanels,
-    dialogs: &mut dyn crate::host::rundown_file::FileDialogs,
+    waiting: &mut Option<RunSheetExport>,
 ) -> bool {
-    run_with(command, shell, hosted, |suggested| {
-        // The window's file dialogs (`QFileDialog::getSaveFileName`), as
-        // File > Save As asks: the system's, or a test's answers.
-        let path = dialogs.save(&caspar_rundown_io::FileDialog {
-            title: EXPORT_TITLE,
-            directory: suggested.to_string_lossy().replace('\\', "/"),
-            filter: EXPORT_FILTER,
-        });
-        (!path.is_empty()).then(|| PathBuf::from(path))
-    })
+    let mut asked = None;
+    let handled = run_with(command, shell, hosted, |suggested| {
+        let mut request = crate::picker::Request::save_file(EXPORT_TITLE).qt_filter(EXPORT_FILTER);
+        if let Some(name) = suggested.file_name() {
+            request = request.file_name(name.to_string_lossy());
+        }
+        if let Some(dir) = suggested.parent() {
+            request = request.directory(dir);
+        }
+        match crate::picker::ask(&request) {
+            std::task::Poll::Ready(path) => path,
+            std::task::Poll::Pending => {
+                asked = Some(request);
+                None
+            }
+        }
+    });
+    if let Some(request) = asked {
+        // The rundown in front when the dialog opened is the one exported,
+        // as `getSaveFileName` returned before anything else could run.
+        if let Some(source) = run_sheet_source(&hosted.rundown.model) {
+            *waiting = Some(RunSheetExport { request, source });
+        }
+    }
+    handled
+}
+
+/// Export Run Sheet waiting for its save dialog: the dialog as first asked
+/// and the rundown as it was then.
+#[derive(Debug)]
+pub struct RunSheetExport {
+    request: crate::picker::Request,
+    source: RunSheetSource,
+}
+
+/// Asks again with what Export Run Sheet first asked; once answered,
+/// writes the rundown read then. Gives the export back while the dialog
+/// is still up.
+pub fn finish_export(
+    export: RunSheetExport,
+    shell: &mut Shell,
+    hosted: &mut HostedPanels,
+) -> Option<RunSheetExport> {
+    finish_export_with(export, shell, hosted, crate::picker::ask)
+}
+
+fn finish_export_with(
+    export: RunSheetExport,
+    shell: &mut Shell,
+    hosted: &mut HostedPanels,
+    ask: impl FnOnce(&crate::picker::Request) -> std::task::Poll<Option<PathBuf>>,
+) -> Option<RunSheetExport> {
+    match ask(&export.request) {
+        std::task::Poll::Pending => Some(export),
+        std::task::Poll::Ready(None) => None,
+        std::task::Poll::Ready(Some(path)) => {
+            match export_run_sheet(Some(&export.source), &path) {
+                Ok(()) => shell.status.push(run_sheet_saved(&path)),
+                Err(e) => hosted.sheets.warning = Some(e),
+            }
+            None
+        }
+    }
 }
 
 /// Where Export Run Sheet suggests saving: `Run sheet.pdf` in the home
@@ -736,52 +791,6 @@ mod tests {
         (shell, hosted)
     }
 
-    /// File dialogs that are always cancelled.
-    struct Cancelled;
-
-    impl crate::host::rundown_file::FileDialogs for Cancelled {
-        fn open(&mut self, _: &caspar_rundown_io::FileDialog) -> String {
-            String::new()
-        }
-        fn save(&mut self, _: &caspar_rundown_io::FileDialog) -> String {
-            String::new()
-        }
-    }
-
-    /// Export Run Sheet asks the window's file dialogs, with the original's
-    /// title, filter and suggested file (item 387).
-    #[test]
-    fn export_run_sheet_asks_the_windows_save_dialog() {
-        struct Asked(Vec<(String, String, String)>);
-        impl crate::host::rundown_file::FileDialogs for Asked {
-            fn open(&mut self, _: &caspar_rundown_io::FileDialog) -> String {
-                String::new()
-            }
-            fn save(&mut self, d: &caspar_rundown_io::FileDialog) -> String {
-                self.0
-                    .push((d.title.into(), d.directory.clone(), d.filter.into()));
-                String::new()
-            }
-        }
-        let (mut shell, mut hosted) = setup();
-        let mut asked = Asked(Vec::new());
-        shell.run(Command::ExportRunSheet);
-        assert!(run(
-            Command::ExportRunSheet,
-            &mut shell,
-            &mut hosted,
-            &mut asked
-        ));
-        assert_eq!(asked.0.len(), 1);
-        assert_eq!(asked.0[0].0, EXPORT_TITLE);
-        assert_eq!(asked.0[0].2, EXPORT_FILTER);
-        assert!(
-            asked.0[0].1.ends_with("Run sheet.pdf"),
-            "{:?}",
-            asked.0[0].1
-        );
-    }
-
     // difference: ui/sheet-cache-bypass-greyed-from-setting
     #[test]
     fn bypass_follows_the_menu_and_the_menu_follows_the_setting() {
@@ -794,7 +803,7 @@ mod tests {
             Command::SheetCacheBypass,
             &mut shell,
             &mut hosted,
-            &mut Cancelled
+            &mut None
         ));
         assert!(shell.queued.is_empty());
         assert_eq!(hosted.sheets.settings.get("SheetsCacheBypass"), "true");
@@ -808,12 +817,7 @@ mod tests {
     #[test]
     fn other_commands_are_left_alone() {
         let (mut shell, mut hosted) = setup();
-        assert!(!run(
-            Command::GoToTop,
-            &mut shell,
-            &mut hosted,
-            &mut Cancelled
-        ));
+        assert!(!run(Command::GoToTop, &mut shell, &mut hosted, &mut None));
     }
 
     #[test]
@@ -846,6 +850,35 @@ mod tests {
             shell.status[0].timeout,
             Some(std::time::Duration::from_secs(6))
         );
+    }
+
+    #[test]
+    fn a_waiting_export_asks_again_with_what_it_first_asked_and_writes_that_rundown() {
+        let (mut shell, mut hosted) = setup();
+        let source = run_sheet_source(&hosted.rundown.model).expect("a tab is open");
+        let request = crate::picker::Request::save_file(EXPORT_TITLE)
+            .filter("PDF", &["pdf"])
+            .file_name("A run sheet.pdf")
+            .directory("/shows");
+        let export = RunSheetExport {
+            request: request.clone(),
+            source,
+        };
+        // Whatever is in front now, the dialog is asked for as first asked.
+        let export = finish_export_with(export, &mut shell, &mut hosted, |asked| {
+            assert_eq!(*asked, request);
+            std::task::Poll::Pending
+        })
+        .expect("still waiting");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("A.pdf");
+        let left = finish_export_with(export, &mut shell, &mut hosted, |asked| {
+            assert_eq!(*asked, request);
+            std::task::Poll::Ready(Some(path.clone()))
+        });
+        assert!(left.is_none());
+        assert!(std::fs::read(&path).unwrap().starts_with(b"%PDF-"));
+        assert_eq!(shell.status, vec![run_sheet_saved(&path)]);
     }
 
     #[test]

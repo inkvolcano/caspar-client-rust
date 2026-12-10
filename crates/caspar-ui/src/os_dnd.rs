@@ -42,7 +42,6 @@ pub struct OsDrags {
 struct Outgoing {
     /// Which egui drag it is (the payload's address while it lives).
     key: usize,
-    data: Option<DragData>,
     started: bool,
 }
 
@@ -177,8 +176,9 @@ impl OsDrags {
         }
     }
 
-    /// After the frame: a drag that began this frame is copied, and one
-    /// whose pointer has left the window is offered to other programs.
+    /// After the frame: a drag whose pointer has left the window, or is over
+    /// another program's window on top of it, is copied and offered to
+    /// other programs.
     pub fn after_frame(
         &mut self,
         ctx: &egui::Context,
@@ -205,27 +205,8 @@ impl OsDrags {
             return;
         }
         if self.outgoing.as_ref().map(|o| o.key) != Some(key) {
-            let data = match (rows.as_deref(), library.as_deref()) {
-                (
-                    Some(DragPayload::RundownItems {
-                        source,
-                        items,
-                        linked_clone,
-                    }),
-                    _,
-                ) => rundown.drag_started(*source, items).map(|xml| {
-                    let mut data = DragData::new(caspar_dnd::RUNDOWN_ITEM, xml);
-                    if *linked_clone {
-                        data.set(caspar_dnd::RUNDOWN_CLONE, "1");
-                    }
-                    data
-                }),
-                (_, Some(drag)) => Some(DragData::new(drag.mime, drag.data.clone())),
-                _ => None,
-            };
             self.outgoing = Some(Outgoing {
                 key,
-                data,
                 started: false,
             });
         }
@@ -239,12 +220,38 @@ impl OsDrags {
             return;
         }
         let (down, pos) = ctx.input(|i| (i.pointer.primary_down(), i.pointer.latest_pos()));
-        let outside = pos.is_none_or(|p| !ctx.content_rect().contains(p));
-        if down && outside {
-            if let Some(data) = out.data.clone() {
-                out.started = dnd.start_drag(data);
-            }
+        if !down {
+            return;
         }
+        if !leaves_window(dnd.pointer_over_own_window(), pos, ctx.content_rect()) {
+            return;
+        }
+        // Only now, as the drag goes to other programs, are the rows copied
+        // (a C++ rundown that takes the drop reads the clipboard). A drag
+        // that stays inside leaves the clipboard alone.
+        let data = match (rows.as_deref(), library.as_deref()) {
+            (
+                Some(DragPayload::RundownItems {
+                    source,
+                    items,
+                    linked_clone,
+                }),
+                _,
+            ) => rundown.drag_started(*source, items).map(|xml| {
+                let mut data = DragData::new(caspar_dnd::RUNDOWN_ITEM, xml);
+                if *linked_clone {
+                    data.set(caspar_dnd::RUNDOWN_CLONE, "1");
+                }
+                data
+            }),
+            (_, Some(drag)) => Some(DragData::new(drag.mime, drag.data.clone())),
+            _ => None,
+        };
+        // One try per drag: rows that cannot be copied are not offered.
+        out.started = match data {
+            Some(data) => dnd.start_drag(data),
+            None => true,
+        };
     }
 
     fn source_ended(&mut self, ctx: &egui::Context, end: SourceEnd) {
@@ -263,6 +270,17 @@ impl OsDrags {
             self.pending.push(Event::PointerGone);
             ctx.request_repaint();
         }
+    }
+}
+
+/// Whether a drag held down at `pos` has gone to other programs: the
+/// window system's word on the top window under the pointer when it has one
+/// (another program's window lying on top of this one takes the drag even
+/// inside this window's rect), the window's rect otherwise.
+fn leaves_window(over_own: Option<bool>, pos: Option<egui::Pos2>, rect: egui::Rect) -> bool {
+    match over_own {
+        Some(own) => !own,
+        None => pos.is_none_or(|p| !rect.contains(p)),
     }
 }
 
@@ -400,6 +418,62 @@ mod tests {
             ]
         ));
         assert!(!d.incoming());
+    }
+
+    #[test]
+    fn a_window_on_top_takes_the_drag_inside_the_rect() {
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
+        let inside = Some(egui::pos2(400.0, 300.0));
+        let beyond = Some(egui::pos2(900.0, 300.0));
+        // The C++ window covers the spot: the drag goes out.
+        assert!(leaves_window(Some(false), inside, rect));
+        assert!(!leaves_window(Some(true), inside, rect));
+        // The window system knows best, even where the rect says otherwise.
+        assert!(!leaves_window(Some(true), beyond, rect));
+        // No word from it (Wayland): the rect.
+        assert!(!leaves_window(None, inside, rect));
+        assert!(leaves_window(None, beyond, rect));
+        assert!(leaves_window(None, None, rect));
+    }
+
+    // difference: ui/drag-leaves-clipboard-alone
+    #[test]
+    fn a_row_drag_that_stays_leaves_the_clipboard_alone() {
+        let mut vm = crate::rundown_vm::CoreRundownVm::in_memory();
+        vm.edit(|r| {
+            r.tree_mut().insert(
+                None,
+                0,
+                crate::rundown_vm::new_item("MOVIE", "a", "a", "Server").unwrap(),
+            );
+        });
+        let tab = vm.active_tab().unwrap();
+        let row = vm.tab_rows(tab)[0].id;
+        let before = vm.workspace().clipboard_text();
+        let (mut d, ctx) = drags();
+        DragAndDrop::set_payload(
+            &ctx,
+            DragPayload::RundownItems {
+                source: caspar_panel_rundown::model::TabId(tab.0),
+                items: vec![row],
+                linked_clone: false,
+            },
+        );
+        // A frame with the button down and the pointer outside the window:
+        // with no window system to hand the drag to, nothing is copied.
+        let mut raw = RawInput::default();
+        raw.events
+            .push(Event::PointerMoved(egui::pos2(5000.0, 5000.0)));
+        raw.events.push(Event::PointerButton {
+            pos: egui::pos2(5000.0, 5000.0),
+            button: PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        });
+        ctx.begin_pass(raw);
+        d.after_frame(&ctx, &mut vm);
+        ctx.end_pass().textures_delta.clear();
+        assert_eq!(vm.workspace().clipboard_text(), before);
     }
 
     #[test]

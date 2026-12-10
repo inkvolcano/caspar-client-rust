@@ -66,7 +66,11 @@ const DIALOGS: &[(Command, &str, Close)] = &[
         "Nothing has been checked yet.",
         Close::Button("Close"),
     ),
-    (Command::About, "About", Close::Button("OK")),
+    (
+        Command::About,
+        "More information is available at",
+        Close::Button("OK"),
+    ),
 ];
 
 struct Dialogs {

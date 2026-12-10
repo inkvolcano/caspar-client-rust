@@ -187,6 +187,11 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
 
 ## Window (`src/app.rs`, `src/window.rs`, `src/dock.rs`)
 
+- **The window title says RUST.** "CasparCG Client v2.3.1 build 322 - RUST"
+  (then " - SAFE START" and the rundown path as in the C++), so the two
+  clients, which look the same, can be told apart (nick, 2026-12-10).
+  <!-- difference: ui/title-says-rust -->
+
 Found by the method-level parity audit (`tools/method-parity-shell.py`,
 `docs/method-parity/shell.md`).
 
@@ -237,12 +242,6 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
 
 ## Help menu and server tools (`src/host/help.rs`)
 
-- **The Help windows are not modal.** Check for Updates, Download CasparCG
-  Server, the bug report and What's New are egui windows over the main window
-  rather than modal `QDialog`s. The main window's shortcuts stand aside while
-  one is open, as they do for a modal dialog, but the panels stay clickable.
-  Esc closes What's New, About and View Help wherever the focus is, newest
-  first, as Qt's modal dialogs take it (item 387). <!-- difference: ui/help-windows-not-modal -->
 - **The Safe Start box sounds on its own.** The box asking for a safe start
   after a failed start is the system's message box (it shows before the
   window exists), so on Windows it plays "Exclamation" even when no
@@ -259,6 +258,21 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
 - **Server start and stop are offered only for the real client's servers.**
   Without a database (the examples), the Server Status panel gets no process
   control, so pretend servers never start anything on this machine. <!-- difference: ui/server-start-stop-offered-only-real -->
+
+## Dialog windows (`src/native_dialogs.rs`, `caspar-screens::modal`)
+
+- **On Wayland a dialog has no parent window.** Qt sets `xdg_toplevel.set_parent`
+  for a dialog; winit 0.30 has no way to, so the compositor treats the
+  dialog as a window of its own (it may open it anywhere and list it
+  separately). While a modal dialog is open the client itself still ignores
+  clicks and keys in the main window, and a click there raises the dialog,
+  as on the other systems. On X11, Windows and macOS the dialog is owned by
+  its window as Qt's is. <!-- difference: ui/wayland-dialogs-have-no-parent -->
+- **A dialog that panics while drawing lets go of the main window.** The
+  client catches the panic and keeps playout running (Qt would have
+  crashed); the dialog stays on screen but no longer blocks the main window
+  or its shortcuts, so the operator can still reach the panic Esc and the
+  F-keys. <!-- difference: ui/panicking-dialog-releases-main-window -->
 
 ## Rescan after a Library refresh (`src/host/rescan.rs`)
 
@@ -330,7 +344,7 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   Rundowns and warning boxes are drawn over the window until answered, and
   the window's shortcuts wait while one is up. What the original did after
   `exec()` returned happens when the answer comes, in the same order. The
-  native file dialogs still block, as `QFileDialog` does. <!-- difference: ui/prompts-do-not-block -->
+  native file dialogs do not block either (see "File dialogs" below). <!-- difference: ui/prompts-do-not-block -->
 - **The close box during the quit prompts** asks about the same rundown
   again rather than opening a second box; the original's modal box made a
   second close request impossible. <!-- difference: ui/close-box-during-quit-prompts -->
@@ -381,9 +395,6 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   after a change of tab. It changes the menu only and puts nothing on the bus. <!-- difference: ui/save-preset-also-follows-rundown-front -->
 - **Sheet Cache Bypass is greyed from the setting every frame**, not only as the Other menu
   opens (`aboutToShow`): egui draws an open menu every frame, so the two cannot be told apart. <!-- difference: ui/sheet-cache-bypass-greyed-from-setting -->
-- **The Export As-Run Log boxes are egui windows**, not modal `QInputDialog`/`QMessageBox`. The
-  window's shortcuts stand aside while one is up, as for a modal dialog. The save box is the
-  system's (`rfd`), as `QFileDialog::getSaveFileName` is. <!-- difference: ui/export-run-log-boxes-egui-windows -->
 - **The cache row's port is the configured one** (`SheetCacheServer::configuredPort`), as the
   original shows it, also while another program holds that port. <!-- difference: ui/cache-row-s-port-configured-one -->
 ## Screens (`src/window.rs`, `caspar-screens`)
@@ -476,6 +487,25 @@ them side by side.
   Duration or Auto-Loop does not stop when the window is minimized. A delay
   of 0 runs on the next frame, as a 0 ms `QTimer` runs on the next pass of
   the event loop. <!-- difference: ui/item-timers-run-window-s-thread -->
+- **Everything else the frame passes on runs while the window is hidden
+  too.** eframe draws nothing for a minimized window and runs only
+  `App::logic`; the original's GUI thread went on serving every signal. So
+  `CasparApp::hidden_pass` runs then what the frame does once it is shown:
+  remote OSC triggers, the bus and cross-tab gateways, the effects and
+  replies the panels pass on, what time triggers and watch folders fired,
+  the auto-save timer, a file dialog answered meanwhile and the close box.
+  A close from the taskbar that needs an unsaved-changes answer brings the
+  window back up to ask it, where Qt showed the box over the minimized
+  window. <!-- difference: ui/hidden-window-keeps-playing -->
+- **File dialogs do not stop playout.** `QFileDialog` blocked its caller
+  but ran a nested event loop, so timers, GPI, OSC and the servers were
+  served behind it. A blocking `rfd` dialog would stop the window's thread
+  and everything on it; so every file and folder dialog of the window
+  (`crate::picker`) opens without blocking, the step that asked waits and
+  asks again each frame until it is answered, and the window plays on
+  meanwhile. One dialog is up at a time; the window takes no pointer
+  input and its shortcuts stand aside while one is up, as behind an
+  application-modal dialog. <!-- difference: ui/file-dialogs-do-not-stop-playout -->
 - **A Shell Command item set to wait blocks the window** until its program
   ends or times out, as the original blocks its GUI thread on purpose. Item
   timers, GPI and OSC wait with it, as they did. <!-- difference: ui/shell-command-item-set-wait-blocks -->
@@ -613,6 +643,17 @@ the servers. What differs:
   ran long, and a frame still running after a second is logged while it
   runs (`caspar_log::watchdog`). The C++ client has nothing like it; in a
   release build without the variables nothing changes. <!-- difference: ui/frame-watchdog -->
+
+## Linux desktops (`src/file_dialog.rs`, `src/qt_file_dialog/`; item 390)
+
+- **The Plasma 5 file dialog has no right-click menu.** Where Qt 6 has no
+  native dialog (Plasma 5, plain X11 window managers) both clients show
+  Qt's own widget `QFileDialog`; the Rust port (`qt_file_dialog`) has its
+  layout, keys, warnings and settings, but no context menu (Rename, Delete,
+  Show hidden files, New Folder), no completer popup under the file name, no
+  size grip, and does not write `treeViewHeader` (column widths), which it
+  leaves as the C++ wrote it. <!-- difference: ui/plasma-5-file-dialog-no-context-menu (no test: missing parts, nothing to drive) -->
+
 ## Platform habits (`src/native_menu.rs`, `src/os_clipboard.rs`, `src/pointer.rs`, `src/focus_return.rs`)
 
 - **macOS: the playout entries show no hotkey in the global menu bar.** Qt
@@ -635,3 +676,20 @@ the servers. What differs:
 - **One click distance for clicks and drags.** egui has one threshold, given
   Qt's `startDragDistance` (10); Qt's double click has no distance of its own
   on X11 and macOS either. <!-- difference: ui/one-click-and-drag-distance (no test: egui setting) -->
+
+## Visible timing (`src/qt_timing.rs`, item 388, `docs/parity/visible-timing.md`)
+
+- **A tooltip goes the moment the pointer leaves its widget.** Qt's tip
+  label lingers 300 ms after the Leave event (`QTipLabel::hideTip`). egui
+  stops drawing a tooltip on the frame its widget is no longer hovered and its
+  contents are gone by then, so there is nothing to keep on screen. When
+  and how a tip comes, its 10 s expiry and the 20 ms "awake" wake-up all
+  follow Qt. <!-- difference: ui/tooltip-hides-at-once-on-leave -->
+- **Every tooltip expires after 10 s.** Qt adds 40 ms per character past 100
+  (`10000 + 40 * (n - 100)`); egui does not tell the window a tooltip's text,
+  so long tips go after 10 s too. The client's tooltips are all shorter than
+  100 characters but a few Server Status relay/cache notes. <!-- difference: ui/tooltip-expiry-10-s-every-length -->
+- **A menu bar title opens its menu when the button is released.** `QMenuBar`
+  opens on the press, so the C++ shows the menu one click-length earlier and
+  lets a press-drag-release pick an entry; egui's menu button opens on the
+  click. Left for item 382 (every menu), which owns the menu bar. <!-- difference: ui/menu-opens-on-release (no test: egui MenuButton behaviour; item 382 replaces it) -->
