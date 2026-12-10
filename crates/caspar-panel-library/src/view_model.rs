@@ -121,6 +121,9 @@ pub trait MediaReader: Send + Sync {
     /// when either is set: what [`LibraryViewModel::library_media`] and
     /// [`LibraryViewModel::library_media_by_filter`] answer.
     fn media(&self, filter: &str, devices: &[String]) -> Vec<LibraryModel>;
+    /// The window's thread read the whole media list (no filter, no server
+    /// picked) and found `rows`: what [`MediaReader::size`] answers next.
+    fn note_size(&self, _rows: usize) {}
     /// Wakes the window when a read is done.
     fn wake(&self);
 }

@@ -237,8 +237,8 @@ fn a_big_library_is_read_on_another_thread_with_the_same_rows() {
 
 /// A library that starts small and grows past BACKGROUND_FROM (a server
 /// connected, a big media folder copied in) moves its reads off the window's
-/// thread on the next refresh: the size is counted again each time, not
-/// kept from the first ask (deep review of PR #402).
+/// thread: the size is what the last full read found, not the first count
+/// kept for good (deep review of PR #402).
 #[test]
 fn a_library_that_grows_big_is_then_read_on_another_thread() {
     let dir = tempfile::tempdir().unwrap();
@@ -266,6 +266,13 @@ fn a_library_that_grows_big_is_then_read_on_another_thread() {
 
     let more: Vec<LibraryModel> = (10..6_000).map(clip).collect();
     db.update_library_media("10.0.0.1", &[], &more);
+    // The size is what the last read found (the window's thread never asks
+    // the reader's connection, which a running read holds): the refresh
+    // that first sees 6,000 clips still reads them here, and from then on
+    // they are read on another thread.
+    panel.media_changed();
+    assert!(!panel.media_pending());
+    assert_eq!(names(&panel, Page::Movie).len(), 6_000);
     panel.media_changed();
     assert!(
         panel.media_pending(),

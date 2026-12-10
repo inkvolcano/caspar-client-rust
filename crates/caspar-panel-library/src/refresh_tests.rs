@@ -397,6 +397,18 @@ fn refresh_keeps_what_the_original_keeps() {
             let viewport_rows = ROWS_IN_VIEW as usize;
             let expected = before_top.0.min(visible.saturating_sub(viewport_rows));
             assert_eq!(at, expected, "first frame after {line}");
+            // And its rows were drawn from there (egui's range may start a
+            // row early, for a row cut by the edge): no blank rows under the
+            // last one when the list got shorter.
+            let drawn = run.panel.drawn_rows[before.index()].clone();
+            assert!(
+                drawn.start <= expected && drawn.start + 1 >= expected,
+                "rows {drawn:?} drawn in the first frame after {line}, kept row {expected}"
+            );
+            assert!(
+                drawn.end >= (expected + viewport_rows).min(visible),
+                "rows {drawn:?} drawn in the first frame after {line}: blank rows"
+            );
         }
         run.frame();
         run.dump(line, &mut out);
@@ -530,6 +542,81 @@ fn a_click_across_a_refresh_selects_nothing() {
     let tree = run.panel.tree(Page::Movie);
     assert_eq!(tree.current(), None);
     assert!(tree.selected_rows().is_empty());
+    // Qt's press made the pressed clip current before the refresh, which
+    // announced it to the Inspector; nothing for the clip now there.
+    assert_eq!(selected_events(&run), ["CLIP105"]);
+}
+
+fn selected_events(run: &Run) -> Vec<String> {
+    run.panel
+        .view_model()
+        .fired
+        .iter()
+        .filter_map(|e| match e {
+            LibraryEvent::LibraryItemSelected(model) => Some(model.name.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Qt runs a double click at its second press: a refresh while the button
+/// is down on the second click comes after it, so the clip pressed is added
+/// (not the one that moved under the pointer, and not nothing).
+#[test]
+fn a_refresh_during_the_second_click_still_adds_the_pressed_clip() {
+    let (mut run, pos) = on_videos();
+    run.frame_at(vec![button(pos, true)], 1.2);
+    run.frame_at(vec![button(pos, false)], 1.25);
+    run.frame_at(vec![button(pos, true)], 1.3);
+    refresh(&mut run);
+    run.frame_at(vec![button(pos, false)], 1.35);
+    assert_eq!(added(&run), ["CLIP105"]);
+}
+
+/// A right click whose press came before a refresh leaves nothing selected
+/// and opens no menu (`customContextMenuRequested` finds no selection);
+/// the row now under the pointer is not touched.
+#[test]
+fn a_right_click_across_a_refresh_selects_nothing() {
+    let (mut run, pos) = on_videos();
+    let secondary = |pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Secondary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    run.frame_at(vec![secondary(true)], 1.2);
+    refresh(&mut run);
+    run.frame_at(vec![secondary(false)], 1.25);
+    let tree = run.panel.tree(Page::Movie);
+    assert_eq!(tree.current(), None);
+    assert!(tree.selected_rows().is_empty());
+    assert!(run.panel.context_menu(Page::Movie).is_none());
+    assert_eq!(selected_events(&run), ["CLIP105"]);
+}
+
+/// `scrollTo` clamps like QAbstractSlider: PositionAtTop in the last
+/// screenful lands at the end in the same frame, and EnsureVisible on a
+/// page never drawn uses the frame's own height (the row ends up at the
+/// bottom, not one past it).
+#[test]
+fn scroll_to_is_clamped_and_works_on_a_page_never_drawn() {
+    let mut run = Run::new();
+    // Images (60 rows) has never been drawn.
+    run.panel.set_page(Page::Still);
+    let row = run.row(Page::Still, "IMAGE40");
+    run.panel
+        .scroll_to(Page::Still, row, ScrollHint::EnsureVisible);
+    run.frame();
+    assert_eq!(run.top(Page::Still).1, "IMAGE19");
+
+    let row = run.row(Page::Still, "IMAGE55");
+    run.panel
+        .scroll_to(Page::Still, row, ScrollHint::PositionAtTop);
+    run.frame();
+    assert_eq!(run.top(Page::Still).1, "IMAGE38");
+    let drawn = run.panel.drawn_rows[Page::Still.index()].clone();
+    assert!(drawn.start >= 37 && drawn.end == 60, "{drawn:?}");
 }
 
 /// A drag whose press came before a refresh carries nothing: in Qt the

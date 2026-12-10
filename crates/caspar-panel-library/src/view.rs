@@ -350,7 +350,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         let mut double_clicked: Option<usize> = None;
         let mut secondary: Option<usize> = None;
         let mut drag_started: Option<usize> = None;
-        let mut pressed = false;
+        let mut pressed: Option<usize> = None;
         let mut chosen: Option<MenuAction> = None;
         let menu = self.context_menu(page);
         // The Menu key on the focused tree: Qt sends the tree a keyboard
@@ -372,27 +372,41 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                 ui.ctx(),
                 caspar_common::wheel::list_factor(height),
             ));
+        // The scroll area fills what is left; this frame's height, not the
+        // last drawn one (a page never drawn has none).
+        let viewport = ui.available_height();
+        let max = (visible.len() as f32 * height - viewport).max(0.0);
+        let offset = self.tree_views[page.index()].1;
+        let mut scroll_to: Option<f32> = None;
         // `scrollTo(current, EnsureVisible)` after a keyboard move: the least
         // scrolling that shows the whole row.
         if let Some((_, row, hint)) = self.reveal.take_if(|(p, _, _)| *p == page) {
             if let Some(to) = visible.iter().position(|&r| r == row) {
-                let (viewport, offset) = self.tree_views[page.index()];
                 let top = to as f32 * height;
-                match hint {
-                    ScrollHint::PositionAtTop => {
-                        area = area.vertical_scroll_offset(top);
-                    }
-                    ScrollHint::EnsureVisible if top < offset => {
-                        area = area.vertical_scroll_offset(top);
-                    }
+                scroll_to = match hint {
+                    ScrollHint::PositionAtTop => Some(top),
+                    ScrollHint::EnsureVisible if top < offset => Some(top),
                     ScrollHint::EnsureVisible if top + height > offset + viewport => {
-                        area = area.vertical_scroll_offset(top + height - viewport);
+                        Some(top + height - viewport)
                     }
-                    ScrollHint::EnsureVisible => {}
-                }
+                    ScrollHint::EnsureVisible => None,
+                };
             }
         }
+        // A refresh made the list shorter than where it was scrolled: this
+        // frame is drawn at the end, as Qt clamps its scroll bar before the
+        // one paint after `setUpdatesEnabled(true)`, not at the old offset
+        // with blank rows under the last one.
+        if scroll_to.is_none() && offset > max + 0.5 {
+            scroll_to = Some(max);
+        }
+        if let Some(to) = scroll_to {
+            // QAbstractSlider clamps what scrollTo sets.
+            area = area.vertical_scroll_offset(to.clamp(0.0, max));
+        }
+        let mut drawn = 0..0;
         let scrolled = area.show_rows(ui, height, visible.len(), |ui, range| {
+            drawn = range.clone();
             ui.spacing_mut().item_spacing.y = 0.0;
             for &row in &visible[range] {
                 let response = self.row_ui(ui, page, row, enabled);
@@ -417,8 +431,10 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                 if response.drag_started() {
                     drag_started = Some(row);
                 }
-                if response.contains_pointer() && ui.input(|i| i.pointer.primary_pressed()) {
-                    pressed = true;
+                if response.contains_pointer()
+                    && ui.input(|i| i.pointer.primary_pressed() || i.pointer.secondary_pressed())
+                {
+                    pressed = Some(row);
                 }
                 if let Some(entries) = &menu {
                     if self.tree(page).is_selected(row) {
@@ -453,6 +469,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             scrolled.inner_rect.height(),
             scrolled.state.clamped_offset().y,
         );
+        self.drawn_rows[page.index()] = drawn;
 
         if clicked.is_some() || double_clicked.is_some() || secondary.is_some() {
             if !ui.memory(|m| m.has_focus(tree_focus_id(page))) {
@@ -460,19 +477,24 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             }
             ui.memory_mut(|m| m.request_focus(tree_focus_id(page)));
         }
-        if pressed {
-            self.note_press(page);
+        if let Some(row) = pressed {
+            self.note_press(page, row);
         }
-        // A refresh between the press and the release, the two presses of a
-        // double click, or the press and the drag rebuilt the list: the row
-        // under the pointer is another entry now. Qt's pressedIndex was
-        // invalidated by clear(), so the release clicks nothing, the second
-        // press of a double click is only a press, and the drag carries the
-        // (cleared) selection, which is nothing (item 427 follow-up).
+        // A refresh rebuilt the list between a press and what egui reports
+        // at the release: the row under the pointer is another entry now.
+        // Qt acted at the press, then `clear()` invalidated `pressedIndex`:
+        // the pressed entry became current (and was announced), the release
+        // clicks nothing, the right press leaves no selection for a menu,
+        // and the drag carries the cleared selection, which is nothing. A
+        // double click ran at its second press: it added the entry pressed
+        // when both presses were on the same rows, and was only a press when
+        // the refresh came between them (item 427 follow-ups).
         let pressed_current = self.press_current(page, 1);
         if let Some((row, modifiers)) = clicked {
             if pressed_current {
                 self.click(page, row, modifiers);
+            } else {
+                self.press_before_refresh(false);
             }
         }
         if let Some(row) = double_clicked {
@@ -482,10 +504,17 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                 if self.press_current(page, 0) {
                     self.double_click(page, row);
                 }
+            } else {
+                let double = self.presses_same_rows(page);
+                self.press_before_refresh(double);
             }
         }
         if let Some(row) = secondary {
-            self.secondary_click(page, row);
+            if pressed_current {
+                self.secondary_click(page, row);
+            } else {
+                self.press_before_refresh(false);
+            }
         }
         if let Some(action) = chosen {
             self.menu_action(page, action);
