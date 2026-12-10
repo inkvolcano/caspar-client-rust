@@ -23,6 +23,7 @@
 //! belong to the shortcut table.
 
 pub mod channel;
+pub mod cleartype;
 pub mod contrast;
 pub mod high_contrast;
 pub mod menu_chrome;
@@ -296,6 +297,66 @@ pub struct Palette {
     pub radius: u8,
     /// The OS high-contrast colours ([`high_contrast`]), not a theme's.
     pub high_contrast: bool,
+    /// The panels' `QTabWidget` geometry from `QTabBar::tab` and
+    /// `QTabWidget::pane`.
+    pub tabs: TabGeometry,
+}
+
+/// How big a theme makes a panel's `QTabWidget` parts, in px at 100 %, read
+/// from its `QTabBar::tab` and `QTabWidget::pane` rules. Measured in the C++
+/// window by tools/visual/geometry (item 407): Flat's tab bar is 22 px
+/// (17 px of text, 2 + 3 padding), Curve's 24 (and a 1 px border); a tab is
+/// its text plus 20 px (Flat) or 42 px (Curve); the page sits inside the
+/// pane's 1 px border. Light's sheet has Curve's numbers (the C++ CMake
+/// build does not ship it, so its window falls back to Fusion there).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TabGeometry {
+    /// `padding-left` (and right) of a tab.
+    pub pad_x: u8,
+    /// `padding-top` + `padding-bottom` of a tab.
+    pub pad_y: u8,
+    /// A tab's `border-width`.
+    pub border: u8,
+    /// `QTabWidget::pane { border-width }`: the frame round the page.
+    pub pane: u8,
+}
+
+impl TabGeometry {
+    /// Flat's: what a sheet without the rules gets too.
+    pub const FLAT: TabGeometry = TabGeometry {
+        pad_x: 10,
+        pad_y: 5,
+        border: 0,
+        pane: 1,
+    };
+
+    /// Read from a theme's rules.
+    pub fn from_stylesheet(sheet: &Stylesheet) -> TabGeometry {
+        let px = |selector: &str, property: &str, or: u8| {
+            sheet
+                .px(selector, property)
+                .map_or(or, |v| v.clamp(0.0, 255.0) as u8)
+        };
+        let flat = TabGeometry::FLAT;
+        TabGeometry {
+            pad_x: px("QTabBar::tab", "padding-left", flat.pad_x),
+            pad_y: px("QTabBar::tab", "padding-top", 2) + px("QTabBar::tab", "padding-bottom", 3),
+            border: px("QTabBar::tab", "border-width", 0),
+            pane: px("QTabWidget::pane", "border-width", flat.pane),
+        }
+    }
+
+    /// The tab bar's height for text `font_px` high: Qt's font height (its
+    /// rounded ascent and descent, 17 px at 12 px) plus padding and border.
+    pub fn bar_height(&self, font_px: f32) -> f32 {
+        let qt_font_height = (font_px * 1.0688).round() + (font_px * 0.293).round();
+        qt_font_height + f32::from(self.pad_y) + 2.0 * f32::from(self.border)
+    }
+
+    /// What a tab adds to its text's width.
+    pub fn tab_extra_width(&self) -> f32 {
+        2.0 * f32::from(self.pad_x) + 2.0 * f32::from(self.border)
+    }
 }
 
 /// The middle colour of a rule's brush, or transparent where the rule sets none.
@@ -380,6 +441,7 @@ impl Palette {
                 .px("QWidget", "border-radius")
                 .map_or(0, |r| r.clamp(0.0, 255.0) as u8),
             high_contrast: false,
+            tabs: TabGeometry::from_stylesheet(sheet),
         }
         .with_readable_link()
     }
@@ -456,8 +518,11 @@ impl Palette {
     /// the one title tab and the page ([`crate::dock::FrameStyle`]).
     pub fn frame_style(&self, style: &egui::Style) -> crate::dock::FrameStyle {
         let c = |c: Rgba| c.to_color32();
+        let font_px = TextStyle::Body.resolve(style).size;
         crate::dock::FrameStyle {
-            bar_height: tab_bar_height(style),
+            bar_height: self.tabs.bar_height(font_px),
+            tab_extra_width: self.tabs.tab_extra_width(),
+            pane: f32::from(self.tabs.pane),
             bar_fill: c(self.window),
             bar_line: c(self.pane_line),
             page_fill: c(self.window),
@@ -476,12 +541,12 @@ impl Palette {
     }
 }
 
-/// The dock tab bar's height: 21 px at the default 12 px font, as the
-/// original's tab bar; taller with a larger font so the titles are not cut
-/// (Open Sans' line height is 1.36 em).
+/// The dock tab bar's height in Flat (and where no theme is known): 22 px
+/// at the default 12 px font, as the original's tab bar; taller with a
+/// larger font ([`TabGeometry::bar_height`]). The window's frames take their
+/// theme's ([`Palette::frame_style`]).
 pub fn tab_bar_height(style: &egui::Style) -> f32 {
-    let body = TextStyle::Body.resolve(style).size;
-    (body * 1.37 + 5.0).round().max(21.0)
+    TabGeometry::FLAT.bar_height(TextStyle::Body.resolve(style).size)
 }
 
 /// Paints a stylesheet brush over `rect`: solid, or the real linear gradient
@@ -692,6 +757,35 @@ pub const SYMBOL_FONTS: [(&str, &[u8]); 2] = [
 /// over every panel's strings is `tests/glyphs.rs`).
 pub const SYMBOLS: &str = "→↺⇄⇅⇥≡⎙⏭⏱⏳⏸⏺■▣▤▲▶▸▼▾☐☑♪⚙⚠⚡✎✔✕✖➜⟳⤒⤓⧉📷🔁🔊🔌🔒🔓🔗🖼🟢🟥🧤";
 
+/// [`fonts`] with the system colour emoji font in every family, so emoji
+/// draw in colour as Qt's font fallback draws them (`crate::emoji_font`).
+/// On Linux it goes in front of the bundled symbols, which then draw only
+/// what it skips (the characters fontconfig has a text font for first,
+/// `FontTweak::skip_in_fallback`); elsewhere in front of the bundled
+/// monochrome emoji.
+pub fn fonts_with_colour_emoji(font: FontData) -> FontDefinitions {
+    fonts_with_colour_emoji_at(font, crate::emoji_font::FOLLOWS_FONTCONFIG)
+}
+
+/// [`fonts_with_colour_emoji`] with the colour font in front of the bundled
+/// symbols (`before_symbols`, Linux) or of the monochrome emoji.
+pub fn fonts_with_colour_emoji_at(font: FontData, before_symbols: bool) -> FontDefinitions {
+    let mut fonts = fonts();
+    let name = crate::emoji_font::COLOUR_EMOJI;
+    fonts.font_data.insert(name.into(), Arc::new(font));
+    let before = if before_symbols {
+        SYMBOL_FONTS[0].0
+    } else {
+        SYMBOL_FONTS[SYMBOL_FONTS.len() - 1].0
+    };
+    for chain in fonts.families.values_mut() {
+        if let Some(at) = chain.iter().position(|font| font == before) {
+            chain.insert(at, name.into());
+        }
+    }
+    fonts
+}
+
 /// `loadFonts`: every face, the body face first in the proportional family.
 /// egui's own fonts stay behind them for symbols Open Sans lacks.
 pub fn fonts() -> FontDefinitions {
@@ -823,6 +917,7 @@ pub fn apply(ctx: &egui::Context, theme: Theme, font_px: f32) {
         style.spacing.button_padding = egui::vec2(10.0, 3.0);
     });
     caspar_common::panel_tabs::set_colors(ctx, tab_bar_colors(theme));
+    cleartype::apply(&palette);
 }
 
 /// The colours of a side panel's own tab bar and tab page (Live, Preview,
@@ -1057,8 +1152,10 @@ mod tests {
                 .frame_style(&ctx.global_style())
                 .bar_height
         };
-        assert_eq!(height(12.0), 21.0, "the original's 21 px at the default");
-        assert_eq!(height(10.0), 21.0, "never below the original's");
+        // Qt's: the font's rounded ascent + descent, 2 + 3 px of padding
+        // (Flat's `QTabBar::tab`), measured by tools/visual/geometry.
+        assert_eq!(height(12.0), 22.0, "the original's 22 px at the default");
+        assert_eq!(height(10.0), 19.0, "11 + 3 + 5 at 10 px");
         assert!(height(24.0) > 30.0, "{}", height(24.0));
         assert!(height(18.0) > height(12.0));
     }
@@ -1237,5 +1334,66 @@ mod tests {
         assert_eq!(Weight::from_css("300"), Weight::Light);
         assert_eq!(Weight::from_css("900"), Weight::ExtraBold);
         assert_eq!(Weight::from_css("normal"), Weight::Regular);
+    }
+}
+
+/// The width Qt gives `galley`'s text in a widget (`QFontMetrics::size`,
+/// which `QTabBar` and `QMenuBar` size their tabs and titles by): the
+/// advance rounded up to a whole pixel. Qt also counts the last glyph's ink
+/// past its advance (a `k`, `y` or `w`), one pixel more for those; egui's
+/// galley does not give the font's bearings, so those come out a pixel
+/// narrow (measured against Qt 6 with Open Sans 12 px by
+/// tools/visual/geometry, item 407).
+pub fn qt_text_width(galley: &egui::Galley) -> f32 {
+    // A hair over a whole pixel from float noise is not another pixel.
+    (galley.size().x - 0.01).ceil()
+}
+
+#[cfg(test)]
+mod qt_text_width_tests {
+    use super::*;
+
+    #[test]
+    fn widths_as_qt_measures_them() {
+        let ctx = egui::Context::default();
+        let mut seen = Vec::new();
+        // Fonts set in one pass are used from the next.
+        ctx.set_fonts(fonts());
+        let mut out = ctx.run_ui(Default::default(), |ui| apply(ui.ctx(), Theme::Flat, 12.0));
+        out.textures_delta.clear();
+        let mut out = ctx.run_ui(Default::default(), |ui| {
+            for (text, qt) in [
+                ("Clock", 31.0),
+                ("Server Status", 74.0),
+                ("Library", 40.0),
+                ("Activity", 41.0),
+                ("Http Log", 48.0),
+                ("Inspector", 53.0),
+                ("Trigger Banks", 76.0),
+                ("CH 1", 27.0),
+                ("File", 19.0),
+                ("Edit", 22.0),
+                ("View", 27.0),
+                ("Rundown", 54.0),
+            ] {
+                let galley = ui.painter().layout_no_wrap(
+                    text.into(),
+                    egui::FontId::proportional(12.0),
+                    egui::Color32::WHITE,
+                );
+                seen.push((text, qt_text_width(&galley), qt, galley.size().x));
+            }
+        });
+        out.textures_delta.clear();
+        // Within a pixel, and exact where the last letter stays inside its
+        // advance.
+        let wrong: Vec<_> = seen
+            .iter()
+            .filter(|(text, w, qt, _)| {
+                let overhang = text.ends_with(['k', 'y', 'w']);
+                *w != *qt && !(overhang && *qt - *w == 1.0)
+            })
+            .collect();
+        assert!(wrong.is_empty(), "{seen:?}");
     }
 }

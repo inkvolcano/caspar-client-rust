@@ -228,6 +228,11 @@ impl LivePanel {
             network_cache_ms: settings.get("NetworkCache"),
             no_audio: settings.get("DisableAudioInStream") == "true",
             muted: self.muted,
+            height_hint: if self.window_mode {
+                0
+            } else {
+                global::STREAM_COMPACT_HEIGHT as u32
+            },
         };
         // Listening first, then asking: nothing of the stream's start is lost.
         self.player = Some(self.media.open_stream(&options));
@@ -632,7 +637,8 @@ mod tests {
                 log_level: "2".into(),
                 network_cache_ms: "300".into(),
                 no_audio: true,
-                muted: true
+                muted: true,
+                height_hint: 162,
             }
         );
         let sent = mocks.devices.take_sent();

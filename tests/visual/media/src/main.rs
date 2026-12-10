@@ -351,7 +351,7 @@ impl eframe::App for App {
                 // Qt puts the C++ widget at the picture's origin, a whole
                 // (even) logical pixel; Qt rounds what it paints on that grid,
                 // so at 250 % a fractional origin here shifts every other
-                // meter block by a device pixel. Nudge the dock down so the
+                // meter block by a device pixel. Nudge the frame down so the
                 // panel's body starts on an even point.
                 ui.add_space(self.nudge);
                 let frame_style = palette.frame_style(ui.style());

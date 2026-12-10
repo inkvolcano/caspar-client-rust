@@ -196,7 +196,7 @@ impl Movie {
     /// `executePlay`; also what the scheduler and the auto-loop call.
     pub fn execute_play(&mut self, ctx: &Context) -> Vec<Effect> {
         let c = &self.command;
-        let content = if self.state.loaded {
+        let content = if self.state.loaded_on(c.channel) {
             layer::play_loaded(c.channel, c.videolayer)
         } else {
             // The original has an if/else here whose branches both pass
@@ -254,7 +254,7 @@ impl Movie {
             false,
         )]);
         self.sent_seek = c.seek;
-        self.state.loaded();
+        self.state.loaded(self.command.channel);
         self.send_auto_play = false;
         out
     }

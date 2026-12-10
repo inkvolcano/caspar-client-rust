@@ -14,7 +14,7 @@ use caspar_common::text_fit;
 use crate::style::{MEDIA_ROW_HEIGHT, TOOLBOX_TAB_HEIGHT, TOOL_ROW_HEIGHT};
 
 use crate::drag::LibraryDrag;
-use crate::panel::{LibraryPanel, MenuAction, MenuEntry, Modifiers};
+use crate::panel::{LibraryPanel, MenuAction, MenuEntry, Modifiers, ScrollHint};
 use crate::rows::{col, Page};
 use crate::view_model::LibraryViewModel;
 
@@ -39,6 +39,7 @@ report a size or a date for sort to the end rather than to the top.";
 impl<V: LibraryViewModel> LibraryPanel<V> {
     /// Draws the panel and handles this frame's input.
     pub fn ui(&mut self, ui: &mut Ui) {
+        self.poll_media();
         self.load_once();
 
         if self.collapsed {
@@ -148,6 +149,11 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         });
         if response.gained_focus() {
             self.focus = Some(page);
+            // Tab (not a click) into a tree with no current row: its first
+            // row becomes current, unselected (`focusInEvent`).
+            if !std::mem::take(&mut self.focus_by_click) {
+                self.focus_in(page);
+            }
         }
         if response.lost_focus() {
             self.focus = None;
@@ -346,6 +352,15 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         let mut drag_started: Option<usize> = None;
         let mut chosen: Option<MenuAction> = None;
         let menu = self.context_menu(page);
+        // The Menu key on the focused tree: Qt sends the tree a keyboard
+        // QContextMenuEvent, and `customContextMenuRequested` shows the same
+        // menu as a right click, for the selection (work item 358).
+        let tree_id = tree_focus_id(page);
+        let menu_key = enabled
+            && self.focus == Some(page)
+            && ui.ctx().memory(|m| m.has_focus(tree_id))
+            && ui.input(|i| i.key_pressed(egui::Key::Menu));
+        let current = self.tree(page).current();
 
         let height = row_height(ui, page);
         let mut area = egui::ScrollArea::vertical()
@@ -353,13 +368,22 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             .auto_shrink([false, false]);
         // `scrollTo(current, EnsureVisible)` after a keyboard move: the least
         // scrolling that shows the whole row.
-        if let Some((_, to)) = self.reveal.take_if(|(p, _)| *p == page) {
-            let (viewport, offset) = self.tree_views[page.index()];
-            let top = to as f32 * height;
-            if top < offset {
-                area = area.vertical_scroll_offset(top);
-            } else if top + height > offset + viewport {
-                area = area.vertical_scroll_offset(top + height - viewport);
+        if let Some((_, row, hint)) = self.reveal.take_if(|(p, _, _)| *p == page) {
+            if let Some(to) = visible.iter().position(|&r| r == row) {
+                let (viewport, offset) = self.tree_views[page.index()];
+                let top = to as f32 * height;
+                match hint {
+                    ScrollHint::PositionAtTop => {
+                        area = area.vertical_scroll_offset(top);
+                    }
+                    ScrollHint::EnsureVisible if top < offset => {
+                        area = area.vertical_scroll_offset(top);
+                    }
+                    ScrollHint::EnsureVisible if top + height > offset + viewport => {
+                        area = area.vertical_scroll_offset(top + height - viewport);
+                    }
+                    ScrollHint::EnsureVisible => {}
+                }
             }
         }
         let scrolled = area.show_rows(ui, height, visible.len(), |ui, range| {
@@ -389,7 +413,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                 }
                 if let Some(entries) = &menu {
                     if self.tree(page).is_selected(row) {
-                        response.context_menu(|ui| {
+                        let mut draw = |ui: &mut Ui| {
                             for entry in entries {
                                 match entry {
                                     MenuEntry::Separator => {
@@ -403,7 +427,15 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                                     }
                                 }
                             }
-                        });
+                        };
+                        response.context_menu(&mut draw);
+                        caspar_common::menu::key_context_menu(
+                            ui,
+                            &response,
+                            menu_key && current == Some(row),
+                            tree_id,
+                            &mut draw,
+                        );
                     }
                 }
             }
@@ -414,6 +446,9 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         );
 
         if clicked.is_some() || double_clicked.is_some() || secondary.is_some() {
+            if !ui.memory(|m| m.has_focus(tree_focus_id(page))) {
+                self.focus_by_click = true;
+            }
             ui.memory_mut(|m| m.request_focus(tree_focus_id(page)));
         }
         if let Some((row, modifiers)) = clicked {
@@ -667,18 +702,14 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         {
             return;
         }
-        let (up, down, delete) = ui.input(|i| {
-            (
-                i.key_pressed(egui::Key::ArrowUp),
-                i.key_pressed(egui::Key::ArrowDown),
-                i.key_pressed(egui::Key::Delete),
-            )
-        });
-        if up {
-            self.step(page, false);
-        }
-        if down {
-            self.step(page, true);
+        // Every key `QTreeView::keyPressEvent` takes (work item 395): the
+        // arrows, Home/End, Left/Right and + - * on the Tools categories,
+        // Shift/Ctrl selection, Space, Ctrl+A and type-ahead. Delete is the
+        // Presets tree's own (`PresetTreeBaseWidget::keyPressEvent`).
+        let now = ui.input(|i| i.time);
+        let delete = ui.input(|i| i.key_pressed(egui::Key::Delete));
+        for (key, mods) in caspar_common::item_view::take_keys(ui) {
+            self.key(page, &key, mods, now);
         }
         if delete {
             self.delete_key(page);
@@ -709,7 +740,7 @@ pub const LAYER_SPIN_SIZE: Vec2 = Vec2::new(50.0, 22.0);
 
 /// The fixed sizes above, grown when the font size setting needs more room
 /// (`caspar_common::text_fit`); at the 12 px default they are the original's.
-fn row_height(ui: &Ui, page: Page) -> f32 {
+pub(crate) fn row_height(ui: &Ui, page: Page) -> f32 {
     if page == Page::Tools {
         text_fit::height(ui, TOOL_ROW_HEIGHT, 0.0)
     } else {
@@ -936,6 +967,61 @@ mod tests {
             }
             assert_eq!(panel.tree(Page::Movie).current(), Some(0));
         }
+    }
+
+    fn key(key: egui::Key) -> egui::Event {
+        page_key(key, egui::Modifiers::NONE)
+    }
+    /// Item 358: the Menu key on a focused tree opens the current row's
+    /// context menu below it, as Qt's `contextMenuEvent` from the keyboard
+    /// does; Down and Return then add the item.
+    #[test]
+    fn the_menu_key_opens_the_row_menu_and_return_adds_the_item() {
+        let ctx = egui::Context::default();
+        let mut panel = LibraryPanel::new(MockViewModel::new());
+        frame(&ctx, &mut panel, Vec::new());
+        frame(&ctx, &mut panel, Vec::new());
+        let (first, _) = frame(&ctx, &mut panel, vec![tab()]).expect("focus");
+        assert_eq!(first, tree_focus_id(Page::Tools));
+        // Home is a category (no menu); Down is its first tool.
+        frame(&ctx, &mut panel, vec![key(egui::Key::Home)]);
+        frame(&ctx, &mut panel, vec![key(egui::Key::ArrowDown)]);
+        MockViewModel::deliver(&mut panel);
+        frame(&ctx, &mut panel, vec![key(egui::Key::Menu)]);
+        let texts = painted_after(&ctx, &mut panel);
+        assert!(texts.iter().any(|t| t == "Add item"), "{texts:?}");
+        frame(&ctx, &mut panel, vec![key(egui::Key::ArrowDown)]);
+        frame(&ctx, &mut panel, vec![key(egui::Key::Enter)]);
+        let fired = MockViewModel::deliver(&mut panel);
+        assert!(
+            fired
+                .iter()
+                .any(|e| matches!(e, crate::events::LibraryEvent::AddRundownItem(_))),
+            "{fired:?}"
+        );
+        let texts = painted_after(&ctx, &mut panel);
+        assert!(!texts.iter().any(|t| t == "Add item"), "menu closed");
+    }
+
+    /// The texts one more frame of `panel` paints in `ctx`.
+    fn painted_after(ctx: &egui::Context, panel: &mut LibraryPanel<MockViewModel>) -> Vec<String> {
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(
+                egui::Pos2::ZERO,
+                Vec2::new(400.0, 700.0),
+            )),
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| panel.ui(ui));
+        output.textures_delta.clear();
+        output
+            .shapes
+            .iter()
+            .filter_map(|c| match &c.shape {
+                egui::Shape::Text(t) => Some(t.galley.text().to_string()),
+                _ => None,
+            })
+            .collect()
     }
 
     /// Draws one frame with the body font at `size` px and returns the

@@ -42,17 +42,6 @@ pub trait PlayoutSource: RundownCommand {
     }
 }
 
-/// The rundown's stand-in command carries no item fields (no clip, no
-/// template), so its rows play nothing: executing one still runs the
-/// rundown's own rules (selection, autoplay queue, activity), and no item
-/// sends anything. The real command type (`caspar_commands::Command`)
-/// plays.
-impl PlayoutSource for caspar_rundown::BasicCommand {
-    fn play_item(_item: &Item<Self>) -> Option<PlayItem> {
-        None
-    }
-}
-
 /// What comes out of the rundown for the rest of the client.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
@@ -141,6 +130,12 @@ impl<C: PlayoutSource> Player<C> {
     /// The items on air and their timers.
     pub fn engine(&self) -> &Engine<ItemId> {
         self.playout.engine()
+    }
+
+    /// See [`Engine::without_earlier_run_guard`]: for the timeline oracle.
+    #[doc(hidden)]
+    pub fn without_earlier_run_guard(&mut self) {
+        self.playout.engine.without_earlier_run_guard();
     }
 
     /// See [`Playout::execute`].
@@ -452,7 +447,7 @@ impl Playout {
             if let Some((device, fresh)) = current(rundown, item) {
                 self.engine.set_item(item, &device, fresh);
             }
-        } else if let Some((name, _)) = rundown
+        } else if let Some((name, looping)) = rundown
             .tree()
             .get(item)
             .and_then(|node| C::movie_name_and_loop(&node.item))
@@ -460,8 +455,10 @@ impl Playout {
             // The row compares the layer's file with its clip as it is now
             // (`model.getName()` in `nameSubscriptionReceived`): a playing
             // row given another clip in the Inspector no longer hands over
-            // at the end of the clip still on air.
-            self.engine.set_movie_name(item, &name);
+            // at the end of the clip still on air. Its Loop is brought up to
+            // date too (after the check above sent a switch made while it
+            // played), so OSC that turns it playing notes the Loop it has.
+            self.engine.set_movie_name_and_loop(item, &name, looping);
         }
         let outputs = self.engine.movie_osc(item, message, env, now_ms);
         self.handle(rundown, outputs, host, env, now_ms, &mut events);
