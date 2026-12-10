@@ -298,3 +298,23 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
   Play/Stop/... run the rundown's own rules (current playing row, autoplay
   queue, activity) and no command is sent. Simple Mode's invoke override is
   dropped for the same reason.
+
+## Quitting (`src/shutdown.rs`)
+
+The order is `Main.cpp`'s (`CloseApplicationEvent`, the markers, then the
+managers, then the window's children), and nothing is stopped or cleared on
+the servers. What differs:
+
+- **The preview's decoders are programs, and they are killed on quit.** The
+  C++ client linked libVLC in, so it had no decoder processes; the Rust
+  client runs `ffmpeg`, and a decoder held by a reader thread would outlive
+  the client (a Rust `Child` is not killed when dropped, and threads are not
+  unwound when `main` returns). Every program the client starts and owns goes
+  through `caspar_common::child_process::TrackedChild`, and the last step of
+  the quit kills what still runs, as `~QProcess` does for Shell Command
+  items (with Qt's "Destroyed while process" warning for those only).
+  Detached programs (servers, the scanner, update scripts) are left running,
+  as in the original.
+- **The GPI box closes when its worker's last handle is let go**, rather than
+  by a call: same moment in the order, same result.
+- **The time it took is logged** (`Closing the client took N ms`, debug).

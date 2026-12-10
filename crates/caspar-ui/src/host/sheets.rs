@@ -333,6 +333,18 @@ impl HostedSheets {
         self.services.start_web_server();
     }
 
+    /// `RelayClient::stop`, on the way out: no more polling.
+    pub fn stop_relay(&self) {
+        if let Some(relay) = &self.relay {
+            relay.stop();
+        }
+    }
+
+    /// `SheetCacheServer::stop`, on the way out: the port is let go.
+    pub fn stop_cache_server(&self) {
+        self.cache_server.stop();
+    }
+
     /// The port the cache server listens on, 0 when it does not run.
     pub fn cache_port(&self) -> u16 {
         self.services.listening_port()

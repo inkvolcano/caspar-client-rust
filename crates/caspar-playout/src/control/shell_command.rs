@@ -9,8 +9,9 @@
 use super::{mark_used, trigger_execute, Context, ControlEffect, Effect, ItemBase};
 use crate::effect::Scheduler;
 use crate::PlayoutType;
+use caspar_common::child_process::TrackedChild;
 use std::io::Read;
-use std::process::{Child, Command, ExitStatus, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -247,7 +248,9 @@ fn qt_error(call: &str, error: &std::io::Error) -> String {
 /// A started program: `QProcess` with `MergedChannels`.
 pub struct ShellProcess {
     command_line: String,
-    child: Child,
+    /// Killed and waited for when let go, or by the client's shutdown, as
+    /// `~QProcess` does (with its "Destroyed while process" warning).
+    child: TrackedChild,
     reader: Option<JoinHandle<Vec<u8>>>,
 }
 
@@ -285,7 +288,8 @@ impl ShellProcess {
         if let Some(dir) = &run.working_directory {
             command.current_dir(dir);
         }
-        let child = command.spawn().map_err(|e| fail(qt_error("execvp", &e)))?;
+        let child =
+            TrackedChild::spawn(&mut command, true).map_err(|e| fail(qt_error("execvp", &e)))?;
         // Drop our copies of the write end (moved into `command`), so the
         // reader sees end of file when the program exits.
         drop(command);

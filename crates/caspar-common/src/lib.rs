@@ -11,6 +11,7 @@ pub mod auto_save_naming;
 pub mod bug_report_rules;
 pub mod channel_badge;
 pub mod check_in_target;
+pub mod child_process;
 pub mod client_release;
 pub mod clip_window;
 pub mod drop_rules;

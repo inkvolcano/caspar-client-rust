@@ -80,6 +80,10 @@ pub struct CasparApp {
     services: Option<Services>,
     /// The markers, until the start counts as finished.
     startup: Option<crate::startup::StartupGuard>,
+    /// The same markers, removed when the client closes normally.
+    markers: Option<crate::startup::StartupGuard>,
+    /// [`crate::shutdown`] has run.
+    shut_down: bool,
     /// Status bar lines due once the window has been up a while.
     notices: Vec<(Duration, StatusMessage)>,
     /// Rundowns opened from the repository ([`crate::host::repository`]).
@@ -223,7 +227,9 @@ impl CasparApp {
                 None => RepositoryHost::new(),
             },
             services: opened,
+            markers: options.startup.clone(),
             startup: options.startup,
+            shut_down: false,
             notices,
             menu_enabled: BTreeMap::new(),
             menu_labels: BTreeMap::new(),
@@ -1244,9 +1250,29 @@ impl eframe::App for CasparApp {
         }
         self.guard.window_banner(&ctx);
     }
+
+    /// The window has closed: `main` after `application.exec()`.
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.shut_down();
+    }
 }
 
 impl CasparApp {
+    /// Quit ([`crate::shutdown`]): once, after the window agreed to close.
+    pub fn shut_down(&mut self) -> Option<crate::shutdown::Report> {
+        if std::mem::replace(&mut self.shut_down, true) {
+            return None;
+        }
+        self.startup = None;
+        let mut parts = crate::shutdown::ClientParts {
+            media: Some(&mut self.hosted.media),
+            sheets: Some(&self.hosted.sheets),
+            services: self.services.as_mut(),
+            markers: self.markers.take(),
+        };
+        Some(crate::shutdown::run(&mut parts))
+    }
+
     /// One frame of the window.
     fn frame(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
