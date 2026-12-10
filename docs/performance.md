@@ -195,13 +195,13 @@ An idle window drew as fast as the display let it, nearly three cores' worth.
 
 | Scenario | CPU | Frames/s | Window ms/frame (med / p95) | Frame CPU ms (med / p95) | RSS MB | First frame |
 |---|---:|---:|---:|---:|---:|---:|
-| empty | 14.6 % | 4.1 | 1.24 / 1.75 | 3.63 / 5.15 | 137 | 133 ms |
-| loaded | 25.4 % | 3.9 | 15.34 / 27.84 | 22.66 / 36.84 | 186 | 235 ms |
-| osc | 135.8 % | 24.4 | 11.39 / 17.50 | 16.48 / 24.34 | 186 | 254 ms |
+| empty | 13.5 % | 4.0 | 1.16 / 1.64 | 3.31 / 4.50 | 141 | 125 ms |
+| loaded | 27.5 % | 4.0 | 20.08 / 31.00 | 27.43 / 43.52 | 184 | 249 ms |
+| osc | 144.0 % | 23.4 | 14.92 / 22.29 | 21.22 / 30.29 | 184 | 263 ms |
 
 Startup, from `main` to the first frame, is 130 ms empty and 235-255 ms
 with the 2,000-item rundown named on the command line, of which building the
-window (every panel, the database, the managers) is 55-60 ms. The
+window (every panel, the database, the managers) is 50-70 ms. The
 original logs the same line but `PERFORMANCE.md` has no figure for it.
 
 ### What was fixed
@@ -231,13 +231,17 @@ original logs the same line but `PERFORMANCE.md` has no figure for it.
   a map) on every frame, also with none of its windows open: 2.7 ms a frame
   at 2,000 rows. It returns at once now when no window is up.
 
-* **Opening a 2,000-item rundown took 2.5 s.** The shell's one rundown tab
-  remembered each row's colour with `CoreRundownVm::set_color`, which
-  rebuilds the view of every row each time: 2,000 rebuilds of 2,000 rows.
-  The colours now go in with one rebuild (`set_colors`): 2.5 s to first
-  frame became 0.24 s.
+* **Opening a 2,000-item rundown took 2.5 s** with the one-tab shell of
+  item 49 (a view rebuild per row while remembering colours). That code was
+  replaced by the rundown tabs workspace before this merged; the scenario
+  measures 0.25 s to first frame on it.
 
 ### Still to do
+
+* **The tabs workspace costs ~5 ms a frame at 2,000 rows**, at rest: about
+  2.4 ms before the menu bar (`@pre`) and 2.5 ms in the hosted panels' pump
+  (`@hosted-pump`), both new with the workspace. Worth a look with the frame
+  record (`--causes`) by whoever owns the workspace.
 
 * **The rundown draws every row.** With 2,000 rows the Rundown panel takes
   ~11 ms of the 15 ms window time in `loaded`, because rows off screen are
