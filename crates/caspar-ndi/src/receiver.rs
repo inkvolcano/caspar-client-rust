@@ -36,8 +36,11 @@ pub const RECEIVER_NAME: &str = "CasparCG Client";
 /// packed with no padding.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct VideoFrame {
+    /// Width in pixels.
     pub width: usize,
+    /// Height in pixels.
     pub height: usize,
+    /// `width * height * 4` bytes, B, G, R, A.
     pub data: Vec<u8>,
 }
 
@@ -48,8 +51,11 @@ pub enum ReceiverEvent {
     VideoFrame(VideoFrame),
     /// `loudnessMeasured(momentary, shortTerm, integrated)`, ten times a second.
     Loudness {
+        /// Momentary loudness (400 ms), LUFS.
         momentary: f64,
+        /// Short-term loudness (3 s), LUFS.
         short_term: f64,
+        /// Integrated loudness since the meter started, LUFS.
         integrated: f64,
     },
     /// `connectionStateChanged`.
@@ -98,6 +104,8 @@ impl ReceiverControls {
         self.stop.store(true, Ordering::SeqCst);
     }
 
+    /// `setMuted`: stop or resume writing audio to the output; the meter
+    /// keeps measuring.
     pub fn set_muted(&self, muted: bool) {
         self.muted.store(muted, Ordering::SeqCst);
     }
@@ -162,6 +170,7 @@ impl NdiReceiver {
         }
     }
 
+    /// `setSource`: the source to connect to when started.
     pub fn set_source(&mut self, source: NdiSourceInfo) {
         self.source = source;
     }
@@ -467,6 +476,7 @@ pub struct ReceiverHandle {
 }
 
 impl ReceiverHandle {
+    /// The running receiver's stop, mute and quality controls.
     pub fn controls(&self) -> &ReceiverControls {
         &self.controls
     }
