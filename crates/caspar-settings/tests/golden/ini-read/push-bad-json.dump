@@ -1,0 +1,4 @@
+status 0
+source	string:x
+targets	bytes:6e6f74206a736f6e
+groups

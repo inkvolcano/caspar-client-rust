@@ -8,8 +8,10 @@
 use std::net::{IpAddr, ToSocketAddrs};
 use std::time::{Duration, Instant};
 
+/// How long a failed lookup is remembered before it is tried again.
 pub const FAILURE_RETRY: Duration = Duration::from_secs(30);
 
+/// Resolves a server's address, remembering the last answer.
 #[derive(Debug, Default)]
 pub struct Resolver {
     resolved_for: String,
@@ -19,6 +21,7 @@ pub struct Resolver {
 }
 
 impl Resolver {
+    /// A resolver that has looked nothing up yet.
     pub fn new() -> Self {
         Self::default()
     }

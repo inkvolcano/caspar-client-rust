@@ -18,7 +18,9 @@
 /// The voltage levels possible on a GPI or GPO port (`gpio::voltage`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Voltage {
+    /// `gpio::voltage::high`, `1` on the wire.
     High,
+    /// `gpio::voltage::low`, `0` on the wire.
     Low,
 }
 
@@ -74,15 +76,21 @@ pub enum GpiHandler {
     /// The last level starts low, as in the original, so a port with a high
     /// silent level needs one high report before its first falling edge.
     Pulse {
+        /// The level the port rests at between pulses.
         silent_state: Voltage,
+        /// The last level seen, `true` for high.
         last_port_state: bool,
     },
     /// `gpi_port_tally_handler`: reports every level, inverted when the off
     /// level is high.
-    Tally { off_state: Voltage },
+    Tally {
+        /// The level that means "off".
+        off_state: Voltage,
+    },
 }
 
 impl GpiHandler {
+    /// A pulse handler (`gpi_port_pulse_handler`) resting at `silent_state`.
     pub fn pulse(silent_state: Voltage) -> Self {
         GpiHandler::Pulse {
             silent_state,
@@ -90,6 +98,7 @@ impl GpiHandler {
         }
     }
 
+    /// A tally handler (`gpi_port_tally_handler`) that reads `off_state` as off.
     pub fn tally(off_state: Voltage) -> Self {
         GpiHandler::Tally { off_state }
     }
