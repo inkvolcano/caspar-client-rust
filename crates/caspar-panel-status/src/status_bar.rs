@@ -29,6 +29,8 @@ pub struct StatusBarModel {
     /// When the line clears; `None` while the newest message has no timeout.
     clear_at: Option<i64>,
     cleared: bool,
+    /// How many messages ever arrived, the ones dropped from the log included.
+    received: u64,
     /// Whether the history is shown.
     pub expanded: bool,
 }
@@ -42,6 +44,7 @@ impl StatusBarModel {
             is_error: event.is_error,
         });
         self.log.truncate(MAX_MESSAGES);
+        self.received += 1;
         self.cleared = false;
         // The newest message decides: its own timeout restarts the clock, and
         // one with no timeout stays until something replaces it.
@@ -64,6 +67,12 @@ impl StatusBarModel {
     /// Every message kept, newest first.
     pub fn history(&self) -> impl Iterator<Item = &LogEntry> {
         self.log.iter()
+    }
+
+    /// How many messages ever arrived (the log keeps the newest only), so
+    /// that a caller can tell which of [`history`](Self::history) are new.
+    pub fn received(&self) -> u64 {
+        self.received
     }
 
     /// When the line clears, if it will.

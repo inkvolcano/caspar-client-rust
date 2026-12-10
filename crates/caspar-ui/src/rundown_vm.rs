@@ -185,6 +185,10 @@ fn row_flags(rundown: &Rundown<Cmd>) -> u64 {
 /// The rundown panel's view model over the window's rundown tabs.
 pub struct CoreRundownVm {
     workspace: Workspace<Cmd>,
+    /// Where a Shift+click extends from: the row last clicked without
+    /// Shift (QAbstractItemView's pressed position), per tab. The current
+    /// row moves to the Shift+clicked row, as in Qt.
+    select_anchor: Option<(TabId, ItemId)>,
     /// The window's clone groups (`CloneGroupRegistry`): linked clones
     /// follow their source, also from one tab to another.
     clones: caspar_rundown::CloneSync,
@@ -367,6 +371,7 @@ impl CoreRundownVm {
             focus: None,
             playout: Vec::new(),
             selects: 0,
+            select_anchor: None,
             channel_fps: HashMap::new(),
             connections: Connections::default(),
             library_drop: (1, 10),
@@ -1925,7 +1930,11 @@ impl CoreRundownVm {
             }
         } else if extend {
             let order = rundown.tree().visible();
-            let from = rundown.current().unwrap_or(item);
+            let anchor = self
+                .select_anchor
+                .filter(|(t, a)| *t == tab && order.contains(a))
+                .map(|(_, a)| a);
+            let from = anchor.or(rundown.current()).unwrap_or(item);
             let a = order.iter().position(|&i| i == from);
             let b = order.iter().position(|&i| i == item);
             if let (Some(a), Some(b)) = (a, b) {
@@ -1937,13 +1946,16 @@ impl CoreRundownVm {
         } else {
             selected = vec![item];
         }
-        // An extended selection keeps its anchor as the current row.
-        let current = if extend {
-            rundown.current().or(Some(item))
-        } else {
-            Some(item)
-        };
-        rundown.select(current, &selected);
+        // The clicked row becomes the current one, Shift or not
+        // (`setCurrentIndex` with the selection command); a Shift+click
+        // leaves the anchor where it was, so the next one extends from
+        // there again.
+        if !extend {
+            self.select_anchor = Some((tab, item));
+        } else if self.select_anchor.is_none_or(|(t, _)| t != tab) {
+            self.select_anchor = Some((tab, rundown.current().unwrap_or(item)));
+        }
+        rundown.select(Some(item), &selected);
     }
 
     fn key(&mut self, tab: TabId, command: KeyCommand) {
@@ -2282,6 +2294,7 @@ impl RundownViewModel for CoreRundownVm {
         let selection_only = matches!(
             action,
             RundownAction::Select { .. }
+                | RundownAction::ClearSelection { .. }
                 | RundownAction::GoToEdge { .. }
                 | RundownAction::SelectTab { .. }
                 | RundownAction::FocusPane(_)
@@ -2331,6 +2344,14 @@ impl RundownViewModel for CoreRundownVm {
                 let tab = self.tab_of(tab);
                 if let Some(id) = self.id_of(tab, item) {
                     self.select(tab, id, toggle, extend);
+                    self.selects += 1;
+                }
+            }
+            RundownAction::ClearSelection { tab } => {
+                let tab = self.tab_of(tab);
+                if let Some(rundown) = self.workspace.tab_mut(tab).map(|t| &mut t.rundown) {
+                    let current = rundown.current();
+                    rundown.select(current, &[]);
                     self.selects += 1;
                 }
             }
@@ -2627,6 +2648,60 @@ mod tests {
             .map(|id| r.tree().item(id).label.clone())
             .collect();
         assert_eq!(picked, ["r3", "r0", "r2"]);
+    }
+
+    fn labels(vm: &CoreRundownVm) -> (Option<String>, Vec<String>) {
+        let r = vm.rundown();
+        let label = |id| r.tree().item(id).label.clone();
+        (
+            r.current().map(label),
+            r.selected().iter().map(|&id| label(id)).collect(),
+        )
+    }
+
+    /// Shift+click selects from the anchor (the last plain click) to the
+    /// row, and the clicked row becomes the current one, as Qt's
+    /// ExtendedSelection does; a second Shift+click extends from the same
+    /// anchor (found by the command matrix, item 387).
+    #[test]
+    fn shift_click_extends_from_the_anchor_and_moves_the_current_row() {
+        let mut vm = vm_with(&["r0", "r1", "r2", "r3", "r4"]);
+        select(&mut vm, "r1");
+        let shift = |vm: &mut CoreRundownVm, label: &str| {
+            let (tab, item) = (view_tab(vm), view_id(vm, label));
+            vm.apply(RundownAction::Select {
+                tab,
+                item,
+                toggle: false,
+                extend: true,
+            });
+        };
+        shift(&mut vm, "r3");
+        assert_eq!(
+            labels(&vm),
+            (
+                Some("r3".into()),
+                vec!["r1".into(), "r2".into(), "r3".into()]
+            )
+        );
+        shift(&mut vm, "r0");
+        assert_eq!(
+            labels(&vm),
+            (Some("r0".into()), vec!["r0".into(), "r1".into()])
+        );
+    }
+
+    /// A click in the space under the rows selects nothing and keeps the
+    /// current row (Qt's mousePressEvent on no index).
+    #[test]
+    fn a_click_under_the_rows_clears_the_selection_and_keeps_the_current_row() {
+        let mut vm = vm_with(&["r0", "r1"]);
+        select(&mut vm, "r1");
+        let before = vm.select_count();
+        let tab = view_tab(&vm);
+        vm.apply(RundownAction::ClearSelection { tab });
+        assert_eq!(labels(&vm), (Some("r1".into()), vec![]));
+        assert_eq!(vm.select_count(), before + 1);
     }
 
     fn key(vm: &mut CoreRundownVm, command: KeyCommand) {

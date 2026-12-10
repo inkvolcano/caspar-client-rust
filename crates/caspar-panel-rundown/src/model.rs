@@ -588,6 +588,13 @@ pub type NewItemType = &'static str;
 #[derive(Debug, Clone, PartialEq)]
 pub enum RundownAction {
     // Selection and playout.
+    /// Click in the empty space under the rows: nothing is selected any
+    /// more, the current row stays (`QAbstractItemView::mousePressEvent` on
+    /// no index clears the selection of an ExtendedSelection view).
+    ClearSelection {
+        /// In this tab.
+        tab: TabId,
+    },
     /// Click a row.
     Select {
         /// In this tab.

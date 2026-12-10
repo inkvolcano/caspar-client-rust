@@ -254,6 +254,8 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   Server, the bug report and What's New are egui windows over the main window
   rather than modal `QDialog`s. The main window's shortcuts stand aside while
   one is open, as they do for a modal dialog, but the panels stay clickable.
+  Esc closes What's New, About and View Help wherever the focus is, newest
+  first, as Qt's modal dialogs take it (item 387).
   One Download window per server can be open at a time. <!-- difference: ui/help-windows-not-modal -->
 - **What's New reads the change list built into the binary**
   (`docs/user/CHANGES.html`), as the original reads its Qt resource. The window

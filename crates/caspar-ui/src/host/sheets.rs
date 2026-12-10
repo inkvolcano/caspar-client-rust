@@ -539,20 +539,23 @@ impl SheetStatus {
 
 /// Runs `command` if it is one of [`COMMANDS`], after [`Shell::run`] has
 /// flipped its check mark, and takes it off `shell.queued`. Returns whether
-/// it ran. Export Run Sheet asks for the file with the system dialog.
-pub fn run(command: Command, shell: &mut Shell, hosted: &mut HostedPanels) -> bool {
+/// it ran. Export Run Sheet asks for the file through the window's
+/// [`FileDialogs`](crate::host::rundown_file::FileDialogs).
+pub fn run(
+    command: Command,
+    shell: &mut Shell,
+    hosted: &mut HostedPanels,
+    dialogs: &mut dyn crate::host::rundown_file::FileDialogs,
+) -> bool {
     run_with(command, shell, hosted, |suggested| {
-        let mut dialog = rfd::FileDialog::new().set_title(EXPORT_TITLE);
-        for (name, extensions) in crate::settings_host::qt_filters(EXPORT_FILTER) {
-            dialog = dialog.add_filter(name, &extensions);
-        }
-        if let Some(name) = suggested.file_name() {
-            dialog = dialog.set_file_name(name.to_string_lossy());
-        }
-        if let Some(dir) = suggested.parent() {
-            dialog = dialog.set_directory(dir);
-        }
-        dialog.save_file()
+        // The window's file dialogs (`QFileDialog::getSaveFileName`), as
+        // File > Save As asks: the system's, or a test's answers.
+        let path = dialogs.save(&caspar_rundown_io::FileDialog {
+            title: EXPORT_TITLE,
+            directory: suggested.to_string_lossy().replace('\\', "/"),
+            filter: EXPORT_FILTER,
+        });
+        (!path.is_empty()).then(|| PathBuf::from(path))
     })
 }
 
@@ -711,6 +714,52 @@ mod tests {
         (shell, hosted)
     }
 
+    /// File dialogs that are always cancelled.
+    struct Cancelled;
+
+    impl crate::host::rundown_file::FileDialogs for Cancelled {
+        fn open(&mut self, _: &caspar_rundown_io::FileDialog) -> String {
+            String::new()
+        }
+        fn save(&mut self, _: &caspar_rundown_io::FileDialog) -> String {
+            String::new()
+        }
+    }
+
+    /// Export Run Sheet asks the window's file dialogs, with the original's
+    /// title, filter and suggested file (item 387).
+    #[test]
+    fn export_run_sheet_asks_the_windows_save_dialog() {
+        struct Asked(Vec<(String, String, String)>);
+        impl crate::host::rundown_file::FileDialogs for Asked {
+            fn open(&mut self, _: &caspar_rundown_io::FileDialog) -> String {
+                String::new()
+            }
+            fn save(&mut self, d: &caspar_rundown_io::FileDialog) -> String {
+                self.0
+                    .push((d.title.into(), d.directory.clone(), d.filter.into()));
+                String::new()
+            }
+        }
+        let (mut shell, mut hosted) = setup();
+        let mut asked = Asked(Vec::new());
+        shell.run(Command::ExportRunSheet);
+        assert!(run(
+            Command::ExportRunSheet,
+            &mut shell,
+            &mut hosted,
+            &mut asked
+        ));
+        assert_eq!(asked.0.len(), 1);
+        assert_eq!(asked.0[0].0, EXPORT_TITLE);
+        assert_eq!(asked.0[0].2, EXPORT_FILTER);
+        assert!(
+            asked.0[0].1.ends_with("Run sheet.pdf"),
+            "{:?}",
+            asked.0[0].1
+        );
+    }
+
     // difference: ui/sheet-cache-bypass-greyed-from-setting
     #[test]
     fn bypass_follows_the_menu_and_the_menu_follows_the_setting() {
@@ -719,7 +768,12 @@ mod tests {
         assert!(!shell.is_checked(Command::SheetCacheBypass));
 
         shell.run(Command::SheetCacheBypass);
-        assert!(run(Command::SheetCacheBypass, &mut shell, &mut hosted));
+        assert!(run(
+            Command::SheetCacheBypass,
+            &mut shell,
+            &mut hosted,
+            &mut Cancelled
+        ));
         assert!(shell.queued.is_empty());
         assert_eq!(hosted.sheets.settings.get("SheetsCacheBypass"), "true");
 
@@ -732,7 +786,12 @@ mod tests {
     #[test]
     fn other_commands_are_left_alone() {
         let (mut shell, mut hosted) = setup();
-        assert!(!run(Command::GoToTop, &mut shell, &mut hosted));
+        assert!(!run(
+            Command::GoToTop,
+            &mut shell,
+            &mut hosted,
+            &mut Cancelled
+        ));
     }
 
     #[test]

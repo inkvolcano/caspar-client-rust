@@ -1207,6 +1207,7 @@ fn tree_ui(
             let (rect, response) = ui.allocate_exact_size(rest, Sense::CLICK);
             if response.clicked() {
                 ui.memory_mut(|m| m.request_focus(tree_id));
+                actions.push(RundownAction::ClearSelection { tab: tab.id });
             }
             if let Some(payload) = dnd_hover(ui, &response) {
                 if accepts(tab, &payload) {

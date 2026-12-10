@@ -1197,10 +1197,25 @@ impl CasparApp {
     fn follow_menus(&mut self) {
         self.follow_undo();
         let rundown = self.hosted.rundown.model.rundown();
+        let selection = {
+            use std::hash::{Hash, Hasher};
+            let mut hash = std::collections::hash_map::DefaultHasher::new();
+            self.hosted.rundown.model.active_tab().hash(&mut hash);
+            rundown.current().map(|i| i.raw()).hash(&mut hash);
+            for id in rundown.selected() {
+                id.raw().hash(&mut hash);
+            }
+            // A click on the row that is already current and selected counts
+            // too: the open of the rundown may have taken the entry away
+            // (EmptyRundownEvent of the tab it replaced) after it was set.
+            self.hosted.rundown.model.select_count().hash(&mut hash);
+            hash.finish()
+        };
         let events = self.selection_menu.follow(
             rundown.current().is_some(),
             rundown.selected().len(),
             rundown.tree().len(),
+            selection,
         );
         for event in &events {
             for (command, enabled) in crate::host::main_menu::changes_for(event) {
@@ -1292,7 +1307,12 @@ impl CasparApp {
                 ) {
                     return true;
                 }
-                if crate::host::sheets::run(command, &mut self.shell, &mut self.hosted) {
+                if crate::host::sheets::run(
+                    command,
+                    &mut self.shell,
+                    &mut self.hosted,
+                    self.dialogs.as_mut(),
+                ) {
                     return true;
                 }
                 if crate::host::help::run(command, &mut self.shell, &mut self.help, ctx) {
@@ -1702,6 +1722,7 @@ impl CasparApp {
                     };
                     // The text sits in `QMenu::item`'s 20 px left padding; a
                     // checkable entry's indicator is drawn there.
+                    let name = label.clone();
                     let mut button = egui::Button::new(label);
                     if let Some(keys) = hotkey {
                         button = button.shortcut_text(keys);
@@ -1713,6 +1734,16 @@ impl CasparApp {
                     if *checkable {
                         let checked = self.shell.is_checked(*command);
                         chrome.paint_indicator(ui, response.rect, checked, enabled);
+                        // A screen reader hears the tick, as Qt's checkable
+                        // QAction says "check menu item, checked".
+                        response.widget_info(|| {
+                            egui::WidgetInfo::selected(
+                                egui::Role::MenuItemCheckBox,
+                                enabled,
+                                checked,
+                                name.clone(),
+                            )
+                        });
                     }
                     if let Some(tip) = tooltip {
                         response = response.on_hover_text(*tip).on_disabled_hover_text(*tip);
@@ -2292,6 +2323,12 @@ impl CasparApp {
             || self.repository.dialog_open()
             || self.as_run_export.is_open()
             || caspar_common::dialog::modal_box_open(ctx)
+    }
+
+    /// The window title as last sent to the window (`None` before the first
+    /// frame).
+    pub fn window_title(&self) -> Option<&str> {
+        self.window_title.as_deref()
     }
 
     /// Quit ([`crate::shutdown`]): once, after the window agreed to close.

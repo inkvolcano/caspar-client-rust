@@ -248,18 +248,16 @@ pub fn sync_checks(shell: &mut Shell, hosted: &HostedPanels) {
         shell.set_checked(Command::AllowRemoteTriggering, remote);
     }
     // `compactView(const CompactViewEvent&)`: the rundown's own Compact View
-    // (its dropdown) sets View > Compact View's check without firing it again.
-    let compact = view
-        .panes
-        .first()
-        .and_then(|pane| pane.tabs.first())
-        .map(|tab| tab.compact_view);
-    if let Some(compact) = compact {
-        if shell.is_checked(Command::CompactView) != compact
-            && hosted.shell_compact == shell.is_checked(Command::CompactView)
-        {
-            shell.set_checked(Command::CompactView, compact);
-        }
+    // (its dropdown) sets View > Compact View's check without firing it
+    // again. The check is the last CompactViewEvent's, not any one tab's:
+    // the event flips only the active rundowns that have rows, so an empty
+    // or inactive tab keeps its own look (item 387: reading the first tab
+    // undid View > Compact View whenever that tab was empty).
+    let compact = hosted.rundown.model.workspace().menu().compact_view_checked;
+    if shell.is_checked(Command::CompactView) != compact
+        && hosted.shell_compact == shell.is_checked(Command::CompactView)
+    {
+        shell.set_checked(Command::CompactView, compact);
     }
 }
 
@@ -515,6 +513,28 @@ mod tests {
             .apply(RundownAction::Rundown(RundownCommand::CompactView(false)));
         sync_checks(&mut shell, &hosted);
         assert!(!shell.is_checked(Command::CompactView));
+    }
+
+    /// View > Compact View stays ticked when an empty rundown comes in
+    /// front: the event flips only rundowns with rows, and the tick is the
+    /// event's, not the first tab's (item 387).
+    #[test]
+    fn compact_view_stays_ticked_over_an_empty_rundown() {
+        let (mut shell, mut hosted) = setup();
+        assert!(menu(&mut shell, &mut hosted, Command::CompactView));
+        // What panels::rundown does when it draws.
+        hosted.shell_compact = true;
+        hosted.rundown_vm_mut().set_compact_view(true);
+        let vm = hosted.rundown_vm_mut();
+        vm.handle_event(&caspar_core::events::NewRundownEvent::new().into());
+        // First, as the startup New Rundown is in the window.
+        let pane = caspar_rundown_tabs::PaneId::Primary;
+        let last = vm.workspace().pane_tabs(pane).len() - 1;
+        vm.workspace_mut().move_tab(pane, last, 0);
+        vm.settle();
+        assert!(hosted.rundown.model.rundown().tree().is_empty());
+        sync_checks(&mut shell, &hosted);
+        assert!(shell.is_checked(Command::CompactView));
     }
 
     #[test]

@@ -1,0 +1,14 @@
+# Cells (or one kind of line in them) the Rust window may write differently
+# from the C++ client in command_states.transcript, with the reason:
+#   STATE | COMMAND -- reason              the whole cell
+#   STATE | COMMAND | FIELD -- reason      only FIELD: lines (say focus)
+# `*` stands for any state or any command.
+
+# Where the keyboard focus ends up after a menu command or a dialog. Qt gives
+# it back to the widget that had it (the rundown) when a menu or a modal box
+# closes, and puts it on the first control of a window that opens; egui
+# leaves nothing focused. Focus return after menus and dialogs is the
+# platform-habits work (PR #343, items 280-283), which owns it; this matrix
+# found nothing else about focus (Ctrl+F, Esc in the search field and the
+# panic Esc match).
+* | * | focus -- focus return after menus and dialogs: PR #343

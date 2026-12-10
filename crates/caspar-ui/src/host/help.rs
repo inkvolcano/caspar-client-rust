@@ -293,6 +293,21 @@ impl Help {
     /// Draws every open window. Called once a frame.
     pub fn ui(&mut self, ctx: &egui::Context) -> Outcome {
         let mut outcome = Outcome::None;
+        // Help, About and What's New are modal in the original (`exec()`):
+        // Esc goes to them wherever the focus is and rejects the newest
+        // (`QDialog::keyPressEvent`). A message box over them takes it first.
+        if (self.view_help || self.about || self.whats_new.is_some())
+            && !caspar_common::dialog::modal_box_open(ctx)
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+        {
+            if self.whats_new.is_some() {
+                self.whats_new = None;
+            } else if self.about {
+                self.about = false;
+            } else {
+                self.view_help = false;
+            }
+        }
         if self.view_help {
             let mut open = true;
             let mut ok = false;
@@ -308,7 +323,8 @@ impl Help {
             let mut open = true;
             let mut ok = false;
             let info = about_info();
-            egui::Window::new("About CasparCG Client")
+            // AboutDialog.ui's windowTitle.
+            egui::Window::new("About")
                 .collapsible(false)
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
@@ -782,6 +798,40 @@ mod tests {
         assert_eq!(window.dialog.file_label, "No file.");
         assert!(window.dialog.result.1);
         assert!(help.any_open());
+    }
+
+    /// Esc closes the newest of the modal help windows wherever the focus
+    /// is, one per press (`QDialog::keyPressEvent`; item 387).
+    #[test]
+    fn esc_closes_whats_new_then_about_then_help() {
+        let ctx = egui::Context::default();
+        let mut help = Help::new(None);
+        help.view_help = true;
+        help.about = true;
+        help.whats_new = Some(WhatsNewDialog::new(
+            &MemoryBackend::new(),
+            Some(CHANGES_HTML),
+        ));
+        let press = |help: &mut Help| {
+            let mut input = egui::RawInput::default();
+            input.events.push(egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            });
+            let mut output = ctx.run_ui(input, |ui| {
+                help.ui(ui.ctx());
+            });
+            output.textures_delta.clear();
+        };
+        press(&mut help);
+        assert!(help.whats_new.is_none() && help.about && help.view_help);
+        press(&mut help);
+        assert!(!help.about && help.view_help);
+        press(&mut help);
+        assert!(!help.view_help);
     }
 
     // difference: ui/what-s-new-reads-change-list
