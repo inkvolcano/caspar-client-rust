@@ -46,6 +46,9 @@ jobs:
           - http_response
           - qurl
           - rundown_reader
+          - sheet_cache_request
+          - osc_listeners
+          - osc_websocket_stream
     env:
       SECONDS_PER_TARGET: ${{ inputs.seconds || (github.event_name == 'schedule' && '1200') || '60' }}
     steps:

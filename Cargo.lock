@@ -1227,6 +1227,7 @@ dependencies = [
  "flate2",
  "hex",
  "image",
+ "log",
  "md-5",
  "percent-encoding",
  "qtcompat",

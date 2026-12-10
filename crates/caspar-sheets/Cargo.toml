@@ -17,6 +17,7 @@ flate2 = { workspace = true }
 hex = { workspace = true }
 image = { workspace = true }
 md-5 = { workspace = true }
+log = { workspace = true }
 percent-encoding = "2.3.2"
 qtcompat = { path = "../qtcompat", features = ["net"] }
 regex = { workspace = true }

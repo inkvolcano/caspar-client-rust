@@ -15,6 +15,11 @@ MediaInfoClient and TemplateInstaller (work item 22).
 - **Template installer, listings.** Pack files and digests are listed in
   sorted order. The original uses filesystem order, which differs between
   platforms. Hidden files are skipped, as QDir does by default. <!-- difference: ops/template-installer-listings -->
+- **Template push lockout table is bounded.** Wrong tokens were counted per
+  address with no limit on addresses, so one wrong token from each of very
+  many addresses (easy over IPv6) grew the table for ever. The port keeps at
+  most 4,096 addresses, forgetting those not blocked first; a blocked
+  address stays blocked. <!-- difference: ops/token-lockout-table-bounded -->
 - **I/O error texts.** Error messages that carry an OS error come from
   `std::io::Error`, not `QFile::errorString()`, so the wording differs. <!-- difference: ops/i-o-error-texts -->
 - **Time trigger badges and watch-folder "gone" state** are keyed by
