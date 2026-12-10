@@ -50,6 +50,7 @@ Severity:
 | 26 | AMCP | Kept | `loadStill` never sends `AUTO` | always (kept on purpose in the port too) |
 | 27 | NDI | Minor | A runtime missing an expected function is called through a null pointer | an old or partial NDI runtime |
 | 28 | DB | Minor | `getTypeByValue` always returns an empty name | no caller today |
+| 29 | Rundown | Degraded | Each edit to a linked clone duplicates the template data / HTTP key-value rows of its siblings | clone groups with Template, HTTP GET or HTTP POST items |
 
 ## 1. AMCP: the client goes deaf to a server after a `400` reply
 
@@ -382,6 +383,22 @@ Severity:
 - **Where:** `src/Core/DatabaseManager.cpp:865-880` selects only `t.Id` and
   reads `value(1)`.
 - **Effect:** none today; nothing calls it.
+
+## 29. Rundown: clone sync duplicates template data and HTTP rows
+
+- **Where:** `src/Core/Commands/TemplateCommand.cpp`, `HttpGetCommand.cpp` and
+  `HttpPostCommand.cpp` `readProperties` append each `<templatedata>` /
+  `<httpdata>` row to the models they already hold (`push_back`, no clear).
+  `src/Core/CloneGroupRegistry.cpp:76-98` syncs a clone group by writing the
+  edited command and calling `readProperties` on each sibling.
+- **Effect:** every edit to a linked Template clone adds another copy of all
+  its template data rows to the other members, so after a few edits a clone
+  sends the same `<componentData>` fields several times; HTTP items send their
+  key/value pairs several times. Opening a rundown is not affected (the
+  commands start empty).
+- **Rust:** kept as the original does it (caspar-commands DIFFERENCES.md), so
+  files and behaviour match. Fixing it means clearing the models before
+  reading, in both clients; nick to decide.
 
 ## Kept up to date
 
