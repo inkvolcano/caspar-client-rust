@@ -72,9 +72,9 @@ was added.
 
 ## Other
 
-- **`FrozenOutputs::frozen_channels` is sorted** by server, then channel. The
+- **`FrozenOutputs::frozen_channels` keeps the order first reported.** The
   original returns `QHash` order, which is arbitrary. <!-- difference: preview/frozenoutputs-frozen-channels-sorted -->
 - **Reference images are PNG files written by the `image` crate.** Same
   pixels and the same embedded mark, not the same bytes as Qt's encoder. <!-- difference: preview/reference-images-png-files-written-image -->
 - **`NdiViewerWidget` and `NdiPanelWidget` are not in this crate**: they are
-  ported in `caspar-panel-ndi` (wave-4 item 47). <!-- difference: preview/ndiviewerwidget-ndipanelwidget-not-crate -->
+  ported in `caspar-panel-ndi` (wave-4 item 47). <!-- difference: preview/ndiviewerwidget-ndipanelwidget-not-crate (no test: says where the code lives; caspar-panel-ndi tests it) -->

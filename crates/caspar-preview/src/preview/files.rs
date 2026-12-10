@@ -150,6 +150,22 @@ mod tests {
         assert!(resolve_media_file("", "AMB").is_none());
     }
 
+    // difference: preview/media-names-or-matched-literally
+    #[test]
+    fn wildcard_characters_in_a_name_are_matched_literally() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().to_string_lossy().into_owned();
+        touch(dir.path(), "clip [v2].mov");
+        touch(dir.path(), "clipA.mov");
+        assert!(resolve_media_file(&root, "clip [v2]")
+            .unwrap()
+            .ends_with("clip [v2].mov"));
+        // As wildcards these would find clipA.mov.
+        assert!(resolve_media_file(&root, "clip?").is_none());
+        assert!(resolve_media_file(&root, "clip*").is_none());
+        assert!(resolve_media_file(&root, "clip[A]").is_none());
+    }
+
     #[test]
     fn several_matches_give_the_first_by_name() {
         let dir = tempfile::tempdir().unwrap();

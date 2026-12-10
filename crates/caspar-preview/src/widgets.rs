@@ -115,3 +115,29 @@ impl VideoSurface {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // difference: preview/transport-menu-glyphs-painted
+    #[test]
+    fn the_menu_glyph_is_painted_not_typed() {
+        let ctx = egui::Context::default();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            panel_menu_button(ui, |_| {});
+        });
+        let mut bars = 0;
+        let mut glyphs = 0;
+        for clipped in &output.shapes {
+            match &clipped.shape {
+                egui::Shape::LineSegment { .. } => bars += 1,
+                egui::Shape::Text(text) if text.galley.text().contains('\u{2261}') => glyphs += 1,
+                _ => {}
+            }
+        }
+        assert_eq!(bars, 3, "three painted bars");
+        output.textures_delta.clear();
+        assert_eq!(glyphs, 0, "no ≡ character for a font that may not have it");
+    }
+}
