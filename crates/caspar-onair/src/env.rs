@@ -73,6 +73,7 @@ pub trait Env {
     /// split on commas has one part.
     fn channel_fps(&self, device: &str) -> Option<Vec<f64>>;
 
+    /// The settings as they stand now, read each time an item is executed.
     fn settings(&self) -> Settings;
 
     /// `GpiManager::getGpiDevice()->isConnected()`.

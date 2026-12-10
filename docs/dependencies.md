@@ -18,7 +18,11 @@ and adds only the features it needs on top of the workspace's. Rules:
 - The workspace entry turns default features off wherever our crates turned
   them off (`chrono`, `criterion`, `eframe`, `futures-util`, `image`,
   `reqwest`, `tokio`, `tokio-tungstenite`), so members can only add features.
-  `eframe` stays `default_fonts, glow, wayland, x11`: `deny.toml` bans wgpu.
+  `eframe` stays `default_fonts, glow, system_fonts, wayland, x11`: `deny.toml`
+  bans wgpu. `system_fonts` is egui's system font provider (fontique over
+  DirectWrite, CoreText or fontconfig, which it dlopens): characters no
+  bundled font has, such as Japanese, Chinese and Korean, come from the
+  system's fallback, as Qt's do (`crates/caspar-ui/tests/cjk_fonts.rs`).
 - `caspar-preview` keeps its own `egui = { version = "0.38", default-features
   = false }` line because inherited dependencies cannot turn defaults off. The
   version must move with the workspace one.

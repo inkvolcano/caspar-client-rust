@@ -57,7 +57,15 @@ pub fn button_row_sized(
                 // Qt::NoFocus: clickable, never a Tab stop.
                 button = button.sense(Sense::CLICK);
             }
-            let response = ui.add_enabled(enabled(i), button);
+            let on = enabled(i);
+            let mut response = ui.add_enabled(on, button);
+            if !b.tooltip.is_empty() {
+                response = if on {
+                    response.on_hover_text(&b.tooltip)
+                } else {
+                    response.on_disabled_hover_text(&b.tooltip)
+                };
+            }
             if response.has_focus() {
                 out.focused = Some(i);
             }
@@ -137,6 +145,15 @@ pub fn dialog_keys(
     None
 }
 
+/// Whether a modal box ([`MessageBox`], [`message_box`] or any other
+/// `egui::Modal`) was open last frame. A window's shortcut handling must treat
+/// its own window as inactive then, application-wide shortcuts included: Qt's
+/// `QShortcutMap` does not fire an `ApplicationShortcut` while a modal dialog
+/// blocks the window, so the box gets Esc as its escape button.
+pub fn modal_box_open(ctx: &Context) -> bool {
+    ctx.memory(|m| m.top_modal_layer()).is_some()
+}
+
 /// Whether a modeless dialog window has the keyboard, as an activated Qt
 /// window does: true when it opens, false after a click outside it, true
 /// again after a click inside it. Call inside the window with its id.
@@ -158,7 +175,25 @@ pub fn window_is_active(ui: &Ui, id: Id) -> bool {
         active = rect.contains(pos);
     }
     ui.data_mut(|d| d.insert_temp(key, active));
+    if active {
+        let pass = ui.ctx().cumulative_pass_nr();
+        ui.data_mut(|d| d.insert_temp(modeless_key(), pass));
+    }
     active
+}
+
+fn modeless_key() -> Id {
+    Id::NULL.with("caspar-common-modeless-active")
+}
+
+/// A modeless dialog (one the original `show()`s) had the keyboard in this
+/// pass or the one before, by [`window_is_active`]. The main window is then
+/// not the active window: its window shortcuts stop, its application
+/// shortcuts (the panic clear) still run.
+pub fn modeless_active(ctx: &Context) -> bool {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data(|d| d.get_temp::<u64>(modeless_key()))
+        .is_some_and(|marked| marked + 1 >= pass)
 }
 
 /// Forgets a window's active state, so it is active again when it next opens.
@@ -453,12 +488,25 @@ pub fn message_box(ctx: &Context, id: Id, spec: impl FnOnce() -> MessageSpec) ->
     answer
 }
 
-/// Paints a message box icon: a filled disc with its sign, in the colours
-/// Qt's standard icons use (blue information, amber warning, red critical,
-/// blue question).
+/// Paints a message box icon: the client's own picture for the
+/// `setIconPixmap` icons, otherwise a filled disc with its sign, in the
+/// colours Qt's standard icons use (blue information, amber warning, red
+/// critical, blue question).
 pub fn draw_icon(ui: &mut Ui, icon: Icon) {
+    let picture = match icon {
+        Icon::Attention => Some("Attention.png"),
+        Icon::InformationPicture => Some("Information.png"),
+        _ => None,
+    };
+    if let Some(name) = picture {
+        // Both pictures are 32x32, the size of the standard icons' cell.
+        if let Some(image) = crate::images::image(ui.ctx(), name) {
+            ui.add(image);
+        }
+        return;
+    }
     let (fill, sign) = match icon {
-        Icon::None => return,
+        Icon::None | Icon::Attention | Icon::InformationPicture => return,
         Icon::Information => (Color32::from_rgb(0x2b, 0x6c, 0xc4), "i"),
         Icon::Question => (Color32::from_rgb(0x2b, 0x6c, 0xc4), "?"),
         Icon::Warning => (Color32::from_rgb(0xe8, 0xa3, 0x17), "!"),
@@ -474,4 +522,62 @@ pub fn draw_icon(ui: &mut Ui, icon: Icon) {
         egui::FontId::proportional(20.0),
         Color32::WHITE,
     );
+}
+
+/// Where [`mark_exec`] keeps the pass it was last called in.
+fn exec_key() -> Id {
+    Id::NULL.with("caspar-common-exec-dialog")
+}
+
+/// Says that a dialog the original `exec()`s, drawn as a plain window, is up
+/// this pass. Call it from the dialog's `show` every pass it is drawn. The
+/// window then counts it as modal ([`exec_open`]): Qt's `tryModalHelper`
+/// refuses every shortcut of the main window behind such a dialog, so its
+/// keys (Esc above all, which is the panic clear's) go to the dialog. An
+/// `egui::Modal` needs no mark: egui reports it as the top modal layer.
+pub fn mark_exec(ctx: &Context) {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data_mut(|d| d.insert_temp(exec_key(), pass));
+}
+
+/// A dialog called [`mark_exec`] in this pass or the one before: true while
+/// the keys of a pass are read, before the dialog is drawn again.
+pub fn exec_open(ctx: &Context) -> bool {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data(|d| d.get_temp::<u64>(exec_key()))
+        .is_some_and(|marked| marked + 1 >= pass)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::button_box::{MessageSpec, StandardButton};
+
+    #[test]
+    fn an_open_message_box_counts_as_modal() {
+        let ctx = Context::default();
+        let frame = |open: bool| {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                if open {
+                    message_box(ui.ctx(), Id::NULL.with("test-box"), || {
+                        MessageSpec::question(
+                            "Close",
+                            "Save changes?",
+                            &[StandardButton::Yes, StandardButton::No],
+                            None,
+                        )
+                    });
+                }
+            });
+            out.textures_delta.clear();
+        };
+        frame(false);
+        assert!(!modal_box_open(&ctx));
+        frame(true);
+        frame(true);
+        assert!(modal_box_open(&ctx), "the box keeps the keys");
+        frame(false);
+        frame(false);
+        assert!(!modal_box_open(&ctx));
+    }
 }

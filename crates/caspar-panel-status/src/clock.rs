@@ -257,6 +257,7 @@ impl ClockPanel {
     /// Draws the panel for one frame.
     pub fn ui(&mut self, ui: &mut egui::Ui, host: &mut dyn ClockHost) {
         style::panel_header(ui, "Clock", |ui| {
+            caspar_common::panel_layout_menu::ui::entries(ui, "Clock");
             ui.menu_button("Clock 1 Timezone", |ui| self.zone_menu(ui, host, 1));
             ui.menu_button("Clock 2 Timezone", |ui| self.zone_menu(ui, host, 2));
             ui.separator();

@@ -86,10 +86,6 @@ crates/caspar-onair/src/gateway.rs: replace match guard for_workspace(&effect) w
 # Redundant: the group's children are cleared one by one by the rundown.
 crates/caspar-onair/src/group.rs: replace GroupItem::clear_delayed_commands -> Vec<Effect> with vec![]
 
-# Equivalent: the error path reached without the arm gives the same result.
-crates/caspar-osc/src/json.rs: delete match arm b',' | b'}' | b']' in Parser<'_>::parse_value
-crates/caspar-osc/src/json.rs: replace < with <= in Parser<'_>::parse_number
-
 # Log text only.
 crates/caspar-osc/src/listener.rs: replace + with - in bind_monitor
 crates/caspar-osc/src/websocket.rs: replace peer_string -> String with "xyzzy".into()

@@ -2,8 +2,8 @@
 
 use crate::defaults::output;
 use crate::ptree::{Ptree, PtreeError};
-use crate::qt;
 use crate::signals::Signals;
+use crate::text;
 use crate::xml_writer::XmlWriter;
 
 /// The properties every command shares, with the original's defaults.
@@ -279,18 +279,18 @@ impl CommandBase {
 
     /// `AbstractCommand::writeProperties`.
     pub fn write_properties(&self, writer: &mut XmlWriter) {
-        writer.write_text_element("channel", &qt::number_i32(self.base_channel()));
-        writer.write_text_element("videolayer", &qt::number_i32(self.videolayer));
-        writer.write_text_element("delay", &qt::number_i32(self.delay));
-        writer.write_text_element("duration", &qt::number_i32(self.duration));
-        writer.write_text_element("allowgpi", qt::bool_text(self.allow_gpi));
+        writer.write_text_element("channel", &self.base_channel().to_string());
+        writer.write_text_element("videolayer", &self.videolayer.to_string());
+        writer.write_text_element("delay", &self.delay.to_string());
+        writer.write_text_element("duration", &self.duration.to_string());
+        writer.write_text_element("allowgpi", text::bool_text(self.allow_gpi));
         writer.write_text_element(
             "allowremotetriggering",
-            qt::bool_text(self.allow_remote_triggering),
+            text::bool_text(self.allow_remote_triggering),
         );
         writer.write_text_element("remotetriggerid", &self.remote_trigger_id);
         writer.write_text_element("storyid", &self.story_id);
-        writer.write_text_element("triggerbank", &qt::number_i32(self.trigger_bank));
+        writer.write_text_element("triggerbank", &self.trigger_bank.to_string());
         if !self.clone_group_id.is_empty() {
             writer.write_text_element("clonegroupid", &self.clone_group_id);
         }
@@ -301,7 +301,7 @@ impl CommandBase {
             writer.write_text_element("showinsimplemode", "true");
         }
         if self.simple_mode_slot >= 0 {
-            writer.write_text_element("simplemodeslot", &qt::number_i32(self.simple_mode_slot));
+            writer.write_text_element("simplemodeslot", &self.simple_mode_slot.to_string());
         }
         if self.simple_mode_next_button {
             writer.write_text_element("simplemodenextbutton", "true");
@@ -310,15 +310,15 @@ impl CommandBase {
             writer.write_text_element("simplemodegroupinvokes", "true");
         }
         if self.simple_mode_width > 1 {
-            writer.write_text_element("simplemodewidth", &qt::number_i32(self.simple_mode_width));
+            writer.write_text_element("simplemodewidth", &self.simple_mode_width.to_string());
         }
         if self.simple_mode_height > 0 {
-            writer.write_text_element("simplemodeheight", &qt::number_i32(self.simple_mode_height));
+            writer.write_text_element("simplemodeheight", &self.simple_mode_height.to_string());
         }
         if self.simple_mode_label_size > 0 {
             writer.write_text_element(
                 "simplemodelabelsize",
-                &qt::number_i32(self.simple_mode_label_size),
+                &self.simple_mode_label_size.to_string(),
             );
         }
         if !self.simple_mode_icon.is_empty() {

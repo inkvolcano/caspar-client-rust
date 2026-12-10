@@ -31,6 +31,13 @@ impl PlayoutSource for Command {
         }
     }
 
+    fn movie_name_and_loop(item: &Item<Self>) -> Option<(String, bool)> {
+        match &item.command {
+            Command::Movie(c) => Some((c.video_name().to_string(), c.looping())),
+            _ => None,
+        }
+    }
+
     fn play_item(item: &Item<Self>) -> Option<PlayItem> {
         let label = || item.label.clone();
         Some(match &item.command {
@@ -81,7 +88,7 @@ impl PlayoutSource for Command {
                 ..FadeToBlack::default()
             }
             .into(),
-            Command::FileRecorder(c) => FileRecorder { command: c.into() }.into(),
+            Command::FileRecorder(c) => FileRecorder::new(c.into()).into(),
             Command::Html(c) => Html {
                 command: c.into(),
                 ..Html::default()

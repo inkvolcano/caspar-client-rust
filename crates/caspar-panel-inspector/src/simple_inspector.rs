@@ -153,6 +153,7 @@ impl Section for SimpleInspector {
             ui.label(egui::RichText::new("Inspector").strong());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.menu_button("\u{2261}", |ui| {
+                    caspar_common::panel_layout_menu::ui::entries(ui, "SimpleInspector");
                     if ui
                         .button(if self.collapsed { "Expand" } else { "Collapse" })
                         .clicked()
@@ -205,14 +206,18 @@ impl Section for SimpleInspector {
         ui.horizontal(|ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if self.template {
-                    remove = ui
-                        .button("-")
-                        .on_hover_text("Remove selected key")
-                        .clicked();
-                    add = ui
-                        .button("+")
-                        .on_hover_text("Add a key/value (with edit mode)")
-                        .clicked();
+                    remove = crate::section::dark_image_button(
+                        ui,
+                        "Remove.png",
+                        "RemoveHover.png",
+                        "Remove selected key",
+                    );
+                    add = crate::section::dark_image_button(
+                        ui,
+                        "Add.png",
+                        "AddHover.png",
+                        "Add a key/value (with edit mode)",
+                    );
                 }
                 let update = egui::Button::new(
                     egui::RichText::new("Update")

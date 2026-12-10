@@ -79,7 +79,8 @@ What the tests found on the way:
   queued stayed in the engine for good (a small leak per replaced setup). The
   queued pulses of a replaced setup are now dropped, as they never fire.
 - `caspar-osc`: the JSON reader's integer flag for fractions was dead code
-  (`1.0` never parses as an integer); removed.
+  (`1.0` never parses as an integer). The reader has since been replaced by
+  `caspar_common::qt_json` on main (item 329).
 - `caspar-commands`: the XML reader's `<?xml ` step was dead code (the search
   for `?>` passes it the same way); removed.
 
