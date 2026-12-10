@@ -36,3 +36,4 @@ tokio = { workspace = true, features = [
     "time",
 ] }
 tempfile = { workspace = true }
+proptest = { workspace = true }

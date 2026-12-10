@@ -37,7 +37,7 @@ mod wheel;
 pub use button::{button, Button};
 pub use check_box::{checkbox, CheckBox};
 pub use combo_box::{
-    combo_list_open, drops_below, editable_combo, set_combo_lists_drop_below,
+    combo_list_open, drops_below, editable_combo, note_combo_list_open, set_combo_lists_drop_below,
     set_combo_wheel_steps, wheel_steps_combos, ComboBox, EditableCombo,
 };
 pub use elide::{elide_right, elide_right_with, ELLIPSIS};

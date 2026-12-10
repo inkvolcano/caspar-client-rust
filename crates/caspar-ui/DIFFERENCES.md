@@ -312,6 +312,21 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   Without a database (the examples), the Server Status panel gets no process
   control, so pretend servers never start anything on this machine. <!-- difference: ui/server-start-stop-offered-only-real -->
 
+## Dialog windows (`src/native_dialogs.rs`, `caspar-screens::modal`)
+
+- **On Wayland a dialog has no parent window.** Qt sets `xdg_toplevel.set_parent`
+  for a dialog; winit 0.30 has no way to, so the compositor treats the
+  dialog as a window of its own (it may open it anywhere and list it
+  separately). While a modal dialog is open the client itself still ignores
+  clicks and keys in the main window, and a click there raises the dialog,
+  as on the other systems. On X11, Windows and macOS the dialog is owned by
+  its window as Qt's is. <!-- difference: ui/wayland-dialogs-have-no-parent -->
+- **A dialog that panics while drawing lets go of the main window.** The
+  client catches the panic and keeps playout running (Qt would have
+  crashed); the dialog stays on screen but no longer blocks the main window
+  or its shortcuts, so the operator can still reach the panic Esc and the
+  F-keys. <!-- difference: ui/panicking-dialog-releases-main-window -->
+
 ## Rescan after a Library refresh (`src/host/rescan.rs`)
 
 - **An option the C++ client lacks, off by default.** With
@@ -681,6 +696,17 @@ the servers. What differs:
   ran long, and a frame still running after a second is logged while it
   runs (`caspar_log::watchdog`). The C++ client has nothing like it; in a
   release build without the variables nothing changes. <!-- difference: ui/frame-watchdog -->
+
+## Linux desktops (`src/file_dialog.rs`, `src/qt_file_dialog/`; item 390)
+
+- **The Plasma 5 file dialog has no right-click menu.** Where Qt 6 has no
+  native dialog (Plasma 5, plain X11 window managers) both clients show
+  Qt's own widget `QFileDialog`; the Rust port (`qt_file_dialog`) has its
+  layout, keys, warnings and settings, but no context menu (Rename, Delete,
+  Show hidden files, New Folder), no completer popup under the file name, no
+  size grip, and does not write `treeViewHeader` (column widths), which it
+  leaves as the C++ wrote it. <!-- difference: ui/plasma-5-file-dialog-no-context-menu (no test: missing parts, nothing to drive) -->
+
 ## Platform habits (`src/native_menu.rs`, `src/os_clipboard.rs`, `src/pointer.rs`, `src/focus_return.rs`)
 
 - **macOS: the playout entries show no hotkey in the global menu bar.** Qt
@@ -703,3 +729,20 @@ the servers. What differs:
 - **One click distance for clicks and drags.** egui has one threshold, given
   Qt's `startDragDistance` (10); Qt's double click has no distance of its own
   on X11 and macOS either. <!-- difference: ui/one-click-and-drag-distance (no test: egui setting) -->
+
+## Visible timing (`src/qt_timing.rs`, item 388, `docs/parity/visible-timing.md`)
+
+- **A tooltip goes the moment the pointer leaves its widget.** Qt's tip
+  label lingers 300 ms after the Leave event (`QTipLabel::hideTip`). egui
+  stops drawing a tooltip on the frame its widget is no longer hovered and its
+  contents are gone by then, so there is nothing to keep on screen. When
+  and how a tip comes, its 10 s expiry and the 20 ms "awake" wake-up all
+  follow Qt. <!-- difference: ui/tooltip-hides-at-once-on-leave -->
+- **Every tooltip expires after 10 s.** Qt adds 40 ms per character past 100
+  (`10000 + 40 * (n - 100)`); egui does not tell the window a tooltip's text,
+  so long tips go after 10 s too. The client's tooltips are all shorter than
+  100 characters but a few Server Status relay/cache notes. <!-- difference: ui/tooltip-expiry-10-s-every-length -->
+- **A menu bar title opens its menu when the button is released.** `QMenuBar`
+  opens on the press, so the C++ shows the menu one click-length earlier and
+  lets a press-drag-release pick an entry; egui's menu button opens on the
+  click. Left for item 382 (every menu), which owns the menu bar. <!-- difference: ui/menu-opens-on-release (no test: egui MenuButton behaviour; item 382 replaces it) -->

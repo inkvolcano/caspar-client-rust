@@ -437,7 +437,7 @@ pub mod ui {
         let get = |name: &str| rows.get(name).cloned().unwrap_or_default();
         let state = MenuState::read(&get, panel_id);
 
-        ui.menu_button(SIZE_MODE, |ui| {
+        crate::menu::menu_button(ui, SIZE_MODE, |ui| {
             for (label, value) in SIZE_MODES {
                 if ui.radio(state.size_mode == value, label).clicked() {
                     push(ui, panel_id, Action::SizeMode(value));
@@ -446,14 +446,14 @@ pub mod ui {
             ui.separator();
             ui.add_enabled(false, egui::Button::new(SETTINGS_HINT));
         });
-        ui.menu_button(ANCHOR, |ui| {
+        crate::menu::menu_button(ui, ANCHOR, |ui| {
             for (label, value) in ANCHORS {
                 if ui.radio(state.anchor == value, label).clicked() {
                     push(ui, panel_id, Action::Anchor(value));
                 }
             }
         });
-        ui.menu_button(MOVE, |ui| {
+        crate::menu::menu_button(ui, MOVE, |ui| {
             for (enabled, label, action) in [
                 (state.move_up, MOVE_UP, Action::MoveUp),
                 (state.move_down, MOVE_DOWN, Action::MoveDown),

@@ -149,16 +149,22 @@ impl Section for SimpleInspector {
             self.collapsed = cx.host.config(COLLAPSED_CONFIG) == "true";
         }
         let mut toggle = false;
-        let collapsed = self.collapsed;
-        caspar_widgets::panel_header(ui, "Inspector", |ui| {
-            caspar_common::panel_layout_menu::ui::entries(ui, "SimpleInspector");
-            if ui
-                .button(if collapsed { "Expand" } else { "Collapse" })
-                .clicked()
-            {
-                toggle = true;
-                ui.close();
-            }
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new("Inspector").strong());
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                caspar_common::menu::menu_button(ui, "\u{2261}", |ui| {
+                    caspar_common::panel_layout_menu::ui::entries(ui, "SimpleInspector");
+                    if ui
+                        .button(if self.collapsed { "Expand" } else { "Collapse" })
+                        .clicked()
+                    {
+                        toggle = true;
+                        ui.close();
+                    }
+                })
+                .response
+                .accessible_name("Menu");
+            });
         });
         if toggle {
             self.toggle_collapsed(cx);

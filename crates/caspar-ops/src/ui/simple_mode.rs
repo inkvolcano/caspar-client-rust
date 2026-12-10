@@ -339,7 +339,7 @@ impl SimpleModePanel {
                     acts.push(Act::Select(item));
                 }
                 response.context_menu(|ui| {
-                    ui.menu_button("Label Size", |ui| {
+                    caspar_common::menu::menu_button(ui, "Label Size", |ui| {
                         for (name, value) in LABEL_SIZES {
                             if caspar_common::menu::check_entry(
                                 ui,
@@ -354,8 +354,8 @@ impl SimpleModePanel {
                             }
                         }
                     });
-                    ui.menu_button("Button Size", |ui| {
-                        ui.menu_button("Width", |ui| {
+                    caspar_common::menu::menu_button(ui, "Button Size", |ui| {
+                        caspar_common::menu::menu_button(ui, "Width", |ui| {
                             for (name, value) in WIDTHS {
                                 if caspar_common::menu::check_entry(
                                     ui,
@@ -370,7 +370,7 @@ impl SimpleModePanel {
                                 }
                             }
                         });
-                        ui.menu_button("Height", |ui| {
+                        caspar_common::menu::menu_button(ui, "Height", |ui| {
                             for (name, value) in HEIGHTS {
                                 if caspar_common::menu::check_entry(
                                     ui,

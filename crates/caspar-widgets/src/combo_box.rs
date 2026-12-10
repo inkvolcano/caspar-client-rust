@@ -299,8 +299,7 @@ impl ComboBox {
         if open {
             // The window's shortcuts stand aside while a list is open, as
             // they do for egui's popups (`combo_list_open`).
-            let pass = ui.ctx().cumulative_pass_nr();
-            ui.ctx().data_mut(|d| d.insert_temp(list_open_id(), pass));
+            note_combo_list_open(ui.ctx());
         }
         (response, outcome.activated)
     }
@@ -538,6 +537,13 @@ pub fn set_combo_wheel_steps(ctx: &egui::Context, steps: bool) {
 
 fn list_open_id() -> egui::Id {
     egui::Id::NULL.with("caspar-widgets combo list open")
+}
+
+/// Marks a combo list open in this pass ([`combo_list_open`]); the box does
+/// it itself, a window test can do it without drawing one.
+pub fn note_combo_list_open(ctx: &egui::Context) {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data_mut(|d| d.insert_temp(list_open_id(), pass));
 }
 
 /// Whether a [`ComboBox::show_index`] list was open in the last pass. Its

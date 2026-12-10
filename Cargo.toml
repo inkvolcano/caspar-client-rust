@@ -39,6 +39,7 @@ hex = "0.4.3"
 image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "jpeg", "png"] }
 libc = "0.2"
 log = "0.4"
+loom = { version = "0.7", features = ["futures"] }
 md-5 = "0.11"
 # The native macOS menu bar (item 280). macOS only; no default features (no GTK).
 muda = { version = "0.17", default-features = false }
@@ -58,6 +59,8 @@ rfd = "0.18"
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12", "logging"] }
 rusqlite = { version = "0.43", features = ["bundled"] }
 serde_json = "1.0.157"
+# caspar-ui qt_file_dialog: icon theme SVGs (breeze) as Qt draws them.
+resvg = { version = "0.45", default-features = false }
 sha1 = "0.11"
 sha2 = "0.11"
 socket2 = { version = "0.6", features = ["all"] }
@@ -67,6 +70,8 @@ tokio-tungstenite = { version = "0.30", default-features = false, features = ["h
 tracing = "0.1.44"
 unicode-segmentation = "1.14"
 uuid = { version = "1", default-features = false, features = ["std", "v4"] }
+# winit already links it; caspar-ui asks the compositor for its globals.
+wayland-client = "0.31"
 windows-sys = "0.61"
 x11rb = { version = "0.13", default-features = false }
 # Deflate through flate2's Rust backend (miniz_oxide, which caspar-common's
@@ -92,6 +97,7 @@ debug = "none"
 # Patched copies of egui crates. Each one lists what changed and why in its
 # PATCHES.md; docs/egui-limits.md says which limit each patch closes.
 [patch.crates-io]
+eframe = { path = "third_party/eframe" }
 egui = { path = "third_party/egui" }
 epaint = { path = "third_party/epaint" }
 egui_glow = { path = "third_party/egui_glow" }

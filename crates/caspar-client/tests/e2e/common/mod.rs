@@ -101,6 +101,8 @@ impl Operator {
         // caspar-settings both read these.
         std::env::set_var("HOME", home.path());
         std::env::set_var("USERPROFILE", home.path());
+        // Windows takes the home folder from the profile, not %USERPROFILE%.
+        std::env::set_var("CASPAR_TEST_HOME", home.path());
         let videos = clips.iter().filter(|c| c.kind == "MOVIE").count();
         let server = FakeServer::start(clips);
 

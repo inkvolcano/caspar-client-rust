@@ -181,6 +181,7 @@ impl Services {
             // The database closes when the last handle goes, after the
             // managers that still hold it.
             Stage::Database => {}
+            Stage::SheetCache => self.settings_services.sheets.resolver.stop(),
             Stage::Gpi => {
                 // The worker ends, and the port closes, once no handle to
                 // it is left.
@@ -195,7 +196,6 @@ impl Services {
             Stage::CloseApplication
             | Stage::Markers
             | Stage::Relay
-            | Stage::SheetCache
             | Stage::OscDevices
             | Stage::Children => {}
         }
