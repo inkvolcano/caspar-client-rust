@@ -43,72 +43,93 @@ fn defer(on: bool) -> &'static str {
 
 // ------------------------------------------------------------------ queries --
 
+/// `CasparDevice::refreshData`: sends `DATA LIST`.
 pub fn refresh_data() -> String {
     "DATA LIST".into()
 }
+/// `CasparDevice::refreshFlashVersion`: sends `VERSION FLASH`.
 pub fn refresh_flash_version() -> String {
     "VERSION FLASH".into()
 }
+/// `CasparDevice::refreshServerVersion`: sends `VERSION SERVER`.
 pub fn refresh_server_version() -> String {
     "VERSION SERVER".into()
 }
+/// `CasparDevice::refreshTemplateHostVersion`: sends `VERSION TEMPLATEHOST`.
 pub fn refresh_template_host_version() -> String {
     "VERSION TEMPLATEHOST".into()
 }
+/// `CasparDevice::refreshMedia`: sends `CLS`.
 pub fn refresh_media() -> String {
     "CLS".into()
 }
+/// `CasparDevice::refreshTemplate`: sends `TLS`.
 pub fn refresh_template() -> String {
     "TLS".into()
 }
+/// `CasparDevice::refreshChannels`: sends `INFO`.
 pub fn refresh_channels() -> String {
     "INFO".into()
 }
+/// `CasparDevice::refreshThumbnail`: sends `THUMBNAIL LIST`.
 pub fn refresh_thumbnail() -> String {
     "THUMBNAIL LIST".into()
 }
+/// `CasparDevice::retrieveThumbnail`: sends `THUMBNAIL RETRIEVE "<name>"`.
 pub fn retrieve_thumbnail(name: &str) -> String {
     format!("THUMBNAIL RETRIEVE \"{name}\"")
 }
+/// `CasparDevice::sendCommand`.
 pub fn send_command(command: &str) -> String {
     command.to_string()
 }
 
 // ---------------------------------------------------------------- transport --
 
+/// `CasparDevice::clearChannel`: sends `CLEAR <channel>`.
 pub fn clear_channel(channel: i32) -> String {
     format!("CLEAR {channel}")
 }
+/// `CasparDevice::clearMixerChannel`: sends `MIXER <channel> CLEAR`.
 pub fn clear_mixer_channel(channel: i32) -> String {
     format!("MIXER {channel} CLEAR")
 }
+/// `CasparDevice::clearVideolayer`: sends `CLEAR <channel>-<videolayer>`.
 pub fn clear_videolayer(channel: i32, videolayer: i32) -> String {
     format!("CLEAR {channel}-{videolayer}")
 }
+/// `CasparDevice::clearMixerVideolayer`: sends `MIXER <channel>-<videolayer> CLEAR`.
 pub fn clear_mixer_videolayer(channel: i32, videolayer: i32) -> String {
     format!("MIXER {channel}-{videolayer} CLEAR")
 }
+/// `CasparDevice::pause`: sends `PAUSE <channel>-<videolayer>`.
 pub fn pause(channel: i32, videolayer: i32) -> String {
     format!("PAUSE {channel}-{videolayer}")
 }
+/// `CasparDevice::resume`: sends `RESUME <channel>-<videolayer>`.
 pub fn resume(channel: i32, videolayer: i32) -> String {
     format!("RESUME {channel}-{videolayer}")
 }
+/// `CasparDevice::stop`: sends `STOP <channel>-<videolayer>`.
 pub fn stop(channel: i32, videolayer: i32) -> String {
     format!("STOP {channel}-{videolayer}")
 }
+/// `CasparDevice::play`: sends `PLAY <channel>-<videolayer>`.
 pub fn play(channel: i32, videolayer: i32) -> String {
     format!("PLAY {channel}-{videolayer}")
 }
+/// `CasparDevice::print`: sends `ADD <channel> IMAGE "<output>"`.
 pub fn print(channel: i32, output: &str) -> String {
     format!("ADD {channel} IMAGE \"{output}\"")
 }
 
 // ------------------------------------------------------------------- routes --
 
+/// `CasparDevice::loadRouteChannel`: sends `LOADBG <to_channel>-<to_videolayer> route://<from_channel>`.
 pub fn load_route_channel(to_channel: i32, to_videolayer: i32, from_channel: i32) -> String {
     format!("LOADBG {to_channel}-{to_videolayer} route://{from_channel}")
 }
+/// `CasparDevice::loadRouteChannel`, with a frame delay: sends `LOADBG <to_channel>-<to_videolayer> route://<from_channel> FRAMES_DELAY <output_delay>`.
 pub fn load_route_channel_delay(
     to_channel: i32,
     to_videolayer: i32,
@@ -119,9 +140,11 @@ pub fn load_route_channel_delay(
         "LOADBG {to_channel}-{to_videolayer} route://{from_channel} FRAMES_DELAY {output_delay}"
     )
 }
+/// `CasparDevice::playRouteChannel`: sends `PLAY <to_channel>-<to_videolayer> route://<from_channel>`.
 pub fn play_route_channel(to_channel: i32, to_videolayer: i32, from_channel: i32) -> String {
     format!("PLAY {to_channel}-{to_videolayer} route://{from_channel}")
 }
+/// `CasparDevice::playRouteChannel`, with a frame delay: sends `PLAY <to_channel>-<to_videolayer> route://<from_channel> FRAMES_DELAY <output_delay>`.
 pub fn play_route_channel_delay(
     to_channel: i32,
     to_videolayer: i32,
@@ -130,6 +153,7 @@ pub fn play_route_channel_delay(
 ) -> String {
     format!("PLAY {to_channel}-{to_videolayer} route://{from_channel} FRAMES_DELAY {output_delay}")
 }
+/// `CasparDevice::loadRouteVideolayer`: sends `LOADBG <to_channel>-<to_videolayer> route://<from_channel>-<from_videolayer>`.
 pub fn load_route_videolayer(
     to_channel: i32,
     to_videolayer: i32,
@@ -138,6 +162,7 @@ pub fn load_route_videolayer(
 ) -> String {
     format!("LOADBG {to_channel}-{to_videolayer} route://{from_channel}-{from_videolayer}")
 }
+/// `CasparDevice::loadRouteVideolayer`, with a frame delay: sends `LOADBG <to_channel>-<to_videolayer> route://<from_channel>-<from_videolayer> FRAMES_DELAY <output_delay>`.
 pub fn load_route_videolayer_delay(
     to_channel: i32,
     to_videolayer: i32,
@@ -147,6 +172,7 @@ pub fn load_route_videolayer_delay(
 ) -> String {
     format!("LOADBG {to_channel}-{to_videolayer} route://{from_channel}-{from_videolayer} FRAMES_DELAY {output_delay}")
 }
+/// `CasparDevice::playRouteVideolayer`: sends `PLAY <to_channel>-<to_videolayer> route://<from_channel>-<from_videolayer>`.
 pub fn play_route_videolayer(
     to_channel: i32,
     to_videolayer: i32,
@@ -155,6 +181,7 @@ pub fn play_route_videolayer(
 ) -> String {
     format!("PLAY {to_channel}-{to_videolayer} route://{from_channel}-{from_videolayer}")
 }
+/// `CasparDevice::playRouteVideolayer`, with a frame delay: sends `PLAY <to_channel>-<to_videolayer> route://<from_channel>-<from_videolayer> FRAMES_DELAY <output_delay>`.
 pub fn play_route_videolayer_delay(
     to_channel: i32,
     to_videolayer: i32,
@@ -167,6 +194,7 @@ pub fn play_route_videolayer_delay(
 
 // ---------------------------------------------------------------- templates --
 
+/// `CasparDevice::addTemplate`: sends `CG <channel>-<videolayer> ADD <flashlayer> "<name>" …`.
 pub fn add_template(
     channel: i32,
     videolayer: i32,
@@ -203,15 +231,19 @@ pub fn invoke_template(channel: i32, videolayer: i32, flashlayer: i32, label: &s
     let value = label.replace('\\', "\\\\").replace('"', "\\\"");
     format!("CG {channel}-{videolayer} INVOKE {flashlayer} \"{value}\"")
 }
+/// `CasparDevice::nextTemplate`: sends `CG <channel>-<videolayer> NEXT <flashlayer>`.
 pub fn next_template(channel: i32, videolayer: i32, flashlayer: i32) -> String {
     format!("CG {channel}-{videolayer} NEXT {flashlayer}")
 }
+/// `CasparDevice::playTemplate`: sends `CG <channel>-<videolayer> PLAY <flashlayer>`.
 pub fn play_template(channel: i32, videolayer: i32, flashlayer: i32) -> String {
     format!("CG {channel}-{videolayer} PLAY {flashlayer}")
 }
+/// `CasparDevice::playTemplate` with a template name (add and play at once): sends `CG <channel>-<videolayer> ADD <flashlayer> "<name>" 1`.
 pub fn play_template_name(channel: i32, videolayer: i32, flashlayer: i32, name: &str) -> String {
     format!("CG {channel}-{videolayer} ADD {flashlayer} \"{name}\" 1")
 }
+/// `CasparDevice::playTemplate` with a template name and data (add and play at once): sends `CG <channel>-<videolayer> ADD <flashlayer> "<name>" 1 "<data>"`.
 pub fn play_template_data(
     channel: i32,
     videolayer: i32,
@@ -221,12 +253,15 @@ pub fn play_template_data(
 ) -> String {
     format!("CG {channel}-{videolayer} ADD {flashlayer} \"{name}\" 1 \"{data}\"")
 }
+/// `CasparDevice::removeTemplate`: sends `CG <channel>-<videolayer> REMOVE <flashlayer>`.
 pub fn remove_template(channel: i32, videolayer: i32, flashlayer: i32) -> String {
     format!("CG {channel}-{videolayer} REMOVE {flashlayer}")
 }
+/// `CasparDevice::stopTemplate`: sends `CG <channel>-<videolayer> STOP <flashlayer>`.
 pub fn stop_template(channel: i32, videolayer: i32, flashlayer: i32) -> String {
     format!("CG {channel}-{videolayer} STOP {flashlayer}")
 }
+/// `CasparDevice::updateTemplate`: sends `CG <channel>-<videolayer> UPDATE <flashlayer> "<data>"`.
 pub fn update_template(channel: i32, videolayer: i32, flashlayer: i32, data: &str) -> String {
     format!("CG {channel}-{videolayer} UPDATE {flashlayer} \"{data}\"")
 }
@@ -256,6 +291,7 @@ pub fn play_html(
     )
 }
 
+/// `CasparDevice::loadHtml`: sends `… <channel>-<videolayer> [HTML] "<url>" <transition> <duration> <easing> <direction> …`.
 #[allow(clippy::too_many_arguments)]
 pub fn load_html(
     channel: i32,
@@ -291,6 +327,7 @@ fn length_part(length: i32) -> String {
     }
 }
 
+/// `CasparDevice::playMovie`: sends `PLAY <channel>-<videolayer> "<name>" <transition> <duration> <easing> <direction> … … …`.
 #[allow(clippy::too_many_arguments)]
 pub fn play_movie(
     channel: i32,
@@ -319,6 +356,7 @@ pub fn play_movie(
     )
 }
 
+/// `CasparDevice::loadMovie`: sends `… <channel>-<videolayer> "<name>" <transition> <duration> <easing> <direction> … … … …`.
 #[allow(clippy::too_many_arguments)]
 pub fn load_movie(
     channel: i32,
@@ -344,6 +382,7 @@ pub fn load_movie(
     )
 }
 
+/// `CasparDevice::playAudio`: sends `PLAY <channel>-<videolayer> "<name>" <transition> <duration> <easing> <direction> …`.
 #[allow(clippy::too_many_arguments)]
 pub fn play_audio(
     channel: i32,
@@ -367,6 +406,7 @@ pub fn play_audio(
     )
 }
 
+/// `CasparDevice::loadAudio`: sends `LOADBG <channel>-<videolayer> "<name>" <transition> <duration> <easing> <direction> … …`.
 #[allow(clippy::too_many_arguments)]
 pub fn load_audio(
     channel: i32,
@@ -386,6 +426,7 @@ pub fn load_audio(
     )
 }
 
+/// `CasparDevice::playColor`: sends `PLAY <channel>-<videolayer> "<color>" <transition> <duration> <easing> <direction>`.
 #[allow(clippy::too_many_arguments)]
 pub fn play_color(
     channel: i32,
@@ -405,6 +446,7 @@ pub fn play_color(
     format!("PLAY {channel}-{videolayer} \"{color}\" {transition} {duration} {easing} {direction}")
 }
 
+/// `CasparDevice::loadColor`: sends `LOADBG <channel>-<videolayer> "<color>" <transition> <duration> <easing> <direction> …`.
 #[allow(clippy::too_many_arguments)]
 pub fn load_color(
     channel: i32,
@@ -422,6 +464,7 @@ pub fn load_color(
     )
 }
 
+/// `CasparDevice::playStill`: sends `PLAY <channel>-<videolayer> "<name>" <transition> <duration> <easing> <direction>`.
 #[allow(clippy::too_many_arguments)]
 pub fn play_still(
     channel: i32,
@@ -441,6 +484,7 @@ pub fn play_still(
     format!("PLAY {channel}-{videolayer} \"{name}\" {transition} {duration} {easing} {direction}")
 }
 
+/// `CasparDevice::loadStill`: sends `LOADBG <channel>-<videolayer> "<name>" <transition> <duration> <easing> <direction>`.
 #[allow(clippy::too_many_arguments)]
 pub fn load_still(
     channel: i32,
@@ -468,6 +512,7 @@ pub fn file_recorder_index(filename: &str) -> u16 {
     qtcompat::checksum(filename.as_bytes())
 }
 
+/// `CasparDevice::startFileRecorder`: sends `ADD <channel>-… FILE "<filename>" <preset> …`.
 pub fn start_file_recorder(channel: i32, filename: &str, preset: &str, with_alpha: bool) -> String {
     format!(
         "ADD {channel}-{} FILE \"{filename}\" {preset} {}",
@@ -476,6 +521,7 @@ pub fn start_file_recorder(channel: i32, filename: &str, preset: &str, with_alph
     )
 }
 
+/// `CasparDevice::stopFileRecorder`: sends `REMOVE <channel>-… FILE`.
 pub fn stop_file_recorder(channel: i32, filename: &str) -> String {
     format!("REMOVE {channel}-{} FILE", file_recorder_index(filename))
 }
@@ -498,19 +544,23 @@ pub fn start_stream(
     )
 }
 
+/// `CasparDevice::stopStream`.
 pub fn stop_stream(channel: i32, port: i32) -> String {
     stream_command::build_remove(channel, port)
 }
 
 // ---------------------------------------------------------------- producers --
 
+/// `CasparDevice::playDeviceInput`: sends `PLAY <channel>-<videolayer> DECKLINK DEVICE <device> FORMAT <format>`.
 pub fn play_device_input(channel: i32, videolayer: i32, device: i32, format: &str) -> String {
     format!("PLAY {channel}-{videolayer} DECKLINK DEVICE {device} FORMAT {format}")
 }
+/// `CasparDevice::loadDeviceInput`: sends `LOADBG <channel>-<videolayer> DECKLINK DEVICE <device> FORMAT <format>`.
 pub fn load_device_input(channel: i32, videolayer: i32, device: i32, format: &str) -> String {
     format!("LOADBG {channel}-{videolayer} DECKLINK DEVICE {device} FORMAT {format}")
 }
 
+/// `CasparDevice::playImageScroll`: sends `PLAY <channel>-<videolayer> "<name>" BLUR <blur> SPEED <speed> … …`.
 #[allow(clippy::too_many_arguments)]
 pub fn play_image_scroll(
     channel: i32,
@@ -528,6 +578,7 @@ pub fn play_image_scroll(
     )
 }
 
+/// `CasparDevice::loadImageScroll`: sends `LOADBG <channel>-<videolayer> "<name>" BLUR <blur> SPEED <speed> … …`.
 #[allow(clippy::too_many_arguments)]
 pub fn load_image_scroll(
     channel: i32,
@@ -547,18 +598,23 @@ pub fn load_image_scroll(
 
 // -------------------------------------------------------------------- mixer --
 
+/// `CasparDevice::setReset`: sends `MIXER <channel>-<videolayer> CLEAR`.
 pub fn set_reset(channel: i32, videolayer: i32) -> String {
     format!("MIXER {channel}-{videolayer} CLEAR")
 }
+/// `CasparDevice::setCommit`: sends `MIXER <channel> COMMIT`.
 pub fn set_commit(channel: i32) -> String {
     format!("MIXER {channel} COMMIT")
 }
+/// `CasparDevice::setMasterVolume`: sends `MIXER <channel> MASTERVOLUME …`.
 pub fn set_master_volume(channel: i32, master_volume: f32) -> String {
     format!("MIXER {channel} MASTERVOLUME {}", g(master_volume))
 }
+/// `CasparDevice::setLoop`: sends `CALL <channel>-<videolayer> LOOP …`.
 pub fn set_loop(channel: i32, videolayer: i32, looping: bool) -> String {
     format!("CALL {channel}-{videolayer} LOOP {}", bit(looping))
 }
+/// `CasparDevice::setChroma`: sends `MIXER <channel>-<videolayer> CHROMA <key> … … …`.
 pub fn set_chroma(
     channel: i32,
     videolayer: i32,
@@ -574,15 +630,18 @@ pub fn set_chroma(
         g(spill)
     )
 }
+/// `CasparDevice::setBlendMode`: sends `MIXER <channel>-<videolayer> BLEND <blend_mode>`.
 pub fn set_blend_mode(channel: i32, videolayer: i32, blend_mode: &str) -> String {
     format!("MIXER {channel}-{videolayer} BLEND {blend_mode}")
 }
+/// `CasparDevice::setGrid`: sends `MIXER <channel> GRID <grid> <duration> <easing> …`.
 pub fn set_grid(channel: i32, grid: i32, duration: i32, easing: &str, defer_: bool) -> String {
     format!(
         "MIXER {channel} GRID {grid} {duration} {easing} {}",
         defer(defer_)
     )
 }
+/// `CasparDevice::setKeyer`: sends `MIXER <channel>-<videolayer> KEYER <keyer> …`.
 pub fn set_keyer(channel: i32, videolayer: i32, keyer: i32, defer_: bool) -> String {
     format!(
         "MIXER {channel}-{videolayer} KEYER {keyer} {}",
@@ -594,6 +653,7 @@ pub fn set_keyer(channel: i32, videolayer: i32, keyer: i32, defer_: bool) -> Str
 /// tweened over a duration with an easing.
 macro_rules! single_value {
     ($name:ident, $tween:ident, $word:literal) => {
+        #[doc = concat!("Sends `MIXER <channel>-<videolayer> ", $word, " <value> [DEFER]`, at once.")]
         pub fn $name(channel: i32, videolayer: i32, value: f32, defer_: bool) -> String {
             format!(
                 concat!("MIXER {}-{} ", $word, " {} {}"),
@@ -603,6 +663,7 @@ macro_rules! single_value {
                 defer(defer_)
             )
         }
+        #[doc = concat!("Sends `MIXER <channel>-<videolayer> ", $word, " <value> <duration> <easing> [DEFER]`.")]
         pub fn $tween(
             channel: i32,
             videolayer: i32,
@@ -631,6 +692,7 @@ single_value!(set_contrast, set_contrast_tween, "CONTRAST");
 single_value!(set_saturation, set_saturation_tween, "SATURATION");
 single_value!(set_rotation, set_rotation_tween, "ROTATION");
 
+/// `CasparDevice::setLevels`: sends `MIXER <channel>-<videolayer> LEVELS … … … … … …`.
 #[allow(clippy::too_many_arguments)]
 pub fn set_levels(
     channel: i32,
@@ -653,6 +715,7 @@ pub fn set_levels(
     )
 }
 
+/// `CasparDevice::setLevels`, tweened over a duration with an easing: sends `MIXER <channel>-<videolayer> LEVELS … … … … … <duration> <easing> …`.
 #[allow(clippy::too_many_arguments)]
 pub fn set_levels_tween(
     channel: i32,
@@ -706,6 +769,7 @@ pub fn set_fill(
     ]
 }
 
+/// `CasparDevice::setFill`, tweened over a duration with an easing: sends `MIXER <channel>-<videolayer> FILL … … … … <duration> <easing> …`.
 #[allow(clippy::too_many_arguments)]
 pub fn set_fill_tween(
     channel: i32,
@@ -735,6 +799,7 @@ pub fn set_fill_tween(
 /// CLIP and CROP share a shape: four values, optionally tweened.
 macro_rules! four_value {
     ($name:ident, $tween:ident, $word:literal) => {
+        #[doc = concat!("Sends `MIXER <channel>-<videolayer> ", $word, " <a> <b> <c> <d> [DEFER]`, at once.")]
         #[allow(clippy::too_many_arguments)]
         pub fn $name(
             channel: i32,
@@ -756,6 +821,7 @@ macro_rules! four_value {
                 defer(defer_)
             )
         }
+        #[doc = concat!("Sends `MIXER <channel>-<videolayer> ", $word, " <a> <b> <c> <d> <duration> <easing> [DEFER]`.")]
         #[allow(clippy::too_many_arguments)]
         pub fn $tween(
             channel: i32,
@@ -790,9 +856,13 @@ four_value!(set_crop, set_crop_tween, "CROP");
 /// The four corners, upper left then clockwise.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Corners {
+    /// Upper left `(x, y)`, as fractions of the channel.
     pub upper_left: (f32, f32),
+    /// Upper right `(x, y)`.
     pub upper_right: (f32, f32),
+    /// Lower right `(x, y)`.
     pub lower_right: (f32, f32),
+    /// Lower left `(x, y)`.
     pub lower_left: (f32, f32),
 }
 
@@ -815,6 +885,7 @@ impl Corners {
     }
 }
 
+/// `CasparDevice::setPerspective`: sends `MIXER <channel>-<videolayer> PERSPECTIVE … …`.
 pub fn set_perspective(
     channel: i32,
     videolayer: i32,
@@ -832,6 +903,7 @@ pub fn set_perspective(
     ]
 }
 
+/// `CasparDevice::setPerspective`, tweened over a duration with an easing: sends `MIXER <channel>-<videolayer> PERSPECTIVE … <duration> <easing> …`.
 pub fn set_perspective_tween(
     channel: i32,
     videolayer: i32,
@@ -851,6 +923,7 @@ pub fn set_perspective_tween(
     ]
 }
 
+/// `CasparDevice::setAnchor`: sends `MIXER <channel>-<videolayer> ANCHOR … … …`.
 pub fn set_anchor(
     channel: i32,
     videolayer: i32,
@@ -866,6 +939,7 @@ pub fn set_anchor(
     )
 }
 
+/// `CasparDevice::setAnchor`, tweened over a duration with an easing: sends `MIXER <channel>-<videolayer> ANCHOR … … <duration> <easing> …`.
 #[allow(clippy::too_many_arguments)]
 pub fn set_anchor_tween(
     channel: i32,

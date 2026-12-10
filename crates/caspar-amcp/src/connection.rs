@@ -34,8 +34,10 @@ use crate::parser::{LineDecoder, ReplyParser};
 /// How long the original waits between attempts.
 pub const RECONNECT_INTERVAL: Duration = Duration::from_millis(5000);
 
+/// What a connection reports to its owner.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ConnectionEvent {
+    /// A reply, or a connection change, as a device event.
     Device(DeviceEvent),
     /// A command really was written to the server.
     MessageWritten(String),
@@ -95,10 +97,13 @@ impl AmcpConnection {
         )
     }
 
+    /// `connectDevice`: connect, and keep reconnecting every
+    /// [`RECONNECT_INTERVAL`] until [`AmcpConnection::disconnect`].
     pub fn connect(&self) {
         let _ = self.control.send(Control::Connect);
     }
 
+    /// `disconnectDevice`: close the connection and cancel any reconnect.
     pub fn disconnect(&self) {
         let _ = self.control.send(Control::Disconnect);
     }
@@ -122,20 +127,25 @@ impl AmcpConnection {
         }
     }
 
+    /// `setDisableCommands`: while set, writes are dropped. The main window's
+    /// Disable Commands toggle sets it on every server.
     pub fn set_disable_commands(&self, disable: bool) {
         self.shared
             .disable_commands
             .store(disable, Ordering::SeqCst);
     }
 
+    /// `isConnected`.
     pub fn is_connected(&self) -> bool {
         self.shared.connected.load(Ordering::SeqCst)
     }
 
+    /// The server's address as configured.
     pub fn address(&self) -> &str {
         &self.shared.address
     }
 
+    /// The server's AMCP port.
     pub fn port(&self) -> u16 {
         self.shared.port
     }

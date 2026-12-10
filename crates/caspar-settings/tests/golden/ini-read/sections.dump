@@ -1,0 +1,11 @@
+status 2
+General/e	string:5
+Group/c	string:3
+a	string:1
+a/i	string:9
+b	string:x,y
+broken/h	string:8
+f	string:6
+group/d	string:4
+sec tion/g	string:7
+groups General Group a broken group sec tion

@@ -1,0 +1,71 @@
+action Play window 1 F2;Shift+F2
+action Stop window 1 F1
+key F2
+key Shift+F2
+key F1
+key Num+F2
+key F3
+focus lineedit
+key F2
+key a
+key Shift+C
+focus tree
+window
+action CopyProps window 1 Shift+C
+key Shift+C
+focus lineedit
+key Shift+C
+window
+action Play window 1 F2;F2
+key F2
+window
+action Play window 1 F2
+action Bank window 1 F2
+key F2
+window
+shortcut Panic app 0 Esc
+key Esc
+focus lineedit
+key Esc
+window
+shortcut Panic app 1 Esc
+key Esc
+focus lineedit
+key Esc
+window
+action Insert window 0 Ins
+key Ins
+window
+action Insert window 0 Ins
+action Play window 1 Ins
+key Ins
+window
+action Play window 1 Ins
+action Insert window 0 Ins
+key Ins
+window
+shortcut Panic app 1 Esc
+shortcut HideSearch window 1 Esc
+key Esc
+window
+action Chord window 1 Ctrl+K, P
+action P window 1 P
+key Ctrl+K
+key P
+key Ctrl+K
+key Q
+key P
+key Ctrl+K
+key Shift+P
+window
+action Tab window 1 Shift+Tab
+key Shift+Backtab
+window
+action Undo window 1 Ctrl+Z
+focus lineedit
+key Ctrl+Z
+focus tree
+key Ctrl+Z
+window
+action Toggle app 1 Ctrl+P
+key Ctrl+P

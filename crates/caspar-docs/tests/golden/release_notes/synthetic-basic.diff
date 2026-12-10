@@ -1,0 +1,41 @@
+diff --git a/CHANGES.md b/CHANGES.md
+index 1111111..2222222 100644
+--- a/CHANGES.md
++++ b/CHANGES.md
+@@ -1,20 +1,34 @@
+ # CasparCG Client — Changelog
+ 
+ All changes since forking the original CasparCG Client.
+ 
+ ---
+ 
++## Brand New Thing
++
++A new thing appeared.
++
++### Sub Heading
++- one
++- two
++
++---
++
+ ## Existing Section
+ 
+ Old text stays.
++- **Added line.** With `code`.
+ 
+ ### Kept Sub
+ - kept
+ 
+ ---
+ 
+ ## Only Rules Added  
+ 
+ text
++
++---
++
+ 
+ ## Untouched
+ 
+ nothing new
