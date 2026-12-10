@@ -3,10 +3,15 @@
 //! dialog over them.
 //!
 //! The window holds one of these when it was started with a database (the
-//! binary always does; examples and screenshots run without one, on the mock
-//! data). Panels read the servers from here: [`Services::servers`],
+//! binary always does; examples and screenshots run without one, and then
+//! show no servers, Library entries or recent rundowns). Panels read the servers from here: [`Services::servers`],
 //! [`Services::connect`] and [`Services::disconnect`].
 
+// Item 321: a new variant of an event or effect enum must be handled or
+// named as ignored here, never fall into a `_` arm.
+#![deny(clippy::wildcard_enum_match_arm)]
+
+use caspar_common::os_window::OsWindow;
 use caspar_core::client::{home_dir, open_database_in, DatabaseSource};
 use caspar_core::events::Event;
 use caspar_core::{ClientCore, ServerState, Subscription};
@@ -67,14 +72,28 @@ pub struct Services {
 impl Services {
     /// `loadDatabase`, `DatabaseManager::initialize` and the managers, then
     /// `LibraryManager::initialize` and `DeviceManager::initialize`: servers
-    /// start connecting.
+    /// start connecting. [`Services::open`] and [`Services::start_servers`]
+    /// in one.
     pub fn start(source: &DatabaseSource) -> Result<Self, String> {
+        let mut services = Self::open(source)?;
+        services.start_servers();
+        Ok(services)
+    }
+
+    /// `Main.cpp` up to the main window: `loadDatabase`,
+    /// `DatabaseManager::initialize`, `EventManager` and `GpiManager`. No
+    /// server connects and no OSC listener opens until
+    /// [`Services::start_servers`], which `Main.cpp` does only after the
+    /// window is built, the command line's rundown is open and the startup
+    /// line is written. A rundown opened before then finds no servers
+    /// (`No DeviceModel found for name: ...` in the log, as in the original).
+    pub fn open(source: &DatabaseSource) -> Result<Self, String> {
         let database = open_database_in(&home_dir(), source)?;
         // The client's own logs kept this many days (Settings, 30 unless
         // set), and today's pruning done now that the number is known.
         let log_days = database.get_configuration_by_name("LogDays").value;
         caspar_log::set_keep_days(log_days.trim().parse().unwrap_or(0));
-        let mut core = ClientCore::open(database).map_err(|e| e.to_string())?;
+        let core = ClientCore::open(database).map_err(|e| e.to_string())?;
         let window_events = core.events.subscribe_where(|e| {
             matches!(
                 e,
@@ -85,7 +104,11 @@ impl Services {
             ) || crate::host::main_menu::is_menu_event(e)
         });
         let backend = DbBackend::new(core.database.clone());
-        let mut settings_services = CoreServices::new(core.events.clone(), core.handle());
+        let mut settings_services = CoreServices::with_templates(
+            core.events.clone(),
+            core.handle(),
+            TemplateServices::new(core.database.clone(), core.handle()),
+        );
         settings_services.relay = RelayService::new(core.database.clone(), core.handle());
         // One sheet cache, project registry and live run sheet for Settings
         // and the Sheets panel, as the original's singletons are.
@@ -98,14 +121,12 @@ impl Services {
         // The panel is built before any server connects, so it hears every
         // server's first signals.
         let server_status = ServerStatusFeed::new(&core.devices);
-        core.start();
         // Main.cpp: GpiManager::getInstance().initialize(), after the
         // database and before the main window.
         let gpi = core
             .handle()
             .map(|runtime| ShellGpi::start(&runtime, core.database.clone()));
         settings_services.gpi = gpi.as_ref().map(ShellGpi::handle);
-        settings_services.templates = TemplateServices::new(core.database.clone(), core.handle());
         Ok(Self {
             core,
             window_events,
@@ -119,6 +140,14 @@ impl Services {
             gpi_updates: Vec::new(),
             server_status,
         })
+    }
+
+    /// `Main.cpp` after `window.show()` and the startup line:
+    /// `LibraryManager`, `DeviceManager`, `OscDeviceManager` and
+    /// `OscWebSocketManager::initialize`. Servers start connecting. Later
+    /// calls do nothing.
+    pub fn start_servers(&mut self) {
+        self.core.start();
     }
 
     /// The relay client the Settings dialog drives; the Sheets host polls
@@ -152,6 +181,7 @@ impl Services {
             // The database closes when the last handle goes, after the
             // managers that still hold it.
             Stage::Database => {}
+            Stage::SheetCache => self.settings_services.sheets.resolver.stop(),
             Stage::Gpi => {
                 // The worker ends, and the port closes, once no handle to
                 // it is left.
@@ -162,7 +192,12 @@ impl Services {
             Stage::OscWebSocket => self.core.shutdown_osc(),
             Stage::Devices => self.core.shutdown_devices(),
             Stage::Library => self.core.shutdown_library(),
-            _ => {}
+            // Ignored: the window's own stages (see shutdown.rs).
+            Stage::CloseApplication
+            | Stage::Markers
+            | Stage::Relay
+            | Stage::OscDevices
+            | Stage::Children => {}
         }
     }
 
@@ -212,10 +247,98 @@ impl Services {
                 Event::RebuildLayout => vec![WindowEvent::RebuildLayout],
                 Event::UndoLimitChanged { limit } => vec![WindowEvent::UndoLimit(limit)],
                 Event::UnitSettingsChanged => vec![WindowEvent::UnitSettingsChanged],
-                other => crate::host::main_menu::changes_for(&other)
-                    .into_iter()
-                    .map(|(command, on)| WindowEvent::MenuEnabled(command, on))
-                    .collect(),
+                // Passed on: the menu enabling events come out as menu changes;
+                // the rest change no menu (`changes_for` names them).
+                other @ Event::CurrentItemChanged(_)
+                | other @ Event::DurationChanged(_)
+                | other @ Event::RemoveItemFromAutoPlayQueue(_)
+                | other @ Event::ClearCurrentPlayingItem(_)
+                | other @ Event::ExecutePlayoutCommand(_)
+                | other @ Event::DeleteRundown(_)
+                | other @ Event::ReloadRundown(_)
+                | other @ Event::OpenRundown(_)
+                | other @ Event::OpenRundownMenu(_)
+                | other @ Event::OpenRundownFromUrl(_)
+                | other @ Event::AddTemplateData(_)
+                | other @ Event::SaveRundown(_)
+                | other @ Event::OscOutputChanged(_)
+                | other @ Event::CloseRundown(_)
+                | other @ Event::ActiveRundownChanged(_)
+                | other @ Event::RundownItemSelected(_)
+                | other @ Event::LibraryItemSelected(_)
+                | other @ Event::NewRundown(_)
+                | other @ Event::NewRundownMenu(_)
+                | other @ Event::OpenRundownFromUrlMenu(_)
+                | other @ Event::DataChanged(_)
+                | other @ Event::MediaChanged(_)
+                | other @ Event::TemplateChanged(_)
+                | other @ Event::AllowRemoteTriggeringMenu(_)
+                | other @ Event::ImportPreset(_)
+                | other @ Event::ExportPreset(_)
+                | other @ Event::EmptyRundown(_)
+                | other @ Event::PresetChanged(_)
+                | other @ Event::RefreshLibrary(_)
+                | other @ Event::AutoRefreshLibrary(_)
+                | other @ Event::Preview(_)
+                | other @ Event::ChannelChanged(_)
+                | other @ Event::VideolayerChanged(_)
+                | other @ Event::LabelChanged(_)
+                | other @ Event::TargetChanged(_)
+                | other @ Event::DeviceChanged(_)
+                | other @ Event::SaveAsPreset(_)
+                | other @ Event::AddPresetItem(_)
+                | other @ Event::AddRundownItem(_)
+                | other @ Event::CompactView(_)
+                | other @ Event::ExecuteRundownItem(_)
+                | other @ Event::AllowRemoteTriggering(_)
+                | other @ Event::LockRundown(_)
+                | other @ Event::AutoPlayRundownItem(_)
+                | other @ Event::AutoPlayChanged(_)
+                | other @ Event::AutoPlayNextRundownItem(_)
+                | other @ Event::ShowAddTemplateDataDialog(_)
+                | other @ Event::MarkItemAsUsed(_)
+                | other @ Event::MarkItemAsUnused(_)
+                | other @ Event::MarkAllItemsAsUsed(_)
+                | other @ Event::MarkAllItemsAsUnused(_)
+                | other @ Event::CloseApplication(_)
+                | other @ Event::CopyItemProperties(_)
+                | other @ Event::PasteItemProperties(_)
+                | other @ Event::LibraryFilterChanged(_)
+                | other @ Event::ExportPresetMenu(_)
+                | other @ Event::SaveAsPresetMenu(_)
+                | other @ Event::ToggleFullscreen(_)
+                | other @ Event::SaveMenu(_)
+                | other @ Event::SaveAsMenu(_)
+                | other @ Event::RepositoryRundown(_)
+                | other @ Event::InsertRepositoryChanges(_)
+                | other @ Event::ReloadRundownMenu(_)
+                | other @ Event::ShowAddHttpGetDataDialog(_)
+                | other @ Event::ShowAddHttpPostDataDialog(_)
+                | other @ Event::BankAssignmentChanged(_)
+                | other @ Event::AssignBank(_)
+                | other @ Event::PlaybackProgress(_)
+                | other @ Event::ChannelActivity(_)
+                | other @ Event::AutoLoopCountdown(_)
+                | other @ Event::ClearDelayedCommands
+                | other @ Event::RundownGoTo { .. }
+                | other @ Event::MuteAudio { .. }
+                | other @ Event::DisconnectStream
+                | other @ Event::PlayoutAction { .. }
+                | other @ Event::ChannelCleared { .. }
+                | other @ Event::StopAllAutoLoops
+                | other @ Event::RundownStructureChanged
+                | other @ Event::RundownItemFired { .. }
+                | other @ Event::RundownItemStopped { .. }
+                | other @ Event::PreviewModeChanged { .. }
+                | other @ Event::PreviewModifierHeld { .. }
+                | other @ Event::AutostepModeChanged { .. }
+                | other @ Event::BigBoldModeChanged { .. }
+                | other @ Event::GatewayExitsChanged { .. } => {
+                    crate::host::main_menu::changes_for(&other)
+                        .into_iter()
+                        .map(|(command, on)| WindowEvent::MenuEnabled(command, on))
+                        .collect()
+                }
             })
             .collect()
     }
@@ -293,19 +416,26 @@ impl Services {
         };
         let mut open = true;
         let mut outcome = Outcome::Open;
-        egui::Window::new("Settings")
-            .collapsible(false)
-            // The original's `resize(1000, 740)`.
-            .default_size([1000.0, 740.0])
-            .open(&mut open)
+        let r = OsWindow::new("Settings")
+            // The original's `resize(1000, 740)` and `setMinimumSize(500, 400)`;
+            // `exec()`ed.
+            .behaviour(&caspar_common::dialog_behaviour::SETTINGS)
             .show(ctx, |ui| {
                 outcome = dialog.ui(ui, &mut env);
             });
+        open &= !r.close_requested;
+        if !open && outcome == Outcome::Open {
+            // The title bar's close: Qt's closeEvent is reject(), so the
+            // edits are thrown away as Cancel does.
+            outcome = dialog.cancel(&mut env);
+        }
+        if let Some(window) = &r.window {
+            // Drawn inside the main window (no system windows): read as a
+            // QDialog and keep the focus in it.
+            crate::a11y::modal_dialog(ctx, window, "Settings", Some("Search settings"));
+        }
         if self.settings_services.testing() {
             ctx.request_repaint_after(std::time::Duration::from_millis(50));
-        }
-        if !open {
-            outcome = Outcome::Cancelled;
         }
         if outcome == Outcome::Open {
             return None;

@@ -627,7 +627,8 @@ impl SheetsPanelModel {
         self.collapsed = !self.collapsed;
         self.settings.set(
             "PanelCollapsed_Sheets",
-            if self.collapsed { "true" } else { "false" },
+            // PanelHelper::setPanelCollapsed writes "" for expanded.
+            if self.collapsed { "true" } else { "" },
         );
     }
 

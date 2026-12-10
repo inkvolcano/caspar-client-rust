@@ -187,18 +187,30 @@ impl AudioLevelsPanel {
         let row = audio_meter::SIZE.x * tab.meters.len() as f32 + loudness_readout::WIDTH;
         // The fixed-size meters sit in the middle of the row's height, as
         // QHBoxLayout places them.
+        // The readout stretches to the row's whole height (its labels at
+        // the top, a stretch below them).
+        let row_top = ui.cursor().top() + 4.0;
+        let row_height = (ui.available_height() - 8.0).max(audio_meter::SIZE.y);
         let free = (ui.available_height() - 8.0 - audio_meter::SIZE.y).max(0.0);
         ui.add_space(4.0 + (free / 2.0).floor());
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 0.0;
-            ui.add_space(((ui.available_width() - row) / 2.0).max(4.0));
-            for meter in &mut tab.meters {
-                meter.ui(ui);
-            }
-            if let Some(readout) = &mut tab.readout {
-                readout.ui(ui, audio_meter::SIZE.y);
-            }
-        });
+        let readout_left = ui
+            .horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 0.0;
+                ui.add_space(((ui.available_width() - row) / 2.0).max(4.0));
+                for meter in &mut tab.meters {
+                    meter.ui(ui);
+                }
+                ui.cursor().left()
+            })
+            .inner;
+        if let Some(readout) = &mut tab.readout {
+            let rect = egui::Rect::from_min_size(
+                egui::pos2(readout_left, row_top),
+                egui::Vec2::new(loudness_readout::WIDTH, row_height),
+            );
+            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+            readout.ui(&mut child, row_height);
+        }
     }
 }
 

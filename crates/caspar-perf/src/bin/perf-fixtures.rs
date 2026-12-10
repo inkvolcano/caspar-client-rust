@@ -1,6 +1,7 @@
 //! Writes the bench workloads to files for the C++ timing oracle:
 //!
 //!     cargo run -p caspar-perf --bin perf-fixtures -- <dir>
+#![deny(missing_docs)]
 use std::{env, fs, path::PathBuf};
 
 use caspar_perf::*;

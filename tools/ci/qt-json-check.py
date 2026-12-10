@@ -33,9 +33,7 @@ NOT_QT = {
 # serde_json in a checked crate's source, each with why it is there. Shrink
 # this list; do not grow it without a reason a reviewer can check.
 ALLOWED = {
-    "crates/caspar-osc/src/json.rs": "only the doc comment names serde_json; the parser is a QJsonDocument port of its own that keeps lone surrogates as UTF-16, which qt_json reads as U+FFFD",
-    "crates/caspar-common/src/layout_preset.rs": "reads layout preset JSON; to move onto qt_json",
-    "crates/caspar-common/src/server_releases.rs": "reads GitHub's release list; to move onto qt_json",
+    "crates/caspar-ui/src/qt_file_dialog/mod.rs": "the window's own request/reply to its file dialog child process; both ends are this client",
     "crates/caspar-preview/src/media/ffmpeg.rs": "reads ffprobe's JSON, which the C++ client never parses",
     "crates/caspar-updater/src/client_update.rs": "reads GitHub's replies; to move onto qt_json",
     "crates/caspar-updater/src/json.rs": "QJsonValue accessors over GitHub's replies; to move onto qt_json",

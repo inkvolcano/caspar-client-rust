@@ -21,11 +21,11 @@ chrono = { workspace = true }
 caspar-common = { path = "../caspar-common" }
 caspar-commands = { path = "../caspar-commands" }
 caspar-db = { path = "../caspar-db" }
+caspar-settings = { path = "../caspar-settings" }
 caspar-web = { path = "../caspar-web" }
 qtcompat = { path = "../qtcompat", features = ["url"] }
 gethostname = { workspace = true }
 log = { workspace = true }
-roxmltree = { workspace = true }
 sha1 = { workspace = true }
 uuid = { workspace = true }
 egui = { workspace = true, optional = true }

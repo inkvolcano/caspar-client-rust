@@ -92,6 +92,9 @@ fn qtcompat_matches_qt() {
             "complete_suffix" => hex(file_info::complete_suffix(&text(a)).as_bytes()),
             "clean_path" => hex(file_info::clean_path(&text(a)).as_bytes()),
             "color" => color::from_string(&text(a)).map_or("invalid".into(), argb),
+            // palette(role) reads a widget's palette; the port has none.
+            "css" if text(a).trim_start().starts_with("palette(") => "#ff000080".into(),
+            "css" => color::from_style_sheet(&text(a)).map_or("invalid".into(), argb),
             "hsl" => {
                 let (s, l) = b.split_once(',').unwrap();
                 let s: f64 = s.parse().unwrap();

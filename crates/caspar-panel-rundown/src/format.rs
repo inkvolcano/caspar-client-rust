@@ -109,12 +109,13 @@ pub fn duration_label(readable: String) -> String {
 
 /// `timecodeToSeconds`: "hh:mm:ss:ff" or "hh:mm:ss.ff", frames ignored.
 pub fn timecode_to_seconds(timecode: &str) -> f64 {
-    let parts: Vec<&str> = timecode.split([':', '.', ';']).collect();
-    if parts.len() < 3 {
+    let mut parts = timecode.split([':', '.', ';']);
+    let (Some(hours), Some(minutes), Some(seconds)) = (parts.next(), parts.next(), parts.next())
+    else {
         return 0.0;
-    }
+    };
     let number = |s: &str| qtcompat::to_double_or_zero(s);
-    number(parts[0]) * 3600.0 + number(parts[1]) * 60.0 + number(parts[2])
+    number(hours) * 3600.0 + number(minutes) * 60.0 + number(seconds)
 }
 
 /// The movie and audio rows' duration label before the server reports the
@@ -234,6 +235,20 @@ impl GroupTypeCounts {
             "AUDIO" => self.audio += 1,
             _ => self.other += 1,
         }
+    }
+
+    /// How many lines [`lines`](Self::lines) has, without making them.
+    pub fn line_count(&self) -> usize {
+        [
+            self.images,
+            self.videos,
+            self.templates,
+            self.audio,
+            self.other,
+        ]
+        .iter()
+        .filter(|count| **count > 0)
+        .count()
     }
 
     /// The type list, one line per type present: "2 Images", "1 Video".

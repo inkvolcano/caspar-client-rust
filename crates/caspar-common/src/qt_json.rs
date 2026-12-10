@@ -186,10 +186,17 @@ impl From<usize> for Json {
 }
 
 impl From<f64> for Json {
-    /// `QJsonValue(double)`: stays a double, written in Qt's shortest form
-    /// (`1e+16`, not `10000000000000000`; checked against Qt 6.4).
+    /// `QJsonValue(double)`: a whole value no larger than 2^53 is held as an
+    /// integer (`4.25e10` is written `42500000000`), anything else stays a
+    /// double, written in Qt's shortest form (`1e+16`, not
+    /// `10000000000000000`). Both checked against Qt 6.4
+    /// (`caspar-sheets/tests/golden/json_numbers.golden`).
     fn from(d: f64) -> Self {
-        Json::Double(d)
+        if d.fract() == 0.0 && d.abs() <= 9_007_199_254_740_992.0 {
+            Json::Integer(d as i64)
+        } else {
+            Json::Double(d)
+        }
     }
 }
 
@@ -427,16 +434,31 @@ struct Parser<'a> {
     json: &'a [u8],
     at: usize,
     nesting: usize,
+    /// What a lone UTF-16 surrogate in a string becomes.
+    lone_surrogate: char,
 }
 
 type Parsed<T> = Result<T, ParseError>;
 
 /// `QJsonDocument::fromJson`: an object or an array, or Qt's error.
 pub fn parse(bytes: &[u8]) -> Parsed<Json> {
+    parse_with(bytes, '\u{FFFD}')
+}
+
+/// [`parse`], with each string as `QString::toUtf8()` hands it on: a lone
+/// UTF-16 surrogate (`"\ud800"`) becomes `?`, as Qt's UTF-8 encoder writes
+/// it. For C++ that reads the parsed strings only to send them out as UTF-8
+/// (the OSC-over-WebSocket listener).
+pub fn parse_as_utf8(bytes: &[u8]) -> Parsed<Json> {
+    parse_with(bytes, '?')
+}
+
+fn parse_with(bytes: &[u8], lone_surrogate: char) -> Parsed<Json> {
     let mut p = Parser {
         json: bytes,
         at: 0,
         nesting: 0,
+        lone_surrogate,
     };
     // eatBOM
     if bytes.len() > 3 && bytes[..3] == [0xef, 0xbb, 0xbf] {
@@ -710,7 +732,10 @@ impl Parser<'_> {
         if bom {
             units.remove(0);
         }
-        Ok((String::from_utf16_lossy(&units), bom))
+        let text = char::decode_utf16(units)
+            .map(|unit| unit.unwrap_or(self.lone_surrogate))
+            .collect();
+        Ok((text, bom))
     }
 
     fn escape(&mut self) -> Option<u32> {
@@ -1131,6 +1156,74 @@ mod tests {
         assert_eq!(
             to_compact(&document(b"[1e16]").unwrap()),
             "[10000000000000000]"
+        );
+    }
+}
+
+#[cfg(test)]
+mod mutants_tests {
+    //! Added by mutation testing (item 363). Each expectation is what Qt 6.4's
+    //! QJsonDocument does with the same input (oracle/common_mutants/probe.cpp).
+    use super::*;
+
+    fn nested(open: &str, inner: &str, close: &str, depth: usize) -> Vec<u8> {
+        format!("{}{inner}{}", open.repeat(depth), close.repeat(depth)).into_bytes()
+    }
+
+    #[test]
+    fn nesting_stops_after_1024_levels() {
+        assert!(parse(&nested("[", "", "]", 1024)).is_ok());
+        assert_eq!(
+            parse(&nested("[", "", "]", 1025)),
+            Err(ParseError::DeepNesting)
+        );
+        assert!(parse(&nested("{\"a\":", "1", "}", 1024)).is_ok());
+        assert_eq!(
+            parse(&nested("{\"a\":", "1", "}", 1025)),
+            Err(ParseError::DeepNesting)
+        );
+    }
+
+    #[test]
+    fn siblings_do_not_add_up_to_nesting() {
+        let arrays = format!("[{}]", vec!["[]"; 1100].join(","));
+        assert!(parse(arrays.as_bytes()).is_ok());
+        let objects = format!(
+            "{{{}}}",
+            (0..1100)
+                .map(|i| format!("\"k{i}\":{{}}"))
+                .collect::<Vec<_>>()
+                .join(",")
+        );
+        assert!(parse(objects.as_bytes()).is_ok());
+    }
+
+    #[test]
+    fn errors_at_the_very_end() {
+        // four hex digits and then nothing: the string is what is unfinished
+        assert_eq!(parse(b"[\"\\u0041"), Err(ParseError::UnterminatedString));
+        assert_eq!(parse(b"[\"\\u004"), Err(ParseError::IllegalEscapeSequence));
+        // a byte order mark alone is not skipped, and is no value
+        assert_eq!(parse(b"\xef\xbb\xbf"), Err(ParseError::IllegalValue));
+        assert!(parse(b"\xef\xbb\xbf[]").is_ok());
+    }
+
+    #[test]
+    fn whole_doubles_convert_to_int() {
+        assert_eq!(Json::Double(-3.0).int_or(7), -3);
+        assert_eq!(Json::Double(3.0).int_or(7), 3);
+        assert_eq!(Json::Double(2.5).int_or(7), 7);
+        assert_eq!(Json::Double(1e10).int_or(7), 7);
+        assert!(Json::Double(0.5).numeric() && Json::Integer(1).numeric());
+        assert!(!Json::String("1".into()).numeric() && !Some(&Json::Null).numeric());
+    }
+
+    #[test]
+    fn indented_arrays_put_a_comma_after_all_but_the_last() {
+        let value = parse(b"[1,2,[3,4],{\"k\":[5]}]").unwrap();
+        assert_eq!(
+            to_indented(&value),
+            "[\n    1,\n    2,\n    [\n        3,\n        4\n    ],\n    {\n        \"k\": [\n            5\n        ]\n    }\n]\n"
         );
     }
 }

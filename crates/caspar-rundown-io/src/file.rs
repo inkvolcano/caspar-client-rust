@@ -19,7 +19,10 @@ pub enum Opened {
     NotRead,
     /// The file is now this tab's rundown. `loaded` is false when its XML
     /// was refused; the operator has been told which file and why.
-    Read { loaded: bool },
+    Read {
+        /// Whether the rundown's XML was taken.
+        loaded: bool,
+    },
 }
 
 /// What File > Save or Save As needs next.
@@ -129,6 +132,13 @@ impl RundownFile {
     /// The hash of what the recovery copy holds; empty when there is none.
     pub fn auto_save_hash(&self) -> &str {
         &self.auto_save_hash
+    }
+
+    /// Records a recovery copy written for this tab elsewhere (an auto-save
+    /// tick on another thread, [`crate::autosave::adopt_detached`]).
+    pub fn set_auto_save(&mut self, path: &str, hash: &str) {
+        self.auto_save_path = path.to_string();
+        self.auto_save_hash = hash.to_string();
     }
 
     /// `openRundownFromUrl` / `doOpenRundownFromUrl`, the part that is file
@@ -280,7 +290,8 @@ impl RundownFile {
         let data = tab.serialise();
         keep_version(&path, &data, env.now, versions_kept(env));
 
-        let _ = fs::remove_file(&path);
+        // QFile::remove: refuses a read-only file on Windows.
+        let _ = qtcompat::file::remove(&path);
 
         match fs::File::create(&path).and_then(|mut file| file.write_all(&data)) {
             Ok(()) => {
@@ -582,5 +593,25 @@ mod tests {
         assert!(stem.len() + " 99.xml.part".len() <= 255);
         // Shorter names are unchanged.
         assert_eq!(auto_save_stem_for("/shows/Tonight.xml"), "Tonight");
+    }
+
+    #[test]
+    fn a_stem_is_cut_back_to_the_start_of_a_character() {
+        // 'a' then two-byte characters: byte 200 is in the middle of one.
+        let stem = cap_stem(format!("a{}", "é".repeat(120)));
+        assert_eq!(stem.len(), 199);
+        assert_eq!(stem, format!("a{}", "é".repeat(99)));
+    }
+
+    #[test]
+    fn only_a_copy_that_could_not_be_read_is_not_opened_as_the_original() {
+        assert!(Recovered::Opened.as_original());
+        assert!(Recovered::NotLoaded.as_original());
+        assert!(!Recovered::NotRead.as_original());
+    }
+
+    #[test]
+    fn a_file_rundown_is_not_a_repository_rundown() {
+        assert!(!RundownFile::new().is_repository_rundown());
     }
 }

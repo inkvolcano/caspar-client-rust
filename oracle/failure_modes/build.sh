@@ -84,6 +84,37 @@ OUT="$CASES/golden/original.txt"
         echo "== qfile-full $size"
         "$ORACLE" qfile-full $size
     done
+    # Item 299: permissions. Run as an ordinary user (root ignores modes):
+    # nobody when this script runs as root.
+    PERM=$(mktemp -d /tmp/caspar-perm.XXXXXX)
+    chmod 755 "$PERM"
+    cp "$ORACLE" "$PERM/oracle"
+    as_user() {
+        if [ "$(id -u)" = 0 ]; then
+            chown -R nobody "$PERM"
+            setpriv --reuid=nobody --regid=nogroup --clear-groups env HOME="$PERM" "$@"
+        else
+            "$@"
+        fi
+    }
+    perm_case() { # name, then the setup has been done under $PERM/case
+        echo "== perm $1"
+        as_user "$PERM/oracle" db-write "$2" 2>&1 | sed "s|$PERM/||g"
+        chmod -R u+rwX "$PERM/case" 2>/dev/null || true
+        rm -rf "$PERM/case"
+    }
+    mkdir -p "$PERM/case"; cp "$BUILD/whole.s3db" "$PERM/case/Database.s3db"; chmod 444 "$PERM/case/Database.s3db"
+    perm_case db-readonly-file "$PERM/case/Database.s3db"
+    mkdir -p "$PERM/case"; cp "$BUILD/whole.s3db" "$PERM/case/Database.s3db"; chmod 644 "$PERM/case/Database.s3db"
+    [ "$(id -u)" = 0 ] && chown -R nobody "$PERM/case"; chmod 555 "$PERM/case"
+    perm_case db-readonly-folder "$PERM/case/Database.s3db"
+    mkdir -p "$PERM/case"; cp "$BUILD/whole.s3db" "$PERM/case/Database.s3db"; chmod 000 "$PERM/case/Database.s3db"
+    perm_case db-unreadable "$PERM/case/Database.s3db"
+    mkdir -p "$PERM/case"; chmod 555 "$PERM/case"
+    perm_case home-readonly "$PERM/case/.CasparCG/Client/Database.s3db"
+    mkdir -p "$PERM/case"
+    perm_case home-unicode-spaces "$PERM/case/Thé Studio/ホーム dir/.CasparCG/Client/Database.s3db"
+    rm -rf "$PERM"
 } | sed "s|$FIX/||g; s|$BUILD/||g" > "$OUT"
 
 echo "wrote $OUT"

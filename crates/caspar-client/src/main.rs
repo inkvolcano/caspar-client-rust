@@ -7,6 +7,7 @@
 //! crash records (`caspar-log`), the startup guard and its safe start prompt,
 //! and the library, device, OSC and GPI managers (`caspar_core::ClientCore`,
 //! `caspar_ui::services`).
+#![deny(missing_docs)]
 #![deny(
     unsafe_code,
     unsafe_op_in_unsafe_fn,
@@ -129,6 +130,10 @@ fn startup_check(home: &std::path::Path) -> (StartupGuard, bool, Last) {
 }
 
 fn main() -> ExitCode {
+    // Started again to show Qt's own file dialog (caspar_ui::qt_file_dialog).
+    if caspar_ui::qt_file_dialog::child_main() {
+        return ExitCode::SUCCESS;
+    }
     // `QElapsedTimer startClock`: the startup line counts from here.
     caspar_ui::frame_stats::mark_process_start();
     // `AppNap appNap;` on Q_OS_MAC: held until main returns.
@@ -195,6 +200,7 @@ fn main() -> ExitCode {
         did_not_close: last == Last::DidNotClose,
         start_commands: Vec::new(),
         started_at: Some(started_at),
+        no_system_emoji: false,
     };
     let result = caspar_ui::run(options);
     // The window and the QProcess children it owned are gone with
