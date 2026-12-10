@@ -6,7 +6,9 @@
 //! moment, in the order they were started. A timer started with an interval
 //! of 0 does not fire inside the call that started it, but on the next pass
 //! of the event loop - so when a group plays five items with no delay, all
-//! five are scheduled first and then play in rundown order.
+//! five are scheduled first and then play in rundown order. And a pass of
+//! the event loop serves the timers that had expired when it began: one
+//! started by a slot during the pass waits for the next pass.
 //!
 //! The queue here keeps exactly that order against a clock the caller
 //! supplies (milliseconds, any origin), so it runs the same under a test as
@@ -120,17 +122,26 @@ impl<K: Copy + PartialEq> TimerQueue<K> {
         self.queue.keys().next().map(|&(due, _)| due)
     }
 
-    /// The next timer due by `now_ms`, removed from the queue. `skip` names
-    /// timers that may not be taken: Qt fires a timer at most once per pass
-    /// of the event loop, so one that was restarted with a zero interval by
-    /// its own slot waits for the next pass.
-    pub fn take_due(&mut self, now_ms: u64, skip: &[(K, TimerKind)]) -> Option<Fired<K>> {
+    /// A mark for [`TimerQueue::take_due`]: every timer started from now on
+    /// is "after" it.
+    pub fn pass(&self) -> Pass {
+        Pass(self.next_sequence)
+    }
+
+    /// The next timer due by `now_ms` that was already running when `pass`
+    /// was taken, removed from the queue.
+    ///
+    /// Qt decides at the start of a pass of the event loop which timers
+    /// have expired and serves only those: a timer that a slot starts
+    /// during the pass, even with an interval of 0, is served in the next
+    /// pass. So is one that a slot restarts.
+    pub fn take_due(&mut self, now_ms: u64, pass: Pass) -> Option<Fired<K>> {
         let key = self
             .queue
-            .iter()
-            .take_while(|(&(due, _), _)| due <= now_ms)
-            .find(|(_, entry)| !skip.contains(entry))
-            .map(|(&key, _)| key)?;
+            .keys()
+            .take_while(|&&(due, _)| due <= now_ms)
+            .find(|&&(_, sequence)| sequence < pass.0)
+            .copied()?;
         let (item, kind) = self.queue.remove(&key)?;
         Some(Fired {
             item,
@@ -139,6 +150,10 @@ impl<K: Copy + PartialEq> TimerQueue<K> {
         })
     }
 }
+
+/// See [`TimerQueue::pass`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Pass(u64);
 
 #[cfg(test)]
 mod tests {
@@ -149,7 +164,8 @@ mod tests {
 
     fn drain(queue: &mut TimerQueue<u8>, now: u64) -> Vec<(u8, TimerKind)> {
         let mut out = Vec::new();
-        while let Some(fired) = queue.take_due(now, &[]) {
+        let pass = queue.pass();
+        while let Some(fired) = queue.take_due(now, pass) {
             out.push((fired.item, fired.kind));
         }
         out
@@ -205,13 +221,17 @@ mod tests {
     }
 
     #[test]
-    fn a_skipped_timer_stays_for_the_next_pass() {
+    fn a_timer_started_during_a_pass_waits_for_the_next() {
         let mut queue = TimerQueue::new();
         queue.start(1, PLAY, 0, 0);
+        let pass = queue.pass();
+        let fired = queue.take_due(0, pass).unwrap();
+        assert_eq!((fired.item, fired.due_ms), (1, 0));
+        // The slot of 1 starts 2, and starts itself again, with no delay.
         queue.start(2, PLAY, 0, 0);
-        let fired = queue.take_due(0, &[(1, PLAY)]).unwrap();
-        assert_eq!((fired.item, fired.due_ms), (2, 0));
-        assert_eq!(queue.take_due(0, &[(1, PLAY)]), None);
-        assert_eq!(drain(&mut queue, 0), [(1, PLAY)]);
+        queue.start(1, PLAY, 0, 0);
+        assert_eq!(queue.take_due(0, pass), None);
+        assert_eq!(queue.next_deadline(), Some(0));
+        assert_eq!(drain(&mut queue, 0), [(2, PLAY), (1, PLAY)]);
     }
 }

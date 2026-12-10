@@ -188,6 +188,23 @@ impl<C: PlayoutSource> Player<C> {
         events
     }
 
+    /// `executePlay` on a row's widget, called directly (see
+    /// [`Engine::execute_play`]).
+    pub fn execute_play(
+        &mut self,
+        host: &dyn Host,
+        env: &dyn Env,
+        now_ms: u64,
+        item: ItemId,
+    ) -> Vec<Event> {
+        let mut events = Vec::new();
+        if let Some((device, fresh)) = current(&self.rundown, item) {
+            let outputs = self.engine.execute_play(item, &device, fresh, env, now_ms);
+            self.handle(outputs, host, env, now_ms, &mut events);
+        }
+        events
+    }
+
     /// `clearDelayedCommands` on a row.
     pub fn clear_delayed_commands(
         &mut self,
@@ -222,6 +239,15 @@ impl<C: PlayoutSource> Player<C> {
                             env,
                             now_ms,
                         );
+                        self.handle(outputs, host, env, now_ms, events);
+                    }
+                    // The mixer preview: `executePlay()` straight on the
+                    // row, past the playout switch.
+                    Effect::ExecutePlay { item } => {
+                        let Some((device, fresh)) = current(&self.rundown, item) else {
+                            continue;
+                        };
+                        let outputs = self.engine.execute_play(item, &device, fresh, env, now_ms);
                         self.handle(outputs, host, env, now_ms, events);
                     }
                     Effect::RequestEndOfClip { item } => self.engine.request_end_of_clip(item),

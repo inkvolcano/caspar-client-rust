@@ -1,0 +1,93 @@
+# caspar-onair: differences from the original
+
+`caspar-onair` is the layer that makes a rundown item reach a server. The
+original has no such layer: each item widget calls its devices and owns its
+timers. See `src/lib.rs` for how the pieces map.
+
+## Deliberate differences
+
+- **The Auto-Loop ticks exactly once a second.** `AutoLoopController`'s 1 Hz
+  timer is a default (coarse) `QTimer`, which Qt lets run up to 5% off so it
+  can share wake-ups: on the oracle's run a two second loop fired after
+  1900 ms, 1950 ms or 2000 ms depending on where in the second it was
+  started. The port counts 1000 ms per tick. The Delay and Duration timers
+  (`ItemScheduler`) are precise timers in the original and are matched to the
+  millisecond.
+- **A rundown plays on its own task, not on the window's thread.** The
+  original's timers are served by the GUI event loop, so a slow repaint or a
+  modal dialog delays a scheduled play. Here the timers of a rundown are
+  served by a tokio task and are not held up by drawing. The order of
+  commands is unchanged: they are decided and written under one lock.
+
+## Original behaviour kept on purpose
+
+- **A delay of 0 is not "now".** Play on an item with no delay starts a
+  zero-interval timer; the command goes out on the next pass of the event
+  loop, after every other item the same key press reached has been
+  scheduled. `Player::execute` therefore returns no command for it and the
+  next `poll` does. Play Now, and Play on a movie with AutoPlay, send inside
+  the call.
+- **Timers due at the same moment fire in the order they were started**, and
+  starting a timer again moves it behind the others
+  (`tests/golden/timers.golden`).
+- **A timer started by another timer's slot waits for the next pass of the
+  event loop**, even with nothing to wait for: when a still's Duration ends
+  and autoplay schedules the next item, timers that were already due are
+  served first. `Engine::poll` is one pass; `OnAir` runs the next at once.
+- **A stop is due Delay + Duration after the item was scheduled**, not
+  Duration after it actually played.
+- **The scheduler reads `DelayType` and `DurationUnit` when it is called**,
+  not what the item passes it, so the two units are independent and a
+  change of setting does not move a timer that is already running.
+- **Frames are converted at the channel's rate truncated to a whole
+  number** (29.97 is 29), and with no rate at all a delay in frames is 0.
+- **Every command is offered to every shadow** whether or not the item's
+  own server is connected, and a server that is its own shadow gets it
+  twice.
+- **Servers and settings are read again for every command and every
+  timer.** A shadow that connects between an item's play and its stop gets
+  the stop.
+- **A stop from the Duration timer does not end an Auto-Loop**; only the
+  operator's Stop, a Clear, Stop All Auto-Loops, or a Clear Output on the
+  item's channel does.
+- **`clearDelayedCommands` differs per item type** (see
+  `caspar-playout/src/clear_delayed.rs`): a movie keeps its autoplay flags,
+  a template keeps its hand-over, a solid colour keeps "playing". In the
+  original it is only ever called by the Shotbox when a row is removed;
+  `EventManager::fireClearDelayedCommands` has no caller and
+  `RundownTreeWidget::clearDelayedCommands` walks an item that is never
+  set.
+
+- **A removed row sends no "loop ended" event.** Destroying an item widget
+  whose Auto-Loop is running leaves its row in the Activity panel showing
+  the last countdown; `Engine::remove` sends nothing either.
+
+## Left for the layers above
+
+- **The command type.** `PlayoutSource` is implemented for the real
+  `caspar_commands::Command` by the thread joining commands, rundown and
+  playout (item 28); this crate's tests use their own command type.
+- **OSC subscriptions.** `osc::filters` gives the four addresses a movie
+  listens to and `Player::movie_osc` takes the values; subscribing them in
+  the `OscSubscriptionRegistry` when a row's server, channel or layer
+  changes belongs to whoever hosts the rundown (the registry dispatches on
+  the UI side).
+- **What control items ask for besides AMCP** (GPO pulse, OSC out, HTTP,
+  programs, key presses, Go To Top/Bottom) comes out as
+  `Event::Item(Output::Control { .. })` for the host to carry out. Stop All
+  Auto-Loops is carried out here for this rundown and passed on for the
+  others.
+- **Events for the panels** (activity, countdown, playback progress, the
+  still's progress bar, status bar lines) come out as `Event`s; mapping
+  them onto `caspar_core::EventManager` is the host's.
+- **Cross-tab autoplay and gateways**: `Effect::CrossTabGateway*` is passed
+  on untouched.
+
+## The oracle
+
+`oracle/caspar-onair/build.sh <casparcg-client>` compiles the original
+`ItemScheduler.cpp` and `AutoLoopController.cpp` (with `DatabaseManager` and
+`EventManager` replaced by two small headers) and runs them on real
+`QTimer`s through `tests/golden/timers.cases`. `tests/timer_order.rs` runs
+the same scenarios on the engine with a counted clock. It needs only
+`qt6-base-dev` and takes about half a minute, because the timers are real.

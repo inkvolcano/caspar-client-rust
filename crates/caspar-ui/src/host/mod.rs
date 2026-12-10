@@ -2,5 +2,9 @@
 //! the commands of one menu area off [`Shell::queued`](crate::shell::Shell)
 //! and runs them on the hosted panels and the running client.
 
+pub mod action;
 pub mod commands;
 pub mod help;
+pub mod ops;
+pub mod repository;
+pub mod sheets;

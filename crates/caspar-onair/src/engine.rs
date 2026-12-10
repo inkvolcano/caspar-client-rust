@@ -133,6 +133,26 @@ impl<K: Copy + Ord> Engine<K> {
         out
     }
 
+    /// `executePlay` on the item's widget, called directly: what its play
+    /// timer runs, with no delay, no scheduler and nothing cancelled. The
+    /// Inspector's live preview of a mixer value does this
+    /// (`EventManager::preview`).
+    pub fn execute_play(
+        &mut self,
+        key: K,
+        device: &str,
+        fresh: PlayItem,
+        env: &dyn Env,
+        now_ms: u64,
+    ) -> Vec<Output<K>> {
+        self.set_item(key, device, fresh);
+        let mut out = Vec::new();
+        self.with_item(key, env, now_ms, &mut out, |item, ctx, outside| {
+            Some(item.fire(TimerKind::Play(SchedulerId::Main), ctx, outside))
+        });
+        out
+    }
+
     /// When the next timer is due.
     pub fn next_deadline(&self) -> Option<u64> {
         self.timers.next_deadline()
@@ -143,9 +163,10 @@ impl<K: Copy + Ord> Engine<K> {
         self.timers.is_empty()
     }
 
-    /// Runs every timer due by `now_ms`, in Qt's order. A timer restarted
-    /// by its own slot with nothing to wait for is left for the next call,
-    /// as Qt leaves it for the next pass of the event loop.
+    /// One pass of the event loop: runs the timers that are due by `now_ms`
+    /// as the call begins, in Qt's order. A timer that one of them starts
+    /// is left for the next call even when it has nothing to wait for, so
+    /// call again while [`Engine::next_deadline`] is not in the future.
     pub fn poll(&mut self, env: &dyn Env, now_ms: u64) -> Vec<Output<K>> {
         self.poll_with(env, now_ms, &mut |_| None)
     }
@@ -161,9 +182,8 @@ impl<K: Copy + Ord> Engine<K> {
         refresh: &mut dyn FnMut(K) -> Option<(String, PlayItem)>,
     ) -> Vec<Output<K>> {
         let mut out = Vec::new();
-        let mut fired_this_pass = Vec::new();
-        while let Some(fired) = self.timers.take_due(now_ms, &fired_this_pass) {
-            fired_this_pass.push((fired.item, fired.kind));
+        let pass = self.timers.pass();
+        while let Some(fired) = self.timers.take_due(now_ms, pass) {
             if let Some((device, fresh)) = refresh(fired.item) {
                 self.set_item(fired.item, &device, fresh);
             }

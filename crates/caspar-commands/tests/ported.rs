@@ -358,8 +358,8 @@ mod shell_command_test {
 
     // quotedPathsSplitTheWayATerminalWouldSplitThem and
     // anEmptyCommandLineYieldsNoProgram test QProcess::splitCommand, which the
-    // shell command widget calls; they are ported with its port,
-    // caspar_playout::control::shell_command::split_command.
+    // shell command widget calls; they are ported next to that port, in
+    // caspar-playout's control::tests::shell_command_test.
 }
 
 // -------------------------------------------------- CloneGroupRegistryTest
