@@ -178,6 +178,9 @@ impl GalleyCache {
                 },
                 round_output_to_gui: job.round_output_to_gui,
                 keep_trailing_whitespace: job.keep_trailing_whitespace,
+                // Patch (CasparCG client): bidi text (EL-13).
+                text_direction: job.text_direction,
+                mirror_halign_in_rtl: job.mirror_halign_in_rtl,
             };
 
             // Add overlapping sections:

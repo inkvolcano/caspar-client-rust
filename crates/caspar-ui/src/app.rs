@@ -270,6 +270,7 @@ impl CasparApp {
         cc.egui_ctx.set_fonts(theme::fonts());
         // ClearType like Qt on Windows, where the OpenGL context can blend it.
         theme::cleartype::allow(cc.gl.as_deref());
+        crate::emoji_font::install(&cc.egui_ctx);
         // The rundown's reference images are PNG, JPEG, BMP or GIF bytes.
         egui_extras::install_image_loaders(&cc.egui_ctx);
         let mut opened = None;

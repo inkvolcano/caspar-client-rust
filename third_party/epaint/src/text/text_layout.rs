@@ -20,7 +20,8 @@ use crate::{
 
 use super::{
     ByteRangeExt as _, Galley, Glyph, LayoutJob, LayoutSection, PlacedRow, Row, RowVisuals,
-    TextFormat, VariationCoords,
+    // Patch (CasparCG client): bidi text (EL-13).
+    TextDirection, TextFormat, VariationCoords,
     family::FamilyKey,
     font_face::{FontFace, GlyphInfo, ShapedGlyph},
     glyph_atlas::{GlyphAllocation, OutlineGlyph, RasterGlyphAllocation},
@@ -76,6 +77,10 @@ struct Paragraph {
     ///
     /// See [`LayoutSection::wrap_indent`].
     pub wrap_indent: f32,
+// Patch (CasparCG client): bidi text (EL-13).
+
+    /// The paragraph's base direction is right to left.
+    pub rtl: bool,
 }
 
 impl Paragraph {
@@ -86,7 +91,268 @@ impl Paragraph {
             glyphs: vec![],
             empty_paragraph_height: 0.0,
             wrap_indent: 0.0,
+            // Patch (CasparCG client): bidi text (EL-13).
+            rtl: false,
         }
+    }
+}
+
+// ----------------------------------------------------------------------------
+// Bidirectional text (Unicode Standard Annex #9), as Qt lays it out.
+
+/// The resolved bidi levels of a job's text, and each paragraph's direction.
+struct BidiLevels {
+    /// One level per byte of [`LayoutJob::text`]; empty when every level is 0.
+    levels: Vec<u8>,
+
+    /// Base direction of each paragraph, in the order `layout_section` makes them.
+    paragraph_rtl: Vec<bool>,
+}
+
+impl BidiLevels {
+    fn new(job: &LayoutJob) -> Self {
+        let text = job.text.as_str();
+        let mut levels = Vec::new();
+        let mut paragraph_rtl = Vec::new();
+        let mut start = 0;
+        loop {
+            let end = if job.break_on_newline {
+                text[start..].find('\n').map_or(text.len(), |i| start + i)
+            } else {
+                text.len()
+            };
+            let paragraph = &text[start..end];
+            let forced = match job.text_direction {
+                TextDirection::Auto => None,
+                TextDirection::LeftToRight => Some(unicode_bidi::Level::ltr()),
+                TextDirection::RightToLeft => Some(unicode_bidi::Level::rtl()),
+            };
+            if job.text_direction == TextDirection::RightToLeft || may_run_right_to_left(paragraph)
+            {
+                let info = unicode_bidi::BidiInfo::new(paragraph, forced);
+                if levels.is_empty() {
+                    levels.resize(start, 0);
+                }
+                let first = levels.len();
+                levels.extend(info.levels.iter().map(|level| level.number()));
+                outside_levels_for_embedding_controls(
+                    paragraph,
+                    &mut levels[first..],
+                    info.paragraphs.first().map_or(0, |p| p.level.number()),
+                );
+                paragraph_rtl.push(info.paragraphs.first().is_some_and(|p| p.level.is_rtl()));
+            } else {
+                if !levels.is_empty() {
+                    levels.resize(end, 0);
+                }
+                paragraph_rtl.push(false);
+            }
+            if end == text.len() {
+                break;
+            }
+            if !levels.is_empty() {
+                levels.push(0); // the '\n'
+            }
+            start = end + 1;
+        }
+        Self {
+            levels,
+            paragraph_rtl,
+        }
+    }
+
+    fn paragraph_rtl(&self, index: usize) -> bool {
+        self.paragraph_rtl.get(index).copied().unwrap_or(false)
+    }
+
+    /// The levels of `segment`, a slice of `text`, or `None` when they are all 0.
+    fn of<'a>(&'a self, text: &str, segment: &str) -> Option<&'a [u8]> {
+        if self.levels.is_empty() {
+            return None;
+        }
+        let offset = segment.as_ptr() as usize - text.as_ptr() as usize;
+        self.levels.get(offset..offset + segment.len())
+    }
+}
+
+/// Rule X9 removes the embedding and override controls (LRE, RLE, LRO, RLO, PDF);
+/// they still get a glyph here, for the cursor. Like Qt, give an opening control
+/// the level before it and PDF the level after it, so each sits outside the
+/// run it opens or closes.
+fn outside_levels_for_embedding_controls(text: &str, levels: &mut [u8], paragraph_level: u8) {
+    use unicode_bidi::BidiClass::{LRE, LRO, PDF, RLE, RLO};
+    for (i, c) in text.char_indices() {
+        let class = unicode_bidi::bidi_class(c);
+        let level = match class {
+            LRE | RLE | LRO | RLO => i
+                .checked_sub(1)
+                .and_then(|j| levels.get(j))
+                .copied()
+                .unwrap_or(paragraph_level),
+            PDF => levels
+                .get(i + c.len_utf8())
+                .copied()
+                .unwrap_or(paragraph_level),
+            _ => continue,
+        };
+        levels[i..i + c.len_utf8()].fill(level);
+    }
+}
+
+/// Does the first paragraph of `text` read right to left? (Its first strong character, rule P2/P3,
+/// like Qt's `QString::isRightToLeft`.) Text with no strong character reads left to right.
+pub fn starts_right_to_left(text: &str) -> bool {
+    may_run_right_to_left(text)
+        && unicode_bidi::get_base_direction(text) == unicode_bidi::Direction::Rtl
+}
+
+/// Could the text hold right-to-left characters? (Strong R/AL, or an explicit RTL control.)
+fn may_run_right_to_left(text: &str) -> bool {
+    use unicode_bidi::BidiClass::{AL, FSI, R, RLE, RLI, RLO};
+    text.chars().any(|c| {
+        // Every right-to-left letter and control is above U+058F.
+        u32::from(c) > 0x58F && matches!(unicode_bidi::bidi_class(c), R | AL | RLE | RLO | RLI | FSI)
+    })
+}
+
+/// Rule L2: the visual order of runs with these levels, left to right.
+fn visual_order(levels: &[u8]) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..levels.len()).collect();
+    let (Some(&max), Some(&min)) = (levels.iter().max(), levels.iter().min()) else {
+        return order;
+    };
+    let lowest_odd = min | 1;
+    for level in (lowest_odd..=max).rev() {
+        let mut i = 0;
+        while i < order.len() {
+            if levels[order[i]] >= level {
+                let mut j = i;
+                while j < order.len() && levels[order[j]] >= level {
+                    j += 1;
+                }
+                order[i..j].reverse();
+                i = j;
+            } else {
+                i += 1;
+            }
+        }
+    }
+    order
+}
+
+/// Puts a row's glyphs where the bidirectional algorithm shows them (rules L1 and L2),
+/// keeping them in logical order. A run shaped right to left keeps the positions the
+/// shaper gave it, so joined letters stay joined; each run moves by whole pixels.
+///
+/// `Glyph::visual_x` is still in the paragraph's frame (line breaking moves only
+/// `pos.x`), so a right-to-left glyph lands on the whole pixel it was rasterized for.
+fn reorder_row(point_scale: PointScale, placed_row: &mut PlacedRow) {
+    let row = Arc::make_mut(&mut placed_row.row);
+    if !row.right_to_left && row.glyphs.iter().all(|g| g.bidi_level == 0) {
+        row.bidi = false;
+        return;
+    }
+    row.bidi = true;
+    if row.glyphs.is_empty() {
+        return;
+    }
+    let paragraph_level = u8::from(row.right_to_left);
+
+    // Which way each glyph was shaped, before L1 changes levels.
+    let shaped_rtl: Vec<bool> = row.glyphs.iter().map(Glyph::is_rtl).collect();
+
+    // L1: separators, and whitespace before them and at the end of the row,
+    // go to the paragraph level.
+    {
+        use unicode_bidi::BidiClass::{B, BN, FSI, LRE, LRI, LRO, PDF, PDI, RLE, RLI, RLO, S, WS};
+        let mut reset = true;
+        for glyph in row.glyphs.iter_mut().rev() {
+            let class = unicode_bidi::bidi_class(glyph.chr);
+            if matches!(class, S | B) {
+                glyph.bidi_level = paragraph_level;
+                reset = true;
+            } else if reset
+                && matches!(class, WS | FSI | LRI | RLI | PDI | BN | LRE | RLE | LRO | RLO | PDF)
+            {
+                glyph.bidi_level = paragraph_level;
+            } else {
+                reset = false;
+            }
+        }
+    }
+
+    // Blocks: neighbouring glyphs of the same shaping run and level.
+    struct Block {
+        range: Range<usize>,
+        rtl: bool,
+        /// Left edge where the block is drawn now: its glyphs' `visual_x` for a
+        /// run shaped right to left, else `pos.x`.
+        left: f32,
+        /// Left edge in the logical (left-to-right) layout line breaking used.
+        logical_left: f32,
+    }
+    let mut blocks: Vec<Block> = Vec::new();
+    let mut block_levels: Vec<u8> = Vec::new();
+    for (i, glyph) in row.glyphs.iter().enumerate() {
+        let rtl = shaped_rtl[i];
+        let x = if rtl { glyph.visual_x } else { glyph.pos.x };
+        let same = i > 0
+            && row.glyphs[i - 1].run == glyph.run
+            && row.glyphs[i - 1].bidi_level == glyph.bidi_level
+            && shaped_rtl[i - 1] == rtl;
+        if same && let Some(block) = blocks.last_mut() {
+            block.range.end = i + 1;
+            block.left = block.left.min(x);
+            block.logical_left = block.logical_left.min(glyph.pos.x);
+        } else {
+            blocks.push(Block {
+                range: i..i + 1,
+                rtl,
+                left: x,
+                logical_left: glyph.pos.x,
+            });
+            block_levels.push(glyph.bidi_level);
+        }
+    }
+
+    // Each block is as wide as the logical layout made it (up to the next
+    // block), so blocks that keep their place do not move at all.
+    let logical_right = row
+        .glyphs
+        .iter()
+        .map(Glyph::max_x)
+        .fold(f32::NEG_INFINITY, f32::max);
+    let widths: Vec<f32> = (0..blocks.len())
+        .map(|i| {
+            let end = blocks.get(i + 1).map_or(logical_right, |next| next.logical_left);
+            (end - blocks[i].logical_left).max(0.0)
+        })
+        .collect();
+    let mut x = blocks[0].logical_left;
+    for index in visual_order(&block_levels) {
+        let block = &blocks[index];
+        let shift = if block.rtl {
+            point_scale.round_to_pixel(x - block.left)
+        } else {
+            x - block.logical_left
+        };
+        for glyph in &mut row.glyphs[block.range.clone()] {
+            let from = if block.rtl { glyph.visual_x } else { glyph.pos.x };
+            glyph.pos.x = point_scale.round_to_pixel(from + shift);
+            glyph.visual_x = glyph.pos.x;
+        }
+        x += widths[index];
+    }
+}
+
+/// The glyphs of a row in the order they are shown, left to right.
+fn glyphs_left_to_right(row: &Row) -> alloc::borrow::Cow<'_, [Glyph]> {
+    if row.bidi {
+        let mut glyphs = row.glyphs.clone();
+        glyphs.sort_by(|a, b| a.pos.x.total_cmp(&b.pos.x));
+        alloc::borrow::Cow::Owned(glyphs)
+    } else {
+        alloc::borrow::Cow::Borrowed(&row.glyphs)
     }
 }
 
@@ -116,9 +382,13 @@ pub(crate) fn layout(fonts: &mut FontsImpl, pixels_per_point: f32, job: Arc<Layo
 
     // For most of this we ignore the y coordinate:
 
+    // Patch (CasparCG client): bidi text (EL-13).
+    let bidi = BidiLevels::new(&job);
     let mut paragraphs = vec![Paragraph::from_section_index(0)];
+    paragraphs[0].rtl = bidi.paragraph_rtl(0);
     {
         let mut shape_buffer = fonts.take_shape_buffer();
+        let mut next_run = 0;
         for (section_index, section) in job.sections.iter().enumerate() {
             layout_section(
                 fonts,
@@ -128,6 +398,9 @@ pub(crate) fn layout(fonts: &mut FontsImpl, pixels_per_point: f32, job: Arc<Layo
                 section_index as u32,
                 section,
                 &mut paragraphs,
+                // Patch (CasparCG client): bidi text (EL-13).
+                &bidi,
+                &mut next_run,
             );
         }
         fonts.return_shape_buffer(shape_buffer);
@@ -147,17 +420,32 @@ pub(crate) fn layout(fonts: &mut FontsImpl, pixels_per_point: f32, job: Arc<Layo
         }
     }
 
-    let justify = job.justify && job.wrap.max_width.is_finite();
+    // Patch (CasparCG client): bidi text (EL-13).
+    for placed_row in &mut rows {
+        reorder_row(point_scale, placed_row);
+    }
 
-    if justify || job.halign != Align::LEFT {
+    let justify = job.justify && job.wrap.max_width.is_finite();
+    let mirror = job.mirror_halign_in_rtl && rows.iter().any(|row| row.right_to_left);
+
+    if justify || job.halign != Align::LEFT || mirror {
         let num_rows = rows.len();
         for (i, placed_row) in rows.iter_mut().enumerate() {
             let is_last_row = i + 1 == num_rows;
             let justify_row = justify && !placed_row.ends_with_newline && !is_last_row;
+            let halign = if job.mirror_halign_in_rtl && placed_row.right_to_left {
+                match job.halign {
+                    Align::LEFT => Align::RIGHT,
+                    Align::RIGHT => Align::LEFT,
+                    Align::Center => Align::Center,
+                }
+            } else {
+                job.halign
+            };
             halign_and_justify_row(
                 point_scale,
                 placed_row,
-                job.halign,
+                halign,
                 job.wrap.max_width,
                 justify_row,
                 job.keep_trailing_whitespace,
@@ -181,6 +469,13 @@ struct ShapingContext {
     font_metrics: StyledMetrics,
     is_first_glyph_in_section: bool,
     prev_cluster: Option<u32>,
+// Patch (CasparCG client): bidi text (EL-13).
+
+    /// The bidi level of the run being emitted.
+    level: u8,
+
+    /// The id of the run being emitted, unique in the job.
+    run: u32,
 }
 
 impl ShapingContext {
@@ -206,6 +501,10 @@ impl ShapingContext {
             is_color,
             section_index: self.section_index,
             first_vertex: 0,
+            // Patch (CasparCG client): bidi text (EL-13).
+            bidi_level: self.level,
+            run: self.run,
+            visual_x: physical_x as f32 / self.pixels_per_point,
         }
     }
 }
@@ -225,6 +524,10 @@ struct TextRun {
     ///
     /// Such a run is exactly one grapheme cluster, and is not shaped.
     raster: Option<RasterGlyphAllocation>,
+// Patch (CasparCG client): bidi text (EL-13).
+
+    /// Bidi level of every character in the run; odd runs are shaped right to left.
+    level: u8,
 }
 
 /// Emit shaped glyphs from a [`harfrust::Buffer`] into a [`Paragraph`].
@@ -406,6 +709,201 @@ fn layout_shaped_run(
     }
 }
 
+// Patch (CasparCG client): bidi text (EL-13).
+/// Emit a run that was shaped right to left.
+///
+/// The shaper returns its glyphs in visual order. They are emitted in logical
+/// order (one per character, as cursors and selection need) at mirrored positions,
+/// so that line breaking measures the run as left-to-right text; the glyphs are
+/// rasterized where they are shown, and [`reorder_row`] moves them back there
+/// (`Glyph::visual_x`) once the rows are known.
+fn layout_shaped_run_rtl(
+    fonts: &mut FontsImpl,
+    run: &TextRun,
+    run_text: &str,
+    glyph_buffer: &harfrust::Buffer,
+    face_metrics: &StyledMetrics,
+    ctx: &mut ShapingContext,
+    paragraph: &mut Paragraph,
+) {
+    let px_scale = face_metrics.px_scale_factor;
+    let infos = glyph_buffer.glyph_infos();
+    let positions = glyph_buffer.glyph_positions();
+
+    if !ctx.is_first_glyph_in_section {
+        paragraph.cursor_x_px += ctx.extra_letter_spacing * ctx.pixels_per_point;
+    }
+    ctx.is_first_glyph_in_section = false;
+    let run_start_px = paragraph.cursor_x_px;
+
+    // Visual pen position and advance of every glyph; letter spacing between clusters.
+    let mut pen = Vec::with_capacity(infos.len());
+    let mut advance = Vec::with_capacity(infos.len());
+    let mut x = 0.0;
+    for (k, (info, pos)) in iter::zip(infos, positions).enumerate() {
+        if k > 0 && infos[k - 1].cluster != info.cluster {
+            x += ctx.extra_letter_spacing * ctx.pixels_per_point;
+        }
+        let chr = run_text
+            .get(info.cluster as usize..)
+            .and_then(|s| s.chars().next())
+            .unwrap_or('\u{FFFD}');
+        let mut advance_px = pos.x_advance as f32 * px_scale;
+        if chr == '\t' || chr == '\u{2009}' || chr == '\u{202F}' {
+            let tweak = fonts.face(run.font_key).map(|face| face.tweak());
+            let factor = if chr == '\t' {
+                tweak.map_or(4.0, |t| t.tab_size)
+            } else {
+                tweak.map_or(0.5, |t| t.thin_space_width)
+            };
+            let (_, space_info) = fonts.glyph_info(ctx.family, ' ', face_metrics);
+            advance_px = factor * space_info.advance_width_unscaled.0 * px_scale;
+        }
+        let first_in_cluster = k == 0 || infos[k - 1].cluster != info.cluster;
+        if info.glyph_id == 0 && (is_combining_mark(chr) || !first_in_cluster) {
+            // Dropped below, as in `layout_shaped_run`.
+            advance_px = 0.0;
+        } else if info.glyph_id == 0 {
+            // `.notdef`: drawn from a fallback face below, with that face's advance.
+            let fallback_key = fonts.resolve_face(ctx.family, chr);
+            let fallback_metrics = fonts
+                .face(fallback_key)
+                .map(|face| face.styled_metrics(ctx.pixels_per_point, ctx.font_size, &Default::default()))
+                .unwrap_or_default();
+            let (_, glyph_info) = fonts.glyph_info(ctx.family, chr, &fallback_metrics);
+            advance_px = glyph_info.advance_width_unscaled.0 * fallback_metrics.px_scale_factor;
+        }
+        pen.push(x);
+        advance.push(advance_px);
+        x += advance_px;
+    }
+    let width_px = x;
+
+    // Clusters in visual order, as ranges of glyph indices.
+    let mut clusters: Vec<Range<usize>> = Vec::new();
+    for (k, info) in infos.iter().enumerate() {
+        match clusters.last_mut() {
+            Some(last) if infos[last.start].cluster == info.cluster => last.end = k + 1,
+            _ => clusters.push(k..k + 1),
+        }
+    }
+
+    // Logical order is the reverse of visual order.
+    for (n, glyphs) in clusters.iter().enumerate().rev() {
+        let cluster_start = infos[glyphs.start].cluster as usize;
+        let cluster_end = if n > 0 {
+            infos[clusters[n - 1].start].cluster as usize
+        } else {
+            run_text.len()
+        };
+        let cluster_text = run_text.get(cluster_start..cluster_end).unwrap_or_default();
+        let first_char = cluster_text.chars().next().unwrap_or('\u{FFFD}');
+        let mut emitted = 0;
+        // The widest glyph (the base letter) first, so the cluster's first
+        // character carries its box; marks follow with no width.
+        let mut order: Vec<usize> = glyphs.clone().collect();
+        order.sort_by(|&a, &b| advance[b].total_cmp(&advance[a]));
+        for k in order {
+            let glyph_id = skrifa::GlyphId::new(infos[k].glyph_id);
+            let pos = positions[k];
+            let chr = first_char;
+            let logical_left_px = run_start_px + width_px - pen[k] - advance[k];
+            let visual_px = run_start_px + pen[k];
+
+            let mut glyph = if glyph_id == skrifa::GlyphId::NOTDEF {
+                if is_combining_mark(chr) || k != glyphs.start {
+                    continue;
+                }
+                let grapheme = unicode_segmentation::UnicodeSegmentation::graphemes(cluster_text, true)
+                    .next()
+                    .unwrap_or_default();
+                if let Some(raster) = fonts.rasterize_cluster(
+                    FontPriority::Lowest,
+                    ctx.family,
+                    grapheme,
+                    ctx.pixels_per_point,
+                    ctx.font_size,
+                ) {
+                    let mut glyph = ctx.glyph(
+                        chr,
+                        visual_px.round() as i32,
+                        advance[k],
+                        face_metrics,
+                        raster.allocation,
+                    );
+                    glyph.advance_width = raster.advance_px / ctx.pixels_per_point;
+                    glyph
+                } else {
+                    let fallback_key = fonts.resolve_face(ctx.family, chr);
+                    let fallback_metrics = fonts
+                        .face(fallback_key)
+                        .map(|face| {
+                            face.styled_metrics(ctx.pixels_per_point, ctx.font_size, &Default::default())
+                        })
+                        .unwrap_or_default();
+                    let (_, glyph_info) = fonts.glyph_info(ctx.family, chr, &fallback_metrics);
+                    if glyph_info.id == Some(skrifa::GlyphId::NOTDEF) {
+                        fonts.on_missing_glyph(ctx.family, grapheme);
+                    }
+                    let OutlineGlyph { allocation, x_px } = allocate_glyph_info(
+                        fonts,
+                        fallback_key,
+                        &fallback_metrics,
+                        glyph_info,
+                        visual_px,
+                        chr,
+                    );
+                    ctx.glyph(chr, x_px, advance[k], &fallback_metrics, allocation)
+                }
+            } else {
+                let x_offset_px = pos.x_offset as f32 * px_scale;
+                let y_offset_px = -(pos.y_offset as f32 * px_scale); // harfrust Y+ up → screen Y+ down
+                let OutlineGlyph {
+                    allocation: mut glyph_alloc,
+                    x_px,
+                } = fonts.allocate_glyph(
+                    run.font_key,
+                    face_metrics,
+                    &ShapedGlyph {
+                        glyph_id,
+                        h_pos: visual_px + x_offset_px,
+                        is_cjk: false,
+                    },
+                );
+                glyph_alloc.uv_rect.offset.y += y_offset_px / ctx.pixels_per_point;
+                ctx.glyph(chr, x_px, advance[k], face_metrics, glyph_alloc)
+            };
+            glyph.pos.x = logical_left_px / ctx.pixels_per_point;
+            paragraph.glyphs.push(glyph);
+            emitted += 1;
+        }
+
+        // Zero-width glyphs for the cluster's other characters. In a ligature of
+        // several letters (lam-alef) each stands where Qt puts the cursor in it,
+        // an equal share of the ligature's width from its leading (right) edge.
+        let cluster_left_px = run_start_px + pen[glyphs.start];
+        let cluster_width_px: f32 = glyphs.clone().map(|k| advance[k]).sum();
+        let cluster_logical_left_px = run_start_px + width_px - pen[glyphs.start] - cluster_width_px;
+        let n_chars = cluster_text.chars().count().max(1) as f32;
+        for (j, chr) in cluster_text.chars().enumerate().skip(emitted) {
+            let share_px = cluster_width_px * j as f32 / n_chars;
+            let visual_px = cluster_left_px + cluster_width_px - share_px;
+            let mut glyph = ctx.glyph(
+                chr,
+                visual_px.round() as i32,
+                0.0,
+                face_metrics,
+                GlyphAllocation::default(),
+            );
+            glyph.visual_x = visual_px / ctx.pixels_per_point;
+            glyph.pos.x = (cluster_logical_left_px + share_px) / ctx.pixels_per_point;
+            paragraph.glyphs.push(glyph);
+        }
+    }
+
+    paragraph.cursor_x_px = run_start_px + width_px;
+}
+
 /// Put `glyph_info` in the atlas, or nothing at all if it is invisible.
 fn allocate_glyph_info(
     fonts: &mut FontsImpl,
@@ -519,6 +1017,7 @@ fn emit_continuation_glyphs(
 }
 
 // Ignores the Y coordinate.
+#[expect(clippy::too_many_arguments)] // Patch (CasparCG client): bidi text (EL-13).
 fn layout_section(
     fonts: &mut FontsImpl,
     shape_buffer: &mut harfrust::Buffer,
@@ -527,6 +1026,9 @@ fn layout_section(
     section_index: u32,
     section: &LayoutSection,
     out_paragraphs: &mut Vec<Paragraph>,
+    // Patch (CasparCG client): bidi text (EL-13).
+    bidi: &BidiLevels,
+    next_run: &mut u32,
 ) {
     let LayoutSection {
         leading_space,
@@ -563,15 +1065,20 @@ fn layout_section(
         font_metrics,
         is_first_glyph_in_section: paragraph.glyphs.is_empty(),
         prev_cluster: None,
+        // Patch (CasparCG client): bidi text (EL-13).
+        level: 0,
+        run: 0,
     };
     let mut runs = Vec::new();
 
     // Process each paragraph segment (split on newlines — the shaper can't handle them).
     for (seg_idx, segment) in SplitOrWhole::new(section_text, job.break_on_newline).enumerate() {
         if 0 < seg_idx {
+            let paragraph_index = out_paragraphs.len();
             paragraph = out_paragraphs.push_mut(Paragraph::from_section_index(section_index));
             paragraph.empty_paragraph_height = line_height;
             paragraph.wrap_indent = *wrap_indent;
+            paragraph.rtl = bidi.paragraph_rtl(paragraph_index);
             ctx.is_first_glyph_in_section = true;
         }
 
@@ -579,11 +1086,15 @@ fn layout_section(
             continue;
         }
 
-        segment_into_runs(fonts, &ctx, segment, &mut runs);
+        // Patch (CasparCG client): bidi text (EL-13).
+        segment_into_runs(fonts, &ctx, segment, bidi.of(&job.text, segment), &mut runs);
 
         let num_runs = runs.len();
         for (run_idx, run) in runs.iter().enumerate() {
             let run_text = &segment[run.byte_range.as_usize()];
+            ctx.level = run.level;
+            ctx.run = *next_run;
+            *next_run += 1;
             if let Some(raster) = &run.raster {
                 layout_raster_run(&mut ctx, paragraph, run_text, raster);
                 continue;
@@ -608,17 +1119,31 @@ fn layout_section(
                 flags |= harfrust::BufferFlags::END_OF_TEXT;
             }
 
-            shape_text(font_face, run_text, &format.coords, shape_buffer, flags);
+            // Patch (CasparCG client): bidi text (EL-13).
+            let rtl = run.level % 2 == 1;
+            shape_text(font_face, run_text, &format.coords, shape_buffer, flags, rtl);
 
-            layout_shaped_run(
-                fonts,
-                run,
-                run_text,
-                shape_buffer,
-                &face_metrics,
-                &mut ctx,
-                paragraph,
-            );
+            if rtl {
+                layout_shaped_run_rtl(
+                    fonts,
+                    run,
+                    run_text,
+                    shape_buffer,
+                    &face_metrics,
+                    &mut ctx,
+                    paragraph,
+                );
+            } else {
+                layout_shaped_run(
+                    fonts,
+                    run,
+                    run_text,
+                    shape_buffer,
+                    &face_metrics,
+                    &mut ctx,
+                    paragraph,
+                );
+            }
 
             shape_buffer.clear();
         }
@@ -714,6 +1239,9 @@ fn rows_from_paragraphs(
                     section_index_at_start: paragraph.section_index_at_start,
                     glyphs: vec![],
                     visuals: Default::default(),
+                    // Patch (CasparCG client): bidi text (EL-13).
+                    right_to_left: paragraph.rtl,
+                    bidi: false,
                     size: vec2(0.0, paragraph.empty_paragraph_height),
                 }),
                 ends_with_newline: !is_last_paragraph,
@@ -731,6 +1259,9 @@ fn rows_from_paragraphs(
                         section_index_at_start: paragraph.section_index_at_start,
                         glyphs: paragraph.glyphs,
                         visuals: Default::default(),
+                        // Patch (CasparCG client): bidi text (EL-13).
+                        right_to_left: paragraph.rtl,
+                        bidi: false,
                         size: vec2(paragraph_width, 0.0),
                     }),
                     ends_with_newline: !is_last_paragraph,
@@ -793,6 +1324,9 @@ fn line_break(
                         section_index_at_start: paragraph.section_index_at_start,
                         glyphs: vec![],
                         visuals: Default::default(),
+                        // Patch (CasparCG client): bidi text (EL-13).
+                        right_to_left: paragraph.rtl,
+                        bidi: false,
                         size: Vec2::ZERO,
                     }),
                     ends_with_newline: false,
@@ -819,6 +1353,9 @@ fn line_break(
                         section_index_at_start,
                         glyphs,
                         visuals: Default::default(),
+                        // Patch (CasparCG client): bidi text (EL-13).
+                        right_to_left: paragraph.rtl,
+                        bidi: false,
                         size: vec2(paragraph_max_x, 0.0),
                     }),
                     ends_with_newline: false,
@@ -864,6 +1401,9 @@ fn line_break(
                     section_index_at_start,
                     glyphs,
                     visuals: Default::default(),
+                    // Patch (CasparCG client): bidi text (EL-13).
+                    right_to_left: paragraph.rtl,
+                    bidi: false,
                     size: vec2(paragraph_max_x - paragraph_min_x, 0.0),
                 }),
                 ends_with_newline: false,
@@ -981,6 +1521,10 @@ fn replace_last_glyph_with_overflow_character(
                 is_color: replacement_glyph_alloc.is_color,
                 section_index,
                 first_vertex: 0, // filled in later
+                // Patch (CasparCG client): bidi text (EL-13).
+                bidi_level: u8::from(row.right_to_left),
+                run: u32::MAX,
+                visual_x: x_px as f32 / pixels_per_point,
             });
             return;
         }
@@ -1037,8 +1581,21 @@ fn halign_and_justify_row(
     let num_glyphs_in_range = glyph_range.1 - glyph_range.0;
     assert!(num_glyphs_in_range > 0, "Should have at least one glyph");
 
-    let original_min_x = row.glyphs[glyph_range.0].logical_rect().min.x;
-    let original_max_x = row.glyphs[glyph_range.1 - 1].logical_rect().max.x;
+    // Patch (CasparCG client): bidi text (EL-13).
+    let (original_min_x, original_max_x) = if row.bidi {
+        // Shown in visual order: the ends are not the first and last glyphs.
+        row.glyphs[glyph_range.0..glyph_range.1].iter().fold(
+            (f32::INFINITY, f32::NEG_INFINITY),
+            |(min, max), glyph| (min.min(glyph.pos.x), max.max(glyph.max_x())),
+        )
+    } else {
+        (
+            row.glyphs[glyph_range.0].logical_rect().min.x,
+            row.glyphs[glyph_range.1 - 1].logical_rect().max.x,
+        )
+    };
+    // Spreading glyphs apart in logical order would scramble mixed-direction rows.
+    let justify = justify && !row.bidi;
     let original_width = original_max_x - original_min_x;
 
     let target_width = if justify && num_glyphs_in_range > 1 {
@@ -1321,7 +1878,8 @@ fn add_row_backgrounds(
     let mut run_start: Option<(&TextFormat, Rect)> = None;
     let mut last_rect = Rect::NAN;
 
-    for glyph in &row.glyphs {
+    // Patch (CasparCG client): bidi text (EL-13).
+    for glyph in glyphs_left_to_right(row).iter() {
         let format = &job.sections[glyph.section_index as usize].format;
         let rect = glyph.font_rect();
 
@@ -1428,7 +1986,8 @@ fn add_row_hline(
     let mut line_start = None;
     let mut last_right_x = f32::NAN;
 
-    for glyph in &row.glyphs {
+    // Patch (CasparCG client): bidi text (EL-13).
+    for glyph in glyphs_left_to_right(row).iter() {
         let (stroke, mut y) = stroke_and_y(glyph);
         stroke.round_center_to_pixel(point_scale.pixels_per_point, &mut y);
 
@@ -1575,6 +2134,8 @@ fn segment_into_runs(
     fonts: &mut FontsImpl,
     ctx: &ShapingContext,
     text: &str,
+    // Patch (CasparCG client): bidi text (EL-13).
+    levels: Option<&[u8]>,
     out: &mut Vec<TextRun>,
 ) {
     use unicode_segmentation::UnicodeSegmentation as _;
@@ -1582,6 +2143,9 @@ fn segment_into_runs(
     out.clear();
 
     for (byte_offset, grapheme_str) in text.grapheme_indices(true) {
+        // Patch (CasparCG client): bidi text (EL-13).
+        // A grapheme takes the level of its first character (its marks share it).
+        let level = levels.and_then(|l| l.get(byte_offset)).copied().unwrap_or(0);
         let byte_offset = ByteIndex(byte_offset);
         let byte_end = byte_offset + grapheme_str.len();
 
@@ -1596,6 +2160,8 @@ fn segment_into_runs(
                 font_key: FontFaceKey::INVALID,
                 byte_range: byte_offset..byte_end,
                 raster: Some(raster),
+                // Patch (CasparCG client): bidi text (EL-13).
+                level,
             });
             continue;
         }
@@ -1615,6 +2181,8 @@ fn segment_into_runs(
                 font_key,
                 byte_range: byte_offset..byte_end,
                 raster: Some(raster),
+                // Patch (CasparCG client): bidi text (EL-13).
+                level,
             });
             continue;
         }
@@ -1622,6 +2190,8 @@ fn segment_into_runs(
         if let Some(last_run) = out.last_mut()
             && last_run.raster.is_none()
             && last_run.font_key == font_key
+            // Patch (CasparCG client): bidi text (EL-13).
+            && last_run.level == level
         {
             last_run.byte_range.end = byte_end;
             continue;
@@ -1630,6 +2200,8 @@ fn segment_into_runs(
             font_key,
             byte_range: byte_offset..byte_end,
             raster: None,
+            // Patch (CasparCG client): bidi text (EL-13).
+            level,
         });
     }
 }
@@ -1645,6 +2217,8 @@ fn shape_text(
     coords: &VariationCoords,
     buffer: &mut harfrust::Buffer,
     flags: harfrust::BufferFlags,
+    // Patch (CasparCG client): bidi text (EL-13).
+    rtl: bool,
 ) {
     let base_font = font_face.shaper_font();
     let tweak = font_face.tweak();
@@ -1660,6 +2234,12 @@ fn shape_text(
 
     buffer.set_flags(flags);
     buffer.push_str(text);
+    // Patch (CasparCG client): bidi text (EL-13).
+    buffer.set_direction(if rtl {
+        harfrust::Direction::RightToLeft
+    } else {
+        harfrust::Direction::LeftToRight
+    });
     buffer.guess_segment_properties();
 
     let shaper_font = harfrust::ShaperFont::new(font);

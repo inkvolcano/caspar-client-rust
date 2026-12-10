@@ -19,6 +19,8 @@ repository = "https://github.com/inkvolcano/caspar-client-rust"
 # Versions shared by more than one crate. Crates opt in with `name = { workspace = true }`
 # and add their own features; see docs/dependencies.md.
 [workspace.dependencies]
+# The system colour emoji font (caspar-ui colour_emoji.rs); same as eframe's system_fonts.
+fontique = { version = "0.13.0", default-features = false, features = ["system", "fontconfig-dlopen"] }
 backtrace = "0.3"
 base64 = "0.23"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
@@ -70,5 +72,6 @@ panic = "unwind"
 # Patched copies of egui crates. Each one lists what changed and why in its
 # PATCHES.md; docs/egui-limits.md says which limit each patch closes.
 [patch.crates-io]
+egui = { path = "third_party/egui" }
 epaint = { path = "third_party/epaint" }
 egui_glow = { path = "third_party/egui_glow" }
