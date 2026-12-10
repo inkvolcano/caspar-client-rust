@@ -11,7 +11,7 @@ Entries under headings that describe no behaviour (method-parity member
 lists, stand-ins, work left to other layers, oracle notes) need no test
 and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
-527 entries: 449 of 465 behaviour entries have a test, 17 cannot be tested in CI, 45 are not behaviour.
+526 entries: 449 of 464 behaviour entries have a test, 17 cannot be tested in CI, 45 are not behaviour.
 
 ## caspar-amcp
 
@@ -193,26 +193,25 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `ops/template-installer-listings` [Template installer, listings.](../crates/caspar-ops/DIFFERENCES.md#L15) | [`listings_are_sorted_and_skip_hidden_files`](../crates/caspar-ops/src/template_installer.rs#L573) |
 | `ops/i-o-error-texts` [I/O error texts.](../crates/caspar-ops/DIFFERENCES.md#L18) | [`io_errors_carry_the_std_io_error_text`](../crates/caspar-ops/src/template_installer.rs#L611) |
 | `ops/time-trigger-badges-watch-folder-gone` [Time trigger badges and watch-folder "gone" state](../crates/caspar-ops/DIFFERENCES.md#L20) | [`badges_show_time_and_countdown_and_why_not`](../crates/caspar-ops/src/time_triggers.rs#L233)<br>[`a_gone_file_sweeps_once_and_locked_or_other_servers_are_left_alone`](../crates/caspar-ops/src/watch_folders.rs#L275) |
-| `ops/simple-mode-icon-picker` [Simple mode icon picker](../crates/caspar-ops/DIFFERENCES.md#L22) | **missing** |
-| `ops/simple-mode-draws-one-grid` [Simple Mode draws one grid.](../crates/caspar-ops/DIFFERENCES.md#L24) | no test: a C++ painting artefact, nothing to call |
-| `ops/simple-mode-icon-picker` [Simple mode icon picker](../crates/caspar-ops/DIFFERENCES.md#L32) | [`the_icon_is_the_text_typed_as_one_undo_step`](../crates/caspar-ops/src/simple_mode.rs#L993) |
-| `ops/channel-badge-colours` [Channel badge colours](../crates/caspar-ops/DIFFERENCES.md#L35) | [`channel_colours_follow_the_golden_angle`](../crates/caspar-ops/src/ui/mod.rs#L144) |
-| `ops/keepawake` [KeepAwake](../crates/caspar-ops/DIFFERENCES.md#L37) | [`on_unless_switched_off`](../crates/caspar-ops/src/keep_awake.rs#L53) |
-| `ops/missingmedia-sheets-off-shell-readiness-check` [`Sheets` is off in the shell (`NoSheets`: the readiness check skips the sheet rows) until Sheets is hosted ...](../crates/caspar-ops/DIFFERENCES.md#L58) | not behaviour (Stand-ins) |
-| `ops/src-rules-qt-rs-mostly-re` [`src/rules/qt.rs` (mostly re-exports of qtcompat; `mid16`, `first_section` and `last_part` are still local).](../crates/caspar-ops/DIFFERENCES.md#L60) | not behaviour (Stand-ins) |
-| `ops/run-writer-home-uses-std-env` [`as_run_writer::home()` uses `std::env::home_dir()`.](../crates/caspar-ops/DIFFERENCES.md#L62) | not behaviour (Stand-ins) |
-| `ops/media-info-fetch-shared-http-client` [Media info goes through caspar-web.](../crates/caspar-ops/DIFFERENCES.md#L68) | [`a_scanner_that_never_answers_gives_up_after_three_seconds`](../crates/caspar-ops/tests/media_info_fetch.rs#L164) |
-| `ops/items-fired-simple-mode-shotbox-time` [Items fired by Simple Mode, the Shotbox and the time triggers are queued (`OpsHost::take_playout`) and play...](../crates/caspar-ops/DIFFERENCES.md#L81) | [`arming_time_triggers_says_so_and_fires_due_rows`](../crates/caspar-ui/src/host/ops.rs#L1550) |
-| `ops/run-writer-hears-every-command-through` [The as-run writer hears every command through `CasparDevice::subscribe_written` (the untrimmed `messageWrit...](../crates/caspar-ops/DIFFERENCES.md#L84) | [`the_as_run_log_hears_every_written_command`](../crates/caspar-ui/src/host/ops.rs#L1788) |
-| `ops/mediainfoclient-forget-runs-every-refreshlibraryevent-bus` [`MediaInfoClient::forget` runs on every `RefreshLibraryEvent` on the bus, as `MediaInfoClient.cpp` connects...](../crates/caspar-ops/DIFFERENCES.md#L86) | [`refresh_library_forgets_what_the_scanner_said`](../crates/caspar-ui/src/host/ops.rs#L1610) |
-| `ops/watch-folders-not-polled-yet-they` [Watch folders are not polled yet: they need the media listing (`CLS`) per server delivered to `WatchFolders...](../crates/caspar-ops/DIFFERENCES.md#L89) | no test: wiring not done yet, nothing runs to assert on |
-| `ops/fire-time-inside-repeated-autumn-hour` [A "Fire at" time inside the repeated autumn hour happens twice and fires at each.](../crates/caspar-ops/DIFFERENCES.md#L99) | [`time_triggers_as_run_and_versions_match_the_original_across_dst`](../crates/caspar-ops/tests/dst_differential.rs#L335) |
-| `ops/kept-original-does-time-inside-skipped` [Kept as the original does it: a time inside the skipped spring hour is no time that day and waits for tomor...](../crates/caspar-ops/DIFFERENCES.md#L105) | [`time_triggers_as_run_and_versions_match_the_original_across_dst`](../crates/caspar-ops/tests/dst_differential.rs#L336) |
-| `ops/shotbox-s-stored-document-wrote-items` [The Shotbox's stored document wrote `<items></items>` for an empty Shotbox and kept control characters (U+0...](../crates/caspar-ops/DIFFERENCES.md#L145) | [`ops_rules_match_the_original_on_random_inputs`](../crates/caspar-ops/tests/differential.rs#L452)<br>[`shotbox_matches_qt`](../crates/caspar-ops/tests/oracle.rs#L162) |
-| `ops/template-installer-clean-path-turned-into` [`template_installer::clean_path` turned `/../a` into `/a` and an empty path into `.`; Qt 6.4's `QDir::clean...](../crates/caspar-ops/DIFFERENCES.md#L150) | [`clean_path_as_qt`](../crates/caspar-ops/src/template_installer.rs#L634) |
-| `ops/readiness-n-names` [Readiness, `%N` in names.](../crates/caspar-ops/DIFFERENCES.md#L157) | [`ops_rules_match_the_original_on_random_inputs`](../crates/caspar-ops/tests/differential.rs#L450) |
-| `ops/cut-surrogate-pairs` [Cut surrogate pairs.](../crates/caspar-ops/DIFFERENCES.md#L163) | [`ops_rules_match_the_original_on_random_inputs`](../crates/caspar-ops/tests/differential.rs#L451) |
-| `ops/unlit-b1-b9-labels-grey-grey` [The unlit B1-B9 labels were grey on grey (100 on 60), invisible on the Light theme.](../crates/caspar-ops/DIFFERENCES.md#L175) | [`unlit_bank_labels_read_on_every_background`](../crates/caspar-ops/src/ui/trigger_banks.rs#L175) |
+| `ops/simple-mode-draws-one-grid` [Simple Mode draws one grid.](../crates/caspar-ops/DIFFERENCES.md#L22) | no test: a C++ painting artefact, nothing to call |
+| `ops/simple-mode-icon-picker` [Simple mode icon picker](../crates/caspar-ops/DIFFERENCES.md#L30) | [`the_icon_is_the_text_typed_as_one_undo_step`](../crates/caspar-ops/src/simple_mode.rs#L993) |
+| `ops/channel-badge-colours` [Channel badge colours](../crates/caspar-ops/DIFFERENCES.md#L33) | [`channel_colours_follow_the_golden_angle`](../crates/caspar-ops/src/ui/mod.rs#L144) |
+| `ops/keepawake` [KeepAwake](../crates/caspar-ops/DIFFERENCES.md#L35) | [`on_unless_switched_off`](../crates/caspar-ops/src/keep_awake.rs#L53) |
+| `ops/missingmedia-sheets-off-shell-readiness-check` [`Sheets` is off in the shell (`NoSheets`: the readiness check skips the sheet rows) until Sheets is hosted ...](../crates/caspar-ops/DIFFERENCES.md#L56) | not behaviour (Stand-ins) |
+| `ops/src-rules-qt-rs-mostly-re` [`src/rules/qt.rs` (mostly re-exports of qtcompat; `mid16`, `first_section` and `last_part` are still local).](../crates/caspar-ops/DIFFERENCES.md#L58) | not behaviour (Stand-ins) |
+| `ops/run-writer-home-uses-std-env` [`as_run_writer::home()` uses `std::env::home_dir()`.](../crates/caspar-ops/DIFFERENCES.md#L60) | not behaviour (Stand-ins) |
+| `ops/media-info-fetch-shared-http-client` [Media info goes through caspar-web.](../crates/caspar-ops/DIFFERENCES.md#L66) | [`a_scanner_that_never_answers_gives_up_after_three_seconds`](../crates/caspar-ops/tests/media_info_fetch.rs#L164) |
+| `ops/items-fired-simple-mode-shotbox-time` [Items fired by Simple Mode, the Shotbox and the time triggers are queued (`OpsHost::take_playout`) and play...](../crates/caspar-ops/DIFFERENCES.md#L79) | [`arming_time_triggers_says_so_and_fires_due_rows`](../crates/caspar-ui/src/host/ops.rs#L1550) |
+| `ops/run-writer-hears-every-command-through` [The as-run writer hears every command through `CasparDevice::subscribe_written` (the untrimmed `messageWrit...](../crates/caspar-ops/DIFFERENCES.md#L82) | [`the_as_run_log_hears_every_written_command`](../crates/caspar-ui/src/host/ops.rs#L1788) |
+| `ops/mediainfoclient-forget-runs-every-refreshlibraryevent-bus` [`MediaInfoClient::forget` runs on every `RefreshLibraryEvent` on the bus, as `MediaInfoClient.cpp` connects...](../crates/caspar-ops/DIFFERENCES.md#L84) | [`refresh_library_forgets_what_the_scanner_said`](../crates/caspar-ui/src/host/ops.rs#L1610) |
+| `ops/watch-folders-not-polled-yet-they` [Watch folders are not polled yet: they need the media listing (`CLS`) per server delivered to `WatchFolders...](../crates/caspar-ops/DIFFERENCES.md#L87) | no test: wiring not done yet, nothing runs to assert on |
+| `ops/fire-time-inside-repeated-autumn-hour` [A "Fire at" time inside the repeated autumn hour happens twice and fires at each.](../crates/caspar-ops/DIFFERENCES.md#L97) | [`time_triggers_as_run_and_versions_match_the_original_across_dst`](../crates/caspar-ops/tests/dst_differential.rs#L335) |
+| `ops/kept-original-does-time-inside-skipped` [Kept as the original does it: a time inside the skipped spring hour is no time that day and waits for tomor...](../crates/caspar-ops/DIFFERENCES.md#L103) | [`time_triggers_as_run_and_versions_match_the_original_across_dst`](../crates/caspar-ops/tests/dst_differential.rs#L336) |
+| `ops/shotbox-s-stored-document-wrote-items` [The Shotbox's stored document wrote `<items></items>` for an empty Shotbox and kept control characters (U+0...](../crates/caspar-ops/DIFFERENCES.md#L143) | [`ops_rules_match_the_original_on_random_inputs`](../crates/caspar-ops/tests/differential.rs#L452)<br>[`shotbox_matches_qt`](../crates/caspar-ops/tests/oracle.rs#L162) |
+| `ops/template-installer-clean-path-turned-into` [`template_installer::clean_path` turned `/../a` into `/a` and an empty path into `.`; Qt 6.4's `QDir::clean...](../crates/caspar-ops/DIFFERENCES.md#L148) | [`clean_path_as_qt`](../crates/caspar-ops/src/template_installer.rs#L634) |
+| `ops/readiness-n-names` [Readiness, `%N` in names.](../crates/caspar-ops/DIFFERENCES.md#L155) | [`ops_rules_match_the_original_on_random_inputs`](../crates/caspar-ops/tests/differential.rs#L450) |
+| `ops/cut-surrogate-pairs` [Cut surrogate pairs.](../crates/caspar-ops/DIFFERENCES.md#L161) | [`ops_rules_match_the_original_on_random_inputs`](../crates/caspar-ops/tests/differential.rs#L451) |
+| `ops/unlit-b1-b9-labels-grey-grey` [The unlit B1-B9 labels were grey on grey (100 on 60), invisible on the Light theme.](../crates/caspar-ops/DIFFERENCES.md#L173) | [`unlit_bank_labels_read_on_every_background`](../crates/caspar-ops/src/ui/trigger_banks.rs#L175) |
 
 ## caspar-osc
 

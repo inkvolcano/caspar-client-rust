@@ -19,8 +19,6 @@ MediaInfoClient and TemplateInstaller (work item 22).
   `std::io::Error`, not `QFile::errorString()`, so the wording differs. <!-- difference: ops/i-o-error-texts -->
 - **Time trigger badges and watch-folder "gone" state** are keyed by
   (rundown index, item id) instead of by widget pointer. <!-- difference: ops/time-trigger-badges-watch-folder-gone -->
-- **Simple mode icon picker** is a text field until the icon dialog
-  (work item 19) lands. <!-- difference: ops/simple-mode-icon-picker -->
 - **Simple Mode draws one grid.** In the window-chrome pictures (item 188)
   the C++ client shows a second, small 4x3 grid and the "No items flagged"
   hint over the top-left cells of the real grid: what looks like the grid
