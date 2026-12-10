@@ -1640,6 +1640,7 @@ impl ServerStatusPanel {
                 let modal = egui::Modal::new(ui.scope_id().with("timed-lock")).show(&ctx, |ui| {
                     ui.heading("Timed Channel Lock");
                     ui.label(format!("Lock Ch{channel} for how many minutes?"));
+                    caspar_common::dialog::input_field_focus(ui);
                     ui.add(egui::DragValue::new(&mut minutes).range(1..=120));
                     // QInputDialog::getInt: OK | Cancel in the platform's
                     // order, the spin box has focus, Enter is OK, Esc Cancel.

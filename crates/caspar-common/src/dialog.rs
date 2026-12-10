@@ -63,6 +63,12 @@ pub fn button_row_sized(
                 response = if on {
                     response.on_hover_text(&b.tooltip)
                 } else {
+                    // Qt reads `toolTip` as the description whether or not
+                    // the button is enabled; egui's `on_disabled_hover_text`
+                    // does not describe it.
+                    let tip = b.tooltip.clone();
+                    ui.ctx()
+                        .accesskit_node_builder(response.id, |n| n.set_description(tip));
                     response.on_disabled_hover_text(&b.tooltip)
                 };
             }
@@ -132,6 +138,11 @@ pub fn dialog_keys(
     default: Option<usize>,
     enabled: &dyn Fn(usize) -> bool,
 ) -> Option<DialogKey> {
+    // An open combo list is a Qt popup: it takes Esc (and Enter) first and
+    // closes only itself, so `QDialog::keyPressEvent` never sees them.
+    if popup_has_keys(ui.ctx()) {
+        return None;
+    }
     if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
         return Some(DialogKey::Reject);
     }
@@ -143,6 +154,40 @@ pub fn dialog_keys(
         return Some(DialogKey::Button(d));
     }
     None
+}
+
+/// Whether an open popup (a combo box's list, a menu) takes this frame's
+/// keys, as a Qt popup takes Esc and Enter before the dialog under it. True
+/// while one is open, and in the frame after: egui closes a combo list on
+/// Esc while drawing it, before the dialog's own key check runs, so "open
+/// at the start of the frame" is what counts. Call it every frame the
+/// dialog is drawn (not only when Esc is down), so it sees the list open.
+pub fn popup_has_keys(ctx: &Context) -> bool {
+    let key = Id::unique("caspar_common::dialog::popup_seen");
+    let pass = ctx.cumulative_pass_nr();
+    if egui::Popup::is_any_open(ctx) {
+        ctx.data_mut(|d| d.insert_temp(key, pass));
+        return true;
+    }
+    ctx.data(|d| d.get_temp::<u64>(key))
+        .is_some_and(|seen| seen + 1 >= pass)
+}
+
+/// `QInputDialog::setVisible`: the input field (a spin box) has the
+/// keyboard while the box is open, so a number typed at once replaces the
+/// one shown and Enter accepts what was typed. Call just before adding the
+/// field's `DragValue` (it names the next widget). It takes the focus
+/// whenever nothing in the box has it (the first frame, and after a click on
+/// the box's empty area, which in Qt leaves the focus where it was). Given
+/// before the field is drawn, egui selects its text as it gains the focus,
+/// as Qt's `selectAll`.
+pub fn input_field_focus(ui: &Ui) {
+    let id = ui.next_auto_id();
+    ui.memory_mut(|m| {
+        if m.focused().is_none() {
+            m.request_focus(id);
+        }
+    });
 }
 
 /// Whether a modal box ([`MessageBox`], [`message_box`] or any other
@@ -548,5 +593,97 @@ mod tests {
         frame(false);
         frame(false);
         assert!(!modal_box_open(&ctx));
+    }
+
+    /// A `QInputDialog::getInt` box: what is typed straight after it opens
+    /// replaces the number, and Enter accepts it.
+    #[test]
+    fn an_int_box_takes_typed_digits_and_enter_accepts_them() {
+        use crate::button_box::ButtonBoxSpec;
+        let ctx = Context::default();
+        let mut value = 5;
+        let mut answer = None;
+        let mut frame = |events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                egui::Modal::new(Id::unique("int-box")).show(ui.ctx(), |ui| {
+                    input_field_focus(ui);
+                    ui.add(egui::DragValue::new(&mut value).range(1..=999));
+                    let spec = ButtonBoxSpec::new(&[StandardButton::Ok, StandardButton::Cancel]);
+                    let r = ButtonBox::new(&spec).field_first(true).show(ui);
+                    if r.accepted || r.rejected {
+                        answer = Some(r.accepted);
+                    }
+                });
+            });
+            out.textures_delta.clear();
+        };
+        let key = |key: Key, pressed: bool| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        };
+        frame(vec![]);
+        frame(vec![]);
+        frame(vec![egui::Event::Text("45".into())]);
+        frame(vec![key(Key::Enter, true), key(Key::Enter, false)]);
+        assert_eq!(answer, Some(true));
+        assert_eq!(value, 45);
+    }
+
+    /// Esc with a combo list open closes the list, not the dialog.
+    #[test]
+    fn esc_with_an_open_combo_list_leaves_the_dialog_open() {
+        use crate::button_box::ButtonBoxSpec;
+        let ctx = Context::default();
+        let answer = std::cell::Cell::new(None);
+        let mut choice = 0;
+        let mut frame = |events: Vec<egui::Event>, open_list: bool| {
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                egui::Modal::new(Id::unique("combo-box")).show(ui.ctx(), |ui| {
+                    let combo = egui::ComboBox::from_id_salt("mode")
+                        .selected_text(choice.to_string())
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut choice, 0, "0");
+                            ui.selectable_value(&mut choice, 1, "1");
+                        });
+                    if open_list {
+                        egui::Popup::open_id(ui.ctx(), combo.response.id.with("popup"));
+                    }
+                    let spec = ButtonBoxSpec::new(&[StandardButton::Ok, StandardButton::Cancel]);
+                    let r = ButtonBox::new(&spec).show(ui);
+                    if r.accepted || r.rejected {
+                        answer.set(Some(r.accepted));
+                    }
+                });
+            });
+            out.textures_delta.clear();
+        };
+        let esc = || egui::Event::Key {
+            key: Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        };
+        frame(vec![], false);
+        frame(vec![], true);
+        frame(vec![], false);
+        assert!(egui::Popup::is_any_open(&ctx), "the list is open");
+        frame(vec![esc()], false);
+        assert_eq!(answer.get(), None, "only the list closed");
+        frame(vec![], false);
+        assert!(!egui::Popup::is_any_open(&ctx));
+        frame(vec![esc()], false);
+        assert_eq!(answer.get(), Some(false), "then Esc rejects");
     }
 }

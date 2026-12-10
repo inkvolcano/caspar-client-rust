@@ -173,12 +173,12 @@ fn custom_delay_dialog(
         egui::Modal::new(egui::Id::unique("rundown_auto_loop_custom_delay")).show(ctx, |ui| {
             ui.heading(custom_delay::TITLE);
             ui.label(custom_delay::LABEL);
-            let field = ui.add(
+            caspar_common::dialog::input_field_focus(ui);
+            ui.add(
                 egui::DragValue::new(value)
                     .range(custom_delay::MIN..=custom_delay::MAX)
                     .speed(1),
             );
-            let _ = field;
             // QInputDialog::getInt: OK | Cancel in the platform's order; the
             // spin box has focus, so Enter is OK; Esc cancels.
             use caspar_common::button_box::{ButtonBoxSpec, StandardButton};
