@@ -186,7 +186,7 @@ own than to fork.
 | visual: status / library / sheets "Tab bars and the tab body margin" (21 vs 24 px, 6 px margin, accent colour) | egui_dock tab bar | R | Mostly closed by #342/#272 (flat tabs, corner ≡); the remaining tab height and margin come free with EL-10's `QTabWidget` look. If EL-10 is postponed: an F patch to egui_dock for per-tab body margin 0 and tab height (M). | in EL-10 |
 | `ui/no-nativeevent-resize-zone` | No 6 px top resize zone on Windows | O | Subclass the window (`SetWindowSubclass` on the HWND from `raw-window-handle`) and answer `WM_NCHITTEST` with `HTTOP` for the top 6 px, as `MainWindow::nativeEvent`. One `unsafe` block, listed in unsafe.md; test on the Windows harness (PR #351). | M (EL-11) |
 | `ui/new-window-frame-fitted-work-area` (PR #259) | Rust also fits the frame, Qt only the client size | O | Do as Qt: `constrainToScreen` caps the inner size only. Remove the extra fit (behaviour, no limit). | S (EL-11) |
-| `ui/gl-context-across-rdp` (PR #259) | Lost GL context not recreated | – | Closed by PR #257 (wgpu fallback, which recreates its surface). | done in #257 |
+| `ui/gl-context-across-rdp` (PR #259) | Lost GL context not recreated | – | Open. PR #257 only falls back to wgpu when OpenGL fails at start; a window that started on glow and loses its context mid-show is not recreated or moved to wgpu (docs/software-rendering.md). Windows that started on wgpu recreate their surface. | open |
 
 ## 7. Text drawing (items 211 and 386)
 

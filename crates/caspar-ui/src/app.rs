@@ -3708,7 +3708,11 @@ pub(crate) fn settings_from(services: &Services) -> Config {
 }
 
 /// Opens the window and runs until it closes (`main` after the splash).
-pub fn run(options: Options) -> eframe::Result {
+///
+/// The window draws with OpenGL where it can and falls back to wgpu, down
+/// to a software adapter, where it cannot (Remote Desktop, VMs, basic
+/// display drivers): see `caspar-renderer`.
+pub fn run(options: Options) -> Result<(), caspar_renderer::Error> {
     let zoom = qt_scale_factor(std::env::var_os("QT_SCALE_FACTOR").as_deref());
     // On a Wayland desktop without server-side frames (GNOME) the window
     // draws Qt's own frame around the contents (caspar_common::wayland_frame).
@@ -3740,15 +3744,16 @@ pub fn run(options: Options) -> eframe::Result {
         viewport,
         ..Default::default()
     };
-    eframe::run_native(
+    caspar_renderer::run(
         crate::shell::APPLICATION_NAME,
         native,
-        Box::new(move |cc| {
+        options,
+        move |cc, options| {
             if zoom != 1.0 {
                 cc.egui_ctx.set_zoom_factor(zoom);
             }
-            Ok(Box::new(CasparApp::new(cc, options)))
-        }),
+            Box::new(CasparApp::new(cc, options))
+        },
     )
 }
 

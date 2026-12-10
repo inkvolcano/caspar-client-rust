@@ -136,6 +136,9 @@ fn main() -> eframe::Result {
         "NDI panel",
         eframe::NativeOptions {
             viewport: eframe::egui::ViewportBuilder::default().with_inner_size([640.0, 400.0]),
+            // glow, as the visual parity pictures expect: with wgpu also
+            // enabled, eframe would default to wgpu (docs/software-rendering.md).
+            renderer: eframe::Renderer::Glow,
             ..Default::default()
         },
         move |ui, _frame| {

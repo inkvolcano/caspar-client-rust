@@ -18,11 +18,19 @@ and adds only the features it needs on top of the workspace's. Rules:
 - The workspace entry turns default features off wherever our crates turned
   them off (`chrono`, `criterion`, `eframe`, `futures-util`, `image`,
   `reqwest`, `tokio`, `tokio-tungstenite`), so members can only add features.
-  `eframe` stays `default_fonts, glow, system_fonts, wayland, x11`: `deny.toml`
-  bans wgpu. `system_fonts` is egui's system font provider (fontique over
-  DirectWrite, CoreText or fontconfig, which it dlopens): characters no
-  bundled font has, such as Japanese, Chinese and Korean, come from the
-  system's fallback, as Qt's do (`crates/caspar-ui/tests/cjk_fonts.rs`).
+  `eframe` is `default_fonts, glow, system_fonts, wgpu_no_default_features,
+  wayland, x11`: glow draws the window, wgpu is the fallback where OpenGL
+  cannot (`caspar-renderer`, docs/software-rendering.md). caspar-renderer
+  turns on one wgpu API per OS (`dx12`, `metal`, `vulkan`); eframe's `wgpu`
+  feature would add OpenGL ES, WebGPU and Vulkan everywhere. `system_fonts` is egui's system font provider
+  (fontique over DirectWrite, CoreText or fontconfig, which it dlopens):
+  characters no bundled font has, such as Japanese, Chinese and Korean, come
+  from the system's fallback, as Qt's do (`crates/caspar-ui/tests/cjk_fonts.rs`).
+- wgpu's Direct3D 12 backend needs `gpu-allocator` built against the same
+  `windows` version as wgpu-hal (0.62). With cpal 0.15 Cargo picked 0.54 for
+  it and the Windows build failed (PR #25); a second `windows` version coming
+  back would do the same. `cargo check -p caspar-renderer --target
+  x86_64-pc-windows-msvc` shows it from Linux.
 - `caspar-preview` keeps its own `egui = { version = "0.38", default-features
   = false }` line because inherited dependencies cannot turn defaults off. The
   version must move with the workspace one.

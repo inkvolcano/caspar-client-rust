@@ -290,11 +290,55 @@ pub const GATES: &[Gate] = &[
         unit: "MiB",
         better: Better::Lower,
         margin: 0.05,
+        // Plus WGPU_ALLOWANCE_MIB while main's figure is from a build
+        // without wgpu (see that constant).
         slack: 0.5,
-        budget: 50.0,
-        source: "no C++ figure for the binary alone (docs/binary-size.md); the shipped Linux build is 39 MiB, 46 MiB without LTO: room for what is still to come, not for a second TLS stack or a GPU backend",
+        budget: 56.0,
+        source: "no C++ figure for the binary alone (docs/binary-size.md); the shipped Linux build is 39 MiB, 46 MiB without LTO, plus about 4.3 MiB for the wgpu fallback over Remote Desktop and in VMs (item 247, accepted): room for what is still to come, not for a second TLS stack or another GPU backend",
     },
 ];
+
+/// The metric the `size` workload adds beside `client_binary_mib`: 1 for a
+/// client built with wgpu in it, 0 without (`work::size::has_wgpu`).
+pub const CLIENT_HAS_WGPU: &str = "client_binary_wgpu";
+
+/// Extra MiB `client_binary_mib` allows, on top of its slack, while main's
+/// figure comes from a build without wgpu and this one has it: the wgpu
+/// fallback renderer (item 247, PR #257, about +4.3 MiB) was accepted by
+/// the owner on 2026-12-10. It ends by itself: once every main run the
+/// comparison pools has wgpu (a pull request's merge base after #257; the
+/// last five main or nightly runs in perf-history), the gate is back to
+/// 5 % + 0.5 MiB.
+pub const WGPU_ALLOWANCE_MIB: f64 = 6.0;
+
+/// Whether every run pooled in `base` measured a client with wgpu in it.
+/// Runs from before the metric existed count as without.
+pub fn base_has_wgpu(base: &Results) -> bool {
+    let sizes = base
+        .metrics
+        .get("client_binary_mib")
+        .map_or(0, |m| m.samples.len());
+    let wgpu = base
+        .metrics
+        .get(CLIENT_HAS_WGPU)
+        .map(|m| m.samples.as_slice())
+        .unwrap_or_default();
+    sizes > 0 && wgpu.len() >= sizes && wgpu.iter().all(|&v| v >= 1.0)
+}
+
+/// The extra allowance [`compare`] gives `gate` for this base and head.
+pub fn extra_allowance(gate: &Gate, base: Option<&Results>, head: &Results) -> f64 {
+    let head_has = head
+        .metrics
+        .get(CLIENT_HAS_WGPU)
+        .is_some_and(|m| m.samples.iter().any(|&v| v >= 1.0));
+    match base {
+        Some(b) if gate.metric == "client_binary_mib" && head_has && !base_has_wgpu(b) => {
+            WGPU_ALLOWANCE_MIB
+        }
+        _ => 0.0,
+    }
+}
 
 /// The gate for a metric.
 pub fn gate(metric: &str) -> Option<&'static Gate> {
@@ -312,6 +356,9 @@ pub struct Verdict {
     pub head: Option<f64>,
     /// Why it failed, if it did.
     pub failure: Option<String>,
+    /// Extra allowed against main on top of the gate's margin and slack
+    /// ([`extra_allowance`]); 0 for most gates.
+    pub extra: f64,
 }
 
 impl Verdict {
@@ -331,6 +378,16 @@ pub fn allowed(gate: &Gate, base: f64) -> f64 {
 
 /// Judges one gate.
 pub fn judge(gate: &'static Gate, base: Option<f64>, head: Option<f64>) -> Verdict {
+    judge_with(gate, base, head, 0.0)
+}
+
+/// [`judge`] with `extra` more allowed against main ([`extra_allowance`]).
+pub fn judge_with(
+    gate: &'static Gate,
+    base: Option<f64>,
+    head: Option<f64>,
+    extra: f64,
+) -> Verdict {
     let mut failure = None;
     if let Some(h) = head {
         match gate.better {
@@ -344,7 +401,7 @@ pub fn judge(gate: &'static Gate, base: Option<f64>, head: Option<f64>) -> Verdi
                         gate.unit
                     ));
                 } else if let Some(b) = base {
-                    let most = allowed(gate, b);
+                    let most = allowed(gate, b) + extra;
                     if h > most {
                         failure = Some(format!(
                             "{} {} against main's {} {} (allowed {} {})",
@@ -365,6 +422,7 @@ pub fn judge(gate: &'static Gate, base: Option<f64>, head: Option<f64>) -> Verdi
         base,
         head,
         failure,
+        extra,
     }
 }
 
@@ -373,10 +431,11 @@ pub fn compare(base: Option<&Results>, head: &Results) -> Vec<Verdict> {
     GATES
         .iter()
         .map(|g| {
-            judge(
+            judge_with(
                 g,
                 base.and_then(|b| b.stat(g.metric, g.stat)),
                 head.stat(g.metric, g.stat),
+                extra_allowance(g, base, head),
             )
         })
         .collect()
@@ -463,10 +522,17 @@ pub fn report(verdicts: &[Verdict], base: Option<&Results>, head: &Results) -> S
             v.base.map_or("-".into(), |b| format!("{} {unit}", fmt(b))),
             v.head
                 .map_or("not measured".into(), |h| format!("{} {unit}", fmt(h))),
-            v.base.map_or("-".into(), |b| format!(
-                "{} {unit}",
-                fmt(allowed(v.gate, b))
-            )),
+            v.base.map_or("-".into(), |b| {
+                let most = format!("{} {unit}", fmt(allowed(v.gate, b) + v.extra));
+                if v.extra > 0.0 {
+                    format!(
+                        "{most} (incl. {} {unit} wgpu allowance, item 247)",
+                        fmt(v.extra)
+                    )
+                } else {
+                    most
+                }
+            }),
             fmt(v.gate.budget),
         );
     }
@@ -539,6 +605,45 @@ mod tests {
                 g.metric
             );
         }
+    }
+
+    #[test]
+    fn wgpu_allowance_ends_once_main_has_wgpu() {
+        let g = gate("client_binary_mib").unwrap();
+        // The slack itself stays as it was; only the allowance is extra.
+        assert_eq!(g.slack, 0.5);
+        let run = |mib: f64, wgpu: Option<f64>| {
+            let mut r = Results::default();
+            r.add("client_binary_mib", [mib]);
+            if let Some(w) = wgpu {
+                r.add(CLIENT_HAS_WGPU, [w]);
+            }
+            r
+        };
+        let verdict = |base: &Results, head: &Results| {
+            compare(Some(base), head)
+                .into_iter()
+                .find(|v| v.gate.metric == "client_binary_mib")
+                .unwrap()
+        };
+        let with = run(50.3, Some(1.0));
+        // Main from before the metric existed, or measured without wgpu:
+        // 46 * 1.05 + 0.5 + 6 = 54.8 allowed.
+        assert!(verdict(&run(46.0, None), &with).passed());
+        assert!(verdict(&run(46.0, Some(0.0)), &with).passed());
+        // Five main runs pooled, one of them still without wgpu: still allowed.
+        let mixed = Results::pool(&[run(46.0, None), run(50.3, Some(1.0)), run(50.3, Some(1.0))]);
+        assert!(!base_has_wgpu(&mixed));
+        assert!(verdict(&mixed, &with).passed());
+        // Every pooled main run has wgpu: back to 5 % + 0.5 MiB.
+        let all = Results::pool(&[run(46.0, Some(1.0)), run(46.0, Some(1.0))]);
+        assert!(base_has_wgpu(&all));
+        assert!(!verdict(&all, &with).passed());
+        // A head without wgpu never gets it.
+        assert!(!verdict(&run(46.0, None), &run(50.3, Some(0.0))).passed());
+        // Only this gate gets it.
+        let other = gate("rundown_open_2000_ms").unwrap();
+        assert_eq!(extra_allowance(other, Some(&run(46.0, None)), &with), 0.0);
     }
 
     #[test]
