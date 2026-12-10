@@ -860,6 +860,65 @@ pub fn table_markdown(rows: &[Row]) -> String {
     s
 }
 
+/// The keys of the application's own shortcuts (`Qt::ApplicationShortcut`),
+/// shared with the dialog windows (`caspar_common::os_window`): a modeless
+/// dialog window with the keyboard leaves these for the shortcut map and
+/// keeps every other key itself.
+#[derive(Clone, Default)]
+pub struct ApplicationKeys {
+    combos: std::sync::Arc<std::sync::Mutex<Vec<Combo>>>,
+    installed: bool,
+}
+
+impl ApplicationKeys {
+    /// Brings the shared keys up to date with `map` (enabled application
+    /// shortcuts of one key) and hands them to the dialog windows once.
+    /// Allocates only when they change.
+    pub fn sync(&mut self, ctx: &egui::Context, map: &ShortcutMap) {
+        let live = || {
+            map.entries()
+                .iter()
+                .filter(|e| e.scope == Scope::Application && e.enabled)
+                .filter_map(|e| match e.sequence.keys.as_slice() {
+                    [one] => Some(*one),
+                    _ => None,
+                })
+        };
+        if let Ok(mut combos) = self.combos.lock() {
+            if !combos.iter().copied().eq(live()) {
+                combos.clear();
+                combos.extend(live());
+            }
+        }
+        if !self.installed {
+            self.installed = true;
+            let combos = self.combos.clone();
+            caspar_common::os_window::set_application_keys(
+                ctx,
+                caspar_common::os_window::ApplicationKeys(std::sync::Arc::new(
+                    move |event: &egui::Event| application_key(&combos, event),
+                )),
+            );
+        }
+    }
+}
+
+/// Whether `event` presses one of `combos`, or releases its key.
+fn application_key(combos: &std::sync::Mutex<Vec<Combo>>, event: &egui::Event) -> bool {
+    let egui::Event::Key { pressed, .. } = event else {
+        return false;
+    };
+    let mut held = egui::Modifiers::default();
+    let Some(own) = key_events(std::slice::from_ref(event), &mut held).pop() else {
+        return false;
+    };
+    combos.lock().is_ok_and(|combos| {
+        combos
+            .iter()
+            .any(|c| c.key == own.key && (!pressed || c.mods == own.mods))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1254,5 +1313,47 @@ mod tests {
             have == wanted,
             "SHORTCUTS.md is out of date: run with UPDATE_SHORTCUTS_MD=1"
         );
+    }
+
+    #[test]
+    fn dialog_windows_leave_only_the_application_keys() {
+        let config = crate::config::Config::default();
+        let keyboard = Keyboard::new(&config, &crate::menu::menu_bar());
+        let ctx = egui::Context::default();
+        let mut keys = ApplicationKeys::default();
+        keys.sync(&ctx, keyboard.map());
+        let combos = keys.combos.clone();
+        let press = |key, modifiers| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        let esc = press(egui::Key::Escape, egui::Modifiers::NONE);
+        let panic_on = keyboard.loaded().panic_enabled;
+        assert_eq!(application_key(&combos, &esc), panic_on);
+        // Ctrl+] cycles the rundown tabs from any window.
+        let ctrl = egui::Modifiers::COMMAND;
+        assert!(application_key(
+            &combos,
+            &press(egui::Key::CloseBracket, ctrl)
+        ));
+        // Window shortcuts and plain keys stay the dialog's.
+        for key in [
+            egui::Key::Delete,
+            egui::Key::ArrowUp,
+            egui::Key::F2,
+            egui::Key::Home,
+        ] {
+            assert!(
+                !application_key(&combos, &press(key, egui::Modifiers::NONE)),
+                "{key:?}"
+            );
+        }
+        assert!(!application_key(
+            &combos,
+            &press(egui::Key::ArrowLeft, ctrl)
+        ));
     }
 }

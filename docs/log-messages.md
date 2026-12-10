@@ -58,10 +58,10 @@ found; the crate that owns that file has not written it, or worded it differentl
 | LiveWidget.cpp:216 | qDebug | `Setting VLC_PLUGIN_PATH to: %s` | differs on purpose | crates/caspar-preview/src/live.rs:10 (`preview/ffmpeg-child-process`) |
 | LoudnessMonitor.cpp:164 | qInfo | `Loudness: %s channel %d measured from NDI (%s)` | text only | crates/caspar-preview/src/loudness_monitor.rs:218 |
 | LoudnessMonitor.cpp:182 | qInfo | `Loudness: %s channel %d - no NDI audio for 5 s, estimating from OSC` | text only | crates/caspar-preview/src/loudness_monitor.rs:173 |
-| PresenterOutputDialog.cpp:220 | qInfo | `Presenter view put on %s channel %d layer %d: %s` | ported | crates/caspar-preview/src/presenter_output.rs:345 |
-| PresenterOutputDialog.cpp:244 | qInfo | `Presenter view taken off %s channel %d layer %d` | ported | crates/caspar-preview/src/presenter_output.rs:373 |
-| SettingsDialog.cpp:4028 | qDebug | `GPO   changed -- rising edge:   pulse length:  ms` | ported | crates/caspar-panel-settings/src/settings_dialog.rs:232 |
-| SettingsDialog.cpp:4085 | qDebug | `GPO Device changed -- Serial port:   Baud rate: ` | ported | crates/caspar-panel-settings/src/settings_dialog.rs:226 |
+| PresenterOutputDialog.cpp:220 | qInfo | `Presenter view put on %s channel %d layer %d: %s` | ported | crates/caspar-preview/src/presenter_output.rs:346 |
+| PresenterOutputDialog.cpp:244 | qInfo | `Presenter view taken off %s channel %d layer %d` | ported | crates/caspar-preview/src/presenter_output.rs:374 |
+| SettingsDialog.cpp:4028 | qDebug | `GPO   changed -- rising edge:   pulse length:  ms` | ported | crates/caspar-panel-settings/src/settings_dialog.rs:452 |
+| SettingsDialog.cpp:4085 | qDebug | `GPO Device changed -- Serial port:   Baud rate: ` | ported | crates/caspar-panel-settings/src/settings_dialog.rs:446 |
 | SheetCacheServer.cpp:204 | qDebug | `Hosting the sheet cache on port %d, files in %s` | ported | crates/caspar-sheets/src/cache_server.rs:1008 |
 | SheetCacheServer.cpp:206 | qWarning | `Unable to host the sheet cache on port %d: %s` | ported | crates/caspar-sheets/src/cache_server.rs:1014 |
 | SheetDataResolver.cpp:279 | qWarning | `Sheet %s tab %s unreachable (%s); answering from the copy held since %s` | ported | crates/caspar-sheets/src/resolver.rs:953 |
@@ -83,7 +83,7 @@ found; the crate that owns that file has not written it, or worded it differentl
 
 | Where | Level | Text | Status | Port |
 |---|---|---|---|---|
-| InspectorWidget.cpp:314 | qDebug | `Building the Inspector's sections took %lld ms` | ported | crates/caspar-panel-inspector/src/panel.rs:314 |
+| InspectorWidget.cpp:314 | qDebug | `Building the Inspector's sections took %lld ms` | ported | crates/caspar-panel-inspector/src/panel.rs:315 |
 
 ## src/Widgets/Rundown
 
@@ -91,8 +91,8 @@ found; the crate that owns that file has not written it, or worded it differentl
 |---|---|---|---|---|
 | RundownTimingBar.cpp:244 | qDebug | `Rundown timing took %lld ms for %d items` | ported | crates/caspar-panel-rundown/src/timing.rs:139 |
 | RundownTreeBaseWidget.cpp:792 | qDebug | `Building %d rundown items took %lld ms` | ported | crates/caspar-rundown/src/file.rs:140 |
-| RundownTreeBaseWidget.cpp:2031 | qDebug | `Drag refused: this rundown is locked (formats: %s)` | ported | crates/caspar-panel-rundown/src/panel.rs:1920 |
-| RundownTreeBaseWidget.cpp:2037 | qDebug | `Drag entered a rundown (formats: %s)` | ported | crates/caspar-panel-rundown/src/panel.rs:1922 |
+| RundownTreeBaseWidget.cpp:2031 | qDebug | `Drag refused: this rundown is locked (formats: %s)` | ported | crates/caspar-panel-rundown/src/panel.rs:2069 |
+| RundownTreeBaseWidget.cpp:2037 | qDebug | `Drag entered a rundown (formats: %s)` | ported | crates/caspar-panel-rundown/src/panel.rs:2071 |
 | RundownTreeBaseWidget.cpp:2559 | qDebug | `Apply repository changes` | ported | crates/caspar-rundown/src/repository.rs:56 |
 | RundownTreeWidget.cpp:1501 | qDebug | `Open rundown %s` | ported | crates/caspar-rundown-io/src/file.rs:171 |
 | RundownTreeWidget.cpp:1517 | qDebug | `Hash is %s` | ported | crates/caspar-rundown-io/src/file.rs:152 |
@@ -104,7 +104,7 @@ found; the crate that owns that file has not written it, or worded it differentl
 | RundownTreeWidget.cpp:1612 | qDebug | `RundownTreeWidget::repositoryConnectionStateChanged %s (%s)` | ported | crates/caspar-core/src/repository.rs:117 |
 | RundownTreeWidget.cpp:1712 | qDebug | `Hash is %s` | ported | crates/caspar-rundown-io/src/file.rs:152 |
 | RundownTreeWidget.cpp:1719 | qDebug | `Saved rundown to %s` | ported | crates/caspar-rundown-io/src/file.rs:303 |
-| RundownWidget.cpp:448 | qDebug | `Tab drag %s over %s (%s): source %s, target %s` | ported | crates/caspar-panel-rundown/src/panel.rs:1944 |
+| RundownWidget.cpp:448 | qDebug | `Tab drag %s over %s (%s): source %s, target %s` | ported | crates/caspar-panel-rundown/src/panel.rs:2093 |
 | RundownWidget.cpp:782 | qDebug | `Tab drag started from %s, tab %d` | ported | crates/caspar-rundown-tabs/src/workspace.rs:1167 |
 | RundownWidget.cpp:806 | qDebug | `Tab drag ended: %s` | ported | crates/caspar-rundown-tabs/src/workspace.rs:1174 |
 | RundownWidget.cpp:1393 | qDebug | `Cross-tab gateway: no matching exit found in any tab` | ported | crates/caspar-rundown-tabs/src/gateways.rs:165 |
@@ -257,7 +257,7 @@ found; the crate that owns that file has not written it, or worded it differentl
 | Main.cpp:393 | qCritical | `Unable to parse command line: %s` | ported | crates/caspar-client/src/main.rs:172 |
 | Main.cpp:456 | qWarning | `Safe start: %s are off` | text only | crates/caspar-ui/src/startup.rs:140 |
 | Main.cpp:458 | qWarning | `The last session did not close normally` | ported | crates/caspar-client/src/main.rs:126 |
-| Main.cpp:508 | qDebug | `Starting the client took %lld ms, of which the window took %lld ms` | ported | crates/caspar-ui/src/app.rs:568 |
+| Main.cpp:508 | qDebug | `Starting the client took %lld ms, of which the window took %lld ms` | ported | crates/caspar-ui/src/app.rs:605 |
 
 ## src/Web
 
