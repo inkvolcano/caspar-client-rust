@@ -1839,18 +1839,19 @@ impl CasparApp {
                         .show(ui, |ui| {
                             ui.label("Theme:");
                             let current = self.shell.theme;
-                            caspar_widgets::ComboBox::from_id_salt("theme")
+                            let themes = theme::Theme::ALL;
+                            let mut index = themes
+                                .iter()
+                                .position(|t| *t == current)
+                                .unwrap_or(usize::MAX);
+                            if caspar_widgets::ComboBox::from_id_salt("theme")
                                 .selected_text(current.name())
-                                .show_ui(ui, |ui| {
-                                    for t in theme::Theme::ALL {
-                                        if ui.selectable_label(t == current, t.name()).clicked()
-                                            && t != current
-                                        {
-                                            self.shell.config.set("Theme", t.name());
-                                            changed = true;
-                                        }
-                                    }
-                                });
+                                .show_index(ui, &mut index, themes.len(), |i| themes[i].name())
+                                .changed()
+                            {
+                                self.shell.config.set("Theme", themes[index].name());
+                                changed = true;
+                            }
                             ui.end_row();
                             ui.label("Font size:");
                             let mut size = self.shell.font_px as i32;

@@ -183,13 +183,12 @@ impl KeyValueDialog {
                     ui.end_row();
 
                     ui.label("Mode");
-                    caspar_widgets::ComboBox::from_id_salt("key-value-mode")
-                        .selected_text(MODES[self.mode_index].0)
-                        .show_ui(ui, |ui| {
-                            for (index, (text, _)) in MODES.iter().enumerate() {
-                                ui.selectable_value(&mut self.mode_index, index, *text);
-                            }
-                        });
+                    caspar_widgets::ComboBox::from_id_salt("key-value-mode").show_index(
+                        ui,
+                        &mut self.mode_index,
+                        MODES.len(),
+                        |i| MODES[i].0,
+                    );
                     ui.end_row();
 
                     if self.cycle_values_visible() {

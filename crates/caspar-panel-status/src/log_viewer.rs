@@ -262,19 +262,13 @@ impl LogViewer {
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     ui.label("Day");
-                    let current = self
-                        .days
-                        .get(self.day)
-                        .map(|(l, _)| l.clone())
-                        .unwrap_or_default();
                     let mut chosen = self.day;
-                    caspar_widgets::ComboBox::from_id_salt("log-day")
-                        .selected_text(current)
-                        .show_ui(ui, |ui| {
-                            for (index, (label, _)) in self.days.iter().enumerate() {
-                                ui.selectable_value(&mut chosen, index, label);
-                            }
-                        });
+                    caspar_widgets::ComboBox::from_id_salt("log-day").show_index(
+                        ui,
+                        &mut chosen,
+                        self.days.len(),
+                        |i| self.days[i].0.as_str(),
+                    );
                     if chosen != self.day {
                         self.day = chosen;
                         self.load(today);
@@ -287,16 +281,14 @@ impl LogViewer {
                         Filter::WarningsAndErrors,
                         Filter::Errors,
                     ];
-                    let mut filter = self.filter;
-                    caspar_widgets::ComboBox::from_id_salt("log-filter")
-                        .selected_text(
-                            names[filters.iter().position(|f| *f == filter).unwrap_or(0)],
-                        )
-                        .show_ui(ui, |ui| {
-                            for (name, f) in names.iter().zip(filters) {
-                                ui.selectable_value(&mut filter, f, *name);
-                            }
-                        });
+                    let mut index = filters.iter().position(|f| *f == self.filter).unwrap_or(0);
+                    caspar_widgets::ComboBox::from_id_salt("log-filter").show_index(
+                        ui,
+                        &mut index,
+                        names.len(),
+                        |i| names[i],
+                    );
+                    let filter = filters[index];
                     if filter != self.filter {
                         self.filter = filter;
                         self.refresh();

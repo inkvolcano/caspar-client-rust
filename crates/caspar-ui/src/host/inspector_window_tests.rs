@@ -636,13 +636,22 @@ impl Window {
                     field.rect.center()
                 };
                 self.click(opener);
-                self.idle(1);
+                // Half a second, as an operator takes: Qt ignores a release
+                // on the list within 400 ms of the press that opened it
+                // unless the mouse moved (a row lying over the box).
+                self.idle(25);
+                // The list's entries, nearest the box first: the list drops
+                // below the box on Windows and lies over it elsewhere, as
+                // Qt's styles put it (caspar_widgets::combo_keys).
+                let distance = |s: &&Seen| (s.rect.center().y - field.rect.center().y).abs();
                 let option = self
                     .seen
                     .iter()
-                    .filter(|s| s.text == e.value && s.rect.min.y > field.rect.min.y)
+                    .filter(|s| s.text == e.value && s.rect != field.rect)
+                    // An editable box's list still drops below it.
+                    .filter(|s| field.role != Role::TextInput || s.rect.min.y > field.rect.min.y)
                     .filter(|s| !is_input(s.role))
-                    .min_by(|a, b| a.rect.min.y.total_cmp(&b.rect.min.y))
+                    .min_by(|a, b| distance(a).total_cmp(&distance(b)))
                     .cloned();
                 if option.is_none() && std::env::var("INSPECTOR_WINDOW_DUMP").is_ok() {
                     eprintln!("-- combo {} / {} at {:?}", e.section, e.label, field.rect);

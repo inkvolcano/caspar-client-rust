@@ -13,8 +13,8 @@
 //! * Up/Down step once (ten times with Ctrl), Page Up/Page Down ten times;
 //!   after a step the number is selected;
 //! * the wheel over the box steps once per notch (120 eighths of a degree,
-//!   half notches add up), ten times with Ctrl, and does not scroll what is
-//!   behind;
+//!   half notches add up), ten times with Ctrl, does not scroll what is
+//!   behind, and gives the box the focus (`Qt::WheelFocus`);
 //! * a key that makes the text something that can never be a value in range
 //!   is refused (`QValidator::Invalid`); a text that is a value in range
 //!   becomes the value at once (keyboard tracking); Enter or leaving the
@@ -518,6 +518,10 @@ impl Widget for SpinBox<'_> {
                     .collect()
             });
             if !notches.is_empty() {
+                if !self.wheel_needs_focus && !focused {
+                    // Qt::WheelFocus: the wheel gives the box the focus.
+                    ui.memory_mut(|m| m.request_focus(edit_id));
+                }
                 for (angle, ctrl) in notches {
                     stepped |= editing.edit.wheel(&config, &locale, angle, ctrl);
                 }
@@ -906,6 +910,10 @@ mod tests {
         frame(&ctx, vec![egui::Event::PointerMoved(over)], &mut v);
         frame(&ctx, vec![wheel(false)], &mut v);
         assert_eq!(v, 6);
+        assert!(
+            ctx.memory(|m| m.focused().is_some()),
+            "Qt::WheelFocus: the wheel focused the box"
+        );
         frame(&ctx, vec![wheel(true)], &mut v);
         assert_eq!(v, 10, "ten steps, stopped at the maximum");
     }

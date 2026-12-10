@@ -2,9 +2,11 @@
 //! at the right with its line (Curve, Light) and the chevron image.
 
 use egui::{
-    InnerResponse, Popup, PopupCloseBehavior, Rect, Response, Role, ScrollArea, Sense, TextStyle,
-    Ui, Vec2, WidgetInfo, WidgetText,
+    InnerResponse, Key, Popup, PopupCloseBehavior, Rect, Response, Role, ScrollArea, Sense,
+    TextStyle, Ui, Vec2, WidgetInfo, WidgetText,
 };
+
+use crate::combo_keys::{self, ComboKey, ComboModel, Outcome, Press, MAX_VISIBLE_ITEMS};
 
 use crate::images::Image;
 use crate::style::{border, style};
@@ -19,6 +21,7 @@ pub struct ComboBox {
     selected: WidgetText,
     width: Option<f32>,
     border: Option<egui::Color32>,
+    wheel_needs_focus: bool,
 }
 
 impl ComboBox {
@@ -29,7 +32,17 @@ impl ComboBox {
             selected: WidgetText::default(),
             width: None,
             border: None,
+            wheel_needs_focus: false,
         }
+    }
+
+    /// The original's `WheelGuard` (Inspector, Simple Mode): the wheel
+    /// changes the box only once it has the focus; before that it scrolls
+    /// the page. Every other `QComboBox` takes the wheel on hover, and the
+    /// wheel gives it the focus (`Qt::WheelFocus`).
+    pub fn wheel_needs_focus(mut self, needs: bool) -> Self {
+        self.wheel_needs_focus = needs;
+        self
     }
 
     /// The text shown in the box.
@@ -53,7 +66,13 @@ impl ComboBox {
     }
 
     /// A box over `len` entries named by `get`, with `selected` the current
-    /// one; the response is changed when another is picked.
+    /// one, that behaves like `QComboBox` (see [`crate::combo_keys`]): the
+    /// keys and type-ahead with the focus, the wheel on hover, and a list of
+    /// its own that drops below the box (Windows, ten rows at most) or lies
+    /// over it with the current entry on the box (Linux and macOS, Qt's
+    /// Fusion and macOS styles). The response is changed when the current
+    /// entry changes (`currentIndexChanged`): what the original sends to
+    /// undo and the server.
     pub fn show_index<Text: Into<WidgetText>>(
         self,
         ui: &mut Ui,
@@ -61,130 +80,252 @@ impl ComboBox {
         len: usize,
         get: impl Fn(usize) -> Text,
     ) -> Response {
-        let mut picked = None;
-        let current = *selected;
-        let mut response = self
-            .selected_text(get(current))
-            .show_ui(ui, |ui| {
-                for i in 0..len {
-                    if ui.selectable_label(i == current, get(i)).clicked() && i != current {
-                        picked = Some(i);
+        let texts: Vec<WidgetText> = (0..len).map(|i| get(i).into()).collect();
+        // `selected` past the end is no current entry (`currentIndex() ==
+        // -1`): the box shows `selected_text`.
+        let shown = texts
+            .get(*selected)
+            .cloned()
+            .unwrap_or_else(|| self.selected.clone());
+        let guard = self.wheel_needs_focus;
+        let id = ui.make_persistent_id(self.id_salt);
+        let (rect, mut response) = self.allocate_box(ui, id, &shown);
+        let enabled = ui.is_enabled();
+        let model_id = id.with("model");
+        let mut model: ComboModel = ui.data(|d| d.get_temp(model_id)).unwrap_or_default();
+        let mut current = (*selected < len).then_some(*selected);
+        let entry = |i: usize| texts[i].text().to_string();
+        let now = ui.input(|i| i.time);
+        let row_h = list_row_height(ui);
+        let below = drops_below(ui.ctx());
+        let screen = ui.ctx().content_rect();
+        let visible = if below {
+            len.min(MAX_VISIBLE_ITEMS)
+        } else {
+            len.min(((screen.height() - 2.0) / row_h).floor().max(1.0) as usize)
+        };
+        let mut outcome = Outcome::default();
+        let mut add = |o: Outcome| {
+            outcome.changed |= o.changed;
+            outcome.activated = o.activated.or(outcome.activated);
+        };
+        if !enabled {
+            model.close();
+        }
+
+        // ---- the mouse on the box: a press opens the list ----
+        let pressed = ui.input(|i| i.pointer.primary_pressed());
+        let press_pos = ui.input(|i| i.pointer.press_origin());
+        let list_rect_before: Option<Rect> = ui.data(|d| d.get_temp(id.with("list rect")));
+        if enabled && pressed {
+            let in_list = model.open
+                && list_rect_before
+                    .zip(press_pos)
+                    .is_some_and(|(r, p)| r.contains(p));
+            if in_list {
+                model.press_in_list();
+            } else if model.open {
+                // A press outside the open list closes it and is used up:
+                // on the box itself it does not open it again.
+                model.close();
+            } else if response.is_pointer_button_down_on() {
+                model.open(current, visible, now, true);
+                response.request_focus();
+                ui.data_mut(|d| d.insert_temp(id.with("press origin"), press_pos));
+            }
+        }
+
+        // An assistive technology's press (AccessKit Click) opens it too, as
+        // QAccessibleComboBox's press action does. egui reports Space and
+        // Enter on the focused box as the same click: those go by the keys.
+        let keyed = response.has_focus()
+            && ui.input(|i| i.key_pressed(Key::Space) || i.key_pressed(Key::Enter));
+        if enabled
+            && !model.open
+            && response.clicked()
+            && !response.clicked_by(egui::PointerButton::Primary)
+            && !keyed
+        {
+            model.open(current, visible, now, false);
+            response.request_focus();
+        }
+
+        // ---- keys ----
+        let focused = response.has_focus() || (model.open && ui.memory(|m| m.focused().is_none()));
+        if focused && enabled {
+            ui.memory_mut(|m| {
+                m.set_focus_lock_filter(
+                    response.id,
+                    egui::EventFilter {
+                        horizontal_arrows: true,
+                        vertical_arrows: true,
+                        escape: model.open,
+                        tab: false,
+                    },
+                )
+            });
+            let events = ui.input(|i| i.events.clone());
+            let mut used = vec![false; events.len()];
+            for (n, event) in events.iter().enumerate() {
+                let o = match event {
+                    egui::Event::Key {
+                        key,
+                        pressed: true,
+                        modifiers,
+                        ..
+                    } => {
+                        let Some(k) = combo_key(*key) else { continue };
+                        let press = Press {
+                            key: k,
+                            alt: modifiers.alt,
+                            ctrl: modifiers.ctrl || modifiers.command,
+                            text: "",
+                        };
+                        model.key(&press, &mut current, len, visible, now, &entry)
                     }
+                    // Space comes as a key above (it opens the box).
+                    egui::Event::Text(t) if t != " " => {
+                        let press = Press {
+                            key: ComboKey::Other,
+                            alt: false,
+                            ctrl: false,
+                            text: t,
+                        };
+                        model.key(&press, &mut current, len, visible, now, &entry)
+                    }
+                    _ => continue,
+                };
+                used[n] = !o.ignored;
+                add(o);
+            }
+            if used.iter().any(|u| *u) {
+                ui.input_mut(|i| {
+                    let mut n = 0;
+                    i.events.retain(|_| {
+                        n += 1;
+                        !used.get(n - 1).copied().unwrap_or(false)
+                    });
+                });
+            }
+        } else if !model.open {
+            model.search.reset();
+        }
+
+        // ---- the wheel over the closed box ----
+        if enabled && response.contains_pointer() && (focused || !guard) && !model.open {
+            let deltas: Vec<f32> = ui.input(|i| {
+                i.events
+                    .iter()
+                    .filter_map(|e| match e {
+                        egui::Event::MouseWheel { delta, .. } if delta.y != 0.0 => Some(delta.y),
+                        _ => None,
+                    })
+                    .collect()
+            });
+            if !deltas.is_empty() {
+                if !guard {
+                    response.request_focus();
                 }
-            })
-            .response;
-        if let Some(i) = picked {
-            *selected = i;
+                for d in deltas {
+                    add(model.wheel(d, &mut current, len));
+                }
+                // The box takes the wheel: nothing behind it scrolls.
+                ui.input_mut(|i| i.smooth_scroll_delta = Vec2::ZERO);
+            }
+        }
+
+        // ---- the open list ----
+        if model.open {
+            let list = list_rect(
+                rect, screen, below, len, visible, row_h, current, &texts, ui,
+            );
+            ui.data_mut(|d| d.insert_temp(id.with("list rect"), list));
+            let origin: Option<egui::Pos2> =
+                ui.data(|d| d.get_temp(id.with("press origin"))).flatten();
+            add(show_list(
+                ui,
+                id,
+                list,
+                &mut model,
+                &mut current,
+                &texts,
+                visible,
+                row_h,
+                now,
+                origin,
+            ));
+        }
+        if !model.open {
+            ui.data_mut(|d| d.remove::<Rect>(id.with("list rect")));
+        }
+
+        let open = model.open;
+        ui.data_mut(|d| d.insert_temp(model_id, model));
+        let shown = current
+            .and_then(|c| texts.get(c))
+            .cloned()
+            .unwrap_or_else(|| self.selected.clone());
+        paint_box(ui, rect, &response, open, shown, self.border);
+        if outcome.changed {
+            if let Some(c) = current {
+                *selected = c;
+            }
             response.mark_changed();
+        }
+        if outcome.changed || outcome.activated.is_some() || open {
+            ui.ctx().request_repaint();
         }
         response
     }
 
-    /// Draws the box; while it is open, `menu` draws the list.
+    /// Draws the box; while it is open, `menu` draws the list. For lists of
+    /// plain entries use [`Self::show_index`], which also takes the keys,
+    /// type-ahead and the wheel as Qt does; this one only opens like Qt:
+    /// on the press, with Space, F4 or Alt+Down, and never with Enter, which
+    /// is the dialog's.
     pub fn show_ui<R>(
         self,
         ui: &mut Ui,
         menu: impl FnOnce(&mut Ui) -> R,
     ) -> InnerResponse<Option<R>> {
-        let s = style(ui.ctx());
         let id = ui.make_persistent_id(self.id_salt);
         let popup_id = id.with("popup");
-        let accessible = self.selected.text().to_string();
-        let galley = self.selected.into_galley(
-            ui,
-            Some(egui::TextWrapMode::Truncate),
-            f32::INFINITY,
-            TextStyle::Button,
-        );
-        let chrome = 2.0 + s.combo.padding_left + DROP_DOWN_WIDTH + 4.0;
-        let width = self.width.unwrap_or_else(|| {
-            ui.spacing()
-                .combo_width
-                .max(galley.size().x.ceil() + chrome)
-        });
-        let (rect, response) =
-            ui.allocate_exact_size(Vec2::new(width, crate::FIELD_HEIGHT), Sense::click());
-        let rect = egui::emath::GuiRounding::round_to_pixels(rect, ui.pixels_per_point());
-        response.widget_info(|| {
-            let mut info = WidgetInfo::new(Role::ComboBox);
-            info.enabled = ui.is_enabled();
-            info.current_text_value = Some(accessible.clone());
-            info
-        });
+        let (rect, response) = self.allocate_box(ui, id, &self.selected);
         let open = Popup::is_id_open(ui.ctx(), popup_id);
-
-        if ui.is_rect_visible(rect) {
-            let enabled = ui.is_enabled();
-            let painter = ui.painter();
-            let inner = rect.shrink(1.0);
-            let drop_down = Rect::from_min_max(
-                egui::pos2(inner.right() - DROP_DOWN_WIDTH, inner.top()),
-                inner.max,
-            );
-            let lit = enabled && (response.hovered() || open);
-            let background = if !enabled {
-                s.combo.disabled_background
-            } else if lit {
-                s.combo.hover_background.or(s.combo.background)
-            } else {
-                s.combo.background
-            };
-            if let Some(b) = background {
-                b.paint(painter, rect, s.combo.radius);
-            }
-            let dd = &s.drop_down;
-            let dd_brush = if lit {
-                dd.hover_background.or(dd.background)
-            } else {
-                dd.background
-            };
-            if let (Some(b), true) = (dd_brush, enabled) {
-                b.paint(painter, drop_down, 0.0);
-            }
-            if dd.left_line {
-                painter.vline(
-                    drop_down.left() + 0.5,
-                    drop_down.y_range(),
-                    egui::Stroke::new(1.0, dd.border),
-                );
-            }
-            border(
-                painter,
-                rect,
-                s.combo.radius,
-                self.border.unwrap_or(s.combo.border),
-            );
-            let arrow = if enabled {
-                Image::ArrowDown
-            } else {
-                Image::ArrowDownDisabled
-            };
-            arrow.paint_centred(painter, drop_down.center() + Vec2::new(0.5, 0.0), s.arrow);
-
-            let text_left = inner.left() + s.combo.padding_left;
-            let clip = Rect::from_min_max(
-                egui::pos2(text_left, inner.top()),
-                egui::pos2(drop_down.left() - 1.0, inner.bottom()),
-            );
-            let pos = egui::pos2(text_left, rect.center().y - galley.size().y / 2.0);
-            painter.with_clip_rect(clip).galley(
-                crate::style::snap(ui.pixels_per_point(), pos),
-                galley,
-                ui.visuals().text_color(),
-            );
-            if response.has_focus() {
-                painter.rect_stroke(
-                    rect,
-                    0.0,
-                    ui.visuals().selection.stroke,
-                    egui::StrokeKind::Inside,
-                );
-            }
+        let keyed = response.has_focus()
+            && ui.input(|i| i.key_pressed(Key::Space) || i.key_pressed(Key::Enter));
+        let accesskit_press =
+            response.clicked() && !response.clicked_by(egui::PointerButton::Primary) && !keyed;
+        let opens = ui.is_enabled()
+            && !open
+            && (accesskit_press
+                || (response.is_pointer_button_down_on()
+                    && ui.input(|i| i.pointer.primary_pressed()))
+                || (response.has_focus()
+                    && ui.input(|i| {
+                        i.key_pressed(Key::Space)
+                            || (i.key_pressed(Key::F4) && !i.modifiers.any())
+                            || (i.key_pressed(Key::ArrowDown) && i.modifiers.alt)
+                    })));
+        if opens {
+            response.request_focus();
         }
+        paint_box(
+            ui,
+            rect,
+            &response,
+            open || opens,
+            self.selected.clone(),
+            self.border,
+        );
 
         let max_height = ui.spacing().combo_height;
-        let inner = Popup::menu(&response)
+        let inner = Popup::from_response(&response)
             .id(popup_id)
+            .open_memory(opens.then_some(egui::SetOpenCommand::Bool(true)))
+            .kind(egui::PopupKind::Menu)
+            .layout(egui::Layout::top_down_justified(egui::Align::Min))
+            .gap(0.0)
             .width(rect.width())
             .close_behavior(PopupCloseBehavior::CloseOnClick)
             .show(|ui| {
@@ -200,6 +341,386 @@ impl ComboBox {
             .map(|r| r.inner);
         InnerResponse { inner, response }
     }
+
+    /// The box's rect and response: as wide as asked, or as the spacing's
+    /// `combo_width`, or wider to fit `shown`.
+    fn allocate_box(&self, ui: &mut Ui, id: egui::Id, shown: &WidgetText) -> (Rect, Response) {
+        let s = style(ui.ctx());
+        let accessible = shown.text().to_string();
+        let text_width = shown
+            .clone()
+            .into_galley(
+                ui,
+                Some(egui::TextWrapMode::Extend),
+                f32::INFINITY,
+                TextStyle::Button,
+            )
+            .size()
+            .x;
+        let chrome = 2.0 + s.combo.padding_left + DROP_DOWN_WIDTH + 4.0;
+        let width = self
+            .width
+            .unwrap_or_else(|| ui.spacing().combo_width.max(text_width.ceil() + chrome));
+        let (rect, _) =
+            ui.allocate_exact_size(Vec2::new(width, crate::FIELD_HEIGHT), Sense::hover());
+        let rect = egui::emath::GuiRounding::round_to_pixels(rect, ui.pixels_per_point());
+        let response = ui.interact(rect, id, Sense::click());
+        response.widget_info(|| {
+            let mut info = WidgetInfo::new(Role::ComboBox);
+            info.enabled = ui.is_enabled();
+            info.current_text_value = Some(accessible.clone());
+            info
+        });
+        (rect, response)
+    }
+}
+
+/// Draws the box: frame, drop-down, chevron and the current text.
+fn paint_box(
+    ui: &Ui,
+    rect: Rect,
+    response: &Response,
+    open: bool,
+    shown: WidgetText,
+    border_colour: Option<egui::Color32>,
+) {
+    if !ui.is_rect_visible(rect) {
+        return;
+    }
+    let s = style(ui.ctx());
+    let galley = shown.into_galley(
+        ui,
+        Some(egui::TextWrapMode::Truncate),
+        f32::INFINITY,
+        TextStyle::Button,
+    );
+    let enabled = ui.is_enabled();
+    let painter = ui.painter();
+    let inner = rect.shrink(1.0);
+    let drop_down = Rect::from_min_max(
+        egui::pos2(inner.right() - DROP_DOWN_WIDTH, inner.top()),
+        inner.max,
+    );
+    let lit = enabled && (response.hovered() || open);
+    let background = if !enabled {
+        s.combo.disabled_background
+    } else if lit {
+        s.combo.hover_background.or(s.combo.background)
+    } else {
+        s.combo.background
+    };
+    if let Some(b) = background {
+        b.paint(painter, rect, s.combo.radius);
+    }
+    let dd = &s.drop_down;
+    let dd_brush = if lit {
+        dd.hover_background.or(dd.background)
+    } else {
+        dd.background
+    };
+    if let (Some(b), true) = (dd_brush, enabled) {
+        b.paint(painter, drop_down, 0.0);
+    }
+    if dd.left_line {
+        painter.vline(
+            drop_down.left() + 0.5,
+            drop_down.y_range(),
+            egui::Stroke::new(1.0, dd.border),
+        );
+    }
+    border(
+        painter,
+        rect,
+        s.combo.radius,
+        border_colour.unwrap_or(s.combo.border),
+    );
+    let arrow = if enabled {
+        Image::ArrowDown
+    } else {
+        Image::ArrowDownDisabled
+    };
+    arrow.paint_centred(painter, drop_down.center() + Vec2::new(0.5, 0.0), s.arrow);
+
+    let text_left = inner.left() + s.combo.padding_left;
+    let clip = Rect::from_min_max(
+        egui::pos2(text_left, inner.top()),
+        egui::pos2(drop_down.left() - 1.0, inner.bottom()),
+    );
+    let pos = egui::pos2(text_left, rect.center().y - galley.size().y / 2.0);
+    painter.with_clip_rect(clip).galley(
+        crate::style::snap(ui.pixels_per_point(), pos),
+        galley,
+        ui.visuals().text_color(),
+    );
+    if response.has_focus() {
+        painter.rect_stroke(
+            rect,
+            0.0,
+            ui.visuals().selection.stroke,
+            egui::StrokeKind::Inside,
+        );
+    }
+}
+
+fn combo_key(key: Key) -> Option<ComboKey> {
+    Some(match key {
+        Key::ArrowUp => ComboKey::Up,
+        Key::ArrowDown => ComboKey::Down,
+        Key::PageUp => ComboKey::PageUp,
+        Key::PageDown => ComboKey::PageDown,
+        Key::Home => ComboKey::Home,
+        Key::End => ComboKey::End,
+        Key::F4 => ComboKey::F4,
+        Key::Space => ComboKey::Space,
+        Key::Enter => ComboKey::Enter,
+        Key::Escape => ComboKey::Escape,
+        _ => return None,
+    })
+}
+
+fn drops_below_id() -> egui::Id {
+    egui::Id::NULL.with("caspar-widgets combo drops below")
+}
+
+/// Whether combo lists drop below the box (Qt's Windows style) or lie over
+/// it with the current entry on the box (Fusion on Linux, the macOS style).
+/// Follows the OS unless [`set_combo_lists_drop_below`] said otherwise.
+pub fn drops_below(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp(drops_below_id()))
+        .unwrap_or(cfg!(target_os = "windows"))
+}
+
+/// Makes combo lists drop below the box (`true`, Windows) or lie over it
+/// (`false`): for tests, and for a shell that follows another style.
+pub fn set_combo_lists_drop_below(ctx: &egui::Context, below: bool) {
+    ctx.data_mut(|d| d.insert_temp(drops_below_id(), below));
+}
+
+/// One row of the list: the text and a pixel above and below
+/// (`QStyledItemDelegate` in the Windows style).
+fn list_row_height(ui: &Ui) -> f32 {
+    (ui.text_style_height(&TextStyle::Button) + 2.0).round()
+}
+
+/// Where the open list goes (`QComboBox::showPopup`).
+#[allow(clippy::too_many_arguments)]
+fn list_rect(
+    rect: Rect,
+    screen: Rect,
+    below: bool,
+    len: usize,
+    visible: usize,
+    row_h: f32,
+    current: Option<usize>,
+    texts: &[WidgetText],
+    ui: &Ui,
+) -> Rect {
+    let height = visible as f32 * row_h + 2.0;
+    if below {
+        // Below if it fits, else above if that fits, else the larger side.
+        let space_below = screen.bottom() - rect.bottom();
+        let space_above = rect.top() - screen.top();
+        let (top, height) = if height <= space_below {
+            (rect.bottom(), height)
+        } else if height <= space_above {
+            (rect.top() - height, height)
+        } else if space_below >= space_above {
+            (rect.bottom(), space_below)
+        } else {
+            (screen.top(), space_above)
+        };
+        return Rect::from_min_size(
+            egui::pos2(rect.left(), top),
+            Vec2::new(rect.width(), height),
+        );
+    }
+    // Over the box, the current row on it, as wide as the widest entry.
+    let widest = texts
+        .iter()
+        .map(|t| {
+            t.clone()
+                .into_galley(
+                    ui,
+                    Some(egui::TextWrapMode::Extend),
+                    f32::INFINITY,
+                    TextStyle::Button,
+                )
+                .size()
+                .x
+        })
+        .fold(0.0, f32::max);
+    let width = rect
+        .width()
+        .max(widest + 2.0 * LIST_TEXT_LEFT + 2.0)
+        .min(screen.width());
+    let first = combo_keys::ensure_visible(0, current.unwrap_or(0), visible);
+    let row_top = rect.center().y - row_h / 2.0;
+    let top = row_top - 1.0 - (current.unwrap_or(0).saturating_sub(first)) as f32 * row_h;
+    let mut list = Rect::from_min_size(egui::pos2(rect.left(), top), Vec2::new(width, height));
+    if list.top() < screen.top() {
+        list = list.translate(Vec2::new(0.0, screen.top() - list.top()));
+    }
+    if list.bottom() > screen.bottom() {
+        list = list.translate(Vec2::new(0.0, screen.bottom() - list.bottom()));
+    }
+    if list.right() > screen.right() {
+        list = list.translate(Vec2::new(screen.right() - list.right(), 0.0));
+    }
+    let _ = len;
+    list
+}
+
+/// From the list's left edge to an entry's text.
+const LIST_TEXT_LEFT: f32 = 4.0;
+
+/// Draws the open list and takes the mouse over it.
+#[allow(clippy::too_many_arguments)]
+fn show_list(
+    ui: &Ui,
+    id: egui::Id,
+    list: Rect,
+    model: &mut ComboModel,
+    current: &mut Option<usize>,
+    texts: &[WidgetText],
+    visible: usize,
+    row_h: f32,
+    now: f64,
+    origin: Option<egui::Pos2>,
+) -> Outcome {
+    let s = style(ui.ctx());
+    let len = texts.len();
+    let mut outcome = Outcome::default();
+    let (pointer, moved, released, wheel) = ui.input(|i| {
+        let wheel: f32 = i
+            .events
+            .iter()
+            .filter_map(|e| match e {
+                egui::Event::MouseWheel { delta, .. } => Some(delta.y),
+                _ => None,
+            })
+            .sum();
+        (
+            i.pointer.hover_pos(),
+            i.pointer.delta() != Vec2::ZERO,
+            i.pointer.primary_released(),
+            wheel,
+        )
+    });
+    if let (Some(p), Some(origin)) = (pointer, origin) {
+        let d = p - origin;
+        model.pointer_moved(d.x.abs() + d.y.abs());
+    }
+    let inner = list.shrink(1.0);
+    let row_at = |first: usize, p: egui::Pos2| -> Option<usize> {
+        if !inner.contains(p) {
+            return None;
+        }
+        let row = first + ((p.y - inner.top()) / row_h).floor() as usize;
+        (row < len).then_some(row)
+    };
+    if let Some(p) = pointer.filter(|p| list.contains(*p)) {
+        // QListView scrolls three rows a notch.
+        if wheel != 0.0 && len > visible {
+            let step = if wheel > 0.0 { -3 } else { 3 };
+            let max_first = len - visible;
+            model.first = (model.first as i64 + step).clamp(0, max_first as i64) as usize;
+            ui.ctx().input_mut(|i| i.smooth_scroll_delta = Vec2::ZERO);
+        }
+        if let Some(row) = row_at(model.first, p) {
+            if moved {
+                model.hover(row);
+            }
+            if released {
+                let o = model.release_on(row, current, now);
+                outcome = o;
+            }
+        }
+    }
+    if !model.open {
+        return outcome;
+    }
+    let mut picked_by_accesskit = None;
+    egui::Area::new(id.with("list"))
+        .order(egui::Order::Foreground)
+        .fixed_pos(list.min)
+        .constrain(false)
+        .interactable(true)
+        .show(ui.ctx(), |ui| {
+            let (rect, _) = ui.allocate_exact_size(list.size(), Sense::click());
+            let painter = ui.painter();
+            let bg = s
+                .combo
+                .background
+                .map(|b| b.middle())
+                .unwrap_or(ui.visuals().window_fill);
+            painter.rect_filled(rect, 0.0, bg);
+            border(painter, rect, 0.0, s.combo.border);
+            let inner = rect.shrink(1.0);
+            let scroll = len > visible;
+            let bar_w = if scroll { 12.0 } else { 0.0 };
+            for (n, row) in (model.first..len).take(visible).enumerate() {
+                let r = Rect::from_min_size(
+                    egui::pos2(inner.left(), inner.top() + n as f32 * row_h),
+                    Vec2::new(inner.width() - bar_w, row_h),
+                );
+                // Each entry is a list option for screen readers; their
+                // press picks it. The mouse goes by the model above.
+                let option = ui.interact(r, id.with(("option", row)), Sense::click());
+                let highlighted = model.highlight == Some(row);
+                option.widget_info(|| {
+                    WidgetInfo::selected(Role::ListBoxOption, true, highlighted, texts[row].text())
+                });
+                if option.clicked() && !option.clicked_by(egui::PointerButton::Primary) {
+                    picked_by_accesskit = Some(row);
+                }
+                let painter = ui.painter();
+                if highlighted {
+                    painter.rect_filled(r, 0.0, ui.visuals().selection.bg_fill);
+                }
+                let galley = texts[row].clone().into_galley(
+                    ui,
+                    Some(egui::TextWrapMode::Truncate),
+                    r.width() - LIST_TEXT_LEFT,
+                    TextStyle::Button,
+                );
+                let pos = egui::pos2(
+                    r.left() + LIST_TEXT_LEFT,
+                    r.center().y - galley.size().y / 2.0,
+                );
+                painter.with_clip_rect(r).galley(
+                    crate::style::snap(ui.pixels_per_point(), pos),
+                    galley,
+                    ui.visuals().text_color(),
+                );
+            }
+            if scroll {
+                let track =
+                    Rect::from_min_max(egui::pos2(inner.right() - bar_w, inner.top()), inner.max);
+                painter.rect_filled(track, 0.0, ui.visuals().extreme_bg_color);
+                let h = (track.height() * visible as f32 / len as f32).max(12.0);
+                let y = track.top()
+                    + (track.height() - h) * model.first as f32 / (len - visible) as f32;
+                painter.rect_filled(
+                    Rect::from_min_size(
+                        egui::pos2(track.left() + 2.0, y),
+                        Vec2::new(bar_w - 4.0, h),
+                    ),
+                    0.0,
+                    ui.visuals().widgets.inactive.bg_fill,
+                );
+            }
+        });
+    if let Some(row) = picked_by_accesskit {
+        model.hover(row);
+        outcome = Outcome {
+            changed: *current != Some(row),
+            activated: Some(row),
+            ignored: false,
+        };
+        *current = Some(row);
+        model.close();
+    }
+    outcome
 }
 
 /// What an [`editable_combo`] returns.
@@ -328,6 +849,319 @@ pub fn editable_combo<R>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const FRUIT: [&str; 14] = [
+        "Apple",
+        "Banana",
+        "Blueberry",
+        "Cherry",
+        "cherry pie",
+        "Date",
+        "Elderberry",
+        "Fig",
+        "Grape",
+        "Kiwi",
+        "Lemon",
+        "Lime",
+        "Mango",
+        "Melon",
+    ];
+
+    struct Run {
+        ctx: egui::Context,
+        index: usize,
+        time: f64,
+        guard: bool,
+        id: Option<egui::Id>,
+    }
+
+    impl Run {
+        fn new(below: bool) -> Self {
+            let ctx = egui::Context::default();
+            set_combo_lists_drop_below(&ctx, below);
+            let mut run = Run {
+                ctx,
+                index: 2,
+                time: 0.0,
+                guard: false,
+                id: None,
+            };
+            run.frame(vec![]);
+            run
+        }
+
+        /// One frame; returns the box's response, whether it changed, and
+        /// the events nobody used.
+        fn frame(&mut self, events: Vec<egui::Event>) -> (Response, Vec<egui::Event>) {
+            self.time += 0.05;
+            let input = egui::RawInput {
+                time: Some(self.time),
+                screen_rect: Some(Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    Vec2::new(400.0, 600.0),
+                )),
+                events,
+                ..Default::default()
+            };
+            let mut out = None;
+            let mut index = self.index;
+            let guard = self.guard;
+            crate::test_frame(&self.ctx, input, |ui| {
+                ui.add_space(100.0);
+                let r = ComboBox::from_id_salt("fruit")
+                    .width(200.0)
+                    .wheel_needs_focus(guard)
+                    .show_index(ui, &mut index, FRUIT.len(), |i| FRUIT[i]);
+                let left = ui.input(|i| i.events.clone());
+                out = Some((r, left));
+            });
+            self.index = index;
+            let out = out.unwrap();
+            self.id = Some(out.0.id);
+            out
+        }
+
+        fn key(&mut self, key: Key, modifiers: egui::Modifiers) -> (Response, Vec<egui::Event>) {
+            let down = egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers,
+            };
+            let mut events = vec![down];
+            if key == Key::Space {
+                events.push(egui::Event::Text(" ".into()));
+            }
+            self.frame(events)
+        }
+
+        fn focus(&mut self) {
+            let (r, _) = self.frame(vec![]);
+            self.ctx.memory_mut(|m| m.request_focus(r.id));
+            self.frame(vec![]);
+        }
+
+        fn list(&self) -> Option<Rect> {
+            // The list rect is kept only while the list is open.
+            let id = self.id?;
+            self.ctx.data(|d| d.get_temp::<Rect>(id.with("list rect")))
+        }
+
+        fn click(&mut self, at: egui::Pos2) {
+            let button = |pressed| egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            self.frame(vec![egui::Event::PointerMoved(at), button(true)]);
+            self.frame(vec![button(false)]);
+        }
+    }
+
+    #[test]
+    fn enter_on_a_closed_box_is_left_for_the_dialog() {
+        let mut run = Run::new(true);
+        run.focus();
+        let (_, left) = run.key(Key::Enter, egui::Modifiers::NONE);
+        assert!(run.list().is_none(), "Enter does not open the list");
+        assert!(left.iter().any(|e| matches!(
+            e,
+            egui::Event::Key {
+                key: Key::Enter,
+                ..
+            }
+        )));
+        assert_eq!(run.index, 2);
+    }
+
+    #[test]
+    fn keys_move_the_closed_box_and_count_as_changes() {
+        let mut run = Run::new(true);
+        run.focus();
+        let (r, left) = run.key(Key::ArrowDown, egui::Modifiers::NONE);
+        assert!(r.changed());
+        assert_eq!(run.index, 3);
+        assert!(left.is_empty(), "the box used the key");
+        run.key(Key::PageDown, egui::Modifiers::NONE);
+        assert_eq!(run.index, 4, "Page Down moves one entry");
+        run.key(Key::End, egui::Modifiers::NONE);
+        assert_eq!(run.index, 13);
+        let (r, _) = run.key(Key::End, egui::Modifiers::NONE);
+        assert!(!r.changed());
+    }
+
+    #[test]
+    fn space_opens_the_list_and_enter_picks_the_highlight() {
+        let mut run = Run::new(true);
+        run.focus();
+        run.key(Key::Space, egui::Modifiers::NONE);
+        let list = run.list().expect("open");
+        assert!(
+            list.top() >= 100.0 + crate::FIELD_HEIGHT - 0.5,
+            "below the box: {list:?}"
+        );
+        run.key(Key::ArrowDown, egui::Modifiers::NONE);
+        run.key(Key::ArrowDown, egui::Modifiers::NONE);
+        assert_eq!(run.index, 2, "moving the highlight changes nothing yet");
+        let (r, left) = run.key(Key::Enter, egui::Modifiers::NONE);
+        assert!(r.changed());
+        assert_eq!(run.index, 4);
+        assert!(run.list().is_none());
+        assert!(
+            left.is_empty(),
+            "the list used Enter: the dialog does not see it"
+        );
+    }
+
+    #[test]
+    fn esc_closes_the_list_without_picking_and_keeps_the_focus() {
+        let mut run = Run::new(true);
+        run.focus();
+        run.key(Key::F4, egui::Modifiers::NONE);
+        assert!(run.list().is_some());
+        run.key(Key::ArrowDown, egui::Modifiers::NONE);
+        let (r, left) = run.key(Key::Escape, egui::Modifiers::NONE);
+        assert!(run.list().is_none());
+        assert_eq!(run.index, 2);
+        assert!(r.has_focus() || run.frame(vec![]).0.has_focus());
+        assert!(left.is_empty());
+    }
+
+    #[test]
+    fn typing_selects_by_the_first_letters() {
+        let mut run = Run::new(true);
+        run.focus();
+        let (r, _) = run.frame(vec![egui::Event::Text("m".into())]);
+        assert!(r.changed());
+        assert_eq!(run.index, 12);
+        run.frame(vec![egui::Event::Text("e".into())]);
+        assert_eq!(run.index, 13, "Me: Melon");
+    }
+
+    #[test]
+    fn the_wheel_moves_an_unfocused_box_and_focuses_it() {
+        let mut run = Run::new(true);
+        let (r, _) = run.frame(vec![]);
+        let at = r.rect.center();
+        let wheel = egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Line,
+            delta: Vec2::new(0.0, -1.0),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Unknown,
+            modifiers: egui::Modifiers::NONE,
+        };
+        run.frame(vec![egui::Event::PointerMoved(at)]);
+        let (r, _) = run.frame(vec![wheel.clone()]);
+        assert!(r.changed());
+        assert_eq!(run.index, 3);
+        assert!(run.frame(vec![]).0.has_focus(), "Qt::WheelFocus");
+
+        let mut guarded = Run::new(true);
+        guarded.guard = true;
+        guarded.frame(vec![egui::Event::PointerMoved(at)]);
+        guarded.frame(vec![wheel]);
+        assert_eq!(guarded.index, 2, "WheelGuard: no focus, no change");
+    }
+
+    #[test]
+    fn a_press_opens_and_a_click_on_an_entry_picks_it() {
+        let mut run = Run::new(true);
+        let (r, _) = run.frame(vec![]);
+        run.click(r.rect.center());
+        let list = run.list().expect("the press opened the list");
+        assert_eq!(
+            run.index, 2,
+            "the release right after opening picks nothing"
+        );
+        run.time += 0.5;
+        let row_h = (list.height() - 2.0) / MAX_VISIBLE_ITEMS as f32;
+        run.click(egui::pos2(list.center().x, list.top() + 1.0 + 5.5 * row_h));
+        assert_eq!(run.index, 5);
+        assert!(run.list().is_none());
+    }
+
+    #[test]
+    fn over_the_box_the_current_entry_lies_on_it() {
+        let mut run = Run::new(false);
+        run.focus();
+        let (r, _) = run.key(Key::Space, egui::Modifiers::NONE);
+        let list = run.list().expect("open");
+        let row_h = (list.height() - 2.0) / FRUIT.len() as f32;
+        let current_row_centre = list.top() + 1.0 + 2.5 * row_h;
+        assert!(
+            (current_row_centre - r.rect.center().y).abs() < 1.0,
+            "{list:?} {:?}",
+            r.rect
+        );
+    }
+
+    // difference: widgets/combo-boxes-do-not-change-their
+    #[test]
+    fn a_box_with_its_own_list_opens_on_space_but_takes_no_arrows() {
+        let ctx = egui::Context::default();
+        let id = std::cell::Cell::new(None);
+        let frame = |events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut inner = None;
+            crate::test_frame(&ctx, input, |ui| {
+                let r = ComboBox::from_id_salt("own")
+                    .selected_text("Local")
+                    .show_ui(ui, |ui| ui.label("UTC"));
+                id.set(Some(r.response.id));
+                inner = Some(r.inner.is_some());
+            });
+            inner.unwrap()
+        };
+        frame(vec![]);
+        ctx.memory_mut(|m| m.request_focus(id.get().unwrap()));
+        frame(vec![]);
+        let key = |key| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        assert!(
+            !frame(vec![key(Key::ArrowDown)]),
+            "no arrows: nothing to move to"
+        );
+        assert!(!frame(vec![key(Key::Enter)]), "Enter is the dialog's");
+        frame(vec![key(Key::Space)]);
+        assert!(frame(vec![]), "Space opened it");
+    }
+
+    // difference: widgets/combo-list-drawn-by-port
+    #[test]
+    fn list_rows_are_the_text_height_and_two_pixels() {
+        let mut run = Run::new(true);
+        run.focus();
+        run.key(Key::Space, egui::Modifiers::NONE);
+        let list = run.list().unwrap();
+        let row_h = (list.height() - 2.0) / MAX_VISIBLE_ITEMS as f32;
+        let text_h = run.ctx.global_style().text_styles[&TextStyle::Button].size;
+        assert!(
+            row_h >= text_h && row_h <= text_h + 6.0,
+            "{row_h} for {text_h}"
+        );
+    }
+
+    // difference: widgets/only-changes-reported
+    #[test]
+    fn picking_the_current_entry_again_is_no_change() {
+        let mut run = Run::new(true);
+        run.focus();
+        run.key(Key::Space, egui::Modifiers::NONE);
+        let (r, _) = run.key(Key::Enter, egui::Modifiers::NONE);
+        assert!(run.list().is_none(), "picked: closed");
+        assert!(!r.changed());
+        assert_eq!(run.index, 2);
+    }
 
     #[test]
     fn a_box_is_a_field_high_and_as_wide_as_asked() {

@@ -4,9 +4,10 @@
 //!
 //! * [`SpinBox`]: `QSpinBox`/`QDoubleSpinBox`, with up/down arrow buttons,
 //!   typing, the arrow and page keys and the wheel as Qt handles them.
-//! * [`ComboBox`]: `QComboBox`, with the style sheet's chevron image.
+//! * [`ComboBox`]: `QComboBox`, with the style sheet's chevron image, and
+//!   its keys, type-ahead, wheel and list ([`combo_keys`]).
 //! * [`CheckBox`]: `QCheckBox`, its 13 px indicator, tick image and the 22 px
-//!   row pitch of the original's forms.
+//!   row pitch of the original's forms, and its keys ([`check_box`]).
 //! * [`button`]: `QPushButton`, with the theme's gradient and padding.
 //! * [`tab_menu`]: a panel's ≡ menu at the right end of its dock tab bar,
 //!   where the original's `QTabWidget::setCornerWidget` puts it.
@@ -21,8 +22,9 @@
 #![deny(missing_docs)]
 
 mod button;
-mod check_box;
+pub mod check_box;
 mod combo_box;
+pub mod combo_keys;
 mod elide;
 #[rustfmt::skip]
 mod image_data;
@@ -33,7 +35,9 @@ pub mod tab_menu;
 
 pub use button::{button, Button};
 pub use check_box::{checkbox, CheckBox};
-pub use combo_box::{editable_combo, ComboBox, EditableCombo};
+pub use combo_box::{
+    drops_below, editable_combo, set_combo_lists_drop_below, ComboBox, EditableCombo,
+};
 pub use elide::{elide_right, elide_right_with, ELLIPSIS};
 pub use spin_box::{
     format_value, line_edit, number_locale, set_number_locale, spin_config, SpinBox,

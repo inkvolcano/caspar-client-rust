@@ -184,13 +184,12 @@ impl AsRunExport {
                 let mut open = true;
                 boxed(ctx).open(&mut open).show(ctx, |ui| {
                     ui.label("Day to export:");
-                    caspar_widgets::ComboBox::from_id_salt("as-run-day")
-                        .selected_text(days.get(*chosen).cloned().unwrap_or_default())
-                        .show_ui(ui, |ui| {
-                            for (i, day) in days.iter().enumerate() {
-                                ui.selectable_value(chosen, i, day);
-                            }
-                        });
+                    caspar_widgets::ComboBox::from_id_salt("as-run-day").show_index(
+                        ui,
+                        chosen,
+                        days.len(),
+                        |i| days[i].as_str(),
+                    );
                     ui.add_space(6.0);
                     // QInputDialog::getItem: OK | Cancel in the platform's
                     // order; the combo box has focus, Enter is OK, Esc cancels.
