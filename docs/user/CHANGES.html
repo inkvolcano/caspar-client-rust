@@ -274,6 +274,11 @@ hr {
 <li>The NDI panel and NDI inputs work on macOS and Linux too when the NDI Runtime is installed; the client looks for it in the same places and in <code>NDI_RUNTIME_DIR_V6</code></li>
 </ul>
 
+<h3>Windows</h3>
+<ul>
+<li>Runs on Windows 10 and Windows 11, and on Windows 11 on ARM (the x64 build runs there under Windows' own emulation)</li>
+<li>HTML template previews use the Microsoft Edge WebView2 Runtime, which Windows 11 and an up-to-date Windows 10 already have. Without it the Preview panel says what to install, and everything else works as normal</li>
+</ul>
 <h3>Fixed on the way</h3>
 <p>These were faults in the previous client that the rewrite found and does not repeat:</p>
 <ul>
