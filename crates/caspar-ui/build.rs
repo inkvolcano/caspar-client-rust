@@ -35,8 +35,22 @@ fn main() {
 }
 
 /// Rebuild when the checked-out commit moves: HEAD, and the branch it names.
+/// In a worktree `.git` is a file naming the real git folder.
 fn watch_head(root: &Path) {
-    let git_dir = root.join(".git");
+    let mut git_dir = root.join(".git");
+    if git_dir.is_file() {
+        let Some(dir) = std::fs::read_to_string(&git_dir)
+            .ok()
+            .and_then(|t| t.trim().strip_prefix("gitdir: ").map(PathBuf::from))
+        else {
+            return;
+        };
+        git_dir = if dir.is_absolute() {
+            dir
+        } else {
+            root.join(dir)
+        };
+    }
     let head = git_dir.join("HEAD");
     if !head.is_file() {
         return;
@@ -44,11 +58,14 @@ fn watch_head(root: &Path) {
     println!("cargo:rerun-if-changed={}", head.display());
     if let Ok(text) = std::fs::read_to_string(&head) {
         if let Some(branch) = text.trim().strip_prefix("ref: ") {
-            let file = git_dir.join(branch);
+            let common = std::fs::read_to_string(git_dir.join("commondir"))
+                .map(|c| git_dir.join(c.trim()))
+                .unwrap_or_else(|_| git_dir.clone());
+            let file = common.join(branch);
             if file.is_file() {
                 println!("cargo:rerun-if-changed={}", file.display());
             }
-            let packed = git_dir.join("packed-refs");
+            let packed = common.join("packed-refs");
             if packed.is_file() {
                 println!("cargo:rerun-if-changed={}", packed.display());
             }

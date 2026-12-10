@@ -342,6 +342,14 @@ mod tests {
     }
 
     #[test]
+    fn the_database_version_is_caspar_dbs() {
+        assert_eq!(
+            version::DATABASE_VERSION,
+            caspar_db::DATABASE_VERSION.to_string()
+        );
+    }
+
+    #[test]
     fn the_crate_version_is_the_client_version() {
         assert_eq!(
             env!("CARGO_PKG_VERSION"),

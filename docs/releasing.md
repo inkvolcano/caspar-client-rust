@@ -13,6 +13,7 @@ The version lives in one place: `pub mod version` in
 |---|---|
 | `MAJOR`, `MINOR`, `REVISION` | 2.3.1, as the C++ client. The workspace version in the root `Cargo.toml` is the same three numbers; a test keeps them equal. |
 | `DEV_BUILD_ID` | The build number. It continues the C++ client's count. |
+| `DATABASE_VERSION` | 262, the database schema both clients use. A test keeps it equal to caspar-db's newest change script. |
 | `LAST_CPP_BUILD` | 321, the C++ client's build when the port took over the count. |
 | `BUILD_VERSION`, `BUILD_TIMESTAMP` | The commit (`git rev-parse --short=10`) and its date, from `crates/caspar-ui/build.rs`, worked out as the C++ `src/CMakeLists.txt` does: `GIT_TIMESTAMP`/`GIT_VERSION` from the environment when `GIT_TIMESTAMP` is set, else git, else "" and "N/A". |
 
@@ -39,6 +40,14 @@ every release in its source. C++ and Rust builds are one sequence, so:
 - Each release takes the next free number, whichever client it is. If the
   C++ client publishes again after a Rust release, its `DEV_BUILD_ID` must
   go above the Rust one, or Rust venues are not offered it.
+
+`release.yml` guards this: before anything is built for a tag, it reads the
+releases of `inkvolcano/casparcg-builds`, the release repository and this
+repository, and refuses a tag at or below any build already there. Both
+update sources are asked and builds are told apart by tag, so a second build
+with the same number would hide one of them. A dispatch only warns. If a
+repository cannot be read (for example a private one without
+`RELEASE_TOKEN`), it warns and skips that repository.
 
 ### Cutting a release
 
