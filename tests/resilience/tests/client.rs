@@ -150,6 +150,7 @@ fn the_status_follows_a_drop_and_the_client_reconnects_five_seconds_later_and_re
     core.shutdown();
 }
 
+// difference: core/amcpdevice-resolve-ip-address-never-blocks
 #[test]
 fn the_ui_thread_never_waits_on_dns() {
     let network = tokio::runtime::Runtime::new().unwrap();

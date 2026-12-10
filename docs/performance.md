@@ -242,12 +242,20 @@ original logs the same line but `PERFORMANCE.md` has no figure for it.
   replaced by the rundown tabs workspace before this merged; the scenario
   measures 0.25 s to first frame on it.
 
-### Still to do
+* **The rundown tabs cost ~7 ms a frame at 2,000 rows, at rest** (2.7 ms in
+  `@pre`, 4.3 ms in `@hosted-pump`). The repository host settled the tabs on
+  every frame, also with no repository rundown open, and every settle built
+  the Rundown panel's view again (1.0 ms) and, since linked clones are synced
+  across tabs, walked every row for the clone groups (0.8 ms); the remote
+  trigger subscriptions walked every row as well (0.5 ms). The view is now
+  built only when something was settled, came out of the workspace or a
+  rundown differs from what it was built from; the clone groups are synced in
+  the frame after a change; the repository host settles when a repository
+  said something; the trigger subscriptions follow the view's revision.
+  `@pre` 0.05 ms, `@hosted-pump` 0.04 ms; `loaded` window time 25.0 -> 19.1 ms
+  a frame (median), the rest being the Rundown panel drawing every row.
 
-* **The tabs workspace costs ~5 ms a frame at 2,000 rows**, at rest: about
-  2.4 ms before the menu bar (`@pre`) and 2.5 ms in the hosted panels' pump
-  (`@hosted-pump`), both new with the workspace. Worth a look with the frame
-  record (`--causes`) by whoever owns the workspace.
+### Still to do
 
 * **The rundown draws every row.** With 2,000 rows the Rundown panel takes
   ~11 ms of the 15 ms window time in `loaded`, because rows off screen are

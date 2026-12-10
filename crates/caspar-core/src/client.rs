@@ -27,6 +27,10 @@ use crate::osc_device_manager::OscDeviceManager;
 use crate::osc_websocket_manager::OscWebSocketManager;
 use caspar_osc::OscSubscriptionRegistry;
 
+/// How long quitting waits for the server connections to close (each has
+/// `caspar_amcp`'s flush budget, and they close side by side).
+const DISCONNECT_WAIT: std::time::Duration = std::time::Duration::from_millis(500);
+
 /// The user's home folder, as `QDir::homePath` gives it.
 ///
 /// The database (and in it the recent-rundowns list), the logs and the
@@ -329,6 +333,15 @@ impl ClientCore {
         let _guard = self.runtime.as_ref().map(|r| r.enter());
         if self.runtime.is_some() {
             self.devices.uninitialize();
+            // The connections close on the runtime, which the next stage
+            // shuts down, cancelling every task it still has. Wait for them
+            // (each writes what it still holds first, the Live panel's
+            // REMOVE among it), as `disconnectFromHost` let the event loop
+            // write it out.
+            let end = std::time::Instant::now() + DISCONNECT_WAIT;
+            while self.devices.connected_count() > 0 && std::time::Instant::now() < end {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
         }
     }
 
@@ -383,6 +396,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&home);
     }
 
+    // difference: core/clientcore-main-cpp-s-start-stop
     #[test]
     fn the_database_is_where_load_database_puts_it() {
         let home = Path::new("/home/op");

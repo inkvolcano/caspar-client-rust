@@ -152,6 +152,14 @@ pub struct PanicTarget {
     pub channels: i32,
 }
 
+/// Whether a lock list (`Shell::locked`) holds `channel` for `server` or for
+/// every server ("All").
+pub fn locked_in(locked: &BTreeMap<i32, Vec<String>>, server: &str, channel: i32) -> bool {
+    locked
+        .get(&channel)
+        .is_some_and(|by| by.iter().any(|s| s == server || s == "All"))
+}
+
 /// The window's own state: settings, appearance, modes, locks and status messages (`MainWindow`).
 pub struct Shell {
     /// The settings.
@@ -274,8 +282,18 @@ impl Shell {
 
     /// `panicClearAll`, at `now_ms`. The first Esc arms it; a second within the
     /// window clears every channel of every connected server that is not
-    /// locked. Returns the channels to clear as (server, channel).
-    pub fn panic(&mut self, now_ms: u64, targets: &[PanicTarget]) -> Vec<(String, i32)> {
+    /// locked. Returns the channels to clear as (server, channel), in the
+    /// order of `targets`.
+    ///
+    /// `is_locked` answers `DeviceManager::isChannelLocked` (per server, on
+    /// every server or timed); [`Shell::locked_by_shell`] answers it from the
+    /// window's own lock list when there is no device manager.
+    pub fn panic(
+        &mut self,
+        now_ms: u64,
+        targets: &[PanicTarget],
+        is_locked: &dyn Fn(&str, i32) -> bool,
+    ) -> Vec<(String, i32)> {
         let window = self.panic_window_ms();
         let armed = self
             .panic_armed_at
@@ -294,11 +312,7 @@ impl Shell {
         let mut cleared = Vec::new();
         for target in targets.iter().filter(|t| t.connected) {
             for ch in 1..=target.channels {
-                let locked = self
-                    .locked
-                    .get(&ch)
-                    .is_some_and(|by| by.iter().any(|s| s == &target.name || s == "All"));
-                if locked {
+                if is_locked(&target.name, ch) {
                     kept.push(format!("{} channel {}", target.name, ch));
                 } else {
                     cleared.push((target.name.clone(), ch));
@@ -316,6 +330,12 @@ impl Shell {
         self.status
             .push(StatusMessage::timed(text, 5000).important());
         cleared
+    }
+
+    /// Whether the window's own lock list holds `channel` for `server` or
+    /// for every server ("All"): the locks when no database is open.
+    pub fn locked_by_shell(&self, server: &str, channel: i32) -> bool {
+        locked_in(&self.locked, server, channel)
     }
 
     /// Runs a command that belongs to the window; queues the rest.
@@ -525,15 +545,16 @@ mod tests {
     #[test]
     fn panic_needs_two_presses_inside_the_window() {
         let mut s = shell();
-        assert!(s.panic(1000, &targets()).is_empty());
+        let unlocked = |_: &str, _: i32| false;
+        assert!(s.panic(1000, &targets(), &unlocked).is_empty());
         assert_eq!(
             s.status.last().map(|m| m.text.as_str()),
             Some("Press Esc again to CLEAR ALL outputs")
         );
         // Too late: arms again instead.
-        assert!(s.panic(1600, &targets()).is_empty());
+        assert!(s.panic(1600, &targets(), &unlocked).is_empty());
         assert_eq!(
-            s.panic(1900, &targets()),
+            s.panic(1900, &targets(), &unlocked),
             vec![("A".to_string(), 1), ("A".to_string(), 2)]
         );
         assert_eq!(
@@ -546,8 +567,13 @@ mod tests {
     fn panic_leaves_locked_channels() {
         let mut s = shell();
         s.locked.insert(2, vec!["A".into()]);
-        s.panic(0, &targets());
-        assert_eq!(s.panic(100, &targets()), vec![("A".to_string(), 1)]);
+        let lists = s.locked.clone();
+        let locked = |server: &str, ch: i32| locked_in(&lists, server, ch);
+        s.panic(0, &targets(), &locked);
+        assert_eq!(
+            s.panic(100, &targets(), &locked),
+            vec![("A".to_string(), 1)]
+        );
         assert_eq!(
             s.status.last().map(|m| m.text.as_str()),
             Some("PANIC: Cleared all outputs except the locked A channel 2")

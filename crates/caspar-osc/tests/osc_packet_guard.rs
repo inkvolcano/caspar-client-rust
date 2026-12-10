@@ -127,6 +127,7 @@ fn a_valid_message_after_a_bad_one_still_arrives() {
 
 // Beyond the C++ suite.
 
+// difference: osc/bundle-element-size-0xfffffffc-hung-osc
 #[test]
 fn a_bundle_element_size_that_hung_oscpack_is_dropped() {
     // In oscpack `p += 4 + elementSize` wraps to `p += 0` for 0xFFFFFFFC and

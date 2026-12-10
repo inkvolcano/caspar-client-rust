@@ -78,7 +78,7 @@ Timeout and error columns are the C++ arguments (`on` = the time triggers' armed
 | `Widgets/Rundown/RundownTreeWidget.cpp:1604` | `""` | 3000 |  | host/repository.rs pump | OK |
 | `Widgets/Rundown/RundownTreeWidget.cpp:1697` | `"Saving rundown..."` | 3000 |  | file.rs `save` | FIXED: shown 4 s instead of 3 s |
 | `Widgets/Rundown/RundownTreeWidget.cpp:1724` | `""` | 3000 |  | file.rs `save` | FIXED: the empty message was dropped |
-| `Widgets/Rundown/RundownTreeWidget.cpp:1836` | `QString("%1 of %2 item%3 point at media that was not found - hover a warning mark to see why") .arg(result....` | 3000 |  | - | GAP G2: the missing-media scan is not run in the window (tabs host, PR #148) |
+| `Widgets/Rundown/RundownTreeWidget.cpp:1836` | `QString("%1 of %2 item%3 point at media that was not found - hover a warning mark to see why") .arg(result....` | 3000 |  | `caspar-ui/src/host/missing_media.rs` `run_queued` | Same: next frame after a file is read (open, reload, recovery) or a watch folder's missing files change; only when something is missing; skipped while `WarnMissingMedia` is false |
 | `Widgets/Rundown/RundownTreeWidget.cpp:2503` | `QString("Absorbed %1 transform(s) into item").arg(absorbed)` | 3000 |  | caspar-rundown transforms.rs | OK |
 | `Widgets/Rundown/RundownTreeWidget.cpp:2629` | `QString("Extracted %1 transform(s) from item").arg(extracted)` | 3000 |  | transforms.rs | OK |
 | `Widgets/Rundown/RundownTreeWidget.cpp:2966` | `QString("PVW: override ch→%1 (dev=%2)") .arg(deviceModel->getPreviewChannel()).arg(deviceName)` | 3000 |  | caspar-rundown playout_engine.rs `apply_preview_override` | OK |
@@ -116,7 +116,7 @@ Timeout and error columns are the C++ arguments (`on` = the time triggers' armed
 | `app.rs` startup | `Unable to open database: ...` (sticky, important) | C++ logs `qCritical` and goes on without saying so on screen; kept (an operator should see it) |
 | `host/rundown_file.rs` recovery | `N more recovered rundowns need a tab of their own: kept for the next start` (20 s, important) | the Rust window has one rundown tab for now; goes when tabs land (`caspar-rundown-tabs`) |
 | `host/repository.rs` | repository download that does not parse (5 s, important) | C++ only leaves the paste error in `lastParseError` and shows an empty rundown; kept as a visible warning |
-| `app.rs`, `hosted.rs`, `rundown_vm.rs`, `host/inspector.rs` | `<what>: waits for the part of the client that does it` (3 s) | stand-ins for wiring not done yet; each is a gap below. **Removed** in this pass: `Opening <path> needs the rundown file port; not opened.` (Rundown Versions' Open in a New Tab now opens the file) |
+| `hosted.rs`, `rundown_vm.rs`, `host/inspector.rs` | `<what>: waits for the part of the client that does it` (3 s) | stand-ins for wiring not done yet; each is a gap below. **Removed** in this pass: `Opening <path> needs the rundown file port; not opened.` (Rundown Versions' Open in a New Tab now opens the file) |
 
 ## Server Status panel
 
@@ -172,9 +172,9 @@ Fixed in the follow-up (same PR branch):
 
 Left to other threads:
 
-- **G2. Missing-media scan** (`checkMissingMedia` and its status line): the tabs host, PR #148.
+- **G2. Missing-media scan** (`checkMissingMedia` and its status line): FIXED (item 194), `caspar-ui/src/host/missing_media.rs`. Check Before Going Live uses the same scan and marks the rows. As in the original a Library refresh does not scan again.
 - **G5. HTTP and Shell Command items** do not run in the window yet (`hosted.rs` says `... waits for
   ...`); their status messages, whose timeouts are fixed here, show once they run: PR #159.
 - Other `waits for ...` stand-ins still in the window: dragging between rundowns, dropping presets,
   stored data on a template row, rundown tab moves (`rundown_vm.rs`), Inspector Invoke/Update without a
-  playout taker (`host/inspector.rs`), menu commands and hotkey actions nothing handles (`app.rs`).
+  playout taker (`host/inspector.rs`). Menu commands and hotkey actions (`app.rs`): **removed** in item 200; every command and action has a handler, which `app::sweep_tests::every_command_and_action_has_a_handler` checks, and one added without a handler is a log warning, not a status line.

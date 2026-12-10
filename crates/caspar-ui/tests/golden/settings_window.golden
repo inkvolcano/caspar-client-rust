@@ -1,0 +1,231 @@
+# OK alone writes: PanelSizeMode_Sheets=resizable PanelSizeMode_Shotbox=resizable PanelSizeMode_SimpleInspector=resizable RelayCheckInHeartbeat=720 RelayFilesPerPoll=500 RelayMaster=false RelayPushToken= SheetsCacheBypass=false SheetsCacheDirectory= SheetsCacheUrl= SheetsHostCache=false SheetsHostCachePort=3000 SheetsQuotaPerMinute=60 SheetsStrainReportUrl= SheetsWarmSpacingMs=1500 SheetsWarmStaleSeconds=30 ShowEmptyPanels=false SimpleLayoutColumnOrder=mainwindow SimpleLayoutPanel1= SimpleLayoutPanel2= SimpleLayoutPanel3= SimpleLayoutPanel4= SimpleModeShowPlayStop=true SimpleModeShowPreview=true UpdateSource=inkvolcano/casparcg-builds UpdateToken=
+# 228 inputs
+# section | part | group | label | kind | key | change | writes | signals | message boxes | effects
+General | General |  | Start in fullscreen | check | StartFullscreen | toggle off -> on | StartFullscreen=true |  |  | 
+General | General |  | Theme | combo | Theme | choose Flat -> Light | Theme=Light |  |  | 
+General | General |  | Font size | int | FontSize | set 12 -> 13 | FontSize=13 |  |  | restyled
+General | General |  | Use drop frame notation | check | UseDropFrameNotation | toggle off -> on | UseDropFrameNotation=true |  |  | 
+General | General |  | Refresh library automatically | check | AutoRefreshLibrary | toggle off -> on | AutoRefreshLibrary=true | event:autoRefreshLibrary |  | 
+General | General |  | Interval | int | RefreshLibraryInterval | disabled
+General | General |  | Show thumbnail tooltip | check | ShowThumbnailTooltip | toggle on -> off | ShowThumbnailTooltip=false |  |  | 
+General | General |  | Store thumbnails in database | check | StoreThumbnailsInDatabase | toggle on -> off | StoreThumbnailsInDatabase=false |  |  | 
+General | General |  | Keep this machine awake while the client runs | check | KeepAwake | toggle on -> off | KeepAwake=false |  |  | keep-awake=off
+Rundown | Rundown |  | Count video progress down | check | ReverseOscTime | toggle on -> off | ReverseOscTime=false |  |  | 
+Rundown | Rundown |  | Disable in and out points in video progress | check | DisableInAndOutPoints | toggle on -> off | DisableInAndOutPoints=false |  |  | 
+Rundown | Rundown |  | Mark used items (Windows and Linux only) | check | MarkUsedItems | toggle off -> on | MarkUsedItems=true |  |  | 
+Rundown | Rundown |  | Use freeze on load for video items | check | UseFreezeOnLoad | toggle off -> on | UseFreezeOnLoad=true |  |  | 
+Rundown | Rundown |  | Duration format | combo | DurationFormat | choose Human Readable -> Timecode (HH:MM:SS) | DurationFormat=Timecode | event:unitSettingsChanged |  | 
+Rundown | Rundown |  | Delay in | combo | DelayType | choose Milliseconds -> Frames | DelayType=Frames | event:unitSettingsChanged |  | 
+Rundown | Rundown |  | Duration in | combo | DurationUnit | choose Milliseconds -> Frames | DurationUnit=Frames | event:unitSettingsChanged |  | 
+Rundown | Rundown |  | OSC update rate | int | OscRefreshRate | set 200 -> 210 | OscRefreshRate=210 |  |  | 
+Rundown | Rundown |  | Undo history limit | int | UndoHistoryLimit | set 50 -> 60 | UndoHistoryLimit=60 | event:undoLimitChanged |  | 
+Rundown | Rundown |  | Repository URL | text | RundownRepository | type  -> Changed text | RundownRepository=Changed text |  |  | 
+Rundown | Rundown |  | Repository port | text | RepositoryPort | type 8250 -> 8251 | RepositoryPort=8251 |  |  | 
+Rundown | Rundown |  | Keep a recovery copy of unsaved rundowns | check | AutoSaveEnabled | toggle on -> off | AutoSaveEnabled=false |  |  | 
+Rundown | Rundown |  | Recovery copy every | int | AutoSaveMinutes | set 3 -> 4 | AutoSaveMinutes=4 |  |  | 
+Rundown | Rundown |  | Mark items whose media is missing when a rundown opens | check | WarnMissingMedia | toggle on -> off | WarnMissingMedia=false |  |  | 
+Rundown | Rundown |  | Reference picture from preview | combo | ReferencePictureSource | choose Automatic: NDI if the channel has an output, else a server still -> NDI only | ReferencePictureSource=ndi |  |  | 
+Rundown | Rundown |  | Allow Shell Command items to run | check | AllowShellCommands | toggle off -> on | AllowShellCommands=true |  |  | 
+Rundown | Rundown |  | Rundown versions kept | int | RundownVersionsKept | set 10 -> 11 | RundownVersionsKept=11 |  |  | 
+Rundown | Rundown |  | As-run log kept | int | AsRunDays | set 30 -> 31 | AsRunDays=31 |  |  | 
+Rundown | Rundown |  | As-run folder | text | AsRunFolder | type  -> Changed text | AsRunFolder=Changed text |  |  | 
+Rundown | Rundown |  | Client logs kept | int | LogDays | set 30 -> 31 | LogDays=31 |  |  | 
+Rundown | Rundown |  | Frozen clip alarm after | int | FrozenAlarmSeconds | set 3 -> 4 | FrozenAlarmSeconds=4 |  |  | 
+Rundown | Rundown |  | Watch folders check every | int | WatchFolderSeconds | set 15 -> 16 | WatchFolderSeconds=16 |  |  | 
+Rundown | Rundown |  | Gateway re-check every | int | GatewayRecheckSeconds | set 30 -> 31 | GatewayRecheckSeconds=31 |  |  | 
+Hotkeys | Hotkeys |  | Stop | hotkey |  | keys F1 -> Ctrl+Shift+F12 | HotkeyStop=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Stop | hotkey |  | keys  -> Ctrl+Shift+F12 | HotkeyStopAlt=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Play | hotkey |  | keys F2 -> Ctrl+Shift+F12 | HotkeyPlay=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Play | hotkey |  | keys  -> Ctrl+Shift+F12 | HotkeyPlayAlt=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Play Now | hotkey |  | keys  -> Ctrl+Shift+F12 | HotkeyPlayNow=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Play Now | hotkey |  | keys  -> Ctrl+Shift+F12 | HotkeyPlayNowAlt=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Load | hotkey |  | keys F3 -> Ctrl+Shift+F12 | HotkeyLoad=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Load | hotkey |  | keys  -> Ctrl+Shift+F12 | HotkeyLoadAlt=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Pause / Resume | hotkey |  | keys F4 -> Ctrl+Shift+F12 | HotkeyPauseResume=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Pause / Resume | hotkey |  | keys  -> Ctrl+Shift+F12 | HotkeyPauseResumeAlt=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Next | hotkey |  | keys F5 -> Ctrl+Shift+F12 | HotkeyNext=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Next | hotkey |  | keys  -> Ctrl+Shift+F12 | HotkeyNextAlt=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Update | hotkey |  | keys F6 -> Ctrl+Shift+F12 | HotkeyUpdate=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Update | hotkey |  | keys  -> Ctrl+Shift+F12 | HotkeyUpdateAlt=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Invoke | hotkey |  | keys F7 -> Ctrl+Shift+F12 | HotkeyInvoke=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Invoke | hotkey |  | keys  -> Ctrl+Shift+F12 | HotkeyInvokeAlt=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Preview | hotkey |  | keys F8 -> Ctrl+Shift+F12 | HotkeyPreview=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Preview | hotkey |  | keys  -> Ctrl+Shift+F12 | HotkeyPreviewAlt=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Clear | hotkey |  | keys F10 -> Ctrl+Shift+F12 | HotkeyClear=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Clear | hotkey |  | keys  -> Ctrl+Shift+F12 | HotkeyClearAlt=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Clear Video Layer | hotkey |  | keys F11 -> Ctrl+Shift+F12 | HotkeyClearVideoLayer=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Clear Video Layer | hotkey |  | keys  -> Ctrl+Shift+F12 | HotkeyClearVideoLayerAlt=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Clear Channel | hotkey |  | keys F12 -> Ctrl+Shift+F12 | HotkeyClearChannel=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Clear Channel | hotkey |  | keys  -> Ctrl+Shift+F12 | HotkeyClearChannelAlt=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Trigger Bank 1 | hotkey |  | keys Ctrl+1 -> Ctrl+Shift+F12 | HotkeyBank1=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Trigger Bank 1 | hotkey |  | keys  -> Ctrl+Shift+F12 | HotkeyBank1Alt=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Trigger Bank 2 | hotkey |  | keys Ctrl+2 -> Ctrl+Shift+F12 | HotkeyBank2=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Trigger Bank 2 | hotkey |  | keys  -> Ctrl+Shift+F12 | HotkeyBank2Alt=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Trigger Bank 3 | hotkey |  | keys Ctrl+3 -> Ctrl+Shift+F12 | HotkeyBank3=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Trigger Bank 3 | hotkey |  | keys  -> Ctrl+Shift+F12 | HotkeyBank3Alt=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Trigger Bank 4 | hotkey |  | keys Ctrl+4 -> Ctrl+Shift+F12 | HotkeyBank4=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Trigger Bank 4 | hotkey |  | keys  -> Ctrl+Shift+F12 | HotkeyBank4Alt=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Trigger Bank 5 | hotkey |  | keys Ctrl+5 -> Ctrl+Shift+F12 | HotkeyBank5=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Trigger Bank 5 | hotkey |  | keys  -> Ctrl+Shift+F12 | HotkeyBank5Alt=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Trigger Bank 6 | hotkey |  | keys Ctrl+6 -> Ctrl+Shift+F12 | HotkeyBank6=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Trigger Bank 6 | hotkey |  | keys  -> Ctrl+Shift+F12 | HotkeyBank6Alt=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Trigger Bank 7 | hotkey |  | keys Ctrl+7 -> Ctrl+Shift+F12 | HotkeyBank7=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Trigger Bank 7 | hotkey |  | keys  -> Ctrl+Shift+F12 | HotkeyBank7Alt=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Trigger Bank 8 | hotkey |  | keys Ctrl+8 -> Ctrl+Shift+F12 | HotkeyBank8=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Trigger Bank 8 | hotkey |  | keys  -> Ctrl+Shift+F12 | HotkeyBank8Alt=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Trigger Bank 9 | hotkey |  | keys Ctrl+9 -> Ctrl+Shift+F12 | HotkeyBank9=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Trigger Bank 9 | hotkey |  | keys  -> Ctrl+Shift+F12 | HotkeyBank9Alt=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Toggle Preview Mode | hotkey |  | keys Ctrl+P -> Ctrl+Shift+F12 | HotkeyTogglePreview=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Toggle Preview Mode | hotkey |  | keys  -> Ctrl+Shift+F12 | HotkeyTogglePreviewAlt=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Toggle Autostep Mode | hotkey |  | keys Ctrl+Shift+N -> Ctrl+Shift+F12 | HotkeyToggleAutostep=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Toggle Autostep Mode | hotkey |  | keys  -> Ctrl+Shift+F12 | HotkeyToggleAutostepAlt=Ctrl+Shift+F12 | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Preview Modifier Key (hold) | combo |  | choose Shift -> Ctrl | PreviewModifier=Ctrl | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Fire playout hotkeys when the key is let go | check |  | toggle off -> on | HotkeyOnRelease=true | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Esc twice clears every output (panic) | check |  | toggle off -> on | PanicDoubleEsc=true | dialog:hotkeyChanged |  | 
+Hotkeys | Hotkeys |  | Second Esc within | int |  | set 500 -> 600 | PanicDoubleEscMs=600 |  |  | 
+Preview | Preview |  | Show preview mode border | check | ShowPreviewBorder | toggle on -> off | ShowPreviewBorder=false |  |  | 
+Preview | Preview |  | Previewing a template loads it without playing it | check | PreviewFreezeTemplate | toggle off -> on | PreviewFreezeTemplate=true |  |  | 
+Preview | Preview |  | Legacy preview: server thumbnails only, nothing opened | check | PreviewLegacyMode | toggle off -> on | PreviewLegacyMode=true |  |  | 
+Preview | Preview |  | Stills: the real image from the media folder | check | PreviewShowStills | toggle off -> on | PreviewShowStills=true |  |  | 
+Preview | Preview |  | Movies: the clip itself, with transport controls | check | PreviewShowMovies | toggle off -> on | PreviewShowMovies=true |  |  | 
+Preview | Preview |  | Start playing a video as soon as it is selected | check | PreviewAutoPlayVideo | toggle off -> on | PreviewAutoPlayVideo=true |  |  | 
+Preview | Preview |  | Audio meters over the picture (decodes the clip's audio) | check | PreviewAudioMeters | toggle on -> off | PreviewAudioMeters=false |  |  | 
+Preview | Preview |  | Render templates in the Preview panel (needs Qt WebEngine) | check | PreviewTemplates | disabled
+Preview | Preview |  | Enable OGraf graphics support (rendering needs Qt WebEngine) | check | OgrafEnabled | toggle off -> on | OgrafEnabled=true |  |  | 
+Audio | Audio |  | Clip light at | double | MeterClipLevel | set -0.1 -> -0.6 | MeterClipLevel=-0.6 |  |  | clip=-0.6
+Audio | Audio |  | Loudness standard | combo |  | choose EBU R128 (-23 LUFS) -> ATSC A/85 (-24 LKFS) | LoudnessTarget=-24.0 |  |  | 
+Audio | Audio |  | Loudness target | double | LoudnessTarget | set -23.0 -> -22.5 | LoudnessTarget=-22.5 |  |  | 
+Audio | Audio |  | Amber beyond | double | LoudnessAmberLU | set 2.0 -> 2.5 | LoudnessAmberLU=2.5 |  |  | 
+Audio | Audio |  | Red beyond | double | LoudnessRedLU | set 5.0 -> 5.5 | LoudnessRedLU=5.5 |  |  | 
+Audio | Audio |  | Hold the peak on the audio meters | check | MeterPeakHold | toggle on -> off | MeterPeakHold=false |  |  | 
+Audio | Audio |  | Latch the clip light until clicked | check | MeterClipIndicator | toggle on -> off | MeterClipIndicator=false |  |  | 
+Panels | Layout | Saved Layouts | [Saved Layouts] | combo |  | unchanged
+Panels | Layout | Panel Sizing | Audio Levels | combo |  | choose Fixed -> Resizable | PanelSizeMode_AudioLevels=resizable | event:rebuildLayout |  | 
+Panels | Layout | Panel Sizing | Preview | combo |  | choose Resizable -> Expanding | PanelSizeMode_Preview=expanding | event:rebuildLayout |  | 
+Panels | Layout | Panel Sizing | Library | combo |  | choose Expanding -> Fixed | PanelSizeMode_Library=fixed | event:rebuildLayout |  | 
+Panels | Layout | Panel Sizing | Status Bar | combo |  | choose Fixed -> Resizable | PanelSizeMode_StatusBar=resizable | event:rebuildLayout |  | 
+Panels | Layout | Panel Sizing | Clock | combo |  | choose Fixed -> Resizable | PanelSizeMode_Clock=resizable | event:rebuildLayout |  | 
+Panels | Layout | Panel Sizing | Server Status | combo |  | choose Fixed -> Resizable | PanelSizeMode_ServerStatus=resizable | event:rebuildLayout |  | 
+Panels | Layout | Panel Sizing | Activity | combo |  | choose Expanding -> Fixed | PanelSizeMode_Activity=fixed | event:rebuildLayout |  | 
+Panels | Layout | Panel Sizing | Trigger Banks | combo |  | choose Fixed -> Resizable | PanelSizeMode_TriggerBanks=resizable | event:rebuildLayout |  | 
+Panels | Layout | Panel Sizing | Live | combo |  | choose Resizable -> Expanding | PanelSizeMode_Live=expanding | event:rebuildLayout |  | 
+Panels | Layout | Panel Sizing | NDI | combo |  | choose Resizable -> Expanding | PanelSizeMode_NDI=expanding | event:rebuildLayout |  | 
+Panels | Layout | Panel Sizing | Performance | combo |  | choose Fixed -> Resizable | PanelSizeMode_Performance=resizable | event:rebuildLayout |  | 
+Panels | Layout | Panel Sizing | Http Log | combo |  | choose Fixed -> Resizable | PanelSizeMode_HttpLog=resizable | event:rebuildLayout |  | 
+Panels | Layout | Panel Sizing | Google Sheets | combo |  | choose Resizable -> Expanding | PanelSizeMode_Sheets=expanding | event:rebuildLayout |  | 
+Panels | Layout | Panel Sizing | Shotbox | combo |  | choose Resizable -> Expanding | PanelSizeMode_Shotbox=expanding | event:rebuildLayout |  | 
+Panels | Layout | Panel Sizing | Inspector | combo |  | choose Expanding -> Fixed | PanelSizeMode_Inspector=fixed | event:rebuildLayout |  | 
+Panels | Layout | Panel Sizing | Simple Inspector | combo |  | choose Resizable -> Expanding | PanelSizeMode_SimpleInspector=expanding | event:rebuildLayout |  | 
+Panels | Layout |  | Show empty panel columns | check |  | toggle off -> on | ShowEmptyPanels=true | event:rebuildLayout |  | 
+Panels | Layout |  | Show legacy panels (iNews) | check |  | toggle off -> on | ShowLegacyPanels=true |  |  | 
+Panels | Panels |  | Show STEP button in Server Status | check | ShowSTEPButton | toggle on -> off | ShowSTEPButton=false |  |  | 
+Panels | Panels |  | Show PVW button in Server Status | check | ShowPVWButton | toggle on -> off | ShowPVWButton=false |  |  | 
+Panels | Panels |  | Show Servers in Server Status | check | ShowServers | toggle on -> off | ShowServers=false |  |  | 
+Panels | Panels |  | Show Channel Locks in Server Status | check | ShowChannelLocks | toggle on -> off | ShowChannelLocks=false |  |  | 
+Panels | Panels |  | Show Channel Headers in Activity | check | ShowChannelHeaders | toggle on -> off | ShowChannelHeaders=false |  |  | 
+Panels | Panels |  | Show Bank Icons in Trigger Banks | check | ShowBankIcons | toggle on -> off | ShowBankIcons=false |  |  | 
+Panels | Panels |  | Show only last response in Http Log | check | HttpLogLastOnly | toggle on -> off | HttpLogLastOnly=false |  |  | 
+Panels | Panels |  | Show last action in statusbar | check | ShowLastAction | toggle off -> on | ShowLastAction=true |  |  | 
+Panels | Panels |  | Mark the last item fired on each channel | check | ActiveIndicatorPerChannel | toggle on -> off | ActiveIndicatorPerChannel=false |  |  | 
+Panels | Panels |  | Server connect button | combo | DisconnectMode | choose Ask before disconnecting -> Disconnect at once | DisconnectMode=direct |  |  | 
+Panels | Panels |  | Activity panel grows to fill available space | check | ActivityGrowMode | toggle on -> off | ActivityGrowMode=fit |  |  | 
+Panels | Panels |  | NDI Outputs | int | NdiOutputCount | set 1 -> 2 | NdiOutputCount=2 |  |  | 
+Panels | Panels |  | Reconnect NDI sources on startup | check | NdiRestoreOutputs | toggle on -> off | NdiRestoreOutputs=false |  |  | 
+Panels | Panels |  | NDI Bandwidth | combo | NdiBandwidth | choose High (Full Quality) -> Low (Reduced Quality) | NdiBandwidth=low |  |  | 
+Panels | Panels |  | NDI Frame Rate Limit | combo | NdiFpsLimit | choose Off (Source Rate) -> 30 fps | NdiFpsLimit=30 |  |  | 
+Panels | Panels |  | NDI Scaling | combo | NdiScalingQuality | choose Smooth (High Quality) -> Fast (Low CPU) | NdiScalingQuality=fast |  |  | 
+Panels | Panels |  | Show second clock | check | ClockDualMode | toggle on -> off | ClockDualMode=false |  |  | 
+Panels | Panels |  | Clock Timezone 1 | combo | ClockTimezone1 | choose Local -> Africa/Abidjan (GMT+0) | ClockTimezone1=Africa/Abidjan |  |  | 
+Panels | Panels |  | Clock Timezone 2 | combo | ClockTimezone2 | choose UTC -> Local | ClockTimezone2=Local |  |  | 
+Panels | Panels |  | Time zone name under each clock | check | ClockShowLabels | toggle on -> off | ClockShowLabels=false |  |  | 
+Panels | Panels |  | One clock above the other | check | ClockStacked | toggle off -> on | ClockStacked=true |  |  | 
+Look | Look |  | Color spacing | slider | ChannelColorAngle | slide 1375 -> 1376 | ChannelColorAngle=137.6 |  |  | channel-color=137.6,120,0.65,0.3
+Look | Look |  | Color offset | slider | ChannelColorOffset | slide 120 -> 121 | ChannelColorOffset=121 |  |  | channel-color=137.5,121,0.65,0.3
+Look | Look |  | Saturation | slider | ChannelColorSaturation | slide 65 -> 66 | ChannelColorSaturation=0.66 |  |  | channel-color=137.5,120,0.66,0.3
+Look | Look |  | Lightness | slider | ChannelColorLightness | slide 30 -> 31 | ChannelColorLightness=0.31 |  |  | channel-color=137.5,120,0.65,0.31
+Look | Look |  | Customize individually | check | CustomizeWidgetHeaders | toggle off -> on | CustomizeWidgetHeaders=true |  |  | headers=on
+Servers | Server Settings |  | Scanner port | int | ScannerPort | set 8000 -> 8001 | ScannerPort=8001 |  |  | 
+Servers | Server Settings |  | Server releases from | text | ServerReleasesUrl | type  -> http://example.test/changed | ServerReleasesUrl=http://example.test/changed |  |  | 
+Servers | Server Settings |  | Nightly builds from | text | ServerNightliesUrl | type  -> http://example.test/changed | ServerNightliesUrl=http://example.test/changed |  |  | 
+Servers | Server Settings |  | Tell me about new stable server releases | check |  | toggle on -> off | ServerReleaseCheck=false |  |  | 
+Control | Live Stream |  | Quality | int | StreamQuality | set 75 -> 76 | StreamQuality=24 |  |  | 
+Control | Live Stream |  | Player log level | combo | LogLevel | choose Disable -> Info | LogLevel=0 |  |  | 
+Control | Live Stream |  | Disable audio in live stream | check | DisableAudioInStream | toggle on -> off | DisableAudioInStream=false |  |  | 
+Control | Live Stream |  | Port | text | StreamPort | type 9250 -> 9251 | StreamPort=9251 |  |  | 
+Control | Live Stream |  | Network cache | int | NetworkCache | set 300 -> 400 | NetworkCache=400 |  |  | 
+Control | Live Stream |  | Parameters | text | StreamParameters | type  -> Changed text | StreamParameters=Changed text |  |  | 
+Control | Live Stream |  | Try | combo |  | choose Default -> Original (up to build 317) | StreamParameters=-format mpegts -codec:v libx264 -crf:v {quality} -tune:v zerolatency -preset:v ultrafast -filter:v {key}scale={width}:{height} -filter:a "pan=stereo\pc0=FL\pc1=FR" |  |  | 
+Control | GPI |  | GPI Input 1 | combo |  | choose Stop -> Play | GpiPort-{Id=1,RisingEdge=1,Action=Stop} GpiPort+{Id=1,RisingEdge=1,Action=Play} | dialog:gpiBindingChanged |  | 
+Control | GPI |  | GPI Input 2 | combo |  | choose Play -> Play Now | GpiPort-{Id=2,RisingEdge=1,Action=Play} GpiPort+{Id=2,RisingEdge=1,Action=Play Now} | dialog:gpiBindingChanged |  | 
+Control | GPI |  | GPI Input 3 | combo |  | choose Play Now -> Pause / Resume | GpiPort-{Id=3,RisingEdge=1,Action=Play Now} GpiPort+{Id=3,RisingEdge=1,Action=Pause / Resume} | dialog:gpiBindingChanged |  | 
+Control | GPI |  | GPI Input 4 | combo |  | choose Pause / Resume -> Load | GpiPort-{Id=4,RisingEdge=1,Action=Pause / Resume} GpiPort+{Id=4,RisingEdge=1,Action=Load} | dialog:gpiBindingChanged |  | 
+Control | GPI |  | GPI Input 5 | combo |  | choose Load -> Next | GpiPort-{Id=5,RisingEdge=1,Action=Load} GpiPort+{Id=5,RisingEdge=1,Action=Next} | dialog:gpiBindingChanged |  | 
+Control | GPI |  | GPI Input 6 | combo |  | choose Next -> Update | GpiPort-{Id=6,RisingEdge=1,Action=Next} GpiPort+{Id=6,RisingEdge=1,Action=Update} | dialog:gpiBindingChanged |  | 
+Control | GPI |  | GPI Input 7 | combo |  | choose Update -> Invoke | GpiPort-{Id=7,RisingEdge=1,Action=Update} GpiPort+{Id=7,RisingEdge=1,Action=Invoke} | dialog:gpiBindingChanged |  | 
+Control | GPI |  | GPI Input 8 | combo |  | choose Invoke -> Preview | GpiPort-{Id=8,RisingEdge=1,Action=Invoke} GpiPort+{Id=8,RisingEdge=1,Action=Preview} | dialog:gpiBindingChanged |  | 
+Control | GPI |  | GPI Input 1 | combo |  | choose Rising Edge -> Falling Edge | GpiPort-{Id=1,RisingEdge=1,Action=Stop} GpiPort+{Id=1,RisingEdge=0,Action=Stop} | dialog:gpiBindingChanged |  | 
+Control | GPI |  | GPI Input 2 | combo |  | choose Rising Edge -> Falling Edge | GpiPort-{Id=2,RisingEdge=1,Action=Play} GpiPort+{Id=2,RisingEdge=0,Action=Play} | dialog:gpiBindingChanged |  | 
+Control | GPI |  | GPI Input 3 | combo |  | choose Rising Edge -> Falling Edge | GpiPort-{Id=3,RisingEdge=1,Action=Play Now} GpiPort+{Id=3,RisingEdge=0,Action=Play Now} | dialog:gpiBindingChanged |  | 
+Control | GPI |  | GPI Input 4 | combo |  | choose Rising Edge -> Falling Edge | GpiPort-{Id=4,RisingEdge=1,Action=Pause / Resume} GpiPort+{Id=4,RisingEdge=0,Action=Pause / Resume} | dialog:gpiBindingChanged |  | 
+Control | GPI |  | GPI Input 5 | combo |  | choose Rising Edge -> Falling Edge | GpiPort-{Id=5,RisingEdge=1,Action=Load} GpiPort+{Id=5,RisingEdge=0,Action=Load} | dialog:gpiBindingChanged |  | 
+Control | GPI |  | GPI Input 6 | combo |  | choose Rising Edge -> Falling Edge | GpiPort-{Id=6,RisingEdge=1,Action=Next} GpiPort+{Id=6,RisingEdge=0,Action=Next} | dialog:gpiBindingChanged |  | 
+Control | GPI |  | GPI Input 7 | combo |  | choose Rising Edge -> Falling Edge | GpiPort-{Id=7,RisingEdge=1,Action=Update} GpiPort+{Id=7,RisingEdge=0,Action=Update} | dialog:gpiBindingChanged |  | 
+Control | GPI |  | GPI Input 8 | combo |  | choose Rising Edge -> Falling Edge | GpiPort-{Id=8,RisingEdge=1,Action=Invoke} GpiPort+{Id=8,RisingEdge=0,Action=Invoke} | dialog:gpiBindingChanged |  | 
+Control | GPI |  | GPI Output 3 | combo |  | choose Rising Edge -> Falling Edge | GpoPort-{Id=3,RisingEdge=1,PulseLengthMillis=100} GpoPort+{Id=3,RisingEdge=0,PulseLengthMillis=100} |  |  | 
+Control | GPI |  | GPI Output 8 | combo |  | choose Rising Edge -> Falling Edge | GpoPort-{Id=8,RisingEdge=1,PulseLengthMillis=100} GpoPort+{Id=8,RisingEdge=0,PulseLengthMillis=100} |  |  | 
+Control | GPI |  | GPI Output 2 | combo |  | choose Rising Edge -> Falling Edge | GpoPort-{Id=2,RisingEdge=1,PulseLengthMillis=100} GpoPort+{Id=2,RisingEdge=0,PulseLengthMillis=100} |  |  | 
+Control | GPI |  | GPI Output 1 | combo |  | choose Rising Edge -> Falling Edge | GpoPort-{Id=1,RisingEdge=1,PulseLengthMillis=100} GpoPort+{Id=1,RisingEdge=0,PulseLengthMillis=100} |  |  | 
+Control | GPI |  | GPI Output 6 | combo |  | choose Rising Edge -> Falling Edge | GpoPort-{Id=6,RisingEdge=1,PulseLengthMillis=100} GpoPort+{Id=6,RisingEdge=0,PulseLengthMillis=100} |  |  | 
+Control | GPI |  | GPI Output 7 | combo |  | choose Rising Edge -> Falling Edge | GpoPort-{Id=7,RisingEdge=1,PulseLengthMillis=100} GpoPort+{Id=7,RisingEdge=0,PulseLengthMillis=100} |  |  | 
+Control | GPI |  | GPI Output 5 | combo |  | choose Rising Edge -> Falling Edge | GpoPort-{Id=5,RisingEdge=1,PulseLengthMillis=100} GpoPort+{Id=5,RisingEdge=0,PulseLengthMillis=100} |  |  | 
+Control | GPI |  | GPI Output 4 | combo |  | choose Rising Edge -> Falling Edge | GpoPort-{Id=4,RisingEdge=1,PulseLengthMillis=100} GpoPort+{Id=4,RisingEdge=0,PulseLengthMillis=100} |  |  | 
+Control | GPI |  | Pulse Length | int |  | set 100 -> 101 | GpoPort-{Id=1,RisingEdge=1,PulseLengthMillis=100} GpoPort+{Id=1,RisingEdge=1,PulseLengthMillis=101} |  |  | 
+Control | GPI |  | Pulse Length | int |  | set 100 -> 101 | GpoPort-{Id=2,RisingEdge=1,PulseLengthMillis=100} GpoPort+{Id=2,RisingEdge=1,PulseLengthMillis=101} |  |  | 
+Control | GPI |  | Pulse Length | int |  | set 100 -> 101 | GpoPort-{Id=3,RisingEdge=1,PulseLengthMillis=100} GpoPort+{Id=3,RisingEdge=1,PulseLengthMillis=101} |  |  | 
+Control | GPI |  | Pulse Length | int |  | set 100 -> 101 | GpoPort-{Id=4,RisingEdge=1,PulseLengthMillis=100} GpoPort+{Id=4,RisingEdge=1,PulseLengthMillis=101} |  |  | 
+Control | GPI |  | Pulse Length | int |  | set 100 -> 101 | GpoPort-{Id=5,RisingEdge=1,PulseLengthMillis=100} GpoPort+{Id=5,RisingEdge=1,PulseLengthMillis=101} |  |  | 
+Control | GPI |  | Pulse Length | int |  | set 100 -> 101 | GpoPort-{Id=6,RisingEdge=1,PulseLengthMillis=100} GpoPort+{Id=6,RisingEdge=1,PulseLengthMillis=101} |  |  | 
+Control | GPI |  | Pulse Length | int |  | set 100 -> 101 | GpoPort-{Id=7,RisingEdge=1,PulseLengthMillis=100} GpoPort+{Id=7,RisingEdge=1,PulseLengthMillis=101} |  |  | 
+Control | GPI |  | Pulse Length | int |  | set 100 -> 101 | GpoPort-{Id=8,RisingEdge=1,PulseLengthMillis=100} GpoPort+{Id=8,RisingEdge=1,PulseLengthMillis=101} |  |  | 
+Control | GPI |  | Baud Rate | combo | GpiBaudRate | choose 115200 -> 9600 | GpiBaudRate=9600 |  |  | 
+Control | GPI |  | Serial Port | text | GpiSerialPort | type COM1 -> Changed text | GpiSerialPort=Changed text |  |  | 
+Control | OSC |  | UDP Port | text | OscMonitorPort | type 6250 -> 6251 | OscMonitorPort=6251 |  |  | 
+Control | OSC |  | Enable OSC Control | check | EnableOscInputControl | toggle on -> off | EnableOscInputControl=false |  |  | 
+Control | OSC |  | UDP Port | text | OscControlPort | type 3250 -> 3251 | OscControlPort=3251 |  |  | 
+Control | OSC |  | Enable OSC Monitor | check | EnableOscInputMonitor | toggle on -> off | EnableOscInputMonitor=false |  |  | 
+Control | OSC |  | Enable OSC Control through Web Socket | check | EnableOscInputWebSocket | toggle on -> off | EnableOscInputWebSocket=false |  |  | 
+Control | OSC |  | Web Socket Port | text | OscWebSocketPort | type 4250 -> 4251 | OscWebSocketPort=4251 |  |  | 
+Sharing | Sheets | Cache Service | Service URL | text |  | type  -> http://example.test/changed | SheetsCacheUrl=http://example.test/changed |  |  | 
+Sharing | Sheets | Cache Service | Reads per minute | int |  | set 60 -> 61 | SheetsQuotaPerMinute=61 |  |  | 
+Sharing | Sheets | Host The Cache In This Client | Serve the sheet cache from this client | check |  | toggle off -> on | SheetsHostCache=true |  |  | cache-server=running
+Sharing | Sheets | Host The Cache In This Client | Port | int |  | set 3000 -> 3001 | SheetsHostCachePort=3001 |  |  | 
+Sharing | Sheets | Host The Cache In This Client | Cache folder | text |  | type  -> Changed text | SheetsCacheDirectory=Changed text |  |  | 
+Sharing | Sheets | Host The Cache In This Client | Bypass — answer nothing, keep writing | check |  | toggle off -> on | SheetsCacheBypass=true |  |  | 
+Sharing | Sheets | Warming | Treat a tab as stale after | int |  | set 30 -> 31 | SheetsWarmStaleSeconds=31 |  |  | 
+Sharing | Sheets | Warming | Space refreshes by | int |  | set 1500 -> 1600 | SheetsWarmSpacingMs=1600 |  |  | 
+Sharing | Sheets | Strain Reporting | Report to URL | text |  | type  -> Changed text | SheetsStrainReportUrl=Changed text |  |  | 
+Sharing | Templates | Accept Template Pushes | Let a dev machine install template packs on this client | check |  | toggle off -> on | TemplatePushEnabled=true |  |  | cache-server=running
+Sharing | Templates | Accept Template Pushes | Token | text |  | type  -> Changed text | TemplatePushToken=Changed text |  |  | 
+Sharing | Templates | Accept Template Pushes | Install into | text |  | type  -> Changed text | TemplatePushPath=Changed text |  |  | 
+Sharing | Templates | Pull Packs From A Relay Or GitHub | Check for new template packs | check |  | toggle off -> on | RelayEnabled=true |  |  | 
+Sharing | Templates | Pull Packs From A Relay Or GitHub | Source | text |  | type  -> http://example.test/changed | RelayUrl=http://example.test/changed |  |  | 
+Sharing | Templates | Pull Packs From A Relay Or GitHub | Token | text |  | type  -> Changed text | RelayToken=Changed text |  |  | 
+Sharing | Templates | Pull Packs From A Relay Or GitHub | Check every | int |  | set 15 -> 16 | RelayPollMinutes=16 |  |  | 
+Sharing | Templates | Pull Packs From A Relay Or GitHub | Files per check | int |  | set 500 -> 501 | RelayFilesPerPoll=501 |  |  | 
+Sharing | Templates | Pull Packs From A Relay Or GitHub | GitHub API | text |  | type  -> http://example.test/changed | RelayGitHubApi=http://example.test/changed |  |  | 
+Sharing | Templates | Pull Packs From A Relay Or GitHub | Ignore what this machine is assigned and use the list above | check |  | toggle off -> on | RelayPacksLocal=true |  |  | 
+Sharing | Templates | Push From This Client (Master) | This client is a master: it may push its own template edits to the source | check |  | toggle off -> on | RelayMaster=true |  |  | 
+Sharing | Templates | Push From This Client (Master) | Write token | text |  | type  -> Changed text | RelayPushToken=Changed text |  |  | 
+Sharing | Templates | Report Back To A Relay | Report to | text |  | type  -> Changed text | RelayCheckInUrl=Changed text |  |  | 
+Sharing | Templates | Report Back To A Relay | Download token | text |  | type  -> Changed text | RelayCheckInToken=Changed text |  |  | 
+Sharing | Templates | Report Back To A Relay | Report at least every | int |  | set 720 -> 721 | RelayCheckInHeartbeat=721 |  |  | 
+Sharing | Templates | Update This Client | Update source | combo |  | unchanged
+Sharing | Templates | Update This Client | Update token | text |  | type  -> Changed text | UpdateToken=Changed text |  |  | 
+Sharing | Live Run Sheet |  | Serve a live run sheet on the network | check | LiveRunSheet | toggle off -> on | LiveRunSheet=true |  |  | cache-server=running
+Sharing | Live Run Sheet |  | Countdown amber at | int | RunSheetAmberSeconds | set 30 -> 31 | RunSheetAmberSeconds=31 |  |  | 
+Sharing | Live Run Sheet |  | Countdown red at | int | RunSheetRedSeconds | set 10 -> 11 | RunSheetRedSeconds=11 |  |  | 
+Sharing | Live Run Sheet |  | Run sheet token | text | LiveRunSheetToken | type  -> Changed text | LiveRunSheetToken=Changed text |  |  | 
+Sharing | Live Run Sheet |  | Web server listens on | combo |  | choose Every network -> This machine only (127.0.0.1) | WebServerAddress=127.0.0.1 |  |  | 
+Simple Mode | Simple Mode | Saved Layouts | [Saved Layouts] | combo |  | unchanged
+Simple Mode | Simple Mode | Button Grid | Show play/stop controls on buttons | check |  | toggle on -> off | SimpleModeShowPlayStop=false | event:rebuildLayout |  | 
+Simple Mode | Simple Mode | Button Grid | Show preview (PVW) control on buttons | check |  | toggle on -> off | SimpleModeShowPreview=false | event:rebuildLayout |  | 

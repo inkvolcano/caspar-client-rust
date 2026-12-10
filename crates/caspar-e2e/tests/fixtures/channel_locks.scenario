@@ -1,0 +1,126 @@
+# Item 217: channel locks on two servers (A and B, three channels each).
+# Played by tests/channel_locks.rs; what each step sent and reported is in
+# channel_locks.transcript. C++ references are to casparcg-client at the
+# ORIGINAL_COMMIT pin (073ece65).
+#
+# Steps:
+#   lock <server|All> <channel>    toggleChannelLock / toggleGlobalChannelLock
+#   timed <server> <channel> <s>   setTimedChannelLock
+#   select <label>                 the rundown's current row
+#   preview on|off                 the PVW toggle (shouldPreviewRedirect)
+#   key <key>                      a hotkey in the rundown (F2 = Play)
+#   gpi <action>                   a GPI pulse bound to that action
+#   osc <address> <int>            one OSC message to the control port
+#   shot <row> <action>            a Shotbox row fired (rows: S A1..S A3, S B1..S B3)
+#   wait <ms>                      the on-air clock moves on
+#   panic                          one Esc of the panic double Esc
+#
+# Server B has preview channel 2 and "Locked channel" 3 in its settings. The
+# C++ never reads that setting when playing (DeviceModel::getLockedChannel is
+# only read by SettingsDialog and DeviceDialog), so B channel 3 is not locked.
+
+# A channel 1 locked on A only, channel 2 locked on every server.
+lock A 1
+lock All 2
+
+# --- F-keys: RundownTreeWidget::executeCommand (lines 3057-3074): a locked
+# row sends nothing and says "Channel N is locked on S" for 3 s. Played rows
+# log their action (fireLastActionEvent, line 3211).
+select A1
+key F2
+select A2
+key F2
+select A3
+key F2
+select B1
+key F2
+select B2
+key F2
+select B3
+key F2
+
+# --- Preview: the server's preview channel is the one checked (line 3064).
+# B1 in preview goes to B channel 2, locked on every server. A has no
+# preview channel, so A3 is checked (and played) on channel 3.
+preview on
+select B1
+key F2
+select A3
+key F2
+preview off
+
+# --- GPI: the same executeCommand with Action::ActionType::GpiPulse.
+select A1
+gpi play
+select B2
+gpi play
+select B1
+gpi play
+
+# --- OSC, an item's own address: <Widget>::playControlSubscriptionReceived
+# clears the preview override, then returns quietly when
+# RundownWidgetHelper::isItemChannelLocked (no status line, no log line);
+# otherwise executes and logs "Play (OSC)" (logPlayoutAction).
+osc /control/a1/play 1
+osc /control/b2/play 1
+osc /control/b1/play 1
+osc /control/b3/play 1
+
+# --- OSC, trigger banks (bank 1 on A1, bank 2 on B1):
+# configureBankOscSubscriptions. The bank is marked triggered first, then a
+# row on a locked channel returns quietly; B1 plays and logs "Play (OSC)".
+osc /control/bank1/play 1
+osc /control/bank2/play 1
+
+# --- Shotbox: ShotboxPanelWidget::fire (line 527): after the preview
+# override, a locked channel says "Channel N is locked on S" and returns.
+# Played rows log "Play (Shotbox)" (line 548).
+shot 0 play
+shot 1 play
+shot 2 play
+shot 3 play
+shot 4 play
+preview on
+shot 3 play
+preview off
+
+# --- A plain group: each row of the group on a locked channel is skipped
+# with "Channel N is locked on S (skipped)" (line 3672), the rest play.
+select Every channel
+key F2
+
+# --- An autoplay group: rows on locked channels are left out of the chain
+# with "(skipped)" (line 3581). The chain is built when the group is played
+# and is not checked again as it moves on (autoPlayRundownItem has no lock
+# check), so locking B 3 after the start does not stop C B3.
+select Chain
+key F2
+lock B 3
+wait 1200
+wait 1200
+wait 1200
+lock B 3
+
+# --- A timed lock locks the same way: key, OSC and Shotbox are refused.
+timed B 1 60
+select B1
+key F2
+osc /control/b1/play 1
+shot 3 play
+# Toggling it by hand ends the timed lock and unlocks the channel
+# (toggleChannelLock -> clearTimedLock, then the toggle).
+lock B 1
+key F2
+
+# --- Unlocking "All" 2 frees channel 2 on every server.
+lock All 2
+select B2
+key F2
+select A2
+key F2
+
+# --- Panic: MainWindow::panicClearAll. The first Esc arms; the second
+# clears every channel of every connected server except the locked ones,
+# and names those (line 933).
+panic
+panic

@@ -194,7 +194,10 @@ colliding:
   pattern.
 - **Record every deliberate difference** with the reason in your crate's own
   `crates/<name>/DIFFERENCES.md` (not in this file, which every thread would
-  otherwise edit in the same place). The list below keeps the cross-cutting
+  otherwise edit in the same place). Give each new entry an id
+  (`python3 tools/differences-index.py --assign`) and a test that asserts the
+  Rust behaviour with a `// difference: <id>` comment above it, then rerun
+  the script to refresh `docs/differences-index.md`. The list below keeps the cross-cutting
   ones and those recorded before this rule.
 - **Oracles live in their own folder**: `oracle/<name>/build.sh` taking the
   path of the C++ checkout. `oracle/build.sh` runs every one of them, so it
