@@ -1371,6 +1371,15 @@ impl CasparApp {
     /// the focused field, the shortcut map, the window's filter, the widget.
     /// Keys a shortcut took are removed, so no widget sees them as well.
     fn handle_keys(&mut self, ctx: &egui::Context) {
+        // What the rundowns' selection reads as Qt's selection model reads
+        // `keyboardModifiers()`, for every key and click of this frame.
+        let held = ctx.input(|i| caspar_rundown::Held {
+            ctrl: i.modifiers.command,
+            shift: i.modifiers.shift,
+        });
+        if self.hosted.rundown.model.held() != held {
+            self.hosted.rundown.model.set_held(held);
+        }
         // `InspectorUndo`'s `ShortcutOverride` filter: Ctrl+Z / Ctrl+Y first
         // records the Inspector edit in progress. Then Undo and Redo are
         // switched as the stack is now (the panels may have changed it after

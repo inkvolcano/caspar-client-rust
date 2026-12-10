@@ -186,6 +186,10 @@ fn row_flags(rundown: &Rundown<Cmd>) -> u64 {
 /// The rundown panel's view model over the window's rundown tabs.
 pub struct CoreRundownVm {
     workspace: Workspace<Cmd>,
+    /// The keyboard modifiers held this frame, which every rundown's
+    /// selection reads as Qt's reads `keyboardModifiers()`
+    /// ([`caspar_rundown::selection`]).
+    held: caspar_rundown::Held,
     /// The window's clone groups (`CloneGroupRegistry`): linked clones
     /// follow their source, also from one tab to another.
     clones: caspar_rundown::CloneSync,
@@ -339,6 +343,7 @@ impl CoreRundownVm {
         let workspace = Workspace::new(Box::new(CommandCodec), clipboard, TriggerBanks::default());
         let mut vm = CoreRundownVm {
             workspace,
+            held: caspar_rundown::Held::NONE,
             clones: Default::default(),
             clones_due: true,
             built_from: Vec::new(),
@@ -394,6 +399,23 @@ impl CoreRundownVm {
         };
         vm.settle();
         vm
+    }
+
+    /// The keyboard modifiers held now (`QGuiApplication::keyboardModifiers()`):
+    /// the window sets them from the keyboard before it handles the frame's
+    /// keys and clicks. A row an operation makes current is selected as Qt
+    /// selects it with those keys held: alone with nothing held, toggled in
+    /// with Ctrl (every rundown shortcut is a Ctrl key), and so on.
+    pub fn set_held(&mut self, held: caspar_rundown::Held) {
+        self.held = held;
+        for tab in self.workspace.tabs_mut() {
+            tab.rundown.set_held(held);
+        }
+    }
+
+    /// What [`Self::set_held`] last set.
+    pub fn held(&self) -> caspar_rundown::Held {
+        self.held
     }
 
     /// Rundowns that never touch the machine's clipboard.
@@ -1506,6 +1528,24 @@ impl CoreRundownVm {
     /// [`CoreRundownVm::rundown_of_mut`] (or the panel's actions): builds
     /// the rows of just the tabs that were touched.
     pub fn refresh(&mut self) {
+        // A tab opened since holds the same keys as the rest.
+        let held = self.held;
+        let shown: Vec<TabId> = [
+            caspar_rundown_tabs::PaneId::Primary,
+            caspar_rundown_tabs::PaneId::Secondary,
+        ]
+        .into_iter()
+        .filter_map(|pane| self.workspace.current_tab(pane))
+        .collect();
+        for tab in self.workspace.tabs_mut() {
+            if tab.rundown.held() != held {
+                tab.rundown.set_held(held);
+            }
+            let on_screen = shown.contains(&tab.id());
+            if tab.rundown.shown() != on_screen {
+                tab.rundown.set_shown(on_screen);
+            }
+        }
         // A new tab's history takes the limit as its `RundownTreeBaseWidget`
         // constructor reads it.
         if let Some(limit) = self.undo_limit {
