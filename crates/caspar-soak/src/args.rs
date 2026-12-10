@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use crate::soak::Config;
 
+/// The `--help` text.
 pub const USAGE: &str = "\
 caspar-soak: run the client against a fake CasparCG server and check that
 memory, threads, handles and AMCP latency do not grow.
@@ -31,12 +32,18 @@ Durations are a number and a unit: 250ms, 90s, 10m, 8h.
 /// What the command line asks for.
 #[derive(Debug)]
 pub enum Action {
+    /// Run a soak with this set-up.
     Soak(Box<Config>),
+    /// `fake-server`: be the fake CasparCG server the soak starts.
     FakeServer {
+        /// Where the fake server sends its OSC.
         osc_port: u16,
+        /// Where it writes its command counts every 2 s.
         stats: Option<PathBuf>,
     },
+    /// `window`: soak the whole window (see [`crate::window`]).
     Window(Box<crate::window::WindowConfig>),
+    /// `--help`: print [`USAGE`].
     Help,
 }
 
@@ -63,6 +70,8 @@ pub fn parse_duration(text: &str) -> Result<Duration, String> {
     Ok(Duration::from_secs_f64(seconds))
 }
 
+/// Reads the command line (without the program name). `program` is this
+/// executable, started again as the fake server.
 pub fn parse(arguments: &[String], program: PathBuf) -> Result<Action, String> {
     let mut rest = arguments.iter();
     if arguments.first().map(String::as_str) == Some("fake-server") {

@@ -7,6 +7,7 @@
 pub struct ProcessReading {
     /// Resident set size, KiB.
     pub rss_kib: Option<u64>,
+    /// Threads of the process.
     pub threads: Option<u64>,
     /// Open file descriptors (sockets, files, pipes, epoll, eventfd...).
     pub handles: Option<u64>,

@@ -14,11 +14,11 @@ use caspar_rundown::{ActionSource, Effect, Host, Item, ItemId, Rundown, RundownC
 use crate::engine::{Engine, Output};
 use crate::env::Env;
 use crate::item::PlayItem;
-use crate::osc::MovieOscMessage;
+use crate::osc::{MovieOscMessage, RecorderOscMessage};
 
 /// A command type the playout layer can play: the bridge from the commands
 /// crate (`Core/Commands`) to the item types of `caspar-playout`.
-pub trait PlayoutSource: RundownCommand + Send + Sync + 'static {
+pub trait PlayoutSource: RundownCommand {
     /// The row as its widget would act on it now: the command's fields,
     /// with the effective channel (`getChannel()`, a preview override
     /// applied). `None` for a type that does nothing when executed.
@@ -36,6 +36,18 @@ pub trait PlayoutSource: RundownCommand + Send + Sync + 'static {
     /// pending invoke override (`takePendingInvokeOverride`), which must be
     /// used once. Does nothing by default.
     fn invoke_executed(&mut self) {}
+
+    /// A movie row's clip and Loop as its command says now, without building
+    /// the whole item (asked for every movie OSC message). `None` for a row
+    /// that is not a movie.
+    fn movie_name_and_loop(item: &Item<Self>) -> Option<(std::borrow::Cow<'_, str>, bool)> {
+        match Self::play_item(item)? {
+            PlayItem::Movie(movie) => {
+                Some((movie.command.video_name.into(), movie.command.looping))
+            }
+            _ => None,
+        }
+    }
 }
 
 /// The rundown's stand-in command carries no item fields (no clip, no
@@ -53,7 +65,12 @@ impl PlayoutSource for caspar_rundown::BasicCommand {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
     /// One AMCP command for the server of that name.
-    Send { device: String, command: String },
+    Send {
+        /// The server's name.
+        device: String,
+        /// The AMCP command line, without its line end.
+        command: String,
+    },
     /// What the rundown reports and the player does not act on itself:
     /// status bar lines, activity, selection moves, cross-tab gateways.
     Rundown(Effect),
@@ -65,7 +82,9 @@ pub enum Event {
     /// carries on. `item` is the row whose timer or report failed, when
     /// known. The panic itself is in the client log.
     Fault {
+        /// The row whose timer or report failed, when known.
         item: Option<ItemId>,
+        /// The panic's message.
         message: String,
     },
 }
@@ -100,12 +119,15 @@ fn playout_type(playout: caspar_rundown::PlayoutType) -> caspar_playout::Playout
     }
 }
 
+/// A [`Playout`] with the rundown it plays inside: one rundown on air on
+/// its own, as the tests and single-rundown hosts use it.
 pub struct Player<C> {
     rundown: Rundown<C>,
     playout: Playout,
 }
 
 impl<C: PlayoutSource> Player<C> {
+    /// A player for `rundown` with nothing on air yet.
     pub fn new(rundown: Rundown<C>) -> Self {
         Player {
             rundown,
@@ -113,6 +135,7 @@ impl<C: PlayoutSource> Player<C> {
         }
     }
 
+    /// The rundown being played.
     pub fn rundown(&self) -> &Rundown<C> {
         &self.rundown
     }
@@ -123,8 +146,15 @@ impl<C: PlayoutSource> Player<C> {
         &mut self.rundown
     }
 
+    /// The items on air and their timers.
     pub fn engine(&self) -> &Engine<ItemId> {
         self.playout.engine()
+    }
+
+    /// See [`Engine::without_earlier_run_guard`]: for the timeline oracle.
+    #[doc(hidden)]
+    pub fn without_earlier_run_guard(&mut self) {
+        self.playout.engine.without_earlier_run_guard();
     }
 
     /// See [`Playout::execute`].
@@ -184,6 +214,11 @@ impl<C: PlayoutSource> Player<C> {
     /// [`Playout::set_preview_redirect`].
     pub fn set_preview_redirect(&mut self, on: bool) {
         self.playout.set_preview_redirect(on);
+    }
+
+    /// One OSC value for a File Recorder row.
+    pub fn recorder_osc(&mut self, item: ItemId, message: RecorderOscMessage) -> Vec<Event> {
+        self.playout.recorder_osc(&mut self.rundown, item, message)
     }
 
     /// `EventManager::stopAllAutoLoops`, from another rundown or a panel.
@@ -248,78 +283,15 @@ pub struct Playout {
     /// true)`, which redirects to the preview channel only while the PVW
     /// toggle is on or the preview modifier is held.
     preview_redirect: bool,
-    /// The rows [`Playout::movie_osc`] last brought the engine's copy up to.
-    synced: SyncedRows,
-}
-
-/// Per movie row: the rundown row as [`Playout::movie_osc`] last read it,
-/// and the server and item it gave the engine. While the row and the
-/// engine's copy are both still those, the copy is up to date without
-/// building the row's item again: OSC sends several values a frame for
-/// every playing clip, and building a movie's item allocates a few dozen
-/// strings.
-#[derive(Default)]
-struct SyncedRows(std::collections::HashMap<ItemId, Synced>);
-
-struct Synced {
-    row: Box<dyn std::any::Any + Send + Sync>,
-    device: String,
-    item: PlayItem,
-}
-
-/// A cache: a copy starts without it.
-impl Clone for SyncedRows {
-    fn clone(&self) -> Self {
-        Self::default()
-    }
-}
-
-impl std::fmt::Debug for SyncedRows {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "SyncedRows({} rows)", self.0.len())
-    }
-}
-
-impl SyncedRows {
-    /// Whether the engine's copy of `id` is what `row` gives, as it was
-    /// when this was last [`set`](Self::set).
-    fn current<C: PlayoutSource>(
-        &self,
-        engine: &Engine<ItemId>,
-        id: ItemId,
-        row: &Item<C>,
-    ) -> bool {
-        self.0.get(&id).is_some_and(|synced| {
-            synced.row.downcast_ref::<Item<C>>() == Some(row)
-                && engine.device(id) == Some(synced.device.as_str())
-                && engine.item(id) == Some(&synced.item)
-        })
-    }
-
-    fn set<C: PlayoutSource>(&mut self, engine: &Engine<ItemId>, id: ItemId, row: &Item<C>) {
-        match (engine.device(id), engine.item(id)) {
-            (Some(device), Some(item)) => {
-                self.0.insert(
-                    id,
-                    Synced {
-                        row: Box::new(row.clone()),
-                        device: device.to_string(),
-                        item: item.clone(),
-                    },
-                );
-            }
-            _ => {
-                self.0.remove(&id);
-            }
-        }
-    }
 }
 
 impl Playout {
+    /// A playout with nothing on air.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// The items on air and their timers.
     pub fn engine(&self) -> &Engine<ItemId> {
         &self.engine
     }
@@ -375,10 +347,11 @@ impl Playout {
     }
 
     /// `loopChanged` of the playing movie rows whose Loop was switched since
-    /// the engine last saw it: the widget hears its command's signal
-    /// whatever changed it. Only playing movies are looked at (a few), and
-    /// before anything else of the pass refreshes the engine's copy of the
-    /// rows' commands.
+    /// the server was last told: the widget hears its command's signal
+    /// whatever changed it. The Loop told is kept apart from the engine's
+    /// copy of the row (which refreshes replace), so a switch is noticed
+    /// however the copy was refreshed since; it is looked for before each
+    /// pass of timers, each settle and each OSC message of the row.
     fn loops_changed<C: PlayoutSource>(
         &mut self,
         rundown: &mut Rundown<C>,
@@ -387,15 +360,48 @@ impl Playout {
         now_ms: u64,
         events: &mut Vec<Event>,
     ) {
-        for (item, looping) in self.engine.playing_movie_loops() {
-            let Some((_, fresh)) = current(rundown, item) else {
-                continue;
-            };
-            if matches!(&fresh, PlayItem::Movie(movie) if movie.command.looping != looping) {
-                let outputs = self.engine.loop_changed(item, fresh, env, now_ms);
-                self.handle(rundown, outputs, host, env, now_ms, events);
-            }
+        for (item, seen) in self.engine.playing_movie_loops() {
+            self.loop_changed_to(rundown, host, env, now_ms, item, seen, events);
         }
+    }
+
+    /// [`Self::loops_changed`] for one row.
+    fn loop_check<C: PlayoutSource>(
+        &mut self,
+        rundown: &mut Rundown<C>,
+        host: &dyn Host,
+        env: &dyn Env,
+        now_ms: u64,
+        item: ItemId,
+        events: &mut Vec<Event>,
+    ) {
+        if let Some(seen) = self.engine.movie_loop_seen(item) {
+            self.loop_changed_to(rundown, host, env, now_ms, item, seen, events);
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn loop_changed_to<C: PlayoutSource>(
+        &mut self,
+        rundown: &mut Rundown<C>,
+        host: &dyn Host,
+        env: &dyn Env,
+        now_ms: u64,
+        item: ItemId,
+        seen: bool,
+        events: &mut Vec<Event>,
+    ) {
+        let Some(node) = rundown.tree().get(item) else {
+            return;
+        };
+        if !matches!(C::movie_name_and_loop(&node.item), Some((_, looping)) if looping != seen) {
+            return;
+        }
+        let Some((device, fresh)) = current(rundown, item) else {
+            return;
+        };
+        let outputs = self.engine.loop_changed(item, &device, fresh, env, now_ms);
+        self.handle(rundown, outputs, host, env, now_ms, events);
     }
 
     /// When the next timer of any item is due.
@@ -422,8 +428,9 @@ impl Playout {
         // pass runs, as Qt runs each slot to its end: a group's Auto-Loop
         // tick plays its children, which restarts their own ticks, so a
         // child tick due at the same millisecond no longer fires.
-        let pass = self.engine.pass();
         let mut events = Vec::new();
+        self.loops_changed(rundown, host, env, now_ms, &mut events);
+        let pass = self.engine.pass();
         loop {
             let outputs = {
                 let rundown = &*rundown;
@@ -453,28 +460,49 @@ impl Playout {
         // another clip's time sees each update one report late), so the
         // row's OSC state starts with its first message, not its first play
         // (`tests/timeline_oracle.rs`).
-        //
-        // The row compares the layer's file with its name as it is now
-        // (`model.getName()` in `nameSubscriptionReceived`): after the
-        // Inspector gave a playing row another clip, the clip on air is no
-        // longer its file and does not move its autoplay. So the engine's
-        // copy of the row is brought up to date first.
-        match rundown.tree().get(item).map(|node| &node.item) {
-            Some(row) if self.synced.current(&self.engine, item, row) => {}
-            Some(row) => {
-                if let Some((device, fresh)) = current(rundown, item) {
-                    self.engine.set_item(item, &device, fresh);
-                }
-                self.synced.set(&self.engine, item, row);
+        let mut events = Vec::new();
+        self.loop_check(rundown, host, env, now_ms, item, &mut events);
+        if !self.engine.contains(item) {
+            if let Some((device, fresh)) = current(rundown, item) {
+                self.engine.set_item(item, &device, fresh);
             }
-            None => {
-                self.synced.0.remove(&item);
-            }
+        } else if let Some((name, looping)) = rundown
+            .tree()
+            .get(item)
+            .and_then(|node| C::movie_name_and_loop(&node.item))
+        {
+            // The row compares the layer's file with its clip as it is now
+            // (`model.getName()` in `nameSubscriptionReceived`): a playing
+            // row given another clip in the Inspector no longer hands over
+            // at the end of the clip still on air. Its Loop is brought up to
+            // date too (after the check above sent a switch made while it
+            // played), so OSC that turns it playing notes the Loop it has.
+            self.engine.set_movie_name_and_loop(item, &name, looping);
         }
         let outputs = self.engine.movie_osc(item, message, env, now_ms);
-        let mut events = Vec::new();
         self.handle(rundown, outputs, host, env, now_ms, &mut events);
         events
+    }
+
+    /// One OSC value for a File Recorder row. Like a movie row, the
+    /// original's recorder listens from the moment the rundown is open,
+    /// recorded or not.
+    pub fn recorder_osc<C: PlayoutSource>(
+        &mut self,
+        rundown: &mut Rundown<C>,
+        item: ItemId,
+        message: RecorderOscMessage,
+    ) -> Vec<Event> {
+        if !self.engine.contains(item) {
+            if let Some((device, fresh)) = current(rundown, item) {
+                self.engine.set_item(item, &device, fresh);
+            }
+        }
+        self.engine
+            .recorder_osc(item, message)
+            .into_iter()
+            .map(Event::Item)
+            .collect()
     }
 
     /// `EventManager::stopAllAutoLoops`, from another rundown or a panel.
@@ -505,11 +533,12 @@ impl Playout {
         item: ItemId,
         auto_loop: bool,
     ) -> Vec<Event> {
+        let mut events = Vec::new();
+        self.loop_check(rundown, host, env, now_ms, item, &mut events);
         if let Some((device, fresh)) = current(rundown, item) {
             self.engine.set_item(item, &device, fresh);
         }
         let outputs = self.engine.set_auto_loop(item, auto_loop, env, now_ms);
-        let mut events = Vec::new();
         self.handle(rundown, outputs, host, env, now_ms, &mut events);
         events
     }
@@ -629,15 +658,6 @@ impl Playout {
                 Effect::AutoLoopChanged { item, auto_loop } => {
                     if let Some((device, fresh)) = current(rundown, item) {
                         self.engine.set_item(item, &device, fresh);
-                    }
-                    // Switched on while its loop already counts down (Enable
-                    // Auto-Loop over rows that are on, a multi-row Inspector
-                    // tick): the countdown is left alone. The C++ widget's
-                    // `restartCountdown` starts it over, pushing the next fire
-                    // back (DIFFERENCES.md `onair/running-auto-loop-not-restarted`).
-                    // A row whose loop is stopped starts it, as in the C++.
-                    if auto_loop && self.engine.auto_loop_active(item) {
-                        continue;
                     }
                     let outputs = self.engine.set_auto_loop(item, auto_loop, env, now_ms);
                     self.handle(rundown, outputs, host, env, now_ms, events);
@@ -770,6 +790,9 @@ fn output_item(output: &Output<ItemId>) -> Option<ItemId> {
         | Output::MarkUsed { item }
         | Output::Progress { item, .. }
         | Output::MovieProgress { item, .. }
+        | Output::AudioProgress { item, .. }
+        | Output::RecorderProgress { item, .. }
+        | Output::Recording { item, .. }
         | Output::Frozen { item, .. }
         | Output::Control { item, .. }
         | Output::TimerFailed { item, .. } => Some(*item),

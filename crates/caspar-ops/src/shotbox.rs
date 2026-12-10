@@ -38,8 +38,8 @@ pub type ItemXml = Vec<(String, String)>;
 /// One copy in the Shotbox.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ShotItem {
-    /// The item, as the panel and its checks read it. With a [`row`]
-    /// (`Self::row`) it follows the row.
+    /// The item, as the panel and its checks read it. With a
+    /// [`row`](Self::row) it follows the row.
     pub data: ItemData,
     /// The command's own properties, written back as they were read (only
     /// for a factory that keeps no [`row`](Self::row)).
@@ -160,32 +160,6 @@ pub fn write_stored_items(items: &[StoredItem]) -> String {
     }
     xml.push_str("</items>\n");
     xml
-}
-
-/// The `<item>` children of an `<items>` document, or `None` when it does
-/// not read. A nested element is kept as its text.
-pub fn read_items_envelope(xml: &str) -> Option<Vec<ItemXml>> {
-    let doc = roxmltree::Document::parse(xml).ok()?;
-    let root = doc.root_element();
-    if root.tag_name().name() != "items" {
-        return Some(Vec::new());
-    }
-    Some(
-        root.children()
-            .filter(|n| n.is_element() && n.tag_name().name() == "item")
-            .map(|item| {
-                item.children()
-                    .filter(|n| n.is_element())
-                    .map(|n| {
-                        (
-                            n.tag_name().name().to_string(),
-                            n.text().unwrap_or("").to_string(),
-                        )
-                    })
-                    .collect()
-            })
-            .collect(),
-    )
 }
 
 fn field<'a>(xml: &'a ItemXml, name: &str) -> &'a str {
@@ -376,12 +350,12 @@ impl Shotbox {
             }
             c.offered += 1;
             let library = LibraryEntry {
-                id: crate::rules::qt::to_int(f[2]),
+                id: qtcompat::to_int_or_zero(f[2]),
                 label: f[3].into(),
                 name: f[1].into(),
                 device_name: f[4].into(),
                 item_type: f[5].into(),
-                thumbnail_id: crate::rules::qt::to_int(f[6]),
+                thumbnail_id: qtcompat::to_int_or_zero(f[6]),
                 timecode: f[7].into(),
             };
             if !rules::accepts(&library.item_type) {

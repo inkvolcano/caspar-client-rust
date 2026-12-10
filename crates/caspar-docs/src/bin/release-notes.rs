@@ -7,6 +7,7 @@
 //!
 //! Prints Markdown, or nothing when nothing was added. Paths are relative to
 //! the repository, which defaults to the one the current directory is in.
+#![deny(missing_docs)]
 
 use std::path::PathBuf;
 use std::process::{Command, ExitCode};

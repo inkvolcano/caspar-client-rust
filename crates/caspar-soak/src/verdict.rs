@@ -15,11 +15,14 @@ use crate::metrics::ProcessReading;
 pub struct Sample {
     /// Seconds since the soak started.
     pub elapsed_s: f64,
+    /// Memory, threads and handles.
     pub process: ProcessReading,
     /// AMCP round trip of the probes answered since the last sample:
     /// 50th, 99th percentile and largest, ms.
     pub latency_ms: Option<(f64, f64, f64)>,
+    /// AMCP probes sent.
     pub probes_sent: u64,
+    /// AMCP probes answered.
     pub probes_answered: u64,
     /// Times the looping groups went round.
     pub loops: u64,
@@ -40,8 +43,11 @@ pub struct Sample {
 }
 
 impl Sample {
+    /// The first line of the `--csv` file.
     pub const CSV_HEADER: &'static str = "elapsed_s,rss_kib,threads,handles,latency_p50_ms,latency_p99_ms,latency_max_ms,probes_sent,probes_answered,loops,osc_messages,gpi_pulses,library_refreshes,amcp_commands,frames,long_frames,worst_frame_ms";
 
+    /// The sample as a line of the `--csv` file, in [`Sample::CSV_HEADER`]'s
+    /// order. A value that could not be read is left empty.
     pub fn csv_row(&self) -> String {
         let opt = |v: Option<u64>| v.map(|v| v.to_string()).unwrap_or_default();
         let (p50, p99, max) = match self.latency_ms {
@@ -80,8 +86,11 @@ pub struct Limits {
     /// ... and a steady climb steeper than this (KiB per hour) fails once the
     /// growth is past `rss_noise_kib`.
     pub rss_slope_kib_per_hour: f64,
+    /// Growth (KiB) below which a climb counts as noise.
     pub rss_noise_kib: f64,
+    /// Threads the last quarter's most may be over the first's.
     pub extra_threads: u64,
+    /// Open handles the last quarter's most may be over the first's.
     pub extra_handles: u64,
     /// The last quarter's typical p99 may be this many times the first's...
     pub latency_factor: f64,
@@ -120,27 +129,37 @@ impl Default for Limits {
     }
 }
 
+/// How one check came out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
+    /// Within its limits.
     Pass,
+    /// Over its limits: the soak fails.
     Fail,
     /// Not enough data, or not measurable on this system.
     Skipped,
 }
 
+/// One line of the verdict.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Check {
+    /// What was checked, such as "Threads".
     pub name: &'static str,
+    /// How it came out.
     pub outcome: Outcome,
+    /// The numbers behind it, for the report.
     pub detail: String,
 }
 
+/// Every check of a run.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Verdict {
+    /// The checks in the order they are reported.
     pub checks: Vec<Check>,
 }
 
 impl Verdict {
+    /// Whether no check failed (skipped ones do not count).
     pub fn passed(&self) -> bool {
         self.checks.iter().all(|c| c.outcome != Outcome::Fail)
     }

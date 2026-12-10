@@ -15,6 +15,7 @@
 // The one place with unsafe code: see docs/unsafe.md.
 #[allow(unsafe_code)]
 pub mod counting_alloc;
+pub mod stress;
 
 /// Clips in the Library workloads (PERFORMANCE.md P4, P5: "10,000 clips").
 pub const LIBRARY_CLIPS: usize = 10_000;
