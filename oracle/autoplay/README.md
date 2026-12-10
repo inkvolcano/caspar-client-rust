@@ -90,6 +90,15 @@ there the Auto-Loop tick is a coarse timer with up to 5% slack, so two rows
 due in the same millisecond can fire either way round. The oracle and the
 port pick Qt's precise start order so the comparison is exact; a tie order
 that differs from a real C++ run is not a bug to fix.
+Timers that do not go through `QTimer::start` (a `QTimer::singleShot` of
+2 s or more, `QObject::startTimer`, `QBasicTimer`, Qt's own) are still
+coarse until the pass ends and then go behind every timer due at the same
+moment; if a tie involves one of those, suspect the oracle before the port.
+Which server's socket is read first when both get a command in the same
+millisecond varies from run to run (loopback timing), so the test puts
+same-millisecond `amcp` lines of consecutive reads in a fixed server order
+(Studio A, then Backup) before it compares or writes a golden; each server's
+own sequence is untouched, and regenerated goldens come out byte-identical.
 
 **The servers** run in the oracle's process on loopback: "Studio A" (the
 rows' server) and "Backup" (a shadow). Both answer the connect-time queries
