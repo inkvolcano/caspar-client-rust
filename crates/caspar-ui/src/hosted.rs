@@ -108,7 +108,9 @@ impl Library {
         let core = &services.core;
         let devices = core.devices.clone();
         let mut panel = LibraryPanel::new(
-            DbViewModel::new(core.database.clone()).with_devices(move || devices.device_models()),
+            DbViewModel::new(core.database.clone())
+                .with_devices(move || devices.device_models())
+                .with_background_reads(caspar_core::wake::wake),
         );
         for device in core.devices.device_models() {
             panel.on_device_added(&device.address);
@@ -145,6 +147,21 @@ impl Library {
     }
 
     /// The name the Export Preset dialog suggests, or `None` when no preset
+    /// How many clips the media pages list (audio, stills, movies).
+    pub fn listed_clips(&self) -> usize {
+        use caspar_panel_library::Page;
+        let count = |tree: &dyn Fn(Page) -> usize| {
+            [Page::Audio, Page::Still, Page::Movie]
+                .into_iter()
+                .map(tree)
+                .sum()
+        };
+        match self {
+            Library::Mock(panel) => count(&|p| panel.tree(p).rows.len()),
+            Library::Db { panel, .. } => count(&|p| panel.tree(p).rows.len()),
+        }
+    }
+
     /// is selected (`exportPreset` returns).
     pub fn export_preset_name(&self) -> Option<String> {
         match self {
@@ -860,13 +877,16 @@ impl HostedPanels {
         let time = clock_text(now);
         let mut status = Vec::new();
         let requests = self.library.pump(services);
+        crate::frame_stats::mark("library-pump");
         let (channel, videolayer) = self.library.drop_target();
         self.rundown.model.set_library_drop(channel, videolayer);
         self.library_requests(requests);
         self.media.pump(&self.rundown.model);
         let messages = self.rundown.model.take_messages();
         let missing = crate::host::missing_media::pump(&mut self.rundown.model, services);
+        crate::frame_stats::mark("rundown-pump");
         self.play(services);
+        crate::frame_stats::mark("play");
         for (tab, gone) in self.rundown.model.take_gone_frozen() {
             if let Ok(mut outputs) =
                 caspar_preview::frozen_outputs::FrozenOutputs::instance().lock()

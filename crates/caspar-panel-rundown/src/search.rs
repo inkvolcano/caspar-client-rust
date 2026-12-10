@@ -1,7 +1,7 @@
 //! The search bar over every open rundown (`RundownWidget::searchTextChanged`,
 //! `searchNext`, `searchPrev`).
 
-use qtcompat::string::contains_case_insensitive;
+use qtcompat::string::CaseInsensitiveNeedle;
 
 use crate::model::{ItemId, Pane, RundownItem};
 
@@ -24,19 +24,19 @@ pub fn find(panes: &[Pane], text: &str) -> Vec<SearchHit> {
     if text.is_empty() {
         return hits;
     }
-    let needle = text;
+    // Folded once for the whole walk: a keystroke looks at every row of
+    // every tab (20,000 in the stress show).
+    let needle = CaseInsensitiveNeedle::new(text);
 
     fn collect(
         items: &[RundownItem],
-        needle: &str,
+        needle: &CaseInsensitiveNeedle,
         pane: usize,
         tab_index: usize,
         out: &mut Vec<SearchHit>,
     ) {
         for item in items {
-            if contains_case_insensitive(&item.label, needle)
-                || contains_case_insensitive(&item.name, needle)
-            {
+            if needle.is_in(&item.label) || needle.is_in(&item.name) {
                 out.push(SearchHit {
                     pane,
                     tab_index,
@@ -49,7 +49,7 @@ pub fn find(panes: &[Pane], text: &str) -> Vec<SearchHit> {
 
     for (pane_index, pane) in panes.iter().enumerate() {
         for (tab_index, tab) in pane.tabs.iter().enumerate() {
-            collect(&tab.items, needle, pane_index, tab_index, &mut hits);
+            collect(&tab.items, &needle, pane_index, tab_index, &mut hits);
         }
     }
     hits

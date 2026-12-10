@@ -38,6 +38,7 @@ report a size or a date for sort to the end rather than to the top.";
 impl<V: LibraryViewModel> LibraryPanel<V> {
     /// Draws the panel and handles this frame's input.
     pub fn ui(&mut self, ui: &mut Ui) {
+        self.poll_media();
         self.load_once();
 
         if self.collapsed {

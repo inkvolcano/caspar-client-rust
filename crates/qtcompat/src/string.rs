@@ -67,6 +67,87 @@ pub fn index_of_case_insensitive(haystack: &str, needle: &str) -> Option<usize> 
     index_of_utf16(&folded(haystack), &folded(needle), 0)
 }
 
+/// One needle looked for, case-insensitively, in many strings: what a search
+/// over every row of a rundown does on each keystroke. The needle is folded
+/// once, an ASCII string is searched a byte at a time without folding, and
+/// any other string is folded into one buffer kept between calls, so a search
+/// over thousands of rows allocates nothing per row. The answers are
+/// [`index_of_case_insensitive`]'s.
+#[derive(Debug, Clone)]
+pub struct CaseInsensitiveNeedle {
+    folded: Vec<u16>,
+    /// The needle in ASCII lower case, when it is all ASCII.
+    ascii: Option<Vec<u8>>,
+    scratch: std::cell::RefCell<Vec<u16>>,
+}
+
+impl CaseInsensitiveNeedle {
+    /// The needle, folded once.
+    pub fn new(needle: &str) -> Self {
+        Self {
+            folded: folded(needle),
+            ascii: needle
+                .is_ascii()
+                .then(|| needle.to_ascii_lowercase().into_bytes()),
+            scratch: std::cell::RefCell::new(Vec::new()),
+        }
+    }
+
+    /// Whether the needle is empty (it is then found at 0 in everything).
+    pub fn is_empty(&self) -> bool {
+        self.folded.is_empty()
+    }
+
+    /// `QString::indexOf(needle, 0, Qt::CaseInsensitive)` in `haystack`, in
+    /// UTF-16 code units.
+    pub fn index_in(&self, haystack: &str) -> Option<usize> {
+        if haystack.is_ascii() {
+            if let Some(needle) = &self.ascii {
+                return ascii_index(haystack.as_bytes(), needle);
+            }
+            // ASCII folds to ASCII: a needle that folds to anything else
+            // ("über") is in no ASCII text.
+            if self.folded.iter().any(|&unit| unit >= 0x80) {
+                return None;
+            }
+        }
+        if self.folded.is_empty() {
+            return Some(0);
+        }
+        let mut units = self.scratch.borrow_mut();
+        units.clear();
+        for c in haystack.chars() {
+            let mut buffer = [0u16; 2];
+            units.extend_from_slice(crate::qchar::to_case_folded(c).encode_utf16(&mut buffer));
+        }
+        index_of_utf16(&units, &self.folded, 0)
+    }
+
+    /// `QString::contains(needle, Qt::CaseInsensitive)`.
+    pub fn is_in(&self, haystack: &str) -> bool {
+        self.index_in(haystack).is_some()
+    }
+}
+
+/// Where the lower-case ASCII `needle` first starts in the ASCII `haystack`,
+/// either side's case ignored.
+fn ascii_index(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    let Some((&first, rest)) = needle.split_first() else {
+        return Some(0);
+    };
+    if needle.len() > haystack.len() {
+        return None;
+    }
+    let last = haystack.len() - needle.len();
+    (0..=last).find(|&at| {
+        haystack[at].to_ascii_lowercase() == first
+            && haystack[at + 1..at + needle.len()]
+                .iter()
+                .zip(rest)
+                .all(|(h, n)| h.to_ascii_lowercase() == *n)
+    })
+}
+
 /// `QString::contains(needle, Qt::CaseInsensitive)`.
 pub fn contains_case_insensitive(haystack: &str, needle: &str) -> bool {
     index_of_case_insensitive(haystack, needle).is_some()
@@ -165,6 +246,50 @@ impl std::borrow::Borrow<str> for Utf16Key {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_needle_kept_between_searches_finds_what_index_of_finds() {
+        let hay = [
+            "",
+            "OPENER 3.0012",
+            "opener",
+            "Café 1.0001",
+            "ÜBERGANG",
+            "テロップ x",
+            "\u{212A}elvin",
+            "ſtill",
+            "STILL",
+            "a\u{1F600}b",
+            "Σίσυφος",
+            "op",
+            "xxopen",
+        ];
+        let needles = [
+            "",
+            "open",
+            "OPENER 3",
+            "é 1",
+            "über",
+            "ロッ",
+            "kel",
+            "\u{212A}EL",
+            "ſT",
+            "s",
+            "ς",
+            "\u{1F600}b",
+            "pe",
+        ];
+        for needle in needles {
+            let kept = CaseInsensitiveNeedle::new(needle);
+            for text in hay {
+                assert_eq!(
+                    kept.index_in(text),
+                    index_of_case_insensitive(text, needle),
+                    "{needle:?} in {text:?}"
+                );
+            }
+        }
+    }
 
     #[test]
     fn left_counts_utf16_units() {

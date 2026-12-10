@@ -43,6 +43,8 @@ These were faults in the previous client that the rewrite found and does not rep
 - **Database.** A GPI port whose action this version does not know is skipped and logged instead of closing the client at startup, and a server address containing a quote no longer empties the Library
 - **Layout.** A spanning panel listed in two columns no longer stops the window from opening, and a span running into the main column is laid out as intended
 - **Open Recent Rundown.** A rundown whose path contains the word "Clear" is listed again
+- **Recover Rundowns with ten rundowns open.** After a crash with all ten tabs in use, Open read the tenth recovered rundown over the ninth and then deleted every recovery copy, so one rundown was lost. All ten come back now
+- **Auto-save no longer freezes the window.** Every auto-save serialised every open rundown in the window's own time (about two seconds with nine 2,000-item rundowns); it is now written in the background
 - **Closing the split view.** After the split was closed from the second pane, the rundown that had been active there kept answering the playout keys together with the one now in front, until the next change of tab. Only the rundown in front answers now
 - **Saving to a place that cannot be written.** When a rundown cannot be saved (the folder is gone, the share is read-only, the disk is full) the client now says so and the rundown keeps its file; it used to say nothing and rename the tab after a file that was never written
 - **Recovery copies of rundowns with the same name.** Two unsaved rundowns, or two rundowns called the same in different folders, each get a recovery copy; they used to overwrite each other's, so only one came back after a crash

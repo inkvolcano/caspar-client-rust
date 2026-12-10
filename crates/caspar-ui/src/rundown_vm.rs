@@ -529,6 +529,50 @@ impl CoreRundownVm {
         f(&mut rundowns)
     }
 
+    /// Every open tab with its file and rundown, in the order the tabs were
+    /// made (`findChildren<RundownTreeWidget*>()`, which Find and Replace's
+    /// "All open rundowns" walks), without marking any tab's rows changed:
+    /// a caller that changes a rundown says so with
+    /// [`CoreRundownVm::tabs_changed`].
+    pub fn with_tabs<R>(
+        &mut self,
+        f: impl FnOnce(&mut [(TabId, String, &mut Rundown<Cmd>)]) -> R,
+    ) -> R {
+        let mut tabs: Vec<(TabId, String, &mut Rundown<Cmd>)> = self
+            .workspace
+            .tabs_mut()
+            .map(|t| (t.id(), t.active_rundown().to_string(), &mut t.rundown))
+            .collect();
+        tabs.sort_by_key(|(id, _, _)| id.0);
+        f(&mut tabs)
+    }
+
+    /// Tabs whose rundowns were changed through
+    /// [`CoreRundownVm::with_tabs`]: their rows are built again, as after
+    /// [`CoreRundownVm::edit`].
+    pub fn tabs_changed(&mut self, tabs: &[TabId]) {
+        if tabs.is_empty() {
+            return;
+        }
+        self.stale.extend(tabs.iter().copied());
+        self.clones_due = true;
+        self.refresh();
+    }
+
+    /// Brings `tab` to the front of its pane and makes `item` its current
+    /// row, scrolled to (Find and Replace's Show on a row of another tab).
+    pub fn reveal(&mut self, tab: TabId, item: ItemId) {
+        use caspar_rundown_tabs::PaneId;
+        let pane = [PaneId::Primary, PaneId::Secondary]
+            .into_iter()
+            .find(|&p| self.workspace.pane_tabs(p).contains(&tab));
+        if let Some(pane) = pane {
+            self.workspace.reveal(pane, tab, item);
+            self.stale.insert(tab);
+            self.refresh();
+        }
+    }
+
     /// Where the active rundown stands in [`CoreRundownVm::with_rundowns`].
     pub fn active_index(&self) -> Option<usize> {
         let active = self.active_tab()?;
@@ -1109,7 +1153,11 @@ impl CoreRundownVm {
                 Out::ShowPresetDialog { tab } => self.preset_dialog = Some(tab),
                 Out::FocusTree { tab } => self.focus = Some(tab),
                 Out::Rundown { tab, effect } => {
-                    self.stale.insert(tab);
+                    // Scrolling to a row changes none: the panel follows
+                    // the current row by itself.
+                    if !matches!(effect, Effect::ScrollTo { .. }) {
+                        self.stale.insert(tab);
+                    }
                     self.effects.push((tab, effect))
                 }
             }
@@ -1838,6 +1886,10 @@ impl RundownViewModel for CoreRundownVm {
                 | RundownAction::AddTemplateData { .. }
                 | RundownAction::MoveTab { .. }
                 | RundownAction::MoveTabToOtherPane { .. }
+                // The search bar landing on a row: a tab switch and a
+                // selection. Rebuilding the tab's rows for it made each
+                // keystroke cost a frame at 2,000 rows (item 289).
+                | RundownAction::Reveal { .. }
         );
         // Rows dragged from another tab leave it.
         if let RundownAction::Drop {
@@ -2071,6 +2123,37 @@ mod tests {
         let mut items = vm.release_items();
         items.sort();
         assert_eq!(items, ["", "AMB", "Titles"]);
+    }
+
+    #[test]
+    fn the_search_bar_lands_on_a_row_in_another_tab_without_building_rows() {
+        let mut vm = vm_with(&["Intro", "Logo"]);
+        let first = vm.active_tab().unwrap();
+        let logo = view_id(&vm, "Logo");
+        vm.handle_event(&Event::from(caspar_core::events::NewRundownEvent));
+        add(&mut vm, &["Jingle"]);
+        let second = vm.active_tab().unwrap();
+        let before = (
+            vm.tab_rows_generation(first),
+            vm.tab_rows_generation(second),
+        );
+        vm.apply(RundownAction::Reveal {
+            pane: 0,
+            tab_index: 0,
+            item: logo,
+        });
+        assert_eq!(vm.active_tab(), Some(first));
+        let pane = &vm.view().panes[0];
+        assert_eq!(pane.current, 0);
+        assert_eq!(pane.tabs[0].current, Some(logo));
+        assert_eq!(pane.tabs[0].selected, [logo]);
+        assert_eq!(
+            (
+                vm.tab_rows_generation(first),
+                vm.tab_rows_generation(second)
+            ),
+            before
+        );
     }
 
     #[test]

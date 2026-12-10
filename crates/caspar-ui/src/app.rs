@@ -102,6 +102,8 @@ pub struct CasparApp {
     frame_stats: crate::frame_stats::FrameStats,
     /// The performance gates' first-frame hook ([`crate::perf`]).
     first_frame: crate::perf::FirstFrame,
+    /// The cold-start gate's servers-connected and Library-listed marks.
+    milestones: crate::perf::Milestones,
     /// The title last given to the window.
     window_title: Option<String>,
     /// Asks for a frame when the core has something for the window.
@@ -293,6 +295,7 @@ impl CasparApp {
             frame_stats: crate::frame_stats::FrameStats::new(building.elapsed()),
             remote_synced: None,
             first_frame: crate::perf::FirstFrame::from_env(building.elapsed()),
+            milestones: crate::perf::Milestones::from_env(),
             window_title: None,
             waker,
             files,
@@ -869,6 +872,40 @@ impl CasparApp {
             ctx.request_repaint_after(next - up);
         }
         self.notices = later;
+    }
+
+    /// Has the rundown auto-save timer fire on the next frame, as if its
+    /// interval had just passed (the stress run's auto-save phase).
+    pub fn auto_save_soon(&mut self) {
+        self.files.auto_save_soon(Instant::now());
+    }
+
+    /// Whether an auto-save tick is still copying or writing.
+    pub fn auto_save_busy(&self) -> bool {
+        self.files.auto_save_running()
+    }
+
+    /// Whether the "Recover Rundowns" box is up.
+    pub fn recovery_offered(&self) -> bool {
+        matches!(
+            self.files.dialog(),
+            Some(crate::host::rundown_file::Dialog::Recovery(_))
+        )
+    }
+
+    /// Answers the "Recover Rundowns" box with Open, as the operator's click
+    /// does (the stress run's recovery check). Returns false when the box is
+    /// not up.
+    pub fn recover_auto_saves(&mut self) -> bool {
+        if !self.recovery_offered() {
+            return false;
+        }
+        let reply =
+            crate::host::rundown_file::Reply::Recovery(caspar_rundown_io::RecoveryChoice::Open);
+        self.with_files(|files, tabs, store, dialogs| {
+            files.answer(reply, tabs, store, dialogs);
+        });
+        true
     }
 
     /// File > Open with `path` chosen in the dialog (or Open Recent's
@@ -1877,6 +1914,16 @@ impl eframe::App for CasparApp {
         self.guard.window_banner(&ctx);
         self.frame_stats.frame(&ctx, began, frame.info().cpu_usage);
         self.first_frame.frame_built();
+        if self.milestones.pending() {
+            let servers = self.services.as_ref().map_or((0, 0), |s| {
+                (
+                    s.core.devices.connected_count(),
+                    s.core.devices.device_count(),
+                )
+            });
+            self.milestones
+                .frame(servers, self.hosted.library.listed_clips());
+        }
     }
 
     /// The window has closed: `main` after `application.exec()`.
@@ -2070,7 +2117,9 @@ impl CasparApp {
             self.rebuild_dock(height);
         }
         self.remote_triggers();
+        crate::frame_stats::mark("remote-triggers");
         self.rundown_tabs();
+        crate::frame_stats::mark("rundown-tabs");
         let produced = self.hosted.pump(local_now, self.services.as_ref());
         crate::frame_stats::mark("hosted-pump");
         self.shell.status.extend(produced);

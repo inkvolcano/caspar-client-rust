@@ -138,6 +138,19 @@ impl Rundown<Command> {
         )
     }
 
+    /// [`Rundown::save_xml`] in two halves: the rows are copied now, and the
+    /// returned function writes them out, on any thread (auto-save, so ten
+    /// 2,000-item rundowns are not serialised on the window's thread).
+    pub fn save_xml_later(
+        &self,
+        allow_remote_triggering: bool,
+        hard_out: &str,
+    ) -> impl FnOnce() -> Vec<u8> + Send + 'static {
+        let rows = self.tree().snapshot();
+        let hard_out = hard_out.to_string();
+        move || rundown_xml::serialise_rundown(&file_rows(rows), allow_remote_triggering, &hard_out)
+    }
+
     /// `serializeTree`: the whole rundown as the unformatted text the
     /// original's undo steps hold.
     pub fn snapshot_xml(&self) -> String {

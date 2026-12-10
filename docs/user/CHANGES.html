@@ -324,6 +324,8 @@ hr {
 <li><b>AutoPlay late on 59.94 channels.</b> On a 59.94 or 29.97 channel the client read the server&rsquo;s frame rate as 60000 or 30000 frames a second, so an AutoPlay chain after a clip waited for the clip&rsquo;s very last report instead of going on two frames before its end. The frame rate is now read as the server sends it, 60000/1001</li>
 <li><b>Passwords in HTTP item addresses.</b> An HTTP GET or POST item whose address holds a password (<code>http://user:password@host/</code>) showed the password in the HTTP Log panel and the client log. It is now shown as <code>***</code>; the request still sends it</li>
 <li><b>AutoPlay cutting a clip short.</b> When a clip was played on a layer where the same clip had just been running, the server&rsquo;s last reports of that earlier run could reach the client after the new PLAY and be taken as the new run&rsquo;s: the chain went on to the next item at once, cutting the clip short. Reports that say the clip has played longer than it has been since its PLAY are now known to be the earlier run&rsquo;s and no longer move the chain</li>
+<li><b>Recover Rundowns with ten rundowns open.</b> After a crash with all ten tabs in use, Open read the tenth recovered rundown over the ninth and then deleted every recovery copy, so one rundown was lost. All ten come back now</li>
+<li><b>Auto-save no longer freezes the window.</b> Every auto-save serialised every open rundown in the window's own time (about two seconds with nine 2,000-item rundowns); it is now written in the background</li>
 </ul>
 
 <hr>

@@ -256,6 +256,20 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   (`--example shell` without a database) never writes to or offers from
   `~/.CasparCG/Client/AutoSave`, so a demo cannot disturb a real session's
   recovery copies. <!-- difference: ui/auto-save-recovery-offer-need-database -->
+- **Auto-save writes on another thread.** `autoSaveTick` serialised every
+  tab on the GUI thread each tick (about 2 s for nine 2,000-row tabs in the
+  C++ client). The window copies two tabs' rows a frame and serialises,
+  compares and writes them on an "auto-save" thread; the copies, the
+  status message and the rules for which tabs are written are the
+  original's. A tab closed while its copy is written leaves no copy behind.
+  <!-- difference: ui/auto-save-on-another-thread -->
+- **Recovery fills the empty start tab once the window is full.** The
+  original opened a new tab for every copy; with ten copies and the empty
+  tab every start opens, the tenth found no room, was read into the ninth
+  recovered tab instead, and then every copy was deleted, so one rundown
+  was lost. The window reads it into the empty, never-saved tab, and a copy
+  that still finds no tab is kept for the next start.
+  <!-- difference: ui/recovery-fills-the-empty-tab -->
 
 ## Menu enabling, Export As-Run Log, sheet cache and relay (`src/host/main_menu.rs`, `src/host/as_run_export.rs`, `src/host/sheets.rs`)
 
@@ -367,3 +381,7 @@ the servers. What differs:
   startup line's two numbers to the file it names, for the CI performance
   gates (`crates/caspar-perf-gates`, item 189). The C++ client has nothing
   like it; unset, nothing is written. <!-- difference: ui/caspar-perf-first-frame-file -->
+- **`CASPAR_PERF_MILESTONES_FILE`** (with `CASPAR_PERF_LIBRARY_CLIPS`)
+  makes the window add `servers_connected <ms>` and `library_listed <ms>`
+  to the file it names, for the cold-start gate (items 287). Unset, nothing
+  is written. <!-- difference: ui/caspar-perf-milestones-file -->
