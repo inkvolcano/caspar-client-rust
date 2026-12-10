@@ -58,6 +58,8 @@ raw-window-handle = { workspace = true, optional = true }
 caspar-updater = { path = "../caspar-updater", features = ["ui"] }
 
 [dev-dependencies]
+# host/triggers.rs tests use its MockRundown and MockDevices.
+caspar-ops = { path = "../caspar-ops", features = ["mock"] }
 tempfile = { workspace = true }
 # tests/template_push_settings.rs reuses caspar-updater's mock GitHub.
 futures-util = { version = "0.3", default-features = false, features = ["std"] }

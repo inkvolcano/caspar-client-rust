@@ -52,6 +52,7 @@ use caspar_rundown::{BasicCommand, Item, ItemId, RundownCommand};
 use chrono::{NaiveDateTime, Timelike};
 use eframe::egui;
 
+use super::triggers::WatchFolderPoller;
 use crate::config::Config;
 use crate::hosted::HostedPanels;
 use crate::menu::Command;
@@ -487,6 +488,8 @@ pub struct OpsHost {
     pub readiness: Option<ReadinessWindow>,
     pub versions: Option<RundownVersionsWindow>,
     pub time_triggers: TimeTriggers,
+    /// Watch folders: `CLS` on the interval, new files into their groups.
+    pub watch: WatchFolderPoller,
     /// The second the time triggers last looked at the clock.
     last_second: Option<NaiveDateTime>,
     pub as_run: AsRunWriter,
@@ -519,6 +522,7 @@ impl OpsHost {
             readiness: None,
             versions: None,
             time_triggers: TimeTriggers::new(),
+            watch: WatchFolderPoller::new(),
             last_second: None,
             as_run: AsRunWriter::new(),
             written: Vec::new(),
@@ -788,6 +792,21 @@ impl OpsHost {
                     .tick(now, &mut [&mut rundown], &mut ops.events);
             }
         }
+        // WatchFolders: the timer, the Inspector's "poll now", and listings
+        // heard last frame.
+        let poll_now = hosted.inspector.take_watch_poll_request();
+        let watch_ms = ops.watch.now_ms();
+        let mut rundown =
+            ShellRundown::new(&mut hosted.rundown.model, &mut ops.extras, &mut ops.playout);
+        ops.watch.frame(
+            watch_ms,
+            &shell.config,
+            poll_now,
+            &mut [&mut rundown],
+            &devices,
+            &mut ops.events,
+        );
+        drop(rundown);
         let events = std::mem::take(&mut hosted.ops.events);
         let now_ms = now.and_utc().timestamp_millis();
         let time = now.format("%H:%M:%S").to_string();

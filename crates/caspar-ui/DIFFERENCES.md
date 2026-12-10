@@ -264,3 +264,16 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
   Play/Stop/... run the rundown's own rules (current playing row, autoplay
   queue, activity) and no command is sent. Simple Mode's invoke override is
   dropped for the same reason.
+
+## Watch folders (`src/host/triggers.rs`)
+
+- The poll timer and the one-turn delay before a listing is applied run on
+  the window's frames, like the rest of the Ops host: the timer starts with
+  the first frame and a listing is applied on the frame after the one that
+  heard it. The original's `QTimer::singleShot(0)` is there so the Library
+  takes the listing in first. Here the Library manager hears the same
+  listing on its own subscription, so it has almost always taken it in by
+  then, but nothing orders the two.
+- Watch settings are read from the row's commands. Until the window's
+  rundown runs on `caspar_commands::Command`, the Inspector cannot set them
+  there, so watches work only for rows whose settings the Ops host holds.
