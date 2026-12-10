@@ -916,11 +916,25 @@ pub fn to_dock_state(plan: &Plan) -> DockState<Tab> {
     state
 }
 
+/// The Audio Levels panel's minimum: its tab page's QHBoxLayout (margins
+/// of 4, eight fixed 32 px meters and the fixed 118 px loudness readout) is
+/// never squeezed, plus the tab pane's 1 px sides and the dock body's 4 px
+/// margins. Narrower, the readout's "LOUDNESS" and "LUFS" lines were cut to
+/// "LO" and "LU".
+pub const AUDIO_LEVELS_MIN_WIDTH: f32 = 4.0
+    + 8.0 * caspar_preview::audio_meter::SIZE.x
+    + caspar_preview::loudness_readout::WIDTH
+    + 4.0
+    + 2.0
+    + 8.0;
+
 /// The narrowest a panel may be. MainWindow.ui gives every panel a 200 px
-/// minimum; LibraryWidget.ui's own is 290 px, which wins.
+/// minimum; LibraryWidget.ui's own is 290 px, which wins, and a panel whose
+/// layout holds fixed-size widgets is never narrower than they are.
 pub fn min_width(tab: &Tab) -> f32 {
     match tab {
         Tab::Panel(id) if id == "Library" => 290.0,
+        Tab::Panel(id) if id == "AudioLevels" => AUDIO_LEVELS_MIN_WIDTH,
         Tab::Panel(_) => 200.0,
         Tab::Rundown | Tab::SimpleMode | Tab::EmptyColumn(_) | Tab::Spacer(_) => 0.0,
     }
@@ -1264,6 +1278,28 @@ mod tests {
         assert_eq!(fraction(&state, NodeIndex::root()), 0.29);
         // Duration on the right: at least 200 of 900 px.
         assert!((fraction(&state, main) - (1.0 - 200.0 / 900.0)).abs() < 1e-6);
+    }
+
+    #[test]
+    fn the_audio_levels_column_holds_its_meters_and_readout() {
+        assert_eq!(AUDIO_LEVELS_MIN_WIDTH, 392.0);
+        let mut state = DockState::new(vec![Tab::Rundown]);
+        state.main_surface_mut().split(
+            NodeIndex::root(),
+            Split::Right,
+            0.8,
+            Node::leaf(Tab::Panel("AudioLevels".into())),
+        );
+        state.main_surface_mut()[NodeIndex::root()].set_rect(eframe::egui::Rect::from_min_size(
+            eframe::egui::Pos2::ZERO,
+            eframe::egui::vec2(1460.0, 800.0),
+        ));
+        enforce_min_widths(&mut state);
+        let Node::Horizontal(split) = &state.main_surface()[NodeIndex::root()] else {
+            unreachable!()
+        };
+        let column = 1460.0 * (1.0 - split.fraction);
+        assert!((column - 392.0).abs() < 1e-2, "{column}");
     }
 
     #[test]
