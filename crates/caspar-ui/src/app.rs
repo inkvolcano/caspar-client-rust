@@ -312,6 +312,9 @@ impl CasparApp {
                 ) {
                     return;
                 }
+                if crate::host::sheets::run(command, &mut self.shell, &mut self.hosted) {
+                    return;
+                }
                 if crate::host::help::run(command, &mut self.shell, &mut self.help, ctx) {
                     return;
                 }
@@ -676,10 +679,15 @@ impl CasparApp {
             if let Some(services) = &self.services {
                 self.shell.config = settings_from(services);
                 self.shell.reload_appearance();
+                self.hosted.action.set_theme(self.shell.theme);
+                // The cache, template push or live run sheet may have been
+                // switched on.
+                self.hosted.sheets.start_cache_server();
                 let height = ctx.content_rect().height();
                 self.dock = build_dock(&self.shell.config, height);
             }
         }
+        self.hosted.sheets.dialogs(ctx);
         // Settings > Check for Updates... (`SettingsDialog::openUpdateDialog`).
         if let Some(services) = self.services.as_mut() {
             if services.take_update_requested() {
@@ -972,6 +980,7 @@ impl eframe::App for CasparApp {
             local_now.naive_local(),
         );
         crate::host::commands::sync_checks(&mut self.shell, &self.hosted);
+        crate::host::sheets::sync_checks(&mut self.shell, &self.hosted);
         self.overlays(&ctx, central.response.rect);
         self.dialogs(&ctx);
         let opened = self.repository.ui(&ctx, self.hosted.rundown_vm_mut());

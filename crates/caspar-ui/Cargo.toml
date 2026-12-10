@@ -7,6 +7,9 @@ description = "The client's window: egui + egui_dock shell, theme, layout and pa
 
 [dependencies]
 caspar-common = { path = "../caspar-common" }
+caspar-amcp = { path = "../caspar-amcp" }
+caspar-panel-action = { path = "../caspar-panel-action" }
+caspar-sheets = { path = "../caspar-sheets" }
 eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
 egui_dock = "0.23"
 caspar-panel-ndi = { path = "../caspar-panel-ndi" }
@@ -34,5 +37,6 @@ chrono = { version = "0.4.45", default-features = false, features = ["clock", "s
 caspar-updater = { path = "../caspar-updater", features = ["ui"] }
 
 [dev-dependencies]
+tempfile = "3.27.0"
 read-fonts = "0.46"
 tokio = { version = "1.54.1", features = ["rt", "sync"] }
