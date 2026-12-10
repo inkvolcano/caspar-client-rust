@@ -32,7 +32,7 @@ pub const COMPONENT: &AsciiSet = &NON_ALPHANUMERIC
 
 /// `QUrl::toPercentEncoding(text)`.
 pub fn percent_encode(text: &str) -> String {
-    percent_encoding::utf8_percent_encode(text, COMPONENT).to_string()
+    qtcompat::percent::to_percent_encoding_str(text)
 }
 
 /// Milliseconds since the epoch, `QDateTime::currentMSecsSinceEpoch`.
@@ -42,16 +42,7 @@ pub fn now_ms() -> i64 {
 
 /// `QString::left(n)`, counted in UTF-16 units as Qt counts.
 pub(crate) fn left_utf16(text: &str, n: usize) -> String {
-    let mut units = 0;
-    let mut out = String::new();
-    for c in text.chars() {
-        units += c.len_utf16();
-        if units > n {
-            break;
-        }
-        out.push(c);
-    }
-    out
+    qtcompat::string::left_utf16(text, n).to_string()
 }
 
 /// One API key's worth of reads over the last minute (`SheetsKeyUsage`).

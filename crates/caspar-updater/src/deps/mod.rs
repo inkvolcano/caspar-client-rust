@@ -4,21 +4,16 @@
 //! the rules used here (marked with the crate it stands in for), or a trait the
 //! application implements. They are reconciled with the real crates at merge.
 //!
+//! The pure rules this crate once carried copies of now come from
+//! `caspar_common` (client_release, server_releases, bug_report_rules) and
+//! `caspar_ops::template_installer`.
+//!
 //! | Here | Stands in for |
 //! |---|---|
-//! | [`client_release`] | `caspar-common` ClientRelease (wave-1 item 3) |
-//! | [`server_releases`] | `caspar-common` ServerReleases (item 3) |
-//! | [`bug_report_rules`] | `caspar-common` BugReportRules (item 3) |
-//! | [`template_rules`] | TemplateInstaller's path rules (wave-2 item 22, caspar-ops) |
 //! | [`Settings`] | `caspar-db` configuration table (item 7) |
 //! | [`Devices`] | `caspar-db` device table + `caspar-core` DeviceManager (items 7, 12) |
 //! | [`TemplateSource`] | RelayClient (wave-2 item 21, caspar-sheets) |
 //! | [`ClientFacts`] | PreviewWidget settings, RelayClient status (items 20, 21) |
-
-pub mod bug_report_rules;
-pub mod client_release;
-pub mod server_releases;
-pub mod template_rules;
 
 /// The Configuration table: `DatabaseManager::getConfigurationByName(name).getValue()`.
 /// A missing row reads as an empty string, as it does in the original.
@@ -70,9 +65,21 @@ pub trait TemplateSource: Send + Sync {
     /// `TemplateInstaller::templatesRoot()`: empty when none is configured.
     fn templates_root(&self) -> String;
 
-    /// `RelayClient::packOfTreePath`.
+    /// `RelayClient::packOfTreePath`: the first folder of a tree path, or
+    /// empty for a root file and for a folder the repository keeps for itself
+    /// (`.github` and the like).
     fn pack_of_tree_path(&self, path: &str) -> String {
-        template_rules::pack_of_tree_path(path)
+        match path.find('/') {
+            Some(slash) if slash > 0 => {
+                let pack = &path[..slash];
+                if pack.starts_with('.') || !caspar_ops::template_installer::is_safe_segment(pack) {
+                    String::new()
+                } else {
+                    pack.to_string()
+                }
+            }
+            _ => String::new(),
+        }
     }
 }
 

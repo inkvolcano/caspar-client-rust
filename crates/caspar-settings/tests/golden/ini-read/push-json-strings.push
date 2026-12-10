@@ -1,0 +1,5 @@
+source /t
+target checked|C:CasparCG\u{a}ew|\u{e9}/\u{d83c}\u{dfac}:3000|tab\u{9}here
+target checked|raw\u{1c}tl|h:3000|
+target checked|\u{e9}t\u{e9}|g:3000|
+rows 3

@@ -40,6 +40,11 @@ pub struct CoreRundownVm {
     view: RundownView,
     /// Status bar messages for the shell to show, oldest first.
     messages: Vec<String>,
+    /// Commands the rundown hands to the shell (the repository's), oldest
+    /// first.
+    shell_commands: Vec<crate::menu::Command>,
+    /// Opened from the repository, and whether changes are waiting.
+    repository: (bool, bool),
 }
 
 impl Default for CoreRundownVm {
@@ -66,6 +71,8 @@ impl CoreRundownVm {
                 recent: Vec::new(),
             },
             messages: Vec::new(),
+            shell_commands: Vec::new(),
+            repository: (false, false),
         };
         vm.rebuild();
         vm
@@ -124,6 +131,25 @@ impl CoreRundownVm {
         &self.rundown
     }
 
+    /// What a held release hotkey would fire, for its banner
+    /// (`updateReleaseHint`): every selected row, each by its label, or by its
+    /// name when the label is empty.
+    pub fn release_items(&self) -> Vec<String> {
+        let tree = self.rundown.tree();
+        self.rundown
+            .selected()
+            .iter()
+            .map(|&id| {
+                let item = tree.item(id);
+                if item.label.is_empty() {
+                    item.name.clone()
+                } else {
+                    item.label.clone()
+                }
+            })
+            .collect()
+    }
+
     /// Changes the rundown directly; the view follows.
     pub fn edit<R>(&mut self, f: impl FnOnce(&mut Rundown<BasicCommand>) -> R) -> R {
         let r = f(&mut self.rundown);
@@ -158,6 +184,12 @@ impl CoreRundownVm {
 
     pub fn set_recent(&mut self, recent: Vec<String>) {
         self.view.recent = recent;
+    }
+
+    /// Commands the rundown's own menus and keys gave to the shell since the
+    /// last call.
+    pub fn take_shell_commands(&mut self) -> Vec<crate::menu::Command> {
+        std::mem::take(&mut self.shell_commands)
     }
 
     /// The status bar messages since the last call.
@@ -218,6 +250,7 @@ impl CoreRundownVm {
     fn rebuild(&mut self) {
         let mut tab = RundownTab::new(TAB.0, &self.path);
         tab.locked = self.rundown.is_locked();
+        (tab.repository, tab.repository_changes_pending) = self.repository;
         tab.compact_view = self.compact_view;
         tab.hard_out = self.hard_out.clone();
         tab.items = self
@@ -321,7 +354,9 @@ impl CoreRundownVm {
             }
             KeyCommand::GoToTop => r.select_edge_item(false),
             KeyCommand::GoToBottom => r.select_edge_item(true),
-            KeyCommand::ApplyRepositoryChanges => self.waits("Insert Repository Changes"),
+            KeyCommand::ApplyRepositoryChanges => self
+                .shell_commands
+                .push(crate::menu::Command::InsertRepositoryChanges),
         }
     }
 
@@ -393,6 +428,12 @@ impl CoreRundownVm {
             MenuCommand::CompactView(on) => self.compact_view = on,
             MenuCommand::Lock(on) => r.set_locked(on),
             MenuCommand::AllowRemoteTriggering(_) => self.waits("Allow Remote Triggering"),
+            MenuCommand::OpenFromRepository => self
+                .shell_commands
+                .push(crate::menu::Command::OpenRundownFromRepository),
+            MenuCommand::InsertRepositoryChanges => self
+                .shell_commands
+                .push(crate::menu::Command::InsertRepositoryChanges),
             other => self.waits(&format!("{other:?}")),
         }
     }
@@ -439,6 +480,25 @@ impl CoreRundownVm {
             DragPayload::LibraryItem(_) => self.waits("Dropping Library items"),
             DragPayload::ImageFile(_) => {}
         }
+    }
+}
+
+/// One tab: a repository rundown opens into it.
+impl crate::host::repository::RundownTabs for CoreRundownVm {
+    fn open_repository_tab(&mut self, url: &str) {
+        self.rundown.remove_all_items();
+        self.colors.clear();
+        self.path = url.to_string();
+        self.rebuild();
+    }
+
+    fn active_rundown(&mut self) -> &mut Rundown<BasicCommand> {
+        &mut self.rundown
+    }
+
+    fn repository_state(&mut self, repository: bool, changes_pending: bool) {
+        self.repository = (repository, changes_pending);
+        self.rebuild();
     }
 }
 
@@ -521,6 +581,58 @@ mod tests {
             }
         });
         vm
+    }
+
+    fn release_banner(vm: &CoreRundownVm) -> String {
+        crate::shortcuts::release_hint("Play", &vm.release_items(), false, "F2", "Shift")
+    }
+
+    #[test]
+    fn the_release_banner_names_every_selected_row() {
+        let mut vm = vm_with(&["Intro", "Lower third", "Logo", "Jingle"]);
+        let all = vm.rundown().tree().all();
+        vm.edit(|r| r.select(None, &[]));
+        assert!(vm.release_items().is_empty());
+        assert_eq!(
+            release_banner(&vm),
+            "Play to PROGRAM - let go of F2 to send, Esc cancels, hold Shift for preview"
+        );
+        vm.edit(|r| r.select(Some(all[0]), &all[..1]));
+        assert_eq!(vm.release_items(), ["Intro"]);
+        assert_eq!(
+            release_banner(&vm),
+            "Play 'Intro' to PROGRAM - let go of F2 to send, Esc cancels, hold Shift for preview"
+        );
+        vm.edit(|r| r.select(Some(all[1]), &all[1..3]));
+        assert_eq!(vm.release_items(), ["Lower third", "Logo"]);
+        assert_eq!(
+            release_banner(&vm),
+            "Play 'Lower third' and 1 more to PROGRAM - let go of F2 to send, Esc cancels, hold Shift for preview"
+        );
+        vm.edit(|r| r.select(Some(all[0]), &all));
+        assert_eq!(vm.release_items().len(), 4);
+        assert_eq!(
+            release_banner(&vm),
+            "Play 'Intro' and 3 more to PROGRAM - let go of F2 to send, Esc cancels, hold Shift for preview"
+        );
+    }
+
+    #[test]
+    fn the_release_banner_falls_back_to_the_name() {
+        let mut vm = CoreRundownVm::default();
+        vm.edit(|r| {
+            for (label, name) in [("", "AMB"), ("Titles", "TITLES_FILE"), ("", "")] {
+                r.insert_item(
+                    Item::new("MOVIE", label, name, "Studio", BasicCommand::default()),
+                    Place::AfterCurrent,
+                );
+            }
+            let all = r.tree().all();
+            r.select(Some(all[0]), &all);
+        });
+        let mut items = vm.release_items();
+        items.sort();
+        assert_eq!(items, ["", "AMB", "Titles"]);
     }
 
     fn labels(vm: &CoreRundownVm) -> Vec<String> {

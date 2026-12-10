@@ -238,6 +238,10 @@ impl CasparDevice for FakeDevice {
         self.called("disconnect");
     }
 
+    fn write(&self, command: &str) {
+        self.called(command);
+    }
+
     fn refresh_server_version(&self) {
         self.called("VERSION");
     }

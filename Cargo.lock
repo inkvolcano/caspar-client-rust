@@ -821,6 +821,7 @@ dependencies = [
  "caspar-db",
  "caspar-gpi",
  "caspar-osc",
+ "caspar-repository",
  "futures-util",
  "qtcompat",
  "rusqlite",
@@ -880,6 +881,23 @@ dependencies = [
  "criterion",
  "libloading",
  "log",
+ "qtcompat",
+]
+
+[[package]]
+name = "caspar-onair"
+version = "0.1.0"
+dependencies = [
+ "caspar-amcp",
+ "caspar-common",
+ "caspar-core",
+ "caspar-db",
+ "caspar-playout",
+ "caspar-rundown",
+ "chrono",
+ "tempfile",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -1067,6 +1085,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "caspar-rundown-io"
+version = "0.1.0"
+dependencies = [
+ "caspar-common",
+ "caspar-db",
+ "caspar-ops",
+ "chrono",
+ "log",
+ "md-5 0.10.6",
+ "qtcompat",
+ "tempfile",
+]
+
+[[package]]
 name = "caspar-settings"
 version = "0.1.0"
 dependencies = [
@@ -1075,7 +1107,6 @@ dependencies = [
  "core-foundation-sys",
  "plist",
  "qtcompat",
- "serde_json",
  "tempfile",
  "winreg 0.55.0",
 ]
@@ -1109,6 +1140,7 @@ dependencies = [
 name = "caspar-ui"
 version = "0.1.0"
 dependencies = [
+ "caspar-commands",
  "caspar-common",
  "caspar-core",
  "caspar-db",
@@ -1121,13 +1153,16 @@ dependencies = [
  "caspar-panel-rundown",
  "caspar-panel-settings",
  "caspar-panel-status",
+ "caspar-repository",
  "caspar-rundown",
  "caspar-updater",
+ "caspar-web",
  "chrono",
  "eframe",
  "egui_dock",
  "egui_extras",
  "image",
+ "log",
  "qtcompat",
  "read-fonts",
  "rfd",
@@ -1139,6 +1174,8 @@ name = "caspar-updater"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "caspar-common",
+ "caspar-ops",
  "chrono",
  "eframe",
  "egui",

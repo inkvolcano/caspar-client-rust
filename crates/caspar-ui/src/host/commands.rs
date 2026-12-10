@@ -288,6 +288,7 @@ mod tests {
         fn refresh_template(&self) {}
         fn refresh_data(&self) {}
         fn refresh_thumbnail(&self) {}
+        fn write(&self, _: &str) {}
         fn retrieve_thumbnail(&self, _: &str) {}
         fn set_disable_commands(&self, disable: bool) {
             self.log

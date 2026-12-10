@@ -203,6 +203,11 @@ pub trait CasparDevice: Send + Sync {
     /// `setDisableCommands`: while set, nothing is written to the server
     /// (Other > Disable Commands).
     fn set_disable_commands(&self, disable: bool);
+    /// `AmcpDevice::writeMessage`: one command as text, which is where every
+    /// `CasparDevice` method of the original ends. Dropped while the server
+    /// is not connected. The rundown's playout layer (`caspar-onair`) sends
+    /// what `caspar-playout` computed through this.
+    fn write(&self, command: &str);
 
     /// The device's signals from now on.
     fn subscribe(&self) -> Subscription<DeviceEvent>;

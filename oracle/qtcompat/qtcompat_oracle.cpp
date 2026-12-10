@@ -8,12 +8,17 @@
 #include <QtCore/QByteArray>
 #include <QtCore/QDir>
 #include <QtCore/QFileInfo>
+#include <QtCore/QLocale>
+#include <QtCore/QSize>
 #include <QtCore/QString>
 #include <QtCore/QStringDecoder>
 #include <QtCore/QStringList>
 #include <QtGui/QColor>
 
+#include <cmath>
 #include <cstdint>
+#include <cstring>
+#include <limits>
 #include <cstdio>
 #include <vector>
 
@@ -193,5 +198,40 @@ int main()
     // qRound.
     for (double d : {0.0, 0.5, 1.5, 2.5, -0.5, -1.5, -2.5, 2.49999, 3599.5, -3599.5, 0.49999999999999994, 1e9 + 0.5})
         line("q_round", QByteArray::number(d, 'g', 17), "-", QByteArray::number(qRound(d)) + "," + QByteArray::number(qRound64(d)));
+    // QString::number(d, 'g', QLocale::FloatingPointShortest), keyed by the
+    // double's bits.
+    std::vector<double> doubles = {0.0, -0.0, 1.0, -2.5, 100.0, 1e5, 12345.0, 123000.0, 1230000.0, 12300000.0,
+                                   1e100, 1.5e-7, 5e-324, std::numeric_limits<double>::max(), 0.001, 0.0001,
+                                   0.00012, 0.1, 1.0 / 3.0, 29.97, 59.94, 1e15, 1e16, 1e17, 1e21, 123456789012.0,
+                                   std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity(),
+                                   std::nan("")};
+    for (int i = 0; i < 2000; i++)
+    {
+        std::uint64_t bits = (std::uint64_t(next()) << 40) ^ (std::uint64_t(next()) << 16) ^ next();
+        double d;
+        std::memcpy(&d, &bits, 8);
+        if (i % 2)
+            d = double(next() % 100000) / double(1u << (next() % 20)) * ((next() % 2) ? 1 : -1);
+        doubles.push_back(d);
+    }
+    for (double d : doubles)
+    {
+        std::uint64_t bits;
+        std::memcpy(&bits, &d, 8);
+        line("shortest", QByteArray::number(qulonglong(bits), 16), "-",
+             QString::number(d, 'g', QLocale::FloatingPointShortest).toUtf8());
+    }
+
+    // QSize::scaled(Qt::KeepAspectRatio).
+    const int sizes[] = {0, 1, 2, 3, 7, 100, 121, 216, 384, 480, 720, 1080, 1920, 3840, 4096};
+    for (int w : sizes)
+        for (int h : sizes)
+            for (int tw : {0, 1, 384, 480, 1920})
+                for (int th : {0, 1, 216, 480, 1080})
+                {
+                    const QSize r = QSize(w, h).scaled(tw, th, Qt::KeepAspectRatio);
+                    line("scaled", QByteArray::number(w) + "," + QByteArray::number(h), QByteArray::number(tw) + "," + QByteArray::number(th),
+                         QByteArray::number(r.width()) + "," + QByteArray::number(r.height()));
+                }
     return 0;
 }

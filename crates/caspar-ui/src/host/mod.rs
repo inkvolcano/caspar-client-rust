@@ -5,3 +5,4 @@
 pub mod commands;
 pub mod help;
 pub mod ops;
+pub mod repository;
