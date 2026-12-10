@@ -69,6 +69,25 @@ impl GroupItem {
         }
     }
 
+    /// `autoLoopChanged`: switched on, the countdown restarts at once,
+    /// whether or not the group is disabled (the `firePlay` gate then
+    /// stops it, as [`auto_loop_fired`](Self::auto_loop_fired) does);
+    /// switched off, it stops.
+    pub fn auto_loop_changed(&mut self, auto_loop: bool) -> Vec<Effect> {
+        self.auto_loop = auto_loop;
+        if auto_loop {
+            vec![Effect::AutoLoopRestart {
+                channel: self.channel,
+                videolayer: self.videolayer,
+                label: self.label.clone(),
+                item_type: "GROUP",
+                delay_seconds: self.auto_loop_delay,
+            }]
+        } else {
+            vec![Effect::AutoLoopStop]
+        }
+    }
+
     /// The auto-loop's `firePlay`: never again once the loop was switched
     /// off or the group disabled; otherwise the group is played as if the
     /// operator had pressed Play on it.

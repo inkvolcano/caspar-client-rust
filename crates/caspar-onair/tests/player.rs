@@ -1062,6 +1062,33 @@ fn stop_all_auto_loops_stops_a_groups_loop() {
     assert_eq!(stage.take_sent(), []);
 }
 
+/// `RundownGroupWidget::autoLoopChanged(true)` restarts the countdown
+/// whether or not the group is disabled; when it runs out, the `firePlay`
+/// gate sees the group disabled and stops, playing nothing.
+#[test]
+fn enabling_auto_loop_on_a_disabled_group_counts_down_and_then_stops() {
+    let mut stage = Stage::new(FakeEnv::new());
+    let g = stage.add(
+        None,
+        group("G", |basic, item| {
+            basic.disabled = true;
+            item.disabled = true;
+            item.auto_loop_delay = 2;
+        }),
+    );
+    stage.add(Some(g), movie("a", |_| {}));
+    stage.player.rundown_mut().select(Some(g), &[g]);
+    stage.player.rundown_mut().set_selected_auto_loop(true);
+    let events = stage.player.settle(&FakeHost, &stage.env, stage.now);
+    stage.record(events);
+    assert!(stage.player.engine().auto_loop_active(g));
+    assert_eq!(stage.countdowns(), [(0, 2, true)]);
+    stage.run_until(10_000);
+    assert_eq!(stage.take_sent(), []);
+    assert!(!stage.player.engine().auto_loop_active(g));
+    assert_eq!(stage.countdowns().last().map(|c| c.2), Some(false));
+}
+
 #[test]
 fn the_stop_auto_loops_item_stops_every_loop() {
     let mut stage = Stage::new(FakeEnv::new());

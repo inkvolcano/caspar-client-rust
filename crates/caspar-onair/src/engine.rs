@@ -536,25 +536,13 @@ impl<K: Copy + Ord> Engine<K> {
         now_ms: u64,
     ) -> Vec<Output<K>> {
         let mut out = Vec::new();
-        self.with_item(key, env, now_ms, &mut out, |item, ctx, _| match item {
+        self.with_item(key, env, now_ms, &mut out, |item, _, _| match item {
             PlayItem::Movie(movie) => Some(movie.set_auto_loop(auto_loop)),
             PlayItem::Still(still) => Some(still.set_auto_loop(auto_loop)),
             PlayItem::Template(template) => Some(template.set_auto_loop(auto_loop)),
-            PlayItem::Group(group) => {
-                group.auto_loop = auto_loop;
-                if auto_loop {
-                    // The same arming as a Play, without the used mark.
-                    Some(
-                        group
-                            .execute(PlayoutType::Play, ctx)
-                            .into_iter()
-                            .filter(|effect| matches!(effect, Effect::AutoLoopRestart { .. }))
-                            .collect(),
-                    )
-                } else {
-                    Some(vec![Effect::AutoLoopStop])
-                }
-            }
+            // autoLoopChanged: the countdown restarts even on a disabled
+            // group; its firePlay gate stops it.
+            PlayItem::Group(group) => Some(group.auto_loop_changed(auto_loop)),
             _ => None,
         });
         out
