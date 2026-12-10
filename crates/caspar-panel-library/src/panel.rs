@@ -9,7 +9,6 @@ use std::path::Path;
 
 use caspar_common::media_listing::SortBy;
 
-use crate::deps::{LibraryModel, LibraryViewModel};
 use crate::device_filter::DeviceFilter;
 use crate::drag::{self, LibraryDrag};
 use crate::events::LibraryEvent;
@@ -17,6 +16,7 @@ use crate::ograf;
 use crate::presets;
 use crate::rows::{self, col, Page, Row};
 use crate::tools;
+use crate::view_model::{LibraryModel, LibraryViewModel};
 
 /// `Output::DEFAULT_CHANNEL` and `Output::DEFAULT_VIDEOLAYER`.
 pub const DEFAULT_CHANNEL: i32 = 1;
@@ -98,7 +98,7 @@ pub struct Tree {
 
 impl Tree {
     /// The Tools tree as `setupTools` leaves it: every category expanded.
-    fn tools() -> Tree {
+    pub(crate) fn tools() -> Tree {
         let mut tree = Tree::default();
         for category in 0..tools::CATEGORIES.len() {
             let parent = tree.rows.len();
@@ -229,6 +229,12 @@ pub struct LibraryPanel<V: LibraryViewModel> {
     pub(crate) tree_rect: egui::Rect,
     /// The sort combo's widget id, to keep it out of the Tab order.
     pub(crate) sort_combo_id: Option<egui::Id>,
+    /// Colours from the host's theme.
+    pub(crate) style: crate::style::LibraryStyle,
+    /// Whether the panel draws its own "Library ≡" header row. The shell
+    /// turns it off and puts the ≡ menu in its dock tab bar, where the
+    /// original's `QTabWidget` corner widget is.
+    pub(crate) own_header: bool,
     loaded: bool,
 }
 
@@ -264,8 +270,28 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             focus: None,
             tree_rect: egui::Rect::NOTHING,
             sort_combo_id: None,
+            style: crate::style::LibraryStyle::default(),
+            own_header: true,
             loaded: false,
         }
+    }
+
+    /// The colours to paint with (the host's theme); Flat by default.
+    pub fn set_style(&mut self, style: crate::style::LibraryStyle) {
+        self.style = style;
+    }
+
+    /// The colours in use.
+    pub fn style(&self) -> &crate::style::LibraryStyle {
+        &self.style
+    }
+
+    /// Whether the panel draws its own header row (the "Library" title and
+    /// the ≡ menu). A host whose dock tab already shows the title turns it
+    /// off and draws [`LibraryPanel::menu_button`] in its tab bar instead,
+    /// so there is one header, as in the original.
+    pub fn set_own_header(&mut self, own: bool) {
+        self.own_header = own;
     }
 
     /// The view model.
@@ -326,7 +352,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
     /// `importPreset`, once the shell's file dialog has a path.
     pub fn import_preset(&mut self, path: &Path) -> io::Result<()> {
         if let Some((name, data)) = presets::read_preset_file(path)? {
-            self.vm.insert_preset(crate::deps::PresetModel {
+            self.vm.insert_preset(crate::view_model::PresetModel {
                 id: 0,
                 name,
                 value: data,

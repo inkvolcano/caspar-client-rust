@@ -23,7 +23,7 @@ use std::time::Duration;
 /// caspar-updater's view of the settings, read from the same store.
 struct PublisherSettings(Arc<MemorySettings>);
 
-impl caspar_updater::deps::Settings for PublisherSettings {
+impl caspar_updater::host::Settings for PublisherSettings {
     fn get(&self, name: &str) -> String {
         self.0.get(name)
     }
@@ -39,7 +39,7 @@ struct PublisherSource {
     packs: Arc<dyn TemplatePacks>,
 }
 
-impl caspar_updater::deps::TemplateSource for PublisherSource {
+impl caspar_updater::host::TemplateSource for PublisherSource {
     fn is_github(&self) -> bool {
         caspar_sheets::relay::is_github(&*self.settings)
     }

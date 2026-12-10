@@ -152,6 +152,7 @@ pub fn display_settings(config: &Config) -> DisplaySettings {
         autostep_highlight: appearance.autostep_highlight.clone(),
         preview_redirect: false,
         allow_shell_commands: config.get("AllowShellCommands") == "true",
+        tree: crate::theme::Theme::from_config(config.get("Theme")).rundown_tree_colors(),
     }
 }
 

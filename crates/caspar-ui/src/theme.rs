@@ -149,6 +149,51 @@ impl Theme {
         high_contrast::palette().unwrap_or_else(|| self.palette())
     }
 
+    /// The rundown tree's colours (`#treeWidgetRundown` and its selection,
+    /// the alternate rows, the detail labels), read from the theme's
+    /// stylesheets; the OS high-contrast colours while they are on.
+    pub fn rundown_tree_colors(self) -> caspar_panel_rundown::palette::TreeColors {
+        use caspar_panel_rundown::palette::TreeColors;
+        let q = |c: Rgba| caspar_panel_rundown::qt::Rgba::new(c.r, c.g, c.b, c.a);
+        if let Some(p) = high_contrast::palette() {
+            return TreeColors {
+                base: q(p.base),
+                alternate: q(p.base),
+                selection: q(p.selection),
+                selection_border: q(p.selected_text),
+                detail_text: q(p.text),
+                detail_italic: false,
+            };
+        }
+        let sheet = self.stylesheet();
+        let flat = TreeColors::default();
+        let or = |c: Option<Rgba>, d: caspar_panel_rundown::qt::Rgba| c.map_or(d, q);
+        TreeColors {
+            base: or(
+                mid(sheet, &["#treeWidgetRundown"], "background-color"),
+                flat.base,
+            ),
+            alternate: or(
+                sheet.color("QWidget", "alternate-background-color"),
+                flat.alternate,
+            ),
+            selection: or(
+                mid(
+                    sheet,
+                    &["#treeWidgetRundown::item:selected"],
+                    "background-color",
+                ),
+                flat.selection,
+            ),
+            selection_border: or(
+                sheet.color("#treeWidgetRundown::item:selected", "border-color"),
+                flat.selection_border,
+            ),
+            detail_text: or(sheet.color("#labelDevice", "color"), flat.detail_text),
+            detail_italic: sheet.get("#labelDevice", "font-style") == Some("italic"),
+        }
+    }
+
     /// The theme's colours, read from its stylesheets.
     pub fn palette(self) -> Palette {
         static PALETTES: [OnceLock<Palette>; 3] =
@@ -372,11 +417,7 @@ impl Palette {
         dock.tab_bar.bg_fill = c(self.window);
         dock.tab_bar.hline_color = c(self.pane_line);
         dock.tab_bar.corner_radius = CornerRadius::ZERO;
-        // 21 px at the default 12 px font, as the original's tab bar; taller
-        // with a larger font so the titles are not cut (Open Sans' line
-        // height is 1.36 em).
-        let body = TextStyle::Body.resolve(style).size;
-        dock.tab_bar.height = (body * 1.37 + 5.0).round().max(21.0);
+        dock.tab_bar.height = tab_bar_height(style);
         dock.separator.width = 4.0;
         dock.separator.color_idle = c(self.window);
         dock.separator.color_hovered = c(self.border);
@@ -406,6 +447,14 @@ impl Palette {
         dock.overlay.selection_color = c(self.selection);
         dock
     }
+}
+
+/// The dock tab bar's height: 21 px at the default 12 px font, as the
+/// original's tab bar; taller with a larger font so the titles are not cut
+/// (Open Sans' line height is 1.36 em).
+pub fn tab_bar_height(style: &egui::Style) -> f32 {
+    let body = TextStyle::Body.resolve(style).size;
+    (body * 1.37 + 5.0).round().max(21.0)
 }
 
 /// Paints a stylesheet brush over `rect`: solid, or the real linear gradient
@@ -731,6 +780,52 @@ mod tests {
         let button = sheet.fill("QPushButton", "background-color").unwrap();
         assert!(button.is_gradient());
         assert_eq!(p.button, button.representative());
+    }
+
+    #[test]
+    fn rundown_tree_colours_are_each_themes_rules() {
+        use caspar_panel_rundown::qt::Rgba as Q;
+        let t = |theme: Theme| {
+            let c = theme.rundown_tree_colors();
+            (
+                c.base,
+                c.alternate,
+                c.selection,
+                c.selection_border,
+                c.detail_text,
+            )
+        };
+        assert!(Theme::Flat.rundown_tree_colors().detail_italic);
+        assert!(!Theme::Curve.rundown_tree_colors().detail_italic);
+        assert!(!Theme::Light.rundown_tree_colors().detail_italic);
+        assert_eq!(t(Theme::Light).4, Q::new(100, 100, 100, 255));
+        // Extended.css `#treeWidgetRundown`, Default.css `QWidget
+        // { alternate-background-color }`, `::item:selected`, `#labelDevice`.
+        assert_eq!(
+            t(Theme::Flat),
+            (
+                Q::new(28, 28, 28, 255),
+                Q::new(45, 45, 45, 255),
+                Q::new(0, 255, 0, 32),
+                Q::new(0, 255, 0, 255),
+                Q::new(190, 190, 190, 255)
+            )
+        );
+        assert_eq!(t(Theme::Curve).0, Q::new(55, 55, 55, 255));
+        assert_eq!(t(Theme::Curve).1, Q::new(64, 64, 64, 255));
+        assert_eq!(t(Theme::Curve).2, Q::new(0, 255, 0, 64));
+        assert_eq!(t(Theme::Light).0, Q::new(255, 255, 255, 255));
+        assert_eq!(t(Theme::Light).1, Q::new(240, 240, 240, 255));
+        assert_eq!(t(Theme::Flat), {
+            let d = caspar_panel_rundown::palette::TreeColors::default();
+            (
+                d.base,
+                d.alternate,
+                d.selection,
+                d.selection_border,
+                d.detail_text,
+            )
+        });
     }
 
     #[test]

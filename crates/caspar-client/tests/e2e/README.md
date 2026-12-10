@@ -80,7 +80,8 @@ actions; use those only where the default layout hides the control.
   `RundownItemFactory` port. Fixed in `caspar_ui::rundown_vm::library_row`.
 - Clicking a rundown row did not give the tree the keyboard (egui took it
   back the same frame), so Ctrl+G, Delete and the other tree keys did nothing
-  after a click. Fixed in `caspar-panel-rundown`'s `tree_ui`.
+  after a click. Fixed at the same time by item 154 (#209); a unit test for a
+  click on a row was added in `caspar-panel-rundown`.
 - A new database has no `DurationUnit` setting, in the C++ client too: rows
   show a duration in frames that plays in milliseconds
-  (`docs/known-issues-in-cpp-client.md`).
+  (`docs/known-issues-in-cpp-client.md`, 55).

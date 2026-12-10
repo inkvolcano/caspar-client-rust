@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use crate::amcp_device::AmcpDevice;
 use crate::bus::Subscription;
-use crate::deps::{CasparDevice, DeviceEvent};
+use crate::interfaces::{CasparDevice, DeviceEvent};
 
 /// The port a `CasparDevice` made without one uses.
 pub const DEFAULT_PORT: i32 = 5250;

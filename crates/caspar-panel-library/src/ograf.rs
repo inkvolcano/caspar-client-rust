@@ -11,8 +11,8 @@ use std::collections::VecDeque;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::deps::{DeviceModel, OgrafManifest};
 use crate::rows::{Row, TEMPLATE_ICON};
+use crate::view_model::{DeviceModel, OgrafManifest};
 use qtcompat::string::contains_case_insensitive;
 
 /// The policy the walk follows, from `caspar-common`

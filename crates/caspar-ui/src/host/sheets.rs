@@ -233,10 +233,7 @@ impl HostedSheets {
                     database: Some(core.database.clone()),
                     effects: effects.clone(),
                 };
-                let sheets = services
-                    .sheets()
-                    .cloned()
-                    .unwrap_or_else(|| SheetsServices::new(core.database.clone(), core.handle()));
+                let sheets = services.sheets().clone();
                 (sheets, host)
             }
             None => (

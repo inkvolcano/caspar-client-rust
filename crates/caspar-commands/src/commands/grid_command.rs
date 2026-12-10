@@ -105,7 +105,8 @@ impl GridCommand {
 /// `setGrid(pt.get(L"grid", DEFAULT_GRID))`: the default is a float, so Boost
 /// reads a float and C++ converts it to `int`. Out of range that conversion
 /// is undefined; on x86-64 (`cvttss2si`), where the client ships, it gives
-/// `INT_MIN`, where Rust's `as` would saturate. Found by the rundown XML
+/// `INT_MIN`, where Rust's `as` would saturate. The original's arm64 builds
+/// saturate; the port follows x86-64 everywhere (DIFFERENCES.md). Found by the rundown XML
 /// differential test (item 166) with `<grid>2147483648</grid>`.
 fn float_to_int(value: f32) -> i32 {
     if (-2_147_483_648.0..2_147_483_648.0).contains(&value) {

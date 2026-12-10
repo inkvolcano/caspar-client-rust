@@ -117,6 +117,17 @@ timers. See `src/lib.rs` for how the pieces map.
   tab then plays goes through its own `Playout`. A window should drive its
   rundowns through `TabsPlayout`, not one `Player` per tab.
 
+- **A report of an earlier run does not move the AutoPlay chain** (issue #194).
+  `RundownMovieWidget::updateOscWidget` takes any complete set for the item's file as the
+  current run's, so batches of an earlier run of the same file on that layer, still on their
+  way or read in the same pass as the new `PLAY`, could fire the start report and then the
+  end-of-clip hand-over at once. The engine notes when each run starts (`Movie::runs`, counted
+  by `executePlay` and `executeNext`) and acts on a set for AutoPlay only when the clip has not
+  played longer than it has been since then, with half a second and 1 % of slack
+  (`osc::from_this_run`). Such a set still shows as progress. A new run also starts the
+  half-collected set afresh, where the widget's `FileModel` kept the last run's values.
+  `tests/autoplay_handover.rs` pins it.
+
 ## The oracle
 
 `oracle/caspar-onair/build.sh <casparcg-client>` compiles the original
@@ -125,3 +136,18 @@ timers. See `src/lib.rs` for how the pieces map.
 `QTimer`s through `tests/golden/timers.cases`. `tests/timer_order.rs` runs
 the same scenarios on the engine with a counted clock. It needs only
 `qt6-base-dev` and takes about half a minute, because the timers are real.
+
+- **Frozen clips follow the item's own file.** `RundownMovieWidget::timeSubscriptionReceived` counts
+  every time message on the item's layer, whatever file is playing there, so a row whose clip was
+  replaced by another file on the same layer is neither flagged nor cleared by its own clip. The
+  engine counts a time only while the layer's last name message names the item's file
+  (`osc::names_file`, the same rule the movie's progress and autoplay use), and another file taking
+  the layer clears the row's FROZEN state.
+
+- **The frame rate is the server's fraction.** `RundownMovieWidget::fpsSubscriptionReceived` reads
+  only the first value of `/channel/N/framerate`, which a 2.x server sends as
+  `[numerator * field_count, denominator]`. On a 59.94 channel that is 60000, so the end-of-clip
+  AutoPlay window ("two frames before the end") is 33 µs and the next item waits for the clip's
+  last report. The port divides by the second value when there is one (`osc::frames_per_second`,
+  also used by the window's movie rows and caspar-soak). 50 and 25 fps channels read the same as
+  before. C++ known issue 53.

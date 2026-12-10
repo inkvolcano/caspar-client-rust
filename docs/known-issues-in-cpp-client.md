@@ -64,7 +64,10 @@ Severity:
 | 45 | Time triggers | On-air | In the repeated autumn hour a "Fire at" time fires twice, an hour apart, or once, depending on hidden C library state | a Fire at time inside the hour the clock shows twice |
 | 46 | Time triggers | Degraded | A "Fire at" time inside the skipped spring hour does not fire that night (kept in the port) | a Fire at time inside the hour the clock skips |
 | 47 | Versions | Minor | Rundown versions saved in the repeated autumn hour are ordered by wall clock, so Keep N can delete the version just saved | saves in the hour the clock shows twice |
-| 37 | DB | Minor | Reopening a rundown already in Open Recent logs a critical SQL error every time | daily use: any recent rundown opened again |
+| 51 | Activity | Minor | "No Activity" stays on screen above the rows that are playing | playing anything after a start or a clear |
+| 52 | Duration | Degraded | The Duration (iNews) counter never counts down; its total reads `:00` | any item with a duration |
+| 53 | OSC | Degraded | On 59.94/29.97 channels the frame rate is read as 60000/30000, so end-of-clip AutoPlay waits for the clip's last report | any AutoPlay chain after a clip on a 59.94 or 29.97 channel |
+| 55 | DB | Degraded | A new database has no `DurationUnit` row: rows show a Duration in frames that plays in milliseconds | every new install, until the unit is chosen once |
 
 ## 1. AMCP: the client goes deaf to a server after a `400` reply
 
@@ -732,6 +735,100 @@ Severity:
 - **Rust:** never reads past the datagram; a blob past the end makes any
   later argument with data fail as "arguments exceed message size". Found by
   the differential test (item 167).
+
+## 51. Activity: "No Activity" stays above the rows that are playing
+
+- **Where:** `ActivityPanelWidget::channelActivity` and `playbackProgress`
+  add rows without calling `updateNoActivityLabel`; only removing a row, the
+  setup and the menu's show/hide call it.
+- **Effect:** after a start or after the last row went away, the grey
+  "No Activity" line stays at the top of the panel while items play under it,
+  until a row is removed.
+- **Reproduce:** `tests/visual/status/run.sh` (fixture `activity`): the C++
+  capture shows "No Activity" above three rows.
+- **Fix in C++:** call `updateNoActivityLabel()` at the end of both
+  handlers.
+- **Rust:** the label shows only while there are no rows
+  (`ActivityModel::shows_no_activity`). Listed in `docs/visual/status.md`.
+
+## 52. Duration: the counter never counts down
+
+- **Where:** `DurationWidget::durationChanged` sets its start with
+  `QTime::fromString("00:00:00:00")` (or `"00:00:00.00"`). The default
+  `Qt::TextDate` format is `HH:mm:ss`, so the time is invalid, every
+  `addMSecs` on it stays invalid, and `Timecode::fromTime` of it gives
+  `":00"`.
+- **Effect:** the Duration (iNews) panel's LCD stays at zero, the progress
+  bar runs, and the total under it reads `:00` instead of the item's length.
+- **Reproduce:** `tests/visual/status/run.sh` (fixture `duration`, a
+  1 min 23 s item); the oracle's log prints
+  `DurationWidget::durationChanged :00`.
+- **Fix in C++:** start from `QTime(0, 0)`.
+- **Rust:** counts down from the duration and shows the total
+  (`caspar_panel_status::duration`).
+
+## 53. OSC: a 59.94 channel's frame rate is read as 60000
+
+- **What happens:** `RundownMovieWidget::fpsSubscriptionReceived`
+  (`src/Widgets/Rundown/RundownMovieWidget.cpp`) sets the frame rate from
+  `arguments.at(0)` of `/channel/N/framerate`. CasparCG 2.4 sends
+  `[numerator * field_count, denominator]` (`src/core/video_channel.cpp`),
+  so a 59.94 channel reports `[60000, 1001]` and the widget takes 60000
+  frames a second (29.97: 30000). `updateOscWidget` fires the end-of-clip
+  AutoPlay when `remaining <= 2 / fps`: 33 µs instead of 33 ms. The
+  hand-over then comes only when the server's last report shows no time
+  left, one or more frames late. `RundownAudioWidget` reads the rate the
+  same way. 50 and 25 fps channels (`[50, 1]`, `[25, 1]`) are not affected.
+- **Reproduce:** a 1080p5994 channel, a group with AutoPlay holding a clip
+  and a still with a duration; play it and compare when the still's `PLAY`
+  goes out with the clip's length. Found reading the 2.4.3 server source
+  for issue #194.
+- **Fix in C++:** `arguments.at(0).toDouble() / arguments.at(1).toDouble()`
+  when there are two arguments and the second is above zero.
+- **Rust:** divides (`caspar_onair::osc::frames_per_second`, caspar-onair
+  `DIFFERENCES.md`).
+
+## 54. Light theme: the stylesheets are not in the build
+
+- **Where:** `src/Widgets/CMakeLists.txt` adds `Stylesheets/Curve/*` and
+  `Stylesheets/Flat/*` to the widgets resources but not `Stylesheets/Light/*`
+  (`Widgets.qrc`, which the CMake build does not use, lists all three).
+- **Effect:** with Theme = Light, `loadStyleSheets` finds no Light files and
+  applies only the `QWidget { font-size }` line: the client is drawn in plain
+  Fusion, not the Light theme.
+- **Reproduce:** `tests/visual/library/cpp/harness.cpp` with
+  `HARNESS_DEBUG=1` and theme Light prints a 29-character stylesheet (Flat:
+  36,458).
+- **Fix in C++:** add the three `Stylesheets/Light/*.css` files to the
+  resource list in `Widgets/CMakeLists.txt`.
+- **Rust:** the stylesheets are embedded for all three themes, so Light looks
+  as its stylesheets say. Even with the files in, Light draws the Library's
+  Tools category labels white on white (`docs/visual/library.md`). Found by
+  the visual parity run (item 183).
+
+## 55. Database: a new install has no DurationUnit, so durations read in frames
+
+- **Where:** `src/Core/Sql/Schema.sql` says version 239 (line 211) but has no
+  `DurationUnit` row; `ChangeScript-232.sql` adds it, and a new database
+  never runs scripts at or below the version it starts at (see also 3).
+  `RundownWidgetHelper::formatDuration` (`RundownWidgetHelper.h:668`) counts
+  anything other than `Milliseconds` as frames, while
+  `ItemScheduler::schedulePlayAndStop` (`ItemScheduler.cpp:50`) counts
+  anything other than `Frames` as milliseconds, and the Inspector's unit
+  button (`InspectorOutputWidget.cpp:106`) says "ms".
+- **Effect:** on a new install a row given a Duration of 700 in the Inspector
+  (which says "ms") shows "⏱ 14s" (700 frames at 50 fps) and is taken off
+  after 0.7 s. Group totals and the Duration column disagree with what plays
+  until the unit is chosen in Settings ("Duration in:") or with the
+  Inspector's unit button, either of which writes the row.
+- **Reproduce:** delete the client database, start the client, drop an image
+  into a rundown, set its Duration to 700: the row reads 14s. Found by the
+  operator tests (`crates/caspar-client/tests/e2e/group_autoplay.rs`).
+- **Fix in C++:** add `INSERT INTO Configuration (Name, Value)
+  VALUES('DurationUnit', 'Milliseconds');` to `Schema.sql`, or have
+  `formatDuration` treat an empty unit as milliseconds as the scheduler does.
+- **Rust:** kept, to match the C++ database and display (rule 3); the
+  operator tests save "Milliseconds" first.
 
 ## Kept up to date
 

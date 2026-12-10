@@ -422,27 +422,27 @@ impl PerformancePanel {
     pub fn ui(&mut self, ui: &mut egui::Ui, host: &mut dyn PerformanceHost) {
         self.poll(host);
 
-        ui.horizontal(|ui| {
-            ui.strong("Performance");
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                style::menu_button(ui, |ui| {
-                    if ui
-                        .button(if self.collapsed { "Expand" } else { "Collapse" })
-                        .clicked()
-                    {
-                        self.collapsed = !self.collapsed;
-                        host.save_collapsed(self.collapsed);
-                    }
-                });
-            });
+        style::panel_header(ui, "Performance", |ui| {
+            if ui
+                .button(if self.collapsed { "Expand" } else { "Collapse" })
+                .clicked()
+            {
+                self.collapsed = !self.collapsed;
+                host.save_collapsed(self.collapsed);
+            }
         });
         if self.collapsed {
             return;
         }
 
         let header = |t: &str| RichText::new(t).size(9.0).color(rgba(120, 120, 120, 180));
+        // QGridLayout shares the panel's width out between its three columns
+        // (none has a stretch factor), so CPU and MEM sit over the right
+        // two thirds rather than packed beside the names.
+        let column = ((ui.available_width() - 2.0 * 8.0) / 3.0).max(0.0);
         egui::Grid::new(ui.scope_id().with("performance"))
             .spacing([8.0, 2.0])
+            .min_col_width(column)
             .show(ui, |ui| {
                 ui.label("");
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

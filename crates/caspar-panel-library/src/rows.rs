@@ -8,7 +8,7 @@
 
 use caspar_common::media_listing::{self, Entry, SortBy};
 
-use crate::deps::{LibraryModel, PresetModel};
+use crate::view_model::{LibraryModel, PresetModel};
 
 /// The pages of the Library's tool box, in order (`Library::*_PAGE_INDEX` in
 /// `src/Common/Global.h`).
