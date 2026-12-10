@@ -126,7 +126,11 @@ fn every_file_in_the_corpus_round_trips_as_in_the_original() {
                 let first_line = bytes.split(|&b| b == b'\n').next().unwrap();
                 let original = auto_save_naming::original_path_from_line(first_line)
                     .unwrap_or_else(|| panic!("{file}: no marker"));
-                assert_eq!(auto_save_naming::stem_for(&original), entry[2], "{file}");
+                assert_eq!(
+                    auto_save_naming::stem_for(&original),
+                    stem_here(file, &entry[2]),
+                    "{file}"
+                );
 
                 let inside = rundown_file::auto_save_rundown(&bytes).expect("marker line");
                 check(
@@ -192,5 +196,21 @@ fn every_item_type_has_its_own_file() {
             "{file}"
         );
         assert!(opened.read.items.len() >= 2, "{file}: variants A and B");
+    }
+}
+
+/// The corpus was written by the C++ client on Linux, where `\\` and `C:` are
+/// ordinary file-name characters. On Windows, where the C++ client runs for
+/// real, QFileInfo reads them as a separator and a drive, so the stem is only
+/// the last part, and the port does as Qt does on the platform it runs on
+/// (caspar-common's oracle_common_rules has the same cases). These are
+/// Qt-on-Windows' answers.
+fn stem_here<'a>(file: &str, linux: &'a str) -> &'a str {
+    if !cfg!(windows) {
+        return linux;
+    }
+    match file {
+        "autosave/copy-2.xml" => "Late show 100_",
+        _ => linux,
     }
 }

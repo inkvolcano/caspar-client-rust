@@ -189,7 +189,7 @@ jobs:
             hdiutil attach -nobrowse -readonly -mountpoint "$mount" "$dmg"
             test -d "$mount/CasparCG Template Push.app"
             test -d "$mount/CasparCG Client.app"
-            hdiutil detach "$mount"
+            packaging/macos/detach.sh "$mount"
           done
 
   publish:
