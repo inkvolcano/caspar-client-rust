@@ -39,6 +39,12 @@ Ported from `src/Core` at inkvolcano/casparcg-client `073ece65`: `EventManager`,
   of their own. `start()` is `LibraryManager::initialize` then `DeviceManager::initialize`;
   `shutdown()` (or drop) disconnects every server. A database that cannot be opened is an error
   the window shows; the original logs "Unable to open database" and carries on without one.
+  A file that opens but cannot be read (damaged, not a database, locked by another program)
+  fails `initialize` at the first schema statement with the original's message ("Failed to
+  execute sql query: CREATE TABLE BlendMode ..., Error: file is not a database Unable to execute
+  statement"), which `open_database` returns and caspar-db logs. The original stops the client
+  there (`qFatal`); the window stays up and shows it on the status bar instead
+  (`caspar-e2e/tests/failure_modes`).
 - **Test Connection** (`connection_test.rs`) is `DeviceDialog::testConnection`: a new device per
   press, the first `connectionStateChanged` decides, "Successfully connected to CasparCG server:
   address:port" on success and nothing otherwise. A refused connection reports nothing, as the
