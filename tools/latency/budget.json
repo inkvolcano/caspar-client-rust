@@ -1,0 +1,18 @@
+{
+  "about": "On-air latency budget (work item 190). tools/latency/run.py --check reads it; docs/performance.md#on-air-latency explains the numbers.",
+  "budget_ms": {
+    "key": {"p50": 30.0, "p95": 60.0},
+    "osc": {"p50": 25.0, "p95": 50.0}
+  },
+  "same_run": {
+    "stats": ["p95"],
+    "margin_ms": 0.0
+  },
+  "measured": {
+    "when": "2026-12-10",
+    "machine": "4-core Intel Xeon @ 2.10 GHz (cloud container), Linux, Xvfb 1600x1000, Mesa llvmpipe",
+    "samples": 100,
+    "cpp": {"commit": "073ece65", "key": {"p50": 10.31, "p95": 452.04, "max": 559.02}, "osc": {"p50": 1.53, "p95": 385.1, "max": 509.84}},
+    "rust": {"key": {"p50": 12.62, "p95": 39.16, "max": 67.22}, "osc": {"p50": 4.97, "p95": 22.26, "max": 42.95}}
+  }
+}

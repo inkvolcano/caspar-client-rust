@@ -136,8 +136,9 @@ of each type starts with) and `rundown_types.golden`.
 
 ## To move at merge
 
-- `src/qt.rs`: `QtKey` (a `QMap<QString, _>` key ordered by UTF-16 code unit) and `to_int`
-  (`QString::toInt()` without `ok`) belong in `qtcompat`. <!-- difference: core/src-qt-rs-qtkey-qmap-qstring -->
+- Moved: `QtKey` (a `QMap<QString, _>` key ordered by UTF-16 code unit) is
+  `qtcompat::Utf16Key` and `to_int` (`QString::toInt()` without `ok`) is
+  `qtcompat::to_int_or_zero`; `src/qt.rs` is gone. <!-- difference: core/src-qt-rs-qtkey-qmap-qstring -->
 - `CommandRef` is a shared, lockable caspar-commands `Command` (the original's `AbstractCommand*`).
   `interfaces::rundown` and `interfaces::osc_defaults` are caspar-common's (`global::rundown`,
   `global::osc`). The database, server, GPI and OSC traits in `interfaces` are

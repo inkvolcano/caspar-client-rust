@@ -480,54 +480,25 @@ impl PresenterOutputDialog {
         // QDialogButtonBox at the bottom of the dialog.
         let below = (ui.available_height() - BUTTON_HEIGHT).max(0.0);
         ui.add_space(below);
-        ui.horizontal(|ui| {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui
-                    .add_sized([BUTTON_WIDTH, BUTTON_HEIGHT], egui::Button::new("Close"))
-                    .clicked()
-                {
-                    self.open = false;
-                }
-                let off_text = self.off_text.clone();
-                if ui
-                    .add_enabled_ui(self.off_enabled, |ui| {
-                        ui.add_sized(
-                            [
-                                BUTTON_WIDTH.max(text_width(ui, &off_text) + 20.0),
-                                BUTTON_HEIGHT,
-                            ],
-                            egui::Button::new(off_text.as_str()),
-                        )
-                    })
-                    .inner
-                    .clicked()
-                {
-                    self.take_off();
-                }
-                if ui
-                    .add_enabled_ui(self.on_enabled, |ui| {
-                        ui.add_sized([BUTTON_WIDTH, BUTTON_HEIGHT], egui::Button::new("Put On"))
-                    })
-                    .inner
-                    .clicked()
-                {
-                    self.put_on();
-                }
-            });
-        });
+        // Put On and Take Off (action role) and Close, in the platform's
+        // order (macOS: actions left, Close right). Esc closes.
+        use caspar_common::button_box::{ButtonBoxSpec, ButtonRole, StandardButton};
+        let mut spec = ButtonBoxSpec::new(&[StandardButton::Close]);
+        let on = spec.add_button("Put On", ButtonRole::Action);
+        let off = spec.add_button(self.off_text.clone(), ButtonRole::Action);
+        let r = caspar_common::dialog::ButtonBox::new(&spec)
+            .enabled(on, self.on_enabled)
+            .enabled(off, self.off_enabled)
+            .min_size(egui::vec2(BUTTON_WIDTH, BUTTON_HEIGHT))
+            .show(ui);
+        if r.rejected {
+            self.open = false;
+        } else if r.clicked == Some(off) {
+            self.take_off();
+        } else if r.clicked == Some(on) {
+            self.put_on();
+        }
     }
-}
-
-/// The width `text` takes in the body font.
-fn text_width(ui: &Ui, text: &str) -> f32 {
-    ui.painter()
-        .layout_no_wrap(
-            text.to_string(),
-            egui::TextStyle::Body.resolve(ui.style()),
-            egui::Color32::WHITE,
-        )
-        .size()
-        .x
 }
 
 #[cfg(test)]

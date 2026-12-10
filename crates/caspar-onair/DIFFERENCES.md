@@ -31,6 +31,39 @@ timers. See `src/lib.rs` for how the pieces map.
   lost: an autoplay chain stops on the item that was playing, as if Stop
   had been pressed on the rest. Tests: `tests/recovery.rs`,
   `tests/recovery_onair.rs`. <!-- difference: onair/panic-engine-does-not-stop-rundown -->
+- **A report of an earlier run does not move the AutoPlay chain** (issue #194).
+  `RundownMovieWidget::updateOscWidget` takes any complete set for the item's file as the
+  current run's, so batches of an earlier run of the same file on that layer, still on their
+  way or read in the same pass as the new `PLAY`, could fire the start report and then the
+  end-of-clip hand-over at once. The engine notes when each run starts (`Movie::runs`, counted
+  by `executePlay` and `executeNext`) and acts on a set for AutoPlay only when the clip has not
+  played longer than it has been since then, with half a second and 1 % of slack
+  (`osc::from_this_run`). The time played is counted from the in point, as `file/time` counts from
+  the start of the file: `file/clip`'s in point, or the item's Seek before the run's first
+  `file/clip` and from a server that sends none. Such a set still shows as progress. A new run also starts the
+  half-collected set afresh, where the widget's `FileModel` kept the last run's values.
+  `tests/autoplay_handover.rs` pins it. <!-- difference: onair/report-earlier-run-does-not-move -->
+- **Frozen clips follow the item's own file.** `RundownMovieWidget::timeSubscriptionReceived` counts
+  every time message on the item's layer, whatever file is playing there, so a row whose clip was
+  replaced by another file on the same layer is neither flagged nor cleared by its own clip. The
+  engine counts a time only while the layer's last name message names the item's file
+  (`osc::names_file`, the same rule the movie's progress and autoplay use), and another file taking
+  the layer clears the row's FROZEN state. <!-- difference: onair/frozen-clips-follow-item-s-own -->
+- **The frame rate is the server's fraction.** `RundownMovieWidget::fpsSubscriptionReceived` reads
+  only the first value of `/channel/N/framerate`, which a 2.x server sends as
+  `[numerator * field_count, denominator]`. On a 59.94 channel that is 60000, so the end-of-clip
+  AutoPlay window ("two frames before the end") is 33 µs and the next item waits for the clip's
+  last report. The port divides by the second value when there is one (`osc::frames_per_second`,
+  also used by the window's movie rows and caspar-soak). 50 and 25 fps channels read the same as
+  before. C++ known issue 53. <!-- difference: onair/frame-rate-server-s-fraction -->
+
+- **Opening a rundown does not start Auto-Loop rows.** The original arms
+  a row's Auto-Loop while it reads the row from the file (`autoLoopChanged`
+  is emitted from `readProperties`), so a rundown saved with Auto-Loop on
+  starts playing those rows as soon as it is opened. The port opens it
+  quietly; Auto-Loop runs once the operator switches it on or plays the
+  row. Test: `opening_a_rundown_with_auto_loop_rows` in
+  `tests/timeline_oracle.rs`. <!-- difference: onair/autoloop-on-open -->
 
 ## Original behaviour kept on purpose
 
@@ -75,6 +108,24 @@ timers. See `src/lib.rs` for how the pieces map.
   whose Auto-Loop is running leaves its row in the Activity panel showing
   the last countdown; `Engine::remove` sends nothing either. <!-- difference: onair/removed-row-sends-no-loop-ended -->
 
+- **A movie row follows its OSC from the moment the rundown is open**, not
+  from its first play: the widget stores time, clip and frame rate for any
+  file on its layer, and which report completes a set depends on that
+  history, so the end of a clip is seen one report (200 ms) later than a
+  fresh start would see it. `Playout::movie_osc` takes the row on before
+  the first message. Test: `tests/timeline_oracle.rs`. <!-- difference: onair/movie-osc-followed-from-open -->
+- **An item writes its own autoplay flags after the rundown's handler.**
+  The widget sets them once the handler returns (`AfterAutoPlay`), overwriting what the handler set
+  for the same item. So a looping group whose only child is a still stops
+  that still on its second round, and one whose only child is a movie
+  restarts it once and then stops looping; both happen in the original.
+  Test: `tests/timeline_oracle.rs`. <!-- difference: onair/autoplay-flags-written-after-handler -->
+- **A timer's slot runs to its end before the next timer of the same pass**:
+  a group's Auto-Loop tick plays its children, which restarts their own
+  Auto-Loop timers, so a child tick due at the same millisecond does not
+  fire. `Playout::poll` acts on each timer's outputs before taking the next
+  (`Engine::fire_one`). Test: `tests/timeline_oracle.rs`. <!-- difference: onair/slot-runs-to-end-before-next-timer -->
+
 ## Gateways across tabs
 
 - **Order of the other tab's commands.** In the original the cross-tab
@@ -92,30 +143,40 @@ timers. See `src/lib.rs` for how the pieces map.
   row when it is active (its `animation`), which is the rundown panel's to
   draw; nothing is sent, here or there. <!-- difference: onair/row-flash -->
 
-## Left for the layers above
+## Done by the layers above
+
+What this crate hands on, and where it is done now.
 
 - **The command type.** `PlayoutSource` is implemented for the real
-  `caspar_commands::Command` by the thread joining commands, rundown and
-  playout (item 28); this crate's tests use their own command type. <!-- difference: onair/command-type -->
+  `caspar_commands::Command` in `src/from_commands.rs` (item 28); this
+  crate's tests use their own command type. <!-- difference: onair/command-type -->
 - **OSC subscriptions.** `osc::filters` gives the four addresses a movie
-  listens to and `Player::movie_osc` takes the values; subscribing them in
-  the `OscSubscriptionRegistry` when a row's server, channel or layer
-  changes belongs to whoever hosts the rundown (the registry dispatches on
-  the UI side). <!-- difference: onair/osc-subscriptions -->
+  listens to and `Player::movie_osc` takes the values. The window's
+  `OnAirHost` (`caspar-ui/src/onair_host.rs`) subscribes them in the
+  `OscSubscriptionRegistry` for each movie row's server, channel and layer. <!-- difference: onair/osc-subscriptions -->
 - **What control items ask for besides AMCP** (GPO pulse, OSC out, HTTP,
   programs, key presses, Go To Top/Bottom) comes out as
-  `Event::Item(Output::Control { .. })` for the host to carry out. Stop All
-  Auto-Loops is carried out here for this rundown and passed on for the
-  others. <!-- difference: onair/what-control-items-ask-besides-amcp -->
+  `Event::Item(Output::Control { .. })`; `OnAirHost` carries it out. Stop
+  All Auto-Loops is carried out here for this rundown and passed on for the
+  others, which the window stops in every tab and the Shotbox. <!-- difference: onair/what-control-items-ask-besides-amcp -->
 - **Events for the panels** (activity, countdown, playback progress, the
-  still's progress bar, status bar lines) come out as `Event`s; mapping
-  them onto `caspar_core::EventManager` is the host's. <!-- difference: onair/events-panels -->
+  still's progress bar, status bar lines) come out as `Event`s, which the
+  window's `HostedPanels` (`caspar-ui/src/hosted.rs`) hands to the panels. <!-- difference: onair/events-panels -->
 - **Cross-tab autoplay and gateways**: `Player` and `Playout` pass
   `Effect::CrossTabGateway*` on untouched. `gateway::TabsPlayout` (item 139)
+  answers them with one `Playout` per tab of a
+  `caspar_rundown_tabs::Workspace` (used by `caspar-e2e`'s gateway tests).
+  The window does the same without it: each tab has its own `OnAirHost`,
+  and `HostedPanels::played` hands the cross-tab effects to the window's
+  `Workspace`, which executes them in the other tab at its next pump, where
+  that tab's own player plays them. <!-- difference: onair/cross-tab-autoplay-gateways -->
   is the layer that answers them: one `Playout` per tab of a
   `caspar_rundown_tabs::Workspace`, which finds the other tab; what that
-  tab then plays goes through its own `Playout`. A window should drive its
-  rundowns through `TabsPlayout`, not one `Player` per tab. <!-- difference: onair/cross-tab-autoplay-gateways -->
+  tab then plays goes through its own `Playout`. The window (caspar-ui)
+  keeps a player of its own per tab, which also carries movie OSC, the panic
+  guard and the run sheet's feed, and runs the same loop over those
+  (`HostedPanels::follow_gateways`); its tests (`gateway_parity.rs`) check
+  it against `TabsPlayout` for every cross-tab case. <!-- difference: onair/cross-tab-autoplay-gateways -->
 
 - **A report of an earlier run does not move the AutoPlay chain** (issue #194).
   `RundownMovieWidget::updateOscWidget` takes any complete set for the item's file as the
@@ -126,9 +187,12 @@ timers. See `src/lib.rs` for how the pieces map.
   played longer than it has been since then, with half a second and 1 % of slack
   (`osc::from_this_run`). The time played is counted from the in point, as `file/time` counts from
   the start of the file: `file/clip`'s in point, or the item's Seek before the run's first
-  `file/clip` and from a server that sends none. Such a set still shows as progress. A new run also starts the
-  half-collected set afresh, where the widget's `FileModel` kept the last run's values.
-  `tests/autoplay_handover.rs` pins it. <!-- difference: onair/report-earlier-run-does-not-move -->
+  `file/clip` and from a server that sends none. Such a set still shows as progress. The half-collected set is kept across runs, as the
+  widget's `FileModel` keeps it, so reports fire in the same batch as in the original. A set
+  whose time came while the layer named another file (the clip before, until this file's name
+  arrives in the same batch) is not of an earlier run of this file and moves the chain as in
+  the original. `tests/autoplay_handover.rs` pins it; `tests/timeline_oracle.rs` excuses a
+  case that parts from the original after such a report, and only then. <!-- difference: onair/report-earlier-run-does-not-move -->
 
 ## The oracle
 
@@ -138,19 +202,3 @@ timers. See `src/lib.rs` for how the pieces map.
 `QTimer`s through `tests/golden/timers.cases`. `tests/timer_order.rs` runs
 the same scenarios on the engine with a counted clock. It needs only
 `qt6-base-dev` and takes about half a minute, because the timers are real.
-
-- **Frozen clips follow the item's own file.** `RundownMovieWidget::timeSubscriptionReceived` counts
-  every time message on the item's layer, whatever file is playing there, so a row whose clip was
-  replaced by another file on the same layer is neither flagged nor cleared by its own clip. The
-  engine counts a time only while the layer's last name message names the item's file
-  (`osc::names_file`, the same rule the movie's progress and autoplay use), and another file taking
-  the layer clears the row's FROZEN state. <!-- difference: onair/frozen-clips-follow-item-s-own-2 -->
-
-- **The frame rate is the server's fraction.** `RundownMovieWidget::fpsSubscriptionReceived` reads
-  only the first value of `/channel/N/framerate`, which a 2.x server sends as
-  `[numerator * field_count, denominator]`. On a 59.94 channel that is 60000, so the end-of-clip
-  AutoPlay window ("two frames before the end") is 33 µs and the next item waits for the clip's
-  last report. The port divides by the second value when there is one (`osc::frames_per_second`,
-  also used by the window's movie rows and caspar-soak). 50 and 25 fps channels read the same as
-  before. C++ known issue 53.
-  the layer clears the row's FROZEN state. <!-- difference: onair/frozen-clips-follow-item-s-own -->
