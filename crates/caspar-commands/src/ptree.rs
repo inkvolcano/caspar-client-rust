@@ -906,6 +906,19 @@ mod tests {
     }
 
     #[test]
+    fn only_the_real_end_marks_end_a_comment_cdata_doctype_or_instruction() {
+        let pt = read_xml(
+            "<?pi a>b?><!DOCTYPE r [ [x] <!ELEMENT r ANY> ]>\
+             <r><!-- a-x> --><![CDATA[a]x>b]]></r>",
+        )
+        .unwrap();
+        assert_eq!(pt.get_child("r").unwrap().data, "a]x>b");
+        assert_eq!(pt.count("r"), 1);
+        let r = pt.get_child("r").unwrap();
+        assert_eq!(r.get_child("<xmlcomment>").unwrap().data, " a-x> ");
+    }
+
+    #[test]
     fn text_next_to_elements_keeps_its_spaces() {
         let pt = read_xml("<r>  a <k>v</k> b  </r>").unwrap();
         assert_eq!(pt.get_child("r").unwrap().data, "  a  b  ");
