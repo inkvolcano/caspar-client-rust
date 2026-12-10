@@ -398,18 +398,12 @@ fn random_case(name: String, rng: &mut Rng) -> Case {
     } else {
         0
     };
-    // Each row at most once: switching on a row whose loop already counts
-    // down restarts the countdown in the original and deliberately not in
-    // the port (`onair/running-auto-loop-not-restarted`, pinned in
-    // tests/player.rs).
-    let mut looped = Vec::new();
+    // The same row may be switched on twice: a loop already counting down
+    // restarts its countdown, as in the original.
     for _ in 0..loops {
         let at = generator.rng.range(0, end / 2);
         let row = generator.rng.pick(&generator.rows).clone();
-        if !looped.contains(&row) {
-            looped.push(row.clone());
-            steps.push((at, "autoloop".to_string(), row));
-        }
+        steps.push((at, "autoloop".to_string(), row));
     }
     for _ in 0..generator.rng.range(0, 3) {
         let at = generator.rng.range(1, end - 4_000);

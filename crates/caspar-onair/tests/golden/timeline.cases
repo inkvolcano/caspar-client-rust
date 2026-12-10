@@ -195,6 +195,7 @@ case random-29
 units Frames Milliseconds
 xml <?xml version="1.0" encoding="UTF-8"?><items><allowremotetriggering>false</allowremotetriggering><item><type>MOVIE</type><devicename>Studio A</devicename><label>Movie 1</label><name>CLIPS/M1_80</name><channel>1</channel><videolayer>10</videolayer><delay>0</delay><duration>0</duration><allowgpi>false</allowgpi><allowremotetriggering>false</allowremotetriggering><remotetriggerid></remotetriggerid><storyid></storyid><triggerbank>0</triggerbank><transition>CUT</transition><transitionDuration>0</transitionDuration><tween>Linear</tween><direction>RIGHT</direction><seek>0</seek><length>0</length><loop>false</loop><freezeonload>false</freezeonload><triggeronnext>false</triggeronnext><autoplay>true</autoplay><autoloop>false</autoloop><autoloopdelay>1</autoloopdelay><color>Transparent</color><timecode></timecode></item></items>
 at 0 play 0
+at 6333 autoloop 0
 at 8036 autoloop 0
 end 24000
 case random-30
