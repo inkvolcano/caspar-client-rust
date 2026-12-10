@@ -441,14 +441,6 @@ impl<K: Copy + Ord> Engine<K> {
         now_ms: u64,
     ) -> Vec<Output<K>> {
         let mut out = Vec::new();
-        // A switch turned on again while its loop counts down leaves the
-        // countdown alone. The C++ widget's `autoLoopChanged` restarts it
-        // (`restartCountdown`), but the Rust rundown only reports a switch
-        // that changed, so a repeat here is never the operator's: it would
-        // only push a running loop's next fire back.
-        if auto_loop && self.auto_loop_active(key) {
-            return out;
-        }
         self.with_item(key, env, now_ms, &mut out, |item, ctx, _| match item {
             PlayItem::Movie(movie) => Some(movie.set_auto_loop(auto_loop)),
             PlayItem::Still(still) => Some(still.set_auto_loop(auto_loop)),

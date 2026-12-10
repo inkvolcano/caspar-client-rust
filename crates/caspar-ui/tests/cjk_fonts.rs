@@ -62,14 +62,17 @@ fn missing(ctx: &egui::Context, text: &str) -> String {
         .collect()
 }
 
-/// Whether this machine has any CJK font: fontconfig's answer on Linux.
-/// Windows and macOS always have one.
-fn system_has_cjk() -> bool {
+/// The fontconfig language each label needs a font for.
+const LANGUAGES: [&str; 4] = ["ja", "zh-cn", "ko", "ja"];
+
+/// Whether this machine has a font for `lang`: fontconfig's answer on
+/// Linux. Windows and macOS have one for each.
+fn system_has(lang: &str) -> bool {
     if !cfg!(target_os = "linux") {
         return true;
     }
     std::process::Command::new("fc-list")
-        .arg(":lang=ja")
+        .arg(format!(":lang={lang}"))
         .output()
         .is_ok_and(|out| !out.stdout.is_empty())
 }
@@ -86,12 +89,12 @@ fn bundled_fonts_alone_have_no_cjk() {
 
 #[test]
 fn cjk_labels_draw_with_a_system_font() {
-    if !system_has_cjk() {
-        eprintln!("no CJK font on this machine: the labels draw as boxes, as in Qt");
-        return;
-    }
     let ctx = context(true);
-    for label in LABELS {
+    for (label, lang) in LABELS.into_iter().zip(LANGUAGES) {
+        if !system_has(lang) {
+            eprintln!("no {lang} font on this machine: {label:?} draws as boxes, as in Qt");
+            continue;
+        }
         // Laying the text out asks the provider for what is missing.
         width(&ctx, label);
         assert_eq!(missing(&ctx, label), "", "{label}");

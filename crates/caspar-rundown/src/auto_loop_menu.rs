@@ -7,7 +7,7 @@
 //! (movie, still, template and group: `forEachSelectedAutoLoopCommand`), in
 //! the order they were selected. The commands' own setters are used, as the
 //! original calls them: no undo step is made. Each change is also reported
-//! as an [`Effect`] (only where the value changed), because in the original the row's widget hears the
+//! as an [`Effect`], because in the original the row's widget hears the
 //! command's signal and starts or stops its `AutoLoopController`; here the
 //! on-air layer does that.
 
@@ -53,38 +53,32 @@ impl<C: RundownCommand> Rundown<C> {
     /// (`setAutoLoop` and the widget's `autoLoopChanged`). Nothing happens
     /// for a row without an auto-loop. Returns whether the row has one.
     ///
-    /// The change is reported only when the switch really changed. The C++
-    /// command emits `autoLoopChanged` on every call, and its widget then
-    /// restarts a running countdown; the Inspector's box never calls it
-    /// with the same value, but Enable Auto-Loop over a mixed selection and
-    /// a multi-row Inspector edit do (DIFFERENCES.md
-    /// `rundown/auto-loop-unchanged-not-reported`).
+    /// Reported on every call, as the C++ command emits `autoLoopChanged`
+    /// on every call: switching on a row whose box is already ticked but
+    /// whose loop was stopped (Stop, Clear, a file opened with the box on)
+    /// starts its loop. The on-air layer leaves a loop that is already
+    /// counting down alone (caspar-onair `Player`).
     pub fn set_item_auto_loop(&mut self, item: ItemId, enabled: bool) -> bool {
-        let Some((was, _)) = self.auto_loop_of(item) else {
+        if self.auto_loop_of(item).is_none() {
             return false;
-        };
-        self.tree.command_mut(item).set_auto_loop(enabled);
-        if was != enabled {
-            self.effects.push(Effect::AutoLoopChanged {
-                item,
-                auto_loop: enabled,
-            });
         }
+        self.tree.command_mut(item).set_auto_loop(enabled);
+        self.effects.push(Effect::AutoLoopChanged {
+            item,
+            auto_loop: enabled,
+        });
         true
     }
 
     /// One row's delay, as the Inspector's Auto-Loop delay sets it
-    /// (`setAutoLoopDelay` and `autoLoopDelayChanged`). Reported only when
-    /// the delay changed, like the switch.
+    /// (`setAutoLoopDelay` and `autoLoopDelayChanged`).
     pub fn set_item_auto_loop_delay(&mut self, item: ItemId, seconds: i32) -> bool {
-        let Some((_, was)) = self.auto_loop_of(item) else {
+        if self.auto_loop_of(item).is_none() {
             return false;
-        };
-        self.tree.command_mut(item).set_auto_loop_delay(seconds);
-        if was != seconds {
-            self.effects
-                .push(Effect::AutoLoopDelayChanged { item, seconds });
         }
+        self.tree.command_mut(item).set_auto_loop_delay(seconds);
+        self.effects
+            .push(Effect::AutoLoopDelayChanged { item, seconds });
         true
     }
 
@@ -208,60 +202,6 @@ mod tests {
                 },
             ]
         );
-    }
-
-    // difference: rundown/auto-loop-unchanged-not-reported
-    #[test]
-    fn a_value_a_row_already_has_is_not_reported_again() {
-        let (mut r, ids) = rundown(&["MOVIE", "STILL", "GROUP"]);
-        assert!(r.set_item_auto_loop(ids[0], true));
-        r.take_effects();
-
-        // Enable Auto-Loop over a mixed selection: only the rows it turns on.
-        r.select(Some(ids[0]), &[ids[0], ids[1], ids[2]]);
-        assert_eq!(r.set_selected_auto_loop(true), vec![ids[0], ids[1], ids[2]]);
-        assert_eq!(
-            r.take_effects(),
-            vec![
-                Effect::AutoLoopChanged {
-                    item: ids[1],
-                    auto_loop: true
-                },
-                Effect::AutoLoopChanged {
-                    item: ids[2],
-                    auto_loop: true
-                },
-            ]
-        );
-        // The same switch again, from the menu or the Inspector: nothing.
-        r.set_selected_auto_loop(true);
-        assert!(r.set_item_auto_loop(ids[0], true));
-        assert!(r.take_effects().is_empty());
-
-        // A delay preset the rows already have: nothing; a new one: each row.
-        r.set_selected_auto_loop_delay(5);
-        assert!(r.set_item_auto_loop_delay(ids[1], 5));
-        assert!(r.take_effects().is_empty());
-        assert!(r.set_item_auto_loop_delay(ids[1], 10));
-        r.set_selected_auto_loop_delay(10);
-        assert_eq!(
-            r.take_effects(),
-            vec![
-                Effect::AutoLoopDelayChanged {
-                    item: ids[1],
-                    seconds: 10
-                },
-                Effect::AutoLoopDelayChanged {
-                    item: ids[0],
-                    seconds: 10
-                },
-                Effect::AutoLoopDelayChanged {
-                    item: ids[2],
-                    seconds: 10
-                },
-            ]
-        );
-        assert_eq!(r.tree().command(ids[1]).auto_loop(), Some((true, 10)));
     }
 
     #[test]
