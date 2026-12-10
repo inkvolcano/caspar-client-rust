@@ -25,9 +25,9 @@ use caspar_core::repository::RepositoryLink;
 use caspar_panel_rundown::open_from_url::{
     self, DialogResult, OpenRundownFromUrlDialog, RemoteRundown,
 };
+use caspar_rundown::file::CommandRundown;
 use caspar_rundown::{
-    BasicCommand, Item, ItemData, PasteOptions, Place, RepositoryChange, RepositoryChangeKind,
-    Rundown, RundownCommand,
+    ItemData, PasteOptions, Place, RepositoryChange, RepositoryChangeKind, Rundown, RundownCommand,
 };
 use caspar_web::client::Client;
 use eframe::egui;
@@ -55,46 +55,14 @@ pub struct StoryRead<C> {
     pub allow_remote_triggering: Option<bool>,
 }
 
-fn basic_row(row: &caspar_commands::rundown_xml::ItemData) -> ItemData<BasicCommand> {
-    let base = row.command.base();
-    let command = BasicCommand {
-        channel: base.base_channel(),
-        videolayer: base.videolayer(),
-        duration: base.duration(),
-        allow_gpi: base.allow_gpi(),
-        disabled: base.disabled(),
-        clone_group_id: base.clone_group_id().to_string(),
-        trigger_bank: base.trigger_bank(),
-        story_id: base.story_id().to_string(),
-        note: base.note().to_string(),
-        ..BasicCommand::default()
-    };
-    let item = Item::new(
-        &row.item_type,
-        &row.label,
-        &row.name,
-        &row.device_name,
-        command,
-    );
-    if row.is_group() {
-        ItemData::group(
-            item,
-            row.expanded,
-            row.children.iter().map(basic_row).collect(),
-        )
-    } else {
-        ItemData::leaf(item)
-    }
-}
-
-impl StoryItems for BasicCommand {
+impl StoryItems for caspar_commands::Command {
     fn read_story(xml: &str) -> Option<StoryRead<Self>> {
-        let read = caspar_commands::rundown_xml::read_items(xml);
+        let read = caspar_rundown::file::read(xml);
         if read.items.is_empty() && read.error.is_some() {
             return None;
         }
         Some(StoryRead {
-            items: read.items.iter().map(basic_row).collect(),
+            items: read.items,
             allow_remote_triggering: read.allow_remote_triggering,
         })
     }
@@ -272,7 +240,7 @@ pub trait RundownTabs {
     /// with one tab empties it instead.
     fn open_repository_tab(&mut self, url: &str);
     /// The active tab's rundown.
-    fn active_rundown(&mut self) -> &mut Rundown<BasicCommand>;
+    fn active_rundown(&mut self) -> &mut CommandRundown;
     /// After the rundown changed: whether it is a repository rundown, and
     /// whether changes are waiting (the orange border, Insert enabled).
     fn repository_state(&mut self, repository: bool, changes_pending: bool);
@@ -535,10 +503,11 @@ impl RepositoryHost {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use caspar_commands::Command as ItemCommand;
 
     #[derive(Default)]
     struct OneTab {
-        rundown: Rundown<BasicCommand>,
+        rundown: CommandRundown,
         state: Option<(bool, bool)>,
     }
 
@@ -546,7 +515,7 @@ mod tests {
         fn open_repository_tab(&mut self, _url: &str) {
             self.rundown.remove_all_items();
         }
-        fn active_rundown(&mut self) -> &mut Rundown<BasicCommand> {
+        fn active_rundown(&mut self) -> &mut CommandRundown {
             &mut self.rundown
         }
         fn repository_state(&mut self, repository: bool, pending: bool) {
@@ -575,20 +544,20 @@ mod tests {
         let xml = "<items><item><type>GROUP</type><label>Story</label><storyid>s1</storyid>\
                    <items><item><type>MOVIE</type><label>clip</label><storyid>s1</storyid></item></items>\
                    </item></items>";
-        let read = BasicCommand::read_story(xml).unwrap();
+        let read = ItemCommand::read_story(xml).unwrap();
         assert_eq!(read.items.len(), 1);
-        assert_eq!(read.items[0].item.command.story_id, "s1");
+        assert_eq!(read.items[0].item.command.story_id(), "s1");
         assert!(read.items[0].item.is_group());
         assert_eq!(read.items[0].children.len(), 1);
         assert_eq!(read.items[0].children[0].item.label, "clip");
-        assert!(BasicCommand::read_story("not xml").is_none());
+        assert!(ItemCommand::read_story("not xml").is_none());
 
         let add = caspar_repository::RepositoryChange::add("s1", xml);
-        let rows: RepositoryChange<BasicCommand> = change_rows(&add);
+        let rows: RepositoryChange<ItemCommand> = change_rows(&add);
         assert_eq!(rows.kind, RepositoryChangeKind::Add);
         assert_eq!(rows.items.len(), 1);
         let bad = caspar_repository::RepositoryChange::add("s2", "<broken");
-        assert!(change_rows::<BasicCommand>(&bad).items.is_empty());
+        assert!(change_rows::<ItemCommand>(&bad).items.is_empty());
     }
 
     #[test]

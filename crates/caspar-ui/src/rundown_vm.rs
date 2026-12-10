@@ -7,11 +7,10 @@
 //! undo) goes through it; what still waits for another port (file I/O, more
 //! tabs, split view, playout over a device) is reported in the status bar.
 //!
-//! The command type is `caspar_rundown::BasicCommand` until the real command
-//! types (caspar-commands) are joined on; see DIFFERENCES.md.
+//! The rows carry the real commands (`caspar_commands::Command`), so a row's
+//! colour, note, delay and reference image are the ones saved with it.
 
-use std::collections::HashMap;
-
+use caspar_commands::Command;
 use caspar_common::drop_rules::Place as DropPlace;
 use caspar_panel_rundown::keys::KeyCommand;
 use caspar_panel_rundown::menus::{ContextCommand, RundownCommand as MenuCommand};
@@ -20,7 +19,8 @@ use caspar_panel_rundown::model::{
     RundownItem, RundownTab, RundownView, TabId,
 };
 use caspar_panel_rundown::RundownViewModel;
-use caspar_rundown::{BasicCommand, Clipboard, Item, ItemId, Place, Rundown};
+use caspar_rundown::file::{self, CommandRundown};
+use caspar_rundown::{Clipboard, Item, ItemId, Place, Rundown, RundownCommand};
 
 /// The tab id of the one rundown the shell has open.
 pub const TAB: TabId = TabId(1);
@@ -29,11 +29,8 @@ pub const TAB: TabId = TabId(1);
 pub const NEW_RUNDOWN: &str = "New Rundown";
 
 pub struct CoreRundownVm {
-    rundown: Rundown<BasicCommand>,
-    /// The row colours. The real commands carry their colour; BasicCommand
-    /// does not, so the colour is kept here by item.
-    colors: HashMap<ItemId, String>,
-    clipboard: Option<Clipboard<BasicCommand>>,
+    rundown: CommandRundown,
+    clipboard: Option<Clipboard<Command>>,
     path: String,
     compact_view: bool,
     hard_out: String,
@@ -61,10 +58,9 @@ impl Default for CoreRundownVm {
 }
 
 impl CoreRundownVm {
-    pub fn new(rundown: Rundown<BasicCommand>) -> Self {
+    pub fn new(rundown: CommandRundown) -> Self {
         let mut vm = CoreRundownVm {
             rundown,
-            colors: HashMap::new(),
             clipboard: None,
             path: NEW_RUNDOWN.to_string(),
             compact_view: false,
@@ -90,53 +86,45 @@ impl CoreRundownVm {
     /// A rundown with a few rows of each kind, for the example and screenshots.
     pub fn demo() -> Self {
         let mut vm = CoreRundownVm::default();
-        let cmd = |channel: i32, videolayer: i32, duration: i32| BasicCommand {
-            channel,
-            videolayer,
-            duration,
-            ..BasicCommand::default()
-        };
-        let colors = [
-            ("Opening titles", "rgba(70, 150, 210, 112)"),
-            ("— Break —", "rgba(150, 25, 25, 160)"),
-        ];
         vm.edit(|r| {
-            let rows: [(&str, &str, BasicCommand); 5] = [
-                ("MOVIE", "Opening titles", cmd(1, 10, 0)),
-                ("TEMPLATE", "Lower third", cmd(1, 20, 8000)),
-                ("STILL", "Logo", cmd(1, 30, 30000)),
-                ("SEPARATOR", "— Break —", cmd(1, 10, 0)),
-                ("AUDIO", "Jingle", cmd(2, 10, 0)),
+            let rows = [
+                ("MOVIE", "Opening titles", 1, 10, 0),
+                ("TEMPLATE", "Lower third", 1, 20, 8000),
+                ("STILL", "Logo", 1, 30, 30000),
+                ("SEPARATOR", "— Break —", 1, 10, 0),
+                ("AUDIO", "Jingle", 2, 10, 0),
             ];
-            for (kind, label, command) in rows {
-                r.insert_item(
-                    Item::new(kind, label, label, "Studio A", command),
-                    Place::AfterCurrent,
-                );
+            for (kind, label, channel, videolayer, duration) in rows {
+                let Some(mut item) = file::new_item(kind) else {
+                    continue;
+                };
+                item.label = label.to_string();
+                item.name = label.to_string();
+                item.device_name = "Studio A".to_string();
+                item.command.set_media_name(label);
+                let base = item.command.base_mut();
+                base.set_channel(channel);
+                base.set_videolayer(videolayer);
+                base.set_duration(duration);
+                match kind {
+                    "MOVIE" => item.color = "rgba(70, 150, 210, 112)".into(),
+                    "SEPARATOR" => item.color = "rgba(150, 25, 25, 160)".into(),
+                    _ => {}
+                }
+                r.insert_item(item, Place::AfterCurrent);
             }
             // The template and the still as a group.
             let all = r.tree().top_level().to_vec();
             r.select(Some(all[1]), &all[1..3]);
-            r.group_items(BasicCommand::default());
+            if let Some(group) = file::new_item("GROUP") {
+                r.group_items(group.command);
+            }
             r.select(Some(all[0]), &all[..1]);
         });
-        let ids: Vec<(ItemId, String)> = vm
-            .rundown
-            .tree()
-            .all()
-            .into_iter()
-            .map(|id| (id, vm.rundown.tree().item(id).label.clone()))
-            .collect();
-        for (id, label) in ids {
-            if let Some((_, color)) = colors.iter().find(|(l, _)| *l == label) {
-                vm.colors.insert(id, color.to_string());
-            }
-        }
-        vm.rebuild();
         vm
     }
 
-    pub fn rundown(&self) -> &Rundown<BasicCommand> {
+    pub fn rundown(&self) -> &CommandRundown {
         &self.rundown
     }
 
@@ -160,7 +148,7 @@ impl CoreRundownVm {
     }
 
     /// Changes the rundown directly; the view follows.
-    pub fn edit<R>(&mut self, f: impl FnOnce(&mut Rundown<BasicCommand>) -> R) -> R {
+    pub fn edit<R>(&mut self, f: impl FnOnce(&mut CommandRundown) -> R) -> R {
         let r = f(&mut self.rundown);
         self.rebuild();
         r
@@ -168,17 +156,15 @@ impl CoreRundownVm {
 
     /// The row's colour as the rundown XML writes it, if it has one.
     pub fn color(&self, id: ItemId) -> Option<&str> {
-        self.colors.get(&id).map(String::as_str)
+        let tree = self.rundown.tree();
+        tree.contains(id)
+            .then(|| tree.item(id).color.as_str())
+            .filter(|c| !c.is_empty())
     }
 
     /// The open rundown's file, or [`NEW_RUNDOWN`].
     pub fn path(&self) -> &str {
         &self.path
-    }
-
-    pub fn set_color(&mut self, id: ItemId, color: &str) {
-        self.colors.insert(id, color.to_string());
-        self.rebuild();
     }
 
     pub fn set_compact_view(&mut self, on: bool) {
@@ -224,6 +210,12 @@ impl CoreRundownVm {
         ))
     }
 
+    /// The current row's command, for panels that read more than the row.
+    pub fn current_command(&self) -> Option<&Command> {
+        let id = self.rundown.current()?;
+        Some(&self.rundown.tree().item(id).command)
+    }
+
     /// How many times a row was selected from the panel, a click on the
     /// current row included: the Inspector sends the selection again on one
     /// (`RundownTreeWidget::itemClicked`).
@@ -254,25 +246,38 @@ impl CoreRundownVm {
         let node = tree.node(id);
         let item = &node.item;
         let c = &item.command;
+        let base = c.base();
         let mut row = RundownItem::new(id.raw(), &item.type_name, &item.label);
         row.name = item.name.clone();
         row.device = item.device_name.clone();
-        row.channel = c.channel;
-        row.videolayer = c.videolayer;
-        row.duration = c.duration;
+        row.channel = c.channel();
+        row.videolayer = c.videolayer();
+        row.delay = base.delay();
+        row.duration = c.duration();
         row.disabled = self.rundown.effective_disabled(id);
         row.used = node.used;
         row.active = node.active;
-        row.auto_play = c.auto_play;
-        row.looping = c.group_loop;
-        row.allow_gpi = c.allow_gpi;
-        row.trigger_bank = c.trigger_bank;
-        row.clone_group_id = c.clone_group_id.clone();
-        row.note = c.note.clone();
-        if let Some(color) = self.colors.get(&id) {
-            row.color = color.clone();
+        row.auto_play = c.auto_play();
+        row.looping = c.group_loop();
+        row.allow_gpi = c.allow_gpi();
+        row.allow_remote_triggering = base.allow_remote_triggering();
+        row.remote_trigger_id = base.remote_trigger_id().to_string();
+        row.trigger_bank = c.trigger_bank();
+        row.clone_group_id = c.clone_group_id().to_string();
+        row.show_in_simple_mode = base.show_in_simple_mode();
+        row.reference_image = base.reference_image().to_string();
+        row.note = base.note().to_string();
+        if !item.color.is_empty() {
+            row.color = item.color.clone();
         }
-        if let Some(g) = c.gateway.as_ref() {
+        if !item.timecode.is_empty() {
+            row.clip = Some(caspar_panel_rundown::model::ClipTiming {
+                timecode: item.timecode.clone(),
+                seek_frames: 0,
+                length_frames: 0,
+            });
+        }
+        if let Some(g) = c.gateway() {
             use chrono::Timelike;
             let now = chrono::Local::now().time();
             let now_ms = now.num_seconds_from_midnight() * 1000 + now.nanosecond() / 1_000_000;
@@ -400,7 +405,9 @@ impl CoreRundownVm {
             }
             KeyCommand::Group => {
                 if r.can_group_items() {
-                    r.group_items(BasicCommand::default());
+                    if let Some(group) = file::new_item("GROUP") {
+                        r.group_items(group.command);
+                    }
                 }
             }
             KeyCommand::Ungroup => r.ungroup_items(),
@@ -427,8 +434,25 @@ impl CoreRundownVm {
         let r = &mut self.rundown;
         match command {
             ContextCommand::AddItem(type_name) => {
-                let item = Item::new(type_name, type_name, "", "", BasicCommand::default());
-                r.insert_item(item, Place::AfterCurrent);
+                // `EventManager::fireAddRudnownItemEvent`: a type it does not
+                // list adds nothing; the row gets its label and no name.
+                let label = caspar_core::event_manager::NEW_ITEM_LABELS
+                    .iter()
+                    .find(|(known, _)| *known == type_name)
+                    .map(|(_, label)| *label);
+                match label.zip(file::new_item(type_name)) {
+                    Some((label, mut item)) => {
+                        item.label = label.to_owned();
+                        item.name.clear();
+                        item.device_name.clear();
+                        if item.command.gateway().is_some() {
+                            r.insert_gateway_pair(item, Place::AfterCurrent);
+                        } else {
+                            r.insert_item(item, Place::AfterCurrent);
+                        }
+                    }
+                    None => self.messages.push(format!("Unknown item type {type_name}")),
+                }
             }
             ContextCommand::Group => self.key(KeyCommand::Group),
             ContextCommand::Ungroup => r.ungroup_items(),
@@ -455,9 +479,12 @@ impl CoreRundownVm {
                 } else {
                     color
                 };
+                // `setColor` on each selected widget, as one undo step.
+                r.begin_undo("Colorize");
                 for id in r.selected().to_vec() {
-                    self.colors.insert(id, color.to_string());
+                    r.tree_mut().node_mut(id).item.color = color.to_string();
                 }
+                r.end_undo();
             }
             ContextCommand::Remove => r.remove_selected_items(),
             ContextCommand::AbsorbTransforms => {
@@ -561,22 +588,20 @@ pub fn library_row(
     model: &caspar_panel_library::LibraryModel,
     channel: i32,
     videolayer: i32,
-) -> Option<Item<BasicCommand>> {
+) -> Option<Item<Command>> {
     if !caspar_commands::item_factory::knows(&model.r#type) {
         return None;
     }
-    let mut item = Item::new(
-        &model.r#type,
-        &model.label,
-        &model.name,
-        &model.device_name,
-        BasicCommand::default(),
-    );
-    if item.kind().is_gateway() {
-        item.command.gateway = Some(caspar_rundown::GatewayProps::default());
-    } else {
-        item.command.channel = channel;
-        item.command.videolayer = videolayer;
+    let mut item = file::new_item(&model.r#type)?;
+    item.label = model.label.clone();
+    item.name = model.name.clone();
+    item.device_name = model.device_name.clone();
+    item.timecode = model.timecode.clone();
+    item.command.set_media_name(&model.name);
+    if item.command.gateway().is_none() {
+        let base = item.command.base_mut();
+        base.set_channel(channel);
+        base.set_videolayer(videolayer);
     }
     Some(item)
 }
@@ -585,12 +610,11 @@ pub fn library_row(
 impl crate::host::repository::RundownTabs for CoreRundownVm {
     fn open_repository_tab(&mut self, url: &str) {
         self.rundown.remove_all_items();
-        self.colors.clear();
         self.path = url.to_string();
         self.rebuild();
     }
 
-    fn active_rundown(&mut self) -> &mut Rundown<BasicCommand> {
+    fn active_rundown(&mut self) -> &mut CommandRundown {
         &mut self.rundown
     }
 
@@ -664,17 +688,25 @@ impl RundownViewModel for CoreRundownVm {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+    use caspar_rundown::Item;
+
+    /// A row of a type with its defaults, as Tools > Add makes it.
+    pub(crate) fn row(kind: &str, label: &str, name: &str, device: &str) -> Item<Command> {
+        let mut item = file::new_item(kind).expect("known type");
+        item.label = label.to_string();
+        item.name = name.to_string();
+        item.device_name = device.to_string();
+        item.command.set_media_name(name);
+        item
+    }
 
     fn vm_with(labels: &[&str]) -> CoreRundownVm {
         let mut vm = CoreRundownVm::default();
         vm.edit(|r| {
             for label in labels {
-                r.insert_item(
-                    Item::new("MOVIE", label, label, "Studio", BasicCommand::default()),
-                    Place::AfterCurrent,
-                );
+                r.insert_item(row("MOVIE", label, label, "Studio"), Place::AfterCurrent);
             }
         });
         vm
@@ -719,10 +751,7 @@ mod tests {
         let mut vm = CoreRundownVm::default();
         vm.edit(|r| {
             for (label, name) in [("", "AMB"), ("Titles", "TITLES_FILE"), ("", "")] {
-                r.insert_item(
-                    Item::new("MOVIE", label, name, "Studio", BasicCommand::default()),
-                    Place::AfterCurrent,
-                );
+                r.insert_item(row("MOVIE", label, name, "Studio"), Place::AfterCurrent);
             }
             let all = r.tree().all();
             r.select(Some(all[0]), &all);
@@ -862,7 +891,13 @@ mod tests {
             tab: TAB,
             command: ContextCommand::AddItem("SEPARATOR"),
         });
-        assert_eq!(labels(&vm), ["SEPARATOR"]);
+        // The original's separator has an empty label.
+        assert_eq!(labels(&vm), [""]);
+        vm.apply(RundownAction::ContextMenu {
+            tab: TAB,
+            command: ContextCommand::AddItem("BLENDMODE"),
+        });
+        assert_eq!(labels(&vm), ["", "Blend Mode"]);
         vm.apply(RundownAction::Rundown(MenuCommand::Lock(true)));
         assert!(vm.view().panes[0].tabs[0].locked);
     }
@@ -873,28 +908,23 @@ mod tests {
         let tab = &vm.view().panes[0].tabs[0];
         assert_eq!(tab.items.len(), 4);
         assert!(tab.items.iter().any(|i| i.children().len() == 2));
-        assert_eq!(tab.items[0].color, "rgba(70, 150, 210, 112)");
+        // Each row starts with its type's colour; the break is red.
+        assert_eq!(tab.items[2].color, "rgba(150, 25, 25, 160)");
     }
 
     #[test]
     fn absorb_and_extract_transforms_from_the_context_menu() {
         let mut vm = CoreRundownVm::default();
         vm.edit(|r| {
-            let opacity = BasicCommand {
-                transforms: vec![caspar_rundown::Transform::Opacity(0.5)],
-                ..BasicCommand::default()
-            };
-            r.insert_item(
-                Item::new("OPACITY", "Fade", "", "Studio", opacity),
-                Place::AfterCurrent,
-            );
-            r.insert_item(
-                Item::new("MOVIE", "Clip", "Clip", "Studio", BasicCommand::default()),
-                Place::AfterCurrent,
-            );
+            let mut fade = row("OPACITY", "Fade", "", "Studio");
+            if let Command::Opacity(opacity) = &mut fade.command {
+                opacity.set_opacity(0.5);
+            }
+            r.insert_item(fade, Place::AfterCurrent);
+            r.insert_item(row("MOVIE", "Clip", "Clip", "Studio"), Place::AfterCurrent);
             let all = r.tree().top_level().to_vec();
             r.select(all.first().copied(), &all);
-            r.group_items(BasicCommand::default());
+            r.group_items(file::new_item("GROUP").unwrap().command);
             let clip = r
                 .tree()
                 .all()

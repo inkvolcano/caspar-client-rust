@@ -3,23 +3,27 @@
 // read "a G[b c] d": rows by label, a group's rows in brackets.
 
 use super::*;
+use caspar_commands::Command;
 use caspar_panel_library::drag::{library_items, preset_item};
 use caspar_panel_library::rows::{library_row, Row};
-use caspar_rundown::BasicCommand;
 
 use crate::rundown_vm::{library_row as make_row, CoreRundownVm, TAB};
 use caspar_panel_rundown::model::{DragPayload, ItemId as ViewId, RundownAction};
 use caspar_panel_rundown::RundownViewModel;
 
-type R = Rundown<BasicCommand>;
+type R = Rundown<Command>;
 
-fn item(label: &str) -> Item<BasicCommand> {
+fn item(label: &str) -> Item<Command> {
     let kind = if label.starts_with(|c: char| c.is_ascii_uppercase()) {
         "GROUP"
     } else {
         "MOVIE"
     };
-    Item::new(kind, label, label, "Server", BasicCommand::default())
+    let mut item = caspar_rundown::file::new_item(kind).unwrap();
+    item.label = label.into();
+    item.name = label.into();
+    item.device_name = "Server".into();
+    item
 }
 
 /// Builds a rundown from an outline.
@@ -97,7 +101,7 @@ fn model(label: &str, kind: &str) -> LibraryModel {
     LibraryModel::new(7, label, label, "Server", kind, 0, "00:00:10:00")
 }
 
-fn make(m: &LibraryModel) -> Option<Item<BasicCommand>> {
+fn make(m: &LibraryModel) -> Option<Item<Command>> {
     make_row(m, 2, 30)
 }
 
@@ -220,7 +224,7 @@ fn a_dropped_row_takes_the_librarys_channel_and_layer() {
     let mut r = build("");
     drop_library_items(&mut r, &[model("x", "MOVIE")], None, DropPlace::End, make);
     let x = r.tree().item(id(&r, "x"));
-    assert_eq!((x.command.channel, x.command.videolayer), (2, 30));
+    assert_eq!((x.command.channel(), x.command.videolayer()), (2, 30));
     assert_eq!(x.type_name, "MOVIE");
     assert_eq!(x.device_name, "Server");
 }
@@ -238,7 +242,7 @@ fn a_gateway_comes_in_as_an_entrance_and_its_first_exit() {
     );
     assert_eq!(landed.len(), 2);
     let exit = r.tree().item(landed[1]);
-    let props = exit.command.gateway.as_ref().unwrap();
+    let props = exit.command.gateway().unwrap();
     assert!(props.is_exit);
     assert_eq!(props.exit_label, "Exit A");
     assert_eq!(r.tree().item(landed[0]).label, "Gateway 1");
@@ -393,9 +397,9 @@ fn a_ctrl_drag_places_linked_clones_at_the_drop_and_keeps_the_rows() {
         .into_iter()
         .filter(|&i| r.tree().item(i).label == "a")
         .collect();
-    let link = &r.tree().item(all[0]).command.clone_group_id;
+    let link = &r.tree().item(all[0]).command.clone_group_id();
     assert!(!link.is_empty());
-    assert_eq!(&r.tree().item(all[1]).command.clone_group_id, link);
+    assert_eq!(&r.tree().item(all[1]).command.clone_group_id(), link);
 }
 
 #[test]
@@ -406,11 +410,11 @@ fn a_moved_linked_clone_stays_linked() {
     let c = id(&r, "c");
     drop_within(&mut r, &rows, Some(c), DropPlace::Before, true);
     let clone = id(&r, "a");
-    let link = r.tree().item(clone).command.clone_group_id.clone();
+    let link = r.tree().item(clone).command.clone_group_id().to_owned();
     drop_within(&mut r, &[clone], None, DropPlace::End, false);
     assert_eq!(outline(&r), "b a c a");
     let last = *r.tree().top_level().last().unwrap();
-    assert_eq!(r.tree().item(last).command.clone_group_id, link);
+    assert_eq!(r.tree().item(last).command.clone_group_id(), link);
 }
 
 // --- Between rundowns (the other pane, another tab) -------------------------
@@ -489,10 +493,18 @@ fn a_ctrl_drag_from_another_rundown_links_and_keeps_the_rows() {
     drop_between(&mut source, &mut target, &rows, None, DropPlace::End, true);
     assert_eq!(outline(&source), "a b");
     assert_eq!(outline(&target), "x b");
-    let link = &source.tree().item(id(&source, "b")).command.clone_group_id;
+    let link = &source
+        .tree()
+        .item(id(&source, "b"))
+        .command
+        .clone_group_id();
     assert!(!link.is_empty());
     assert_eq!(
-        &target.tree().item(id(&target, "b")).command.clone_group_id,
+        &target
+            .tree()
+            .item(id(&target, "b"))
+            .command
+            .clone_group_id(),
         link
     );
 }
@@ -519,7 +531,7 @@ fn the_windows_rundown_takes_a_library_drop_at_the_cursor() {
     });
     assert_eq!(outline(vm.rundown()), "a clip b");
     let clip = vm.rundown().tree().item(id(vm.rundown(), "clip"));
-    assert_eq!((clip.command.channel, clip.command.videolayer), (3, 40));
+    assert_eq!((clip.command.channel(), clip.command.videolayer()), (3, 40));
 }
 
 #[test]

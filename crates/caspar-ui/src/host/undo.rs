@@ -142,7 +142,7 @@ mod tests {
     use caspar_panel_rundown::keys::KeyCommand;
     use caspar_panel_rundown::model::{DragPayload, ItemId as ViewId};
     use caspar_panel_rundown::{RundownAction, RundownViewModel};
-    use caspar_rundown::{BasicCommand, Item, ItemData, ItemId, Place};
+    use caspar_rundown::{ItemData, ItemId, Place};
     use chrono::TimeZone;
     use eframe::egui;
 
@@ -178,7 +178,7 @@ mod tests {
                 .iter()
                 .map(|(kind, label)| {
                     r.insert_item(
-                        Item::new(kind, label, label, "Studio A", BasicCommand::default()),
+                        crate::rundown_vm::tests::row(kind, label, label, "Studio A"),
                         Place::AfterCurrent,
                     )
                 })
@@ -194,7 +194,9 @@ mod tests {
         commands::run(command, shell, hosted, None)
     }
 
-    fn stack(hosted: &HostedPanels) -> &UndoStack<caspar_rundown::Snapshot<BasicCommand>> {
+    fn stack(
+        hosted: &HostedPanels,
+    ) -> &UndoStack<caspar_rundown::Snapshot<caspar_commands::Command>> {
         hosted.rundown.model.rundown().undo_stack()
     }
 
@@ -214,7 +216,7 @@ mod tests {
             .into_iter()
             .find(|&id| tree.item(id).label == label)
             .expect("row");
-        tree.command(id).videolayer
+        caspar_rundown::RundownCommand::videolayer(tree.command(id))
     }
 
     fn select_label(hosted: &mut HostedPanels, label: &str) {
@@ -278,7 +280,7 @@ mod tests {
         );
         hosted2.rundown.model.edit(|r| {
             r.insert_item(
-                Item::new("MOVIE", "A", "A", "", BasicCommand::default()),
+                crate::rundown_vm::tests::row("MOVIE", "A", "A", ""),
                 Place::AfterCurrent,
             )
         });
@@ -330,12 +332,8 @@ mod tests {
 
         // A preset from the Library is pasted into the rundown
         // (`insertPresetItem` -> `pasteXml`): the edit is recorded first.
-        let preset = vec![ItemData::leaf(Item::new(
-            "STILL",
-            "Bug",
-            "Bug",
-            "",
-            BasicCommand::default(),
+        let preset = vec![ItemData::leaf(crate::rundown_vm::tests::row(
+            "STILL", "Bug", "Bug", "",
         ))];
         hosted
             .rundown
@@ -499,7 +497,7 @@ mod tests {
             let label = format!("Row {i}");
             hosted.rundown.model.edit(|r| {
                 r.insert_item(
-                    Item::new("MOVIE", &label, &label, "", BasicCommand::default()),
+                    crate::rundown_vm::tests::row("MOVIE", &label, &label, ""),
                     Place::AfterCurrent,
                 )
             });
@@ -524,7 +522,7 @@ mod tests {
         let events = services.window_events();
         assert!(events.contains(&WindowEvent::UndoLimit(30)), "{events:?}");
 
-        let mut empty = Rundown::<BasicCommand>::default();
+        let mut empty = Rundown::<caspar_commands::Command>::default();
         assert!(set_limit(&mut empty, 30));
         assert_eq!(empty.undo_stack().limit(), 30);
         assert!(set_limit(&mut empty, -1));

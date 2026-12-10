@@ -46,19 +46,13 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   that ambiguous. Changing it would change which of the two an operator gets.
 - In split view, holding Left or Right switches panes over and over (the
   double tap does not skip auto-repeat).
-- **The hosted rundown runs on `caspar_rundown::BasicCommand`** until the
-  real command types (caspar-commands) are joined on. Row colours, which the
-  original keeps on each command, are kept beside the rundown by item
-  (`rundown_vm.rs`). One rundown tab only for now; tabs, split view, file
-  I/O, reference images and drops from the Library say in the status bar
-  that they wait for their port instead of doing nothing.
-- **The Inspector edits what `BasicCommand` carries** while the hosted
-  rundown runs on it: channel, layer, duration, GPI, disabled, bank, auto
-  play, loop, dropdown, note and the gateway fields. Other properties read
-  as unset and are not kept. The same host runs every property once the rows
-  hold caspar-commands' `Command` (`host/inspector.rs` implements `Inspected`
-  for both). The Inspector's Invoke and Update requests wait for the play
-  wiring (`InspectorHosting::take_playout_requests`) and say so in the status
+- **One rundown tab only for now** in the hosted rundown (which runs on
+  `caspar_commands::Command`, with row colours on each item as the original
+  keeps them). Tabs, split view, file I/O, reference images and drops from
+  the Library say in the status bar that they wait for their port instead of
+  doing nothing.
+- **The Inspector** edits every property of the row's `Command`. Its
+  Invoke and Update requests wait for the play wiring (`InspectorHosting::take_playout_requests`) and say so in the status
   bar meanwhile. A new target changes the row's name and media property but
   not yet its duration or thumbnail (the Library lookup the row widgets do).
   Without a running client there is no event bus, so a Library selection
@@ -103,11 +97,6 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   new tab for it. The hosted rundown has one tab until rundown tabs are
   ported, so the tab is emptied and takes the URL as its path; the host keeps
   one `RepositorySource` for it. With tabs, keep one source per tab.
-- **Rows carry the shared command fields only.** Until the rundown runs on
-  `caspar_commands::Command`, the rundown and the stories are read with
-  `caspar_commands::rundown_xml::read_items` into `BasicCommand` (channel,
-  layer, duration, GPI, disabled, clone group, trigger bank, story id, note).
-  Swap `StoryItems` for the real command type when the rundown takes it.
 - **The rundown limit is not checked.** `RundownWidget` turns New/Open/Open
   from repository off at `Rundown::MAX_NUMBER_OF_RUNDONWS` tabs; that belongs
   with the tabs.
@@ -255,8 +244,3 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
 - **The Shotbox plays movies and stills only**: it keeps a copy of the row's
   basic fields (`caspar_ops::deps::ItemData`), not the whole command, so other
   types report that they wait. Transitions of a Shotbox copy are the defaults.
-- **Until the shell's rundown holds `caspar_commands::Command`**, its rows are
-  `BasicCommand`s, which play nothing (`PlayoutSource` returns `None`):
-  Play/Stop/... run the rundown's own rules (current playing row, autoplay
-  queue, activity) and no command is sent. Simple Mode's invoke override is
-  dropped for the same reason.
