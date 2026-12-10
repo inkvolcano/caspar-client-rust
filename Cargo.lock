@@ -771,7 +771,7 @@ dependencies = [
  "eframe",
  "egui",
  "qtcompat",
- "roxmltree",
+ "roxmltree 0.21.2",
 ]
 
 [[package]]
