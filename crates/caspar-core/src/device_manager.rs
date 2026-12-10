@@ -137,6 +137,11 @@ impl State {
         if self.timed_locks.is_empty() && self.tick_active {
             self.tick_active = false;
             self.tick_generation += 1;
+            // Ended now, not at its next tick (it may be the caller; an
+            // abort then takes effect when it next waits).
+            if let Some(ticker) = self.ticker.take() {
+                ticker.abort();
+            }
         }
     }
 }
@@ -215,7 +220,7 @@ impl DeviceManager {
 
     /// [`uninitialize`](Self::uninitialize) on quit: every server is
     /// disconnected as there, and then each connection's task ends
-    /// ([`CasparDevice::close_device`]), as does the timed-lock ticker, so
+    /// ([`CasparDevice::close_device`](crate::interfaces::CasparDevice::close_device)), as does the timed-lock ticker, so
     /// nothing is left running for the runtime to cancel.
     pub fn close(&self) {
         let devices: Vec<SharedDevice> = {
@@ -492,7 +497,13 @@ impl DeviceManager {
             state.tick_active = true;
             state.tick_generation += 1;
             match self.spawn_ticker(state.tick_generation) {
-                Some(task) => state.ticker = task,
+                // A ticker stopped less than a tick ago is still asleep:
+                // end it now rather than lose its handle.
+                Some(task) => {
+                    if let Some(old) = std::mem::replace(&mut state.ticker, task) {
+                        old.abort();
+                    }
+                }
                 // Try again with the next timed lock rather than never.
                 None => state.tick_active = false,
             }
