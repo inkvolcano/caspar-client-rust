@@ -209,6 +209,11 @@ impl Backend {
         true
     }
 
+    /// The window hears the button go up during a drag out (the drag session has the pointer).
+    pub fn hears_release(&self) -> bool {
+        false
+    }
+
     pub fn dragging(&self) -> bool {
         self.shared.dragging.load(Ordering::Acquire)
     }

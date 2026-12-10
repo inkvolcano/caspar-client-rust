@@ -49,9 +49,13 @@ use windows::Win32::System::Ole::{
 };
 use windows::Win32::System::SystemServices::MODIFIERKEYS_FLAGS;
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_ESCAPE, VK_LBUTTON};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, VIRTUAL_KEY, VK_ESCAPE, VK_LBUTTON, VK_RBUTTON,
+};
 use windows::Win32::UI::Shell::{DragQueryFileW, SHCreateStdEnumFmtEtc, HDROP};
-use windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetSystemMetrics, GetWindowThreadProcessId, SM_SWAPBUTTON,
+};
 
 use crate::{DragData, Position, SourceEnd, TargetEvent, Waker, CLIENT_FORMATS};
 
@@ -65,6 +69,9 @@ struct Shared {
     end: Mutex<Option<SourceEnd>>,
     /// Drops since the drag began, to tell a drop on this window apart.
     own_drops: AtomicU32,
+    /// The drag over the window carries a client format or files (or is
+    /// the window's own): what `DragEnter` found, for `DragOver`.
+    takes: AtomicBool,
 }
 
 pub struct Backend {
@@ -151,6 +158,11 @@ impl Backend {
             return false;
         }
         true
+    }
+
+    /// The window hears the button go up during a drag out (DoDragDrop has the capture).
+    pub fn hears_release(&self) -> bool {
+        false
     }
 
     pub fn dragging(&self) -> bool {
@@ -253,11 +265,28 @@ fn key_down(vk: i32) -> bool {
     state < 0
 }
 
+/// The primary button's virtual key: `GetAsyncKeyState` reads the physical
+/// buttons, and with the buttons swapped (left-handed) the primary one is
+/// the physical right.
+fn primary_button() -> i32 {
+    // SAFETY: a metric index by value.
+    let swapped = unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0;
+    i32::from(primary_key(swapped).0)
+}
+
+fn primary_key(swapped: bool) -> VIRTUAL_KEY {
+    if swapped {
+        VK_RBUTTON
+    } else {
+        VK_LBUTTON
+    }
+}
+
 impl IDropSource_Impl for DropSource_Impl {
     fn QueryContinueDrag(&self, escape: BOOL, _keys: MODIFIERKEYS_FLAGS) -> HRESULT {
         if escape.as_bool() || key_down(i32::from(VK_ESCAPE.0)) {
             DRAGDROP_S_CANCEL
-        } else if !key_down(i32::from(VK_LBUTTON.0)) {
+        } else if !key_down(primary_button()) {
             DRAGDROP_S_DROP
         } else {
             S_OK
@@ -488,10 +517,12 @@ impl IDropTarget_Impl for DropTarget_Impl {
         effect: *mut DROPEFFECT,
     ) -> windows::core::Result<()> {
         let Some(object) = object.as_ref() else {
+            self.shared.takes.store(false, Ordering::Relaxed);
             self.answer(false, effect);
             return Ok(());
         };
         if self.own() {
+            self.shared.takes.store(true, Ordering::Relaxed);
             // The window's own drag, back over it: it still holds what it
             // dragged and only needs to hear the pointer.
             self.shared.over_own.store(true, Ordering::Release);
@@ -515,6 +546,7 @@ impl IDropTarget_Impl for DropTarget_Impl {
             Vec::new()
         };
         let takes = !formats.is_empty();
+        self.shared.takes.store(takes, Ordering::Relaxed);
         self.push(TargetEvent::Enter {
             formats,
             own: false,
@@ -535,7 +567,9 @@ impl IDropTarget_Impl for DropTarget_Impl {
         effect: *mut DROPEFFECT,
     ) -> windows::core::Result<()> {
         self.push(TargetEvent::Over(self.at(pt)));
-        self.answer(true, effect);
+        // OLE takes this answer for the cursor and for whether to drop, so
+        // a drag the window cannot take stays refused after it moves.
+        self.answer(self.shared.takes.load(Ordering::Relaxed), effect);
         Ok(())
     }
 
@@ -685,5 +719,20 @@ mod tests {
                 .unwrap();
         }
         assert_eq!(effect, DROPEFFECT_NONE);
+        // And stays refused once it moves (OLE drops on DragOver's answer).
+        let mut effect = DROPEFFECT_COPY;
+        // SAFETY: as above.
+        unsafe {
+            target
+                .DragOver(MODIFIERKEYS_FLAGS(0), POINTL { x: 30, y: 20 }, &mut effect)
+                .unwrap();
+        }
+        assert_eq!(effect, DROPEFFECT_NONE);
+    }
+
+    #[test]
+    fn the_primary_button_follows_the_left_handed_setting() {
+        assert_eq!(primary_key(false), VK_LBUTTON);
+        assert_eq!(primary_key(true), VK_RBUTTON);
     }
 }

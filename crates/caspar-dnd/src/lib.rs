@@ -221,6 +221,13 @@ impl OsDnd {
         self.inner.start_drag(data)
     }
 
+    /// Whether the window still hears the pointer's button during a drag
+    /// out (X11: winit keeps the grab). Where it does not (Windows, macOS),
+    /// the window has to be told the button went up when the drag ends.
+    pub fn hears_release(&self) -> bool {
+        self.inner.hears_release()
+    }
+
     /// A drag started by [`OsDnd::start_drag`] is still going.
     pub fn dragging(&self) -> bool {
         self.inner.dragging()

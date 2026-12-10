@@ -16,6 +16,11 @@ impl Backend {
     pub fn start_drag(&mut self, _data: DragData) -> bool {
         false
     }
+    /// The window hears the button go up during a drag out (no drags out).
+    pub fn hears_release(&self) -> bool {
+        false
+    }
+
     pub fn dragging(&self) -> bool {
         false
     }

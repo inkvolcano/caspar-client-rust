@@ -15,7 +15,7 @@ The client has been rewritten in Rust. It is the same client: the same panels, r
 - Web requests (HTTP items, Check for Updates, bug reports, sheets, the scanner's media details) go through the computer's proxy settings as before: on Linux `http_proxy`, `https_proxy` and `no_proxy`, on Windows the Internet Options proxy, on macOS the network's proxy settings
 - Odd behaviour that a show may depend on is kept, for example a still item never sends AUTO on Load
 - Moving over, running both clients side by side and going back are described step by step in the [migration guide](https://github.com/inkvolcano/caspar-client-rust/blob/main/docs/user/migrating.md)
-- Rundown rows and Library entries drag between the previous client and this one, both ways, on Windows and on Linux (X11), as between two windows of the previous client
+- Rundown rows and Library entries drag between the previous client and this one, both ways, on Windows, macOS and Linux (X11), as between two windows of the previous client
 - Build numbers carry on from the previous client: the first Rust build is build 322, so Check for Updates offers it to a machine on build 321 and can put that build back afterwards
 - Check for Updates looks for new builds in both places they are published, so updates keep arriving if releases move; an update source the previous client stored is accepted without a warning
 
@@ -27,7 +27,7 @@ The client has been rewritten in Rust. It is the same client: the same panels, r
 - Install and Put Back are by hand on macOS and Linux
 - On a new database, where no duration unit has been chosen yet, a row shows its Duration in frames but plays it in milliseconds (700 shows as 14s at 50 fps and is taken off after 0.7 s), as the previous client does. Choosing the unit once in Settings or the Inspector ends it. Whether to change this is still open (Q12 in `docs/decisions-for-nick.md`)
 - Keypad Enter cannot be used as a hotkey, and HTTP items send no cookies and use Basic authentication only
-- On macOS and under Wayland, rows and Library entries cannot yet be dragged from one client window to another
+- Under Wayland, rows and Library entries cannot yet be dragged from one client window to another
 - The list is kept up to date in `docs/user/migrating.md`, under *Known gaps in the first release*. A few choices about how this build behaves are still open; each is listed, with what the build does today, in `docs/decisions-for-nick.md`
 
 ### Runs on macOS and Linux as well

@@ -84,6 +84,26 @@ impl OsDrags {
             Some(dnd) => dnd.take_events(),
             None => Vec::new(),
         };
+        // A press the window heard itself means no other program's drag is
+        // over it any more, whatever that program said (it may have died
+        // mid-drag without a leave).
+        let pressed = raw
+            .events
+            .iter()
+            .any(|e| matches!(e, Event::PointerButton { pressed: true, .. }));
+        if pressed {
+            if let Some(incoming) = self.incoming.take() {
+                if incoming.placeholder {
+                    DragAndDrop::clear_payload(ctx);
+                }
+            }
+        }
+        // egui-winit no longer has the hovered files (they come here), and
+        // what is written into one frame's input is gone in the next: hand
+        // them over every frame while they are over the window.
+        if let Some(incoming) = self.incoming.as_ref() {
+            raw.hovered_files = hovered(&incoming.files);
+        }
         raw.events.append(&mut self.pending);
         let ppp = ctx.pixels_per_point();
         for event in events {
@@ -128,8 +148,6 @@ impl OsDrags {
                 let pos = Pos2::new(at.x / ppp, at.y / ppp);
                 raw.events.push(Event::PointerMoved(pos));
                 if let Some(incoming) = self.incoming.as_ref() {
-                    // winit hands hovered files over every frame while they
-                    // are over the window.
                     raw.hovered_files = hovered(&incoming.files);
                 }
             }
@@ -177,8 +195,11 @@ impl OsDrags {
         ctx: &egui::Context,
         rundown: &mut crate::rundown_vm::CoreRundownVm,
     ) {
-        if let Some(end) = self.dnd.as_mut().and_then(OsDnd::take_source_end) {
-            self.source_ended(ctx, end);
+        if let Some(dnd) = self.dnd.as_mut() {
+            if let Some(end) = dnd.take_source_end() {
+                let hears = dnd.hears_release();
+                self.source_ended(ctx, end, hears);
+            }
         }
         let rows = DragAndDrop::payload::<DragPayload>(ctx);
         let library = DragAndDrop::payload::<LibraryDrag>(ctx);
@@ -240,13 +261,20 @@ impl OsDrags {
         }
     }
 
-    fn source_ended(&mut self, ctx: &egui::Context, end: SourceEnd) {
-        if let Some(out) = self.outgoing.as_mut() {
-            out.started = true;
+    fn source_ended(&mut self, ctx: &egui::Context, end: SourceEnd, hears_release: bool) {
+        // Only the drag that went out ends here: the operator may already
+        // be on the next one (on X11 the end comes after the target read
+        // the data).
+        if !self.outgoing.as_ref().is_some_and(|o| o.started) {
+            return;
         }
-        // Where the window did not see the button go up (Windows: the OS
-        // drag had the pointer), it is let go nowhere, so the drag ends.
-        if end != SourceEnd::OverOwnWindow && ctx.input(|i| i.pointer.primary_down()) {
+        // Where the window did not see the button go up (Windows, macOS:
+        // the OS drag had the pointer), it is let go nowhere, so the drag
+        // ends.
+        if !hears_release
+            && end != SourceEnd::OverOwnWindow
+            && ctx.input(|i| i.pointer.primary_down())
+        {
             self.pending.push(Event::PointerButton {
                 pos: NOWHERE,
                 button: PointerButton::Primary,
@@ -468,6 +496,91 @@ mod tests {
             }],
         );
         assert_eq!(raw.dropped_files[0].path(), path.as_path());
+    }
+
+    #[test]
+    fn hovered_files_stay_in_frames_without_a_move() {
+        let (mut d, ctx) = drags();
+        let path = std::path::PathBuf::from("/tmp/logo.png");
+        feed(
+            &mut d,
+            &ctx,
+            vec![
+                TargetEvent::Enter {
+                    formats: vec![caspar_dnd::URI_LIST.into()],
+                    own: false,
+                },
+                TargetEvent::Files(vec![path.clone()]),
+            ],
+        );
+        // A repaint (a clock) with nothing from the other program.
+        let mut raw = RawInput::default();
+        d.raw_input(&ctx, &mut raw);
+        assert_eq!(raw.hovered_files.len(), 1);
+        assert_eq!(raw.hovered_files[0].path.as_ref(), Some(&path));
+    }
+
+    #[test]
+    fn a_press_in_the_window_ends_a_drag_whose_program_went_away() {
+        let (mut d, ctx) = drags();
+        feed(
+            &mut d,
+            &ctx,
+            vec![TargetEvent::Enter {
+                formats: vec![caspar_dnd::RUNDOWN_ITEM.into()],
+                own: false,
+            }],
+        );
+        assert!(d.incoming());
+        let mut raw = RawInput::default();
+        raw.events.push(Event::PointerButton {
+            pos: Pos2::new(5.0, 5.0),
+            button: PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        });
+        d.raw_input(&ctx, &mut raw);
+        assert!(!d.incoming());
+        assert_eq!(DragPayload::from_dnd(&ctx), None);
+    }
+
+    #[test]
+    fn a_late_end_leaves_the_next_drag_alone() {
+        let (mut d, ctx) = drags();
+        // The next drag has not gone out: an end now is the last one's.
+        d.outgoing = Some(Outgoing {
+            key: 1,
+            data: None,
+            started: false,
+        });
+        d.source_ended(&ctx, SourceEnd::Dropped, false);
+        assert!(d.pending.is_empty());
+        assert!(!d.outgoing.as_ref().unwrap().started);
+    }
+
+    #[test]
+    fn only_a_window_that_missed_the_release_is_told() {
+        let press = |ctx: &egui::Context| {
+            let mut raw = RawInput::default();
+            raw.events.push(Event::PointerButton {
+                pos: Pos2::new(5.0, 5.0),
+                button: PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            });
+            ctx.begin_pass(raw);
+        };
+        for (hears, told) in [(false, true), (true, false)] {
+            let (mut d, ctx) = drags();
+            press(&ctx);
+            d.outgoing = Some(Outgoing {
+                key: 1,
+                data: None,
+                started: true,
+            });
+            d.source_ended(&ctx, SourceEnd::Cancelled, hears);
+            assert_eq!(!d.pending.is_empty(), told, "hears_release {hears}");
+        }
     }
 
     #[test]
