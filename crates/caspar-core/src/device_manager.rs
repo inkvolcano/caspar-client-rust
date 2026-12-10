@@ -470,7 +470,10 @@ impl DeviceManager {
         if !state.tick_active {
             state.tick_active = true;
             state.tick_generation += 1;
-            self.spawn_ticker(state.tick_generation);
+            if !self.spawn_ticker(state.tick_generation) {
+                // Try again with the next timed lock rather than never.
+                state.tick_active = false;
+            }
         }
 
         self.inner
@@ -548,7 +551,8 @@ impl DeviceManager {
 
     /// The original's one-second `QTimer`, for as long as `generation` is the
     /// running one.
-    fn spawn_ticker(&self, generation: u64) {
+    /// False when no timer could be started.
+    fn spawn_ticker(&self, generation: u64) -> bool {
         let inner: Weak<Inner> = Arc::downgrade(&self.inner);
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
             let spawned = std::thread::Builder::new()
@@ -572,8 +576,9 @@ impl DeviceManager {
                 });
             if let Err(error) = spawned {
                 tracing::warn!("Could not start the timed channel lock timer: {error}");
+                return false;
             }
-            return;
+            return true;
         };
         runtime.spawn(async move {
             let mut ticks =
@@ -592,5 +597,6 @@ impl DeviceManager {
                 DeviceManager { inner }.timed_lock_tick_update();
             }
         });
+        true
     }
 }
