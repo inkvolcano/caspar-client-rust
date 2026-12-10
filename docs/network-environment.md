@@ -91,7 +91,7 @@ Which connections use it:
 | Web items (HTTP GET/POST), Open Rundown from URL | system proxy | system proxy (`caspar-web`): plain HTTP as `GET http://host/path` to the proxy, HTTPS through `CONNECT host:443` with Qt's headers, SOCKS 5 with the host name (`crates/caspar-web/tests/proxy.rs`; request bytes as Qt sent them to a recording proxy) |
 | Check for Updates, server downloads, bug report relay, sheets | system proxy | system proxy (`reqwest` given `qtcompat::proxy` for each URL in `caspar-updater` and `caspar-sheets`); SOCKS proxies are not used there |
 | Scanner media details | system proxy | system proxy (`caspar_ops::media_info_client::fetch`) |
-| AMCP, rundown repository, NDI LIST | **system proxy too**: on Linux with `http_proxy` set they are tunnelled as `CONNECT host:5250`, which most proxies refuse (known issue 56) | **never a proxy** (deliberate difference) |
+| AMCP, rundown repository, NDI LIST | **system proxy too**: on Linux with `http_proxy` set they are tunnelled as `CONNECT host:5250`, which most proxies refuse (known issue 64) | **never a proxy** (deliberate difference) |
 | CasparCG Template Push (separate tool) | system proxy | not changed by this item |
 
 Proxy authentication: the C++ client has no handler for

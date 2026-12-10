@@ -75,6 +75,12 @@ different, and why.
   `QNetworkAccessManager` (`http::qt_system_proxy`), read by
   `qtcompat::proxy`. A SOCKS proxy is not used for update checks or downloads
   (the original would use one); they go direct instead. <!-- difference: updater/socks-proxy-not-used (no test: needs a SOCKS server on the build machine) -->
+  its `QNetworkAccessManager` and aborts the reply. The cancel is raced
+  against the request and each chunk, so a stalled server does not hold it.
+  Each download writes its own part file, `<package>.<pid>-<n>.part` (the
+  original's is `<package>.part`), so a canceled job still cleaning up never
+  removes the next download's file. Opening the window still removes every
+  `*.part`, as the original does. <!-- difference: updater/close-cancels-download -->
 
 ## Found in the original
 

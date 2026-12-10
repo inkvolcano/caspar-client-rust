@@ -330,7 +330,26 @@ async fn a_timed_lock_set_after_the_last_ended_ticks_on_its_own_clock() {
 }
 
 #[test]
-fn without_a_runtime_the_caller_ticks() {
+fn without_a_runtime_a_timed_lock_still_runs_out() {
+    // The window sets timed locks from its UI thread, which has no tokio
+    // runtime: the lock must end by itself, as the original's QTimer does.
+    let dm = Rig::new().devices;
+    let mut spy = dm.subscribe();
+    dm.set_timed_channel_lock("A", 1, 1);
+    assert_eq!(heard(&mut spy), vec!["lock A 1 true", "tick A 1 1"]);
+    assert!(dm.is_channel_locked("A", 1));
+
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while dm.is_channel_locked("A", 1) && std::time::Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(!dm.is_channel_locked("A", 1), "the lock never ran out");
+    assert!(!dm.is_timed_lock("A", 1));
+    assert_eq!(heard(&mut spy), vec!["lock A 1 false"]);
+}
+
+#[test]
+fn without_a_runtime_the_caller_may_still_tick() {
     let dm = Rig::new().devices;
     let mut spy = dm.subscribe();
     dm.set_timed_channel_lock("A", 1, 0);

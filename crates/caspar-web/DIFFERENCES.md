@@ -102,6 +102,12 @@ Qt gave (`variants.txt.gz`).
   supported, as for servers (`web/digest-ntlm-negotiate-authentication`).
   SOCKS 5 logs in with them as Qt does (only the password method offered).
   Tests: `tests/proxy.rs`, caspar-updater `tests/proxy_login.rs`. <!-- difference: web/proxy-credentials-sent-first -->
+- **The transfer timeout restarts on any bytes read**
+  (`Client::execute_raw`). Qt's `setTransferTimeout` timer restarts when the
+  response head is complete and on each body chunk; the port restarts it on
+  every read that brings bytes, head included. Only a server that trickles
+  its head slower than the timeout behaves differently (the port keeps
+  waiting). The media scanner requests are the only user. <!-- difference: web/transfer-timeout-restarts-any-bytes -->
 
 ## Not ported (yet)
 

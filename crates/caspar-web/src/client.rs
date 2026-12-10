@@ -5,9 +5,11 @@
 //! authentication as Qt's channels and credential cache do it (see
 //! DIFFERENCES.md), gzip/deflate decoding, and the system proxy Qt 6 uses
 //! by default (`qtcompat::proxy`: plain HTTP with the full URL as target,
-//! HTTPS through `CONNECT`, or SOCKS 5).
+//! HTTPS through `CONNECT`, or SOCKS 5). A request may carry
+//! `QNetworkRequest::setTransferTimeout` ([`Client::execute_raw`]).
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -36,6 +38,85 @@ pub struct Reply {
     pub status: i32,
     /// Body.
     pub body: String,
+}
+
+/// A finished reply as bytes, for callers that read `readAll()` themselves
+/// rather than as text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RawReply {
+    /// `HttpStatusCodeAttribute`: 0 when no HTTP response arrived.
+    pub status: i32,
+    /// `readAll()`, decompressed. Empty when the request failed.
+    pub body: Vec<u8>,
+    /// The transfer timeout ran out (Qt's `OperationCanceledError`).
+    pub timed_out: bool,
+}
+
+/// What `QNetworkReplyHttpImplPrivate`'s transfer timer watches: when data
+/// last came in, and the status of the last response head seen, which a
+/// reply cancelled by the timer still reports.
+struct Progress {
+    last: Mutex<Instant>,
+    status: AtomicI32,
+}
+
+impl Progress {
+    fn new() -> Self {
+        Progress {
+            last: Mutex::new(Instant::now()),
+            status: AtomicI32::new(0),
+        }
+    }
+
+    /// `setupTransferTimeout` restarts the timer when data arrives.
+    fn touch(&self) {
+        *self.last.lock().unwrap_or_else(|p| p.into_inner()) = Instant::now();
+    }
+
+    fn set_status(&self, status: i32) {
+        self.status.store(status, Ordering::Relaxed);
+    }
+
+    fn status(&self) -> i32 {
+        self.status.load(Ordering::Relaxed)
+    }
+
+    /// Resolves once `timeout` has passed with nothing coming in.
+    async fn idle_for(&self, timeout: Duration) {
+        loop {
+            let deadline = *self.last.lock().unwrap_or_else(|p| p.into_inner()) + timeout;
+            if Instant::now() >= deadline {
+                return;
+            }
+            tokio::time::sleep_until(deadline.into()).await;
+        }
+    }
+}
+
+/// A channel taken by [`Client::acquire`]. Dropping it unreleased (the
+/// request was cancelled, by its transfer timeout or by dropping the future)
+/// frees the channel and closes its connection, as `QNetworkReply::abort`
+/// does, so a cancelled request never holds one of the host's six.
+struct Lease<'a> {
+    client: &'a Client,
+    key: &'a PoolKey,
+    channel: usize,
+    released: bool,
+}
+
+impl Lease<'_> {
+    fn release(mut self, conn: Option<Connection>) {
+        self.released = true;
+        self.client.release(self.key, self.channel, conn);
+    }
+}
+
+impl Drop for Lease<'_> {
+    fn drop(&mut self) {
+        if !self.released {
+            self.client.release(self.key, self.channel, None);
+        }
+    }
 }
 
 trait Stream: AsyncRead + AsyncWrite + Unpin + Send {}
@@ -644,6 +725,7 @@ impl Client {
     async fn exchange(
         conn: &mut Connection,
         request: &[u8],
+        progress: &Progress,
     ) -> Result<(http::ResponseHead, Vec<u8>, bool), bool> {
         // Err(true): nothing came back, the request may be retried
         if conn.stream.write_all(request).await.is_err() || conn.stream.flush().await.is_err() {
@@ -662,8 +744,12 @@ impl Client {
                     return Err(!had_data);
                 }
                 Ok(n) => {
+                    progress.touch();
                     if parser.feed(&buf[..n]).is_err() {
                         return Err(false);
+                    }
+                    if let Some(head) = parser.head() {
+                        progress.set_status(head.status as i32);
                     }
                     if parser.is_done() {
                         let head = parser.head().cloned().unwrap();
@@ -717,8 +803,15 @@ impl Client {
         url: &QUrl,
         body: Option<&[u8]>,
         url_for_last_authentication: &mut Option<QUrl>,
+        progress: &Progress,
     ) -> Outcome {
         let (channel, existed) = self.acquire(key).await;
+        let lease = Lease {
+            client: self,
+            key,
+            channel,
+            released: false,
+        };
         if existed {
             // QHttpThreadDelegate::startRequest on a cached connection
             if let Some((user, password)) = self.fetch_cached_credentials(url, "") {
@@ -736,7 +829,7 @@ impl Client {
                 match Self::connect(key).await {
                     Ok(c) => conn = Some(c),
                     Err(_) => {
-                        self.release(key, channel, None);
+                        lease.release(None);
                         return Outcome::Failed;
                     }
                 }
@@ -760,7 +853,7 @@ impl Client {
                     .flatten()
                     .as_deref(),
             );
-            match Self::exchange(conn.as_mut().unwrap(), &request).await {
+            match Self::exchange(conn.as_mut().unwrap(), &request, progress).await {
                 Ok((head, body_bytes, reusable)) => {
                     if !reusable {
                         conn = None;
@@ -778,7 +871,7 @@ impl Client {
                             Challenge::Unsupported => {}
                         }
                     }
-                    self.release(key, channel, conn);
+                    lease.release(conn);
                     return Outcome::Done(head, body_bytes);
                 }
                 Err(retryable) => {
@@ -786,7 +879,7 @@ impl Client {
                     if reused && retryable && attempts < 3 {
                         continue;
                     }
-                    self.release(key, channel, None);
+                    lease.release(None);
                     return Outcome::Failed;
                 }
             }
@@ -795,6 +888,48 @@ impl Client {
 
     /// Perform a GET or POST and follow it to its final reply.
     pub async fn execute(&self, method: Method, url: QUrl, body: Option<Vec<u8>>) -> Reply {
+        let raw = self.execute_raw(method, url, body, None).await;
+        Reply {
+            status: raw.status,
+            body: http::body_text(&raw.body),
+        }
+    }
+
+    /// [`Client::execute`] with the body as bytes and, when given, Qt's
+    /// transfer timeout (`QNetworkRequest::setTransferTimeout`): the request
+    /// is abandoned once that long passes with no data coming in, counted
+    /// from the start (so a host that never accepts, or accepts and never
+    /// answers, ends after `timeout`). A cancelled reply keeps the status of
+    /// a response head that had already arrived, with an empty body.
+    pub async fn execute_raw(
+        &self,
+        method: Method,
+        url: QUrl,
+        body: Option<Vec<u8>>,
+        transfer_timeout: Option<Duration>,
+    ) -> RawReply {
+        let progress = Progress::new();
+        let work = self.follow(method, url, body, &progress);
+        match transfer_timeout {
+            None => work.await,
+            Some(timeout) => tokio::select! {
+                reply = work => reply,
+                _ = progress.idle_for(timeout) => RawReply {
+                    status: progress.status(),
+                    body: Vec::new(),
+                    timed_out: true,
+                },
+            },
+        }
+    }
+
+    async fn follow(
+        &self,
+        method: Method,
+        url: QUrl,
+        body: Option<Vec<u8>>,
+        progress: &Progress,
+    ) -> RawReply {
         let mut method = method;
         let mut url = url;
         let mut body = body;
@@ -804,9 +939,10 @@ impl Client {
         // A reply that fails after a redirect keeps the redirect's status
         // (HttpStatusCodeAttribute is not cleared), with no body.
         let mut status = 0;
-        let failed = |status: i32| Reply {
+        let failed = |status: i32| RawReply {
             status,
-            body: String::new(),
+            body: Vec::new(),
+            timed_out: false,
         };
         loop {
             let scheme = url.scheme().to_string();
@@ -836,6 +972,7 @@ impl Client {
                     &url,
                     body.as_deref(),
                     &mut url_for_last_authentication,
+                    progress,
                 )
                 .await
             {
@@ -878,9 +1015,10 @@ impl Client {
                 },
                 None => raw_body,
             };
-            return Reply {
+            return RawReply {
                 status,
-                body: http::body_text(&decoded),
+                body: decoded,
+                timed_out: false,
             };
         }
     }
