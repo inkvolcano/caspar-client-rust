@@ -1,0 +1,14 @@
+# One template file per line; \n and \r are line breaks.
+<html><script>window.sheetConnection = { "tab": "LINEUP", "homelineup": "12", "awaylineup": "12" };</script></html>
+<script>window.sheetConnection = {"tab":"CALENDAR","key":"row"};</script>
+<script>window.sheetConnection={ 'tab': 'TEAMS', 'team': '1', 'sets': 'NUMBER:digit' };</script>
+<script>window.sheetConnection = { "tab": "X", "sets": "ID" , "a": "0", "b": "-3", "c": "abc", "d": " 4 " };</script>
+<script>window.sheetConnection = { "homelineup": "12" };</script>
+<script>window.sheetConnection = {};</script>
+<script>var nothing = 1;</script>
+<script>window.sheetConnection = { "tab": "ONLY" };</script>
+<script>\nwindow.sheetConnection = {\r\n  "tab": "MULTI",\r\n  "field": "2"\r\n};\n</script>
+<img src="data:image/png;base64,AAAA+/==window.sheetConnection = { tab: x }"><script>window.sheetConnection = { "tab": "AFTER", "k": "3" };</script>
+\xef\xbb\xbf<script>window.sheetConnection = { "tab": "BOM", "sets": "NAME: DIGIT " };</script>
+<script>window.sheetConnection = { "tab": "A" }; window.sheetConnection = { "tab": "B" };</script>
+<script>window.sheetConnection  =  { "tab" : "SPACED" , "x-y": "2", "key": "pick" };</script>

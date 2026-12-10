@@ -1,0 +1,44 @@
+case cache|[{"ID":"1","REFERENCE":"R1","QUESTION":"Why?"},{"ID":"2","REFERENCE":"R2","QUESTION":"How?"}]
+  columns [ID] [REFERENCE] [QUESTION]
+  row [ID]=[1] [QUESTION]=[Why?] [REFERENCE]=[R1]
+  row [ID]=[2] [QUESTION]=[How?] [REFERENCE]=[R2]
+case cache|[{"NAME":"A","NUMBER":7,"ON":true,"X":null,"F":1.5}]
+  columns [NAME] [NUMBER] [ON] [X] [F]
+  row [F]=[1.5] [NAME]=[A] [NUMBER]=[7] [ON]=[true] [X]=[]
+case cache|[]
+  columns 
+case cache|{"error":"Sheet not found"}
+  columns 
+case cache|not json
+  columns 
+case cache|[1,"two",{"A":"a"}]
+  columns [A]
+  row [A]=[a]
+case cache|[{"A": "1" , "B":"2"}, {"C":"3"}]
+  columns [A] [B]
+  row [A]=[1] [B]=[2]
+  row [C]=[3]
+case cache|[{"KEY WITH SPACE":"v","\xc3\x9cn\xc3\xafcode":"w","esc\\\\"aped":"x"}]
+  columns [KEY WITH SPACE] [\xc3\x9cn\xc3\xafcode] [aped]
+  row [KEY WITH SPACE]=[v] [esc"aped]=[x] [\xc3\x9cn\xc3\xafcode]=[w]
+case api|{"range":"LINEUP!A1:C3","majorDimension":"ROWS","values":[["ID","NAME","NUMBER"],["1","Ana","7"],["2","Bo"]]}
+  columns [ID] [NAME] [NUMBER]
+  row [ID]=[1] [NAME]=[Ana] [NUMBER]=[7]
+  row [ID]=[2] [NAME]=[Bo] [NUMBER]=[]
+case api|{"values":[["ID","","NAME"],["1","skip","Ana"]]}
+  columns [ID] [NAME]
+  row [ID]=[1] [NAME]=[Ana]
+case api|{"values":[["ID"]]}
+  columns 
+case api|{"values":[]}
+  columns 
+case api|{}
+  columns 
+case api|{"values":[["A","B"],[],["x","y","z"],[1,true]]}
+  columns [A] [B]
+  row [A]=[] [B]=[]
+  row [A]=[x] [B]=[y]
+  row [A]=[1] [B]=[true]
+case api|{"values":[["DUP","DUP"],["first","second"]]}
+  columns [DUP] [DUP]
+  row [DUP]=[second]
