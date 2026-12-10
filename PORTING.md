@@ -41,8 +41,8 @@ order the work happens in, and states the rules the port follows.
 | `Repository/` | 390 | `caspar-repository` | rundown repository + RRUP device |
 | `Web/` | 139 | `caspar-web` | HTTP GET/POST actions |
 | `Ndi/` + `lib/ndi` | 751 | `caspar-ndi` | runtime-loaded NDI SDK |
-| `Core/Sql`, `DatabaseManager` | 2,804 SQL + manager | `caspar-db` | rusqlite, same schema and 55 change scripts |
-| `Core/Models`, `Core/Commands` (45 command types) | ~10,000 | `caspar-core` | commands, XML (de)serialisation, registries |
+| `Core/Sql`, `DatabaseManager`, `Core/Models` | 2,804 SQL + manager | `caspar-db` | rusqlite, same schema and 55 change scripts; owns the model types |
+| `Core/Commands` (45 command types) | ~9,000 | `caspar-core` | commands, XML (de)serialisation, registries |
 | `Core/` managers (Device, Event, Gpi, Osc, Library, Thumbnail) | ~5,000 | `caspar-core` | event bus replaces Qt signals |
 | `Widgets/Rundown` (autoplay, groups, timing) | 42,294 | `caspar-rundown` + `caspar-ui` | logic split out of the widgets first |
 | `Widgets/Inspector` | 11,103 | `caspar-ui` | |
@@ -80,6 +80,12 @@ Each step is one or more reviewable pull requests.
 - Where the original would index past the end of a malformed server reply
   (for example a `THUMBNAIL LIST` line with no size), the port skips the line
   instead of crashing.
+- `caspar-db`: a `GpiPort` row whose `Action` is not a playout type made
+  `Playout::fromString` throw and the client exit; the row is now skipped and
+  logged.
+- `caspar-db`: the library queries filtered by device pasted each address
+  between quotes into the SQL, so an address containing `'` broke the query and
+  the list came back empty. The addresses are now bound as parameters.
 
 ## Working in parallel
 
