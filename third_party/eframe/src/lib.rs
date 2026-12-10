@@ -216,7 +216,7 @@ pub use native::file_storage::storage_dir;
 pub use native::viewport_owner;
 
 /// winit, for the windows [`viewport_owner::window`] returns
-/// (caspar-client-rust patch).
+/// (Patch (CasparCG client)).
 #[cfg(not(target_arch = "wasm32"))]
 pub use winit;
 

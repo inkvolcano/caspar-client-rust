@@ -1143,7 +1143,7 @@ impl Viewport {
 
         let viewport_id = self.ids.this;
 
-        // caspar-client-rust patch: the owner window named for this viewport.
+        // Patch (CasparCG client): the owner window named for this viewport.
         let window_attributes = super::viewport_owner::apply_owner(
             viewport_id,
             egui_winit::apply_monitor_to_window_attributes(

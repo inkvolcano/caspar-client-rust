@@ -1,32 +1,30 @@
-# Patched upstream crates
+# Patched third-party crates
 
-Each directory is a published crate copied unchanged from crates.io, plus the
-small patch described here, used through `[patch.crates-io]` in the workspace
-`Cargo.toml`. Keep the patch small and marked with a
-`caspar-client-rust patch` comment, so it can be carried to a new upstream
-version and offered upstream. When upgrading the crate: copy the new release
-here, re-apply the patch, and run the tests named below.
+Copies of crates.io releases with small patches, used through
+`[patch.crates-io]` in the root `Cargo.toml`. Each patch closes a toolkit
+limit from `docs/egui-limits.md`; every changed place is marked
+`Patch (CasparCG client)` in the code.
 
-## eframe 0.38.0 (EL-2: dialogs as real modal system windows)
+| Crate | Release | Patch | Why |
+|---|---|---|---|
+| `epaint` | 0.38.0 | `src/text/lcd.rs` (new), `text/mod.rs`, `text/font_face.rs`, `text/glyph_atlas.rs` | Sub-pixel (ClearType) glyphs in the font atlas: EL-12b, `docs/cleartype.md` |
+| `egui_glow` | 0.38.0 | `src/lcd.rs` (new), `lib.rs`, `painter.rs`, `shader/fragment.glsl` | Draws those glyphs with dual-source blending and Qt's gamma blend: EL-12b |
+| `eframe` | 0.38.0 | `src/native/viewport_owner.rs` (new, `eframe::viewport_owner`), `native/mod.rs`, `lib.rs` (also re-exports `winit`), `native/glow_integration.rs`, `native/wgpu_integration.rs` | A viewport can name its owner window (set at creation on Windows) and its live winit window can be looked up, for dialogs owned by their window and blocked like Qt's `exec()`: EL-2, `crates/caspar-ui/src/native_dialogs.rs`; tested by `crates/caspar-ui/tests/native_dialog_window.rs` |
 
-egui's `ViewportBuilder` has no owner or parent window, so a dialog opened as
-its own viewport was a free-standing top-level window. Qt dialogs belong to
-the window that opened them.
+The copies drop the crates' `Cargo.lock`, benches and examples (and their
+`[[bench]]` / `[[example]]` sections), and eframe's `src/web/` (the wasm
+backend, never built for the client); nothing else differs from the release
+outside the files listed.
 
-- `src/native/viewport_owner.rs` (new, re-exported as `eframe::viewport_owner`):
-  `set_owner(child, owner)` names the window that owns a viewport before its
-  window is created; `window(id)` returns a viewport's live winit window
-  (held weakly, so a closed window is gone); `open_viewports()` lists them.
-  `eframe::winit` is re-exported for the window type.
-- `src/native/glow_integration.rs`, `src/native/wgpu_integration.rs`: every
-  window creation (root and other viewports) passes its attributes through
-  `viewport_owner::apply_owner` and records the window with
-  `viewport_owner::created`. On Windows the owner becomes
-  `WindowAttributesExtWindows::with_owner_window`; winit 0.30 has no
-  creation-time owner elsewhere, so the client sets X11/macOS hints afterwards
-  (`caspar_screens::modal`).
+## Rules
 
-Tested by `crates/caspar-ui/tests/native_dialog_window.rs` (a real window
-under Xvfb) and `caspar_common::os_window` unit tests. Upstream: a
-`ViewportBuilder::with_parent` field would replace this patch (to offer as an
-egui PR).
+- Keep a patch small and in its own marked hunks, so it can go upstream and so
+  a newer release can be taken by copying it in and re-applying the hunks.
+- `tools/third-party-diff.sh` downloads each release and prints the copy's
+  difference from it. Check it lists only the files above.
+- Upgrading egui: copy the new release of each crate here, re-apply the hunks
+  (the diff from the script), run `cargo test -p caspar-cleartype` under
+  `xvfb-run` and the egui_glow / epaint unit tests:
+  `cargo test --manifest-path third_party/egui_glow/Cargo.toml --lib --config 'patch.crates-io.epaint.path="<abs>/third_party/epaint"'`.
+- Another limit that needs a patch to one of these crates adds its hunks to the
+  same copy and a row to the table.

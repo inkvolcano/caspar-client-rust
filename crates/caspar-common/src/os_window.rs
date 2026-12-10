@@ -248,8 +248,13 @@ impl OsWindow {
         // be overwritten by the second before the caller sees it.
         let passes = ctx.options(|o| o.max_passes);
         ctx.options_mut(|o| o.max_passes = std::num::NonZeroUsize::MIN);
-        let (inner, close_requested, native) =
-            ctx.show_viewport_immediate(viewport, builder, |ui, class| {
+        // A panic in the contents is caught inside the dialog's own pass and
+        // raised again once egui has finished that pass: unwinding through
+        // egui's immediate-viewport pass would leave the dialog's root Ui
+        // borrowed, and every later pass of the client would panic in egui,
+        // outside the window's panic guard.
+        let shown = ctx.show_viewport_immediate(viewport, builder, |ui, class| {
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 let close = ui.input(|i| i.viewport().close_requested());
                 if close && keep_on_close {
                     ui.ctx()
@@ -295,8 +300,13 @@ impl OsWindow {
                     }
                 }
                 (inner, close, native)
-            });
+            }))
+        });
         ctx.options_mut(|o| o.max_passes = passes);
+        let (inner, close_requested, native) = match shown {
+            Ok(shown) => shown,
+            Err(panic) => std::panic::resume_unwind(panic),
+        };
         if self.modal && native {
             block_parent(ctx, id, viewport);
         }

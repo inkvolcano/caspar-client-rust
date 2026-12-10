@@ -1,4 +1,4 @@
-//! Owner windows for viewports (caspar-client-rust patch, see
+//! Owner windows for viewports (Patch (CasparCG client), see
 //! `third_party/README.md`).
 //!
 //! egui's `ViewportBuilder` has no owner or parent window, so a viewport

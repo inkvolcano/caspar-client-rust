@@ -3,7 +3,7 @@ mod epi_integration;
 mod event_loop_context;
 pub mod run;
 
-/// Owner windows for viewports (caspar-client-rust patch).
+/// Owner windows for viewports (Patch (CasparCG client)).
 #[cfg(any(feature = "glow", feature = "wgpu_no_default_features"))]
 pub mod viewport_owner;
 

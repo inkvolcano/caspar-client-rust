@@ -631,6 +631,12 @@ pub fn mark_exec(ctx: &Context) {
     ctx.data_mut(|d| d.insert_temp(exec_key(), pass));
 }
 
+/// Forgets [`mark_exec`]: a dialog that panicked while being drawn no
+/// longer holds the window's shortcuts (`caspar_ui::native_dialogs::sync`).
+pub fn clear_exec(ctx: &Context) {
+    ctx.data_mut(|d| d.remove::<u64>(exec_key()));
+}
+
 /// A dialog called [`mark_exec`] in this pass or the one before: true while
 /// the keys of a pass are read, before the dialog is drawn again.
 pub fn exec_open(ctx: &Context) -> bool {

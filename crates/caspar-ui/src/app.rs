@@ -2257,10 +2257,14 @@ impl eframe::App for CasparApp {
         self.hosted.media.attach_template_view(frame);
         // A panic outside the panels (a menu, a dialog) skips the rest of the
         // frame rather than ending the process and playout with it.
-        if let Err(caught) = caspar_log::crash::catch("the window", || self.frame(ui)) {
-            self.guard.record(crate::panel_guard::FRAME, caught);
-            ctx.request_repaint();
-        }
+        let frame_panicked =
+            if let Err(caught) = caspar_log::crash::catch("the window", || self.frame(ui)) {
+                self.guard.record(crate::panel_guard::FRAME, caught);
+                ctx.request_repaint();
+                true
+            } else {
+                false
+            };
         // What this frame's keys, clicks, menus and OSC triggers played goes
         // to the servers now, as the original sends from inside the key or
         // signal handler, not at the start of the next frame, which may be
@@ -2280,7 +2284,7 @@ impl eframe::App for CasparApp {
         self.guard.window_banner(&ctx);
         // Every dialog has been shown: their owners and the modal block
         // (Qt's exec()) go to the operating system before the pass ends.
-        crate::native_dialogs::sync(&ctx);
+        crate::native_dialogs::sync(&ctx, frame_panicked);
         self.frame_stats.frame(&ctx, began, frame.info().cpu_usage);
         self.first_frame.frame_built();
         crate::frame_stats::watchdog_end();
@@ -2288,6 +2292,7 @@ impl eframe::App for CasparApp {
 
     /// The window has closed: `main` after `application.exec()`.
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        crate::native_dialogs::release_all();
         self.finish_restart();
         self.shut_down();
     }

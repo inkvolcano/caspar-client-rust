@@ -209,7 +209,7 @@ fn create_window_for_viewport(
         builder,
         event_loop,
     );
-    // caspar-client-rust patch: the owner window named for this viewport.
+    // Patch (CasparCG client): the owner window named for this viewport.
     let window_attributes = super::viewport_owner::apply_owner(viewport_id, window_attributes);
     if window_attributes.transparent()
         && gl_config.supports_transparency() == Some(false)

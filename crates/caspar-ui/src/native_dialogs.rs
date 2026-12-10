@@ -37,8 +37,21 @@ fn handle(id: ViewportId) -> Option<RawWindowHandle> {
 
 /// After the window's pass (every dialog has been shown): tells the
 /// operating system which windows are dialogs and which are blocked.
-pub fn sync(ctx: &egui::Context) -> ModalChanges {
-    let shown = os_window::shown_this_pass(ctx);
+///
+/// `frame_panicked`: the pass was cut short by a panic the window caught. A
+/// dialog whose contents panic is shown again every pass and never gets to
+/// read its close button, so it must not keep the main window blocked: the
+/// operator still needs the panic Esc and the F-keys. Such a pass counts as
+/// no dialog shown, and the dialog's hold on the window's shortcuts is
+/// dropped. (Qt would have crashed; playout going on behind a locked window
+/// would be worse.)
+pub fn sync(ctx: &egui::Context, frame_panicked: bool) -> ModalChanges {
+    let shown = if frame_panicked {
+        caspar_common::dialog::clear_exec(ctx);
+        Vec::new()
+    } else {
+        os_window::shown_this_pass(ctx)
+    };
     let windows = viewport_owner::open_viewports();
     let changes = {
         let mut modal = MODAL.lock().unwrap_or_else(|e| e.into_inner());
@@ -68,4 +81,33 @@ pub fn sync(ctx: &egui::Context) -> ModalChanges {
         viewport_owner::set_owner(*id, None);
     }
     changes
+}
+
+/// The windows blocked now (none while no modal dialog is open).
+pub fn blocked() -> Vec<ViewportId> {
+    MODAL
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .map(|m| m.blocked().collect())
+        .unwrap_or_default()
+}
+
+/// Lets every blocked window take input again and forgets the dialogs: the
+/// window is closing. Windows must not be left disabled behind the client.
+pub fn release_all() {
+    let blocked = {
+        let mut modal = MODAL.lock().unwrap_or_else(|e| e.into_inner());
+        let blocked: Vec<ViewportId> = modal
+            .as_ref()
+            .map(|m| m.blocked().collect())
+            .unwrap_or_default();
+        *modal = None;
+        blocked
+    };
+    for id in blocked {
+        if let Some(h) = handle(id) {
+            caspar_screens::modal::set_input_enabled(h, true);
+        }
+    }
 }
