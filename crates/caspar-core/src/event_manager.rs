@@ -8,8 +8,8 @@
 use std::sync::{Arc, Mutex};
 
 use crate::bus::{Bus, Subscription};
-use crate::deps::{rundown, LibraryModel};
 use crate::events::{AddRundownItemEvent, Event};
+use crate::interfaces::{rundown, LibraryModel};
 use crate::sync::lock;
 
 /// Labels for the exits of a gateway, by gateway id.

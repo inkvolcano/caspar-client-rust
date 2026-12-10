@@ -4,7 +4,7 @@ use chrono::{Duration, NaiveDate, NaiveDateTime};
 
 use caspar_common::bug_report_rules as rules;
 use caspar_updater::bug_report::{self, BugReportEnv};
-use caspar_updater::deps::{ClientFacts, Device, Devices};
+use caspar_updater::host::{ClientFacts, DeviceModel, Devices};
 
 fn at(y: i32, m: u32, d: u32, h: u32, min: u32) -> NaiveDateTime {
     NaiveDate::from_ymd_opt(y, m, d)
@@ -146,14 +146,14 @@ fn which_dumps_go() {
 
 struct OneServer;
 impl Devices for OneServer {
-    fn all(&self) -> Vec<Device> {
-        vec![Device {
+    fn all(&self) -> Vec<DeviceModel> {
+        vec![DeviceModel {
             name: "Studio".into(),
             address: "127.0.0.1".into(),
             port: 5250,
             template_path: std::env::var("BUGREPORT_TEMPLATES").unwrap_or_default(),
             media_path: "D:/media".into(),
-            ..Device::default()
+            ..DeviceModel::default()
         }]
     }
     fn set_server_path(&self, _: &str, _: &str) {}

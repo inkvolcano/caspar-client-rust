@@ -1,0 +1,31 @@
+# qtcompat: differences from Qt
+
+`tests/differential.rs` compares qtcompat with Qt 6.4.2 on random inputs (work item 170); the
+cases it lets through are listed in its `known_difference` function, with these reasons.
+
+- **`to_double` returns `None` on overflow.** `QString::toDouble("1e400", &ok)` sets `ok` false
+  and returns infinity. `to_double` gives `None` (Qt's `ok`); `to_double_or_zero` gives the
+  value Qt returns, infinity included, for code that calls `toDouble()` without `ok`.
+- **`QUrl::resolved` with a whole "./" or "../" path.** Qt's `removeDotsFromPath` skips the
+  prefix and then copies one more character, the string's NUL terminator, so
+  `QUrl("a:b").resolved(QUrl("./"))` is "a:%00" (and invalid when the base has an
+  authority but no host). The port stops at the end and gives "a:". Only a base with no '/'
+  in its path and no host reaches this, which an HTTP redirect never has.
+
+- **Georgian capitals and unassigned code points in a host name.** Qt 6.4 maps host names with
+  its own UTS #46 table, from Unicode 14, which disallows U+10A0..U+10CD and every code point
+  Unicode 14 had not assigned; the idna crate's newer table maps the Georgian capitals to the
+  small letters and lets unassigned code points through. `QUrl("http://\u{10b9}.de/")` is
+  invalid in Qt and valid here.
+
+Found and fixed by the differential test (each now matches Qt):
+
+- `toInt`/`toLongLong` skip only ASCII whitespace (C `isspace`), and stop at a NUL: "5\0x" is 5.
+  `toDouble` skips Unicode whitespace and reads U+2212 MINUS SIGN as '-', but rejects a signed
+  "nan", and an out-of-range value is not ok.
+- `QHostAddress` and a URL's IPv4 host reject non-ASCII text after an embedded NUL as Qt does.
+- An IPvFuture host Qt cannot parse leaves what it parsed so far in `host()`.
+- `QUrl::fromEncoded` reads bad UTF-8 as `QString::fromUtf8` does (one U+FFFD per byte).
+- `QUrl::toAce` forbids a leading dot, and for non-ASCII names only maps, normalises and
+  punycode-encodes: it does not reject joiners, a leading combining mark or an `xn--` label
+  that does not decode.

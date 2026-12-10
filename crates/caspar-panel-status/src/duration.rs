@@ -128,8 +128,9 @@ impl Duration {
         let painter = ui.painter_at(avail);
 
         let lcd_rect = egui::Rect::from_min_size(origin + LCD_OFFSET, LCD_SIZE);
-        lcd::text(&painter, lcd_rect, &shadow_text, shadow);
-        lcd::text(&painter, lcd_rect, &display, colour);
+        // The form's QLCDNumber: 11 digits, Flat.
+        lcd::qt_number(&painter, lcd_rect, &shadow_text, 11, shadow);
+        lcd::qt_number(&painter, lcd_rect, &display, 11, colour);
 
         let row_top = origin.y + FRAME_SIZE.y;
         let text_colour = ui.visuals().text_color();

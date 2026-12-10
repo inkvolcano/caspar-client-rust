@@ -1,0 +1,7 @@
+# Performance: fixed readings (the live ones change every poll).
+panel | Performance
+size | 300 | 110
+now | 2026-12-10T12:34:56Z
+stat | client | 2.5 | 1.2
+stat | server | -- | --
+stat | system | 61.0 | 82.4

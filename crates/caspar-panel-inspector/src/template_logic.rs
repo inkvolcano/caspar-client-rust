@@ -9,7 +9,7 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 
-use crate::deps::{KeyValue, SheetConnection, SheetRow};
+use crate::host::{KeyValue, SheetConnection, SheetRow};
 
 /// The edit modes of a template data row (`NumericValueDelegate::Mode`).
 pub mod mode {
@@ -79,7 +79,7 @@ pub fn step_value(mode: i32, text: &str, cycle_values: &str, up: bool) -> Option
             } else {
                 0
             };
-            let current = qtcompat::to_double(trimmed).unwrap_or(0.0);
+            let current = qtcompat::to_double_or_zero(trimmed);
             let value = if up { current + step } else { current - step };
             if mode == mode::INTEGER {
                 let int = value as i32;
@@ -290,7 +290,7 @@ pub fn expected_base_row(
 }
 
 /// The freshness label: text and colour class (0 grey, 1 amber, 2 red).
-pub fn freshness(origin: &crate::deps::SheetRowsOrigin) -> (String, u8) {
+pub fn freshness(origin: &crate::host::SheetRowsOrigin) -> (String, u8) {
     let source = origin.describe();
     let Some(seconds) = origin.age_seconds else {
         return (
@@ -533,7 +533,7 @@ mod tests {
 
     #[test]
     fn freshness_by_age() {
-        use crate::deps::{SheetRowsOrigin, SheetSource};
+        use crate::host::{SheetRowsOrigin, SheetSource};
         let mut origin = SheetRowsOrigin {
             source: SheetSource::Cache,
             ..Default::default()

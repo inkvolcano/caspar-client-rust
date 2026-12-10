@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 
 use caspar_common::readiness_rules::{self as rules, Finding, Item, Kind, Server};
 
-use crate::deps::{CommandKind, Devices, ItemId, MissingMedia, Rundown, Sheets, SheetsProject};
+use crate::host::{CommandKind, Devices, ItemId, MissingMedia, Rundown, Sheets, SheetsProject};
 
 /// A sheet read counts as failed after this long.
 pub const SHEET_WAIT_MS: u64 = 20_000;
@@ -317,7 +317,7 @@ impl Readiness {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::{DeviceInfo, ItemData, SheetConnection, TemplateData};
+    use crate::host::{DeviceInfo, ItemData, SheetConnection, TemplateData};
     use crate::mock::{MockDevices, MockRundown};
 
     struct Missing(bool, Vec<(ItemId, String)>);

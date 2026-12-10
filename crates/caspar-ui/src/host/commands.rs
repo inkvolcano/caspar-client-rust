@@ -15,15 +15,14 @@
 //! | Mark > All as Used / Unused | `setAllUsed` | `MarkAllAsUsed`/`MarkAllAsUnused` |
 //! | Go to Top / Bottom | `rundownGoTo(bottom)`; the active tab's `goToEdge` | `RundownAction::GoToEdge` on the focused tab |
 //! | Lock Rundown | `LockRundownEvent(checked)`; the focused tab's `setLocked` | `RundownCommand::Lock(checked)` |
-//! | Disable Commands | `setDisableCommands(checked)` on every server | [`set_disable_commands`](caspar_core::deps::CasparDevice::set_disable_commands) on every server |
+//! | Disable Commands | `setDisableCommands(checked)` on every server | [`set_disable_commands`](caspar_core::interfaces::CasparDevice::set_disable_commands) on every server |
 //! | Edit > Undo / Redo | the active tab's stack in the `QUndoGroup` | `Rundown::undo`/`redo` |
 //! | Copy / Paste Item Properties | `CopyItemPropertiesEvent` / `PasteItemPropertiesEvent` to the active tab | `RundownCommand::CopyItemProperties`/`PasteItemProperties` |
 //! | Allow Remote Triggering | `AllowRemoteTriggeringEvent(checked)`; the active tab's switch and its OSC subscriptions | `RundownCommand::AllowRemoteTriggering(checked)`; `remote_triggers` subscribes from the rundown |
+//! | View > Split Horizontal / Vertical (Ctrl+\\, Ctrl+Shift+\\) | `RundownWidget::splitHorizontal`/`splitVertical` (`toggleSplitView`) | `RundownCommand::SplitHorizontal`/`SplitVertical` |
 //! | View > Compact View | `CompactViewEvent(checked)`; the rundown's dropdown sets the check back | the shell's check, which the rundown panel follows |
-//! | View > Split Horizontal / Split Vertical | `RundownWidget::splitHorizontal` / `splitVertical` | `RundownCommand::SplitHorizontal`/`SplitVertical` |
 //! | Settings > Hotkeys Trigger Bank n | `AssignBankEvent(n)`; the active tab's `assignBank` | [`CoreRundownVm::assign_bank`](crate::rundown_vm::CoreRundownVm::assign_bank) ([`run_action`]) |
-//! | Ctrl+] / Ctrl+[ | `RundownWidget`'s tab cycling actions on the focused pane | `Workspace::next_tab`/`previous_tab` ([`run_action`]) |
-//! | Ctrl+F / Esc in the search field | `RundownWidget::showSearch` / `hideSearch` | `RundownPanel::show_search`/`hide_search` ([`run_action`]) |
+//! | Esc in the search field | `RundownWidget::hideSearch` | `RundownPanel::hide_search` ([`run_action`]) |
 //! | Playout > Stop ... Play Now, and their hotkeys | `MainWindow::executeStop` and friends: `ExecutePlayoutCommandEvent(type)`; the active tab's `executeCommand(type, KeyPress, nullptr, true)` | [`HostedPanels::execute_playout`] with the window's preview redirect |
 //!
 //! The OSC and GPI triggers themselves are not here (`crate::remote`, `crate::gpi`).
@@ -144,6 +143,16 @@ pub fn run(
                 hosted.ops.forget_media_info();
             }
         },
+        // View > Split Horizontal / Split Vertical (Ctrl+\, Ctrl+Shift+\):
+        // `RundownWidget::splitHorizontal` and `splitVertical`, the same
+        // toggle as the rundown's own menu (the same orientation again
+        // closes the split, the other one turns it).
+        Command::SplitHorizontal => {
+            rundown.apply(RundownAction::Rundown(RundownCommand::SplitHorizontal))
+        }
+        Command::SplitVertical => {
+            rundown.apply(RundownAction::Rundown(RundownCommand::SplitVertical))
+        }
         Command::MarkAsUsed => rundown.apply(RundownAction::Rundown(RundownCommand::MarkAsUsed)),
         Command::MarkAsUnused => {
             rundown.apply(RundownAction::Rundown(RundownCommand::MarkAsUnused))
@@ -185,33 +194,25 @@ pub fn run(
                 disable_commands(&services.core.devices, shell.is_checked(command));
             }
         }
-        // View > Split Horizontal / Split Vertical go straight to
-        // `RundownWidget::splitHorizontal` / `splitVertical`, as the rundown's
-        // own dropdown entries do.
-        Command::SplitHorizontal => {
-            rundown.apply(RundownAction::Rundown(RundownCommand::SplitHorizontal))
-        }
-        Command::SplitVertical => {
-            rundown.apply(RundownAction::Rundown(RundownCommand::SplitVertical))
-        }
         _ => unreachable!("COMMANDS lists every command handled above"),
     }
     true
 }
 
-/// The hotkey actions that are not menu commands: the hidden Trigger Bank
-/// actions (`fireAssignBankEvent`), `RundownWidget`'s tab cycling and its
-/// search shortcuts. Every [`Action`] other than [`Action::Command`] is
-/// handled; returns false for a command.
+/// The hotkey actions that are not menu commands and that the window does
+/// not run itself (it runs Ctrl+], Ctrl+[ and Ctrl+F in
+/// `CasparApp::apply_key_effects`): the hidden Trigger Bank actions
+/// (`fireAssignBankEvent`) and the search field's Esc. Returns whether it
+/// ran `action`.
 pub fn run_action(action: Action, hosted: &mut HostedPanels, ctx: &egui::Context) -> bool {
     let rundown = &mut hosted.rundown;
     match action {
-        Action::Command(_) => return false,
         Action::AssignBank(bank) => rundown.model.assign_bank(i32::from(bank)),
-        Action::NextRundownTab => rundown.model.cycle_tab(true),
-        Action::PreviousRundownTab => rundown.model.cycle_tab(false),
-        Action::ShowSearch => rundown.show_search(ctx),
         Action::HideSearch => rundown.hide_search(ctx),
+        Action::Command(_)
+        | Action::NextRundownTab
+        | Action::PreviousRundownTab
+        | Action::ShowSearch => return false,
     }
     ctx.request_repaint();
     true
@@ -272,7 +273,7 @@ fn focused_tab(rundown: &impl RundownViewModel) -> Option<caspar_panel_rundown::
 mod tests {
     use std::sync::{Arc, Mutex};
 
-    use caspar_core::deps::{CasparDevice, DeviceEvent, SharedDevice, Store};
+    use caspar_core::interfaces::{CasparDevice, DeviceEvent, SharedDevice, Store};
     use caspar_core::{Bus, Event, Subscription};
     use caspar_db::DeviceModel;
 
@@ -291,6 +292,20 @@ mod tests {
     fn menu(shell: &mut Shell, hosted: &mut HostedPanels, command: Command) -> bool {
         shell.run(command);
         run(command, shell, hosted, None)
+    }
+
+    #[test]
+    fn view_split_entries_toggle_the_rundown_split() {
+        let (mut shell, mut hosted) = setup();
+        assert!(menu(&mut shell, &mut hosted, Command::SplitHorizontal));
+        let split = |hosted: &HostedPanels| hosted.rundown.model.workspace().split();
+        use caspar_rundown_tabs::Orientation;
+        assert_eq!(split(&hosted), Some(Orientation::Horizontal));
+        // The other orientation turns it; the same one again closes it.
+        assert!(menu(&mut shell, &mut hosted, Command::SplitVertical));
+        assert_eq!(split(&hosted), Some(Orientation::Vertical));
+        assert!(menu(&mut shell, &mut hosted, Command::SplitVertical));
+        assert_eq!(split(&hosted), None);
     }
 
     #[test]
