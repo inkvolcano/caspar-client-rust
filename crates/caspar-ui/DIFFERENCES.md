@@ -107,6 +107,34 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   the hosted rundown instead of through `EventManager` events. The rundown
   ends up the same; with no rundown open they do nothing where the original
   dereferences a null tab.
+- Edit > Undo/Redo, Rundown > Copy/Paste Item Properties and View > Compact
+  View (work item 94) also run on the hosted rundown directly. Undo and Redo
+  act on its own stack; the original's `QUndoGroup` follows whichever tab is
+  active, which is the same while the shell hosts one rundown. The rundown's
+  own Compact View sets the menu's check, as `compactView(CompactViewEvent)`
+  does.
+
+## Window (`src/app.rs`, `src/window.rs`, `src/dock.rs`)
+
+Found by the method-level parity audit (`tools/method-parity-shell.py`,
+`docs/method-parity/shell.md`).
+
+- **No `nativeEvent` resize zone.** On Windows the original answers
+  `WM_NCHITTEST` itself so the top 6 px of the client area resize the window
+  (Windows 11's border is 1 px). winit draws the system frame and its own
+  hit-testing, so the extra zone is not there.
+- **No `PanelResizeHandle`.** The original puts a drag handle under each
+  fixed-height side panel. The dock's own splitters resize here, with
+  `dock::enforce_min_widths` and the layout's panel heights.
+- **No `WheelGuard`.** It stops a wheel over an unfocused spin box, combo box
+  or slider from changing it and passes the wheel to the scroll area. egui's
+  combo boxes, drag values and sliders take no wheel input, so the page
+  scrolls already.
+- **Settings > Start in fullscreen** is honoured as `loadConfiguration` does,
+  besides `-f`. **File > Open Recent Rundown** reads the database's list each
+  time it opens and **Clear Menu** deletes it there (`openRecentMenuHovered`,
+  `clearOpenRecent`); opening an entry still waits for the rundown file port.
+
 ## Startup guard and OSC remote triggering (`src/startup.rs`, `src/remote.rs`)
 
 - **Holding Shift asks for a safe start on Windows only.** Qt asks the window system for the

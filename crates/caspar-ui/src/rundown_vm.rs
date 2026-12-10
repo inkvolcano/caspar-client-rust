@@ -269,6 +269,7 @@ impl CoreRundownVm {
         tab.locked = self.rundown.is_locked();
         (tab.repository, tab.repository_changes_pending) = self.repository;
         tab.compact_view = self.compact_view;
+        tab.allow_remote_triggering = self.rundown.allow_remote_triggering();
         tab.hard_out = self.hard_out.clone();
         tab.items = self
             .rundown
@@ -444,7 +445,9 @@ impl CoreRundownVm {
             }
             MenuCommand::CompactView(on) => self.compact_view = on,
             MenuCommand::Lock(on) => r.set_locked(on),
-            MenuCommand::AllowRemoteTriggering(_) => self.waits("Allow Remote Triggering"),
+            // `RundownTreeWidget::allowRemoteTriggering`: the shell's OSC
+            // subscriptions follow the switch (remote.rs `sync`).
+            MenuCommand::AllowRemoteTriggering(on) => r.set_allow_remote_triggering(on),
             MenuCommand::OpenFromRepository => self
                 .shell_commands
                 .push(crate::menu::Command::OpenRundownFromRepository),
