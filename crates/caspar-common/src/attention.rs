@@ -144,6 +144,22 @@ pub fn watch_menus(ctx: &Context) {
     ctx.data_mut(|d| d.insert_temp(menus_id(), menus));
 }
 
+/// A drop-down list that is a `QComboBox` in the C++ client but is drawn
+/// with an egui menu (`menu_button`, `Popup::menu`): call while its popup
+/// `popup_id` is open. Its popup gets the list box role, as `egui::ComboBox`
+/// gives its own, so it is read out as a list and [`watch_menus`] leaves it
+/// silent, as Qt does for a combo box.
+pub fn combo_list(ctx: &Context, popup_id: Id) {
+    ctx.accesskit_node_builder(popup_id, |node| node.set_role(Role::ListBox));
+}
+
+/// [`combo_list`] for a `menu_button`'s popup, after the call that drew it.
+pub fn combo_list_button<R>(ctx: &Context, menu: &egui::InnerResponse<Option<R>>) {
+    if menu.inner.is_some() {
+        combo_list(ctx, egui::Popup::default_response_id(&menu.response));
+    }
+}
+
 /// The AccessKit role of the node `id` has this frame, if it has one.
 fn role_of(ctx: &Context, id: Id) -> Option<Role> {
     if !ctx.has_accesskit_node(id) {
@@ -311,5 +327,28 @@ mod tests {
         };
         assert!(!commands(true).contains(&ViewportCommand::Focus));
         assert!(commands(false).contains(&ViewportCommand::Focus));
+    }
+
+    #[test]
+    fn a_drop_down_drawn_as_a_menu_but_marked_a_combo_list_is_silent() {
+        let ctx = Context::default();
+        ctx.enable_accesskit();
+        let draw = |open: bool| {
+            frame(&ctx, |ui| {
+                let menu = ui.menu_button("\u{25be}", |ui| ui.label("NDI source"));
+                if open && menu.inner.is_none() {
+                    egui::Popup::open_id(
+                        ui.ctx(),
+                        egui::Popup::default_response_id(&menu.response),
+                    );
+                }
+                combo_list_button(ui.ctx(), &menu);
+                watch_menus(ui.ctx());
+            })
+        };
+        for _ in 0..4 {
+            draw(true);
+        }
+        assert!(take_sounds(&ctx).is_empty());
     }
 }

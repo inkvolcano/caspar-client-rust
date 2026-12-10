@@ -182,6 +182,17 @@ pub fn window_is_active(ui: &Ui, id: Id) -> bool {
     active
 }
 
+/// The dialog `id` loses the keyboard to the main window, as
+/// `activateWindow()` on the main window takes it from a modeless Qt
+/// dialog: [`window_is_active`] is false until the next click inside it, and
+/// [`modeless_active`] no longer holds the main window's shortcuts back.
+pub fn deactivate_window(ctx: &Context, id: Id) {
+    ctx.data_mut(|d| {
+        d.insert_temp(id.with("dialog-active"), false);
+        d.remove::<u64>(modeless_key());
+    });
+}
+
 fn modeless_key() -> Id {
     Id::NULL.with("caspar-common-modeless-active")
 }

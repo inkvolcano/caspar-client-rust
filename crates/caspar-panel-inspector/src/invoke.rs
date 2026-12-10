@@ -311,7 +311,7 @@ impl Section for InvokeSection {
                         let popup_id = ui.make_persistent_id(("invoke-functions", i));
                         let arrow = ui.small_button("\u{25be}").accessible_name("Functions the template offers");
                         crate::undo::probe(ui, &arrow);
-                        egui::Popup::menu(&arrow).id(popup_id).show(|ui| {
+                        let list = egui::Popup::menu(&arrow).id(popup_id).show(|ui| {
                             for function in &self.discovered {
                                 if ui.selectable_label(*function == row.function, function).clicked() {
                                     row.function = function.clone();
@@ -319,6 +319,10 @@ impl Section for InvokeSection {
                                 }
                             }
                         });
+                        // A QComboBox per invoke row in the C++ (item 428).
+                        if list.is_some() {
+                            caspar_common::attention::combo_list(ui.ctx(), popup_id);
+                        }
                     }
                     row_rect = row_rect.union(ui.min_rect());
                 });

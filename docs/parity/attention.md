@@ -72,14 +72,14 @@ Read from Qt 6.5.3 (`qwindowsuiaaccessibility.cpp`, `qmessagebox.cpp`,
 | Question / picture / no-icon box | silent | silent | same |
 | Bug report result (Warning or Information box) | its sound | same | `caspar_updater::ui::BugReportDialog::ui` |
 | Any menu or submenu opens | `MenuPopup` (Windows, if set) | same | `caspar_common::attention::watch_menus` (egui popups whose role is Menu; combo lists are list boxes) |
-| Combo box list opens | silent | silent | same |
+| Combo box list opens | silent | silent | same; the Inspector's Output Target, Invoke function, watch Folder and NDI Source lists (QComboBoxes in the C++, egui menus in Rust) are marked list boxes by `attention::combo_list` |
 | Before an accessibility client asked | silent | silent | `attention::accessibility_active` (AccessKit turns on at the same first request) |
 | Sound set to "(None)" in the scheme | silent | silent | `caspar_screens::sound` (registry check + `SND_NODEFAULT`) |
 | Message box, screen readers | alert | alert (`Role::AlertDialog`) | `MessageBox::show` |
 | Show Log... while the viewer is open | raise + activate | same | `caspar_ui::host::help::Help::open_log` → `attention::raise_window` |
 | Server Config... while one is open (any server) | raise + activate | same | `Help::open_server_config` → `ServerConfigWindow::raise` |
 | Download Server... while one is open (any server) | raise + activate, still one window | same (**FIXED**: Rust opened one window per server) | `Help::open_server_download` |
-| Readiness Show / double click | select, scroll, activate main window | same, and the rundown tree takes the keys | `caspar_ui::host::ops::OpsHost::windows` → `attention::activate_main_window` |
+| Readiness Show / double click | select, scroll, activate main window: the window shortcuts (F2) work at once, the focus goes back to the main window's focus widget | same: the check stops holding the keys (`dialog::deactivate_window`), the widget focused when the check opened gets the focus back (the rundown tree when none was) | `caspar_ui::host::ops::OpsHost::windows` → `attention::activate_main_window` |
 | Activate while another app is in front | Windows flashes the taskbar | eframe's `ViewportCommand::Focus` (winit `focus_window`) | `attention::activate_main_window` |
 | beep / alert / flash / bounce elsewhere | never | never | |
 
