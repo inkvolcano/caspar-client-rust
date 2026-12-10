@@ -512,7 +512,7 @@ fn tab_bar(
             {
                 let icon_rect = Rect::from_center_size(
                     pos2(rect.left() + TAB_PADDING + TAB_ICON / 2.0, rect.center().y),
-                    texture.size_vec2(),
+                    texture.resolution_vec2(),
                 );
                 painter.image(
                     texture.id(),
