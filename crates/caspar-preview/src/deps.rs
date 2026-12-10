@@ -2,22 +2,16 @@
 //!
 //! Two kinds of stand-in, as the wave-2 preamble asks:
 //!
-//! - **Rules** (`deps/*.rs`): local ports of the `src/Common` headers the
-//!   panels are built on, each with its own test suite. They stand in for the
-//!   module of the same name in `caspar-common` (wave-1 items 1 and 2) and are
-//!   replaced by a `use` at merge.
+//! - **Rules**: the `src/Common` headers the panels are built on. They are in
+//!   `caspar-common` now and re-exported here.
 //! - **Services** (the traits below): the running parts of the client the
 //!   panels talk to. Each names the crate that will implement it. [`mock`] has
 //!   in-memory versions for the tests and the example.
 
-pub mod audio_level_track;
-pub mod loudness_meter;
-pub mod meter_ballistics;
-pub mod ndi_input_rules;
-pub mod presenter_output_rules;
-pub mod reference_capture_rules;
-pub mod reference_image;
-pub mod template_preview_data;
+pub use caspar_common::{
+    audio_level_track, loudness_meter, meter_ballistics, ndi_input_rules, presenter_output_rules,
+    reference_capture_rules, reference_image, template_preview_data,
+};
 
 use crate::media::Frame;
 use std::sync::Arc;

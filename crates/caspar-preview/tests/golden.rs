@@ -95,7 +95,7 @@ fn run(function: &str, a: &[Value]) -> String {
         ),
         "settingRoundTrip" => capture::setting_text(capture::setting_from(text(&a[0]))).to_string(),
         "hoverSize" => {
-            let (w, h) = reference_image::hover_size(int(&a[0]), int(&a[1]));
+            let (w, h) = reference_image::hover_size(Some((int(&a[0]), int(&a[1]))));
             format!("{w}x{h}")
         }
         "fitSize480" => {

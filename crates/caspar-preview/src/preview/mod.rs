@@ -20,7 +20,7 @@ pub mod template_view;
 use self::audio_analyser::{AnalyserEvent, PreviewAudioAnalyser};
 use self::content::PreviewContent;
 use self::template_view::TemplateView;
-use crate::deps::audio_level_track::apply_ballistics;
+use crate::deps::audio_level_track::AudioLevelTrack;
 use crate::deps::template_preview_data as preview_data;
 use crate::deps::{
     global, is_panel_collapsed, now_ms, set_panel_collapsed, LibraryItem, SelectedCommand,
@@ -831,7 +831,7 @@ impl PreviewPanel {
         let playing = player.state() == PlaybackState::Playing;
         for (level, target) in self.meter_levels.iter_mut().zip(&target) {
             *level = if playing {
-                apply_ballistics(*level, *target, METER_FALL_DB)
+                AudioLevelTrack::apply_ballistics(*level, *target, METER_FALL_DB)
             } else {
                 *target
             };
