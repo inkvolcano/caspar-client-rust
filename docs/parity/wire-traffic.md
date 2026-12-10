@@ -131,4 +131,15 @@ Not differences, though they look like ones:
 
 ## Last run
 
-RESULTS
+2026-12-10, casparcg-client `073ece65`, this branch's release build, on
+Linux under Xvfb:
+
+```
+late: same
+reconnect: same
+idle: same
+autorefresh: same
+```
+
+(The open difference 4 is in `KNOWN`, so the proxy stream is compared up to
+it.)
