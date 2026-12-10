@@ -29,10 +29,12 @@ use crate::rules::qt::{first_section, is_letter_or_number, trimmed};
 use caspar_common::git_blob_sha::git_blob_sha_of;
 use sha1::{Digest, Sha1};
 
+/// Whether this client accepts template pushes (`TemplatePushEnabled`).
 pub fn is_enabled(config: &dyn ConfigStore) -> bool {
     config.get("TemplatePushEnabled") == "true"
 }
 
+/// The token a push must carry (`TemplatePushToken`).
 pub fn token(config: &dyn ConfigStore) -> String {
     trimmed(&config.get("TemplatePushToken")).to_string()
 }
@@ -315,7 +317,9 @@ pub fn describe_pack(root: &str, pack: &str) -> (Value, bool) {
 /// reason survives all the way to the pusher's log.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InstallError {
+    /// The HTTP status to answer.
     pub status: u16,
+    /// Why.
     pub message: String,
 }
 
@@ -485,24 +489,29 @@ fn now_ms() -> i64 {
 }
 
 impl Throttle {
+    /// Nobody throttled.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Whether `peer` is locked out now.
     pub fn is_throttled(&self, peer: &str) -> bool {
         self.is_throttled_at(peer, now_ms())
     }
 
+    /// Whether `peer` is locked out at `now_ms`.
     pub fn is_throttled_at(&self, peer: &str, now_ms: i64) -> bool {
         self.attempts
             .get(peer)
             .is_some_and(|a| a.blocked_until > now_ms)
     }
 
+    /// Counts a bad token from `peer` now.
     pub fn note_bad_token(&mut self, peer: &str) {
         self.note_bad_token_at(peer, now_ms());
     }
 
+    /// Counts a bad token from `peer` at `now_ms`.
     pub fn note_bad_token_at(&mut self, peer: &str, now_ms: i64) {
         let attempts = self.attempts.entry(peer.to_string()).or_default();
         attempts.failures += 1;

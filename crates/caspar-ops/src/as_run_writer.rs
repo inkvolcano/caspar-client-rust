@@ -53,6 +53,7 @@ pub fn server_name_of(devices: &dyn Devices, address: &str, port: u16) -> String
 }
 
 #[derive(Debug, Default)]
+/// Writes the as-run log: one line per playout action, in a file per day (`AsRunWriter`).
 pub struct AsRunWriter {
     file: Option<File>,
     file_name: PathBuf,
@@ -60,6 +61,7 @@ pub struct AsRunWriter {
 }
 
 impl AsRunWriter {
+    /// A writer with no file open yet.
     pub fn new() -> Self {
         Self::default()
     }

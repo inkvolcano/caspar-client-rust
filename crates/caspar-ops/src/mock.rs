@@ -6,26 +6,38 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use crate::deps::*;
 
 #[derive(Debug, Default, Clone)]
+/// A [`Rundown`] in memory, for tests.
 pub struct MockRundown {
+    /// The rundown's path.
     pub path: String,
+    /// Whether it is locked.
     pub locked: bool,
     next_id: ItemId,
+    /// The items, by id.
     pub items: BTreeMap<ItemId, ItemData>,
+    /// Each parent's children, in order.
     pub kids: HashMap<Option<ItemId>, Vec<ItemId>>,
+    /// Each item's parent.
     pub parents: HashMap<ItemId, ItemId>,
+    /// The selected item.
     pub selected: Option<ItemId>,
     /// Every execute, in order: (item, action, preview redirect allowed).
     pub executed: Vec<(ItemId, PlayoutType, bool)>,
     /// Undo steps closed, by their text.
     pub undo_steps: Vec<String>,
     open_undo: Vec<String>,
+    /// Items appended to groups.
     pub appended: usize,
+    /// Calls to `finish_appending`.
     pub finished_appending: usize,
+    /// Calls to `check_missing_media`.
     pub missing_checks: usize,
+    /// Calls to `reload`.
     pub reloads: usize,
 }
 
 impl MockRundown {
+    /// An empty rundown at `path`.
     pub fn new(path: &str) -> Self {
         Self {
             path: path.to_string(),
@@ -34,6 +46,7 @@ impl MockRundown {
         }
     }
 
+    /// Adds `data` at the end of `parent` and returns its id.
     pub fn add(&mut self, parent: Option<ItemId>, data: ItemData) -> ItemId {
         let id = self.next_id;
         self.next_id += 1;
@@ -45,6 +58,7 @@ impl MockRundown {
         id
     }
 
+    /// Removes `item` and everything under it.
     pub fn remove(&mut self, item: ItemId) {
         for child in self.children(Some(item)) {
             self.remove(child);
@@ -171,9 +185,13 @@ impl Rundown for MockRundown {
 /// Servers and their Library, in memory.
 #[derive(Debug, Default, Clone)]
 pub struct MockDevices {
+    /// The servers.
     pub devices: Vec<DeviceInfo>,
+    /// The connected servers.
     pub connected: HashSet<String>,
+    /// Locked (server, channel) pairs.
     pub locked: HashSet<(String, i32)>,
+    /// Media names per server address.
     pub library: HashMap<String, Vec<String>>,
 }
 

@@ -23,6 +23,7 @@ use caspar_common::media_info_summary;
 pub const SCANNER_PORT: u16 = 8000;
 const KEEP_KNOWN_MS: i64 = 10 * 60 * 1000;
 const KEEP_UNANSWERED_MS: i64 = 30 * 1000;
+/// A request gives up after this long.
 pub const TIMEOUT: Duration = Duration::from_millis(3000);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,22 +38,34 @@ struct Entry {
 pub enum Lookup {
     /// Known now: the text, and whether it describes the file (false when it
     /// says why nothing is known).
-    Done { text: String, known: bool },
+    /// Known now.
+    Done {
+        /// What to show.
+        text: String,
+        /// Whether it describes the file.
+        known: bool,
+    },
     /// Fetch this and pass the result to `answered` with the same key.
     Fetch(FetchRequest),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// A request to the media scanner.
 pub struct FetchRequest {
+    /// The cache key.
     pub key: String,
+    /// The scanner's host.
     pub host: String,
+    /// The scanner's port.
     pub port: u16,
     /// Path and query as sent, already percent-encoded.
     pub path: String,
+    /// Whether it is a still image.
     pub still: bool,
 }
 
 impl FetchRequest {
+    /// The request URL.
     pub fn url(&self) -> String {
         format!("http://{}:{}{}", self.host, self.port, self.path)
     }
@@ -74,11 +87,13 @@ pub fn encode_path(path: &str) -> String {
 }
 
 #[derive(Debug, Default)]
+/// Asks the media scanner about clips and stills, and remembers the answers.
 pub struct MediaInfoClient {
     cache: HashMap<String, Entry>,
 }
 
 impl MediaInfoClient {
+    /// A client with nothing remembered.
     pub fn new() -> Self {
         Self::default()
     }
@@ -89,6 +104,7 @@ impl MediaInfoClient {
         self.cache.clear();
     }
 
+    /// What is known about `name` on `device`, or what to fetch.
     pub fn request(
         &self,
         devices: &dyn Devices,
