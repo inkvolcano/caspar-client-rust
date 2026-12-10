@@ -1,0 +1,493 @@
+//! `src/Widgets/LogViewerDialog`: Help > Show Log, the client's own daily log
+//! in the client. Pick the day, filter to warnings and errors or errors only,
+//! search; today's log is followed as it is written.
+
+use std::fs;
+use std::io::{Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
+
+use chrono::NaiveDate;
+use egui::RichText;
+
+use crate::deps::log_lines::{self, Entry, Filter, Reader};
+
+/// The newest this many matching entries are shown.
+pub const SHOWN: usize = 5000;
+/// Today's log is read again this often while following.
+pub const FOLLOW_MS: i64 = 2000;
+/// A search waits for a pause in typing this long.
+pub const SEARCH_DELAY_MS: i64 = 250;
+
+/// `%USERPROFILE%/.CasparCG/Client/Logs`.
+pub fn log_folder(home: &Path) -> PathBuf {
+    home.join(".CasparCG").join("Client").join("Logs")
+}
+
+/// `Client_2026-12-10.log`.
+pub fn file_name_for(day: NaiveDate) -> String {
+    format!("Client_{}.log", day.format("%Y-%m-%d"))
+}
+
+/// A day in the picker: "Today", "Wed 9 Dec 2026", or the file name when it
+/// holds no date.
+pub fn day_label(file_name: &str, today: NaiveDate) -> String {
+    let date = file_name
+        .get(7..17)
+        .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok());
+    match date {
+        Some(day) if day == today => "Today".into(),
+        Some(day) => day.format("%a %-d %b %Y").to_string(),
+        None => file_name.into(),
+    }
+}
+
+/// The logs in `folder`, newest first, as (label, path).
+pub fn days(folder: &Path, today: NaiveDate) -> Vec<(String, PathBuf)> {
+    let mut names: Vec<String> = fs::read_dir(folder)
+        .map(|dir| {
+            dir.filter_map(Result::ok)
+                .filter(|e| e.file_type().map(|t| t.is_file()).unwrap_or(false))
+                .filter_map(|e| e.file_name().into_string().ok())
+                .filter(|n| n.starts_with("Client_") && n.ends_with(".log"))
+                .collect()
+        })
+        .unwrap_or_default();
+    names.sort_by(|a, b| qtcompat::compare_utf16(b, a));
+    names
+        .into_iter()
+        .map(|n| (day_label(&n, today), folder.join(&n)))
+        .collect()
+}
+
+/// The count line under the log.
+pub fn count_text(matching: usize, total: usize) -> String {
+    if matching > SHOWN {
+        format!("The newest {SHOWN} of {matching} matching entries, of {total} in this log.")
+    } else {
+        format!("{matching} matching entries, of {total} in this log.")
+    }
+}
+
+/// What is shown: the newest matching entries, formatted, and the count line.
+pub fn view(
+    entries: &[Entry],
+    writing: Option<&Entry>,
+    filter: Filter,
+    search: &str,
+) -> (String, String) {
+    let all: Vec<&Entry> = entries.iter().chain(writing).collect();
+    let mut lines: Vec<String> = Vec::new();
+    let mut matching = 0;
+    for entry in all.iter().rev() {
+        if !log_lines::passes(entry, filter, search) {
+            continue;
+        }
+        matching += 1;
+        if lines.len() < SHOWN {
+            lines.push(log_lines::format(entry));
+        }
+    }
+    lines.reverse();
+    (lines.join("\n"), count_text(matching, all.len()))
+}
+
+/// One open log, read as it grows.
+#[derive(Debug, Default)]
+pub struct LogFile {
+    pub path: Option<PathBuf>,
+    pub entries: Vec<Entry>,
+    reader: Reader,
+    read_to: u64,
+}
+
+impl LogFile {
+    pub fn open(path: Option<PathBuf>) -> Self {
+        LogFile {
+            path,
+            ..Default::default()
+        }
+    }
+
+    /// `follow()`: reads what was added. Only today's log grows; another day's
+    /// is read once. Returns whether anything changed.
+    pub fn follow(&mut self, today: NaiveDate, following: bool) -> bool {
+        let Some(path) = self.path.clone() else {
+            return false;
+        };
+        let is_today =
+            path.file_name().and_then(|n| n.to_str()) == Some(file_name_for(today).as_str());
+        if self.read_to > 0 && (!is_today || !following) {
+            return false;
+        }
+        let Ok(mut file) = fs::File::open(&path) else {
+            return false;
+        };
+        let size = file.metadata().map(|m| m.len()).unwrap_or(0);
+        if size < self.read_to {
+            // Shorter than before: started again. Read it from the top.
+            self.entries.clear();
+            self.reader = Reader::default();
+            self.read_to = 0;
+        }
+        if size == self.read_to {
+            return false;
+        }
+        if file.seek(SeekFrom::Start(self.read_to)).is_err() {
+            return false;
+        }
+        let mut piece = Vec::new();
+        if file.read_to_end(&mut piece).is_err() {
+            return false;
+        }
+        self.read_to += piece.len() as u64;
+        self.entries
+            .extend(self.reader.feed(&String::from_utf8_lossy(&piece)));
+        if !is_today {
+            self.entries.extend(self.reader.flush());
+        }
+        true
+    }
+
+    /// The entry still being written, so following is not one behind.
+    pub fn writing(&self) -> Option<Entry> {
+        self.reader.peek()
+    }
+}
+
+/// What the log viewer asks of the rest of the client.
+pub trait LogViewerHost {
+    fn now_ms(&self) -> i64;
+    fn today(&self) -> NaiveDate;
+    /// Opens the log folder in the file manager.
+    fn open_folder(&mut self, folder: &Path);
+}
+
+/// The log viewer window.
+pub struct LogViewer {
+    pub folder: PathBuf,
+    pub open: bool,
+    days: Vec<(String, PathBuf)>,
+    day: usize,
+    filter: Filter,
+    search: String,
+    search_changed_at: Option<i64>,
+    following: bool,
+    file: LogFile,
+    last_follow: i64,
+    shown: (String, String),
+}
+
+impl LogViewer {
+    pub fn new(folder: PathBuf, today: NaiveDate) -> Self {
+        let mut viewer = LogViewer {
+            folder,
+            open: true,
+            days: Vec::new(),
+            day: 0,
+            filter: Filter::Everything,
+            search: String::new(),
+            search_changed_at: None,
+            following: true,
+            file: LogFile::default(),
+            last_follow: 0,
+            shown: (String::new(), String::new()),
+        };
+        viewer.fill_days(today);
+        viewer.load(today);
+        viewer
+    }
+
+    fn fill_days(&mut self, today: NaiveDate) {
+        self.days = days(&self.folder, today);
+        self.day = 0;
+    }
+
+    fn load(&mut self, today: NaiveDate) {
+        let path = self.days.get(self.day).map(|(_, p)| p.clone());
+        self.file = LogFile::open(path);
+        if self.file.path.is_none() {
+            let folder = self.folder.display().to_string();
+            let folder = if cfg!(windows) {
+                folder.replace('/', "\\")
+            } else {
+                folder
+            };
+            self.shown = (format!("No log files in {folder}"), String::new());
+            return;
+        }
+        self.file.follow(today, self.following);
+        self.refresh();
+    }
+
+    fn refresh(&mut self) {
+        let writing = self.file.writing();
+        self.shown = view(
+            &self.file.entries,
+            writing.as_ref(),
+            self.filter,
+            &self.search,
+        );
+    }
+
+    pub fn show(&mut self, ctx: &egui::Context, host: &mut dyn LogViewerHost) {
+        let now = host.now_ms();
+        let today = host.today();
+        if now - self.last_follow >= FOLLOW_MS {
+            self.last_follow = now;
+            if self.file.follow(today, self.following) {
+                self.refresh();
+            }
+        }
+        if self
+            .search_changed_at
+            .is_some_and(|t| now - t >= SEARCH_DELAY_MS)
+        {
+            self.search_changed_at = None;
+            self.refresh();
+        }
+
+        let mut open = self.open;
+        egui::Window::new("Client Log")
+            .open(&mut open)
+            .default_size([980.0, 600.0])
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label("Day");
+                    let current = self
+                        .days
+                        .get(self.day)
+                        .map(|(l, _)| l.clone())
+                        .unwrap_or_default();
+                    let mut chosen = self.day;
+                    egui::ComboBox::from_id_salt("log-day")
+                        .selected_text(current)
+                        .show_ui(ui, |ui| {
+                            for (index, (label, _)) in self.days.iter().enumerate() {
+                                ui.selectable_value(&mut chosen, index, label);
+                            }
+                        });
+                    if chosen != self.day {
+                        self.day = chosen;
+                        self.load(today);
+                    }
+                    ui.add_space(12.0);
+                    ui.label("Show");
+                    let names = ["Everything", "Warnings and errors", "Errors only"];
+                    let filters = [
+                        Filter::Everything,
+                        Filter::WarningsAndErrors,
+                        Filter::Errors,
+                    ];
+                    let mut filter = self.filter;
+                    egui::ComboBox::from_id_salt("log-filter")
+                        .selected_text(
+                            names[filters.iter().position(|f| *f == filter).unwrap_or(0)],
+                        )
+                        .show_ui(ui, |ui| {
+                            for (name, f) in names.iter().zip(filters) {
+                                ui.selectable_value(&mut filter, f, *name);
+                            }
+                        });
+                    if filter != self.filter {
+                        self.filter = filter;
+                        self.refresh();
+                    }
+                    ui.add_space(12.0);
+                    if ui
+                        .add(
+                            egui::TextEdit::singleline(&mut self.search)
+                                .hint_text("Search")
+                                .desired_width(ui.available_width() - 80.0),
+                        )
+                        .changed()
+                    {
+                        self.search_changed_at = Some(now);
+                    }
+                    ui.checkbox(&mut self.following, "Follow").on_hover_text(
+                        "Add new lines as the client writes them (today's log only).",
+                    );
+                });
+
+                let bottom = 28.0;
+                egui::ScrollArea::both()
+                    .stick_to_bottom(true)
+                    .max_height(ui.available_height() - bottom)
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        ui.add(
+                            egui::Label::new(RichText::new(&self.shown.0).monospace())
+                                .selectable(true)
+                                .extend(),
+                        );
+                    });
+
+                ui.horizontal(|ui| {
+                    ui.label(&self.shown.1);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.button("Close").clicked() {
+                            self.open = false;
+                        }
+                        if ui.button("Open Folder").clicked() {
+                            host.open_folder(&self.folder);
+                        }
+                    });
+                });
+            });
+        self.open = self.open && open;
+        if self.open {
+            ctx.request_repaint_after(std::time::Duration::from_millis(SEARCH_DELAY_MS as u64));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    fn temp_folder(name: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("caspar-panel-status-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn day(y: i32, m: u32, d: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(y, m, d).unwrap()
+    }
+
+    #[test]
+    fn day_labels() {
+        let today = day(2026, 12, 10);
+        assert_eq!(day_label("Client_2026-12-10.log", today), "Today");
+        assert_eq!(day_label("Client_2026-12-09.log", today), "Wed 9 Dec 2026");
+        assert_eq!(day_label("Client_old.log", today), "Client_old.log");
+        assert_eq!(file_name_for(today), "Client_2026-12-10.log");
+    }
+
+    #[test]
+    fn days_are_newest_first() {
+        let dir = temp_folder("days");
+        for name in [
+            "Client_2026-12-08.log",
+            "Client_2026-12-10.log",
+            "other.txt",
+            "Client_2026-12-09.log",
+        ] {
+            fs::write(dir.join(name), "").unwrap();
+        }
+        let labels: Vec<String> = days(&dir, day(2026, 12, 10))
+            .into_iter()
+            .map(|(l, _)| l)
+            .collect();
+        assert_eq!(labels, vec!["Today", "Wed 9 Dec 2026", "Tue 8 Dec 2026"]);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn counts() {
+        assert_eq!(count_text(3, 10), "3 matching entries, of 10 in this log.");
+        assert_eq!(
+            count_text(5001, 6000),
+            "The newest 5000 of 5001 matching entries, of 6000 in this log."
+        );
+    }
+
+    #[test]
+    fn view_keeps_the_newest_and_shows_the_one_being_written() {
+        let entries: Vec<Entry> = (0..(SHOWN + 2))
+            .map(|i| Entry {
+                time: "2026-11-15 09:00:00.000".into(),
+                level: 'I',
+                text: i.to_string(),
+            })
+            .collect();
+        let writing = Entry {
+            time: "2026-11-15 09:00:01.000".into(),
+            level: 'C',
+            text: "last".into(),
+        };
+        let (text, count) = view(&entries, Some(&writing), Filter::Everything, "");
+        assert_eq!(text.lines().count(), SHOWN);
+        assert!(text.ends_with("09:00:01.000  C  last"));
+        assert_eq!(
+            count,
+            format!(
+                "The newest {SHOWN} of {} matching entries, of {} in this log.",
+                SHOWN + 3,
+                SHOWN + 3
+            )
+        );
+        let (text, count) = view(&entries, Some(&writing), Filter::Errors, "");
+        assert_eq!(
+            (text.as_str(), count.as_str()),
+            (
+                "09:00:01.000  C  last",
+                "1 matching entries, of 5003 in this log."
+            )
+        );
+    }
+
+    #[test]
+    fn following_todays_log() {
+        let dir = temp_folder("follow");
+        let today = day(2026, 12, 10);
+        let path = dir.join(file_name_for(today));
+        let mut file = fs::File::create(&path).unwrap();
+        write!(
+            file,
+            "[2026-12-10 09:00:00.000] [1] [I] one\r\n[2026-12-10 09:00:01.000] [1] [W] tw"
+        )
+        .unwrap();
+        file.flush().unwrap();
+
+        let mut log = LogFile::open(Some(path.clone()));
+        assert!(log.follow(today, true));
+        assert_eq!(
+            log.entries.len(),
+            0,
+            "the entry stays open until the next one starts"
+        );
+        assert_eq!(
+            log.writing().unwrap().text,
+            "one",
+            "the second line is not complete yet"
+        );
+
+        write!(file, "o\r\n").unwrap();
+        file.flush().unwrap();
+        assert!(log.follow(today, true));
+        assert_eq!(log.writing().unwrap().text, "two");
+        assert!(!log.follow(today, true), "nothing new");
+        assert_eq!(
+            log.entries.len(),
+            1,
+            "the second head closed the first entry"
+        );
+
+        // Started again: read from the top.
+        fs::write(&path, "[2026-12-10 10:00:00.000] [1] [E] x\n").unwrap();
+        assert!(log.follow(today, true));
+        assert_eq!(log.entries.len(), 0);
+        assert_eq!(
+            log.writing().unwrap().text,
+            "[2026-12-10 10:00:00.000] [1] [E] x",
+            "E is not a level the log writes"
+        );
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn another_days_log_is_read_once_and_finished() {
+        let dir = temp_folder("other-day");
+        let path = dir.join("Client_2026-12-01.log");
+        fs::write(&path, "[2026-12-01 09:00:00.000] [1] [I] only").unwrap();
+        let mut log = LogFile::open(Some(path.clone()));
+        assert!(log.follow(day(2026, 12, 10), true));
+        assert_eq!(log.entries.len(), 1, "flushed: the last entry is complete");
+        fs::write(&path, "[2026-12-01 09:00:00.000] [1] [I] only\nmore\n").unwrap();
+        assert!(!log.follow(day(2026, 12, 10), true));
+        fs::remove_dir_all(&dir).unwrap();
+    }
+}

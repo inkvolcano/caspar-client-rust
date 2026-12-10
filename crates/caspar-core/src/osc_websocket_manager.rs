@@ -1,0 +1,54 @@
+//! `Core/OscWebSocketManager`: owns the OSC WebSocket listener and starts it
+//! if Settings has it switched on.
+
+use std::sync::{Arc, Mutex};
+
+use crate::deps::{osc_defaults, OscWebSocketListener, Store};
+use crate::qt::{lock, to_int};
+
+/// `new OscWebSocketListener(parent)`.
+pub type OscWebSocketListenerFactory<L> = Box<dyn Fn() -> Arc<L> + Send + Sync>;
+
+pub struct OscWebSocketManager<L: OscWebSocketListener> {
+    database: Arc<dyn Store>,
+    factory: OscWebSocketListenerFactory<L>,
+    listener: Mutex<Option<Arc<L>>>,
+}
+
+impl<L: OscWebSocketListener> OscWebSocketManager<L> {
+    pub fn new(
+        database: Arc<dyn Store>,
+        factory: impl Fn() -> Arc<L> + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            database,
+            factory: Box::new(factory),
+            listener: Mutex::new(None),
+        }
+    }
+
+    pub fn initialize(&self) {
+        let osc_web_socket_port = self.database.get_configuration_by_name("OscWebSocketPort");
+        let listener = (self.factory)();
+        if self
+            .database
+            .get_configuration_by_name("EnableOscInputWebSocket")
+            == "true"
+        {
+            listener.start(if osc_web_socket_port.is_empty() {
+                osc_defaults::DEFAULT_WEBSOCKET_PORT
+            } else {
+                to_int(&osc_web_socket_port)
+            });
+        }
+        *lock(&self.listener) = Some(listener);
+    }
+
+    /// The original's `uninitialize()`, which does nothing.
+    pub fn uninitialize(&self) {}
+
+    /// The listener; `None` before [`initialize`](Self::initialize).
+    pub fn osc_web_socket_listener(&self) -> Option<Arc<L>> {
+        lock(&self.listener).clone()
+    }
+}
