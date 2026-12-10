@@ -10,7 +10,7 @@
 //! I/O (item 49).
 
 use caspar_common::button_box::{Icon, MessageSpec, StandardButton};
-use egui::{Context, Key, Vec2};
+use egui::Context;
 
 /// Which prompt.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -100,6 +100,7 @@ impl UnsavedPrompt {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use egui::{Key, Vec2};
 
     #[test]
     fn texts_match_the_original() {

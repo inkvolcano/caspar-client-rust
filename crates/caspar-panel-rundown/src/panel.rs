@@ -153,21 +153,19 @@ fn custom_delay_dialog(
                     .range(custom_delay::MIN..=custom_delay::MAX)
                     .speed(1),
             );
-            if field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+            let _ = field;
+            // QInputDialog::getInt: OK | Cancel in the platform's order; the
+            // spin box has focus, so Enter is OK; Esc cancels.
+            use caspar_common::button_box::{ButtonBoxSpec, StandardButton};
+            let spec = ButtonBoxSpec::new(&[StandardButton::Ok, StandardButton::Cancel]);
+            let r = caspar_common::dialog::ButtonBox::new(&spec).field_first(true).show(ui);
+            if r.accepted {
                 (done, ok) = (true, true);
+            } else if r.rejected {
+                done = true;
             }
-            ui.horizontal(|ui| {
-                if ui.button("OK").clicked() {
-                    (done, ok) = (true, true);
-                }
-                if ui.button("Cancel").clicked() {
-                    done = true;
-                }
-            });
         });
-    if modal.should_close() {
-        done = true;
-    }
+    let _ = modal;
     if done {
         if ok {
             actions.push(RundownAction::ContextMenu {
