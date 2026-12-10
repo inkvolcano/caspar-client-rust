@@ -99,17 +99,7 @@ impl InspectorUndo {
             return;
         };
 
-        let description = match target.current_item_label(tree) {
-            Some((label, name)) => {
-                let label = if label.is_empty() { name } else { label };
-                if label.is_empty() {
-                    "Edit".to_string()
-                } else {
-                    format!("Edit {label}")
-                }
-            }
-            None => "Edit".to_string(),
-        };
+        let description = step_description(target.current_item_label(tree));
         target.commit_capture(tree, &description);
     }
 
@@ -146,6 +136,22 @@ impl InspectorUndo {
         if !self.pending {
             self.begin(field, target);
         }
+    }
+}
+
+/// The undo step's text: `"Edit <label>"`, the library name when the label
+/// is empty, plain `"Edit"` when both are (or there is no current item).
+pub fn step_description(label_and_name: Option<(String, String)>) -> String {
+    match label_and_name {
+        Some((label, name)) => {
+            let label = if label.is_empty() { name } else { label };
+            if label.is_empty() {
+                "Edit".to_string()
+            } else {
+                format!("Edit {label}")
+            }
+        }
+        None => "Edit".to_string(),
     }
 }
 

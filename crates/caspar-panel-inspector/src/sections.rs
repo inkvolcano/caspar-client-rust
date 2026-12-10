@@ -2145,6 +2145,23 @@ mod tests {
     }
 
     #[test]
+    fn transform_sync_leaves_the_parts_it_does_not_show() {
+        let mut section = TransformSection::default();
+        section.checks[1] = true;
+        let mut td = TransformData {
+            blend_mode: Some(3),
+            keyer: Some(true),
+            rotation: Some(45.0),
+            ..TransformData::default()
+        };
+        section.sync_to(&mut td);
+        assert_eq!(td.opacity, Some(1.0));
+        assert_eq!(td.rotation, None, "shown and unticked: cleared");
+        assert_eq!(td.blend_mode, Some(3), "not shown: kept");
+        assert_eq!(td.keyer, Some(true));
+    }
+
+    #[test]
     fn transform_values_round_to_three_decimals() {
         let mut section = TransformSection::default();
         section.set(5, 12.34567);

@@ -151,7 +151,18 @@ pub fn draw(kind: PanelKind, ui: &mut Ui, cx: &mut PanelContext<'_>) {
             cx.rebuild_layout |= requests.rebuild_layout;
         }
         PanelKind::Library => cx.hosted.library.ui(ui),
-        PanelKind::Inspector | PanelKind::SimpleInspector => inspector(ui, cx),
+        PanelKind::Inspector => {
+            let hosted = &mut *cx.hosted;
+            hosted
+                .inspector
+                .ui(ui, &mut hosted.rundown.model, &mut cx.host);
+        }
+        PanelKind::SimpleInspector => {
+            let hosted = &mut *cx.hosted;
+            hosted
+                .inspector
+                .simple_ui(ui, &mut hosted.rundown.model, &mut cx.host);
+        }
         PanelKind::Clock => cx.hosted.clock.ui(ui, &mut cx.host),
         PanelKind::ServerStatus => cx.hosted.server_status.ui(ui, &mut cx.host),
         PanelKind::Activity => cx.hosted.activity.ui(ui, &mut cx.host),
@@ -241,31 +252,6 @@ fn video_box(ui: &mut Ui, cx: &PanelContext<'_>, kind: PanelKind) {
         FontId::proportional(12.0),
         cx.palette.text_dim.to_color32(),
     );
-}
-
-fn inspector(ui: &mut Ui, cx: &PanelContext<'_>) {
-    let Some(item) = cx.selected.and_then(|i| cx.data.rundown.get(i)) else {
-        placeholder_note(ui, "Select a rundown item to inspect it.");
-        return;
-    };
-    egui::Grid::new("inspector")
-        .num_columns(2)
-        .striped(true)
-        .show(ui, |ui| {
-            for (k, v) in [
-                ("Type", item.kind.to_string()),
-                ("Label", item.label.to_string()),
-                ("Device", item.device.to_string()),
-                ("Channel", item.channel.to_string()),
-                ("Video layer", item.layer.to_string()),
-                ("Delay", item.delay.to_string()),
-                ("Duration", item.duration.to_string()),
-            ] {
-                ui.label(k);
-                ui.label(v);
-                ui.end_row();
-            }
-        });
 }
 
 fn trigger_banks(ui: &mut Ui) {

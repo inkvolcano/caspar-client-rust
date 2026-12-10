@@ -112,6 +112,8 @@ pub struct HostedPanels {
     pub ndi: caspar_panel_ndi::NdiPanelView,
     /// View > Compact View as last handed to the rundown.
     pub shell_compact: bool,
+    /// The Inspector and Simple Mode inspector, on the hosted rundown.
+    pub inspector: crate::host::inspector::InspectorHosting,
 }
 
 fn collapsed(config: &Config, id: &str) -> bool {
@@ -184,6 +186,7 @@ impl HostedPanels {
             server_status,
             ndi: crate::ndi::panel(config, safe_start),
             shell_compact: false,
+            inspector: crate::host::inspector::InspectorHosting::new(),
         }
     }
 
