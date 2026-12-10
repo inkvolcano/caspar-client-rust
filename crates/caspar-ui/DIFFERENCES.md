@@ -129,6 +129,15 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   open tabs, the first tab holding it wins. <!-- difference: ui/live-run-sheet-reads-copy-open -->
 - **The window follows the database after OK.** The configuration is reread, the appearance
   reloaded and the layout rebuilt, where the original reloads its style sheet and layout. <!-- difference: ui/window-follows-database-after-ok -->
+  The theme, as in the original, shows only after a restart (OK offers one).
+- **Changed channel colours recolour every row at once.** The original's
+  rows set their badge's style sheet when they are made
+  (`setupChannelBadge`) and again only when the row's channel or layer is
+  restyled, so rows already in a rundown kept the old colours until it was
+  reopened, while new rows, the Activity badges and Simple Mode took the new
+  ones. Every badge here is painted from the current setting
+  (`tests/appearance_live.rs` compares the window after the change with one
+  started with it). <!-- difference: ui/channel-colours-recolour-every-row -->
 - **File and folder pickers are the platform's** (rfd), with the original's titles and Qt
   filters turned into the platform's (`qt_filters`). <!-- difference: ui/file-folder-pickers-platform-s -->
 

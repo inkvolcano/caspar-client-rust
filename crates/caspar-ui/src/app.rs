@@ -77,6 +77,9 @@ pub struct CasparApp {
     screen: crate::window::ScreenClamp,
     /// The screen height the dock's panel heights were fitted to.
     fitted_to: i32,
+    /// The window height the dock's panel sizes were planned for: a guess
+    /// (900) until the first frame knows the real one.
+    planned_for: f32,
     timed_locks: TimedLocks,
     help: crate::host::help::Help,
     /// What's New has still to be offered, [`WHATS_NEW_AFTER`] after start.
@@ -183,6 +186,10 @@ fn build_dock(
     )
 }
 
+/// The window height the first dock is planned for, before a frame has
+/// said the real one.
+const GUESSED_HEIGHT: f32 = 900.0;
+
 /// How long after start a different screen height still re-fits the layout
 /// on its own; later, only a layout rebuild does, as in the original.
 const STARTUP_REFIT: Duration = Duration::from_secs(2);
@@ -191,6 +198,7 @@ impl CasparApp {
     /// `rebuildLayout`: the dock from the configuration, fitted to the
     /// window's screen, then `constrainToScreen`.
     fn rebuild_dock(&mut self, height: f32) {
+        self.planned_for = height;
         self.fitted_to = screen_height(&mut self.screen);
         (self.dock, self.column_fit) = build_dock(&self.shell.config, height, self.fitted_to);
         self.screen.request();
@@ -229,7 +237,7 @@ impl CasparApp {
         let keyboard = Keyboard::new(&shell.config, &menus);
         let mut screen = crate::window::ScreenClamp::default();
         let fitted_to = screen_height(&mut screen);
-        let (dock, column_fit) = build_dock(&shell.config, 900.0, fitted_to);
+        let (dock, column_fit) = build_dock(&shell.config, GUESSED_HEIGHT, fitted_to);
         let mut hosted = HostedPanels::new(&shell.config, opened.as_ref(), options.safe_start);
         let help = crate::host::help::Help::new(opened.as_ref());
         if options.demo {
@@ -279,6 +287,7 @@ impl CasparApp {
             hosted,
             screen,
             fitted_to,
+            planned_for: GUESSED_HEIGHT,
             timed_locks: TimedLocks::new(),
             help,
             whats_new_pending: true,
@@ -924,6 +933,12 @@ impl CasparApp {
     /// The running client, when the window was started with a database.
     pub fn services(&self) -> Option<&Services> {
         self.services.as_ref()
+    }
+
+    /// The running client, to change it as Settings does
+    /// ([`Services::with_settings`]). For tests that drive the window.
+    pub fn services_mut(&mut self) -> Option<&mut Services> {
+        self.services.as_mut()
     }
 
     /// What the core fired for the window: status bar messages and layout
@@ -1670,6 +1685,7 @@ impl CasparApp {
             if changed {
                 self.execute(ctx, Command::Settings);
                 self.shell.reload_appearance();
+                self.shell.switch_theme();
             }
         }
     }
@@ -1923,8 +1939,14 @@ impl CasparApp {
         // The window opened on another screen than the one the layout was
         // first fitted to: fit it again, once, as the C++ (which knows its
         // screen before the layout is built) would have.
+        // The first frame also says how high the window really is: the
+        // panel sizes are planned again for it, so they are the ones every
+        // later rebuild (Settings OK, a layout preset) gives, and the side
+        // panels do not move by a pixel the first time Settings closes.
         if self.started.elapsed() < STARTUP_REFIT
-            && screen_height(&mut self.screen) != self.fitted_to
+            && (screen_height(&mut self.screen) != self.fitted_to
+                || self.planned_for == GUESSED_HEIGHT
+                    && ctx.content_rect().height() != GUESSED_HEIGHT)
         {
             self.rebuild_dock(ctx.content_rect().height());
         }

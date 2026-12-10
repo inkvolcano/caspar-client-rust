@@ -227,14 +227,21 @@ impl Shell {
         window_title(self.safe_start)
     }
 
-    /// `AppearanceSettings::load` again, and the theme and font size, after
-    /// Settings changed them.
+    /// `AppearanceSettings::load` again, and the font size, after Settings
+    /// changed them. The theme is not: the C++ client loads its style sheet
+    /// once, at start (`Theme` is one of SettingsDialog's restart keys, and
+    /// OK offers to restart), so a changed theme shows after a restart.
     pub fn reload_appearance(&mut self) {
         self.appearance = Appearance::load(&self.config);
-        self.theme = Theme::from_config(self.config.get("Theme"));
         self.font_px = theme::font_size(self.config.get("FontSize"));
         let v = self.config.get("ShowPreviewBorder");
         self.show_preview_border = v.is_empty() || v == "true";
+    }
+
+    /// The configured theme, now. Only the window without a database (the
+    /// example's own small Settings) switches theme while running.
+    pub fn switch_theme(&mut self) {
+        self.theme = Theme::from_config(self.config.get("Theme"));
     }
 
     /// `updatePreviewBorder`: the colour of the border round the window while
@@ -519,16 +526,20 @@ mod tests {
 
     // difference: ui/window-follows-database-after-ok
     #[test]
-    fn reload_appearance_takes_theme_font_and_border_from_the_configuration() {
+    fn reload_appearance_takes_font_and_border_from_the_configuration() {
         let mut s = shell();
         assert_eq!(s.theme, Theme::Flat);
         s.config.set("Theme", "Light");
         s.config.set("FontSize", "16");
         s.config.set("ShowPreviewBorder", "false");
         s.reload_appearance();
-        assert_eq!(s.theme, Theme::Light);
         assert_eq!(s.font_px, 16.0);
         assert!(!s.show_preview_border);
+        // The theme is read when the client starts (SettingsDialog's
+        // restartKeys).
+        assert_eq!(s.theme, Theme::Flat);
+        s.switch_theme();
+        assert_eq!(s.theme, Theme::Light);
     }
 
     #[test]
