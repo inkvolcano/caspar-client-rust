@@ -132,8 +132,6 @@ fn group_command() -> Cmd {
 pub(crate) struct ShellClipboard {
     memory: MemoryClipboard,
     system: std::sync::Mutex<Option<arboard::Clipboard>>,
-    /// What the window and the rundowns hand each other (item 281).
-    bridge: std::sync::Arc<crate::os_clipboard::ClipboardBridge>,
 }
 
 impl ShellClipboard {
@@ -153,13 +151,8 @@ impl ShellClipboard {
 
 impl SystemClipboard for ShellClipboard {
     fn text(&self) -> String {
-        // A paste key brings the text the window read for it: on Wayland the
-        // window's own seat, which every compositor serves.
-        if let Some(text) = self.bridge.paste() {
-            return text;
-        }
         match self.with_system(|c| c.get_text()) {
-            Some(Ok(text)) => crate::os_clipboard::from_os(&text),
+            Some(Ok(text)) => text,
             Some(Err(arboard::Error::ContentNotAvailable)) => String::new(),
             _ => self.memory.text(),
         }
@@ -167,9 +160,7 @@ impl SystemClipboard for ShellClipboard {
 
     fn set_text(&mut self, text: &str) {
         self.memory.set_text(text);
-        self.bridge.copied(text);
-        let os = crate::os_clipboard::to_os(text);
-        let _ = self.with_system(|c| c.set_text(os));
+        let _ = self.with_system(|c| c.set_text(text.to_string()));
     }
 }
 
@@ -238,8 +229,6 @@ pub struct CoreRundownVm {
     /// that have been given a limit.
     undo_limit: Option<usize>,
     undo_limited: std::collections::BTreeSet<TabId>,
-    /// Shared with the system clipboard ([`ShellClipboard`]), when there is one.
-    clipboard_bridge: Option<std::sync::Arc<crate::os_clipboard::ClipboardBridge>>,
     /// Rows clicked or selected from the panel, counted: a click on the row
     /// that is already current still counts (`itemClicked`).
     selects: u64,
@@ -293,11 +282,7 @@ impl RowEnv<'_> {
 
 impl Default for CoreRundownVm {
     fn default() -> Self {
-        let clipboard = ShellClipboard::default();
-        let bridge = clipboard.bridge.clone();
-        let mut vm = Self::with_clipboard(Box::new(clipboard));
-        vm.clipboard_bridge = Some(bridge);
-        vm
+        Self::with_clipboard(Box::new(ShellClipboard::default()))
     }
 }
 
@@ -350,16 +335,9 @@ impl CoreRundownVm {
             template_data: Vec::new(),
             undo_limit: None,
             undo_limited: Default::default(),
-            clipboard_bridge: None,
         };
         vm.settle();
         vm
-    }
-
-    /// What the window and the system clipboard pass each other; None for
-    /// rundowns on a memory clipboard.
-    pub fn clipboard_bridge(&self) -> Option<&crate::os_clipboard::ClipboardBridge> {
-        self.clipboard_bridge.as_deref()
     }
 
     /// Rundowns that never touch the machine's clipboard.
@@ -2538,7 +2516,6 @@ mod tests {
     /// (`xvfb-run cargo test -p caspar-ui shell_clipboard`).
     #[test]
     fn shell_clipboard_keeps_serving_what_it_copied() {
-        let _one_at_a_time = SYSTEM_CLIPBOARD.lock();
         let no_display =
             std::env::var_os("DISPLAY").is_none() && std::env::var_os("WAYLAND_DISPLAY").is_none();
         if cfg!(target_os = "linux") && no_display {
@@ -2553,88 +2530,6 @@ mod tests {
             return; // No clipboard here at all.
         }
         assert_eq!(reader.text(), "<items></items>");
-    }
-
-    /// Tests that use the machine's clipboard take turns.
-    static SYSTEM_CLIPBOARD: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-    /// The Qt clipboard tool (`oracle/clipboard/build.sh`), when the test
-    /// runs where it was built and there is a display.
-    fn qt_clipboard() -> Option<std::path::PathBuf> {
-        let tool = std::env::var_os("CASPAR_QT_CLIPBOARD")?;
-        let display =
-            std::env::var_os("DISPLAY").is_some() || std::env::var_os("WAYLAND_DISPLAY").is_some();
-        display.then(|| tool.into())
-    }
-
-    /// Qt sets `text` and keeps serving it; returns the running tool.
-    fn qt_sets(tool: &std::path::Path, text: &str) -> std::process::Child {
-        use std::io::BufRead;
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("copy.txt");
-        std::fs::write(&file, text).unwrap();
-        let mut child = std::process::Command::new(tool)
-            .arg("set")
-            .arg(&file)
-            .stdout(std::process::Stdio::piped())
-            .spawn()
-            .unwrap();
-        let mut line = String::new();
-        std::io::BufReader::new(child.stdout.as_mut().unwrap())
-            .read_line(&mut line)
-            .unwrap();
-        assert_eq!(line, "ready\n");
-        child
-    }
-
-    fn qt_gets(tool: &std::path::Path) -> String {
-        let out = std::process::Command::new(tool)
-            .arg("get")
-            .output()
-            .unwrap();
-        String::from_utf8(out.stdout).unwrap()
-    }
-
-    /// Item 281: rundown rows copied in the C++ client (`QClipboard::setText`)
-    /// paste in this one, and rows copied here paste there, through the real
-    /// system clipboard. `xvfb-run` with `CASPAR_QT_CLIPBOARD` set to the
-    /// tool from `oracle/clipboard/build.sh` (the `clipboard` CI job).
-    #[test]
-    fn rows_cross_the_system_clipboard_to_qt_and_back() {
-        let _one_at_a_time = SYSTEM_CLIPBOARD.lock();
-        let Some(tool) = qt_clipboard() else {
-            return;
-        };
-        // Copied here: Qt reads exactly the rundown XML the copy made.
-        let mut vm = CoreRundownVm::default();
-        add(&mut vm, &["Café «Intro»", "Lower third"]);
-        select(&mut vm, "Café «Intro»");
-        key(&mut vm, KeyCommand::Copy);
-        let copied = ShellClipboard::default().text();
-        assert!(copied.contains("Café «Intro»"), "{copied}");
-        assert_eq!(qt_gets(&tool), copied);
-
-        // Copied in Qt: the paste here makes the rows.
-        let mut qt = qt_sets(&tool, &copied.replace("Café «Intro»", "From Qt"));
-        select(&mut vm, "Lower third");
-        key(&mut vm, KeyCommand::Paste);
-        let _ = qt.kill();
-        let _ = qt.wait();
-        let labels = labels_of(&vm, 0, 0);
-        assert!(labels.contains(&"From Qt".to_string()), "{labels:?}");
-
-        // Plain text with every kind of line end and a tab survives as Qt
-        // gives it (`QClipboard::text()`).
-        let text = "<items>\n\t<item>x</item>\r\n</items>\n";
-        let mut qt = qt_sets(&tool, text);
-        let reader = ShellClipboard::default();
-        let read = reader.text();
-        let _ = qt.kill();
-        let _ = qt.wait();
-        assert_eq!(read, text);
-        let mut copier = ShellClipboard::default();
-        copier.set_text(text);
-        assert_eq!(qt_gets(&tool), text);
     }
 
     #[test]
