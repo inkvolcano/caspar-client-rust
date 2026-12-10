@@ -8,15 +8,25 @@ use crate::model::{DisplaySettings, ItemId, RundownItem, RundownTab};
 /// The second-line labels an item type's `.ui` form has.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Form {
+    /// Shows the server.
     pub device: bool,
+    /// Shows the video layer.
     pub videolayer: bool,
+    /// Shows the delay.
     pub delay: bool,
+    /// Shows the duration.
     pub duration: bool,
+    /// Shows the remote trigger id.
     pub remote_trigger: bool,
+    /// Has the GPI icon.
     pub gpi_icon: bool,
+    /// Has the disconnected icon.
     pub disconnected_icon: bool,
+    /// Has the auto-play icon.
     pub auto_play_icon: bool,
+    /// Has the loop overlay.
     pub loop_overlay: bool,
+    /// Has the OSC time display.
     pub osc_time: bool,
 }
 
@@ -155,13 +165,22 @@ pub fn duration_text(item: &RundownItem, settings: &DisplaySettings) -> String {
 /// them. The active strip always ends the row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StatusIcon {
+    /// The clip's time display.
     OscTime,
-    Gpi { connected: bool },
+    /// GPI.
+    Gpi {
+        /// Whether the GPI box is connected.
+        connected: bool,
+    },
+    /// Auto-play.
     AutoPlay,
+    /// Loop.
     Loop,
+    /// The server is disconnected.
     Disconnected,
 }
 
+/// The status icons for `item`, in order.
 pub fn status_icons(item: &RundownItem) -> Vec<StatusIcon> {
     let f = form(&item.item_type);
     let mut icons = Vec::new();
@@ -203,8 +222,11 @@ pub fn label_text(item: &RundownItem) -> String {
 /// group (the original's `inGroup`, which draws the group stripe).
 #[derive(Debug, Clone, Copy)]
 pub struct VisibleRow<'a> {
+    /// The item.
     pub item: &'a RundownItem,
+    /// How deep it is; 0 at the top.
     pub depth: usize,
+    /// The group it is in.
     pub parent: Option<ItemId>,
 }
 

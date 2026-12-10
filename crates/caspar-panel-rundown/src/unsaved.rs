@@ -56,11 +56,14 @@ pub enum Answer {
 /// One open prompt.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnsavedPrompt {
+    /// What is being asked.
     pub kind: PromptKind,
+    /// The tab's title.
     pub tab_text: String,
 }
 
 impl UnsavedPrompt {
+    /// A prompt of `kind` about the tab titled `tab_text`.
     pub fn new(kind: PromptKind, tab_text: impl Into<String>) -> Self {
         UnsavedPrompt {
             kind,

@@ -13,17 +13,25 @@ pub use caspar_common::{drop_rules, rundown_timing};
 pub mod channel_color {
     use crate::qt::{from_hsl_f, Rgba};
 
+    /// Golden angle between channel hues, in degrees.
     pub const DEFAULT_ANGLE: f64 = 137.508;
+    /// Hue of channel 0, in degrees.
     pub const DEFAULT_OFFSET: f64 = 120.0;
+    /// Badge saturation.
     pub const DEFAULT_SATURATION: f64 = 0.65;
+    /// Badge lightness.
     pub const DEFAULT_LIGHTNESS: f64 = 0.30;
 
     /// The four Settings values the original caches in statics.
     #[derive(Debug, Clone, Copy, PartialEq)]
     pub struct ChannelColorSettings {
+        /// Degrees between consecutive channels' hues.
         pub angle: f64,
+        /// The hue of channel 0, in degrees.
         pub offset: f64,
+        /// Saturation, 0 to 1.
         pub saturation: f64,
+        /// Lightness, 0 to 1.
         pub lightness: f64,
     }
 
@@ -45,10 +53,12 @@ pub mod channel_color {
             h - ((h / 360.0) as i32) as f64 * 360.0
         }
 
+        /// Saturation of an active badge: 0.2 more, at most 1.
         pub fn active_saturation(&self) -> f64 {
             (self.saturation + 0.20).min(1.0)
         }
 
+        /// Lightness of an active badge: 0.2 more, at most 0.5.
         pub fn active_lightness(&self) -> f64 {
             (self.lightness + 0.20).min(0.50)
         }
@@ -72,7 +82,9 @@ pub mod channel_color {
 /// Stands in for the `Color` and `Rundown` constants in `src/Common/Global.h`
 /// (wave-1 item 3).
 pub mod palette {
+    /// A group row's default colour.
     pub const DEFAULT_GROUP_COLOR: &str = "rgba(50, 100, 200, 128)";
+    /// An item row's default colour (none).
     pub const DEFAULT_TRANSPARENT_COLOR: &str = "Transparent";
 
     /// The Colorize Item menu, top to bottom, with the colour each sets. `None`
@@ -141,10 +153,15 @@ pub mod palette {
             .unwrap_or("")
     }
 
+    /// An item row's height.
     pub const DEFAULT_ITEM_HEIGHT: f32 = 36.0;
+    /// An item row's height in compact view.
     pub const COMPACT_ITEM_HEIGHT: f32 = 21.0;
+    /// A row's icon size.
     pub const DEFAULT_ICON_SIZE: f32 = 32.0;
+    /// A row's icon size in compact view.
     pub const COMPACT_ICON_SIZE: f32 = 16.0;
+    /// What a rundown never saved is called.
     pub const DEFAULT_NAME: &str = "New Rundown";
 }
 
@@ -153,28 +170,44 @@ pub mod palette {
 /// only walks the rundown and asks them.
 pub mod media_check {
     #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+    /// What is known about an item's media.
     pub struct Evidence {
+        /// The Library lists it.
         pub in_library: bool,
+        /// The Library has been filled for its server.
         pub library_usable: bool,
+        /// The server's media folder can be read from here.
         pub path_usable: bool,
+        /// The file is in that folder.
         pub on_disk: bool,
     }
 
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    /// What the check decides.
     pub enum Verdict {
+        /// The item type has no media.
         NotApplicable,
+        /// The media is there.
         Present,
+        /// The media is missing.
         Missing,
+        /// It cannot be told from here.
         Unknown,
     }
 
     /// The `MediaCheck::` functions the scanner calls.
     pub trait MediaCheckRules {
+        /// Whether `item_type` points at media.
         fn type_uses_media(&self, item_type: &str) -> bool;
+        /// Whether `item_type` looks in the template folder.
         fn type_uses_template_path(&self, item_type: &str) -> bool;
+        /// The file extensions `item_type` may have.
         fn extensions_for(&self, item_type: &str) -> Vec<String>;
+        /// Whether the disk, not the Library, decides.
         fn disk_decides(&self, evidence: &Evidence) -> bool;
+        /// The verdict for one item.
         fn verdict_for(&self, item_type: &str, name: &str, evidence: &Evidence) -> Verdict;
+        /// The warning text for one item.
         fn explain(&self, item_type: &str, name: &str, evidence: &Evidence) -> String;
     }
 }

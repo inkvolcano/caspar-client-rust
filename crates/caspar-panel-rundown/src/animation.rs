@@ -50,7 +50,9 @@ pub const AUTOPLAY_HIGHLIGHT: Rgba = Rgba::new(33, 150, 243, 32);
 /// A flash in progress on one row.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Flash {
+    /// When it started, in seconds.
     pub started: f64,
+    /// The channel whose colour it flashes in.
     pub channel: i32,
 }
 

@@ -208,14 +208,20 @@ pub fn group_duration_text(duration_ms: i32, use_drop_frame_notation: bool) -> S
 /// The item types a group row counts, in the order its type list shows them.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct GroupTypeCounts {
+    /// Images.
     pub images: usize,
+    /// Videos.
     pub videos: usize,
+    /// Templates.
     pub templates: usize,
+    /// Audio.
     pub audio: usize,
+    /// Anything else.
     pub other: usize,
 }
 
 impl GroupTypeCounts {
+    /// Counts one item of `item_type`.
     pub fn add(&mut self, item_type: &str) {
         match item_type {
             "STILL" => self.images += 1,
@@ -266,6 +272,7 @@ pub enum GroupBadge {
 }
 
 impl GroupBadge {
+    /// The badge for children on `channels`.
     pub fn from_channels(channels: impl IntoIterator<Item = i32>) -> Self {
         let mut seen: Option<i32> = None;
         for channel in channels {
@@ -281,6 +288,7 @@ impl GroupBadge {
         }
     }
 
+    /// The badge text: "-", the channel, or "mix".
     pub fn text(&self) -> String {
         match self {
             GroupBadge::Empty => "-".to_string(),
@@ -303,10 +311,12 @@ pub fn total_label(total_seconds: f64) -> String {
     format!("Total {}", format_length(total_seconds))
 }
 
+/// "From selected <length>".
 pub fn from_selected_label(remaining_seconds: f64) -> String {
     format!("From selected {}", format_length(remaining_seconds))
 }
 
+/// "Ends <time of day>", `remaining_seconds` after `now_seconds`.
 pub fn ends_label(now_seconds: i32, remaining_seconds: f64) -> String {
     format!(
         "Ends {}",
@@ -319,10 +329,13 @@ pub fn ends_label(now_seconds: i32, remaining_seconds: f64) -> String {
 /// Over or under the hard out, and the colour it is written in.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OverUnder {
+    /// "On time", or how far over or under.
     pub text: String,
+    /// The colour it is written in.
     pub color: crate::qt::Rgba,
 }
 
+/// The over/under label for `over` seconds past the hard out.
 pub fn over_under(over: f64) -> OverUnder {
     use crate::qt::Rgba;
     if over.abs() < 1.0 {
