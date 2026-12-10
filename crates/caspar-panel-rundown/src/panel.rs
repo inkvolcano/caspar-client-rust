@@ -795,7 +795,17 @@ fn tree_ui(
     // The tree's single Tab stop: rows are not Tab stops of their own (a
     // QTreeWidget is one), so Tab passes the rundown in one press and the
     // arrow keys move the selection while it has focus.
+    // A click on a row (or below the rows) gave the tree the keyboard this
+    // frame. egui takes it away again in the next `interact` of the tree's
+    // id, because the click landed on the row rather than on the tree's own
+    // rect ("clicked elsewhere"): keep it, as a QTreeWidget takes focus from
+    // a click on any of its items. A click outside the tree already took it
+    // at the first `interact` above, so this does not hold on to it then.
+    let clicked_in = ui.memory(|m| m.has_focus(tree_id));
     let stop = ui.interact(scroll.inner_rect, tree_id, Sense::FOCUSABLE);
+    if clicked_in && !stop.has_focus() {
+        stop.request_focus();
+    }
     stop.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Tree, true, "Rundown"));
     if stop.has_focus() {
         ui.memory_mut(|m| {
@@ -2184,5 +2194,52 @@ mod tree_keys {
         assert_eq!(selected(&down), [ItemId(3)], "the arrows stay in the tree");
         let end = frame(&ctx, &tab, &mut state, vec![key(egui::Key::End)]);
         assert_eq!(selected(&end), [ItemId(3)], "End: the last row");
+    }
+
+    #[test]
+    fn a_click_on_a_row_gives_the_tree_the_keyboard() {
+        // Found by the operator tests (caspar-client tests/e2e): egui took
+        // the focus back from the tree in the same frame as the click, so
+        // Ctrl+G, Delete and the other tree keys did nothing after a click.
+        let mut tab = RundownTab::new(1, "");
+        tab.items = vec![
+            RundownItem::new(1, "MOVIE", "a"),
+            RundownItem::new(2, "MOVIE", "b"),
+        ];
+        let ctx = egui::Context::default();
+        let mut state = ViewState::default();
+        frame(&ctx, &tab, &mut state, Vec::new());
+        let row = pos2(200.0, 20.0);
+        let button = |pressed| egui::Event::PointerButton {
+            pos: row,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(&ctx, &tab, &mut state, vec![egui::Event::PointerMoved(row)]);
+        frame(&ctx, &tab, &mut state, vec![button(true)]);
+        let click = frame(&ctx, &tab, &mut state, vec![button(false)]);
+        assert_eq!(selected(&click), [ItemId(1)]);
+        frame(&ctx, &tab, &mut state, Vec::new());
+        assert!(ctx.memory(|m| m.has_focus(stable_id(("rundown-tree", tab.id.0)))));
+        let group = frame(
+            &ctx,
+            &tab,
+            &mut state,
+            vec![egui::Event::Key {
+                key: egui::Key::G,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::COMMAND,
+            }],
+        );
+        assert!(group.iter().any(|a| matches!(
+            a,
+            RundownAction::Key {
+                command: KeyCommand::Group,
+                ..
+            }
+        )));
     }
 }

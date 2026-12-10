@@ -198,6 +198,9 @@ impl HostedPanels {
         // `RundownTreeBaseWidget`: the stack's limit is `UndoHistoryLimit`.
         let limit = crate::host::undo::limit_from_config(config);
         rundown.model.set_undo_limit(limit);
+        rundown
+            .model
+            .set_factory_settings(crate::rundown_vm::factory_settings(config));
         let activity = ActivityPanel::new(ActivitySettings::from_config(
             config.get("ShowChannelHeaders"),
             config.get("ShowNoActivity"),

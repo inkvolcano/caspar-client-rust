@@ -162,6 +162,7 @@ fn refresh_rundown(config: &Config, hosted: &mut HostedPanels) {
     let mut settings = display_settings(config);
     settings.preview_redirect = vm.view().settings.preview_redirect;
     vm.set_settings(settings);
+    vm.set_factory_settings(crate::rundown_vm::factory_settings(config));
 }
 
 /// The clock's colours follow `ColorCache` on every paint in the original.

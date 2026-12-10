@@ -13,6 +13,7 @@
 
 use std::collections::HashMap;
 
+use caspar_commands::item_factory::FactorySettings;
 use caspar_commands::Command as Cmd;
 use caspar_common::drop_rules::Place as DropPlace;
 use caspar_core::events::Event;
@@ -82,21 +83,48 @@ pub fn new_item(type_name: &str, label: &str, name: &str, device: &str) -> Optio
 /// A new row for a Library item (`RundownItemFactory::createWidget`): the
 /// types the factory knows, with the Library's drop channel and layer
 /// (`LibraryWidget::dropChannel`). A gateway keeps its default channel and
-/// layer, as in the original.
+/// layer, as in the original. Settings that change a new row
+/// (`UseFreezeOnLoad`) are their defaults; see [`library_row_with`].
 pub fn library_row(
     model: &caspar_panel_library::LibraryModel,
     channel: i32,
     videolayer: i32,
 ) -> Option<Item<Cmd>> {
-    if !caspar_commands::item_factory::knows(&model.r#type) {
-        return None;
-    }
-    let mut item = new_item(&model.r#type, &model.label, &model.name, &model.device_name)?;
+    library_row_with(model, channel, videolayer, FactorySettings::default())
+}
+
+/// [`library_row`] with the settings the widget constructors read. The
+/// row's command names the Library item (`setVideoName`, `setImageName`,
+/// `setTemplateName`, ... in the constructors) and a movie keeps its
+/// timecode: what `caspar_commands::item_factory::create` makes.
+pub fn library_row_with(
+    model: &caspar_panel_library::LibraryModel,
+    channel: i32,
+    videolayer: i32,
+    settings: FactorySettings,
+) -> Option<Item<Cmd>> {
+    let row = caspar_commands::item_factory::create(
+        &caspar_commands::item_factory::LibraryItem {
+            item_type: model.r#type.clone(),
+            device_name: model.device_name.clone(),
+            label: model.label.clone(),
+            name: model.name.clone(),
+            timecode: model.timecode.clone(),
+        },
+        settings,
+    )?;
+    let mut item = caspar_rundown::ItemData::from(row).item;
     if !item.kind().is_gateway() {
         item.command.base_mut().set_channel(channel);
         item.command.base_mut().set_videolayer(videolayer);
     }
     Some(item)
+}
+
+/// What a new Library row reads from the settings (`RundownWidgetHelper`'s
+/// config cache in the widget constructors).
+pub fn factory_settings(config: &crate::config::Config) -> FactorySettings {
+    FactorySettings::from_config(|name| config.get(name).to_string())
 }
 
 fn group_command() -> Cmd {
@@ -152,6 +180,8 @@ pub struct CoreRundownVm {
     /// The Library's channel and layer for dropped rows
     /// (`LibraryWidget::dropChannel`, `dropVideolayer`).
     library_drop: (i32, i32),
+    /// What a new row from the Library takes from the settings.
+    factory: FactorySettings,
     /// `UndoHistoryLimit` for rundowns made from now on, and the tabs
     /// that have been given a limit.
     undo_limit: Option<usize>,
@@ -197,6 +227,7 @@ impl CoreRundownVm {
             playout: Vec::new(),
             selects: 0,
             library_drop: (1, 10),
+            factory: FactorySettings::default(),
             undo_limit: None,
             undo_limited: Default::default(),
         };
@@ -464,6 +495,11 @@ impl CoreRundownVm {
             }
             self.undo_limited.insert(tab);
         }
+    }
+
+    /// The settings a new row from the Library takes (`UseFreezeOnLoad`).
+    pub fn set_factory_settings(&mut self, settings: FactorySettings) {
+        self.factory = settings;
     }
 
     /// The Library panel's channel and layer selectors, which a dropped
@@ -1091,9 +1127,10 @@ impl CoreRundownVm {
             DragPayload::LibraryItem(data) => match drag_drop::read_library_item(&data) {
                 Some(LibraryDropped::Items(models)) => {
                     let (channel, videolayer) = self.library_drop;
+                    let factory = self.factory;
                     if let Some(r) = self.rundown_of_mut(target) {
                         drag_drop::drop_library_items(r, &models, anchor, place, |model| {
-                            library_row(model, channel, videolayer)
+                            library_row_with(model, channel, videolayer, factory)
                         });
                     }
                 }
@@ -1251,6 +1288,51 @@ mod tests {
     use super::*;
     use crate::rundown_host::IdleRundownHost;
     use caspar_rundown_tabs::PresetStore;
+
+    #[test]
+    fn a_library_row_names_its_clip_as_the_factory_does() {
+        // RundownMovieWidget's constructor: setVideoName(model.getName()).
+        // Without it the row played `PLAY 1-10 "" ...` (found by tests/e2e).
+        let model = caspar_panel_library::LibraryModel {
+            id: 1,
+            label: "AMB".into(),
+            name: "AMB".into(),
+            device_name: "main".into(),
+            r#type: "MOVIE".into(),
+            thumbnail_id: 0,
+            timecode: "00:00:10:18".into(),
+            size: -1,
+            timestamp: None,
+        };
+        let item = library_row_with(
+            &model,
+            2,
+            20,
+            FactorySettings {
+                use_freeze_on_load: true,
+            },
+        )
+        .unwrap();
+        let Cmd::Movie(movie) = &item.command else {
+            panic!("a movie row");
+        };
+        assert_eq!(movie.video_name(), "AMB");
+        assert!(movie.freeze_on_load());
+        assert_eq!(item.timecode, "00:00:10:18");
+        assert_eq!(item.command.base().channel(), 2);
+        assert_eq!(item.command.base().videolayer(), 20);
+
+        let still = caspar_panel_library::LibraryModel {
+            r#type: "STILL".into(),
+            name: "LOGO".into(),
+            ..model
+        };
+        let item = library_row(&still, 1, 10).unwrap();
+        let Cmd::Still(c) = &item.command else {
+            panic!("a still row");
+        };
+        assert_eq!(c.image_name(), "LOGO");
+    }
 
     fn vm_with(labels: &[&str]) -> CoreRundownVm {
         let mut vm = CoreRundownVm::in_memory();

@@ -746,6 +746,13 @@ impl CasparApp {
         self.services.as_ref()
     }
 
+    /// Answers the rundown Open and Save dialogs with `dialogs` instead of the
+    /// operating system's own: the operator tests in caspar-client
+    /// (`tests/e2e`) pick files this way.
+    pub fn set_file_dialogs(&mut self, dialogs: Box<dyn FileDialogs>) {
+        self.dialogs = dialogs;
+    }
+
     /// What the core fired for the window: status bar messages and layout
     /// rebuilds.
     fn window_events(&mut self, ctx: &egui::Context) {
