@@ -207,10 +207,12 @@ What this crate hands on, and where it is done now.
 - **The command type.** `PlayoutSource` is implemented for the real
   `caspar_commands::Command` in `src/from_commands.rs` (item 28); this
   crate's tests use their own command type. <!-- difference: onair/command-type -->
-- **OSC subscriptions.** `osc::filters` gives the four addresses a movie
-  listens to and `Player::movie_osc` takes the values. The window's
-  `OnAirHost` (`caspar-ui/src/onair_host.rs`) subscribes them in the
-  `OscSubscriptionRegistry` for each movie row's server, channel and layer. <!-- difference: onair/osc-subscriptions -->
+- **OSC subscriptions.** `osc::filters` gives the four addresses whose
+  values make up a set, and `osc::loop_filter` the layer's
+  `foreground/loop` (`loopSubscription`); `Player::movie_osc` takes the
+  values. The window's `OnAirHost` (`caspar-ui/src/onair_host.rs`)
+  subscribes all five in the `OscSubscriptionRegistry` for each movie row's
+  and Shotbox movie's server, channel and layer. <!-- difference: onair/osc-subscriptions -->
 - **What control items ask for besides AMCP** (GPO pulse, OSC out, HTTP,
   programs, key presses, Go To Top/Bottom) comes out as
   `Event::Item(Output::Control { .. })`; `OnAirHost` carries it out. Stop
@@ -237,7 +239,7 @@ What this crate hands on, and where it is done now.
   by `executePlay` and `executeNext`) and acts on a set for AutoPlay only when the clip has not
   played longer than it has been since then, with half a second and 1 % of slack
   (`osc::from_this_run`). The time played is counted from the in point, as `file/time` counts from
-  the start of the file: `file/clip`'s in point, or the Seek sent with the file (`Movie::sent_seek`; a negative Seek counts as 0) before the run's first
+  the start of the file: `file/clip`'s in point, or the Seek sent with the file (`Movie::sent_seek`, in frames of the channel's format, not the OSC field rate; a negative Seek counts as 0) before the run's first
   `file/clip` and from a server that sends none. Such a set still shows as progress. The half-collected set is kept across runs, as the
   widget's `FileModel` keeps it, so reports fire in the same batch as in the original. A set
   whose time came while the layer named another file (the clip before, until this file's name
