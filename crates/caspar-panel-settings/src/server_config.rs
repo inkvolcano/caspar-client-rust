@@ -2281,6 +2281,7 @@ mod tests {
         );
     }
 
+    // difference: panel-settings/dialogs-egui-modals-windows
     #[test]
     fn closing_with_changes_asks_and_busy_refuses() {
         let (mut dialog, _) = opened();

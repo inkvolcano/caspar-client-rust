@@ -258,6 +258,12 @@ impl Command {
     pub fn take_signals_in_sequence(&mut self) -> Vec<(u64, &'static str)> {
         self.base_mut().signals.take_in_sequence()
     }
+
+    /// [`Command::take_signals_in_sequence`], each `cloneGroupIdChanged` with
+    /// whether the command had a clone group id after it.
+    pub fn take_signals_in_sequence_linked(&mut self) -> Vec<(u64, &'static str, Option<bool>)> {
+        self.base_mut().signals.take_in_sequence_linked()
+    }
 }
 
 impl std::ops::Deref for Command {

@@ -209,6 +209,7 @@ impl ClientFacts for Facts {
     }
 }
 
+// difference: updater/about-txt-names-ui-toolkit-version
 #[test]
 fn a_collection_holds_what_it_should_and_no_secrets() {
     let dir = tempfile::tempdir().unwrap();

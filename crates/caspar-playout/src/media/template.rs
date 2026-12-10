@@ -691,6 +691,7 @@ mod tests {
         assert_eq!(tp.execute(PlayoutType::Preview, &ctx(&far)).len(), 2);
     }
 
+    // difference: playout/template-data-json-has-every-quote
     #[test]
     fn data_as_json_is_sorted_and_escaped_twice() {
         let data = TemplateData {
@@ -735,5 +736,15 @@ mod tests {
             ..base
         };
         assert_eq!(value(&html), "A &AMP; B&LT;BR&GT;C\\\\");
+    }
+
+    // difference: playout/template-data-xml-key-containing-value
+    #[test]
+    fn data_as_xml_puts_the_value_into_a_key_containing_value() {
+        let data = TemplateData {
+            models: vec![("f#VALUE".into(), "x".into())],
+            ..Default::default()
+        };
+        assert!(data.text().contains("id=\\\"fx\\\""), "{}", data.text());
     }
 }

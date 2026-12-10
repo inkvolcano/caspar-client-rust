@@ -389,6 +389,34 @@ mod tests {
         vec![OscValue::Int(value), OscValue::Int(value)]
     }
 
+    // difference: preview/meters-loudness-polled-not-timer-driven
+    #[test]
+    fn readings_wait_for_the_poll() {
+        let mocks = Mocks::default();
+        mocks.devices.add("Main", 2, true);
+        mocks.server_config.set_ndi_outputs("Main", &[None, None]);
+        let monitors = LoudnessMonitors::new(mocks.services());
+        let monitor = monitors.for_channel("Main", 2);
+        let mut m = monitor.lock().unwrap();
+        let t = 1_000_000;
+        m.start(t);
+        for _ in 0..250 {
+            mocks.osc.send(FILTER, peaks_at(-23.0));
+        }
+        let _ = t;
+        assert!(
+            !loudness::is_reading(m.integrated()),
+            "nothing runs on its own: the queue waits"
+        );
+        let mut t = t;
+        for _ in 0..250 {
+            mocks.osc.send(FILTER, peaks_at(-23.0));
+            m.poll(t);
+            t += 20;
+        }
+        assert!(loudness::is_reading(m.integrated()));
+    }
+
     #[test]
     fn a_channel_with_no_ndi_output_is_estimated_from_osc_and_says_so() {
         let mocks = Mocks::default();

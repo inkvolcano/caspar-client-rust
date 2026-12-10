@@ -115,6 +115,7 @@ fn is_hidden(name: &str, _metadata: &std::fs::Metadata) -> bool {
 mod tests {
     use super::*;
 
+    // difference: rundown-io/opening-file-drops-every-carriage-return
     #[test]
     fn text_mode_drops_every_carriage_return() {
         assert_eq!(read_text_mode(b"a\r\nb\rc\r\r\n"), b"a\nbc\n");

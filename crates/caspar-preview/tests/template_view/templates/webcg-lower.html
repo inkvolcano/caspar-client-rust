@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<!-- A lower third written on webcg-framework 2.6.0 (MIT, beside this file),
+     the way many CasparCG HTML templates are: data, play, next and stop
+     arrive as events. The data is the f0/f1 componentData the client sends. -->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; width: 1920px; height: 1080px; background: transparent; font-family: "DejaVu Sans"; }
+  #bar { position: absolute; left: 160px; bottom: 140px; width: 1100px; height: 190px; background: #1d4fa3;
+         color: #fff; opacity: 0; }
+  #bar.in { opacity: 1; }
+  #name { position: absolute; left: 40px; top: 22px; font-size: 72px; font-weight: bold; white-space: pre; }
+  #title { position: absolute; left: 40px; top: 118px; font-size: 44px; white-space: pre; }
+  #title.alt { color: #ffd34d; }
+  #state { position: absolute; right: 40px; top: 40px; font-size: 36px; color: #fff; }
+</style>
+<script src="webcg-framework.umd.js"></script>
+<script>
+  window.debugData = {'f0': 'Debug Name', 'f1': 'Debug Title'}
+</script>
+</head>
+<body>
+<div id="bar"><div id="name"></div><div id="title"></div></div>
+<div id="state">stopped</div>
+<script>
+  function field(data, key) {
+    var value = data[key];
+    if (value && typeof value === 'object') value = value.text;
+    return value == null ? '' : String(value);
+  }
+  webcg.addEventListener('data', function (data) {
+    document.getElementById('name').textContent = field(data, 'f0');
+    document.getElementById('title').textContent = field(data, 'f1');
+  });
+  webcg.addEventListener('play', function () {
+    document.getElementById('bar').className = 'in';
+    document.getElementById('state').textContent = 'playing';
+  });
+  webcg.addEventListener('next', function () {
+    document.getElementById('title').classList.toggle('alt');
+    document.getElementById('state').textContent = 'next';
+  });
+  webcg.addEventListener('stop', function () {
+    document.getElementById('bar').className = '';
+    document.getElementById('state').textContent = 'stopped';
+  });
+</script>
+</body>
+</html>

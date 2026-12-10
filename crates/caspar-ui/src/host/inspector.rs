@@ -62,6 +62,7 @@ use caspar_panel_inspector::undo::{
 use caspar_preview::reference_capture::ReferenceCapture;
 use caspar_preview::services::Services as PreviewServices;
 use caspar_rundown::{BasicCommand, ItemId, RundownCommand};
+use caspar_rundown_tabs::TabId;
 use caspar_sheets::resolver::SheetDataResolver;
 use caspar_sheets::rows::{SheetRow, SheetRowsOrigin};
 use chrono::Timelike;
@@ -330,6 +331,12 @@ impl InspectorHosting {
         for event in self.panel.take_field_events() {
             undo.field_event(event, &mut bridge);
         }
+        // `TemplateDataTreeBaseWidget::dropMimeData`:
+        // `AddTemplateDataEvent(name, true)` for stored data dropped on the
+        // template data table.
+        for name in self.panel.take_template_data_drops() {
+            self.template_data_step(&mut undo, &mut bridge, &name, true);
+        }
         self.undo = undo;
         self.kept = kept;
     }
@@ -393,6 +400,7 @@ impl InspectorHosting {
     /// (a rundown operation or an undo took it), the gesture in progress is
     /// over.
     fn sync(&mut self, undo: &mut InspectorUndo, bridge: &mut Bridge<'_, '_>) {
+        crate::host::undo::commit_inspector_edits_behind(bridge.vm);
         if undo.is_pending() && !bridge.vm.rundown().has_edit_capture() {
             undo.commit(bridge);
         }
@@ -405,11 +413,32 @@ impl InspectorHosting {
         for request in std::mem::take(&mut self.from_library) {
             match request {
                 FromLibrary::TemplateData(value, stored_data) => {
-                    self.panel.add_template_data(bridge, &value, stored_data)
+                    self.template_data_step(undo, bridge, &value, stored_data)
                 }
                 FromLibrary::Filter(filter) => self.panel.library_filter_changed(bridge, &filter),
             }
         }
+    }
+
+    /// `addTemplateData` as one undo step of its own ("Edit <item>"): the
+    /// gesture in progress is recorded first, then the rundown is captured
+    /// around the change. The C++ watches only presses and keys inside the
+    /// Inspector, so stored data added from the Library (a double click, a
+    /// drop on the template row or on this table) fell into the field step
+    /// in progress, or into none (caspar-ui DIFFERENCES.md).
+    fn template_data_step(
+        &mut self,
+        undo: &mut InspectorUndo,
+        bridge: &mut Bridge<'_, '_>,
+        value: &str,
+        stored_data: bool,
+    ) {
+        undo.commit(bridge);
+        bridge.commit_open_capture();
+        bridge.begin_capture(TREE);
+        self.panel.add_template_data(bridge, value, stored_data);
+        let description = step_description(bridge.current_item_label(TREE));
+        bridge.commit_capture(TREE, &description);
     }
 
     /// `libraryItemSelected`: the Inspector shows the Library row, and
@@ -465,7 +494,11 @@ impl InspectorHosting {
     /// slots: a new selection, or a click on the current row, reaches both
     /// panels, except the same selection again within [`RESEND_MS`].
     fn rundown_selection(&mut self, undo: &mut InspectorUndo, bridge: &mut Bridge<'_, '_>) {
+        // The tab too: row ids count from 1 in every rundown, so another
+        // tab's current row can have the same id (`currentChanged` on the
+        // tab widget sends the new tab's selection in the original).
         let now = (
+            bridge.vm.active_tab(),
             bridge.vm.rundown().current(),
             bridge.vm.rundown().selected().to_vec(),
         );
@@ -523,8 +556,9 @@ impl InspectorHosting {
 /// `RundownTreeWidget::lastSelection`.
 #[derive(Default)]
 struct Sent {
-    /// Current row, selected rows; `None` before the first send.
-    selection: Option<(Option<ItemId>, Vec<ItemId>)>,
+    /// Tab in front, current row, selected rows; `None` before the first
+    /// send.
+    selection: Option<(Option<TabId>, Option<ItemId>, Vec<ItemId>)>,
     /// [`CoreRundownVm::select_count`] when last looked at.
     selects: u64,
     at_ms: i64,
@@ -1545,6 +1579,7 @@ mod tests {
         f(&mut bridge);
     }
 
+    // difference: ui/stored-data-drop-template-row-one-undo
     #[test]
     fn an_invoke_button_plays_its_function_on_the_server_and_shadow() {
         let (mut hosted, recorder, template) = window_with_template();
@@ -1640,6 +1675,8 @@ mod tests {
         assert_eq!(recorder.take().len(), 2, "Update reached the servers");
     }
 
+    // difference: ui/stored-data-drop-template-row-one-undo
+    // difference: ui/stored-data-from-library-one-undo-step
     #[test]
     fn stored_data_dropped_on_a_template_row_fills_the_table_with_one_undo_step() {
         let (mut hosted, _, template) = window_with_template();
@@ -1711,6 +1748,113 @@ mod tests {
         assert!(!t.use_stored_data());
         assert_eq!(t.template_data_models()[0].key(), "f0");
         assert_eq!(t.template_data_models()[0].value(), "Jane \"JD\" Doe");
+    }
+
+    /// `TemplateDataTreeBaseWidget::dropMimeData` (item 215): stored data
+    /// dropped on the Inspector's template data table is
+    /// `AddTemplateDataEvent(name, true)`: one `f0` row, stored data on,
+    /// saved as the C++ writes it, and one undo step.
+    // difference: ui/stored-data-from-library-one-undo-step
+    #[test]
+    fn stored_data_dropped_on_the_inspector_table_is_one_undo_step() {
+        use caspar_panel_library::drag::{LibraryDrag, LIBRARY_DATA_ITEM_MIME};
+        let (mut hosted, _, template) = window_with_template();
+        let mut shell = Shell::new(Config::schema_defaults(), false);
+        let mut timed = TimedLocks::new();
+        let ctx = egui::Context::default();
+        let mut frame = |hosted: &mut crate::hosted::HostedPanels, events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(420.0, 1600.0),
+                )),
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    let mut h = host(&mut shell, &mut timed);
+                    hosted.inspector.ui(ui, &mut hosted.rundown.model, &mut h);
+                });
+            });
+            output.textures_delta.clear();
+        };
+        frame(&mut hosted, Vec::new());
+        let steps = hosted.rundown.model.rundown().undo_stack().count();
+        let stored = |hosted: &crate::hosted::HostedPanels| {
+            let Command::Template(t) = hosted.rundown.model.rundown().tree().command(template)
+            else {
+                panic!("not a template");
+            };
+            t.use_stored_data()
+        };
+        // Where the table is depends on the sections above it: drag over
+        // the panel from the top and let go at each step until the table
+        // takes it.
+        let mut y = 4.0;
+        while !stored(&hosted) {
+            assert!(y < 1600.0, "no part of the Inspector took the drop");
+            let at = egui::pos2(200.0, y);
+            egui::DragAndDrop::set_payload(
+                &ctx,
+                LibraryDrag {
+                    mime: LIBRARY_DATA_ITEM_MIME,
+                    data: "<treeWidgetData>,,stored/lower-third-1".into(),
+                },
+            );
+            frame(&mut hosted, vec![egui::Event::PointerMoved(at)]);
+            frame(
+                &mut hosted,
+                vec![egui::Event::PointerButton {
+                    pos: at,
+                    button: egui::PointerButton::Primary,
+                    pressed: false,
+                    modifiers: Default::default(),
+                }],
+            );
+            egui::DragAndDrop::clear_payload(&ctx);
+            y += 6.0;
+        }
+        let r = hosted.rundown.model.rundown();
+        let Command::Template(t) = r.tree().command(template) else {
+            panic!("not a template");
+        };
+        let rows: Vec<(String, String)> = t
+            .template_data_models()
+            .iter()
+            .map(|m| (m.key().to_string(), m.value().to_string()))
+            .collect();
+        assert_eq!(
+            rows,
+            [("f0".to_string(), "stored/lower-third-1".to_string())]
+        );
+        let xml = String::from_utf8(r.save_xml(false, "")).unwrap();
+        let compact: String = xml.split_whitespace().collect();
+        assert!(
+            compact.contains("<usestoreddata>true</usestoreddata>"),
+            "{xml}"
+        );
+        assert!(
+            compact.contains("<templatedata><componentdata><id>f0</id><value>stored/lower-third-1</value></componentdata></templatedata>"),
+            "{xml}"
+        );
+        // The step is recorded at the drop, not left open for a later edit.
+        assert!(!r.has_edit_capture());
+        assert_eq!(r.undo_stack().count(), steps + 1);
+        assert!(r
+            .undo_stack()
+            .undo_text()
+            .is_some_and(|t| t.starts_with("Edit")));
+        hosted.rundown.model.edit(|r| r.undo());
+        let tree = hosted.rundown.model.rundown().tree();
+        let restored = tree
+            .all()
+            .into_iter()
+            .find(|&id| tree.item(id).type_name == "TEMPLATE");
+        let Command::Template(t) = tree.command(restored.unwrap()) else {
+            panic!("not a template");
+        };
+        assert!(!t.use_stored_data());
     }
 
     #[test]
@@ -1811,6 +1955,7 @@ mod tests {
         );
     }
 
+    // difference: ui/stored-data-drop-template-row-one-undo
     #[test]
     fn label_device_and_target_go_to_the_selected_rows() {
         let (mut vm, ids) = rundown();
@@ -1937,6 +2082,67 @@ mod tests {
             toggle: false,
             extend: false,
         });
+    }
+
+    /// Deep review of #148, finding 3: switching to a tab whose current row
+    /// has the same id (ids count from 1 in every rundown) shows that tab's
+    /// row, so an edit never lands on a row the operator cannot see.
+    #[test]
+    fn a_tab_switch_to_the_same_row_id_shows_the_new_tabs_row() {
+        let (mut vm, ids) = rundown();
+        let mut shell = Shell::new(Config::schema_defaults(), false);
+        let mut timed = TimedLocks::new();
+        let mut hosting = InspectorHosting::new();
+        let ctx = egui::Context::default();
+        let mut frame = |vm: &mut CoreRundownVm, hosting: &mut InspectorHosting, ms: i64| {
+            run(&ctx, |ui| {
+                let mut h = host_at(&mut shell, &mut timed, ms);
+                hosting.ui(ui, vm, &mut h);
+            });
+        };
+        frame(&mut vm, &mut hosting, 10_000);
+        let kind = |h: &InspectorHosting| h.panel.selection().map(|s| s.kind);
+        assert_eq!(kind(&hosting), Some(ItemKind::Movie));
+        // An edit in progress on the movie when the tab changes.
+        let first_tab = vm.active_tab().unwrap();
+        let steps = vm.rundown().undo_stack().count();
+        {
+            let mut shell = Shell::new(Config::schema_defaults(), false);
+            let mut timed = TimedLocks::new();
+            let mut h = host_at(&mut shell, &mut timed, 10_050);
+            let mut kept = std::mem::take(&mut hosting.kept);
+            let mut bridge = Bridge::new(&mut vm, &mut h, &mut kept, None);
+            InspectorHost::set(&mut bridge, ids[0].raw(), "duration", Value::Int(250));
+            hosting.kept = kept;
+        }
+
+        // A second tab of stills, its current row the movie's id.
+        vm.handle_event(&Event::from(caspar_core::events::NewRundownEvent));
+        vm.edit(|r| {
+            let stills: Vec<ItemId> = ["One", "Two", "Three"]
+                .iter()
+                .map(|label| {
+                    r.insert_item(
+                        crate::rundown_vm::new_item("STILL", label, label, "Studio A").unwrap(),
+                        Place::AfterCurrent,
+                    )
+                })
+                .collect();
+            let same = *stills.iter().find(|id| id.raw() == ids[0].raw()).unwrap();
+            r.select(Some(same), &[same]);
+        });
+        assert_eq!(vm.rundown().current().map(ItemId::raw), Some(ids[0].raw()));
+        frame(&mut vm, &mut hosting, 10_100);
+        assert_eq!(kind(&hosting), Some(ItemKind::Still), "the new tab's row");
+        // The movie's edit is one step in its own rundown.
+        let first = vm.rundown_of(first_tab).unwrap();
+        assert!(!first.has_edit_capture());
+        assert_eq!(first.undo_stack().count(), steps + 1);
+        assert_eq!(
+            vm.rundown().undo_stack().count(),
+            3,
+            "the new tab's three inserts only"
+        );
     }
 
     #[test]
@@ -2118,6 +2324,7 @@ mod tests {
         port
     }
 
+    // difference: ui/inspector-network-answers
     #[test]
     fn ndi_sources_are_asked_of_the_server_and_polled_until_they_come() {
         let port = ndi_server(
@@ -2147,6 +2354,7 @@ mod tests {
         assert!(kept.waits.ndi.is_none());
     }
 
+    // difference: ui/inspector-network-answers
     #[test]
     fn an_ndi_list_the_server_refuses_or_cannot_take_says_why() {
         let port = ndi_server("501 NDI LIST FAILED\r\n");

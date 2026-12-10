@@ -50,6 +50,7 @@ mod tests {
     use super::*;
     use crate::host::MemoryConfig;
 
+    // difference: ops/keepawake
     #[test]
     fn on_unless_switched_off() {
         let mut config = MemoryConfig::default();

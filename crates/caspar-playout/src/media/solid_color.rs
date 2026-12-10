@@ -296,6 +296,7 @@ mod tests {
         assert_eq!(premultiplied_color("\u{2003}as"), "#ff000000");
     }
 
+    // difference: playout/solid-colour-fade-black-items-schedule
     #[test]
     fn load_is_scheduled_and_next_always_plays() {
         let t = targets();

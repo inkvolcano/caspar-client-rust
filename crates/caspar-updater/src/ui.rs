@@ -108,6 +108,17 @@ pub struct UpdateDialog {
     runtime: tokio::runtime::Handle,
     events: Queue<UpdateEvent>,
     confirm: Option<(Confirm, bool)>,
+    /// The download in flight, stopped when the dialog closes.
+    download_cancel: Option<Arc<AtomicBool>>,
+}
+
+impl Drop for UpdateDialog {
+    /// Closing the original's dialog destroys its `QNetworkAccessManager`,
+    /// which aborts the reply: a download does not go on behind a closed
+    /// window, and its `.part` file is thrown away.
+    fn drop(&mut self) {
+        self.cancel_download();
+    }
 }
 
 impl UpdateDialog {
@@ -118,12 +129,20 @@ impl UpdateDialog {
             runtime,
             events: Arc::default(),
             confirm: None,
+            download_cancel: None,
         }
     }
 
     /// The window title.
     pub fn title() -> &'static str {
         "Check for Updates"
+    }
+
+    /// Stops a download in progress. Close and dropping the dialog call it.
+    pub fn cancel_download(&mut self) {
+        if let Some(cancel) = self.download_cancel.take() {
+            cancel.store(true, Ordering::SeqCst);
+        }
     }
 
     fn check(&mut self, ctx: &egui::Context) {
@@ -137,10 +156,12 @@ impl UpdateDialog {
         });
     }
 
-    fn download(&mut self, ctx: &egui::Context) {
+    /// Starts the download on the runtime, as the Download button does.
+    pub fn download(&mut self, ctx: &egui::Context) {
         let Some(job) = self.updater.begin_download() else {
             return;
         };
+        self.download_cancel = Some(job.canceller());
         let events = self.events.clone();
         let ctx = ctx.clone();
         self.runtime.spawn(async move {
@@ -169,7 +190,10 @@ impl UpdateDialog {
             match event {
                 UpdateEvent::Checked(reply) => self.updater.finish_check(reply),
                 UpdateEvent::Job(event) => self.updater.apply(event),
-                UpdateEvent::Downloaded(outcome) => self.updater.finish_download(outcome),
+                UpdateEvent::Downloaded(outcome) => {
+                    self.download_cancel = None;
+                    self.updater.finish_download(outcome)
+                }
             }
         }
 
@@ -281,6 +305,7 @@ impl UpdateDialog {
             _ => {}
         }
         if r.rejected {
+            self.cancel_download();
             action = Action::Close;
         }
 

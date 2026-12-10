@@ -28,6 +28,7 @@ fn unescape(s: &str) -> String {
     out
 }
 
+// difference: panel-status/status-bar-messages-read-rich-text
 #[test]
 fn every_message_reads_as_qt_shows_it() {
     let golden = include_str!("golden/status_bar_text.txt");
