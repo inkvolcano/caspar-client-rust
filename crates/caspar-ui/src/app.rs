@@ -55,9 +55,10 @@ pub struct Options {
     /// menu: the example binary's `--run=Settings`, for screenshot sweeps
     /// (tools/a11y/sweep.sh).
     pub start_commands: Vec<Command>,
-    /// When `main` began its clock (`startClock`, after the startup guard):
-    /// the start time is logged once the window is built.
-    pub started_at: Option<Instant>,
+    /// The last start never finished (`StartupGuard::Last::StartFailed`) and
+    /// Shift was not held: the window opens as `main`'s "did not finish
+    /// starting" question first, and `safe_start` is its answer.
+    pub ask_safe_start: bool,
 }
 
 /// The client's window: the shell, its panels and the running client, as an eframe app.
@@ -235,12 +236,18 @@ impl CasparApp {
 
     /// Builds the window from `options`.
     pub fn new(cc: &eframe::CreationContext<'_>, options: Options) -> Self {
+        Self::with_context(&cc.egui_ctx, options)
+    }
+
+    /// [`CasparApp::new`] on the window's context, for a window that was up
+    /// before the client was built (the safe start question, [`Starting`]).
+    pub fn with_context(ctx: &egui::Context, options: Options) -> Self {
         let building = Instant::now();
-        let waker = crate::repaint::RepaintWaker::new(cc.egui_ctx.clone());
+        let waker = crate::repaint::RepaintWaker::new(ctx.clone());
         waker.install();
-        cc.egui_ctx.set_fonts(theme::fonts());
+        ctx.set_fonts(theme::fonts());
         // The rundown's reference images are PNG, JPEG, BMP or GIF bytes.
-        egui_extras::install_image_loaders(&cc.egui_ctx);
+        egui_extras::install_image_loaders(ctx);
         let mut opened = None;
         let mut database_error = None;
         if let Some(source) = &options.database {
@@ -249,8 +256,6 @@ impl CasparApp {
                 Err(error) => database_error = Some(error),
             }
         }
-        // windowClock: the window's own construction, after the database.
-        let window_clock = Instant::now();
         let config = options.config.unwrap_or_else(|| {
             opened
                 .as_ref()
@@ -260,8 +265,7 @@ impl CasparApp {
         // Main.cpp loadConfiguration: `-f`, or Settings > Start in fullscreen.
         let fullscreen = options.fullscreen || config.get("StartFullscreen") == "true";
         if fullscreen && !options.fullscreen {
-            cc.egui_ctx
-                .send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
         }
         let mut shell = Shell::new(config, options.safe_start);
         let menus = menu::menu_bar();
@@ -272,7 +276,7 @@ impl CasparApp {
         let mut hosted = HostedPanels::new(&shell.config, opened.as_ref(), options.safe_start);
         if let Some(services) = opened.as_mut() {
             // An OSC trigger takes the next frame now, not the next timed one.
-            let ctx = cc.egui_ctx.clone();
+            let ctx = ctx.clone();
             services
                 .remote_triggers()
                 .set_waker(move || ctx.request_repaint());
@@ -307,15 +311,7 @@ impl CasparApp {
         // Start in fullscreen.
         let fullscreen = options.fullscreen || shell.config.get("StartFullscreen") == "true";
         if fullscreen && !options.fullscreen {
-            cc.egui_ctx
-                .send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
-        }
-        if let Some(started_at) = options.started_at {
-            log::debug!(
-                "Starting the client took {} ms, of which the window took {} ms",
-                started_at.elapsed().as_millis(),
-                window_clock.elapsed().as_millis()
-            );
+            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
         }
         let files = RundownFiles::new(
             caspar_settings::paths::home_path(),
@@ -2391,24 +2387,148 @@ pub(crate) fn settings_from(services: &Services) -> Config {
 
 /// Opens the window and runs until it closes (`main` after the splash).
 pub fn run(options: Options) -> eframe::Result {
-    let viewport = egui::ViewportBuilder::default()
-        .with_title(crate::shell::window_title(options.safe_start))
-        // MainWindow.ui's size; no minimum beyond the layout's (#50).
-        .with_inner_size(crate::window::DEFAULT_SIZE)
-        .with_fullscreen(options.fullscreen)
-        .with_icon(
-            eframe::icon_data::from_png_bytes(include_bytes!("../assets/CasparCG.png"))
-                .unwrap_or_default(),
-        );
+    let icon = eframe::icon_data::from_png_bytes(include_bytes!("../assets/CasparCG.png"))
+        .unwrap_or_default();
+    let viewport = if options.ask_safe_start {
+        // `QMessageBox box; box.exec()` before the splash and the window: a
+        // small window of its own, titled as the box is.
+        egui::ViewportBuilder::default()
+            .with_title(crate::shell::APPLICATION_NAME)
+            .with_inner_size(crate::startup::QUESTION_SIZE)
+            .with_resizable(false)
+            .with_icon(icon)
+    } else {
+        egui::ViewportBuilder::default()
+            .with_title(crate::shell::window_title(options.safe_start))
+            // MainWindow.ui's size; no minimum beyond the layout's (#50).
+            .with_inner_size(crate::window::DEFAULT_SIZE)
+            .with_fullscreen(options.fullscreen)
+            .with_icon(icon)
+    };
     let native = eframe::NativeOptions {
         viewport,
+        // The question sits in the middle of the screen, as a parentless
+        // QMessageBox does.
+        centered: options.ask_safe_start,
         ..Default::default()
     };
     eframe::run_native(
         crate::shell::APPLICATION_NAME,
         native,
-        Box::new(|cc| Ok(Box::new(CasparApp::new(cc, options)))),
+        Box::new(|cc| {
+            Ok(if options.ask_safe_start {
+                Box::new(Starting::asking(options)) as Box<dyn eframe::App>
+            } else {
+                Box::new(CasparApp::new(cc, options))
+            })
+        }),
     )
+}
+
+/// The window while `main`'s safe start question is up, then the client it
+/// builds from the answer. winit opens one event loop per process, so the
+/// question cannot be a window of its own before the client's: it is the
+/// same window, the size of the C++ box until it is answered.
+pub struct Starting {
+    asking: Option<(caspar_common::dialog::MessageBox, Options)>,
+    sized: u8,
+    app: Option<Box<CasparApp>>,
+}
+
+impl Starting {
+    /// The question, waiting to build the client from `options`.
+    pub fn asking(options: Options) -> Self {
+        Self {
+            asking: Some((crate::startup::safe_start_box(), options)),
+            sized: 0,
+            app: None,
+        }
+    }
+
+    /// The client, once the question is answered.
+    pub fn app(&self) -> Option<&CasparApp> {
+        self.app.as_deref()
+    }
+
+    /// The question: `Some(safe)` once it is answered.
+    fn question(&mut self, ui: &mut Ui) -> Option<bool> {
+        let (question, _) = self.asking.as_mut()?;
+        let ctx = ui.ctx().clone();
+        crate::startup::style_question(&ctx);
+        // Closing the box is its escape button, Start Normally.
+        let mut answer = None;
+        if ctx.input(|i| i.viewport().close_requested()) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            answer = question.escape_answer();
+        }
+        ui.painter()
+            .rect_filled(ui.max_rect(), 0.0, crate::startup::QUESTION_FILL);
+        let used = egui::Frame::new()
+            .fill(crate::startup::QUESTION_FILL)
+            .inner_margin(egui::Margin::same(11))
+            .show(ui, |ui| {
+                if let Some(given) = question.show_in(ui) {
+                    answer = Some(given);
+                }
+            })
+            .response
+            .rect;
+        // The box takes the size its texts need, as Qt's layout does: once
+        // the first frames have laid them out at the box's width.
+        let inner = ctx.input(|i| i.viewport().inner_rect.map(|r| r.size()));
+        if self.sized < 3 && inner.is_some_and(|inner| (inner.y - used.height()).abs() > 1.0) {
+            self.sized += 1;
+            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(
+                crate::startup::QUESTION_SIZE.x,
+                used.height(),
+            )));
+        }
+        answer.map(|a| a.index == crate::startup::SAFE_START_BUTTON)
+    }
+}
+
+impl eframe::App for Starting {
+    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        if let Some(app) = self.app.as_mut() {
+            app.logic(ctx, frame);
+        }
+    }
+
+    fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
+        if let Some(app) = self.app.as_mut() {
+            app.ui(ui, frame);
+            return;
+        }
+        let Some(safe) = self.question(ui) else {
+            return;
+        };
+        let Some((_, mut options)) = self.asking.take() else {
+            return;
+        };
+        options.safe_start = safe;
+        if safe {
+            log::warn!("{}", crate::startup::safe_start_log_line());
+        }
+        let ctx = ui.ctx().clone();
+        ctx.send_viewport_cmd(egui::ViewportCommand::Title(crate::shell::window_title(
+            safe,
+        )));
+        ctx.send_viewport_cmd(egui::ViewportCommand::Resizable(true));
+        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(
+            crate::window::DEFAULT_SIZE,
+        ));
+        if options.fullscreen {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
+        }
+        self.app = Some(Box::new(CasparApp::with_context(&ctx, options)));
+        ctx.request_repaint();
+    }
+
+    fn on_exit(&mut self, gl: Option<&eframe::glow::Context>) {
+        if let Some(app) = self.app.as_mut() {
+            app.on_exit(gl);
+        }
+    }
 }
 
 #[cfg(test)]

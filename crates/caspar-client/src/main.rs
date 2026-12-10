@@ -106,18 +106,17 @@ fn shift_held() -> bool {
     }
 }
 
-/// The startup guard of `main`: read the markers, offer a safe start after a
-/// start that never finished (Shift asks for one outright), log what was
-/// found and write the starting marker. Returns the guard, whether this is a
-/// safe start, and what the last run left.
-fn startup_check(home: &std::path::Path) -> (StartupGuard, bool, Last) {
+/// The startup guard of `main`: read the markers, log what was found and
+/// write the starting marker. Returns the guard, whether this is a safe start
+/// (Shift held), whether the window must first ask for one (a start that
+/// never finished), and what the last run left. The question itself is the
+/// window's ([`caspar_ui::Options::ask_safe_start`]).
+fn startup_check(home: &std::path::Path) -> (StartupGuard, bool, bool, Last) {
     let guard = StartupGuard::new(&client_directory(home));
     let last = guard.judge(client_alive);
 
-    let mut safe = shift_held();
-    if !safe && last == Last::StartFailed {
-        safe = startup::ask_safe_start();
-    }
+    let safe = shift_held();
+    let ask = !safe && last == Last::StartFailed;
     if safe {
         log::warn!("{}", startup::safe_start_log_line());
     }
@@ -125,7 +124,7 @@ fn startup_check(home: &std::path::Path) -> (StartupGuard, bool, Last) {
         log::warn!("The last session did not close normally");
     }
     guard.begin();
-    (guard, safe, last)
+    (guard, safe, ask, last)
 }
 
 fn main() -> ExitCode {
@@ -179,8 +178,7 @@ fn main() -> ExitCode {
     };
 
     let home = home_dir();
-    let (guard, safe_start, last) = startup_check(&home);
-    let started_at = std::time::Instant::now();
+    let (guard, safe_start, ask_safe_start, last) = startup_check(&home);
 
     let database = database_source(&args, home);
 
@@ -194,7 +192,7 @@ fn main() -> ExitCode {
         startup: Some(guard.clone()),
         did_not_close: last == Last::DidNotClose,
         start_commands: Vec::new(),
-        started_at: Some(started_at),
+        ask_safe_start,
     };
     let result = caspar_ui::run(options);
     // The window and the QProcess children it owned are gone with

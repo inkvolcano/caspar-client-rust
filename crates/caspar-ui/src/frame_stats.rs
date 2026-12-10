@@ -196,7 +196,13 @@ impl FrameStats {
         let start_offset = since_process_start().saturating_sub(began.elapsed());
         if !self.logged_startup {
             self.logged_startup = true;
-            log::debug!("{}", startup_line(start_offset, self.window_built));
+            // The line as `main` writes it (`startup_line`, spelled out here
+            // for the log audit).
+            log::debug!(
+                "Starting the client took {} ms, of which the window took {} ms",
+                start_offset.as_millis(),
+                self.window_built.as_millis()
+            );
         }
         let Some(out) = self.out.as_mut() else {
             return;

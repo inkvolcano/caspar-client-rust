@@ -302,7 +302,7 @@ impl StatusBar {
                         let time = RichText::new(entry.time).font(font.clone()).color(TIME);
                         let text = RichText::new(message).font(font).color(colour);
                         ui.label(time);
-                        ui.add(egui::Label::new(text).truncate());
+                        clipped_line(ui, text);
                     }
                 });
             });
@@ -342,6 +342,24 @@ impl StatusBar {
                 .request_repaint_after(std::time::Duration::from_millis((at - now).max(0) as u64));
         }
     }
+}
+
+/// The status line's message as `currentLabel` shows it: a `QLabel` with
+/// `QSizePolicy::Ignored`, so a message longer than the bar is cut at the
+/// bar's edge, mid letter, with no "..." (egui's truncation would add one).
+fn clipped_line(ui: &mut egui::Ui, text: RichText) {
+    let galley = egui::WidgetText::from(text).into_galley(
+        ui,
+        Some(egui::TextWrapMode::Extend),
+        f32::INFINITY,
+        egui::TextStyle::Body,
+    );
+    let width = ui.available_width().max(0.0);
+    let (rect, response) =
+        ui.allocate_exact_size(egui::vec2(width, galley.size().y), egui::Sense::hover());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, galley.text()));
+    ui.painter_at(rect)
+        .galley(rect.left_top(), galley, ui.visuals().text_color());
 }
 
 #[cfg(test)]

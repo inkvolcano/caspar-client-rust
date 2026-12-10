@@ -375,74 +375,95 @@ impl MessageBox {
     /// does nothing in a box without an escape button, as in Qt, and a click
     /// outside the box does nothing either.
     pub fn show(&mut self, ctx: &Context, id: Id) -> Option<Answer> {
-        let settled = self.spec.settle();
         let mut pressed = None;
         egui::Modal::new(id).show(ctx, |ui| {
             ui.set_max_width(520.0);
             ui.label(RichText::new(&self.spec.title).strong());
             ui.add_space(6.0);
-            ui.horizontal_top(|ui| {
-                if self.spec.icon != Icon::None {
-                    draw_icon(ui, self.spec.icon);
-                    ui.add_space(8.0);
-                }
-                ui.vertical(|ui| {
-                    ui.add(egui::Label::new(&self.spec.text).wrap());
-                    if !self.spec.informative.is_empty() {
-                        ui.add_space(6.0);
-                        ui.add(egui::Label::new(&self.spec.informative).wrap());
-                    }
-                });
-            });
-            ui.add_space(10.0);
-            let mut buttons = settled.buttons.clone();
-            if let Some(d) = settled.details {
-                buttons[d].text = if self.details_shown {
-                    HIDE_DETAILS
-                } else {
-                    SHOW_DETAILS
-                }
-                .into();
-            }
-            let enabled = |_: usize| true;
-            let row = button_row(ui, &buttons, &settled.slots, settled.keys.default, &enabled);
-            if !self.focused_once {
-                self.focused_once = true;
-                if let Some(f) = settled.keys.focus {
-                    row.focus(ui, f);
-                }
-            }
-            let mut hit = row.clicked;
-            if hit.is_none() {
-                if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-                    hit = settled.escape;
-                } else if row.focused.is_none() {
-                    if let Some(d) = settled.keys.enter {
-                        if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
-                            hit = Some(d);
-                        }
-                    }
-                }
-            }
-            if let Some(i) = hit {
-                if Some(i) == settled.details {
-                    self.details_shown = !self.details_shown;
-                } else {
-                    pressed = Some(i);
-                }
-            }
-            if self.details_shown {
-                ui.add_space(6.0);
-                let mut text = self.spec.detailed.as_str();
-                egui::ScrollArea::vertical()
-                    .max_height(160.0)
-                    .show(ui, |ui| {
-                        ui.add(egui::TextEdit::multiline(&mut text).desired_width(f32::INFINITY));
-                    });
-            }
+            pressed = self.body(ui);
         });
-        let i = pressed?;
-        let b = &settled.buttons[i];
+        self.answer(pressed?)
+    }
+
+    /// The box as a window of its own: `ui` is that window's whole inside
+    /// (the window system draws the title), as `main`'s `QMessageBox::exec`
+    /// before the main window exists. Same keys and answers as
+    /// [`MessageBox::show`].
+    pub fn show_in(&mut self, ui: &mut Ui) -> Option<Answer> {
+        let pressed = self.body(ui);
+        self.answer(pressed?)
+    }
+
+    /// Icon, texts, buttons and details; the index of the button pressed.
+    fn body(&mut self, ui: &mut Ui) -> Option<usize> {
+        let settled = self.spec.settle();
+        let mut pressed = None;
+        ui.horizontal_top(|ui| {
+            if self.spec.icon != Icon::None {
+                draw_icon(ui, self.spec.icon);
+                ui.add_space(8.0);
+            }
+            ui.vertical(|ui| {
+                ui.add(egui::Label::new(&self.spec.text).wrap());
+                if !self.spec.informative.is_empty() {
+                    ui.add_space(6.0);
+                    ui.add(egui::Label::new(&self.spec.informative).wrap());
+                }
+            });
+        });
+        ui.add_space(10.0);
+        let mut buttons = settled.buttons.clone();
+        if let Some(d) = settled.details {
+            buttons[d].text = if self.details_shown {
+                HIDE_DETAILS
+            } else {
+                SHOW_DETAILS
+            }
+            .into();
+        }
+        let enabled = |_: usize| true;
+        let row = button_row(ui, &buttons, &settled.slots, settled.keys.default, &enabled);
+        if !self.focused_once {
+            self.focused_once = true;
+            if let Some(f) = settled.keys.focus {
+                row.focus(ui, f);
+            }
+        }
+        let mut hit = row.clicked;
+        if hit.is_none() {
+            if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+                hit = settled.escape;
+            } else if row.focused.is_none() {
+                if let Some(d) = settled.keys.enter {
+                    if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
+                        hit = Some(d);
+                    }
+                }
+            }
+        }
+        if let Some(i) = hit {
+            if Some(i) == settled.details {
+                self.details_shown = !self.details_shown;
+            } else {
+                pressed = Some(i);
+            }
+        }
+        if self.details_shown {
+            ui.add_space(6.0);
+            let mut text = self.spec.detailed.as_str();
+            egui::ScrollArea::vertical()
+                .max_height(160.0)
+                .show(ui, |ui| {
+                    ui.add(egui::TextEdit::multiline(&mut text).desired_width(f32::INFINITY));
+                });
+        }
+        pressed
+    }
+
+    /// The [`Answer`] for the settled button `i`.
+    fn answer(&self, i: usize) -> Option<Answer> {
+        let settled = self.spec.settle();
+        let b = settled.buttons.get(i)?;
         // The automatically added OK is not in spec.buttons; it is index 0.
         let index = if self.spec.buttons.is_empty() { 0 } else { i };
         Some(Answer {
@@ -450,6 +471,12 @@ impl MessageBox {
             standard: b.standard,
             role: b.role,
         })
+    }
+
+    /// The button Esc presses (`QMessageBox::escapeButton`, or the one Qt
+    /// picks), as an [`Answer`]: what closing the box's window answers.
+    pub fn escape_answer(&self) -> Option<Answer> {
+        self.answer(self.spec.settle().escape?)
     }
 }
 
@@ -470,15 +497,92 @@ pub fn message_box(ctx: &Context, id: Id, spec: impl FnOnce() -> MessageSpec) ->
     answer
 }
 
-/// Paints a message box icon: a filled disc with its sign, in the colours
-/// Qt's standard icons use (blue information, amber warning, red critical,
-/// blue question).
+/// Qt's own warning picture (`warning_xpm` in qcommonstyle.cpp), which
+/// `QStyle::SP_MessageBoxWarning` gives where no icon theme has one: the
+/// yellow triangle every C++ warning box shows. Read pixel for pixel off the
+/// C++ client's safe start box. `k` black, `y` yellow, `g` the grey shadow,
+/// `.` transparent.
+pub const QT_WARNING_XPM: [&str; 32] = [
+    ".............kkk................",
+    "............kyyyk...............",
+    "...........kyyyyykg.............",
+    "...........kyyyyykgg............",
+    "..........kyyyyyyykgg...........",
+    "..........kyyyyyyykgg...........",
+    ".........kyyyyyyyyykgg..........",
+    ".........kyyyyyyyyykgg..........",
+    "........kyyyyyyyyyyykgg.........",
+    "........kyyyykkkyyyykgg.........",
+    ".......kyyyykkkkkyyyykgg........",
+    ".......kyyyykkkkkyyyykgg........",
+    "......kyyyyykkkkkyyyyykgg.......",
+    "......kyyyyykkkkkyyyyykgg.......",
+    ".....kyyyyyykkkkkyyyyyykgg......",
+    ".....kyyyyyykkkkkyyyyyykgg......",
+    "....kyyyyyyyykkkyyyyyyyykgg.....",
+    "....kyyyyyyyykkkyyyyyyyykgg.....",
+    "...kyyyyyyyyykkkyyyyyyyyykgg....",
+    "...kyyyyyyyyyykyyyyyyyyyykgg....",
+    "..kyyyyyyyyyyykyyyyyyyyyyykgg...",
+    "..kyyyyyyyyyyyyyyyyyyyyyyykgg...",
+    ".kyyyyyyyyyyyykkyyyyyyyyyyykgg..",
+    ".kyyyyyyyyyyykkkkyyyyyyyyyykgg..",
+    "kyyyyyyyyyyyykkkkyyyyyyyyyyykgg.",
+    "kyyyyyyyyyyyyykkyyyyyyyyyyyykgg.",
+    "kyyyyyyyyyyyyyyyyyyyyyyyyyyykggg",
+    "kyyyyyyyyyyyyyyyyyyyyyyyyyyykggg",
+    ".kyyyyyyyyyyyyyyyyyyyyyyyyykgggg",
+    "..kkkkkkkkkkkkkkkkkkkkkkkkkggggg",
+    "....ggggggggggggggggggggggggggg.",
+    ".....ggggggggggggggggggggggggg..",
+];
+
+/// The colour of one [`QT_WARNING_XPM`] character.
+fn xpm_colour(c: u8) -> Color32 {
+    match c {
+        b'k' => Color32::BLACK,
+        b'y' => Color32::from_rgb(0xff, 0xff, 0x00),
+        b'g' => Color32::from_rgb(0x99, 0x99, 0x99),
+        _ => Color32::TRANSPARENT,
+    }
+}
+
+/// [`QT_WARNING_XPM`] as a texture, made once per context.
+fn qt_warning_texture(ctx: &Context) -> egui::TextureHandle {
+    let key = Id::NULL.with("caspar-common-qt-warning-xpm");
+    if let Some(texture) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(key)) {
+        return texture;
+    }
+    let pixels: Vec<Color32> = QT_WARNING_XPM
+        .iter()
+        .flat_map(|row| row.bytes().map(xpm_colour))
+        .collect();
+    let image = egui::ColorImage::new([32, 32], pixels);
+    let texture = ctx.load_texture("qt-warning-xpm", image, egui::TextureOptions::NEAREST);
+    ctx.data_mut(|d| d.insert_temp(key, texture.clone()));
+    texture
+}
+
+/// Paints a message box icon. Warning is Qt's own triangle
+/// ([`QT_WARNING_XPM`]); the others are a filled disc with its sign, in the
+/// colours Qt's standard icons use (blue information, red critical, blue
+/// question).
 pub fn draw_icon(ui: &mut Ui, icon: Icon) {
     let (fill, sign) = match icon {
         Icon::None => return,
+        Icon::Warning => {
+            let (rect, _) = ui.allocate_exact_size(Vec2::splat(32.0), Sense::hover());
+            let texture = qt_warning_texture(ui.ctx());
+            ui.painter().image(
+                texture.id(),
+                rect,
+                egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                Color32::WHITE,
+            );
+            return;
+        }
         Icon::Information => (Color32::from_rgb(0x2b, 0x6c, 0xc4), "i"),
         Icon::Question => (Color32::from_rgb(0x2b, 0x6c, 0xc4), "?"),
-        Icon::Warning => (Color32::from_rgb(0xe8, 0xa3, 0x17), "!"),
         Icon::Critical => (Color32::from_rgb(0xd0, 0x2b, 0x2b), "×"),
     };
     let (rect, _) = ui.allocate_exact_size(Vec2::splat(32.0), Sense::hover());

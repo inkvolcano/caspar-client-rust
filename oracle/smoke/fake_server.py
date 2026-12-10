@@ -7,7 +7,11 @@ line a client writes to a log as `<ms since start>\t<line>`. The same script
 serves the C++ client (the capture) and the Rust client.
 
     fake_server.py PORT LOGFILE
+
+With FAKE_SERVER_EMPTY=1 in the environment the server has no clips and no
+templates (an empty Library).
 """
+import os
 import socket
 import sys
 import threading
@@ -19,6 +23,8 @@ LOCK = threading.Lock()
 CLIPS = ['"AMB"  MOVIE  6445960 20170413094041 268 1/25',
          '"CG1080I50"  STILL  6159792 20170413094041 0 0/1']
 TEMPLATES = ['"CASPAR_TEXT"  6159792 20170413094041 HTML']
+if os.environ.get("FAKE_SERVER_EMPTY") == "1":
+    CLIPS, TEMPLATES = [], []
 
 
 def reply(line):

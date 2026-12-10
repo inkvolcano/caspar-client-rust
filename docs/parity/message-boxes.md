@@ -166,6 +166,9 @@ where the title literal lives; "see note" rows are drawn elsewhere, as noted.
 - The GNOME theme puts icons on standard buttons; the Rust buttons have none.
 - On macOS Qt 6.4 draws `QMessageBox` itself (the native NSAlert came in 6.5),
   which is what the Rust box copies.
-- The safe-start question is shown before the window exists, so the Rust
-  client uses a native box (rfd); its button order is the operating system's.
+- The safe-start question is the one box with a window of its own: the client
+  window opens as the box (its size, title, Fusion's light look and Qt's own
+  warning triangle) and becomes the main window once it is answered
+  (`caspar_ui::Starting`, item 392). Its picture is in
+  [docs/parity/empty-error-first-start.md](empty-error-first-start.md).
 - Message box text is not selectable or copyable with Ctrl+C as Qt's is.

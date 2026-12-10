@@ -113,10 +113,16 @@ impl TemplateServices {
 
     /// Without a client (tests): an empty database held in memory and no
     /// runtime, so template push reads as off and nothing is published.
+    ///
+    /// The window makes one before its client is wired in, so this one says
+    /// nothing in the log: the original's log has one "Using SQLite ..."
+    /// line, for the client's own database.
     pub fn detached() -> Self {
-        let database =
-            caspar_core::client::open_database(&caspar_core::client::DatabaseSource::Memory)
-                .expect("an in-memory database opens");
+        // SQLite's own name for a database held in memory.
+        let database = Database::open(":memory:").expect("an in-memory database opens");
+        database
+            .initialize()
+            .expect("an in-memory database initializes");
         Self::new(Arc::new(database), None)
     }
 
