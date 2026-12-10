@@ -286,8 +286,10 @@ impl StatusBar {
                 let colors = caspar_common::panel_tabs::colors(ui.ctx());
                 let (rect, arrow) =
                     ui.allocate_exact_size(egui::vec2(20.0, 20.0), egui::Sense::click());
-                // The arrow is painted, so the button has no text to read out.
-                let arrow = arrow.accessible_name(if expanded { "Collapse" } else { "Expand" });
+                // The arrow is painted, so the button has no text to read out:
+                // a button (the QToolButton) named for what it does.
+                let name = if expanded { "Collapse" } else { "Expand" };
+                arrow.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
                 let border = if arrow.hovered() {
                     colors.button_hover_border
                 } else {
@@ -329,10 +331,15 @@ impl StatusBar {
                         job.append(&message, 0.0, egui::TextFormat::simple(font, colour));
                         let galley = ui.fonts_mut(|f| f.layout_job(job));
                         let room = (ui.available_width() - 4.0).max(0.0);
-                        let (rect, _) = ui.allocate_exact_size(
+                        let (rect, line) = ui.allocate_exact_size(
                             egui::vec2(room, LINE_HEIGHT),
                             egui::Sense::hover(),
                         );
+                        // Painted, so named for screen readers as the QLabel is.
+                        let spoken = format!("{}  {}", entry.time, message);
+                        line.widget_info(|| {
+                            egui::WidgetInfo::labeled(egui::Role::Label, true, &spoken)
+                        });
                         let at = egui::pos2(rect.left(), rect.center().y - galley.size().y / 2.0);
                         ui.painter()
                             .with_clip_rect(rect.intersect(ui.clip_rect()))

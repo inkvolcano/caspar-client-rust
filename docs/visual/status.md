@@ -77,7 +77,7 @@ THEMES=Curve SCALES=2.5 FIXTURES='server-status*' tests/visual/status/run.sh ../
 | 4 | Activity, Server Status | Text the style sheets make `font-weight: bold` (channel headers, times, layer badges, "All", PVW/STEP, timed lock) was regular weight: egui's `strong()` only brightens the colour. | Drawn in Open Sans Bold (`style::bold_family`). |
 | 5 | Http Log | Monospace text straight on the panel background. | The body font in a dark field with a 1 px border, as the read-only `QPlainTextEdit` looks. |
 | 6 | Activity | Rows without progress had no top and bottom margin, and channel headers had no bottom padding, so the list was tighter than the original's. | 2 px row margins and the header's `padding: 4px 0 2px 0`. |
-| 7 | Clock, Duration | The digits were the port's own thin seven-segment strokes, with `:` as a narrow cell. | `lcd::qt_number` draws `QLCDNumber`'s Flat segments: the same polygons, segment length and centring, with `:` taking a whole digit. The clock card uses `createClockCard`'s geometry (LCDs at x 3, 45 and 87, bold 14 px colons 2 px wide). |
+| 7 | Clock, Duration | The digits were the port's own thin seven-segment strokes, with `:` as a narrow cell. | `lcd::qt_number` draws `QLCDNumber`'s Flat segments: the same polygons, segment length and centring, with `:` taking a whole digit. The clock card uses `createClockCard`'s geometry (LCDs at x 3, 45 and 87, bold 14 px colons 2 px wide). Item 429 went further (segments half a pixel off, the Duration panel's theme colours and layout, the Clock at every width): [clocks.md](clocks.md). |
 | 8 | OSC time | Timecode and in/out points on a monospace row, with a full-width rounded bar under them. | The form's layout: an 89x24 bar at (64, 3) with a lime border and a green chunk, the time centred over it at 13 px, and the in and out points at 11 px either side. |
 | 9 | OSC time | Without a database the window showed in and out points: `DisableInAndOutPoints` was missing from the shell's schema defaults (`true` in `Schema.sql`). | Added to `Config::schema_defaults`. |
 | 10 | Server Status | The lock grid packed the channel columns next to the server names. In the original the names take a column as wide as the widest and every channel column stretches to an equal share of the rest, with "ChN" and the buttons centred in it. | Laid out as the `QGridLayout` does (top margin 4, spacing 2, minimum 30 px a column). |
@@ -87,6 +87,7 @@ THEMES=Curve SCALES=2.5 FIXTURES='server-status*' tests/visual/status/run.sh ../
 | 14 | Status bar | The expand button was a bare triangle. The original's auto-raise `QToolButton` still gets a frame from the theme's `QToolButton` rule: a 20 px square, 1 px border, Qt's open chevron. | Framed square in the theme's tool-button colours, chevron arrow. |
 | 15 | Status bar | A message longer than the line ended in "…". `QLabel` neither wraps nor elides there: the line is cut at the label's padding, mid-letter. | Clipped, no ellipsis. |
 | 16 | Log Viewer | The log was drawn straight on the window. In the original it is a read-only `QPlainTextEdit`: a dark field with a 1 px border, the text 4 px in. | Drawn in the text-field frame (as the HTTP log's). |
+| 17 | Server Status (Flat) | With 77 px lock buttons the grid is wider than the panel's usual minimum (four channels: about 360 px) and ran past the panel's edge. The C++ QSplitter never makes the column narrower than the grid's minimum size. | `ServerStatusPanel::min_width` (margins, name column, each channel at its minimum) widens the column (`PanelDock::server_status_min_width`), as two side-by-side clocks do. |
 
 ## Accepted
 
@@ -119,10 +120,9 @@ THEMES=Curve SCALES=2.5 FIXTURES='server-status*' tests/visual/status/run.sh ../
   pictures). The Rust panels paint them as line icons (`icons.rs`, difference
   `panel-status/symbols-drawn-not-typed`). Listed for the custom-widget items
   384-386: colour emoji need a bundled emoji picture set.
-- **Log Viewer window.** The Rust dialog is an egui window inside the main
-  window with egui's title bar and a 6 px margin, not a separate native
-  `QDialog` with an 11 px layout margin; the pictures compare the contents.
-  Native dialog windows are item 381 / 384.
+- **Log Viewer margins.** The pictures compare the dialog's contents (the
+  Rust dialog is its own window, as the `QDialog` is); the dialog's layout
+  margin belongs to the dialogs sweep (item 381).
 - **The loop mark** in an Activity row is the `⟳` character in C++ and a drawn
   icon in Rust (the same mark at 10 px).
 - **Text rendering.** Qt hints and positions glyphs with FreeType; egui does

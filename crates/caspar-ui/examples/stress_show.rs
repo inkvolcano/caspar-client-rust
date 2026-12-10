@@ -35,6 +35,11 @@
 //! max), eframe's CPU per frame, input latency (median, p95, max), process
 //! CPU and resident memory. Linux only for CPU and memory (`/proc`).
 
+#![allow(
+    clippy::disallowed_methods,
+    reason = "tests and examples may wait for threads, servers and clocks"
+)]
+
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};

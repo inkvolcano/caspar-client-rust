@@ -1,0 +1,67 @@
+# Mnemonic cases for oracle/mnemonics (Qt 6). One per line:
+#   parse TEXT
+#   win|menu|bar|tabs NAME ITEM ; ITEM ; ... | KEY KEY ...
+# The C++ client's own texts first (docs/parity/mnemonics.md).
+parse &OK
+parse &Delete Now!
+parse Big & Bold Mode
+parse &Yes
+parse N&o to All
+parse Yes to &All
+parse Rock && Roll
+parse a&&b&c
+parse trailing&
+parse &&&x
+parse &é
+parse &1
+parse &&
+parse No mnemonic
+parse &a&b
+parse D:/Shows/Rock & Roll.xml
+parse Undo Drag & Drop
+# Dialogs: the .ui files' &OK buttons are Qt::NoFocus.
+win ok-nofocus edit ; button &OK! | Alt+O
+win ok-lower-case edit ; button &OK! | Alt+o
+win ok-letter-alone edit ; button &OK! | O
+win ok-shift edit ; button &OK! | Alt+Shift+O
+win settings-delete-now edit ; button &Delete Now! ; button &OK! | Alt+D Alt+O
+win delete-now-hidden edit ; button &Delete Now!~ ; button &OK! | Alt+D
+win disabled edit ; button &Delete Now!- ; button &OK! | Alt+D
+# Clashes: Qt moves the focus, never clicks.
+win clash edit ; button &Do ; button &Delete | Alt+D Alt+D Alt+D Alt+D
+win clash-nofocus edit ; button &OK! ; button &Open! | Alt+O Alt+O
+win clash-one-disabled edit ; button &Do- ; button &Delete | Alt+D Alt+D
+win clash-three edit ; button &Apply ; button &Abort ; button &All | Alt+A Alt+A Alt+A Alt+A
+# A window action (a playout hotkey, or its Alt+ preview twin) on the same
+# key as a mnemonic: one QShortcutMap, so the press is ambiguous; the
+# action ignores an ambiguous press, the button takes the focus.
+win hotkey-first action Alt+A ; edit ; button Q&A | Alt+A Alt+A Alt+A
+win hotkey-last edit ; button Q&A ; action Alt+A | Alt+A Alt+A Alt+A
+win hotkey-alone edit ; button &OK! ; action Alt+A | Alt+A
+# Label buddies (no buddies in the C++ client; Qt's rule for the record).
+win buddy label &Name>2 ; edit ; edit | Alt+N
+win buddy-clash label &Name>2 ; edit ; edit ; button &Next | Alt+N Alt+N Alt+N
+# Menus: the Activity panel menu, Open Recent paths, clashes.
+menu activity Show No Activity ; Big & Bold Mode | Space
+menu activity-alt-space Show No Activity ; Big & Bold Mode | Alt+Space
+menu activity-letter Show No Activity ; Big & Bold Mode | B
+menu plain Open ; Save ; Quit | S
+menu plain-down Open ; Save ; Quit | Down S
+menu recent D:/Shows/Rock & Roll.xml ; D:/Shows/A&B.xml ; Clear Menu | B
+menu mnemonic &Apple ; &Banana ; &Cherry | B
+menu mnemonic-alt &Apple ; &Banana ; &Cherry | Alt+B
+menu clash &Apple ; &Avocado ; &Banana | A A A
+menu clash-shift &Apple ; &Banana | Shift+B
+menu search Open ; Save ; Quit | Q
+menu search-two Save As ; Save ; Quit | S A
+# Menu bar: the C++ titles have no & mnemonics.
+bar client File ; Edit ; View ; Library ; Rundown ; Playout ; Other ; Help | Alt+F
+bar client-tap File ; Edit ; View ; Library ; Rundown ; Playout ; Other ; Help | Alt F
+bar client-tap-right File ; Edit ; View | Alt Right E
+bar amp &File ; &Edit ; &View | Alt+E
+bar amp-tap &File ; &Edit ; &View | Alt E
+# Tabs: rundown tabs take the file name as text.
+tabs rundown (Untitled) ; A&B Show.xml ; Rock & Roll.xml | Alt+B Alt+Space Alt+U
+tabs hotkey-first action Alt+A ; (Untitled) ; Q&A Show.xml | Alt+A Alt+A Alt+A
+tabs hotkey-last (Untitled) ; Q&A Show.xml ; action Alt+A | Alt+A Alt+A Alt+A
+tabs rundown-clash &Morning ; &Midday ; Evening | Alt+M Alt+M Alt+M

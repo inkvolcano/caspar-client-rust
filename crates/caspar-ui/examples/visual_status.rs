@@ -20,7 +20,6 @@ use caspar_panel_status::server_status::ServerInfo;
 use caspar_ui::color::ToColor32;
 use caspar_ui::config::Config;
 use caspar_ui::hosted::{HostedPanels, ShellHost, TimedLocks};
-use caspar_ui::mock::MockData;
 use caspar_ui::panels::{self, PanelContext, PanelKind};
 use caspar_ui::shell::Shell;
 use caspar_ui::theme;
@@ -68,6 +67,12 @@ impl Fixture {
             servers: Vec::new(),
             lines: Vec::new(),
         };
+        // The sweep over the three themes (Settings > Appearance > Theme),
+        // set before the fixture's own config lines as the C++ side does,
+        // so a fixture's `config | Theme` wins on both sides.
+        if let Ok(theme) = std::env::var("VISUAL_THEME") {
+            fixture.config.set("Theme".to_string(), theme);
+        }
         for line in &lines {
             let f = &line.fields;
             match line.verb.as_str() {
@@ -143,8 +148,6 @@ struct Visual {
     shell: Shell,
     hosted: HostedPanels,
     osc: OscTime,
-    data: MockData,
-    selected: Option<usize>,
     timed_locks: TimedLocks,
     out: String,
     frames: u32,
@@ -213,9 +216,14 @@ impl Visual {
                         .log
                         .playout_action(&time, &f[0], &f[1], &f[2], int(3), int(4))
                 }
-                (_, "duration") => hosted
-                    .duration
-                    .duration_changed(DurationChangedEvent { duration: int(0) }, events_at),
+                // DurationWidget counts on the monotonic clock
+                // (QElapsedTimer), as the panel reads it in the window.
+                (_, "duration") => {
+                    let started = hosted.mono.now_ms() - SETTLE_MS;
+                    hosted
+                        .duration
+                        .duration_changed(DurationChangedEvent { duration: int(0) }, started)
+                }
                 (_, "fps") => osc.set_frames_per_second(num(0)),
                 (_, "inout") => osc.set_in_out_time(num(0), num(1)),
                 // Still arriving: OSC time goes stale 500 ms after the last.
@@ -276,10 +284,11 @@ impl Visual {
                 .set_frozen(frozen, fixture.now.timestamp_millis() - 750);
         }
         // Help > Show Log...: today's log, written from the fixture's `log`
-        // lines, in ~/.CasparCG/Client/Logs as the C++ dialog reads it.
+        // lines (the C++ dialog reads the same lines from its own folder).
         let log_viewer = (fixture.panel == "LogViewer").then(|| {
-            let home = std::env::var("HOME").expect("HOME");
-            let folder = std::path::Path::new(&home).join(".CasparCG/Client/Logs");
+            // A folder of its own, never the client's real log folder.
+            let folder = std::env::temp_dir()
+                .join(format!("caspar-visual-status-logs-{}", std::process::id()));
             std::fs::create_dir_all(&folder).expect("log folder");
             let today = fixture.now.with_timezone(&chrono::Local).date_naive();
             let text: String = fixture
@@ -301,8 +310,6 @@ impl Visual {
             shell,
             hosted,
             osc,
-            data: MockData::new(),
-            selected: None,
             timed_locks,
             out,
             frames: 0,
@@ -334,6 +341,14 @@ impl Viewer<'_> {
         let kind = PanelKind::from_id(id).expect("a panel id");
         let title = caspar_common::panel_registry::display_name(id);
         let rect = ui.max_rect();
+        // The status bar and the Duration counter are bare widgets in the
+        // column (dock::NO_TITLE_TAB).
+        if !caspar_ui::dock::has_title_tab(&caspar_ui::dock::Tab::Panel(id.to_string())) {
+            let frame = caspar_ui::dock::PanelFrame::new(rect, false, style);
+            let mut page = frame.page_ui(ui, egui::Id::unique(("caspar-panel", id)));
+            panels::draw(kind, &mut page, &mut self.cx);
+            return;
+        }
         caspar_ui::dock::PanelFrame::show(ui, rect, style, &title, |ui, frame| {
             caspar_panel_status::style::in_tab(ui, frame.bar, |ui| {
                 panels::draw(kind, ui, &mut self.cx)
@@ -386,10 +401,8 @@ impl eframe::App for Visual {
                 };
                 let mut viewer = Viewer {
                     cx: PanelContext {
-                        data: &self.data,
                         palette: &palette,
                         time: 0.0,
-                        selected: &mut self.selected,
                         hosted: &mut self.hosted,
                         host,
                         rebuild_layout: false,

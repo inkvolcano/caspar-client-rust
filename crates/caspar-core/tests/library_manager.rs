@@ -933,35 +933,165 @@ async fn a_refresh_throws_away_the_workers_of_the_one_before() {
     assert!(spy.drain().is_empty());
 }
 
+// difference: core/one-thumbnail-worker-per-server
 #[tokio::test(start_paused = true)]
-async fn each_thumbnail_list_gets_its_own_worker() {
+async fn a_second_list_from_one_server_joins_the_worker_it_has() {
+    // The original starts a second worker here: ONE and TWO are both asked
+    // for twice, and both workers store each answer under their own name, so
+    // TWO gets ONE's picture.
+    let (rig, mut library, device, _spy) = one_server();
+    device.say(DeviceEvent::ThumbnailChanged(vec![
+        thumbnail("ONE", "T1", "10"),
+        thumbnail("TWO", "T2", "20"),
+    ]));
+    library.pump();
+    wait(&mut library, 2000).await;
+    assert_eq!(device.take_calls(), vec!["THUMBNAIL RETRIEVE ONE"]);
+
+    // A second refresh while ONE's answer is still awaited: the list again,
+    // ONE still missing, and a new clip.
+    device.say(DeviceEvent::ThumbnailChanged(vec![
+        thumbnail("ONE", "T1", "10"),
+        thumbnail("TWO", "T2", "20"),
+        thumbnail("THREE", "T3", "30"),
+    ]));
+    library.pump();
+    assert_eq!(library.thumbnail_workers().len(), 1);
+    assert_eq!(library.thumbnail_workers()[0].remaining(), 2);
+
+    let mut asked = Vec::new();
+    for answer in ["PNG-ONE", "PNG-TWO", "PNG-THREE"] {
+        device.say(DeviceEvent::ThumbnailRetrieveChanged(answer.to_string()));
+        library.pump();
+        wait(&mut library, 250).await;
+        asked.extend(device.take_calls());
+    }
+    assert_eq!(
+        asked,
+        vec!["THUMBNAIL RETRIEVE TWO", "THUMBNAIL RETRIEVE THREE"]
+    );
+    assert_eq!(
+        rig.database.take_writes(),
+        vec![
+            "thumbnail 10.0.0.1 ONE data=PNG-ONE timestamp=T1 size=10",
+            "thumbnail 10.0.0.1 TWO data=PNG-TWO timestamp=T2 size=20",
+            "thumbnail 10.0.0.1 THREE data=PNG-THREE timestamp=T3 size=30",
+        ]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_finished_worker_starts_again_for_a_later_list() {
     let (rig, mut library, device, _spy) = one_server();
     device.say(DeviceEvent::ThumbnailChanged(vec![thumbnail(
         "ONE", "T1", "10",
     )]));
     library.pump();
-    wait(&mut library, 1000).await;
+    wait(&mut library, 2000).await;
+    device.say(DeviceEvent::ThumbnailRetrieveChanged("PNG-ONE".to_string()));
+    library.pump();
+    wait(&mut library, 250).await;
+    assert_eq!(library.thumbnail_workers()[0].deadline(), None);
+    rig.database.take_writes();
+    device.take_calls();
+
     device.say(DeviceEvent::ThumbnailChanged(vec![thumbnail(
         "TWO", "T2", "20",
     )]));
     library.pump();
-    assert_eq!(library.thumbnail_workers().len(), 2);
-
-    wait(&mut library, 1000).await;
-    assert_eq!(device.take_calls(), vec!["THUMBNAIL RETRIEVE ONE"]);
-    wait(&mut library, 1000).await;
+    assert_eq!(library.thumbnail_workers().len(), 1);
+    // As long as a new worker waits before its first request.
+    wait(&mut library, 1999).await;
+    assert!(device.take_calls().is_empty());
+    wait(&mut library, 1).await;
     assert_eq!(device.take_calls(), vec!["THUMBNAIL RETRIEVE TWO"]);
+}
 
-    // Both are listening to the one server, so both store the one answer,
-    // each under the name it asked for.
-    device.say(DeviceEvent::ThumbnailRetrieveChanged("PNG".to_string()));
+// difference: core/one-thumbnail-worker-per-server
+#[tokio::test(start_paused = true)]
+async fn a_request_lost_with_its_connection_is_asked_again() {
+    let (rig, mut library, device, _spy) = one_server();
+    device.say(DeviceEvent::ThumbnailChanged(vec![thumbnail(
+        "ONE", "T1", "10",
+    )]));
+    library.pump();
+    wait(&mut library, 2000).await;
+    assert_eq!(device.take_calls(), vec!["THUMBNAIL RETRIEVE ONE"]);
+
+    // The connection dropped before the answer: the wait runs out and the
+    // worker stops with nothing queued.
+    wait(&mut library, 2000).await;
+    assert_eq!(library.thumbnail_workers()[0].deadline(), None);
+    assert!(!library.thumbnail_workers()[0].waiting_for_answer());
+
+    // On the reconnect the list still has ONE, and ONE is asked for again.
+    device.say(DeviceEvent::ThumbnailChanged(vec![thumbnail(
+        "ONE", "T1", "10",
+    )]));
+    library.pump();
+    wait(&mut library, 2000).await;
+    assert_eq!(device.take_calls(), vec!["THUMBNAIL RETRIEVE ONE"]);
+    device.say(DeviceEvent::ThumbnailRetrieveChanged("PNG-ONE".to_string()));
     library.pump();
     assert_eq!(
         rig.database.take_writes(),
+        vec!["thumbnail 10.0.0.1 ONE data=PNG-ONE timestamp=T1 size=10"]
+    );
+}
+
+// difference: core/one-thumbnail-worker-per-server
+#[tokio::test(start_paused = true)]
+async fn a_clip_changed_between_two_lists_is_stored_with_its_newer_size() {
+    let (rig, mut library, device, _spy) = one_server();
+    device.say(DeviceEvent::ThumbnailChanged(vec![
+        thumbnail("ONE", "T1", "10"),
+        thumbnail("TWO", "T1", "100"),
+    ]));
+    library.pump();
+    wait(&mut library, 2000).await;
+    assert_eq!(device.take_calls(), vec!["THUMBNAIL RETRIEVE ONE"]);
+
+    // Both files were rendered again: ONE is awaited, TWO is queued.
+    device.say(DeviceEvent::ThumbnailChanged(vec![
+        thumbnail("ONE", "T2", "11"),
+        thumbnail("TWO", "T2", "120"),
+    ]));
+    library.pump();
+    assert_eq!(library.thumbnail_workers()[0].remaining(), 1);
+
+    for answer in ["PNG-ONE", "PNG-TWO"] {
+        device.say(DeviceEvent::ThumbnailRetrieveChanged(answer.to_string()));
+        library.pump();
+        wait(&mut library, 250).await;
+    }
+    assert_eq!(device.take_calls(), vec!["THUMBNAIL RETRIEVE TWO"]);
+    assert_eq!(
+        rig.database.take_writes(),
         vec![
-            "thumbnail 10.0.0.1 ONE data=PNG timestamp=T1 size=10",
-            "thumbnail 10.0.0.1 TWO data=PNG timestamp=T2 size=20",
+            "thumbnail 10.0.0.1 ONE data=PNG-ONE timestamp=T2 size=11",
+            "thumbnail 10.0.0.1 TWO data=PNG-TWO timestamp=T2 size=120",
         ]
+    );
+}
+
+// difference: core/thumbnail-list-compared-without-pictures
+#[tokio::test(start_paused = true)]
+async fn the_list_is_compared_without_reading_the_stored_pictures() {
+    let (rig, mut library, device, _spy) = one_server();
+    *rig.database.thumbnails.lock().unwrap() = vec![ThumbnailModel::new(
+        0, "PNG", "T1", "100", "AMB", "10.0.0.1",
+    )];
+    device.say(DeviceEvent::ThumbnailChanged(vec![
+        thumbnail("AMB", "T1", "100"),
+        thumbnail("NEW", "T1", "100"),
+    ]));
+    library.pump();
+    assert_eq!(library.thumbnail_workers()[0].remaining(), 1);
+    assert_eq!(
+        rig.database
+            .picture_reads
+            .load(std::sync::atomic::Ordering::SeqCst),
+        0
     );
 }
 

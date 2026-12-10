@@ -5,6 +5,10 @@
 //! [`ServerStatusModel`] holds the panel's own state and every text and rule;
 //! [`ServerStatusPanel`] draws it over a [`ServerStatusHost`].
 
+// Item 321: a new variant of an event or effect enum must be handled or
+// named as ignored here, never fall into a `_` arm.
+#![deny(clippy::wildcard_enum_match_arm)]
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use egui::{Color32, RichText};
@@ -1152,6 +1156,9 @@ pub struct ServerStatusPanel {
     pub model: ServerStatusModel,
     /// The lock grid's button sizes, as the theme leaves them.
     pub lock_sizes: LockSizes,
+    /// The width the lock grid needs, as last drawn (0 without one): the
+    /// grid's minimum size, which the C++ column never goes below.
+    grid_min_width: f32,
     dialog: Option<Dialog>,
 }
 
@@ -1257,11 +1264,22 @@ impl LockSizes {
 }
 
 impl ServerStatusPanel {
+    /// The panel's minimum width from its lock grid as last drawn: the
+    /// panel's 5 px margins each side, the name column and every channel
+    /// column at its minimum (Flat's 77 px buttons make four channels about
+    /// 360 px). The window keeps the panel's column at least this wide, as
+    /// the original's QSplitter keeps a pane at its `minimumSizeHint`; 0
+    /// while no grid is shown.
+    pub fn min_width(&self) -> f32 {
+        self.grid_min_width
+    }
+
     /// A panel with `settings`.
     pub fn new(settings: ServerStatusSettings) -> Self {
         ServerStatusPanel {
             model: ServerStatusModel::new(settings),
             lock_sizes: LockSizes::default(),
+            grid_min_width: 0.0,
             dialog: None,
         }
     }
@@ -1403,6 +1421,7 @@ impl ServerStatusPanel {
             }
         }
 
+        self.grid_min_width = 0.0;
         if settings.show_channel_locks {
             // Its own scope: the grid sets its spacing for itself only.
             ui.scope(|ui| self.lock_grid(ui, host, servers, now));
@@ -1535,13 +1554,21 @@ impl ServerStatusPanel {
                         })
                         .0;
                     crate::icons::paint(ui.painter(), response.rect.shrink(5.0), crate::icons::Icon::Menu, text_colour);
-                    response.accessible_name(tooltip.clone()).on_hover_text(tooltip);
+                    // Named after its server: with two servers a screen reader
+                    // otherwise reads the same tooltip twice (item 327).
+                    response
+                        .accessible_name(format!("{}: {}", server.name, tooltip))
+                        .on_hover_text(tooltip);
                 });
 
                 if self.model.settings.disconnect_mode != "hidden" {
                     let text = if server.connected { "Disconnect" } else { "Connect" };
                     let button = style::small_button(text, rgba(60, 60, 60, 200), style::ROW_TEXT, 9.0);
-                    if ui.add(button).clicked() {
+                    if ui
+                        .add(button)
+                        .accessible_name(format!("{text} {}", server.name))
+                        .clicked()
+                    {
                         if server.connected {
                             if self.model.settings.disconnect_mode == "ask" {
                                 self.dialog = Some(Dialog::Confirm {
@@ -1591,6 +1618,8 @@ impl ServerStatusPanel {
 
         const SPACING: f32 = 2.0;
         const MIN_CHANNEL_WIDTH: f32 = 30.0;
+        // The panel's content margins, left and right (5 px each).
+        const PANEL_MARGINS: f32 = 10.0;
         let sizes = self.lock_sizes;
         let regular = egui::FontId::proportional(9.0);
         let bold = egui::FontId::new(9.0, style::bold_family(ui.ctx()));
@@ -1615,16 +1644,17 @@ impl ServerStatusPanel {
         let left = ui.cursor().left();
         let width = ui.available_width();
         let channels = max_channels as f32;
-        let column = ((width - name_width - SPACING * channels) / channels)
-            .max(MIN_CHANNEL_WIDTH.max(sizes.lock.x).max(sizes.timer.x));
+        let column_min = MIN_CHANNEL_WIDTH.max(sizes.lock.x).max(sizes.timer.x);
+        let column = ((width - name_width - SPACING * channels) / channels).max(column_min);
+        self.grid_min_width = PANEL_MARGINS + name_width + channels * (column_min + SPACING);
         let column_left =
             |ch: i32| left + name_width + SPACING + (ch - 1) as f32 * (column + SPACING);
 
         // The header row: "Lock" and the channel numbers, centred.
         let (row, _) =
             ui.allocate_exact_size(egui::vec2(width, label_height), egui::Sense::hover());
-        let painter = ui.painter().clone();
-        painter.text(
+        painted_label(
+            ui,
             egui::pos2(left, row.center().y),
             egui::Align2::LEFT_CENTER,
             "Lock",
@@ -1632,10 +1662,11 @@ impl ServerStatusPanel {
             style::DIM_TEXT,
         );
         for ch in 1..=max_channels {
-            painter.text(
+            painted_label(
+                ui,
                 egui::pos2(column_left(ch) + column / 2.0, row.center().y),
                 egui::Align2::CENTER_CENTER,
-                format!("Ch{ch}"),
+                &format!("Ch{ch}"),
                 regular.clone(),
                 style::DIM_TEXT,
             );
@@ -1646,10 +1677,11 @@ impl ServerStatusPanel {
             ui.add_space(SPACING);
             let (row, _) =
                 ui.allocate_exact_size(egui::vec2(width, cell_height), egui::Sense::hover());
-            painter.text(
+            painted_label(
+                ui,
                 egui::pos2(left, row.center().y),
                 egui::Align2::LEFT_CENTER,
-                *name,
+                name,
                 regular.clone(),
                 rgba(200, 200, 200, 180),
             );
@@ -1699,7 +1731,10 @@ impl ServerStatusPanel {
                         rgba(70, 70, 70, 200),
                     )
                 };
+                // `small()`: no minimum of the theme's interact height, so a
+                // 16 px stopwatch stays 16 px.
                 let stopwatch = egui::Button::new("")
+                    .small()
                     .fill(fill)
                     .stroke(egui::Stroke::new(1.0, border))
                     .corner_radius(3);
@@ -1729,7 +1764,8 @@ impl ServerStatusPanel {
             ui.add_space(SPACING);
             let (row, _) =
                 ui.allocate_exact_size(egui::vec2(width, sizes.lock.y), egui::Sense::hover());
-            painter.text(
+            painted_label(
+                ui,
                 egui::pos2(left, row.center().y),
                 egui::Align2::LEFT_CENTER,
                 "All",
@@ -1807,26 +1843,21 @@ impl ServerStatusPanel {
                 channel,
                 mut minutes,
             } => {
-                let modal = egui::Modal::new(ui.scope_id().with("timed-lock")).show(&ctx, |ui| {
-                    ui.heading("Timed Channel Lock");
-                    ui.label(format!("Lock Ch{channel} for how many minutes?"));
-                    ui.add(egui::DragValue::new(&mut minutes).range(1..=120));
-                    // QInputDialog::getInt: OK | Cancel in the platform's
-                    // order, the spin box has focus, Enter is OK, Esc Cancel.
-                    use caspar_common::button_box::{ButtonBoxSpec, StandardButton};
-                    let spec = ButtonBoxSpec::new(&[StandardButton::Ok, StandardButton::Cancel]);
-                    let r = caspar_common::dialog::ButtonBox::new(&spec)
-                        .field_first(true)
-                        .show(ui);
-                    if r.accepted {
-                        Some(true)
-                    } else if r.rejected {
-                        Some(false)
-                    } else {
-                        None
-                    }
-                });
-                match modal.inner {
+                // QInputDialog::getInt: the spin box has focus, Enter is OK,
+                // Esc cancels.
+                let answer = caspar_common::dialog::input_box(
+                    &ctx,
+                    ui.scope_id().with("timed-lock"),
+                    "Timed Channel Lock",
+                    &format!("Lock Ch{channel} for how many minutes?"),
+                    |ui| {
+                        ui.add_sized(
+                            [ui.available_width(), 22.0],
+                            egui::DragValue::new(&mut minutes).range(1..=120),
+                        )
+                    },
+                );
+                match answer {
                     Some(true) => {
                         self.dialog = None;
                         host.set_timed_channel_lock(&server, channel, minutes * 60);
@@ -1859,6 +1890,7 @@ fn lock_button(
         _ => None,
     };
     let button = egui::Button::new("")
+        .small()
         .fill(look.fill)
         .stroke(egui::Stroke::new(1.0, look.border))
         .corner_radius(3);
@@ -1896,6 +1928,23 @@ fn lock_button(
         other => format!("locked, {other}"),
     };
     response.accessible_name(format!("{what}: {state}"))
+}
+
+/// Paints `text` at `pos` (aligned by `align`) and puts it in the
+/// accessibility tree as a label, as the original's QLabel is.
+fn painted_label(
+    ui: &egui::Ui,
+    pos: egui::Pos2,
+    align: egui::Align2,
+    text: &str,
+    font: egui::FontId,
+    colour: Color32,
+) {
+    let rect = ui.painter().text(pos, align, text, font, colour);
+    // A text and its row: unique even for a server called "All".
+    let id = ui.scope_id().with(("painted-label", text, pos.y as i32));
+    ui.interact(rect, id, egui::Sense::hover())
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
 }
 
 /// A name, a light and a button: returns whether the button was clicked.

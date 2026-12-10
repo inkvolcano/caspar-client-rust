@@ -1121,3 +1121,27 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod mutants_tests {
+    //! Added by mutation testing (item 364). The parsing rules themselves are
+    //! checked against the C++ ClientRelease in tests/oracle_batch_c.rs.
+    use super::*;
+
+    #[test]
+    fn only_compiled_in_sources_are_allowed() {
+        for source in allowed_sources() {
+            assert!(is_allowed_source(source));
+            assert!(is_allowed_source(&source.to_uppercase()));
+        }
+        assert!(!is_allowed_source("someone/else"));
+        assert!(!is_allowed_source(""));
+        assert!(!is_allowed_source("inkvolcano/casparcg-builds-evil"));
+    }
+
+    #[test]
+    fn file_names_the_scripts_and_the_c_plus_plus_client_share() {
+        assert_eq!(record_file_name(), "downloaded.txt");
+        assert_eq!(backup_marker_name(), "update-backup-of.txt");
+    }
+}

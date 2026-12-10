@@ -123,10 +123,8 @@ impl Value {
             Value::Float(f) => number_shortest(*f as f64),
             // QVariant(QStringList).toString() is empty unless it has one item.
             Value::StringList(l) if l.len() == 1 => l[0].clone(),
-            Value::List(l) if l.len() == 1 => match &l[0] {
-                Value::String(_) | Value::ByteArray(_) => l[0].to_qstring(),
-                _ => String::new(),
-            },
+            // A QVariantList never converts, even with one string in it
+            // (Qt 6.4, oracle/settings/variant_oracle.cpp).
             _ => String::new(),
         }
     }
@@ -148,7 +146,7 @@ impl Value {
     }
 
     /// `QVariant::toBool()`: a string is true unless it is empty, `0` or `false`
-    /// (any case).
+    /// (any case); a floating-point number is rounded first.
     pub fn to_bool(&self) -> bool {
         match self {
             Value::Bool(b) => *b,
@@ -156,8 +154,10 @@ impl Value {
             Value::UInt(i) => *i != 0,
             Value::LongLong(i) => *i != 0,
             Value::ULongLong(i) => *i != 0,
-            Value::Double(d) => *d != 0.0,
-            Value::Float(f) => *f != 0.0,
+            // Qt rounds first (qRound64): 0.1 is false, 0.5 true. Measured by
+            // oracle/settings/variant_oracle.cpp; found by mutation testing.
+            Value::Double(d) => d.round() != 0.0,
+            Value::Float(f) => f.round() != 0.0,
             Value::String(s) => !(s.is_empty() || s == "0" || s.eq_ignore_ascii_case("false")),
             Value::ByteArray(b) => !(b.is_empty() || b == b"0" || b.eq_ignore_ascii_case(b"false")),
             _ => false,
@@ -172,8 +172,9 @@ impl Value {
             Value::UInt(i) => Some(*i as i32),
             Value::LongLong(i) => Some(*i as i32),
             Value::ULongLong(i) => Some(*i as i32),
-            Value::Double(d) => Some(d.round() as i32),
-            Value::Float(f) => Some(f.round() as i32),
+            // qRound64, then truncated to 32 bits: 1e10 is 1410065408.
+            Value::Double(d) => Some(d.round() as i64 as i32),
+            Value::Float(f) => Some(f.round() as i64 as i32),
             Value::String(s) => qtcompat::to_int(s),
             Value::ByteArray(b) => std::str::from_utf8(b).ok().and_then(qtcompat::to_int),
             _ => None,
@@ -185,8 +186,10 @@ impl Value {
         match self {
             Value::StringList(l) => l.clone(),
             Value::List(l) => l.iter().map(Value::to_qstring).collect(),
-            Value::Invalid => Vec::new(),
-            other => vec![other.to_qstring()],
+            // Only a string converts; numbers, booleans and byte arrays give
+            // an empty list (oracle/settings/variant_oracle.cpp).
+            Value::String(s) => vec![s.clone()],
+            _ => Vec::new(),
         }
     }
 }
