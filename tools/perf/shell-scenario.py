@@ -180,7 +180,8 @@ def read_frames(path: str):
                 parts = line.split()
                 if len(parts) >= 3:
                     frames.append((int(parts[0]), int(parts[1]), int(parts[2]),
-                                   parts[3] if len(parts) > 3 else ""))
+                                   parts[3] if len(parts) > 3 else "",
+                                   parts[4] if len(parts) > 4 else "-"))
     except FileNotFoundError:
         pass
     return frames
@@ -239,6 +240,11 @@ def run_client(args, home, db, rundown, warmup, seconds, env_extra=None):
         proc.kill()
         proc.wait()
     frames = read_frames(stats)[n0:]
+    try:
+        with sqlite3.connect(db) as conn:
+            clips = conn.execute("SELECT COUNT(*) FROM Library").fetchone()[0]
+    except sqlite3.Error:
+        clips = -1
     window = [f[1] / 1000.0 for f in frames]
     cpu = [f[2] / 1000.0 for f in frames if f[2] > 0]
     causes = {}
@@ -246,8 +252,17 @@ def run_client(args, home, db, rundown, warmup, seconds, env_extra=None):
         for cause in f[3].split(";"):
             if cause:
                 causes[cause] = causes.get(cause, 0) + 1
+    panels = {}
+    for f in frames:
+        if f[4] == "-":
+            continue
+        for entry in f[4].split(","):
+            name, _, us = entry.rpartition("=")
+            panels.setdefault(name, []).append(int(us) / 1000.0)
     return {
-        "causes": sorted(causes.items(), key=lambda kv: -kv[1])[:6],
+        "panels": sorted(((n, statistics.median(v)) for n, v in panels.items()),
+                         key=lambda kv: -kv[1])[:12],
+        "causes": sorted(causes.items(), key=lambda kv: -kv[1])[:12],
         "cpu_pct": 100.0 * (c1 - c0) / TICKS / (t1 - t0),
         "fps": len(frames) / (t1 - t0),
         "ui_med": statistics.median(window) if window else 0.0,
@@ -258,6 +273,7 @@ def run_client(args, home, db, rundown, warmup, seconds, env_extra=None):
         "rss": rss,
         "hwm": hwm,
         "first_frame_ms": first_frame,
+        "clips": clips,
         "startup": startup_line(home),
     }
 
@@ -283,6 +299,15 @@ def prepare_database(args, home, db):
     except subprocess.TimeoutExpired:
         proc.kill()
         proc.wait()
+
+
+def hide_whats_new(db):
+    """What's New opens ten seconds into a first start (a fresh HOME always
+    is one) and costs ~4.6 ms a frame while up; an operator closes it, so the
+    scenarios start with its tick off."""
+    with sqlite3.connect(db) as conn:
+        conn.execute("DELETE FROM Configuration WHERE Name = 'HideWhatsNew'")
+        conn.execute("INSERT INTO Configuration (Name, Value) VALUES ('HideWhatsNew', 'true')")
 
 
 def add_server(db):
@@ -324,6 +349,7 @@ def main():
             home = tempfile.mkdtemp(prefix=f"shell-{scenario}-")
             db = os.path.join(home, "client.s3db")
             prepare_database(args, home, db)
+            hide_whats_new(db)
             stop = threading.Event()
             threads = []
             if scenario in ("loaded", "osc"):
@@ -357,10 +383,12 @@ def main():
               f"| {r['frame_med']:.2f} / {r['frame_p95']:.2f} "
               f"| {r['rss']:.0f} / {r['hwm']:.0f} | {r['first_frame_ms']} ms |")
     for name, r in results.items():
-        print(f"{name}: {r['startup']}")
+        print(f"{name}: {r['startup']}; {r['clips']} clips in the Library")
         if args.causes:
             for cause, count in r["causes"]:
                 print(f"    {count:6d}  {cause}")
+            for panel, ms in r["panels"]:
+                print(f"    {ms:6.2f} ms  {panel} (median per frame)")
 
 
 if __name__ == "__main__":

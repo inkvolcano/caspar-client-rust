@@ -10,6 +10,11 @@
 
 use std::process::ExitCode;
 
+// A panic in a panel is caught so playout carries on (caspar_ui::panel_guard);
+// with `abort` it would end the process. See docs/panics.md.
+#[cfg(panic = "abort")]
+compile_error!("caspar-client must be built with panic = \"unwind\" (docs/panics.md)");
+
 #[cfg(target_os = "macos")]
 mod app_nap;
 
@@ -37,13 +42,10 @@ enum Parsed {
     Help,
 }
 
+/// `QCoreApplication::applicationVersion()`: "2.3.1.<commit>", which
+/// `--version` prints after the name, as the C++ client's `showVersion` does.
 fn application_version() -> String {
-    format!(
-        "{}.{}.{}",
-        version::MAJOR,
-        version::MINOR,
-        version::REVISION
-    )
+    version::application_version()
 }
 
 /// The options of `parseCommandLine`, in its order and wording.
@@ -322,5 +324,13 @@ mod tests {
         assert_eq!(p(&["-v", "-h"]), Parsed::Version);
         assert!(matches!(p(&["--nope"]), Parsed::Error(_)));
         assert!(matches!(p(&["-r"]), Parsed::Error(_)));
+    }
+
+    #[test]
+    fn version_names_the_commit_as_the_cpp_client_does() {
+        assert_eq!(
+            application_version(),
+            format!("2.3.1.{}", version::BUILD_VERSION)
+        );
     }
 }

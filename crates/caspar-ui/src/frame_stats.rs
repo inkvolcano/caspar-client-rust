@@ -7,7 +7,8 @@
 //! <causes>`: when the frame began, how long the window's own
 //! [`eframe::App::ui`] took, eframe's CPU time for the frame before (ui,
 //! tessellation and painting, without the wait for vsync), and what asked for
-//! this frame (egui's repaint causes, `file:line` joined by `;`, or `input`).
+//! this frame (egui's repaint causes, `file:line` joined by `;`, or `input`),
+//! and each panel drawn with its time in µs (`name=µs` joined by `,`).
 
 use std::fs::File;
 use std::io::{BufWriter, Write};
@@ -17,6 +18,58 @@ use std::time::{Duration, Instant};
 use eframe::egui;
 
 static PROCESS_START: OnceLock<Instant> = OnceLock::new();
+
+/// Whether the per-frame record is on (`CASPARCG_FRAME_STATS` set).
+fn recording() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("CASPARCG_FRAME_STATS").is_some())
+}
+
+thread_local! {
+    /// The panels drawn this frame and how long each took, in µs.
+    static PANELS: std::cell::RefCell<Vec<(String, u128)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+thread_local! {
+    static LAST_MARK: std::cell::Cell<Option<Instant>> = const { std::cell::Cell::new(None) };
+}
+
+/// For the per-frame record: the time since the previous mark (or since
+/// [`FrameStats::begin`]) is put down as `@name`. Does nothing when the record
+/// is off.
+pub fn mark(name: &str) {
+    if !recording() {
+        return;
+    }
+    let now = Instant::now();
+    if let Some(last) = LAST_MARK.with(|l| l.replace(Some(now))) {
+        let took = now.duration_since(last).as_micros();
+        PANELS.with(|p| p.borrow_mut().push((format!("@{name}"), took)));
+    }
+}
+
+/// Times one panel's drawing for the per-frame record; does nothing when the
+/// record is off.
+pub struct PanelTimer {
+    started: Option<(String, Instant)>,
+}
+
+impl PanelTimer {
+    pub fn start(panel: &str) -> Self {
+        Self {
+            started: recording().then(|| (panel.to_string(), Instant::now())),
+        }
+    }
+}
+
+impl Drop for PanelTimer {
+    fn drop(&mut self) {
+        if let Some((panel, began)) = self.started.take() {
+            let took = began.elapsed().as_micros();
+            PANELS.with(|p| p.borrow_mut().push((panel, took)));
+        }
+    }
+}
 
 /// Call first thing in `main`: the start the startup line counts from. Later
 /// calls keep the first.
@@ -63,6 +116,13 @@ impl FrameStats {
         }
     }
 
+    /// At the start of every frame, for [`mark`].
+    pub fn begin(&self) {
+        if recording() {
+            LAST_MARK.with(|l| l.set(Some(Instant::now())));
+        }
+    }
+
     /// At the end of every frame: `began` is when the frame's `ui` began,
     /// `previous_cpu` eframe's figure for the frame before.
     pub fn frame(&mut self, ctx: &egui::Context, began: Instant, previous_cpu: Option<f32>) {
@@ -84,13 +144,20 @@ impl FrameStats {
                 .collect::<Vec<_>>()
                 .join(";")
         };
+        let panels = PANELS.with(|p| std::mem::take(&mut *p.borrow_mut()));
+        let panels = panels
+            .iter()
+            .map(|(name, us)| format!("{}={us}", name.replace(' ', "_")))
+            .collect::<Vec<_>>()
+            .join(",");
         let _ = writeln!(
             out,
-            "{} {} {} {}",
+            "{} {} {} {} {}",
             start_offset.as_millis(),
             began.elapsed().as_micros(),
             previous_cpu.map_or(0, |s| (f64::from(s) * 1e6) as u64),
-            causes.replace(' ', "_")
+            causes.replace(' ', "_"),
+            if panels.is_empty() { "-" } else { &panels }
         );
         if self.last_flush.elapsed() >= Duration::from_secs(1) {
             let _ = out.flush();

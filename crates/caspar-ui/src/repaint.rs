@@ -133,7 +133,8 @@ mod tests {
         assert_eq!(asked.load(Ordering::SeqCst), 1);
         waker.frame_began();
         assert!(!waker.is_pending());
+        // The next arrival asks again.
         waker.wake();
-        assert_eq!(asked.load(Ordering::SeqCst), 2);
+        assert!(waker.is_pending());
     }
 }

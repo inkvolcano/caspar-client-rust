@@ -13,6 +13,7 @@ pub mod deps;
 pub mod find_replace;
 pub mod keep_awake;
 pub mod media_info_client;
+#[cfg(any(test, feature = "mock"))]
 pub mod mock;
 pub mod readiness;
 pub mod rules;

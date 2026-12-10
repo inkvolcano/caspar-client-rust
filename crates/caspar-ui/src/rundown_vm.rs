@@ -15,8 +15,8 @@ use std::collections::HashMap;
 use caspar_panel_rundown::keys::KeyCommand;
 use caspar_panel_rundown::menus::{ContextCommand, RundownCommand as MenuCommand};
 use caspar_panel_rundown::model::{
-    DisplaySettings, DragPayload, Group, ItemId as ViewId, Pane, RundownAction, RundownItem,
-    RundownTab, RundownView, TabId,
+    DisplaySettings, DragPayload, Gateway, Group, ItemId as ViewId, Pane, RundownAction,
+    RundownItem, RundownTab, RundownView, TabId,
 };
 use caspar_panel_rundown::RundownViewModel;
 use caspar_rundown::{BasicCommand, Clipboard, Item, ItemId, PasteOptions, Place, Rundown};
@@ -45,6 +45,9 @@ pub struct CoreRundownVm {
     shell_commands: Vec<crate::menu::Command>,
     /// Opened from the repository, and whether changes are waiting.
     repository: (bool, bool),
+    /// Rows clicked or selected from the panel, counted: a click on the row
+    /// that is already current still counts (`itemClicked`).
+    selects: u64,
 }
 
 impl Default for CoreRundownVm {
@@ -71,6 +74,7 @@ impl CoreRundownVm {
                 recent: Vec::new(),
             },
             messages: Vec::new(),
+            selects: 0,
             shell_commands: Vec::new(),
             repository: (false, false),
         };
@@ -192,7 +196,6 @@ impl CoreRundownVm {
         std::mem::take(&mut self.shell_commands)
     }
 
-    /// The status bar messages since the last call.
     /// The current item (the one the Preview and Inspector follow): its id,
     /// its type, name and server (`LibraryModel`), and its command's channel.
     pub fn current_item(&self) -> Option<(u64, (String, String, String), i32)> {
@@ -210,6 +213,14 @@ impl CoreRundownVm {
         ))
     }
 
+    /// How many times a row was selected from the panel, a click on the
+    /// current row included: the Inspector sends the selection again on one
+    /// (`RundownTreeWidget::itemClicked`).
+    pub fn select_count(&self) -> u64 {
+        self.selects
+    }
+
+    /// The status bar messages since the last call.
     pub fn take_messages(&mut self) -> Vec<String> {
         std::mem::take(&mut self.messages)
     }
@@ -250,6 +261,29 @@ impl CoreRundownVm {
         if let Some(color) = self.colors.get(&id) {
             row.color = color.clone();
         }
+        if let Some(g) = c.gateway.as_ref() {
+            use chrono::Timelike;
+            let now = chrono::Local::now().time();
+            let now_ms = now.num_seconds_from_midnight() * 1000 + now.nanosecond() / 1_000_000;
+            let (exits, selected_exit) = self
+                .rundown
+                .gateway_exit_buttons(id, now_ms)
+                .unwrap_or_default();
+            // `setupGatewayBadge`'s colour per gateway type.
+            let badge_color = match item.type_name.as_str() {
+                "AUTOPLAYGATEWAY" => "rgba(0, 150, 136, 220)",
+                "COMMANDGATEWAY" => "rgba(180, 100, 40, 220)",
+                _ => "rgba(100, 80, 180, 220)",
+            };
+            row.gateway = Some(Gateway {
+                is_exit: g.is_exit,
+                badge_color: badge_color.to_string(),
+                exit_label: g.exit_label.clone(),
+                gateway_id: g.gateway_id.clone(),
+                exits,
+                selected_exit,
+            });
+        }
         if item.is_group() {
             row.group = Some(Group {
                 expanded: node.expanded,
@@ -269,6 +303,7 @@ impl CoreRundownVm {
         tab.locked = self.rundown.is_locked();
         (tab.repository, tab.repository_changes_pending) = self.repository;
         tab.compact_view = self.compact_view;
+        tab.allow_remote_triggering = self.rundown.allow_remote_triggering();
         tab.hard_out = self.hard_out.clone();
         tab.items = self
             .rundown
@@ -444,7 +479,9 @@ impl CoreRundownVm {
             }
             MenuCommand::CompactView(on) => self.compact_view = on,
             MenuCommand::Lock(on) => r.set_locked(on),
-            MenuCommand::AllowRemoteTriggering(_) => self.waits("Allow Remote Triggering"),
+            // `RundownTreeWidget::allowRemoteTriggering`: the shell's OSC
+            // subscriptions follow the switch (remote.rs `sync`).
+            MenuCommand::AllowRemoteTriggering(on) => r.set_allow_remote_triggering(on),
             MenuCommand::OpenFromRepository => self
                 .shell_commands
                 .push(crate::menu::Command::OpenRundownFromRepository),
@@ -495,8 +532,69 @@ impl CoreRundownVm {
             }
             DragPayload::RundownItems { .. } => self.waits("Dragging between rundowns"),
             DragPayload::LibraryItem(_) => self.waits("Dropping Library items"),
-            DragPayload::ImageFile(_) => {}
+            DragPayload::ImageFile(_) | DragPayload::LibraryData(_) => {}
         }
+    }
+}
+
+impl CoreRundownVm {
+    /// `openRundown(path)` for `--rundown` on the command line: the file's
+    /// rows in place of the window's, and the tab named after it. The rows
+    /// keep what the shell's stand-in command carries (type, names, device,
+    /// channel, layer, duration, flags); everything else waits for the
+    /// rundown on `caspar_commands::Command`.
+    pub fn open_file(&mut self, path: &str) -> Result<(), String> {
+        let xml = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+        let document = caspar_rundown::file::read(&xml);
+        let rows: Vec<_> = document.items.iter().map(basic_row).collect();
+        self.rundown.remove_all_items();
+        self.colors.clear();
+        let options = PasteOptions {
+            allow_remote_triggering: document.allow_remote_triggering,
+            ..Default::default()
+        };
+        self.rundown.paste(&rows, Place::AfterCurrent, options);
+        self.path = path.to_string();
+        self.rebuild();
+        match document.error {
+            Some(error) => Err(error),
+            None => Ok(()),
+        }
+    }
+}
+
+/// A row read from a file, on the shell's stand-in command.
+fn basic_row(
+    row: &caspar_rundown::ItemData<caspar_commands::Command>,
+) -> caspar_rundown::ItemData<BasicCommand> {
+    use caspar_rundown::RundownCommand as _;
+    let c = &row.item.command;
+    caspar_rundown::ItemData {
+        item: Item {
+            type_name: row.item.type_name.clone(),
+            label: row.item.label.clone(),
+            name: row.item.name.clone(),
+            device_name: row.item.device_name.clone(),
+            color: row.item.color.clone(),
+            timecode: row.item.timecode.clone(),
+            command: BasicCommand {
+                channel: c.channel(),
+                videolayer: c.videolayer(),
+                duration: c.duration(),
+                allow_gpi: c.allow_gpi(),
+                disabled: c.disabled(),
+                clone_group_id: c.clone_group_id().to_string(),
+                trigger_bank: c.trigger_bank(),
+                story_id: c.story_id().to_string(),
+                auto_play: c.auto_play(),
+                group_loop: c.group_loop(),
+                allow_remote_triggering: c.allow_remote_triggering(),
+                remote_trigger_id: c.remote_trigger_id().to_string(),
+                ..BasicCommand::default()
+            },
+        },
+        expanded: row.expanded,
+        children: row.children.iter().map(basic_row).collect(),
     }
 }
 
@@ -538,6 +636,7 @@ impl RundownViewModel for CoreRundownVm {
                 ..
             } => {
                 if let Some(id) = self.id_of(item) {
+                    self.selects += 1;
                     self.select(id, toggle, extend);
                 }
             }
@@ -574,6 +673,15 @@ impl RundownViewModel for CoreRundownVm {
                     self.rundown.select(Some(id), &[id]);
                 }
             }
+            RundownAction::SelectGatewayExit { item, label, .. } => {
+                if let Some(id) = self.id_of(item) {
+                    self.rundown.select_gateway_exit(id, &label);
+                }
+            }
+            RundownAction::ReturnToEntrance { gateway_id, .. } => {
+                self.rundown.focus_jump_to_entrance(&gateway_id);
+            }
+            RundownAction::AddTemplateData { .. } => self.waits("Stored data on a template row"),
             RundownAction::SelectTab { .. } | RundownAction::FocusPane(_) => {}
             RundownAction::CloseTab { .. }
             | RundownAction::MoveTab { .. }
@@ -785,6 +893,24 @@ mod tests {
         assert_eq!(labels(&vm), ["SEPARATOR"]);
         vm.apply(RundownAction::Rundown(MenuCommand::Lock(true)));
         assert!(vm.view().panes[0].tabs[0].locked);
+    }
+
+    #[test]
+    fn a_rundown_named_on_the_command_line_opens_into_the_tab() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("show.xml");
+        std::fs::write(&path, caspar_perf::rundown_xml(60, 0)).unwrap();
+        let mut vm = CoreRundownVm::default();
+        vm.open_file(path.to_str().unwrap()).unwrap();
+        assert_eq!(vm.path(), path.to_str().unwrap());
+        let tab = &vm.view().panes[0].tabs[0];
+        // 60 rows in groups of 25.
+        assert_eq!(tab.items.len(), 3);
+        assert_eq!(tab.items[0].children().len(), 25);
+        assert_eq!(tab.items[2].children().len(), 10);
+        assert!(vm
+            .open_file(dir.path().join("missing.xml").to_str().unwrap())
+            .is_err());
     }
 
     #[test]

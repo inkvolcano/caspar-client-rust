@@ -683,6 +683,11 @@ impl OpsHost {
         services: Option<&Services>,
         now: NaiveDateTime,
     ) {
+        // Seeing the rundown as caspar-ops does copies every row: only for a
+        // window that is up (item 119; a 2,000-item rundown cost 3 ms a frame).
+        if self.find.is_none() && self.readiness.is_none() && self.versions.is_none() {
+            return;
+        }
         let mut config = config;
         let mut rundown = ShellRundown::new(vm, &mut self.extras, &mut self.playout);
         if let Some(window) = self.find.as_mut() {
