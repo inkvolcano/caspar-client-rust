@@ -57,6 +57,10 @@ pub struct Tree<C> {
     nodes: HashMap<ItemId, Node<C>>,
     root: Vec<ItemId>,
     next_id: u64,
+    /// Bumped on every row put in, taken out or moved: the model's
+    /// `rowsAboutToBeInserted`/`rowsAboutToBeRemoved`, which make Qt's
+    /// selection model finalize its current selection.
+    changes: u64,
 }
 
 impl<C> Default for Tree<C> {
@@ -65,6 +69,7 @@ impl<C> Default for Tree<C> {
             nodes: HashMap::new(),
             root: Vec::new(),
             next_id: 1,
+            changes: 0,
         }
     }
 }
@@ -260,6 +265,12 @@ impl<C> Tree<C> {
         at.checked_sub(1).map(|above| visible[above])
     }
 
+    /// How many times rows were put in, taken out or moved (see
+    /// [`crate::selection`]: each of those finalizes Qt's selection).
+    pub(crate) fn structure_changes(&self) -> u64 {
+        self.changes
+    }
+
     fn allocate(&mut self) -> ItemId {
         let id = ItemId(self.next_id);
         self.next_id += 1;
@@ -298,6 +309,7 @@ impl<C> Tree<C> {
         let siblings = self.siblings_mut(parent);
         let index = index.min(siblings.len());
         siblings.insert(index, id);
+        self.changes += 1;
         id
     }
 
@@ -314,6 +326,7 @@ impl<C> Tree<C> {
         }
         let gone = self.subtree(id);
         let parent = self.parent(id);
+        self.changes += 1;
         self.siblings_mut(parent).retain(|&child| child != id);
         for removed in &gone {
             self.nodes.remove(removed);
@@ -323,6 +336,7 @@ impl<C> Tree<C> {
 
     /// Removes everything.
     pub fn clear(&mut self) {
+        self.changes += 1;
         self.nodes.clear();
         self.root.clear();
     }
@@ -345,6 +359,7 @@ impl<C> Tree<C> {
         let index = index.min(siblings.len());
         siblings.insert(index, id);
         self.node_mut(id).parent = new_parent;
+        self.changes += 1;
         true
     }
 
@@ -363,6 +378,7 @@ impl<C> Tree<C> {
         let row = self.row(anchor).expect("anchor is in the tree");
         self.siblings_mut(new_parent).insert(row + 1, id);
         self.node_mut(id).parent = new_parent;
+        self.changes += 1;
         true
     }
 }

@@ -63,6 +63,9 @@ pub struct OsWindowResponse<R> {
     pub close_requested: bool,
     /// The dialog is in a system window of its own (false when embedded).
     pub native: bool,
+    /// The egui window's response when the dialog is drawn as an egui
+    /// window inside the main one (the embedded fallback).
+    pub window: Option<egui::Response>,
 }
 
 impl OsWindow {
@@ -196,6 +199,7 @@ impl OsWindow {
                 inner,
                 close_requested: false,
                 native: false,
+                window: None,
             };
         }
         let viewport = viewport_id(id);
@@ -315,6 +319,7 @@ impl OsWindow {
             inner,
             close_requested,
             native,
+            window: None,
         }
     }
 
@@ -347,6 +352,7 @@ impl OsWindow {
                 inner,
                 close_requested: false,
                 native: false,
+                window: None,
             };
         }
         let mut open = true;
@@ -364,11 +370,14 @@ impl OsWindow {
         if let Some(at) = self.at {
             window = window.current_pos(at);
         }
-        let inner = window.show(ctx, add_contents).and_then(|r| r.inner);
+        let shown = window.show(ctx, add_contents);
+        let response = shown.as_ref().map(|r| r.response.clone());
+        let inner = shown.and_then(|r| r.inner);
         OsWindowResponse {
             inner: inner.expect("an open window draws its contents"),
             close_requested: !open,
             native: false,
+            window: response,
         }
     }
 }

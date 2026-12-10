@@ -431,6 +431,11 @@ impl Services {
             // edits are thrown away as Cancel does.
             outcome = dialog.cancel(&mut env);
         }
+        if let Some(window) = &r.window {
+            // Drawn inside the main window (no system windows): read as a
+            // QDialog and keep the focus in it.
+            crate::a11y::modal_dialog(ctx, window, "Settings", Some("Search settings"));
+        }
         if self.settings_services.testing() {
             ctx.request_repaint_after(std::time::Duration::from_millis(50));
         }

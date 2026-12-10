@@ -86,6 +86,12 @@ pub enum Output<K> {
     },
     /// `AutoLoopCountdownEvent` for the Activity panel.
     AutoLoopCountdown(AutoLoopCountdown),
+    /// `DurationChangedEvent` for the Duration (iNews) panel, in
+    /// milliseconds; 0 resets it. A group sends it on Play, Stop and clears.
+    DurationChanged {
+        /// Duration, in milliseconds.
+        duration: i32,
+    },
     /// The still's progress bar: started for so many milliseconds, or
     /// stopped.
     Progress {
@@ -1163,6 +1169,7 @@ impl<K: Copy + Ord> Engine<K> {
                 item: key,
                 duration_ms: None,
             }),
+            Effect::DurationChanged { duration } => out.push(Output::DurationChanged { duration }),
             Effect::Control(ControlEffect::StopAllAutoLoops) => {
                 // The event reaches every item of every rundown; this
                 // engine's own are stopped here, and the output lets the

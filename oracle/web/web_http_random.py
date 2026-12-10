@@ -35,6 +35,9 @@ SEED = int(sys.argv[2]) if len(sys.argv) > 2 else 178
 rng = random.Random(SEED)
 # WEB_RANDOM_NOAUTH=1 leaves out credentials and authentication (for bisecting)
 NOAUTH = os.environ.get("WEB_RANDOM_NOAUTH") == "1"
+# WEB_RANDOM_AUTH=1 makes credentials and 401 routes common (mutation testing,
+# item 363: the default mix rarely reuses cached credentials across channels)
+AUTH = os.environ.get("WEB_RANDOM_AUTH") == "1" and not NOAUTH
 
 # A new HttpRequest (a new QNetworkAccessManager) every BLOCK requests, so
 # what one request leaves behind (connections, credentials) reaches the next
@@ -91,7 +94,7 @@ def host():
 
 def userinfo():
     r = rng.random()
-    if r < 0.7 or NOAUTH:
+    if r < (0.25 if AUTH else 0.7) or NOAUTH:
         return ""
     users = ["user", "u", "", "us er", "üser", "a%40b", "a@b", "x:y", "%zz", "UPPER"]
     pws = [None, "", "pw", "p:w", "p@w", "p%3Aw", "été", "s e c", "#"]
@@ -280,7 +283,7 @@ def make_routes(n):
             resp = plain_route()
         elif kind < 0.6:
             resp = empty_route()
-        elif kind < 0.65 and not NOAUTH:
+        elif kind < (0.85 if AUTH else 0.65) and not NOAUTH:
             resp = b"AUTH"
         else:
             resp = redirect_route()

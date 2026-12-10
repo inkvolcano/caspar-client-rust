@@ -198,12 +198,6 @@ pub fn legacy_key_for(command: Command) -> Option<Combo> {
     })
 }
 
-/// `DurationWidget::executePlayoutCommand`: the keys that reset the duration
-/// bar (Stop, Clear, Clear Video Layer, Clear Channel).
-pub fn duration_resets(k: i32) -> bool {
-    matches!(k, key::F1 | key::F10 | key::F11 | key::F12)
-}
-
 /// `RundownWidget::eventFilter`: in split view, Left or Right pressed twice
 /// within 400 ms moves the selection to the other pane, and the second press
 /// is eaten. Any other key starts over.

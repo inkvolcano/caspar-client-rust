@@ -17,6 +17,7 @@
 // named as ignored here, never fall into a `_` arm.
 #![deny(clippy::wildcard_enum_match_arm)]
 
+use caspar_common::mnemonic;
 use std::collections::BTreeMap;
 use std::time::Instant;
 
@@ -565,6 +566,9 @@ pub struct SettingsDialog {
     pub search: String,
     /// Search hits.
     pub hits: Vec<SearchHit>,
+    /// The search results or relay pack list were refilled since they were
+    /// last drawn: their keyboard views start again (`clear()` in C++).
+    lists_refilled: (bool, bool),
     /// The row a search result jumped to, drawn highlighted.
     pub found: Option<String>,
     /// Values written on OK.
@@ -650,6 +654,7 @@ impl SettingsDialog {
             part: 0,
             search: String::new(),
             hits: Vec::new(),
+            lists_refilled: (true, true),
             found: None,
             ok_fields,
             texts,
@@ -711,6 +716,7 @@ impl SettingsDialog {
         } else {
             session::search(text, customize)
         };
+        self.lists_refilled.0 = true;
     }
 
     fn rescan_sheet_projects(&mut self, env: &mut Env) {
@@ -855,6 +861,7 @@ impl SettingsDialog {
                     );
                     self.ok_fields.relay_packs = items;
                     self.ok_fields.relay_packs_line = line;
+                    self.lists_refilled.1 = true;
                 }
                 ServiceEvent::CheckInTested { line, .. } => self.check_in_status = line,
                 ServiceEvent::PublishProgress(line) => self.push_status = line,
@@ -938,12 +945,22 @@ impl SettingsDialog {
             ui.label(RichText::new(self.section_name()).heading());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 // "&OK" in the .ui: Qt::NoFocus, so Enter does nothing, and
-                // its mnemonic Alt+O presses it.
-                let alt_o = self.prompt.is_none()
+                // its mnemonic Alt+O presses it (not on macOS, where Qt has
+                // no mnemonics), drawn with the O underlined as Qt does.
+                let answers = self.prompt.is_none()
                     && self.child.is_none()
-                    && self.hotkey_capture.is_none()
-                    && ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::O));
-                if ui.button("OK").clicked() || alt_o {
+                    && self.hotkey_capture.is_none();
+                let ok = mnemonic::text(ui, "&OK", egui::TextStyle::Button, mnemonic::Place::Widget);
+                let response = ui.add(egui::Button::new(ok).sense(egui::Sense::CLICK));
+                let alt_o = answers
+                    && mnemonic::register(
+                        ui,
+                        response.id,
+                        "&OK",
+                        mnemonic::Kind::Button { focusable: false },
+                    )
+                    .is_some();
+                if response.clicked() || alt_o {
                     outcome = self.accept(env);
                 }
                 if ui.button("Cancel").clicked()
@@ -1026,6 +1043,9 @@ impl SettingsDialog {
                                 ))
                                 .show(ui, |ui| {
                                     let list_id = egui::Id::unique("settings-search-results");
+                                    if std::mem::take(&mut self.lists_refilled.0) {
+                                        item_view::forget(ui.ctx(), list_id);
+                                    }
                                     let view = item_view::stored(ui.ctx(), list_id);
                                     let mut rows = Vec::with_capacity(self.hits.len());
                                     for (i, hit) in self.hits.iter().enumerate() {
@@ -1581,8 +1601,10 @@ impl SettingsDialog {
     fn custom_row(&mut self, ui: &mut Ui, env: &mut Env, row: &'static Row) {
         match row.id {
             "DeleteThumbnails" => {
-                // "&Delete Now!": egui draws no mnemonics.
-                if ui.button("Delete Now!").clicked() {
+                // "&Delete Now!": Alt+D presses it while the Database
+                // section is shown (Qt: a hidden button has no shortcut).
+                let (_, pressed) = mnemonic::button(ui, egui::Button::new, "&Delete Now!", true);
+                if pressed {
                     env.services
                         .status("Deleting thumbnails...", DEFAULT_STATUS_TIMEOUT_MS, false);
                     env.backend.delete_thumbnails();
@@ -2560,13 +2582,11 @@ impl SettingsDialog {
                                     .enumerate()
                                     .map(|(i, p)| (i, p.text.clone())),
                             );
-                            item_view::focused_rows(
-                                ui,
-                                egui::Id::unique("settings-relay-packs"),
-                                &rows,
-                                &mut model,
-                                &LIST,
-                            );
+                            let list_id = egui::Id::unique("settings-relay-packs");
+                            if std::mem::take(&mut self.lists_refilled.1) {
+                                item_view::forget(ui.ctx(), list_id);
+                            }
+                            item_view::focused_rows(ui, list_id, &rows, &mut model, &LIST);
                         });
                     get_packs = ui
                         .button("Get packs")
@@ -3230,6 +3250,37 @@ mod tests {
         assert_eq!(dialog.section_name(), "Panels");
         assert_eq!(dialog.part_name(), "Panels");
         assert_eq!(dialog.found.as_deref(), Some("NdiBandwidth"));
+    }
+
+    /// A new search clears the results list (`searchResults->clear()`):
+    /// the row the old results had current is not current among the new.
+    #[test]
+    fn a_new_search_starts_the_results_list_again() {
+        let mut f = Fixture::new();
+        let mut env = f.env();
+        let mut dialog = SettingsDialog::open(&mut env, "");
+        let ctx = egui::Context::default();
+        let id = egui::Id::unique("settings-search-results");
+        let frame = |dialog: &mut SettingsDialog, env: &mut Env| {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let _ = dialog.ui(ui, env);
+            });
+            output.textures_delta.clear();
+        };
+        dialog.set_search("o", env.backend);
+        assert!(dialog.hits.len() > 3);
+        frame(&mut dialog, &mut env);
+        let rows = item_view::Rows::list((0..dialog.hits.len()).map(|i| (i, String::new())));
+        let mut view = item_view::stored(&ctx, id);
+        view.set_current(&rows, &LIST, &3);
+        ctx.data_mut(|d| d.insert_temp(id, view));
+        frame(&mut dialog, &mut env);
+        assert_eq!(item_view::stored(&ctx, id).current(), Some(&3));
+        dialog.set_search("os", env.backend);
+        frame(&mut dialog, &mut env);
+        let view = item_view::stored(&ctx, id);
+        assert_eq!(view.current(), None);
+        assert!(view.selected().is_empty());
     }
 
     #[test]
