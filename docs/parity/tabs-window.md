@@ -60,6 +60,39 @@ shown in the Rust panel (caspar-panel-rundown DIFFERENCES.md) and, as in the ori
 (`hideSearch`, a window shortcut) is live wherever the focus is in the main window; with the panic
 double-Esc on, Esc there is ambiguous and does nothing (`ui/panic-double-esc-esc-does-nothing`).
 
+### The search bar, step by step (item 426)
+
+`oracle/rundown_search` cuts `setupSearchBar`, `showSearch`, `hideSearch`, `searchTextChanged`,
+`navigateToSearchResult`, `searchNext` and `searchPrev` out of `RundownWidget.cpp` and runs them on Qt
+with real `QLineEdit`, `QPushButton`, `QShortcut` and `QTreeWidget`s, driven by keys and clicks
+(`crates/caspar-ui/tests/golden/rundown_search.cases`). `keys.rs::rundown_search_bar_matches_the_original`
+plays the same steps in the real Rust window and must write the same lines: the field's text, the count
+label, the focus, the tab in front, its current and selected rows and the group's state.
+
+What the original does, and the port now does too:
+
+- Matching: label or name contains the text, Qt case folding one character at a time and no accent
+  folding (`cafe` finds `Café` only through its name `cafe_loop`; `ẞ` folds to `ß`, which is never
+  `ss`). Every keystroke starts again at the first match.
+- Next: Return or keypad Enter with any modifiers held, and ▼. Previous: ▲ only. Both wrap. F3,
+  Shift+F3, Up, Down and Ctrl+G do nothing to the search.
+- The modifiers held when landing on a match select as a click would: Ctrl flips the match's selection,
+  Shift replaces the last landing's change (`setCurrentItem` reads `keyboardModifiers`). **FIXED**: the
+  port always selected only the match (`rundown-tabs/search-shift-after-other-selection` for the one
+  case kept apart).
+- A match inside a collapsed group opens the group (`scrollToItem`). **FIXED**.
+- Focus: landing on a match puts the focus back in the field, after Enter, a click on ▲/▼ or Space on a
+  focused arrow. With nothing found a clicked arrow keeps the focus. **FIXED** (the field lost it).
+- Ctrl+F selects all the text, so typing starts a new search. **FIXED** (the text was appended to).
+- Ctrl+Return found the next match. **FIXED** (egui ends a one-line edit only on Return or Shift+Return).
+- The clear button empties the field and keeps its focus. **FIXED** (a click on it dropped the focus, in
+  every field using `caspar_common::line_edit`).
+- Nothing found: "0 of 0", the selection stays. Esc anywhere in the main window (panic double-Esc off)
+  empties the field, clears the count and focuses the tree of the tab in front. With the panic double-Esc on,
+  Esc is ambiguous between the panic and the bar wherever the focus is (field, tree, another widget,
+  empty bar): neither fires, the text and focus stay (four `panic on` cases pin this).
+- No search colours: a match is shown as the current, selected row.
+
 ## Clipboard (copy/paste between tabs and between the two clients)
 
 | C++ | Rust | Result |

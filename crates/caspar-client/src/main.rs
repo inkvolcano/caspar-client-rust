@@ -196,6 +196,7 @@ fn main() -> ExitCode {
         did_not_close: last == Last::DidNotClose,
         start_commands: Vec::new(),
         started_at: Some(started_at),
+        no_system_emoji: false,
     };
     let result = caspar_ui::run(options);
     // The window and the QProcess children it owned are gone with

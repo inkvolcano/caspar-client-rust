@@ -2,14 +2,14 @@
 //! tests do not already cover (item 219).
 
 use caspar_panel_action::layout::{layout, Size};
-use caspar_panel_action::{panel, ActionList, AddActionItemEvent, Theme};
+use caspar_panel_action::{panel, ActionList, Theme};
 
 // difference: panel-action/actionlist-handle-addactionitemevent-adds-tile-original
 #[test]
 fn add_action_item_event_adds_a_tile_at_the_end() {
     let mut list = ActionList::new(Theme::Flat);
-    list.handle(&AddActionItemEvent::new("First"));
-    list.handle(&AddActionItemEvent::new("Second"));
+    list.add_item("First");
+    list.add_item("Second");
     assert_eq!(list.labels, vec!["First".to_string(), "Second".to_string()]);
     assert_eq!(list.theme, Theme::Flat);
 }

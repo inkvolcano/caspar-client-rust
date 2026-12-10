@@ -3,7 +3,8 @@
 Where the port does not do exactly what `SettingsDialog`, `DeviceDialog`,
 `ImportDeviceDialog`, `OscOutputDialog`, `ServerConfigDialog`,
 `LayoutEditorWidget`, `LayoutPresetBar`, `AboutDialog`, `HelpDialog`,
-`WhatsNewDialog` and `SimpleIconDialog` do, and why.
+and `WhatsNewDialog` do, and why. `SimpleIconDialog` is caspar-ops' (see its
+DIFFERENCES.md); this crate re-exports it.
 
 ## Behaviour
 
