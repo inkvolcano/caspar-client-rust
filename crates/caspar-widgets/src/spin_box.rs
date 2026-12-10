@@ -412,7 +412,9 @@ impl Widget for SpinBox<'_> {
             .margin(egui::Margin::ZERO)
             .desired_width(text_rect.width())
             .align(egui::Align2::LEFT_CENTER);
-        let edit_response = put_edit(ui, text_rect, edit);
+        // The line edit is part of the spin box: screen readers name it by
+        // the box (whose name the caller gives, e.g. `accessible_name`).
+        let edit_response = put_edit(ui, text_rect, edit).labelled_by(response.id);
         if edit_response.changed() {
             if self
                 .special

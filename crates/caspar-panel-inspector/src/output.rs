@@ -774,6 +774,7 @@ impl Section for OutputSection {
                         self.target_previous = self.target_text.clone();
                     }
                     let _ = combo.button.clone().accessible_name("Targets");
+                    let _ = combo.edit.clone().accessible_name("Target");
                     crate::undo::probe(ui, &combo.edit);
                     crate::undo::probe(ui, &combo.button);
                     let mut changed = combo.edit.changed();
