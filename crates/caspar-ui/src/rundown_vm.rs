@@ -243,6 +243,11 @@ pub struct CoreRundownVm {
     built_at: Option<std::time::Instant>,
     /// Counts the times the view was built.
     revision: u64,
+    /// The last `scrollToItem` each tab's rundown asked for
+    /// (`Effect::ScrollTo`), handed to its tree with the view.
+    scroll_requests: HashMap<TabId, caspar_panel_rundown::model::ScrollRequest>,
+    /// Numbers the scroll requests.
+    scroll_serial: u64,
     /// Whether the view shows a gateway entrance, whose exit can change
     /// with the time of day alone.
     timed_rows: bool,
@@ -259,6 +264,9 @@ pub struct CoreRundownVm {
     /// Playing clips' time displays (`RundownMovieWidget::widgetOscTime`),
     /// by tab and row, fed from the on-air engine's movie progress.
     osc_times: HashMap<TabId, HashMap<ItemId, OscTime>>,
+    /// The in and out texts a movie row's display held when it went back to
+    /// its start time: `reset` leaves those labels alone.
+    last_in_out: HashMap<TabId, HashMap<ItemId, (String, String)>>,
     /// Playing audio rows' clip times (`RundownAudioWidget::clipTime`) and
     /// when each was last heard, by tab and row.
     audio_times: HashMap<TabId, HashMap<ItemId, (AudioTime, i64)>>,
@@ -281,6 +289,9 @@ pub struct CoreRundownVm {
     /// Open Recent entries of the rundown's own menu, by path, for the
     /// window's file host to open.
     recent_opens: Vec<String>,
+    /// Tabs to read from their files again (Rundown Versions' Put Back for
+    /// a tab not in front), oldest first.
+    tab_reloads: Vec<TabId>,
     /// The rundown's Open Recent submenu opened: the window reads the list
     /// from the database again.
     recent_shown: bool,
@@ -361,6 +372,7 @@ struct RowEnv<'a> {
     connections: &'a Connections,
     tab: TabId,
     osc: Option<&'a HashMap<ItemId, OscTime>>,
+    last_in_out: Option<&'a HashMap<ItemId, (String, String)>>,
     audio: Option<&'a HashMap<ItemId, (AudioTime, i64)>>,
     gateways: &'a std::cell::RefCell<HashMap<TabItem, GatewayShown>>,
     fire_at: Option<&'a HashMap<ItemId, caspar_panel_rundown::model::FireAt>>,
@@ -404,6 +416,8 @@ impl CoreRundownVm {
             clones_due: true,
             built_from: Vec::new(),
             built_at: None,
+            scroll_requests: HashMap::new(),
+            scroll_serial: 0,
             revision: 0,
             timed_rows: false,
             stopped: HashMap::new(),
@@ -419,6 +433,7 @@ impl CoreRundownVm {
             messages: Vec::new(),
             frozen: HashMap::new(),
             osc_times: HashMap::new(),
+            last_in_out: HashMap::new(),
             audio_times: HashMap::new(),
             gateway_shown: Default::default(),
             missing: HashMap::new(),
@@ -426,6 +441,7 @@ impl CoreRundownVm {
             anchors: HashMap::new(),
             shell_commands: Vec::new(),
             recent_opens: Vec::new(),
+            tab_reloads: Vec::new(),
             recent_shown: false,
             fired: Vec::new(),
             effects: Vec::new(),
@@ -1060,6 +1076,7 @@ impl CoreRundownVm {
         }
         let rows = self.workspace.tab_order();
         let mut gone: Vec<(TabId, ItemId)> = Vec::new();
+        let last_in_out = &mut self.last_in_out;
         for (tab, times) in self.osc_times.iter_mut() {
             let rundown = rows
                 .contains(tab)
@@ -1071,6 +1088,12 @@ impl CoreRundownVm {
                 let keep = shown && rundown.is_some_and(|r| r.tree().contains(*id));
                 if !keep {
                     gone.push((*tab, *id));
+                    if !osc.record_only && osc.in_out_visible {
+                        last_in_out
+                            .entry(*tab)
+                            .or_default()
+                            .insert(*id, (osc.in_text.clone(), osc.out_text.clone()));
+                    }
                 }
                 keep
             });
@@ -1095,6 +1118,7 @@ impl CoreRundownVm {
             .get(&tab)
             .and_then(|o| o.get(&id))
             .and_then(playback_of);
+        let stopped_in_out = self.last_in_out.get(&tab).and_then(|l| l.get(&id)).cloned();
         let audio_time = self
             .audio_times
             .get(&tab)
@@ -1128,6 +1152,7 @@ impl CoreRundownVm {
                         row.playback = playback.clone();
                     }
                     row.audio_time = audio_time;
+                    row.stopped_in_out = stopped_in_out.clone();
                     found = true;
                 }
             }
@@ -1696,7 +1721,10 @@ impl CoreRundownVm {
                 }
                 Out::Save { tab, save_as } => self.files.push(FileRequest::Save { tab, save_as }),
                 Out::CloseRequested { tab } => self.files.push(FileRequest::Close { tab }),
-                Out::Closed { tab } => self.closed.push(tab),
+                Out::Closed { tab } => {
+                    self.scroll_requests.remove(&tab);
+                    self.closed.push(tab)
+                }
                 Out::ShowPresetDialog { tab } => self.preset_dialog = Some(tab),
                 Out::FocusTree { tab } => self.focus = Some(tab),
                 Out::Rundown { tab, effect } => {
@@ -1772,6 +1800,17 @@ impl CoreRundownVm {
         self.shell_commands.push(command);
     }
 
+    /// Asks the shell to read `tab` from its file again, whichever tab is in
+    /// front (`RundownTreeWidget::reloadRundown` on that tab).
+    pub fn push_tab_reload(&mut self, tab: TabId) {
+        self.tab_reloads.push(tab);
+    }
+
+    /// The tabs [`push_tab_reload`](Self::push_tab_reload) asked for.
+    pub fn take_tab_reloads(&mut self) -> Vec<TabId> {
+        std::mem::take(&mut self.tab_reloads)
+    }
+
     /// The paths chosen under Open Recent in the rundown's own menu, oldest
     /// first, for the file host to open as File > Open Recent does.
     pub fn take_recent_opens(&mut self) -> Vec<String> {
@@ -1806,6 +1845,26 @@ impl CoreRundownVm {
     /// order they happened.
     pub fn take_effects(&mut self) -> Vec<(TabId, Effect)> {
         std::mem::take(&mut self.effects)
+    }
+
+    /// `QTreeWidget::scrollToItem(item, hint)` on a tab's tree, as the
+    /// rundown asked (`Effect::ScrollTo`); the tree acts on it once, at its
+    /// next frame. Takes effect at the next settle.
+    pub fn request_scroll(&mut self, tab: TabId, item: ItemId, hint: caspar_rundown::ScrollHint) {
+        self.scroll_serial += 1;
+        let current = self
+            .rundown_of(tab)
+            .and_then(|r| r.current())
+            .map(|c| ViewId(c.raw()));
+        self.scroll_requests.insert(
+            tab,
+            caspar_panel_rundown::model::ScrollRequest {
+                serial: self.scroll_serial,
+                item: ViewId(item.raw()),
+                hint,
+                current,
+            },
+        );
     }
 
     /// Effects for the panels that somebody else produced for a tab (the
@@ -1956,6 +2015,7 @@ impl CoreRundownVm {
         row.missing_media = env.missing.and_then(|m| m.get(&id.raw())).cloned();
         row.playback = env.osc.and_then(|o| o.get(&id)).and_then(playback_of);
         row.audio_time = env.audio.and_then(|a| a.get(&id)).map(|(time, _)| *time);
+        row.stopped_in_out = env.last_in_out.and_then(|l| l.get(&id)).cloned();
         row.fire_at = env.fire_at.and_then(|f| f.get(&id)).cloned();
         if !item.color.is_empty() {
             row.color = item.color.clone();
@@ -2054,6 +2114,7 @@ impl CoreRundownVm {
                         connections: &self.connections,
                         tab: id,
                         osc: self.osc_times.get(&id),
+                        last_in_out: self.last_in_out.get(&id),
                         audio: self.audio_times.get(&id),
                         gateways: &self.gateway_shown,
                         fire_at: self.fire_at.get(&id),
@@ -2065,6 +2126,7 @@ impl CoreRundownVm {
                 .collect(),
         };
         tab.current = rundown.current().map(|row| ViewId(row.raw()));
+        tab.scroll_request = self.scroll_requests.get(&id).copied();
         // In pick order (`selectedItems()`): a row drag copies the rows in
         // this order, and the context menu takes its first Auto-Loop row
         // from it, as the original does.
@@ -4546,6 +4608,31 @@ mod tests {
         vm.tick_osc_times(1_500);
         assert_eq!(playback(&vm)[0], None);
         assert!(!vm.has_osc_times());
+    }
+
+    // difference: panel-rundown/playing-clip-s-time-display
+    #[test]
+    fn a_stopped_clip_keeps_the_in_and_out_points_of_its_play() {
+        let mut vm = vm_with(&["A"]);
+        let tab = vm.active_tab().unwrap();
+        let id = vm.rundown().tree().all()[0];
+        let stopped =
+            |vm: &CoreRundownVm| vm.view().panes[0].tabs[0].items[0].stopped_in_out.clone();
+        assert_eq!(stopped(&vm), None, "never played");
+        let mut settings = vm.view().settings.clone();
+        settings.disable_in_and_out_points = false;
+        vm.set_settings(settings);
+        vm.movie_progress(TabItem::new(tab, id), &progress(7.0), 1_000);
+        let played = playback(&vm)[0].clone().expect("A plays");
+        // OscTimeWidget::reset puts the start time back and leaves the in
+        // and out labels as setInOutTime wrote them.
+        vm.tick_osc_times(1_500);
+        assert_eq!(playback(&vm)[0], None);
+        assert_eq!(stopped(&vm), Some((played.in_text, played.out_text)));
+        // Rebuilt rows keep them too.
+        vm.stale_all = true;
+        vm.rebuild();
+        assert!(stopped(&vm).is_some());
     }
 
     #[test]

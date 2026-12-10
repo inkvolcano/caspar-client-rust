@@ -557,15 +557,17 @@ mod tests {
     #[test]
     fn a_field_keeps_its_editing_keys_from_the_menu() {
         let states = item_states(&bar(), &inputs(Focus::LineEdit, false));
-        // Cmd+Z, Cmd+Y, Shift+C, Cmd+Home are the field's.
-        for command in [
-            Command::Undo,
-            Command::Redo,
-            Command::CopyItemProperties,
-            Command::GoToTop,
-        ] {
+        // Cmd+Z, Shift+C, Cmd+Home are the field's.
+        for command in [Command::Undo, Command::CopyItemProperties, Command::GoToTop] {
             assert_eq!(states[&command].shortcut, None, "{command:?}");
         }
+        // Cmd+Y is Redo in a field only in Qt's Windows key scheme; macOS'
+        // and X11's fields redo with Shift+Cmd+Z, so the menu keeps Cmd+Y.
+        assert_eq!(
+            states[&Command::Redo].shortcut.is_none(),
+            cfg!(windows),
+            "Redo"
+        );
         // Cmd+S, Cmd+, and Cmd+Q are not.
         for command in [Command::Save, Command::Settings, Command::Quit] {
             assert!(states[&command].shortcut.is_some(), "{command:?}");
