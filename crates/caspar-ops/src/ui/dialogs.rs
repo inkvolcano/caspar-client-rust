@@ -4,7 +4,6 @@
 use chrono::NaiveDateTime;
 use egui::{Color32, Context, RichText, Ui};
 
-use super::rgba;
 use crate::find_replace::{FindReplace, KIND_BOXES};
 use crate::host::{ConfigStore, Devices, ItemId, MissingMedia, OpsEvent, Rundown, Sheets};
 use crate::readiness::Readiness;
