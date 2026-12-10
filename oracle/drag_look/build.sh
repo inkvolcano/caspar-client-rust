@@ -27,6 +27,7 @@ QT_QPA_PLATFORM=offscreen XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp}" \
     "$OUT/autoscroll_oracle" < "$GOLDEN/drag_autoscroll.cases" > "$GOLDEN/drag_autoscroll.golden"
 pkg-config --modversion Qt6Widgets > "$GOLDEN/drag_autoscroll.QT_VERSION"
 if [ -n "$CLIENT" ]; then
-    git -C "$CLIENT" rev-parse HEAD > "$GOLDEN/drag_autoscroll.ORIGINAL_COMMIT" 2>/dev/null || true
+    COMMIT=$(git -C "$CLIENT" rev-parse HEAD 2>/dev/null) || COMMIT=unknown
+    echo "$COMMIT" > "$GOLDEN/drag_autoscroll.ORIGINAL_COMMIT"
 fi
 echo "drag_autoscroll.golden: $(wc -l < "$GOLDEN/drag_autoscroll.golden") lines"

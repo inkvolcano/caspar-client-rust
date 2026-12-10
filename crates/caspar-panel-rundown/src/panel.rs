@@ -704,10 +704,13 @@ fn slide_tabs(
 ) {
     let ctx = ui.ctx();
     let slide = state.tab_slides.entry(pane_index).or_default();
+    let tabs_rect = tabs_extent(bar, drawn);
     let slots: Vec<(TabId, f32, f32)> = drawn
         .iter()
         .map(|(id, r, _)| (*id, r.left(), r.right()))
         .collect();
+    // Offsets to draw this frame instead of the slide's own (see below).
+    let mut held: Vec<(TabId, f32)> = Vec::new();
     if let Some((id, at)) = pressed_now {
         slide.press(id, (at.x, at.y));
     }
@@ -722,7 +725,7 @@ fn slide_tabs(
         match (down, pointer) {
             (true, Some(at)) => {
                 let out_of_bar = split
-                    && !bar.contains(at)
+                    && !tabs_rect.is_some_and(|r| r.contains(at))
                     && origin.is_some_and(|o| {
                         drag_look::drag_distance_reached((o.x, o.y), (at.x, at.y))
                     });
@@ -739,7 +742,29 @@ fn slide_tabs(
                         );
                     }
                 } else {
-                    for (from, to) in slide.drag((at.x, at.y), &slots, now_ms) {
+                    let before: Vec<f32> = slots
+                        .iter()
+                        .map(|(id, _, _)| slide.offset(*id, now_ms))
+                        .collect();
+                    let moves = slide.drag((at.x, at.y), &slots, now_ms);
+                    if !moves.is_empty() {
+                        // `MoveTab` reorders the bar only after this frame,
+                        // so the shapes are still in the old order: the
+                        // passed neighbours stay where they were drawn
+                        // (`QTabBarPrivate::slide` moves a tab and sets its
+                        // offset in the same layout).
+                        let sliding = slide.sliding();
+                        held = slots
+                            .iter()
+                            .zip(before)
+                            .filter(|((id, _, _), _)| Some(*id) != sliding)
+                            .map(|((id, _, _), o)| (*id, o))
+                            .collect();
+                        if let (Some(id), Some(o)) = (sliding, slide.drawn_offset()) {
+                            held.push((id, o));
+                        }
+                    }
+                    for (from, to) in moves {
                         actions.push(RundownAction::MoveTab {
                             pane: pane_index,
                             from,
@@ -753,13 +778,15 @@ fn slide_tabs(
     }
     // The bar clips the tabs drawn off their places (the moving tab is the
     // bar's child widget).
-    let (Some(first), Some(last)) = (drawn.first(), drawn.last()) else {
+    let Some(clip) = tabs_rect else {
         return;
     };
-    let clip = Rect::from_x_y_ranges(first.1.left()..=last.1.right(), bar.y_range());
     let sliding = slide.sliding();
     for (id, _, painted) in drawn {
-        let offset = slide.offset(*id, now_ms);
+        let offset = held
+            .iter()
+            .find(|(k, _)| k == id)
+            .map_or_else(|| slide.offset(*id, now_ms), |(_, o)| *o);
         let raise = sliding == Some(*id);
         if offset != 0.0 || raise {
             drag_look::shift_painted(ctx, ui.layer_id(), *painted, vec2(offset, 0.0), clip, raise);
@@ -768,6 +795,16 @@ fn slide_tabs(
     if slide.animating(now_ms) {
         ctx.request_repaint();
     }
+}
+
+/// The tab bar itself, as wide as its tabs: the ≡ and go-to buttons beside it
+/// are corner widgets, not part of the `QTabBar`.
+fn tabs_extent(bar: Rect, drawn: &[(TabId, Rect, (usize, usize))]) -> Option<Rect> {
+    let (first, last) = (drawn.first()?, drawn.last()?);
+    Some(Rect::from_x_y_ranges(
+        first.1.left()..=last.1.right(),
+        bar.y_range(),
+    ))
 }
 
 /// The tab icon of a rundown that allows remote triggering.
@@ -791,7 +828,7 @@ fn tab_bar(
         .filter(|d| d.pane == pane_index)
         .map(|d| d.index);
     // What the dragged tab painted, for its picture (see below).
-    let mut picture: Option<((usize, usize), Rect)> = None;
+    let mut picture: Option<(TabId, (usize, usize), Rect)> = None;
     let bar = ui.horizontal(|ui| {
         for (index, tab) in pane.tabs.iter().enumerate() {
             let painted_from = drag_look::mark(ui.ctx(), ui.layer_id());
@@ -827,10 +864,20 @@ fn tab_bar(
                 Some(icon) => egui::Button::selectable(selected, (icon, label)),
                 None => egui::Button::selectable(selected, label),
             };
-            let response = ui
-                .add(button.sense(Sense::click_and_drag()))
-                .accessible_name(name)
-                .on_hover_text(&tab.path);
+            // Keyed by the tab, not by its place in the bar: a press stays on
+            // the tab it was made on while live moves reorder the bar (Qt
+            // keeps `pressedIndex` with the tab through `moveTab`).
+            let (response, close) = ui
+                .push_id(("rundown-tab", tab.id.0), |ui| {
+                    let response = ui
+                        .add(button.sense(Sense::click_and_drag()))
+                        .accessible_name(name)
+                        .on_hover_text(&tab.path);
+                    // QTabBar's close button reads "Close Tab".
+                    let close = ui.small_button("\u{00d7}").accessible_name("Close Tab");
+                    (response, close)
+                })
+                .inner;
             // `QTabBar` selects a tab on the press
             // (`SH_TabBar_SelectMouseType`), and a press is where a slide
             // along the bar starts.
@@ -913,8 +960,6 @@ fn tab_bar(
                     }
                 });
             }
-            // QTabBar's close button reads "Close Tab".
-            let close = ui.small_button("\u{00d7}").accessible_name("Close Tab");
             drawn.push((
                 tab.id,
                 response.rect.union(close.rect),
@@ -922,6 +967,7 @@ fn tab_bar(
             ));
             if dragged == Some(index) {
                 picture = Some((
+                    tab.id,
                     (painted_from, drag_look::mark(ui.ctx(), ui.layer_id())),
                     response.rect.union(close.rect),
                 ));
@@ -988,21 +1034,25 @@ fn tab_bar(
     );
     // In split view a tab dragged out of its bar takes its picture along,
     // centred on the cursor (`RundownWidget::startTabDrag`: the tab's grab,
-    // hot spot in its middle). Inside the bar `QTabBar` slides the tab.
-    if let (true, Some(((from, to), rect)), Some(pointer)) =
+    // hot spot in its middle), until the drop, over its own bar too (where
+    // the drop is refused). The picture is one still grab: the slide home
+    // the hand-off started moves the tab's shapes, not the picture.
+    if let (true, Some((id, (from, to), rect)), Some(pointer)) =
         (split, picture, ui.ctx().pointer_latest_pos())
     {
-        if !bar.response.rect.contains(pointer) {
-            drag_look::show_picture(
-                ui.ctx(),
-                ui.scope_id().with(("rundown-tab-picture", pane_index)),
-                ui.layer_id(),
-                (from, to),
-                rect.min,
-                pointer,
-                rect.size() / 2.0,
-            );
-        }
+        let sliding_home = state
+            .tab_slides
+            .get(&pane_index)
+            .map_or(0.0, |s| s.offset(id, now_ms));
+        drag_look::show_picture(
+            ui.ctx(),
+            ui.scope_id().with(("rundown-tab-picture", pane_index)),
+            ui.layer_id(),
+            (from, to),
+            rect.min + vec2(sliding_home, 0.0),
+            pointer,
+            rect.size() / 2.0,
+        );
     }
 }
 
@@ -1596,6 +1646,12 @@ fn drag_auto_scroll(ui: &Ui, tab: &RundownTab, state: &mut ViewState) -> (Option
         }
         return (None, false);
     };
+    // `dropEvent`: stopAutoScroll before the drop spot is read, so no tick
+    // moves the rows under the pointer in the frame the drop lands.
+    if ui.input(|i| i.pointer.any_released() || !i.raw.dropped_files.is_empty()) {
+        state.drag_scroll.insert(tab.id, DragScroll::default());
+        return (None, false);
+    }
     let scroll = state.drag_scroll.entry(tab.id).or_default();
     let viewport = geometry.viewport;
     let height = viewport.height().round() as i32;
@@ -1732,6 +1788,8 @@ fn forget_closed_tabs(view: &RundownView, state: &mut ViewState) {
     state.flashes.retain(|key, _| tabs.contains(&key.tab));
     state.play_counts.retain(|key, _| tabs.contains(&key.tab));
     state.viewports.retain(|tab, _| tabs.contains(tab));
+    state.drag_scroll.retain(|tab, _| tabs.contains(tab));
+    state.scroll_geometry.retain(|tab, _| tabs.contains(tab));
     state
         .shown
         .retain(|pane, tab| *pane < view.panes.len() && tabs.contains(tab));
@@ -4418,6 +4476,44 @@ mod drag_look_tests {
         assert_eq!(offset(&state), 22.0);
     }
 
+    /// The drop stops the timer before it is resolved (`dropEvent`'s
+    /// stopAutoScroll): a tick due in the frame the button comes up does not
+    /// move the rows under the pointer.
+    #[test]
+    fn a_tick_due_as_the_drag_is_dropped_does_not_scroll() {
+        let ctx = egui::Context::default();
+        let tab = rundown(60);
+        let mut state = ViewState::default();
+        frame(&ctx, &tab, &mut state, Vec::new(), 0.0);
+        library_drag(&ctx);
+        let viewport = state.scroll_geometry[&TabId(1)].viewport;
+        let edge = pos2(300.0, viewport.max.y - 1.0);
+        frame(
+            &ctx,
+            &tab,
+            &mut state,
+            vec![egui::Event::PointerMoved(edge)],
+            1.0,
+        );
+        frame(&ctx, &tab, &mut state, Vec::new(), 1.05);
+        frame(&ctx, &tab, &mut state, Vec::new(), 1.10);
+        assert_eq!(offset(&state), 3.0);
+        frame(
+            &ctx,
+            &tab,
+            &mut state,
+            vec![egui::Event::PointerButton {
+                pos: edge,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            1.15,
+        );
+        assert_eq!(offset(&state), 3.0);
+        assert!(!state.drag_scroll[&TabId(1)].auto.running());
+    }
+
     /// Moving all the time inside the margin restarts the timer each move:
     /// nothing scrolls until the mouse rests 50 ms.
     #[test]
@@ -4658,12 +4754,9 @@ mod tab_slide_tests {
         let (_, _) = bar_frame(&ctx, &view, &mut state, Vec::new(), 0.0);
         // Second tab's slot, from the first frame's layout.
         let (_, rects) = bar_frame(&ctx, &view, &mut state, Vec::new(), 0.01);
-        let tab = rects
-            .iter()
-            .copied()
-            .filter(|r| r.width() > 30.0)
-            .nth(1)
-            .expect("second tab");
+        let mut tabs: Vec<Rect> = rects.iter().copied().filter(|r| r.width() > 30.0).collect();
+        tabs.sort_by(|a, b| a.min.x.total_cmp(&b.min.x));
+        let tab = *tabs.get(1).expect("second tab");
         let at = tab.center();
         let (actions, _) = bar_frame(
             &ctx,
