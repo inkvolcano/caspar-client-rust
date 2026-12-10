@@ -3624,7 +3624,7 @@ mod boot_tests {
     }
 
     #[test]
-    fn the_window_is_built_behind_the_splash_and_keeps_its_input_hook() {
+    fn the_window_built_behind_the_splash_keeps_its_wheel_and_alt_keys() {
         let ctx = egui::Context::default();
         let mut boot = Boot::new(Options {
             config: Some(Config::schema_defaults()),
@@ -3647,6 +3647,20 @@ mod boot_tests {
         let mut raw = wheel();
         eframe::App::raw_input_hook(&mut boot, &ctx, &mut raw);
         assert_ne!(raw.events, wheel().events);
+        // And a tap of Alt alone gives the menu bar the keyboard, as
+        // QMenuBar does (not on macOS, whose bar is the system's).
+        if !cfg!(target_os = "macos") {
+            let mut raw = egui::RawInput {
+                focused: true,
+                events: vec![
+                    egui::Event::ModifiersChanged(egui::Modifiers::ALT),
+                    egui::Event::ModifiersChanged(egui::Modifiers::NONE),
+                ],
+                ..Default::default()
+            };
+            eframe::App::raw_input_hook(&mut boot, &ctx, &mut raw);
+            assert!(boot.app.as_ref().is_some_and(|app| app.menu_keys.active()));
+        }
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
             eframe::App::logic(&mut boot, ui.ctx(), &mut frame);
             eframe::App::ui(&mut boot, ui, &mut frame);
