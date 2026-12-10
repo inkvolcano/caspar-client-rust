@@ -713,11 +713,16 @@ impl<K: Copy + Ord> Engine<K> {
         out
     }
 
-    /// The row's clip as its command names it now (the Inspector's Target),
-    /// which its OSC is matched with (`nameSubscriptionReceived` compares
-    /// with `model.getName()`). Only the name: the rest of the engine's copy
-    /// is refreshed where the row is acted on.
-    pub fn set_movie_name(&mut self, key: K, name: &str) {
+    /// The row's clip and Loop as its command has them now (the Inspector's
+    /// Target and Loop box). The clip is what its OSC is matched with
+    /// (`nameSubscriptionReceived` compares with `model.getName()`); the
+    /// Loop is what is noted as told when OSC turns the row playing, so
+    /// that a Loop switched while the row was idle sends nothing later (the
+    /// widget sends `CALL ... LOOP` only from the setter, and only while it
+    /// plays). Call it after the player's Loop check, which sends a switch
+    /// made while the row plays. The rest of the engine's copy is refreshed
+    /// where the row is acted on.
+    pub fn set_movie_name_and_loop(&mut self, key: K, name: &str, looping: bool) {
         if let Some(Slot {
             item: PlayItem::Movie(movie),
             ..
@@ -726,6 +731,7 @@ impl<K: Copy + Ord> Engine<K> {
             if movie.command.video_name != name {
                 movie.command.video_name = name.to_string();
             }
+            movie.command.looping = looping;
         }
     }
 
