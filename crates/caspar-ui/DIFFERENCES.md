@@ -435,8 +435,11 @@ Remote Desktop session or a monitor coming and going:
   are cut first). <!-- difference: ui/window-fits-screen-below-layout-minimum -->
 - **A new window opens where Qt puts the C++ one, with its frame inside the work area.** eframe
   lets Windows pick the spot (488,488 at 250%, past the right and bottom edges). The port then
-  does what `QPlatformWindow::initialGeometry` does for the C++ `MainWindow`: a window under 8/9 of
-  the work area both ways is centred on it, a larger one goes to its top-left corner (Qt's 0,0).
+  does what `QPlatformWindow::initialGeometry` does for the C++ `MainWindow` on Windows and macOS
+  (`caspar_screens::opening`, checked against Qt by oracle/opening_geometry): on the screen under the
+  mouse pointer when there are several, a window under 8/9 of the work area both ways is centred on
+  it, a larger one keeps Qt's 0,0 (docs/parity/what-reopens.md). On X11 both leave it to the window
+  manager.
   Unlike the C++, the window also shrinks so that its frame (title bar and borders) fits, not
   only its inside: `constrainToScreen` caps `QWidget::size`, so the C++ frame can run over the
   task bar. The frame counts only when the window opens and after a display change (a screen came

@@ -381,6 +381,10 @@ impl CasparApp {
         let menus = menu::menu_bar();
         let keyboard = Keyboard::new(&shell.config, &menus);
         let mut screen = crate::window::ScreenClamp::default();
+        if fullscreen {
+            // Not placed until it leaves fullscreen, as the C++ window.
+            screen.start_fullscreen();
+        }
         let fitted_to = screen_height(&mut screen);
         let dock = build_dock(&shell.config, fitted_to);
         let min_size = min_size_for(&shell.config, &dock);
