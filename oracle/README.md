@@ -19,6 +19,7 @@ behaviour and needs reading.
 |---|---|---|
 | `amcp_oracle` | `Caspar/AmcpDevice`, `Caspar/CasparDevice` (commands, replies, and `readMessage` framing through Qt's UTF-8 decoder) | `crates/caspar-amcp/tests/golden/` |
 | `ndi_layout_oracle` | NDI SDK headers in `lib/ndi/include`: struct, field and function-table layout | `crates/caspar-ndi/tests/golden/` |
+| `perf/perf_oracle`, `perf/perf_db_oracle` (`oracle/perf/build.sh`) | the original timed on the bench workloads: AMCP framing and parsing, MediaListing, applySort, UndoSnapshot, RundownTiming, `QImage::scaled`, DatabaseManager | `oracle/perf/build/cpp.txt` (not committed; compared in `docs/performance.md`) |
 
 The only liberty taken is `#define private public` around the original's
 headers, so the reply parser can be fed lines without a socket.

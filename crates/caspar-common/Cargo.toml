@@ -9,3 +9,15 @@ chrono = { version = "0.4.45", default-features = false, features = ["clock", "s
 flate2 = "1.1.11"
 qtcompat = { path = "../qtcompat" }
 sha1_smol = "1.0.1"
+
+[dev-dependencies]
+criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
+caspar-perf = { path = "../caspar-perf" }
+
+[[bench]]
+name = "library"
+harness = false
+
+[[bench]]
+name = "rundown"
+harness = false
