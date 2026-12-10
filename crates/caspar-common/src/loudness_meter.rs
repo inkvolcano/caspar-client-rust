@@ -18,10 +18,12 @@ pub fn none() -> f64 {
     f64::NEG_INFINITY
 }
 
+/// Whether `lufs` is a reading rather than silence.
 pub fn is_reading(lufs: f64) -> bool {
     lufs.is_finite()
 }
 
+/// Mean-square energy to LUFS.
 pub fn to_lufs(energy: f64) -> f64 {
     if energy > 0.0 {
         -0.691 + 10.0 * energy.log10()
@@ -30,6 +32,7 @@ pub fn to_lufs(energy: f64) -> f64 {
     }
 }
 
+/// LUFS to mean-square energy.
 pub fn to_energy(lufs: f64) -> f64 {
     if is_reading(lufs) {
         10f64.powf((lufs + 0.691) / 10.0)
@@ -63,12 +66,14 @@ impl Gate {
     /// `to_energy(-70)`.
     const ABSOLUTE_ENERGY: f64 = 1.1724653045822963e-7;
 
+    /// Adds the mean-square energy of one 400 ms block.
     pub fn add(&mut self, block_energy: f64) {
         if block_energy > Self::ABSOLUTE_ENERGY {
             self.blocks.push(block_energy);
         }
     }
 
+    /// Gated integrated loudness, in LUFS.
     pub fn integrated(&self) -> f64 {
         if self.blocks.is_empty() {
             return none();
@@ -91,6 +96,7 @@ impl Gate {
         }
     }
 
+    /// Starts over from the initial state.
     pub fn reset(&mut self) {
         self.blocks.clear();
     }
@@ -110,6 +116,7 @@ struct Filter {
     z2: f64,
 }
 
+/// EBU R128 loudness from audio samples: K-weighted momentary, short-term and gated integrated loudness.
 #[derive(Debug, Clone)]
 pub struct Meter {
     rate: i32,
@@ -147,10 +154,12 @@ impl Default for Meter {
 }
 
 impl Meter {
+    /// Creates a `Meter` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Sets the sample rate and channel count; a change starts the measurement over.
     pub fn configure(&mut self, sample_rate: i32, channels: i32) {
         if sample_rate == self.rate && channels == self.channel_count {
             return;
@@ -187,6 +196,7 @@ impl Meter {
         self.reset();
     }
 
+    /// Starts over from the initial state.
     pub fn reset(&mut self) {
         for f in &mut self.state {
             *f = Filter::default();
@@ -233,18 +243,22 @@ impl Meter {
         self.measured_samples += samples as i64;
     }
 
+    /// Momentary loudness (the last 400 ms), in LUFS.
     pub fn momentary(&self) -> f64 {
         self.over(4)
     }
 
+    /// Short-term loudness (the last 3 s), in LUFS.
     pub fn short_term(&self) -> f64 {
         self.over(30)
     }
 
+    /// Gated integrated loudness, in LUFS.
     pub fn integrated(&self) -> f64 {
         self.gate.integrated()
     }
 
+    /// Seconds of audio measured.
     pub fn seconds(&self) -> f64 {
         if self.rate > 0 {
             self.measured_samples as f64 / self.rate as f64
@@ -324,10 +338,12 @@ pub struct PeakEstimate {
 }
 
 impl PeakEstimate {
+    /// Creates a `PeakEstimate` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Adds one reading: a peak per channel, at `now_ms`.
     pub fn add(&mut self, peaks: &[f64], now_ms: i64) {
         let mut energy = 0.0;
         for (c, &p) in peaks.iter().enumerate() {
@@ -353,6 +369,7 @@ impl PeakEstimate {
         last.count += 1;
     }
 
+    /// Short-term loudness: the last 3 seconds.
     pub fn short_term(&self, now_ms: i64) -> f64 {
         if self.buckets.is_empty() || now_ms / 100 - self.last_slot > 30 {
             return none();
@@ -360,10 +377,12 @@ impl PeakEstimate {
         self.mean_of(30)
     }
 
+    /// Gated integrated loudness, in LUFS.
     pub fn integrated(&self) -> f64 {
         self.gate.integrated()
     }
 
+    /// Starts over from the initial state.
     pub fn reset(&mut self) {
         self.buckets.clear();
         self.gate.reset();

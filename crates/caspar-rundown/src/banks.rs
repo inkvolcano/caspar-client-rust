@@ -28,6 +28,7 @@ pub struct TriggerBanks {
 }
 
 impl TriggerBanks {
+    /// Creates a `TriggerBanks` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }

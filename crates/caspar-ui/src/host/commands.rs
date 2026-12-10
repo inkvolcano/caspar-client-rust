@@ -107,12 +107,13 @@ pub fn run(
     }
     let rundown = &mut hosted.rundown.model;
     match command {
-        // Edit > Undo / Redo: the active rundown's stack (the original's QUndoGroup).
+        // Edit > Undo / Redo: the active rundown's stack (the original's
+        // QUndoGroup), after the Inspector edit in progress is recorded.
         Command::Undo => {
-            rundown.edit(|r| r.undo());
+            crate::host::undo::undo(rundown);
         }
         Command::Redo => {
-            rundown.edit(|r| r.redo());
+            crate::host::undo::redo(rundown);
         }
         // `CopyItemPropertiesEvent` / `PasteItemPropertiesEvent`: the active tab
         // answers them as its own dropdown's Copy/Paste Item Properties.

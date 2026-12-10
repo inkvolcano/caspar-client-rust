@@ -10,7 +10,9 @@
 /// `DurationUnit` settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TimeUnit {
+    /// Frames of the channel's video format.
     Frames,
+    /// Milliseconds.
     Milliseconds,
 }
 
@@ -56,6 +58,7 @@ pub fn to_milliseconds(value: i32, unit: TimeUnit, frames_per_second: f64) -> i3
 /// When to play and when to stop, in milliseconds from now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Schedule {
+    /// Play after milliseconds.
     pub play_after_ms: i32,
     /// `None` when the item has no duration: it plays until something else
     /// stops it.
@@ -86,8 +89,11 @@ pub fn update(delay: i32, delay_unit: TimeUnit, frames_per_second: f64) -> i32 {
 /// What a scheduler has come due.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Due {
+    /// The delay has passed: play.
     Play,
+    /// The duration has passed: stop.
     Stop,
+    /// The update delay has passed: send the update.
     Update,
 }
 
@@ -101,6 +107,7 @@ pub struct ItemScheduler {
 }
 
 impl ItemScheduler {
+    /// Creates an `ItemScheduler` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
@@ -124,6 +131,7 @@ impl ItemScheduler {
         *self = ItemScheduler::default();
     }
 
+    /// Whether it is idle.
     pub fn is_idle(&self) -> bool {
         self.play_at.is_none() && self.stop_at.is_none() && self.update_at.is_none()
     }

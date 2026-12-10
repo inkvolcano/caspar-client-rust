@@ -9,6 +9,7 @@ use caspar_amcp::commands as c;
 /// Commit carries nothing beyond the common fields.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CommitItem {
+    /// State every command or item shares.
     pub base: ItemBase,
 }
 

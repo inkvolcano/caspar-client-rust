@@ -204,6 +204,9 @@ pub struct Request {
     pub body: Vec<u8>,
     pub push_token: String,
     pub content_sha1: String,
+    /// The `Origin` header, which browsers add to script requests. Empty
+    /// when the request came from anything else (a typed URL, curl, a tool).
+    pub origin: String,
 }
 
 /// What a buffer holds so far.
@@ -276,6 +279,8 @@ pub fn parse_request(buffer: &[u8]) -> Parsed {
             request.push_token = String::from_utf8_lossy(after_colon(line)).into_owned();
         } else if lower.starts_with(b"x-content-sha1:") {
             request.content_sha1 = String::from_utf8_lossy(after_colon(line)).into_owned();
+        } else if lower.starts_with(b"origin:") {
+            request.origin = String::from_utf8_lossy(after_colon(line)).into_owned();
         }
     }
 
@@ -475,7 +480,28 @@ pub fn handle(ctx: &CacheContext, request: &Request, peer: IpAddr) -> Response {
     // ---- bypass ----
     if path.ends_with("/bypass") || path == "/bypass" {
         if query.has("on") {
-            if !may_change_bypass(peer, &request.push_token, &ctx.packs.token()) {
+            // A script on a web page open in this machine's browser also
+            // reaches us from loopback; browsers mark those with Origin, so
+            // they need the token like any other address (DIFFERENCES.md).
+            let from = peer.to_string();
+            let peer = if request.origin.is_empty() {
+                peer
+            } else {
+                IpAddr::from([0, 0, 0, 0])
+            };
+            if ctx.packs.is_throttled(&from) {
+                return Response::json(
+                    429,
+                    r#"{"error":"Too many wrong tokens from this address; try later"}"#,
+                );
+            }
+            let expected = ctx.packs.token();
+            if !may_change_bypass(peer, &request.push_token, &expected) {
+                // Guesses count towards the template push lockout, so this
+                // route is no quicker way to try tokens than /templates.
+                if !request.push_token.is_empty() {
+                    ctx.packs.note_bad_token(&from);
+                }
                 return Response::json(
                     403,
                     "{\"error\":\"Bypass can only be changed from this machine, or with the template push token\"}",

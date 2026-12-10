@@ -594,6 +594,7 @@ dependencies = [
  "serde_json",
  "sha1",
  "tempfile",
+ "uuid",
  "windows-sys 0.61.2",
 ]
 

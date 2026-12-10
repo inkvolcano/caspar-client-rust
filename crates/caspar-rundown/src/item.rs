@@ -12,14 +12,23 @@
 /// The `Rundown::` item type names of `Common/Global.h` that rundown logic
 /// tells apart.
 pub mod types {
+    /// Group.
     pub const GROUP: &str = "GROUP";
+    /// Movie.
     pub const MOVIE: &str = "MOVIE";
+    /// Still.
     pub const STILL: &str = "STILL";
+    /// Template.
     pub const TEMPLATE: &str = "TEMPLATE";
+    /// Audio.
     pub const AUDIO: &str = "AUDIO";
+    /// Imagescroller.
     pub const IMAGESCROLLER: &str = "IMAGESCROLLER";
+    /// Autoplaygateway.
     pub const AUTOPLAYGATEWAY: &str = "AUTOPLAYGATEWAY";
+    /// Focusgateway.
     pub const FOCUSGATEWAY: &str = "FOCUSGATEWAY";
+    /// Commandgateway.
     pub const COMMANDGATEWAY: &str = "COMMANDGATEWAY";
 
     /// The mixer rows that connect `EventManager::preview` (the Inspector
@@ -50,19 +59,30 @@ pub mod types {
 /// [`ItemKind::Other`]: a row that is executed and nothing more.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ItemKind {
+    /// A group of items.
     Group,
+    /// A movie (video clip).
     Movie,
+    /// A still (image).
     Still,
+    /// A template.
     Template,
+    /// An audio clip.
     Audio,
+    /// An image scroller.
     ImageScroller,
+    /// A gateway autoplay passes through.
     AutoPlayGateway,
+    /// A gateway that moves the focus.
     FocusGateway,
+    /// A gateway that runs a command.
     CommandGateway,
+    /// Any other item: executed and nothing more.
     Other,
 }
 
 impl ItemKind {
+    /// Builds it from type.
     pub fn from_type(type_name: &str) -> ItemKind {
         match type_name {
             types::GROUP => ItemKind::Group,
@@ -78,6 +98,7 @@ impl ItemKind {
         }
     }
 
+    /// Whether it is gateway.
     pub fn is_gateway(self) -> bool {
         matches!(
             self,
@@ -113,21 +134,33 @@ pub trait RundownCommand: Clone + PartialEq {
     /// `AbstractCommand::getChannel`: the preview override when one is set,
     /// the configured channel otherwise.
     fn channel(&self) -> i32;
+    /// Sets the channel that overrides the item's own.
     fn set_channel_override(&mut self, channel: i32);
+    /// Clear channel override.
     fn clear_channel_override(&mut self);
+    /// The video layer on the channel.
     fn videolayer(&self) -> i32;
+    /// The duration of the item.
     fn duration(&self) -> i32;
+    /// Whether GPI inputs may trigger it.
     fn allow_gpi(&self) -> bool;
 
+    /// Whether the item is skipped when the rundown plays.
     fn disabled(&self) -> bool;
+    /// Sets whether the item is skipped when the rundown plays.
     fn set_disabled(&mut self, disabled: bool);
 
+    /// The clone group the item belongs to.
     fn clone_group_id(&self) -> &str;
+    /// Sets the clone group the item belongs to.
     fn set_clone_group_id(&mut self, id: &str);
 
+    /// The bank the trigger fires.
     fn trigger_bank(&self) -> i32;
+    /// Sets the bank the trigger fires.
     fn set_trigger_bank(&mut self, bank: i32);
 
+    /// The story id.
     fn story_id(&self) -> &str;
 
     /// `AbstractCommand::getAllowRemoteTriggering`: the row answers its own
@@ -145,6 +178,7 @@ pub trait RundownCommand: Clone + PartialEq {
     fn auto_play(&self) -> bool {
         false
     }
+    /// Sets whether the next item plays when this one ends.
     fn set_auto_play(&mut self, _auto_play: bool) {}
 
     /// `GroupCommand::getLoop`.
@@ -164,6 +198,7 @@ pub trait RundownCommand: Clone + PartialEq {
     fn gateway(&self) -> Option<&GatewayProps> {
         None
     }
+    /// The gateway, for changing.
     fn gateway_mut(&mut self) -> Option<&mut GatewayProps> {
         None
     }
@@ -193,8 +228,11 @@ pub trait RundownCommand: Clone + PartialEq {
 pub struct Item<C> {
     /// `LibraryModel::getType`: "MOVIE", "GROUP" and so on.
     pub type_name: String,
+    /// Label shown in the rundown.
     pub label: String,
+    /// Name.
     pub name: String,
+    /// Server (device) name.
     pub device_name: String,
     /// The row's colour as the widget saves it (a stylesheet colour). Empty
     /// until set: [`Item::new`] leaves it to the caller, since the colour a
@@ -203,10 +241,12 @@ pub struct Item<C> {
     pub color: String,
     /// A movie's `<timecode>`, kept by the movie widget; empty for the rest.
     pub timecode: String,
+    /// The item's command: the settings it plays with.
     pub command: C,
 }
 
 impl<C> Item<C> {
+    /// Creates an `Item` from the given parts.
     pub fn new(type_name: &str, label: &str, name: &str, device_name: &str, command: C) -> Self {
         Item {
             type_name: type_name.to_string(),
@@ -219,10 +259,12 @@ impl<C> Item<C> {
         }
     }
 
+    /// The kind.
     pub fn kind(&self) -> ItemKind {
         ItemKind::from_type(&self.type_name)
     }
 
+    /// Whether it is group.
     pub fn is_group(&self) -> bool {
         self.type_name == types::GROUP
     }
@@ -245,13 +287,16 @@ impl<C> Item<C> {
 /// element `RundownTreeBaseWidget::writeProperties` writes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ItemData<C> {
+    /// The item itself.
     pub item: Item<C>,
     /// Written for groups only; false for everything else.
     pub expanded: bool,
+    /// Child items.
     pub children: Vec<ItemData<C>>,
 }
 
 impl<C> ItemData<C> {
+    /// An item with no children.
     pub fn leaf(item: Item<C>) -> Self {
         ItemData {
             item,
@@ -260,6 +305,7 @@ impl<C> ItemData<C> {
         }
     }
 
+    /// A group with its children.
     pub fn group(item: Item<C>, expanded: bool, children: Vec<ItemData<C>>) -> Self {
         ItemData {
             item,

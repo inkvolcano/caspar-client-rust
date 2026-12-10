@@ -12,6 +12,7 @@
 
 use std::collections::HashMap;
 
+use caspar_common::drop_rules::Place as DropPlace;
 use caspar_panel_rundown::keys::KeyCommand;
 use caspar_panel_rundown::menus::{ContextCommand, RundownCommand as MenuCommand};
 use caspar_panel_rundown::model::{
@@ -19,7 +20,7 @@ use caspar_panel_rundown::model::{
     RundownItem, RundownTab, RundownView, TabId,
 };
 use caspar_panel_rundown::RundownViewModel;
-use caspar_rundown::{BasicCommand, Clipboard, Item, ItemId, PasteOptions, Place, Rundown};
+use caspar_rundown::{BasicCommand, Clipboard, Item, ItemId, Place, Rundown};
 
 /// The tab id of the one rundown the shell has open.
 pub const TAB: TabId = TabId(1);
@@ -45,6 +46,9 @@ pub struct CoreRundownVm {
     shell_commands: Vec<crate::menu::Command>,
     /// Opened from the repository, and whether changes are waiting.
     repository: (bool, bool),
+    /// The Library's channel and layer for dropped rows
+    /// (`LibraryWidget::dropChannel`, `dropVideolayer`).
+    library_drop: (i32, i32),
     /// Rows clicked or selected from the panel, counted: a click on the row
     /// that is already current still counts (`itemClicked`).
     selects: u64,
@@ -77,6 +81,7 @@ impl CoreRundownVm {
             selects: 0,
             shell_commands: Vec::new(),
             repository: (false, false),
+            library_drop: (1, 10),
         };
         vm.rebuild();
         vm
@@ -184,6 +189,12 @@ impl CoreRundownVm {
     pub fn set_settings(&mut self, settings: DisplaySettings) {
         self.settings = settings;
         self.rebuild();
+    }
+
+    /// The Library panel's channel and layer selectors, which a dropped
+    /// Library row takes.
+    pub fn set_library_drop(&mut self, channel: i32, videolayer: i32) {
+        self.library_drop = (channel, videolayer);
     }
 
     pub fn set_recent(&mut self, recent: Vec<String>) {
@@ -492,7 +503,22 @@ impl CoreRundownVm {
         }
     }
 
-    fn drop_payload(&mut self, payload: DragPayload, anchor: Option<ViewId>, place: Place) {
+    /// `dropMimeData`: the whole drop is one `"Drag & Drop"` undo step
+    /// (`UndoScope`), so the paste and the removal of the dragged rows are
+    /// taken back together.
+    fn drop_payload(&mut self, payload: DragPayload, anchor: Option<ViewId>, place: DropPlace) {
+        self.rundown.begin_undo("Drag & Drop");
+        self.drop_payload_inner(payload, anchor, place);
+        self.rundown.end_undo();
+    }
+
+    fn drop_payload_inner(
+        &mut self,
+        payload: DragPayload,
+        anchor: Option<ViewId>,
+        place: DropPlace,
+    ) {
+        use crate::host::drag_drop::{self, LibraryDropped};
         let anchor = anchor.and_then(|a| self.id_of(a));
         match payload {
             DragPayload::RundownItems {
@@ -501,40 +527,58 @@ impl CoreRundownVm {
                 linked_clone,
             } if source == TAB => {
                 let rows: Vec<ItemId> = items.iter().filter_map(|&i| self.id_of(i)).collect();
-                let r = &mut self.rundown;
-                // The same rundown: copy the dragged rows, then put them at
-                // the drop place. A plain drag moves; Ctrl links.
-                let keep = r.selected().to_vec();
-                r.select(rows.first().copied(), &rows);
-                let mut clip = r.copy_selected_items();
-                if let Some(a) = anchor {
-                    r.select(Some(a), &[a]);
-                } else {
-                    r.select_edge_item(true);
-                }
-                if linked_clone {
-                    r.paste_as_linked_clones(&mut clip);
-                } else {
-                    let data = clip.items.clone();
-                    r.paste(
-                        &data,
-                        place,
-                        PasteOptions {
-                            preserve_clone_links: true,
-                            ..Default::default()
-                        },
-                    );
-                    r.remove_dragged_rows(&rows);
-                }
-                if r.selected().is_empty() {
-                    r.select(keep.first().copied(), &keep);
+                let outcome =
+                    drag_drop::drop_within(&mut self.rundown, &rows, anchor, place, linked_clone);
+                if !outcome.notice.is_empty() {
+                    self.messages.push(outcome.notice.to_string());
                 }
             }
             DragPayload::RundownItems { .. } => self.waits("Dragging between rundowns"),
-            DragPayload::LibraryItem(_) => self.waits("Dropping Library items"),
+            DragPayload::LibraryItem(data) => match drag_drop::read_library_item(&data) {
+                Some(LibraryDropped::Items(models)) => {
+                    let (channel, videolayer) = self.library_drop;
+                    drag_drop::drop_library_items(
+                        &mut self.rundown,
+                        &models,
+                        anchor,
+                        place,
+                        |model| library_row(model, channel, videolayer),
+                    );
+                }
+                Some(LibraryDropped::Preset(_)) => self.waits("Dropping presets"),
+                None => {}
+            },
             DragPayload::ImageFile(_) | DragPayload::LibraryData(_) => {}
         }
     }
+}
+
+/// A new row for a Library item (`RundownItemFactory::createWidget`): the
+/// types the factory knows, with the Library's drop channel and layer
+/// (`LibraryWidget::dropChannel`). A gateway keeps its default channel and
+/// layer, as in the original, and gets its gateway fields.
+pub fn library_row(
+    model: &caspar_panel_library::LibraryModel,
+    channel: i32,
+    videolayer: i32,
+) -> Option<Item<BasicCommand>> {
+    if !caspar_commands::item_factory::knows(&model.r#type) {
+        return None;
+    }
+    let mut item = Item::new(
+        &model.r#type,
+        &model.label,
+        &model.name,
+        &model.device_name,
+        BasicCommand::default(),
+    );
+    if item.kind().is_gateway() {
+        item.command.gateway = Some(caspar_rundown::GatewayProps::default());
+    } else {
+        item.command.channel = channel;
+        item.command.videolayer = videolayer;
+    }
+    Some(item)
 }
 
 /// One tab: a repository rundown opens into it.
@@ -591,18 +635,7 @@ impl RundownViewModel for CoreRundownVm {
                 anchor,
                 place,
                 ..
-            } => {
-                use caspar_common::drop_rules::Place as At;
-                let place = match place {
-                    At::Before => Place::BeforeCurrent,
-                    At::Into | At::IntoEmpty => match anchor.and_then(|a| self.id_of(a)) {
-                        Some(group) => Place::IntoGroup(group),
-                        None => Place::AfterCurrent,
-                    },
-                    At::After | At::End => Place::AfterCurrent,
-                };
-                self.drop_payload(payload, anchor, place);
-            }
+            } => self.drop_payload(payload, anchor, place),
             RundownAction::SetReferenceImage { .. } => self.waits("Reference images"),
             RundownAction::ContextMenu { command, .. } => self.context(command),
             RundownAction::Rundown(command) => self.menu(command),

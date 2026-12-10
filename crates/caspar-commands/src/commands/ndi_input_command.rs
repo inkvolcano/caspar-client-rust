@@ -3,6 +3,7 @@
 #[allow(unused_imports)]
 use crate::prelude::*;
 
+/// `NdiInputCommand`: the settings of an NDI input item in a rundown.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NdiInputCommand {
     pub(crate) base: CommandBase,
@@ -29,64 +30,77 @@ impl Default for NdiInputCommand {
 }
 
 impl NdiInputCommand {
+    /// Creates a `NdiInputCommand` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// The source.
     pub fn source(&self) -> &str {
         &self.source
     }
 
+    /// Whether the low-bandwidth stream is used.
     pub fn low_bandwidth(&self) -> bool {
         self.low_bandwidth
     }
 
+    /// The transition type (`CUT`, `MIX`, `PUSH`, ...).
     pub fn transition(&self) -> &str {
         &self.transition
     }
 
+    /// The transition duration, in frames.
     pub fn transition_duration(&self) -> i32 {
         self.transition_duration
     }
 
+    /// The tween (easing curve) of the transition.
     pub fn tween(&self) -> &str {
         &self.tween
     }
 
+    /// The transition direction (`LEFT` or `RIGHT`).
     pub fn direction(&self) -> &str {
         &self.direction
     }
 
+    /// Sets the source.
     pub fn set_source(&mut self, value: &str) {
         self.source = value.to_string();
         self.base.signals.emit("sourceChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets whether the low-bandwidth stream is used.
     pub fn set_low_bandwidth(&mut self, value: bool) {
         self.low_bandwidth = value;
         self.base.signals.emit("lowBandwidthChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the transition type (`CUT`, `MIX`, `PUSH`, ...).
     pub fn set_transition(&mut self, value: &str) {
         self.transition = value.to_string();
         self.base.signals.emit("transitionChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the transition duration, in frames.
     pub fn set_transition_duration(&mut self, value: i32) {
         self.transition_duration = value;
         self.base.signals.emit("transitionDurationChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the transition direction (`LEFT` or `RIGHT`).
     pub fn set_direction(&mut self, value: &str) {
         self.direction = value.to_string();
         self.base.signals.emit("directionChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the tween (easing curve) of the transition.
     pub fn set_tween(&mut self, value: &str) {
         self.tween = value.to_string();
         self.base.signals.emit("tweenChanged");

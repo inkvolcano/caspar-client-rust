@@ -3,6 +3,7 @@
 #[allow(unused_imports)]
 use crate::prelude::*;
 
+/// `TemplateCommand`: the settings of a template item in a rundown.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TemplateCommand {
     pub(crate) base: CommandBase,
@@ -51,136 +52,164 @@ impl Default for TemplateCommand {
 }
 
 impl TemplateCommand {
+    /// Creates a `TemplateCommand` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// The flash (template host) layer the template plays on.
     pub fn flashlayer(&self) -> i32 {
         self.flashlayer
     }
 
+    /// The template functions it can invoke.
     pub fn invokes(&self) -> &[String] {
         &self.invokes
     }
 
+    /// The labels of those functions.
     pub fn invoke_labels(&self) -> &[String] {
         &self.invoke_labels
     }
 
+    /// The hotkey index to invoke.
     pub fn invoke_hotkey_index(&self) -> i32 {
         self.invoke_hotkey_index
     }
 
+    /// Whether the template uses data stored on the server.
     pub fn use_stored_data(&self) -> bool {
         self.use_stored_data
     }
 
+    /// Whether template data keys are sent in upper case.
     pub fn use_uppercase_data(&self) -> bool {
         self.use_uppercase_data
     }
 
+    /// The template name.
     pub fn template_name(&self) -> &str {
         &self.template_name
     }
 
+    /// The template data rows sent to the template.
     pub fn template_data_models(&self) -> &[KeyValueModel] {
         &self.models
     }
 
+    /// Whether the item waits for the next `Next` trigger instead of firing on play.
     pub fn trigger_on_next(&self) -> bool {
         self.trigger_on_next
     }
 
+    /// Whether the next item plays when this one ends.
     pub fn auto_play(&self) -> bool {
         self.auto_play
     }
 
+    /// Whether template data is sent as JSON.
     pub fn send_as_json(&self) -> bool {
         self.send_as_json
     }
 
+    /// The how newlines in template data are sent.
     pub fn newline_behavior(&self) -> i32 {
         self.newline_behavior
     }
 
+    /// Whether the item loops by itself.
     pub fn auto_loop(&self) -> bool {
         self.auto_loop
     }
 
+    /// The seconds between automatic loops.
     pub fn auto_loop_delay(&self) -> i32 {
         self.auto_loop_delay
     }
 
+    /// Sets the flash (template host) layer the template plays on.
     pub fn set_flashlayer(&mut self, value: i32) {
         self.flashlayer = value;
         self.base.signals.emit("flashlayerChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets whether the template uses data stored on the server.
     pub fn set_use_stored_data(&mut self, value: bool) {
         self.use_stored_data = value;
         self.base.signals.emit("useStoredDataChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets whether template data is sent as JSON.
     pub fn set_send_as_json(&mut self, value: bool) {
         self.send_as_json = value;
         self.base.signals.emit("sendAsJsonChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets whether template data keys are sent in upper case.
     pub fn set_use_uppercase_data(&mut self, value: bool) {
         self.use_uppercase_data = value;
         self.base.signals.emit("useUppercaseDataChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the template name.
     pub fn set_template_name(&mut self, value: &str) {
         self.template_name = value.to_string();
         self.base.signals.emit("templateNameChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the template data rows sent to the template.
     pub fn set_template_data_models(&mut self, value: Vec<KeyValueModel>) {
         self.models = value;
         self.base.signals.emit("templateDataChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets whether the item waits for the next `Next` trigger instead of firing on play.
     pub fn set_trigger_on_next(&mut self, value: bool) {
         self.trigger_on_next = value;
         self.base.signals.emit("triggerOnNextChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets whether the next item plays when this one ends.
     pub fn set_auto_play(&mut self, value: bool) {
         self.auto_play = value;
         self.base.signals.emit("autoPlayChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets whether the item loops by itself.
     pub fn set_auto_loop(&mut self, value: bool) {
         self.auto_loop = value;
         self.base.signals.emit("autoLoopChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the seconds between automatic loops.
     pub fn set_auto_loop_delay(&mut self, value: i32) {
         self.auto_loop_delay = value;
         self.base.signals.emit("autoLoopDelayChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the how newlines in template data are sent.
     pub fn set_newline_behavior(&mut self, value: i32) {
         self.newline_behavior = value;
         self.base.signals.emit("newlineBehaviorChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// The MIXER transform applied when the item goes to air.
     pub fn transform(&self) -> &TransformData {
         &self.transform
     }
 
+    /// The MIXER transform applied when the item goes to air, for changing.
     pub fn transform_mut(&mut self) -> &mut TransformData {
         &mut self.transform
     }
@@ -194,6 +223,7 @@ impl TemplateCommand {
             .unwrap_or("")
     }
 
+    /// The template function at `index`, or empty when there is none.
     pub fn invoke_at(&self, index: i32) -> String {
         usize::try_from(index)
             .ok()
@@ -202,10 +232,12 @@ impl TemplateCommand {
             .unwrap_or_default()
     }
 
+    /// Number of template functions.
     pub fn invoke_count(&self) -> i32 {
         self.invokes.len() as i32
     }
 
+    /// The label of the template function at `index`, or empty when there is none.
     pub fn invoke_label_at(&self, index: i32) -> String {
         usize::try_from(index)
             .ok()
@@ -268,6 +300,7 @@ impl TemplateCommand {
         &self.pending_invoke_override
     }
 
+    /// The take pending invoke override.
     pub fn take_pending_invoke_override(&mut self) -> String {
         std::mem::take(&mut self.pending_invoke_override)
     }
