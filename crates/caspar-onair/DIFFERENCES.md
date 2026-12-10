@@ -19,6 +19,19 @@ timers. See `src/lib.rs` for how the pieces map.
   served by a tokio task and are not held up by drawing. The order of
   commands is unchanged: they are decided and written under one lock.
 
+- **A panic in the engine does not stop the rundown.** In the original a
+  crash in an item's timer slot ends the client. Here each timer runs under
+  `caspar_log::crash::catch` (`Engine::poll_with`): one that panics sends
+  nothing of what it decided, its item is dropped with all its timers (it
+  starts fresh the next time it is executed), it comes out as
+  `Output::TimerFailed` / `Event::Fault`, and every other timer runs when
+  due. Each output the player acts on (`Player::handle`) and each server
+  write (`OnAir`'s deliver) is caught the same way, and the timer task
+  catches whatever is left, so it never ends. A hand-over that failed is
+  lost: an autoplay chain stops on the item that was playing, as if Stop
+  had been pressed on the rest. Tests: `tests/recovery.rs`,
+  `tests/recovery_onair.rs`.
+
 ## Original behaviour kept on purpose
 
 - **A delay of 0 is not "now".** Play on an item with no delay starts a
@@ -112,3 +125,10 @@ timers. See `src/lib.rs` for how the pieces map.
 `QTimer`s through `tests/golden/timers.cases`. `tests/timer_order.rs` runs
 the same scenarios on the engine with a counted clock. It needs only
 `qt6-base-dev` and takes about half a minute, because the timers are real.
+
+- **Frozen clips follow the item's own file.** `RundownMovieWidget::timeSubscriptionReceived` counts
+  every time message on the item's layer, whatever file is playing there, so a row whose clip was
+  replaced by another file on the same layer is neither flagged nor cleared by its own clip. The
+  engine counts a time only while the layer's last name message names the item's file
+  (`osc::names_file`, the same rule the movie's progress and autoplay use), and another file taking
+  the layer clears the row's FROZEN state.

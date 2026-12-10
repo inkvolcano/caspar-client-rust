@@ -1,0 +1,7 @@
+\u{9}/General=map[2]:(b=double:7.694568463399382e+26;\u{d83c}\u{dfac}false=bool:false)
+A/[br]/\u{9}=list[2]:(invalid;map[0]:())
+Zz=stringlist[2]:\u{130}x\u{d}\u{1f},0|\u{ff}\u{3b}
+a/k\u{3d}v=string:38871
+groups:\u{9}|A|a
+keys:Zz
+status:ok

@@ -312,6 +312,7 @@ fn product_name() -> String {
 /// the registry's ProductName says 10 on both), then " Version " and the
 /// DisplayVersion (or the older ReleaseId) when there is one.
 #[cfg(windows)]
+#[allow(unsafe_code)] // RegGetValueW: see docs/unsafe.md
 fn windows_product_name() -> String {
     use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ};
     let key = crate::platform::windows::wide(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
@@ -319,8 +320,10 @@ fn windows_product_name() -> String {
         let name = crate::platform::windows::wide(name);
         let mut buffer = [0u16; 256];
         let mut size = (buffer.len() * 2) as u32;
-        // SAFETY: the key and value names are NUL-terminated UTF-16, and the
-        // buffer is as large as `size` says.
+        // SAFETY: the key and value names are NUL-terminated UTF-16 that
+        // outlive the call; `size` is the buffer's size in bytes, as
+        // RegGetValueW takes it, and it writes no more than that (failing
+        // with ERROR_MORE_DATA instead). The type out-pointer may be null.
         let status = unsafe {
             RegGetValueW(
                 HKEY_LOCAL_MACHINE,
@@ -335,7 +338,8 @@ fn windows_product_name() -> String {
         if status != 0 {
             return None;
         }
-        let units = (size as usize / 2).saturating_sub(1);
+        // `size` comes back in bytes, the NUL included.
+        let units = (size as usize / 2).saturating_sub(1).min(buffer.len());
         Some(String::from_utf16_lossy(&buffer[..units]))
     };
     let build: u32 = read("CurrentBuildNumber")
@@ -699,5 +703,19 @@ pub fn shown(collected: &Collected) -> Shown {
             collected.notes.join("\n")
         ),
         folder: platform::absolute_dir(&collected.result),
+    }
+}
+
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use super::*;
+
+    /// Exercises RegGetValueW: the values are read in full, with no NUL.
+    #[test]
+    fn windows_product_name_is_read_from_the_registry() {
+        let name = windows_product_name();
+        assert!(name.starts_with("Windows 1"), "{name:?}");
+        assert!(name.contains(" Version "), "{name:?}");
+        assert!(!name.contains('\0'), "{name:?}");
     }
 }

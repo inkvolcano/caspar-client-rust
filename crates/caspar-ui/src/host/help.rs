@@ -142,7 +142,8 @@ impl Help {
                 Box::new(MemoryBackend::new()),
             ),
         };
-        let facts: Arc<dyn ClientFacts> = Arc::new(SettingsFacts(settings.clone()));
+        let relay = services.map(|s| s.relay().client().clone());
+        let facts: Arc<dyn ClientFacts> = Arc::new(SettingsFacts(settings.clone(), relay));
         let watcher = ServerReleaseWatcher::new(settings.clone(), http.clone());
         if services.is_some() {
             // `MainWindow` starts the watcher with the window; it waits a
@@ -560,9 +561,27 @@ impl Devices for NoDevices {
 }
 
 /// What the bug report says about the client, read from the settings the
-/// owning parts read. The relay's last poll is "never" until the relay runs
-/// in the shell.
-pub struct SettingsFacts(pub Arc<dyn Settings>);
+/// owning parts read, and the running relay client's last poll (when the
+/// window has one).
+pub struct SettingsFacts(
+    pub Arc<dyn Settings>,
+    pub Option<caspar_sheets::relay::RelayClient>,
+);
+
+/// The updater's settings as the relay's, for `RelayClient`'s readers.
+struct RelaySettings<'a>(&'a dyn Settings);
+
+impl caspar_sheets::Settings for RelaySettings<'_> {
+    fn get(&self, name: &str) -> String {
+        self.0.get(name)
+    }
+    fn set(&self, name: &str, value: &str) {
+        self.0.set(name, value)
+    }
+    fn devices(&self) -> Vec<caspar_sheets::Device> {
+        Vec::new()
+    }
+}
 
 impl SettingsFacts {
     fn on(&self, name: &str) -> bool {
@@ -593,25 +612,23 @@ impl ClientFacts for SettingsFacts {
         self.on("OgrafEnabled")
     }
     fn relay_enabled(&self) -> bool {
-        self.on("RelayEnabled")
+        caspar_sheets::relay::is_enabled(&RelaySettings(&*self.0))
     }
     fn relay_url(&self) -> String {
-        self.0.get("RelayUrl").trim().to_string()
+        caspar_sheets::relay::url(&RelaySettings(&*self.0))
     }
     fn relay_source_label(&self) -> String {
-        self.relay_url()
+        caspar_sheets::relay::source_label(&RelaySettings(&*self.0))
     }
     fn relay_pack_filter(&self) -> Vec<String> {
-        self.0
-            .get("RelayPacks")
-            .split(',')
-            .map(str::trim)
-            .filter(|p| !p.is_empty())
-            .map(str::to_string)
-            .collect()
+        caspar_sheets::relay::pack_filter(&RelaySettings(&*self.0))
     }
+    /// `RelayClient::getInstance().lastSummary()`: empty before a poll.
     fn relay_last_summary(&self) -> String {
-        "never".to_string()
+        self.1
+            .as_ref()
+            .map(caspar_sheets::relay::RelayClient::last_summary)
+            .unwrap_or_default()
     }
     fn template_push_enabled(&self) -> bool {
         self.on("TemplatePushEnabled")
@@ -719,11 +736,15 @@ mod tests {
         settings.set("PreviewLegacyMode", "true");
         settings.set("RelayPacks", "news, sport,,");
         settings.set("RelayUrl", " https://relay.example/ ");
-        let facts = SettingsFacts(settings);
+        let facts = SettingsFacts(settings.clone(), None);
         assert!(facts.preview_legacy());
         assert!(!facts.preview_movies());
         assert_eq!(facts.relay_pack_filter(), ["news", "sport"]);
         assert_eq!(facts.relay_url(), "https://relay.example/");
+        assert_eq!(facts.relay_source_label(), "https://relay.example/");
+        assert_eq!(facts.relay_last_summary(), "");
+        settings.set("RelayUrl", "GitHub:owner/repo@main");
+        assert_eq!(facts.relay_source_label(), "github.com/owner/repo (main)");
     }
 
     #[test]

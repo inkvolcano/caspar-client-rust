@@ -221,6 +221,29 @@ fn takes_target(type_name: &str) -> bool {
     )
 }
 
+/// The theme's colours for the Inspector's sections (`#treeWidgetInspector`
+/// in the theme's stylesheet).
+pub fn inspector_colors(
+    theme: crate::theme::Theme,
+) -> caspar_panel_inspector::panel::InspectorColors {
+    let sheet = theme.stylesheet();
+    let fallback = caspar_panel_inspector::panel::InspectorColors::default();
+    let color = |selector: &str, property: &str, fallback: egui::Color32| {
+        sheet
+            .color(selector, property)
+            .map(crate::theme::color)
+            .unwrap_or(fallback)
+    };
+    caspar_panel_inspector::panel::InspectorColors {
+        background: color(
+            "#treeWidgetInspector",
+            "background-color",
+            fallback.background,
+        ),
+        label: color("#treeWidgetInspector QLabel", "color", fallback.label),
+    }
+}
+
 /// The Inspector panels the shell hosts, and what they keep between frames.
 #[derive(Default)]
 pub struct InspectorHosting {
@@ -237,6 +260,9 @@ pub struct InspectorHosting {
     generation: u64,
     /// The Library's selections, from the bus (with a running client).
     library: Option<Subscription<Event>>,
+    /// Template data and filter changes from the Library and the rundown,
+    /// for the next frame the Inspector is drawn.
+    from_library: Vec<FromLibrary>,
     /// What the [`Bridge`] works with between frames.
     kept: Kept,
 }
@@ -248,6 +274,19 @@ impl InspectorHosting {
             simple: SimpleInspector::new(),
             ..Self::default()
         }
+    }
+
+    /// `AddTemplateDataEvent`: stored data double clicked in the Library, or
+    /// dropped on the selected template row. The template data table takes
+    /// it the next time the Inspector is drawn.
+    pub fn add_template_data(&mut self, value: String, stored_data: bool) {
+        self.from_library
+            .push(FromLibrary::TemplateData(value, stored_data));
+    }
+
+    /// `LibraryFilterChangedEvent`: Enter in the Library's filter box.
+    pub fn library_filter_changed(&mut self, filter: String) {
+        self.from_library.push(FromLibrary::Filter(filter));
     }
 
     /// Points the Inspector at the media scanner client, the Preview's
@@ -293,6 +332,7 @@ impl InspectorHosting {
     /// The Inspector panel, for one frame.
     pub fn ui(&mut self, ui: &mut egui::Ui, vm: &mut CoreRundownVm, shell: &mut ShellHost<'_>) {
         self.report_unclaimed(shell);
+        self.panel.set_colors(inspector_colors(shell.shell.theme));
         let ctx = ui.ctx().clone();
         let mut undo = std::mem::take(&mut self.undo);
         let mut kept = std::mem::take(&mut self.kept);
@@ -377,6 +417,14 @@ impl InspectorHosting {
         }
         self.library_selections(undo, bridge);
         self.rundown_selection(undo, bridge);
+        for request in std::mem::take(&mut self.from_library) {
+            match request {
+                FromLibrary::TemplateData(value, stored_data) => {
+                    self.panel.add_template_data(bridge, &value, stored_data)
+                }
+                FromLibrary::Filter(filter) => self.panel.library_filter_changed(bridge, &filter),
+            }
+        }
     }
 
     /// `libraryItemSelected`: the Inspector shows the Library row, and
@@ -516,6 +564,15 @@ pub struct Kept {
     drop_target: Option<(i32, i32)>,
     /// A group's watch was switched on: poll the watch folders now.
     watch_poll: bool,
+}
+
+/// A Library event the Inspector answers.
+#[derive(Debug, Clone, PartialEq)]
+enum FromLibrary {
+    /// `addTemplateData(value, storedData)`.
+    TemplateData(String, bool),
+    /// `libraryFilterChanged(filter)`.
+    Filter(String),
 }
 
 /// The parts of the shell the Inspector asks besides the rundown and the
@@ -783,7 +840,7 @@ impl<'a, 'b> Bridge<'a, 'b> {
         rows
     }
 
-    fn edit_selected(&mut self, f: impl Fn(&mut caspar_rundown::Item<BasicCommand>)) {
+    fn edit_selected(&mut self, f: impl Fn(&mut caspar_rundown::Item<Command>)) {
         let rows = self.selected_rows();
         if rows.is_empty() {
             return;
@@ -889,7 +946,18 @@ impl InspectorHost for Bridge<'_, '_> {
         };
         self.begin_change();
         self.vm.edit(|r| {
-            r.tree_mut().command_mut(id).set(property, &value);
+            // The Auto-Loop box and delay: the row's widget hears
+            // `autoLoopChanged`/`autoLoopDelayChanged` and starts, stops or
+            // retimes its loop, so the on-air layer is told through the
+            // rundown's effects.
+            let told = match property {
+                "autoLoop" => r.set_item_auto_loop(id, value.as_bool()),
+                "autoLoopDelay" => r.set_item_auto_loop_delay(id, value.as_int()),
+                _ => false,
+            };
+            if !told {
+                r.tree_mut().command_mut(id).set(property, &value);
+            }
         });
     }
 
@@ -1355,7 +1423,7 @@ mod tests {
     use crate::hosted::TimedLocks;
     use crate::shell::Shell;
     use caspar_panel_status::server_status::ServerInfo;
-    use caspar_rundown::{Effect, Item, Place};
+    use caspar_rundown::{Effect, Place};
     use chrono::TimeZone;
 
     fn host<'a>(shell: &'a mut Shell, timed: &'a mut TimedLocks) -> ShellHost<'a> {
@@ -1395,7 +1463,7 @@ mod tests {
                 .iter()
                 .map(|(kind, label)| {
                     r.insert_item(
-                        Item::new(kind, label, label, "Studio A", BasicCommand::default()),
+                        crate::rundown_vm::new_item(kind, label, label, "Studio A").unwrap(),
                         Place::AfterCurrent,
                     )
                 })
@@ -1451,12 +1519,44 @@ mod tests {
         let r = vm.rundown();
         assert_eq!(r.undo_stack().count(), steps + 1);
         assert_eq!(r.undo_stack().undo_text(), Some("Edit Opening titles"));
-        assert_eq!(r.tree().command(ids[0]).videolayer, 20);
+        assert_eq!(r.tree().command(ids[0]).base().videolayer(), 20);
         vm.edit(|r| r.undo());
         let r = vm.rundown();
         let movie = r.tree().top_level()[0];
-        assert_eq!(r.tree().command(movie).channel, 1);
-        assert_eq!(r.tree().command(movie).videolayer, 10);
+        assert_eq!(r.tree().command(movie).base().channel(), 1);
+        assert_eq!(r.tree().command(movie).base().videolayer(), 10);
+    }
+
+    /// The Auto-Loop box and delay reach the row's loop on air: they come
+    /// out as the rundown's auto-loop effects, as the context menu's do.
+    #[test]
+    fn the_auto_loop_box_and_delay_tell_the_on_air_layer() {
+        let (mut vm, ids) = rundown();
+        vm.take_effects();
+        let mut shell = Shell::new(Config::schema_defaults(), false);
+        let mut timed = TimedLocks::new();
+        let mut h = host(&mut shell, &mut timed);
+        let mut kept = Kept::default();
+        let mut bridge = Bridge::new(&mut vm, &mut h, &mut kept, None);
+        InspectorHost::set(&mut bridge, ids[2].raw(), "autoLoopDelay", Value::Int(9));
+        InspectorHost::set(&mut bridge, ids[2].raw(), "autoLoop", Value::Bool(true));
+        assert_eq!(
+            InspectorHost::get(&bridge, ids[2].raw(), "autoLoop"),
+            Value::Bool(true)
+        );
+        let effects: Vec<Effect> = vm.take_effects().into_iter().map(|(_, e)| e).collect();
+        assert!(effects.contains(&Effect::AutoLoopDelayChanged {
+            item: ids[2],
+            seconds: 9
+        }));
+        assert!(effects.contains(&Effect::AutoLoopChanged {
+            item: ids[2],
+            auto_loop: true
+        }));
+        assert_eq!(
+            vm.rundown().tree().command(ids[2]).auto_loop(),
+            Some((true, 9))
+        );
     }
 
     #[test]
@@ -1516,10 +1616,8 @@ mod tests {
         bridge.emit(InspectorEvent::Preview);
         bridge.emit(InspectorEvent::ExecutePlayout(PlayoutType::Invoke));
         bridge.emit(InspectorEvent::Statusbar("Saved".into(), 0));
-        assert_eq!(
-            vm.take_effects(),
-            vec![Effect::ExecutePlay { item: ids[1] }]
-        );
+        let effects: Vec<Effect> = vm.take_effects().into_iter().map(|(_, e)| e).collect();
+        assert_eq!(effects, vec![Effect::ExecutePlay { item: ids[1] }]);
         assert_eq!(kept.playout, vec![PlayoutType::Invoke]);
         assert_eq!(shell.status.last().map(|m| m.text.as_str()), Some("Saved"));
     }
@@ -1603,7 +1701,7 @@ mod tests {
         use caspar_panel_rundown::model::{ItemId as ViewId, RundownAction};
         use caspar_panel_rundown::RundownViewModel;
         vm.apply(RundownAction::Select {
-            tab: crate::rundown_vm::TAB,
+            tab: caspar_panel_rundown::model::TabId(vm.active_tab().expect("a tab").0),
             item: ViewId(id.raw()),
             toggle: false,
             extend: false,

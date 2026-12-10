@@ -6,11 +6,12 @@
 //! `SettingsServices`: what reaches the event bus and the servers is real
 //! (status bar messages, library refreshes, OSC output and layout events,
 //! Test Connection on a live `AmcpDevice`); the services whose crates have
-//! not merged yet (relay) are answered by the settings crate's recording
-//! stand-in until they land. Template push and repository publishing go to
+//! not merged yet are answered by the settings crate's recording stand-in
+//! until they land. Template push and repository publishing go to
 //! [`crate::settings_services::templates`], the update rows to
-//! [`crate::settings_services::updates`], and the sheet cache, sheet
-//! projects, live run sheet and web server to
+//! [`crate::settings_services::updates`], the relay calls to
+//! [`crate::settings_services::relay`] (the client's running relay client),
+//! and the sheet cache, sheet projects, live run sheet and web server to
 //! [`crate::settings_services::sheets`] when the client runs one.
 //!
 //! With this the Servers section does what the original's does end to end:
@@ -34,6 +35,8 @@ use caspar_panel_settings::deps::{
 };
 use caspar_panel_settings::mock::RecordingServices;
 
+use crate::settings_services::appearance::AppearanceService;
+use crate::settings_services::relay::RelayService;
 use crate::settings_services::sheets::SheetsServices;
 use crate::settings_services::templates::TemplateServices;
 use crate::settings_services::updates::UpdateServices;
@@ -195,10 +198,16 @@ pub struct CoreServices {
     /// Check for Updates... was pressed and the window has not opened the
     /// update dialog yet.
     update_requested: bool,
+    /// The relay client (`RelayClient::getInstance()`). Without a database
+    /// it reads settings held in memory.
+    pub relay: RelayService,
     /// The sheet cache, projects, live run sheet and web server
     /// (`caspar-sheets`), shared with the Sheets panel. `None` without a
     /// client (tests): those calls go to [`Self::pending`] then.
     pub sheets: Option<SheetsServices>,
+    /// Appearance, font size, meter clip level and the rundown's cached
+    /// settings ([`crate::settings_services::appearance`]).
+    pub appearance: AppearanceService,
     /// Update source, token and the server release rows
     /// ([`crate::settings_services::updates`]).
     pub updates: UpdateServices,
@@ -221,7 +230,9 @@ impl CoreServices {
             gpi_bindings: Vec::new(),
             hotkeys_changed: false,
             update_requested: false,
+            relay: RelayService::detached(),
             sheets: None,
+            appearance: AppearanceService::default(),
             updates: UpdateServices::default(),
             templates: None,
             pending: RecordingServices::default(),
@@ -248,6 +259,7 @@ impl CoreServices {
 impl SettingsServices for CoreServices {
     fn poll(&mut self) -> Vec<ServiceEvent> {
         let mut events = self.pending.poll();
+        events.extend(self.relay.poll());
         if let Some(templates) = &self.templates {
             events.extend(templates.poll());
         }
@@ -318,19 +330,19 @@ impl SettingsServices for CoreServices {
     }
 
     fn appearance_changed(&mut self) {
-        self.pending.appearance_changed();
+        self.appearance.appearance_changed();
     }
 
     fn invalidate_rundown_config(&mut self) {
-        self.pending.invalidate_rundown_config();
+        self.appearance.invalidate_rundown_config();
     }
 
     fn apply_font_size(&mut self, pixels: i32) {
-        self.pending.apply_font_size(pixels);
+        self.appearance.apply_font_size(pixels);
     }
 
     fn set_meter_clip_db(&mut self, db: f64) {
-        self.pending.set_meter_clip_db(db);
+        self.appearance.set_meter_clip_db(db);
     }
 
     fn setup_gpi_port(&mut self, gpi: i32, rising_edge: bool) {
@@ -512,71 +524,71 @@ impl SettingsServices for CoreServices {
     }
 
     fn relay_enabled(&self) -> bool {
-        self.pending.relay_enabled()
+        self.relay.enabled()
     }
 
     fn relay_url(&self) -> String {
-        self.pending.relay_url()
+        self.relay.url()
     }
 
     fn relay_token(&self) -> String {
-        self.pending.relay_token()
+        self.relay.token()
     }
 
     fn relay_poll_minutes(&self) -> i32 {
-        self.pending.relay_poll_minutes()
+        self.relay.poll_minutes()
     }
 
     fn relay_files_per_poll(&self) -> i32 {
-        self.pending.relay_files_per_poll()
+        self.relay.files_per_poll()
     }
 
     fn relay_pack_filter(&self) -> Vec<String> {
-        self.pending.relay_pack_filter()
+        self.relay.pack_filter()
     }
 
     fn relay_packs_decided_locally(&self) -> bool {
-        self.pending.relay_packs_decided_locally()
+        self.relay.packs_decided_locally()
     }
 
     fn relay_check_in_url(&self) -> String {
-        self.pending.relay_check_in_url()
+        self.relay.check_in_url()
     }
 
     fn relay_check_in_token(&self) -> String {
-        self.pending.relay_check_in_token()
+        self.relay.check_in_token()
     }
 
     fn relay_heartbeat_minutes(&self) -> i32 {
-        self.pending.relay_heartbeat_minutes()
+        self.relay.heartbeat_minutes()
     }
 
     fn relay_last_summary(&self) -> String {
-        self.pending.relay_last_summary()
+        self.relay.last_summary()
     }
 
     fn relay_source_label(&self) -> String {
-        self.pending.relay_source_label()
+        self.relay.source_label()
     }
 
     fn relay_start(&mut self) {
-        self.pending.relay_start();
+        self.relay.start();
     }
 
     fn relay_ping(&mut self) {
-        self.pending.relay_ping();
+        self.relay.ping();
     }
 
     fn relay_check_now(&mut self) -> bool {
-        self.pending.relay_check_now()
+        self.relay.check_now()
     }
 
     fn relay_list_packs(&mut self) {
-        self.pending.relay_list_packs();
+        self.relay.list_packs();
     }
 
     fn relay_ping_check_in(&mut self) {
-        self.pending.relay_ping_check_in();
+        self.relay.ping_check_in();
     }
 
     fn repo_is_master(&self) -> bool {

@@ -6,6 +6,12 @@
   input dead. One UDP datagram from anything on the network did it (the
   oracle records it as `HANG`). The port drops that datagram like any other
   element that runs past the end ("packet too short for bundle element").
+- **Two blobs, the first running past the end, crashed the client.**
+  oscpack never throws the exception it builds for the first blob, then reads
+  the second blob's size up to 4 GB past the datagram (SIGSEGV; C++ known
+  issue 49). The port reads nothing past the datagram; the outcome is the
+  same as oscpack's wherever oscpack survives, and the differential test
+  accepts the oracle's `CRASH` only for such datagrams.
 - **A message too long for `OscSender`'s 256 byte buffer ended the client.**
   oscpack threw `OutOfBufferMemoryException` out of `send`, uncaught. The port
   returns `SendError::Encode` at exactly the same lengths and sends nothing.

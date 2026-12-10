@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Build the sheets oracle from a checkout of the original C++ client and
-# regenerate crates/caspar-sheets/tests/golden/*.golden.
+# regenerate crates/caspar-sheets/tests/golden/*.golden, and random/*.golden.gz
+# from the seeded random cases (python3 oracle/sheets/gen_cases.py writes those).
 #
 #   oracle/sheets/build.sh /path/to/casparcg-client
 #
@@ -40,6 +41,13 @@ g++ "${FLAGS[@]}" -o "$OUT/sheets_oracle" \
 GOLDEN="$ROOT/crates/caspar-sheets/tests/golden"
 for mode in json variant rows connection registry strain relay server panel; do
     "$OUT/sheets_oracle" "$mode" "$GOLDEN/$mode.cases" > "$GOLDEN/$mode.golden"
+done
+
+# The random cases (item 176): oracle/sheets/gen_cases.py writes them, gzipped.
+for cases in "$GOLDEN"/random/*.cases.gz; do
+    mode="$(basename "$cases" .cases.gz)"
+    gunzip -c "$cases" > "$OUT/random-$mode.cases"
+    "$OUT/sheets_oracle" "$mode" "$OUT/random-$mode.cases" | gzip -n -9 > "$GOLDEN/random/$mode.golden.gz"
 done
 
 git -C "$CLIENT" rev-parse HEAD > "$GOLDEN/ORIGINAL_COMMIT" 2>/dev/null || echo unknown > "$GOLDEN/ORIGINAL_COMMIT"

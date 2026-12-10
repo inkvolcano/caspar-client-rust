@@ -130,6 +130,23 @@ pub struct ScanResult {
     pub marks: HashMap<ItemId, String>,
 }
 
+impl ScanResult {
+    /// `RundownTreeWidget::checkMissingMedia`'s status bar line after a
+    /// sweep (on open, and when a watch folder changed). `None` when nothing is
+    /// missing: the original says nothing then.
+    pub fn status_text(&self) -> Option<String> {
+        if self.missing == 0 {
+            return None;
+        }
+        Some(format!(
+            "{} of {} item{} point at media that was not found - hover a warning mark to see why",
+            self.missing,
+            self.checked,
+            if self.checked == 1 { "" } else { "s" }
+        ))
+    }
+}
+
 #[derive(Default)]
 struct Paths {
     media_path: String,

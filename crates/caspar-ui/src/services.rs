@@ -19,6 +19,8 @@ use crate::gpi::ShellGpi;
 use crate::remote::RemoteTriggers;
 use crate::server_status_feed::ServerStatusFeed;
 use crate::settings_host::{CoreServices, DbBackend};
+use crate::settings_services::appearance::AppearanceChanges;
+use crate::settings_services::relay::RelayService;
 use crate::settings_services::sheets::SheetsServices;
 use crate::settings_services::templates::TemplateServices;
 use caspar_core::GpiUpdate;
@@ -36,6 +38,8 @@ pub enum WindowEvent {
     /// `undoLimitChanged(int)`: Settings > Undo history limit was changed
     /// ([`crate::host::undo::set_limit`]).
     UndoLimit(i32),
+    /// `unitSettingsChanged`: the rundown's delay and duration labels again.
+    UnitSettingsChanged,
 }
 
 /// The running client and what the window needs of it.
@@ -74,11 +78,15 @@ impl Services {
         let window_events = core.events.subscribe_where(|e| {
             matches!(
                 e,
-                Event::Statusbar(_) | Event::RebuildLayout | Event::UndoLimitChanged { .. }
+                Event::Statusbar(_)
+                    | Event::RebuildLayout
+                    | Event::UnitSettingsChanged
+                    | Event::UndoLimitChanged { .. }
             ) || crate::host::main_menu::is_menu_event(e)
         });
         let backend = DbBackend::new(core.database.clone());
         let mut settings_services = CoreServices::new(core.events.clone(), core.handle());
+        settings_services.relay = RelayService::new(core.database.clone(), core.handle());
         // One sheet cache, project registry and live run sheet for Settings
         // and the Sheets panel, as the original's singletons are.
         settings_services.sheets = Some(SheetsServices::new(core.database.clone(), core.handle()));
@@ -111,6 +119,12 @@ impl Services {
         })
     }
 
+    /// The relay client the Settings dialog drives; the Sheets host polls
+    /// with the same one.
+    pub fn relay(&self) -> &RelayService {
+        &self.settings_services.relay
+    }
+
     /// The servers that have a connection, in the order Settings lists them.
     pub fn servers(&self) -> Vec<ServerState> {
         self.core.servers()
@@ -124,6 +138,30 @@ impl Services {
     /// Disconnects from server `name`.
     pub fn disconnect(&self, name: &str) {
         self.core.disconnect(name);
+    }
+
+    /// The core's part of the quit ([`crate::shutdown`]): the managers
+    /// uninitialized in `Main.cpp`'s order. Stages that are not the core's
+    /// do nothing here.
+    pub fn shutdown_stage(&mut self, stage: crate::shutdown::Stage) {
+        use crate::shutdown::Stage;
+        match stage {
+            Stage::Events => self.core.events.uninitialize(),
+            // The database closes when the last handle goes, after the
+            // managers that still hold it.
+            Stage::Database => {}
+            Stage::Gpi => {
+                // The worker ends, and the port closes, once no handle to
+                // it is left.
+                self.settings_services.gpi = None;
+                self.gpi = None;
+            }
+            // Both OSC managers go together: the WebSocket one first.
+            Stage::OscWebSocket => self.core.shutdown_osc(),
+            Stage::Devices => self.core.shutdown_devices(),
+            Stage::Library => self.core.shutdown_library(),
+            _ => {}
+        }
     }
 
     /// Once a frame, before anything reads from here. Work that has to happen
@@ -171,6 +209,7 @@ impl Services {
                 Event::Statusbar(s) => vec![WindowEvent::Status(s.message, s.timeout, s.is_error)],
                 Event::RebuildLayout => vec![WindowEvent::RebuildLayout],
                 Event::UndoLimitChanged { limit } => vec![WindowEvent::UndoLimit(limit)],
+                Event::UnitSettingsChanged => vec![WindowEvent::UnitSettingsChanged],
                 other => crate::host::main_menu::changes_for(&other)
                     .into_iter()
                     .map(|(command, on)| WindowEvent::MenuEnabled(command, on))
@@ -204,6 +243,12 @@ impl Services {
     /// Settings > Check for Updates... was pressed since the last call.
     pub fn take_update_requested(&mut self) -> bool {
         self.settings_services.take_update_requested()
+    }
+
+    /// What Settings changed in the window's appearance since the last call
+    /// ([`crate::settings_services::appearance::apply`] puts it in place).
+    pub fn take_appearance_changes(&mut self) -> AppearanceChanges {
+        self.settings_services.appearance.take()
     }
 
     /// Whether the Settings dialog is open.

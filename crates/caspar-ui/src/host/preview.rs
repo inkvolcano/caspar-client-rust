@@ -424,9 +424,7 @@ pub fn media_backend() -> Arc<dyn MediaBackend> {
 
 /// The selected rundown item's command, as the Preview panel reads it.
 ///
-/// The rundown runs on `caspar_rundown::BasicCommand` for now, which carries
-/// the channel and no template data; once it runs on the real commands
-/// (`caspar_commands::Command`) a template item's data goes in `template`.
+/// `template` is filled from a `TemplateCommand` row.
 struct ItemCommand {
     channel: i32,
     template: Option<TemplateData>,
@@ -448,18 +446,46 @@ fn rundown_selection(
     rundown: &CoreRundownVm,
 ) -> Option<(u64, LibraryItem, Arc<dyn SelectedCommand>)> {
     let (id, item, channel) = rundown.current_item()?;
+    let template = rundown.current_command().and_then(template_data);
     let mut key = std::collections::hash_map::DefaultHasher::new();
     (id, &item.0, &item.1, &item.2, channel).hash(&mut key);
+    if let Some(t) = &template {
+        (
+            &t.template_name,
+            &t.fields,
+            t.use_stored_data,
+            t.send_as_json,
+        )
+            .hash(&mut key);
+        (t.use_uppercase_data, t.newline_behavior).hash(&mut key);
+    }
     let model = LibraryItem {
         kind: item.0,
         name: item.1,
         device_name: item.2,
     };
-    let command: Arc<dyn SelectedCommand> = Arc::new(ItemCommand {
-        channel,
-        template: None,
-    });
+    let command: Arc<dyn SelectedCommand> = Arc::new(ItemCommand { channel, template });
     Some((key.finish(), model, command))
+}
+
+/// What the Preview panel reads from a template row
+/// (`TemplateCommand::getTemplateDataModels()` and its flags).
+fn template_data(command: &caspar_commands::Command) -> Option<TemplateData> {
+    let caspar_commands::Command::Template(t) = command else {
+        return None;
+    };
+    Some(TemplateData {
+        template_name: t.template_name().to_owned(),
+        fields: t
+            .template_data_models()
+            .iter()
+            .map(|m| (m.key().to_owned(), m.value().to_owned()))
+            .collect(),
+        use_stored_data: t.use_stored_data(),
+        send_as_json: t.send_as_json(),
+        use_uppercase_data: t.use_uppercase_data(),
+        newline_behavior: t.newline_behavior(),
+    })
 }
 
 // ---- the panels -----------------------------------------------------------
@@ -580,6 +606,14 @@ impl MediaPanels {
         }
     }
 
+    /// `CloseApplicationEvent`, as the window closes: the Live panel stops
+    /// its stream (the server is told to remove the stream consumer) and lets
+    /// its decoder go. Called straight from the quit, as Qt's direct
+    /// connection runs it inside `closeEvent`.
+    pub fn close_application(&mut self) {
+        self.live.close_application();
+    }
+
     /// `rundownItemSelected`: the rundown's current item, when it changed.
     pub fn follow_rundown(&mut self, rundown: &CoreRundownVm) {
         let selection = rundown_selection(rundown);
@@ -633,9 +667,29 @@ impl MediaPanels {
             return;
         }
         self.template_view_tried = true;
-        match caspar_preview::preview::template_view::WryTemplateView::new(window) {
-            Ok(view) => self.preview.set_template_view(Box::new(view)),
-            Err(error) => log::warn!("No web view for template previews: {error}"),
+        use caspar_preview::preview::template_view as web;
+        // WebView2's profile goes with the client's other files in
+        // ~/.CasparCG/Client, not beside the exe (often not writable).
+        let data_folder = cfg!(windows).then(|| {
+            caspar_core::client::client_directory(&caspar_core::client::home_dir()).join("WebView2")
+        });
+        match web::WryTemplateView::new(window, data_folder) {
+            Ok(view) => {
+                match web::web_view_version() {
+                    Ok(version) => log::info!("Web view for template previews: {version}"),
+                    Err(error) => {
+                        log::info!("Web view for template previews, version unknown: {error}")
+                    }
+                }
+                self.preview.set_template_view(Box::new(view));
+            }
+            // As the original without WebEngine: template and OGraf previews
+            // say why, everything else works (work item 148).
+            Err(error) => {
+                log::warn!("No web view for template previews: {error}");
+                self.preview
+                    .set_template_view_unavailable(web::unavailable_reason());
+            }
         }
     }
 
@@ -703,6 +757,29 @@ mod tests {
             None,
             None,
         )
+    }
+
+    #[test]
+    fn a_template_row_gives_the_preview_its_data() {
+        let mut command = caspar_rundown::file::new_item("TEMPLATE").unwrap().command;
+        let caspar_commands::Command::Template(t) = &mut command else {
+            panic!("not a template");
+        };
+        t.set_template_name("lower-third");
+        t.set_send_as_json(true);
+        t.set_template_data_models(vec![
+            caspar_commands::KeyValueModel::new("f0", "Name"),
+            caspar_commands::KeyValueModel::new("f1", "Title"),
+        ]);
+        let data = template_data(&command).unwrap();
+        assert_eq!(data.template_name, "lower-third");
+        assert!(data.send_as_json);
+        assert_eq!(
+            data.fields,
+            vec![("f0".into(), "Name".into()), ("f1".into(), "Title".into())]
+        );
+        let still = caspar_rundown::file::new_item("STILL").unwrap().command;
+        assert_eq!(template_data(&still), None);
     }
 
     #[test]
