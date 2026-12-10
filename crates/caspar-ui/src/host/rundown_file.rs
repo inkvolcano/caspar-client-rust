@@ -476,6 +476,16 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
         self.status.push(StatusMessage::new(""));
     }
 
+    /// Quitting was agreed to: every unsaved rundown was dealt with.
+    pub fn quitting(&self) -> bool {
+        self.quitting
+    }
+
+    /// The quit check is still asking about unsaved rundowns.
+    pub fn quit_in_progress(&self) -> bool {
+        self.quit.is_some()
+    }
+
     /// The window's close box or File > Quit (`MainWindow::closeEvent`).
     /// True when the window may close now; otherwise the close is cancelled
     /// and the quit check runs.

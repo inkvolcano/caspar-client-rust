@@ -126,9 +126,27 @@ pub struct CasparApp {
     selection_menu: crate::host::main_menu::SelectionFollower,
     /// File > Export As-Run Log... while its boxes are up.
     as_run_export: crate::host::as_run_export::AsRunExport,
+    /// The message box the window has up (`QMessageBox` from `MainWindow`).
+    window_prompt: Option<(caspar_panel_settings::modal::Prompt, WindowPrompt)>,
+    /// `ClientRestart::restart` after Settings: the window is closing so the
+    /// client can start again.
+    restarting: bool,
     /// Ctrl+F6 between panels (item 120).
     panel_focus: crate::a11y::PanelFocus,
 }
+
+/// What a window message box is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum WindowPrompt {
+    /// An information box from [`Shell::notices`].
+    Notice,
+    /// `Restart the Client?` after Settings.
+    Restart,
+}
+
+/// `MainWindow::showSettingsDialog`: the status line when the client was not
+/// restarted after all.
+pub const NOT_RESTARTED: &str = "The client was not restarted.";
 
 /// The screen height the layout fits panels to when the OS does not say
 /// (Wayland before the first frame).
@@ -270,6 +288,8 @@ impl CasparApp {
             guard: crate::panel_guard::PanelGuard::new(),
             selection_menu: Default::default(),
             as_run_export: Default::default(),
+            window_prompt: None,
+            restarting: false,
             panel_focus: Default::default(),
             dialogs: Box::new(NativeDialogs),
         };
@@ -369,6 +389,69 @@ impl CasparApp {
         true
     }
 
+    /// The window's own message boxes: the information boxes the window's
+    /// parts asked for, one at a time, and `Restart the Client?`.
+    fn window_prompts(&mut self, ctx: &egui::Context) {
+        if self.window_prompt.is_none() && !self.shell.notices.is_empty() {
+            let (title, text) = self.shell.notices.remove(0);
+            self.window_prompt = Some((
+                caspar_panel_settings::modal::Prompt::info(&title, text),
+                WindowPrompt::Notice,
+            ));
+        }
+        let Some((prompt, kind)) = self.window_prompt.as_mut() else {
+            return;
+        };
+        let kind = *kind;
+        let Some(answer) = prompt.show(ctx, egui::Id::unique("caspar-window-prompt")) else {
+            return;
+        };
+        self.window_prompt = None;
+        if kind == WindowPrompt::Restart && answer == caspar_panel_settings::modal::Answer::Yes {
+            self.begin_restart(ctx);
+        }
+    }
+
+    /// `ClientRestart::restart(this)`: close the window the ordinary way
+    /// (unsaved rundowns are asked about), then start again once closed
+    /// ([`Self::finish_restart`]). Windows only, as in the original.
+    fn begin_restart(&mut self, ctx: &egui::Context) {
+        if !cfg!(windows) {
+            self.shell
+                .status
+                .push(StatusMessage::timed(NOT_RESTARTED, 4000));
+            return;
+        }
+        self.restarting = true;
+        let close = self
+            .with_files(|files, tabs, store, dialogs| files.close_requested(tabs, store, dialogs));
+        if close {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    }
+
+    /// A restart whose close was cancelled at an unsaved-rundown question
+    /// says so (`restart()` returned false).
+    fn restart_cancelled(&mut self) {
+        if self.restarting && !self.files.quitting() && !self.files.quit_in_progress() {
+            self.restarting = false;
+            self.shell
+                .status
+                .push(StatusMessage::timed(NOT_RESTARTED, 4000));
+        }
+    }
+
+    /// The window has closed for a restart: the script that starts the
+    /// client once this process is gone.
+    fn finish_restart(&mut self) {
+        if self.restarting && self.files.quitting() {
+            self.restarting = false;
+            if !caspar_updater::restart::restart(|| true) {
+                log::warn!("{NOT_RESTARTED}");
+            }
+        }
+    }
+
     /// The window's close box and File > Quit (`MainWindow::closeEvent`),
     /// the rundown file prompts and the auto-save and recovery timers.
     fn rundown_files(&mut self, ctx: &egui::Context) {
@@ -388,6 +471,7 @@ impl CasparApp {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
         }
+        self.restart_cancelled();
         let next =
             self.with_files(|files, tabs, store, _| files.frame(tabs, store, Instant::now()));
         if let Some(next) = next {
@@ -1314,6 +1398,20 @@ impl CasparApp {
                 self.keyboard.reload(&self.shell.config);
             }
         }
+        if let Some(caspar_panel_settings::settings_dialog::Outcome::Accepted { restart, .. }) =
+            &closed
+        {
+            // Settings read only when the client starts (build 316).
+            if !restart.is_empty() {
+                self.window_prompt = Some((
+                    caspar_panel_settings::modal::Prompt::question(
+                        "Restart the Client?",
+                        caspar_panel_settings::settings_dialog::restart_question(restart),
+                    ),
+                    WindowPrompt::Restart,
+                ));
+            }
+        }
         if let Some(caspar_panel_settings::settings_dialog::Outcome::Accepted { .. }) = closed {
             // Settings wrote the database: the window follows it, as the
             // original's style sheet and layout are reloaded after OK.
@@ -1336,6 +1434,7 @@ impl CasparApp {
         }
         self.hosted.sheets.dialogs(ctx);
         crate::frame_stats::mark("sheets-dialogs");
+        self.window_prompts(ctx);
         if let Some(day) = self.as_run_export.ui(ctx) {
             let home = std::env::home_dir().unwrap_or_default();
             let saved = self.as_run_export.save(&day, &home, |suggested| {
@@ -1559,6 +1658,7 @@ impl eframe::App for CasparApp {
 
     /// The window has closed: `main` after `application.exec()`.
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.finish_restart();
         self.shut_down();
     }
 }
@@ -1815,4 +1915,73 @@ pub fn run(options: Options) -> eframe::Result {
         native,
         Box::new(|cc| Ok(Box::new(CasparApp::new(cc, options)))),
     )
+}
+
+#[cfg(test)]
+mod window_prompt_tests {
+    use super::*;
+    use crate::config::Config;
+
+    fn app() -> (egui::Context, CasparApp) {
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let app = CasparApp::new(
+            &cc,
+            Options {
+                config: Some(Config::schema_defaults()),
+                ..Default::default()
+            },
+        );
+        (ctx, app)
+    }
+
+    fn frame(ctx: &egui::Context, app: &mut CasparApp) {
+        let mut frame = eframe::Frame::_new_kittest();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            eframe::App::logic(app, ui.ctx(), &mut frame);
+            eframe::App::ui(app, ui, &mut frame)
+        });
+        out.textures_delta.clear();
+    }
+
+    #[test]
+    fn a_notice_is_shown_as_an_information_box() {
+        let (ctx, mut app) = app();
+        app.shell
+            .notices
+            .push(("Rundown Versions".into(), "Not saved.".into()));
+        frame(&ctx, &mut app);
+        let (prompt, kind) = app.window_prompt.clone().unwrap();
+        assert_eq!(kind, WindowPrompt::Notice);
+        assert_eq!(prompt.title, "Rundown Versions");
+        assert_eq!(prompt.text, "Not saved.");
+        assert!(app.shell.notices.is_empty());
+    }
+
+    #[test]
+    fn a_restart_where_the_client_cannot_restart_says_so() {
+        if cfg!(windows) {
+            return;
+        }
+        let (ctx, mut app) = app();
+        app.shell.status.clear();
+        app.begin_restart(&ctx);
+        assert!(!app.restarting);
+        assert!(app
+            .shell
+            .status
+            .iter()
+            .any(|m| m.text == NOT_RESTARTED && m.timeout == Some(Duration::from_secs(4))));
+    }
+
+    #[test]
+    fn a_cancelled_close_is_not_a_restart() {
+        let (_, mut app) = app();
+        app.restarting = true;
+        app.shell.status.clear();
+        // Nothing is being asked and quitting was not agreed to.
+        app.restart_cancelled();
+        assert!(!app.restarting);
+        assert_eq!(app.shell.status[0].text, NOT_RESTARTED);
+    }
 }

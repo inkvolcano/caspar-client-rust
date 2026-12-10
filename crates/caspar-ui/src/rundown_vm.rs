@@ -136,7 +136,10 @@ pub struct CoreRundownVm {
     settings: DisplaySettings,
     view: RundownView,
     /// Status bar messages for the shell to show, oldest first.
-    messages: Vec<String>,
+    messages: Vec<crate::shell::StatusMessage>,
+    /// Movie rows whose clip is frozen on air, by tab
+    /// (`RundownMovieWidget::frozen`).
+    frozen: HashMap<TabId, std::collections::HashSet<ItemId>>,
     /// Commands the rundown hands to the shell, oldest first.
     shell_commands: Vec<crate::menu::Command>,
     fired: Vec<Event>,
@@ -184,6 +187,7 @@ impl CoreRundownVm {
                 recent: Vec::new(),
             },
             messages: Vec::new(),
+            frozen: HashMap::new(),
             shell_commands: Vec::new(),
             fired: Vec::new(),
             effects: Vec::new(),
@@ -395,6 +399,44 @@ impl CoreRundownVm {
             self.stopped.entry(tab).or_default().insert(id, text);
             self.rebuild();
         }
+    }
+
+    /// `setFrozen(on)`: the row's FROZEN badge.
+    pub fn set_frozen(&mut self, tab: TabId, id: ItemId, on: bool) {
+        let changed = if on {
+            self.rundown_of(tab).is_some_and(|r| r.tree().contains(id))
+                && self.frozen.entry(tab).or_default().insert(id)
+        } else {
+            self.frozen.get_mut(&tab).is_some_and(|f| f.remove(&id))
+        };
+        if changed {
+            self.rebuild();
+        }
+    }
+
+    /// Frozen rows whose row or tab is gone, dropped from the set: a row
+    /// deleted while frozen must not stay frozen (`FrozenOutputs` forgets a
+    /// destroyed widget).
+    pub fn take_gone_frozen(&mut self) -> Vec<(TabId, ItemId)> {
+        if self.frozen.values().all(|f| f.is_empty()) {
+            return Vec::new();
+        }
+        let mut gone = Vec::new();
+        for (tab, rows) in &self.frozen {
+            let rundown = self.workspace.tab(*tab).map(|t| &t.rundown);
+            for id in rows {
+                if !rundown.is_some_and(|r| r.tree().contains(*id)) {
+                    gone.push((*tab, *id));
+                }
+            }
+        }
+        for (tab, id) in &gone {
+            if let Some(rows) = self.frozen.get_mut(tab) {
+                rows.remove(id);
+            }
+        }
+        self.frozen.retain(|_, rows| !rows.is_empty());
+        gone
     }
 
     /// Clears the STOPPED badge of `id` and the rows under it: they are
@@ -650,7 +692,7 @@ impl CoreRundownVm {
     }
 
     /// The status bar messages since the last call.
-    pub fn take_messages(&mut self) -> Vec<String> {
+    pub fn take_messages(&mut self) -> Vec<crate::shell::StatusMessage> {
         std::mem::take(&mut self.messages)
     }
 
@@ -694,6 +736,7 @@ impl CoreRundownVm {
         rundown: &Rundown<Cmd>,
         id: ItemId,
         stopped: Option<&HashMap<ItemId, String>>,
+        frozen: Option<&std::collections::HashSet<ItemId>>,
     ) -> RundownItem {
         let tree = rundown.tree();
         let node = tree.node(id);
@@ -715,6 +758,8 @@ impl CoreRundownVm {
         row.trigger_bank = RundownCommand::trigger_bank(c);
         row.clone_group_id = RundownCommand::clone_group_id(c).to_string();
         row.note = c.base().note().to_string();
+        row.reference_image = c.base().reference_image().to_string();
+        row.frozen = frozen.is_some_and(|f| f.contains(&id));
         if !item.color.is_empty() {
             row.color = item.color.clone();
         }
@@ -746,7 +791,7 @@ impl CoreRundownVm {
                 children: tree
                     .children(Some(id))
                     .iter()
-                    .map(|&c| Self::row(rundown, c, stopped))
+                    .map(|&c| Self::row(rundown, c, stopped, frozen))
                     .collect(),
             });
         }
@@ -767,7 +812,7 @@ impl CoreRundownVm {
             .tree()
             .top_level()
             .iter()
-            .map(|&row| Self::row(rundown, row, self.stopped.get(&id)))
+            .map(|&row| Self::row(rundown, row, self.stopped.get(&id), self.frozen.get(&id)))
             .collect();
         tab.current = rundown.current().map(|row| ViewId(row.raw()));
         tab.selected = rundown
@@ -821,9 +866,9 @@ impl CoreRundownVm {
     // ----- the panel's actions -----
 
     fn waits(&mut self, what: &str) {
-        self.messages.push(format!(
+        self.messages.push(crate::shell::StatusMessage::new(format!(
             "{what}: waits for the part of the client that does it"
-        ));
+        )));
     }
 
     fn select(&mut self, tab: TabId, item: ItemId, toggle: bool, extend: bool) {
@@ -1039,6 +1084,44 @@ impl CoreRundownVm {
         }
     }
 
+    /// `RundownTreeBaseWidget::dropEvent` with a picture file over a row: the
+    /// row's reference image, as one `"Set Reference Image"` undo step. A
+    /// locked rundown ignores the drop.
+    fn set_reference_image(&mut self, tab: TabId, item: ViewId, path: &str) {
+        let Some(id) = self.id_of(tab, item) else {
+            return;
+        };
+        if self.rundown_of(tab).is_none_or(|r| r.is_locked()) {
+            return;
+        }
+        let file = qtcompat::file_info::file_name(path).to_string();
+        let picture = caspar_common::reference_image::from_file(path);
+        if picture.is_empty() {
+            self.messages.push(
+                crate::shell::StatusMessage::timed(
+                    format!("Could not read {file} as a picture"),
+                    4000,
+                )
+                .important(),
+            );
+            return;
+        }
+        if let Some(rundown) = self.rundown_of_mut(tab) {
+            rundown.begin_undo("Set Reference Image");
+            rundown
+                .tree_mut()
+                .command_mut(id)
+                .base_mut()
+                .set_reference_image(&picture);
+            rundown.end_undo();
+        }
+        self.settle();
+        self.messages.push(crate::shell::StatusMessage::timed(
+            format!("Reference image set from {file}"),
+            3000,
+        ));
+    }
+
     /// `dropMimeData` on a tab's rundown: rows dragged inside it, from
     /// another tab or pane, or from the Library.
     fn drop_payload(
@@ -1085,7 +1168,8 @@ impl CoreRundownVm {
                     drag_drop::drop_between(from, to, &rows, anchor, place, linked_clone)
                 };
                 if !outcome.notice.is_empty() {
-                    self.messages.push(outcome.notice.to_string());
+                    self.messages
+                        .push(crate::shell::StatusMessage::new(outcome.notice));
                 }
             }
             DragPayload::LibraryItem(data) => match drag_drop::read_library_item(&data) {
@@ -1193,7 +1277,10 @@ impl RundownViewModel for CoreRundownVm {
                 let anchor = anchor.and_then(|a| self.id_of(tab, a));
                 self.drop_payload(tab, payload, anchor, place);
             }
-            RundownAction::SetReferenceImage { .. } => self.waits("Reference images"),
+            RundownAction::SetReferenceImage { tab, item, path } => {
+                let tab = self.tab_of(tab);
+                self.set_reference_image(tab, item, &path);
+            }
             RundownAction::ContextMenu { tab, command } => self.context(self.tab_of(tab), command),
             RundownAction::Rundown(command) => self.menu(command),
             RundownAction::SetHardOut { tab, hard_out } => {
@@ -1412,6 +1499,90 @@ mod tests {
         key(&mut vm, KeyCommand::Cut);
         assert!(labels_of(&vm, 0, 1).is_empty());
         assert_eq!(labels_of(&vm, 0, 0), ["Intro", "Logo"]);
+    }
+
+    #[test]
+    fn a_picture_dropped_on_a_row_becomes_its_reference_image() {
+        let mut vm = vm_with(&["A", "B"]);
+        let tab = vm.active_tab().unwrap();
+        let first = vm.rundown().tree().all()[0];
+        let drop = |vm: &mut CoreRundownVm, path: &std::path::Path| {
+            vm.apply(RundownAction::SetReferenceImage {
+                tab: ViewTab(tab.0),
+                item: ViewId(first.raw()),
+                path: path.to_string_lossy().into(),
+            })
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let png = dir.path().join("ref.png");
+        image::RgbImage::from_pixel(4, 3, image::Rgb([200, 10, 10]))
+            .save(&png)
+            .unwrap();
+        vm.take_messages();
+        drop(&mut vm, &png);
+        let picture = vm
+            .rundown()
+            .tree()
+            .item(first)
+            .command
+            .base()
+            .reference_image()
+            .to_string();
+        assert!(picture.starts_with("data:image/"), "{picture}");
+        assert_eq!(
+            vm.rundown().undo_stack().undo_text(),
+            Some("Set Reference Image")
+        );
+        assert_eq!(vm.view().panes[0].tabs[0].items[0].reference_image, picture);
+        assert_eq!(
+            vm.take_messages(),
+            vec![crate::shell::StatusMessage::timed(
+                "Reference image set from ref.png",
+                3000
+            )]
+        );
+
+        // Not a picture: an error line, nothing changed.
+        let text = dir.path().join("notes.txt");
+        std::fs::write(&text, "hello").unwrap();
+        drop(&mut vm, &text);
+        assert_eq!(
+            vm.take_messages(),
+            vec![
+                crate::shell::StatusMessage::timed("Could not read notes.txt as a picture", 4000)
+                    .important()
+            ]
+        );
+
+        // A locked rundown ignores the drop.
+        vm.rundown_of_mut(tab).unwrap().set_locked(true);
+        drop(&mut vm, &text);
+        assert!(vm.take_messages().is_empty());
+    }
+
+    #[test]
+    fn a_frozen_row_shows_its_badge_until_it_moves_or_goes() {
+        let mut vm = vm_with(&["A", "B"]);
+        let tab = vm.active_tab().unwrap();
+        let ids = vm.rundown().tree().all();
+        let frozen = |vm: &CoreRundownVm| -> Vec<bool> {
+            vm.view().panes[0].tabs[0]
+                .items
+                .iter()
+                .map(|row| row.frozen)
+                .collect()
+        };
+        vm.set_frozen(tab, ids[1], true);
+        assert_eq!(frozen(&vm), [false, true]);
+        vm.set_frozen(tab, ids[1], false);
+        assert_eq!(frozen(&vm), [false, false]);
+        assert!(vm.take_gone_frozen().is_empty());
+
+        vm.set_frozen(tab, ids[0], true);
+        vm.rundown_of_mut(tab).unwrap().tree_mut().remove(ids[0]);
+        vm.settle();
+        assert_eq!(vm.take_gone_frozen(), [(tab, ids[0])]);
+        assert!(vm.take_gone_frozen().is_empty());
     }
 
     #[test]
