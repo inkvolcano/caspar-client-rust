@@ -1,0 +1,8 @@
+1x y/GENERAL=string:190
+[br]/ lead/[br]=rect:-381332905,560785291,-1026927101,-1902135886
+_x y/ lead=string:-755.105
+\u{dbff}\u{dfff}=string:-79282342197012663
+\u{ffff}=string:\u{5c}x41["\u{28}\u{65e5}\u{672c}%41
+groups:1x y|[br]|_x y
+keys:\u{dbff}\u{dfff}|\u{ffff}
+status:ok

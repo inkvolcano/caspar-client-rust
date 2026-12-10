@@ -1,0 +1,7 @@
+%25/%25=string:\u{fffd}
+-/a,b/quote"=string:5.922932373974273e+23
+back\u{5c}slash/back\u{5c}slash=rect:661,993914754,260114929,170
+k\u{3d}v=string:-128.583
+groups:%25|-|back\u{5c}slash
+keys:k\u{3d}v
+status:ok

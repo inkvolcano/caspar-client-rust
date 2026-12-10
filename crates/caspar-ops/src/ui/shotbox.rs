@@ -96,7 +96,9 @@ impl ShotboxPanel {
                         self.collapsed = !self.collapsed;
                         ui.close();
                     }
-                });
+                })
+                .response
+                .accessible_name("Menu");
             });
         });
         if self.confirm_clear {

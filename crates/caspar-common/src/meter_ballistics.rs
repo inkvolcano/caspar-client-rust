@@ -43,8 +43,12 @@ pub fn clip_db() -> f64 {
 /// A venue delivering to -1 or -2 dBTP sets its own (Settings, build 314):
 /// called at startup and when the setting changes. Bounded to -20..0.
 pub fn set_clip_db(db: f64) {
-    // qBound(min, v, max) is qMax(min, qMin(max, v)).
-    let bounded = (-20.0f64).max(0.0f64.min(db));
+    // qBound(min, v, max) is qMax(min, qMin(max, v)), with Qt's comparisons:
+    // qMin(a, b) is `a < b ? a : b` and qMax(a, b) is `a < b ? b : a`, so a
+    // NaN comes out as -20 (f64::min/max would ignore it and give 0).
+    let q_min = |a: f64, b: f64| if a < b { a } else { b };
+    let q_max = |a: f64, b: f64| if a < b { b } else { a };
+    let bounded = q_max(-20.0, q_min(0.0, db));
     CLIP_LEVEL.store(bounded.to_bits(), Ordering::Relaxed);
 }
 
