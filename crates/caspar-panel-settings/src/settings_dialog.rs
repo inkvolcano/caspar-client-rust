@@ -1369,8 +1369,13 @@ impl SettingsDialog {
                 );
                 if response.changed() {
                     self.texts.insert(row.id.to_string(), text.clone());
+                    // Saved on OK only (flushPendingWrites), from what the
+                    // field holds then.
+                    if row.id == "StreamParameters" {
+                        self.ok_fields.text.insert("StreamParameters", text.clone());
+                    }
                 }
-                if response.lost_focus() {
+                if response.lost_focus() && row.id != "StreamParameters" {
                     let value = if matches!(
                         row.id,
                         "OscMonitorPort"
@@ -1652,6 +1657,9 @@ impl SettingsDialog {
                         }
                     });
                 if let Some(parameters) = chosen {
+                    // The preset goes into the Parameters field, which OK saves.
+                    self.texts
+                        .insert("StreamParameters".to_string(), parameters.clone());
                     self.ok_fields.text.insert("StreamParameters", parameters);
                 }
             }
@@ -1963,6 +1971,8 @@ impl SettingsDialog {
                     .iter()
                     .position(|p| *p == port.action)
                     .unwrap_or(0);
+                // The action on the left and the edge beside it, as the
+                // original's form places them.
                 caspar_widgets::ComboBox::from_id_salt(("gpi action", i))
                     .selected_text(GPI_ACTIONS[action])
                     .show_ui(ui, |ui| {

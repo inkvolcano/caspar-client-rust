@@ -9,8 +9,9 @@
 use crate::media::{AudioTrack, MediaBackend, StreamOptions, StreamPlayer};
 use crate::services::{global, is_panel_collapsed, set_panel_collapsed, Services};
 use crate::widgets::{self, VideoSurface};
+use caspar_common::panel_tabs::{self, TabBar};
 use caspar_common::stream_command;
-use egui::{Sense, Ui, Vec2};
+use egui::Ui;
 use std::sync::Arc;
 
 /// The panel's name for `PanelHelper`.
@@ -350,12 +351,14 @@ impl LivePanel {
             return;
         }
 
-        let (rect, _) =
-            ui.allocate_exact_size(ui.available_size().max(Vec2::splat(1.0)), Sense::hover());
-        if self.window_mode {
-            ui.painter().rect_filled(rect, 0.0, egui::Color32::BLACK);
-        } else {
+        // `labelLiveSmall` on the tab page: VLC draws the stream into it; until
+        // it does, and while the stream goes to the Live window, it shows its
+        // style sheet's `StreamNotAvailableSmall.png`, centred.
+        let rect = panel_tabs::pane(ui);
+        if !self.window_mode && (self.player.is_some() || self.surface.has_picture()) {
             self.surface.paint(ui, rect);
+        } else {
+            widgets::stream_not_available(ui, rect);
         }
         if let Some(error) = self.error() {
             ui.painter().text(
@@ -386,13 +389,10 @@ impl LivePanel {
         let tracks = self.audio_track_entries();
         let (muted, window_mode, collapsed) = (self.muted, self.window_mode, self.collapsed);
 
-        widgets::panel_header(
-            ui,
-            false,
-            |ui| {
-                let _ = ui.selectable_label(true, "Live");
-            },
-            |ui| {
+        // `#tabWidgetLive QTabBar::tab` is transparent, selected or not.
+        TabBar::new(&["Live".to_string()], 0)
+            .plain_selected()
+            .show(ui, |ui| {
                 ui.menu_button("Connect to", |ui| {
                     for entry in &entries {
                         if ui.button(&entry.label).clicked() {
@@ -428,8 +428,7 @@ impl LivePanel {
                 if widgets::expand_collapse_entry(ui, collapsed) {
                     picked = Some(Picked::ExpandCollapse);
                 }
-            },
-        );
+            });
 
         match picked {
             Some(Picked::Connect(entry)) => self.connect(&entry),

@@ -87,9 +87,10 @@ pub trait LibraryViewModel {
     // Resources ---------------------------------------------------------------
 
     /// The image for a Qt resource path such as `:/Graphics/Images/AudioSmall.png`.
-    /// The shell owns the images; without one the row is drawn without an icon.
-    fn icon(&self, _resource: &str) -> Option<egui::ImageSource<'static>> {
-        None
+    /// The original's images are embedded ([`crate::icons`]); a view model
+    /// may return others, or `None` to draw the row without an icon.
+    fn icon(&self, resource: &str) -> Option<egui::ImageSource<'static>> {
+        crate::icons::source(resource)
     }
 
     // EventManager ------------------------------------------------------------

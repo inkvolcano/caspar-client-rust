@@ -5,7 +5,9 @@
 //! the panic double-Esc) is a plain module with tests; [`app`] only draws
 //! what they decide. The panels are placeholders fed by [`mock`] until the
 //! core crates land.
-#![forbid(unsafe_code)]
+// `deny`, not `forbid`: the Windows high-contrast query (theme::high_contrast,
+// two user32 calls) is the one module allowed unsafe code.
+#![deny(unsafe_code)]
 #![deny(missing_docs)]
 
 pub mod a11y;
@@ -25,6 +27,7 @@ pub mod ndi;
 pub mod onair_host;
 pub mod panel_guard;
 pub mod panels;
+pub mod panic;
 pub mod perf;
 pub mod remote;
 pub mod repaint;
@@ -46,3 +49,9 @@ pub use app::{run, CasparApp, Options};
 /// The Qt-style controls and the panel menu in the tab bar, styled by
 /// [`theme::apply`].
 pub use caspar_widgets as widgets;
+
+/// Installs the image loaders the shell uses (PNG icons in the panels), for
+/// tools that draw panels outside the window, such as `tests/visual`.
+pub fn install_image_loaders(ctx: &eframe::egui::Context) {
+    egui_extras::install_image_loaders(ctx);
+}

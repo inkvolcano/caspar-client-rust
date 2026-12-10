@@ -39,6 +39,7 @@ use crate::services::{
     Services, Settings,
 };
 use crate::widgets;
+use caspar_common::panel_tabs::{self, TabBar};
 use egui::{Sense, Ui, Vec2};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
@@ -1017,16 +1018,12 @@ impl PreviewPanel {
 
         let mut toggle = false;
         let collapsed = self.collapsed;
-        widgets::panel_header(
-            ui,
-            false,
-            |ui| {
-                let _ = ui.selectable_label(true, "Preview");
-            },
-            |ui| {
+        // `#tabWidgetPreview QTabBar::tab` is transparent, selected or not.
+        TabBar::new(&["Preview".to_string()], 0)
+            .plain_selected()
+            .show(ui, |ui| {
                 toggle = widgets::expand_collapse_entry(ui, collapsed);
-            },
-        );
+            });
         if toggle {
             self.toggle_expand_collapse();
         }
@@ -1046,6 +1043,10 @@ impl PreviewPanel {
         } else {
             0.0
         };
+        // The tab page (`#tabWidgetPreview::pane`) holds the content and the
+        // bars inside its 1 px borders.
+        let page = panel_tabs::pane(ui);
+        let ui = &mut ui.new_child(egui::UiBuilder::new().max_rect(page));
         let content_size = Vec2::new(
             ui.available_width(),
             (ui.available_height() - bars).max(1.0),

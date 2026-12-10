@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# The original's Inspector in its window, edited and saved, for every case in
+# cases.txt.
+#
+#   oracle/inspector_window/build.sh /path/to/casparcg-client
+#
+# Copies the client's src/ into build/src, adds this oracle beside Shell/ and
+# builds it with the client's own CMake (the widgets, core, ... libraries, the
+# real InspectorWidget, RundownTreeWidget and InspectorUndo; nothing stubbed).
+# Writes crates/caspar-ui/tests/golden/inspector_window.golden.
+#
+# Needs what the full client needs on Linux: qt6-base-dev qt6-base-dev-tools
+# qt6-5compat-dev qt6-multimedia-dev qt6-websockets-dev libqt6sql6-sqlite
+# libboost-dev libvlc-dev libvlccore-dev cmake ninja-build. The first build
+# takes about ten minutes on four cores; later ones reuse build/.
+set -euo pipefail
+
+CLIENT="${1:?usage: oracle/inspector_window/build.sh /path/to/casparcg-client}"
+CLIENT="$(cd "$CLIENT" && pwd)"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$HERE/../.." && pwd)"
+OUT="$HERE/build"
+mkdir -p "$OUT/cmake"
+
+rm -rf "$OUT/src"
+cp -a "$CLIENT/src" "$OUT/src"
+mkdir -p "$OUT/src/InspectorWindowOracle"
+cp "$HERE/CMakeLists.txt.in" "$OUT/src/InspectorWindowOracle/CMakeLists.txt"
+cp "$HERE/inspector_window_oracle.cpp" "$OUT/src/InspectorWindowOracle/"
+grep -q InspectorWindowOracle "$OUT/src/CMakeLists.txt" \
+    || echo 'add_subdirectory(InspectorWindowOracle)' >> "$OUT/src/CMakeLists.txt"
+
+VLCCORE="$(ls /usr/lib/*/libvlccore.so* 2>/dev/null | head -1 || true)"
+cmake -S "$OUT/src" -B "$OUT/cmake" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    ${VLCCORE:+-DLIBVLCCORE_LIBRARY="$VLCCORE"} > "$OUT/cmake.log"
+cmake --build "$OUT/cmake" --target inspector_window_oracle -j "$(nproc)" > "$OUT/build.log"
+
+GOLDEN="$ROOT/crates/caspar-ui/tests/golden"
+mkdir -p "$GOLDEN"
+status=0
+QT_QPA_PLATFORM=offscreen "$OUT/cmake/InspectorWindowOracle/inspector_window_oracle" \
+    "$HERE/cases.txt" "$ROOT/crates/caspar-commands/tests/compat/rundowns/defaults.xml" \
+    > "$GOLDEN/inspector_window.golden" 2> "$OUT/run.log" || status=$?
+git -C "$CLIENT" rev-parse HEAD > "$GOLDEN/inspector_window.ORIGINAL_COMMIT" 2>/dev/null \
+    || echo unknown > "$GOLDEN/inspector_window.ORIGINAL_COMMIT"
+echo "inspector_window.golden regenerated from $(cat "$GOLDEN/inspector_window.ORIGINAL_COMMIT")"
+if [ "$status" != 0 ]; then
+    echo "some cases could not be run in the original (see the error: lines)" >&2
+    grep -n '^error:' "$GOLDEN/inspector_window.golden" >&2 || true
+fi
+exit "$status"

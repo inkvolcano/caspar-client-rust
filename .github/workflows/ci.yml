@@ -4,30 +4,79 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
-# A newer push to the same branch or PR replaces the run in progress, so the
-# queue does not fill up with superseded runs.
+permissions:
+  contents: read
+
+# A new push to a pull request cancels the run it replaces. Runs on main all
+# finish, so every merge commit gets a result.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  # Incremental artefacts are large, change every run and never help a clean
+  # CI build; leaving them out keeps the cache small and the restore fast.
+  CARGO_INCREMENTAL: 0
+  CARGO_NET_RETRY: 10
+  RUST_BACKTRACE: 1
 
 jobs:
   test:
+    name: test (${{ matrix.os }})
     strategy:
-      # One OS failing must not hide the others' results.
+      # One platform failing must not hide what the others say.
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        include:
+          - os: ubuntu-latest
+            # Linux builds everything, the NDI audio playback feature included.
+            features: --all-features
+          - os: windows-latest
+            features: --features caspar-ndi/playback
+          - os: macos-latest
+            features: --features caspar-ndi/playback
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+
+      # What eframe (glow, x11, wayland) and cpal (ALSA) link against, plus a
+      # virtual display and Mesa so a window can be opened in a test.
+      - name: Install Linux system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config libasound2-dev libwebkit2gtk-4.1-dev libgtk-3-dev \
+            libx11-dev libxcursor-dev libxrandr-dev libxi-dev \
+            libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev \
+            libgl1-mesa-dev libegl1-mesa-dev libgl1-mesa-dri \
+            xvfb
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+
+      # One cache per platform, written only by main: pull requests restore it
+      # but do not each save their own copy, which would push main's cache out
+      # of the repository's 10 GB allowance.
       - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ci
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: true
+
       - run: cargo fmt --all --check
-      - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace
+      - run: cargo clippy --workspace --all-targets ${{ matrix.features }} -- -D warnings
+      - name: cargo test
+        if: runner.os != 'Linux'
+        run: cargo test --workspace ${{ matrix.features }}
+      - name: cargo test (under Xvfb)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a cargo test --workspace ${{ matrix.features }}
       # Item 132: rundowns, recovery, the database and the update scripts in
       # non-ASCII, long, UNC, OneDrive and read-only folders, run by name so
       # a failure here is easy to find (docs/windows-paths.md).
@@ -41,6 +90,58 @@ jobs:
         env:
           CASPAR_UPDATE_SOURCE: inkvolcano/casparcg-builds,example/second-source
         run: cargo test -p caspar-updater --test end_to_end --test client_update && cargo test -p caspar-common --lib client_release
+
+  # Broken intra-doc links and `<name>` placeholders read as HTML tags keep
+  # arriving with new crates; rustdoc's warnings are errors here.
+  doc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libasound2-dev libwebkit2gtk-4.1-dev libgtk-3-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: doc
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo doc --workspace --no-deps --all-features
+        env:
+          RUSTDOCFLAGS: -D warnings
+
+  hygiene:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      # Build output belongs in target/ or oracle/*/build/, never in git;
+      # that includes Python's __pycache__.
+      - name: No compiled binaries in the repository
+        run: |
+          found=$(git ls-files -z | xargs -0 file --mime-type | grep -E ': *application/(x-executable|x-pie-executable|x-sharedlib|x-object|x-mach-binary|x-dosexec|vnd\.microsoft\.portable-executable|x-archive|x-bytecode\.python)$' || true)
+          if [ -n "$found" ]; then
+            echo "::error::Compiled binaries are tracked:"
+            echo "$found"
+            exit 1
+          fi
+
+  deny:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # Advisories change without a commit here, so they get their own job
+        # that may go red on its own; licences, bans and sources must hold.
+        checks: [advisories, "bans licenses sources"]
+    continue-on-error: ${{ matrix.checks == 'advisories' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check ${{ matrix.checks }}
 
   # The workspace still builds on its declared MSRV (rust-version in the root
   # Cargo.toml). --locked: the MSRV is checked against the committed lockfile,
@@ -77,6 +178,14 @@ jobs:
       - uses: actions/checkout@v4
       - run: python3 -I -m unittest discover -s tools/tests -v
 
+  # Every deliberate difference (crates/*/DIFFERENCES.md) has an id and a
+  # test that names it; docs/differences-index.md is up to date (item 219).
+  differences:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -I tools/differences-index.py --check --allow-gaps
+
   # THIRD-PARTY-NOTICES.txt still generates (packaging/notices): every crate
   # built into the client has an accepted licence and a licence text, and
   # about.toml accepts the same licences as deny.toml. Without this a new
@@ -110,3 +219,31 @@ jobs:
       - run: cargo miri setup
       - run: cargo miri test -p caspar-ndi --lib --test fake_runtime
       - run: "cargo miri test -p caspar-log --lib line::"
+
+  # Memory and handle growth (tests/leaks): rundowns, tabs, every dialog, the
+  # Live stream on real ffmpeg and server reconnects, each opened and closed
+  # 1,000 times; the heap, RSS, threads, descriptors, child processes and
+  # egui textures must come back to where they were. Release build: the
+  # window draws about ten times slower unoptimized (a debug build, as in
+  # `test` above, runs 10 cycles of each).
+  leaks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: leaks
+      - name: ffmpeg for the Live stream scenario
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: cargo test --release --locked -p caspar-leaks -- --test-threads=1 --nocapture
+      - name: Job summary
+        if: always()
+        run: cat target/leaks/*.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: leaks-${{ github.run_id }}
+          path: target/leaks/
+          if-no-files-found: ignore
