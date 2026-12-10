@@ -47,6 +47,8 @@ fn play_schedules_with_the_channel_rate() {
     assert_eq!(out, [schedule(10, 50, 25)]);
 }
 
+// difference: playout/scheduler-s-frame-rate-parameter-int
+// difference: playout/scheduler-s-frame-rate-int-29
 #[test]
 fn channel_two_rate_is_truncated_to_an_int() {
     let t = targets();
@@ -189,6 +191,7 @@ fn timers_run_play_and_stop() {
     assert_eq!(show(&opacity(false).execute_stop(&ctx(&t)))[0], CANCEL);
 }
 
+// difference: playout/primary-device-also-marked-shadow-receives
 #[test]
 fn a_primary_that_is_also_a_shadow_is_sent_twice() {
     let main = DeviceTarget::new("main", true, 0);
@@ -296,6 +299,7 @@ fn clip() -> clip::ClipItem {
     }
 }
 
+// difference: playout/clip-crop-send-shadow-servers-item
 #[test]
 fn clip_and_crop_send_shadows_the_item_duration() {
     let t = targets();
@@ -365,6 +369,7 @@ fn commit_and_reset_only_cancel_on_stop_and_clears() {
     assert!(reset.execute(Preview, &ctx(&t)).is_empty());
 }
 
+// difference: playout/commit-s-preview-sends-each-shadow
 #[test]
 fn commit_preview_sends_shadows_the_items_servers_preview_channel() {
     let t = targets();
@@ -411,6 +416,7 @@ fn grid_plays_on_the_channel_and_schedules_no_stop() {
     assert!(grid().execute_stop(&ctx(&t)).is_empty());
 }
 
+// difference: playout/grid-s-clear-goes-item-s
 #[test]
 fn grid_stop_clears_its_layers_on_the_items_server_once_per_shadow() {
     let t = targets();
@@ -551,6 +557,7 @@ fn ms(delay: i32) -> String {
     )
 }
 
+// difference: playout/gpi-osc-http-shell-playout-command
 #[test]
 fn gpi_output_needs_the_gpi_box_only_for_a_delayed_play() {
     let t = targets();
@@ -948,5 +955,34 @@ mod process {
                 r#"status Shell: "sleep 30" timed out after 0s and was killed"#
             ]
         );
+    }
+}
+
+// difference: playout/commit-preview-item-s-server-unknown
+// difference: playout/grid-stop-clear-item-s-server
+#[test]
+fn an_unknown_item_server_sends_commit_preview_and_grid_clear_nowhere() {
+    let t = Targets {
+        primary: None,
+        shadows: vec![DeviceTarget::new("backup", true, 4)],
+    };
+    let commit = commit::CommitItem { base: base() };
+    assert!(commit.execute(Preview, &ctx(&t)).is_empty());
+    for kind in [Stop, Clear, ClearVideoLayer] {
+        assert_eq!(show(&grid().execute(kind, &ctx(&t))), [CANCEL], "{kind}");
+    }
+}
+
+// difference: playout/channel-below-1
+// difference: playout/channel-below-1-treated-like-channel
+#[test]
+fn a_channel_below_one_schedules_nothing() {
+    let t = targets();
+    for channel in [0, -1] {
+        let mut item = opacity(false);
+        item.base.channel = channel;
+        for kind in [Play, Update, Load] {
+            assert!(item.execute(kind, &ctx(&t)).is_empty(), "{channel} {kind}");
+        }
     }
 }

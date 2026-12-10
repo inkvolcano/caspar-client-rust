@@ -42,6 +42,9 @@ def reply(line):
         return "200 THUMBNAIL LIST OK\r\n\r\n"
     if verb == "THUMBNAIL":
         return "404 THUMBNAIL RETRIEVE ERROR\r\n"
+    if verb == "MARK":
+        # Written by capture.py on its own connection: the time a step starts.
+        return "202 MARK OK\r\n"
     return "202 %s OK\r\n" % (verb or "EMPTY")
 
 

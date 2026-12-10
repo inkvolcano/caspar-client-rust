@@ -60,7 +60,10 @@ fn all_elements(document: &Document) -> Vec<NodePtr> {
     all
 }
 
-fn actual(record: &Value, parsed: &mut HashMap<String, (Document, Vec<NodePtr>)>) -> Value {
+pub(crate) fn actual(
+    record: &Value,
+    parsed: &mut HashMap<String, (Document, Vec<NodePtr>)>,
+) -> Value {
     let r = record;
     match s(&r["k"]) {
         "hsl" => json!(channel_badge::hsl_f_name(bits(&r["h"]), bits(&r["s"]), bits(&r["l"]))),
@@ -213,7 +216,7 @@ const DELIBERATE_XML: &[(&str, &str, &str)] = &[
 ];
 
 /// What the original wrote for a record, in the shape [`actual`] returns.
-fn expected(r: &Value) -> Value {
+pub(crate) fn expected(r: &Value) -> Value {
     if matches!(s(&r["k"]), "xml" | "xml-damaged") {
         if let Some((_, original, port)) = DELIBERATE_XML
             .iter()
@@ -242,7 +245,7 @@ fn expected(r: &Value) -> Value {
 /// Qt's JSON writer escapes half of a surrogate pair as `\\uXXXX` on its own,
 /// which serde_json refuses. A Rust string cannot hold one either: the port
 /// gives U+FFFD in its place, as Qt does when the text is written as UTF-8.
-fn lone_surrogates_to_fffd(line: &str) -> String {
+pub(crate) fn lone_surrogates_to_fffd(line: &str) -> String {
     let surrogate = |s: &str| {
         u16::from_str_radix(s, 16)
             .ok()

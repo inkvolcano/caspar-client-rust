@@ -245,6 +245,10 @@ fn cases_of(text: &str) -> Vec<(String, String)> {
     cases
 }
 
+// difference: rundown/extract-transforms-keeps-what-cannot-make
+// difference: rundown/extracted-fill-keeps-mipmap
+// difference: rundown/extract-transforms-status-line-counts-commit
+// difference: rundown/rows-extract-makes-read-volume-saturation
 #[test]
 fn transforms_match_the_original() {
     let original = cases_of(&golden("transforms.golden"));

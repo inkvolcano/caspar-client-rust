@@ -70,6 +70,8 @@ fn fired(r: &mut Rundown<BasicCommand>) -> Vec<String> {
     out
 }
 
+// difference: ui/one-subscription-per-address-not-per
+// difference: ui/item-osc-triggers-execute-through-rundown
 #[test]
 fn items_and_banks_over_the_registry() {
     let registry = Arc::new(OscSubscriptionRegistry::new());
@@ -92,6 +94,8 @@ fn items_and_banks_over_the_registry() {
     assert!(addresses.contains(&"/control/cue1/invoke"));
     assert!(addresses.contains(&"/control/bank4/play"));
     assert!(!addresses.contains(&"/control/play"));
+    // Three rows answer /control/cue1/play: one subscription for them all.
+    assert_eq!(registry.subscriber_count("/control/cue1/play"), 1);
 
     // A UDP control message carries the sender's address in front.
     registry.dispatch("192.168.1.5/control/cue1/play", &[OscValue::Float(1.0)]);

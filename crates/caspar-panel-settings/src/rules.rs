@@ -307,6 +307,7 @@ mod tests {
         );
     }
 
+    // difference: panel-settings/saved-layouts-written-layoutpreset-s-json
     #[test]
     fn the_registry_and_preset_rules_are_caspar_commons() {
         assert_eq!(

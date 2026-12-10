@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<!-- A 1920x1080 grid with marked corners: shows where the fitted page sits
+     and how it is scaled in the panel. Takes the design size from the
+     server's data as nothing else does: none. -->
+<html><head><meta charset="utf-8">
+<style>
+  html, body { margin: 0; }
+  body { width: 1920px; height: 1080px; background:
+         repeating-linear-gradient(0deg, transparent 0 116px, #888 116px 120px),
+         repeating-linear-gradient(90deg, transparent 0 116px, #888 116px 120px), #113; }
+  .c { position: absolute; width: 240px; height: 240px; }
+  #tl { left: 0; top: 0; background: #e33; } #tr { right: 0; top: 0; background: #3e3; }
+  #bl { left: 0; bottom: 0; background: #33e; } #br { right: 0; bottom: 0; background: #ee3; }
+  #mid { position: absolute; left: 1280px; top: 720px; width: 40px; height: 40px; background: #fff; }
+</style></head>
+<body><div class="c" id="tl"></div><div class="c" id="tr"></div><div class="c" id="bl"></div><div class="c" id="br"></div><div id="mid"></div></body></html>

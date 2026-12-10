@@ -237,6 +237,7 @@ mod tests {
         assert!(days(&dir.path().join("missing")).is_empty());
     }
 
+    // difference: ui/export-run-log-boxes-egui-windows
     #[test]
     fn nothing_to_export_says_so_and_asks_nothing_more() {
         let dir = folder_with(&["notes.csv"]);
@@ -247,6 +248,7 @@ mod tests {
         assert_eq!(export.accept(), None);
     }
 
+    // difference: ui/export-run-log-boxes-egui-windows
     #[test]
     fn the_newest_day_is_chosen_and_copied_to_the_file_picked() {
         let dir = folder_with(&["AsRun_2026-12-09.csv", "AsRun_2026-12-10.csv"]);

@@ -630,6 +630,7 @@ mod tests {
         );
     }
 
+    // difference: panel-status/performance-figures-every-system
     #[test]
     fn the_sampler_reads_this_machine() {
         let mut sampler = Sampler::new();

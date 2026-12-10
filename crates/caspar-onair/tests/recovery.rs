@@ -180,6 +180,7 @@ fn chain_sent() -> Vec<(u64, String)> {
         .collect()
 }
 
+// difference: onair/panic-engine-does-not-stop-rundown
 #[test]
 fn a_timer_that_panics_is_dropped_and_the_chain_plays_on() {
     let mut stage = Stage::new();
@@ -224,6 +225,7 @@ fn a_timer_that_panics_is_dropped_and_the_chain_plays_on() {
     );
 }
 
+// difference: onair/panic-engine-does-not-stop-rundown
 #[test]
 fn a_report_that_panics_is_dropped_and_other_timers_run() {
     let mut stage = Stage::new();

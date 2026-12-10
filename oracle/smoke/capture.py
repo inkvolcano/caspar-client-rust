@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Run a CasparCG client against the scripted server and play the smoke scenario.
 
-    capture.py CLIENT_BINARY OUT_TRANSCRIPT [--keep DIR]
+    capture.py CLIENT_BINARY OUT_TRANSCRIPT [--keep DIR] [--name NAME]
+
+NAME (default "smoke") picks fixtures/NAME.xml and fixtures/NAME.scenario;
+oracle/playout_window/ uses "playout_window".
 
 CLIENT_BINARY is the C++ client (Shell/casparcg-client of a CMake build) or
 the Rust one (target/release/casparcg-client); both take --sqlitepath and
@@ -14,7 +17,8 @@ the steps of smoke.scenario: key presses go to the client's window through
 xdotool, GPI levels come from a scripted GPI box on a pty, OSC messages go to
 the client's OSC control port over UDP. After each step it waits for the
 client to settle and writes down every AMCP line the server read during the
-step. Polling commands (VERSION, INFO, CLS, TLS, DATA LIST, THUMBNAIL) are
+step. Polling commands (VERSION, INFO, CLS, TLS, DATA LIST, THUMBNAIL,
+NDI LIST) are
 left out: when they come depends on the library refresh timer, not the
 rundown.
 
@@ -39,7 +43,7 @@ import tty
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIXTURES = os.path.join(HERE, "..", "..", "crates", "caspar-e2e", "tests", "fixtures")
 WINDOW = os.environ.get("WINDOW_TITLE", "CasparCG Client v")
-POLLING = ("VERSION", "INFO", "CLS", "TLS", "DATA LIST", "THUMBNAIL")
+POLLING = ("VERSION", "INFO", "CLS", "TLS", "DATA LIST", "THUMBNAIL", "NDI LIST", "MARK")
 
 
 def free_port(kind=socket.SOCK_STREAM):
@@ -52,9 +56,11 @@ def free_port(kind=socket.SOCK_STREAM):
 
 class GpiBox:
     """The serial GPI box: answers the handshake and keep-alives, and sends
-    the levels a step asks for."""
+    the levels a step asks for. Ports are one character, '0' + port, as
+    Gpi/gpio-client.cpp counts them (port 10 is ':')."""
 
-    def __init__(self):
+    def __init__(self, inputs=8):
+        self.inputs = inputs
         self.master, slave = pty.openpty()
         tty.setraw(self.master)
         self.name = os.ttyname(slave)
@@ -82,7 +88,7 @@ class GpiBox:
             if two == "a?":
                 self.send("a!")
             elif two == "i?":
-                self.send("i8")
+                self.send("i" + chr(ord("0") + self.inputs))
             elif two == "o?":
                 self.send("o4")
 
@@ -93,14 +99,18 @@ def osc_message(address, value):
     return pad(address.encode()) + pad(b",i") + struct.pack(">i", value)
 
 
-def read_scenario():
-    steps = []
-    with open(os.path.join(FIXTURES, "smoke.scenario"), encoding="utf-8") as f:
+def read_scenario(name):
+    """The steps, and the `set <name> <value>` lines as a dict."""
+    steps, settings = [], {}
+    with open(os.path.join(FIXTURES, name + ".scenario"), encoding="utf-8") as f:
         for raw in f:
             line = raw.split("#", 1)[0].strip()
-            if line:
+            if line.startswith("set "):
+                _, key, value = line.split(None, 2)
+                settings[key] = value
+            elif line:
                 steps.append(line)
-    return steps
+    return steps, settings
 
 
 def server_lines(path):
@@ -131,14 +141,17 @@ def window_id(name_part, timeout=60):
 
 def main():
     binary, out_path = sys.argv[1], sys.argv[2]
-    keep = sys.argv[4] if len(sys.argv) > 4 and sys.argv[3] == "--keep" else None
+    options = dict(zip(sys.argv[3::2], sys.argv[4::2]))
+    keep = options.get("--keep")
+    name = options.get("--name", "smoke")
+    steps, settings = read_scenario(name)
     work = keep or tempfile.mkdtemp(prefix="caspar-e2e-")
     os.makedirs(work, exist_ok=True)
     home = os.path.join(work, "home")
     os.makedirs(home, exist_ok=True)
     db_path = os.path.join(work, "Database.s3db")
-    rundown = os.path.join(work, "smoke.xml")
-    shutil.copy(os.path.join(FIXTURES, "smoke.xml"), rundown)
+    rundown = os.path.join(work, name + ".xml")
+    shutil.copy(os.path.join(FIXTURES, name + ".xml"), rundown)
     server_log = os.path.join(work, "server.log")
 
     amcp_port = free_port()
@@ -148,7 +161,7 @@ def main():
     server = subprocess.Popen([sys.executable, os.path.join(HERE, "fake_server.py"),
                                str(amcp_port), server_log], stdout=subprocess.PIPE, text=True)
     server.stdout.readline()
-    box = GpiBox()
+    box = GpiBox(int(settings.get("gpi-inputs", "8")))
 
     # First start writes the database; the settings go in while it is down.
     first = subprocess.Popen([binary, "--sqlitepath", db_path], env=env,
@@ -183,18 +196,45 @@ def main():
         win = window_id(WINDOW)
         subprocess.run(["xdotool", "windowsize", win, "1600", "1000"], check=False)
         time.sleep(8)  # connect, library refresh, rundown open, GPI handshake
-        settle = 0.8
+        settle = int(settings.get("settle", "800")) / 1000
         osc = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        # Our own connection to the server: MARK puts the start of a timed
+        # step on the server's clock.
+        marker = socket.create_connection(("127.0.0.1", amcp_port))
+        marking, mark_ms = False, None
 
         seen = len(server_lines(server_log))
         transcript = []
-        for step in read_scenario():
+        for step in steps:
             verb, _, arg = step.partition(" ")
-            if verb == "key":
+            if verb == "mark":
+                marking, mark_ms = True, None
+                transcript.append("== mark")
+                continue
+            if verb == "unmark":
+                marking, mark_ms = False, None
+                transcript.append("== unmark")
+                continue
+            if verb in ("key", "select"):
                 subprocess.run(["xdotool", "windowfocus", "--sync", win], check=False)
+            if marking and mark_ms is None:
+                marker.sendall(b"MARK\r\n")
+                marker.recv(64)
+                mark_ms = [ms for ms, line in server_lines(server_log) if line == "MARK"][-1]
+            if verb == "key":
                 subprocess.run(["xdotool", "key", "--clearmodifiers", arg], check=True)
+            elif verb == "select":
+                subprocess.run(["xdotool", "key", "--clearmodifiers", "Home"], check=True)
+                if int(arg):
+                    subprocess.run(["xdotool", "key", "--clearmodifiers", "--delay", "40",
+                                    "--repeat", arg, "Down"], check=True)
             elif verb == "gpi":
                 box.send(arg)
+            elif verb == "pulse":
+                port = chr(ord("0") + int(arg))
+                box.send(port + "1")
+                time.sleep(0.05)
+                box.send(port + "0")
             elif verb == "osc":
                 address, value = arg.split()
                 osc.sendto(osc_message(address, int(value)), ("127.0.0.1", osc_port))
@@ -204,10 +244,13 @@ def main():
                 raise SystemExit("unknown step %r" % step)
             time.sleep(settle)
             lines = server_lines(server_log)
-            sent = [line for _, line in lines[seen:] if not is_polling(line)]
+            fresh = [(ms, line) for ms, line in lines[seen:] if not is_polling(line)]
             seen = len(lines)
             transcript.append("== " + step)
-            transcript.extend(sent)
+            if marking:
+                transcript.extend("%s\t+%d" % (line, round((ms - mark_ms) / 100) * 100) for ms, line in fresh)
+            else:
+                transcript.extend(line for _, line in fresh)
     finally:
         client.send_signal(signal.SIGTERM)
         try:

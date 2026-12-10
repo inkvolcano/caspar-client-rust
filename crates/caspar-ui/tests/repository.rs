@@ -265,3 +265,55 @@ fn open_from_repository_then_apply_and_insert_changes() {
     assert_eq!(host.take_menu_state(&vm), Some(menu_state(false)));
     rt.shutdown_background();
 }
+
+// difference: ui/rundown-not-rundown-data-says-so
+#[test]
+fn a_repository_rundown_that_is_not_rundown_data_says_so() {
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .unwrap();
+    let http_listener = rt.block_on(async { TcpListener::bind("127.0.0.1:0").await.unwrap() });
+    let http_port = http_listener.local_addr().unwrap().port();
+    let rundown_url = format!("http://127.0.0.1:{http_port}/rundowns/web/news");
+    rt.spawn(http(
+        http_listener,
+        format!("{rundown_url}\n"),
+        "this is not a rundown".to_string(),
+    ));
+
+    let mut host = RepositoryHost::on_runtime(rt.handle().clone());
+    let mut vm = CoreRundownVm::demo_in_memory();
+    let mut config = Config::new();
+    config.set(
+        "RundownRepository",
+        format!("http://127.0.0.1:{http_port}/list"),
+    );
+    host.run(Command::OpenRundownFromRepository, &config, &mut vm);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let dialog = host.dialog_mut().unwrap();
+        dialog.poll();
+        if !dialog.rows().is_empty() {
+            break;
+        }
+        assert!(Instant::now() < deadline, "no listing");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    host.dialog_mut().unwrap().select(Some(0));
+    host.accept_dialog(&mut vm, &config);
+    let news = vm.active_tab().unwrap();
+
+    // The original leaves the empty tab without a word; here the status bar
+    // names what came.
+    let mut said = Vec::new();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while said.is_empty() {
+        said.extend(host.pump(&mut vm, &config).into_iter().map(|m| m.text));
+        assert!(Instant::now() < deadline, "nothing said");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(said, [format!("{rundown_url} is not rundown data")]);
+    assert!(vm.rundown_of(news).unwrap().tree().top_level().is_empty());
+}
