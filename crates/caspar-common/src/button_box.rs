@@ -244,6 +244,22 @@ impl StandardButton {
     }
 }
 
+/// The mnemonic letter of a text with Qt's `&` marker (`&Yes` -> 'Y',
+/// `N&o to All` -> 'O'), upper case; `&&` is a plain `&`.
+pub fn mnemonic_of(text: &str) -> Option<char> {
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        if c == '&' {
+            match chars.next() {
+                Some('&') => continue,
+                Some(m) => return Some(m.to_ascii_uppercase()),
+                None => return None,
+            }
+        }
+    }
+    None
+}
+
 /// Removes Qt's `&` mnemonic markers (`&&` stays one `&`).
 pub fn strip_mnemonic(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
@@ -565,18 +581,21 @@ pub fn message_box_escape(
     None
 }
 
-/// The icon of a message box. The client's own `Attention.png` and
-/// `Information.png` pixmaps stand for [`Icon::Warning`] and
-/// [`Icon::Information`].
+/// The icon of a message box: one of Qt's standard icons, or one of the
+/// client's own pictures where the original calls `setIconPixmap`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Icon {
     /// No icon.
     #[default]
     None,
-    /// `QMessageBox::Information` (or the client's Information.png).
+    /// `QMessageBox::Information`.
     Information,
-    /// `QMessageBox::Warning` (or the client's Attention.png).
+    /// `QMessageBox::Warning`.
     Warning,
+    /// `setIconPixmap(QPixmap(":/Graphics/Images/Attention.png"))`.
+    Attention,
+    /// `setIconPixmap(QPixmap(":/Graphics/Images/Information.png"))`.
+    InformationPicture,
     /// `QMessageBox::Critical`.
     Critical,
     /// `QMessageBox::Question`.
@@ -980,18 +999,7 @@ impl FixedRow {
 
     /// The mnemonic letter of a button (`&OK` -> 'O'), upper case.
     pub fn mnemonic(&self, index: usize) -> Option<char> {
-        let text = self.mnemonics.get(index)?;
-        let mut chars = text.chars();
-        while let Some(c) = chars.next() {
-            if c == '&' {
-                match chars.next() {
-                    Some('&') => continue,
-                    Some(m) => return Some(m.to_ascii_uppercase()),
-                    None => return None,
-                }
-            }
-        }
-        None
+        mnemonic_of(self.mnemonics.get(index)?)
     }
 }
 

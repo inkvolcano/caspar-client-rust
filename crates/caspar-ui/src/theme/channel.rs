@@ -7,7 +7,7 @@
 //! same `#rrggbb` the C++ client shows; `oracle/theme` checks it against Qt.
 
 use crate::appearance::{channel_color as defaults, Appearance};
-use crate::color::{self, Rgba};
+use crate::color::Rgba;
 
 /// The four ChannelColor settings.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -80,7 +80,7 @@ impl ChannelColors {
     /// `RundownWidgetHelper::activeColor`: the `ActiveIndicatorColor` setting
     /// when it is a valid colour with some opacity, else [`Self::active`].
     pub fn active_or_custom(&self, channel: i32, custom: &str) -> Rgba {
-        match color::parse(custom) {
+        match qtcompat::color::from_string(custom) {
             Some(c) if c.a > 0 => c,
             _ => self.active(channel),
         }

@@ -729,6 +729,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "caspar-cleartype"
+version = "2.3.1"
+dependencies = [
+ "eframe",
+]
+
+[[package]]
 name = "caspar-client"
 version = "2.3.1"
 dependencies = [
@@ -792,6 +799,7 @@ dependencies = [
  "caspar-osc",
  "caspar-repository",
  "caspar-settings",
+ "flate2",
  "futures-util",
  "qtcompat",
  "rusqlite",
@@ -834,8 +842,10 @@ dependencies = [
  "caspar-panel-ndi",
  "caspar-panel-rundown",
  "caspar-panel-settings",
+ "caspar-panel-status",
  "caspar-playout",
  "caspar-preview",
+ "caspar-resilience",
  "caspar-rundown",
  "caspar-rundown-io",
  "caspar-rundown-tabs",
@@ -935,6 +945,7 @@ dependencies = [
  "caspar-common",
  "caspar-db",
  "caspar-ops",
+ "caspar-settings",
  "caspar-web",
  "chrono",
  "chrono-tz",
@@ -944,7 +955,6 @@ dependencies = [
  "gethostname",
  "log",
  "qtcompat",
- "roxmltree",
  "serde_json",
  "sha1",
  "tempfile",
@@ -957,6 +967,7 @@ dependencies = [
 name = "caspar-osc"
 version = "2.3.1"
 dependencies = [
+ "caspar-common",
  "caspar-log",
  "futures-util",
  "log",
@@ -1039,6 +1050,7 @@ dependencies = [
 name = "caspar-panel-settings"
 version = "2.3.1"
 dependencies = [
+ "caspar-commands",
  "caspar-common",
  "caspar-db",
  "caspar-log",
@@ -1049,7 +1061,6 @@ dependencies = [
  "egui",
  "log",
  "qtcompat",
- "roxmltree",
 ]
 
 [[package]]
@@ -1096,6 +1107,7 @@ dependencies = [
  "caspar-amcp",
  "caspar-commands",
  "caspar-common",
+ "libc",
  "proptest",
  "qtcompat",
  "tempfile",
@@ -1205,7 +1217,6 @@ dependencies = [
  "caspar-settings",
  "chrono",
  "log",
- "md-5",
  "qtcompat",
  "tempfile",
 ]
@@ -1246,6 +1257,7 @@ dependencies = [
  "caspar-common",
  "core-foundation 0.10.1",
  "core-foundation-sys",
+ "dirs",
  "plist",
  "qtcompat",
  "serde_json",
@@ -1320,6 +1332,7 @@ dependencies = [
  "caspar-panel-rundown",
  "caspar-panel-settings",
  "caspar-panel-status",
+ "caspar-perf",
  "caspar-playout",
  "caspar-preview",
  "caspar-repository",
@@ -1334,11 +1347,11 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "eframe",
- "egui_dock",
  "egui_extras",
  "egui_kittest",
  "egui_system_font_provider",
  "flate2",
+ "fontique",
  "futures-util",
  "hex",
  "if-addrs",
@@ -1393,7 +1406,6 @@ dependencies = [
  "caspar-ui",
  "eframe",
  "egui",
- "egui_dock",
  "image",
 ]
 
@@ -1406,7 +1418,6 @@ dependencies = [
  "caspar-panel-library",
  "caspar-ui",
  "eframe",
- "egui_dock",
  "image",
 ]
 
@@ -1422,7 +1433,6 @@ dependencies = [
  "caspar-ui",
  "eframe",
  "egui",
- "egui_dock",
  "image",
 ]
 
@@ -1437,7 +1447,6 @@ dependencies = [
  "caspar-ui",
  "chrono",
  "eframe",
- "egui_dock",
  "image",
  "rusqlite",
 ]
@@ -2116,17 +2125,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
 
 [[package]]
-name = "duplicate"
-version = "2.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8e92f10a49176cbffacaedabfaa11d51db1ea0f80a83c26e1873b43cd1742c24"
-dependencies = [
- "heck",
- "proc-macro2",
- "proc-macro2-diagnostics",
-]
-
-[[package]]
 name = "ecolor"
 version = "0.38.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2175,8 +2173,6 @@ dependencies = [
 [[package]]
 name = "egui"
 version = "0.38.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e31ec8afef9124ff0d878187fc02023e61af8823e328bbefd4a4c2b112ca438b"
 dependencies = [
  "accesskit",
  "ahash",
@@ -2236,18 +2232,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "egui_dock"
-version = "0.23.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "67313f06bce15333ce98bd4dfa0a21ef13980e6f68a535493305338b54fa7802"
-dependencies = [
- "duplicate",
- "egui",
- "paste",
- "thiserror 2.0.21",
-]
-
-[[package]]
 name = "egui_extras"
 version = "0.38.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2265,8 +2249,6 @@ dependencies = [
 [[package]]
 name = "egui_glow"
 version = "0.38.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b9a5431dcfd4e6df7a1fe48c2f00ecb7b82c330eb13ce38f0acc1f00bf53b696"
 dependencies = [
  "bytemuck",
  "egui",
@@ -2384,8 +2366,6 @@ dependencies = [
 [[package]]
 name = "epaint"
 version = "0.38.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "21e2d10b3623c6d8f717d1aade61137eda2a4c40d99d4ddb06395712d3a560ac"
 dependencies = [
  "ahash",
  "bytemuck",
@@ -2401,6 +2381,7 @@ dependencies = [
  "self_cell",
  "skrifa",
  "smallvec",
+ "unicode-bidi",
  "unicode-general-category",
  "unicode-properties",
  "unicode-segmentation",
@@ -4590,12 +4571,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d4dcf6494b3c3efb17296ea83ed6b0040d857785b2806e66d61ef3f73f5e03ef"
 
 [[package]]
-name = "paste"
-version = "1.0.15"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a"
-
-[[package]]
 name = "peniko"
 version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4874,18 +4849,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "proc-macro2-diagnostics"
-version = "0.10.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "af066a9c399a26e020ada66a034357a868728e72cd426f3adcd35f80d88d88c8"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
- "version_check",
-]
-
-[[package]]
 name = "profiling"
 version = "1.0.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4924,6 +4887,7 @@ dependencies = [
  "idna_adapter",
  "if-addrs",
  "libc",
+ "md-5",
  "socket2",
  "tokio",
  "winreg 0.55.0",
@@ -6382,6 +6346,12 @@ checksum = "7285e83a80ce76f5e7bce79fa41f68d78ba62d1003cf27bf748ab24413808cf4"
 dependencies = [
  "thiserror 2.0.21",
 ]
+
+[[package]]
+name = "unicode-bidi"
+version = "0.3.18"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5c1cb5db39152898a79168971543b1cb5020dff7fe43c8dc468b0885f5e29df5"
 
 [[package]]
 name = "unicode-general-category"

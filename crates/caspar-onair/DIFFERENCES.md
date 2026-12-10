@@ -12,7 +12,13 @@ timers. See `src/lib.rs` for how the pieces map.
   loop's countdown: the moment the rundown is opened, the item starts playing
   to air by itself, again and again, before anyone presses Play
   (`docs/known-issues-in-cpp-client.md` #55, captured from the C++ app in
-  item 221). The port starts the loop on Play only. Waiting for nick's
+  item 221). The port starts the loop on Play only. nick
+  chose to keep this (2026-12-10). <!-- difference: onair/auto-loop-starts-when-item-played -->
+  item 221). The port starts the loop when the item is played or when its
+  Auto-Loop is switched on (the context menu or the Inspector, which start
+  the countdown at once in the original too, even on a row never played or
+  on a disabled group), and never when a rundown is opened or an edit is
+  undone. Waiting for nick's
   decision (keep, or match the original). <!-- difference: onair/auto-loop-starts-when-item-played -->
 
 - **The Auto-Loop ticks exactly once a second.** `AutoLoopController`'s 1 Hz
@@ -29,12 +35,12 @@ timers. See `src/lib.rs` for how the pieces map.
   commands is unchanged: they are decided and written under one lock. <!-- difference: onair/rundown-plays-own-task-not-window -->
 - **The frozen-clip alarm ignores wall clock changes.** The original's
   `RundownMovieWidget::checkFrozen` compares wall clock times, so setting the
-  clock back while a clip plays hid its alarm (known issue 65). The engine
+  clock back while a clip plays hid its alarm (known issue 72). The engine
   measures both times on its monotonic clock. See docs/clocks.md. <!-- difference: onair/frozen-alarm-monotonic (no test: the engine has no wall clock to move) -->
 
 - **A panic in the engine does not stop the rundown.** In the original a
   crash in an item's timer slot ends the client. Here each timer runs under
-  `caspar_log::crash::catch` (`Engine::poll_with`): one that panics sends
+  `caspar_log::crash::catch` (`Engine::fire_one`): one that panics sends
   nothing of what it decided, its item is dropped with all its timers (it
   starts fresh the next time it is executed), it comes out as
   `Output::TimerFailed` / `Event::Fault`, and every other timer runs when
@@ -79,22 +85,18 @@ timers. See `src/lib.rs` for how the pieces map.
   ungrouped stops handing over, a movie moved out of a playing group is
   played again after it) is the same. C++ known issue 63. Test:
   `golden_edits_match_the_original` (`timeline_oracle/edits.rs`, `KEPT`). <!-- difference: onair/moved-row-keeps-its-timers -->
-- **Paste Item Properties acts on what changed.** Pasting properties onto a
-  playing movie reads the copy into its command, whose setters signal even
-  when a value stays the same: the original sends `CALL ... LOOP` with the
-  unchanged Loop and starts the row's Auto-Loop countdown again. The port
-  sends the CALL only when Loop changed and keeps the countdown. Test:
+- **Paste Item Properties and the Inspector act on what changed.** Pasting
+  properties onto a playing movie reads the copy into its command, and the
+  Inspector's Loop box sets Loop on every selected movie
+  (`InspectorSelection::apply`); the command's setters signal even when a
+  value stays the same, so the original sends `CALL ... LOOP` with an
+  unchanged Loop (for each playing row, the Inspector's row first, then in
+  selection order) and starts the row's Auto-Loop countdown again. The port
+  sends the CALL only for rows whose Loop changed (in the order the rows
+  were created) and keeps
+  the countdown. Test:
   `golden_edits_match_the_original` (`edit-loop-paste-props`). <!-- difference: onair/paste-properties-acts-on-changes -->
 
-- **A running Auto-Loop is not started over by switching it on again.**
-  Enable Auto-Loop over a selection, or a multi-row Inspector tick, sets
-  the switch of every row, and the C++ widget answers each `autoLoopChanged(true)`
-  with `restartCountdown`, so a row whose loop was already counting down had
-  its next fire pushed back by up to a whole delay. Here `Player` leaves a
-  countdown that is running alone; a row whose box is ticked but whose loop
-  is stopped (after Stop, Clear, or opened from a file) starts it, as in the
-  C++. `Engine::set_auto_loop` itself restarts like the original (the
-  `timer_order` golden). <!-- difference: onair/running-auto-loop-not-restarted -->
 
 ## Original behaviour kept on purpose
 
@@ -229,13 +231,14 @@ What this crate hands on, and where it is done now.
   by `executePlay` and `executeNext`) and acts on a set for AutoPlay only when the clip has not
   played longer than it has been since then, with half a second and 1 % of slack
   (`osc::from_this_run`). The time played is counted from the in point, as `file/time` counts from
-  the start of the file: `file/clip`'s in point, or the item's Seek before the run's first
+  the start of the file: `file/clip`'s in point, or the Seek sent with the file (`Movie::sent_seek`; a negative Seek counts as 0) before the run's first
   `file/clip` and from a server that sends none. Such a set still shows as progress. The half-collected set is kept across runs, as the
   widget's `FileModel` keeps it, so reports fire in the same batch as in the original. A set
   whose time came while the layer named another file (the clip before, until this file's name
   arrives in the same batch) is not of an earlier run of this file and moves the chain as in
   the original. `tests/autoplay_handover.rs` pins it; `tests/timeline_oracle.rs` excuses a
-  case that parts from the original after such a report, and only then. <!-- difference: onair/report-earlier-run-does-not-move -->
+  case that parts from the original only when, with this guard switched off
+  (`Engine::without_earlier_run_guard`), the port sends exactly what the original sent. <!-- difference: onair/report-earlier-run-does-not-move -->
 
 ## The oracle
 
