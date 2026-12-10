@@ -18,7 +18,9 @@ pub struct FadeToBlackCommand {
 impl Default for FadeToBlackCommand {
     fn default() -> Self {
         FadeToBlackCommand {
-            base: CommandBase::default(),
+            base: CommandBase::on_videolayer(
+                caspar_common::global::output::DEFAULT_FLASH_VIDEOLAYER,
+            ),
             color: defaults::fade_to_black::DEFAULT_COLOR.to_string(),
             transition: defaults::fade_to_black::DEFAULT_TRANSITION.to_string(),
             transition_duration: defaults::fade_to_black::DEFAULT_DURATION,

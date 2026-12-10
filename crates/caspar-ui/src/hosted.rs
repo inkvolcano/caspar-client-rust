@@ -210,7 +210,7 @@ impl HostedPanels {
             media: crate::host::preview::MediaPanels::new(config, services, safe_start),
             shell_compact: false,
             ops: crate::host::ops::OpsHost::new(config, services, safe_start),
-            sheets: crate::host::sheets::HostedSheets::new(services),
+            sheets: crate::host::sheets::HostedSheets::new(services, safe_start),
             action: crate::host::action::HostedAction::new(crate::theme::Theme::from_config(
                 config.get("Theme"),
             )),
@@ -367,6 +367,12 @@ pub struct ShellHost<'a> {
     /// Servers whose Download Server Build... was pressed this frame, for
     /// the window to open (`Help::open_server_download`).
     pub server_downloads: Vec<String>,
+    /// Servers whose Server Config... was pressed this frame
+    /// (`Help::open_server_config`).
+    pub server_configs: Vec<String>,
+    /// The sheet cache and the relay, for the Server Status panel's rows.
+    /// `None` in tests.
+    pub sheets: Option<crate::host::sheets::SheetStatus>,
 }
 
 /// The server a lock on every server is kept under in `Shell::locked`.
@@ -583,13 +589,24 @@ impl ServerStatusHost for ShellHost<'_> {
         color::parse(&self.shell.appearance.step_button).map(|c| c.to_color32())
     }
     fn cache_status(&self) -> CacheStatus {
-        CacheStatus::default()
+        self.sheets.as_ref().map(|s| s.cache()).unwrap_or_default()
     }
-    fn set_cache_bypassing(&mut self, _bypassing: bool) {}
+    fn set_cache_bypassing(&mut self, bypassing: bool) {
+        if let Some(sheets) = &self.sheets {
+            sheets.set_bypassing(bypassing);
+        }
+    }
     fn relay_status(&self) -> RelayStatus {
-        RelayStatus::default()
+        self.sheets
+            .as_ref()
+            .map(|s| s.relay(self.now.with_timezone(&chrono::Local)))
+            .unwrap_or_default()
     }
-    fn relay_check_now(&mut self) {}
+    fn relay_check_now(&mut self) {
+        if let Some(sheets) = &self.sheets {
+            sheets.relay_check_now();
+        }
+    }
     fn frozen_channels(&self) -> Vec<(String, i32)> {
         caspar_preview::frozen_outputs::FrozenOutputs::instance()
             .lock()
@@ -615,7 +632,7 @@ impl ServerStatusHost for ShellHost<'_> {
         }
     }
     fn open_server_config(&mut self, server: &str) {
-        self.queue_status(format!("Server configuration of {server}: not ported yet"));
+        self.server_configs.push(server.to_string());
     }
     fn open_server_download(&mut self, server: &str) {
         self.server_downloads.push(server.to_string());
@@ -699,6 +716,8 @@ mod tests {
             now: chrono::Utc.timestamp_millis_opt(ms).unwrap(),
             help: None,
             server_downloads: Vec::new(),
+            server_configs: Vec::new(),
+            sheets: None,
         }
     }
 

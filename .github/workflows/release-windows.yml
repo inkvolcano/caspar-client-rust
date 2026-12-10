@@ -70,7 +70,7 @@ jobs:
         env:
           RUSTFLAGS: -C target-feature=+crt-static
           CARGO_PROFILE_RELEASE_DEBUG: full
-        run: cargo build --release --locked -p caspar-client
+        run: cargo build --release --locked -p caspar-client --features release
 
       # The NDI runtime DLL ships beside the exe, as the C++ build copied it from
       # NDI_RUNTIME_DIR_V6, so NDI works where the NDI Runtime is not installed.

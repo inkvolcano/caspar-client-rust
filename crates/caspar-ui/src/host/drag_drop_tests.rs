@@ -8,7 +8,7 @@ use caspar_panel_library::rows::{library_row, Row};
 use caspar_rundown::BasicCommand;
 
 use crate::rundown_vm::{library_row as make_row, CoreRundownVm, TAB};
-use caspar_panel_rundown::model::{ItemId as ViewId, RundownAction};
+use caspar_panel_rundown::model::{DragPayload, ItemId as ViewId, RundownAction};
 use caspar_panel_rundown::RundownViewModel;
 
 type R = Rundown<BasicCommand>;
@@ -538,44 +538,4 @@ fn the_windows_rundown_moves_rows_into_a_group() {
         place: DropPlace::Into,
     });
     assert_eq!(outline(vm.rundown()), "G[a b] c");
-}
-
-// --- The Library's payload, shown to the rundown ----------------------------
-
-#[test]
-fn a_library_drag_is_shown_to_the_rundown_and_given_back_if_it_did_not_land() {
-    let ctx = egui::Context::default();
-    let mut out = ctx.run_ui(Default::default(), |ui| {
-        let ctx = ui.ctx();
-        let row = library_row(&model("clip", "MOVIE"), "", "");
-        let drag = library_items("treeWidgetVideo", &[&row]);
-        egui::DragAndDrop::set_payload(ctx, drag.clone());
-
-        let saved = library_into_rundown(ctx);
-        assert_eq!(
-            egui::DragAndDrop::payload::<DragPayload>(ctx).as_deref(),
-            Some(&DragPayload::LibraryItem(drag.data.clone()))
-        );
-        restore_library_drag(ctx, saved);
-        assert_eq!(
-            egui::DragAndDrop::payload::<LibraryDrag>(ctx).as_deref(),
-            Some(&drag)
-        );
-
-        // Taken by the rundown: nothing is given back.
-        let saved = library_into_rundown(ctx);
-        let _ = egui::DragAndDrop::take_payload::<DragPayload>(ctx);
-        restore_library_drag(ctx, saved);
-        assert!(!egui::DragAndDrop::has_any_payload(ctx));
-
-        // Stored data is not the rundown's.
-        let data = LibraryDrag {
-            mime: caspar_panel_library::LIBRARY_DATA_ITEM_MIME,
-            data: "<treeWidgetData>,,scores".into(),
-        };
-        egui::DragAndDrop::set_payload(ctx, data);
-        assert!(library_into_rundown(ctx).is_none());
-        assert!(egui::DragAndDrop::has_payload_of_type::<LibraryDrag>(ctx));
-    });
-    out.textures_delta.clear();
 }

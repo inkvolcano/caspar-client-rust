@@ -239,11 +239,7 @@ pub fn rundown(ui: &mut Ui, cx: &mut PanelContext<'_>, compact: bool) {
         cx.hosted.rundown_vm_mut().set_compact_view(compact);
     }
     let hosted = &mut *cx.hosted;
-    // A Library drag is shown to the rundown as its own kind of payload for
-    // the rundown's frame, and given back if it did not land.
-    let library_drag = crate::host::drag_drop::library_into_rundown(ui.ctx());
     hosted.action.below(ui, |ui| hosted.rundown.ui(ui));
-    crate::host::drag_drop::restore_library_drag(ui.ctx(), library_drag);
 }
 
 /// Simple Mode's key grid (`SimpleModeWidget`), over the rundown.

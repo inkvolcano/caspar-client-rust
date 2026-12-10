@@ -16,10 +16,11 @@
 //! - [`drop_between`]: rows dragged from another rundown (the other split
 //!   pane or another tab) are pasted and taken from the source, unless the
 //!   source is locked, when they are copied.
-//! - [`library_into_rundown`] / [`restore_library_drag`]: the Library carries
-//!   its rows as a [`LibraryDrag`] and the rundown panel reads a
-//!   [`DragPayload`]; around the rundown panel's frame the one is shown to it
-//!   as the other.
+//!
+//! The rundown panel reads the Library's drag itself
+//! (`DragPayload::from_dnd`), so a Library row arrives here as
+//! `DragPayload::LibraryItem` with the Library's text, read by
+//! [`read_library_item`].
 //!
 //! Every function is generic over the command type, so the single rundown the
 //! window hosts today and the tabs workspace use the same rules.
@@ -31,14 +32,9 @@
 //! - A linked clone moved by dragging stays linked. The original pasted the
 //!   moved rows without `preserveCloneLinks`, which unlinked them.
 
-use std::sync::Arc;
-
-use eframe::egui;
-
 use caspar_common::drop_rules::{self, Place as DropPlace};
 use caspar_panel_library::drag::{decode, Dropped};
 use caspar_panel_library::{LibraryDrag, LibraryModel, LIBRARY_ITEM_MIME};
-use caspar_panel_rundown::model::DragPayload;
 use caspar_rundown::{Item, ItemData, ItemId, PasteOptions, Place, Rundown, RundownCommand};
 
 /// What a Library drop carries, read as the rundown reads it.
@@ -62,33 +58,6 @@ pub fn read_library_item(data: &str) -> Option<LibraryDropped> {
         Dropped::Items(models) => Some(LibraryDropped::Items(models)),
         Dropped::Preset(xml) => Some(LibraryDropped::Preset(xml)),
         Dropped::Data(_) => None,
-    }
-}
-
-/// Before the rundown panel's frame: a Library drag of rundown rows is shown
-/// to the rundown as a [`DragPayload::LibraryItem`], so its hover line and its
-/// drop take it. Returns the Library's own payload, for
-/// [`restore_library_drag`]. A stored-data drag is left alone: the rundown
-/// does not take it (`RundownTreeBaseWidget::mimeTypes`).
-pub fn library_into_rundown(ctx: &egui::Context) -> Option<Arc<LibraryDrag>> {
-    let drag = egui::DragAndDrop::payload::<LibraryDrag>(ctx)?;
-    if drag.mime != LIBRARY_ITEM_MIME {
-        return None;
-    }
-    egui::DragAndDrop::set_payload(ctx, DragPayload::LibraryItem(drag.data.clone()));
-    Some(drag)
-}
-
-/// After the rundown panel's frame: if the rundown did not take the drop,
-/// the Library gets its payload back (it draws the item count beside the
-/// pointer, and other targets read it). If the rundown took it, nothing is
-/// left to give back.
-pub fn restore_library_drag(ctx: &egui::Context, saved: Option<Arc<LibraryDrag>>) {
-    let Some(saved) = saved else {
-        return;
-    };
-    if egui::DragAndDrop::has_payload_of_type::<DragPayload>(ctx) {
-        egui::DragAndDrop::set_payload(ctx, (*saved).clone());
     }
 }
 

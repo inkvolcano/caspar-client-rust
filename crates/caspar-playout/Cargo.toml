@@ -1,10 +1,11 @@
 [package]
 name = "caspar-playout"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
 caspar-amcp = { path = "../caspar-amcp" }
+caspar-commands = { path = "../caspar-commands" }
 caspar-common = { path = "../caspar-common" }
 qtcompat = { path = "../qtcompat" }
