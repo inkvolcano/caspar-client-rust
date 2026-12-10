@@ -293,7 +293,7 @@ impl Services {
         };
         let mut open = true;
         let mut outcome = Outcome::Open;
-        egui::Window::new("Settings")
+        let shown = egui::Window::new("Settings")
             .collapsible(false)
             // The original's `resize(1000, 740)`.
             .default_size([1000.0, 740.0])
@@ -301,6 +301,9 @@ impl Services {
             .show(ctx, |ui| {
                 outcome = dialog.ui(ui, &mut env);
             });
+        if let Some(shown) = shown {
+            crate::a11y::modal_dialog(ctx, &shown.response, "Settings", Some("Search settings"));
+        }
         if self.settings_services.testing() {
             ctx.request_repaint_after(std::time::Duration::from_millis(50));
         }

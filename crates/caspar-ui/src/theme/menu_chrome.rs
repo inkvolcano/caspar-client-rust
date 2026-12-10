@@ -225,7 +225,13 @@ impl MenuChrome {
             .fill(Color32::TRANSPARENT)
             .stroke(Stroke::NONE)
             .min_size(egui::vec2(0.0, self.bar_height));
-        let (response, inner): (Response, _) = MenuButton::from_button(button).ui(ui, content);
+        let (response, inner): (Response, _) = MenuButton::from_button(button).ui(ui, |ui| {
+            // The open menu reads as "File menu", not a bare "menu".
+            crate::a11y::name_menu(ui, text);
+            content(ui)
+        });
+        // A QMenuBar entry reads as a menu ("File menu"), not a push button.
+        crate::a11y::menu_role(ui.ctx(), response.id, egui::accesskit::Role::Menu, None);
         let now = inner.is_some() || response.hovered();
         if now {
             let r = response.rect;

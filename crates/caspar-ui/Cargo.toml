@@ -27,7 +27,10 @@ caspar-amcp = { path = "../caspar-amcp" }
 caspar-panel-action = { path = "../caspar-panel-action" }
 caspar-sheets = { path = "../caspar-sheets" }
 # AccessKit: screen readers (item 120, docs/accessibility.md).
-eframe = { workspace = true, features = ["accesskit"] }
+# clipboard: text fields copy to and paste from the system clipboard (arboard,
+# and smithay-clipboard on Wayland); without it they only had the window's
+# own memory (item 281, docs/parity/clipboard.md).
+eframe = { workspace = true, features = ["accesskit", "clipboard"] }
 egui_dock = { workspace = true }
 caspar-panel-ndi = { path = "../caspar-panel-ndi" }
 qtcompat = { path = "../qtcompat" }

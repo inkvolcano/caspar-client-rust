@@ -223,6 +223,101 @@ fn splitter_name(rect: egui::Rect, panes: &[(egui::Rect, String)]) -> String {
     }
 }
 
+/// Gives a menu bar or menu entry the role Qt's menus have: a title or a
+/// submenu is a menu ("File menu"), an action a menu item, a checkable
+/// action a check menu item with its state. egui draws them all as push
+/// buttons, so Orca read "New Rundown Ctrl+N push button".
+pub fn menu_role(ctx: &egui::Context, id: egui::Id, role: Role, checked: Option<bool>) {
+    ctx.accesskit_node_builder(id, |node| {
+        node.set_role(role);
+        match checked {
+            Some(on) => node.set_toggled(if on {
+                egui::accesskit::Toggled::True
+            } else {
+                egui::accesskit::Toggled::False
+            }),
+            None => node.clear_toggled(),
+        }
+    });
+}
+
+/// Names an open menu (egui's popup `Ui` of kind menu) after the entry that
+/// opened it, as a `QMenu` carries its title.
+pub fn name_menu(ui: &egui::Ui, title: &str) {
+    // The content may sit in a scope inside the menu's own `Ui`.
+    let menu = ui
+        .stack()
+        .iter()
+        .find(|frame| frame.kind() == Some(egui::UiKind::Menu))
+        .map_or(ui.unique_id(), |frame| frame.unique_id);
+    ui.ctx()
+        .accesskit_node_builder(menu, |node| node.set_label(title));
+}
+
+/// Makes an egui window shown as a modal dialog read like a Qt `QDialog`:
+/// its node is a dialog named `title` (Orca says "Settings dialog"), and
+/// while it is open the keyboard focus stays in it. When the focus is
+/// nowhere or on the main window behind it (its first frame, or a click
+/// behind it), it goes to the dialog's first control, as `QDialog::exec`
+/// focuses the first widget in its tab chain. Popups the dialog opens (a
+/// combo box's list) keep theirs.
+///
+/// Before this the dialog opened with the focus left on the main window, so
+/// Tab walked the menu bar behind it and a screen reader never read it.
+///
+/// `first` names the control to start on when it is not the first one drawn
+/// (a search field below the dialog's buttons).
+pub fn modal_dialog(
+    ctx: &egui::Context,
+    window: &egui::Response,
+    title: &str,
+    first: Option<&str>,
+) {
+    ctx.accesskit_node_builder(window.id, |node| {
+        node.set_role(Role::Dialog);
+        node.set_label(title);
+        node.set_modal();
+    });
+    let layer = window.layer_id;
+    let focused = ctx.memory(|m| m.focused());
+    let first = ctx.viewport(|v| {
+        let pass = &v.prev_pass;
+        let focus_layer = focused
+            .and_then(|id| pass.widgets.get(id))
+            .map(|w| w.layer_id);
+        let outside = match focus_layer {
+            None => true,
+            Some(l) => l != layer && l.order == egui::Order::Background,
+        };
+        if !outside {
+            return None;
+        }
+        let nodes = v.this_pass.accesskit_state.as_ref().map(|s| &s.nodes);
+        let candidates = || {
+            pass.widgets
+                .get_layer(layer)
+                .filter(|w| w.enabled && w.sense.is_focusable())
+                .filter_map(|w| Some((w.id, nodes?.get(&w.id)?)))
+                // The title bar's own controls are not the dialog's.
+                .filter(|(_, n)| n.role() != Role::Unknown && n.label() != Some("Close window"))
+        };
+        first
+            .and_then(|name| candidates().find(|(_, n)| n.label() == Some(name)))
+            .or_else(|| candidates().next())
+            .map(|(id, _)| id)
+    });
+    if let Some(id) = first {
+        ctx.memory_mut(|m| m.request_focus(id));
+    }
+}
+
+/// Names the window's root accessibility node (a screen reader's "frame")
+/// after the window title. egui leaves it unnamed, so Orca said "frame" and
+/// Where Am I read nothing.
+pub fn name_window(ctx: &egui::Context, title: &str) {
+    ctx.accesskit_node_builder(egui::accesskit_root_id(), |node| node.set_label(title));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -458,10 +553,96 @@ mod tests {
         );
         assert_ne!(selected(&after), before, "Down moved the selection");
         assert_eq!(selected(&after).len(), 1);
+        // The tree points at the row the arrow moved to, so a screen reader
+        // reads that row (item 357: Orca said only "Rundown tree").
+        let tree_node = &after
+            .nodes
+            .iter()
+            .find(|(id, _)| *id == after.focus)
+            .unwrap()
+            .1;
+        let active = tree_node
+            .active_descendant()
+            .expect("the tree has the current row as its active descendant");
+        let row = after
+            .nodes
+            .iter()
+            .find(|(id, _)| *id == active)
+            .and_then(|(_, n)| n.label().map(str::to_owned));
+        assert_eq!(row.map(|r| vec![r]), Some(selected(&after)));
         // One more Tab leaves the rundown.
         let out = h.frame(vec![key(egui::Key::Tab, egui::Modifiers::NONE)], &draw);
         assert_ne!(focused(&out).map(|f| f.0), Some(Role::Tree));
         assert_ne!(focused(&out).map(|f| f.0), Some(Role::TreeItem));
+    }
+
+    /// The window's root node carries the window title, which Orca reads
+    /// as the frame's name (item 357).
+    #[test]
+    fn the_window_is_named_after_its_title() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let tree = frame(&ctx, |ui| {
+            super::name_window(ui.ctx(), "CasparCG Client v2.3.1 build 322 - show.xml");
+        });
+        let root = egui::accesskit_root_id().accesskit_id();
+        let node = &tree.nodes.iter().find(|(id, _)| *id == root).unwrap().1;
+        assert_eq!(node.role(), Role::Window);
+        assert_eq!(
+            node.label(),
+            Some("CasparCG Client v2.3.1 build 322 - show.xml")
+        );
+    }
+
+    /// A modal egui window reads as a named dialog and takes the focus
+    /// from the main window behind it, on the control asked for (item 357:
+    /// Settings opened with the focus left on the menu bar).
+    #[test]
+    fn a_modal_dialog_is_named_and_takes_the_focus() {
+        let ctx = context();
+        let draw = |ui: &mut egui::Ui| {
+            let behind = ui.button("Behind");
+            behind.request_focus();
+            let shown = egui::Window::new("Settings").show(ui.ctx(), |ui| {
+                let _ = ui.button("Reset");
+                let _ = ui.button("Search settings");
+            });
+            super::modal_dialog(
+                ui.ctx(),
+                &shown.unwrap().response,
+                "Settings",
+                Some("Search settings"),
+            );
+        };
+        // The first frame only fills egui's widget list.
+        frame(&ctx, draw);
+        let draw_free = |ui: &mut egui::Ui| {
+            let _ = ui.button("Behind");
+            let shown = egui::Window::new("Settings").show(ui.ctx(), |ui| {
+                let _ = ui.button("Reset");
+                let _ = ui.button("Search settings");
+            });
+            super::modal_dialog(
+                ui.ctx(),
+                &shown.unwrap().response,
+                "Settings",
+                Some("Search settings"),
+            );
+        };
+        frame(&ctx, draw_free);
+        let tree = frame(&ctx, draw_free);
+        let dialog = tree
+            .nodes
+            .iter()
+            .find(|(_, n)| n.role() == Role::Dialog)
+            .expect("the window is a dialog");
+        assert_eq!(dialog.1.label(), Some("Settings"));
+        assert!(dialog.1.is_modal());
+        assert_eq!(
+            focused(&tree),
+            Some((Role::Button, "Search settings".to_owned())),
+            "the focus went to the control asked for"
+        );
     }
 
     fn report(found: &[Unnamed]) -> String {
