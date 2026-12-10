@@ -28,7 +28,9 @@ What the first runs found (all fixed, pinned by
 - `QString::fromStdWString` drops one leading U+FEFF from every string value
   the client reads (`caspar_commands::ptree::from_std_wstring`).
 - `<grid>` is read as a float and converted to `int`; out of range that gives
-  `INT_MIN` on x86-64, where Rust's `as` saturated.
+  `INT_MIN` on x86-64, where Rust's `as` saturated. The arm64 builds of the
+  original saturate instead, so `build.sh` refuses to run off x86-64 and the
+  golden is always the x86-64 result (crates/caspar-commands/DIFFERENCES.md).
 - When reading fails part-way, `pasteXml` returns before settling trigger
   banks; `Rundown<Command>::open_xml` settled them anyway.
 
