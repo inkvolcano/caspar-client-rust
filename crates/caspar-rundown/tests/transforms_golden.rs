@@ -218,17 +218,16 @@ fn run_case(name: &str, text: &str) -> String {
     }
 
     let items: Vec<XmlItem> = rundown.tree().snapshot().iter().map(to_xml).collect();
-    let saved = rundown_xml::serialise_rundown(
-        &items,
-        read.allow_remote_triggering.unwrap_or(false),
-        "",
-    );
+    let saved =
+        rundown_xml::serialise_rundown(&items, read.allow_remote_triggering.unwrap_or(false), "");
     let _ = write!(out, "--- saved\n{}\n", String::from_utf8(saved).unwrap());
     out
 }
 
 fn golden(name: &str) -> String {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden").join(name);
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/golden")
+        .join(name);
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
 
@@ -276,8 +275,8 @@ fn transforms_match_the_original() {
         }
     }
     if std::env::var_os("BLESS_PORT").is_some() {
-        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/golden/transforms.port.golden");
+        let path =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden/transforms.port.golden");
         std::fs::write(path, &port_out).unwrap();
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));

@@ -41,7 +41,14 @@ pub mod types {
 
     /// The types whose command carries a `TransformData`
     /// (`getTransformFromCommand`).
-    pub const CONTENT: [&str; 6] = ["TEMPLATE", "MOVIE", "STILL", "AUDIO", "HTML", "IMAGESCROLLER"];
+    pub const CONTENT: [&str; 6] = [
+        "TEMPLATE",
+        "MOVIE",
+        "STILL",
+        "AUDIO",
+        "HTML",
+        "IMAGESCROLLER",
+    ];
 }
 
 /// One transform as a row sets it and as a media item embeds it. These are
@@ -269,7 +276,13 @@ impl<C: RundownCommand + TransformCommand> Rundown<C> {
         if extracted > 0 {
             if let Some(command) = C::transform_row(types::COMMIT, None, channel, videolayer) {
                 let insert_row = self.tree.row(current).unwrap_or(0);
-                let row = Item::new(types::COMMIT, types::COMMIT, types::COMMIT, &device_name, command);
+                let row = Item::new(
+                    types::COMMIT,
+                    types::COMMIT,
+                    types::COMMIT,
+                    &device_name,
+                    command,
+                );
                 self.tree.insert(Some(parent), insert_row, row);
                 inserted += 1;
             }

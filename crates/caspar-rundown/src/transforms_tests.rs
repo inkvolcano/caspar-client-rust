@@ -55,7 +55,12 @@ const FILL: Transform = Transform::Fill {
 fn absorb_takes_transform_rows_on_the_same_layer_and_removes_them() {
     let mut r = rundown(
         "G[o f m x]",
-        &[("o", "OPACITY"), ("f", "FILL"), ("m", "MOVIE"), ("x", "SEPARATOR")],
+        &[
+            ("o", "OPACITY"),
+            ("f", "FILL"),
+            ("m", "MOVIE"),
+            ("x", "SEPARATOR"),
+        ],
     );
     set(&mut r, "o", &[Transform::Opacity(0.5)]);
     set(&mut r, "f", &[FILL]);
@@ -75,7 +80,12 @@ fn absorb_takes_transform_rows_on_the_same_layer_and_removes_them() {
 fn absorb_leaves_rows_on_another_channel_or_layer() {
     let mut r = rundown(
         "G[a b c m]",
-        &[("a", "OPACITY"), ("b", "OPACITY"), ("c", "OPACITY"), ("m", "STILL")],
+        &[
+            ("a", "OPACITY"),
+            ("b", "OPACITY"),
+            ("c", "OPACITY"),
+            ("m", "STILL"),
+        ],
     );
     cmd(&mut r, "a").channel = 2;
     cmd(&mut r, "b").videolayer = 20;
@@ -117,7 +127,10 @@ fn a_transform_row_with_no_value_of_its_own_absorbs_its_default() {
 
 #[test]
 fn absorb_only_looks_at_the_items_own_group() {
-    let mut r = rundown("a G[m H[b]]", &[("a", "OPACITY"), ("m", "MOVIE"), ("b", "OPACITY")]);
+    let mut r = rundown(
+        "a G[m H[b]]",
+        &[("a", "OPACITY"), ("m", "MOVIE"), ("b", "OPACITY")],
+    );
     pick(&mut r, "m");
     assert_eq!(r.absorb_transforms(), Some(0));
     assert_eq!(outline(&r), "a G[m H[b]]");
@@ -139,7 +152,10 @@ fn absorb_does_nothing_at_top_level_or_on_a_row_that_is_not_media() {
 
 #[test]
 fn absorb_is_one_undo_step() {
-    let mut r = rundown("G[a m b]", &[("a", "OPACITY"), ("m", "MOVIE"), ("b", "FILL")]);
+    let mut r = rundown(
+        "G[a m b]",
+        &[("a", "OPACITY"), ("m", "MOVIE"), ("b", "FILL")],
+    );
     pick(&mut r, "m");
     r.absorb_transforms();
     assert_eq!(r.undo_stack().count(), 1);
@@ -186,7 +202,10 @@ fn extract_puts_rows_above_the_item_last_first_with_a_commit() {
         ]
     );
     assert!(cmd(&mut r, "m").transforms.is_empty());
-    assert_eq!(statuses(&r.take_effects()), ["Extracted 8 transform(s) from item"]);
+    assert_eq!(
+        statuses(&r.take_effects()),
+        ["Extracted 8 transform(s) from item"]
+    );
 
     let g = id(&r, "G");
     let rows = r.tree().children(Some(g)).to_vec();
@@ -240,7 +259,10 @@ fn extract_with_only_unextractable_transforms_changes_nothing_but_still_reports(
     assert_eq!(r.extract_transforms(), Some(0));
     assert_eq!(types_in(&r, "G"), ["MOVIE"]);
     assert_eq!(cmd(&mut r, "m").transforms, vec![anchor]);
-    assert_eq!(statuses(&r.take_effects()), ["Extracted 0 transform(s) from item"]);
+    assert_eq!(
+        statuses(&r.take_effects()),
+        ["Extracted 0 transform(s) from item"]
+    );
     assert_eq!(r.undo_stack().count(), 0);
 }
 
@@ -260,7 +282,11 @@ fn extract_does_nothing_without_transforms_at_top_level_or_on_other_rows() {
 #[test]
 fn extract_is_one_undo_step() {
     let mut r = rundown("G[m]", &[("m", "MOVIE")]);
-    set(&mut r, "m", &[Transform::Opacity(0.5), Transform::Volume(0.0)]);
+    set(
+        &mut r,
+        "m",
+        &[Transform::Opacity(0.5), Transform::Volume(0.0)],
+    );
     pick(&mut r, "m");
     r.extract_transforms();
     assert_eq!(r.undo_stack().count(), 1);
