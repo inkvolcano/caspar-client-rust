@@ -799,3 +799,35 @@ async fn the_chain_crosses_tabs_on_the_server_and_its_shadow() {
         );
     }
 }
+
+// ---------------------------------------------------------------------------
+// Auto-Loop and opening a rundown
+// ---------------------------------------------------------------------------
+
+/// Rows read with Auto-Loop on, through the rundown file, wait for Play: the
+/// original starts looping them while the file opens (known C++ issue #55).
+// difference: onair/auto-loop-starts-when-item-played
+#[test]
+fn rows_read_with_auto_loop_on_wait_for_play() {
+    let looping = |row: String| {
+        row.replace("<autoloop>false</autoloop>", "<autoloop>true</autoloop>")
+            .replace(
+                "<autoloopdelay>5</autoloopdelay>",
+                "<autoloopdelay>1</autoloopdelay>",
+            )
+    };
+    let first = [
+        looping(still("Looping still", 0, false)),
+        looping(group("Looping group", false, &[still("Inside", 0, false)])),
+    ];
+    let mut window = Window::new(&first, &[still("x", 0, false)]);
+    window.run_until(5000);
+    assert_eq!(window.take_sent(), []);
+
+    // Played, the still loops every second.
+    window.press(6000, 0, "Looping still", PlayoutType::Play);
+    window.run_until(8500);
+    let sent = window.take_sent();
+    assert_eq!(sent.first(), Some(&(6000, play("Looping still"))));
+    assert!(sent.len() >= 3, "the loop played again: {sent:?}");
+}

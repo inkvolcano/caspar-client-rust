@@ -9,6 +9,11 @@
 //! One test in its own binary: it sets HOME and counts the process's tracked
 //! children, which other tests would disturb.
 
+#![allow(
+    clippy::disallowed_methods,
+    reason = "tests and examples may wait for threads, servers and clocks"
+)]
+
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
@@ -109,6 +114,8 @@ fn quitting_with_everything_running_leaves_nothing_behind() {
             if cfg!(windows) { "USERPROFILE" } else { "HOME" },
             home.path(),
         );
+        // Windows takes the home folder from the profile, not %USERPROFILE%.
+        std::env::set_var("CASPAR_TEST_HOME", home.path());
     }
     let client_dir = home.path().join(".CasparCG").join("Client");
 
@@ -256,6 +263,11 @@ fn quitting_with_everything_running_leaves_nothing_behind() {
     wait_until("the cache server to stop", Duration::from_secs(5), || {
         TcpStream::connect(("127.0.0.1", cache_port)).is_err()
     });
+
+    // Every task the managers' runtime ran ended on its own (item 355): the
+    // connections, their event forwarders, the sheet resolver's timers,
+    // OSC, GPI and the library. None was left for the runtime to cancel.
+    assert_eq!(services.core.tasks_left_at_shutdown(), Some(0));
 
     // No program left running, the Shell Command's included.
     assert_eq!(child_process::running(), 0);

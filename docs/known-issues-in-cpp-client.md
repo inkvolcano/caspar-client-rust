@@ -68,6 +68,25 @@ Severity:
 | 52 | Duration | Degraded | The Duration (iNews) counter never counts down; its total reads `:00` | any item with a duration |
 | 53 | OSC | Degraded | On 59.94/29.97 channels the frame rate is read as 60000/30000, so end-of-clip AutoPlay waits for the clip's last report | any AutoPlay chain after a clip on a 59.94 or 29.97 channel |
 | 59 | DB | Degraded | A new database has no `DurationUnit` row: rows show a Duration in frames that plays in milliseconds | every new install, until the unit is chosen once |
+| 103 | Clock | Minor | The clocks change up to a second after the real second, and now and then skip or repeat a second | always |
+| 65 | Rundown | Degraded | A 2,000-item rundown takes 1.27 GB and 17-41 s to open; under full OSC an arrow key takes 216 ms to show, one in four over a second | large shows (many rows, many servers sending OSC) |
+| 66 | Recovery | Degraded | After a crash with ten rundowns open, the tenth recovered rundown is read over the ninth and the copies are deleted | ten tabs open at a crash |
+| 67 | Auto-save | Degraded | Every auto-save holds the window 430-500 ms with nine 2,000-item rundowns, even when nothing changed | large shows with auto-save on |
+| 55 | Auto-Loop | On-air | An item with Auto-Loop on starts looping to air as soon as the rundown is opened, before Play | opening any rundown with an Auto-Loop movie, still, template or group |
+| 68 | AMCP | Degraded | A refused `VERSION` makes the client save the server with two channels, channel 1's format `INFO` | a server that refuses `VERSION` |
+| 69 | AMCP | Minor | A refused listing turns the next listing's header into an item (a `CLS` refusal adds a template named `200 TLS OK`), and a refused `DATA LIST` never shows on the Server Status line | a server with a stale `_media` cache, or one refusing a listing |
+| 71 | Shadow | On-air | Route Video Layer sends shadow servers `PLAY <layer>-<layer>` on Play after Load | any loaded Route Video Layer row with a shadow server |
+| 73 | Preview | On-air | With PVW on, an auto-play group plays its later rows on program, and Stop leaves them there | F2 on an auto-play group in preview mode |
+| 74 | Preview | On-air | Load on the preview channel, then Play, sends a bare `PLAY` to an empty program layer | Shift+F3 then F2 on a media row |
+| 78 | Network | Degraded | On Linux with `http_proxy` set, server connections are tunnelled through the web proxy and usually never connect | a proxy in the environment |
+| 79 | Rundown | Degraded | A clock set back while a clip plays hides its frozen-clip alarm | NTP correction, setting the time |
+| 75 | Rundown | Degraded | A movie row never shows its time display (in point, time, out point, bar): it is laid out at zero width | every movie that plays |
+| 76 | Rundown | Minor | Output and control rows show channel badge 1-10 (or layer 10) until first deselected | opening any rundown with those rows |
+| 77 | Rundown | Minor | A linked clone keeps showing its old notes and bank badge after it was synced | linked clones that differ, e.g. after open |
+| 95 | Rundown | On-air | Ctrl+Left on a group inside a group (with rows) crashes the client | moving an inner group out |
+| 96 | Rundown | On-air | Delete, Ctrl+X or a drag with a group and a row inside it both selected crashes the client | Ctrl+clicking a group and one of its rows |
+| 97 | Rundown | Degraded | Ctrl+Up/Down on a group empties every group inside it | moving a group that holds a group |
+| 99 | Layout | Minor | The Audio Levels loudness readout is cut to "LO"/"LU" in a column under 392 px | Audio Levels in a narrow side column, with a server |
 
 ## 1. AMCP: the client goes deaf to a server after a `400` reply
 
@@ -913,6 +932,7 @@ Severity:
 - **Fix in C++:** start the countdown in `autoLoopChanged` only when the
   item is playing, or not while reading properties.
 - **Rust:** the loop starts on Play, kept by nick's choice (`crates/caspar-onair/DIFFERENCES.md`).
+
 ## 60. Command gateway: an exit followed by its own entrance crashes the client (suspected, unconfirmed)
 
 - **Status:** suspected from reading the source; the C++ client was not run.
@@ -993,6 +1013,483 @@ Severity:
   (`LibraryPanel::on_devices_at_start`), so a show file and an operator's
   habits carry over; the duplicate-name refusal belongs with the Settings
   decision. Found by the Library differential test (item 366).
+
+## 65. Large shows: a widget per rundown row, and a UI thread saturated by OSC
+
+- **Where:** `src/Widgets/Rundown/RundownTreeBaseWidget.cpp` (`readRundown`
+  and `pasteSelectedItems` make an `AbstractRundownWidget` per row, set with
+  `QTreeWidget::setItemWidget`); OSC is handled on the same UI thread.
+- **Effect:** in the stress show of work item 149 (2,000-item rundowns,
+  50,000 clips on eight servers, OSC at 50 Hz from each), each rundown takes
+  about 1.27 GB and 17 s to open (41 s once a few are open), so nine tabs
+  use 11.7 GB; the OSC stream alone keeps one core busy, and a Down arrow in
+  the rundown takes 216 ms to show (median), with one key in four waiting
+  over a second.
+- **Reproduce:** `python3 tools/perf/stress-compare.py --cpp <client>`
+  (`docs/performance-stress.md`).
+- **Fix in C++:** a model/view rundown (`QTreeView` with a delegate that
+  paints rows) instead of a widget per row; OSC parsing off the UI thread
+  with coalesced updates.
+- **Rust:** paints only the rows on screen from a plain model and rebuilds
+  a tab's rows only when they change: about 320 MB for ten such rundowns,
+  opened in about 3 s, an arrow key handled within 17 ms (median, 35 ms
+  p95).
+
+## 66. Recovery: with a full window the last rundown is lost
+
+- **Where:** `MainWindow::offerAutoSaveRecovery`. Each copy fires a
+  `NewRundownEvent` and is read into `activeTreeWidget()`; the copies are
+  deleted afterwards with `RundownWidget::clearAutoSaves()`.
+- **Effect:** the window holds ten tabs. After a crash with ten rundowns
+  open, the empty start tab plus nine recovered ones fill it, so the tenth
+  `NewRundownEvent` opens nothing and the tenth copy is read over the ninth
+  recovered rundown. Both are gone once the copies are deleted: one of the
+  ten rundowns is lost, with no message.
+- **Fix in C++:** check that a tab was opened before reading into it, and
+  read into the empty start tab first; keep a copy that was not opened.
+- **Rust:** reads a copy into an empty untitled tab when the window is full
+  (`ui/recovery-fills-the-empty-tab`). The nightly stress workflow kills the
+  window with ten 2,000-item rundowns open and checks that all ten come back
+  exactly (`stress_show --crash` / `--recover`). Found by item 288.
+
+## 67. Auto-save: every tick freezes the window to serialise every rundown
+
+- **Where:** `RundownWidget::autoSaveTick` calls
+  `RundownTreeWidget::writeAutoSaveCopy` for every tab on the GUI thread;
+  each serialises its whole rundown to compare it with the last copy.
+- **Effect:** with nine 2,000-item rundowns open, each auto-save holds the
+  window (and with it keys, hotkeys and OSC triggers) for 430 ms when
+  nothing changed and 500 ms when every rundown is written
+  (`oracle/stress_probe`).
+- **Fix in C++:** remember whether the rundown changed since the last copy
+  (the undo stack's clean index) instead of serialising it, and write the
+  copy on another thread.
+- **Rust:** copies two tabs' rows a frame and serialises, compares and
+  writes them on an "auto-save" thread: input is handled within 11 ms
+  (p95) while ten such rundowns are saved (`ui/auto-save-on-another-thread`). Found by
+  item 288.
+## 68. AMCP: a refused VERSION rewrites the server's channels
+
+- **Where:** issue 2's missing `resetDevice()` (`CasparDevice.cpp:681-692`),
+  then `CasparDevice.cpp:757-760` and `LibraryManager::infoChanged`
+  (`src/Core/LibraryManager.cpp:123-131`).
+- **Effect:** on connect the client asks `VERSION SERVER` then `INFO`. When
+  `VERSION` is refused, the `INFO` reply is read with the refusal in front
+  of it, so the `INFO` handler drops the refusal as "the header" and reads
+  `200 INFO OK` as channel 1. The server is saved with one channel too many
+  and channel 1's format `INFO` (`Device.Channels` 2,
+  `ChannelFormats` `INFO,1080i5000` for a one-channel server), every lookup of
+  that format logs `QSqlQuery::value: not positioned on a valid record`, and
+  the refusal stays on the Server Status line although the listings that
+  follow succeed. It is put right at the next connect whose `VERSION` is
+  answered.
+- **Reproduce:** `oracle/server_errors` (block "only VERSION answered with
+  501"), or any fake server that answers `VERSION SERVER` with
+  `404 VERSION ERROR`; then `SELECT Channels, ChannelFormats FROM Device`.
+- **Fix in C++:** issue 2's `resetDevice()`.
+- **Rust:** every reply is read as itself (`amcp/parser-resets-after-failed-reply`);
+  the channels are not touched and the line clears when the next listing
+  comes in (docs/parity/server-errors.md).
+
+## 69. AMCP: a refused listing turns the next listing's header into an item
+
+- **Where:** as issue 68, in the `CLS`, `TLS`, `DATA LIST` and
+  `THUMBNAIL LIST` handlers (`CasparDevice.cpp:693-822`), which each drop the
+  first line as the header.
+- **Effect:** after a refused listing the next one's header becomes its first
+  item. A server with a stale `_media` cache (`501 CLS FAILED`, the case the
+  Server Status advice was written for) gives the Library a template named
+  `200 TLS OK`, kept in the database until `TLS` is next answered. After a
+  refused `DATA LIST` the next reply is the `THUMBNAIL LIST`, whose handler
+  splits `200 THUMBNAIL LIST OK` and reads past the end of the parts
+  (`.at(1)`), and the `DATA LIST` refusal never shows on the Server Status
+  line (seen in the capture; the path from one to the other was not traced).
+- **Reproduce:** `oracle/server_errors`, blocks "only CLS/DATA answered with
+  501".
+- **Fix in C++:** issue 2's `resetDevice()`.
+- **Rust:** listings are read as themselves and a refused `DATA LIST` is shown
+  like any other refusal (docs/parity/server-errors.md).
+## 70. Preview: full-range clips show too much red and too little blue
+
+- **Where:** Qt Multimedia, `qvideotexturehelper.cpp` `colorMatrix()` (6.5.3,
+  and still in Qt's development branch, December 2026): the full-range BT.601
+  matrix has red 1.772 and blue 1.42 times the colour difference where the
+  standard has 1.402 and 1.772, and green weights of -0.1646/-0.57135 for
+  -0.344/-0.714; full-range BT.2020's green is off the same way.
+  `QVideoFrame::toImage()` uses it, and `PreviewWidget` draws that image.
+- **Effect:** every MJPEG or other full-range (`yuvj`) clip in the Preview
+  panel has red about 18 % too strong and blue about 18 % too weak. Video-range
+  clips (almost all broadcast material) are right.
+- **Fix in C++:** not in the client: Qt's bug. Converting the frame itself
+  (`QVideoFrame::map()` and the standard matrix) would avoid it.
+- **Rust:** matches the C++ client's colours on purpose
+  (`media::picture::qt_full_range_mix`), so both clients' previews look the
+  same; dropping the mix gives the correct colours. Found by item 393
+  ([docs/visual/video-drawing.md](visual/video-drawing.md)).
+## 72. A clip that ends on its last frame raises the FROZEN alarm
+
+- **Where:** `RundownMovieWidget::updateOscWidget` sets
+  `fileModel.setTotalTime(0)` (with the name, time and frame rate) every time
+  it has used a full set of OSC values, and `checkFrozen` passes
+  `fileModel.getTotalTime()` to `FrozenRules::isFrozen`.
+- **Effect:** the rule's "not at its end, where a clip that has finished holds
+  its last frame" never applies, because the total it sees is 0 almost all
+  the time. Three seconds after every clip that ends without another item
+  taking its layer, the row shows FROZEN, the status line shows
+  `FROZEN: <clip> on <server> channel <n> has not moved for three seconds`
+  in red for 8 s, and the channel's lock button flashes `!` in Server Status.
+  A reload of the rundown raises it again. Seen in the status bar show
+  (`tools/acceptance/status-show.txt`, item 412) with the fake server holding
+  the last frame as a 2.x server does.
+- **Fix in C++ (decided, nick 2026-12-10: fix both):** keep the last
+  reported total for the frozen check (a `lastTotal` member set in
+  `timeSubscriptionReceived` next to `lastTime`) and pass `isFrozen` the
+  clip's out point, `ClipWindow::from(lastTime, lastTotal, getClip(),
+  getTotalClip()).out`, instead of `fileModel.getTotalTime()`. The total
+  alone is the file's length, so a row with a Length (out point before the
+  file's end) would still alarm when it stops on its out point. In
+  `oracle/decided_fixes/apply.py`.
+- **Rust:** keeps the last reported total (`FrozenWatch::total`) and judges
+  the end against the same out point, so neither a finished clip nor a
+  trimmed one alarms (`onair/finished-clip-is-not-frozen`).
+
+## 71. Shadow servers: Route Video Layer plays the wrong channel after a Load
+
+- **Where:** `RundownRouteVideolayerWidget::executePlay`
+  (`RundownRouteVideolayerWidget.cpp:340`) sends each shadow server
+  `deviceShadow->play(getVideolayer(), getVideolayer())`: the video layer
+  where the channel belongs. The item's own server gets
+  `play(getChannel(), getVideolayer())`.
+- **Effect:** a Route Video Layer row that was loaded (F3) and then played
+  (F2) plays layer 49 of channel 2 on the main server but sends the backup
+  `PLAY 49-49`, which a server with fewer channels refuses and one with
+  enough channels plays on the wrong one. Route Channel does not have it.
+- **Reproduce:** a shadow server, a Route Video Layer row on layer 49; Load,
+  then Play. `oracle/playout_window/build.sh <client> playout_window_pvw`
+  records it (`shadow: PLAY 49-49`).
+- **Fix in C++:** `deviceShadow->play(this->command.getChannel(), this->command.getVideolayer())`.
+- **Rust:** fixed: every server gets `PLAY <channel>-<layer>`
+  (`playout/route-videolayer-shadow-play-after-load`). Found by item 160.
+
+## 73. Preview mode: an auto-play group plays all but its first row on program
+
+- **Where:** `RundownTreeWidget::executeCommand` sets the channel override
+  (`applyPreviewOverride`) on the row it plays; `autoPlayRundownItem` hands
+  over to the next row without it.
+- **Effect:** with PVW on (Ctrl+P), F2 on an auto-play group of three stills
+  plays the first on the preview channel (`PLAY 2-71`) and the next two on
+  program (`PLAY 1-72`, `PLAY 1-73`): a check on preview goes to air. F1
+  then stops all three on the preview channel (`STOP 2-71..2-73`), so the two
+  on air stay. A looping group's second row likewise plays on program every
+  round.
+- **Reproduce:** `oracle/playout_window/build.sh <client> playout_window_pvw`,
+  the "Auto-play group" and "Looping auto-play group" timing rows.
+- **Fix in C++:** apply the override to each row `autoPlayRundownItem` plays
+  when the chain was started with the redirect.
+- **Rust:** fixed (`rundown/pvw-auto-play-chain-stays-on-preview`). Found by
+  item 160.
+
+## 74. Preview mode: Load on preview, then Play, plays nothing
+
+- **Where:** the media widgets (`RundownStillWidget::executePlay` and the
+  others with a `loaded` flag) remember that they were loaded, not on which
+  channel.
+- **Effect:** Shift+F3 (Load with the preview modifier) sends
+  `LOADBG 2-10 "IMAGE"`; F2 then clears the preview layer (`CLEAR 2-10`) and
+  sends a bare `PLAY 1-10` to program, where nothing was loaded: the take
+  shows nothing, on the main server and the backup.
+- **Reproduce:** `oracle/playout_window/build.sh <client> playout_window_more`,
+  any media row's `keyheld shift F3` then `key F2`.
+- **Fix in C++:** remember the channel of the Load, and send the full `PLAY`
+  when the Play goes to another channel.
+- **Rust:** fixed (`playout/play-after-load-on-another-channel-sends-full-play`).
+  Found by item 160.
+
+## 80. Database: a save that times out locks the other client out
+
+- **Where:** `DatabaseManager` runs each change in a transaction and ignores
+  a failed `COMMIT`. When another program (such as a second client) is
+  reading the database for longer than the 5 s busy timeout, `COMMIT`
+  fails with "database is locked" and the transaction stays open, holding
+  SQLite's PENDING lock.
+- **Effect:** the change is not saved and only the log says so. Until this
+  client's next change, the other client cannot even read the database:
+  its own reads and writes fail.
+- **Reproduce:** `oracle/two_clients_db/build.sh <client>` (`cpp-cpp.txt`).
+- **Fix in C++:** check `commit()`, and on failure roll back and tell the
+  operator.
+- **Rust:** rolled back at once and shown on the status bar
+  (caspar-db `db/failed-commit-rolled-back-shown`).
+
+## 81. Two clients on one home: a clean quit deletes the other's recovery copies
+
+- **Where:** `RundownWidget::checkForSaveBeforeQuit` ends with
+  `clearAutoSaves()`, which deletes every file in
+  `~/.CasparCG/Client/AutoSave`; `autoSaveTick()` names a copy after the
+  rundown alone; `offerAutoSaveRecovery` offers every copy it finds.
+- **Effect:** with two clients running for one user, quitting one deletes
+  the other's recovery copies; two rundowns of the same name overwrite each
+  other's copy; a client started next to a running one offers that client's
+  live copies for recovery and deletes them after Open.
+- **Fix in C++:** mark each running client's copies (a lock file per
+  session) and leave those of a client that is still running.
+- **Rust:** each client claims its copies with a locked session file
+  (caspar-rundown-io `rundown-io/two-clients-keep-their-copies`, PR #292).
+
+## 78. Linux proxy: server connections go through the web proxy
+
+- **Where:** Qt 6 asks the system for a proxy for every `QTcpSocket`
+  (`QT_USE_SYSTEM_PROXIES`, on by default). With the distribution's Qt on
+  Linux that is libproxy, which answers `http_proxy` for a TCP connection too.
+  `AmcpDevice`, `RepositoryDevice` and the Inspector's NDI LIST never set a
+  proxy of their own.
+- **Effect:** on a Linux machine with `http_proxy` set (common on managed
+  desktops), every server connection is sent as `CONNECT host:5250` to the
+  web proxy. Most proxies only tunnel port 443, so the servers never connect,
+  unless each is listed in `no_proxy`.
+- **Reproduce:** `oracle/network_env/build.sh` (the `proxy` golden shows
+  `tcp=http ...`); by hand, `http_proxy=http://127.0.0.1:3128 casparcg-client`
+  with a recording proxy on 3128 sees `CONNECT <server>:5250 HTTP/1.1`.
+- **Fix in C++:** `socket->setProxy(QNetworkProxy::NoProxy)` in `AmcpDevice`,
+  `RrupDevice` and the NDI LIST socket.
+- **Rust:** server, repository and NDI LIST connections never use a proxy;
+  web requests use the system proxy as Qt does (`docs/network-environment.md`).
+
+## 79. Frozen-clip alarm: a clock set back hides a freeze
+
+- **Where:** `RundownMovieWidget::checkFrozen` compares
+  `QDateTime::currentMSecsSinceEpoch()` with the wall time of the clip's last
+  time change (`FrozenRules::isFrozen`), while the check itself runs on a
+  monotonic `QTimer`.
+- **Effect:** if the clock is set back (NTP correction, an operator fixing
+  the time) between a clip's last time change and the check, the check finds
+  less than the alarm time has passed, does not raise the alarm and is not
+  looked at again: a frozen clip is never flagged.
+- **Fix in C++:** keep the last change as a `QElapsedTimer`.
+- **Rust:** the on-air engine's clock is monotonic for every timer, the frozen
+  check included (`docs/clocks.md`).
+## 75. Rundown: a movie row never shows its time display
+
+- **Where:** `RundownWidgetHelper::setupChannelBadge` turns `frameStatus` into
+  an overlay with a `QHBoxLayout` and sizes it to its `sizeHint()`
+  (`FrameStatusOverlay::reposition`). `OscTimeWidget` (`OscTimeWidget.ui`)
+  has no layout of its own, so its size hint is invalid and the layout gives
+  it zero width; its labels and bar are clipped away.
+- **Effect:** while a movie plays, `updateOscWidget` fills in the in point,
+  the time and the out point and shows the widget, but nothing of it is seen.
+  Only the Duration label changes (to the OSC length).
+- **Fix in C++:** give `OscTimeWidget` a fixed width (or a `sizeHint`
+  override), e.g. `widgetOscTime->setFixedWidth(220)`.
+- **Rust:** the row draws its time display
+  (`panel-rundown/movie-time-display-shown`). Found by the row text oracle
+  (item 411, `oracle/row_text`): the widget measured 0 by 36 px.
+
+## 76. Rundown: output and control rows show a wrong channel badge until deselected
+
+- **Where:** Custom Command, GPI Output, HTTP GET/POST, OSC Output, Playout
+  Command and Shell Command widgets call `setupChannelBadge(..., 1, 10)` in
+  their constructor and have no `channelChanged` slot; Clear Output, Commit,
+  File Recorder, Print and Reset update the channel but not the layer.
+  `RundownTreeWidget::currentItemChanged` rewrites a badge to the command's
+  channel and layer only when its row leaves the selection.
+- **Effect:** after opening a rundown those rows read "1-10" (or "<channel>-10")
+  whatever their channel, until each has been selected and deselected once.
+- **Fix in C++:** call `updateChannelBadge` with the command's channel and
+  layer when the row is filled in.
+- **Rust:** the badge shows the command's channel and layer from the start
+  (`panel-rundown/badge-channel-from-start`). Found by the row text oracle
+  (item 411).
+
+## 77. Rundown: a linked clone keeps showing its old notes and bank badge
+
+- **Where:** `CloneGroupRegistry::syncFromSource` calls
+  `sibling->blockSignals(true)` around `readProperties`, so the sibling's
+  widget never hears `notesChanged`, `triggerBankChanged` and the rest.
+- **Effect:** a row synced to its linked clone (on open, or after an edit to
+  the other row) keeps showing its old notes, bank badge and other labels
+  until something else redraws them; what it plays is the new values.
+- **Fix in C++:** after the sync, have each sibling's widget re-read its
+  command (or emit the signals the widget listens to).
+- **Rust:** rows are drawn from the command every frame
+  (`panel-rundown/linked-clone-rows-show-synced`). Found by the row text
+  oracle (item 411).
+## 95. Rundown: Ctrl+Left on a group inside a group crashes the client
+
+- **Severity:** On-air (the client exits).
+- **Where:** `RundownTreeBaseWidget::moveItemOutOfGroup`
+  (`src/Widgets/Rundown/RundownTreeBaseWidget.cpp`). For an inner group it
+  takes the row out of its parent with `takeChild`, then clones its rows
+  from `itemWidget(child, 0)`. A row taken out of the tree has no item
+  widgets any more, so the clone is made from a null widget.
+- **Effect:** with a group inside a group current, Ctrl+Left (Move Item Out
+  of Group) ends the client with a segmentation fault, whenever the inner
+  group has rows. An empty inner group moves out fine.
+- **Reproduce:** group two rows (Ctrl+G), select both rows inside it and
+  group them again, make the inner group current and press Ctrl+Left. Found
+  by the selection oracle (`oracle/selection`, item 425), which skips the
+  step and prints "skipped (crash)".
+- **Fix in C++:** read the item widgets before `takeChild`, as the top-level
+  branch does, or clone from the command XML.
+- **Rust:** `Rundown::move_item_out_of_group` moves the inner group with its
+  rows, and the selection and current row follow the rules the oracle shows
+  for every other row.
+
+## 96. Rundown: deleting a group together with a row in it crashes the client
+
+- **Severity:** On-air (the client exits).
+- **Where:** `RundownTreeBaseWidget::removeSelectedItems` (Delete, Ctrl+X,
+  Remove, and Group, which calls it) and the same-rundown branch of
+  `dropMimeData` (a drag inside the rundown). Both walk the selected rows
+  (`selectedItems()`, in the order they were picked; the drag walks it
+  backwards) and delete each one; a group deletes its rows with it. A row
+  that was picked after its group (before it, for a drag) is then deleted a
+  second time from freed memory.
+- **Effect:** with a group and a row inside it both selected (Ctrl+click the
+  group, then a row in it), Delete or Ctrl+X ends the client with a
+  segmentation fault. A drag of a row and then its group does the same. The
+  other order works.
+- **Reproduce:** group two rows, Ctrl+click the group and then its first
+  row, press Delete. Found by the selection oracle (`oracle/selection`, item
+  425), which skips such steps and prints "skipped (crash)".
+- **Fix in C++:** skip rows whose group is also selected (or delete groups
+  last).
+- **Rust:** `Rundown::remove_selected_items` and the drop path skip rows that
+  are already gone, so the group and its rows are deleted once.
+
+## 97. Rundown: moving a group up or down empties the groups inside it
+
+- **Severity:** Degraded (rows lost from the rundown; Undo brings them back).
+- **Where:** the group branch of `RundownTreeBaseWidget::moveItemUp` and
+  `moveItemDown` (`src/Widgets/Rundown/RundownTreeBaseWidget.cpp`). The group
+  is rebuilt one row above or below by cloning its widget and the widgets of
+  its direct rows; the rows of a group inside it are never cloned, and the
+  old group is then deleted with them.
+- **Effect:** Ctrl+Up or Ctrl+Down on a group that holds a group with rows
+  leaves the inner group empty and closed. The lost rows are gone from the
+  rundown and from the next save.
+- **Reproduce:** group two rows (Ctrl+G), group the first row inside it
+  again, make the outer group current and press Ctrl+Up. Found by the
+  selection oracle (`oracle/selection`, item 425), which skips such steps
+  and prints "skipped (#97)".
+- **Fix in C++:** clone the inner groups' rows too, as `groupItems` does
+  for inner groups, or move the item with `takeChild`/`insertChild`.
+- **Rust:** `Rundown::move_item` moves the group with everything in it.
+
+## 100. Rows dropped from another program delete the rows selected where they land
+
+- **Status:** confirmed: the C++ client (main, Linux, Xvfb) and the Rust
+  client side by side, rows dragged from the Rust window onto the C++ one
+  (`crates/caspar-dnd/README.md`); a second C++ client as the source does the
+  same.
+- **Where:** `RundownTreeBaseWidget::dropMimeData` (`application/rundown-item`
+  branch). A drag from another program has no `dragSourceWidget`, so the drop
+  takes the "same-tree drop" branch: it pastes the clipboard (the source
+  program put the rows there) and then deletes `selectedItems()` of the
+  rundown it was dropped on, as if those were the rows being moved.
+- **Effect:** the rows the operator had selected in the target rundown are
+  gone, along with any of them on air or queued for autoplay. One Ctrl+Z
+  undoes the whole drop, the paste with it.
+- **Reproduce:** two clients side by side; select a row in the first; drag a
+  row from the second onto the first.
+- **Fix in C++:** when `dragSourceWidget` is null, paste and stop (a copy
+  from another program), as the cross-tree branch does for a locked source.
+- **Under Wayland nothing lands at all** (item 419, `tools/wayland/dnd.py`
+  with sway 1.9 and Qt 6.4.2, from the Rust client and from a second C++
+  client alike): Wayland tells a program what is on the clipboard only while
+  it has the keyboard, and the window a drag is dropped on does not, so the
+  paste finds no rows and the drop stops before the delete. The rows were in
+  the drag's own `application/rundown-item` data all along; reading those
+  instead of the clipboard fixes this too.
+- **Rust:** rows from another program land as a copy and nothing of the
+  target's is removed (`ui/rows-from-another-program-land-copy`), under
+  Wayland too: it reads the drag's data.
+
+## 101. Ctrl-drop from another program clones the target's own selection
+
+- **Status:** suspected from reading the source; follows from KI 71.
+- **Where:** the same branch with `application/rundown-clone`: with no
+  `dragSourceWidget`, `sourceTree` is the rundown dropped on, so the clones
+  are made of its own selected rows, not of the rows dragged.
+- **Effect:** Ctrl+drag from another client places linked clones of whatever
+  was selected in the target, and nothing of what was dragged.
+- **Fix in C++:** treat a Ctrl drop from another program as a plain paste:
+  rows cannot stay linked to rows in another program.
+- **Rust:** a Ctrl drop from another program lands as a copy
+  (`ui/rows-from-another-program-land-copy`).
+## 98. Light theme: a ticked check box looks empty
+
+- **Where:** `src/Widgets/Stylesheets/Light/Default.css`:
+  `QCheckBox::indicator` has `background-color: rgba(255, 255, 255, 255)`, and
+  `QCheckBox::indicator:checked` sets `image: url(:/Graphics/Images/CheckboxChecked.png)`.
+  That image is an 11 x 11 white tick (every pixel 255, 255, 255).
+- **Effect:** in Light, every ticked check box looks unticked, for example
+  Find and Replace's "Item labels", "Template field values" and "Operator
+  notes", the Settings dialog and the Inspector. Flat and Curve draw the
+  same tick on a dark box and are fine.
+- **Fix in C++:** a dark tick image for Light, or a darker indicator
+  background when checked.
+- **Rust:** shows the tick in every theme, on purpose (nick, 2026-12-10;
+  difference `ui/light-check-box-tick-shows`). Found by item 391
+  ([docs/visual/ops-themes.md](visual/ops-themes.md)).
+## 99. Layout: the Audio Levels loudness readout is cut off in a narrow column
+
+- **Severity:** Minor (cosmetic: the loudness numbers can't be read).
+- **Where:** `src/Widgets/MainWindow.ui` gives `widgetAudioLevels` an
+  explicit `minimumSize` of 200 px. An explicit minimum takes the place of
+  the layout's own (`qSmartMinSize`), so the QSplitter column can be
+  narrower than the tab page that `AudioLevelsWidget::rebuildTabs` builds
+  (`src/Widgets/AudioLevelsWidget.cpp`): margins of 4, eight
+  `setFixedSize(32, 100)` meters and the 118 px `LoudnessReadout`, 382 px
+  in all (392 with the tab pane and panel margins). Sheets and Shotbox,
+  created in code with no such minimum, keep their 500 px for that reason.
+- **Effect:** with a server connected and the Audio Levels column under
+  about 392 px, the meters push the readout past the column's right edge,
+  so "LOUDNESS" and "LUFS S · ..." show as "LO" and "LU". Seen in the Rust
+  client on nick's PC at 250% (PR #344), which now lays the column out as
+  the C++ client does.
+- **Reproduce:** connect a server, put Audio Levels in a side column and drag
+  the column down to its 200 px minimum.
+- **Fix in C++:** drop the `minimumSize` width for `widgetAudioLevels` in
+  MainWindow.ui (or set it to 392), so the page's own minimum holds the
+  column open.
+- **Rust:** matches the C++ client (`dock::min_width` gives Audio Levels 200
+  px). If the C++ client is fixed, give Audio Levels the page's width in
+  `dock::min_width` too.
+## 102. Server Status: Download Server for another server raises the first one's window
+
+- **Severity:** Cosmetic (confusing; nothing is lost).
+- **Where:** `ServerDownloadDialog::openFor`
+  (`src/Widgets/ServerDownloadDialog.cpp`). One static `QPointer` holds the
+  window for every server; while it is open, asking for any server only
+  calls `show()`, `raise()` and `activateWindow()` on it.
+- **Effect:** with Server A's Download window open (perhaps mid-download),
+  Download CasparCG Server... on Server B brings back the window titled
+  "Download CasparCG Server - Server A" and opens nothing for B.
+  `ServerConfigDialog::openFor` does the same for Server Config, where it is
+  less surprising.
+- **Reproduce:** two servers in Server Status; ≡ > Download CasparCG
+  Server... on the first, then on the second.
+- **Fix in C++:** keep one window per server name (a `QHash<QString,
+  QPointer<ServerDownloadDialog>>`), or close the open one and open the one
+  asked for. A candidate for the C++ decisions list.
+- **Rust:** does the same as C++ (item 428, `Help::open_server_download`,
+  docs/parity/attention.md).
+## 103. Clock: the digits change anywhere in the second, and skip or repeat one
+
+- **Where:** `ClockWidget`'s constructor starts `clockTimer` with
+  `start(1000)` once, whenever the panel is built, and `updateClocks` shows
+  the second it reads at each timeout.
+- **Effect:** the digits turn over at the panel's own phase, up to a second
+  after the real second (a clock beside a studio clock lags it by a
+  different amount on every start). A 1000 ms `QTimer` is a coarse timer
+  (Qt lets it fire up to 5 % early or late), so a tick that lands just
+  either side of a second boundary shows that second twice and the next
+  never.
+- **Fix in C++:** start a single-shot timer for the time left to the next
+  whole second at every update (or use a `Qt::PreciseTimer` re-aligned each
+  tick).
+- **Rust:** the panel redraws at each whole second
+  (`panel-status/clocks-turn-over-on-the-second`). Found by item 429.
 
 ## Kept up to date
 

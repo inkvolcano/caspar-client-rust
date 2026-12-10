@@ -318,6 +318,10 @@ impl MissingMedia for ReadinessScan {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "tests wait for the scan thread; no window runs here"
+)]
 mod tests {
     use super::*;
     use crate::rundown_vm::new_item;

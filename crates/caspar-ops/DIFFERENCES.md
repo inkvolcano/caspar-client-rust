@@ -15,8 +15,16 @@ MediaInfoClient and TemplateInstaller (work item 22).
 - **Template installer, listings.** Pack files and digests are listed in
   sorted order. The original uses filesystem order, which differs between
   platforms. Hidden files are skipped, as QDir does by default. <!-- difference: ops/template-installer-listings -->
+- **Template push lockout table is bounded.** Wrong tokens were counted per
+  address with no limit on addresses, so one wrong token from each of very
+  many addresses (easy over IPv6) grew the table for ever. The port keeps at
+  most 4,096 addresses, forgetting those not blocked first; a blocked
+  address stays blocked. <!-- difference: ops/token-lockout-table-bounded -->
 - **Time trigger badges and watch-folder "gone" state** are keyed by
   (rundown index, item id) instead of by widget pointer. <!-- difference: ops/time-trigger-badges-watch-folder-gone -->
+- **Simple mode icon picker** (`ui::simple_icon`, the original's
+  `SimpleIconDialog`) is an egui modal: Esc or a click outside cancels it, as
+  the dialog's reject does. caspar-panel-settings re-exports it. <!-- difference: ops/simple-mode-icon-picker -->
 - **Simple Mode draws one grid.** In the window-chrome pictures (item 188)
   the C++ client shows a second, small 4x3 grid and the "No items flagged"
   hint over the top-left cells of the real grid: what looks like the grid
@@ -25,12 +33,11 @@ MediaInfoClient and TemplateInstaller (work item 22).
   is a painting fault with nothing relying on it, so the port draws only the
   current grid. Both put the grid at the top left of a scroll area that
   fills the panel, scroll bars at the panel's edges. <!-- difference: ops/simple-mode-draws-one-grid (no test: a C++ painting artefact, nothing to call) -->
-- **Simple mode icon picker** is a text field. The original's
-  `SimpleIconDialog` is ported (`caspar_panel_settings::info_dialogs`, item
-  19), but Simple Mode's Set Icon... does not open it yet. <!-- difference: ops/simple-mode-icon-picker -->
 - **KeepAwake** calls `SetThreadExecutionState` on Windows and does nothing
-  elsewhere, like the original. `pretty_product_name` (as-run header) is an
-  approximation on Windows and macOS. <!-- difference: ops/keepawake -->
+  elsewhere, like the original. `pretty_product_name` is
+  `QSysInfo::prettyProductName` ported (`sysinfo`), Qt 6.4's names and
+  quirks included; macOS versions Qt 6.4 has no name for (13 on) read
+  "macOS 14.5" as Qt's do. <!-- difference: ops/keepawake -->
 
 ## Stand-ins
 
@@ -40,20 +47,19 @@ Removed (item 77): servers are `caspar_db::DeviceModel`, template fields
 colours come from the configurable `caspar_common::global::channel_color`
 through `channel_badge::hsl_f_name` (Qt's rounding). Since the window's
 rundown holds `caspar_commands::Command`, `ItemData` is read from the row's
-command and written back to it (`caspar-ui/src/host/ops.rs`), the Shotbox
-builds its copies with `CommandFactory`, and `MissingMedia` is the
-rundown's own scan (`ReadinessScan`). The `Rundown`,
+command and written back to it (`caspar-ui/src/host/ops.rs`) with no side
+table, so the rundown's undo snapshots carry every field caspar-ops changes
+(item 311), the Shotbox
+builds its copies with `CommandFactory`, `MissingMedia` is the
+rundown's own scan (`ReadinessScan`), `Sheets` is the Sheets panel's
+resolver and project registry (`ShellSheets`), and the as-run folder's home
+is `caspar_settings::paths::home_path` (`QDir::homePath()`). The `Rundown`,
 `Devices`, `TriggerBankSource`, `MissingMedia` and `Sheets` traits stay as
 the narrow views these features need; caspar-ui implements them in
 `host/ops.rs`.
 
 Still open:
 
-- `Sheets` is off in the shell (`NoSheets`: the readiness check skips the
-  sheet rows) until Sheets is hosted for caspar-ops. <!-- difference: ops/missingmedia-sheets-off-shell-readiness-check -->
-- `as_run_writer::home()` uses `std::env::home_dir()`. Switch to
-  `caspar_settings::paths::home_path` (the `QDir::homePath()` port, now on
-  main) so the AsRun, Logs and AutoSave folders resolve through one function. <!-- difference: ops/run-writer-home-uses-std-env -->
 
 ## Done by item 306
 

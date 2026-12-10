@@ -31,9 +31,14 @@ impl PlayoutSource for Command {
         }
     }
 
-    fn movie_name_and_loop(item: &Item<Self>) -> Option<(String, bool)> {
+    fn is_movie(item: &Item<Self>) -> bool {
+        matches!(item.command, Command::Movie(_))
+    }
+
+    fn movie_name_and_loop(item: &Item<Self>) -> Option<(std::borrow::Cow<'_, str>, bool)> {
+        // Borrowed: asked for every movie OSC message.
         match &item.command {
-            Command::Movie(c) => Some((c.video_name().to_string(), c.looping())),
+            Command::Movie(c) => Some((c.video_name().into(), c.looping())),
             _ => None,
         }
     }
@@ -187,6 +192,26 @@ mod tests {
             let item = new_item(item_type).unwrap();
             assert!(Command::play_item(&item).is_some(), "{item_type}");
         }
+    }
+
+    #[test]
+    fn every_item_type_takes_its_rows_command_and_label() {
+        let mut same = Vec::new();
+        for item_type in item_types::ALL {
+            let mut item = new_item(item_type).unwrap();
+            let plain = Command::play_item(&item);
+            item.command.base_mut().set_channel(4);
+            let moved = Command::play_item(&item);
+            item.label = "Renamed".into();
+            let renamed = Command::play_item(&item);
+            if plain == moved {
+                same.push(format!("{item_type}: channel"));
+            }
+            if ["MOVIE", "STILL", "TEMPLATE", "GROUP"].contains(&item_type) && moved == renamed {
+                same.push(format!("{item_type}: label"));
+            }
+        }
+        assert_eq!(same, Vec::<String>::new());
     }
 
     #[test]

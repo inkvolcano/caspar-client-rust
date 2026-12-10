@@ -152,7 +152,7 @@ impl Section for SimpleInspector {
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new("Inspector").strong());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.menu_button("\u{2261}", |ui| {
+                caspar_common::menu::menu_button(ui, "\u{2261}", |ui| {
                     caspar_common::panel_layout_menu::ui::entries(ui, "SimpleInspector");
                     if ui
                         .button(if self.collapsed { "Expand" } else { "Collapse" })
@@ -180,7 +180,7 @@ impl Section for SimpleInspector {
                 ui.label("Label:");
                 let response = section::line_edit(ui, &mut self.label, enabled, None, "");
                 // editingFinished: Enter, or focus leaving the field.
-                if response.lost_focus() && enabled {
+                if caspar_common::text_field::editing_finished(&response) && enabled {
                     cx.fire(InspectorEvent::LabelChanged(self.label.clone()));
                 }
                 ui.end_row();
@@ -262,8 +262,10 @@ impl Section for SimpleInspector {
                                     edit = true;
                                 }
                                 let value = ui.add(
-                                    egui::TextEdit::singleline(&mut self.rows[i].value)
-                                        .desired_width(f32::INFINITY),
+                                    caspar_common::text_field::TextField::singleline(
+                                        &mut self.rows[i].value,
+                                    )
+                                    .desired_width(f32::INFINITY),
                                 );
                                 if value.gained_focus() {
                                     self.current = Some(i);

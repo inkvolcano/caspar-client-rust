@@ -10,6 +10,7 @@ pub mod ffmpeg;
 #[cfg(any(test, feature = "mock"))]
 pub mod mock;
 pub mod pam;
+pub mod picture;
 pub mod ts;
 
 use std::path::Path;
@@ -66,6 +67,10 @@ pub struct StreamOptions {
     pub no_audio: bool,
     /// Start with the sound muted.
     pub muted: bool,
+    /// The picture height asked of the server (the compact stream), 0 when
+    /// the server's parameters decide it. Picks the colour matrix until the
+    /// first picture says how tall it really is.
+    pub height_hint: u32,
 }
 
 /// An audio track of the stream, as the Audio Track menu lists it.

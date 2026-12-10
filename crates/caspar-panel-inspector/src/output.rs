@@ -776,7 +776,7 @@ impl Section for OutputSection {
                     let mut changed = response.changed();
                     let targets = self.targets.clone();
                     ui.add_enabled_ui(self.target_enabled, |ui| {
-                        let menu = ui.menu_button("\u{25be}", |ui| {
+                        let menu = caspar_common::menu::menu_button(ui, "\u{25be}", |ui| {
                             egui::ScrollArea::vertical()
                                 .max_height(300.0)
                                 .show(ui, |ui| {
@@ -795,6 +795,8 @@ impl Section for OutputSection {
                         if pressed && menu.response.is_pointer_button_down_on() {
                             self.target_previous = self.target_text.clone();
                         }
+                        // TargetComboBaseWidget is a QComboBox (item 428).
+                        caspar_common::attention::combo_list_button(ui.ctx(), &menu);
                         let _ = menu.response.clone().accessible_name("Targets");
                         crate::undo::probe(ui, &menu.response);
                     });

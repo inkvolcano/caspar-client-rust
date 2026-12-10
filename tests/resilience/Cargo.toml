@@ -8,6 +8,7 @@ description = "Network resilience tests: a fake CasparCG server that drops, stal
 
 [dependencies]
 tokio = { workspace = true, features = ["sync", "time", "rt", "rt-multi-thread", "macros", "net", "io-util"] }
+socket2 = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

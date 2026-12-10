@@ -1,0 +1,322 @@
+case words line
+  start => text="hello brave new_world  foo.bar,baz" cursor=34 anchor=34 undo=0 redo=0
+  key End => text="hello brave new_world  foo.bar,baz" cursor=34 anchor=34 undo=0 redo=0
+  key Ctrl+Left => text="hello brave new_world  foo.bar,baz" cursor=31 anchor=31 undo=0 redo=0
+  key Ctrl+Left => text="hello brave new_world  foo.bar,baz" cursor=30 anchor=30 undo=0 redo=0
+  key Ctrl+Left => text="hello brave new_world  foo.bar,baz" cursor=27 anchor=27 undo=0 redo=0
+  key Ctrl+Left => text="hello brave new_world  foo.bar,baz" cursor=26 anchor=26 undo=0 redo=0
+  key Ctrl+Left => text="hello brave new_world  foo.bar,baz" cursor=23 anchor=23 undo=0 redo=0
+  key Ctrl+Left => text="hello brave new_world  foo.bar,baz" cursor=12 anchor=12 undo=0 redo=0
+  key Ctrl+Right => text="hello brave new_world  foo.bar,baz" cursor=23 anchor=23 undo=0 redo=0
+  key Ctrl+Right => text="hello brave new_world  foo.bar,baz" cursor=26 anchor=26 undo=0 redo=0
+  key Ctrl+Right => text="hello brave new_world  foo.bar,baz" cursor=27 anchor=27 undo=0 redo=0
+  key Ctrl+Right => text="hello brave new_world  foo.bar,baz" cursor=30 anchor=30 undo=0 redo=0
+  key Ctrl+Right => text="hello brave new_world  foo.bar,baz" cursor=31 anchor=31 undo=0 redo=0
+  key Ctrl+Right => text="hello brave new_world  foo.bar,baz" cursor=34 anchor=34 undo=0 redo=0
+  key Ctrl+Right => text="hello brave new_world  foo.bar,baz" cursor=34 anchor=34 undo=0 redo=0
+  key Ctrl+Shift+Left => text="hello brave new_world  foo.bar,baz" cursor=31 anchor=34 undo=0 redo=0
+  key Ctrl+Shift+Left => text="hello brave new_world  foo.bar,baz" cursor=30 anchor=34 undo=0 redo=0
+  key Home => text="hello brave new_world  foo.bar,baz" cursor=0 anchor=0 undo=0 redo=0
+  key Shift+End => text="hello brave new_world  foo.bar,baz" cursor=34 anchor=0 undo=0 redo=0
+  key Right => text="hello brave new_world  foo.bar,baz" cursor=34 anchor=34 undo=0 redo=0
+  key Left => text="hello brave new_world  foo.bar,baz" cursor=33 anchor=33 undo=0 redo=0
+
+case word_delete line
+  start => text="one two  three-four five" cursor=24 anchor=24 undo=0 redo=0
+  key End => text="one two  three-four five" cursor=24 anchor=24 undo=0 redo=0
+  key Ctrl+Backspace => text="one two  three-four " cursor=20 anchor=20 undo=1 redo=0
+  key Ctrl+Backspace => text="one two  three-" cursor=15 anchor=15 undo=1 redo=0
+  key Ctrl+Backspace => text="one two  three" cursor=14 anchor=14 undo=1 redo=0
+  key Home => text="one two  three" cursor=0 anchor=0 undo=1 redo=0
+  key Ctrl+Delete => text="two  three" cursor=0 anchor=0 undo=1 redo=0
+  key Ctrl+Delete => text="three" cursor=0 anchor=0 undo=1 redo=0
+  key Ctrl+Z => text="two  three" cursor=5 anchor=0 undo=1 redo=1
+  key Ctrl+Z => text="one two  three" cursor=4 anchor=0 undo=1 redo=1
+  key Ctrl+Y => text="one two  three" cursor=4 anchor=0 undo=1 redo=1
+  key Ctrl+Shift+Z => text="two  three" cursor=5 anchor=0 undo=1 redo=1
+
+case word_delete_selection line
+  start => text="alpha beta gamma" cursor=16 anchor=16 undo=0 redo=0
+  key Home => text="alpha beta gamma" cursor=0 anchor=0 undo=0 redo=0
+  key Ctrl+Shift+Right => text="alpha beta gamma" cursor=6 anchor=0 undo=0 redo=0
+  key Ctrl+Delete => text="gamma" cursor=0 anchor=0 undo=1 redo=0
+  key Ctrl+Z => text="alpha beta gamma" cursor=11 anchor=0 undo=0 redo=1
+  key End => text="alpha beta gamma" cursor=16 anchor=16 undo=0 redo=1
+  key Shift+Left => text="alpha beta gamma" cursor=15 anchor=16 undo=0 redo=1
+  key Shift+Left => text="alpha beta gamma" cursor=14 anchor=16 undo=0 redo=1
+  key Ctrl+Backspace => text="alpha beta " cursor=11 anchor=11 undo=1 redo=0
+
+case home_end line
+  start => text="abc def" cursor=7 anchor=7 undo=0 redo=0
+  key Home => text="abc def" cursor=0 anchor=0 undo=0 redo=0
+  key End => text="abc def" cursor=7 anchor=7 undo=0 redo=0
+  key Shift+Home => text="abc def" cursor=0 anchor=7 undo=0 redo=0
+  key Shift+End => text="abc def" cursor=7 anchor=7 undo=0 redo=0
+  key Ctrl+Home => text="abc def" cursor=7 anchor=7 undo=0 redo=0
+  key Ctrl+End => text="abc def" cursor=7 anchor=7 undo=0 redo=0
+
+case undo_typing line
+  start => text="" cursor=0 anchor=0 undo=0 redo=0
+  type abc => text="abc" cursor=3 anchor=3 undo=1 redo=0
+  type \sdef => text="abc def" cursor=7 anchor=7 undo=1 redo=0
+  key Ctrl+Z => text="" cursor=0 anchor=0 undo=0 redo=1
+  key Ctrl+Z => text="" cursor=0 anchor=0 undo=0 redo=1
+  key Ctrl+Y => text="" cursor=0 anchor=0 undo=0 redo=1
+  key Ctrl+Y => text="" cursor=0 anchor=0 undo=0 redo=1
+  type xy => text="xy" cursor=2 anchor=2 undo=1 redo=0
+  key Left => text="xy" cursor=1 anchor=1 undo=1 redo=0
+  type z => text="xzy" cursor=2 anchor=2 undo=1 redo=0
+  key Ctrl+Z => text="xy" cursor=1 anchor=1 undo=1 redo=1
+  key Ctrl+Z => text="" cursor=0 anchor=0 undo=0 redo=1
+  key Ctrl+Z => text="" cursor=0 anchor=0 undo=0 redo=1
+  key Ctrl+Shift+Z => text="xy" cursor=2 anchor=2 undo=1 redo=1
+
+case undo_backspace line
+  start => text="abcdef" cursor=6 anchor=6 undo=0 redo=0
+  key End => text="abcdef" cursor=6 anchor=6 undo=0 redo=0
+  key Backspace => text="abcde" cursor=5 anchor=5 undo=1 redo=0
+  key Backspace => text="abcd" cursor=4 anchor=4 undo=1 redo=0
+  key Ctrl+Z => text="abcdef" cursor=6 anchor=6 undo=0 redo=1
+  key Home => text="abcdef" cursor=0 anchor=0 undo=0 redo=1
+  key Delete => text="bcdef" cursor=0 anchor=0 undo=1 redo=0
+  key Delete => text="cdef" cursor=0 anchor=0 undo=1 redo=0
+  key Ctrl+Z => text="abcdef" cursor=0 anchor=0 undo=0 redo=1
+  key Ctrl+Z => text="abcdef" cursor=0 anchor=0 undo=0 redo=1
+
+case undo_after_settext line
+  start => text="start" cursor=5 anchor=5 undo=0 redo=0
+  type X => text="startX" cursor=6 anchor=6 undo=1 redo=0
+  key Ctrl+Z => text="start" cursor=5 anchor=5 undo=0 redo=1
+  key Ctrl+Z => text="start" cursor=5 anchor=5 undo=0 redo=1
+
+case mouse line
+  start => text="hello brave new_world foo.bar" cursor=29 anchor=29 undo=0 redo=0
+  click 3 => text="hello brave new_world foo.bar" cursor=3 anchor=3 undo=0 redo=0
+  dclick 8 => text="hello brave new_world foo.bar" cursor=11 anchor=6 undo=0 redo=0
+  dclick 14 => text="hello brave new_world foo.bar" cursor=21 anchor=12 undo=0 redo=0
+  dclick 22 => text="hello brave new_world foo.bar" cursor=25 anchor=22 undo=0 redo=0
+  dclick 5 => text="hello brave new_world foo.bar" cursor=5 anchor=0 undo=0 redo=0
+  tclick 8 => text="hello brave new_world foo.bar" cursor=29 anchor=0 undo=0 redo=0
+  click 0 => text="hello brave new_world foo.bar" cursor=0 anchor=0 undo=0 redo=0
+  shiftclick 11 => text="hello brave new_world foo.bar" cursor=11 anchor=0 undo=0 redo=0
+
+case menu_states line
+  start => text="hello" cursor=5 anchor=5 undo=0 redo=0
+  menu => text="hello" cursor=5 anchor=5 undo=0 redo=0 menu=[&Undo / Ctrl+Z (off), &Redo / Ctrl+Shift+Z (off), |, Cu&t / Ctrl+X (off), &Copy / Ctrl+C (off), &Paste / Ctrl+V (off), Delete (off), |, Select All / Ctrl+A]
+  key Home => text="hello" cursor=0 anchor=0 undo=0 redo=0
+  key Shift+Right => text="hello" cursor=1 anchor=0 undo=0 redo=0
+  key Shift+Right => text="hello" cursor=2 anchor=0 undo=0 redo=0
+  menu => text="hello" cursor=2 anchor=0 undo=0 redo=0 menu=[&Undo / Ctrl+Z (off), &Redo / Ctrl+Shift+Z (off), |, Cu&t / Ctrl+X, &Copy / Ctrl+C, &Paste / Ctrl+V (off), Delete, |, Select All / Ctrl+A]
+  do Cut => text="llo" cursor=0 anchor=0 undo=1 redo=0
+  menu => text="llo" cursor=0 anchor=0 undo=1 redo=0 menu=[&Undo / Ctrl+Z, &Redo / Ctrl+Shift+Z (off), |, Cu&t / Ctrl+X (off), &Copy / Ctrl+C (off), &Paste / Ctrl+V, Delete (off), |, Select All / Ctrl+A]
+  clip pasted => text="llo" cursor=0 anchor=0 undo=1 redo=0
+  do Paste => text="pastedllo" cursor=6 anchor=6 undo=1 redo=0
+  menu => text="pastedllo" cursor=6 anchor=6 undo=1 redo=0 menu=[&Undo / Ctrl+Z, &Redo / Ctrl+Shift+Z (off), |, Cu&t / Ctrl+X (off), &Copy / Ctrl+C (off), &Paste / Ctrl+V, Delete (off), |, Select All / Ctrl+A]
+  key Ctrl+A => text="pastedllo" cursor=9 anchor=0 undo=1 redo=0
+  menu => text="pastedllo" cursor=9 anchor=0 undo=1 redo=0 menu=[&Undo / Ctrl+Z, &Redo / Ctrl+Shift+Z (off), |, Cu&t / Ctrl+X, &Copy / Ctrl+C, &Paste / Ctrl+V, Delete, |, Select All / Ctrl+A (off)]
+  do Delete => text="" cursor=0 anchor=0 undo=1 redo=0
+  menu => text="" cursor=0 anchor=0 undo=1 redo=0 menu=[&Undo / Ctrl+Z, &Redo / Ctrl+Shift+Z (off), |, Cu&t / Ctrl+X (off), &Copy / Ctrl+C (off), &Paste / Ctrl+V, Delete (off), |, Select All / Ctrl+A (off)]
+  do Undo => text="pastedllo" cursor=9 anchor=0 undo=1 redo=1
+  menu => text="pastedllo" cursor=9 anchor=0 undo=1 redo=1 menu=[&Undo / Ctrl+Z, &Redo / Ctrl+Shift+Z, |, Cu&t / Ctrl+X, &Copy / Ctrl+C, &Paste / Ctrl+V, Delete, |, Select All / Ctrl+A (off)]
+  do Select All => text="pastedllo" cursor=9 anchor=0 undo=1 redo=1 (action off)
+  menu => text="pastedllo" cursor=9 anchor=0 undo=1 redo=1 menu=[&Undo / Ctrl+Z, &Redo / Ctrl+Shift+Z, |, Cu&t / Ctrl+X, &Copy / Ctrl+C, &Paste / Ctrl+V, Delete, |, Select All / Ctrl+A (off)]
+
+case menu_empty line
+  start => text="" cursor=0 anchor=0 undo=0 redo=0
+  menu => text="" cursor=0 anchor=0 undo=0 redo=0 menu=[&Undo / Ctrl+Z (off), &Redo / Ctrl+Shift+Z (off), |, Cu&t / Ctrl+X (off), &Copy / Ctrl+C (off), &Paste / Ctrl+V, Delete (off), |, Select All / Ctrl+A (off)]
+  clip x => text="" cursor=0 anchor=0 undo=0 redo=0
+  menu => text="" cursor=0 anchor=0 undo=0 redo=0 menu=[&Undo / Ctrl+Z (off), &Redo / Ctrl+Shift+Z (off), |, Cu&t / Ctrl+X (off), &Copy / Ctrl+C (off), &Paste / Ctrl+V, Delete (off), |, Select All / Ctrl+A (off)]
+
+case readonly_line line
+  start => text="look but do not touch" cursor=21 anchor=21 undo=0 redo=0
+  menu => text="look but do not touch" cursor=21 anchor=21 undo=0 redo=0 menu=[&Copy / Ctrl+C (off), |, Select All / Ctrl+A]
+  key End => text="look but do not touch" cursor=21 anchor=21 undo=0 redo=0
+  key Ctrl+Left => text="look but do not touch" cursor=16 anchor=16 undo=0 redo=0
+  key Shift+Home => text="look but do not touch" cursor=0 anchor=16 undo=0 redo=0
+  menu => text="look but do not touch" cursor=0 anchor=16 undo=0 redo=0 menu=[&Copy / Ctrl+C, |, Select All / Ctrl+A]
+  type abc => text="look but do not touch" cursor=0 anchor=16 undo=0 redo=0
+  key Backspace => text="look but do not touch" cursor=0 anchor=16 undo=0 redo=0
+  key Ctrl+Backspace => text="look but do not touch" cursor=0 anchor=16 undo=0 redo=0
+  key Ctrl+V => text="look but do not touch" cursor=0 anchor=16 undo=0 redo=0
+  dclick 5 => text="look but do not touch" cursor=8 anchor=5 undo=0 redo=0
+  key Ctrl+C => text="look but do not touch" cursor=8 anchor=5 undo=0 redo=0
+  menu => text="look but do not touch" cursor=8 anchor=5 undo=0 redo=0 menu=[&Copy / Ctrl+C, |, Select All / Ctrl+A]
+
+case maxlen line
+  start => text="" cursor=0 anchor=0 undo=0 redo=0
+  type abcdef => text="abcd" cursor=4 anchor=4 undo=1 redo=0
+  key Ctrl+A => text="abcd" cursor=4 anchor=0 undo=1 redo=0
+  clip 123456 => text="abcd" cursor=4 anchor=0 undo=1 redo=0
+  key Ctrl+V => text="1234" cursor=4 anchor=4 undo=1 redo=0
+  key Home => text="1234" cursor=0 anchor=0 undo=1 redo=0
+  type Z => text="1234" cursor=0 anchor=0 undo=1 redo=0
+  key Ctrl+Z => text="abcd" cursor=4 anchor=0 undo=1 redo=1
+  key Ctrl+Z => text="" cursor=0 anchor=0 undo=0 redo=1
+
+case password line
+  start => text="secret word" cursor=11 anchor=11 undo=0 redo=0
+  menu => text="secret word" cursor=11 anchor=11 undo=0 redo=0 menu=[&Undo / Ctrl+Z (off), &Redo / Ctrl+Shift+Z (off), |, Cu&t / Ctrl+X (off), &Copy / Ctrl+C (off), &Paste / Ctrl+V, Delete (off), |, Select All / Ctrl+A]
+  key End => text="secret word" cursor=11 anchor=11 undo=0 redo=0
+  key Ctrl+Left => text="secret word" cursor=0 anchor=0 undo=0 redo=0
+  key Ctrl+Backspace => text="secret word" cursor=0 anchor=0 undo=0 redo=0
+  dclick 2 => text="secret word" cursor=11 anchor=0 undo=0 redo=0
+  menu => text="secret word" cursor=11 anchor=0 undo=0 redo=0 menu=[&Undo / Ctrl+Z (off), &Redo / Ctrl+Shift+Z (off), |, Cu&t / Ctrl+X (off), &Copy / Ctrl+C (off), &Paste / Ctrl+V, Delete, |, Select All / Ctrl+A (off)]
+
+case validator_time line
+  start => text="" cursor=0 anchor=0 undo=0 redo=0
+  type 1a2:3x4:56:7 => text="12:34:56" cursor=8 anchor=8 undo=1 redo=0
+  key Ctrl+A => text="12:34:56" cursor=8 anchor=0 undo=1 redo=0
+  clip 10:20:30 => text="12:34:56" cursor=8 anchor=0 undo=1 redo=0
+  key Ctrl+V => text="10:20:30" cursor=8 anchor=8 undo=1 redo=0
+  key Ctrl+A => text="10:20:30" cursor=8 anchor=0 undo=1 redo=0
+  clip 1:2:3:4 => text="10:20:30" cursor=8 anchor=0 undo=1 redo=0
+  key Ctrl+V => text="10:20:30" cursor=8 anchor=0 undo=1 redo=0
+  key End => text="10:20:30" cursor=8 anchor=8 undo=1 redo=0
+  key Backspace => text="10:20:3" cursor=7 anchor=7 undo=1 redo=0
+  type z => text="10:20:3" cursor=7 anchor=7 undo=1 redo=0
+
+case plain_tab plain
+  start => text="ab" cursor=0 anchor=0 undo=0 redo=0
+  key End => text="ab" cursor=2 anchor=2 undo=0 redo=0
+  tab => text="ab\t" cursor=3 anchor=3 undo=1 redo=0 focus=field
+  type x => text="ab\tx" cursor=4 anchor=4 undo=1 redo=0
+  backtab => text="ab\tx\t" cursor=5 anchor=5 undo=1 redo=0 focus=field
+
+case plain_tabfocus plain
+  start => text="ab" cursor=0 anchor=0 undo=0 redo=0
+  tab => text="ab" cursor=0 anchor=0 undo=0 redo=0 focus=after
+  backtab => text="ab" cursor=0 anchor=0 undo=0 redo=0 focus=before
+
+case plain_words plain
+  start => text="first line here\nsecond.line  two\nthird" cursor=0 anchor=0 undo=0 redo=0
+  key Ctrl+End => text="first line here\nsecond.line  two\nthird" cursor=38 anchor=38 undo=0 redo=0
+  key Ctrl+Left => text="first line here\nsecond.line  two\nthird" cursor=33 anchor=33 undo=0 redo=0
+  key Ctrl+Left => text="first line here\nsecond.line  two\nthird" cursor=32 anchor=32 undo=0 redo=0
+  key Ctrl+Left => text="first line here\nsecond.line  two\nthird" cursor=29 anchor=29 undo=0 redo=0
+  key Ctrl+Left => text="first line here\nsecond.line  two\nthird" cursor=23 anchor=23 undo=0 redo=0
+  key Ctrl+Left => text="first line here\nsecond.line  two\nthird" cursor=22 anchor=22 undo=0 redo=0
+  key Ctrl+Backspace => text="first line here\n.line  two\nthird" cursor=16 anchor=16 undo=1 redo=0
+  key Home => text="first line here\n.line  two\nthird" cursor=16 anchor=16 undo=1 redo=0
+  key End => text="first line here\n.line  two\nthird" cursor=26 anchor=26 undo=1 redo=0
+  key Ctrl+Home => text="first line here\n.line  two\nthird" cursor=0 anchor=0 undo=1 redo=0
+  key Ctrl+Right => text="first line here\n.line  two\nthird" cursor=6 anchor=6 undo=1 redo=0
+  key Ctrl+Right => text="first line here\n.line  two\nthird" cursor=11 anchor=11 undo=1 redo=0
+  key Ctrl+Right => text="first line here\n.line  two\nthird" cursor=15 anchor=15 undo=1 redo=0
+  key Ctrl+Right => text="first line here\n.line  two\nthird" cursor=16 anchor=16 undo=1 redo=0
+  key Ctrl+Delete => text="first line here\nline  two\nthird" cursor=16 anchor=16 undo=1 redo=0
+
+case plain_mouse plain
+  start => text="first line here\nsecond.line  two\nthird" cursor=0 anchor=0 undo=0 redo=0
+  dclick 7 => text="first line here\nsecond.line  two\nthird" cursor=10 anchor=6 undo=0 redo=0
+  tclick 20 => text="first line here\nsecond.line  two\nthird" cursor=33 anchor=16 undo=0 redo=0
+  dclick 23 => text="first line here\nsecond.line  two\nthird" cursor=27 anchor=23 undo=0 redo=0
+  click 2 => text="first line here\nsecond.line  two\nthird" cursor=2 anchor=2 undo=0 redo=0
+  shiftclick 30 => text="first line here\nsecond.line  two\nthird" cursor=30 anchor=2 undo=0 redo=0
+
+case plain_undo plain
+  start => text="" cursor=0 anchor=0 undo=0 redo=0
+  type abc => text="abc" cursor=3 anchor=3 undo=1 redo=0
+  type \sdef => text="abc def" cursor=7 anchor=7 undo=1 redo=0
+  key Return => text="abc def\n" cursor=8 anchor=8 undo=1 redo=0
+  type ghi => text="abc def\nghi" cursor=11 anchor=11 undo=1 redo=0
+  key Ctrl+Z => text="abc def\n" cursor=8 anchor=8 undo=1 redo=1
+  key Ctrl+Z => text="abc def" cursor=7 anchor=7 undo=1 redo=1
+  key Ctrl+Z => text="" cursor=0 anchor=0 undo=0 redo=1
+  key Ctrl+Y => text="" cursor=0 anchor=0 undo=0 redo=1
+  key Ctrl+Shift+Z => text="abc def" cursor=7 anchor=7 undo=1 redo=1
+  key Backspace => text="abc de" cursor=6 anchor=6 undo=1 redo=0
+  key Backspace => text="abc d" cursor=5 anchor=5 undo=1 redo=0
+  key Ctrl+Z => text="abc def" cursor=7 anchor=7 undo=1 redo=1
+
+case plain_menu plain
+  start => text="some text" cursor=0 anchor=0 undo=0 redo=0
+  menu => text="some text" cursor=0 anchor=0 undo=0 redo=0 menu=[&Undo / Ctrl+Z (off), &Redo / Ctrl+Shift+Z (off), |, Cu&t / Ctrl+X (off), &Copy / Ctrl+C (off), &Paste / Ctrl+V, Delete (off), |, Select All / Ctrl+A]
+  key Ctrl+A => text="some text" cursor=9 anchor=0 undo=0 redo=0
+  menu => text="some text" cursor=9 anchor=0 undo=0 redo=0 menu=[&Undo / Ctrl+Z (off), &Redo / Ctrl+Shift+Z (off), |, Cu&t / Ctrl+X, &Copy / Ctrl+C, &Paste / Ctrl+V, Delete, |, Select All / Ctrl+A]
+  do Delete => text="" cursor=0 anchor=0 undo=1 redo=0
+  menu => text="" cursor=0 anchor=0 undo=1 redo=0 menu=[&Undo / Ctrl+Z, &Redo / Ctrl+Shift+Z (off), |, Cu&t / Ctrl+X (off), &Copy / Ctrl+C (off), &Paste / Ctrl+V, Delete (off), |, Select All / Ctrl+A (off)]
+  do Undo => text="some text" cursor=9 anchor=9 undo=0 redo=1
+
+case plain_readonly plain
+  start => text="log line one\nlog line two" cursor=0 anchor=0 undo=0 redo=0
+  menu => text="log line one\nlog line two" cursor=0 anchor=0 undo=0 redo=0 menu=[&Copy / Ctrl+C (off), |, Select All / Ctrl+A]
+  key Ctrl+End => text="log line one\nlog line two" cursor=0 anchor=0 undo=0 redo=0
+  key Ctrl+Left => text="log line one\nlog line two" cursor=0 anchor=0 undo=0 redo=0
+  type x => text="log line one\nlog line two" cursor=0 anchor=0 undo=0 redo=0
+  key Shift+Home => text="log line one\nlog line two" cursor=0 anchor=0 undo=0 redo=0
+  key Ctrl+C => text="log line one\nlog line two" cursor=0 anchor=0 undo=0 redo=0
+  menu => text="log line one\nlog line two" cursor=0 anchor=0 undo=0 redo=0 menu=[&Copy / Ctrl+C (off), |, Select All / Ctrl+A]
+  tab => text="log line one\nlog line two" cursor=0 anchor=0 undo=0 redo=0 focus=after
+  dclick 4 => text="log line one\nlog line two" cursor=8 anchor=4 undo=0 redo=0
+  tclick 15 => text="log line one\nlog line two" cursor=25 anchor=13 undo=0 redo=0
+
+case plain_readonly_tab plain
+  start => text="log" cursor=0 anchor=0 undo=0 redo=0
+  tab => text="log" cursor=0 anchor=0 undo=0 redo=0 focus=after
+
+case text_tab text
+  start => text="ab" cursor=0 anchor=0 undo=0 redo=0
+  key End => text="ab" cursor=2 anchor=2 undo=0 redo=0
+  tab => text="ab\t" cursor=3 anchor=3 undo=1 redo=0 focus=field
+  backtab => text="ab\t\t" cursor=4 anchor=4 undo=1 redo=0 focus=field
+  type z => text="ab\t\tz" cursor=5 anchor=5 undo=1 redo=0
+
+case text_readonly text
+  start => text="hello there" cursor=0 anchor=0 undo=0 redo=0
+  menu => text="hello there" cursor=0 anchor=0 undo=0 redo=0 menu=[&Copy / Ctrl+C (off), |, Select All / Ctrl+A]
+  key Ctrl+A => text="hello there" cursor=11 anchor=0 undo=0 redo=0
+  menu => text="hello there" cursor=11 anchor=0 undo=0 redo=0 menu=[&Copy / Ctrl+C, |, Select All / Ctrl+A]
+  tab => text="hello there" cursor=11 anchor=0 undo=0 redo=0 focus=after
+
+case password_undo line
+  start => text="" cursor=0 anchor=0 undo=0 redo=0
+  type abc => text="abc" cursor=3 anchor=3 undo=1 redo=0
+  key Ctrl+Z => text="" cursor=0 anchor=0 undo=0 redo=0
+  type de => text="de" cursor=2 anchor=2 undo=1 redo=0
+  key Backspace => text="d" cursor=1 anchor=1 undo=0 redo=0
+  key Ctrl+Z => text="" cursor=0 anchor=0 undo=0 redo=0
+  menu => text="" cursor=0 anchor=0 undo=0 redo=0 menu=[&Undo / Ctrl+Z (off), &Redo / Ctrl+Shift+Z (off), |, Cu&t / Ctrl+X (off), &Copy / Ctrl+C (off), &Paste / Ctrl+V, Delete (off), |, Select All / Ctrl+A (off)]
+
+case arrows_with_selection line
+  start => text="abcdef" cursor=6 anchor=6 undo=0 redo=0
+  key Home => text="abcdef" cursor=0 anchor=0 undo=0 redo=0
+  key Right => text="abcdef" cursor=1 anchor=1 undo=0 redo=0
+  key Shift+Right => text="abcdef" cursor=2 anchor=1 undo=0 redo=0
+  key Shift+Right => text="abcdef" cursor=3 anchor=1 undo=0 redo=0
+  key Right => text="abcdef" cursor=3 anchor=3 undo=0 redo=0
+  key Shift+Left => text="abcdef" cursor=2 anchor=3 undo=0 redo=0
+  key Shift+Left => text="abcdef" cursor=1 anchor=3 undo=0 redo=0
+  key Left => text="abcdef" cursor=1 anchor=1 undo=0 redo=0
+
+case other_bindings line
+  start => text="one two" cursor=7 anchor=7 undo=0 redo=0
+  key Ctrl+A => text="one two" cursor=7 anchor=0 undo=0 redo=0
+  key Ctrl+Insert => text="one two" cursor=7 anchor=0 undo=0 redo=0
+  key End => text="one two" cursor=7 anchor=7 undo=0 redo=0
+  key Shift+Insert => text="one twoone two" cursor=14 anchor=14 undo=1 redo=0
+  key Home => text="one twoone two" cursor=0 anchor=0 undo=1 redo=0
+  key Shift+End => text="one twoone two" cursor=14 anchor=0 undo=1 redo=0
+  key Shift+Delete => text="" cursor=0 anchor=0 undo=1 redo=0
+  key Shift+Insert => text="one twoone two" cursor=14 anchor=14 undo=1 redo=0
+  key Alt+Backspace => text="one twoone tw" cursor=13 anchor=13 undo=1 redo=0
+  key Alt+Shift+Backspace => text="one twoone t" cursor=12 anchor=12 undo=1 redo=0
+  key Ctrl+K => text="one twoone t" cursor=12 anchor=12 undo=1 redo=0
+  key Ctrl+E => text="one twoone t" cursor=12 anchor=12 undo=1 redo=0
+  key Ctrl+U => text="" cursor=0 anchor=0 undo=1 redo=0
+  key Ctrl+D => text="" cursor=0 anchor=0 undo=1 redo=0
+
+case plain_misc plain
+  start => text="one" cursor=0 anchor=0 undo=0 redo=0
+  key End => text="one" cursor=3 anchor=3 undo=0 redo=0
+  key Shift+Return => text="one\n" cursor=4 anchor=4 undo=1 redo=0
+  type two => text="one\ntwo" cursor=7 anchor=7 undo=1 redo=0
+  key Ctrl+Z => text="one" cursor=3 anchor=3 undo=0 redo=1
+  key Home => text="one" cursor=0 anchor=0 undo=0 redo=1
+  key Shift+Right => text="one" cursor=1 anchor=0 undo=0 redo=1
+  type X => text="Xne" cursor=1 anchor=1 undo=1 redo=0
+  type YZ => text="XYZne" cursor=3 anchor=3 undo=1 redo=0
+  key Ctrl+Z => text="one" cursor=1 anchor=1 undo=0 redo=1
+  key Ctrl+A => text="one" cursor=3 anchor=0 undo=0 redo=1
+  key Ctrl+Delete => text="" cursor=0 anchor=0 undo=1 redo=0
+  key Ctrl+Z => text="one" cursor=3 anchor=3 undo=0 redo=1
+
