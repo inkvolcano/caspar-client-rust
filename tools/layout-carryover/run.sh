@@ -24,6 +24,11 @@ rm -f "$out"/*.s3db "$out"/*.txt
 cpp=$("$here/build.sh" "$client" | tail -1)
 (cd "$repo" && cargo build -q -p caspar-ui --example layout_dump)
 rust="$repo/target/debug/examples/layout_dump"
+# The Rust window arranges its cases now, while HOME is still the user's
+# (rustup and cargo find their toolchain and registry there); the tests
+# give each window its own temporary home.
+(cd "$repo" && LAYOUT_CARRYOVER_OUT="$out/rust" \
+    cargo test -q -p caspar-ui --test layout_persistence -- --test-threads=1)
 
 # A fixed screen for the C++ window, as the Rust window assumes without one.
 export QT_QPA_PLATFORM=xcb
@@ -79,9 +84,7 @@ same_rows() { # rust-db cpp-db title
     echo >>"$report"
 }
 
-# 1. Rust arranges, C++ opens.
-(cd "$repo" && LAYOUT_CARRYOVER_OUT="$out/rust" \
-    cargo test -q -p caspar-ui --test layout_persistence -- --test-threads=1)
+# 1. Rust arranges (above, before HOME changed), C++ opens.
 for db in "$out"/rust/*.s3db; do
     name=$(basename "$db" .s3db)
     cp "$db" "$out/rust-$name.s3db"

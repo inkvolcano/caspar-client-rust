@@ -616,6 +616,32 @@ impl ColumnFit {
         }
     }
 
+    /// Takes the panels `ids` from a layout built again from the
+    /// configuration (a height dragged, a panel collapsed or expanded): each
+    /// one's column gets the new layout's items and is fitted again on the
+    /// next [`apply`](Self::apply), as Qt lays out a box again after
+    /// `setFixedHeight`. `false` when a panel is in no fitted column, or its
+    /// column has other panels now: then the dock must be built again.
+    pub fn refresh(&mut self, layout: &Layout, ids: &[&str]) -> bool {
+        let fresh = columns(layout);
+        for id in ids {
+            let tab = Tab::Panel((*id).to_string());
+            let Some((column, fitted)) =
+                self.columns.iter_mut().find(|(c, _)| c.tabs.contains(&tab))
+            else {
+                return false;
+            };
+            let Some(new) = fresh.iter().find(|c| c.tabs == column.tabs) else {
+                return false;
+            };
+            if new.items != column.items {
+                *column = new.clone();
+                *fitted = None;
+            }
+        }
+        true
+    }
+
     /// For the columns of `layout`, none fitted yet.
     pub fn new(layout: &Layout) -> Self {
         Self {
@@ -659,6 +685,50 @@ impl ColumnFit {
             }
         }
     }
+}
+
+/// The panel directly above the dock separator at `pos` (within `grab`
+/// pixels of its middle), with the height of the column it is in: the
+/// separator that stands in for that panel's `PanelResizeHandle`. `None`
+/// off a separator, or when the cell above holds more than one panel.
+pub fn panel_above_separator(
+    state: &DockState<Tab>,
+    pos: egui::Pos2,
+    grab: f32,
+) -> Option<(String, f32)> {
+    let tree = state.main_surface();
+    (0..tree.len()).map(NodeIndex).find_map(|node| {
+        let Node::Vertical(split) = &tree[node] else {
+            return None;
+        };
+        let rect = split.rect();
+        let middle = rect.min.y + rect.height() * split.fraction;
+        if (pos.y - middle).abs() > grab || !rect.x_range().contains(pos.x) {
+            return None;
+        }
+        let left = node.left();
+        if left.0 >= tree.len() {
+            return None;
+        }
+        let Node::Leaf(leaf) = &tree[left] else {
+            return None;
+        };
+        let [Tab::Panel(id)] = leaf.tabs() else {
+            return None;
+        };
+        let mut top = node;
+        while let Some(parent) = top.parent() {
+            if !matches!(tree[parent], Node::Vertical(_)) {
+                break;
+            }
+            top = parent;
+        }
+        let column = match &tree[top] {
+            Node::Vertical(split) => split.rect().height(),
+            _ => rect.height(),
+        };
+        Some((id.clone(), column))
+    })
 }
 
 /// The vertical splits that stack `tabs` top to bottom as [`to_dock_state`]

@@ -64,8 +64,8 @@ them as equal.
 
 | What an operator saw in the Rust window | Fix |
 |---|---|
-| A panel dragged taller on its dock separator was back at its old height next start (`PanelResizeHandle` stores `<id>PanelHeight` on release; nothing did here) | `app.rs::store_dragged_heights`: when a drag ends, every panel with a resize handle whose height it changed stores it (at least 80) |
-| Collapsing the Library, Clock, Shotbox, Sheets and others from their ≡ menus hid their content but left the dock cell its old size until the next start | `HostedPanels::collapsed_panels`; the dock is rebuilt when one changes, as the C++ panel sets its own fixed height |
+| A panel dragged taller on its dock separator was back at its old height next start (`PanelResizeHandle` stores `<id>PanelHeight` on release; nothing did here) | `app.rs::store_dragged_heights`: only a press on the separator directly under a panel with a handle starts a drag; on release that panel stores its layout height (not its dock cell, which also holds spare column space) plus the move, `qBound(80, .., column)`, and its column keeps it through window resizes (`dock::ColumnFit::refresh`) |
+| Collapsing the Library, Clock, Shotbox, Sheets and others from their ≡ menus hid their content but left the dock cell its old size until the next start (now only that panel's column is laid out again, so column widths moved in the session stay, and only the panel that changed is written, so a layout applied in Settings keeps its other collapsed panels) | `HostedPanels::collapsed_panels`; the dock is rebuilt when one changes, as the C++ panel sets its own fixed height |
 | The Shotbox's Collapse was never stored | `caspar-ops` Shotbox panel writes `PanelCollapsed_Shotbox` |
 | View > Simple Mode was not stored, so the next start was back in the normal layout | written to the database as the C++ menu action does |
 | Expanding a panel wrote `"false"` (Library, Sheets, Clock, Http Log, Performance) where the C++ writes `""` | `""`, as `PanelHelper::setPanelCollapsed` |

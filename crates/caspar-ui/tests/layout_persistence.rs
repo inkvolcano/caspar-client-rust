@@ -229,17 +229,31 @@ impl Window {
     /// Drags the dock separator under `id` down by `by` points.
     fn drag_bottom_edge(&mut self, id: &str, by: f32) {
         let panel = self.rect_of(id);
-        let from = Pos2::new(panel.center().x, panel.max.y + 1.0);
+        self.drag(
+            Pos2::new(panel.center().x, panel.max.y + 1.0),
+            Vec2::new(0.0, by),
+        );
+    }
+
+    /// Drags the dock separator right of `id` by `by` points.
+    fn drag_right_edge(&mut self, id: &str, by: f32) {
+        let panel = self.rect_of(id);
+        self.drag(
+            Pos2::new(panel.max.x + 1.0, panel.center().y),
+            Vec2::new(by, 0.0),
+        );
+    }
+
+    fn drag(&mut self, from: Pos2, by: Vec2) {
         self.harness.hover_at(from);
         self.frames(1);
         self.harness.drag_at(from);
         self.frames(1);
         for step in 1..=8 {
-            self.harness
-                .hover_at(from + Vec2::new(0.0, by * step as f32 / 8.0));
+            self.harness.hover_at(from + by * step as f32 / 8.0);
             self.frames(1);
         }
-        self.harness.drop_at(from + Vec2::new(0.0, by));
+        self.harness.drop_at(from + by);
         self.frames(3);
     }
 
@@ -325,14 +339,28 @@ fn a_panel_dragged_taller_comes_back_at_that_height() {
     let after = window.rect_of("Preview").height();
     assert!(after > before + 40.0, "Preview {before} -> {after}");
     let dragged = window.places();
+    // Stored as `PanelResizeHandle` stores it: the panel's own height when
+    // the drag began (the dock cell less its tab bar and margins,
+    // `dock::Chrome`) plus how far the separator moved.
+    let over = window.app().dock_chrome().over("Preview");
+    let resized = window.rect_of("Preview").height();
+    window.harness.set_size(SIZE + Vec2::new(0.0, 60.0));
+    window.frames(6);
+    window.harness.set_size(SIZE);
+    window.frames(6);
+    // The column was laid out again for the new window height and kept
+    // the dragged height, as the handle's setFixedHeight does.
+    assert!(
+        (window.rect_of("Preview").height() - resized).abs() <= 1.0,
+        "Preview {resized} -> {} after a window resize",
+        window.rect_of("Preview").height()
+    );
     window.quit();
-    // Stored as the C++ panel's height: the dock cell less its tab bar and
-    // margins (`dock::Chrome`), which is what PanelResizeHandle stores.
     let stored = venue.config("PreviewPanelHeight");
     let height: f32 = stored.parse().expect("a height was stored");
     assert!(
-        height < after && height > after - 40.0,
-        "stored {stored} for a {after} cell"
+        (height - (after - over)).abs() <= 1.0,
+        "stored {stored} for a {after} cell ({over} of it the dock's)"
     );
     // Built again from what was stored, as `rebuildLayout` builds it: in a
     // column that fits the screen (1080 here) `fitPanelHeight` leaves it as
@@ -400,6 +428,17 @@ fn a_layout_preset_applied_in_settings_comes_back() {
     window.frames(6);
     let four = window.places();
     assert_ne!(four, start);
+    // The layout collapsed the Clock. Collapsing and expanding another panel
+    // from its menu leaves it so.
+    let clock = window.rect_of("Clock").height();
+    window.panel_menu("Library", "Collapse");
+    window.panel_menu("Library", "Expand");
+    window.frames(6);
+    assert!(
+        (window.rect_of("Clock").height() - clock).abs() <= 1.0,
+        "Clock {clock} -> {}",
+        window.rect_of("Clock").height()
+    );
     window.quit();
     assert_eq!(
         venue.config("LayoutColumnOrder"),
@@ -409,6 +448,59 @@ fn a_layout_preset_applied_in_settings_comes_back() {
     assert_same(&window.places(), &four);
     window.quit();
     venue.keep("four-columns");
+}
+
+/// Only the separator directly under a panel stands in for its
+/// `PanelResizeHandle`: the one above it, or a click anywhere else, stores
+/// nothing for it.
+#[test]
+fn only_the_separator_under_a_panel_stores_its_height() {
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let venue = Venue::new();
+    venue.set("LayoutPanel1", "AudioLevels,Preview,Library");
+    let mut window = venue.open();
+    let before = window.rect_of("Preview").height();
+    // The separator above Preview (under the Audio Levels, which has no
+    // handle) changes Preview's cell too (egui_dock shares the move among
+    // the cells below), a gesture the C++ has no handle for.
+    let audio = window.rect_of("AudioLevels");
+    window.drag_bottom_edge("AudioLevels", 40.0);
+    assert!(
+        (window.rect_of("Preview").height() - before).abs() > 5.0,
+        "Audio Levels {audio:?} -> {:?}, Preview {before} -> {:?}",
+        window.rect_of("AudioLevels"),
+        window.rect_of("Preview")
+    );
+    // A click in the Library's body.
+    let library = window.rect_of("Library").center();
+    window.click_at(library);
+    window.quit();
+    assert_eq!(venue.config("PreviewPanelHeight"), "");
+    assert_eq!(venue.config("LibraryPanelHeight"), "");
+}
+
+/// Collapsing a panel lays out only its column again, as the C++ panel's
+/// own setFixedHeight does: a side column widened in this session stays
+/// that wide.
+#[test]
+fn collapsing_a_panel_keeps_the_column_widths_of_this_session() {
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let venue = Venue::new();
+    let mut window = venue.open();
+    let narrow = window.rect_of("Library").width();
+    window.drag_right_edge("Library", 60.0);
+    let wide = window.rect_of("Library").width();
+    assert!(wide > narrow + 40.0, "Library {narrow} -> {wide}");
+    let clock = window.rect_of("Clock").height();
+    window.panel_menu("Clock", "Collapse");
+    window.frames(6);
+    assert!(window.rect_of("Clock").height() < clock - 20.0);
+    assert!(
+        (window.rect_of("Library").width() - wide).abs() <= 1.0,
+        "Library {wide} -> {} after collapsing the Clock",
+        window.rect_of("Library").width()
+    );
+    window.quit();
 }
 
 /// `LayoutPreset::serialise` of a four-column arrangement.
