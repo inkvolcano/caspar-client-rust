@@ -1,6 +1,6 @@
 [package]
 name = "caspar-push"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
 description = "CasparCG Template Push: send template packs to clients, relays and repositories"
@@ -13,12 +13,12 @@ name = "caspar-push"
 path = "src/main.rs"
 
 [dependencies]
-base64 = "0.23"
-chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
-eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
+base64 = { workspace = true }
+chrono = { workspace = true }
+eframe = { workspace = true }
 caspar-common = { path = "../caspar-common" }
 caspar-settings = { path = "../caspar-settings" }
 qtcompat = { path = "../qtcompat" }
-rfd = "0.18"
-sha1_smol = "1"
+rfd = { workspace = true }
+sha1_smol = { workspace = true }
 ureq = "2"
