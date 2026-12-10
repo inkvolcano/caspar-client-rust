@@ -18,6 +18,8 @@ md-5 = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
+caspar-core = { path = "../caspar-core" }
+caspar-settings = { path = "../caspar-settings" }
 
 # md-5 is imported as `md5`, which cargo-machete does not map back.
 [package.metadata.cargo-machete]

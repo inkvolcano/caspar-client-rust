@@ -9,9 +9,10 @@
 # touching the original's files), into oracle/autoplay/build/autoplay_oracle.
 # Then, unless --no-golden, has crates/caspar-onair/tests/timeline_oracle.rs
 # write tests/golden/timeline.cases (its generator, fixed seed) and the
-# oracle's transcript of them, tests/golden/timeline.transcript, the same for
-# the server-restart cases (tests/golden/restart.*), and records the
-# original's commit in tests/golden/{timeline,restart}.ORIGINAL_COMMIT.
+# oracle's transcript of them, tests/golden/timeline.transcript (and the
+# edit-on-air matrix's tests/golden/edits.{cases,transcript}, and the
+# server-restart cases' tests/golden/restart.*), and records the original's
+# commit in tests/golden/{timeline,restart}.ORIGINAL_COMMIT.
 #
 # Needs (Debian/Ubuntu): cmake ninja-build qt6-base-dev qt6-base-dev-tools
 # qt6-base-private-dev qt6-5compat-dev qt6-multimedia-dev qt6-websockets-dev

@@ -63,9 +63,10 @@ pub enum QuitStep<K> {
     /// [`QuitCheck::answer`].
     Ask(K, Prompt),
     /// The answer was Yes: save this tab (`save_request(false)`, then
-    /// `save_to` with the path or the dialog's answer), then call
-    /// [`QuitCheck::next`] again. Quitting goes on even when the save dialog
-    /// is cancelled, as in the original.
+    /// `save_to` with the path or the dialog's answer). Saved: call
+    /// [`QuitCheck::next`] again. Not saved (the save dialog was cancelled
+    /// or the file could not be written): stop quitting, as for Cancel. The
+    /// original quits all the same and the rundown is lost (DIFFERENCES.md).
     Save(K),
     /// Every unsaved rundown has been offered and either saved or knowingly
     /// abandoned: the recovery copies have been removed, close the window.
@@ -86,6 +87,8 @@ pub struct QuitCheck<K> {
     asking: Option<K>,
     done: bool,
     aborted: bool,
+    clear: bool,
+    keep: Vec<String>,
 }
 
 impl<K: Clone> QuitCheck<K> {
@@ -96,7 +99,24 @@ impl<K: Clone> QuitCheck<K> {
             asking: None,
             done: false,
             aborted: false,
+            clear: true,
+            keep: Vec::new(),
         }
+    }
+
+    /// Leaves these recovery copies when the check ends in
+    /// [`QuitStep::Quit`]: ones a crashed run left that this run has not
+    /// recovered or deleted (see [`crate::autosave::clear_except`]).
+    pub fn keeping(mut self, keep: Vec<String>) -> Self {
+        self.keep = keep;
+        self
+    }
+
+    /// Removes no recovery copies at all: for a window that does not
+    /// auto-save (no database), whose quit says nothing about them.
+    pub fn without_clearing(mut self) -> Self {
+        self.clear = false;
+        self
     }
 
     /// The next step. `unsaved` answers, for a tab, `check_for_save` and the
@@ -134,7 +154,9 @@ impl<K: Clone> QuitCheck<K> {
 
         // Leaving the copies would make the next launch offer back work the
         // operator just chose to drop.
-        crate::autosave::clear(home);
+        if self.clear {
+            crate::autosave::clear_except(home, &self.keep);
+        }
         self.done = true;
         QuitStep::Quit
     }
@@ -230,5 +252,32 @@ mod tests {
         assert_eq!(check.answer(Answer::Cancel), Some(QuitStep::Abort));
         assert_eq!(check.next(&home, unsaved), QuitStep::Abort);
         assert_eq!(crate::autosave::pending(&home).len(), 1);
+    }
+
+    #[test]
+    fn a_quit_can_keep_some_copies_or_leave_them_all() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().to_string_lossy().replace('\\', "/");
+        let folder = crate::autosave::directory(&home);
+        std::fs::create_dir_all(&folder).unwrap();
+        let crash = format!("{folder}/Crash.xml");
+        let mine = format!("{folder}/Mine.xml");
+        let part = format!("{folder}/Mine.xml.part");
+        for path in [&crash, &mine, &part] {
+            std::fs::write(path, "x").unwrap();
+        }
+        let saved = |_: &&str| Some((false, String::new()));
+
+        let mut check = QuitCheck::new(["a"]).without_clearing();
+        assert_eq!(check.next(&home, saved), QuitStep::Quit);
+        assert_eq!(crate::autosave::pending(&home).len(), 2);
+
+        let mut check = QuitCheck::new(["a"]).keeping(vec![crash.clone()]);
+        assert_eq!(check.next(&home, saved), QuitStep::Quit);
+        assert_eq!(
+            crate::autosave::pending(&home),
+            std::slice::from_ref(&crash)
+        );
+        assert!(!std::path::Path::new(&part).exists());
     }
 }

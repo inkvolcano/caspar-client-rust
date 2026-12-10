@@ -55,6 +55,10 @@
 #include "Commands/TemplateCommand.h"
 #include "Rundown/AbstractRundownWidget.h"
 #include "Rundown/RundownTreeWidget.h"
+#include "Rundown/RundownTreeBaseWidget.h"
+#include "Events/Inspector/TargetChangedEvent.h"
+
+#include <QtGui/QUndoStack>
 
 #include <QtCore/QDir>
 #include <QtCore/QFile>
@@ -557,6 +561,8 @@ struct Step
     qint64 at = 0;
     QString action;
     QString row;
+    // What follows the row: an edit's property and value (edits below).
+    QString args;
 };
 
 struct Case
@@ -606,6 +612,112 @@ void setAutoLoop(QTreeWidget* tree, QTreeWidgetItem* item, bool enable)
     else if (auto* c = dynamic_cast<StillCommand*>(command)) c->setAutoLoop(enable);
     else if (auto* c = dynamic_cast<TemplateCommand*>(command)) c->setAutoLoop(enable);
     else if (auto* c = dynamic_cast<GroupCommand*>(command)) c->setAutoLoop(enable);
+}
+
+// ---------------------------------------------------------------------------
+// Editing rows while they are on air (work item 324)
+// ---------------------------------------------------------------------------
+
+// The tree as the operator selects in it: `rows` is one path or several
+// joined by commas; the first is current.
+bool selectRows(QTreeWidget* tree, const QString& rows)
+{
+    tree->clearSelection();
+    bool first = true;
+    for (const QString& path : rows.split(','))
+    {
+        QTreeWidgetItem* item = findRow(tree, path);
+        if (item == nullptr)
+            return false;
+        if (first)
+            tree->setCurrentItem(item);
+        item->setSelected(true);
+        first = false;
+    }
+    return true;
+}
+
+// An Inspector edit: the field's setter on the row's command, as the
+// Inspector's editors call it. The Target (clip) goes through
+// TargetChangedEvent to the selected row, as the Inspector sends it.
+void setProperty(AbstractRundownWidget* row, const QString& property, const QString& value)
+{
+    AbstractCommand* command = row->getCommand();
+    if (property == "channel") command->setChannel(value.toInt());
+    else if (property == "videolayer") command->setVideolayer(value.toInt());
+    else if (property == "delay") command->setDelay(value.toInt());
+    else if (property == "duration") command->setDuration(value.toInt());
+    else if (property == "target") EventManager::getInstance().fireTargetChangedEvent(TargetChangedEvent(value));
+    else if (property == "loop")
+    {
+        if (auto* c = dynamic_cast<MovieCommand*>(command)) c->setLoop(value == "true");
+        else if (auto* c = dynamic_cast<GroupCommand*>(command)) c->setLoop(value == "true");
+    }
+    else if (property == "autoPlay")
+    {
+        if (auto* c = dynamic_cast<MovieCommand*>(command)) c->setAutoPlay(value == "true");
+        else if (auto* c = dynamic_cast<StillCommand*>(command)) c->setAutoPlay(value == "true");
+        else if (auto* c = dynamic_cast<TemplateCommand*>(command)) c->setAutoPlay(value == "true");
+        else if (auto* c = dynamic_cast<GroupCommand*>(command)) c->setAutoPlay(value == "true");
+    }
+}
+
+// The rundown's base tree (undo stack, group/move operations).
+RundownTreeBaseWidget* baseTree(QTreeWidget* tree)
+{
+    return dynamic_cast<RundownTreeBaseWidget*>(tree);
+}
+
+// An edit step. Returns false when the step is not an edit.
+//   set <row> <property> <value>   an Inspector field
+//   delete <rows>                  Delete
+//   group <rows>                   Ctrl+G
+//   ungroup <row>                  Ctrl+U
+//   into <row>                     Ctrl+Right (into the group above)
+//   outof <row>                    Ctrl+Left
+//   copy <rows>                    Ctrl+C
+//   paste <row>                    Ctrl+V (after that row)
+//   pasteprops <rows>              Paste Item Properties onto those rows
+//   undo / redo                    Ctrl+Z / Ctrl+Y
+//   reload                         Reload Rundown
+//   close                          the tab closes (no unsaved changes)
+bool runEdit(RundownTreeWidget*& widget, QTreeWidget*& tree, const Step& step)
+{
+    const QString& a = step.action;
+    if (a == "close")
+    {
+        // RundownWidget::deleteTabFromPane: the tab's widget is deleted.
+        delete widget;
+        widget = nullptr;
+        tree = nullptr;
+        return true;
+    }
+    if (a != "set" && a != "delete" && a != "group" && a != "ungroup" && a != "into" && a != "outof" && a != "copy"
+        && a != "paste" && a != "pasteprops" && a != "undo" && a != "redo" && a != "reload")
+        return false;
+    if (widget == nullptr)
+        return true;
+    RundownTreeBaseWidget* base = baseTree(tree);
+    if (a == "undo") { base->undoStack()->undo(); return true; }
+    if (a == "redo") { base->undoStack()->redo(); return true; }
+    if (a == "reload") { widget->reloadRundown(); return true; }
+    if (!selectRows(tree, step.row))
+        return true;
+    if (a == "set")
+    {
+        auto* row = dynamic_cast<AbstractRundownWidget*>(tree->itemWidget(tree->currentItem(), 0));
+        if (row != nullptr)
+            setProperty(row, step.args.section(' ', 0, 0), step.args.section(' ', 1));
+    }
+    else if (a == "delete") base->removeSelectedItems();
+    else if (a == "group") base->groupItems();
+    else if (a == "ungroup") base->ungroupItems();
+    else if (a == "into") base->moveItemIntoGroup();
+    else if (a == "outof") base->moveItemOutOfGroup();
+    else if (a == "copy") base->copySelectedItems();
+    else if (a == "paste") base->pasteSelectedItems(false);
+    else if (a == "pasteprops") base->pasteItemProperties();
+    return true;
 }
 
 void runCase(const Case& c, Server& main, Server& backup, const QString& folder)
@@ -663,7 +775,10 @@ void runCase(const Case& c, Server& main, Server& backup, const QString& folder)
                 sendOscBatch(main);
                 continue;
             }
-            out << "do " << caseMs() << " " << step.action << " " << step.row << "\n";
+            out << "do " << caseMs() << " " << step.action << " " << step.row;
+            if (!step.args.isEmpty())
+                out << " " << step.args;
+            out << "\n";
             if (step.action == "down" || step.action == "up")
             {
                 // A server restart (the row names the server: main or backup).
@@ -674,6 +789,10 @@ void runCase(const Case& c, Server& main, Server& backup, const QString& folder)
                     server.up();
                 continue;
             }
+            if (runEdit(widget, tree, step))
+                continue;
+            if (tree == nullptr)
+                continue;
             QTreeWidgetItem* item = findRow(tree, step.row);
             if (item == nullptr)
                 continue;
@@ -693,8 +812,11 @@ void runCase(const Case& c, Server& main, Server& backup, const QString& folder)
     out.flush();
 
     QObject::disconnect(trace);
-    widget->setActive(false);
-    delete widget;
+    if (widget != nullptr)
+    {
+        widget->setActive(false);
+        delete widget;
+    }
     settle(1000);
 }
 
@@ -797,7 +919,8 @@ int main(int argc, char* argv[])
         else if (word == "xml")
             current.xml = line.mid(4);
         else if (word == "at")
-            current.steps.append(Step{line.section(' ', 1, 1).toLongLong(), line.section(' ', 2, 2), line.section(' ', 3, 3)});
+            current.steps.append(Step{line.section(' ', 1, 1).toLongLong(), line.section(' ', 2, 2), line.section(' ', 3, 3),
+                                      line.section(' ', 4)});
         else if (word == "end")
         {
             current.end = line.section(' ', 1, 1).toLongLong();
