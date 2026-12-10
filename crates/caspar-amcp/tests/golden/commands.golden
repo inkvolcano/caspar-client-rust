@@ -1,0 +1,245 @@
+refreshData
+  [DATA LIST]
+refreshMedia
+  [CLS]
+refreshTemplate
+  [TLS]
+refreshChannels
+  [INFO]
+refreshThumbnail
+  [THUMBNAIL LIST]
+refreshFlashVersion
+  [VERSION FLASH]
+refreshServerVersion
+  [VERSION SERVER]
+refreshTemplateHostVersion
+  [VERSION TEMPLATEHOST]
+retrieveThumbnail|AMB
+  [THUMBNAIL RETRIEVE "AMB"]
+retrieveThumbnail|SHOW/OPENER FINAL v2
+  [THUMBNAIL RETRIEVE "SHOW/OPENER FINAL v2"]
+sendCommand|PLAY 1-10 AMB
+  [PLAY 1-10 AMB]
+sendCommand|  INFO  
+  [  INFO  ]
+sendCommand|
+  []
+clearChannel|1
+  [CLEAR 1]
+clearMixerChannel|2
+  [MIXER 2 CLEAR]
+clearVideolayer|1|10
+  [CLEAR 1-10]
+clearMixerVideolayer|1|20
+  [MIXER 1-20 CLEAR]
+pause|1|10
+  [PAUSE 1-10]
+resume|1|10
+  [RESUME 1-10]
+stop|1|10
+  [STOP 1-10]
+play|1|10
+  [PLAY 1-10]
+print|1|snapshot
+  [ADD 1 IMAGE "snapshot"]
+loadRouteChannel|2|10|1
+  [LOADBG 2-10 route://1]
+loadRouteChannelDelay|2|10|1|5
+  [LOADBG 2-10 route://1 FRAMES_DELAY 5]
+playRouteChannel|2|10|1
+  [PLAY 2-10 route://1]
+playRouteChannelDelay|2|10|1|0
+  [PLAY 2-10 route://1 FRAMES_DELAY 0]
+loadRouteVideolayer|2|10|1|20
+  [LOADBG 2-10 route://1-20]
+loadRouteVideolayerDelay|2|10|1|20|3
+  [LOADBG 2-10 route://1-20 FRAMES_DELAY 3]
+playRouteVideolayer|2|10|1|20
+  [PLAY 2-10 route://1-20]
+playRouteVideolayerDelay|2|10|1|20|3
+  [PLAY 2-10 route://1-20 FRAMES_DELAY 3]
+addTemplate|1|20|1|LOWER THIRD|0
+  [CG 1-20 ADD 1 "LOWER THIRD" 0]
+addTemplate|1|20|1|LOWER THIRD|1
+  [CG 1-20 ADD 1 "LOWER THIRD" 1]
+addTemplateData|1|20|1|lt|1|<templateData><componentData id=\"f0\"/></templateData>
+  [CG 1-20 ADD 1 lt "1" "<templateData><componentData id=\\"f0\\"/></templateData>"]
+invokeTemplate|1|20|1|leftTab
+  [CG 1-20 INVOKE 1 "leftTab"]
+invokeTemplate|1|20|1|update("a\\b")
+  [CG 1-20 INVOKE 1 "update(\\"a\\\\b\\")"]
+nextTemplate|1|20|1
+  [CG 1-20 NEXT 1]
+playTemplate|1|20|1
+  [CG 1-20 PLAY 1]
+playTemplateName|1|20|1|lt
+  [CG 1-20 ADD 1 "lt" 1]
+playTemplateData|1|20|1|lt|{"f0":"x"}
+  [CG 1-20 ADD 1 "lt" 1 "{"f0":"x"}"]
+removeTemplate|1|20|1
+  [CG 1-20 REMOVE 1]
+stopTemplate|1|20|1
+  [CG 1-20 STOP 1]
+updateTemplate|1|20|1|{"f0":"y"}
+  [CG 1-20 UPDATE 1 "{"f0":"y"}"]
+playHtml|1|10|http://host/page.html|MIX|20|Linear|RIGHT|0
+  [PLAY 1-10 [HTML] "http://host/page.html" MIX 20 Linear RIGHT]
+playHtml|1|10|http://host/page.html|CUT|0|Linear|RIGHT|1
+  [LOADBG 1-10 [HTML] "http://host/page.html" CUT 0 Linear RIGHT AUTO]
+loadHtml|1|10|http://host/page.html|MIX|20|Linear|RIGHT|0|0
+  [LOADBG 1-10 [HTML] "http://host/page.html" MIX 20 Linear RIGHT ]
+loadHtml|1|10|http://host/page.html|MIX|20|Linear|RIGHT|1|1
+  [LOAD 1-10 [HTML] "http://host/page.html" MIX 20 Linear RIGHT AUTO]
+playMovie|1|10|AMB|MIX|20|Linear|RIGHT|0|0|0|0
+  [PLAY 1-10 "AMB" MIX 20 Linear RIGHT   ]
+playMovie|1|10|AMB|MIX|20|EaseInSine|LEFT|25|250|1|0
+  [PLAY 1-10 "AMB" MIX 20 EaseInSine LEFT SEEK 25 LENGTH 250 LOOP]
+playMovie|1|10|AMB|MIX|20|Linear|RIGHT|25|250|1|1
+  [LOADBG 1-10 "AMB" MIX 20 Linear RIGHT SEEK 25 LENGTH 250 LOOP AUTO]
+loadMovie|1|10|AMB|CUT|0|Linear|RIGHT|0|0|0|0|0
+  [LOADBG 1-10 "AMB" CUT 0 Linear RIGHT    ]
+loadMovie|1|10|AMB|CUT|0|Linear|RIGHT|10|0|1|1|1
+  [LOAD 1-10 "AMB" CUT 0 Linear RIGHT SEEK 10  LOOP AUTO]
+loadMovie|1|10|SHOW/OPENER FINAL v2|PUSH|12|Linear|LEFT|0|100|0|0|1
+  [LOADBG 1-10 "SHOW/OPENER FINAL v2" PUSH 12 Linear LEFT  LENGTH 100  AUTO]
+playMovie|1|10|naïve – ünïcödé|MIX|20|Linear|RIGHT|0|0|0|0
+  [PLAY 1-10 "naïve – ünïcödé" MIX 20 Linear RIGHT   ]
+playAudio|1|30|BED|MIX|50|Linear|RIGHT|1|0
+  [PLAY 1-30 "BED" MIX 50 Linear RIGHT LOOP]
+playAudio|1|30|BED|MIX|50|Linear|RIGHT|0|1
+  [LOADBG 1-30 "BED" MIX 50 Linear RIGHT  AUTO]
+loadAudio|1|30|BED|MIX|50|Linear|RIGHT|1|1
+  [LOADBG 1-30 "BED" MIX 50 Linear RIGHT LOOP AUTO]
+playColor|1|5|#FF000000|MIX|20|Linear|RIGHT|0
+  [PLAY 1-5 "#FF000000" MIX 20 Linear RIGHT]
+playColor|1|5|#FF000000|MIX|20|Linear|RIGHT|1
+  [LOADBG 1-5 "#FF000000" MIX 20 Linear RIGHT AUTO]
+loadColor|1|5|#FF000000|MIX|20|Linear|RIGHT|0
+  [LOADBG 1-5 "#FF000000" MIX 20 Linear RIGHT ]
+playStill|1|15|LOGO|MIX|20|Linear|RIGHT|0
+  [PLAY 1-15 "LOGO" MIX 20 Linear RIGHT]
+playStill|1|15|LOGO|MIX|20|Linear|RIGHT|1
+  [LOADBG 1-15 "LOGO" MIX 20 Linear RIGHT]
+loadStill|1|15|LOGO|MIX|20|Linear|RIGHT|1
+  [LOADBG 1-15 "LOGO" MIX 20 Linear RIGHT]
+startFileRecorder|1|rec.mov||0
+  [ADD 1-44737 FILE "rec.mov"  ]
+startFileRecorder|1|rec.mov|-vcodec prores|1
+  [ADD 1-44737 FILE "rec.mov" -vcodec prores SEPARATE_KEY]
+startFileRecorder|2|D:/recordings/show 1.mxf|-codec:v dnxhd|0
+  [ADD 2-52051 FILE "D:/recordings/show 1.mxf" -codec:v dnxhd ]
+stopFileRecorder|1|rec.mov
+  [REMOVE 1-44737 FILE]
+stopFileRecorder|2|D:/recordings/show 1.mxf
+  [REMOVE 2-52051 FILE]
+startStream|1|9250|23|0||288|162
+  [ADD 1 STREAM udp://<client_ip_address>:9250?pkt_size=1316 -format mpegts -codec:v libx264 -crf:v 23 -tune:v zerolatency -preset:v ultrafast -x264-params:v repeat-headers=1 -g:v 25 -filter:v fps=25,scale=288:162:flags=fast_bilinear,format=yuv420p -filter:a "pan=stereo|c0=FL|c1=FR"]
+startStream|1|9250|23|1||0|0
+  [ADD 1 STREAM udp://<client_ip_address>:9250?pkt_size=1316 -format mpegts -codec:v libx264 -crf:v 23 -tune:v zerolatency -preset:v ultrafast -x264-params:v repeat-headers=1 -g:v 25 -filter:v fps=25,alphaextract,format=pix_fmts=yuv422p,scale=1280:-2:flags=fast_bilinear,format=yuv420p -filter:a "pan=stereo|c0=FL|c1=FR"]
+startStream|1|9250|18|0|-crf:v {quality} scale={width}:{height}|320|180
+  [ADD 1 STREAM udp://<client_ip_address>:9250?pkt_size=1316 -crf:v 18 scale=320:180]
+stopStream|1|9250
+  [REMOVE 1 STREAM udp://<client_ip_address>:9250?pkt_size=1316]
+playDeviceInput|1|10|1|1080i5000
+  [PLAY 1-10 DECKLINK DEVICE 1 FORMAT 1080i5000]
+loadDeviceInput|1|10|2|720p5000
+  [LOADBG 1-10 DECKLINK DEVICE 2 FORMAT 720p5000]
+playImageScroll|1|10|CREDITS|0|5|0|0
+  [PLAY 1-10 "CREDITS" BLUR 0 SPEED 5  ]
+playImageScroll|1|10|CREDITS|2|-3|1|1
+  [PLAY 1-10 "CREDITS" BLUR 2 SPEED -3 PREMULTIPLY PROGRESSIVE]
+loadImageScroll|1|10|CREDITS|2|5|1|0
+  [LOADBG 1-10 "CREDITS" BLUR 2 SPEED 5 PREMULTIPLY ]
+setCommit|1
+  [MIXER 1 COMMIT]
+setReset|1|10
+  [MIXER 1-10 CLEAR]
+setChroma|1|10|Green|0.34|0.44|0.5
+  [MIXER 1-10 CHROMA Green 0.34 0.44 0.5]
+setChroma|1|10|None|0|0|0
+  [MIXER 1-10 CHROMA None 0 0 0]
+setBlendMode|1|10|Multiply
+  [MIXER 1-10 BLEND Multiply]
+setGrid|1|2|20|Linear|0
+  [MIXER 1 GRID 2 20 Linear ]
+setGrid|1|2|20|Linear|1
+  [MIXER 1 GRID 2 20 Linear DEFER]
+setKeyer|1|10|1|0
+  [MIXER 1-10 KEYER 1 ]
+setKeyer|1|10|0|1
+  [MIXER 1-10 KEYER 0 DEFER]
+setVolume|1|10|0.5|0
+  [MIXER 1-10 VOLUME 0.5 ]
+setVolume|1|10|1|1
+  [MIXER 1-10 VOLUME 1 DEFER]
+setVolumeTween|1|10|0.75|25|EaseOutQuad|0
+  [MIXER 1-10 VOLUME 0.75 25 EaseOutQuad ]
+setVolumeTween|1|10|0|25|Linear|1
+  [MIXER 1-10 VOLUME 0 25 Linear DEFER]
+setOpacity|1|10|0.1|0
+  [MIXER 1-10 OPACITY 0.1 ]
+setOpacityTween|1|10|0.333333|12|Linear|1
+  [MIXER 1-10 OPACITY 0.333333 12 Linear DEFER]
+setBrightness|1|10|1.5|0
+  [MIXER 1-10 BRIGHTNESS 1.5 ]
+setBrightnessTween|1|10|2|20|Linear|0
+  [MIXER 1-10 BRIGHTNESS 2 20 Linear ]
+setContrast|1|10|0.25|0
+  [MIXER 1-10 CONTRAST 0.25 ]
+setContrastTween|1|10|1|20|Linear|1
+  [MIXER 1-10 CONTRAST 1 20 Linear DEFER]
+setSaturation|1|10|0|0
+  [MIXER 1-10 SATURATION 0 ]
+setSaturationTween|1|10|1.25|20|Linear|0
+  [MIXER 1-10 SATURATION 1.25 20 Linear ]
+setRotation|1|10|45|0
+  [MIXER 1-10 ROTATION 45 ]
+setRotation|1|10|-90.5|1
+  [MIXER 1-10 ROTATION -90.5 DEFER]
+setRotationTween|1|10|360|50|EaseInOutCubic|0
+  [MIXER 1-10 ROTATION 360 50 EaseInOutCubic ]
+setLevels|1|10|0|1|1|0|1|0
+  [MIXER 1-10 LEVELS 0 1 1 0 1 ]
+setLevelsTween|1|10|0.0625|0.92|1.2|0.0625|0.92|20|Linear|1
+  [MIXER 1-10 LEVELS 0.0625 0.92 1.2 0.0625 0.92 20 Linear DEFER]
+setFill|1|10|0|0|1|1|0|0
+  [MIXER 1-10 MIPMAP 0]
+  [MIXER 1-10 FILL 0 0 1 1 ]
+setFill|1|10|0.25|0.25|0.5|0.5|1|1
+  [MIXER 1-10 MIPMAP 1]
+  [MIXER 1-10 FILL 0.25 0.25 0.5 0.5 DEFER]
+setFill|1|10|-0.0001|0.00001|1234567|100000|0|0
+  [MIXER 1-10 MIPMAP 0]
+  [MIXER 1-10 FILL -0.0001 1e-05 1.23457e+06 100000 ]
+setFillTween|1|10|0.1|0.2|0.3|0.4|20|Linear|0|1
+  [MIXER 1-10 MIPMAP 1]
+  [MIXER 1-10 FILL 0.1 0.2 0.3 0.4 20 Linear ]
+setClipping|1|10|0|0|1|1|0
+  [MIXER 1-10 CLIP 0 0 1 1 ]
+setClippingTween|1|10|0.1|0.1|0.8|0.8|20|Linear|1
+  [MIXER 1-10 CLIP 0.1 0.1 0.8 0.8 20 Linear DEFER]
+setCrop|1|10|0|0|1|1|0
+  [MIXER 1-10 CROP 0 0 1 1 ]
+setCropTween|1|10|0.1|0.1|0.9|0.9|20|Linear|0
+  [MIXER 1-10 CROP 0.1 0.1 0.9 0.9 20 Linear ]
+setPerspective|1|10|0|0|1|0|1|1|0|1|0|0
+  [MIXER 1-10 MIPMAP 0]
+  [MIXER 1-10 PERSPECTIVE 0 0 1 0 1 1 0 1 ]
+setPerspective|1|10|0.1|0.1|0.9|0|1|1|0|0.9|1|1
+  [MIXER 1-10 MIPMAP 1]
+  [MIXER 1-10 PERSPECTIVE 0.1 0.1 0.9 0 1 1 0 0.9 DEFER]
+setPerspectiveTween|1|10|0|0|1|0|1|1|0|1|25|Linear|0|1
+  [MIXER 1-10 MIPMAP 1]
+  [MIXER 1-10 PERSPECTIVE 0 0 1 0 1 1 0 1 25 Linear ]
+setAnchor|1|10|0.5|0.5|0
+  [MIXER 1-10 ANCHOR 0.5 0.5 ]
+setAnchorTween|1|10|0.5|0.5|20|Linear|1
+  [MIXER 1-10 ANCHOR 0.5 0.5 20 Linear DEFER]
+setMasterVolume|1|0.8
+  [MIXER 1 MASTERVOLUME 0.8]
+setMasterVolume|1|1
+  [MIXER 1 MASTERVOLUME 1]
+setLoop|1|10|1
+  [CALL 1-10 LOOP 1]
+setLoop|1|10|0
+  [CALL 1-10 LOOP 0]
