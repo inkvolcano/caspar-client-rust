@@ -1,0 +1,19 @@
+[package]
+name = "caspar-ndi"
+description = "NDI source discovery and receiving, with the NDI runtime loaded at run time (port of src/Ndi)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = []
+# Plays a receiver's audio on the default output device (the C++ client's
+# QAudioSink). Off by default because it needs the platform audio libraries
+# (ALSA headers on Linux) to build.
+playback = ["dep:cpal"]
+
+[dependencies]
+libloading = "0.8"
+log = "0.4"
+cpal = { version = "0.15", optional = true }

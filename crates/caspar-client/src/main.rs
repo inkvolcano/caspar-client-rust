@@ -1,0 +1,213 @@
+//! CasparCG Client: the application entry (`src/Shell/Main.cpp`).
+//!
+//! Ported so far: the command line, the window and the fullscreen start.
+//! Waiting on other crates: the database (`--sqlitepath`, `--dbmemory` are
+//! parsed but the configuration is the new-database defaults until
+//! `caspar-db` lands), the log file and its retention, the startup guard and
+//! safe start prompt, and starting the device, OSC, GPI and library managers.
+
+use std::process::ExitCode;
+
+use caspar_ui::shell::{version, APPLICATION_NAME};
+
+/// `CommandLineArgs`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct CommandLineArgs {
+    rundown: Option<String>,
+    sqlitepath: Option<String>,
+    dbmemory: bool,
+    fullscreen: bool,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Parsed {
+    Ok(CommandLineArgs),
+    Error(String),
+    Version,
+    Help,
+}
+
+fn application_version() -> String {
+    format!(
+        "{}.{}.{}",
+        version::MAJOR,
+        version::MINOR,
+        version::REVISION
+    )
+}
+
+/// The options of `parseCommandLine`, in its order and wording.
+const HELP: &str = "Options:
+  -?, -h, --help               Displays help on commandline options.
+  --help-all                   Displays help including Qt specific options.
+  -v, --version                Displays version information.
+  -f, --fullscreen             Start application in fullscreen.
+  -m, --dbmemory               Use SQLite in memory database.
+  -r, --rundown <rundown>      The rundown path.
+  -t, --sqlitepath <sqlitepath>  The SQLite database path.
+";
+
+/// `parseCommandLine`, with `QCommandLineParser`'s rules: short options take
+/// their value from the next argument or glued on (`-rfile`), long ones from
+/// the next argument or after `=`; an unknown option is an error.
+fn parse(args: &[String]) -> Parsed {
+    let mut out = CommandLineArgs::default();
+    let mut help = false;
+    let mut version = false;
+    let mut i = 0;
+    while i < args.len() {
+        let arg = &args[i];
+        i += 1;
+        let (name, inline): (&str, Option<String>) = if let Some(long) = arg.strip_prefix("--") {
+            match long.split_once('=') {
+                Some((n, v)) => (n, Some(v.to_string())),
+                None => (long, None),
+            }
+        } else if let Some(short) = arg.strip_prefix('-') {
+            if short.is_empty() {
+                continue;
+            }
+            let (head, rest) = short.split_at(short.chars().next().map_or(0, char::len_utf8));
+            (head, (!rest.is_empty()).then(|| rest.to_string()))
+        } else {
+            // Positional arguments are not declared; Qt ignores them.
+            continue;
+        };
+        let mut value = || -> Result<String, String> {
+            if let Some(v) = inline.clone() {
+                return Ok(v);
+            }
+            if i < args.len() {
+                i += 1;
+                return Ok(args[i - 1].clone());
+            }
+            Err(format!("Missing value after '{arg}'."))
+        };
+        match name {
+            "f" | "fullscreen" => out.fullscreen = true,
+            "m" | "dbmemory" => out.dbmemory = true,
+            "r" | "rundown" => match value() {
+                Ok(v) => out.rundown = Some(v),
+                Err(e) => return Parsed::Error(e),
+            },
+            "t" | "sqlitepath" => match value() {
+                Ok(v) => out.sqlitepath = Some(v),
+                Err(e) => return Parsed::Error(e),
+            },
+            "h" | "?" | "help" | "help-all" => help = true,
+            "v" | "version" => version = true,
+            other => return Parsed::Error(format!("Unknown option '{other}'.")),
+        }
+    }
+    // Qt checks version before help.
+    if version {
+        Parsed::Version
+    } else if help {
+        Parsed::Help
+    } else {
+        Parsed::Ok(out)
+    }
+}
+
+fn show_help(program: &str) {
+    println!("Usage: {program} [options]\n\n{HELP}");
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().collect();
+    let program = args
+        .first()
+        .cloned()
+        .unwrap_or_else(|| "caspar-client".into());
+    eprintln!("Starting {APPLICATION_NAME} {}", application_version());
+
+    let args = match parse(&args[1..]) {
+        Parsed::Ok(args) => args,
+        Parsed::Error(error) => {
+            eprintln!("Unable to parse command line: {error}");
+            show_help(&program);
+            return ExitCode::SUCCESS;
+        }
+        Parsed::Version => {
+            println!("{APPLICATION_NAME} {}", application_version());
+            return ExitCode::SUCCESS;
+        }
+        Parsed::Help => {
+            show_help(&program);
+            return ExitCode::SUCCESS;
+        }
+    };
+
+    if args.dbmemory || args.sqlitepath.is_some() {
+        eprintln!("The database is not ported yet: starting with the defaults of a new database.");
+    }
+
+    let options = caspar_ui::Options {
+        config: None,
+        safe_start: false,
+        fullscreen: args.fullscreen,
+        rundown: args.rundown,
+    };
+    match caspar_ui::run(options) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn p(args: &[&str]) -> Parsed {
+        parse(&args.iter().map(|s| s.to_string()).collect::<Vec<_>>())
+    }
+
+    #[test]
+    fn no_arguments_is_a_normal_start() {
+        assert_eq!(p(&[]), Parsed::Ok(CommandLineArgs::default()));
+    }
+
+    #[test]
+    fn short_and_long_forms() {
+        let expected = CommandLineArgs {
+            rundown: Some("show.xml".into()),
+            sqlitepath: Some("/tmp/db.s3db".into()),
+            dbmemory: true,
+            fullscreen: true,
+        };
+        assert_eq!(
+            p(&["-f", "-m", "-r", "show.xml", "-t", "/tmp/db.s3db"]),
+            Parsed::Ok(expected.clone())
+        );
+        assert_eq!(
+            p(&[
+                "--fullscreen",
+                "--dbmemory",
+                "--rundown=show.xml",
+                "--sqlitepath",
+                "/tmp/db.s3db"
+            ]),
+            Parsed::Ok(expected)
+        );
+    }
+
+    #[test]
+    fn glued_short_value() {
+        let Parsed::Ok(args) = p(&["-rshow.xml"]) else {
+            panic!()
+        };
+        assert_eq!(args.rundown.as_deref(), Some("show.xml"));
+    }
+
+    #[test]
+    fn help_version_and_errors() {
+        assert_eq!(p(&["--help"]), Parsed::Help);
+        assert_eq!(p(&["-?"]), Parsed::Help);
+        assert_eq!(p(&["-v", "-h"]), Parsed::Version);
+        assert!(matches!(p(&["--nope"]), Parsed::Error(_)));
+        assert!(matches!(p(&["-r"]), Parsed::Error(_)));
+    }
+}

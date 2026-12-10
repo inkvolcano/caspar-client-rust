@@ -1,0 +1,4 @@
+# The SQL is compiled in byte for byte as the C++ client has it, line endings
+# included (some scripts are CRLF), so git must not normalise them.
+sql/*.sql -text
+tests/fixtures/*.db binary
