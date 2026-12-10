@@ -641,7 +641,7 @@ pub const RESIZE_MIN: f32 = 80.0;
 pub const SPLITTER_HANDLE: f32 = 6.0;
 /// The main splitter's handle between columns: under the stylesheets
 /// `PM_SplitterWidth` is the `QSplitter::handle` image's width, and
-/// SplitterHorizontal.png is 5 px wide (measured: columns at 4..204 and
+/// SplitterHorizontal.png is 5 px wide in all three stylesheets (measured: columns at 4..204 and
 /// 209.., tools/visual/geometry, item 407).
 pub const COLUMN_HANDLE: f32 = 5.0;
 /// `QGridLayout` spacing of a spanned group, both ways.
@@ -1058,20 +1058,6 @@ pub const CLOCK_SIDE_BY_SIDE_MIN_WIDTH: f32 = 267.0;
 /// The Clock's minimum with one clock, or two stacked (measured).
 pub const CLOCK_ONE_MIN_WIDTH: f32 = 143.0;
 
-/// The width of `splitterVertical`'s handles between the columns: the
-/// stylesheet's `QSplitter::handle:horizontal` image (SplitterHorizontal.png,
-/// 5 px, [`COLUMN_HANDLE`]) in Flat and Curve, which `QStyleSheetStyle` takes as
-/// `PM_SplitterWidth`; Light sets no image, so the style's 6 stays. The
-/// spanned columns' segment splitters call `setHandleWidth(6)`
-/// ([`SPLITTER_HANDLE`]) in every theme.
-pub fn column_handle(theme: &str) -> f32 {
-    if theme == "Light" {
-        SPLITTER_HANDLE
-    } else {
-        COLUMN_HANDLE
-    }
-}
-
 /// Panels the dock draws no title tab or frame for: `StatusBarWidget` is a
 /// bare row added to the column, not wrapped in a tab widget, so nothing is
 /// drawn above or around it (window-chrome item 7). Audio Levels, Preview,
@@ -1196,8 +1182,6 @@ pub struct PanelDock {
     pub overrides: Overrides,
     /// The Clock shows two cards side by side (wider minimum).
     pub clock_side_by_side: bool,
-    /// The handle between two columns ([`column_handle`] of the theme).
-    pub column_handle: f32,
     drag: Option<Drag>,
 }
 
@@ -1216,7 +1200,6 @@ impl PanelDock {
             segments: BTreeMap::new(),
             overrides: Overrides::default(),
             clock_side_by_side: false,
-            column_handle: column_handle(""),
             drag: None,
         }
     }
@@ -1336,7 +1319,7 @@ impl PanelDock {
                     ..BoxItem::fixed(0.0)
                 }
             } else {
-                BoxItem::fixed(self.column_handle)
+                BoxItem::fixed(COLUMN_HANDLE)
             });
             let min = self.column_min_width(i);
             items.push(if column.stretch {
@@ -1402,10 +1385,10 @@ impl PanelDock {
                     handle: Handle::Column { left: i },
                     rect: Rect::from_min_max(
                         egui::pos2(x, rect.top()),
-                        egui::pos2(x + self.column_handle, rect.bottom()),
+                        egui::pos2(x + COLUMN_HANDLE, rect.bottom()),
                     ),
                 });
-                x += self.column_handle;
+                x += COLUMN_HANDLE;
             }
         }
         geometry
@@ -2446,9 +2429,10 @@ mod tests {
             assert_eq!(min_width(&Tab::Panel(id.into())), cpp, "{id}");
         }
         assert_eq!(min_width(&Tab::Rundown), 200.0);
-        assert_eq!(column_handle("Flat"), 5.0);
-        assert_eq!(column_handle("Curve"), 5.0);
-        assert_eq!(column_handle("Light"), 6.0);
+        assert_eq!(
+            COLUMN_HANDLE, 5.0,
+            "SplitterHorizontal.png in all three themes"
+        );
     }
 
     #[test]

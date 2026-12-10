@@ -167,6 +167,12 @@ impl ScreenClamp {
         }
     }
 
+    /// The work area's inside size last given to the window as its maximum
+    /// (points), once known.
+    pub fn max_inner(&self) -> Option<Vec2> {
+        self.applied_max
+    }
+
     /// Constrain again on the next frame (`rebuildLayout` ends with
     /// `constrainToScreen`).
     pub fn request(&mut self) {

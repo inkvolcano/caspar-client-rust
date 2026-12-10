@@ -302,6 +302,18 @@ fn min_size_for(config: &Config, dock: &dock::PanelDock) -> egui::Vec2 {
     crate::window_chrome::min_window_size(dock.layout(), clock_side_by_side)
 }
 
+/// The window's minimum, no larger than the work area's inside (`max`, the
+/// maximum the window was given). The C++ minimum wins over its maximum, so
+/// on a screen smaller than the layout's minimum the C++ window runs off the
+/// screen; the Rust one stays inside it and its columns are squeezed (nick's
+/// choice, item 409).
+fn fitting_min_size(min: egui::Vec2, max: Option<egui::Vec2>) -> egui::Vec2 {
+    match max {
+        Some(max) => min.min(max),
+        None => min,
+    }
+}
+
 /// How long after start a different screen height still re-fits the layout
 /// on its own; later, only a layout rebuild does, as in the original.
 const STARTUP_REFIT: Duration = Duration::from_secs(2);
@@ -3087,9 +3099,10 @@ impl CasparApp {
         // Only when it changes: every viewport command asks egui for another
         // frame at once, so sending it each frame kept the window drawing
         // flat out (item 119).
-        if self.sent_min_size != Some(self.min_size) {
-            ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(self.min_size));
-            self.sent_min_size = Some(self.min_size);
+        let min_size = fitting_min_size(self.min_size, self.screen.max_inner());
+        if self.sent_min_size != Some(min_size) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(min_size));
+            self.sent_min_size = Some(min_size);
         }
         if self.window_title.as_deref() != Some(title.as_str()) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
@@ -3167,7 +3180,6 @@ impl CasparApp {
         let messages = std::mem::take(&mut self.shell.status);
         self.hosted.post_status(messages, local_now);
         let palette = self.shell.theme.effective_palette();
-        let theme_name = self.shell.theme.name();
         // Curve and Light box each panel (`QTabWidget::pane`).
         let frame_style = palette
             .frame_style(&ctx.global_style())
@@ -3220,8 +3232,6 @@ impl CasparApp {
                 // A QSplitter column is never narrower than its panels (#52).
                 let clock = &viewer.cx.hosted.clock.settings;
                 self.dock.clock_side_by_side = clock.dual && !clock.stacked;
-                // The handle between columns is the theme's splitter image.
-                self.dock.column_handle = dock::column_handle(theme_name);
                 // The Status Bar is as tall as its row (collapsed) or its
                 // history (open), as its fixed size policy makes it in Qt.
                 let wanted = viewer.cx.hosted.status_bar.wanted_height();
@@ -5031,5 +5041,26 @@ fn mark_taken_text(events: &[egui::Event], taken: &mut [bool]) {
             }
             pending = false;
         }
+    }
+}
+
+#[cfg(test)]
+mod min_size_tests {
+    use super::*;
+
+    // difference: ui/window-fits-screen-below-layout-minimum
+    #[test]
+    fn the_minimum_never_outgrows_the_work_area() {
+        // The default layout's C++ minimum on a 1280x720 screen's work area.
+        let min = egui::vec2(685.0, 762.0);
+        let work = egui::vec2(1280.0, 690.0);
+        assert_eq!(fitting_min_size(min, Some(work)), egui::vec2(685.0, 690.0));
+        assert_eq!(
+            fitting_min_size(min, Some(egui::vec2(512.0, 258.0))),
+            egui::vec2(512.0, 258.0)
+        );
+        // Work area not known yet, or big enough: the layout's own.
+        assert_eq!(fitting_min_size(min, None), min);
+        assert_eq!(fitting_min_size(min, Some(egui::vec2(1920.0, 1050.0))), min);
     }
 }
