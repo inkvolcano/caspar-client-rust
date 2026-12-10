@@ -63,6 +63,13 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   not yet its duration or thumbnail (the Library lookup the row widgets do).
   Without a running client there is no event bus, so a Library selection
   does not reach the Inspector in that mode.
+- **Inspector network answers.** The Media line, NDI LIST and the
+  expected-row box answer on worker threads and the panel polls them each
+  frame; the original's callbacks arrive on the GUI thread instead, with the
+  same texts. `NdiSourceQuery`'s "Could not reach the server: ..." uses Qt's
+  wording for refused, closed and unreachable connections and "Unknown
+  error" for anything else, where Qt has more cases. Without a running client the
+  expected-row box answers "Sheets are not running in this window".
 - **Symbols and emoji come from bundled fonts.** egui 0.38 no longer ships an
   emoji font, and the panels draw type icons and menu marks as text, so the
   shell bundles a FreeSerif symbol subset and Noto Emoji (see
