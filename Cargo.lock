@@ -1001,6 +1001,7 @@ dependencies = [
  "caspar-web",
  "eframe",
  "egui",
+ "image",
  "md-5",
  "qtcompat",
  "tokio",
@@ -1332,6 +1333,19 @@ dependencies = [
  "caspar-ui",
  "eframe",
  "egui",
+ "egui_dock",
+ "image",
+]
+
+[[package]]
+name = "caspar-visual-library"
+version = "2.3.1"
+dependencies = [
+ "caspar-db",
+ "caspar-panel-action",
+ "caspar-panel-library",
+ "caspar-ui",
+ "eframe",
  "egui_dock",
  "image",
 ]
