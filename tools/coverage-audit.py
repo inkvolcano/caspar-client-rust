@@ -23,34 +23,37 @@ ITEMS = {
     "amcp": ("caspar-amcp", "main (#1, #4)"),
     "common0": ("caspar-common (Timecode, Xml, MediaListing, StreamCommand)", "main"),
     1: ("caspar-common batch A: rundown and operating rules", "main (#7)"),
-    2: ("caspar-common batch B: media, audio, templates", "started"),
-    3: ("caspar-common batch C: app, layout, releases, server config", "started"),
-    4: ("caspar-osc (replaces lib/oscpack)", "PR #8"),
+    2: ("caspar-common batch B: media, audio, templates", "main (#14)"),
+    3: ("caspar-common batch C: app, layout, releases, server config", "main (#28)"),
+    4: ("caspar-osc (replaces lib/oscpack)", "main (#8, #29)"),
     5: ("caspar-gpi", "main (#5)"),
-    6: ("caspar-web + caspar-repository", "started"),
+    6: ("caspar-web + caspar-repository", "main (#23)"),
     7: ("caspar-db (Sql, DatabaseManager, Core/Models)", "main (#3)"),
-    8: ("caspar-commands (45 command types, XML)", "started"),
+    8: ("caspar-commands (45 command types, XML)", "main (#64)"),
     9: ("caspar-ndi (runtime-loaded SDK)", "main (#2)"),
-    10: ("caspar-rundown (rundown logic without widgets)", "started"),
+    10: ("caspar-rundown (rundown logic without widgets)", "main (#26)"),
     11: ("caspar-ui + caspar-client (shell, MainWindow, styles, assets)", "main (#6)"),
-    12: ("caspar-core (event bus, managers, events)", "started"),
-    13: ("caspar-playout media items", "started"),
-    14: ("caspar-playout control items", "started"),
-    15: ("caspar-panel-inspector", "started"),
-    16: ("caspar-panel-library", "started"),
-    17: ("caspar-panel-rundown (view)", "started"),
-    18: ("caspar-panel-status", "started"),
-    19: ("caspar-panel-settings", "started"),
-    20: ("caspar-preview (live, preview, audio)", "started"),
-    21: ("caspar-sheets (+ tools/php wire format)", "started"),
-    22: ("caspar-ops (simple mode, shotbox, triggers)", "started"),
-    23: ("caspar-updater (updates, server mgmt, bug reports)", "started"),
-    24: ("caspar-push (second binary)", "started"),
-    58: ("caspar-panel-rundown open_from_url (Open Rundown from URL)", "started"),
-    34: ("packaging: Windows", "backlog"),
-    35: ("packaging: macOS and Linux", "backlog"),
-    39: ("docs", "backlog"),
-    59: ("caspar-panel-action (ActionWidget, AddActionItemEvent)", "started"),
+    12: ("caspar-core (event bus, managers, events)", "main (#19, #54)"),
+    13: ("caspar-playout media items", "main (#12)"),
+    14: ("caspar-playout control items", "main (#13)"),
+    15: ("caspar-panel-inspector", "main (#40)"),
+    16: ("caspar-panel-library", "main (#17, #39)"),
+    17: ("caspar-panel-rundown (view)", "main (#21)"),
+    18: ("caspar-panel-status", "main (#24)"),
+    19: ("caspar-panel-settings", "main (#37)"),
+    20: ("caspar-preview (live, preview, audio)", "main (#68)"),
+    21: ("caspar-sheets (+ tools/php wire format)", "main (#58)"),
+    22: ("caspar-ops (simple mode, shotbox, triggers)", "main (#31)"),
+    23: ("caspar-updater (updates, server mgmt, bug reports)", "main (#35); end to end in PR #74"),
+    24: ("caspar-push (second binary)", "main (#18)"),
+    34: ("packaging: Windows", "main (#33)"),
+    35: ("packaging: macOS and Linux", "main (#16)"),
+    39: ("docs", "main (#36)"),
+    57: ("RundownWidgetHelper -> caspar-common::rundown_helper", "main (#34)"),
+    "57b": ("RundownItemFactory -> caspar-commands::item_factory", "PR #72 (open)"),
+    58: ("OpenRundownFromUrlDialog -> caspar-panel-rundown::open_from_url", "main (#66)"),
+    59: ("caspar-panel-action", "main (#56)"),
+    60: ("tool invariants as Rust tests (cargo xtask check)", "main (#65)"),
     "n/a": ("not ported on purpose", "n/a"),
 }
 
@@ -126,7 +129,8 @@ TOOLS = {
     "test-livestream": 20, "probe-livestream": 20, "test-mediaprobe": 20,
     "build-linux": 35, "build-macos": 35, "build-boost-macos": 35,
     "build-windows": 34, "publish-build": 34, "read-crash-dump": 34,
-    "release-notes": 39, "check-changelog": 39, "README": 39,
+    "release-notes": 39, "check-changelog": 60, "README": 39,
+    "check-all": 60, "check-panels": 60, "check-settings-tabs": 60,
 }
 
 
@@ -181,6 +185,8 @@ def classify(path, root):
         return 9
     if d in ("src/Widgets/Action", "src/Core/Events/Action"):
         return 59
+    if d == "src/Core/Events/Action":
+        return 59
     if d.startswith("src/Core/Events") or stem in CORE:
         return 12
     if d == "src/Core" and stem == "CMakeLists":
@@ -195,11 +201,19 @@ def classify(path, root):
             return 17
         if stem in RUNDOWN_LOGIC:
             return 10
+        if stem == "RundownWidgetHelper":
+            return 57
+        if stem == "RundownItemFactory":
+            return "57b"
+        if stem == "OpenRundownFromUrlDialog":
+            return 58
         if stem == "OpenRundownFromUrlDialog":
             return 58
         return None
     if d == "src/Widgets/Utils":
         return 10
+    if d == "src/Widgets/Action" or d == "src/Core/Events/Action":
+        return 59
     if d == "src/Widgets/Inspector":
         return 15
     if d == "src/Widgets/Library":
@@ -233,27 +247,36 @@ def classify(path, root):
 
 # What an item's PR leaves out, found by reading the PR against its files.
 NOTES = {
-    58: "Dialog, listing and download only. Host glue in RundownWidget::openRundownFromUrl (new tab with the path as "
-        "tooltip, pasteXml of the data, menu and status events, RundownRepository from the db) is not done yet.",
-    5: "GpiManager glue is item 12's.",
-    9: "NdiSourceQuery (NDI LIST) is item 20's; NdiInputRules is item 2's. Audio playback is behind the `playback` feature.",
-    11: "Bundles 3 of the 10 OpenSans weights (Bold, Regular, Semibold); the italics, Light and ExtraBold are not used yet. "
-        "Panels are placeholders until item 29. PanelRegistry/PanelFit are temporary copies until item 3 merges.",
-    7: "Playout::PlayoutType is a local copy until item 3 merges.",
-    10: "Branch claude/project-thread-hsncch, no PR yet. Covers the logic of RundownGroupWidget (not its painting), "
-        "RundownUndoCommands, AbstractRundownWidget (as a trait), AutoLoopController and ItemScheduler. It emits "
-        "Effect::Execute; turning that into what each item type sends is items 13/14, wired up in item 28.",
+    10: "Emits Effect::Execute; turning that into what each item type sends is items 13/14, wired up by item 28. "
+        "Cross-tab gateways are answered by whoever holds all tabs (see ANALYSIS.md).",
+    11: "The shell depends on caspar-panel-settings, caspar-panel-ndi, caspar-rundown, caspar-gpi, caspar-core and "
+        "caspar-db. Every other panel crate is ported but not hosted yet; see 'Integration' below.",
+    6: "caspar-web: cookies, Digest/NTLM/Negotiate auth and file:/data:/qrc: URLs are not ported (DIFFERENCES.md).",
 }
 
+# Ported crates whose behaviour is not reachable in the running client yet. Maintained by hand from
+# caspar-ui's dependencies, the shell's queued menu commands and each crate's deps.rs stand-ins.
+INTEGRATION = [
+    "Inspector panel (caspar-panel-inspector) is not hosted in the shell; its deps.rs stands in for caspar-commands, caspar-core and caspar-db.",
+    "caspar-ops (Shotbox, Trigger Banks, Simple Mode, Find/Replace, Readiness, Rundown Versions, Time Triggers, Watch Folders, SafeStart, KeepAwake, As-Run writer) is not hosted; deps.rs stands in for db, core, commands, rundown view and sheets.",
+    "caspar-preview (Live, Preview, audio meters, loudness, presenter output, reference capture, frozen outputs) is not hosted; deps.rs stand-ins.",
+    "caspar-sheets and caspar-panel-action are not hosted; caspar-sheets has deps.rs stand-ins.",
+    "Rundown file I/O: New/Open/Save/Save As/Open Recent/Reload/Close, autosave and crash recovery are queued menu commands (wave-4 item 49, not started).",
+    "Rundown tabs, presets import/export/save-as, item and property copy/paste through the system clipboard, split views and cross-tab gateways (wave-4 item 50, not started).",
+    "caspar-repository (Open Rundown from Repository, Insert Repository Changes) is not wired into the shell.",
+    "Help and Tools menus: Check for Updates, What's New, View Help, Show Log, Collect Bug Report are queued commands.",
+    "Allow Remote Triggering, Lock Rundown, Disable Commands, Library Refresh and Mark as Used/Unused are queued commands.",
+    "Stand-ins still in merged crates: deps.rs in caspar-panel-status, -rundown, -library, -settings, caspar-updater/src/deps, caspar-push, caspar-preview, caspar-sheets, caspar-ops, caspar-panel-inspector; fmt_f/fmt_g copies in caspar-common qt_extra.rs, caspar-panel-rundown and caspar-panel-status qt.rs.",
+]
+
 # Gaps the rules know about, with what is missing. Shown in the report.
-GAP_NOTES = {
-    "src/Widgets/Rundown/RundownWidgetHelper": "pure helpers (formatTimecode, humanReadableDuration, formatDelay, "
-        "formatDuration, timecodeToSeconds, getChannelFps) fit caspar-common; badges/styles/config cache/pixmaps "
-        "fit item 17. Item 10 has only logPlayoutAction names and the channel-lock check",
-    "src/Widgets/Rundown/RundownItemFactory": "item type name -> item mapping; needs a Rust registry (item 8 or 17)",
-    "tools/check-all": "one command running every suite; the Rust side needs a CI equivalent",
-    "tools/check-panels": "panel id -> widget check; must become a Rust test once panels are wired (item 29)",
-    "tools/check-settings-tabs": "every Settings tab scrolls; a test for caspar-panel-settings",
+GAP_NOTES = {}
+
+# Files an item claims but whose behaviour no merged crate has yet (found by reading the crates).
+PARTIAL = {
+    "src/Shell/Mac/AppNap.mm": "App Nap is not disabled on macOS (NSActivityLatencyCritical | NSActivityUserInitiated); "
+        "belongs in caspar-client (packaging PR #16 left it)",
+    "src/Shell/Mac/AppNap.h": "see AppNap.mm",
 }
 
 
@@ -306,6 +329,16 @@ def main():
             w(f"| `{f}` | {lines(f) if text(f) else '-'} | {note} |")
     w("")
 
+    w("## Claimed, but the behaviour is missing")
+    w("")
+    for f, why in PARTIAL.items():
+        w(f"- `{f}`: {why}")
+    w("")
+    w("## Integration: ported but not reachable in the client")
+    w("")
+    for line in INTEGRATION:
+        w(f"- {line}")
+    w("")
     w("## By work item")
     w("")
     w("| Item | Crate / area | Status | Files | Lines |")
