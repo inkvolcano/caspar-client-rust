@@ -4,13 +4,16 @@
 #
 #   oracle/control_states/build.sh /path/to/casparcg-client [png dir]
 #
+# Pass docs/visual/control-states/qt as the png dir to refresh the pictures
+# in docs/visual/control-states.md.
+#
 # Needs qt6-base-dev (rcc from qt6-base-dev-tools); runs offscreen (Fusion, Qt 6.4 in CI).
 set -euo pipefail
 
 CLIENT="${1:?usage: build.sh /path/to/casparcg-client [png dir]}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
-PNG="${2:-$ROOT/docs/visual/control-states/qt}"
+PNG="${2:-$(mktemp -d)}"
 OUT="$HERE/build"
 GOLDEN="$ROOT/crates/caspar-ui/tests/golden/control_states"
 mkdir -p "$OUT" "$GOLDEN" "$PNG"

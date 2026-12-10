@@ -6,7 +6,7 @@ the same colours.
 
 ## How it is checked
 
-- `oracle/control_states/build.sh <casparcg-client>` loads the client's fonts,
+- `oracle/control_states/build.sh <casparcg-client> docs/visual/control-states/qt` loads the client's fonts,
   its images (`Widgets.qrc`) and `<Theme>/{Default,Extended,Linux}.css` the
   way `Shell/Main.cpp` does, puts each control in each state with real
   pointer events (QTest: hover, press and hold, release away) and
