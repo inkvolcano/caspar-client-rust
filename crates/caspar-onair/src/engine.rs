@@ -22,7 +22,38 @@ use caspar_rundown::autoloop::{AutoLoop, AutoLoopCountdown, AutoLoopTick};
 use crate::env::Env;
 use crate::item::{Outside, PlayItem};
 use crate::osc::{MovieOsc, MovieOscUpdate};
-use crate::timers::{SchedulerId, TimerKind, TimerQueue};
+use crate::timers::{Pass, SchedulerId, TimerKind, TimerQueue};
+
+/// What the item that fired autoplay writes to its own flags once the
+/// rundown's handler has returned.
+///
+/// In the original the item widget emits `fireAutoPlayRundownItemEvent` and
+/// the rundown acts on it inside that call - it may execute the very same
+/// item again (a looping group of one) - and only then does the widget go on
+/// to write its flags, over whatever the handler set. A movie that fired at
+/// its first frames marks the event sent and stops waiting to send it, so a
+/// clip a looping group restarted from that handler never hands over again;
+/// a still whose duration ran out is no longer loaded or playing and will
+/// stop, not hand over, when the duration it was just restarted with runs
+/// out. The port keeps that order: the engine sends `AutoPlay` with what to
+/// write, and the player writes it after the rundown has acted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AfterAutoPlay {
+    /// `RundownMovieWidget::updateOscWidget`, the event at the first frames:
+    /// `sendAutoPlay = false`, `hasSentAutoPlay = true`, `playing = true`.
+    MovieStarted,
+    /// The same, the event near the end: `fireAtEndOfClip = false`,
+    /// `playing = true`.
+    MovieEnding,
+    /// `RundownStillWidget::executeStop`: `sendAutoPlay = false`, not paused,
+    /// loaded or playing.
+    StillStopped,
+    /// `RundownTemplateWidget::executeStop`: `sendAutoPlay = false`,
+    /// `loaded = false`.
+    TemplateStopped,
+    /// Nothing written afterwards.
+    Nothing,
+}
 
 /// Something for the world outside the rundown.
 #[derive(Debug, Clone, PartialEq)]
@@ -30,8 +61,9 @@ pub enum Output<K> {
     /// One AMCP command for one server. `device` is the server's name; it
     /// was connected when the item decided to send.
     Send { device: String, command: String },
-    /// `fireAutoPlayRundownItemEvent(item)`: the rundown moves on.
-    AutoPlay { item: K },
+    /// `fireAutoPlayRundownItemEvent(item)`: the rundown moves on. Once the
+    /// rundown has acted on it, pass `then` to [`Engine::after_auto_play`].
+    AutoPlay { item: K, then: AfterAutoPlay },
     /// A group's Auto-Loop ran out: `ExecuteRundownItemEvent(Play, item)`.
     GroupPlay { item: K },
     /// `setUsed(true)` on the row.
@@ -157,6 +189,34 @@ impl<K: Copy + Ord> Engine<K> {
         }
     }
 
+    /// The item that fired autoplay writes its flags, after the rundown has
+    /// acted on the event (see [`AfterAutoPlay`]).
+    pub fn after_auto_play(&mut self, key: K, then: AfterAutoPlay) {
+        let Some(slot) = self.slots.get_mut(&key) else {
+            return;
+        };
+        match (then, &mut slot.item) {
+            (AfterAutoPlay::MovieStarted, PlayItem::Movie(movie)) => {
+                movie.send_auto_play = false;
+                movie.has_sent_auto_play = true;
+                movie.state.playing = true;
+            }
+            (AfterAutoPlay::MovieEnding, PlayItem::Movie(movie)) => {
+                movie.fire_at_end_of_clip = false;
+                movie.state.playing = true;
+            }
+            (AfterAutoPlay::StillStopped, PlayItem::Still(still)) => {
+                still.send_auto_play = false;
+                still.state = Default::default();
+            }
+            (AfterAutoPlay::TemplateStopped, PlayItem::Template(template)) => {
+                template.send_auto_play = false;
+                template.loaded = false;
+            }
+            _ => {}
+        }
+    }
+
     /// `executeCommand` on the item's widget, with the item's settings as
     /// they are now.
     pub fn execute(
@@ -225,41 +285,63 @@ impl<K: Copy + Ord> Engine<K> {
         refresh: &mut dyn FnMut(K) -> Option<(String, PlayItem)>,
     ) -> Vec<Output<K>> {
         let mut out = Vec::new();
-        let pass = self.timers.pass();
-        while let Some(fired) = self.timers.take_due(now_ms, pass) {
-            // The timer is out of the queue before it runs, so one that
-            // panics is not run again; the others due in this pass still run.
-            let before = out.len();
-            let context = format!("the on-air timer {:?}", fired.kind);
-            let ran = caspar_log::crash::catch(&context, || {
-                if let Some((device, fresh)) = refresh(fired.item) {
-                    self.set_item(fired.item, &device, fresh);
-                }
-                match fired.kind {
-                    TimerKind::AutoLoopTick => {
-                        self.auto_loop_tick(fired.item, fired.due_ms, env, now_ms, &mut out)
-                    }
-                    TimerKind::FrozenCheck => self.check_frozen(fired.item, env, now_ms, &mut out),
-                    kind => {
-                        self.with_item(fired.item, env, now_ms, &mut out, |item, ctx, outside| {
-                            Some(item.fire(kind, ctx, outside))
-                        })
-                    }
-                }
-            });
-            if let Err(caught) = ran {
-                // All or nothing: a timer that failed half way sends none of
-                // what it decided, and the item, whose state may be half
-                // changed, starts again from its row the next time.
-                out.truncate(before);
-                self.remove(fired.item);
-                out.push(Output::TimerFailed {
-                    item: fired.item,
-                    message: caught.to_string(),
-                });
-            }
+        let pass = self.pass();
+        while let Some(fired) = self.fire_one(env, now_ms, pass, refresh) {
+            out.extend(fired);
         }
         out
+    }
+
+    /// The pass that [`Engine::fire_one`] serves: the timers started before
+    /// this call. Take it once at the start of a pass of the event loop.
+    pub fn pass(&self) -> Pass {
+        self.timers.pass()
+    }
+
+    /// Runs the next timer of `pass` that is due by `now_ms`, or returns
+    /// `None` when there is none. In Qt a slot runs to its end before the
+    /// next timer of the pass is looked at, so a caller that acts on the
+    /// outputs (a group's tick that plays its children, which restarts the
+    /// children's own Auto-Loop timers) must do so before calling again:
+    /// a timer that is stopped or restarted by then does not fire.
+    pub fn fire_one(
+        &mut self,
+        env: &dyn Env,
+        now_ms: u64,
+        pass: Pass,
+        refresh: &mut dyn FnMut(K) -> Option<(String, PlayItem)>,
+    ) -> Option<Vec<Output<K>>> {
+        let fired = self.timers.take_due(now_ms, pass)?;
+        let mut out = Vec::new();
+        // The timer is out of the queue before it runs, so one that panics
+        // is not run again; the others due in this pass still run.
+        let context = format!("the on-air timer {:?}", fired.kind);
+        let ran = caspar_log::crash::catch(&context, || {
+            if let Some((device, fresh)) = refresh(fired.item) {
+                self.set_item(fired.item, &device, fresh);
+            }
+            match fired.kind {
+                TimerKind::AutoLoopTick => {
+                    self.auto_loop_tick(fired.item, fired.due_ms, env, now_ms, &mut out)
+                }
+                TimerKind::FrozenCheck => self.check_frozen(fired.item, env, now_ms, &mut out),
+                kind => self.with_item(fired.item, env, now_ms, &mut out, |item, ctx, outside| {
+                    Some(item.fire(kind, ctx, outside))
+                }),
+            }
+        });
+        if let Err(caught) = ran {
+            // All or nothing: a timer that failed half way sends none of
+            // what it decided, and the item, whose state may be half
+            // changed, starts again from its row the next time.
+            out.clear();
+            self.remove(fired.item);
+            out.push(Output::TimerFailed {
+                item: fired.item,
+                message: caught.to_string(),
+            });
+        }
+        Some(out)
     }
 
     /// `RundownMovieWidget::checkFrozen`: frozen when the time has stood
@@ -573,7 +655,10 @@ impl<K: Copy + Ord> Engine<K> {
         };
         let mut early = false;
         if movie.send_auto_play && !movie.has_sent_auto_play {
-            out.push(Output::AutoPlay { item: key });
+            out.push(Output::AutoPlay {
+                item: key,
+                then: AfterAutoPlay::MovieStarted,
+            });
             movie.send_auto_play = false;
             movie.has_sent_auto_play = true;
             early = true;
@@ -587,7 +672,10 @@ impl<K: Copy + Ord> Engine<K> {
             && update.time > 1.0
             && update.remaining <= (1.0 / update.frames_per_second) * 2.0
         {
-            out.push(Output::AutoPlay { item: key });
+            out.push(Output::AutoPlay {
+                item: key,
+                then: AfterAutoPlay::MovieEnding,
+            });
             movie.fire_at_end_of_clip = false;
         }
         movie.state.playing = true;
@@ -727,7 +815,14 @@ impl<K: Copy + Ord> Engine<K> {
             }
             Effect::AutoLoopStop => self.stop_auto_loop(key, out),
             Effect::FireAutoPlay if is_group => out.push(Output::GroupPlay { item: key }),
-            Effect::FireAutoPlay => out.push(Output::AutoPlay { item: key }),
+            Effect::FireAutoPlay => {
+                let then = match self.slots.get(&key).map(|slot| &slot.item) {
+                    Some(PlayItem::Still(_)) => AfterAutoPlay::StillStopped,
+                    Some(PlayItem::Template(_)) => AfterAutoPlay::TemplateStopped,
+                    _ => AfterAutoPlay::Nothing,
+                };
+                out.push(Output::AutoPlay { item: key, then });
+            }
             Effect::MarkUsed => out.push(Output::MarkUsed { item: key }),
             Effect::StartProgress { duration_ms } => out.push(Output::Progress {
                 item: key,
