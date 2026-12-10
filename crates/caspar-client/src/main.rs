@@ -225,7 +225,11 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(error) => {
-            eprintln!("{error}");
+            // In the log, and on screen: a Windows GUI program has no
+            // console, so without one this is a message box (as Qt shows
+            // its command-line errors), else stderr.
+            log::error!("{error}");
+            command_line::show_message(&format!("{error}\n"), false);
             ExitCode::FAILURE
         }
     }

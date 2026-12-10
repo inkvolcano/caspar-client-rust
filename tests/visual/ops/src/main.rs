@@ -350,6 +350,9 @@ fn main() {
         .with_resizable(false);
     let native = eframe::NativeOptions {
         viewport,
+        // glow, as the visual parity pictures expect: with wgpu also
+        // enabled, eframe would default to wgpu (docs/software-rendering.md).
+        renderer: eframe::Renderer::Glow,
         ..Default::default()
     };
     eframe::run_native(

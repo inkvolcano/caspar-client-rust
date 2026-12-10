@@ -234,3 +234,106 @@ fn a_big_library_is_read_on_another_thread_with_the_same_rows() {
     assert_eq!(listed[0], "CLIP 05990");
     assert_eq!(listed[9], "CLIP 05999");
 }
+
+/// A library that starts small and grows past BACKGROUND_FROM (a server
+/// connected, a big media folder copied in) moves its reads off the window's
+/// thread: the size is what the last full read found, not the first count
+/// kept for good (deep review of PR #402).
+#[test]
+fn a_library_that_grows_big_is_then_read_on_another_thread() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Arc::new(Database::open(dir.path().join("Database.s3db")).unwrap());
+    db.initialize().unwrap();
+    db.insert_device(&DeviceModel::new(
+        0, "Studio", "10.0.0.1", 5250, "", "", "", "", "No", 1, "", 0, 0,
+    ))
+    .unwrap();
+    let clip = |n: usize| {
+        let name = format!("CLIP {n:05}");
+        LibraryModel::new(0, &name, &name, "Studio", "MOVIE", 0, "00:00:10:00")
+    };
+    let small: Vec<LibraryModel> = (0..10).map(clip).collect();
+    db.update_library_media("10.0.0.1", &[], &small);
+
+    let vm = DbViewModel::new(Arc::clone(&db)).with_background_reads(|| {});
+    let mut panel = LibraryPanel::new(vm);
+    panel.media_changed();
+    assert!(
+        !panel.media_pending(),
+        "10 clips are read on the window's thread"
+    );
+    assert_eq!(names(&panel, Page::Movie).len(), 10);
+
+    let more: Vec<LibraryModel> = (10..6_000).map(clip).collect();
+    db.update_library_media("10.0.0.1", &[], &more);
+    // The size is what the last read found (the window's thread never asks
+    // the reader's connection, which a running read holds): the refresh
+    // that first sees 6,000 clips still reads them here, and from then on
+    // they are read on another thread.
+    panel.media_changed();
+    assert!(!panel.media_pending());
+    assert_eq!(names(&panel, Page::Movie).len(), 6_000);
+    panel.media_changed();
+    assert!(
+        panel.media_pending(),
+        "6,000 clips leave the window's thread"
+    );
+    let started = std::time::Instant::now();
+    while panel.media_pending() {
+        assert!(started.elapsed().as_secs() < 30, "the read never finished");
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        panel.poll_media();
+    }
+    assert_eq!(names(&panel, Page::Movie).len(), 6_000);
+}
+
+/// The same under a server pick: after a server is removed every remaining
+/// server is checked (as the original's `deviceRemoved`), so every read is a
+/// by-device read. Those count the library too, so growth past
+/// BACKGROUND_FROM still moves the reads off the window's thread (deep
+/// review of #433).
+#[test]
+fn a_library_that_grows_under_a_server_pick_is_then_read_on_another_thread() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Arc::new(Database::open(dir.path().join("Database.s3db")).unwrap());
+    db.initialize().unwrap();
+    db.insert_device(&DeviceModel::new(
+        0, "Studio", "10.0.0.1", 5250, "", "", "", "", "No", 1, "", 0, 0,
+    ))
+    .unwrap();
+    let clip = |n: usize| {
+        let name = format!("CLIP {n:05}");
+        LibraryModel::new(0, &name, &name, "Studio", "MOVIE", 0, "00:00:10:00")
+    };
+    let small: Vec<LibraryModel> = (0..10).map(clip).collect();
+    db.update_library_media("10.0.0.1", &[], &small);
+
+    let devices_db = Arc::clone(&db);
+    let vm = DbViewModel::new(Arc::clone(&db))
+        .with_devices(move || devices_db.get_devices())
+        .with_background_reads(|| {});
+    let mut panel = LibraryPanel::new(vm);
+    panel.on_devices_at_start(&db.get_devices());
+    panel.on_device_removed();
+    panel.media_changed();
+    assert!(!panel.media_pending());
+    assert_eq!(names(&panel, Page::Movie).len(), 10);
+
+    let more: Vec<LibraryModel> = (10..6_000).map(clip).collect();
+    db.update_library_media("10.0.0.1", &[], &more);
+    panel.media_changed();
+    assert!(!panel.media_pending(), "the refresh that first sees them");
+    assert_eq!(names(&panel, Page::Movie).len(), 6_000);
+    panel.media_changed();
+    assert!(
+        panel.media_pending(),
+        "6,000 clips leave the window's thread"
+    );
+    let started = std::time::Instant::now();
+    while panel.media_pending() {
+        assert!(started.elapsed().as_secs() < 30, "the read never finished");
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        panel.poll_media();
+    }
+    assert_eq!(names(&panel, Page::Movie).len(), 6_000);
+}

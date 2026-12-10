@@ -16,12 +16,13 @@ ui = ["dep:egui", "caspar-common/egui"]
 [dependencies]
 caspar-common = { path = "../caspar-common" }
 caspar-db = { path = "../caspar-db" }
-qtcompat = { path = "../qtcompat" }
+qtcompat = { path = "../qtcompat", features = ["tls"] }
 caspar-ops = { path = "../caspar-ops", default-features = false }
 chrono = { workspace = true }
 tokio = { workspace = true, features = ["rt", "time", "sync", "macros", "fs", "io-util"] }
 futures-util = { workspace = true }
 reqwest = { workspace = true, features = ["stream"] }
+log = { workspace = true }
 serde_json = { workspace = true }
 sha1 = { workspace = true }
 sha2 = { workspace = true }
@@ -46,6 +47,7 @@ windows-sys = { workspace = true, features = [
 ] }
 
 [dev-dependencies]
+qtcompat = { path = "../qtcompat", features = ["tls-testing"] }
 eframe = { workspace = true }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time", "net", "io-util"] }

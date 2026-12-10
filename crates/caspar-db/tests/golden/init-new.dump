@@ -258,6 +258,7 @@ table sqlite_sequence on sqlite_sequence: CREATE TABLE sqlite_sequence(name,seq)
 129 | 129 | "ShowLastAction" | "false"
 130 | 130 | "ActiveIndicatorPerChannel" | "true"
 131 | 131 | "DatabaseVersion" | "262"
+132 | 132 | "DurationUnit" | "Milliseconds"
 
 [Device]
 

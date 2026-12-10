@@ -28,10 +28,10 @@ fn ini_keys_are_case_sensitive_and_sorted_everywhere() {
     assert_eq!(s.string("ALPHA"), "", "no case-insensitive match");
 }
 
-// difference: settings/fallback-files-keys
+// The organisation file is a fallback, as in Qt (tests/fallbacks.rs has the rest).
 #[cfg(all(unix, not(target_os = "macos")))]
 #[test]
-fn only_the_applications_own_file_is_read() {
+fn the_organisation_file_is_read_too() {
     let dir = tempfile::tempdir().unwrap();
     // The only test here that touches the environment.
     std::env::set_var("XDG_CONFIG_HOME", dir.path());
@@ -42,12 +42,12 @@ fn only_the_applications_own_file_is_read() {
     std::fs::write(&app, "[General]\nown=1\n").unwrap();
     let s = Settings::native("CasparCG", "TemplatePush").unwrap();
     assert_eq!(s.string("own"), "1");
-    assert_eq!(s.value("shared"), None);
+    assert_eq!(s.string("shared"), "1");
 }
 
-// difference: settings/no-lock-file
+// Each write takes `a.ini.lock` (lockfile.rs) and leaves nothing behind.
 #[test]
-fn writes_merge_without_a_lock_file() {
+fn writes_merge_and_leave_no_lock_file() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("a.ini");
     let mut a = Settings::ini(&path).unwrap();
