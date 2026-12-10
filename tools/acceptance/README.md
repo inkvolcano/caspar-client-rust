@@ -10,6 +10,8 @@ against the same fake CasparCG server (work item 108, extending item 75).
 | `show-day.txt` | The show day: steps, actions and the AMCP the C++ client must send |
 | `fake_caspar.py` | The AMCP server: canned VERSION/INFO/CLS/TLS, `202` for the rest, layer OSC while a movie plays, every line logged |
 | `make_seed.py` | Writes `last-night.seed.xml`, the rundown the venue ran last night |
+| `logdiff.py` | The client logs of the run, C++ against Rust, line by line (item 414) |
+| `log-differences.txt` | The lines the two logs may differ by, each with why |
 
 ## Phases
 
@@ -56,6 +58,33 @@ tools/acceptance/run.py --cpp ../casparcg-client/build/Shell/casparcg-client --r
 It takes about two and a half minutes and needs ports 5250, 3250 and 6250.
 Screenshots after every step, the client logs, the AMCP logs (JSON lines),
 the saved rundowns and the homes are in `target/acceptance/`.
+
+## The client log
+
+After the phases, `run.py` hands the run to `logdiff.py`, which compares each
+phase's own `~/.CasparCG/Client/Logs/Client_<date>.log` with the C++
+client's, step by step: level, text and order, ignoring the time stamp and
+the thread id. A line belongs to the step whose marker in
+`<phase>-amcp.jsonl` comes before it (the fake server writes the wall clock
+with each marker), so lines an earlier phase left in a copied home do not
+count. The report is `acceptance-log.md` beside the AMCP report
+(`docs/acceptance-log.md` for the show day). It can also be run on its own
+after a run:
+
+```sh
+tools/acceptance/logdiff.py --out target/acceptance --phases cpp,rust,putback
+```
+
+Values that change from run to run are masked first (`MASKS`: the home
+folder, the GPI pty, a WebSocket peer's port, timings, dates, the build id).
+Lines Qt writes in the C++ client (`QT_ONLY`: `QStandardPaths`, PulseAudio,
+`qt.*`...) and lines winit writes in the Rust one (`RUST_TOOLKIT`) are listed
+apart. Every other difference fails the run unless `log-differences.txt`
+allows it: a line one client cannot or on purpose does not write
+(`cpp-only`, `rust-only`, with the DIFFERENCES.md id where nick decided it),
+a line written only when something is slow (`optional`), or a line that
+lands a few lines away in the same step (`moved`). A rule can be limited to
+some steps. Add a rule only with the reason; fix the Rust client otherwise.
 
 ## Clicks
 

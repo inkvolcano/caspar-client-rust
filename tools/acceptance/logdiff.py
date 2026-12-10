@@ -50,7 +50,7 @@ LINE = re.compile(r'^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3})\] \[([0-9a-fA-Fx]
 # (pattern, replacement): what differs between two runs of the same client.
 MASKS = [
     # Each phase runs in its own copy of the home folder.
-    (re.compile(r'/[^\s:"\']*/home-(?:night|cpp|rust|putback)(?=/|\b)'), '<home>'),
+    (re.compile(r'[^\s:"\']*/home-(?:night|cpp|rust|putback)(?=/|\b)'), '<home>'),
     # The GPI box is a fresh pty each run.
     (re.compile(r'/dev/pts/\d+'), '/dev/pts/<n>'),
     # A WebSocket peer's source port.
@@ -87,6 +87,20 @@ RUST_TOOLKIT = re.compile(
     r'Received an event for an unknown window|XIM|Ignoring device events)')
 
 
+class Rule:
+    """A regex, and the step ids it is limited to (None: every step)."""
+
+    def __init__(self, pattern, steps=None):
+        self.pattern = re.compile(pattern)
+        self.steps = steps
+        self.step = None
+
+    def search(self, text):
+        if self.steps is not None and self.step not in self.steps:
+            return None
+        return self.pattern.search(text)
+
+
 def read_rules(path=os.path.join(HERE, 'log-differences.txt')):
     """{kind: [(regex, why)]} from log-differences.txt."""
     rules = {'cpp-only': [], 'rust-only': [], 'optional': [], 'moved': []}
@@ -96,9 +110,10 @@ def read_rules(path=os.path.join(HERE, 'log-differences.txt')):
             if not line.strip() or line.startswith('#'):
                 continue
             parts = line.split('\t')
-            if len(parts) != 3 or parts[0] not in rules:
-                raise SystemExit('%s:%d: want <kind>\\t<regex>\\t<why>' % (path, number))
-            rules[parts[0]].append((re.compile(parts[1]), parts[2].strip()))
+            if len(parts) not in (3, 4) or parts[0] not in rules:
+                raise SystemExit('%s:%d: want <kind>\\t<regex>\\t<why>[\\t<steps>]' % (path, number))
+            steps = set(parts[3].split(',')) if len(parts) == 4 else None
+            rules[parts[0]].append((Rule(parts[1], steps), parts[2].strip()))
     return rules
 
 
@@ -150,6 +165,35 @@ def step_times(amcp_log):
 HASH = re.compile(r'^Hash is [0-9a-f]{32}$')
 
 
+# C++ known issue 2: after a one-line failure reply (404, 501...) the
+# original reports the next reply from that server with the failed line in
+# place of its own, so its log repeats the failure where the reply was. The
+# port reports the reply. In both logs the reply that follows a one-line
+# failure is compared as this text.
+RECEIVED = re.compile(r'^(Received message from [^ ]+): (\d{3}) ')
+AFTER_FAILURE = 'the reply after a one-line failure (C++ known issue 2)'
+
+
+def after_failures(entries):
+    """entries with each reply that follows a one-line failure from the same
+    server masked (AFTER_FAILURE)."""
+    failed, out = {}, []
+    for when, level, text in entries:
+        m = RECEIVED.match(text)
+        if m:
+            source, code = m.group(1), int(m.group(2))
+            if failed.get(source):
+                # The original's parser is reset after this one.
+                text = '%s: <%s>' % (source, AFTER_FAILURE)
+                failed[source] = False
+            else:
+                # 400 is two lines; the original goes deaf after it (known
+                # issue 1), which no show here provokes.
+                failed[source] = 400 < code < 600
+        out.append((when, level, text))
+    return out
+
+
 def by_step(entries, marks, launch, end, mask_hash=False):
     """{step id: [(level, masked text)]} for the lines between launch and end.
     The step order is the script's; lines before the first marker go to it."""
@@ -185,9 +229,13 @@ def classify(line, rules, side):
     return 'client'
 
 
-def compare_step(ref, other, rules, side='rust'):
+def compare_step(ref, other, rules, side='rust', step=None):
     """The client lines of a step compared, the rest set apart. ref is the
-    C++ client's; side says which client wrote other."""
+    C++ client's; side says which client wrote other; step is the step's id,
+    for rules limited to some steps."""
+    for kind in rules.values():
+        for rule, _ in kind:
+            rule.step = step
     sorted_ref = [(l, classify(l, rules, 'cpp')) for l in ref]
     sorted_other = [(l, classify(l, rules, side)) for l in other]
     a = [l for l, c in sorted_ref if c == 'client']
@@ -223,7 +271,8 @@ def phase_lines(out, phase, mask_hash=False):
     home = os.path.join(out, 'home-' + phase)
     logs = glob.glob(os.path.join(home, '.CasparCG', 'Client', 'Logs', 'Client_*.log'))
     marks, launch, end = step_times(os.path.join(out, '%s-amcp.jsonl' % phase))
-    return by_step(parse_log(logs), marks, launch, end, mask_hash), [m for m, _ in marks], logs
+    return (by_step(after_failures(parse_log(logs)), marks, launch, end, mask_hash),
+            [m for m, _ in marks], logs)
 
 
 def run(out, phases, report):
@@ -239,7 +288,7 @@ def run(out, phases, report):
             if extra not in names:
                 names.append(extra)
         side = 'rust' if phase == 'rust' else 'cpp'
-        rows = [(name, compare_step(reference.get(name, []), other.get(name, []), rules, side)) for name in names]
+        rows = [(name, compare_step(reference.get(name, []), other.get(name, []), rules, side, name)) for name in names]
         results.append((phase, rows, logs))
     passed = bool(ref_logs) and all(r[2] for r in results) and all(
         row['same'] for _, rows, _ in results for _, row in rows)
@@ -255,7 +304,9 @@ def write_report(path, phases, ref_logs, results, passed):
         'Generated by `tools/acceptance/logdiff.py` (work item 414) after `tools/acceptance/run.py`. Do not edit by',
         'hand; run both again. Each phase\'s `~/.CasparCG/Client/Logs/Client_<date>.log` is compared with the C++',
         'client\'s, step by step: level, text and order, ignoring only the time stamp and thread id (and the',
-        'run-to-run values `logdiff.py` masks: home folder, pty, OSC source port, timings, dates).',
+        'run-to-run values `logdiff.py` masks: home folder, pty, WebSocket source port, timings, dates, the build).',
+        'A reply that follows a one-line failure from the same server is compared as `<%s>`:' % AFTER_FAILURE,
+        'the original logs the failure again in its place, the port logs the reply.',
         '',
         '**Result: %s**' % mark(passed),
         '',

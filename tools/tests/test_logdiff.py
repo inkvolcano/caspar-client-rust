@@ -87,6 +87,28 @@ class Parse(unittest.TestCase):
         self.assertEqual(logdiff.classify(slow, rules, "rust")[0], "optional")
 
 
+class KnownIssue2(unittest.TestCase):
+    def test_the_reply_after_a_one_line_failure_is_compared_as_such(self):
+        t = datetime(2026, 12, 10)
+        line = lambda text: (t, "D", "Received message from 127.0.0.1:5250: " + text)
+        cpp = logdiff.after_failures([line("404 PLAY FAILED\\r\\n"), line("404 PLAY FAILED\\r\\n"),
+                                      line("200 CLS OK\\r\\n")])
+        rust = logdiff.after_failures([line("404 PLAY FAILED\\r\\n"), line("202 PLAY OK\\r\\n"),
+                                       line("200 CLS OK\\r\\n")])
+        self.assertEqual(cpp, rust)
+        self.assertIn(logdiff.AFTER_FAILURE, cpp[1][2])
+        self.assertEqual(cpp[2][2], "Received message from 127.0.0.1:5250: 200 CLS OK\\r\\n")
+
+
+class Rules(unittest.TestCase):
+    def test_a_rule_can_be_limited_to_steps(self):
+        rule = logdiff.Rule("^x$", {"reload"})
+        rule.step = "open"
+        self.assertIsNone(rule.search("x"))
+        rule.step = "reload"
+        self.assertIsNotNone(rule.search("x"))
+
+
 class Compare(unittest.TestCase):
     def run_pair(self, cpp, rust):
         with tempfile.TemporaryDirectory() as tmp:

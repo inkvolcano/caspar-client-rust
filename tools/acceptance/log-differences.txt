@@ -2,7 +2,9 @@
 #
 # One rule per line, three fields separated by tabs:
 #
-#   <kind>	<regex>	<why>
+#   <kind>	<regex>	<why>[	<steps>]
+#
+# steps, when given, limits the rule to those step ids (comma-separated).
 #
 # kind is one of
 #   cpp-only   a C++ client line the Rust client does not write: it cannot
@@ -26,3 +28,4 @@ rust-only	^(long|stalled) frame: 	The frame watchdog (docs/ui-thread.md): on in 
 optional	^Building \d+ rundown items took <n> ms$	Written only when building the rows of an opened or pasted rundown takes 150 ms or more (RundownTreeBaseWidget::pasteXml, build 269); both clients have the rule.
 optional	^Selecting a rundown item took <n> ms in its listeners$	Written only when the listeners of a selection take 40 ms or more (EventManager::fireRundownItemSelectedEvent); both clients have the rule.
 moved	^RundownTreeWidget::openRundown <n> msec \(\d+ items\)$	The original's Inspector hears the opened rundown's first selection inside openRundown, so its server lookups (No DeviceModel found...) come before this line; the window's Inspector follows the selection as soon as openRundown returns, so they come just after it. Same lines, same step, before any server connects.
+cpp-only	^No DeviceModel found for name:$	Rundown > Reload removes the rows from the bottom up and Qt moves the current row through those left, so the original's Inspector briefly selects the Segment group and looks up its empty server name. The window clears the rows at once and selects nothing in between.	reload
