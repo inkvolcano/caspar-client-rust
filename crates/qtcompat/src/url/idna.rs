@@ -236,7 +236,7 @@ fn convert_to_unicode(ascii_domain: &str) -> String {
     result
 }
 
-/// Stand-in for Qt's `DomainValidityChecker::checkLabel`: the label must map
+/// Qt's `DomainValidityChecker::checkLabel`: the label must map
 /// to itself under UTS #46 (which covers NFC, disallowed and mapped
 /// characters) and must follow the hyphen rules.
 fn label_is_valid_unicode(decoded: &str, ace_label: &str) -> bool {

@@ -183,9 +183,9 @@ impl Actor {
         }
         if self.connecting.is_none() {
             let target = (self.address.clone(), self.port);
-            self.connecting = Some(tokio::spawn(
-                async move { TcpStream::connect(target).await },
-            ));
+            self.connecting = Some(tokio::spawn(async move {
+                connect_in_order(&target.0, target.1).await
+            }));
         }
         self.schedule_reconnect();
     }
@@ -277,4 +277,27 @@ enum Step {
     Connected(Option<TcpStream>),
     Read(usize),
     Lost,
+}
+
+/// `QTcpSocket::connectToHost`: every address the name resolves to, in
+/// order; one that has not answered after `QT_CONNECT_TIMEOUT` (30 s) is
+/// given up for the next, the last waits for the system's own timeout.
+async fn connect_in_order(host: &str, port: u16) -> std::io::Result<TcpStream> {
+    const QT_CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
+    let addresses: Vec<_> = tokio::net::lookup_host((host, port)).await?.collect();
+    let mut last = std::io::Error::new(std::io::ErrorKind::NotFound, "host not found");
+    for (i, address) in addresses.iter().enumerate() {
+        let result = if i + 1 < addresses.len() {
+            tokio::time::timeout(QT_CONNECT_TIMEOUT, TcpStream::connect(address))
+                .await
+                .unwrap_or_else(|_| Err(std::io::ErrorKind::TimedOut.into()))
+        } else {
+            TcpStream::connect(address).await
+        };
+        match result {
+            Ok(stream) => return Ok(stream),
+            Err(error) => last = error,
+        }
+    }
+    Err(last)
 }
