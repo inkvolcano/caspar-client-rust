@@ -1,0 +1,280 @@
+# Windows side-by-side pictures (work item 373): the latest C++ release from
+# inkvolcano/casparcg-builds and this build of the Rust client, each started
+# on the same fixture home and database, screenshotted scene by scene on a
+# real Windows desktop at 100 % and 250 %, then put side by side with a
+# difference picture. Native Windows rendering (ClearType, title bar, window
+# border, menus, dialogs) differs from the Linux harnesses; this is where it
+# shows. Driver and scenes: tests/visual/windows (docs/visual/windows.md).
+#
+# 250 % is set as Windows display scaling when the runner's display allows
+# it (3840x2400, nick's screen); otherwise each toolkit's own scale factor
+# is used (QT_SCALE_FACTOR, which both clients honour) and the summary says
+# so.
+name: windows-side-by-side
+
+on:
+  workflow_dispatch:
+    inputs:
+      cpp-release:
+        description: casparcg-builds release tag of the C++ client (empty = the newest C++ build, below 322)
+        required: false
+        default: ""
+  pull_request:
+    paths:
+      - .github/workflows/windows-side-by-side.yml
+      - tests/visual/windows/**
+
+concurrency:
+  group: windows-side-by-side-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  MESA_DIST_WIN: "26.0.3"
+  # Builds 322 and up of casparcg-builds are the Rust client (versioning notes).
+  FIRST_RUST_BUILD: "322"
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: crates/caspar-ui/src/shell.rs
+      - id: v
+        run: |
+          v() { sed -n "s/^ *pub const $1: [^=]*= \"\{0,1\}\([0-9]*\)\"\{0,1\};/\1/p" crates/caspar-ui/src/shell.rs; }
+          echo "version=$(v MAJOR).$(v MINOR).$(v REVISION)-$(v DEV_BUILD_ID)" >> "$GITHUB_OUTPUT"
+
+  # The same x64 package release.yml publishes.
+  package:
+    needs: version
+    uses: ./.github/workflows/release-windows.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+    secrets: inherit
+
+  # The C++ client needs no build, so its pictures start at once.
+  shoot-cpp:
+    name: shoot (cpp, ${{ matrix.scale }} %)
+    strategy:
+      fail-fast: false
+      matrix:
+        client: [cpp]
+        scale: [100, 250]
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tests/visual/windows
+            oracle/smoke
+            crates/caspar-e2e/tests/fixtures
+
+      - name: Display
+        id: display
+        shell: powershell
+        run: |
+          $os = Get-CimInstance Win32_OperatingSystem
+          Write-Host "$($os.Caption) $($os.Version) build $($os.BuildNumber)"
+          tests\visual\windows\set-display.ps1 -Scale ${{ matrix.scale }}
+
+      - name: C++ client from casparcg-builds
+        if: matrix.client == 'cpp'
+        id: cpp
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.ORACLE_SOURCE_TOKEN || github.token }}
+          WANT: ${{ inputs.cpp-release }}
+        run: |
+          $tag = $env:WANT
+          if (-not $tag) {
+            # The newest release whose build number is below the first Rust build.
+            $tags = gh api "repos/inkvolcano/casparcg-builds/releases?per_page=100" --jq '.[] | select(.draft | not) | .tag_name'
+            if ($LASTEXITCODE) { throw "cannot list inkvolcano/casparcg-builds releases" }
+            $tag = $tags | Where-Object { $_ -match '-(\d+)$' -and [int]$Matches[1] -lt [int]$env:FIRST_RUST_BUILD } |
+              Sort-Object { [int](($_ -split '-')[-1]) } -Descending | Select-Object -First 1
+          }
+          if (-not $tag) { throw "no C++ release found" }
+          Write-Host "C++ release $tag"
+          $dir = Join-Path $env:RUNNER_TEMP "cpp"
+          gh release download $tag --repo inkvolcano/casparcg-builds --pattern "*windows*.zip" --dir $dir
+          if ($LASTEXITCODE) { throw "download failed" }
+          $zip = Get-ChildItem $dir -Filter *.zip | Where-Object { $_.Name -notmatch "symbols" } | Select-Object -First 1
+          Expand-Archive $zip.FullName -DestinationPath "$dir\app"
+          Get-ChildItem "$dir\app" -Recurse -Filter *.exe | ForEach-Object { Write-Host $_.FullName }
+          $exe = Get-ChildItem "$dir\app" -Recurse -Filter *.exe |
+            Where-Object { $_.Name -match "client" -and $_.Name -notmatch "push|update|crash|unins" } | Select-Object -First 1
+          if (-not $exe) { throw "no client exe in $($zip.Name)" }
+          "exe=$($exe.FullName)" >> $env:GITHUB_OUTPUT
+          "C++ client: $tag ($($zip.Name))" >> $env:GITHUB_STEP_SUMMARY
+
+      - uses: actions/download-artifact@v4
+        if: matrix.client == 'rust'
+        with:
+          name: release-windows
+          path: dist
+
+      - name: Rust client from this build
+        if: matrix.client == 'rust'
+        id: rust
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $zip = Get-ChildItem dist -Filter *-windows.zip | Select-Object -First 1
+          $into = Join-Path $env:RUNNER_TEMP "rust"
+          Expand-Archive $zip.FullName -DestinationPath $into
+          $exe = Get-ChildItem $into -Recurse -Filter casparcg-client.exe | Select-Object -First 1
+          "exe=$($exe.FullName)" >> $env:GITHUB_OUTPUT
+          # No GPU on the runner: Mesa's software OpenGL beside the exe, as
+          # the smoke test does. Never shipped.
+          $mesa = Join-Path $env:RUNNER_TEMP "mesa"
+          gh release download $env:MESA_DIST_WIN --repo pal1000/mesa-dist-win --pattern "mesa3d-*-release-msvc.7z" --dir $mesa
+          $archive = Get-ChildItem $mesa -Filter *.7z | Select-Object -First 1
+          7z x $archive.FullName "-o$mesa\x" "x64\*.dll" -y | Out-Null
+          foreach ($dll in "opengl32.dll", "libgallium_wgl.dll", "libglapi.dll") {
+            $from = Join-Path "$mesa\x\x64" $dll
+            if (Test-Path $from) { Copy-Item $from (Split-Path $exe.FullName) }
+          }
+
+      - name: Shoot
+        shell: powershell
+        run: |
+          $exe = if ("${{ matrix.client }}" -eq "cpp") { "${{ steps.cpp.outputs.exe }}" } else { "${{ steps.rust.outputs.exe }}" }
+          tests\visual\windows\driver.ps1 -Exe $exe -Kind ${{ matrix.client }} -Out "$env:RUNNER_TEMP\shots" `
+            -Scale ${{ matrix.scale }} -ScaleMode ${{ steps.display.outputs.scale-mode }}
+          "${{ matrix.client }} at ${{ matrix.scale }} %: Windows scale mode ${{ steps.display.outputs.scale-mode }}, screen ${{ steps.display.outputs.screen }}" >> $env:GITHUB_STEP_SUMMARY
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-${{ matrix.client }}-${{ matrix.scale }}
+          path: ${{ runner.temp }}/shots
+
+  shoot-rust:
+    name: shoot (rust, ${{ matrix.scale }} %)
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        client: [rust]
+        scale: [100, 250]
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tests/visual/windows
+            oracle/smoke
+            crates/caspar-e2e/tests/fixtures
+
+      - name: Display
+        id: display
+        shell: powershell
+        run: |
+          $os = Get-CimInstance Win32_OperatingSystem
+          Write-Host "$($os.Caption) $($os.Version) build $($os.BuildNumber)"
+          tests\visual\windows\set-display.ps1 -Scale ${{ matrix.scale }}
+
+      - name: C++ client from casparcg-builds
+        if: matrix.client == 'cpp'
+        id: cpp
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.ORACLE_SOURCE_TOKEN || github.token }}
+          WANT: ${{ inputs.cpp-release }}
+        run: |
+          $tag = $env:WANT
+          if (-not $tag) {
+            # The newest release whose build number is below the first Rust build.
+            $tags = gh api "repos/inkvolcano/casparcg-builds/releases?per_page=100" --jq '.[] | select(.draft | not) | .tag_name'
+            if ($LASTEXITCODE) { throw "cannot list inkvolcano/casparcg-builds releases" }
+            $tag = $tags | Where-Object { $_ -match '-(\d+)$' -and [int]$Matches[1] -lt [int]$env:FIRST_RUST_BUILD } |
+              Sort-Object { [int](($_ -split '-')[-1]) } -Descending | Select-Object -First 1
+          }
+          if (-not $tag) { throw "no C++ release found" }
+          Write-Host "C++ release $tag"
+          $dir = Join-Path $env:RUNNER_TEMP "cpp"
+          gh release download $tag --repo inkvolcano/casparcg-builds --pattern "*windows*.zip" --dir $dir
+          if ($LASTEXITCODE) { throw "download failed" }
+          $zip = Get-ChildItem $dir -Filter *.zip | Where-Object { $_.Name -notmatch "symbols" } | Select-Object -First 1
+          Expand-Archive $zip.FullName -DestinationPath "$dir\app"
+          Get-ChildItem "$dir\app" -Recurse -Filter *.exe | ForEach-Object { Write-Host $_.FullName }
+          $exe = Get-ChildItem "$dir\app" -Recurse -Filter *.exe |
+            Where-Object { $_.Name -match "client" -and $_.Name -notmatch "push|update|crash|unins" } | Select-Object -First 1
+          if (-not $exe) { throw "no client exe in $($zip.Name)" }
+          "exe=$($exe.FullName)" >> $env:GITHUB_OUTPUT
+          "C++ client: $tag ($($zip.Name))" >> $env:GITHUB_STEP_SUMMARY
+
+      - uses: actions/download-artifact@v4
+        if: matrix.client == 'rust'
+        with:
+          name: release-windows
+          path: dist
+
+      - name: Rust client from this build
+        if: matrix.client == 'rust'
+        id: rust
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $zip = Get-ChildItem dist -Filter *-windows.zip | Select-Object -First 1
+          $into = Join-Path $env:RUNNER_TEMP "rust"
+          Expand-Archive $zip.FullName -DestinationPath $into
+          $exe = Get-ChildItem $into -Recurse -Filter casparcg-client.exe | Select-Object -First 1
+          "exe=$($exe.FullName)" >> $env:GITHUB_OUTPUT
+          # No GPU on the runner: Mesa's software OpenGL beside the exe, as
+          # the smoke test does. Never shipped.
+          $mesa = Join-Path $env:RUNNER_TEMP "mesa"
+          gh release download $env:MESA_DIST_WIN --repo pal1000/mesa-dist-win --pattern "mesa3d-*-release-msvc.7z" --dir $mesa
+          $archive = Get-ChildItem $mesa -Filter *.7z | Select-Object -First 1
+          7z x $archive.FullName "-o$mesa\x" "x64\*.dll" -y | Out-Null
+          foreach ($dll in "opengl32.dll", "libgallium_wgl.dll", "libglapi.dll") {
+            $from = Join-Path "$mesa\x\x64" $dll
+            if (Test-Path $from) { Copy-Item $from (Split-Path $exe.FullName) }
+          }
+
+      - name: Shoot
+        shell: powershell
+        run: |
+          $exe = if ("${{ matrix.client }}" -eq "cpp") { "${{ steps.cpp.outputs.exe }}" } else { "${{ steps.rust.outputs.exe }}" }
+          tests\visual\windows\driver.ps1 -Exe $exe -Kind ${{ matrix.client }} -Out "$env:RUNNER_TEMP\shots" `
+            -Scale ${{ matrix.scale }} -ScaleMode ${{ steps.display.outputs.scale-mode }}
+          "${{ matrix.client }} at ${{ matrix.scale }} %: Windows scale mode ${{ steps.display.outputs.scale-mode }}, screen ${{ steps.display.outputs.screen }}" >> $env:GITHUB_STEP_SUMMARY
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-${{ matrix.client }}-${{ matrix.scale }}
+          path: ${{ runner.temp }}/shots
+
+  compare:
+    needs: [shoot-cpp, shoot-rust]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tests/visual/windows
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: shots-*
+          path: shots
+      - name: Side by side
+        run: |
+          python3 -c "import PIL" 2> /dev/null || pip install pillow
+          for scale in 100 250; do
+            if [ -d shots/shots-cpp-$scale ] && [ -d shots/shots-rust-$scale ]; then
+              python3 tests/visual/windows/compare.py shots/shots-cpp-$scale shots/shots-rust-$scale \
+                compare/$scale "Windows, $scale %"
+              cat compare/$scale/summary.md >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-side-by-side
+          path: compare
