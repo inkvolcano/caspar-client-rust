@@ -1,0 +1,94 @@
+# Server transcripts. Each "=== name" starts a fresh device; every other line
+# is one line from the server (without its \r\n), or !connected / !disconnected.
+
+=== connecting
+!connected
+!disconnected
+
+=== play ok
+202 PLAY OK
+202 LOADBG OK
+
+=== cls
+200 CLS OK
+"AMB"  MOVIE  6445960 20121101160514 643 1/60
+"CG1080I50"  MOVIE  6159792 20121101150514 250 1/25
+"SHOW\\OPENER FINAL v2"  MOVIE  123456 20240301093000 250 1/25
+"LOGO"  STILL  45210 20240101120000
+"HOOLOOVOO"  MOVIE  1111111 22222222222222 333 100/2997
+"NTSC"  MOVIE  100 20121101150514 2997 100/2997
+
+202 PLAY OK
+
+=== cls empty
+200 CLS OK
+
+=== tls
+200 TLS OK
+"CASPAR_TEXT" 6955 20130523142417
+"FRAME\\LOWER THIRD" 7000 20130523142417
+"html/scoreboard" 0 20240101120000 HTML
+
+=== data list
+200 DATA LIST OK
+"show1" 1024 20240101120000
+"SHOWS\\show2" 2048 20240101120000
+
+=== info
+200 INFO OK
+1 1080i5000 PLAYING
+2 720p5000 PLAYING
+
+=== info system
+201 INFO SYSTEM OK
+<?xml version="1.0" encoding="utf-8"?><system><name>caspar</name></system>
+
+=== version
+201 VERSION OK
+2.3.3.0 0ab12c3 Stable
+
+=== thumbnail list
+200 THUMBNAIL LIST OK
+"AMB" 20121101T160514 1149
+"SHOW\\STING" 20240301T093000 2048
+
+=== thumbnail retrieve
+201 THUMBNAIL RETRIEVE OK
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==
+
+=== mixer query
+201 MIXER OK
+0.5
+
+=== error 400 then later replies
+400 ERROR
+PLAYY 1-10 AMB
+202 PLAY OK
+201 VERSION OK
+2.3.3.0
+
+=== failure 501 then a listing
+501 CLS FAILED
+200 CLS OK
+"AMB"  MOVIE  6445960 20121101160514 643 1/60
+
+202 PLAY OK
+
+=== failure 404 then ok
+404 PLAY FAILED
+202 PLAY OK
+
+=== failure 404 then reconnect
+404 PLAY FAILED
+!disconnected
+!connected
+
+=== stray blank lines
+202 PLAY OK
+
+202 STOP OK
+
+=== unknown header word
+202 FOO OK
+201 FOO OK
+something

@@ -5,8 +5,6 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-# Until PR #1 merges, caspar-amcp comes from its branch. At merge this becomes
-# `caspar-amcp = { path = "../caspar-amcp" }`.
-caspar-amcp = { git = "https://github.com/inkvolcano/caspar-client-rust", branch = "port/amcp" }
+caspar-amcp = { path = "../caspar-amcp" }
 caspar-common = { path = "../caspar-common" }
 qtcompat = { path = "../qtcompat" }

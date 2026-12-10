@@ -1,0 +1,124 @@
+# One call per line: method|argument|argument...
+# Booleans are 0 or 1. Text may use \r \n \t \\ escapes.
+refreshData
+refreshMedia
+refreshTemplate
+refreshChannels
+refreshThumbnail
+refreshFlashVersion
+refreshServerVersion
+refreshTemplateHostVersion
+retrieveThumbnail|AMB
+retrieveThumbnail|SHOW/OPENER FINAL v2
+sendCommand|PLAY 1-10 AMB
+sendCommand|  INFO  
+sendCommand|
+clearChannel|1
+clearMixerChannel|2
+clearVideolayer|1|10
+clearMixerVideolayer|1|20
+pause|1|10
+resume|1|10
+stop|1|10
+play|1|10
+print|1|snapshot
+loadRouteChannel|2|10|1
+loadRouteChannelDelay|2|10|1|5
+playRouteChannel|2|10|1
+playRouteChannelDelay|2|10|1|0
+loadRouteVideolayer|2|10|1|20
+loadRouteVideolayerDelay|2|10|1|20|3
+playRouteVideolayer|2|10|1|20
+playRouteVideolayerDelay|2|10|1|20|3
+addTemplate|1|20|1|LOWER THIRD|0
+addTemplate|1|20|1|LOWER THIRD|1
+addTemplateData|1|20|1|lt|1|<templateData><componentData id=\"f0\"/></templateData>
+invokeTemplate|1|20|1|leftTab
+invokeTemplate|1|20|1|update("a\\b")
+nextTemplate|1|20|1
+playTemplate|1|20|1
+playTemplateName|1|20|1|lt
+playTemplateData|1|20|1|lt|{"f0":"x"}
+removeTemplate|1|20|1
+stopTemplate|1|20|1
+updateTemplate|1|20|1|{"f0":"y"}
+playHtml|1|10|http://host/page.html|MIX|20|Linear|RIGHT|0
+playHtml|1|10|http://host/page.html|CUT|0|Linear|RIGHT|1
+loadHtml|1|10|http://host/page.html|MIX|20|Linear|RIGHT|0|0
+loadHtml|1|10|http://host/page.html|MIX|20|Linear|RIGHT|1|1
+playMovie|1|10|AMB|MIX|20|Linear|RIGHT|0|0|0|0
+playMovie|1|10|AMB|MIX|20|EaseInSine|LEFT|25|250|1|0
+playMovie|1|10|AMB|MIX|20|Linear|RIGHT|25|250|1|1
+loadMovie|1|10|AMB|CUT|0|Linear|RIGHT|0|0|0|0|0
+loadMovie|1|10|AMB|CUT|0|Linear|RIGHT|10|0|1|1|1
+loadMovie|1|10|SHOW/OPENER FINAL v2|PUSH|12|Linear|LEFT|0|100|0|0|1
+playMovie|1|10|naïve – ünïcödé|MIX|20|Linear|RIGHT|0|0|0|0
+playAudio|1|30|BED|MIX|50|Linear|RIGHT|1|0
+playAudio|1|30|BED|MIX|50|Linear|RIGHT|0|1
+loadAudio|1|30|BED|MIX|50|Linear|RIGHT|1|1
+playColor|1|5|#FF000000|MIX|20|Linear|RIGHT|0
+playColor|1|5|#FF000000|MIX|20|Linear|RIGHT|1
+loadColor|1|5|#FF000000|MIX|20|Linear|RIGHT|0
+playStill|1|15|LOGO|MIX|20|Linear|RIGHT|0
+playStill|1|15|LOGO|MIX|20|Linear|RIGHT|1
+loadStill|1|15|LOGO|MIX|20|Linear|RIGHT|1
+startFileRecorder|1|rec.mov||0
+startFileRecorder|1|rec.mov|-vcodec prores|1
+startFileRecorder|2|D:/recordings/show 1.mxf|-codec:v dnxhd|0
+stopFileRecorder|1|rec.mov
+stopFileRecorder|2|D:/recordings/show 1.mxf
+startStream|1|9250|23|0||288|162
+startStream|1|9250|23|1||0|0
+startStream|1|9250|18|0|-crf:v {quality} scale={width}:{height}|320|180
+stopStream|1|9250
+playDeviceInput|1|10|1|1080i5000
+loadDeviceInput|1|10|2|720p5000
+playImageScroll|1|10|CREDITS|0|5|0|0
+playImageScroll|1|10|CREDITS|2|-3|1|1
+loadImageScroll|1|10|CREDITS|2|5|1|0
+setCommit|1
+setReset|1|10
+setChroma|1|10|Green|0.34|0.44|0.5
+setChroma|1|10|None|0|0|0
+setBlendMode|1|10|Multiply
+setGrid|1|2|20|Linear|0
+setGrid|1|2|20|Linear|1
+setKeyer|1|10|1|0
+setKeyer|1|10|0|1
+setVolume|1|10|0.5|0
+setVolume|1|10|1|1
+setVolumeTween|1|10|0.75|25|EaseOutQuad|0
+setVolumeTween|1|10|0|25|Linear|1
+setOpacity|1|10|0.1|0
+setOpacityTween|1|10|0.333333|12|Linear|1
+setBrightness|1|10|1.5|0
+setBrightnessTween|1|10|2|20|Linear|0
+setContrast|1|10|0.25|0
+setContrastTween|1|10|1|20|Linear|1
+setSaturation|1|10|0|0
+setSaturationTween|1|10|1.25|20|Linear|0
+setRotation|1|10|45|0
+setRotation|1|10|-90.5|1
+setRotationTween|1|10|360|50|EaseInOutCubic|0
+setLevels|1|10|0|1|1|0|1|0
+setLevelsTween|1|10|0.0625|0.92|1.2|0.0625|0.92|20|Linear|1
+setFill|1|10|0|0|1|1|0|0
+setFill|1|10|0.25|0.25|0.5|0.5|1|1
+setFill|1|10|-0.0001|0.00001|1234567|100000|0|0
+setFillTween|1|10|0.1|0.2|0.3|0.4|20|Linear|0|1
+setClipping|1|10|0|0|1|1|0
+setClippingTween|1|10|0.1|0.1|0.8|0.8|20|Linear|1
+setCrop|1|10|0|0|1|1|0
+setCropTween|1|10|0.1|0.1|0.9|0.9|20|Linear|0
+setPerspective|1|10|0|0|1|0|1|1|0|1|0|0
+setPerspective|1|10|0.1|0.1|0.9|0|1|1|0|0.9|1|1
+setPerspectiveTween|1|10|0|0|1|0|1|1|0|1|25|Linear|0|1
+setAnchor|1|10|0.5|0.5|0
+setAnchorTween|1|10|0.5|0.5|20|Linear|1
+setMasterVolume|1|0.8
+setMasterVolume|1|1
+setLoop|1|10|1
+setLoop|1|10|0
+# A %N inside a name: Qt's chained arg() substitutes it (see commands.divergent).
+playStill|1|15|50%2 LOGO|MIX|20|Linear|RIGHT|0
+loadMovie|1|10|clip%1|MIX|20|Linear|RIGHT|0|0|0|0|0
