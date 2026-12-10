@@ -188,7 +188,14 @@ impl TooltipClock {
                 self.wake_at = None;
                 // The ToolTip event; accepted only if the widget has a tip.
                 if let Some(id) = wanted {
-                    self.shown = Some((id, now + self.expire_ms));
+                    // QToolTip::showText reuses the tip (restarting its
+                    // expiry) only when tipChanged: the same widget's own
+                    // tip keeps the expiry it had.
+                    let expires = match self.shown {
+                        Some((shown, at)) if shown == id => at,
+                        _ => now + self.expire_ms,
+                    };
+                    self.shown = Some((id, expires));
                     self.asleep_at = Some(now + f64::from(TOOLTIP_FALL_ASLEEP_MS));
                 }
             }
@@ -301,17 +308,19 @@ mod tests {
     }
 
     #[test]
-    fn moving_on_a_shown_tip_keeps_it_and_restarts_its_expiry() {
+    fn moving_on_a_shown_tip_keeps_it_and_its_expiry() {
         let mut c = TooltipClock::new().with_expiry_ms(1000.0);
         c.step(0.0, moved(), Some(1));
-        first_shown(&mut c, 5.0, 1000.0, Some(1));
-        c.step(1500.0, moved(), Some(1));
+        let shown = first_shown(&mut c, 5.0, 1000.0, Some(1)).expect("shown");
+        c.step(shown + 500.0, moved(), Some(1));
         assert!(c.visible());
-        c.step(1520.0, active(), Some(1));
-        c.step(2500.0, active(), Some(1));
-        assert!(c.visible(), "reuseTip restarted the expiry at 1520");
-        c.step(2520.0, active(), Some(1));
-        assert!(!c.visible());
+        c.step(shown + 520.0, active(), Some(1));
+        c.step(shown + 995.0, active(), Some(1));
+        assert!(c.visible());
+        // showText: tipChanged is false for the same widget and text, so no
+        // reuseTip and no new expiry.
+        c.step(shown + 1000.0, active(), Some(1));
+        assert!(!c.visible(), "expires 10 s (here 1 s) after it first showed");
     }
 
     #[test]

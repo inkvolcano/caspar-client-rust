@@ -1516,9 +1516,9 @@ fn tree_ui(
         if !current_moved || before.is_none() {
             return None;
         }
-        let id = list_ui.make_persistent_id(scroll_salt);
-        let offset =
-            egui::scroll_area::State::load(ui.ctx(), id).map_or(0.0, |s| s.clamped_offset().y);
+        // Where the list was last frame (the area's state is stored under
+        // an id hashed from the salt more than once: read our own copy).
+        let offset = state.scroll_geometry.get(&tab.id).map_or(0.0, |g| g.offset);
         ensure_visible(tab, offset, list_rect.height())
     });
     let scrolled = with_offset(
@@ -3722,6 +3722,28 @@ mod tests {
         tab2.current = Some(ItemId(1_501));
         let first = tree_frame(&ctx2, &tab2, &mut state2);
         assert!(first.contains(&"row 0".to_string()), "{first:?}");
+    }
+
+    // Qt: scrollTo(EnsureVisible) leaves a row that is in view where it is.
+    #[test]
+    fn a_new_current_row_already_in_the_scrolled_view_does_not_scroll() {
+        let ctx = egui::Context::default();
+        let mut state = ViewState::default();
+        let mut tab = long_tab(2_000);
+        tree_frame(&ctx, &tab, &mut state);
+        tab.current = Some(ItemId(1_501));
+        for _ in 0..3 {
+            tree_frame(&ctx, &tab, &mut state);
+        }
+        let offset = |state: &ViewState| state.scroll_geometry[&tab.id].offset;
+        let scrolled = offset(&state);
+        assert!(scrolled > 0.0);
+        // A few rows up, still in view.
+        tab.current = Some(ItemId(1_498));
+        for _ in 0..3 {
+            tree_frame(&ctx, &tab, &mut state);
+        }
+        assert_eq!(offset(&state), scrolled, "a row in view moves nothing");
     }
 
     #[test]

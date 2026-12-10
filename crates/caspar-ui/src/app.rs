@@ -167,8 +167,6 @@ pub struct CasparApp {
     frame_stats: crate::frame_stats::FrameStats,
     /// The performance gates' first-frame hook ([`crate::perf`]).
     first_frame: crate::perf::FirstFrame,
-    /// Qt's tooltip timers over egui's tooltips (item 388).
-    qt_timing: crate::qt_timing::QtTiming,
     /// The cold-start gate's servers-connected and Library-listed marks.
     milestones: crate::perf::Milestones,
     /// The title last given to the window.
@@ -479,7 +477,6 @@ impl CasparApp {
             frame_stats: crate::frame_stats::FrameStats::new(),
             remote_synced: None,
             first_frame: crate::perf::FirstFrame::from_env(building.elapsed()),
-            qt_timing: crate::qt_timing::QtTiming::default(),
             milestones: crate::perf::Milestones::from_env(),
             window_title: None,
             waker,
@@ -2942,8 +2939,6 @@ impl eframe::App for CasparApp {
         if let Some(areas) = self.visual_areas.as_mut() {
             areas.frame(&ctx);
         }
-        // After everything that may show a tooltip.
-        self.qt_timing.end_pass(&ctx);
         self.frame_stats.frame(&ctx, began, frame.info().cpu_usage);
         self.first_frame.frame_built();
         if self.milestones.pending() {
@@ -3403,7 +3398,9 @@ impl CasparApp {
 /// up: an invisible layer over the window on top of every other.
 fn block_input(ctx: &egui::Context) {
     let screen = ctx.content_rect();
-    egui::Area::new(egui::Id::unique("caspar-file-dialog-up"))
+    let id = egui::Id::unique("caspar-file-dialog-up");
+    crate::qt_timing::not_a_tooltip(ctx, id);
+    egui::Area::new(id)
         .order(egui::Order::Tooltip)
         .fixed_pos(screen.min)
         .interactable(true)
