@@ -36,6 +36,26 @@ jobs:
           CASPAR_UPDATE_SOURCE: inkvolcano/caspar-client-rust
         run: cargo test -p caspar-updater --test end_to_end && cargo test -p caspar-common --lib client_release
 
+  # The workspace still builds on its declared MSRV (rust-version in the root
+  # Cargo.toml). --locked: the MSRV is checked against the committed lockfile,
+  # the one releases build from. Keep the toolchain here equal to rust-version.
+  msrv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain from rust-version
+        id: msrv
+        run: echo "version=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.msrv.outputs.version }}
+      - uses: Swatinem/rust-cache@v2
+      - name: Every crate inherits rust-version
+        run: |
+          missing=$(grep -L '^rust-version.workspace = true' crates/*/Cargo.toml xtask/Cargo.toml || true)
+          if [ -n "$missing" ]; then echo "Add rust-version.workspace = true to: $missing"; exit 1; fi
+      - run: cargo check --workspace --all-targets --locked
+
   # THIRD-PARTY-NOTICES.txt still generates (packaging/notices): every crate
   # built into the client has an accepted licence and a licence text, and
   # about.toml accepts the same licences as deny.toml. Without this a new
