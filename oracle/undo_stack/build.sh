@@ -4,10 +4,14 @@
 # crates/caspar-rundown/tests/undo_stack_vs_qt.rs from the test's own random
 # script. Then runs the ignored live test on fresh scripts:
 #
-#   oracle/undo_stack/build.sh [cases] [seed]
+#   oracle/undo_stack/build.sh [client] [cases] [seed]
+#
+# The client checkout is not needed (Qt's QUndoStack is the oracle); the
+# argument is taken so tools/ci/run-oracles.sh can call it like the others.
 #
 # About 10 s. Item 354.
 set -euo pipefail
+if [ -n "${1:-}" ] && [ -d "$1" ]; then shift; fi
 CASES="${1:-2000}"
 SEED="${2:-354}"
 HERE="$(cd "$(dirname "$0")" && pwd)"

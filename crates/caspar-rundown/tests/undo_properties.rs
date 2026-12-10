@@ -382,14 +382,11 @@ impl Run {
             }
         }
         let after = self.xml();
-        match label(op) {
-            Some(label) => {
-                if before != after {
-                    self.trail.push(label.to_string());
-                }
-                self.model.record(label, &before, &after);
+        if let Some(label) = label(op) {
+            if before != after {
+                self.trail.push(label.to_string());
             }
-            None => {}
+            self.model.record(label, &before, &after);
         }
         self.check(op, &after)
     }

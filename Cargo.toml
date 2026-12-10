@@ -34,6 +34,7 @@ hex = "0.4.3"
 image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "jpeg", "png"] }
 libc = "0.2"
 log = "0.4"
+loom = { version = "0.7", features = ["futures"] }
 md-5 = "0.10"
 proptest = { version = "1.9", default-features = false, features = ["std"] }
 raw-window-handle = "0.6"
