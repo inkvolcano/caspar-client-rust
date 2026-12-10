@@ -102,7 +102,10 @@ pub struct ShellSheetsHost {
 
 impl ShellSheetsHost {
     fn push(&self, effect: SheetsEffect) {
-        self.effects.lock().unwrap().push(effect);
+        self.effects
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(effect);
     }
 
     fn write(&self, device: &str, command: String) {
@@ -371,7 +374,12 @@ impl HostedSheets {
 
     /// Takes what the panel reported since the last frame.
     pub fn take_effects(&self) -> Vec<SheetsEffect> {
-        std::mem::take(&mut *self.effects.lock().unwrap())
+        std::mem::take(
+            &mut *self
+                .effects
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        )
     }
 
     /// Hands the panel's reports to the Activity and HTTP Log panels.
@@ -863,10 +871,13 @@ mod tests {
             true
         }
         fn play_template(&self, d: &str, c: i32, l: i32, f: i32, t: &str, x: &str) {
-            self.0.lock().unwrap().push(format!(
-                "{d}: {}",
-                commands::play_template_data(c, l, f, t, x)
-            ));
+            self.0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push(format!(
+                    "{d}: {}",
+                    commands::play_template_data(c, l, f, t, x)
+                ));
         }
         fn update_template(&self, _: &str, _: i32, _: i32, _: i32, _: &str) {}
         fn stop_template(&self, _: &str, _: i32, _: i32, _: i32) {}
@@ -933,7 +944,11 @@ mod tests {
             ..SheetsActionDef::default()
         };
         model.execute_action(&def, 0, "k");
-        let sent = recorder.0.lock().unwrap().clone();
+        let sent = recorder
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
         assert!(
             sent[0].starts_with("Studio A: CG 1-20 ADD 1 \"LT\" 1 \""),
             "{sent:?}"

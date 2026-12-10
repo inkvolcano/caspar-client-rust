@@ -444,6 +444,23 @@ fn the_last_rundown_cannot_be_closed() {
 }
 
 #[test]
+fn two_close_requests_answered_in_turn_leave_the_last_tab() {
+    let (mut w, _, tabs) = with_tabs(2);
+    w.tab_close_requested(Primary, 0);
+    w.tab_close_requested(Primary, 1);
+    let asked: Vec<_> = w
+        .take_out()
+        .into_iter()
+        .filter(|out| matches!(out, Out::CloseRequested { .. }))
+        .collect();
+    assert_eq!(asked.len(), 2, "both asked while two tabs were open");
+    w.finish_close(tabs[0]);
+    w.finish_close(tabs[1]);
+    assert_eq!(w.pane_tabs(Primary), [tabs[1]]);
+    assert!(w.tab(tabs[1]).is_some());
+}
+
+#[test]
 fn closing_the_current_tab_activates_the_one_to_its_right() {
     let (mut w, _, tabs) = with_tabs(3);
     w.select_tab_index(Primary, 1);

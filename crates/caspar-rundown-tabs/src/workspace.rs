@@ -824,10 +824,19 @@ impl<C: RundownCommand> Workspace<C> {
     /// The second half of `deleteTabFromPane`, once the rundown was saved or
     /// knowingly abandoned: the tab is deleted and the New and Open entries
     /// are enabled again.
+    ///
+    /// The last tab of all stays, as `tabCloseRequested` and `closeRundown`
+    /// keep it: two close requests answered one after the other (two tabs,
+    /// both asked about before either prompt was answered) would otherwise
+    /// leave a window with no rundown, which everything that plays rows
+    /// expects to have.
     pub fn finish_close(&mut self, tab: TabId) {
         let Some((pane, index)) = self.locate(tab) else {
             return;
         };
+        if self.total_tab_count() <= 1 {
+            return;
+        }
         self.remove_tab(pane, index);
         if let Some(mut closed) = self.tabs.remove(&tab) {
             // The rows go with the widget: their trigger banks are free again.

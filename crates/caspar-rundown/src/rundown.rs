@@ -57,6 +57,12 @@ pub struct Rundown<C> {
     /// were read in (a number from `caspar_commands::signals::next_sequence`),
     /// and the clone group id they were read with.
     pub(crate) read_rows: Vec<(u64, ItemId, String)>,
+
+    /// Command gateway entrances being followed by the `execute_command` on
+    /// the stack, outermost first. An entrance that leads back to itself,
+    /// directly or through other gateways, stops there instead of recursing
+    /// until the stack overflows.
+    pub(crate) following_gateways: Vec<ItemId>,
 }
 
 impl<C: RundownCommand> Default for Rundown<C> {
@@ -95,6 +101,7 @@ impl<C: RundownCommand> Rundown<C> {
             allow_remote_triggering: false,
             repository_changes: Vec::new(),
             read_rows: Vec::new(),
+            following_gateways: Vec::new(),
         }
     }
 
@@ -297,11 +304,15 @@ impl<C: RundownCommand> Rundown<C> {
 
     /// Whether the item is disabled itself or sits in a disabled group, at
     /// any depth: what `refreshDisabledVisual` shows and `executeCommand`
-    /// refuses.
+    /// refuses. False for a row that is gone.
     pub fn effective_disabled(&self, id: ItemId) -> bool {
         let mut at = Some(id);
         while let Some(row) = at {
-            if self.tree.command(row).disabled() {
+            if self
+                .tree
+                .get(row)
+                .is_some_and(|node| node.item.command.disabled())
+            {
                 return true;
             }
             at = self.tree.parent(row);

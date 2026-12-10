@@ -727,6 +727,19 @@ fn an_exit_above_its_entrance_loops_only_over_something_playable() {
     assert_eq!(queues(&r), [["m", "1>", "y"]]);
 }
 
+// difference: rundown/autoplay-gateway-circle-skipped
+#[test]
+fn entrances_that_lead_round_in_a_circle_do_not_freeze_the_hand_over() {
+    // 1> jumps to after 1<A, which is 2>; 2> jumps back above 1>, and the
+    // movie between is jumped over each time. The original looped here for
+    // ever; the entrance met a second time is stepped over.
+    let mut r = build("a:G[am:x ag:2<A ag:1> am:m ag:1<A ag:2>]");
+    let h = host();
+    run(&mut r, &h, "G", Play);
+    assert_eq!(report(&mut r, &h, "x"), ["m:Play"]);
+    assert_eq!(queues(&r), [["m", "1<A", "2>"]]);
+}
+
 #[test]
 fn a_queue_rebuilt_after_a_gateway_takes_templates_and_inner_groups() {
     let mut r = build("a:G[am:x ag:1> ag:1<A t:w H[am:p] K(am:q) n]");

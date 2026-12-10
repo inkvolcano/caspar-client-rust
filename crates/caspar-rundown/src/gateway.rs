@@ -180,7 +180,7 @@ impl<C: RundownCommand> Rundown<C> {
     /// alone when this rundown has no exit for it) with the one it takes now,
     /// time condition included, as the second value.
     pub fn gateway_exit_buttons(&self, item: ItemId, now_ms: u32) -> Option<(Vec<String>, String)> {
-        let props = self.tree.command(item).gateway()?;
+        let props = self.tree.get(item)?.item.command.gateway()?;
         if props.is_exit {
             return Some((Vec::new(), String::new()));
         }
@@ -193,9 +193,13 @@ impl<C: RundownCommand> Rundown<C> {
 
     /// A click on one of an entrance's exit buttons: the entrance takes that
     /// exit from now on (`setSelectedExitLabel`). Like the original, not an
-    /// undo step. False when the row is not a gateway entrance.
+    /// undo step. False when the row is not a gateway entrance, or is gone
+    /// (a click that arrives after the row was removed).
     pub fn select_gateway_exit(&mut self, item: ItemId, label: &str) -> bool {
-        match self.tree.command_mut(item).gateway_mut() {
+        let Some(node) = self.tree.get_mut(item) else {
+            return false;
+        };
+        match node.item.command.gateway_mut() {
             Some(props) if !props.is_exit => {
                 props.selected_exit_label = label.to_string();
                 true
@@ -286,8 +290,22 @@ impl<C: RundownCommand> Rundown<C> {
             }
         }
         if let Some(&target) = exit.or(first_exit).and_then(|at| rows.get(at + 1)) {
+            if self.following_gateways.contains(&gateway) {
+                // The row after the exit leads back here: the original
+                // recursed until the stack overflowed and the client
+                // crashed. The chain stops at the second visit instead.
+                self.effects.push(Effect::Statusbar {
+                    message: format!("Gateway {} leads back to itself; stopped", props.gateway_id),
+                    timeout_ms: 3000,
+                    error: true,
+                });
+                return true;
+            }
             self.set_current(Some(target));
-            return self.execute_command(host, playout, source, Some(target), false);
+            self.following_gateways.push(gateway);
+            let result = self.execute_command(host, playout, source, Some(target), false);
+            self.following_gateways.pop();
+            return result;
         }
 
         // No exit here, or nothing after it: another rundown may have it.
