@@ -23,6 +23,7 @@ The client has been rewritten in Rust. It is the same client: the same panels, r
 - Watch folders are not polled yet
 - Stored data dropped on the Inspector's template table is not taken yet: double click it in the Library, or drop it on the template row in the rundown
 - Install and Put Back are by hand on macOS and Linux
+- On a new database, where no duration unit has been chosen yet, a row shows its Duration in frames but plays it in milliseconds (700 shows as 14s at 50 fps and is taken off after 0.7 s), as the previous client does. Choosing the unit once in Settings or the Inspector ends it. Whether to change this is still open (Q12 in `docs/decisions-for-nick.md`)
 - Keypad Enter cannot be used as a hotkey, and HTTP items send no cookies and use Basic authentication only
 - The list is kept up to date in `docs/user/migrating.md`, under *Known gaps in the first release*. A few choices about how this build behaves are still open; each is listed, with what the build does today, in `docs/decisions-for-nick.md`
 

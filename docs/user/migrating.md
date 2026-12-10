@@ -236,6 +236,10 @@ Still open:
   yet; double click it in the Library, or drop it on the selected template
   row in the rundown, instead.
 - **Install and Put Back on macOS and Linux** are by hand, as above.
+- **Durations on a new database.** Until a duration unit is chosen once (in
+  Settings or the Inspector), a row shows its Duration in frames but plays it
+  in milliseconds, as the C++ client does (KI 55). Whether to change this is
+  still open: Q12 in [decisions-for-nick.md](../decisions-for-nick.md).
 - Keypad Enter as a hotkey (see *Keyboard*), and HTTP cookies and non-Basic
   authentication (see *Network items*) are not planned for the first release.
   The HTTP question is still open: see Q3 in
