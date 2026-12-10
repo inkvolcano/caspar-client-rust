@@ -147,6 +147,8 @@ impl<C: RundownCommand> Rundown<C> {
     pub fn ungroup_items(&mut self) {
         self.begin_undo("Ungroup Items");
         self.ungroup_items_inner();
+        // A group dissolved or left empty is destroyed: on-air drops its slot.
+        self.effects.push(Effect::StructureChanged);
         self.end_undo();
     }
 
@@ -239,6 +241,8 @@ impl<C: RundownCommand> Rundown<C> {
     pub fn move_item_out_of_group(&mut self) {
         self.begin_undo("Move Out of Group");
         self.move_item_out_of_group_inner();
+        // A group dissolved or left empty is destroyed: on-air drops its slot.
+        self.effects.push(Effect::StructureChanged);
         self.end_undo();
     }
 

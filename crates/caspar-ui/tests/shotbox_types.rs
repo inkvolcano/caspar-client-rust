@@ -239,6 +239,34 @@ fn a_still_from_the_shotbox_stops_after_its_duration() {
     assert_eq!(servers.take(), ["STOP 1-30"]);
 }
 
+/// A cell deleted from the Shotbox takes its copy's timers with it, as the
+/// hidden widget is destroyed: the still's Duration STOP never goes out,
+/// and nothing is sent for the removal. A cell still there keeps its own.
+#[test]
+fn a_deleted_shotbox_cell_takes_its_timers_with_it() {
+    let servers = FakeServers::default();
+    let outside = outside(&servers);
+    let mut onair = host();
+    let mut nothing: Rundown<caspar_commands::Command> = Rundown::default();
+    let mut gone = new_row("STILL");
+    gone.command.base_mut().set_videolayer(30);
+    let mut kept = new_row("STILL");
+    kept.command.base_mut().set_videolayer(31);
+    onair.sync_shots([&gone, &kept]);
+    onair.execute_shot(&gone, PlayoutType::Play, &outside);
+    onair.execute_shot(&kept, PlayoutType::Play, &outside);
+    onair.frame(&mut nothing, &outside, Vec::new());
+    assert_eq!(servers.take().len(), 2);
+
+    onair.sync_shots([&kept]);
+    onair.advance(1000);
+    onair.frame(&mut nothing, &outside, Vec::new());
+    assert_eq!(servers.take(), ["STOP 1-31"]);
+    onair.advance(10_000);
+    onair.frame(&mut nothing, &outside, Vec::new());
+    assert!(servers.take().is_empty());
+}
+
 #[test]
 fn a_playout_command_copy_asks_the_rundowns_for_its_key() {
     let servers = FakeServers::default();

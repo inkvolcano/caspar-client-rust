@@ -536,7 +536,9 @@ impl OnAirHost {
         rows: impl IntoIterator<Item = &'a caspar_commands::rundown_xml::ItemData>,
     ) {
         let mut movies = Vec::new();
+        let mut present = std::collections::BTreeSet::new();
         for row in rows {
+            present.insert(self.shot_key(row));
             let item = caspar_rundown::ItemData::from(row.clone()).item;
             let Some(play @ caspar_onair::PlayItem::Movie(_)) =
                 <caspar_commands::Command as PlayoutSource>::play_item(&item)
@@ -555,6 +557,10 @@ impl OnAirHost {
                 videolayer: base.videolayer(),
             });
         }
+        // A deleted cell's hidden widget is destroyed with it, timers and
+        // auto-loop included (`clearDelayedCommands`): its slot goes, so a
+        // waiting STOP or the next loop PLAY never fires. Nothing is sent.
+        self.shots.retain(|key| present.contains(&key));
         if movies != self.shot_movies {
             for old in &self.shot_movies {
                 if !movies.iter().any(|movie| movie.key == old.key) {
