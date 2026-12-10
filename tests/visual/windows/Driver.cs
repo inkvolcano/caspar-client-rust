@@ -183,11 +183,43 @@ public static class CasparDriver
         for (int i = vks.Length - 1; i >= 0; i--) { keybd_event(vks[i], 0, 2, UIntPtr.Zero); System.Threading.Thread.Sleep(30); }
     }
 
+    /// The share of pixels (0-1) that differ by more than 24 in a channel
+    /// between two pictures, over their common top-left part: the log's
+    /// proof that a scene's menu or dialog opened.
+    public static double Changed(string a, string b)
+    {
+        using (var x = new Bitmap(a)) using (var y = new Bitmap(b))
+        {
+            int w = Math.Min(x.Width, y.Width), h = Math.Min(x.Height, y.Height), n = 0;
+            var r = new Rectangle(0, 0, w, h);
+            var dx = x.LockBits(r, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+            var dy = y.LockBits(r, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+            var px = new int[w * h]; var py = new int[w * h];
+            for (int row = 0; row < h; row++)
+            {
+                Marshal.Copy(dx.Scan0 + row * dx.Stride, px, row * w, w);
+                Marshal.Copy(dy.Scan0 + row * dy.Stride, py, row * w, w);
+            }
+            x.UnlockBits(dx); y.UnlockBits(dy);
+            for (int i = 0; i < px.Length; i++)
+            {
+                int p = px[i], q = py[i];
+                if (Math.Abs((p & 255) - (q & 255)) > 24 || Math.Abs(((p >> 8) & 255) - ((q >> 8) & 255)) > 24
+                    || Math.Abs(((p >> 16) & 255) - ((q >> 16) & 255)) > 24) n++;
+            }
+            return w * h == 0 ? 0 : (double)n / (w * h);
+        }
+    }
+
     /// The screen from x,y, w x h, as a PNG: what the operator sees there,
     /// menus and dialogs over the window included.
     public static void Shot(int x, int y, int w, int h, string path)
     {
         Aware();
+        // Only what is on the screen: a window taller than the screen (Qt's
+        // minimum size at a high scale on a small display) is cut there.
+        w = Math.Min(w, GetSystemMetrics(0) - x);
+        h = Math.Min(h, GetSystemMetrics(1) - y);
         using (var bmp = new Bitmap(w, h, PixelFormat.Format24bppRgb))
         {
             using (var g = Graphics.FromImage(bmp)) g.CopyFromScreen(x, y, 0, 0, new Size(w, h));

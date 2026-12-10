@@ -145,8 +145,8 @@ jobs:
         run: |
           $exe = if ("${{ matrix.client }}" -eq "cpp") { "${{ steps.cpp.outputs.exe }}" } else { "${{ steps.rust.outputs.exe }}" }
           tests\visual\windows\driver.ps1 -Exe $exe -Kind ${{ matrix.client }} -Out "$env:RUNNER_TEMP\shots" `
-            -Scale ${{ matrix.scale }} -ScaleMode ${{ steps.display.outputs.scale-mode }}
-          "${{ matrix.client }} at ${{ matrix.scale }} %: Windows scale mode ${{ steps.display.outputs.scale-mode }}, screen ${{ steps.display.outputs.screen }}" >> $env:GITHUB_STEP_SUMMARY
+            -Scale ${{ steps.display.outputs.scale }} -ScaleMode ${{ steps.display.outputs.scale-mode }}
+          "${{ matrix.client }}, asked ${{ matrix.scale }} %, drawn at ${{ steps.display.outputs.scale }} %: Windows scale mode ${{ steps.display.outputs.scale-mode }}, screen ${{ steps.display.outputs.screen }}" >> $env:GITHUB_STEP_SUMMARY
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -243,8 +243,8 @@ jobs:
         run: |
           $exe = if ("${{ matrix.client }}" -eq "cpp") { "${{ steps.cpp.outputs.exe }}" } else { "${{ steps.rust.outputs.exe }}" }
           tests\visual\windows\driver.ps1 -Exe $exe -Kind ${{ matrix.client }} -Out "$env:RUNNER_TEMP\shots" `
-            -Scale ${{ matrix.scale }} -ScaleMode ${{ steps.display.outputs.scale-mode }}
-          "${{ matrix.client }} at ${{ matrix.scale }} %: Windows scale mode ${{ steps.display.outputs.scale-mode }}, screen ${{ steps.display.outputs.screen }}" >> $env:GITHUB_STEP_SUMMARY
+            -Scale ${{ steps.display.outputs.scale }} -ScaleMode ${{ steps.display.outputs.scale-mode }}
+          "${{ matrix.client }}, asked ${{ matrix.scale }} %, drawn at ${{ steps.display.outputs.scale }} %: Windows scale mode ${{ steps.display.outputs.scale-mode }}, screen ${{ steps.display.outputs.screen }}" >> $env:GITHUB_STEP_SUMMARY
 
       - uses: actions/upload-artifact@v4
         if: always()

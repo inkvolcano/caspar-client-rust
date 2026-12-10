@@ -229,8 +229,13 @@ try {
                 $f = [CasparDriver]::Frame($hwnd)
                 $png = Join-Path $Out "$name.png"
                 [CasparDriver]::Shot($f[0], $f[1], $f[2] - $f[0], $f[3] - $f[1], $png)
-                $summary += [pscustomobject]@{ scene = $name; width = $f[2] - $f[0]; height = $f[3] - $f[1]; dpi = $client[4]; note = $note }
-                Write-Host "$name $($f[2] - $f[0])x$($f[3] - $f[1]) dpi $($client[4]) $note"
+                # How much of the window the scene changed (0 for a menu that
+                # did not open).
+                $base = Join-Path $Out "$theme-window.png"
+                $changed = if ((Test-Path $base) -and $scene.name -ne "window") {
+                    [Math]::Round(100 * [CasparDriver]::Changed($base, $png), 1) } else { 0 }
+                $summary += [pscustomobject]@{ scene = $name; width = $f[2] - $f[0]; height = $f[3] - $f[1]; dpi = $client[4]; changed = $changed; note = $note }
+                Write-Host "$name $($f[2] - $f[0])x$($f[3] - $f[1]) dpi $($client[4]) changed $changed % $note"
                 if ($scene.name -ne "window") {
                     Send-Keys "Escape"; Start-Sleep -Milliseconds 400
                     Send-Keys "Escape"; Start-Sleep -Milliseconds 600

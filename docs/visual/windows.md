@@ -20,10 +20,11 @@ the Rust build side by side on a real Windows desktop.
    (`release-windows.yml`, the same zip a release ships), with Mesa's software
    OpenGL beside the exe because the runner has no GPU (as the smoke test).
 3. Each client runs on `windows-2025` (the Windows 11 24H2 code base) at
-   100 % and at 250 %, one job per client and scale. `set-display.ps1` sets
-   the display to 3840x2400 (or the largest mode offered below it) and the
-   scale through `DisplayConfigSetDeviceInfo`, the call Settings > Display
-   makes, so no sign-out is needed.
+   100 % and at the highest scale up to 250 % the display allows, one job per
+   client and scale. `set-display.ps1` sets the display to 3840x2400 (or the
+   largest mode offered below it) and the scale through
+   `DisplayConfigSetDeviceInfo`, the call Settings > Display makes, so no
+   sign-out is needed.
 4. `driver.ps1` starts the client on a fresh fixture home (`USERPROFILE`) and
    database: `seed.py` points it at `oracle/smoke/fake_server.py` (one
    channel, two clips, one template) and sets the theme, and the smoke rundown
@@ -34,7 +35,9 @@ the Rust build side by side on a real Windows desktop.
    and menu entries are found **by name with UI Automation** and clicked at
    their centre, keys are sent with `keybd_event`, and the screen under the
    window's DWM frame is grabbed: title bar, border, open menus and dialogs
-   included. Escape closes what a scene opened.
+   included. Escape closes what a scene opened. The log gives, per scene,
+   its size, the window's DPI and how much of the window the scene changed
+   against the plain window (a menu that did not open changes nothing).
 6. `compare.py` (job `compare`) writes, per scene, C++ | Rust | difference
    (magenta where a channel differs by more than 24) and a table of frame
    sizes and differing pixels, appended to the run's summary. Artifacts:
@@ -44,15 +47,17 @@ the Rust build side by side on a real Windows desktop.
 ## The runners' display
 
 Measured on `windows-2025` (Server 2025, build 26100): the display starts at
-1024x768 and offers modes up to **1920x1080**, nothing larger. Windows takes
-the 250 % scale through `DisplayConfigSetDeviceInfo` there, but at 250 % a
-1920x1080 screen is 768x432 points, so the window cannot have the original
-form's 1460x950 points: the driver gives it the original size times the
-scale, cut to what fits the screen (about 760x400 points at 250 %). The 250 %
-pictures therefore show the native rendering at that scale (title bar,
-border, text, menus, dialogs) on a cramped window, the same size for both
-clients. Run the driver on a 3840x2400 screen at 250 % (nick's) for the whole
-window at full size.
+1024x768 and offers modes up to **1920x1080**, nothing larger, and at
+1920x1080 Windows allows scales up to **175 %**. Asked for 250 % through
+`DisplayConfigSetDeviceInfo`, it reports 250 % as current but draws at its
+maximum (windows get 168 DPI), so `set-display.ps1` asks for at most the
+allowed scale and says which one it got. The "250 %" jobs therefore show the
+native high-DPI rendering at 175 % (title bar, border, ClearType text, menus,
+dialogs), with the window at the original form's size times the scale, cut
+to the screen; the C++ window's minimum height is taller than 1080 pixels at
+175 %, so its bottom is off the screen and the pictures stop at the screen's
+edge. For true 250 % at the full window, run the driver on a 3840x2400 screen
+at 250 % (nick's PC); see "Running it".
 
 The C++ client finds its data folder (`.CasparCG\Client`: logs, start
 markers) from the profile Windows gives the process (Qt's `QDir::homePath`
