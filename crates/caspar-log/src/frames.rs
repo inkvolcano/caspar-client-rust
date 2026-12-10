@@ -103,6 +103,7 @@ pub fn block(addresses: &[usize]) -> String {
 }
 
 #[cfg(unix)]
+#[allow(unsafe_code)] // the unwinder and dladdr: see docs/unsafe.md
 mod imp {
     use super::{Module, MAX_FRAMES};
     use std::ffi::{c_int, c_void, CStr};
@@ -175,6 +176,7 @@ mod imp {
 }
 
 #[cfg(windows)]
+#[allow(unsafe_code)] // RtlCaptureStackBackTrace and module lookup: see docs/unsafe.md
 mod imp {
     use super::{Module, MAX_FRAMES};
     use std::ffi::c_void;
