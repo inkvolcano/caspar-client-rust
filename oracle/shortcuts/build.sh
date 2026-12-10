@@ -4,8 +4,9 @@
 #
 #   oracle/shortcuts/build.sh /path/to/casparcg-client
 #
-# Needs Qt 6 widgets development files (Debian/Ubuntu: qt6-base-dev). Runs on
-# the offscreen platform, so no display is needed.
+# Needs Qt 6 widgets development files (Debian/Ubuntu: qt6-base-dev) and
+# xvfb-run. Runs on the offscreen platform (Windows' keyboard scheme) and on
+# xcb under Xvfb (the X11 scheme).
 set -euo pipefail
 
 CLIENT="${1:?usage: oracle/shortcuts/build.sh /path/to/casparcg-client}"
@@ -29,6 +30,9 @@ GOLDEN="$ROOT/crates/caspar-ui/tests/golden/shortcuts"
 for mode in keyseq override release; do
     "$OUT/shortcuts_oracle" "$mode" < "$GOLDEN/$mode.cases" > "$GOLDEN/$mode.golden"
 done
+# The X11 keyboard scheme a Linux desktop gets (xcb), from the same cases.
+QT_QPA_PLATFORM=xcb xvfb-run -a "$OUT/shortcuts_oracle" override \
+    < "$GOLDEN/override.cases" 2>/dev/null | grep -v '^QStandardPaths' > "$GOLDEN/override-x11.golden"
 "$OUT/map_oracle" < "$GOLDEN/map.cases" > "$GOLDEN/map.golden"
 "$OUT/shortcuts_oracle" names < /dev/null > "$GOLDEN/names.golden"
 

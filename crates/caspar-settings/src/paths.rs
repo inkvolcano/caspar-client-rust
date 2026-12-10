@@ -11,12 +11,22 @@
 
 use std::path::PathBuf;
 
+/// Set by tests (the smoke and window tests): the folder [`home_path`] gives.
+pub const TEST_HOME_VAR: &str = "CASPAR_TEST_HOME";
+
 /// `QDir::homePath()`, with `/` separators as Qt gives it.
 ///
 /// Unix: `$HOME` cleaned (`QDir::cleanPath`: no `//`, `.` or `..`, no
 /// trailing `/`), or `/` when it is empty or unset. Windows: see
 /// [`windows_home`].
 pub fn home_path() -> String {
+    // The packaged-build smoke tests (tests/smoke) give the client a folder
+    // of its own. On Windows the profile folder comes from the system, not
+    // from `%USERPROFILE%`, so they cannot move it through the environment
+    // as they do on Unix. Not a C++ setting: the C++ client has no such hook.
+    if let Some(home) = std::env::var_os(TEST_HOME_VAR).filter(|h| !h.is_empty()) {
+        return qtcompat::file_info::clean_path(&home.to_string_lossy().replace('\\', "/"));
+    }
     #[cfg(windows)]
     {
         let var = |name: &str| std::env::var(name).ok();

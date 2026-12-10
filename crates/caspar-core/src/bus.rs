@@ -6,12 +6,10 @@
 //! a rundown item to play cannot be lost because a meter was slow to read.
 
 use std::fmt;
-use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 
-use tokio::sync::mpsc;
-
-use crate::sync::lock;
+// std and tokio, or loom's under `--cfg caspar_loom` (tests/loom.rs).
+use crate::sync::shim::{lock, mpsc, Arc, Mutex};
 
 type Filter<T> = Box<dyn Fn(&T) -> bool + Send + Sync>;
 
