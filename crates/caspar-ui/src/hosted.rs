@@ -1099,16 +1099,37 @@ impl HostedPanels {
                         videolayer,
                         label: shown,
                         item_type: "MOVIE".into(),
-                        time: update.time,
+                        time: update.progress_time(),
                         total_time: update.total_time,
                         clip: update.clip,
                         total_clip: update.total_clip,
                         fps: update.frames_per_second,
                         paused: false,
-                        looping: false,
+                        looping: update.looping,
                     },
                     now_ms,
                 ),
+                ShotReport::AudioProgress {
+                    channel,
+                    videolayer,
+                    shown,
+                    update,
+                } => self.activity.model.playback_progress(
+                    &audio_progress_event(channel, videolayer, shown, &update),
+                    now_ms,
+                ),
+                ShotReport::RecorderProgress {
+                    channel,
+                    shown,
+                    update,
+                } => self
+                    .activity
+                    .model
+                    .playback_progress(&recorder_progress_event(channel, shown, &update), now_ms),
+                ShotReport::AutoLoopCountdown(countdown) => self
+                    .activity
+                    .model
+                    .auto_loop_countdown(&auto_loop_countdown_event(countdown), now_ms),
                 ShotReport::Frozen {
                     key,
                     shown,
@@ -1134,6 +1155,28 @@ impl HostedPanels {
                 }
             }
         }
+    }
+
+    /// A row's channel, layer and what the Activity panel calls it: its
+    /// label, or when it has none its file (`model.getName()`; a File
+    /// Recorder's `command.getOutput()`).
+    fn shown_row(
+        &self,
+        tab: caspar_rundown_tabs::TabId,
+        item: caspar_rundown::ItemId,
+    ) -> Option<(i32, i32, String)> {
+        use caspar_rundown::RundownCommand;
+        let node = self.rundown.model.rundown_of(tab)?.tree().get(item)?;
+        let item = &node.item;
+        let shown = if !item.label.is_empty() {
+            item.label.clone()
+        } else {
+            match caspar_onair::PlayoutSource::play_item(item) {
+                Some(caspar_onair::PlayItem::FileRecorder(recorder)) => recorder.command.output,
+                _ => item.name.clone(),
+            }
+        };
+        Some((item.command.channel(), item.command.videolayer(), shown))
     }
 
     /// `RundownMovieWidget::setFrozen`: the row's badge, the channel in
@@ -1252,20 +1295,10 @@ impl HostedPanels {
                 Event::Rundown(effect) => self.panel_effect(effect, &time, now_ms),
                 // Written already.
                 Event::Send { .. } => {}
-                Event::Item(Output::AutoLoopCountdown(countdown)) => {
-                    self.activity.model.auto_loop_countdown(
-                        &caspar_core::events::AutoLoopCountdownEvent {
-                            channel: countdown.channel,
-                            videolayer: countdown.videolayer,
-                            label: countdown.label,
-                            item_type: countdown.item_type,
-                            remaining_seconds: countdown.remaining,
-                            total_seconds: countdown.delay_seconds,
-                            active: countdown.active,
-                        },
-                        now_ms,
-                    )
-                }
+                Event::Item(Output::AutoLoopCountdown(countdown)) => self
+                    .activity
+                    .model
+                    .auto_loop_countdown(&auto_loop_countdown_event(countdown), now_ms),
                 Event::Item(Output::Frozen {
                     item,
                     device,
@@ -1302,16 +1335,56 @@ impl HostedPanels {
                                 videolayer,
                                 label,
                                 item_type,
-                                time: update.time,
+                                time: update.progress_time(),
                                 total_time: update.total_time,
                                 clip: update.clip,
                                 total_clip: update.total_clip,
                                 fps: update.frames_per_second,
                                 paused: false,
-                                looping: false,
+                                looping: update.looping,
                             },
                             now_ms,
                         );
+                    }
+                }
+                Event::Item(Output::AudioProgress {
+                    item,
+                    update,
+                    playing,
+                    paused,
+                }) => {
+                    // The live run sheet's clip time (`clipTime`).
+                    if let Some(tab) = tab {
+                        self.rundown
+                            .model
+                            .audio_progress(tab, item, &update, playing, paused, now_ms);
+                    }
+                    if let Some((channel, videolayer, shown)) =
+                        tab.and_then(|tab| self.shown_row(tab, item))
+                    {
+                        self.activity.model.playback_progress(
+                            &audio_progress_event(channel, videolayer, shown, &update),
+                            now_ms,
+                        );
+                    }
+                }
+                Event::Item(Output::RecorderProgress { item, update }) => {
+                    if let Some(tab) = tab {
+                        self.rundown
+                            .model
+                            .recorder_progress(tab, item, &update, now_ms);
+                    }
+                    if let Some((channel, _, shown)) = tab.and_then(|tab| self.shown_row(tab, item))
+                    {
+                        self.activity.model.playback_progress(
+                            &recorder_progress_event(channel, shown, &update),
+                            now_ms,
+                        );
+                    }
+                }
+                Event::Item(Output::Recording { item, on }) => {
+                    if let Some(tab) = tab {
+                        self.rundown.model.set_recording(tab, item, on);
                     }
                 }
                 // DurationWidget::executePlayoutCommand: a Playout Command
@@ -1812,6 +1885,68 @@ impl PerformanceHost for PerformanceHostOf<'_, '_> {
 
 /// A Shotbox copy's key in `FrozenOutputs`: the top bit set, so it never
 /// meets a rundown row's.
+/// `RundownAudioWidget::fireProgressEvent`'s `PlaybackProgressEvent`:
+/// the time from the in point (`oscTime - oscClip`), and the server's
+/// paused and loop flags.
+fn audio_progress_event(
+    channel: i32,
+    videolayer: i32,
+    shown: String,
+    update: &caspar_onair::MovieOscUpdate,
+) -> caspar_core::events::PlaybackProgressEvent {
+    caspar_core::events::PlaybackProgressEvent {
+        channel,
+        videolayer,
+        label: shown,
+        item_type: "AUDIO".into(),
+        time: update.progress_time(),
+        total_time: update.total_time,
+        clip: update.clip,
+        total_clip: update.total_clip,
+        fps: update.frames_per_second,
+        paused: update.paused,
+        looping: update.looping,
+    }
+}
+
+/// `RundownFileRecorderWidget::updateOscWidget`'s `PlaybackProgressEvent`:
+/// layer 0, the frame count as the time, no length or clip.
+fn recorder_progress_event(
+    channel: i32,
+    shown: String,
+    update: &caspar_onair::RecorderOscUpdate,
+) -> caspar_core::events::PlaybackProgressEvent {
+    caspar_core::events::PlaybackProgressEvent {
+        channel,
+        videolayer: 0,
+        label: shown,
+        item_type: "RECORDER".into(),
+        time: f64::from(update.frames),
+        total_time: 0.0,
+        clip: 0.0,
+        total_clip: 0.0,
+        fps: update.frames_per_second,
+        paused: false,
+        looping: false,
+    }
+}
+
+/// `AutoLoopController`'s `AutoLoopCountdownEvent`, from a rundown row or
+/// a Shotbox copy alike.
+fn auto_loop_countdown_event(
+    countdown: caspar_rundown::autoloop::AutoLoopCountdown,
+) -> caspar_core::events::AutoLoopCountdownEvent {
+    caspar_core::events::AutoLoopCountdownEvent {
+        channel: countdown.channel,
+        videolayer: countdown.videolayer,
+        label: countdown.label,
+        item_type: countdown.item_type,
+        remaining_seconds: countdown.remaining,
+        total_seconds: countdown.delay_seconds,
+        active: countdown.active,
+    }
+}
+
 fn shot_frozen_source(key: u64) -> u64 {
     (1 << 63) | key
 }
@@ -2289,6 +2424,11 @@ mod stop_all_tests {
         fn send(&self, _device: &str, command: &str) {
             self.0.lock().unwrap().push(command.to_string());
         }
+
+        // An address of its own: the OSC registry is the whole client's.
+        fn address_of(&self, name: &str) -> Option<String> {
+            (name == "Studio A").then(|| "127.0.0.77".to_string())
+        }
     }
 
     fn looping_still(name: &str) -> caspar_rundown::Item<Command> {
@@ -2377,6 +2517,127 @@ mod stop_all_tests {
         want.sort();
         assert_eq!(gone, want);
         assert!(!recorder.0.lock().unwrap().is_empty());
+    }
+
+    /// `RundownAudioWidget::fireProgressEvent` and
+    /// `RundownFileRecorderWidget::updateOscWidget` through the window: the
+    /// Activity panel lists both, the audio row's clip goes to the live run
+    /// sheet and the recorder row shows its time, red while it records.
+    #[test]
+    fn audio_and_recorder_rows_report_their_progress_in_the_window() {
+        use caspar_osc::OscValue;
+        let config = Config::schema_defaults();
+        let mut hosted = crate::hosted::HostedPanels::new(&config, None, false);
+        let mut vm = CoreRundownVm::default();
+        let (bed, rec) = vm.edit(|r| {
+            let mut bed = crate::rundown_vm::new_item("AUDIO", "", "BED", "Studio A").unwrap();
+            bed.command.set_media_name("BED");
+            let bed = r.insert_item(bed, Place::AfterCurrent);
+            let rec = r.insert_item(
+                crate::rundown_vm::new_item("FILERECORDER", "", "", "Studio A").unwrap(),
+                Place::AfterCurrent,
+            );
+            (bed, rec)
+        });
+        let _ = vm.take_effects();
+        let output = match caspar_onair::PlayoutSource::play_item(vm.rundown().tree().item(rec)) {
+            Some(caspar_onair::PlayItem::FileRecorder(r)) => r.command.output,
+            other => panic!("{other:?}"),
+        };
+        hosted.rundown.model = vm;
+        let recorder = Recorder::default();
+        let make = recorder.clone();
+        hosted.outside_override = Some(Arc::new(move || crate::onair_host::Outside {
+            servers: Box::new(make.clone()),
+            host: Box::new(crate::onair_host::Offline),
+            gpo: None,
+            preview_redirect: false,
+            runtime: None,
+        }));
+        let pump = |hosted: &mut crate::hosted::HostedPanels| {
+            for _ in 0..3 {
+                hosted.pump(chrono::Local::now(), None);
+            }
+        };
+        let row = |hosted: &crate::hosted::HostedPanels, id: caspar_rundown::ItemId| {
+            let view = caspar_panel_rundown::RundownViewModel::view(&hosted.rundown.model);
+            let pane = &view.panes[view.focused_pane];
+            pane.tabs[pane.current]
+                .items
+                .iter()
+                .find(|item| item.id.0 == id.raw())
+                .cloned()
+                .expect("the row")
+        };
+        let (channel, layer) = {
+            let bed = row(&hosted, bed);
+            (bed.channel, bed.videolayer)
+        };
+        for (id, action) in [(bed, PlayoutType::Play), (rec, PlayoutType::PlayNow)] {
+            hosted.execute_playout(None, action, ActionSource::KeyPress, Some(id), false);
+            pump(&mut hosted);
+        }
+        let sent = recorder.0.lock().unwrap().clone();
+        assert!(
+            sent.iter()
+                .any(|c| c.starts_with("PLAY ") && c.contains("\"BED\"")),
+            "{sent:?}"
+        );
+        assert!(sent.iter().any(|c| c.starts_with("ADD ")), "{sent:?}");
+        // Red before its first time, which hides it.
+        assert_eq!(row(&hosted, rec).playback, None);
+
+        let registry = caspar_core::ClientCore::osc_registry();
+        let ip = "127.0.0.77";
+        let layer_paths = caspar_onair::osc::filters(ip, channel, layer);
+        registry.dispatch(&layer_paths[2], &[OscValue::Int(25), OscValue::Int(1)]);
+        registry.dispatch(
+            &layer_paths[1],
+            &[OscValue::Double(0.0), OscValue::Double(30.0)],
+        );
+        registry.dispatch(
+            &layer_paths[0],
+            &[OscValue::Double(4.0), OscValue::Double(30.0)],
+        );
+        registry.dispatch(&layer_paths[3], &[OscValue::String("BED.WAV".into())]);
+        let rec_paths = caspar_onair::osc::recorder_filters(ip, 1, &output);
+        registry.dispatch(&rec_paths[1], &[OscValue::Double(25.0)]);
+        registry.dispatch(&rec_paths[0], &[OscValue::Int(50)]);
+        registry.dispatch(&rec_paths[2], &[OscValue::String(output.clone())]);
+        pump(&mut hosted);
+
+        let activity = &hosted.activity.model;
+        let audio = activity
+            .entry(&format!("{channel}:{layer}"))
+            .expect("the audio row in the Activity panel");
+        assert_eq!(
+            (audio.item_type.as_str(), audio.label.as_str()),
+            ("AUDIO", "BED")
+        );
+        let recording = activity
+            .entry("1:0")
+            .expect("the recorder in the Activity panel");
+        assert_eq!(recording.item_type, "RECORDER");
+        assert_eq!(recording.label, output, "no label: the file name");
+
+        let bed_row = row(&hosted, bed);
+        let clip = bed_row.audio_time.expect("the live run sheet's clip time");
+        assert_eq!((clip.elapsed, clip.total), (4.0, 30.0));
+        assert_eq!(bed_row.playback, None, "an audio row shows no time display");
+        let rec_row = row(&hosted, rec).playback.expect("the recorder's time");
+        assert!(rec_row.record_only && rec_row.recording);
+        assert_eq!(rec_row.time_text, "00:00:50:00");
+
+        hosted.execute_playout(
+            None,
+            PlayoutType::Stop,
+            ActionSource::KeyPress,
+            Some(rec),
+            false,
+        );
+        pump(&mut hosted);
+        let rec_row = row(&hosted, rec).playback.expect("still shown");
+        assert!(!rec_row.recording, "white again once stopped");
     }
 
     /// Two tabs with a looping still on channel 1 each, and the recorder

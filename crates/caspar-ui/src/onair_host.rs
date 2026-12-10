@@ -218,6 +218,30 @@ pub enum ShotReport {
         /// What the server said.
         update: caspar_onair::osc::MovieOscUpdate,
     },
+    /// An audio copy's `fireProgressEvent`: its `PlaybackProgressEvent`.
+    AudioProgress {
+        /// `command.getChannel()`.
+        channel: i32,
+        /// `command.getVideolayer()`.
+        videolayer: i32,
+        /// The label, or the name when it has none.
+        shown: String,
+        /// What the server said.
+        update: caspar_onair::osc::MovieOscUpdate,
+    },
+    /// A File Recorder copy's `updateOscWidget`: its
+    /// `PlaybackProgressEvent` (layer 0).
+    RecorderProgress {
+        /// `command.getChannel()`.
+        channel: i32,
+        /// The label, or the file name when it has none.
+        shown: String,
+        /// What the server said.
+        update: caspar_onair::RecorderOscUpdate,
+    },
+    /// The hidden widget's `AutoLoopController` tick
+    /// (`AutoLoopCountdownEvent`), for the Activity panel.
+    AutoLoopCountdown(caspar_rundown::autoloop::AutoLoopCountdown),
     /// `setFrozen(on)`.
     Frozen {
         /// The copy's key, unique among the Shotbox's copies.
@@ -242,13 +266,41 @@ struct ShotInfo {
     videolayer: i32,
 }
 
-/// A Shotbox movie's OSC subscription: its server, base channel and layer.
+/// A Shotbox movie's, audio's or recorder's OSC subscription: its server,
+/// base channel and layer, and what it listens for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct ShotMovie {
     key: u64,
     device: String,
     channel: i32,
     videolayer: i32,
+    listens: Listens,
+}
+
+/// Which addresses a row listens on, by its type.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Listens {
+    /// `RundownMovieWidget`: time, clip, frame rate, name and loop.
+    Movie,
+    /// `RundownAudioWidget`: the movie's five and paused.
+    Audio,
+    /// `RundownFileRecorderWidget`: frame, frame rate and path of the
+    /// consumer writing this file.
+    Recorder { output: String },
+}
+
+impl Listens {
+    /// What `item` listens for, if anything.
+    fn of(item: &caspar_onair::PlayItem) -> Option<Listens> {
+        match item {
+            caspar_onair::PlayItem::Movie(_) => Some(Listens::Movie),
+            caspar_onair::PlayItem::Audio(_) => Some(Listens::Audio),
+            caspar_onair::PlayItem::FileRecorder(recorder) => Some(Listens::Recorder {
+                output: recorder.command.output.clone(),
+            }),
+            _ => None,
+        }
+    }
 }
 
 /// One rundown's items on air.
@@ -425,13 +477,19 @@ impl OnAirHost {
         // clip's frozen check would find its time standing still.
         let mut shot_outputs = Vec::new();
         for (owner, message) in self.movies.take() {
-            match owner {
-                Owner::Row(item) => events.extend(
+            match (owner, message) {
+                (Owner::Row(item), Heard::Layer(message)) => events.extend(
                     self.playout
                         .movie_osc(rundown, host, env, now, item, message),
                 ),
-                Owner::Shot(key) => {
+                (Owner::Row(item), Heard::Recorder(message)) => {
+                    events.extend(self.playout.recorder_osc(rundown, item, message))
+                }
+                (Owner::Shot(key), Heard::Layer(message)) => {
                     shot_outputs.extend(self.shots.movie_osc(key, message, env, now))
+                }
+                (Owner::Shot(key), Heard::Recorder(message)) => {
+                    shot_outputs.extend(self.shots.recorder_osc(key, message))
                 }
             }
         }
@@ -559,9 +617,10 @@ impl OnAirHost {
         let mut movies = Vec::new();
         for row in rows {
             let item = caspar_rundown::ItemData::from(row.clone()).item;
-            let Some(play @ caspar_onair::PlayItem::Movie(_)) =
-                <caspar_commands::Command as PlayoutSource>::play_item(&item)
-            else {
+            let Some(play) = <caspar_commands::Command as PlayoutSource>::play_item(&item) else {
+                continue;
+            };
+            let Some(listens) = Listens::of(&play) else {
                 continue;
             };
             let key = self.shot_key(row);
@@ -574,6 +633,7 @@ impl OnAirHost {
                 device: row.device_name.clone(),
                 channel: base.base_channel(),
                 videolayer: base.videolayer(),
+                listens,
             });
         }
         if movies != self.shot_movies {
@@ -683,6 +743,10 @@ impl OnAirHost {
                         message,
                     });
                 }
+                Output::AutoLoopCountdown(countdown) => {
+                    self.shot_reports
+                        .push(ShotReport::AutoLoopCountdown(countdown));
+                }
                 Output::MovieProgress { item, update } => {
                     if let Some(info) = self.shot_info.get(&item) {
                         self.shot_reports.push(ShotReport::Progress {
@@ -692,11 +756,6 @@ impl OnAirHost {
                             update,
                         });
                     }
-                }
-                // `fireAutoLoopCountdownEvent` from a copy's controller: the
-                // Activity panel lists it, as it does a rundown row's.
-                Output::AutoLoopCountdown(countdown) => {
-                    events.push(Event::Item(Output::AutoLoopCountdown(countdown)))
                 }
                 // A Shotbox Clear Output's `fireChannelClearedEvent`: the
                 // copies' own loops stopped; the rundowns hear it too.
@@ -709,6 +768,25 @@ impl OnAirHost {
                     channel,
                     videolayer,
                 })),
+                Output::AudioProgress { item, update, .. } => {
+                    if let Some(info) = self.shot_info.get(&item) {
+                        self.shot_reports.push(ShotReport::AudioProgress {
+                            channel: info.channel,
+                            videolayer: info.videolayer,
+                            shown: info.shown.clone(),
+                            update,
+                        });
+                    }
+                }
+                Output::RecorderProgress { item, update } => {
+                    if let Some(info) = self.shot_info.get(&item) {
+                        self.shot_reports.push(ShotReport::RecorderProgress {
+                            channel: info.channel,
+                            shown: info.shown.clone(),
+                            update,
+                        });
+                    }
+                }
                 Output::Frozen {
                     item,
                     device,
@@ -1171,24 +1249,53 @@ struct MovieOsc {
     registry: Arc<OscSubscriptionRegistry>,
     /// Address -> the subscription and the rows listening on it.
     subscriptions: BTreeMap<String, (OscSubscription, Listeners)>,
-    queue: Arc<Mutex<Vec<(Owner, MovieOscMessage)>>>,
+    queue: Arc<Mutex<Vec<(Owner, Heard)>>>,
+}
+
+/// One message a row heard: on its layer (a movie's or an audio row's), or
+/// on its file consumer (a recorder's).
+#[derive(Debug, Clone, PartialEq)]
+enum Heard {
+    Layer(MovieOscMessage),
+    Recorder(caspar_onair::RecorderOscMessage),
 }
 
 /// The rows (and Shotbox copies) listening on one address.
 type Listeners = Arc<Mutex<Vec<Owner>>>;
 
-/// Which of the four addresses: the order of `osc::filters`.
-#[derive(Clone, Copy)]
+/// Which address: the four of `osc::filters`, in their order,
+/// `osc::loop_filter`, `osc::paused_filter` (audio rows), and the three of
+/// `osc::recorder_filters`.
+#[derive(Clone, Copy, Debug)]
 enum Part {
     Time,
     Clip,
     Fps,
     Name,
+    Loop,
+    Paused,
+    RecorderFrame,
+    RecorderFps,
+    RecorderPath,
 }
 
 /// The message a widget's slot reads from the arguments, `None` when there
 /// are too few (the original would assert in `QList::at`).
-fn message(part: Part, arguments: &[OscValue]) -> Option<MovieOscMessage> {
+fn message(part: Part, arguments: &[OscValue]) -> Option<Heard> {
+    use caspar_onair::RecorderOscMessage as R;
+    let at = |i: usize| arguments.get(i);
+    Some(Heard::Recorder(match part {
+        // `fileModel.setTime(arguments.at(0).toInt())`.
+        Part::RecorderFrame => R::Frame(at(0)?.to_int()),
+        // `toDouble()` of the first value: the consumer sends one.
+        Part::RecorderFps => R::FramesPerSecond(at(0)?.to_double()),
+        Part::RecorderPath => R::Path(at(0)?.to_qstring()),
+        layer => return layer_message(layer, arguments).map(Heard::Layer),
+    }))
+}
+
+/// A layer message (movie and audio rows).
+fn layer_message(part: Part, arguments: &[OscValue]) -> Option<MovieOscMessage> {
     let at = |i: usize| arguments.get(i);
     Some(match part {
         Part::Time => MovieOscMessage::Time {
@@ -1204,6 +1311,9 @@ fn message(part: Part, arguments: &[OscValue]) -> Option<MovieOscMessage> {
             at(1).map(|divisor| divisor.to_double()),
         )),
         Part::Name => MovieOscMessage::Name(at(0)?.to_qstring()),
+        Part::Loop => MovieOscMessage::Loop(at(0)?.to_bool()),
+        Part::Paused => MovieOscMessage::Paused(at(0)?.to_bool()),
+        Part::RecorderFrame | Part::RecorderFps | Part::RecorderPath => return None,
     })
 }
 
@@ -1226,7 +1336,7 @@ impl MovieOsc {
         !lock(&self.queue).is_empty()
     }
 
-    fn take(&mut self) -> Vec<(Owner, MovieOscMessage)> {
+    fn take(&mut self) -> Vec<(Owner, Heard)> {
         std::mem::take(&mut *lock(&self.queue))
     }
 
@@ -1237,7 +1347,8 @@ impl MovieOsc {
     /// Follows the rows: every movie row whose server the device manager
     /// has (`getDeviceByName(...) == NULL` subscribes nothing) listens on
     /// its four addresses, with the server's resolved address. So does
-    /// every Shotbox movie in `shots`.
+    /// every Shotbox movie in `shots`. Each also listens on its layer's
+    /// `foreground/loop` (`loopSubscription`).
     fn sync<C: PlayoutSource>(
         &mut self,
         rundown: &Rundown<C>,
@@ -1245,28 +1356,50 @@ impl MovieOsc {
         shots: &[ShotMovie],
     ) {
         let mut wanted: BTreeMap<String, (Part, Vec<Owner>)> = BTreeMap::new();
-        let mut listen = |owner: Owner, device: &str, channel: i32, videolayer: i32| {
-            let Some(address) = outside.servers.address_of(device) else {
-                return;
+        let mut listen =
+            |owner: Owner, device: &str, channel: i32, videolayer: i32, listens: &Listens| {
+                let Some(address) = outside.servers.address_of(device) else {
+                    return;
+                };
+                let ip = caspar_repository::resolve::resolve_ip_address(&address);
+                let paths: Vec<(String, Part)> = match listens {
+                    Listens::Movie | Listens::Audio => {
+                        let mut paths: Vec<(String, Part)> =
+                            caspar_onair::osc::filters(&ip, channel, videolayer)
+                                .into_iter()
+                                .zip([Part::Time, Part::Clip, Part::Fps, Part::Name])
+                                .collect();
+                        if *listens == Listens::Audio {
+                            paths.push((
+                                caspar_onair::osc::paused_filter(&ip, channel, videolayer),
+                                Part::Paused,
+                            ));
+                        }
+                        paths.push((
+                            caspar_onair::osc::loop_filter(&ip, channel, videolayer),
+                            Part::Loop,
+                        ));
+                        paths
+                    }
+                    Listens::Recorder { output } => {
+                        caspar_onair::osc::recorder_filters(&ip, channel, output)
+                            .into_iter()
+                            .zip([Part::RecorderFrame, Part::RecorderFps, Part::RecorderPath])
+                            .collect()
+                    }
+                };
+                for (path, part) in paths {
+                    wanted
+                        .entry(path)
+                        .or_insert((part, Vec::new()))
+                        .1
+                        .push(owner);
+                }
             };
-            let ip = caspar_repository::resolve::resolve_ip_address(&address);
-            let filters = caspar_onair::osc::filters(&ip, channel, videolayer);
-            for (path, part) in
-                filters
-                    .into_iter()
-                    .zip([Part::Time, Part::Clip, Part::Fps, Part::Name])
-            {
-                wanted
-                    .entry(path)
-                    .or_insert((part, Vec::new()))
-                    .1
-                    .push(owner);
-            }
-        };
         let tree = rundown.tree();
         for id in tree.all() {
             let item = tree.item(id);
-            let Some(caspar_onair::PlayItem::Movie(_)) = C::play_item(item) else {
+            let Some(listens) = C::play_item(item).as_ref().and_then(Listens::of) else {
                 continue;
             };
             listen(
@@ -1274,6 +1407,7 @@ impl MovieOsc {
                 &item.device_name,
                 item.command.channel(),
                 item.command.videolayer(),
+                &listens,
             );
         }
         for shot in shots {
@@ -1282,6 +1416,7 @@ impl MovieOsc {
                 &shot.device,
                 shot.channel,
                 shot.videolayer,
+                &shot.listens,
             );
         }
         self.subscriptions
@@ -1343,7 +1478,7 @@ mod movie_osc_tests {
 
     #[test]
     fn the_frame_rate_divides_by_the_servers_denominator() {
-        let fps = |arguments: &[OscValue]| match message(Part::Fps, arguments) {
+        let fps = |arguments: &[OscValue]| match layer_message(Part::Fps, arguments) {
             Some(MovieOscMessage::FramesPerSecond(fps)) => fps,
             other => panic!("{other:?}"),
         };
@@ -1352,6 +1487,42 @@ mod movie_osc_tests {
         assert!((ntsc - 59.94).abs() < 0.001, "{ntsc}");
         assert_eq!(fps(&[OscValue::Int(50), OscValue::Int(1)]), 50.0);
         assert_eq!(fps(&[OscValue::Int(25)]), 25.0);
-        assert_eq!(message(Part::Fps, &[]), None);
+        assert_eq!(layer_message(Part::Fps, &[]), None);
+    }
+
+    #[test]
+    fn the_loop_flag_is_read_as_a_qvariant_bool() {
+        assert_eq!(
+            layer_message(Part::Loop, &[OscValue::Bool(true)]),
+            Some(MovieOscMessage::Loop(true))
+        );
+        assert_eq!(
+            layer_message(Part::Loop, &[OscValue::Int(0)]),
+            Some(MovieOscMessage::Loop(false))
+        );
+        assert_eq!(layer_message(Part::Loop, &[]), None);
+    }
+
+    #[test]
+    fn audio_rows_hear_paused_and_recorders_their_frame_rate_and_path() {
+        use caspar_onair::RecorderOscMessage as R;
+        assert_eq!(
+            message(Part::Paused, &[OscValue::Bool(true)]),
+            Some(Heard::Layer(MovieOscMessage::Paused(true)))
+        );
+        // `toInt()`: a double frame count rounds.
+        assert_eq!(
+            message(Part::RecorderFrame, &[OscValue::Double(249.6)]),
+            Some(Heard::Recorder(R::Frame(250)))
+        );
+        assert_eq!(
+            message(Part::RecorderFps, &[OscValue::Int(50)]),
+            Some(Heard::Recorder(R::FramesPerSecond(50.0)))
+        );
+        assert_eq!(
+            message(Part::RecorderPath, &[OscValue::String("Out.mxf".into())]),
+            Some(Heard::Recorder(R::Path("Out.mxf".into())))
+        );
+        assert_eq!(message(Part::RecorderFrame, &[]), None);
     }
 }

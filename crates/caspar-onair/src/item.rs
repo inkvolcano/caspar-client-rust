@@ -100,6 +100,10 @@ macro_rules! play_item {
                         old.command = new.command
                     }
                     (PlayItem::Html(old), PlayItem::Html(new)) => old.command = new.command,
+                    // `recording` is the widget's, kept between commands.
+                    (PlayItem::FileRecorder(old), PlayItem::FileRecorder(new)) => {
+                        old.command = new.command
+                    }
                     (PlayItem::ImageScroller(old), PlayItem::ImageScroller(new)) => {
                         old.command = new.command
                     }

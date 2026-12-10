@@ -57,6 +57,25 @@ pub struct Playback {
     pub in_text: String,
     /// The out point (`labelOscOutTime`); empty when hidden.
     pub out_text: String,
+    /// A File Recorder's display (`setRecordOnly(true)`): the time alone,
+    /// no bar and no in and out points. It is not a clip playing.
+    pub record_only: bool,
+    /// A File Recorder that records now: its time is red
+    /// (`setRecording(true)`).
+    pub recording: bool,
+}
+
+/// An audio row's clip as its server reports it while the row plays
+/// (`RundownAudioWidget::clipTime`). The row shows no time of its own; the
+/// live run sheet counts the clip down from it.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct AudioTime {
+    /// Seconds into the file (`file/time`).
+    pub elapsed: f64,
+    /// The file's length in seconds.
+    pub total: f64,
+    /// Whether the row is paused.
+    pub paused: bool,
 }
 
 /// A gateway or its exit: the badge shows arrows instead of a channel.
@@ -151,6 +170,8 @@ pub struct RundownItem {
     pub clip: Option<ClipTiming>,
     /// What is playing, while it plays.
     pub playback: Option<Playback>,
+    /// An audio row's clip time, while it plays.
+    pub audio_time: Option<AudioTime>,
     /// For a gateway or its exit.
     pub gateway: Option<Gateway>,
     /// For a group.
@@ -212,6 +233,7 @@ impl RundownItem {
             gpi_output_port: None,
             clip: None,
             playback: None,
+            audio_time: None,
             gateway: None,
             group: None,
             highlight: Highlight::None,

@@ -21,7 +21,7 @@ use caspar_rundown::autoloop::{AutoLoop, AutoLoopCountdown, AutoLoopTick};
 
 use crate::env::Env;
 use crate::item::{Outside, PlayItem};
-use crate::osc::{MovieOsc, MovieOscUpdate};
+use crate::osc::{MovieOsc, MovieOscUpdate, RecorderOsc, RecorderOscMessage, RecorderOscUpdate};
 use crate::timers::{Pass, SchedulerId, TimerKind, TimerQueue};
 
 /// What the item that fired autoplay writes to its own flags once the
@@ -75,6 +75,24 @@ pub enum Output<K> {
     Progress { item: K, duration_ms: Option<i32> },
     /// A movie reported its position (`PlaybackProgressEvent`).
     MovieProgress { item: K, update: MovieOscUpdate },
+    /// An audio row's set of OSC values was complete
+    /// (`RundownAudioWidget::fireProgressEvent`): the Activity panel's
+    /// `PlaybackProgressEvent`, and the live run sheet's clip time
+    /// (`clipTime`), which counts only while the row plays. `playing` and
+    /// `paused` are the row's own state, not the server's.
+    AudioProgress {
+        item: K,
+        update: MovieOscUpdate,
+        playing: bool,
+        paused: bool,
+    },
+    /// A File Recorder row's set of OSC values was complete
+    /// (`RundownFileRecorderWidget::updateOscWidget`): the row's time and
+    /// the Activity panel's `PlaybackProgressEvent`.
+    RecorderProgress { item: K, update: RecorderOscUpdate },
+    /// A File Recorder row started or stopped recording: its time turns
+    /// red or back (`widgetOscTime->setRecording`).
+    Recording { item: K, on: bool },
     /// `RundownMovieWidget::setFrozen`: the clip's time stood still while
     /// it played (`on`), or moved again or stopped (`!on`). `device` and
     /// `channel` are the item's server and effective channel.
@@ -110,6 +128,8 @@ struct Slot {
     device: String,
     auto_loop: AutoLoop,
     osc: MovieOsc,
+    /// A File Recorder row's `OscFileModel`.
+    recorder: RecorderOsc,
     frozen: FrozenWatch,
     /// A movie's current run: its `Movie::runs` count and when it started.
     run: Option<MovieRun>,
@@ -204,6 +224,7 @@ impl<K: Copy + Ord> Engine<K> {
                         device: device.to_string(),
                         auto_loop: AutoLoop::new(),
                         osc: MovieOsc::default(),
+                        recorder: RecorderOsc::default(),
                         run: None,
                         foreign_time: false,
                         frozen: FrozenWatch::default(),
@@ -701,6 +722,25 @@ impl<K: Copy + Ord> Engine<K> {
         now_ms: u64,
     ) -> Vec<Output<K>> {
         let mut out = Vec::new();
+        if let Some(Slot {
+            item: PlayItem::Audio(audio),
+            osc,
+            ..
+        }) = self.slots.get_mut(&key)
+        {
+            // `RundownAudioWidget`: the same set as a movie's (time, frame
+            // rate and this file's name; `fireProgressEvent` clears all but
+            // the clip), with no autoplay, no freeze check and no run.
+            if let Some(update) = osc.receive(message, &audio.command.audio_name) {
+                out.push(Output::AudioProgress {
+                    item: key,
+                    update,
+                    playing: audio.state.playing,
+                    paused: audio.state.paused,
+                });
+            }
+            return out;
+        }
         let Some(Slot {
             item: PlayItem::Movie(movie),
             device,
@@ -777,12 +817,15 @@ impl<K: Copy + Ord> Engine<K> {
         // `file/time` counts from the start of the file, not from the in
         // point. `elapsed` is measured from `file/clip`'s in point; before
         // the first `file/clip` of a run (or from a server that sends none)
-        // the in point is the item's Seek.
+        // the in point is the Seek the server was sent with the file (not
+        // the item's Seek now, which may have been edited since the LOADBG).
+        // A negative Seek from a hand-edited rundown is taken as 0: the
+        // server cannot start before the first frame, and a negative in
+        // point would make every set look older than the run.
         let played = if update.total_clip > 0.0 {
             update.elapsed
         } else {
-            let seek = f64::from(movie.command.seek) / update.frames_per_second;
-            (update.time - seek).max(0.0)
+            crate::osc::played_from_seek(update.time, movie.sent_seek, update.frames_per_second)
         };
         // A set whose time came while the layer named another file (the
         // clip before this one, until this file's name arrives in the same
@@ -826,6 +869,25 @@ impl<K: Copy + Ord> Engine<K> {
         movie.state.playing = true;
         out.push(Output::MovieProgress { item: key, update });
         out
+    }
+
+    /// What a File Recorder row's server said on its output's OSC
+    /// (`frameSubscriptionReceived`, `fpsSubscriptionReceived`,
+    /// `pathSubscriptionReceived`). A complete set is reported once and
+    /// cleared. Other rows ignore it.
+    pub fn recorder_osc(&mut self, key: K, message: RecorderOscMessage) -> Vec<Output<K>> {
+        let Some(Slot {
+            item: PlayItem::FileRecorder(recorder),
+            recorder: osc,
+            ..
+        }) = self.slots.get_mut(&key)
+        else {
+            return Vec::new();
+        };
+        osc.receive(message, &recorder.command.output)
+            .map(|update| Output::RecorderProgress { item: key, update })
+            .into_iter()
+            .collect()
     }
 
     /// The program a shell command item started is running, or has ended.
@@ -882,9 +944,13 @@ impl<K: Copy + Ord> Engine<K> {
             shell_running: self.shell_running.contains(&key),
         };
         let is_group = matches!(slot.item, PlayItem::Group(_));
+        let was_recording = recording(&slot.item);
         let Some(effects) = act(&mut slot.item, &ctx, &outside) else {
             return;
         };
+        if let Some(on) = recording(&slot.item).filter(|on| Some(*on) != was_recording) {
+            out.push(Output::Recording { item: key, on });
+        }
         if let PlayItem::Movie(movie) = &slot.item {
             if movie.runs > 0 && slot.run.map(|run| run.count) != Some(movie.runs) {
                 // A new run: sets that say the clip has played longer than
@@ -1019,5 +1085,13 @@ impl<K: Copy + Ord> Engine<K> {
             }
             Effect::Control(effect) => out.push(Output::Control { item: key, effect }),
         }
+    }
+}
+
+/// A File Recorder's recording flag; `None` for other items.
+fn recording(item: &PlayItem) -> Option<bool> {
+    match item {
+        PlayItem::FileRecorder(recorder) => Some(recorder.recording),
+        _ => None,
     }
 }
