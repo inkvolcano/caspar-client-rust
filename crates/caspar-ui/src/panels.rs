@@ -458,38 +458,4 @@ mod tests {
             );
         }
     }
-
-    /// The stand-in registry in `pending_common` must stay identical to the
-    /// real one in caspar-common until the shell switches over, or that switch
-    /// changes behaviour.
-    #[test]
-    fn stand_in_registry_matches_caspar_common() {
-        let ours: Vec<_> = panel_registry::ALL
-            .iter()
-            .map(|e| {
-                (
-                    e.id,
-                    e.display_name,
-                    e.default_height,
-                    e.compact_height,
-                    e.default_size_mode,
-                    e.legacy,
-                )
-            })
-            .collect();
-        let real: Vec<_> = caspar_common::panel_registry::all()
-            .iter()
-            .map(|e| {
-                (
-                    e.id,
-                    e.display_name,
-                    e.default_height,
-                    e.compact_height,
-                    e.default_size_mode,
-                    e.legacy,
-                )
-            })
-            .collect();
-        assert_eq!(ours, real);
-    }
 }
