@@ -454,6 +454,7 @@ mod tests {
         assert!(!state(&[13]).group, "depth two");
     }
 
+    // difference: panel-rundown/colorize-item-save-preset-remove-follow
     #[test]
     fn nothing_selected_disables_the_item_entries() {
         let s = state(&[]);
@@ -468,6 +469,7 @@ mod tests {
         tab.repository = true;
         let s = context_menu_state(&tab, |_| None);
         assert!(!s.tools && !s.remove && !s.paste_properties);
+        assert!(!s.colorize && !s.save_as_preset);
         assert!(s.mark && s.copy_properties, "reading is still allowed");
     }
 

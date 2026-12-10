@@ -189,6 +189,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: packaging/test-check-build-number.sh
+      - run: packaging/test-release-body.sh
 
   # The Python tools that read this repository's audits (tools/tests).
   tools:

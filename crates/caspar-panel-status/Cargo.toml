@@ -8,7 +8,7 @@ publish = false
 description = "Server status, activity and monitoring panels (egui)"
 
 [dependencies]
-caspar-common = { path = "../caspar-common" }
+caspar-common = { path = "../caspar-common", features = ["egui"] }
 caspar-core = { path = "../caspar-core" }
 caspar-updater = { path = "../caspar-updater" }
 chrono = { workspace = true }
