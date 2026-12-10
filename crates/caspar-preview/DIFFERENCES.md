@@ -21,6 +21,12 @@ covers it, byte for byte.
   parses the server and channel back out of the menu text. <!-- difference: preview/server-names-comma-or-colon-work -->
 - **Clips are decoded at most 960 pixels wide** for the Preview panel; Qt
   decoded at full size and scaled when painting. <!-- difference: preview/clips-decoded-most-960-pixels-wide -->
+- **The Live stream's colour matrix follows its height, not a colour tag.**
+  libVLC honoured a tag and otherwise chose by height (BT.709 above 576
+  lines); the server's stream carries no tag, so the decoder chooses by height
+  alone. A stream from custom `StreamParameters` that tags BT.601 at HD sizes
+  (or BT.709 at SD) would show slightly different colours. See
+  [docs/visual/video-drawing.md](../../docs/visual/video-drawing.md). <!-- difference: preview/live-matrix-follows-height -->
 - **Sound needs the `audio-out` feature.** Without it the stream and clips
   play silently; the meters work either way. <!-- difference: preview/sound-needs-audio-out-feature -->
 

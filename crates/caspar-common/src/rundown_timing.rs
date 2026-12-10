@@ -88,11 +88,23 @@ pub fn format_time_of_day(seconds: i32) -> String {
 
 /// `qRound64` for the non-negative values it is used on here: half away from
 /// zero by adding a half and truncating, as Qt 6 does.
+///
+/// The `double` to `qint64` conversion is the one x86-64 builds of the
+/// original make (`cvttsd2si`): a value out of range, infinity or NaN gives
+/// `i64::MIN`, where Rust's `as` would saturate. So an infinite length shows
+/// `0:00` as it does in the original's release builds.
 pub(crate) fn q_round64(value: f64) -> i64 {
-    if value >= 0.0 {
-        (value + 0.5) as i64
+    let rounded = if value >= 0.0 {
+        value + 0.5
     } else {
-        (value - 0.5) as i64
+        value - 0.5
+    };
+    // 2^63: the first value past i64::MAX. NaN is in no range.
+    const LIMIT: f64 = 9_223_372_036_854_775_808.0;
+    if !(-LIMIT..LIMIT).contains(&rounded) {
+        i64::MIN
+    } else {
+        rounded as i64
     }
 }
 
@@ -245,6 +257,16 @@ mod tests {
             "lengths"
         );
         assert!(format_length(59.6) == "1:00", "rounded to the second");
+    }
+
+    /// `qRound64` of a length past `qint64` gives `INT64_MIN` on the
+    /// original's x86-64 builds, which `qMax(0, ...)` shows as nothing.
+    #[test]
+    fn a_length_out_of_range_shows_nothing_as_on_x86() {
+        for seconds in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN, 1e19, -1e19] {
+            assert!(format_length(seconds) == "0:00", "{seconds}");
+        }
+        assert!(format_length(9.2e18) == "2555555555555555:33:20");
     }
 
     #[test]

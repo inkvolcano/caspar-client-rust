@@ -108,7 +108,7 @@ impl ImageScroller {
     /// Runs the item's play action and returns the effects to carry out.
     pub fn execute_play(&mut self, ctx: &Context) -> Vec<Effect> {
         let c = &self.command;
-        let content = if self.state.loaded {
+        let content = if self.state.loaded_on(c.channel) {
             layer::play_loaded(c.channel, c.videolayer)
         } else {
             amcp::play_image_scroll(
@@ -144,7 +144,7 @@ impl ImageScroller {
             c.premultiply,
             c.progressive,
         )]);
-        self.state.loaded();
+        self.state.loaded(self.command.channel);
         out
     }
 

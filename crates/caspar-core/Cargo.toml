@@ -20,6 +20,13 @@ caspar-osc = { path = "../caspar-osc" }
 caspar-repository = { path = "../caspar-repository" }
 caspar-settings = { path = "../caspar-settings" }
 
+# Only for the loom models (RUSTFLAGS="--cfg caspar_loom", tests/loom.rs).
+[target.'cfg(caspar_loom)'.dependencies]
+loom = { workspace = true }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(caspar_loom)'] }
+
 [dev-dependencies]
 tokio = { workspace = true, features = [
     "sync",
@@ -32,5 +39,6 @@ tokio = { workspace = true, features = [
 ] }
 rusqlite = { workspace = true }
 tempfile = { workspace = true }
+flate2 = { workspace = true }
 tokio-tungstenite = { workspace = true, features = ["connect"] }
 futures-util = { workspace = true, features = ["sink"] }

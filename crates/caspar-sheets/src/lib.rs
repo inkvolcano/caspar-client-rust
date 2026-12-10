@@ -13,12 +13,13 @@ pub mod actions_dialog;
 pub mod cache_server;
 pub mod connection;
 pub mod live_run_sheet;
+pub mod net_error;
 pub mod panel;
 pub mod panel_ui;
 pub mod pdf;
+mod pdf_font;
 mod pdf_metrics;
 pub mod project;
-pub mod qjson;
 pub mod relay;
 pub mod resolver;
 pub mod rows;
@@ -28,3 +29,33 @@ pub mod template_packs;
 
 pub use settings::{Device, MemorySettings, Settings};
 pub use template_packs::{InstallerPacks, TemplatePacks};
+
+/// The socket options `QNetworkAccessManager` gives its connections (the
+/// original's relay and Sheets reads go through one), in place of
+/// reqwest's: keepalive on with the system's two-hour idle time, Nagle on,
+/// no user timeout. The same as `caspar_updater::http::qnam_sockets`.
+pub(crate) fn qnam_sockets(builder: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
+    let builder = builder
+        .tcp_nodelay(false)
+        .tcp_keepalive(std::time::Duration::from_secs(7200))
+        .tcp_keepalive_interval(None)
+        .tcp_keepalive_retries(None);
+    // reqwest has (and sets) the user timeout only on these systems.
+    #[cfg(any(target_os = "android", target_os = "fuchsia", target_os = "linux"))]
+    let builder = builder.tcp_user_timeout(None);
+    builder
+}
+
+/// Qt 6's system proxy for each request (`qtcompat::proxy`), in place of
+/// reqwest's own reading of the environment: the original's
+/// `QNetworkAccessManager` asked the system, and on Linux libproxy reads the
+/// variables differently from reqwest (an `https` URL falls back to
+/// `http_proxy`, `no_proxy` entries are not trimmed). SOCKS proxies are
+/// not used here (reqwest is built without SOCKS).
+pub fn qt_system_proxy() -> reqwest::Proxy {
+    reqwest::Proxy::custom(|url| {
+        qtcompat::proxy::system_proxy_for_url(url.as_str())
+            .filter(|p| p.kind == qtcompat::proxy::ProxyKind::Http)
+            .map(|p| p.url())
+    })
+}

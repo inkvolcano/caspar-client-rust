@@ -1,0 +1,48 @@
+# Item 323: no blocking calls on the UI thread. caspar-ui and the panel
+# crates run on the window's thread; a call that can wait (on DNS, a thread,
+# a child process, a modal dialog, the network or a clock) freezes the window
+# and holds back GPI/OSC playout. Each call below is refused by
+# `clippy::disallowed_methods` (on by default, and CI runs clippy with
+# -D warnings). Move the work off the frame (a thread, tokio, a TrackedChild,
+# crate::picker) or, where waiting is the point, put
+# `#[allow(clippy::disallowed_methods, reason = "...")]` on the smallest item
+# and say why. tools/ci/ui-thread-calls.py keeps this file the same in every
+# UI crate. See docs/review-checks.md.
+disallowed-methods = [
+    # DNS
+    { path = "std::net::ToSocketAddrs::to_socket_addrs", reason = "getaddrinfo blocks on a slow or dead DNS: resolve off the UI thread" },
+    # Threads and processes
+    { path = "std::thread::JoinHandle::join", reason = "waits for the thread: join it off the UI thread (caspar_common::join_later)" },
+    { path = "std::thread::sleep", reason = "sleeping freezes the window: use a timer or repaint_after" },
+    { path = "std::process::Child::wait", reason = "waits for the program: poll try_wait or use a TrackedChild" },
+    { path = "std::process::Child::wait_with_output", reason = "waits for the program: read its output off the UI thread" },
+    { path = "std::process::Command::output", reason = "runs the program to its end: spawn it and poll" },
+    { path = "std::process::Command::status", reason = "runs the program to its end: spawn it and poll" },
+    # Channels and locks that wait for another thread
+    { path = "std::sync::mpsc::Receiver::recv", reason = "waits for a message: use try_recv" },
+    { path = "std::sync::mpsc::Receiver::recv_timeout", reason = "waits for a message: use try_recv" },
+    { path = "std::sync::Condvar::wait", reason = "waits for another thread" },
+    { path = "std::sync::Condvar::wait_timeout", reason = "waits for another thread" },
+    { path = "std::sync::Barrier::wait", reason = "waits for other threads" },
+    # Async run to completion on the caller's thread
+    { path = "tokio::runtime::Runtime::block_on", reason = "runs the future to its end on the UI thread: spawn it" },
+    { path = "tokio::runtime::Handle::block_on", reason = "runs the future to its end on the UI thread: spawn it" },
+    { path = "futures_executor::block_on", reason = "runs the future to its end on the UI thread: spawn it" },
+    # Network I/O that waits for the other side
+    { path = "std::net::TcpStream::connect", reason = "waits for the connection: connect off the UI thread" },
+    { path = "std::net::TcpStream::connect_timeout", reason = "waits for the connection: connect off the UI thread" },
+    { path = "std::net::UdpSocket::recv", reason = "waits for a datagram: receive off the UI thread" },
+    { path = "std::net::UdpSocket::recv_from", reason = "waits for a datagram: receive off the UI thread" },
+    { path = "std::net::TcpListener::accept", reason = "waits for a client: accept off the UI thread" },
+    # Other crates' calls that wait
+    { path = "caspar_playout::control::shell_command::run", reason = "waits for the program when its row says Wait for finish" },
+    { path = "caspar_playout::control::shell_command::ShellProcess::wait_for", reason = "waits for the program: poll try_finish" },
+    { path = "caspar_playout::control::shell_command::ShellProcess::wait_or_kill", reason = "waits for the program: poll try_finish" },
+    # Native dialogs that run their own modal loop
+    { path = "rfd::FileDialog::pick_file", reason = "a modal file dialog stops the frame loop: use crate::picker (AsyncFileDialog)" },
+    { path = "rfd::FileDialog::pick_files", reason = "a modal file dialog stops the frame loop: use crate::picker (AsyncFileDialog)" },
+    { path = "rfd::FileDialog::pick_folder", reason = "a modal file dialog stops the frame loop: use crate::picker (AsyncFileDialog)" },
+    { path = "rfd::FileDialog::pick_folders", reason = "a modal file dialog stops the frame loop: use crate::picker (AsyncFileDialog)" },
+    { path = "rfd::FileDialog::save_file", reason = "a modal file dialog stops the frame loop: use crate::picker (AsyncFileDialog)" },
+    { path = "rfd::MessageDialog::show", reason = "a modal message box stops the frame loop: use an egui dialog or AsyncMessageDialog" },
+]

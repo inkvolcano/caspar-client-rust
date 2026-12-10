@@ -143,6 +143,9 @@ impl Context<'_> {
 pub struct PlayState {
     /// Whether it is loaded in the background.
     pub loaded: bool,
+    /// The channel it was loaded on (the preview channel for a Load with
+    /// the preview redirect).
+    pub loaded_channel: i32,
     /// Whether it is paused.
     pub paused: bool,
     /// Whether it is playing.
@@ -159,11 +162,20 @@ impl PlayState {
             ..PlayState::default()
         };
     }
-    pub(crate) fn loaded(&mut self) {
+    pub(crate) fn loaded(&mut self, channel: i32) {
         *self = PlayState {
             loaded: true,
+            loaded_channel: channel,
             ..PlayState::default()
         };
+    }
+
+    /// Whether a Play on `channel` can take what was loaded: only on the
+    /// channel the Load went to. The original keeps a bare `loaded` flag, so
+    /// a Load on the preview channel followed by a Play on program sent a
+    /// bare `PLAY` to an empty program layer (C++ known issue 74).
+    pub(crate) fn loaded_on(&self, channel: i32) -> bool {
+        self.loaded && self.loaded_channel == channel
     }
 }
 

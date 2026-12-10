@@ -103,7 +103,7 @@ pub fn human_bytes(bytes: u64) -> String {
 
 /// Plain sha1 as lowercase hex, `QCryptographicHash::hash(..., Sha1).toHex()`.
 pub fn sha1_hex(content: &[u8]) -> String {
-    sha1_smol::Sha1::from(content).digest().to_string()
+    caspar_common::git_blob_sha::sha1_hex(content)
 }
 
 /// Ordered as a `QMap<QString, ...>` orders its keys.
@@ -204,6 +204,34 @@ pub fn list_packs(root_path: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_files_skip_hidden_and_protected_files() {
+        let root =
+            std::env::temp_dir().join(format!("caspar-push-local-files-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let pack = root.join("PACK");
+        std::fs::create_dir_all(pack.join("js")).unwrap();
+        std::fs::create_dir_all(pack.join(".git")).unwrap();
+        std::fs::write(pack.join("a.html"), b"a").unwrap();
+        std::fs::write(pack.join(".hidden"), b"h").unwrap();
+        std::fs::write(pack.join(".git/config"), b"g").unwrap();
+        std::fs::write(pack.join("project.js"), b"p").unwrap();
+        std::fs::write(pack.join("js/project.js"), b"j").unwrap();
+        let source = root.to_string_lossy().into_owned();
+        let files = local_files(&source, "PACK", false);
+        let names: Vec<&str> = files.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(names, vec!["a.html", "js/project.js"]);
+        assert_eq!(files[0].1, sha1_hex(b"a"));
+        assert_eq!(local_files(&source, "PACK", true)[0].1, git_blob_sha(b"a"));
+        assert!(local_files(&source, "MISSING", false).is_empty());
+        std::fs::write(root.join("FILE"), b"x").unwrap();
+        assert!(
+            local_files(&source, "FILE", false).is_empty(),
+            "a file is not a pack"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn protected_files_are_only_at_the_top() {

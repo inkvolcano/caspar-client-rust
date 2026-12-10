@@ -130,9 +130,12 @@ pub fn layout(sizes: &[Size], viewport_width: i32, scrollbar_extent: i32) -> Lay
 }
 
 /// The tile a key press moves to from `current`, as `QListView::moveCursor`
-/// does in a static icon-mode list: left and right step through the order,
-/// up and down go to the tile in the row above or below whose centre is
-/// nearest, home and end to the first and last.
+/// does in a static, wrapping, left-to-right icon-mode list: left and right
+/// step through the order, home and end go to the first and last, and up and
+/// down slide the current tile's rectangle a tile height at a time until it
+/// overlaps other tiles (`QIconModeViewBase::intersectingSet`), then take the
+/// closest of those (`QListViewPrivate::closestIndex`). A tile with nothing
+/// above or below its own columns stays put, as in Qt.
 pub fn move_cursor(rects: &[Rect], current: Option<usize>, key: Move) -> Option<usize> {
     if rects.is_empty() {
         return None;
@@ -146,30 +149,104 @@ pub fn move_cursor(rects: &[Rect], current: Option<usize>, key: Move) -> Option<
         Move::End => Some(last),
         Move::Left => Some(cur.saturating_sub(1)),
         Move::Right => Some((cur + 1).min(last)),
-        Move::Up | Move::Down => {
-            let here = rects[cur];
-            let row_y = |want_above: bool| {
-                rects
-                    .iter()
-                    .map(|r| r.y)
-                    .filter(|&y| if want_above { y < here.y } else { y > here.y })
-                    .fold(None, |best: Option<i32>, y| {
-                        Some(match best {
-                            None => y,
-                            Some(b) if want_above => b.max(y),
-                            Some(b) => b.min(y),
-                        })
-                    })
-            };
-            let Some(target_y) = row_y(key == Move::Up) else {
-                return Some(cur);
-            };
-            rects
-                .iter()
-                .enumerate()
-                .filter(|(_, r)| r.y == target_y)
-                .min_by_key(|(_, r)| (r.center_x() - here.center_x()).abs())
-                .map(|(i, _)| i)
+        Move::Up | Move::Down => Some(move_vertically(rects, cur, key == Move::Up)),
+    }
+}
+
+/// A `QRect`: inclusive right and bottom edges, integer centre.
+#[derive(Debug, Clone, Copy)]
+struct QRect {
+    x1: i32,
+    y1: i32,
+    x2: i32,
+    y2: i32,
+}
+
+impl QRect {
+    fn from(r: Rect) -> Self {
+        Self {
+            x1: r.x,
+            y1: r.y,
+            x2: r.x + r.w - 1,
+            y2: r.y + r.h - 1,
+        }
+    }
+
+    fn height(&self) -> i32 {
+        self.y2 - self.y1 + 1
+    }
+
+    /// `QRect::center`.
+    fn center(&self) -> (i32, i32) {
+        (
+            ((i64::from(self.x1) + i64::from(self.x2)) / 2) as i32,
+            ((i64::from(self.y1) + i64::from(self.y2)) / 2) as i32,
+        )
+    }
+
+    /// `QRect::intersects` for normalized rectangles.
+    fn intersects(&self, other: &QRect) -> bool {
+        self.x1 <= other.x2 && other.x1 <= self.x2 && self.y1 <= other.y2 && other.y1 <= self.y2
+    }
+}
+
+/// `QListViewPrivate::closestIndex`: by the vertical distance of the centres
+/// when one centre lies in the other's columns, by the horizontal distance
+/// when it lies in its rows, else by the Manhattan distance; the first of
+/// equals wins.
+fn closest(rects: &[Rect], target: QRect, candidates: &[usize]) -> usize {
+    let (tx, ty) = target.center();
+    let mut shortest = i32::MAX;
+    let mut closest = candidates[0];
+    for &i in candidates {
+        let r = QRect::from(rects[i]);
+        let (cx, cy) = r.center();
+        let distance = if (tx >= r.x1 && tx < r.x2) || (cx >= target.x1 && cx < target.x2) {
+            (cy - ty).abs()
+        } else if (ty >= r.y1 && ty < r.y2) || (cy >= target.y1 && cy < target.y2) {
+            (cx - tx).abs()
+        } else {
+            (cx - tx).abs() + (cy - ty).abs()
+        };
+        if distance < shortest {
+            shortest = distance;
+            closest = i;
+        }
+    }
+    closest
+}
+
+/// `QListView::moveCursor`'s `MoveUp` and `MoveDown`.
+fn move_vertically(rects: &[Rect], current: usize, up: bool) -> usize {
+    // `QIconModeViewBase::doDynamicLayout`: the items' bounding box from the
+    // origin, plus the spacing below.
+    let contents_height = rects.iter().map(Rect::bottom).max().unwrap_or(0) + SPACING;
+    let initial = QRect::from(rects[current]);
+    let mut rect = initial;
+    loop {
+        let h = rect.height();
+        if up {
+            rect.y1 -= h;
+            rect.y2 -= h;
+            if rect.y2 <= 0 {
+                return current;
+            }
+            rect.y1 = rect.y1.max(0);
+        } else {
+            rect.y1 += h;
+            rect.y2 += h;
+            if rect.y1 >= contents_height {
+                return current;
+            }
+            // `setBottom(contents.height())`.
+            rect.y2 = rect.y2.min(contents_height);
+        }
+        // Every tile overlapping the area, in list order, but the current.
+        let set: Vec<usize> = (0..rects.len())
+            .filter(|&i| i != current && QRect::from(rects[i]).intersects(&rect))
+            .collect();
+        if !set.is_empty() {
+            return closest(rects, initial, &set);
         }
     }
 }
@@ -237,7 +314,8 @@ mod tests {
         assert_eq!(l.rects[3].y, 82);
         assert_eq!(move_cursor(&l.rects, None, Move::Right), Some(0));
         assert_eq!(move_cursor(&l.rects, Some(1), Move::Down), Some(4));
-        assert_eq!(move_cursor(&l.rects, Some(2), Move::Down), Some(4));
+        // Nothing below its own columns: it stays, as in Qt.
+        assert_eq!(move_cursor(&l.rects, Some(2), Move::Down), Some(2));
         assert_eq!(move_cursor(&l.rects, Some(4), Move::Up), Some(1));
         assert_eq!(move_cursor(&l.rects, Some(0), Move::Up), Some(0));
         assert_eq!(move_cursor(&l.rects, Some(4), Move::Right), Some(4));

@@ -73,6 +73,17 @@ pub trait Env {
     /// split on commas has one part.
     fn channel_fps(&self, device: &str) -> Option<Vec<f64>>;
 
+    /// The frame rate each channel's Seek counts in: frames of the channel's
+    /// format. Mostly [`channel_fps`](Env::channel_fps), but the Format
+    /// table (copied from the C++) stores 1080i5994 as its field rate,
+    /// 59.94, where its frame rate is 30000/1001
+    /// ([`crate::osc::format_frame_rate`]). Only the AutoPlay Seek fallback
+    /// reads this; delays keep the table's value, as the C++ does.
+    fn seek_fps(&self, device: &str) -> Option<Vec<f64>> {
+        self.channel_fps(device)
+    }
+
+    /// The settings as they stand now, read each time an item is executed.
     fn settings(&self) -> Settings;
 
     /// `GpiManager::getGpiDevice()->isConnected()`.
@@ -83,5 +94,31 @@ pub trait Env {
     /// `DatabaseManager::getOscOutputByName`.
     fn osc_output(&self, _name: &str) -> OscOutputTarget {
         OscOutputTarget::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_switches_are_on_only_for_true() {
+        let read = |value: &'static str| {
+            Settings::read(move |name| match name {
+                "MarkUsedItems" | "PreviewFreezeTemplate" | "AllowShellCommands" => value.into(),
+                "FrozenAlarmSeconds" => "7".into(),
+                _ => String::new(),
+            })
+        };
+        let on = read("true");
+        assert!(on.mark_used_items && on.preview_freeze_template && on.allow_shell_commands);
+        assert_eq!(on.frozen_after_ms, 7000);
+        for value in ["false", "", "True", "1"] {
+            let off = read(value);
+            assert!(
+                !off.mark_used_items && !off.preview_freeze_template && !off.allow_shell_commands,
+                "{value}"
+            );
+        }
     }
 }

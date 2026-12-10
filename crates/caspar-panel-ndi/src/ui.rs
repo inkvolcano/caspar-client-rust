@@ -98,6 +98,9 @@ impl NdiPanelView {
             });
 
         if !self.panel.is_collapsed() {
+            // The pane's box in Curve and Light (`QTabWidget::pane`).
+            let page = caspar_common::panel_tabs::framed_page(ui);
+            let ui = &mut ui.new_child(egui::UiBuilder::new().max_rect(page));
             if let Some(notice) = self.panel.notice() {
                 draw_notice(ui, notice);
             } else {
@@ -145,7 +148,7 @@ impl NdiPanelView {
 
     fn panel_menu(&self, ui: &mut Ui, config: &dyn ConfigStore, actions: &mut Vec<Action>) {
         let panel = &self.panel;
-        ui.menu_button("Outputs", |ui| {
+        caspar_common::menu::menu_button(ui, "Outputs", |ui| {
             for i in 1..=9 {
                 if ui.radio(panel.output_count() == i, i.to_string()).clicked() {
                     actions.push(Action::OutputCount(i));
@@ -153,7 +156,7 @@ impl NdiPanelView {
                 }
             }
         });
-        ui.menu_button("Layout", |ui| {
+        caspar_common::menu::menu_button(ui, "Layout", |ui| {
             for (c, r, checked) in panel.layout_menu() {
                 if ui.radio(checked, config::layout_label(c, r)).clicked() {
                     actions.push(Action::Layout(c, r));
@@ -171,7 +174,7 @@ impl NdiPanelView {
             ui.close();
         }
         ui.separator();
-        ui.menu_button("Quality", |ui| {
+        caspar_common::menu::menu_button(ui, "Quality", |ui| {
             for (title, key, choices) in [
                 (
                     "Bandwidth",
@@ -189,7 +192,7 @@ impl NdiPanelView {
                     config::scaling_choices(config),
                 ),
             ] {
-                ui.menu_button(title, |ui| {
+                caspar_common::menu::menu_button(ui, title, |ui| {
                     for choice in choices {
                         if ui.radio(choice.checked, choice.label).clicked() {
                             actions.push(Action::Quality(key, choice.value));
@@ -307,7 +310,7 @@ impl NdiPanelView {
         let muted = viewer.is_muted();
         let entries = viewer.source_menu(sources);
         response.context_menu(|ui| {
-            ui.menu_button("Set Source", |ui| {
+            caspar_common::menu::menu_button(ui, "Set Source", |ui| {
                 if entries.is_empty() {
                     ui.add_enabled(false, egui::Button::new(NO_SOURCES_FOUND));
                 }

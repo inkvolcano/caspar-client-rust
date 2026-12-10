@@ -57,10 +57,13 @@ impl Default for Downloads {
 }
 
 impl Downloads {
+    /// No downloads pending, with an HTTP client of its own.
     pub fn new() -> Self {
         Self::with_client(Arc::new(Client::new()))
     }
 
+    /// No downloads pending, fetching with `client` (a test server's, or
+    /// the window's shared one).
     pub fn with_client(client: Arc<Client>) -> Self {
         Downloads {
             client,
