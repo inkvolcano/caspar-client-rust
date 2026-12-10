@@ -387,17 +387,15 @@ impl CasparApp {
                 .unwrap_or_else(Config::schema_defaults)
         });
         // Main.cpp loadConfiguration: `-f`, or Settings > Start in fullscreen.
+        // The screen clamp makes the window fullscreen on its first frame,
+        // after putting it where Qt creates the C++ window, so that it fills
+        // that screen and comes back there (ScreenClamp::start_fullscreen).
         let fullscreen = options.fullscreen || config.get("StartFullscreen") == "true";
-        if fullscreen && !options.fullscreen {
-            cc.egui_ctx
-                .send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
-        }
         let mut shell = Shell::new(config, options.safe_start);
         let menus = menu::menu_bar();
         let keyboard = Keyboard::new(&shell.config, &menus);
         let mut screen = crate::window::ScreenClamp::default();
         if fullscreen {
-            // Not placed until it leaves fullscreen, as the C++ window.
             screen.start_fullscreen();
         }
         let fitted_to = screen_height(&mut screen);
@@ -439,11 +437,8 @@ impl CasparApp {
         }
         // loadConfiguration: the command line, then Settings > General >
         // Start in fullscreen.
+        // (Made fullscreen by the screen clamp, above.)
         let fullscreen = options.fullscreen || shell.config.get("StartFullscreen") == "true";
-        if fullscreen && !options.fullscreen {
-            cc.egui_ctx
-                .send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
-        }
         // windowBuilt: the window's construction, before loadConfiguration.
         let window_built = window_clock.elapsed();
         let files = RundownFiles::new(
@@ -3608,7 +3603,6 @@ pub fn run(options: Options) -> eframe::Result {
         // MainWindow.ui's size; the minimum comes from the layout once it is
         // built (window_chrome::min_window_size, #50).
         .with_inner_size(inner)
-        .with_fullscreen(options.fullscreen)
         // MainWindow::setWindowIcon: Widgets/Images/CasparCG.png.
         .with_icon(crate::window_chrome::window_icon());
     // The app id Qt gives the window (the executable's base name).
