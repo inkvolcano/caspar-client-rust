@@ -8,6 +8,11 @@
 //! by frame as eframe would (the same set-up as `tests/keys.rs`), with a
 //! fake CasparCG server that records every line it hears.
 
+#![allow(
+    clippy::disallowed_methods,
+    reason = "tests and examples may wait for threads, servers and clocks"
+)]
+
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
