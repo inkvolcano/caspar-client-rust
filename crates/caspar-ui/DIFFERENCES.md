@@ -128,7 +128,10 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
 - Edit > Undo/Redo, Rundown > Copy/Paste Item Properties and View > Compact
   View (work item 94) also run on the hosted rundown directly. Undo and Redo
   act on its own stack; the original's `QUndoGroup` follows whichever tab is
-  active, which is the same while the shell hosts one rundown. The rundown's
+  active, which is the same while the shell hosts one rundown. The two entries
+  are enabled and labelled ("Undo Move Up") from that stack each frame
+  (`host/undo.rs`), and an Inspector edit in progress is recorded before
+  Undo, Redo or the Edit menu opening, as `InspectorUndo` does. The rundown's
   own Compact View sets the menu's check, as `compactView(CompactViewEvent)`
   does.
 
