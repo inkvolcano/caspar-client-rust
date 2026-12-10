@@ -235,9 +235,6 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   row listens on and hands each message to every row that answers it, in row order, then to
   the rows holding the bank it names. Handlers for the same address therefore run rows first,
   banks second, rather than in the order the widgets happened to be built. <!-- difference: ui/one-subscription-per-address-not-per -->
-- **Item OSC triggers execute through the rundown's effects.** A row's own control makes an
-  `Effect::Execute` and a "Play (OSC)" log line; the device calls behind `Effect::Execute` wait
-  for the commands port, as the rundown's own playout does. <!-- difference: ui/item-osc-triggers-execute-through-rundown -->
 
 ## Help menu and server tools (`src/host/help.rs`)
 
