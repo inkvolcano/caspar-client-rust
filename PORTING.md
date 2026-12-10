@@ -48,6 +48,7 @@ order the work happens in, and states the rules the port follows.
 | `Widgets/Utils/ItemScheduler`, `AutoLoopController`, the item widgets' device and shadow calls | 250 + in the widgets | `caspar-onair` | joins `caspar-rundown`, `caspar-playout` and `caspar-core`: timers in Qt's order, auto-loop, shadows, autoplay hand-over |
 | `Widgets/Inspector` | 11,103 | `caspar-ui` | |
 | `Widgets/Library`, other panels and dialogs | ~50,000 | `caspar-ui` | egui_dock panels |
+| `MainWindow::constrainToScreen`, `QScreen` | - | `caspar-screens` | screens, work areas and scale factors from the OS (Windows, macOS, X11; none on Wayland); placement rules. Used by `caspar-ui::window::ScreenClamp` |
 | `Shell/` | 607 | `caspar-client` (bin) | application entry; window shell, layout, themes in `caspar-ui` |
 | `Shell/Main.cpp` messageHandler, crash dumps, `tools/read-crash-dump.ps1` | - | `caspar-log` | daily log file and retention, panic hook, Windows minidumps; `read-crash-dump` bin |
 | `Push/` | 2,355 | `caspar-push` (bin) | the push/assignments tool |

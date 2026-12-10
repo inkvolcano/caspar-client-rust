@@ -56,6 +56,8 @@ pub struct CasparApp {
     hosted: HostedPanels,
     /// `constrainToScreen` (#50).
     screen: crate::window::ScreenClamp,
+    /// The screen height the dock's panel heights were fitted to.
+    fitted_to: i32,
     timed_locks: TimedLocks,
     help: crate::host::help::Help,
     show_settings: bool,
@@ -73,16 +75,35 @@ pub struct CasparApp {
     menu_enabled: BTreeMap<Command, bool>,
 }
 
-/// The screen height the layout fits panels to before the window knows its
-/// own; the C++ asks the screen, egui only knows the window once it is up.
+/// The screen height the layout fits panels to when the OS does not say
+/// (Wayland before the first frame).
 const ASSUMED_SCREEN_HEIGHT: i32 = 1080;
 
-fn build_dock(config: &Config, height: f32) -> DockState<Tab> {
-    let layout = layout::build(config, &Panels, ASSUMED_SCREEN_HEIGHT);
+/// `availableScreenHeight` as an int, as `rebuildLayout` passes it on.
+fn screen_height(screen: &mut crate::window::ScreenClamp) -> i32 {
+    screen
+        .available_height()
+        .map_or(ASSUMED_SCREEN_HEIGHT, |h| h.round() as i32)
+}
+
+fn build_dock(config: &Config, height: f32, available_height: i32) -> DockState<Tab> {
+    let layout = layout::build(config, &Panels, available_height);
     dock::to_dock_state(&dock::plan(&layout, height))
 }
 
+/// How long after start a different screen height still re-fits the layout
+/// on its own; later, only a layout rebuild does, as in the original.
+const STARTUP_REFIT: Duration = Duration::from_secs(2);
+
 impl CasparApp {
+    /// `rebuildLayout`: the dock from the configuration, fitted to the
+    /// window's screen, then `constrainToScreen`.
+    fn rebuild_dock(&mut self, height: f32) {
+        self.fitted_to = screen_height(&mut self.screen);
+        self.dock = build_dock(&self.shell.config, height, self.fitted_to);
+        self.screen.request();
+    }
+
     pub fn new(cc: &eframe::CreationContext<'_>, options: Options) -> Self {
         cc.egui_ctx.set_fonts(theme::fonts());
         // The rundown's reference images are PNG, JPEG, BMP or GIF bytes.
@@ -104,7 +125,9 @@ impl CasparApp {
         let mut shell = Shell::new(config, options.safe_start);
         let menus = menu::menu_bar();
         let keyboard = Keyboard::new(&shell.config, &menus);
-        let dock = build_dock(&shell.config, 900.0);
+        let mut screen = crate::window::ScreenClamp::default();
+        let fitted_to = screen_height(&mut screen);
+        let dock = build_dock(&shell.config, 900.0, fitted_to);
         let mut hosted = HostedPanels::new(&shell.config, opened.as_ref(), options.safe_start);
         let help = crate::host::help::Help::new(opened.as_ref());
         if options.demo {
@@ -145,7 +168,8 @@ impl CasparApp {
             started: Instant::now(),
             selected: None,
             hosted,
-            screen: crate::window::ScreenClamp::default(),
+            screen,
+            fitted_to,
             timed_locks: TimedLocks::new(),
             help,
             show_settings: false,
@@ -252,7 +276,7 @@ impl CasparApp {
                 }
                 WindowEvent::RebuildLayout => {
                     let height = ctx.content_rect().height();
-                    self.dock = build_dock(&self.shell.config, height);
+                    self.rebuild_dock(height);
                 }
             }
         }
@@ -331,7 +355,7 @@ impl CasparApp {
             }
             Effect::RebuildLayout => {
                 let height = ctx.content_rect().height();
-                self.dock = build_dock(&self.shell.config, height);
+                self.rebuild_dock(height);
             }
             Effect::Restyle => self.shell.reload_appearance(),
             Effect::ShowSettings => match self.services.as_mut() {
@@ -668,7 +692,7 @@ impl CasparApp {
                 self.shell.config = settings_from(services);
                 self.shell.reload_appearance();
                 let height = ctx.content_rect().height();
-                self.dock = build_dock(&self.shell.config, height);
+                self.rebuild_dock(height);
             }
         }
         // Settings > Check for Updates... (`SettingsDialog::openUpdateDialog`).
@@ -846,6 +870,10 @@ impl TabViewer for Viewer<'_> {
 }
 
 impl eframe::App for CasparApp {
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.screen.apply(ctx);
+    }
+
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.restyle(&ctx);
@@ -855,7 +883,14 @@ impl eframe::App for CasparApp {
             &active_rundown_path(&mut self.hosted),
         );
         ctx.send_viewport_cmd(egui::ViewportCommand::Title(title));
-        self.screen.apply(&ctx);
+        // The window opened on another screen than the one the layout was
+        // first fitted to: fit it again, once, as the C++ (which knows its
+        // screen before the layout is built) would have.
+        if self.started.elapsed() < STARTUP_REFIT
+            && screen_height(&mut self.screen) != self.fitted_to
+        {
+            self.rebuild_dock(ctx.content_rect().height());
+        }
         self.handle_keys(&ctx);
         self.startup_timers(&ctx);
         self.window_events(&ctx);
@@ -941,7 +976,7 @@ impl eframe::App for CasparApp {
         }
         if rebuild_layout {
             let height = ctx.content_rect().height();
-            self.dock = build_dock(&self.shell.config, height);
+            self.rebuild_dock(height);
         }
         self.remote_triggers();
         let produced = self.hosted.pump(local_now, self.services.as_ref());

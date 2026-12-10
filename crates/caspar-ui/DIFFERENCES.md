@@ -145,3 +145,23 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
 - **Server start and stop are offered only for the real client's servers.**
   Without a database (the examples), the Server Status panel gets no process
   control, so pretend servers never start anything on this machine.
+
+## Screens (`src/window.rs`, `caspar-screens`)
+
+- **The window is constrained again when it changes screen or scale.**
+  `constrainToScreen` runs at start-up and after a layout rebuild only, so in
+  the C++ the maximum size stays the first screen's after the window is
+  dragged to a larger or smaller one. The port works the maximum out again
+  for the screen the window is now on, at its scale.
+- **A window stranded on an unplugged monitor comes back** to the primary
+  screen (see `crates/caspar-screens/DIFFERENCES.md`). The screens are read
+  again every 3 seconds, and once a second while the window is hidden,
+  because eframe stops drawing a window nothing shows.
+- **On Wayland** nothing says where screens are, so the cap is the size of
+  the monitor egui reports (task bars included) and the window is not
+  moved; the compositor keeps it on screen.
+- **Panel heights are fitted to the work area of the window's screen**, as
+  `availableScreenHeight` does. Before the first frame that is the primary
+  screen's; if the window opens on another screen, the layout is fitted
+  again once in its first two seconds.
+

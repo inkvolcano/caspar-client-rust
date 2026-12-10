@@ -12,6 +12,7 @@ const STABLE: &[&str] = &[
     "caspar-docs",
     "caspar-gpi",
     "caspar-ndi",
+    "caspar-screens",
     "qtcompat",
 ];
 
