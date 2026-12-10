@@ -294,7 +294,11 @@ impl Section for InvokeSection {
                 let handle = ui
                     .add(egui::Label::new(egui::RichText::new("\u{283f}").size(13.0).color(egui::Color32::from_rgb(130, 130, 130))).sense(egui::Sense::drag()))
                     .on_hover_text("Drag to reorder this invoke")
-                    .on_hover_cursor(egui::CursorIcon::Grab);
+                    .on_hover_cursor(caspar_common::cursor::QtCursor::OpenHand.egui());
+                // mousePressEvent: Qt::ClosedHandCursor while it is held.
+                if handle.dragged() {
+                    caspar_common::cursor::QtCursor::ClosedHand.set(ui.ctx());
+                }
                 if handle.drag_started() {
                     self.dragging = Some(i);
                 }

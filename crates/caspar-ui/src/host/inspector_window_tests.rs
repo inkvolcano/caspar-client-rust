@@ -15,7 +15,7 @@ use crate::hosted::TimedLocks;
 use crate::services::Services;
 use crate::shell::Shell;
 use caspar_panel_status::server_status::ServerInfo;
-use caspar_rundown::Effect;
+use caspar_rundown::{Effect, RundownCommand};
 use chrono::TimeZone;
 use egui::accesskit::{Node, NodeId, Role, TreeUpdate};
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect};
@@ -1089,7 +1089,7 @@ mod sequences {
                         self.idle(3);
                         // The oracle clicks the row again: the original's
                         // Inspector is left on the deleted row after an undo
-                        // (known issue 75).
+                        // (known issue 102).
                         let id = self.vm.rundown().tree().top_level().get(current).copied();
                         if let Some(id) = id {
                             self.vm.edit(|r| r.select(Some(id), &[id]));
@@ -1268,7 +1268,7 @@ mod sequences {
         assert!(!saved.contains("INCOMING/NEWS"), "{saved}");
     }
 
-    /// A Crop row's Left survives being selected again (C++ known issue 76:
+    /// A Crop row's Left survives being selected again (C++ known issue 103:
     /// the original truncates it to whole pixels and writes it back).
     // difference: panel-inspector/crop-selection-never-writes-left
     #[test]

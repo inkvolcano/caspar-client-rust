@@ -73,11 +73,13 @@ pub fn menu_button<R>(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -> R
 /// panel draws its own header row.
 pub fn corner_menu<R>(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -> Option<Response> {
     let bar = tab_bar(ui)?;
-    // Right-aligned and centred on the bar, as the corner widget is.
+    // Right-aligned, centred on the bar and a pixel lower, as the corner
+    // widget is (the C++ ≡ is at y 28 on a 27..49 bar in Flat, 29 on
+    // Curve's 27..51; tools/visual/geometry, item 407).
     let rect = Rect::from_min_size(
         egui::pos2(
             bar.right() - MENU_BUTTON,
-            bar.center().y - MENU_BUTTON / 2.0,
+            bar.center().y - MENU_BUTTON / 2.0 + 1.0,
         ),
         egui::vec2(MENU_BUTTON, MENU_BUTTON),
     );

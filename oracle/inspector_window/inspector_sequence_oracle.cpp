@@ -251,7 +251,7 @@ int main(int argc, char* argv[])
             else if (step.kind == "undo" && tree->undoStack()->undoText() == "Paste Items")
             {
                 // Undoing the open empties the rundown, and the Inspector is
-                // left on a deleted row with no row to click (known issue 75).
+                // left on a deleted row with no row to click (known issue 102).
                 out << "skipped: the open (Paste Items) is not undone\n";
             }
             else if (step.kind == "undo" || step.kind == "redo")
@@ -266,7 +266,7 @@ int main(int argc, char* argv[])
                 // An undo rebuilds every row with its signals blocked, and the
                 // Inspector keeps the deleted command: the next edit there
                 // writes into freed memory and crashes the client (known issue
-                // 75). The operator clicks the row again first, as here.
+                // 102). The operator clicks the row again first, as here.
                 if (QTreeWidgetItem* row = tree->topLevelItem(current))
                     clickRow(tree, row);
             }
