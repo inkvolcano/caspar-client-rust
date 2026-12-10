@@ -13,6 +13,7 @@
 //! ```
 //!
 //! Deliberate differences from the original are in `DIFFERENCES.md`.
+#![forbid(unsafe_code)]
 
 pub mod command_props;
 pub mod deps;

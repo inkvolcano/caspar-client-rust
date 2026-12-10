@@ -11,6 +11,7 @@
 //! * [`ActionList`] is a ready view model: a list of labels plus a theme,
 //!   with [`ActionList::handle`] for [`AddActionItemEvent`].
 //! * [`layout`] is the pure Qt list layout; [`style`] the theme values.
+#![forbid(unsafe_code)]
 
 pub mod event;
 pub mod layout;

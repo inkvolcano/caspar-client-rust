@@ -10,6 +10,7 @@
 //! property tree ([`ptree`]) and written as its `QXmlStreamWriter` writes
 //! ([`xml_writer`]); `oracle/commands` checks both against the compiled
 //! original.
+#![forbid(unsafe_code)]
 
 pub mod active_animation;
 pub mod base;

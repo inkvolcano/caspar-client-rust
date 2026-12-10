@@ -25,6 +25,7 @@
 //! a server, the GPI box and the OSC listeners as traits (implemented for the
 //! real types: see [`amcp_device`] and [`osc`]), and a stand-in for the one
 //! crate that is not merged yet (caspar-commands).
+#![forbid(unsafe_code)]
 
 pub mod amcp_device;
 pub mod bus;

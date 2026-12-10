@@ -35,3 +35,20 @@ jobs:
         env:
           CASPAR_UPDATE_SOURCE: inkvolcano/caspar-client-rust
         run: cargo test -p caspar-updater --test end_to_end && cargo test -p caspar-common --lib client_release
+
+  # Unsafe code: the rules and inventory in docs/unsafe.md, and Miri over the
+  # unsafe code it can run (NDI against the fake runtime, thread ids).
+  unsafe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -I tools/unsafe-audit.py
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: miri, rust-src
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: miri
+      - run: cargo miri setup
+      - run: cargo miri test -p caspar-ndi --lib --test fake_runtime
+      - run: cargo miri test -p caspar-log --lib line::

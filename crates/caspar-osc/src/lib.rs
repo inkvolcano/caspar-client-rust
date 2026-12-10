@@ -10,6 +10,7 @@
 //!
 //! Wiring the listeners to the registry and to settings (`OscDeviceManager`,
 //! `OscWebSocketManager`) belongs to the core crate.
+#![forbid(unsafe_code)]
 
 pub mod json;
 pub mod listener;

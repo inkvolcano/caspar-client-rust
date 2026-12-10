@@ -5,6 +5,7 @@
 //! Nothing here is random: every value comes from a fixed 64-bit LCG, so a
 //! fixture written by `perf-fixtures` on one machine is byte for byte the one
 //! the benches build in memory on another.
+#![forbid(unsafe_code)]
 
 /// Clips in the Library workloads (PERFORMANCE.md P4, P5: "10,000 clips").
 pub const LIBRARY_CLIPS: usize = 10_000;

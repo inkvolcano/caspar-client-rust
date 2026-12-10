@@ -1,5 +1,6 @@
 //! Server status, activity and monitoring panels, ported from the C++
 //! client's `src/Widgets`.
+#![forbid(unsafe_code)]
 
 pub mod activity;
 pub mod clock;

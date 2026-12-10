@@ -5,6 +5,7 @@
 //! the panic double-Esc) is a plain module with tests; [`app`] only draws
 //! what they decide. The panels are placeholders fed by [`mock`] until the
 //! core crates land.
+#![forbid(unsafe_code)]
 
 pub mod app;
 pub mod appearance;

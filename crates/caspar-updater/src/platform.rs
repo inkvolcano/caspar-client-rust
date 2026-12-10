@@ -271,6 +271,7 @@ pub fn open_folder(folder: &str) -> bool {
 }
 
 #[cfg(windows)]
+#[allow(unsafe_code)] // code pages, console, ShellExecuteEx: see docs/unsafe.md
 pub(crate) mod windows {
     use windows_sys::Win32::Globalization::{MultiByteToWideChar, WideCharToMultiByte, CP_ACP};
     use windows_sys::Win32::System::Console::GetConsoleWindow;
@@ -281,11 +282,14 @@ pub(crate) mod windows {
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
+    /// NUL-terminated UTF-16, for the `PCWSTR` arguments below: every call
+    /// that takes one relies on this NUL.
     pub fn wide(text: &str) -> Vec<u16> {
         text.encode_utf16().chain(std::iter::once(0)).collect()
     }
 
     pub fn detached_flags() -> u32 {
+        // SAFETY: takes nothing; returns null when there is no console.
         let console = unsafe { GetConsoleWindow() };
         let base = if console.is_null() {
             CREATE_NO_WINDOW
@@ -300,56 +304,60 @@ pub(crate) mod windows {
         if source.is_empty() {
             return Vec::new();
         }
-        unsafe {
-            let size = WideCharToMultiByte(
-                CP_ACP,
-                0,
-                source.as_ptr(),
-                source.len() as i32,
-                std::ptr::null_mut(),
-                0,
-                std::ptr::null(),
-                std::ptr::null_mut(),
-            );
-            let mut out = vec![0u8; size.max(0) as usize];
+        let Ok(len) = i32::try_from(source.len()) else {
+            return Vec::new();
+        };
+        // SAFETY: `source` holds `len` u16s (an explicit length, so no NUL
+        // is needed); a null output with size 0 only asks for the size.
+        let size = unsafe {
             WideCharToMultiByte(
                 CP_ACP,
                 0,
                 source.as_ptr(),
-                source.len() as i32,
+                len,
+                std::ptr::null_mut(),
+                0,
+                std::ptr::null(),
+                std::ptr::null_mut(),
+            )
+        };
+        let mut out = vec![0u8; size.max(0) as usize];
+        // SAFETY: as above, and `out` holds the `size` bytes the call may
+        // write.
+        let written = unsafe {
+            WideCharToMultiByte(
+                CP_ACP,
+                0,
+                source.as_ptr(),
+                len,
                 out.as_mut_ptr(),
                 size,
                 std::ptr::null(),
                 std::ptr::null_mut(),
-            );
-            out
-        }
+            )
+        };
+        out.truncate(written.max(0) as usize);
+        out
     }
 
     pub fn from_ansi(bytes: &[u8]) -> String {
         if bytes.is_empty() {
             return String::new();
         }
-        unsafe {
-            let size = MultiByteToWideChar(
-                CP_ACP,
-                0,
-                bytes.as_ptr(),
-                bytes.len() as i32,
-                std::ptr::null_mut(),
-                0,
-            );
-            let mut out = vec![0u16; size.max(0) as usize];
-            MultiByteToWideChar(
-                CP_ACP,
-                0,
-                bytes.as_ptr(),
-                bytes.len() as i32,
-                out.as_mut_ptr(),
-                size,
-            );
-            String::from_utf16_lossy(&out)
-        }
+        let Ok(len) = i32::try_from(bytes.len()) else {
+            return String::new();
+        };
+        // SAFETY: `bytes` holds `len` bytes; a null output with size 0 only
+        // asks for the size.
+        let size =
+            unsafe { MultiByteToWideChar(CP_ACP, 0, bytes.as_ptr(), len, std::ptr::null_mut(), 0) };
+        let mut out = vec![0u16; size.max(0) as usize];
+        // SAFETY: as above, and `out` holds the `size` u16s the call may
+        // write.
+        let written =
+            unsafe { MultiByteToWideChar(CP_ACP, 0, bytes.as_ptr(), len, out.as_mut_ptr(), size) };
+        out.truncate(written.max(0) as usize);
+        String::from_utf16_lossy(&out)
     }
 
     /// Qt's startDetachedUacPrompt.
@@ -359,27 +367,37 @@ pub(crate) mod windows {
         let dir = working_dir.map(|d| wide(&super::to_native_separators(d)));
         let class = wide("exefile");
         let verb = wide("runas");
-        unsafe {
-            let mut info: SHELLEXECUTEINFOW = std::mem::zeroed();
-            info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
-            info.fMask =
-                SEE_MASK_NOCLOSEPROCESS | SEE_MASK_UNICODE | SEE_MASK_FLAG_NO_UI | 0x0000_0001;
-            info.lpClass = class.as_ptr();
-            info.lpVerb = verb.as_ptr();
-            info.lpFile = file.as_ptr();
-            if !arguments.is_empty() {
-                info.lpParameters = args.as_ptr();
-            }
-            if let Some(dir) = &dir {
-                info.lpDirectory = dir.as_ptr();
-            }
-            info.nShow = SW_SHOWNORMAL;
-            if ShellExecuteExW(&mut info) == 0 {
-                return false;
-            }
-            windows_sys::Win32::Foundation::CloseHandle(info.hProcess);
-            true
+        // All zero: null strings and handles, which ShellExecuteExW reads as
+        // "not given".
+        let mut info = SHELLEXECUTEINFOW {
+            cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+            fMask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_UNICODE | SEE_MASK_FLAG_NO_UI | 0x0000_0001,
+            lpClass: class.as_ptr(),
+            lpVerb: verb.as_ptr(),
+            lpFile: file.as_ptr(),
+            nShow: SW_SHOWNORMAL,
+            ..Default::default()
+        };
+        if !arguments.is_empty() {
+            info.lpParameters = args.as_ptr();
         }
+        if let Some(dir) = &dir {
+            info.lpDirectory = dir.as_ptr();
+        }
+        // SAFETY: cbSize is set; every string pointer is null or a
+        // NUL-terminated buffer from `wide` that lives to the end of this
+        // function; the call writes only into `info`.
+        if unsafe { ShellExecuteExW(&mut info) } == 0 {
+            return false;
+        }
+        // SEE_MASK_NOCLOSEPROCESS hands us the process handle, but a launch
+        // that went through DDE has none.
+        if !info.hProcess.is_null() {
+            // SAFETY: a handle ShellExecuteExW opened for us and nobody else
+            // closes; it is not used after this.
+            unsafe { windows_sys::Win32::Foundation::CloseHandle(info.hProcess) };
+        }
+        true
     }
 
     pub fn known_folder_desktop() -> Option<String> {
@@ -408,5 +426,39 @@ mod tests {
         );
         assert_eq!(clean_path_with("//nas/share/../media", true), "//nas/media");
         assert_eq!(clean_path_with("./", false), ".");
+    }
+
+    #[test]
+    fn local_8bit_round_trips_ascii_and_empty() {
+        for text in ["", "C:\\CasparCG\\Server", "scanner.exe --flag"] {
+            let bytes = to_local_8bit(text);
+            assert_eq!(bytes, text.as_bytes());
+            assert_eq!(from_local_8bit(&bytes), text);
+        }
+    }
+
+    /// The Win32 calls behind the helpers above and below: the two-call
+    /// code page conversions return exactly what was written, and the free
+    /// space call fills its out-value.
+    #[cfg(windows)]
+    #[test]
+    fn windows_calls_fill_what_they_say() {
+        // Bytes that are not text in any code page still give back a string
+        // of the reported length, never one padded with NULs.
+        let text = windows::from_ansi(&[b'a', 0xFF, b'b']);
+        assert!(!text.contains('\0'), "{text:?}");
+        assert!(text.starts_with('a') && text.ends_with('b'));
+        // A character the ANSI code page lacks becomes '?', as in Qt.
+        let bytes = windows::to_ansi("a\u{1F600}b");
+        assert!(!bytes.contains(&0));
+        assert_eq!(bytes.first(), Some(&b'a'));
+        assert_eq!(bytes.last(), Some(&b'b'));
+        let _ = windows::detached_flags();
+        let temp = temp_location();
+        assert!(crate::server_download::bytes_available(&temp).unwrap() > 0);
+        assert_eq!(
+            crate::server_download::bytes_available("Q:\\no\\such\\volume"),
+            None
+        );
     }
 }

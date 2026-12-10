@@ -6,6 +6,7 @@
 //! Everything a dialog does that is not drawing is in plain structs with
 //! tests; the egui parts draw those structs. What the dialogs need from the
 //! host is in [`deps`]; the panel and layout preset rules are [`rules`].
+#![forbid(unsafe_code)]
 
 pub mod appearance;
 pub mod catalog;

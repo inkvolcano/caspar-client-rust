@@ -2,6 +2,7 @@
 //!
 //! Each module corresponds to one header there and keeps its name, so a reader
 //! can hold the two side by side.
+#![forbid(unsafe_code)]
 
 pub mod as_run_log;
 pub mod audio_level_track;
