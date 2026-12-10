@@ -26,7 +26,7 @@ caspar-amcp = { path = "../caspar-amcp" }
 caspar-panel-action = { path = "../caspar-panel-action" }
 caspar-sheets = { path = "../caspar-sheets" }
 eframe = { workspace = true }
-egui_dock = "0.23"
+egui_dock = { workspace = true }
 caspar-panel-ndi = { path = "../caspar-panel-ndi" }
 qtcompat = { path = "../qtcompat" }
 egui_extras = { version = "0.38", default-features = false, features = ["image"] }

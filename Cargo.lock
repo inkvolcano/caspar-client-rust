@@ -977,6 +977,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "caspar-visual-inspector"
+version = "2.3.1"
+dependencies = [
+ "caspar-commands",
+ "caspar-db",
+ "caspar-panel-inspector",
+ "caspar-ui",
+ "eframe",
+ "egui",
+ "egui_dock",
+ "image",
+]
+
+[[package]]
 name = "caspar-web"
 version = "2.3.1"
 dependencies = [

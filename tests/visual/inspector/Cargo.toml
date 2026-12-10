@@ -1,0 +1,17 @@
+[package]
+name = "caspar-visual-inspector"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Visual parity: renders the Rust Inspector for every item of a rundown file, for comparison with the C++ client's"
+
+[dependencies]
+caspar-commands = { path = "../../../crates/caspar-commands" }
+caspar-db = { path = "../../../crates/caspar-db" }
+caspar-panel-inspector = { path = "../../../crates/caspar-panel-inspector" }
+caspar-ui = { path = "../../../crates/caspar-ui" }
+eframe = { workspace = true }
+egui = { workspace = true }
+egui_dock = { workspace = true }
+image = { workspace = true }
