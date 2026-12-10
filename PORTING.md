@@ -1,0 +1,82 @@
+# Porting plan
+
+The source is the customised CasparCG Client, Qt 6 / C++17, about 158,000
+lines in `src/`. This document maps every part of it to a Rust crate, sets the
+order the work happens in, and states the rules the port follows.
+
+## Rules
+
+1. **No shortcuts.** Nothing from the C++ client is linked, wrapped or called.
+   Third-party protocol libraries the original vendors (oscpack, the NDI SDK)
+   are replaced by Rust implementations or Rust crates, except where a vendor
+   SDK is the only way to reach the hardware (NDI), which is then loaded at
+   runtime exactly as the original does.
+2. **Same bytes on the wire.** Every AMCP command, OSC message and HTTP request
+   is the text the original sends. Qt formatting quirks that reach the wire
+   (`QString::arg(float)` is `%g`, `qChecksum` is CRC-16/X-25) live in the
+   `qtcompat` crate and are checked against Qt itself.
+3. **Same data on disk.** The SQLite schema and its change scripts, the rundown
+   XML and the settings are read and written unchanged, so a venue can move
+   between the old and the new client and back.
+4. **Tests come across too.** Every `tools/test-*.cpp` and `src/Tests/*Test.cpp`
+   check is ported as a Rust test with the same wording, and the header-only
+   rules are additionally compared against the compiled original by the oracle.
+5. **Bugs are kept unless they are bugs on air.** Where the original's behaviour
+   is odd but something may rely on it, it is kept and commented. Where it is a
+   plain defect (for example `%N` in a clip name being substituted by Qt's
+   chained `arg()`), the port fixes it and lists it under *Deliberate
+   differences* below.
+6. **UI is egui + egui_dock** (chosen 2026-12-10). Everything below the UI is
+   UI-independent and testable without a window.
+
+## Module map
+
+| C++ (`src/`) | Lines | Rust crate | Notes |
+|---|---:|---|---|
+| Qt formatting used on the wire | - | `qtcompat` | `%g`, CRC-16, UTF-16 compare, `toLongLong` |
+| `Common/` (57 files, the testable "rules") | 9,544 | `caspar-common` | header-only rules, one module each |
+| `Caspar/` AmcpDevice, CasparDevice, Models | 1,575 | `caspar-amcp` | sans-IO parser + tokio connection |
+| `Osc/` + `lib/oscpack` | 604 + vendored | `caspar-osc` | OSC 1.0 codec, UDP + WebSocket listeners |
+| `Gpi/` | 1,283 | `caspar-gpi` | serial GPI/GPO boxes |
+| `Repository/` | 390 | `caspar-repository` | rundown repository + RRUP device |
+| `Web/` | 139 | `caspar-web` | HTTP GET/POST actions |
+| `Ndi/` + `lib/ndi` | 751 | `caspar-ndi` | runtime-loaded NDI SDK |
+| `Core/Sql`, `DatabaseManager` | 2,804 SQL + manager | `caspar-db` | rusqlite, same schema and 55 change scripts |
+| `Core/Models`, `Core/Commands` (45 command types) | ~10,000 | `caspar-core` | commands, XML (de)serialisation, registries |
+| `Core/` managers (Device, Event, Gpi, Osc, Library, Thumbnail) | ~5,000 | `caspar-core` | event bus replaces Qt signals |
+| `Widgets/Rundown` (autoplay, groups, timing) | 42,294 | `caspar-rundown` + `caspar-ui` | logic split out of the widgets first |
+| `Widgets/Inspector` | 11,103 | `caspar-ui` | |
+| `Widgets/Library`, other panels and dialogs | ~50,000 | `caspar-ui` | egui_dock panels |
+| `Shell/` | 607 | `caspar-client` (bin) | application entry |
+| `Push/` | 2,355 | `caspar-push` (bin) | the push/assignments tool |
+| `Tests/`, `tools/test-*` | 1,647 + ~60 suites | tests in each crate + `oracle/` | |
+
+## Order of work
+
+Each step is one or more reviewable pull requests.
+
+1. **Foundation** - workspace, `qtcompat`, the oracle harness, `caspar-common`
+   (Timecode, Xml, MediaListing, StreamCommand to start), `caspar-amcp`.
+2. **The rest of `Common/`** - the ~45 remaining rules headers with their
+   `tools/test-*.cpp` suites.
+3. **Protocols** - `caspar-osc` (replacing oscpack), `caspar-gpi`, `caspar-web`,
+   `caspar-repository`.
+4. **Data** - `caspar-db` with the schema and every change script, tested by
+   upgrading a database written by the C++ client.
+5. **Core** - the 45 command types and their XML round trip
+   (`CommandSerializationTest`), models, registries, managers.
+6. **Rundown logic** - autoplay, nested groups, timing, undo, pulled out of
+   `Widgets/Rundown` into a UI-free crate and tested on its own.
+7. **UI** - egui shell, docking layout and presets, then panel by panel:
+   Rundown, Inspector, Library, Live, meters, settings, dialogs.
+8. **Packaging** - Windows/macOS/Linux builds, the updater against
+   `casparcg-builds` releases.
+
+## Deliberate differences
+
+- Command builders do not re-substitute `%1`..`%99` found inside clip, template
+  or file names. Qt's chained `QString::arg` does, so a file named `50%2.mov`
+  was sent with its name mangled.
+- Where the original would index past the end of a malformed server reply
+  (for example a `THUMBNAIL LIST` line with no size), the port skips the line
+  instead of crashing.
