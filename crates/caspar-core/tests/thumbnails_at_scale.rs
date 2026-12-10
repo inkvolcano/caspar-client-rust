@@ -9,7 +9,7 @@
 //! The default run uses 2,000 clips. The 50,000-clip show of
 //! `caspar_perf::stress` is
 //! `cargo test --release -p caspar-core --test thumbnails_at_scale -- --ignored --nocapture`;
-//! docs/performance-thumbnails.md has its numbers.
+//! docs/long-shows.md has its numbers.
 
 mod common;
 

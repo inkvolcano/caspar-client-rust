@@ -302,6 +302,8 @@ hr {
 <li><b>Percent signs in names.</b> A clip, template or file named like <code>50%2.mov</code> is sent with its name as typed; it used to be mangled</li>
 <li><b>Check Before Going Live.</b> An item labelled with a percent sign, such as <code>100% %1</code>, is now named correctly in the locked-channel warning</li>
 <li><b>GPI boxes.</b> Unplugging a GPI box that had already connected no longer closes the client, and a serial error in the first half second after opening no longer stops the box from connecting until a restart</li>
+<li><b>Library thumbnails with many clips.</b> Each refresh read every stored thumbnail picture of a server just to see which were missing: with tens of thousands of clips that was gigabytes of memory, every refresh. It now reads only their names, dates and sizes. A server whose connection came back during a refresh no longer has its thumbnails fetched twice, with one picture stored under two clip names</li>
+<li><b>Show Log while the client writes.</b> A clip or item name with accented or non-Latin letters could show as <code>�</code> marks in Help &gt; Show Log when the log was read half way through writing it. It is now shown whole</li>
 <li><b>Database.</b> A GPI port whose action this version does not know is skipped and logged instead of closing the client at startup, and a server address containing a quote no longer empties the Library</li>
 <li><b>Layout.</b> A spanning panel listed in two columns no longer stops the window from opening, and a span running into the main column is laid out as intended</li>
 <li><b>Open Recent Rundown.</b> A rundown whose path contains the word "Clear" is listed again</li>
