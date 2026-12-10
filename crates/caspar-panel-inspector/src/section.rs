@@ -176,6 +176,23 @@ pub fn spin(
     response.changed()
 }
 
+/// A spin box with an accessible name, for one with no label of its own
+/// beside it (two spin boxes after one label).
+pub fn spin_named(
+    ui: &mut egui::Ui,
+    value: &mut i32,
+    min: i32,
+    max: i32,
+    enabled: bool,
+    name: &str,
+) -> bool {
+    let response = ui
+        .add_enabled(enabled, egui::DragValue::new(value).range(min..=max))
+        .accessible_name(name);
+    probe(ui, &response);
+    response.changed()
+}
+
 /// A spin box with a `setPrefix` text before the number.
 pub fn spin_prefixed(
     ui: &mut egui::Ui,

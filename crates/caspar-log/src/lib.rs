@@ -17,6 +17,8 @@
 //! written as an `[F]` line by [`crash::install`], which on Windows also
 //! writes a crash dump where Windows would.
 
+#![deny(missing_docs)]
+
 pub mod crash;
 pub mod file;
 pub mod line;

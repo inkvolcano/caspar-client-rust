@@ -154,6 +154,7 @@ pub const NAMED_ROLES: &[Role] = &[
 /// A control a screen reader announces with no name, or only a glyph.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Unnamed {
+    /// What it is (button, text field...).
     pub role: Role,
     /// The glyph it is announced by, if any.
     pub label: Option<String>,

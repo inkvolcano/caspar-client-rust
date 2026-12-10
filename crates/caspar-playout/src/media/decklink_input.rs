@@ -5,15 +5,22 @@ use crate::effect::{Effect, Scheduler};
 use crate::PlayoutType;
 use caspar_amcp::commands as amcp;
 
+/// The fields of `DeckLinkInputCommand` this item plays with.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DeckLinkInputCommand {
+    /// Channel on the server.
     pub channel: i32,
+    /// Video layer on the channel.
     pub videolayer: i32,
+    /// Delay before the item fires.
     pub delay: i32,
+    /// Duration of the item.
     pub duration: i32,
+    /// Whether the item is skipped when the rundown plays.
     pub disabled: bool,
     /// The DeckLink card number.
     pub device: i32,
+    /// Format.
     pub format: String,
 }
 
@@ -31,13 +38,17 @@ impl Default for DeckLinkInputCommand {
     }
 }
 
+/// A DeckLink input item as it plays out: its command and play state.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct DeckLinkInput {
+    /// The item's command: the settings it plays with.
     pub command: DeckLinkInputCommand,
+    /// Play state.
     pub state: PlayState,
 }
 
 impl DeckLinkInput {
+    /// Creates a `DeckLinkInput` from the given parts.
     pub fn new(command: DeckLinkInputCommand) -> Self {
         DeckLinkInput {
             command,
@@ -70,6 +81,7 @@ impl DeckLinkInput {
         }
     }
 
+    /// Runs the item's stop action and returns the effects to carry out.
     pub fn execute_stop(&mut self, ctx: &Context) -> Vec<Effect> {
         let mut out = vec![Effect::Cancel(Scheduler::Main)];
         out.extend(layer::stop(
@@ -110,6 +122,7 @@ impl DeckLinkInput {
         out
     }
 
+    /// Runs the item's clear videolayer action and returns the effects to carry out.
     pub fn execute_clear_videolayer(&mut self, ctx: &Context) -> Vec<Effect> {
         let mut out = vec![Effect::Cancel(Scheduler::Main)];
         out.extend(layer::clear_videolayer(
@@ -121,6 +134,7 @@ impl DeckLinkInput {
         out
     }
 
+    /// Runs the item's clear channel action and returns the effects to carry out.
     pub fn execute_clear_channel(&mut self, ctx: &Context) -> Vec<Effect> {
         let mut out = vec![Effect::Cancel(Scheduler::Main)];
         out.extend(layer::clear_channel(ctx, self.command.channel));

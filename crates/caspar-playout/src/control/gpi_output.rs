@@ -7,8 +7,11 @@ use crate::PlayoutType;
 /// The fields `GpiOutputCommand` gives the widget.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GpiOutputItem {
+    /// State every command or item shares.
     pub base: ItemBase,
+    /// GPO port.
     pub gpo_port: i32,
+    /// Whether the item waits for the next `Next` trigger instead of firing on play.
     pub trigger_on_next: bool,
 }
 

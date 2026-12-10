@@ -3,6 +3,8 @@
 //! Each module corresponds to one header there and keeps its name, so a reader
 //! can hold the two side by side.
 
+#![deny(missing_docs)]
+
 #[cfg(feature = "egui")]
 pub mod accessible;
 pub mod as_run_log;
@@ -47,6 +49,7 @@ pub mod run_sheet_rules;
 pub mod rundown_helper;
 pub mod rundown_timing;
 pub mod rundown_versions;
+pub mod server_config_file;
 pub mod server_config_schema;
 pub mod server_config_xml;
 pub mod server_releases;

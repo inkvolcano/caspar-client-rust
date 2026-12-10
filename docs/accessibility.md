@@ -81,8 +81,8 @@ reader names it. Regenerate with
 | HttpLog | Button "Menu" |
 | Sheets | Button "Menu" → ComboBox "Project (folder with project.js in a device template path)" → ComboBox "Sheet tab" → Button "Refresh" → ComboBox "Auto-refresh interval" |
 | Shotbox | Button "Menu" |
-| SimpleInspector | (no Tab stops) |
-| Inspector | (no Tab stops) |
+| SimpleInspector | Button "Menu" → TextInput "Opening titles" → SpinButton "Channel" → SpinButton "Video layer" → Button "Update" |
+| Inspector | Button "Menu" → Button "Simple Mode" → Button "Metadata" → TextInput "Opening titles" → Button "Choose..." → Button "From Preview" → MultilineTextInput "" → TextInput "A time of day this item plays at, every day - only while Rundown > Arm Time Triggers is on." → Button "Output" → ComboBox "" → TextInput "" → Button "Targets" → SpinButton "1" → SpinButton "10" → SpinButton "0" → Button "ms" → SpinButton "0" → Button "ms" → CheckBox "Allow GPI" → CheckBox "Allow Remote Triggering" → Button "Video" → ComboBox "" → SpinButton "0" → ComboBox "" → ComboBox "" → SpinButton "0" → SpinButton "0" → CheckBox "" → CheckBox "" → CheckBox "" → CheckBox "" → SpinButton "sec" → Button "Embedded Transform" |
 | StatusBar | Button "Expand" |
 | Clock | Button "Menu" |
 | Rundown | TextInput "Find in all rundowns" → Button "Find previous" → Button "Find next" → Button "New Rundown" → Button "Close Tab" → Button "Menu" → Tree "Rundown" → TextInput "Hard out" |
@@ -101,8 +101,9 @@ Compared with the .ui tab orders in `docs/ui-layout/`:
   it; Qt puts a tab widget's corner widget after the tabs. This is the one
   ordering difference left and is harmless for a screen reader (the button is
   named).
-- Panels with no Tab stops (Duration, Inspector stand-ins) have none in the
-  original either, apart from their scroll areas.
+- Duration has no Tab stops, as in the original. A text field reads its
+  label's text when it has one beside it ("Label:" for the Inspector's label
+  field) and its content after that.
 
 ## Checked
 
@@ -154,4 +155,4 @@ Write what differs into the list below.
   name, but there is no keyboard way to move them yet.
 - **Live announcements** (an item going on air, a server dropping) are not
   spoken unless focus is on them; Qt did not announce them either.
-- Item 121 (high contrast and large fonts) covers contrast and text size.
+- Contrast, large fonts and Windows high contrast are covered in [accessibility-contrast.md](accessibility-contrast.md) (item 121).

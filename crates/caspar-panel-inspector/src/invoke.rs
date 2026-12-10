@@ -297,7 +297,7 @@ impl Section for InvokeSection {
                     changed |= edit.changed();
                     if !self.discovered.is_empty() {
                         let popup_id = ui.make_persistent_id(("invoke-functions", i));
-                        let arrow = ui.small_button("\u{25be}");
+                        let arrow = ui.small_button("\u{25be}").accessible_name("Functions the template offers");
                         crate::undo::probe(ui, &arrow);
                         egui::Popup::menu(&arrow).id(popup_id).show(|ui| {
                             for function in &self.discovered {

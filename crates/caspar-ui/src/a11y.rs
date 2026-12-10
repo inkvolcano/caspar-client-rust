@@ -220,6 +220,8 @@ mod tests {
                         now: chrono::Utc::now(),
                         help: None,
                         server_downloads: Vec::new(),
+                        server_configs: Vec::new(),
+                        sheets: None,
                     },
                     rebuild_layout: false,
                     release_outline: None,

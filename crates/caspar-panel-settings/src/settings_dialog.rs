@@ -1226,6 +1226,7 @@ impl SettingsDialog {
                 }
             }
             Kind::Text { placeholder } => {
+                let placeholder = text_placeholder(env.services, row.id, placeholder);
                 let mut text = self.texts.get(row.id).cloned().unwrap_or_default();
                 let response = ui.add(
                     egui::TextEdit::singleline(&mut text)
@@ -2381,6 +2382,18 @@ impl SettingsDialog {
         if check_updates {
             env.services.open_update_dialog();
         }
+    }
+}
+
+/// A text row's placeholder: the catalog's, except the two server release
+/// rows, whose `addTextSetting` placeholders are `ServerReleases::GITHUB_API`
+/// and `ServerReleases::NIGHTLY_ROOT` (the addresses used when they are
+/// empty).
+pub fn text_placeholder(services: &dyn SettingsServices, id: &str, catalog: &str) -> String {
+    match id {
+        "ServerReleasesUrl" => services.server_releases_api(),
+        "ServerNightliesUrl" => services.server_nightlies_root(),
+        _ => catalog.to_string(),
     }
 }
 

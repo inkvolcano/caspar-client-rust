@@ -53,6 +53,7 @@ pub fn database_location(home: &Path, sqlitepath: Option<&str>) -> PathBuf {
 pub enum DatabaseSource {
     /// `--dbmemory`.
     Memory,
+    /// A database file at this path.
     File(PathBuf),
 }
 
@@ -97,22 +98,31 @@ pub fn open_database(source: &DatabaseSource) -> Result<caspar_db::Database, Str
 /// One server as the Server Status panel shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServerState {
+    /// Name.
     pub name: String,
+    /// Address.
     pub address: String,
+    /// Port.
     pub port: i32,
     /// Channels the server last reported (the `Device` table's), 0 before it has.
     pub channels: i32,
+    /// Whether the server is connected.
     pub connected: bool,
     /// The version it last reported, empty before it has.
     pub version: String,
+    /// Whether this is a shadow server: one that gets a copy of the commands
+    /// sent to the others.
     pub shadow: bool,
 }
 
 /// The database, the event bus, the servers and the library, running.
 pub struct ClientCore {
     runtime: Option<Runtime>,
+    /// Database.
     pub database: Arc<caspar_db::Database>,
+    /// Events.
     pub events: Arc<EventManager>,
+    /// Devices.
     pub devices: DeviceManager,
     library: Option<LibraryManager>,
     library_task: Option<tokio::task::JoinHandle<()>>,

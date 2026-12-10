@@ -1,0 +1,68 @@
+# The steps capture.py plays against the C++ client and caspar-e2e plays
+# against the Rust one. One step per line:
+#   key <xdotool key>      a key press in the rundown (the hotkeys are the defaults)
+#   gpi <port><level>      the GPI box reports a level, e.g. "11" = port 1 high
+#   osc <address> <int>    one OSC message to the control port
+# The rundown opens with its first row selected.
+
+# Opener: MOVIE AMB on 1-10, MIX 12, GPI allowed
+key F3
+key F2
+key F4
+key F4
+key F1
+key F2
+key F10
+# Card: STILL on 1-20, PUSH 25 EaseInSine LEFT
+key Down
+key F2
+key F6
+key F1
+# Lower third: TEMPLATE CASPAR_TEXT on 1-30, flash layer 1, one invoke
+key Down
+key F3
+key F2
+key F7
+key F5
+key F6
+key F1
+# Red: SOLIDCOLOR on 1-5
+key Down
+key F2
+key F11
+# Half: OPACITY 0.5 over 25 frames on 1-10
+key Down
+key F2
+key F1
+# Loop: MOVIE AMB on 1-40, loop, seek 10, length 50
+key Down
+key F3
+key F2
+key F12
+# Pair: GROUP of STILL 1-50 and MOVIE 1-60
+key Down
+key F2
+key F1
+# GPI: port 0 = Stop, port 1 = Play (the default bindings), rising edge
+key Home
+gpi 10
+gpi 11
+gpi 00
+gpi 01
+gpi 10
+gpi 00
+key Down
+gpi 11
+gpi 10
+# OSC: rundown controls, then the Lower third's own trigger id
+osc /control/top 1
+osc /control/play 1
+osc /control/stop 1
+osc /control/down 1
+osc /control/play 1
+osc /control/lowerthird/play 1
+osc /control/lowerthird/next 1
+osc /control/lowerthird/stop 1
+osc /control/bottom 1
+osc /control/play 1
+osc /control/clearchannel 1

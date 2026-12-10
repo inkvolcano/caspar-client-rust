@@ -12,6 +12,7 @@ use caspar_common::global::channel_color;
 /// `animation->setDuration(350)`.
 pub const DURATION_MS: i64 = 350;
 
+/// `ActiveAnimation`: the flash on a row that is playing.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ActiveAnimation {
     value: i32,
@@ -31,6 +32,7 @@ impl Default for ActiveAnimation {
 }
 
 impl ActiveAnimation {
+    /// Creates an `ActiveAnimation` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
@@ -40,14 +42,17 @@ impl ActiveAnimation {
         self.running = Some(loop_count);
     }
 
+    /// Stops the flash.
     pub fn stop(&mut self) {
         self.running = None;
     }
 
+    /// Whether it is running.
     pub fn is_running(&self) -> bool {
         self.running.is_some()
     }
 
+    /// Sets the channel on the server.
     pub fn set_channel(&mut self, channel: i32) {
         self.channel = channel;
     }
@@ -100,6 +105,8 @@ impl ActiveAnimation {
         Self::style_for(value, self.channel)
     }
 
+    /// The style sheet at animation value `value` (255 is white, 0 the full
+    /// colour of `channel`).
     pub fn style_for(value: i32, channel: i32) -> String {
         let (red, green, blue) = Self::channel_rgb(channel);
         let t = (255.0 - value as f64) / 255.0;
