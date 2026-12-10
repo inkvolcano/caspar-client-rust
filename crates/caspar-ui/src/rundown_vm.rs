@@ -199,9 +199,6 @@ pub struct CoreRundownVm {
     /// Stored data dropped on a selected template row
     /// (`RundownTemplateWidget::dropEvent`), for the Inspector.
     template_data: Vec<String>,
-    /// Tabs whose rows are to be swept for missing media
-    /// (`checkMissingMedia`), oldest first.
-    missing_media_checks: Vec<TabId>,
 }
 
 /// What the rows' connection icons show.
@@ -279,7 +276,6 @@ impl CoreRundownVm {
             connections: Connections::default(),
             library_drop: (1, 10),
             template_data: Vec::new(),
-            missing_media_checks: Vec::new(),
             undo_limit: None,
             undo_limited: Default::default(),
         };
@@ -759,20 +755,12 @@ impl CoreRundownVm {
 
     /// `checkMissingMedia` on every open rundown: asked for after a Library
     /// refresh when `RescanAfterLibraryRefresh` is on
-    /// ([`crate::host::rescan`]). The missing-media host takes the tabs with
-    /// [`Self::take_missing_media_checks`] and sweeps them as it does when a
-    /// rundown opens.
+    /// ([`crate::host::rescan`]). The missing-media host sweeps them on the
+    /// next frame, as when a rundown opens.
     pub fn check_missing_media_everywhere(&mut self) {
         for tab in self.workspace.tab_order() {
-            if !self.missing_media_checks.contains(&tab) {
-                self.missing_media_checks.push(tab);
-            }
+            self.check_missing_media_later(tab);
         }
-    }
-
-    /// Tabs to sweep for missing media, oldest first.
-    pub fn take_missing_media_checks(&mut self) -> Vec<TabId> {
-        std::mem::take(&mut self.missing_media_checks)
     }
 
     /// `AddTemplateDataEvent`s from stored data dropped on a template row,

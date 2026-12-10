@@ -237,8 +237,8 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   `RescanAfterLibraryRefresh` on (Settings > General > Library), a Library
   refresh also rediscovers the Sheets projects at once, and asks for a
   missing-media sweep of every open rundown once the refreshed lists have
-  settled (`CoreRundownVm::take_missing_media_checks`, for the missing-media
-  host). Off, or with no row in the database, a refresh does what the C++ does:
+  settled (`CoreRundownVm::check_missing_media_everywhere`, which
+  `host/missing_media.rs` sweeps on the next frame). Off, or with no row in the database, a refresh does what the C++ does:
   re-reads the lists only. Template lists need nothing: they follow
   `TemplateChangedEvent` as in the C++. <!-- difference: ui/rescan-after-library-refresh-option -->
 
