@@ -94,6 +94,25 @@ fn scripts_carry_every_path_intact() {
     });
 }
 
+/// An installation at a drive root (`D:\`): robocopy must not get `"D:\"`,
+/// whose `\"` it reads as an escaped quote.
+#[test]
+fn an_installation_at_a_drive_root() {
+    let p = ScriptPaths {
+        install_dir: r"D:\".into(),
+        zip: r"D:\updates\package.zip".into(),
+        folder: r"D:\updates".into(),
+        exe: r"D:\casparcg-client.exe".into(),
+        script_path: r"D:\updates\apply-update.cmd".into(),
+        running_version: "2.3.1 build 330".into(),
+        database_file: r"C:\Users\op\.CasparCG\Client\Database.s3db".into(),
+    };
+    for text in [scripts::updater_script(&p), scripts::restore_script(&p)] {
+        assert_eq!(set_value(&text, "INSTALL"), r"D:\.");
+        assert!(!text.contains("INSTALL=D:\\\""), "{text}");
+    }
+}
+
 #[cfg(windows)]
 mod run {
     use std::io::Write;
@@ -234,6 +253,65 @@ mod run {
         let code = run_bytes(&script, &text, |t| t.as_bytes().to_vec());
         assert_ne!(code, 0, "the original's script failed");
         assert_eq!(read(i.install.join("casparcg-client.exe")), "OLD BUILD 330");
+        let _ = started();
+    }
+
+    /// The same, run: a folder made a drive with `subst`, with the client
+    /// installed at its root.
+    #[test]
+    fn update_at_a_drive_root_for_real() {
+        if client_is_running() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let Some(letter) = ('M'..='Y')
+            .rev()
+            .find(|l| !Path::new(&format!("{l}:\\")).exists())
+        else {
+            eprintln!("no free drive letter: skipped");
+            return;
+        };
+        let drive = format!("{letter}:");
+        let made = Command::new("subst")
+            .args([drive.as_str(), &native(dir.path())])
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        if !made {
+            eprintln!("subst failed: skipped");
+            return;
+        }
+        struct Unsubst(String);
+        impl Drop for Unsubst {
+            fn drop(&mut self) {
+                let _ = Command::new("subst").args([self.0.as_str(), "/d"]).status();
+            }
+        }
+        let _unsubst = Unsubst(drive.clone());
+
+        let root = PathBuf::from(format!("{drive}\\"));
+        let i = Install {
+            install: root.clone(),
+            updates: root.join("updates"),
+            database: root.join("profile").join("Database.s3db"),
+        };
+        std::fs::create_dir_all(&i.updates).unwrap();
+        std::fs::create_dir_all(root.join("profile")).unwrap();
+        std::fs::write(&i.database, "settings as they were").unwrap();
+        std::fs::write(root.join("casparcg-client.exe"), "OLD BUILD 330").unwrap();
+        package(&i);
+        let mut p = paths(&i, "apply-update.cmd", "2.3.1 build 330");
+        p.install_dir = format!("{drive}\\");
+        let code = run(
+            &i.updates.join("apply-update.cmd"),
+            &scripts::updater_script(&p),
+        );
+        assert_eq!(code, 0, "the updater finished");
+        assert_eq!(read(root.join("casparcg-client.exe")), "NEW BUILD 331");
+        assert_eq!(
+            read(i.updates.join("previous/casparcg-client.exe")),
+            "OLD BUILD 330"
+        );
         let _ = started();
     }
 }

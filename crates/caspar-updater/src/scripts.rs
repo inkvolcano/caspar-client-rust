@@ -36,7 +36,10 @@ pub fn updater_script(p: &ScriptPaths) -> String {
     text += "echo Updating the CasparCG Client.\r\n";
     text += "echo.\r\n";
     text += "\r\n";
-    text += &format!("set \"INSTALL={}\"\r\n", quoted(&p.install_dir));
+    text += &format!(
+        "set \"INSTALL={}\"\r\n",
+        quoted(&folder_arg(&p.install_dir))
+    );
     text += &format!("set \"ZIP={}\"\r\n", quoted(&p.zip));
     text += &format!("set \"WORK={}\\staged\"\r\n", quoted(&p.folder));
     text += &format!("set \"BACKUP={}\\previous\"\r\n", quoted(&p.folder));
@@ -154,7 +157,10 @@ pub fn restore_script(p: &ScriptPaths) -> String {
     text += "echo Putting back the previous CasparCG Client build.\r\n";
     text += "echo.\r\n";
     text += "\r\n";
-    text += &format!("set \"INSTALL={}\"\r\n", quoted(&p.install_dir));
+    text += &format!(
+        "set \"INSTALL={}\"\r\n",
+        quoted(&folder_arg(&p.install_dir))
+    );
     text += &format!("set \"BACKUP={}\\previous\"\r\n", quoted(&p.folder));
     text += &format!("set \"SWAP={}\\replaced\"\r\n", quoted(&p.folder));
     text += "\r\n";
@@ -241,6 +247,19 @@ pub fn restart_script(exe: &str, pid: u32) -> String {
 /// without `%` is unchanged, so ordinary paths give the C++ client's bytes.
 fn quoted(path: &str) -> String {
     path.replace('%', "%%")
+}
+
+/// A folder that robocopy gets as `"%INSTALL%"`. An installation at a drive
+/// root is `D:\`, and robocopy's argument parsing reads the `\"` that makes
+/// as an escaped quote, which swallows the next argument (the original has
+/// the same fault). `D:\.` is the same folder without the trailing
+/// backslash; every other path is unchanged.
+fn folder_arg(path: &str) -> String {
+    if path.ends_with('\\') {
+        format!("{path}.")
+    } else {
+        path.to_string()
+    }
 }
 
 /// A path after `echo`, outside quotes: `&`, `|`, `<`, `>` and `^` would

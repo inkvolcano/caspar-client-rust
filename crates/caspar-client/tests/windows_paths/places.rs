@@ -12,7 +12,7 @@ pub enum Place {
     /// surrogate pair in UTF-16).
     NonAscii,
     /// Characters that `cmd.exe`, PowerShell and `QString::arg` give a
-    /// meaning to.
+    /// meaning to (`50%D` would be a `for` variable if a `%` survived).
     Specials,
     /// The folder OneDrive for Business redirects Documents to.
     OneDrive,
@@ -56,7 +56,7 @@ impl Folder {
         let path = match place {
             Place::Plain => base.join("Shows"),
             Place::NonAscii => base.join("Jürgen Müller").join("日本語 ショー 🎬 Ωμέγα"),
-            Place::Specials => base.join("100% Show & Co (Final) [v2] it's ^ok! #1 ~ =;,"),
+            Place::Specials => base.join("100% Show & Co 50%D (Final) [v2] it's ^ok! #1 ~ =;,"),
             Place::OneDrive => base
                 .join("OneDrive - Contoso Ltd")
                 .join("Documents")

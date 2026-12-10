@@ -48,7 +48,9 @@ different, and why.
   `chcp 65001 >nul` on its second line and is UTF-8. `%` in a path is doubled,
   `& | < > ^` in the "run this file again" line are escaped with `^`, and when
   the download's path holds `'` PowerShell reads it from `%ZIP%`/`%WORK%` via
-  `$env:` instead of a `'...'` literal. Scripts for ordinary (ASCII, no `%`
+  `$env:` instead of a `'...'` literal. An installation at a drive root
+  (`D:\`) is written `D:\.`, so robocopy doesn't read `"D:\"` as an escaped
+  quote. Scripts for ordinary (ASCII, no `%`
   or `'`) paths are still byte for byte the original's, which
   `tests/golden/*.cmd` checks. Run for real on Windows by
   `caspar-client/tests/windows_paths` (item 132, `docs/windows-paths.md`).

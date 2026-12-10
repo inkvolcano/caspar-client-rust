@@ -20,6 +20,10 @@ Run it: `cargo test -p caspar-client --test windows_paths`.
 | UNC | `\\localhost\C$\...` (Qt form `//localhost/C$/...`) | rundowns and profiles on a share |
 | Read-only / held open | the read-only attribute, a read-only folder (Unix), a file another program holds open without sharing it | sync clients and virus scanners |
 
+The specials folder also holds `50%D`, so a `%` that survived into the
+`for /d %%D` line would show up as a substituted variable. A drive-root
+installation (`subst` drive) is run on Windows as well.
+
 Rundown names in those folders are awkward too: `Nachrichten 20 Uhr – Ü 🎬`,
 `Show %1 & 'Co' (100%)`, and a 251-character name, the longest a `.xml`
 file can have.
@@ -57,6 +61,7 @@ library. Where they differ:
 | Update with the installation, download or profile under a non-ASCII name (`C:\Users\Jürgen\...`) | the scripts are written in UTF-8 (update, put back) or the ANSI code page (restart), but `cmd.exe` reads them in the OEM code page: the installation is not found and the update fails, or the database copy is skipped | a script that holds non-ASCII starts with `chcp 65001` and is UTF-8; ASCII scripts are byte for byte the C++ ones |
 | `%` in any of those paths (`100% Show`) | `cmd.exe` expands it as a variable, so the path is wrong | doubled (`%%`) |
 | `&`, `^`, `<`, `>`, `|` in the updater's own path | its "run this file again" line runs part of the path as a command | escaped with `^` |
+| An installation at a drive root (`D:\`) | robocopy reads `"D:\"` as an escaped quote and the backup and install steps get the wrong arguments | written as `D:\.` |
 | `'` in the download's path (`C:\Users\O'Brien`) | the PowerShell unpack command breaks | PowerShell reads both paths from the environment |
 | A rundown name near the 255-character limit | its recovery copy (`<name>.xml.part`) is over the limit, so it never gets one | the copy's name is cut to 200 bytes |
 | Settings database path over ~240 characters | Qt passes the path to SQLite as it is, which Windows refuses past `MAX_PATH` (not tried against the C++ build) | opened through its `\\?\` form |
