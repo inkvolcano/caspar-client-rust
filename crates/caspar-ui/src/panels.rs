@@ -5,7 +5,7 @@
 //! `MainWindow::widgetById`. A placeholder is deliberately plain: enough to
 //! see the layout, the theme and the header colours working.
 
-use eframe::egui::{self, Color32, RichText, Ui};
+use eframe::egui::{Color32, RichText, Ui};
 
 use crate::color::Rgba;
 use crate::hosted::{HostedPanels, HttpLogHostOf, PerformanceHostOf, ShellHost};
@@ -138,9 +138,6 @@ impl PanelContext<'_> {
     }
 }
 
-fn placeholder_note(ui: &mut Ui, text: &str) {
-    ui.label(RichText::new(text).small().weak());
-}
 
 pub fn draw(kind: PanelKind, ui: &mut Ui, cx: &mut PanelContext<'_>) {
     match kind {
@@ -232,8 +229,6 @@ fn duration_colours(config: &crate::config::Config) -> (Color32, Color32) {
         ),
         pick("ClockShadowColor", Color32::from_rgb(55, 55, 55)),
     )
-}
-
 }
 
 /// The main column: the rundown panel.
