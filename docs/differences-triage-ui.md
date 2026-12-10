@@ -286,7 +286,7 @@ The egui limits with a way out are listed under each crate below (editable combo
 | `ui/light-menus-wide-enough-shortcuts` | deliberate | C++ shortcoming fixed (readability, WCAG AA; item 121) |
 | `ui/panel-listed-two-layout-columns` | deliberate | how the port is wired; same result for the operator |
 | `ui/holding-shift-asks-safe-start-windows` | fixable | read Shift without a window: XQueryKeymap on X11 and NSEvent.modifierFlags on macOS (Wayland stays a limit, as caspar-client says); about 2 h |
-| `ui/safe-start-question-platform-s-message` | egui limit | native box via rfd; button names depend on the OS box |
+| `ui/safe-start-question-platform-s-message` | fixed (item 392, PR #367) | the window opens as the Qt-style box (`caspar_ui::Starting`); entry removed |
 | `ui/another-running-client-recognised-windows-only` | deliberate | Qt behaviour kept on purpose (oracle-checked) |
 | `ui/one-subscription-per-address-not-per` | deliberate | how the port is wired; same result for the operator |
 | `ui/help-windows-not-modal` | egui limit | an egui frame cannot run a nested event loop (modal exec) |
@@ -318,6 +318,5 @@ The egui limits with a way out are listed under each crate below (editable combo
 | `ui/item-120` | deliberate | accessibility added (item 120); the C++ followed nothing |
 | `ui/preview-s-decoders-programs-they-killed` | deliberate | C++ bug fixed (stale check, null tab, silent failure, reversed order, lost clone link, one-screen cap, stranded window, second close box, orphaned decoders) |
 | `ui/gpi-box-closes-when-worker-s` | deliberate | how the port is wired; same result for the operator |
-| `ui/time-took-logged` | deliberate | test hooks, inert unless their variable is set |
 | `ui/caspar-smoke-quit-file-closes-window` | deliberate | test hooks, inert unless their variable is set |
 | `ui/caspar-perf-first-frame-file` | deliberate | test hooks, inert unless their variable is set |

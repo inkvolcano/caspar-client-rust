@@ -166,16 +166,44 @@ impl PartialOrd for QtKey {
     }
 }
 
+/// The most distinct paths one monitor batch holds. A CasparCG server with
+/// many channels and layers reports a few thousand; past this, messages for
+/// paths not yet in the batch are dropped (DIFFERENCES.md). A server sends
+/// every path again each frame, so the next batch has them.
+pub const MAX_MONITOR_BATCH_PATHS: usize = 1 << 16;
+
 /// `OscMonitorListener` without its socket or timer.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct MonitorListener {
     events: BTreeMap<QtKey, Vec<OscValue>>,
+    max_paths: usize,
+    dropped: usize,
+}
+
+impl Default for MonitorListener {
+    fn default() -> Self {
+        Self::with_max_paths(MAX_MONITOR_BATCH_PATHS)
+    }
 }
 
 impl MonitorListener {
     /// Creates a `MonitorListener` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// One whose batches hold at most `max_paths` paths.
+    pub fn with_max_paths(max_paths: usize) -> Self {
+        Self {
+            events: BTreeMap::new(),
+            max_paths,
+            dropped: 0,
+        }
+    }
+
+    /// Messages left out of the current batch because it was full.
+    pub fn dropped(&self) -> usize {
+        self.dropped
     }
 
     /// Takes in one datagram. Every message that is not `/control...` replaces
@@ -190,14 +218,28 @@ impl MonitorListener {
             );
         }
         for m in messages {
-            if !m.message.starts_with("/control") {
-                self.events.insert(QtKey(m.event.path), m.event.arguments);
+            if m.message.starts_with("/control") {
+                continue;
             }
+            let key = QtKey(m.event.path);
+            if self.events.len() >= self.max_paths && !self.events.contains_key(&key) {
+                self.dropped += 1;
+                continue;
+            }
+            self.events.insert(key, m.event.arguments);
         }
     }
 
     /// `sendEventBatch`: the batch so far, in path order, leaving it empty.
     pub fn take_batch(&mut self) -> Vec<OscEvent> {
+        if self.dropped > 0 {
+            log::warn!(
+                "OSC monitor batch was full ({} paths); {} message(s) left out",
+                self.max_paths,
+                self.dropped
+            );
+            self.dropped = 0;
+        }
         std::mem::take(&mut self.events)
             .into_iter()
             .map(|(path, arguments)| OscEvent {

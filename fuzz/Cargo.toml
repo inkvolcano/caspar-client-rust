@@ -15,12 +15,13 @@ caspar-common = { path = "../crates/caspar-common" }
 caspar-commands = { path = "../crates/caspar-commands" }
 caspar-osc = { path = "../crates/caspar-osc" }
 caspar-repository = { path = "../crates/caspar-repository" }
+caspar-sheets = { path = "../crates/caspar-sheets" }
 caspar-web = { path = "../crates/caspar-web" }
 qtcompat = { path = "../crates/qtcompat" }
+tokio = { version = "1", default-features = false, features = ["rt", "io-util", "time", "sync", "macros"] }
 caspar-gpi = { path = "../crates/caspar-gpi" }
 caspar-panel-settings = { path = "../crates/caspar-panel-settings" }
 caspar-settings = { path = "../crates/caspar-settings" }
-caspar-sheets = { path = "../crates/caspar-sheets" }
 plist = "1"
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 
@@ -168,6 +169,27 @@ bench = false
 [[bin]]
 name = "qt_numbers"
 path = "fuzz_targets/qt_numbers.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sheet_cache_request"
+path = "fuzz_targets/sheet_cache_request.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "osc_listeners"
+path = "fuzz_targets/osc_listeners.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "osc_websocket_stream"
+path = "fuzz_targets/osc_websocket_stream.rs"
 test = false
 doc = false
 bench = false

@@ -714,7 +714,12 @@ impl Engine {
         };
         *triggering = false;
         *pending = pending.saturating_sub(1);
-        if *pending != 0 && !expired {
+        if expired {
+            // A replaced setup drops the pulses still queued, so it is idle
+            // and can be forgotten (it stayed in the map for good before).
+            *pending = 0;
+        }
+        if *pending != 0 {
             self.process_pending(id);
         }
         self.collect(id);
@@ -1108,6 +1113,116 @@ mod tests {
         r.e.write_done(r.now);
         // The second queued pulse of the replaced setup is not sent.
         assert!(Rig::writes(&r.drain()).is_empty());
+    }
+
+    /// Set up a pulse GPO; the caller holds (and may drop) the handle.
+    fn pulse_held(r: &mut Rig, id: GpoId, port: i32, ms: u64) -> Arc<()> {
+        let handle = Arc::new(());
+        r.e.setup_gpo_pulse(
+            id,
+            port,
+            Voltage::Low,
+            Duration::from_millis(ms),
+            Arc::new(()),
+            Arc::downgrade(&handle),
+        );
+        handle
+    }
+
+    /// Write everything queued, running timers, until nothing is left.
+    fn settle(r: &mut Rig) {
+        for _ in 0..20 {
+            r.e.write_done(r.now);
+            r.drain();
+            if r.e
+                .next_deadline()
+                .is_some_and(|at| at <= r.now + Duration::from_millis(100))
+            {
+                r.tick();
+            }
+        }
+    }
+
+    #[test]
+    fn replaced_setups_are_forgotten_once_idle_and_unreachable() {
+        let mut r = Rig::new();
+        r.connect();
+
+        // Idle, replaced, handle dropped: forgotten at once.
+        let h1 = pulse_held(&mut r, 1, 2, 50);
+        settle(&mut r);
+        drop(h1);
+        let _h2 = pulse_held(&mut r, 2, 2, 50);
+        assert!(!r.e.gpo.contains_key(&1));
+        assert!(r.e.gpo.contains_key(&2));
+
+        // Replaced while its handle is alive: kept.
+        let h3 = pulse_held(&mut r, 3, 4, 50);
+        settle(&mut r);
+        let _h4 = pulse_held(&mut r, 4, 4, 50);
+        settle(&mut r);
+        assert!(r.e.gpo.contains_key(&3));
+        drop(h3);
+
+        // The current setup stays even with its handle gone and a pulse done.
+        let h5 = pulse_held(&mut r, 5, 5, 20);
+        settle(&mut r);
+        drop(h5);
+        r.e.fire(5);
+        settle(&mut r);
+        assert!(r.e.gpo.contains_key(&5));
+
+        // Replaced mid-pulse with more queued: kept until its pulse is off,
+        // then forgotten with the queued ones dropped.
+        let h6 = pulse_held(&mut r, 6, 6, 50);
+        settle(&mut r);
+        r.e.fire(6);
+        r.e.fire(6);
+        r.drain();
+        // Its handle is gone before it is replaced: still kept, so its
+        // pulse can end.
+        drop(h6);
+        let _h7 = pulse_held(&mut r, 7, 6, 50);
+        assert!(r.e.gpo.contains_key(&6));
+        r.e.write_done(r.now); // pulse on written
+        r.drain();
+        assert!(r.e.gpo.contains_key(&6));
+        let mut written = vec![];
+        for _ in 0..20 {
+            r.e.write_done(r.now);
+            written.extend(Rig::writes(&r.drain()));
+            if r.e
+                .next_deadline()
+                .is_some_and(|at| at <= r.now + Duration::from_millis(100))
+            {
+                r.tick();
+                written.extend(Rig::writes(&r.drain()));
+            }
+        }
+        // The old pulse ends (the new setup's silence went out above); no
+        // second pulse.
+        assert_eq!(written, ["60"]);
+        assert!(!written.contains(&"61".to_string()), "{written:?}");
+        assert!(!r.e.gpo.contains_key(&6));
+    }
+
+    #[test]
+    fn a_reconnect_mid_pulse_does_not_cut_the_pulse_short() {
+        let mut r = Rig::new();
+        r.connect();
+        let _h = pulse_held(&mut r, 1, 2, 5000);
+        settle(&mut r);
+        r.e.fire(1);
+        assert_eq!(Rig::writes(&r.drain()), vec!["21"]);
+        r.e.write_done(r.now); // on: off due in 5 s
+        r.drain();
+        // The box drops and comes back before the pulse ends.
+        r.e.io_error(r.now);
+        r.drain();
+        let all = r.connect();
+        assert!(all.contains(&Action::Event(DeviceEvent::Connection(true))));
+        // No silence for port 2 on reconnect while its pulse is on.
+        assert_eq!(Rig::writes(&all), vec!["a?"]);
     }
 
     #[test]

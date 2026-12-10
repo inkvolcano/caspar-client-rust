@@ -37,8 +37,9 @@ every hunk is marked `Patch (CasparCG client): bidi text (EL-13)`).
 `caspar_ui::emoji_font` finds the system colour emoji font (fontique's
 `emoji` generic family: Segoe UI Emoji, Apple Color Emoji, Noto Color Emoji)
 on a background thread and installs `theme::fonts_with_colour_emoji`, which
-puts it just before the bundled monochrome `NotoEmoji-Regular`. A machine
-without one keeps the monochrome emoji. A bitmap (`CBDT`) font is scaled to
+puts it just before the bundled monochrome `NotoEmoji-Regular` (on Linux
+before the bundled symbols, skipping what fontconfig has a text font for
+first: `docs/emoji.md`). A machine without one keeps the monochrome emoji. A bitmap (`CBDT`) font is scaled to
 Qt FreeType's size (`BITMAP_EMOJI_SCALE`).
 
 ## Oracle and test
@@ -57,9 +58,10 @@ plus wrapping, selection and field alignment.
 - `QLabel`, `QLineEdit`, buttons and `QPainter::drawText`: auto direction;
   labels and fields mirror their alignment for right-to-left text.
 - Item views (`QTreeWidget` rows): left-to-right base, left aligned.
-- Qt 6.4.2's FreeType engine on Linux drew family, flag and skin-tone emoji
-  sequences as their parts; the test skips those three cases. What Qt 6.5.3
-  (the released C++ client) does is for the `oracle-qt` run to say.
+- Qt 6.4.2 draws family, flag and skin-tone emoji sequences as the one
+  picture the colour font has for them, as epaint does; the test checks their
+  positions too (item 421 found the earlier note here wrong). Sequences whose
+  first character comes from a text font are another matter: `docs/emoji.md`.
 
 ## Left to do
 

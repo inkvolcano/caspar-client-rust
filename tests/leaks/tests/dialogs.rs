@@ -66,7 +66,9 @@ const DIALOGS: &[(Command, &str, Close)] = &[
         "Nothing has been checked yet.",
         Close::Button("Close"),
     ),
-    (Command::About, "About CasparCG Client", Close::Button("OK")),
+    // Closed by its title bar: in the embedded window the OK row at
+    // AboutDialog.ui's y 245 falls under the drawn title (sent to item 400).
+    (Command::About, "About", Close::TitleBar),
 ];
 
 struct Dialogs {

@@ -13,7 +13,7 @@ where a client shows no window still says why.
 | No servers in the database | as first start | as first start | as first start |
 | Every server disconnected | each server's row with red lamps and Connect; lock rows per server | same rows and texts | unchanged |
 | Connected server, empty Library | Audio (0) ... Presets (0) | same counts | unchanged |
-| Last start never finished | warning box "The client did not finish starting last time." before anything else, Safe Start default | **no box at all on Linux** without zenity (rfd failed, logged `Failed to open zenity dialog`, started normally); a native box elsewhere | the same box as C++: the window opens as the box (443 px wide, Fusion light grey, Qt's warning triangle, Safe Start default, Esc/close = Start Normally), then becomes the main window |
+| Last start never finished | warning box "The client did not finish starting last time." before anything else, Safe Start default | **no box at all on Linux** without zenity (rfd failed, logged `Failed to open zenity dialog`, started normally); a native box elsewhere | the same box as C++: the window opens as the box (443 px wide, Fusion light grey, Fusion's warning triangle, Safe Start default, Esc/close = Start Normally), then becomes the main window |
 | Safe start chosen | status line "SAFE START: ... are off. ..." at 1.5 s, title " - SAFE START" | same text, but the line ended in "..." | cut at the bar's edge as Qt's label is |
 | Last session did not close | status line "The client did not close normally last time. ..." | same text, ended in "..." | cut at the edge |
 | Database is not a database | `qFatal` "Failed to execute sql query: CREATE TABLE BlendMode ..." and no window | window up, status line "Unable to open database: ..." | unchanged: nick decided to keep it (Q13) |
@@ -33,12 +33,11 @@ Pictures: [safe start question](../visual/states/safe-start-question.png)
   allows one event loop, so it cannot be a separate window first) and builds
   the client from the answer. The box is `caspar_common::dialog::MessageBox`
   drawn with the new `MessageBox::show_in` (the box's own window), in
-  Fusion's light look because the C++ box comes before `loadStyleSheets`.
+  Fusion's light look because the C++ box comes before `loadStyleSheets`,
+  with Fusion's warning picture and the box's warning sound. As in
+  Main.cpp, the startup markers are written and `startClock` starts only
+  once the box is answered, so a second launch while it is up asks too.
   The DIFFERENCES entry `ui/safe-start-question-platform-s-message` is gone.
-- **Qt's warning triangle.** `QStyle::SP_MessageBoxWarning` without an icon
-  theme is Qt's own `warning_xpm`; it is now
-  `caspar_common::dialog::QT_WARNING_XPM`, read pixel for pixel off the C++
-  box, and every Rust warning box paints it instead of an amber disc.
 - **The Inspector of a fresh window.** The C++ client sends no
   `emptyRundown` for the empty "New Rundown" it opens with, so its Output form
   shows the `.ui` values (Video layer 0). The window no longer sends one on

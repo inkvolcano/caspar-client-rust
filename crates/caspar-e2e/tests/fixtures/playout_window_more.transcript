@@ -22,6 +22,7 @@ STOP 1-10
 shadow: STOP 1-10
 == pulse 2
 PLAY 1-10 "CG1080I50" CUT 0 Linear RIGHT
+CLEAR 2-10
 shadow: PLAY 1-10 "CG1080I50" CUT 0 Linear RIGHT
 == key F10
 CLEAR 1-10
@@ -30,10 +31,13 @@ shadow: CLEAR 1-10
 CLEAR 1-10
 shadow: CLEAR 1-10
 == keyheld shift F2
+PLAY 2-10 "CG1080I50" CUT 0 Linear RIGHT
+shadow: PLAY 2-10 "CG1080I50" CUT 0 Linear RIGHT
 == keyheld shift F3
 LOADBG 2-10 "CG1080I50" CUT 0 Linear RIGHT
 shadow: LOADBG 2-10 "CG1080I50" CUT 0 Linear RIGHT
 == key F2
+CLEAR 2-10
 PLAY 1-10
 shadow: PLAY 1-10
 == key F12
@@ -66,6 +70,7 @@ STOP 1-11
 shadow: STOP 1-11
 == pulse 2
 PLAY 1-11 "AMB" CUT 0 Linear RIGHT
+CLEAR 2-11
 shadow: PLAY 1-11 "AMB" CUT 0 Linear RIGHT
 == key F10
 CLEAR 1-11
@@ -74,10 +79,13 @@ shadow: CLEAR 1-11
 CLEAR 1-11
 shadow: CLEAR 1-11
 == keyheld shift F2
+PLAY 2-11 "AMB" CUT 0 Linear RIGHT
+shadow: PLAY 2-11 "AMB" CUT 0 Linear RIGHT
 == keyheld shift F3
 LOADBG 2-11 "AMB" CUT 0 Linear RIGHT
 shadow: LOADBG 2-11 "AMB" CUT 0 Linear RIGHT
 == key F2
+CLEAR 2-11
 PLAY 1-11
 shadow: PLAY 1-11
 == key F12
@@ -104,11 +112,13 @@ shadow: CG 1-12 UPDATE 1 "<templateData><componentData id=\"f0\"><data id=\"text
 CG 1-12 INVOKE 1 ""
 shadow: CG 1-12 INVOKE 1 ""
 == key F8
+CG 2-12 ADD 1 "CASPAR_TEXT" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Jane Doe\"/></componentData></templateData>"
 == key F1
 CG 1-12 STOP 1
 shadow: CG 1-12 STOP 1
 == pulse 2
 CG 1-12 ADD 1 "CASPAR_TEXT" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Jane Doe\"/></componentData></templateData>"
+CLEAR 2-12
 shadow: CG 1-12 ADD 1 "CASPAR_TEXT" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Jane Doe\"/></componentData></templateData>"
 == key F10
 CG 1-12 REMOVE 1
@@ -117,10 +127,13 @@ shadow: CG 1-12 REMOVE 1
 CLEAR 1-12
 shadow: CLEAR 1-12
 == keyheld shift F2
+CG 2-12 ADD 1 "CASPAR_TEXT" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Jane Doe\"/></componentData></templateData>"
+shadow: CG 2-12 ADD 1 "CASPAR_TEXT" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Jane Doe\"/></componentData></templateData>"
 == keyheld shift F3
 CG 2-12 ADD 1 CASPAR_TEXT "0" "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Jane Doe\"/></componentData></templateData>"
 shadow: CG 2-12 ADD 1 CASPAR_TEXT "0" "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Jane Doe\"/></componentData></templateData>"
 == key F2
+CLEAR 2-12
 CG 1-12 PLAY 1
 shadow: CG 1-12 PLAY 1
 == key F12
@@ -220,6 +233,7 @@ STOP 1-14
 shadow: STOP 1-14
 == pulse 2
 PLAY 1-14 "CG1080I50" CUT 0 Linear RIGHT
+CLEAR 2-14
 shadow: PLAY 1-14 "CG1080I50" CUT 0 Linear RIGHT
 == key F10
 CLEAR 1-14
@@ -228,10 +242,13 @@ shadow: CLEAR 1-14
 CLEAR 1-14
 shadow: CLEAR 1-14
 == keyheld shift F2
+PLAY 2-14 "CG1080I50" CUT 0 Linear RIGHT
+shadow: PLAY 2-14 "CG1080I50" CUT 0 Linear RIGHT
 == keyheld shift F3
 LOADBG 2-14 "CG1080I50" CUT 0 Linear RIGHT
 shadow: LOADBG 2-14 "CG1080I50" CUT 0 Linear RIGHT
 == key F2
+CLEAR 2-14
 PLAY 1-14
 shadow: PLAY 1-14
 == key F12

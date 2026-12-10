@@ -1,9 +1,10 @@
 //! Drawing the Library with egui.
 //!
-//! Layout, top to bottom, as `LibraryWidget`'s constructor arranges it: a tab
-//! header reading "Library" with the panel menu at its right; the default
-//! channel and layer for drops; the tool box of seven pages, one open at a
-//! time; and the filter row (filter, sort, device filter).
+//! Layout, top to bottom, as `LibraryWidget`'s constructor arranges it: the
+//! `tabWidgetLibrary` tab bar with one tab, "Library", and the panel menu in
+//! its corner; then, in the tab's page, the default channel and layer for
+//! drops; the tool box of seven pages, one open at a time; and the filter
+//! row (filter, sort, device filter).
 
 use caspar_common::media_listing::SortBy;
 use egui::{Align, Color32, Layout, Rect, Sense, Stroke, StrokeKind, Ui, Vec2};
@@ -12,8 +13,7 @@ use caspar_common::text_fit;
 
 use crate::style::{MEDIA_ROW_HEIGHT, TOOLBOX_TAB_HEIGHT, TOOL_ROW_HEIGHT};
 
-use crate::drag::LibraryDrag;
-use crate::panel::{LibraryPanel, MenuAction, MenuEntry, Modifiers};
+use crate::panel::{LibraryPanel, MenuAction, MenuEntry, Modifiers, ScrollHint};
 use crate::rows::{col, Page};
 use crate::view_model::LibraryViewModel;
 
@@ -42,22 +42,53 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         self.load_once();
 
         if self.collapsed {
+            // PanelHelper::setPanelCollapsed: only the tab bar is left.
             if self.own_header {
-                self.header_ui(ui);
+                self.tab_bar_ui(ui);
             }
             return;
         }
 
-        // The tab widget's pane round the page: its sides and bottom border.
+        // The tab bar's room first; it is drawn after the page so its ≡ is
+        // the last Tab stop, as the constructor adds the corner widget last.
         let full = ui.available_rect_before_wrap();
-        let page = crate::style::paint_pane(ui.painter(), full, &self.style);
+        let bar_height = if self.own_header {
+            tab_bar(&self.titles_for_bar()).total_height(ui)
+        } else {
+            0.0
+        };
+        let bar = Rect::from_min_size(full.min, Vec2::new(full.width(), bar_height));
+        let pane = Rect::from_min_max(egui::pos2(full.left(), bar.bottom()), full.max);
+        // The tab widget's pane round the page: its sides and bottom border.
+        let page = crate::style::paint_pane(ui.painter(), pane, &self.style);
         let mut page_ui = ui.new_child(
             egui::UiBuilder::new()
                 .max_rect(page)
                 .layout(Layout::top_down(Align::Min)),
         );
         self.page_ui(&mut page_ui);
+        if self.own_header {
+            let mut bar_ui = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(bar)
+                    .layout(Layout::top_down(Align::Min)),
+            );
+            self.tab_bar_ui(&mut bar_ui);
+        }
         ui.allocate_rect(full, Sense::hover());
+    }
+
+    fn titles_for_bar(&self) -> [String; 1] {
+        [PANEL_TITLE.to_string()]
+    }
+
+    /// `tabWidgetLibrary`'s bar: the one "Library" tab, transparent in Flat
+    /// (`#tabWidgetLibrary QTabBar::tab`), the theme's selected tab in Curve
+    /// and Light, 3 px under its title (`:selected { padding-bottom }`), and
+    /// the ≡ corner button with the panel menu.
+    fn tab_bar_ui(&mut self, ui: &mut Ui) {
+        let titles = self.titles_for_bar();
+        tab_bar(&titles).show(ui, |ui| self.menu_entries(ui));
     }
 
     /// The tab page: channel row, tool box and filter row.
@@ -69,21 +100,8 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         // filter, then the other trees), then the device filter, then what
         // the constructor adds in its order: the CH and L spin boxes and the
         // ≡ menu button. The sort combo is Qt::NoFocus. egui tabs in the
-        // order widgets register, so the header's and the channel row's
-        // space is reserved here and they are drawn last.
-        let header = self.own_header.then(|| {
-            let rect = ui
-                .allocate_exact_size(
-                    Vec2::new(
-                        ui.available_width(),
-                        text_fit::height(ui, HEADER_ROW_HEIGHT, 5.0),
-                    ),
-                    Sense::hover(),
-                )
-                .0;
-            ui.separator();
-            rect
-        });
+        // order widgets register, so the channel row's space is reserved
+        // here and it is drawn last (the tab bar after the whole page).
         let channel_row = ui
             .allocate_exact_size(
                 Vec2::new(
@@ -109,11 +127,6 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         ui.scope_builder(egui::UiBuilder::new().max_rect(channel_row), |ui| {
             self.channel_row_ui(ui);
         });
-        if let Some(header) = header {
-            ui.scope_builder(egui::UiBuilder::new().max_rect(header), |ui| {
-                self.header_row_ui(ui);
-            });
-        }
         self.keyboard(ui);
     }
 
@@ -133,7 +146,9 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         response.widget_info(|| {
             egui::WidgetInfo::labeled(egui::accesskit::Role::Tree, true, page.initial_title())
         });
-        if response.gained_focus() {
+        // egui's gained_focus misses focus given back between frames (the
+        // menu bar or a context menu closing), so compare with our own note.
+        if response.has_focus() && self.focus != Some(page) {
             self.focus = Some(page);
             // Tab (not a click) into a tree with no current row: its first
             // row becomes current, unselected (`focusInEvent`).
@@ -159,34 +174,24 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         }
     }
 
-    fn header_ui(&mut self, ui: &mut Ui) {
-        self.header_row_ui(ui);
-        ui.separator();
-    }
-
-    fn header_row_ui(&mut self, ui: &mut Ui) {
-        ui.horizontal(|ui| {
-            ui.strong("Library");
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                self.menu_button(ui);
-            });
-        });
-    }
-
-    /// The ≡ panel menu (`menuButton`, the tab widget's corner widget):
-    /// Collapse / Expand. Drawn in the header row, or by a host that shows
-    /// the title in its own tab bar (see [`LibraryPanel::set_own_header`]).
+    /// The ≡ panel menu (`menuButton`, the tab widget's corner widget) as a
+    /// plain button, for a host that draws the panel's title itself (see
+    /// [`LibraryPanel::set_own_header`]).
     pub fn menu_button(&mut self, ui: &mut Ui) -> egui::Response {
-        ui.menu_button("\u{2261}", |ui| {
-            caspar_common::panel_layout_menu::ui::entries(ui, "Library");
-            let text = if self.collapsed { "Expand" } else { "Collapse" };
-            if ui.button(text).clicked() {
-                self.toggle_collapsed();
-                ui.close();
-            }
-        })
-        .response
-        .accessible_name("Menu")
+        ui.menu_button("\u{2261}", |ui| self.menu_entries(ui))
+            .response
+            .accessible_name("Menu")
+    }
+
+    /// The panel menu: `PanelHelper::addMoveActions`, a separator, then
+    /// Collapse / Expand.
+    fn menu_entries(&mut self, ui: &mut Ui) {
+        caspar_common::panel_layout_menu::ui::entries(ui, "Library");
+        let text = if self.collapsed { "Expand" } else { "Collapse" };
+        if ui.button(text).clicked() {
+            self.toggle_collapsed();
+            ui.close();
+        }
     }
 
     fn channel_row_ui(&mut self, ui: &mut Ui) {
@@ -361,16 +366,30 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         let height = row_height(ui, page);
         let mut area = egui::ScrollArea::vertical()
             .id_salt(page.tree_name())
-            .auto_shrink([false, false]);
+            .auto_shrink([false, false])
+            // Item 282: a wheel notch moves three of Qt's steps for these rows.
+            .wheel_scroll_multiplier(caspar_common::wheel::multiplier(
+                ui.ctx(),
+                caspar_common::wheel::list_factor(height),
+            ));
         // `scrollTo(current, EnsureVisible)` after a keyboard move: the least
         // scrolling that shows the whole row.
-        if let Some((_, to)) = self.reveal.take_if(|(p, _)| *p == page) {
-            let (viewport, offset) = self.tree_views[page.index()];
-            let top = to as f32 * height;
-            if top < offset {
-                area = area.vertical_scroll_offset(top);
-            } else if top + height > offset + viewport {
-                area = area.vertical_scroll_offset(top + height - viewport);
+        if let Some((_, row, hint)) = self.reveal.take_if(|(p, _, _)| *p == page) {
+            if let Some(to) = visible.iter().position(|&r| r == row) {
+                let (viewport, offset) = self.tree_views[page.index()];
+                let top = to as f32 * height;
+                match hint {
+                    ScrollHint::PositionAtTop => {
+                        area = area.vertical_scroll_offset(top);
+                    }
+                    ScrollHint::EnsureVisible if top < offset => {
+                        area = area.vertical_scroll_offset(top);
+                    }
+                    ScrollHint::EnsureVisible if top + height > offset + viewport => {
+                        area = area.vertical_scroll_offset(top + height - viewport);
+                    }
+                    ScrollHint::EnsureVisible => {}
+                }
             }
         }
         let scrolled = area.show_rows(ui, height, visible.len(), |ui, range| {
@@ -395,7 +414,8 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                 if response.secondary_clicked() {
                     secondary = Some(row);
                 }
-                if response.drag_started() {
+                // Qt's 10 px, not egui's 6 px or a long press.
+                if caspar_common::drag_look::drag_started(&response) {
                     drag_started = Some(row);
                 }
                 if let Some(entries) = &menu {
@@ -458,24 +478,8 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             }
         }
 
-        // What is being dragged, beside the pointer.
-        if let Some(payload) = egui::DragAndDrop::payload::<LibraryDrag>(ui.ctx()) {
-            if let Some(pos) = ui.ctx().pointer_interact_pos() {
-                let count = payload.data.split(';').count();
-                let label = if count == 1 {
-                    "1 item".to_string()
-                } else {
-                    format!("{count} items")
-                };
-                egui::Area::new(ui.scope_id().with("caspar-library-drag"))
-                    .order(egui::Order::Tooltip)
-                    .fixed_pos(pos + Vec2::new(12.0, 8.0))
-                    .interactable(false)
-                    .show(ui.ctx(), |ui| {
-                        egui::Frame::popup(ui.style()).show(ui, |ui| ui.label(label));
-                    });
-            }
-        }
+        // Nothing travels with the cursor but the drag cursor: the Library
+        // trees' QDrag has no pixmap (see caspar_common::drag_look).
     }
 
     fn row_ui(&self, ui: &mut Ui, page: Page, row: usize, enabled: bool) -> egui::Response {
@@ -587,10 +591,12 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             // clearButtonEnabled: the clear button sits inside the field. It
             // only empties the box; as in the original, the lists change
             // when Enter is pressed.
-            let response =
+            let edit =
                 caspar_common::line_edit::line_edit_with_clear(ui, &mut self.filter, |edit| {
                     edit.hint_text("Filter the Library").desired_width(width)
-                })
+                });
+            let filter_returned = edit.return_pressed;
+            let response = edit
                 .response
                 // The placeholder is the field's only text (Qt reads it too).
                 .accessible_name("Filter the Library");
@@ -605,7 +611,8 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             if response.has_focus() || response.gained_focus() {
                 self.focus = None;
             }
-            if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+            // returnPressed: the field keeps the focus, as a QLineEdit does.
+            if filter_returned {
                 self.filter_library();
             }
             if self.page != Page::Tools {
@@ -681,6 +688,11 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
 
     fn keyboard(&mut self, ui: &mut Ui) {
         let Some(page) = self.focus else { return };
+        // An open menu (the right-click one keeps the tree focused) has the
+        // keyboard, as a QMenu grabs it: the tree behind sees no keys.
+        if egui::Popup::is_any_open(ui.ctx()) {
+            return;
+        }
         let tree = tree_focus_id(page);
         if page != self.page
             || ui
@@ -707,8 +719,17 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
     }
 }
 
-/// Height of the header row: the 22x22 ≡ button.
-const HEADER_ROW_HEIGHT: f32 = 22.0;
+/// The tab's title (`tabWidgetLibrary->addTab(tabPage, "Library")`).
+const PANEL_TITLE: &str = "Library";
+
+/// `tabWidgetLibrary`'s bar: its tabs are transparent in Flat, selected or
+/// not, and its `::pane` rule (`top: 0px`) puts the pane's line on a row of
+/// its own under the 23 px tab.
+fn tab_bar(titles: &[String]) -> caspar_common::panel_tabs::TabBar<'_> {
+    caspar_common::panel_tabs::TabBar::new(titles, 0)
+        .plain_selected()
+        .flush_top()
+}
 /// Height of the CH/L row: 22 px spin boxes plus the row's 2 px margins.
 const CHANNEL_ROW_HEIGHT: f32 = 26.0;
 /// `spinCh->setFixedSize(45, 22)`.
@@ -718,7 +739,7 @@ pub const LAYER_SPIN_SIZE: Vec2 = Vec2::new(50.0, 22.0);
 
 /// The fixed sizes above, grown when the font size setting needs more room
 /// (`caspar_common::text_fit`); at the 12 px default they are the original's.
-fn row_height(ui: &Ui, page: Page) -> f32 {
+pub(crate) fn row_height(ui: &Ui, page: Page) -> f32 {
     if page == Page::Tools {
         text_fit::height(ui, TOOL_ROW_HEIGHT, 0.0)
     } else {
@@ -794,8 +815,9 @@ mod tests {
         assert!(filter.top() > 500.0, "{filter:?}");
         assert_eq!(panel.focus, None);
 
-        // Keep tabbing: the 45x22 and 50x22 spin boxes, then the ≡ button,
-        // come last; the sort combo is skipped.
+        // Keep tabbing: the 45x22 and 50x22 spin boxes, then the tab bar
+        // (its one tab, then the 22x22 ≡ corner button) come last; the sort
+        // combo is skipped.
         let mut sizes = Vec::new();
         for _ in 0..8 {
             let Some((id, rect)) = frame(&ctx, &mut panel, vec![tab()]) else {
@@ -807,9 +829,10 @@ mod tests {
             sizes.push(rect.size());
         }
         let n = sizes.len();
-        assert!(n >= 3, "{sizes:?}");
-        assert_eq!(sizes[n - 3], CHANNEL_SPIN_SIZE);
-        assert_eq!(sizes[n - 2], LAYER_SPIN_SIZE);
+        assert!(n >= 4, "{sizes:?}");
+        assert_eq!(sizes[n - 4], CHANNEL_SPIN_SIZE, "{sizes:?}");
+        assert_eq!(sizes[n - 3], LAYER_SPIN_SIZE, "{sizes:?}");
+        assert_eq!(sizes[n - 1], Vec2::splat(22.0), "the ≡ last: {sizes:?}");
         assert!(
             !sizes.iter().any(|s| s.x >= 130.0),
             "sort combo in {sizes:?}"
@@ -977,6 +1000,12 @@ mod tests {
         );
         let texts = painted_after(&ctx, &mut panel);
         assert!(!texts.iter().any(|t| t == "Add item"), "menu closed");
+        // The tree has the keyboard again (QApplication::closePopup gives
+        // the focus back): Down goes to the next tool.
+        let at = panel.tree(Page::Tools).current();
+        frame(&ctx, &mut panel, vec![key(egui::Key::ArrowDown)]);
+        frame(&ctx, &mut panel, Vec::new());
+        assert_ne!(panel.tree(Page::Tools).current(), at, "focus came back");
     }
 
     /// The texts one more frame of `panel` paints in `ctx`.
@@ -1071,13 +1100,17 @@ mod tests {
     // difference: panel-library/one-header-window
     #[test]
     fn the_header_row_is_drawn_only_when_the_host_asks_for_it() {
+        // Its own: the tab widget's bar with the one "Library" tab (the ≡
+        // is painted as Qt's glyph, not text).
         let mut panel = LibraryPanel::new(MockViewModel::new());
+        // "Library" is also the Tools tree's first category.
+        let count = |texts: &[String]| texts.iter().filter(|t| *t == "Library").count();
         let own = painted_texts(&mut panel);
-        assert!(own.iter().any(|t| t == "\u{2261}"), "{own:?}");
+        assert_eq!(count(&own), 2, "{own:?}");
 
         panel.set_own_header(false);
         let hosted = painted_texts(&mut panel);
-        assert!(!hosted.iter().any(|t| t == "\u{2261}"), "{hosted:?}");
+        assert_eq!(count(&hosted), 1, "{hosted:?}");
         // The host draws the menu button in its own tab bar.
         let ctx = egui::Context::default();
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {

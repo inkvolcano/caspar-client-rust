@@ -377,8 +377,10 @@ impl<C: RundownCommand> Rundown<C> {
     /// it had none: what a Ctrl+drag carries to [`Rundown::drop_linked_clones`].
     pub fn clone_sources(&mut self) -> Vec<crate::item::Item<C>> {
         let mut sources = Vec::new();
-        for id in self.selected.clone() {
-            if self.tree.is_group(id) {
+        // `selectedItems()`, in the order the rows were picked: the clones
+        // go in in that order (dropMimeData's Ctrl branch).
+        for id in self.selection_order.clone() {
+            if !self.tree.contains(id) || self.tree.is_group(id) {
                 continue;
             }
             self.ensure_clone_group_id(id);

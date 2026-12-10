@@ -108,7 +108,8 @@ fn shift_held() -> bool {
 }
 
 /// The startup guard of `main`: read the markers, log what was found and
-/// write the starting marker. Returns the guard, whether this is a safe start
+/// write the starting marker, unless the window must ask first (then the
+/// window writes it after the answer). Returns the guard, whether this is a safe start
 /// (Shift held), whether the window must first ask for one (a start that
 /// never finished), and what the last run left. The question itself is the
 /// window's ([`caspar_ui::Options::ask_safe_start`]).
@@ -124,7 +125,13 @@ fn startup_check(home: &std::path::Path) -> (StartupGuard, bool, bool, Last) {
     if last == Last::DidNotClose {
         log::warn!("The last session did not close normally");
     }
-    guard.begin();
+    // As Main.cpp, the markers are written once the question (if any) is
+    // answered: while it is up, the last start's marker still says that
+    // start failed, so a second launch asks too. The window writes them
+    // after the answer.
+    if !ask {
+        guard.begin();
+    }
     (guard, safe, ask, last)
 }
 
@@ -180,6 +187,9 @@ fn main() -> ExitCode {
 
     let home = home_dir();
     let (guard, safe_start, ask_safe_start, last) = startup_check(&home);
+    // `startClock`: after the startup guard (the window restarts it after
+    // the question, when there is one).
+    let started_at = std::time::Instant::now();
 
     let database = database_source(&args, home);
 
@@ -194,6 +204,8 @@ fn main() -> ExitCode {
         did_not_close: last == Last::DidNotClose,
         start_commands: Vec::new(),
         ask_safe_start,
+        started_at: Some(started_at),
+        no_system_emoji: false,
     };
     let result = caspar_ui::run(options);
     // The window and the QProcess children it owned are gone with

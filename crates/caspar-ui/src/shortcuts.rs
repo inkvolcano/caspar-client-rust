@@ -216,6 +216,25 @@ impl Keyboard {
         &self.map
     }
 
+    /// The shortcuts that are Alt and one printable key (enabled ones, by
+    /// the key in upper case), with whether each is an `ApplicationShortcut`.
+    /// They share Qt's shortcut map with the `&` mnemonics, so a mnemonic on
+    /// the same key makes both ambiguous (see `caspar_common::mnemonic`).
+    pub fn alt_letters(&self) -> Vec<(char, bool)> {
+        self.map
+            .entries()
+            .iter()
+            .filter(|e| e.enabled && e.scope != Scope::RundownSearch)
+            .filter_map(|e| match e.sequence.keys.as_slice() {
+                [Combo { key, mods }] if *mods == Mods::ALT && (0x20..0x7f).contains(key) => {
+                    let c = char::from(u8::try_from(*key).ok()?);
+                    Some((c.to_ascii_uppercase(), e.scope == Scope::Application))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
     /// The release hotkeys being held.
     pub fn arming(&self) -> &Arming {
         &self.arming
