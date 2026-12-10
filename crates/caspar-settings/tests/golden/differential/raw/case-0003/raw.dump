@@ -1,0 +1,6 @@
+Keyb=string:\u{3d}@Variant\u{28}garbage\u{29}@Variant\u{28}\u{29}@Variant\u{28}\u{0}\u{0}\u{0}\u{a}\u{0}\u{0}\u{0}\u{2}\u{0}h\u{29}
+ab\u{1}F3AC=int:42
+x y\u{9}"q"=stringlist[2]:"|%41
+groups:
+keys:Keyb|ab\u{1}F3AC|x y\u{9}"q"
+status:ok

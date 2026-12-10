@@ -1,0 +1,7 @@
+#hash/GENERAL=string:-3.0473200392537678e+32
+k\u{3d}v/\u{65e5}\u{672c}\u{9}=string:
+\u{e000}%25/\u{dbff}\u{dfff}=bytes:e14afe74
+\u{ffff}\u{20ac}/semi\u{3b}colon=string:2290917
+groups:#hash|k\u{3d}v|\u{e000}%25|\u{ffff}\u{20ac}
+keys:
+status:ok
