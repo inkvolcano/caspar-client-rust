@@ -9,6 +9,9 @@
 //! an argument list without dashes is a normal start.
 #![no_main]
 
+/// What caspar-client's main.rs imports from caspar-ui for the file below.
+const APPLICATION_NAME: &str = "CasparCG Client";
+
 #[allow(dead_code)]
 #[path = "../../crates/caspar-client/src/command_line.rs"]
 mod command_line;
