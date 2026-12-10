@@ -4928,8 +4928,10 @@ dependencies = [
  "if-addrs",
  "libc",
  "md-5",
+ "regex",
  "socket2",
  "tokio",
+ "unicode-segmentation",
  "winreg 0.55.0",
 ]
 

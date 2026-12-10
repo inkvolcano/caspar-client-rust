@@ -305,18 +305,10 @@ fn search_bar(
         show_search(ui.ctx());
     }
     // showSearch's selectAll: the next key typed replaces the text.
-    if ui
+    let select_all = ui
         .ctx()
         .data_mut(|d| d.remove_temp::<()>(select_all_key()))
-        .is_some()
-    {
-        let mut edit = egui::text_edit::TextEditState::load(ui.ctx(), field_id).unwrap_or_default();
-        edit.cursor
-            .set_char_range(Some(egui::text_selection::CCursorRange::select_all_str(
-                &state.search.text,
-            )));
-        edit.store(ui.ctx(), field_id);
-    }
+        .is_some();
     // setupSearchBar: margins 4,2,4,2, spacing 4; field (stretch 1), ▲, ▼,
     // count label, added left to right so Tab goes field → ▲ → ▼.
     egui::Frame::NONE
@@ -333,6 +325,7 @@ fn search_bar(
                     &mut state.search.text,
                     |edit| {
                         edit.id(field_id)
+                            .select_all(select_all)
                             .hint_text("Find in all rundowns...")
                             .desired_width(width)
                             .configure(|e| e.min_size(vec2(0.0, 20.0)))

@@ -706,8 +706,10 @@ impl<'t> TextField<'t> {
             .return_key(None)
             .event_filter(EventFilter {
                 tab: tab_inserts,
+                // No arrow moves the focus out of a field (Qt): a line
+                // edit's Up and Down go to the window, unfocused.
                 horizontal_arrows: true,
-                vertical_arrows: multiline,
+                vertical_arrows: true,
                 escape: false,
             })
             .lock_focus(tab_inserts);
