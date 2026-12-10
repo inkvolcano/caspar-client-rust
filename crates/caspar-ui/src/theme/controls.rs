@@ -127,6 +127,7 @@ pub fn from_palette(theme: Theme, palette: &super::Palette) -> ControlStyle {
     style.button.hover_border = Some(highlight);
     style.arrow = text;
     style.disabled_text = palette.disabled.to_color32();
+    style.focus = Some(highlight);
     style
 }
 
@@ -229,6 +230,7 @@ pub fn from_stylesheet(sheet: &Stylesheet, theme: Theme) -> ControlStyle {
         button,
         arrow: image_tint,
         disabled_text,
+        focus: None,
     }
 }
 
@@ -261,6 +263,7 @@ mod tests {
                     assert_eq!(field.border, text);
                 }
                 assert_eq!(style.disabled_text, palette.disabled.to_color32());
+                assert_eq!(style.focus, Some(palette.selection.to_color32()));
                 assert_eq!(style.arrow, text);
                 assert_eq!(style.indicator.tick, text);
                 assert_eq!(palette.disabled_alpha(), 0.5);

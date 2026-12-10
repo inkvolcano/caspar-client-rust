@@ -101,7 +101,7 @@ impl Widget for CheckBox<'_> {
                 painter.rect_stroke(
                     indicator.expand(1.0),
                     0.0,
-                    ui.visuals().selection.stroke,
+                    crate::style::focus_stroke(ui, &s),
                     egui::StrokeKind::Outside,
                 );
             }

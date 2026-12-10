@@ -38,6 +38,14 @@
   controls (`caspar_widgets`: push buttons, check boxes, combo and spin
   boxes) take the fade off and paint Qt's disabled look exactly (item 410,
   `theme/states.rs`). <!-- difference: ui/egui-disabled-widgets-faded -->
+- **egui's own widgets show the pressed look on a focused widget while a
+  mouse button is held elsewhere.** egui draws a widget `active` both while
+  it is held and while it has keyboard focus; Qt shows `:pressed` for the
+  press only and nothing for focus. `active` is therefore the normal look,
+  and while a mouse button is down the `:pressed` look (`theme::follow_press`),
+  so a held button looks as Qt's; for that moment a focused egui widget
+  elsewhere shows it too. Under high contrast a focused egui widget is
+  outlined in the highlight, as Windows draws focus. <!-- difference: ui/egui-active-press-and-focus -->
 - **A ticked check box shows its tick in Light.** The C++ Light style sheet
   draws `QCheckBox::indicator` white and puts `CheckboxChecked.png`, a white
   tick, on it, so a ticked box looks empty (C++ known issue 98). Here the tick
