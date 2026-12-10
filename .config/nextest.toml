@@ -1,0 +1,15 @@
+# cargo-nextest settings (docs/testing/ci-speed.md). Locally `cargo nextest run`
+# uses the default profile; CI uses `--profile ci`.
+
+[profile.ci]
+# Run every test even after a failure, as `cargo test --no-fail-fast` did.
+fail-fast = false
+# Report a test as slow after a minute, kill it after ten: a hung window test
+# fails by name instead of running into the job's timeout.
+slow-timeout = { period = "60s", terminate-after = 10 }
+# No retries: a flaky test must show as red (docs/testing/flakes.md).
+retries = 0
+# Print the output of failing tests at the end, where the log is read.
+failure-output = "immediate-final"
+status-level = "fail"
+final-status-level = "slow"

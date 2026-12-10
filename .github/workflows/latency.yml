@@ -16,7 +16,11 @@ name: Latency
 on:
   push:
     branches: [main]
+    paths-ignore: ["**/*.md"]
   pull_request:
+    # A change to Markdown only (docs, DIFFERENCES.md) builds and runs nothing
+    # this workflow measures (docs/testing/ci-speed.md).
+    paths-ignore: ["**/*.md"]
   schedule:
     - cron: "53 3 * * *"
   workflow_dispatch:
@@ -32,9 +36,14 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same pull request cancels the run it replaces. Pushes to
+# main share one group: a running main run finishes, a newer merge replaces one
+# still waiting. Schedules and dispatches are never cancelled (they used to
+# share main's ref group and could be cancelled by a merge;
+# docs/testing/ci-speed.md).
 concurrency:
-  group: latency-${{ github.ref }}
-  cancel-in-progress: true
+  group: latency-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main') || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -51,6 +60,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
+          # Pull requests restore the cache but never save one (docs/testing/ci-speed.md).
+          save-if: ${{ github.event_name != 'pull_request' }}
           key: latency
 
       - name: Harness packages

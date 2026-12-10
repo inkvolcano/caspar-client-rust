@@ -47,12 +47,13 @@ env:
   CASPAR_UPDATE_SOURCE: inkvolcano/casparcg-builds
 
 # A newer push to the same pull request cancels the run it replaces, so the
-# runner queue only holds runs of current code. Runs on main, schedules and
-# dispatches are never cancelled: every merge commit gets a result
-# (docs/testing/flakes.md). Called from another workflow, the caller's name
+# runner queue only holds runs of current code. Pushes to main share one group:
+# a newer merge replaces a run still waiting for a runner, a running one
+# finishes. Schedules, dispatches and releases are never cancelled
+# (docs/testing/ci-speed.md). Called from another workflow, the caller's name
 # keeps this group apart from the caller's own.
 concurrency:
-  group: release-unix-${{ github.event.pull_request.number || github.sha }}-${{ github.workflow }}
+  group: release-unix-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main') || github.sha }}-${{ github.workflow }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -65,6 +66,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
+          # Pull requests restore the cache but never save one (docs/testing/ci-speed.md).
+          save-if: ${{ github.event_name != 'pull_request' }}
           key: release-linux
 
       # The release feature set (caspar-client's `release`: NDI and preview
@@ -174,6 +177,8 @@ jobs:
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
         with:
+          # Pull requests restore the cache but never save one (docs/testing/ci-speed.md).
+          save-if: ${{ github.event_name != 'pull_request' }}
           key: release-macos-${{ matrix.arch }}
 
       # Line tables left in the object files (unpacked), which the Symbols

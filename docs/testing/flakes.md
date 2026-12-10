@@ -44,7 +44,10 @@ concurrency:
 ```
 
 A newer push to a pull request cancels that pull request's older run; runs on
-main, schedules and dispatches are never cancelled. `release-unix` and
+main, schedules and dispatches are never cancelled. (Since item 360, pushes to
+main share one group per workflow, so a newer merge replaces a main run that is
+still waiting for a runner; a running one still finishes. See
+[ci-speed.md](ci-speed.md).) `release-unix` and
 `release-windows` are also called by other workflows, so their group adds
 `${{ github.workflow }}` (the caller's name): with the caller's group and the
 called workflow's group the same, the two would wait on (or cancel) each
