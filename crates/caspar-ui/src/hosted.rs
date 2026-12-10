@@ -10,6 +10,7 @@
 //! Panel crates that land later add a field here and an arm in
 //! `panels::draw`; nothing else in the window needs to change.
 
+use crate::color::ToColor32;
 use std::collections::BTreeMap;
 
 use caspar_core::events::{
@@ -33,7 +34,6 @@ use caspar_panel_status::status_bar::StatusBar;
 use caspar_updater::process_control::Running;
 use eframe::egui::Color32;
 
-use crate::color;
 use crate::config::Config;
 use crate::rundown_vm::CoreRundownVm;
 use crate::services::Services;
@@ -116,9 +116,9 @@ impl Library {
         let mut panel = LibraryPanel::new(
             DbViewModel::new(core.database.clone()).with_devices(move || devices.device_models()),
         );
-        for device in core.devices.device_models() {
-            panel.on_device_added(&device.address);
-        }
+        // The Device table as DeviceManager::initialize read it, so the
+        // server filter lists what the original's deviceAdded calls did.
+        panel.on_devices_at_start(&core.database.get_devices());
         panel.load_library();
         Library::Db {
             panel,
@@ -366,7 +366,7 @@ pub fn clock_settings(config: &Config) -> ClockSettings {
 }
 
 fn colour(config: &Config, name: &str) -> Option<Color32> {
-    color::parse(config.get(name)).map(|c| c.to_color32())
+    qtcompat::color::from_style_sheet(config.get(name)).map(|c| c.to_color32())
 }
 
 /// "HH:mm:ss", the time the status bar and the logs put before a line.
@@ -375,6 +375,33 @@ pub fn clock_text(now: chrono::DateTime<chrono::Local>) -> String {
 }
 
 impl HostedPanels {
+    /// Each collapsible panel's own collapsed state, as it shows it now
+    /// (`PanelHelper::isPanelCollapsed` once its menu has been used). The
+    /// window rebuilds the dock when this changes, so a panel collapses to
+    /// its compact height at once, as the C++ panel's `setFixedHeight` does,
+    /// and not only at the next start.
+    pub fn collapsed_panels(&self) -> Vec<(&'static str, bool)> {
+        use crate::panels::PanelKind;
+        let library = match &self.library {
+            Library::Mock(panel) => panel.is_collapsed(),
+            Library::Db { panel, .. } => panel.is_collapsed(),
+        };
+        let mut out = vec![
+            ("Library", library),
+            ("Clock", self.clock.collapsed),
+            ("HttpLog", self.http_log.collapsed),
+            ("Performance", self.performance.collapsed),
+            ("NDI", self.ndi.panel().is_collapsed()),
+            ("Shotbox", self.ops.shotbox.collapsed),
+            ("Sheets", self.sheets.panel.model.collapsed),
+            ("SimpleInspector", self.inspector.simple.is_collapsed()),
+        ];
+        for kind in [PanelKind::AudioLevels, PanelKind::Preview, PanelKind::Live] {
+            out.push((kind.id(), self.media.is_collapsed(kind)));
+        }
+        out
+    }
+
     /// Every panel, with its settings read from the configuration once, as
     /// the original widgets read them in their constructors.
     pub fn new(config: &Config, services: Option<&Services>, safe_start: bool) -> Self {
@@ -715,24 +742,38 @@ impl HostedPanels {
     /// The GPI box's pulses (`RundownWidget::gpiPortTriggered`): every tab's
     /// rundown hears them, as every `RundownTreeWidget` connects to
     /// `gpiTriggered`, and runs `executeCommand(binding, GpiPulse, nullptr)`
-    /// on its current row. What that plays, a gateway into another tab
-    /// included, is played by the next [`play`](Self::play).
+    /// on its current row. Each pulse reaches the tabs one by one, in tab
+    /// order (the order the trees connected to the box), and what a tab
+    /// plays is played before the next tab hears the pulse
+    /// ([`play`](Self::play)): a Command Gateway's relay into another tab is
+    /// a direct connection in the original, so it has moved that tab's
+    /// current row by the time that tab's own slot runs.
     pub fn gpi_pulses(
         &mut self,
+        services: Option<&Services>,
         updates: &[caspar_core::GpiUpdate],
         host: &dyn caspar_rundown::Host,
         preview_redirect: bool,
     ) {
-        let vm = &mut self.rundown.model;
-        vm.with_rundowns(|rundowns| {
-            crate::gpi::ShellGpi::deliver(
-                updates,
-                rundowns.iter_mut().map(|r| &mut **r),
-                host,
-                preview_redirect,
-            )
-        });
-        vm.settle();
+        let pulses = updates
+            .iter()
+            .filter(|update| matches!(update, caspar_core::GpiUpdate::Pulse { .. }));
+        for pulse in pulses {
+            for tab in self.rundown.model.tab_ids() {
+                let vm = &mut self.rundown.model;
+                let Some(rundown) = vm.rundown_of_mut(tab) else {
+                    continue;
+                };
+                crate::gpi::ShellGpi::deliver(
+                    std::slice::from_ref(pulse),
+                    [rundown],
+                    host,
+                    preview_redirect,
+                );
+                vm.settle();
+                self.play(services);
+            }
+        }
     }
 
     /// What a tab's player reported: a gateway that leads into another tab
@@ -1058,16 +1099,37 @@ impl HostedPanels {
                         videolayer,
                         label: shown,
                         item_type: "MOVIE".into(),
-                        time: update.time,
+                        time: update.progress_time(),
                         total_time: update.total_time,
                         clip: update.clip,
                         total_clip: update.total_clip,
                         fps: update.frames_per_second,
                         paused: false,
-                        looping: false,
+                        looping: update.looping,
                     },
                     now_ms,
                 ),
+                ShotReport::AudioProgress {
+                    channel,
+                    videolayer,
+                    shown,
+                    update,
+                } => self.activity.model.playback_progress(
+                    &audio_progress_event(channel, videolayer, shown, &update),
+                    now_ms,
+                ),
+                ShotReport::RecorderProgress {
+                    channel,
+                    shown,
+                    update,
+                } => self
+                    .activity
+                    .model
+                    .playback_progress(&recorder_progress_event(channel, shown, &update), now_ms),
+                ShotReport::AutoLoopCountdown(countdown) => self
+                    .activity
+                    .model
+                    .auto_loop_countdown(&auto_loop_countdown_event(countdown), now_ms),
                 ShotReport::Frozen {
                     key,
                     shown,
@@ -1093,6 +1155,28 @@ impl HostedPanels {
                 }
             }
         }
+    }
+
+    /// A row's channel, layer and what the Activity panel calls it: its
+    /// label, or when it has none its file (`model.getName()`; a File
+    /// Recorder's `command.getOutput()`).
+    fn shown_row(
+        &self,
+        tab: caspar_rundown_tabs::TabId,
+        item: caspar_rundown::ItemId,
+    ) -> Option<(i32, i32, String)> {
+        use caspar_rundown::RundownCommand;
+        let node = self.rundown.model.rundown_of(tab)?.tree().get(item)?;
+        let item = &node.item;
+        let shown = if !item.label.is_empty() {
+            item.label.clone()
+        } else {
+            match caspar_onair::PlayoutSource::play_item(item) {
+                Some(caspar_onair::PlayItem::FileRecorder(recorder)) => recorder.command.output,
+                _ => item.name.clone(),
+            }
+        };
+        Some((item.command.channel(), item.command.videolayer(), shown))
     }
 
     /// `RundownMovieWidget::setFrozen`: the row's badge, the channel in
@@ -1211,20 +1295,10 @@ impl HostedPanels {
                 Event::Rundown(effect) => self.panel_effect(effect, &time, now_ms),
                 // Written already.
                 Event::Send { .. } => {}
-                Event::Item(Output::AutoLoopCountdown(countdown)) => {
-                    self.activity.model.auto_loop_countdown(
-                        &caspar_core::events::AutoLoopCountdownEvent {
-                            channel: countdown.channel,
-                            videolayer: countdown.videolayer,
-                            label: countdown.label,
-                            item_type: countdown.item_type,
-                            remaining_seconds: countdown.remaining,
-                            total_seconds: countdown.delay_seconds,
-                            active: countdown.active,
-                        },
-                        now_ms,
-                    )
-                }
+                Event::Item(Output::AutoLoopCountdown(countdown)) => self
+                    .activity
+                    .model
+                    .auto_loop_countdown(&auto_loop_countdown_event(countdown), now_ms),
                 Event::Item(Output::Frozen {
                     item,
                     device,
@@ -1261,16 +1335,56 @@ impl HostedPanels {
                                 videolayer,
                                 label,
                                 item_type,
-                                time: update.time,
+                                time: update.progress_time(),
                                 total_time: update.total_time,
                                 clip: update.clip,
                                 total_clip: update.total_clip,
                                 fps: update.frames_per_second,
                                 paused: false,
-                                looping: false,
+                                looping: update.looping,
                             },
                             now_ms,
                         );
+                    }
+                }
+                Event::Item(Output::AudioProgress {
+                    item,
+                    update,
+                    playing,
+                    paused,
+                }) => {
+                    // The live run sheet's clip time (`clipTime`).
+                    if let Some(tab) = tab {
+                        self.rundown
+                            .model
+                            .audio_progress(tab, item, &update, playing, paused, now_ms);
+                    }
+                    if let Some((channel, videolayer, shown)) =
+                        tab.and_then(|tab| self.shown_row(tab, item))
+                    {
+                        self.activity.model.playback_progress(
+                            &audio_progress_event(channel, videolayer, shown, &update),
+                            now_ms,
+                        );
+                    }
+                }
+                Event::Item(Output::RecorderProgress { item, update }) => {
+                    if let Some(tab) = tab {
+                        self.rundown
+                            .model
+                            .recorder_progress(tab, item, &update, now_ms);
+                    }
+                    if let Some((channel, _, shown)) = tab.and_then(|tab| self.shown_row(tab, item))
+                    {
+                        self.activity.model.playback_progress(
+                            &recorder_progress_event(channel, shown, &update),
+                            now_ms,
+                        );
+                    }
+                }
+                Event::Item(Output::Recording { item, on }) => {
+                    if let Some(tab) = tab {
+                        self.rundown.model.set_recording(tab, item, on);
                     }
                 }
                 // DurationWidget::executePlayoutCommand: a Playout Command
@@ -1524,7 +1638,8 @@ impl ShellHost<'_> {
     fn save_panel_collapsed(&mut self, id: &str, collapsed: bool) {
         self.save(
             &format!("PanelCollapsed_{id}"),
-            if collapsed { "true" } else { "false" },
+            // PanelHelper::setPanelCollapsed writes "" for expanded.
+            if collapsed { "true" } else { "" },
         );
     }
 
@@ -1659,10 +1774,10 @@ impl ServerStatusHost for ShellHost<'_> {
         self.shell.autostep = on;
     }
     fn pvw_colour(&self) -> Option<Color32> {
-        color::parse(&self.shell.appearance.pvw_button).map(|c| c.to_color32())
+        qtcompat::color::from_string(&self.shell.appearance.pvw_button).map(|c| c.to_color32())
     }
     fn step_colour(&self) -> Option<Color32> {
-        color::parse(&self.shell.appearance.step_button).map(|c| c.to_color32())
+        qtcompat::color::from_string(&self.shell.appearance.step_button).map(|c| c.to_color32())
     }
     fn cache_status(&self) -> CacheStatus {
         self.sheets.as_ref().map(|s| s.cache()).unwrap_or_default()
@@ -1770,6 +1885,68 @@ impl PerformanceHost for PerformanceHostOf<'_, '_> {
 
 /// A Shotbox copy's key in `FrozenOutputs`: the top bit set, so it never
 /// meets a rundown row's.
+/// `RundownAudioWidget::fireProgressEvent`'s `PlaybackProgressEvent`:
+/// the time from the in point (`oscTime - oscClip`), and the server's
+/// paused and loop flags.
+fn audio_progress_event(
+    channel: i32,
+    videolayer: i32,
+    shown: String,
+    update: &caspar_onair::MovieOscUpdate,
+) -> caspar_core::events::PlaybackProgressEvent {
+    caspar_core::events::PlaybackProgressEvent {
+        channel,
+        videolayer,
+        label: shown,
+        item_type: "AUDIO".into(),
+        time: update.progress_time(),
+        total_time: update.total_time,
+        clip: update.clip,
+        total_clip: update.total_clip,
+        fps: update.frames_per_second,
+        paused: update.paused,
+        looping: update.looping,
+    }
+}
+
+/// `RundownFileRecorderWidget::updateOscWidget`'s `PlaybackProgressEvent`:
+/// layer 0, the frame count as the time, no length or clip.
+fn recorder_progress_event(
+    channel: i32,
+    shown: String,
+    update: &caspar_onair::RecorderOscUpdate,
+) -> caspar_core::events::PlaybackProgressEvent {
+    caspar_core::events::PlaybackProgressEvent {
+        channel,
+        videolayer: 0,
+        label: shown,
+        item_type: "RECORDER".into(),
+        time: f64::from(update.frames),
+        total_time: 0.0,
+        clip: 0.0,
+        total_clip: 0.0,
+        fps: update.frames_per_second,
+        paused: false,
+        looping: false,
+    }
+}
+
+/// `AutoLoopController`'s `AutoLoopCountdownEvent`, from a rundown row or
+/// a Shotbox copy alike.
+fn auto_loop_countdown_event(
+    countdown: caspar_rundown::autoloop::AutoLoopCountdown,
+) -> caspar_core::events::AutoLoopCountdownEvent {
+    caspar_core::events::AutoLoopCountdownEvent {
+        channel: countdown.channel,
+        videolayer: countdown.videolayer,
+        label: countdown.label,
+        item_type: countdown.item_type,
+        remaining_seconds: countdown.remaining,
+        total_seconds: countdown.delay_seconds,
+        active: countdown.active,
+    }
+}
+
 fn shot_frozen_source(key: u64) -> u64 {
     (1 << 63) | key
 }
@@ -1962,7 +2139,7 @@ mod tests {
         assert_eq!(s.config.get("BigBoldMode"), "true");
         assert_eq!(s.config.get("PanelCollapsed_Clock"), "true");
         assert_eq!(s.config.get("PanelCollapsed_HttpLog"), "true");
-        assert_eq!(s.config.get("PanelCollapsed_Performance"), "false");
+        assert_eq!(s.config.get("PanelCollapsed_Performance"), "");
         // Each write is also kept for the window to put in the database.
         let names: Vec<&str> = h_writes.iter().map(|(n, _)| n.as_str()).collect();
         assert_eq!(
@@ -2247,6 +2424,11 @@ mod stop_all_tests {
         fn send(&self, _device: &str, command: &str) {
             self.0.lock().unwrap().push(command.to_string());
         }
+
+        // An address of its own: the OSC registry is the whole client's.
+        fn address_of(&self, name: &str) -> Option<String> {
+            (name == "Studio A").then(|| "127.0.0.77".to_string())
+        }
     }
 
     fn looping_still(name: &str) -> caspar_rundown::Item<Command> {
@@ -2335,6 +2517,127 @@ mod stop_all_tests {
         want.sort();
         assert_eq!(gone, want);
         assert!(!recorder.0.lock().unwrap().is_empty());
+    }
+
+    /// `RundownAudioWidget::fireProgressEvent` and
+    /// `RundownFileRecorderWidget::updateOscWidget` through the window: the
+    /// Activity panel lists both, the audio row's clip goes to the live run
+    /// sheet and the recorder row shows its time, red while it records.
+    #[test]
+    fn audio_and_recorder_rows_report_their_progress_in_the_window() {
+        use caspar_osc::OscValue;
+        let config = Config::schema_defaults();
+        let mut hosted = crate::hosted::HostedPanels::new(&config, None, false);
+        let mut vm = CoreRundownVm::default();
+        let (bed, rec) = vm.edit(|r| {
+            let mut bed = crate::rundown_vm::new_item("AUDIO", "", "BED", "Studio A").unwrap();
+            bed.command.set_media_name("BED");
+            let bed = r.insert_item(bed, Place::AfterCurrent);
+            let rec = r.insert_item(
+                crate::rundown_vm::new_item("FILERECORDER", "", "", "Studio A").unwrap(),
+                Place::AfterCurrent,
+            );
+            (bed, rec)
+        });
+        let _ = vm.take_effects();
+        let output = match caspar_onair::PlayoutSource::play_item(vm.rundown().tree().item(rec)) {
+            Some(caspar_onair::PlayItem::FileRecorder(r)) => r.command.output,
+            other => panic!("{other:?}"),
+        };
+        hosted.rundown.model = vm;
+        let recorder = Recorder::default();
+        let make = recorder.clone();
+        hosted.outside_override = Some(Arc::new(move || crate::onair_host::Outside {
+            servers: Box::new(make.clone()),
+            host: Box::new(crate::onair_host::Offline),
+            gpo: None,
+            preview_redirect: false,
+            runtime: None,
+        }));
+        let pump = |hosted: &mut crate::hosted::HostedPanels| {
+            for _ in 0..3 {
+                hosted.pump(chrono::Local::now(), None);
+            }
+        };
+        let row = |hosted: &crate::hosted::HostedPanels, id: caspar_rundown::ItemId| {
+            let view = caspar_panel_rundown::RundownViewModel::view(&hosted.rundown.model);
+            let pane = &view.panes[view.focused_pane];
+            pane.tabs[pane.current]
+                .items
+                .iter()
+                .find(|item| item.id.0 == id.raw())
+                .cloned()
+                .expect("the row")
+        };
+        let (channel, layer) = {
+            let bed = row(&hosted, bed);
+            (bed.channel, bed.videolayer)
+        };
+        for (id, action) in [(bed, PlayoutType::Play), (rec, PlayoutType::PlayNow)] {
+            hosted.execute_playout(None, action, ActionSource::KeyPress, Some(id), false);
+            pump(&mut hosted);
+        }
+        let sent = recorder.0.lock().unwrap().clone();
+        assert!(
+            sent.iter()
+                .any(|c| c.starts_with("PLAY ") && c.contains("\"BED\"")),
+            "{sent:?}"
+        );
+        assert!(sent.iter().any(|c| c.starts_with("ADD ")), "{sent:?}");
+        // Red before its first time, which hides it.
+        assert_eq!(row(&hosted, rec).playback, None);
+
+        let registry = caspar_core::ClientCore::osc_registry();
+        let ip = "127.0.0.77";
+        let layer_paths = caspar_onair::osc::filters(ip, channel, layer);
+        registry.dispatch(&layer_paths[2], &[OscValue::Int(25), OscValue::Int(1)]);
+        registry.dispatch(
+            &layer_paths[1],
+            &[OscValue::Double(0.0), OscValue::Double(30.0)],
+        );
+        registry.dispatch(
+            &layer_paths[0],
+            &[OscValue::Double(4.0), OscValue::Double(30.0)],
+        );
+        registry.dispatch(&layer_paths[3], &[OscValue::String("BED.WAV".into())]);
+        let rec_paths = caspar_onair::osc::recorder_filters(ip, 1, &output);
+        registry.dispatch(&rec_paths[1], &[OscValue::Double(25.0)]);
+        registry.dispatch(&rec_paths[0], &[OscValue::Int(50)]);
+        registry.dispatch(&rec_paths[2], &[OscValue::String(output.clone())]);
+        pump(&mut hosted);
+
+        let activity = &hosted.activity.model;
+        let audio = activity
+            .entry(&format!("{channel}:{layer}"))
+            .expect("the audio row in the Activity panel");
+        assert_eq!(
+            (audio.item_type.as_str(), audio.label.as_str()),
+            ("AUDIO", "BED")
+        );
+        let recording = activity
+            .entry("1:0")
+            .expect("the recorder in the Activity panel");
+        assert_eq!(recording.item_type, "RECORDER");
+        assert_eq!(recording.label, output, "no label: the file name");
+
+        let bed_row = row(&hosted, bed);
+        let clip = bed_row.audio_time.expect("the live run sheet's clip time");
+        assert_eq!((clip.elapsed, clip.total), (4.0, 30.0));
+        assert_eq!(bed_row.playback, None, "an audio row shows no time display");
+        let rec_row = row(&hosted, rec).playback.expect("the recorder's time");
+        assert!(rec_row.record_only && rec_row.recording);
+        assert_eq!(rec_row.time_text, "00:00:50:00");
+
+        hosted.execute_playout(
+            None,
+            PlayoutType::Stop,
+            ActionSource::KeyPress,
+            Some(rec),
+            false,
+        );
+        pump(&mut hosted);
+        let rec_row = row(&hosted, rec).playback.expect("still shown");
+        assert!(!rec_row.recording, "white again once stopped");
     }
 
     /// Two tabs with a looping still on channel 1 each, and the recorder

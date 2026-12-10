@@ -29,6 +29,7 @@ pub mod menu_chrome;
 pub mod qss;
 pub mod semantic;
 
+use crate::color::ToColor32;
 use eframe::egui::{
     self, epaint, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Pos2, Rect,
     Stroke, TextStyle,
@@ -155,7 +156,7 @@ impl Theme {
     /// stylesheets; the OS high-contrast colours while they are on.
     pub fn rundown_tree_colors(self) -> caspar_panel_rundown::palette::TreeColors {
         use caspar_panel_rundown::palette::TreeColors;
-        let q = |c: Rgba| caspar_panel_rundown::qt::Rgba::new(c.r, c.g, c.b, c.a);
+        let q = |c: Rgba| qtcompat::color::Rgba::new(c.r, c.g, c.b, c.a);
         if let Some(p) = high_contrast::palette() {
             return TreeColors {
                 base: q(p.base),
@@ -168,7 +169,7 @@ impl Theme {
         }
         let sheet = self.stylesheet();
         let flat = TreeColors::default();
-        let or = |c: Option<Rgba>, d: caspar_panel_rundown::qt::Rgba| c.map_or(d, q);
+        let or = |c: Option<Rgba>, d: qtcompat::color::Rgba| c.map_or(d, q);
         TreeColors {
             base: or(
                 mid(sheet, &["#treeWidgetRundown"], "background-color"),
@@ -433,7 +434,7 @@ impl Palette {
         let base = mid(sheet, &["QTreeWidget"], "background-color").unwrap_or(window);
         let border = sheet
             .first(&["QTreeWidget", "QLineEdit", "QWidget"], "border-color")
-            .and_then(crate::color::parse)
+            .and_then(qtcompat::color::from_style_sheet)
             .unwrap_or(transparent);
         let hover = sheet
             .color("QPushButton:hover", "border-color")
@@ -1086,7 +1087,7 @@ mod tests {
     // difference: panel-rundown/selection-alternating-row-colours
     #[test]
     fn rundown_tree_colours_are_each_themes_rules() {
-        use caspar_panel_rundown::qt::Rgba as Q;
+        use qtcompat::color::Rgba as Q;
         let t = |theme: Theme| {
             let c = theme.rundown_tree_colors();
             (

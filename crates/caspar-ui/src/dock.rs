@@ -92,7 +92,7 @@ pub struct QtHints {
     pub own_min: f32,
 }
 
-/// [`QtHints`] of panel `id`; an unknown panel gets [`NATURAL_HEIGHT`].
+/// [`QtHints`] of panel `id`; an unknown panel gets 150 px for both hints.
 pub fn qt_hints(id: &str) -> QtHints {
     let (hint, min_hint, own_min) = match id {
         "AudioLevels" => (27.0, 27.0, 0.0),
@@ -622,6 +622,41 @@ impl ColumnFit {
         }
     }
 
+    /// Takes the panels `ids` from a layout built again from the
+    /// configuration (a height dragged, a panel collapsed or expanded): each
+    /// one's item becomes the new layout's and its column is fitted again
+    /// on the next [`apply`](Self::apply), as Qt lays out a box again after
+    /// `setFixedHeight`. `false` when a panel is in no fitted column, or its
+    /// column is made up differently now: then the dock must be built again.
+    pub fn refresh(&mut self, layout: &Layout, ids: &[&str]) -> bool {
+        let fresh = columns(layout);
+        for id in ids {
+            let tab = Tab::Panel((*id).to_string());
+            let Some((column, fitted)) =
+                self.columns.iter_mut().find(|(c, _)| c.tabs.contains(&tab))
+            else {
+                return false;
+            };
+            let Some(new) = fresh.iter().find(|c| c.tabs == column.tabs) else {
+                return false;
+            };
+            if new.owners != column.owners {
+                return false;
+            }
+            // Only this panel's item: the others keep what they drew
+            // ([`set_content_height`](Self::set_content_height)).
+            let index = column.tabs.iter().position(|t| *t == tab);
+            let Some(item) = column.owners.iter().position(|o| *o == index) else {
+                return false;
+            };
+            if new.items[item] != column.items[item] {
+                column.items[item] = new.items[item];
+                *fitted = None;
+            }
+        }
+        true
+    }
+
     /// For the columns of `layout`, none fitted yet.
     pub fn new(layout: &Layout) -> Self {
         Self {
@@ -665,6 +700,50 @@ impl ColumnFit {
             }
         }
     }
+}
+
+/// The panel directly above the dock separator at `pos` (within `grab`
+/// pixels of its middle), with the height of the column it is in: the
+/// separator that stands in for that panel's `PanelResizeHandle`. `None`
+/// off a separator, or when the cell above holds more than one panel.
+pub fn panel_above_separator(
+    state: &DockState<Tab>,
+    pos: egui::Pos2,
+    grab: f32,
+) -> Option<(String, f32)> {
+    let tree = state.main_surface();
+    (0..tree.len()).map(NodeIndex).find_map(|node| {
+        let Node::Vertical(split) = &tree[node] else {
+            return None;
+        };
+        let rect = split.rect();
+        let middle = rect.min.y + rect.height() * split.fraction;
+        if (pos.y - middle).abs() > grab || !rect.x_range().contains(pos.x) {
+            return None;
+        }
+        let left = node.left();
+        if left.0 >= tree.len() {
+            return None;
+        }
+        let Node::Leaf(leaf) = &tree[left] else {
+            return None;
+        };
+        let [Tab::Panel(id)] = leaf.tabs() else {
+            return None;
+        };
+        let mut top = node;
+        while let Some(parent) = top.parent() {
+            if !matches!(tree[parent], Node::Vertical(_)) {
+                break;
+            }
+            top = parent;
+        }
+        let column = match &tree[top] {
+            Node::Vertical(split) => split.rect().height(),
+            _ => rect.height(),
+        };
+        Some((id.clone(), column))
+    })
 }
 
 /// The vertical splits that stack `tabs` top to bottom as [`to_dock_state`]
@@ -978,24 +1057,91 @@ pub fn enforce_min_widths(state: &mut DockState<Tab>) {
 /// [`enforce_min_widths`], with the Clock as wide as its cards need when
 /// `clock_side_by_side` (two clocks, not stacked).
 pub fn enforce_min_widths_with(state: &mut DockState<Tab>, clock_side_by_side: bool) {
-    let min_width = |tab: &Tab| column_min_width(tab, clock_side_by_side);
-    let tree = state.main_surface_mut();
-    for index in 0..tree.len() {
-        let node = NodeIndex(index);
-        let Node::Horizontal(split) = &tree[node] else {
-            continue;
-        };
-        let width = split.rect().width();
-        if width.is_nan() || width <= 0.0 {
-            continue;
+    MinWidths::default().apply(state, clock_side_by_side);
+}
+
+/// The range a side-by-side split's fraction may take so that both sides
+/// keep their minimum, from the rect the dock last laid it out in.
+fn min_width_range(
+    tree: &egui_dock::Tree<Tab>,
+    node: NodeIndex,
+    min_width: &dyn Fn(&Tab) -> f32,
+) -> Option<(f32, f32)> {
+    let Node::Horizontal(split) = &tree[node] else {
+        return None;
+    };
+    let width = split.rect().width();
+    if width.is_nan() || width <= 0.0 {
+        return None;
+    }
+    let left = subtree_min_width(tree, node.left(), min_width) / width;
+    let right = 1.0 - subtree_min_width(tree, node.right(), min_width) / width;
+    Some((left, right))
+}
+
+/// [`enforce_min_widths_with`] that remembers what each split was before
+/// it was pulled in (item 248). When the window narrows for a while (a
+/// smaller resolution, a higher scale, a Remote Desktop session) the
+/// columns are squeezed to their minimums as before; when it widens again
+/// they go back to the widths they had, as QSplitter columns with no
+/// stretch keep theirs. A split someone drags keeps where it is dropped.
+#[derive(Default, Debug)]
+pub struct MinWidths {
+    /// The tree it remembers fractions for: a rebuilt layout or a dragged
+    /// tab starts again from what the dock holds.
+    shape: u64,
+    /// Per node: (the fraction wanted, the fraction last set).
+    splits: Vec<Option<(f32, f32)>>,
+}
+
+impl MinWidths {
+    /// Call after the dock is drawn, with the rects it just laid out.
+    pub fn apply(&mut self, state: &mut DockState<Tab>, clock_side_by_side: bool) {
+        let min_width = |tab: &Tab| column_min_width(tab, clock_side_by_side);
+        let tree = state.main_surface_mut();
+        let shape = tree_shape(tree);
+        if shape != self.shape || self.splits.len() != tree.len() {
+            self.shape = shape;
+            self.splits = vec![None; tree.len()];
         }
-        let left = subtree_min_width(tree, node.left(), &min_width) / width;
-        let right = 1.0 - subtree_min_width(tree, node.right(), &min_width) / width;
-        let fraction = split.fraction.min(right).max(left).clamp(0.0, 1.0);
-        if let Node::Horizontal(split) = &mut tree[node] {
+        for (index, slot) in self.splits.iter_mut().enumerate() {
+            let node = NodeIndex(index);
+            let Some((left, right)) = min_width_range(tree, node, &min_width) else {
+                continue;
+            };
+            let Node::Horizontal(split) = &mut tree[node] else {
+                continue;
+            };
+            let clamp = |f: f32| f.min(right).max(left).clamp(0.0, 1.0);
+            let wanted = match *slot {
+                // Untouched since it was set: aim for what was wanted.
+                Some((wanted, set)) if (split.fraction - set).abs() <= 1e-6 => wanted,
+                // New, or dragged: where it is now, within the minimums.
+                _ => clamp(split.fraction),
+            };
+            let fraction = clamp(wanted);
             split.fraction = fraction;
+            *slot = Some((wanted, fraction));
         }
     }
+}
+
+/// A hash of the tree's nodes and their tabs.
+fn tree_shape(tree: &egui_dock::Tree<Tab>) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    for index in 0..tree.len() {
+        match &tree[NodeIndex(index)] {
+            Node::Empty => 0u8.hash(&mut hasher),
+            Node::Leaf(leaf) => {
+                1u8.hash(&mut hasher);
+                leaf.tabs().hash(&mut hasher);
+            }
+            Node::Horizontal(_) => 2u8.hash(&mut hasher),
+            Node::Vertical(_) => 3u8.hash(&mut hasher),
+        }
+    }
+    hasher.finish()
 }
 
 /// Panels that have no title tab in the original: their leaf's tab bar is
@@ -1560,6 +1706,86 @@ mod tests {
         assert_eq!(fraction(&state, NodeIndex::root()), 0.2);
         // Duration on the right: at least 200 of 900 px.
         assert!((fraction(&state, main) - (1.0 - 200.0 / 900.0)).abs() < 1e-6);
+    }
+
+    /// Library | Rundown, laid out `width` wide.
+    fn library_and_rundown(state: &mut DockState<Tab>, width: f32) {
+        state.main_surface_mut()[NodeIndex::root()].set_rect(eframe::egui::Rect::from_min_size(
+            eframe::egui::Pos2::ZERO,
+            eframe::egui::vec2(width, 800.0),
+        ));
+    }
+
+    fn split_fraction(state: &DockState<Tab>) -> f32 {
+        match &state.main_surface()[NodeIndex::root()] {
+            Node::Horizontal(split) => split.fraction,
+            _ => unreachable!(),
+        }
+    }
+
+    // difference: ui/columns-come-back-after-narrow-window
+    #[test]
+    fn columns_squeezed_by_a_narrow_window_come_back_when_it_widens() {
+        let mut state = DockState::new(vec![Tab::Panel("Library".into())]);
+        state.main_surface_mut().split(
+            NodeIndex::root(),
+            Split::Right,
+            0.25,
+            Node::leaf(Tab::Rundown),
+        );
+        let mut widths = MinWidths::default();
+        // 1460 wide: the Library's 365 px are above its 200.
+        library_and_rundown(&mut state, 1460.0);
+        widths.apply(&mut state, false);
+        assert_eq!(split_fraction(&state), 0.25);
+        // A 700 px wide window (a small Remote Desktop screen at a high
+        // scale): pulled up to 200 px.
+        library_and_rundown(&mut state, 700.0);
+        widths.apply(&mut state, false);
+        assert!((split_fraction(&state) - 200.0 / 700.0).abs() < 1e-6);
+        widths.apply(&mut state, false);
+        // Back at the desk: 365 px again, not 200/700 of 1460 (417 px).
+        library_and_rundown(&mut state, 1460.0);
+        widths.apply(&mut state, false);
+        assert_eq!(split_fraction(&state), 0.25);
+        // The one-shot function remembers nothing: the old behaviour.
+        library_and_rundown(&mut state, 700.0);
+        enforce_min_widths(&mut state);
+        library_and_rundown(&mut state, 1460.0);
+        enforce_min_widths(&mut state);
+        assert!((split_fraction(&state) - 200.0 / 700.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_dragged_column_keeps_where_it_was_dropped() {
+        let mut state = DockState::new(vec![Tab::Panel("Library".into())]);
+        state.main_surface_mut().split(
+            NodeIndex::root(),
+            Split::Right,
+            0.25,
+            Node::leaf(Tab::Rundown),
+        );
+        let mut widths = MinWidths::default();
+        library_and_rundown(&mut state, 1024.0);
+        widths.apply(&mut state, false);
+        // Dragged wider while the window is narrow.
+        if let Node::Horizontal(split) = &mut state.main_surface_mut()[NodeIndex::root()] {
+            split.fraction = 0.4;
+        }
+        widths.apply(&mut state, false);
+        library_and_rundown(&mut state, 1460.0);
+        widths.apply(&mut state, false);
+        assert_eq!(split_fraction(&state), 0.4);
+        // Dragged below the minimum: held at the minimum, and that is kept.
+        if let Node::Horizontal(split) = &mut state.main_surface_mut()[NodeIndex::root()] {
+            split.fraction = 0.1;
+        }
+        widths.apply(&mut state, false);
+        let at_minimum = 200.0 / 1460.0;
+        assert!((split_fraction(&state) - at_minimum).abs() < 1e-6);
+        library_and_rundown(&mut state, 2000.0);
+        widths.apply(&mut state, false);
+        assert!((split_fraction(&state) - at_minimum).abs() < 1e-6);
     }
 
     #[test]
