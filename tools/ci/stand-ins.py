@@ -8,10 +8,11 @@
 A stand-in is code that holds the place of the real thing until it is joined
 on. It shows as one of:
 
-- a phrase in `crates/**/*.rs` or `crates/*/DIFFERENCES.md`: "stand-in",
+- a phrase in any `.rs` file or `DIFFERENCES.md` of the repository (every
+  workspace member, not only `crates/`; `target/` skipped): "stand-in",
   "move it at merge", or "until ... lands";
 - a crate-local Qt or glue file: `qt.rs`, `qjson.rs`, `deps.rs` or
-  `pending_*.rs` under a crate's `src/` (Qt behaviour belongs in qtcompat / caspar_common::qt_json,
+  `pending_*.rs` under a `src/` folder (Qt behaviour belongs in qtcompat / caspar_common::qt_json,
   panel glue in the crate that owns it).
 
 Each one that is meant to stay is listed in `tools/ci/stand-ins-allow.json`
@@ -28,6 +29,7 @@ empty "text".
 
 import argparse
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -45,26 +47,39 @@ LOCAL_FILES = {"qt.rs", "qjson.rs", "deps.rs"}
 DIFFERENCE_ID = re.compile(r"difference: [\w/.-]+")
 
 
+SKIP_DIRS = {"target", ".git", "node_modules"}
+
+
+def sources(root):
+    """Every .rs file and DIFFERENCES.md in the repository (every workspace
+    member: crates/, xtask, tests/*, fuzz), outside build output."""
+    found = []
+    for folder, dirs, files in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+        for name in files:
+            if name.endswith(".rs") or name == "DIFFERENCES.md":
+                path = Path(folder) / name
+                found.append((path, path.relative_to(root)))
+    return sorted(found)
+
+
 def hits(root):
     """Every stand-in in the tree at `root`, as sorted (path, text) pairs."""
     found = set()
-    crates = root / "crates"
-    if not crates.is_dir():
-        return []
-    paths = sorted(p for p in crates.rglob("*.rs") if "target" not in p.parts)
-    paths += sorted(crates.glob("*/DIFFERENCES.md"))
-    for path in paths:
-        rel = path.relative_to(root).as_posix()
+    for path, rel in sources(root):
+        name = rel.as_posix()
         local = path.name in LOCAL_FILES or path.name.startswith("pending_")
-        if path.suffix == ".rs" and local and "src" in path.parts:
-            found.add((rel, ""))
+        # Folders inside the repository only: a checkout under ~/src or a
+        # folder named target must not change the answer.
+        if path.suffix == ".rs" and local and "src" in rel.parts:
+            found.add((name, ""))
         try:
             text = path.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
         for line in text.splitlines():
             if PHRASES.search(DIFFERENCE_ID.sub("", line)):
-                found.add((rel, line.strip()))
+                found.add((name, line.strip()))
     return sorted(found)
 
 

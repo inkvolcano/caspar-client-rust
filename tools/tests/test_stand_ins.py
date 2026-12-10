@@ -47,6 +47,21 @@ class StandIns(unittest.TestCase):
                 ("crates/a/src/qt.rs", ""),
             ])
 
+    def test_every_workspace_member_and_only_folders_inside_the_repository(self):
+        tmp, root = tree({
+            "src/checkout/xtask/src/main.rs": "// stand-in until the tool lands\n",
+            "src/checkout/tests/visual/x/src/pending_core.rs": "",
+            "src/checkout/crates/a/tests/qt.rs": "",
+            "src/checkout/target/debug/build/x/out/qt.rs": "// stand-in\n",
+        })
+        with tmp:
+            # The checkout sits under a folder named src: that is not the
+            # crate's src/, so the test qt.rs is still not a local helper.
+            self.assertEqual(tool.hits(root / "src" / "checkout"), [
+                ("tests/visual/x/src/pending_core.rs", ""),
+                ("xtask/src/main.rs", "// stand-in until the tool lands"),
+            ])
+
     def test_check_fails_on_new_and_stale_and_counts_only_left(self):
         tmp, root = tree({"crates/a/src/qt.rs": "", "crates/a/src/lib.rs": "// a stand-in fake\n"})
         with tmp:

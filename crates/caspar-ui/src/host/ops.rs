@@ -632,9 +632,19 @@ impl<'a> ShellRundown<'a> {
         }
     }
 
+    /// A per-tab view whose tab has closed: it sees no rows, so nothing it
+    /// is asked to do reaches the tab in front (row ids count per rundown).
+    fn gone(&self) -> bool {
+        self.tab
+            .is_some_and(|tab| self.vm.rundown_of(tab).is_none())
+    }
+
     fn load(&mut self) {
         self.ids.clear();
         self.cache.clear();
+        if self.gone() {
+            return;
+        }
         let ids: Vec<ItemId> = self.rd().tree().all();
         for id in ids {
             self.ids.insert(id.raw(), id);
@@ -726,8 +736,11 @@ impl OpsRundown for ShellRundown<'_> {
     /// `reloadRundown()` (Rundown Versions' Put Back): Rundown > Reload
     /// Rundown, run by the shell.
     fn reload(&mut self) {
-        self.vm
-            .push_shell_command(crate::menu::Command::ReloadRundown);
+        // Rundown > Reload acts on the tab in front: only for a view of it.
+        if self.tab.is_none() || self.tab == self.vm.active_tab() {
+            self.vm
+                .push_shell_command(crate::menu::Command::ReloadRundown);
+        }
     }
     /// `rundown->checkMissingMedia()` (a watch folder's missing files
     /// changed): scanned on the next frame ([`crate::host::missing_media`]).
@@ -785,7 +798,7 @@ impl OpsRundown for ShellRundown<'_> {
     fn execute(&mut self, item: OpsId, kind: PlayoutType, allow_preview_redirect: bool) {
         if let Some(item) = self.id(item) {
             self.playout.push(OpsPlayout::Item {
-                tab: self.vm.active_tab(),
+                tab: self.tab.or_else(|| self.vm.active_tab()),
                 item,
                 kind,
                 allow_preview_redirect,
@@ -802,12 +815,19 @@ impl OpsRundown for ShellRundown<'_> {
         let Some(group) = self.id(group) else {
             return false;
         };
-        let Some(mut item) = crate::rundown_vm::new_item(
-            &entry.item_type,
-            &entry.label,
-            &entry.name,
-            &entry.device_name,
-        ) else {
+        // `appendToGroup`: `RundownItemFactory::createWidget(model)`, whose
+        // widgets copy the Library item's name (and a movie's timecode) into
+        // the command, then the watch's channel and layer.
+        let library = caspar_commands::item_factory::LibraryItem {
+            item_type: entry.item_type.clone(),
+            device_name: entry.device_name.clone(),
+            label: entry.label.clone(),
+            name: entry.name.clone(),
+            timecode: entry.timecode.clone(),
+        };
+        let factory = self.vm.factory_settings();
+        let Some(mut item) = caspar_rundown::file::library_item(&library, factory, channel, layer)
+        else {
             return false;
         };
         item.command.base_mut().set_channel(channel);
@@ -2489,6 +2509,14 @@ mod tests {
         assert_eq!(added.name, "INCOMING/CLIP");
         assert_eq!(added.device_name, "Main");
         assert_eq!(added.command.base().videolayer(), 20);
+        assert_eq!(added.command.base().channel(), 2);
+        // Built as a Library drop builds it: the clip is on the command, so
+        // the row plays it, and a movie keeps its length.
+        let RowCommand::Movie(movie) = &added.command else {
+            panic!("a movie row: {:?}", added.command);
+        };
+        assert_eq!(movie.video_name(), "INCOMING/CLIP");
+        assert_eq!(added.timecode, "00:00:10:00");
         let RowCommand::Group(g) = &rundown.tree().node(group).item.command else {
             panic!("the group");
         };

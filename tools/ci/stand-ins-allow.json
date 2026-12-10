@@ -208,5 +208,19 @@
     "left": false,
     "item": "-",
     "reason": "Plain English: a play is counted in place of a template's own read report."
+  },
+  {
+    "path": "fuzz/fuzz_targets/osc_websocket.rs",
+    "text": "//! A text frame on the OSC WebSocket: Qt's JSON reader stand-in",
+    "left": true,
+    "item": "314 (not in its list)",
+    "reason": "caspar-osc/src/json.rs is a second Qt JSON reader (QJsonDocument::fromJson, 397 lines) beside caspar_common::qt_json; fold it into qt_json with item 314."
+  },
+  {
+    "path": "tests/visual/media/src/main.rs",
+    "text": "//! harness. Servers, thumbnails and OSC are the crate's in-memory stand-ins",
+    "left": false,
+    "item": "test",
+    "reason": "Visual-parity harness fakes."
   }
 ]

@@ -874,6 +874,11 @@ impl CoreRundownVm {
         self.factory = factory;
     }
 
+    /// What new rows are built with (`RundownItemFactory`'s settings).
+    pub fn factory_settings(&self) -> FactorySettings {
+        self.factory
+    }
+
     /// The Library panel's channel and layer selectors, which a dropped
     /// Library row takes.
     pub fn set_library_drop(&mut self, channel: i32, videolayer: i32) {
