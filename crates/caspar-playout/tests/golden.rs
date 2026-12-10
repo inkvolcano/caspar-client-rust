@@ -74,12 +74,27 @@ fn parse_transform(spec: &str) -> transform::TransformData {
                 })
             }
             "clip" => {
-                t.clip = Some(transform::Clip { x: f(v[0]), y: f(v[1]), width: f(v[2]), height: f(v[3]) })
+                t.clip = Some(transform::Clip {
+                    x: f(v[0]),
+                    y: f(v[1]),
+                    width: f(v[2]),
+                    height: f(v[3]),
+                })
             }
             "crop" => {
-                t.crop = Some(transform::Crop { left: f(v[0]), top: f(v[1]), right: f(v[2]), bottom: f(v[3]) })
+                t.crop = Some(transform::Crop {
+                    left: f(v[0]),
+                    top: f(v[1]),
+                    right: f(v[2]),
+                    bottom: f(v[3]),
+                })
             }
-            "anchor" => t.anchor = Some(transform::Anchor { x: f(v[0]), y: f(v[1]) }),
+            "anchor" => {
+                t.anchor = Some(transform::Anchor {
+                    x: f(v[0]),
+                    y: f(v[1]),
+                })
+            }
             "perspective" => {
                 t.perspective = Some(transform::Perspective {
                     corners: Corners {

@@ -101,14 +101,10 @@ impl TemplateData {
         let mut out = String::from("<templateData>");
         for (key, value) in &self.models {
             let value = match self.newline_behavior {
-                NewlineBehavior::Ignore => value
-                    .replace("\r\n", "")
-                    .replace('\n', "")
-                    .replace('\r', ""),
-                NewlineBehavior::InnerHtml => value
-                    .replace("\r\n", "<br>")
-                    .replace('\n', "<br>")
-                    .replace('\r', "<br>"),
+                NewlineBehavior::Ignore => value.replace("\r\n", "").replace(['\n', '\r'], ""),
+                NewlineBehavior::InnerHtml => {
+                    value.replace("\r\n", "<br>").replace(['\n', '\r'], "<br>")
+                }
                 NewlineBehavior::InnerText => value.clone(),
             };
             let value = xml::encode(&value).replace('\\', "\\\\");
