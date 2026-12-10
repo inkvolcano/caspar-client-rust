@@ -299,13 +299,25 @@ impl Keyboard {
 
     /// One key event, through everything Qt runs it through.
     pub fn key(&mut self, event: KeyEvent, at: Situation) -> Vec<Effect> {
-        self.key_with(event, &[], at)
+        self.key_impl(event, &[], false, at)
     }
 
     /// [`key`](Self::key) with the other keys the keyboard layout makes of
     /// the press ([`egui_input::possible_keys`]), which the shortcut map
     /// tries too, as Qt's does.
     pub fn key_with(&mut self, event: KeyEvent, also: &[Combo], at: Situation) -> Vec<Effect> {
+        self.key_impl(event, also, true, at)
+    }
+
+    /// `layout_known`: `also` is the layout's whole list of possible keys
+    /// (perhaps empty); without it the physical key (`base_key`) stands in.
+    fn key_impl(
+        &mut self,
+        event: KeyEvent,
+        also: &[Combo],
+        layout_known: bool,
+        at: Situation,
+    ) -> Vec<Effect> {
         let mut out = Vec::new();
         let combo = event.combo();
         let release_here = self.loaded.on_release && at.context.main_window_active;
@@ -319,7 +331,11 @@ impl Keyboard {
             let field_takes = field::claims(at.focus, combo);
             if !held_key && !field_takes {
                 let mut outcome = self.map.press_any(combo, also, at.context);
-                if let (map::Outcome::NotShortcut, Some(base)) = (&outcome, event.base_key) {
+                // Without the layout's possible keys, the physical key stands
+                // in for them; with them, Qt's list is complete.
+                if let (map::Outcome::NotShortcut, Some(base), false) =
+                    (&outcome, event.base_key, layout_known)
+                {
                     outcome = self.map.press(Combo::new(event.mods, base), at.context);
                 }
                 match outcome {
