@@ -323,14 +323,20 @@ fn as_view(this: &AnyObject) -> &NSView {
 }
 
 /// Where the drag is, in physical pixels from the view's top-left corner
-/// (winit's view is flipped).
+/// (winit's view is flipped; any other view is measured from the top too,
+/// as `QNSView` is).
 fn position(this: &AnyObject, sender: &Info) -> Position {
     let view = as_view(this);
     let p = view.convertPoint_fromView(sender.draggingLocation(), None);
+    let y = if view.isFlipped() {
+        p.y
+    } else {
+        view.bounds().size.height - p.y
+    };
     let scale = view.window().map_or(1.0, |w| w.backingScaleFactor());
     Position {
         x: (p.x * scale) as f32,
-        y: (p.y * scale) as f32,
+        y: (y * scale) as f32,
     }
 }
 

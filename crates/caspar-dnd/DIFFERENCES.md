@@ -21,10 +21,13 @@ carried beside it. What that changes:
   from the last drag event the window saw, not at the drag distance as
   `QDrag::exec` does: inside the window the drag is egui's. AppKit then has
   the pointer until the button goes up, as Qt's session did. <!-- difference: dnd/macos-session-starts-outside (no test: where the session starts is not visible to the other program) -->
-- **No drag picture outside the window.** Qt hands the OS a picture of the
-  rows (`QAbstractItemView::startDrag` renders them; macOS slides it back on
-  a cancel). Here the window draws its drag inside itself only; outside,
-  X11 and Windows show the drag cursor and macOS shows the arrow alone. <!-- difference: dnd/no-drag-picture-outside (no test: a picture the OS draws) -->
+- **No drag icon outside the window.** The C++ client's rundown and
+  Library drags set no pixmap (`RundownTreeBaseWidget::mouseMoveEvent`,
+  the Library trees' `mouseMoveEvent`: `QDrag`, `setMimeData`, `exec`), so
+  outside its window Qt shows its small generic drag icon
+  (`QPlatformDrag::defaultPixmap`). Here the window draws its drag inside
+  itself only; outside, X11 and Windows show the drag cursor and macOS the
+  arrow alone. <!-- difference: dnd/no-drag-picture-outside (no test: a picture the OS draws) -->
 
 How another program's drag is answered is in `crates/caspar-ui/DIFFERENCES.md`
 (`ui/other-program-drag-answered-by-formats`).

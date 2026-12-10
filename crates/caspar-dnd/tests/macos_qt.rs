@@ -94,7 +94,7 @@ mod mac {
     }
 
     define_class!(
-        // A plain view that takes the first click, as winit's does.
+        // A view that takes the first click and is flipped, as winit's is.
         #[unsafe(super(NSView))]
         #[name = "CasparDndTestView"]
         struct TestView;
@@ -104,15 +104,21 @@ mod mac {
             fn accepts_first_mouse(&self, _event: Option<&objc2_app_kit::NSEvent>) -> bool {
                 true
             }
+
+            #[unsafe(method(isFlipped))]
+            fn is_flipped(&self) -> bool {
+                true
+            }
         }
     );
 
     /// Where things are, in global points from the main display's top-left.
     const RUST: (f64, f64, f64, f64) = (100.0, 150.0, 400.0, 300.0);
     const QT: (f64, f64, f64, f64) = (650.0, 150.0, 400.0, 300.0);
-    const RUST_IN: (f64, f64) = (300.0, 300.0);
-    const BETWEEN: (f64, f64) = (575.0, 300.0);
-    const QT_IN: (f64, f64) = (850.0, 300.0);
+    // Off the window's vertical centre, so a y measured from the wrong edge shows.
+    const RUST_IN: (f64, f64) = (300.0, 220.0);
+    const BETWEEN: (f64, f64) = (575.0, 220.0);
+    const QT_IN: (f64, f64) = (850.0, 220.0);
 
     struct Peer {
         child: Child,

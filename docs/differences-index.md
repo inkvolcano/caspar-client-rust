@@ -146,9 +146,9 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `dnd/x11-escape-read-keyboard-state` [X11: Escape is read from the keyboard's state](../crates/caspar-dnd/DIFFERENCES.md#L13) | [`escape_cancels_a_drag`](../crates/caspar-dnd/tests/x11_xdnd.rs#L176) |
 | `dnd/windows-drag-runs-own-thread` [Windows: the drag runs on its own thread.](../crates/caspar-dnd/DIFFERENCES.md#L15) | no test: needs a mouse held over a real desktop |
 | `dnd/macos-session-starts-outside` [macOS: the drag session starts once the pointer has left the window](../crates/caspar-dnd/DIFFERENCES.md#L20) | no test: where the session starts is not visible to the other program |
-| `dnd/no-drag-picture-outside` [No drag picture outside the window.](../crates/caspar-dnd/DIFFERENCES.md#L24) | no test: a picture the OS draws |
-| `dnd/wayland` [Wayland](../crates/caspar-dnd/DIFFERENCES.md#L34) | not behaviour (Left for later) |
-| `dnd/very-large-drags-x11` [Very large drags on X11](../crates/caspar-dnd/DIFFERENCES.md#L36) | not behaviour (Left for later) |
+| `dnd/no-drag-picture-outside` [No drag icon outside the window.](../crates/caspar-dnd/DIFFERENCES.md#L24) | no test: a picture the OS draws |
+| `dnd/wayland` [Wayland](../crates/caspar-dnd/DIFFERENCES.md#L37) | not behaviour (Left for later) |
+| `dnd/very-large-drags-x11` [Very large drags on X11](../crates/caspar-dnd/DIFFERENCES.md#L39) | not behaviour (Left for later) |
 
 ## caspar-log
 
