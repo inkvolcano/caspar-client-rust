@@ -120,10 +120,18 @@ impl NativeDialogs {
 }
 
 impl FileDialogs for NativeDialogs {
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a native file dialog; PR #291 (Keep playout running behind file dialogs) moves it off the frame"
+    )]
     fn open(&mut self, dialog: &FileDialog) -> String {
         Self::answer(Self::dialog(dialog).pick_file())
     }
 
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a native file dialog; PR #291 (Keep playout running behind file dialogs) moves it off the frame"
+    )]
     fn save(&mut self, dialog: &FileDialog) -> String {
         Self::answer(Self::dialog(dialog).save_file())
     }

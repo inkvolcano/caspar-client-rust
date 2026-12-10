@@ -591,6 +591,10 @@ impl SettingsServices for CoreServices {
         self.test = Some((address.to_string(), port, test));
     }
 
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a native file dialog; PR #291 (Keep playout running behind file dialogs) moves it off the frame"
+    )]
     fn choose_directory(&mut self, title: &str, start: &str) -> Option<String> {
         let mut dialog = rfd::FileDialog::new().set_title(title);
         if !start.is_empty() {
@@ -599,6 +603,10 @@ impl SettingsServices for CoreServices {
         dialog.pick_folder().map(|p| p.display().to_string())
     }
 
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a native file dialog; PR #291 (Keep playout running behind file dialogs) moves it off the frame"
+    )]
     fn choose_file(&mut self, title: &str, start: &str, filter: &str) -> Option<String> {
         let mut dialog = rfd::FileDialog::new().set_title(title);
         if !start.is_empty() {

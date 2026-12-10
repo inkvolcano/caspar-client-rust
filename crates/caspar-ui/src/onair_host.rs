@@ -820,6 +820,10 @@ impl OnAirHost {
 
     /// The control effects that need no rundown: GPO, OSC, HTTP, programs,
     /// status lines and the HTTP log, for a row or a Shotbox copy.
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a Shell Command row with Wait for finish blocks the window on purpose, as the original blocks its GUI thread; without it the program runs on and is polled"
+    )]
     fn local_control(
         &mut self,
         owner: Owner,

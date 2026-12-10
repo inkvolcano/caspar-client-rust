@@ -671,6 +671,10 @@ const SCANNER_PORT_KEEP_MS: i64 = 60_000;
 
 /// `NdiSourceQuery::ask`: `NDI LIST` on the server's AMCP port, answered with
 /// the sources or why there are none.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "runs on the NDI query's own thread (see choose_ndi_source), never on the frame"
+)]
 pub fn ndi_list(address: &str, port: i32) -> (Vec<String>, String) {
     use std::io::{Read, Write};
     use std::net::{TcpStream, ToSocketAddrs};
@@ -1285,6 +1289,10 @@ impl InspectorHost for Bridge<'_, '_> {
         ))
     }
 
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a native file dialog; PR #291 (Keep playout running behind file dialogs) moves it off the frame"
+    )]
     fn choose_file(&mut self, title: &str, start: &str, filter: &str) -> Option<String> {
         let mut dialog = rfd::FileDialog::new().set_title(title);
         if !start.is_empty() {
@@ -1480,6 +1488,10 @@ fn fresh_database() -> Option<&'static caspar_db::Database> {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "tests may wait for threads, servers and clocks"
+)]
 mod tests {
     use super::*;
     use crate::config::Config;

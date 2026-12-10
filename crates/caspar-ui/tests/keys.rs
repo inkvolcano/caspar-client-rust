@@ -22,6 +22,11 @@
 //! - [`every_row_of_shortcuts_md_is_pressed`] fails when `SHORTCUTS.md` has a
 //!   row this file does not press (or presses a row that is gone).
 
+#![allow(
+    clippy::disallowed_methods,
+    reason = "tests and examples may wait for threads, servers and clocks"
+)]
+
 use std::collections::BTreeSet;
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;

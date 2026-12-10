@@ -418,6 +418,11 @@ maps a C++ commit range to the Rust crates, files and oracles to update.
   clipboard events) with the focus in each panel, and fails on a row it
   does not press. `CasparApp::record_keys` lets a test see what the keys ran.
 
+- **Events, tab ids and the UI thread.** In the window, a match on an
+  event or effect enum names every variant (no `_ =>`), a row id kept past
+  one tab's call is a `TabItem`, and nothing waits on the UI thread. CI
+  checks all three: see [review checks](review-checks.md).
+
 ## Oracles
 
 An oracle is a small C++ program that compiles the original client's own

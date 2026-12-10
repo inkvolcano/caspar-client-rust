@@ -10,6 +10,11 @@
 //! keeps drawing, the Rundown panel shows the error, the client log has the
 //! report, and after *Try again* the panel reads the rundown again.
 
+#![allow(
+    clippy::disallowed_methods,
+    reason = "tests and examples may wait for threads, servers and clocks"
+)]
+
 #[path = "../../caspar-onair/tests/common/mod.rs"]
 mod common;
 

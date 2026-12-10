@@ -538,6 +538,10 @@ impl SheetStatus {
 /// Runs `command` if it is one of [`COMMANDS`], after [`Shell::run`] has
 /// flipped its check mark, and takes it off `shell.queued`. Returns whether
 /// it ran. Export Run Sheet asks for the file with the system dialog.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a native file dialog; PR #291 (Keep playout running behind file dialogs) moves it off the frame"
+)]
 pub fn run(command: Command, shell: &mut Shell, hosted: &mut HostedPanels) -> bool {
     run_with(command, shell, hosted, |suggested| {
         let mut dialog = rfd::FileDialog::new()
@@ -691,6 +695,10 @@ pub fn source_of(
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "tests may wait for threads, servers and clocks"
+)]
 mod tests {
     use super::*;
     use crate::config::Config;
