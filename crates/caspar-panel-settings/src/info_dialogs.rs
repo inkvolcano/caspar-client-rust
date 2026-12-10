@@ -4,6 +4,8 @@
 //! Source: src/Widgets/AboutDialog.{cpp,ui}, HelpDialog.{cpp,ui},
 //! WhatsNewDialog.cpp.
 
+use caspar_common::qt_chrome::QtScrollArea as _;
+use caspar_common::tool_tip::QtToolTip;
 use egui::{RichText, Ui};
 
 use crate::host::SettingsBackend;
@@ -334,6 +336,11 @@ fn licence_link_rects(
 fn licence_label(ui: &mut Ui, rect: egui::Rect, line_height: f32) {
     let job = licence_job(ui, rect.width(), line_height);
     let galley = ui.fonts_mut(|f| f.layout_job(job));
+    // The QLabel is 121 px tall and clips what is longer (Settings > Font
+    // size 15 and up), text and links, so nothing reaches OK below it.
+    let mut label_ui = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+    label_ui.set_clip_rect(rect.intersect(ui.clip_rect()));
+    let ui = &mut label_ui;
     // Qt::TextBrowserInteraction: the text is read out and can be selected
     // and copied; the links are on top of it.
     ui.put(
@@ -386,7 +393,7 @@ pub fn help_ui(ui: &mut Ui) -> bool {
     egui::ScrollArea::vertical()
         .max_height((ui.available_height() - ok_row_height).max(60.0))
         .auto_shrink([false, false])
-        .show(ui, |ui| {
+        .show_qt(ui, |ui| {
             ui.add(
                 caspar_common::text_field::TextField::multiline_read_only(HELP_TEXT)
                     .desired_width(f32::INFINITY)
@@ -861,7 +868,7 @@ fn draw_text(ui: &mut Ui, text: RichText, runs: &[Span]) -> Option<String> {
                     let link = if href.starts_with('#') {
                         link
                     } else {
-                        link.on_hover_text(href.as_str())
+                        link.qt_tooltip(href.as_str())
                     };
                     if link.clicked() {
                         clicked = Some(href.clone());
@@ -1012,6 +1019,50 @@ mod tests {
             let (_, opened) = frame(vec![button(false)]);
             assert_eq!(opened, [url.to_string()], "{rect:?}");
         }
+    }
+
+    /// At a large font the licence runs past its 121 px label: Qt clips
+    /// it there, above OK, and a link below the edge takes no click.
+    #[test]
+    fn a_long_licence_is_clipped_to_its_label() {
+        let ctx = egui::Context::default();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(541.0, 278.0));
+        let input = egui::RawInput {
+            screen_rect: Some(screen),
+            ..Default::default()
+        };
+        let mut label = egui::Rect::NOTHING;
+        let mut out = ctx.run_ui(input, |ui| {
+            let origin = ui.max_rect().min;
+            label = egui::Rect::from_min_size(
+                origin + egui::vec2(233.0, 119.0),
+                egui::vec2(251.0, 121.0),
+            );
+            ui.style_mut()
+                .text_styles
+                .insert(egui::TextStyle::Body, egui::FontId::proportional(18.0));
+            licence_label(ui, label, open_sans_line_height(18.0));
+        });
+        out.textures_delta.clear();
+        let mut clipped = false;
+        for shape in &out.shapes {
+            if let egui::Shape::Text(text) = &shape.shape {
+                if text
+                    .galley
+                    .text()
+                    .starts_with("CasparCG Client is distributed")
+                {
+                    assert!(text.galley.size().y > 121.0, "long enough to overflow");
+                    assert!(
+                        label.contains_rect(shape.clip_rect),
+                        "{:?}",
+                        shape.clip_rect
+                    );
+                    clipped = true;
+                }
+            }
+        }
+        assert!(clipped);
     }
 
     /// QTextLayout's breaks: only the spaces after a line's last word hang;

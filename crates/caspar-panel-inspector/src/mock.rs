@@ -30,6 +30,8 @@ pub struct MockHost {
     pub clipboard: String,
     /// The id the next item gets.
     pub next_id: ItemId,
+    /// Every property written, in order.
+    pub writes: Vec<(ItemId, String, Value)>,
 }
 
 impl MockHost {
@@ -158,6 +160,8 @@ impl InspectorHost for MockHost {
     }
 
     fn set(&mut self, item: ItemId, property: &str, value: Value) {
+        self.writes
+            .push((item, property.to_string(), value.clone()));
         if let Some((_, map)) = self.items.get_mut(&item) {
             map.insert(property.to_string(), value);
         }

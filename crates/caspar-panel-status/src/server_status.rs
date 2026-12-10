@@ -9,6 +9,7 @@
 // named as ignored here, never fall into a `_` arm.
 #![deny(clippy::wildcard_enum_match_arm)]
 
+use caspar_common::tool_tip::QtToolTip;
 use std::collections::{BTreeMap, BTreeSet};
 
 use egui::{Color32, RichText};
@@ -1485,7 +1486,7 @@ impl ServerStatusPanel {
                     );
                 })
                 .response
-                .on_hover_text(tooltip);
+                .qt_tooltip(tooltip);
         }
 
         if let Some(row) = relay_row(&host.relay_status()) {
@@ -1508,7 +1509,10 @@ impl ServerStatusPanel {
                 // The process menu, marked when a newer stable release is out.
                 let busy = self.model.busy_text(&server.name).map(str::to_string);
                 let (text_colour, border) = if newer.is_some() {
-                    (Color32::from_rgb(255, 190, 80), Color32::from_rgb(230, 160, 50))
+                    (
+                        Color32::from_rgb(255, 190, 80),
+                        Color32::from_rgb(230, 160, 50),
+                    )
                 } else {
                     (style::ROW_TEXT, rgba(80, 80, 80, 200))
                 };
@@ -1517,7 +1521,10 @@ impl ServerStatusPanel {
                     (None, newer) => process_tooltip(newer.as_deref(), &server.version),
                 };
                 ui.add_enabled_ui(busy.is_none(), |ui| {
-                    let button = egui::Button::new("").min_size(egui::vec2(22.0, 20.0)).fill(rgba(60, 60, 60, 200)).stroke(egui::Stroke::new(1.0, border));
+                    let button = egui::Button::new("")
+                        .min_size(egui::vec2(22.0, 20.0))
+                        .fill(rgba(60, 60, 60, 200))
+                        .stroke(egui::Stroke::new(1.0, border));
                     let response = egui::containers::menu::MenuButton::from_button(button)
                         .ui(ui, |ui| {
                             let items = process_menu(
@@ -1534,19 +1541,32 @@ impl ServerStatusPanel {
                                     MenuItem::Separator => {
                                         ui.separator();
                                     }
-                                    MenuItem::Action { label, action, enabled } => {
-                                        if ui.add_enabled(enabled, egui::Button::new(label)).clicked() {
+                                    MenuItem::Action {
+                                        label,
+                                        action,
+                                        enabled,
+                                    } => {
+                                        if ui
+                                            .add_enabled(enabled, egui::Button::new(label))
+                                            .clicked()
+                                        {
                                             self.ask(host, &server.name, action);
                                         }
                                     }
                                     MenuItem::EditConfig => {
-                                        if ui.button("Edit Server Config...").on_hover_text("Every setting in this server's casparcg.config.").clicked() {
+                                        // QMenu shows no action tooltips: the C++ one
+                                        // ("Every setting in this server's casparcg.config.") never appears.
+                                        if ui.button("Edit Server Config...").clicked() {
                                             host.open_server_config(&server.name);
                                         }
                                     }
                                     MenuItem::Download { enabled } => {
-                                        let response = ui.add_enabled(enabled, egui::Button::new("Download Server Build..."));
-                                        let response = if enabled { response } else { response.on_disabled_hover_text("Installing a server build is only done on Windows.") };
+                                        let response = ui.add_enabled(
+                                            enabled,
+                                            egui::Button::new("Download Server Build..."),
+                                        );
+                                        // The C++ tooltip ("Installing a server build is only
+                                        // done on Windows.") is on a QMenu action: never shown.
                                         if response.clicked() {
                                             host.open_server_download(&server.name);
                                         }
@@ -1555,17 +1575,27 @@ impl ServerStatusPanel {
                             }
                         })
                         .0;
-                    crate::icons::paint(ui.painter(), response.rect.shrink(5.0), crate::icons::Icon::Menu, text_colour);
+                    crate::icons::paint(
+                        ui.painter(),
+                        response.rect.shrink(5.0),
+                        crate::icons::Icon::Menu,
+                        text_colour,
+                    );
                     // Named after its server: with two servers a screen reader
                     // otherwise reads the same tooltip twice (item 327).
                     response
                         .accessible_name(format!("{}: {}", server.name, tooltip))
-                        .on_hover_text(tooltip);
+                        .qt_tooltip(tooltip);
                 });
 
                 if self.model.settings.disconnect_mode != "hidden" {
-                    let text = if server.connected { "Disconnect" } else { "Connect" };
-                    let button = style::small_button(text, rgba(60, 60, 60, 200), style::ROW_TEXT, 9.0);
+                    let text = if server.connected {
+                        "Disconnect"
+                    } else {
+                        "Connect"
+                    };
+                    let button =
+                        style::small_button(text, rgba(60, 60, 60, 200), style::ROW_TEXT, 9.0);
                     if ui
                         .add(button)
                         .accessible_name(format!("{text} {}", server.name))
@@ -1575,7 +1605,10 @@ impl ServerStatusPanel {
                             if self.model.settings.disconnect_mode == "ask" {
                                 self.dialog = Some(Dialog::Confirm {
                                     title: "Disconnect?".into(),
-                                    text: format!("Are you sure you want to disconnect from {}?", server.name),
+                                    text: format!(
+                                        "Are you sure you want to disconnect from {}?",
+                                        server.name
+                                    ),
                                     then: Pending::Disconnect(server.name.clone()),
                                 });
                             } else {
@@ -1587,11 +1620,30 @@ impl ServerStatusPanel {
                     }
                 }
 
-                let media = if server.connected && self.model.media_received(&server.name) { style::GREEN } else { style::RED };
-                style::dot(ui, media).on_hover_text("Media Data");
-                style::dot(ui, if server.connected { style::GREEN } else { style::RED }).on_hover_text("AMCP Connection");
+                let media = if server.connected && self.model.media_received(&server.name) {
+                    style::GREEN
+                } else {
+                    style::RED
+                };
+                style::dot(ui, media).qt_tooltip("Media Data");
+                style::dot(
+                    ui,
+                    if server.connected {
+                        style::GREEN
+                    } else {
+                        style::RED
+                    },
+                )
+                .qt_tooltip("AMCP Connection");
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    ui.add(egui::Label::new(RichText::new(&server.name).size(10.0).color(style::ROW_TEXT)).truncate());
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(&server.name)
+                                .size(10.0)
+                                .color(style::ROW_TEXT),
+                        )
+                        .truncate(),
+                    );
                 });
             });
         });
@@ -1715,7 +1767,7 @@ impl ServerStatusPanel {
                     &format!("{name} channel {ch}"),
                 );
                 if let Some(tip) = tooltip {
-                    response = response.on_hover_text(tip);
+                    response = response.qt_tooltip(tip);
                 }
                 if response.clicked() {
                     host.toggle_channel_lock(name, ch);
@@ -1853,10 +1905,11 @@ impl ServerStatusPanel {
                     "Timed Channel Lock",
                     &format!("Lock Ch{channel} for how many minutes?"),
                     |ui| {
-                        ui.add_sized(
+                        let response = ui.add_sized(
                             [ui.available_width(), 22.0],
                             egui::DragValue::new(&mut minutes).range(1..=120),
-                        )
+                        );
+                        caspar_common::text_menu::stepped(response, &mut minutes, 1..=120, 1.0)
                     },
                 );
                 match answer {
@@ -1972,7 +2025,7 @@ fn status_row(ui: &mut egui::Ui, row: &StatusRow) -> bool {
         });
     })
     .response
-    .on_hover_text(&row.tooltip);
+    .qt_tooltip(&row.tooltip);
     clicked
 }
 

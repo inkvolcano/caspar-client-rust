@@ -1,0 +1,14 @@
+style fusion
+wake_up_delay_ms 700
+fall_asleep_ms 2000
+enabled_at_600ms -
+enabled_at_900ms enabled tip
+offset_from_pointer 2 16
+disabled disabled tip
+child_without_tip parent tip
+transparent_for_mouse -
+menu_action -
+status_bar_visible 0
+look Flat fill #ffffdc border #000000 text #000000 margin 3 indent 1 font_px 11
+look Curve fill #ffffdc border #000000 text #000000 margin 3 indent 1 font_px 12
+look Light fill #ffffdc border #000000 text #000000 margin 3 indent 1 font_px 11
