@@ -108,6 +108,10 @@ pub struct Tree {
     /// For the Tools tree: whether each category row is expanded.
     expanded: Vec<bool>,
     view: ItemView<usize>,
+    /// How many times the rows were replaced: a press taken before a
+    /// refresh no longer points at a row (Qt's `pressedIndex` is a
+    /// persistent index that `clear()` invalidates).
+    generation: u64,
 }
 
 /// A tree's rows as [`item_view::Model`] sees them: keyed by row index (a
@@ -171,6 +175,7 @@ impl Tree {
         self.parents.clear();
         self.expanded.clear();
         self.view.clear();
+        self.generation += 1;
     }
 
     fn model(&mut self) -> (TreeRows<'_>, &mut ItemView<usize>) {
@@ -339,6 +344,10 @@ pub struct LibraryPanel<V: LibraryViewModel> {
     pub(crate) reveal: Option<(Page, usize, ScrollHint)>,
     /// The tree focus the next frame gives was asked for by a click.
     pub(crate) focus_by_click: bool,
+    /// The last two mouse presses on a tree row (earlier, later), with the
+    /// tree's generation then: a click, double click or drag whose press
+    /// came before a refresh acts on nothing, as in the original.
+    pub(crate) presses: [Option<(Page, u64)>; 2],
 }
 
 /// A media read on another thread: its number, and where its rows come.
@@ -387,6 +396,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             tree_views: [(0.0, 0.0); 7],
             reveal: None,
             focus_by_click: false,
+            presses: [None, None],
         }
     }
 
@@ -912,6 +922,26 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         };
         self.key(page, &Key::Page(to), mods, 0.0);
         self.reveal = Some((page, visible[to], ScrollHint::EnsureVisible));
+    }
+
+    /// A mouse press on a row of `page`'s tree, before its click, double
+    /// click or drag: remembers which rows the tree held then.
+    pub fn note_press(&mut self, page: Page) {
+        self.presses = [
+            self.presses[1],
+            Some((page, self.trees[page.index()].generation)),
+        ];
+    }
+
+    /// Whether press `which` (0 the earlier, 1 the later) still points at
+    /// the rows `page` shows: no refresh rebuilt the list since. A press
+    /// never noted (a caller that drives the panel without the mouse)
+    /// counts as current.
+    pub(crate) fn press_current(&self, page: Page, which: usize) -> bool {
+        match self.presses[which] {
+            Some((p, generation)) => p != page || generation == self.trees[page.index()].generation,
+            None => true,
+        }
     }
 
     /// `QAbstractItemView::scrollTo`: on its next frame, `page`'s tree

@@ -173,6 +173,32 @@ impl Run {
         out.textures_delta.clear();
     }
 
+    /// One frame with pointer `events` at `time` seconds.
+    fn frame_at(&mut self, events: Vec<egui::Event>, time: f64) {
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(
+                Pos2::ZERO,
+                Vec2::new(290.0, self.height),
+            )),
+            events,
+            time: Some(time),
+            ..Default::default()
+        };
+        let panel = &mut self.panel;
+        let mut out = self.ctx.run_ui(input, |ui| panel.ui(ui));
+        out.textures_delta.clear();
+    }
+
+    /// Where visible row `at` of the open page is on screen.
+    fn row_pos(&self, page: Page, at: usize) -> Pos2 {
+        let offset = self.panel.tree_views[page.index()].1;
+        let rect = self.panel.tree_rect;
+        Pos2::new(
+            rect.left() + 60.0,
+            rect.top() + at as f32 * self.row_height - offset + self.row_height / 2.0,
+        )
+    }
+
     fn row(&self, page: Page, name: &str) -> usize {
         self.panel
             .tree(page)
@@ -420,4 +446,111 @@ fn a_refresh_during_a_drag_keeps_the_dragged_clip() {
     let held =
         egui::DragAndDrop::payload::<crate::drag::LibraryDrag>(&run.ctx).expect("still dragging");
     assert_eq!(*held, payload);
+}
+
+fn button(pos: Pos2, pressed: bool) -> egui::Event {
+    egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    }
+}
+
+/// The Videos list with CLIP100 first in view, and where CLIP105 is.
+fn on_videos() -> (Run, Pos2) {
+    let mut run = Run::new();
+    run.panel.set_page(Page::Movie);
+    let top = run.row(Page::Movie, "CLIP100");
+    run.panel
+        .scroll_to(Page::Movie, top, ScrollHint::PositionAtTop);
+    run.frame_at(Vec::new(), 1.0);
+    run.frame_at(Vec::new(), 1.05);
+    let pos = run.row_pos(Page::Movie, run.row(Page::Movie, "CLIP105"));
+    run.frame_at(vec![egui::Event::PointerMoved(pos)], 1.1);
+    run.panel.view_model_mut().fired.clear();
+    (run, pos)
+}
+
+/// A server list changed: a clip above the view, so every row moves one
+/// down and CLIP104 is now under the pointer.
+fn refresh(run: &mut Run) {
+    run.add("AAA_NEW", "MOVIE");
+    run.panel.handle(&LibraryEvent::MediaChanged);
+}
+
+fn added(run: &Run) -> Vec<String> {
+    run.panel
+        .view_model()
+        .fired
+        .iter()
+        .filter_map(|e| match e {
+            LibraryEvent::AddRundownItem(model) => Some(model.name.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A double click adds the clip under the pointer; when a refresh lands
+/// between its two clicks the second is only a click on whatever row is
+/// there now, as in Qt (`mouseDoubleClickEvent` compares the invalidated
+/// `pressedIndex`): no clip is added, and certainly not the neighbour
+/// (deep review of PR #402).
+#[test]
+fn a_double_click_across_a_refresh_adds_nothing() {
+    let (mut run, pos) = on_videos();
+    run.frame_at(vec![button(pos, true)], 1.2);
+    run.frame_at(vec![button(pos, false)], 1.25);
+    run.frame_at(vec![button(pos, true)], 1.3);
+    run.frame_at(vec![button(pos, false)], 1.35);
+    assert_eq!(added(&run), ["CLIP105"], "without a refresh");
+
+    let (mut run, pos) = on_videos();
+    run.frame_at(vec![button(pos, true)], 1.2);
+    run.frame_at(vec![button(pos, false)], 1.25);
+    refresh(&mut run);
+    run.frame_at(vec![button(pos, true)], 1.3);
+    run.frame_at(vec![button(pos, false)], 1.35);
+    assert_eq!(added(&run), Vec::<String>::new());
+    // The second press was a plain click on the row now under the pointer.
+    let tree = run.panel.tree(Page::Movie);
+    let current = tree.current().map(|c| tree.rows[c].cols[0].clone());
+    assert_eq!(current.as_deref(), Some("CLIP104"));
+}
+
+/// A click whose press came before a refresh selects nothing: the press
+/// selected the old row in Qt, `clear()` dropped it, and the release clicks
+/// nothing because `pressedIndex` is gone.
+#[test]
+fn a_click_across_a_refresh_selects_nothing() {
+    let (mut run, pos) = on_videos();
+    run.frame_at(vec![button(pos, true)], 1.2);
+    refresh(&mut run);
+    run.frame_at(vec![button(pos, false)], 1.25);
+    let tree = run.panel.tree(Page::Movie);
+    assert_eq!(tree.current(), None);
+    assert!(tree.selected_rows().is_empty());
+}
+
+/// A drag whose press came before a refresh carries nothing: in Qt the
+/// drag is built from the selection, which the refresh cleared. Never the
+/// clip that moved under the pointer.
+#[test]
+fn a_drag_across_a_refresh_carries_nothing() {
+    let drag = |refreshed: bool| {
+        let (mut run, pos) = on_videos();
+        run.frame_at(vec![button(pos, true)], 1.2);
+        if refreshed {
+            refresh(&mut run);
+        }
+        let mut t = 1.25;
+        for dx in [4.0, 8.0, 16.0, 24.0] {
+            run.frame_at(vec![egui::Event::PointerMoved(pos + Vec2::new(dx, 0.0))], t);
+            t += 0.05;
+        }
+        egui::DragAndDrop::payload::<crate::drag::LibraryDrag>(&run.ctx).map(|p| p.data.clone())
+    };
+    let plain = drag(false).expect("a drag without a refresh");
+    assert!(plain.contains("CLIP105"), "{plain}");
+    assert_eq!(drag(true), None);
 }

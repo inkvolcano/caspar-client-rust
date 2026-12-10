@@ -350,6 +350,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         let mut double_clicked: Option<usize> = None;
         let mut secondary: Option<usize> = None;
         let mut drag_started: Option<usize> = None;
+        let mut pressed = false;
         let mut chosen: Option<MenuAction> = None;
         let menu = self.context_menu(page);
         // The Menu key on the focused tree: Qt sends the tree a keyboard
@@ -416,6 +417,9 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                 if response.drag_started() {
                     drag_started = Some(row);
                 }
+                if response.contains_pointer() && ui.input(|i| i.pointer.primary_pressed()) {
+                    pressed = true;
+                }
                 if let Some(entries) = &menu {
                     if self.tree(page).is_selected(row) {
                         let mut draw = |ui: &mut Ui| {
@@ -456,13 +460,29 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             }
             ui.memory_mut(|m| m.request_focus(tree_focus_id(page)));
         }
+        if pressed {
+            self.note_press(page);
+        }
+        // A refresh between the press and the release, the two presses of a
+        // double click, or the press and the drag rebuilt the list: the row
+        // under the pointer is another entry now. Qt's pressedIndex was
+        // invalidated by clear(), so the release clicks nothing, the second
+        // press of a double click is only a press, and the drag carries the
+        // (cleared) selection, which is nothing (item 427 follow-up).
+        let pressed_current = self.press_current(page, 1);
         if let Some((row, modifiers)) = clicked {
-            self.click(page, row, modifiers);
+            if pressed_current {
+                self.click(page, row, modifiers);
+            }
         }
         if let Some(row) = double_clicked {
-            // Qt sends the click before the double click.
-            self.click(page, row, Modifiers::NONE);
-            self.double_click(page, row);
+            if pressed_current {
+                // Qt sends the click before the double click.
+                self.click(page, row, Modifiers::NONE);
+                if self.press_current(page, 0) {
+                    self.double_click(page, row);
+                }
+            }
         }
         if let Some(row) = secondary {
             self.secondary_click(page, row);
@@ -470,7 +490,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         if let Some(action) = chosen {
             self.menu_action(page, action);
         }
-        if let Some(row) = drag_started {
+        if let Some(row) = drag_started.filter(|_| pressed_current) {
             if let Some(payload) = self.start_drag(page, row) {
                 egui::DragAndDrop::set_payload(ui.ctx(), payload);
             }
