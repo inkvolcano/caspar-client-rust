@@ -4,7 +4,7 @@
 //! Return from the keypad's Enter: both arrive as `Key::Enter`, given here as
 //! `Key_Return`. That is listed in DIFFERENCES.md.
 
-use eframe::egui::{Key, Modifiers};
+use eframe::egui::{self, Key, Modifiers};
 
 use super::keys::{key, Mods};
 
@@ -194,6 +194,68 @@ pub fn qt_key_with(k: Key, m: Modifiers) -> Option<i32> {
     qt_key(k)
 }
 
+/// eframe turns the clipboard keys (Ctrl+X, Ctrl+C, Ctrl+V; on Windows also
+/// Shift+Del, Ctrl+Ins, Shift+Ins) into [`egui::Event::Cut`], `Copy` and
+/// `Paste` and sends no key press for them (`egui-winit`'s
+/// `clipboard_shortcuts`), and Paste only when the system clipboard holds
+/// text. Text fields want those events; the rundown tree, the Inspector's
+/// tables and the shortcut map read keys, as Qt's widgets do. So when no
+/// text field has the focus, each one is handed on as the key press it came
+/// from (`modifiers` as held then).
+///
+/// Ctrl+Ins comes back as Ctrl+C: Qt reads both as `QKeySequence::Copy`.
+pub fn clipboard_keys(events: &mut [egui::Event], modifiers: Modifiers) {
+    let windows = cfg!(target_os = "windows");
+    for event in events.iter_mut() {
+        let key = match event {
+            egui::Event::Cut if windows && modifiers.shift && !modifiers.command => Key::Delete,
+            egui::Event::Cut => Key::X,
+            egui::Event::Copy => Key::C,
+            egui::Event::Paste(_) if windows && modifiers.shift && !modifiers.command => {
+                Key::Insert
+            }
+            egui::Event::Paste(_) => Key::V,
+            _ => continue,
+        };
+        *event = egui::Event::Key {
+            key,
+            physical_key: Some(key),
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+    }
+}
+
+/// Keys egui's `TextEdit` edits with that Qt's `QLineEdit` and `QTextEdit`
+/// leave alone: Ctrl+H (Backspace), Ctrl+K (delete to the end), Ctrl+U
+/// (delete to the start) and Ctrl+W (delete a word), where Ctrl is the
+/// Control key. Checked against Qt 6.4's key table (`QPlatformThemePrivate::
+/// keyBindings`) and real widgets on X11: on the Windows and GNOME keyboard
+/// schemes none of the four edits; on the plain X11 scheme (no desktop
+/// theme) Ctrl+K and Ctrl+U do, which is not followed. On macOS Control+H
+/// is Qt's Backspace too (`Meta+H`), so there it stays; Control+K is Qt's
+/// Cut there, not a delete to the end, so it goes with U and W.
+pub fn is_emacs_edit_key(event: &egui::Event, macos: bool) -> bool {
+    let egui::Event::Key {
+        key,
+        pressed: true,
+        modifiers,
+        ..
+    } = event
+    else {
+        return false;
+    };
+    if !modifiers.ctrl || modifiers.alt {
+        return false;
+    }
+    match key {
+        Key::H => !macos,
+        Key::K | Key::U | Key::W => true,
+        _ => false,
+    }
+}
+
 /// A key press as `QKeySequence::toString(PortableText)` gives it, the text
 /// Settings stores a hotkey in. Empty for a key Qt has no code for.
 pub fn portable_text(k: Key, m: Modifiers) -> String {
@@ -218,6 +280,55 @@ mod tests {
                 assert_eq!(back.keys[0].key, code, "{k:?} {name}");
             }
         }
+    }
+
+    #[test]
+    fn clipboard_events_come_back_as_their_keys() {
+        let ctrl = Modifiers::COMMAND | Modifiers::CTRL;
+        let mut events = vec![
+            egui::Event::Copy,
+            egui::Event::Cut,
+            egui::Event::Paste("text".into()),
+            egui::Event::Text("a".into()),
+        ];
+        clipboard_keys(&mut events, ctrl);
+        let keys: Vec<_> = events
+            .iter()
+            .map(|e| match e {
+                egui::Event::Key {
+                    key,
+                    pressed: true,
+                    modifiers,
+                    ..
+                } if *modifiers == ctrl => Some(*key),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(keys, [Some(Key::C), Some(Key::X), Some(Key::V), None]);
+    }
+
+    #[test]
+    fn emacs_keys_are_not_edits_as_in_qt() {
+        let press = |key, modifiers| egui::Event::Key {
+            key,
+            physical_key: Some(key),
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        let ctrl = Modifiers::CTRL | Modifiers::COMMAND;
+        for key in [Key::H, Key::K, Key::U, Key::W] {
+            assert!(is_emacs_edit_key(&press(key, ctrl), false), "{key:?}");
+        }
+        assert!(!is_emacs_edit_key(&press(Key::H, Modifiers::CTRL), true));
+        assert!(is_emacs_edit_key(&press(Key::K, Modifiers::CTRL), true));
+        // Cmd+W on a Mac is not Control+W.
+        assert!(!is_emacs_edit_key(
+            &press(Key::W, Modifiers::MAC_CMD | Modifiers::COMMAND),
+            true
+        ));
+        assert!(!is_emacs_edit_key(&press(Key::A, ctrl), false));
+        assert!(!is_emacs_edit_key(&press(Key::H, Modifiers::NONE), false));
     }
 
     #[test]

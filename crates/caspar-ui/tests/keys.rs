@@ -1,0 +1,1618 @@
+//! Every shortcut in `SHORTCUTS.md`, pressed as real keys in the real window.
+//!
+//! The shortcut rules have their own tests and a Qt oracle
+//! (`shortcuts::*`, `tests/shortcuts_oracle.rs`), and the menu sweep checks
+//! that every command has a handler. Neither presses a key in the window, so
+//! neither would notice the window asking the keyboard in the wrong
+//! situation (a dialog open, a text field focused), a key reaching both a
+//! shortcut and a widget, or a shortcut whose action the window never runs.
+//! This drives [`CasparApp`] as eframe does: `egui::Event::Key` presses and
+//! releases, modifier keys going down and up around them, the window
+//! focused, on a real database and a rundown opened from a file.
+//!
+//! - [`every_window_shortcut_from_every_panel`] presses each window and
+//!   application shortcut with the focus in each panel and checks what the
+//!   keyboard ran ([`KeyRecording::RecordOnly`]: recorded, not run, so a
+//!   shortcut cannot change what the next one finds). In a text field the
+//!   field keeps its own editing keys (`shortcuts::field`, checked against
+//!   real Qt widgets); everywhere else every shortcut must run.
+//! - The other tests let the keys run and check what they did: tabs,
+//!   search, split view, playout on a fake server, banks, the toggles, the
+//!   rundown tree's own keys, undo, the panic clear, dialogs.
+//! - [`every_row_of_shortcuts_md_is_pressed`] fails when `SHORTCUTS.md` has a
+//!   row this file does not press (or presses a row that is gone).
+
+use std::collections::BTreeSet;
+use std::io::{BufRead, BufReader, Write};
+use std::net::TcpListener;
+use std::sync::{Arc, Mutex};
+
+use caspar_rundown::{ItemId, RundownCommand};
+use caspar_ui::menu::Command;
+use caspar_ui::shortcuts::field::{self, Focus};
+use caspar_ui::shortcuts::keys::{KeySequence, Mods};
+use caspar_ui::shortcuts::Action;
+use caspar_ui::KeyRecording;
+
+use harness::Window;
+
+/// Five movies and a template with two rows of data, on the server "fake"
+/// (channel 1, layer 10).
+const RUNDOWN: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<items>
+    <allowremotetriggering>false</allowremotetriggering>
+    <item><type>MOVIE</type><devicename>fake</devicename><label>One</label><name>AMB</name><channel>1</channel><videolayer>10</videolayer><delay>0</delay><duration>0</duration></item>
+    <item><type>MOVIE</type><devicename>fake</devicename><label>Two</label><name>CG1080I50</name><channel>1</channel><videolayer>10</videolayer><delay>0</delay><duration>0</duration></item>
+    <item><type>MOVIE</type><devicename>fake</devicename><label>Three</label><name>GO1080P25</name><channel>1</channel><videolayer>10</videolayer><delay>0</delay><duration>0</duration></item>
+    <item><type>MOVIE</type><devicename>fake</devicename><label>Four</label><name>SPLIT</name><channel>1</channel><videolayer>10</videolayer><delay>0</delay><duration>0</duration></item>
+    <item><type>TEMPLATE</type><devicename>fake</devicename><label>Five</label><name>LOWER</name><channel>1</channel><videolayer>20</videolayer><delay>0</delay><duration>0</duration><flashlayer>1</flashlayer><invoke></invoke><usestoreddata>false</usestoreddata><useuppercasedata>false</useuppercasedata><triggeronnext>false</triggeronnext><sendasjson>false</sendasjson><templatedata><componentdata><id>f0</id><value>first</value></componentdata><componentdata><id>f1</id><value>second</value></componentdata></templatedata></item>
+</items>
+"#;
+
+// ---------------------------------------------------------------------------
+// What each row of SHORTCUTS.md is, and where it is pressed.
+
+/// How a row of `SHORTCUTS.md` is checked.
+#[derive(Clone, Copy, Debug)]
+enum Check {
+    /// A window or application shortcut: pressed from every panel by
+    /// [`every_window_shortcut_from_every_panel`], must run this action
+    /// (and the named test checks what it does, where one does).
+    Runs(&'static str, Action),
+    /// A menu entry that is switched off until something enables it: the
+    /// key must run nothing.
+    Off(&'static str, Action),
+    /// Checked by this test only.
+    Test(&'static str),
+}
+
+/// The tests [`Check::Test`] may name.
+const TESTS: [&str; 18] = [
+    "library_preset_delete_key",
+    "simple_mode_arrow_keys",
+    "key_value_dialog_enter",
+    "open_from_repository_return",
+    "name_fields_take_no_commas_or_colons",
+    "play_now_has_no_key",
+    "panic_clear_needs_two_escapes",
+    "search_keys",
+    "split_view_keys",
+    "rundown_tree_keys",
+    "rundown_clipboard_keys",
+    "rundown_group_keys",
+    "insert_in_a_file_rundown_does_nothing",
+    "inspector_data_table_keys",
+    "inspector_field_undo",
+    "rundown_tab_keys_cycle_the_tabs",
+    "bank_and_toggle_keys",
+    "playout_keys_reach_the_server",
+];
+
+/// Every row of `SHORTCUTS.md` (Where, Keys) and how it is checked here.
+fn rows() -> Vec<(&'static str, &'static str, Check)> {
+    use Action::{AssignBank, Command as C};
+    use Check::*;
+    use Command::*;
+    let mut rows = vec![
+        ("Main window", "Ctrl+N", Runs("Ctrl+N", C(NewRundown))),
+        ("Main window", "Ctrl+O", Runs("Ctrl+O", C(OpenRundown))),
+        (
+            "Main window",
+            "Ctrl+Shift+O",
+            Runs("Ctrl+Shift+O", C(OpenRundownFromRepository)),
+        ),
+        ("Main window", "Ctrl+S", Runs("Ctrl+S", C(Save))),
+        (
+            "Main window",
+            "Ctrl+Shift+S",
+            Runs("Ctrl+Shift+S", C(SaveAs)),
+        ),
+        ("Main window", "Ctrl+Z", Runs("Ctrl+Z", C(Undo))),
+        ("Main window", "Ctrl+Y", Runs("Ctrl+Y", C(Redo))),
+        (
+            "Main window",
+            "Ctrl+Shift+F",
+            Runs("Ctrl+Shift+F", C(FindAndReplace)),
+        ),
+        ("Main window", "Ctrl+,", Runs("Ctrl+,", C(Settings))),
+        (
+            "Main window",
+            "Ctrl+\\",
+            Runs("Ctrl+\\", C(SplitHorizontal)),
+        ),
+        (
+            "Main window",
+            "Ctrl+Shift+\\",
+            Runs("Ctrl+Shift+\\", C(SplitVertical)),
+        ),
+        ("Main window", "Ctrl+R", Runs("Ctrl+R", C(RefreshLibrary))),
+        (
+            "Main window",
+            "Shift+C",
+            Runs("Shift+C", C(CopyItemProperties)),
+        ),
+        (
+            "Main window",
+            "Shift+V",
+            Runs("Shift+V", C(PasteItemProperties)),
+        ),
+        ("Main window", "Ctrl+Home", Runs("Ctrl+Home", C(GoToTop))),
+        ("Main window", "Ctrl+End", Runs("Ctrl+End", C(GoToBottom))),
+        ("Main window", "Ins", Off("Ins", C(InsertRepositoryChanges))),
+        ("Main window", "Ctrl+L", Runs("Ctrl+L", C(ReloadRundown))),
+        ("Main window", "Ctrl+W", Runs("Ctrl+W", C(CloseRundown))),
+        ("Main window", "Ctrl+H", Off("Ctrl+H", C(ViewHelp))),
+        ("Main window", "F1", Runs("F1", C(Stop))),
+        ("Main window", "F2", Runs("F2", C(Play))),
+        ("Main window", "(none)", Test("play_now_has_no_key")),
+        ("Main window", "F3", Runs("F3", C(Load))),
+        ("Main window", "F4", Runs("F4", C(PauseResume))),
+        ("Main window", "F5", Runs("F5", C(Next))),
+        ("Main window", "F6", Runs("F6", C(Update))),
+        ("Main window", "F7", Runs("F7", C(Invoke))),
+        ("Main window", "F8", Runs("F8", C(Preview))),
+        ("Main window", "F10", Runs("F10", C(Clear))),
+        ("Main window", "F11", Runs("F11", C(ClearVideoLayer))),
+        ("Main window", "F12", Runs("F12", C(ClearChannel))),
+        ("Any window", "Ctrl+P", Runs("Ctrl+P", C(TogglePreviewMode))),
+        (
+            "Any window",
+            "Ctrl+Shift+N",
+            Runs("Ctrl+Shift+N", C(ToggleAutostepMode)),
+        ),
+        (
+            "Any window",
+            "Esc, Esc",
+            Test("panic_clear_needs_two_escapes"),
+        ),
+        (
+            "Any window",
+            "Ctrl+]",
+            Runs("Ctrl+]", Action::NextRundownTab),
+        ),
+        (
+            "Any window",
+            "Ctrl+[",
+            Runs("Ctrl+[", Action::PreviousRundownTab),
+        ),
+        ("Main window", "Ctrl+F", Runs("Ctrl+F", Action::ShowSearch)),
+        ("Rundown search", "Esc", Test("search_keys")),
+        ("Rundown search", "Return", Test("search_keys")),
+        (
+            "Split view",
+            "Left, Left / Right, Right",
+            Test("split_view_keys"),
+        ),
+        ("Rundown", "Del", Test("rundown_tree_keys")),
+        ("Rundown", "Ctrl+X", Test("rundown_clipboard_keys")),
+        ("Rundown", "Ctrl+C", Test("rundown_clipboard_keys")),
+        ("Rundown", "Ctrl+V", Test("rundown_clipboard_keys")),
+        ("Rundown", "Ctrl+Shift+V", Test("rundown_clipboard_keys")),
+        ("Rundown", "Ctrl+D", Test("rundown_tree_keys")),
+        ("Rundown", "Ctrl+Shift+D", Test("rundown_tree_keys")),
+        ("Rundown", "Ctrl+G", Test("rundown_group_keys")),
+        ("Rundown", "Ctrl+U", Test("rundown_group_keys")),
+        ("Rundown", "Ctrl+Up / Ctrl+Down", Test("rundown_tree_keys")),
+        (
+            "Rundown",
+            "Ctrl+Left / Ctrl+Right",
+            Test("rundown_group_keys"),
+        ),
+        ("Rundown", "Left / Right", Test("rundown_group_keys")),
+        (
+            "Rundown",
+            "Ins",
+            Test("insert_in_a_file_rundown_does_nothing"),
+        ),
+        (
+            "Inspector data table",
+            "Return / Enter",
+            Test("inspector_data_table_keys"),
+        ),
+        (
+            "Inspector data table",
+            "Shift+Return",
+            Test("inspector_data_table_keys"),
+        ),
+        (
+            "Inspector data table",
+            "Del",
+            Test("inspector_data_table_keys"),
+        ),
+        (
+            "Inspector data table",
+            "Ctrl+D",
+            Test("inspector_data_table_keys"),
+        ),
+        (
+            "Inspector data table",
+            "Ctrl+C / Ctrl+V",
+            Test("inspector_data_table_keys"),
+        ),
+        (
+            "Inspector field",
+            "Ctrl+Z / Ctrl+Y",
+            Test("inspector_field_undo"),
+        ),
+        ("Library presets", "Del", Test("library_preset_delete_key")),
+        ("Simple Mode", "Arrows", Test("simple_mode_arrow_keys")),
+        (
+            "Key / value dialog",
+            "Enter (keypad)",
+            Test("key_value_dialog_enter"),
+        ),
+        (
+            "Open from repository",
+            "Return / Enter",
+            Test("open_from_repository_return"),
+        ),
+        (
+            "Server / OSC output name",
+            ", and :",
+            Test("name_fields_take_no_commas_or_colons"),
+        ),
+    ];
+    for n in 1..=9u8 {
+        let keys: &'static str = Box::leak(format!("Ctrl+{n}").into_boxed_str());
+        rows.push(("Main window", keys, Runs(keys, AssignBank(n))));
+    }
+    rows
+}
+
+#[test]
+fn every_row_of_shortcuts_md_is_pressed() {
+    let md = include_str!("../SHORTCUTS.md");
+    let in_md: BTreeSet<(String, String)> = md
+        .lines()
+        .filter(|l| l.starts_with("| ") && !l.starts_with("| Where") && !l.starts_with("|---"))
+        .map(|l| {
+            let cells: Vec<&str> = l.split(" | ").collect();
+            (
+                cells[0].trim_start_matches("| ").to_string(),
+                cells[1].to_string(),
+            )
+        })
+        .collect();
+    let here: BTreeSet<(String, String)> = rows()
+        .iter()
+        .map(|(w, k, _)| (w.to_string(), k.to_string()))
+        .collect();
+    for (place, keys, check) in rows() {
+        if let Check::Test(name) = check {
+            assert!(TESTS.contains(&name), "{place} {keys}: no test {name}");
+        }
+    }
+    let missing: Vec<_> = in_md.difference(&here).collect();
+    let gone: Vec<_> = here.difference(&in_md).collect();
+    assert!(
+        missing.is_empty() && gone.is_empty(),
+        "SHORTCUTS.md rows not pressed here: {missing:?}\nrows here no longer in SHORTCUTS.md: {gone:?}"
+    );
+}
+
+/// Play Now has no key by default (`HotkeyPlayNow` is empty), so nothing
+/// to press; with one set, it runs like the others.
+#[test]
+fn play_now_has_no_key() {
+    let row = caspar_ui::shortcuts::hotkeys::ROWS
+        .iter()
+        .find(|r| r.action == Action::Command(Command::PlayNow))
+        .unwrap();
+    assert_eq!(row.default_key, "");
+    let mut w = Window::open(RUNDOWN, &[("HotkeyPlayNow", "F9")]);
+    w.app.record_keys(KeyRecording::RecordOnly);
+    w.press("F9");
+    assert_eq!(w.ran(), [Action::Command(Command::PlayNow)]);
+}
+
+// ---------------------------------------------------------------------------
+// Every window shortcut, from every panel.
+
+/// A place the focus can be, reached by clicking there.
+#[derive(Clone, Copy, Debug)]
+enum Place {
+    /// A row of the rundown (the tree has the focus).
+    RundownRow,
+    /// The rundown's "Find in all rundowns..." field.
+    RundownSearch,
+    /// The Library's filter field.
+    LibraryFilter,
+    /// A category of the Library's tree.
+    LibraryTree,
+    /// The Inspector's Label field.
+    InspectorLabel,
+    /// A Trigger Banks button.
+    TriggerBank,
+    /// The clock: nothing takes the focus there.
+    Clock,
+}
+
+/// The Inspector's field is last: a key the window leaves to a field can
+/// edit the item there (egui's Ctrl+H is Backspace), and that edit is an
+/// undo step that switches Redo off for the places after it.
+const PLACES: [Place; 7] = [
+    Place::RundownRow,
+    Place::RundownSearch,
+    Place::LibraryFilter,
+    Place::LibraryTree,
+    Place::TriggerBank,
+    Place::Clock,
+    Place::InspectorLabel,
+];
+
+impl Place {
+    /// Clicks there and says whether a text field now has the keys.
+    fn focus(self, w: &mut Window) -> Focus {
+        match self {
+            Place::RundownRow => w.click_text("Two", |r| r.min.x < 1100.0),
+            Place::RundownSearch => w.click_text("Find in all rundowns...", |_| true),
+            Place::LibraryFilter => w.click_text("Filter the Library", |_| true),
+            Place::LibraryTree => w.click_text("Video", |r| r.min.x < 300.0),
+            Place::InspectorLabel => {
+                w.click_text("Two", |r| r.min.x < 1100.0);
+                w.click_inspector_label();
+            }
+            Place::TriggerBank => w.click_text("B1", |_| true),
+            Place::Clock => w.click_text("UTC", |_| true),
+        }
+        let focus = if w.ctx().text_edit_focused() {
+            Focus::LineEdit
+        } else {
+            Focus::Other
+        };
+        let expected = match self {
+            Place::RundownSearch | Place::LibraryFilter | Place::InspectorLabel => Focus::LineEdit,
+            _ => Focus::Other,
+        };
+        assert_eq!(
+            focus,
+            expected,
+            "{self:?}: the click left the focus on {:?}",
+            w.ctx().memory(|m| m.focused())
+        );
+        focus
+    }
+}
+
+#[test]
+fn every_window_shortcut_from_every_panel() {
+    let mut w = Window::open(RUNDOWN, &[]);
+    // Something to undo and something to redo, so Edit > Undo and Redo are
+    // switched on: disable "Two", enable it again, undo that.
+    w.app.record_keys(KeyRecording::Record);
+    w.click_text("Two", |r| r.min.x < 1100.0);
+    w.press("Ctrl+D");
+    w.press("Ctrl+D");
+    w.press("Ctrl+Z");
+    assert_eq!(w.ran(), [Action::Command(Command::Undo)]);
+
+    w.app.record_keys(KeyRecording::RecordOnly);
+    let mut failures = Vec::new();
+    for place in PLACES {
+        let focus = place.focus(&mut w);
+        for (_, _, check) in rows() {
+            let (keys, action, on) = match check {
+                Check::Runs(keys, action) => (keys, action, true),
+                Check::Off(keys, action) => (keys, action, false),
+                Check::Test(_) => continue,
+            };
+            let combo = KeySequence::from_portable(keys).keys[0];
+            let kept_by_field = field::claims(focus, combo);
+            let expected: Vec<Action> = if on && !kept_by_field {
+                vec![action]
+            } else {
+                vec![]
+            };
+            w.press(keys);
+            let ran = w.ran();
+            if ran != expected {
+                failures.push(format!(
+                    "{place:?} {keys}: ran {ran:?}, expected {expected:?}"
+                ));
+            }
+            // The playout keys go to the preview channel with Shift held:
+            // the same action, with Shift in the modifiers it ran with.
+            if keys.starts_with('F') && on {
+                w.press(&format!("Shift+{keys}"));
+                let ran = w.app.take_key_actions();
+                if ran != [(action, Mods::SHIFT)] {
+                    failures.push(format!("{place:?} Shift+{keys}: ran {ran:?}"));
+                }
+            }
+        }
+        // The focus stayed where the click put it.
+        assert_eq!(
+            w.ctx().text_edit_focused(),
+            focus == Focus::LineEdit,
+            "{place:?}: a shortcut moved the focus"
+        );
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// With a dialog up, only the application shortcuts (the two toggles, the
+/// rundown tab keys and the panic clear) still work, as Qt's
+/// `Qt::ApplicationShortcut` context does; the window's own stop.
+#[test]
+fn a_dialog_stops_the_window_shortcuts() {
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.app.record_keys(KeyRecording::Record);
+    w.press("Ctrl+,");
+    w.frames(3);
+    assert_eq!(w.ran(), [Action::Command(Command::Settings)]);
+    assert!(w.shows("Settings"), "Ctrl+, opened Settings");
+    w.app.record_keys(KeyRecording::RecordOnly);
+    w.press("F2");
+    w.press("Ctrl+N");
+    w.press("Ctrl+P");
+    w.press("Ctrl+]");
+    assert_eq!(
+        w.ran(),
+        [
+            Action::Command(Command::TogglePreviewMode),
+            Action::NextRundownTab
+        ],
+        "with Settings open"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// What the keys do, run for real.
+
+#[test]
+fn rundown_tab_keys_cycle_the_tabs() {
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.press("Ctrl+N");
+    w.frames(2);
+    let tabs = w.app.hosted().rundown.model.tab_ids();
+    assert!(tabs.len() >= 2, "tabs: {tabs:?}");
+    let start = w.active_tab();
+    w.press("Ctrl+]");
+    let next = w.active_tab();
+    assert_ne!(next, start, "Ctrl+] moved to the next tab");
+    w.press("Ctrl+[");
+    assert_eq!(w.active_tab(), start, "Ctrl+[ came back");
+    // From a text field too (an application shortcut no field keeps).
+    w.click_text("Filter the Library", |_| true);
+    assert!(w.ctx().text_edit_focused());
+    w.press("Ctrl+]");
+    assert_eq!(w.active_tab(), next, "Ctrl+] from the Library's filter");
+}
+
+#[test]
+fn search_keys() {
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.click_text("One", |r| r.min.x < 1100.0);
+    w.press("Ctrl+F");
+    assert_eq!(
+        w.ctx().memory(|m| m.focused()),
+        Some(caspar_panel_rundown::panel::search_field_id()),
+        "Ctrl+F focused the search field"
+    );
+    w.type_text("Three");
+    w.press("Return");
+    w.frames(2);
+    assert_eq!(
+        w.current_label().as_deref(),
+        Some("Three"),
+        "Return found it"
+    );
+    w.press("Esc");
+    w.frames(1);
+    assert!(
+        !w.ctx().text_edit_focused(),
+        "Esc left the search field (focus on {:?})",
+        w.ctx().memory(|m| m.focused())
+    );
+}
+
+#[test]
+fn split_view_keys() {
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.click_text("One", |r| r.min.x < 1100.0);
+    w.press("Ctrl+\\");
+    w.frames(2);
+    {
+        let model = &w.app.hosted().rundown.model;
+        assert_eq!(
+            model.workspace().split(),
+            Some(caspar_rundown_tabs::Orientation::Horizontal),
+            "Ctrl+\\ split the rundown side by side"
+        );
+    }
+    let before = w.app.hosted().rundown.model.workspace().focused_pane();
+    w.press("Left");
+    w.press("Left");
+    w.frames(1);
+    let after = w.app.hosted().rundown.model.workspace().focused_pane();
+    assert_ne!(after, before, "Left, Left moved to the other pane");
+    w.press("Right");
+    w.press("Right");
+    w.frames(1);
+    assert_eq!(
+        w.app.hosted().rundown.model.workspace().focused_pane(),
+        before,
+        "Right, Right came back"
+    );
+    w.press("Ctrl+Shift+\\");
+    w.frames(2);
+    assert_eq!(
+        w.app.hosted().rundown.model.workspace().split(),
+        Some(caspar_rundown_tabs::Orientation::Vertical),
+        "Ctrl+Shift+\\ split it one above the other"
+    );
+}
+
+#[test]
+fn rundown_tree_keys() {
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.click_text("Two", |r| r.min.x < 1100.0);
+    assert_eq!(w.labels(), ["One", "Two", "Three", "Four", "Five"]);
+
+    w.press("Ctrl+D");
+    assert!(w.disabled("Two"), "Ctrl+D disabled Two");
+    w.press("Ctrl+D");
+    assert!(!w.disabled("Two"), "Ctrl+D enabled it again");
+
+    w.press("Ctrl+Down");
+    assert_eq!(
+        w.labels(),
+        ["One", "Three", "Two", "Four", "Five"],
+        "Ctrl+Down"
+    );
+    w.press("Ctrl+Up");
+    w.press("Ctrl+Up");
+    assert_eq!(
+        w.labels(),
+        ["Two", "One", "Three", "Four", "Five"],
+        "Ctrl+Up x2"
+    );
+
+    w.press("Ctrl+Shift+D");
+    assert_eq!(
+        w.labels(),
+        ["Two", "Two", "One", "Three", "Four", "Five"],
+        "Ctrl+Shift+D duplicated"
+    );
+    w.press("Del");
+    w.frames(2);
+    assert_eq!(
+        w.labels(),
+        ["Two", "One", "Three", "Four", "Five"],
+        "Del removed one"
+    );
+    w.press("Ctrl+Z");
+    w.frames(1);
+    assert_eq!(
+        w.labels(),
+        ["Two", "Two", "One", "Three", "Four", "Five"],
+        "Ctrl+Z brought it back"
+    );
+    w.press("Ctrl+Y");
+    w.frames(1);
+    assert_eq!(
+        w.labels(),
+        ["Two", "One", "Three", "Four", "Five"],
+        "Ctrl+Y removed it again"
+    );
+
+    // The window's own: Go to Top / Bottom.
+    w.press("Ctrl+End");
+    assert_eq!(w.current_label().as_deref(), Some("Five"), "Ctrl+End");
+    w.press("Ctrl+Home");
+    assert_eq!(w.current_label().as_deref(), Some("Two"), "Ctrl+Home");
+}
+
+#[test]
+fn rundown_group_keys() {
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.click_text("Two", |r| r.min.x < 1100.0);
+    w.press("Ctrl+G");
+    w.frames(1);
+    let group = w.find("Two").and_then(|id| w.parent(id));
+    let group = group.expect("Ctrl+G put Two in a group");
+    // Three into the group above it, then out again.
+    w.select("Three");
+    w.press("Ctrl+Right");
+    assert_eq!(
+        w.find("Three").and_then(|id| w.parent(id)),
+        Some(group),
+        "Ctrl+Right put Three into the group above"
+    );
+    w.press("Ctrl+Left");
+    assert_eq!(
+        w.find("Three").and_then(|id| w.parent(id)),
+        None,
+        "Ctrl+Left took it out"
+    );
+    // Left / Right on the group collapse and expand it.
+    w.select_id(group);
+    w.press("Left");
+    w.frames(1);
+    assert!(!w.shows_row("Two"), "Left collapsed the group");
+    w.press("Right");
+    w.frames(1);
+    assert!(w.shows_row("Two"), "Right expanded it");
+    w.press("Ctrl+U");
+    w.frames(1);
+    assert_eq!(
+        w.find("Two").and_then(|id| w.parent(id)),
+        None,
+        "Ctrl+U ungrouped"
+    );
+    assert!(!w.labels().iter().any(|l| l.is_empty() || l == "Group"));
+}
+
+#[test]
+fn rundown_clipboard_keys() {
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.click_text("One", |r| r.min.x < 1100.0);
+    w.press("Ctrl+C");
+    w.select("Three");
+    w.press("Ctrl+V");
+    w.frames(1);
+    assert_eq!(
+        w.labels(),
+        ["One", "Two", "Three", "One", "Four", "Five"],
+        "Ctrl+C, Ctrl+V pasted a copy after Three"
+    );
+    w.select("Two");
+    w.press("Ctrl+X");
+    w.select("Five");
+    w.press("Ctrl+V");
+    w.frames(1);
+    assert_eq!(
+        w.labels(),
+        ["One", "Three", "One", "Four", "Five", "Two"],
+        "Ctrl+X, Ctrl+V moved Two after Five"
+    );
+    w.select("Four");
+    w.press("Ctrl+C");
+    w.press("Ctrl+Shift+V");
+    w.frames(1);
+    let fours: Vec<ItemId> = w.all("Four");
+    assert_eq!(fours.len(), 2, "Ctrl+Shift+V pasted a linked clone");
+    let groups: Vec<String> = fours
+        .iter()
+        .map(|id| w.with_item(*id, |c| c.clone_group_id().to_string()))
+        .collect();
+    assert!(
+        !groups[0].is_empty() && groups[0] == groups[1],
+        "the two are linked: {groups:?}"
+    );
+}
+
+/// `Ins` in the tree applies a repository rundown's changes; in a rundown
+/// from a file there are none, and the menu's Ins is off.
+#[test]
+fn insert_in_a_file_rundown_does_nothing() {
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.app.record_keys(KeyRecording::Record);
+    w.click_text("Two", |r| r.min.x < 1100.0);
+    w.press("Ins");
+    w.frames(1);
+    assert_eq!(w.ran(), []);
+    assert_eq!(w.labels(), ["One", "Two", "Three", "Four", "Five"]);
+}
+
+#[test]
+fn bank_and_toggle_keys() {
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.click_text("Three", |r| r.min.x < 1100.0);
+    w.press("Ctrl+3");
+    w.frames(1);
+    let three = w.find("Three").unwrap();
+    assert_eq!(
+        w.with_item(three, |c| c.trigger_bank()),
+        3,
+        "Ctrl+3 put Three in trigger bank 3"
+    );
+    assert!(!w.app.shell().preview_mode);
+    w.press("Ctrl+P");
+    assert!(w.app.shell().preview_mode, "Ctrl+P");
+    w.press("Ctrl+P");
+    assert!(!w.app.shell().preview_mode, "Ctrl+P again");
+    assert!(!w.app.shell().autostep);
+    w.press("Ctrl+Shift+N");
+    assert!(w.app.shell().autostep, "Ctrl+Shift+N");
+}
+
+/// The playout keys reach the server, and a dialog stops them.
+#[test]
+fn playout_keys_reach_the_server() {
+    let (port, heard) = fake_server();
+    let mut w = Window::open_with_server(RUNDOWN, &[], port);
+    w.wait_connected(&heard);
+    w.click_text("Two", |r| r.min.x < 1100.0);
+    let mut sent = Vec::new();
+    for (keys, word) in [
+        ("F3", "LOADBG"),
+        ("F2", "PLAY"),
+        ("F4", "PAUSE"),
+        ("F1", "STOP"),
+        ("F10", "CLEAR"),
+    ] {
+        heard.lock().unwrap().clear();
+        w.press(keys);
+        let line = w.wait_for(&heard, |l| l.starts_with(word));
+        sent.push((keys, line));
+    }
+    for (keys, line) in &sent {
+        assert!(line.contains("1-10"), "{keys}: {line}");
+    }
+}
+
+/// Esc twice clears every output when Settings > Hotkeys switches it on;
+/// once is not enough, and off (the default) Esc does nothing.
+#[test]
+fn panic_clear_needs_two_escapes() {
+    let (port, heard) = fake_server();
+    let mut w = Window::open_with_server(RUNDOWN, &[], port);
+    w.wait_connected(&heard);
+    w.app.record_keys(KeyRecording::Record);
+    heard.lock().unwrap().clear();
+    w.press("Esc");
+    w.press("Esc");
+    w.frames(10);
+    assert_eq!(w.ran(), [], "off by default");
+    assert!(
+        !heard.lock().unwrap().iter().any(|l| l.starts_with("CLEAR")),
+        "off by default: {:?}",
+        heard.lock().unwrap()
+    );
+    drop(w);
+
+    let (port, heard) = fake_server();
+    let mut w = Window::open_with_server(RUNDOWN, &[("PanicDoubleEsc", "true")], port);
+    w.wait_connected(&heard);
+    w.app.record_keys(KeyRecording::Record);
+    heard.lock().unwrap().clear();
+    w.press("Esc");
+    w.frames(10);
+    assert!(
+        !heard.lock().unwrap().iter().any(|l| l.starts_with("CLEAR")),
+        "one Esc cleared: {:?}",
+        heard.lock().unwrap()
+    );
+    w.press("Esc");
+    let line = w.wait_for(&heard, |l| l.starts_with("CLEAR"));
+    assert_eq!(line, "CLEAR 1", "two Escs cleared the channel");
+    // From a text field too, once the double-press time has passed.
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    w.click_text("Filter the Library", |_| true);
+    assert!(w.ctx().text_edit_focused());
+    heard.lock().unwrap().clear();
+    w.press("Esc");
+    w.press("Esc");
+    w.wait_for(&heard, |l| l.starts_with("CLEAR"));
+}
+
+/// Ctrl+Z in an Inspector field first records the edit in progress as an
+/// undo step of the rundown (`InspectorUndo`'s `ShortcutOverride` branch);
+/// the field keeps the key itself, as every line edit keeps Ctrl+Z, and
+/// undoes its own typing (a new edit in progress).
+#[test]
+fn inspector_field_undo() {
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.click_text("Two", |r| r.min.x < 1100.0);
+    w.click_inspector_label();
+    assert!(w.ctx().text_edit_focused());
+    w.press("End");
+    w.type_text("!");
+    w.frames(2);
+    assert!(
+        w.find("Two!").is_some(),
+        "the label was edited: {:?}",
+        w.labels()
+    );
+    w.app.record_keys(KeyRecording::Record);
+    w.press("Ctrl+Z");
+    w.frames(2);
+    assert_eq!(w.ran(), [], "the field kept Ctrl+Z");
+    let rundown = w.app.hosted().rundown.model.rundown();
+    assert_eq!(
+        rundown.undo_stack().undo_text(),
+        Some("Edit Two!"),
+        "the edit is the step Edit > Undo undoes"
+    );
+}
+
+/// The template's data rows: the table's own keys, with the focus on a row
+/// of it (the Inspector scrolled down to it, a row clicked).
+#[test]
+fn inspector_data_table_keys() {
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.click_text("Five", |r| r.min.x < 1100.0);
+    w.scroll(eframe::egui::pos2(1300.0, 1200.0), -200.0, 30);
+    let inspector = 1190.0;
+    assert_eq!((w.count("f0", inspector), w.count("f1", inspector)), (1, 1));
+
+    w.click_text("f1", |r| r.min.x > inspector);
+    w.press("Ctrl+D");
+    w.frames(1);
+    assert_eq!(w.count("f1", inspector), 2, "Ctrl+D duplicated the row");
+    w.press("Del");
+    w.frames(1);
+    assert_eq!(w.count("f1", inspector), 1, "Del removed it");
+    w.click_text("f0", |r| r.min.x > inspector);
+    w.press("Ctrl+C");
+    w.press("Ctrl+V");
+    w.frames(1);
+    assert_eq!(w.count("f0", inspector), 2, "Ctrl+C, Ctrl+V pasted the row");
+    w.press("Return");
+    w.frames(2);
+    assert!(w.shows("New Template Data"), "Return opened a new row");
+    w.press("Esc");
+    w.frames(2);
+    assert!(!w.shows("New Template Data"), "Esc closed it");
+    w.click_text("f1", |r| r.min.x > inspector);
+    w.press("Shift+Return");
+    w.frames(2);
+    assert!(w.shows("Edit Template Data"), "Shift+Return opened the row");
+}
+
+/// Qt's line and text edits do not edit on Ctrl+H, Ctrl+K or Ctrl+U on
+/// Windows or GNOME (checked on Qt 6.4: its key table and real widgets);
+/// egui's would (Backspace, delete to the end, delete to the start). With
+/// View Help switched off, Ctrl+H reaches the field.
+// difference: ui/ctrl-k-u-never-edit
+#[test]
+fn ctrl_h_k_u_do_not_edit_a_text_field() {
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.click_text("Two", |r| r.min.x < 1100.0);
+    w.click_inspector_label();
+    assert!(w.ctx().text_edit_focused());
+    w.press("End");
+    w.press("Left");
+    for keys in ["Ctrl+H", "Ctrl+K", "Ctrl+U"] {
+        w.press(keys);
+        w.frames(1);
+        assert!(
+            w.find("Two").is_some(),
+            "{keys} edited the label: {:?}",
+            w.labels()
+        );
+    }
+    // Typing still edits.
+    w.press("Backspace");
+    w.frames(1);
+    assert!(w.find("To").is_some(), "Backspace: {:?}", w.labels());
+}
+
+/// Library > Presets: Del removes the selected preset.
+#[test]
+fn library_preset_delete_key() {
+    let mut w = Window::open_with(RUNDOWN, &[], |db| {
+        db.insert_preset(&caspar_db::PresetModel::new(
+            0,
+            "Opening",
+            "<items></items>",
+        ));
+    });
+    w.frames(3);
+    w.click_text("Presets (1)", |_| true);
+    w.frames(2);
+    w.click_text("Opening", |r| r.min.x < 300.0);
+    w.press("Del");
+    w.frames(3);
+    let presets = w.app.services().unwrap().core.database.get_presets();
+    assert!(presets.is_empty(), "Del left {presets:?}");
+    assert!(w.shows("Presets (0)"), "the Library counts none");
+}
+
+/// Simple Mode: the arrow keys move the cursor across the buttons (the
+/// first press lands on the first one), and landing on a button selects
+/// its item. Simple Mode fills the window, so the keys are its own while
+/// no other widget has the focus, wherever the mouse is.
+#[test]
+fn simple_mode_arrow_keys() {
+    let flagged = RUNDOWN.replace(
+        "<delay>0</delay>",
+        "<delay>0</delay><showinsimplemode>true</showinsimplemode>",
+    );
+    let mut w = Window::open(&flagged, &[]);
+    w.app.queue_command(Command::SimpleMode);
+    w.frames(3);
+    assert!(w.shows("Three"), "Simple Mode shows the buttons");
+    w.ctx().memory_mut(|m| {
+        if let Some(id) = m.focused() {
+            m.surrender_focus(id)
+        }
+    });
+    let mut seen = Vec::new();
+    for keys in ["Right", "Right", "Right", "Left"] {
+        w.press(keys);
+        w.frames(1);
+        seen.push(w.current_label().unwrap_or_default());
+    }
+    assert_eq!(seen, ["One", "Two", "Three", "Two"]);
+}
+
+/// The Key / Value dialog (Inspector data table > Return): Return in the
+/// Value box is a new line, as in the C++, where only the keypad's Enter
+/// is OK. egui has one Enter for both keys, so the keypad's Enter is a new
+/// line here too (DIFFERENCES: ui/no-keypad-flag-one-enter) and the dialog
+/// is accepted with Alt+O or OK.
+#[test]
+fn key_value_dialog_enter() {
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.click_text("Five", |r| r.min.x < 1100.0);
+    w.scroll(eframe::egui::pos2(1300.0, 1200.0), -200.0, 30);
+    w.click_text("f1", |r| r.min.x > 1190.0);
+    w.press("Return");
+    w.frames(2);
+    assert!(w.shows("New Template Data"));
+    // The dialog offers the next free key (f2); typed on to.
+    w.click_beside("Key", 80.0);
+    w.press("End");
+    w.type_text("x");
+    w.click_beside("Value", 80.0);
+    w.type_text("one");
+    w.press("Return");
+    w.type_text("two");
+    w.frames(1);
+    assert!(w.shows("New Template Data"), "Return did not accept");
+    assert!(w.shows("one\ntwo"), "Return was a new line");
+    w.press("Alt+O");
+    w.frames(3);
+    assert!(!w.shows("New Template Data"), "Alt+O accepted");
+    // The Inspector draws the item again from the top.
+    w.scroll(eframe::egui::pos2(1300.0, 1200.0), -200.0, 30);
+    assert_eq!(w.count("f2x", 1190.0), 1, "the row was added");
+}
+
+/// Open Rundown from repository: the listing from the repository, a row
+/// picked with the arrow keys, Return opens it.
+#[test]
+fn open_from_repository_return() {
+    let port = repository_server();
+    let list = format!("http://127.0.0.1:{port}/list");
+    let mut w = Window::open(RUNDOWN, &[("RundownRepository", list.as_str())]);
+    w.press("Ctrl+Shift+O");
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !w.shows("two.xml") {
+        assert!(std::time::Instant::now() < end, "the listing never showed");
+        w.frames(1);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    w.press("Down");
+    w.press("Down");
+    w.press("Return");
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while w.find("From the repository").is_none() {
+        assert!(
+            std::time::Instant::now() < end,
+            "two.xml never opened: {:?}",
+            w.labels()
+        );
+        w.frames(1);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert!(
+        !w.shows("Open Rundown from repository"),
+        "the dialog closed"
+    );
+}
+
+/// Settings > Servers > Add CasparCG Server and Control > Add OSC Output:
+/// the Name fields drop `,` and `:`, which separate the stored names.
+#[test]
+fn name_fields_take_no_commas_or_colons() {
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.press("Ctrl+,");
+    w.frames(3);
+    w.click_text("Servers", |r| r.min.x < 400.0);
+    w.click_text("Add CasparCG Server", |_| true);
+    w.frames(2);
+    w.click_beside("Name", 120.0);
+    w.type_text("Studio,A:1");
+    w.frames(2);
+    assert!(w.shows("StudioA1"), "server name");
+    w.press("Esc");
+    w.frames(2);
+    w.click_text("Control", |r| r.min.x < 400.0);
+    w.click_text("Add OSC Output", |_| true);
+    w.frames(2);
+    w.click_beside("Name", 120.0);
+    w.type_text("Out,1:2");
+    w.frames(2);
+    assert!(w.shows("Out12"), "OSC output name");
+}
+
+/// An HTTP server with a rundown listing at /list and two rundowns.
+fn repository_server() -> u16 {
+    use std::io::Read;
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for socket in listener.incoming() {
+            let Ok(mut socket) = socket else { return };
+            let mut request = Vec::new();
+            let mut buf = [0u8; 1024];
+            while !request.windows(4).any(|w| w == b"\r\n\r\n") {
+                match socket.read(&mut buf) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => request.extend_from_slice(&buf[..n]),
+                }
+            }
+            let request = String::from_utf8_lossy(&request);
+            let path = request.split(' ').nth(1).unwrap_or("").to_string();
+            let body = match path.as_str() {
+                "/list" => {
+                    format!("http://127.0.0.1:{port}/one.xml\nhttp://127.0.0.1:{port}/two.xml\n\n")
+                }
+                "/two.xml" => RUNDOWN.replace(">One<", ">From the repository<"),
+                _ => RUNDOWN.to_string(),
+            };
+            let _ = socket.write_all(
+                format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .as_bytes(),
+            );
+        }
+    });
+    port
+}
+
+// ---------------------------------------------------------------------------
+
+/// A CasparCG server that answers every command with an OK.
+fn fake_server() -> (u16, Arc<Mutex<Vec<String>>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let record = heard.clone();
+    std::thread::spawn(move || {
+        for socket in listener.incoming() {
+            let Ok(socket) = socket else { return };
+            let record = record.clone();
+            std::thread::spawn(move || {
+                let mut writer = socket.try_clone().unwrap();
+                let mut reader = BufReader::new(socket);
+                loop {
+                    let mut line = String::new();
+                    match reader.read_line(&mut line) {
+                        Ok(0) | Err(_) => break,
+                        Ok(_) => {}
+                    }
+                    let line = line.trim_end().to_string();
+                    let answer = match line.as_str() {
+                        "VERSION SERVER" => "201 VERSION OK\r\n2.4.0 Stable\r\n".to_string(),
+                        "INFO" => "200 INFO OK\r\n1 1080i5000 PLAYING\r\n\r\n".to_string(),
+                        _ => format!("202 {} OK\r\n", line.split(' ').next().unwrap_or("")),
+                    };
+                    record.lock().unwrap().push(line);
+                    let _ = writer.write_all(answer.as_bytes());
+                }
+            });
+        }
+    });
+    (port, heard)
+}
+
+mod harness {
+    use std::path::PathBuf;
+    use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+    use std::time::{Duration, Instant};
+
+    use caspar_core::client::DatabaseSource;
+    use caspar_rundown::ItemId;
+    use caspar_rundown_io::FileDialog;
+    use caspar_ui::host::rundown_file::FileDialogs;
+    use caspar_ui::shortcuts::egui_input::portable_text;
+    use caspar_ui::shortcuts::Action;
+    use caspar_ui::{CasparApp, Options};
+    use eframe::egui::{
+        self, Context, Event, Key, Modifiers, Pos2, RawInput, Rect, Vec2, ViewportId,
+    };
+
+    pub const SIZE: Vec2 = Vec2::new(1460.0, 1300.0);
+
+    /// Ctrl as the platform has it: Command on macOS.
+    pub fn ctrl() -> Modifiers {
+        if cfg!(target_os = "macos") {
+            Modifiers::MAC_CMD | Modifiers::COMMAND
+        } else {
+            Modifiers::CTRL | Modifiers::COMMAND
+        }
+    }
+
+    /// File > Open and Save As: Cancel.
+    struct Cancel;
+
+    impl FileDialogs for Cancel {
+        fn open(&mut self, _: &FileDialog) -> std::task::Poll<String> {
+            std::task::Poll::Ready(String::new())
+        }
+        fn save(&mut self, _: &FileDialog) -> std::task::Poll<String> {
+            std::task::Poll::Ready(String::new())
+        }
+    }
+
+    /// One home for the process (`HOME` is process-wide); each window has
+    /// its own database in it.
+    fn home() -> &'static tempfile::TempDir {
+        static HOME: OnceLock<tempfile::TempDir> = OnceLock::new();
+        HOME.get_or_init(|| {
+            let home = tempfile::tempdir().expect("a temporary home");
+            std::env::set_var("HOME", home.path());
+            std::env::set_var("USERPROFILE", home.path());
+            for var in ["DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET"] {
+                std::env::remove_var(var);
+            }
+            home
+        })
+    }
+
+    /// One window at a time: they share the home folder and its settings.
+    fn one_at_a_time() -> MutexGuard<'static, ()> {
+        static LOCK: Mutex<()> = Mutex::new(());
+        LOCK.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The real window on a new database with [`super::RUNDOWN`]-like rundown
+    /// open, drawn frame by frame as eframe would.
+    pub struct Window {
+        ctx: Context,
+        pub app: CasparApp,
+        frame: eframe::Frame,
+        texts: Vec<(String, Rect)>,
+        frames: u64,
+        held: Modifiers,
+        _turn: MutexGuard<'static, ()>,
+    }
+
+    impl Window {
+        /// The window with `rundown` open and these settings.
+        pub fn open(rundown: &str, settings: &[(&str, &str)]) -> Self {
+            Self::start(rundown, settings, None, |_| {})
+        }
+
+        /// [`Window::open`] with more put in the database first.
+        pub fn open_with(
+            rundown: &str,
+            settings: &[(&str, &str)],
+            setup: impl FnOnce(&caspar_db::Database),
+        ) -> Self {
+            Self::start(rundown, settings, None, setup)
+        }
+
+        /// [`Window::open`] with the server "fake" on this local port.
+        pub fn open_with_server(rundown: &str, settings: &[(&str, &str)], port: u16) -> Self {
+            Self::start(rundown, settings, Some(port), |_| {})
+        }
+
+        fn start(
+            rundown: &str,
+            settings: &[(&str, &str)],
+            port: Option<u16>,
+            setup: impl FnOnce(&caspar_db::Database),
+        ) -> Self {
+            let turn = one_at_a_time();
+            let home: PathBuf = home().path().to_path_buf();
+            static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+            let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let database = home.join(format!("Database-{n}.s3db"));
+            {
+                let db = caspar_db::Database::open(&database).expect("a database");
+                db.initialize().expect("the database initializes");
+                // What's New would open by itself ten seconds in.
+                let mut all = vec![("HideWhatsNew", "true")];
+                all.extend_from_slice(settings);
+                for (name, value) in all {
+                    db.update_configuration(&caspar_db::ConfigurationModel::new(0, name, value));
+                }
+                if let Some(port) = port {
+                    db.insert_device(&caspar_db::DeviceModel::new(
+                        0,
+                        "fake",
+                        "127.0.0.1",
+                        i32::from(port),
+                        "",
+                        "",
+                        "",
+                        "",
+                        "No",
+                        // One channel, as Settings stores it once the
+                        // server has answered INFO.
+                        1,
+                        "1080i5000",
+                        0,
+                        0,
+                    ))
+                    .expect("the server row");
+                }
+                setup(&db);
+            }
+            let path = home.join(format!("rundown-{n}.xml"));
+            std::fs::write(&path, rundown).expect("the rundown file");
+            let ctx = Context::default();
+            let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+            let mut app = CasparApp::new(
+                &cc,
+                Options {
+                    database: Some(DatabaseSource::File(database)),
+                    rundown: Some(path.to_string_lossy().replace('\\', "/")),
+                    ..Default::default()
+                },
+            );
+            app.set_file_dialogs(Box::new(Cancel));
+            let mut window = Window {
+                ctx,
+                app,
+                frame: eframe::Frame::_new_kittest(),
+                texts: Vec::new(),
+                frames: 0,
+                held: Modifiers::NONE,
+                _turn: turn,
+            };
+            window.frames(3);
+            // Queued start-up commands run half a second in.
+            std::thread::sleep(Duration::from_millis(550));
+            window.frames(3);
+            window
+        }
+
+        pub fn ctx(&self) -> &Context {
+            &self.ctx
+        }
+
+        pub fn frames(&mut self, n: usize) {
+            for _ in 0..n {
+                self.frame_with(Vec::new());
+            }
+        }
+
+        /// One frame with these events; the modifiers held go with it.
+        pub fn frame_with(&mut self, events: Vec<Event>) {
+            self.frames += 1;
+            let mut input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, SIZE)),
+                events,
+                focused: true,
+                time: Some(self.frames as f64 / 60.0),
+                ..Default::default()
+            };
+            let info = input.viewports.entry(ViewportId::ROOT).or_default();
+            info.native_pixels_per_point = Some(1.0);
+            info.monitor_size = Some(Vec2::new(2560.0, 1440.0));
+            info.inner_rect = Some(Rect::from_min_size(Pos2::ZERO, SIZE));
+            info.focused = Some(true);
+            let app = &mut self.app;
+            let frame = &mut self.frame;
+            let mut output = self.ctx.run_ui(input, |ui| {
+                eframe::App::logic(app, ui.ctx(), frame);
+                eframe::App::ui(app, ui, frame);
+            });
+            output.textures_delta.clear();
+            self.texts.clear();
+            for clipped in &output.shapes {
+                collect_texts(&clipped.shape, clipped.clip_rect, &mut self.texts);
+            }
+        }
+
+        /// The egui key and modifiers that make `keys` (`QKeySequence`'s
+        /// portable text, as `SHORTCUTS.md` writes it).
+        fn key_for(keys: &str) -> (Key, Modifiers) {
+            let mods = [
+                Modifiers::NONE,
+                Modifiers::SHIFT,
+                ctrl(),
+                ctrl() | Modifiers::SHIFT,
+                Modifiers::ALT,
+            ];
+            for m in mods {
+                for k in Key::ALL {
+                    if portable_text(*k, m) == keys {
+                        return (*k, m);
+                    }
+                }
+            }
+            panic!("no egui key makes {keys}")
+        }
+
+        fn key_event(&self, key: Key, pressed: bool) -> Event {
+            Event::Key {
+                key,
+                physical_key: Some(key),
+                pressed,
+                repeat: false,
+                modifiers: self.held,
+            }
+        }
+
+        /// What eframe (`egui-winit`) sends for `key` going down with the
+        /// modifiers held: the clipboard keys come as Cut, Copy and Paste
+        /// and not as a key press (Paste only with text on the clipboard,
+        /// which there is here).
+        fn eframe_press(&self, key: Key) -> Event {
+            let m = self.held;
+            let windows = cfg!(target_os = "windows");
+            let command_only = m.command && !m.shift && !m.alt;
+            if command_only && key == Key::X || windows && m.shift && key == Key::Delete {
+                Event::Cut
+            } else if command_only && key == Key::C || windows && m.ctrl && key == Key::Insert {
+                Event::Copy
+            } else if command_only && key == Key::V || windows && m.shift && key == Key::Insert {
+                Event::Paste("text on the clipboard".into())
+            } else {
+                self.key_event(key, true)
+            }
+        }
+
+        /// Holds the modifiers down, presses and lets go of the key, lets
+        /// go of the modifiers: a frame each, as a person typing them.
+        pub fn press(&mut self, keys: &str) {
+            let (key, mods) = Self::key_for(keys);
+            // Shift, Ctrl, Alt, in the order they go down.
+            let wanted = [
+                (mods.shift, Key::ShiftLeft),
+                (mods.command, Key::ControlLeft),
+                (mods.alt, Key::AltLeft),
+            ];
+            let held = |n: usize| {
+                let on = |i: usize| i < n && wanted[i].0;
+                let mut m = Modifiers::NONE;
+                if on(0) {
+                    m |= Modifiers::SHIFT;
+                }
+                if on(1) {
+                    m |= ctrl();
+                }
+                if on(2) {
+                    m |= Modifiers::ALT;
+                }
+                m
+            };
+            // eframe reports a modifier as its key and as egui's
+            // `ModifiersChanged`, which is what `InputState::modifiers` reads.
+            for (i, (want, modifier)) in wanted.iter().enumerate() {
+                if *want {
+                    self.held = held(i + 1);
+                    let event = self.key_event(*modifier, true);
+                    self.frame_with(vec![Event::ModifiersChanged(self.held), event]);
+                }
+            }
+            assert_eq!(self.held, mods, "{keys}");
+            let press = self.eframe_press(key);
+            self.frame_with(vec![press]);
+            let release = self.key_event(key, false);
+            self.frame_with(vec![release]);
+            for (i, (want, modifier)) in wanted.iter().enumerate().rev() {
+                if *want {
+                    let event = self.key_event(*modifier, false);
+                    self.held = held(i);
+                    self.frame_with(vec![event, Event::ModifiersChanged(self.held)]);
+                }
+            }
+        }
+
+        /// Types `text` into whatever has the focus.
+        pub fn type_text(&mut self, text: &str) {
+            self.frame_with(vec![Event::Text(text.to_string())]);
+        }
+
+        /// The actions the keyboard ran since the last call.
+        pub fn ran(&mut self) -> Vec<Action> {
+            self.app
+                .take_key_actions()
+                .into_iter()
+                .map(|(a, _)| a)
+                .collect()
+        }
+
+        /// Clicks the last-painted text `label` that `pick` accepts.
+        pub fn click_text(&mut self, label: &str, pick: impl Fn(&Rect) -> bool) {
+            let rect = self
+                .texts
+                .iter()
+                .rev()
+                .find(|(t, r)| t == label && pick(r))
+                .map(|(_, r)| *r)
+                .unwrap_or_else(|| {
+                    panic!(
+                        "no {label:?} on screen: {:?}",
+                        self.texts.iter().map(|(t, _)| t).collect::<Vec<_>>()
+                    )
+                });
+            self.click(rect.center());
+        }
+
+        pub fn click(&mut self, pos: Pos2) {
+            self.frame_with(vec![Event::PointerMoved(pos)]);
+            let button = |pressed| Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            };
+            self.frame_with(vec![button(true)]);
+            self.frame_with(vec![button(false)]);
+            self.frame_with(vec![Event::PointerGone]);
+        }
+
+        /// Clicks `dx` points right of the topmost painted `caption` (the
+        /// field beside a label in a dialog).
+        pub fn click_beside(&mut self, caption: &str, dx: f32) {
+            let rect = self
+                .texts
+                .iter()
+                .rev()
+                .find(|(t, _)| t == caption)
+                .map(|(_, r)| *r)
+                .unwrap_or_else(|| panic!("no {caption:?} on screen"));
+            self.click(Pos2::new(rect.right() + dx, rect.center().y));
+        }
+
+        /// Clicks into the Inspector's Label field (right of its caption).
+        pub fn click_inspector_label(&mut self) {
+            let caption = self
+                .texts
+                .iter()
+                .rev()
+                .find(|(t, r)| t == "Label" && r.min.x > 1190.0)
+                .map(|(_, r)| *r)
+                .expect("the Inspector shows Label");
+            self.click(Pos2::new(caption.right() + 80.0, caption.center().y));
+        }
+
+        /// Scrolls the panel under `pos` by `dy` points, a wheel turn a frame.
+        pub fn scroll(&mut self, pos: Pos2, dy: f32, turns: usize) {
+            for _ in 0..turns {
+                self.frame_with(vec![
+                    Event::PointerMoved(pos),
+                    Event::MouseWheel {
+                        unit: egui::MouseWheelUnit::Point,
+                        delta: Vec2::new(0.0, dy),
+                        phase: egui::TouchPhase::Move,
+                        source: egui::MouseWheelSource::Unknown,
+                        modifiers: Modifiers::NONE,
+                    },
+                ]);
+            }
+            self.frame_with(vec![Event::PointerGone]);
+        }
+
+        /// How many times `text` is painted right of `min_x`.
+        pub fn count(&self, text: &str, min_x: f32) -> usize {
+            self.texts
+                .iter()
+                .filter(|(t, r)| t == text && r.min.x > min_x)
+                .count()
+        }
+
+        pub fn shows(&self, text: &str) -> bool {
+            self.texts.iter().any(|(t, _)| t == text)
+        }
+
+        /// A rundown row labelled `label` is painted.
+        pub fn shows_row(&self, label: &str) -> bool {
+            self.texts
+                .iter()
+                .any(|(t, r)| t == label && r.min.x < 1100.0 && r.min.x > 280.0)
+        }
+
+        pub fn active_tab(&mut self) -> Option<caspar_rundown_tabs::TabId> {
+            self.app.hosted().rundown.model.active_tab()
+        }
+
+        /// The labels of the rundown in front, every row in order.
+        pub fn labels(&mut self) -> Vec<String> {
+            let rundown = self.app.hosted().rundown.model.rundown();
+            rundown
+                .tree()
+                .all()
+                .into_iter()
+                .map(|id| rundown.tree().item(id).label.clone())
+                .collect()
+        }
+
+        pub fn find(&mut self, label: &str) -> Option<ItemId> {
+            self.all(label).into_iter().next()
+        }
+
+        pub fn all(&mut self, label: &str) -> Vec<ItemId> {
+            let rundown = self.app.hosted().rundown.model.rundown();
+            rundown
+                .tree()
+                .all()
+                .into_iter()
+                .filter(|id| rundown.tree().item(*id).label == label)
+                .collect()
+        }
+
+        pub fn parent(&mut self, id: ItemId) -> Option<ItemId> {
+            self.app.hosted().rundown.model.rundown().tree().parent(id)
+        }
+
+        pub fn with_item<R>(
+            &mut self,
+            id: ItemId,
+            f: impl FnOnce(&caspar_commands::Command) -> R,
+        ) -> R {
+            f(self.app.hosted().rundown.model.rundown().tree().command(id))
+        }
+
+        pub fn disabled(&mut self, label: &str) -> bool {
+            let id = self.find(label).expect(label);
+            self.with_item(id, |c| c.disabled())
+        }
+
+        pub fn current_label(&mut self) -> Option<String> {
+            let rundown = self.app.hosted().rundown.model.rundown();
+            rundown
+                .current()
+                .map(|id| rundown.tree().item(id).label.clone())
+        }
+
+        /// Clicks the row labelled `label`.
+        pub fn select(&mut self, label: &str) {
+            self.click_text(label, |r| r.min.x < 1100.0 && r.min.x > 280.0);
+            assert_eq!(self.current_label().as_deref(), Some(label));
+        }
+
+        /// Makes `id` the current row (a group, whose label is not painted
+        /// on its own).
+        pub fn select_id(&mut self, id: ItemId) {
+            self.app
+                .hosted()
+                .rundown
+                .model
+                .edit(|r| r.select(Some(id), &[id]));
+            self.frames(1);
+        }
+
+        /// Draws frames until the client has connected to the fake server.
+        pub fn wait_connected(&mut self, heard: &Arc<Mutex<Vec<String>>>) {
+            self.wait_for(heard, |_| true);
+            // The connection's own INFO / VERSION round.
+            for _ in 0..20 {
+                self.frames(1);
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        }
+
+        /// Draws frames until the server heard a line `want` accepts.
+        pub fn wait_for(
+            &mut self,
+            heard: &Arc<Mutex<Vec<String>>>,
+            want: impl Fn(&str) -> bool,
+        ) -> String {
+            let end = Instant::now() + Duration::from_secs(10);
+            loop {
+                if let Some(line) = heard.lock().unwrap().iter().find(|l| want(l)) {
+                    return line.clone();
+                }
+                assert!(
+                    Instant::now() < end,
+                    "the server heard only {:?}",
+                    heard.lock().unwrap()
+                );
+                self.frames(1);
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+    }
+
+    fn collect_texts(shape: &egui::Shape, clip: Rect, out: &mut Vec<(String, Rect)>) {
+        match shape {
+            egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| collect_texts(s, clip, out)),
+            egui::Shape::Text(t) => {
+                let text = t.galley.text().trim().to_string();
+                let rect = t.galley.rect.translate(t.pos.to_vec2());
+                if !text.is_empty() && clip.intersects(rect) {
+                    out.push((text, rect.intersect(clip)));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    impl Drop for Window {
+        fn drop(&mut self) {
+            self.app.shut_down();
+        }
+    }
+}
