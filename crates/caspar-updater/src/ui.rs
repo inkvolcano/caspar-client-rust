@@ -503,7 +503,12 @@ impl ServerDownloadDialog {
         }
 
         let busy = self.download.busy;
-        ui.add(egui::Label::new(self.download.current_text()).wrap());
+        // labelCurrent: Qt::TextSelectableByMouse.
+        ui.add(
+            egui::Label::new(self.download.current_text())
+                .wrap()
+                .selectable(true),
+        );
 
         egui::ScrollArea::vertical()
             .id_salt("server-builds")

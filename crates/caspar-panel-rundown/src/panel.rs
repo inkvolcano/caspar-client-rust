@@ -6,6 +6,7 @@
 //! icons floating at the right and an 8 px active strip at the edge.
 
 use caspar_common::accessible::Accessible;
+use caspar_common::cursor::QtCursor;
 use std::collections::{HashMap, HashSet};
 
 use caspar_common::contrast::readable_text_egui;
@@ -438,6 +439,11 @@ fn pane_ui(
         .ctx()
         .pointer_latest_pos()
         .is_some_and(|p| pane_rect.contains(p));
+    if let Some(drag) = tab_drag.filter(|_| over) {
+        if tab_drop(drag, pane_index, None, view.split.is_some()).is_some() {
+            caspar_common::cursor::drop_here(ui.ctx(), QtCursor::DragMove);
+        }
+    }
     match tab_drag.filter(|_| over) {
         Some(drag) => {
             if released {
@@ -720,12 +726,12 @@ fn tab_bar(
             } else if let Some(drag) = response.dnd_hover_payload::<TabDrag>() {
                 // Over its own pane only another place on the bar takes it;
                 // over the other pane, any tab does.
-                let takes = tab_drop(*drag, pane_index, Some(index), split).is_some();
-                ui.ctx().set_cursor_icon(if takes {
-                    egui::CursorIcon::Grabbing
-                } else {
-                    egui::CursorIcon::NoDrop
-                });
+                // QDrag::exec(Qt::MoveAction): the move cursor where it is
+                // taken, Qt's forbidden cursor elsewhere (shell's
+                // drag_feedback).
+                if tab_drop(*drag, pane_index, Some(index), split).is_some() {
+                    caspar_common::cursor::drop_here(ui.ctx(), QtCursor::DragMove);
+                }
             }
             if response.clicked() {
                 if view.focused_pane != pane_index {
@@ -1309,6 +1315,8 @@ fn tree_ui(
             }
             if let Some(payload) = dnd_hover(ui, &response) {
                 if accepts(tab, &payload) {
+                    // RundownTreeBaseWidget: setDropAction(Qt::CopyAction).
+                    caspar_common::cursor::drop_here(ui.ctx(), QtCursor::DragCopy);
                     drop_line = Some(last_row_bottom.unwrap_or(rect.top()));
                 }
             }
@@ -1916,7 +1924,7 @@ fn row_ui(
                     stable_id(("rundown-exit", tab.id.0, item.id.0, n)),
                     Sense::click(),
                 )
-                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .on_hover_cursor(QtCursor::PointingHand.egui())
                 .clicked();
             if clicked {
                 let gateway = item.gateway.as_ref().expect("buttons come from a gateway");
@@ -2216,6 +2224,7 @@ fn row_ui(
     // Inspector's template data (`RundownTemplateWidget::dropEvent`).
     let template_target = item.item_type == "TEMPLATE" && selected;
     if dnd_hover(ui, &response).is_some_and(|p| outlines_stored_data(item, selected, &p)) {
+        caspar_common::cursor::drop_here(ui.ctx(), QtCursor::DragCopy);
         painter.rect_stroke(full, 0.0, Stroke::new(2.0, DROP_LINE), StrokeKind::Inside);
     }
     let released = dnd_release(ui, &response);
@@ -2228,6 +2237,7 @@ fn row_ui(
     }
     if let Some(payload) = dnd_hover(ui, &response) {
         if accepts(tab, &payload) {
+            caspar_common::cursor::drop_here(ui.ctx(), QtCursor::DragCopy);
             if let Some(pointer) = ui.input(|i| i.pointer.hover_pos()) {
                 let place = row_place(pointer);
                 *drop_line = Some(drop_rules::indicator_y(

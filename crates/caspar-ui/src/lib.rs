@@ -33,6 +33,7 @@ pub mod key_order;
 pub mod layout;
 pub mod menu;
 pub mod menu_keys;
+pub mod native_cursor;
 pub mod ndi;
 pub mod onair_host;
 pub mod os_dnd;
@@ -59,6 +60,7 @@ pub mod startup;
 pub mod theme;
 pub mod visual_areas;
 pub mod window;
+pub mod window_chrome;
 
 pub use app::{run, CasparApp, KeyRecording, Options};
 

@@ -77,6 +77,12 @@ pub struct CasparApp {
     had_focus: bool,
     /// The panels, laid out as `rebuildLayout` lays them out.
     dock: dock::PanelDock,
+    /// The window's minimum size from the layout (`QMainWindow`'s
+    /// `minimumSizeHint`), and the one the window was last given.
+    min_size: egui::Vec2,
+    sent_min_size: Option<egui::Vec2>,
+    /// Qt's own cursor pictures and WM_CLASS on the native window.
+    native_cursors: crate::native_cursor::NativeCursors,
     /// The layout rows the panels' Size Mode / Anchor / Move / Span entries read.
     layout_menu_rows: crate::panel_menu::LayoutMenuRows,
     /// Where every panel was last drawn.
@@ -240,6 +246,16 @@ fn build_dock(config: &Config, available_height: i32) -> dock::PanelDock {
     ))
 }
 
+/// The window's minimum size for the layout `dock` holds
+/// ([`crate::window_chrome::min_window_size`]).
+fn min_size_for(config: &Config, dock: &dock::PanelDock) -> egui::Vec2 {
+    // ClockSettings::from_config's reading of ClockDualMode/ClockStacked.
+    let dual = config.get("ClockDualMode");
+    let clock_side_by_side =
+        (dual.is_empty() || dual == "true") && config.get("ClockStacked") != "true";
+    crate::window_chrome::min_window_size(dock.layout(), clock_side_by_side)
+}
+
 /// How long after start a different screen height still re-fits the layout
 /// on its own; later, only a layout rebuild does, as in the original.
 const STARTUP_REFIT: Duration = Duration::from_secs(2);
@@ -256,6 +272,7 @@ impl CasparApp {
         self.dock = build_dock(&self.shell.config, self.fitted_to);
         self.dock.overrides.content = overrides.content;
         self.dock.overrides.fixed = overrides.fixed;
+        self.min_size = min_size_for(&self.shell.config, &self.dock);
         self.screen.request();
     }
 
@@ -313,6 +330,7 @@ impl CasparApp {
         let mut screen = crate::window::ScreenClamp::default();
         let fitted_to = screen_height(&mut screen);
         let dock = build_dock(&shell.config, fitted_to);
+        let min_size = min_size_for(&shell.config, &dock);
         let mut hosted = HostedPanels::new(&shell.config, opened.as_ref(), options.safe_start);
         if let Some(services) = opened.as_mut() {
             // An OSC trigger takes the next frame now, not the next timed one.
@@ -370,6 +388,9 @@ impl CasparApp {
             last_modifiers: egui::Modifiers::NONE,
             had_focus: true,
             dock,
+            min_size,
+            sent_min_size: None,
+            native_cursors: crate::native_cursor::NativeCursors::install(cc),
             layout_menu_rows: crate::panel_menu::LayoutMenuRows::default(),
             places: Vec::new(),
             chrome: crate::dock::Chrome::DEFAULT,
@@ -2363,6 +2384,10 @@ impl CasparApp {
         // Only when it changes: every viewport command asks egui for another
         // frame at once, so sending it each frame kept the window drawing
         // flat out (item 119).
+        if self.sent_min_size != Some(self.min_size) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(self.min_size));
+            self.sent_min_size = Some(self.min_size);
+        }
         if self.window_title.as_deref() != Some(title.as_str()) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
             self.window_title = Some(title);
@@ -2467,6 +2492,8 @@ impl CasparApp {
                 let shown = self.dock.show(ui, &frame_style, &mut |ui, tab, frame| {
                     viewer.panel(ui, tab, frame)
                 });
+                // The dock's separators show the QSplitter cursors.
+                crate::window_chrome::fix_dock_cursor(ui.ctx());
                 // `PanelResizeHandle::mouseReleaseEvent` stores the height.
                 for (name, value) in &shown.writes {
                     viewer.cx.host.shell.config.set(name, value);
@@ -2636,6 +2663,11 @@ impl CasparApp {
         caspar_common::accessible::name_from_neighbours(&ctx);
         // The dock splitters are read out by the panels either side.
         crate::a11y::name_splitters(&ctx);
+        // A drag in flight shows the drop action's cursor where it is taken
+        // and Qt's forbidden cursor elsewhere.
+        caspar_common::cursor::drag_feedback(&ctx);
+        // Qt's cursor pictures where winit has only system ones.
+        self.native_cursors.frame(ctx.output(|o| o.cursor_icon));
         // CASPAR_GEOMETRY_DUMP: every widget's box for tools/visual/geometry.
         crate::geometry_dump::write_if_asked(&ctx);
         // Panels ask for their own frames and the core wakes the window when
@@ -2664,13 +2696,20 @@ pub fn run(options: Options) -> eframe::Result {
     let zoom = qt_scale_factor(std::env::var_os("QT_SCALE_FACTOR").as_deref());
     let viewport = egui::ViewportBuilder::default()
         .with_title(crate::shell::window_title(options.safe_start))
-        // MainWindow.ui's size; no minimum beyond the layout's (#50).
+        // MainWindow.ui's size; the minimum comes from the layout once it is
+        // built (window_chrome::min_window_size, #50).
         .with_inner_size(crate::window::DEFAULT_SIZE * zoom)
         .with_fullscreen(options.fullscreen)
-        .with_icon(
-            eframe::icon_data::from_png_bytes(include_bytes!("../assets/CasparCG.png"))
-                .unwrap_or_default(),
-        );
+        // MainWindow::setWindowIcon: Widgets/Images/CasparCG.png.
+        .with_icon(crate::window_chrome::window_icon());
+    // The app id Qt gives the window (the executable's base name).
+    let viewport = match std::env::current_exe()
+        .ok()
+        .and_then(|exe| crate::window_chrome::app_id(&exe))
+    {
+        Some(app_id) => viewport.with_app_id(app_id),
+        None => viewport,
+    };
     let native = eframe::NativeOptions {
         viewport,
         ..Default::default()
