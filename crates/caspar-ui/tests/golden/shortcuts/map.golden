@@ -1,0 +1,71 @@
+action Play window 1 F2;Shift+F2	ok
+action Stop window 1 F1	ok
+key F2	fired=Play	widget=-
+key Shift+F2	fired=Play	widget=Shift+Shift
+key F1	fired=Stop	widget=-
+key Num+F2	fired=Play	widget=-
+key F3	fired=-	widget=F3
+focus lineedit	ok
+key F2	fired=Play	widget=-
+key a	fired=-	widget=A
+key Shift+C	fired=-	widget=Shift+Shift,Shift+C
+focus tree	ok
+window	ok
+action CopyProps window 1 Shift+C	ok
+key Shift+C	fired=CopyProps	widget=Shift+Shift
+focus lineedit	ok
+key Shift+C	fired=-	widget=Shift+Shift,Shift+C
+window	ok
+action Play window 1 F2;F2	ok
+key F2	fired=-	widget=-
+window	ok
+action Play window 1 F2	ok
+action Bank window 1 F2	ok
+key F2	fired=-	widget=-
+window	ok
+shortcut Panic app 0 Esc	ok
+key Esc	fired=-	widget=Esc
+focus lineedit	ok
+key Esc	fired=-	widget=Esc
+window	ok
+shortcut Panic app 1 Esc	ok
+key Esc	fired=Panic	widget=-
+focus lineedit	ok
+key Esc	fired=Panic	widget=-
+window	ok
+action Insert window 0 Ins	ok
+key Ins	fired=-	widget=Ins
+window	ok
+action Insert window 0 Ins	ok
+action Play window 1 Ins	ok
+key Ins	fired=Play	widget=-
+window	ok
+action Play window 1 Ins	ok
+action Insert window 0 Ins	ok
+key Ins	fired=Play	widget=-
+window	ok
+shortcut Panic app 1 Esc	ok
+shortcut HideSearch window 1 Esc	ok
+key Esc	fired=ambiguous:Panic	widget=-
+window	ok
+action Chord window 1 Ctrl+K, P	ok
+action P window 1 P	ok
+key Ctrl+K	fired=-	widget=Ctrl+Control
+key P	fired=Chord	widget=-
+key Ctrl+K	fired=-	widget=Ctrl+Control
+key Q	fired=-	widget=-
+key P	fired=P	widget=-
+key Ctrl+K	fired=-	widget=Ctrl+Control
+key Shift+P	fired=-	widget=-
+window	ok
+action Tab window 1 Shift+Tab	ok
+key Shift+Backtab	fired=Tab	widget=Shift+Shift
+window	ok
+action Undo window 1 Ctrl+Z	ok
+focus lineedit	ok
+key Ctrl+Z	fired=-	widget=Ctrl+Control,Ctrl+Z
+focus tree	ok
+key Ctrl+Z	fired=Undo	widget=Ctrl+Control
+window	ok
+action Toggle app 1 Ctrl+P	ok
+key Ctrl+P	fired=Toggle	widget=Ctrl+Control
