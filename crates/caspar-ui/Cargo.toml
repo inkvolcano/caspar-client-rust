@@ -19,12 +19,12 @@ caspar-common = { path = "../caspar-common" }
 caspar-amcp = { path = "../caspar-amcp" }
 caspar-panel-action = { path = "../caspar-panel-action" }
 caspar-sheets = { path = "../caspar-sheets" }
-eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
+eframe = { workspace = true }
 egui_dock = "0.23"
 caspar-panel-ndi = { path = "../caspar-panel-ndi" }
 qtcompat = { path = "../qtcompat" }
 egui_extras = { version = "0.38", default-features = false, features = ["image"] }
-image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "gif"] }
+image = { workspace = true }
 caspar-panel-library = { path = "../caspar-panel-library" }
 caspar-panel-rundown = { path = "../caspar-panel-rundown" }
 caspar-panel-status = { path = "../caspar-panel-status" }
@@ -32,22 +32,32 @@ caspar-core = { path = "../caspar-core" }
 caspar-log = { path = "../caspar-log" }
 caspar-db = { path = "../caspar-db" }
 caspar-panel-settings = { path = "../caspar-panel-settings" }
-tokio = { version = "1.54.1", features = ["rt", "rt-multi-thread"] }
-rfd = "0.18"
+tokio = { workspace = true, features = ["rt", "rt-multi-thread"] }
+rfd = { workspace = true }
 caspar-gpi = { path = "../caspar-gpi" }
 caspar-rundown = { path = "../caspar-rundown" }
 caspar-ops = { path = "../caspar-ops" }
+caspar-panel-inspector = { path = "../caspar-panel-inspector" }
 caspar-osc = { path = "../caspar-osc" }
 caspar-repository = { path = "../caspar-repository" }
 caspar-commands = { path = "../caspar-commands" }
 caspar-web = { path = "../caspar-web" }
-log = "0.4"
-chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
-caspar-preview = { path = "../caspar-preview" }
-raw-window-handle = { version = "0.6", optional = true }
+log = { workspace = true }
+chrono = { workspace = true }
+# mock: the shell runs the media panels on in-memory services without a database.
+caspar-preview = { path = "../caspar-preview", features = ["mock"] }
+raw-window-handle = { workspace = true, optional = true }
 caspar-updater = { path = "../caspar-updater", features = ["ui"] }
 
 [dev-dependencies]
-tempfile = "3.27.0"
+tempfile = { workspace = true }
 read-fonts = "0.46"
-tokio = { version = "1.54.1", features = ["rt", "sync"] }
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "sync", "time", "net", "io-util", "macros"] }
+# tests/panel_panic_during_autoplay.rs
+caspar-onair = { path = "../caspar-onair" }
+caspar-playout = { path = "../caspar-playout" }
+
+# Only an example names it; in the library it turns on the PNG/JPEG/BMP/GIF
+# decoders behind egui_extras' image loaders.
+[package.metadata.cargo-machete]
+ignored = ["image"]
