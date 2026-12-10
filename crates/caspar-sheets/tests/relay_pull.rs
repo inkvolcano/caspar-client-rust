@@ -19,12 +19,23 @@ use support::installer::FsInstaller;
 const UPLOAD: &str = "an-upload-token-long-enough";
 const DOWNLOAD: &str = "a-download-token-long-enough";
 
+/// Whether `php` runs. Without it these suites are skipped, loudly; on a
+/// Linux CI runner (which has PHP) a missing `php` fails instead, so a runner
+/// change shows up as a red build rather than as lost coverage.
 fn php_available() -> bool {
-    Command::new("php")
+    let available = Command::new("php")
         .arg("-v")
         .stdout(Stdio::null())
         .status()
-        .is_ok_and(|s| s.success())
+        .is_ok_and(|s| s.success());
+    if !available {
+        assert!(
+            !(cfg!(target_os = "linux") && std::env::var_os("CI").is_some()),
+            "php is missing on a Linux CI runner: the relay suites would not run"
+        );
+        eprintln!("warning: php not found; relay suites skipped");
+    }
+    available
 }
 
 fn free_port() -> u16 {
