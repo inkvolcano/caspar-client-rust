@@ -343,6 +343,17 @@ impl ScreenClamp {
             self.screen = name;
         }
         let available = screen.map(|s| s.available);
+        // Dialogs are kept inside this work area when they open
+        // (QDialog::adjustPosition).
+        caspar_common::os_window::set_desk(
+            ctx,
+            available.map(|a| {
+                Rect::from_min_size(
+                    Pos2::new(a.x as f32, a.y as f32) / per_point,
+                    Vec2::new(a.width as f32, a.height as f32) / per_point,
+                )
+            }),
+        );
         let available_size = available.map_or(monitor, |a| {
             Vec2::new(a.width as f32, a.height as f32) / per_point
         });

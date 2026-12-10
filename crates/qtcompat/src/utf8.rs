@@ -164,6 +164,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_cut_sequence_is_pending_until_the_next_read() {
+        let mut d = Utf8Decoder::new();
+        assert!(!d.has_pending());
+        assert_eq!(d.decode(b"a\xc3"), "a");
+        assert!(d.has_pending());
+        assert_eq!(d.decode(b"\xa9"), "\u{e9}");
+        assert!(!d.has_pending());
+    }
+
+    #[test]
     fn from_utf8_replaces_each_bad_byte() {
         assert_eq!(from_utf8(b"a\xe2\x82"), "a\u{FFFD}\u{FFFD}");
         assert_eq!(from_utf8(b"\xed\xa0\x80"), "\u{FFFD}\u{FFFD}\u{FFFD}");

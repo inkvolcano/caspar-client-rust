@@ -237,10 +237,6 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
 
 ## Help menu and server tools (`src/host/help.rs`)
 
-- **The Help windows are not modal.** Check for Updates, Download CasparCG
-  Server, the bug report and What's New are egui windows over the main window
-  rather than modal `QDialog`s. The main window's shortcuts stand aside while
-  one is open, as they do for a modal dialog, but the panels stay clickable. <!-- difference: ui/help-windows-not-modal -->
 - **The Safe Start box sounds on its own.** The box asking for a safe start
   after a failed start is the system's message box (it shows before the
   window exists), so on Windows it plays "Exclamation" even when no
@@ -315,8 +311,11 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   the widget under the pointer, so a locked rundown showed the "no" cursor
   before the drop. The drop itself is refused there with the same status
   message. <!-- difference: ui/other-program-drag-answered-by-formats (no test: needs a second program's drag cursor) -->
-- **On macOS and under Wayland, nothing is dragged between programs yet**
-  (EL-14b in `docs/egui-limits.md`): drags stay inside the window. <!-- difference: ui/no-drag-between-programs-macos-wayland (no test: no backend to test) -->
+- **On macOS nothing is dragged between programs yet** (EL-14b in
+  `docs/egui-limits.md`): drags stay inside the window. Under Wayland rows
+  and Library entries go both ways through `wl_data_device`, and files can be
+  dropped on the window (item 419, `tools/wayland/dnd.py`); nothing drags
+  files out, in either client. <!-- difference: ui/no-drag-between-programs-macos (no test: no backend to test) -->
 
 ## Rundown files (`src/host/rundown_file.rs`, `src/host/workspace_files.rs`)
 
@@ -325,7 +324,7 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   Rundowns and warning boxes are drawn over the window until answered, and
   the window's shortcuts wait while one is up. What the original did after
   `exec()` returned happens when the answer comes, in the same order. The
-  native file dialogs still block, as `QFileDialog` does. <!-- difference: ui/prompts-do-not-block -->
+  native file dialogs do not block either (see "File dialogs" below). <!-- difference: ui/prompts-do-not-block -->
 - **The close box during the quit prompts** asks about the same rundown
   again rather than opening a second box; the original's modal box made a
   second close request impossible. <!-- difference: ui/close-box-during-quit-prompts -->
@@ -376,9 +375,6 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   after a change of tab. It changes the menu only and puts nothing on the bus. <!-- difference: ui/save-preset-also-follows-rundown-front -->
 - **Sheet Cache Bypass is greyed from the setting every frame**, not only as the Other menu
   opens (`aboutToShow`): egui draws an open menu every frame, so the two cannot be told apart. <!-- difference: ui/sheet-cache-bypass-greyed-from-setting -->
-- **The Export As-Run Log boxes are egui windows**, not modal `QInputDialog`/`QMessageBox`. The
-  window's shortcuts stand aside while one is up, as for a modal dialog. The save box is the
-  system's (`rfd`), as `QFileDialog::getSaveFileName` is. <!-- difference: ui/export-run-log-boxes-egui-windows -->
 - **The cache row's port is the configured one** (`SheetCacheServer::configuredPort`), as the
   original shows it, also while another program holds that port. <!-- difference: ui/cache-row-s-port-configured-one -->
 ## Screens (`src/window.rs`, `caspar-screens`)
@@ -394,7 +390,9 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   because eframe stops drawing a window nothing shows. <!-- difference: ui/window-stranded-unplugged-monitor-comes-back -->
 - **On Wayland** nothing says where screens are, so the cap is the size of
   the monitor egui reports (task bars included) and the window is not
-  moved; the compositor keeps it on screen. <!-- difference: ui/wayland -->
+  moved; the compositor keeps it on screen. Neither client stores the
+  window's position; the C++ `constrainToScreen` move does nothing there
+  either, as Wayland lets no client place its window. <!-- difference: ui/wayland -->
 
 Display changes while the client runs (item 248): the C++ client has no handler for them; Qt and
 the OS move and rescale its windows, and `constrainToScreen` runs only on a layout rebuild. The
@@ -441,6 +439,25 @@ Remote Desktop session or a monitor coming and going:
   screen's; if the window opens on another screen, the layout is fitted
   again once in its first two seconds. <!-- difference: ui/panel-heights-fitted-work-area-window -->
 
+## Wayland (`tools/wayland`, `docs/parity/wayland.md`)
+
+Both clients run as native Wayland clients (no XWayland), with the same
+`app_id`, typing, key repeat and clipboard; `tools/wayland/run.sh` checks
+them side by side.
+
+- **Fractional scaling is drawn at its scale.** At 150 % the window draws a
+  buffer 1.5 times its size (`wp_fractional_scale_v1`); Qt 6.4 draws at 2
+  and the compositor scales it down, which blurs the text. <!-- difference: ui/wayland-fractional-scale (no test: checked by tools/wayland/check.py in the linux-desktop workflow) -->
+- **The input method is the compositor's** (`zwp_text_input_v3`, which
+  GNOME, KDE, sway and Hyprland offer). `QT_IM_MODULE` (fcitx, ibus over
+  D-Bus) is not read: on a compositor without text-input v3 there is no
+  input method, and Qt 6.4 has one there only through `QT_IM_MODULE`.
+  Without `QT_IM_MODULE` Qt 6.4 has none on sway, where the port has one. <!-- difference: ui/wayland-input-method (no test: checked by tools/wayland/check.py with fcitx5 Pinyin) -->
+- **Key repeat waits for the frame.** winit times the next repeated key from
+  the moment the last one was handled, so a slow frame (software rendering)
+  gives fewer repeats per second than the desktop's rate: 23 instead of 31
+  in 1.5 s with a debug build on a software renderer. <!-- difference: ui/wayland-key-repeat-follows-frames (no test: timing of the debug build, recorded by tools/wayland/check.py) -->
+
 
 ## Playout from the window (`onair_host.rs`)
 
@@ -450,6 +467,25 @@ Remote Desktop session or a monitor coming and going:
   Duration or Auto-Loop does not stop when the window is minimized. A delay
   of 0 runs on the next frame, as a 0 ms `QTimer` runs on the next pass of
   the event loop. <!-- difference: ui/item-timers-run-window-s-thread -->
+- **Everything else the frame passes on runs while the window is hidden
+  too.** eframe draws nothing for a minimized window and runs only
+  `App::logic`; the original's GUI thread went on serving every signal. So
+  `CasparApp::hidden_pass` runs then what the frame does once it is shown:
+  remote OSC triggers, the bus and cross-tab gateways, the effects and
+  replies the panels pass on, what time triggers and watch folders fired,
+  the auto-save timer, a file dialog answered meanwhile and the close box.
+  A close from the taskbar that needs an unsaved-changes answer brings the
+  window back up to ask it, where Qt showed the box over the minimized
+  window. <!-- difference: ui/hidden-window-keeps-playing -->
+- **File dialogs do not stop playout.** `QFileDialog` blocked its caller
+  but ran a nested event loop, so timers, GPI, OSC and the servers were
+  served behind it. A blocking `rfd` dialog would stop the window's thread
+  and everything on it; so every file and folder dialog of the window
+  (`crate::picker`) opens without blocking, the step that asked waits and
+  asks again each frame until it is answered, and the window plays on
+  meanwhile. One dialog is up at a time; the window takes no pointer
+  input and its shortcuts stand aside while one is up, as behind an
+  application-modal dialog. <!-- difference: ui/file-dialogs-do-not-stop-playout -->
 - **A Shell Command item set to wait blocks the window** until its program
   ends or times out, as the original blocks its GUI thread on purpose. Item
   timers, GPI and OSC wait with it, as they did. <!-- difference: ui/shell-command-item-set-wait-blocks -->

@@ -42,11 +42,11 @@ windows-sys = { workspace = true, features = [
 
 # The Shift key at start (Qt's xcb QueryPointer).
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
-x11rb = { version = "0.13", default-features = false }
+x11rb = { workspace = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-objc2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSProcessInfo", "NSString"] }
+objc2 = { workspace = true }
+objc2-foundation = { workspace = true, features = ["NSProcessInfo"] }
 
 [build-dependencies]
 embed-resource = "3"
@@ -56,11 +56,11 @@ caspar-db = { path = "../caspar-db" }
 caspar-rundown-io = { path = "../caspar-rundown-io" }
 caspar-settings = { path = "../caspar-settings" }
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
-tempfile = "3"
+tempfile = { workspace = true }
 eframe = { workspace = true }
 egui_kittest = { workspace = true, features = ["eframe"] }
 image = { workspace = true }
-zip = { version = "9", default-features = false, features = ["deflate"] }
+zip = { workspace = true }
 
 [[test]]
 name = "windows_paths"

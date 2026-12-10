@@ -1349,19 +1349,14 @@ impl InspectorHost for Bridge<'_, '_> {
         ))
     }
 
-    #[allow(
-        clippy::disallowed_methods,
-        reason = "a native file dialog; PR #291 (Keep playout running behind file dialogs) moves it off the frame"
-    )]
-    fn choose_file(&mut self, title: &str, start: &str, filter: &str) -> Option<String> {
-        let mut dialog = crate::file_dialog::FileDialog::new().set_title(title);
-        if !start.is_empty() {
-            dialog = dialog.set_directory(start);
+    fn choose_file(&mut self, title: &str, start: &str, filter: &str) -> Pending<Option<String>> {
+        let request = crate::picker::Request::open_file(title)
+            .directory(start)
+            .qt_filter(filter);
+        match crate::picker::ask(&request) {
+            std::task::Poll::Ready(path) => Pending::Ready(path.map(|p| p.display().to_string())),
+            std::task::Poll::Pending => Pending::Waiting,
         }
-        for (name, extensions) in crate::settings_host::qt_filters(filter) {
-            dialog = dialog.add_filter(name, &extensions);
-        }
-        dialog.pick_file().map(|p| p.display().to_string())
     }
 
     fn capture_reference(

@@ -46,7 +46,12 @@ and every output matches.
   port of its generated parser** (`xml_stream.rs`, used by
   `server_config_xml::parse`). Well-formed files read the same, and every
   damaged file in the oracle (each cut of the shipped config and a large one,
-  plus 600 with a character dropped) gives Qt's error text and line number.
+  plus 600 with a character dropped, and 84 hand-picked edge cases in
+  tests/golden/xml_edge) gives Qt's error text and line number. Not matched:
+  a document under 4 bytes cut off after a line break (`<a\n`), where Qt
+  reports line 1. Element names are checked with Unicode's letters, digits
+  and marks where Qt uses XML 1.0's tables (Unicode 2.0): a letter added to
+  Unicode since then is a valid name here and not in Qt.
   For damage the oracle does not cover, the message can be worded differently
   from Qt's (Qt lists the tokens its LALR tables expected). Entities declared in
   an internal DTD subset are expanded as plain text, never re-read as markup. <!-- difference: common/config-reader-re-implementation-qxmlstreamreader-not -->
@@ -135,6 +140,30 @@ element, checks repeated attributes after the whole tag, and words the `<`,
   (`xdg_toplevel.show_window_menu`); egui has no viewport command for it,
   so the click does nothing. Moving, resizing and the three buttons behave
   as Qt's. <!-- difference: common/right-click-drawn-title-bar-opens -->
+
+## Mnemonics (`mnemonic`, item 422)
+
+Checked by `oracle/mnemonics/build.sh` (Qt 6.4.2, mnemonics on and off);
+`tests/mnemonics_oracle.rs` replays every case and they all match.
+
+- **Letters in an open menu read only the menus drawn with
+  `mnemonic::menu_letters`**: the Activity ≡ menu, File > Open Recent Rundown
+  and the window's own menus (where the C++ client has `&` texts: Big & Bold
+  Mode, an Open Recent path, "Undo Drag & Drop"). Other context menus have no
+  `&` text, so on Windows and Linux a letter does nothing there in both
+  clients; on macOS Qt's type-ahead search (`SH_Menu_KeyboardSearch`) is
+  missing in those menus until every menu entry is drawn by one helper
+  (caspar_common::menu, PR #366). <!-- difference: common/menu-letters-only-in-mnemonic-menus -->
+- **A disabled menu entry takes no part in menu letters.** Qt highlights a
+  disabled entry whose mnemonic is typed (it cannot trigger it); no C++ menu
+  has a disabled entry with an `&`. <!-- difference: common/menu-letters-skip-disabled-entries -->
+- **A window hotkey on a mnemonic's key always takes the first turn.** Qt
+  orders identical shortcuts by when they were registered. The C++ client
+  loads its hotkeys at start, before a rundown tab gets its file name, so the
+  hotkey's turn comes first there too (oracle cases `hotkey-first`); but after
+  Settings changes a hotkey, the C++ registers it again, after the open tabs,
+  and the tab then gets the first turn until the tab is renamed or reopened.
+  The port always gives the hotkey the first turn. <!-- difference: common/mnemonic-hotkey-turn-order -->
 
 ## Release notes Markdown (`markdown`, item 328)
 

@@ -18,7 +18,8 @@
 //! their own, so the window keeps playing behind them as the original's
 //! nested event loop did ([`FileDialog::launch`]).
 //!
-//! The builder has rfd's names so the callers only swap the type. The GTK
+//! `crate::picker` asks here first ([`FileDialog::launch`]) and opens rfd's
+//! portal dialog when this has none to show. The GTK
 //! dialogs are in builds with the `gtk-dialogs` feature (releases); others
 //! keep the portal.
 
@@ -78,30 +79,6 @@ impl FileDialog {
         self
     }
 
-    /// `getOpenFileName`: the chosen file, None on Cancel.
-    pub fn pick_file(self) -> Option<PathBuf> {
-        self.show(Mode::Open)
-    }
-
-    /// `getSaveFileName`.
-    pub fn save_file(self) -> Option<PathBuf> {
-        self.show(Mode::Save)
-    }
-
-    /// `getExistingDirectory`.
-    pub fn pick_folder(self) -> Option<PathBuf> {
-        self.show(Mode::Folder)
-    }
-
-    fn show(self, mode: Mode) -> Option<PathBuf> {
-        if let Some(request) = self.child_request(mode) {
-            if let Some(answer) = crate::qt_file_dialog::run(&request) {
-                return answer;
-            }
-        }
-        self.show_rfd(mode)
-    }
-
     /// Starts the dialog without waiting when it is Qt's widget dialog or
     /// GTK 3's chooser (both shown by a child process, so the window keeps
     /// playing): the answer arrives on the receiver. None for the
@@ -136,28 +113,6 @@ impl FileDialog {
             &filters,
             gtk3,
         ))
-    }
-
-    #[allow(
-        clippy::disallowed_methods,
-        reason = "a native file dialog; PR #291 (Keep playout running behind file dialogs) moves it off the frame"
-    )]
-    fn show_rfd(self, mode: Mode) -> Option<PathBuf> {
-        let mut dialog = rfd::FileDialog::new().set_title(&self.title);
-        for (name, extensions) in &self.filters {
-            dialog = dialog.add_filter(name, extensions);
-        }
-        if let Some(directory) = &self.directory {
-            dialog = dialog.set_directory(directory);
-        }
-        if let Some(name) = &self.file_name {
-            dialog = dialog.set_file_name(name);
-        }
-        match mode {
-            Mode::Open => dialog.pick_file(),
-            Mode::Save => dialog.save_file(),
-            Mode::Folder => dialog.pick_folder(),
-        }
     }
 
     /// The GTK filter name Qt gives a filter: the name filter's text up to

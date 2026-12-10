@@ -80,6 +80,12 @@ pub enum Effect {
     },
     /// The still item's progress bar stops.
     StopProgress,
+    /// `EventManager::fireDurationChangedEvent`: the Duration (iNews)
+    /// panel counts down from `duration` milliseconds, or stops at 0.
+    DurationChanged {
+        /// Duration, in milliseconds; 0 resets the counter.
+        duration: i32,
+    },
 
     // ---- control items (item 14) --------------------------------------
     /// Anything a mixer or control item does that is not an AMCP command or

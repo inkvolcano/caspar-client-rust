@@ -88,9 +88,9 @@ Tests and examples allow it for the whole file or test module.
 
 Allowed today, each with its reason in the code:
 
-- Native file dialogs (rundown open/save, Inspector file pickers, Settings
-  folder/file pickers, server config, As-Run and run sheet export): PR #291
-  moves them off the frame; drop the allows when it merges.
+- `crate::picker`'s dialog thread: its `block_on` waits on its own thread
+  for the native file dialog, never on the window's (PR #291 moved every
+  file dialog there).
 - `ndi_list` (NDI LIST on the server's AMCP port): runs on its own thread.
 - Safe Start's message box: shown before the window exists, as `Main.cpp`.
 - A Shell Command row with Wait for finish: blocks the window on purpose, as

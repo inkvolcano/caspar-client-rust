@@ -247,17 +247,6 @@ fn wait(child: std::process::Child) -> Option<PathBuf> {
     read_answer(&String::from_utf8_lossy(&output.stdout)).flatten()
 }
 
-/// Shows the dialog and waits for it: `Some(None)` is Cancel, None means
-/// no child could be started.
-#[allow(
-    clippy::disallowed_methods,
-    reason = "the blocking callers' form; the window's dialogs go through crate::picker, which uses spawn"
-)]
-pub fn run(request: &Request) -> Option<Option<PathBuf>> {
-    let receiver = spawn(request)?;
-    Some(receiver.recv().ok().flatten())
-}
-
 /// In the child process: shows the requested dialog, prints the answer and
 /// returns true. False when this process was not started for a dialog.
 pub fn child_main() -> bool {
@@ -761,9 +750,6 @@ mod tests {
     fn no_dialog_from_a_program_that_cannot_show_one() {
         // A test binary never ran child_main: starting it again would run
         // the tests again instead of a dialog.
-        assert_eq!(
-            run(&request("Open", Mode::Open, None, None, &[], false)),
-            None
-        );
+        assert!(spawn(&request("Open", Mode::Open, None, None, &[], false)).is_none());
     }
 }

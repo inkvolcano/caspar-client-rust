@@ -47,6 +47,7 @@ pub mod panel_menu;
 pub mod panels;
 pub mod panic;
 pub mod perf;
+pub mod picker;
 pub mod pointer;
 pub mod qt_file_dialog;
 pub mod remote;
