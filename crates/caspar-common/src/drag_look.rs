@@ -287,6 +287,90 @@ mod ui {
         ctx.graphics(|g| g.get(layer).map_or(0, |list| list.next_idx().0))
     }
 
+    /// Moves what `layer` painted between `from` and `to` by `delta` and
+    /// clips it to `clip` (a tab drawn off its place, within its bar). With
+    /// `raise` it is also put above everything painted so far on the layer,
+    /// as `QTabBar`'s moving tab is a widget above the bar.
+    pub fn shift_painted(
+        ctx: &Context,
+        layer: LayerId,
+        (from, to): (usize, usize),
+        delta: Vec2,
+        clip: egui::Rect,
+        raise: bool,
+    ) {
+        let moved: Vec<egui::epaint::ClippedShape> = ctx.graphics_mut(|g| {
+            let list = g.entry(layer);
+            let mut moved = Vec::new();
+            for i in from..to {
+                list.mutate_shape(egui::layers::ShapeIdx(i), |c| {
+                    c.shape.translate(delta);
+                    c.clip_rect = c.clip_rect.intersect(clip);
+                    if raise {
+                        moved.push(c.clone());
+                        c.shape = egui::Shape::Noop;
+                    }
+                });
+            }
+            moved
+        });
+        if raise {
+            ctx.graphics_mut(|g| {
+                let list = g.entry(layer);
+                for c in moved {
+                    list.add(c.clip_rect, c.shape);
+                }
+            });
+        }
+    }
+
+    /// An item of a `QListWidget`-style list that drags `payload` the way
+    /// `QAbstractItemView::startDrag` does: the drag starts at Qt's 10 px,
+    /// the item stays in its list, and a picture of it drawn selected
+    /// (`renderToPixmap` with `State_Selected`) follows the cursor at the
+    /// offset it was grabbed (`setHotSpot(pressedPosition - rect.topLeft())`).
+    pub fn list_drag_source<P: std::any::Any + Send + Sync>(
+        ui: &mut egui::Ui,
+        id: Id,
+        payload: impl FnOnce() -> P,
+        add_contents: impl FnOnce(&mut egui::Ui),
+    ) -> Response {
+        let layer = ui.layer_id();
+        let from = mark(ui.ctx(), layer);
+        let inner = ui.scope(add_contents);
+        let to = mark(ui.ctx(), layer);
+        let rect = inner.response.rect;
+        let response = ui.interact(rect, id, egui::Sense::drag()) | inner.response;
+        let ctx = ui.ctx().clone();
+        let source = Id::unique("caspar-list-drag-source");
+        if drag_started(&response) {
+            egui::DragAndDrop::set_payload(&ctx, payload());
+            let grab = ctx
+                .input(|i| i.pointer.press_origin())
+                .map_or(Vec2::ZERO, |o| o - rect.min);
+            ctx.data_mut(|d| d.insert_temp(source, (id, grab)));
+        }
+        if !egui::DragAndDrop::has_any_payload(&ctx) {
+            ctx.data_mut(|d| d.remove::<(Id, Vec2)>(source));
+        } else if let Some((_, grab)) = ctx
+            .data(|d| d.get_temp::<(Id, Vec2)>(source))
+            .filter(|(s, _)| *s == id)
+        {
+            if let Some(pointer) = ctx.pointer_latest_pos() {
+                let picture = id.with("picture");
+                let top_left = pointer - grab;
+                ctx.layer_painter(LayerId::new(Order::Tooltip, picture))
+                    .rect_filled(
+                        egui::Rect::from_min_size(top_left, rect.size()),
+                        0.0,
+                        ui.visuals().selection.bg_fill,
+                    );
+                show_picture(&ctx, picture, layer, (from, to), rect.min, pointer, grab);
+            }
+        }
+        response
+    }
+
     /// What a `QDrag` with a pixmap shows: a copy of what `layer` painted
     /// between `from` and `to` (see [`mark`]), drawn above everything with its
     /// top left at `pointer - hot_spot`. `source_top_left` is where that top
@@ -439,5 +523,390 @@ mod tests {
                 egui::vec2(100.0, 30.0)
             )]
         );
+    }
+}
+
+/// `QTabBar::setMovable(true)`: a tab dragged along its bar slides with the
+/// cursor and changes places live, and the tab it passes slides into the
+/// gap over 250 ms (`QTabBarPrivate::slide`, `ANIMATION_DURATION`). Let go,
+/// the tab slides home over up to 250 ms, shorter the less it was off
+/// (`mouseReleaseEvent`). Ported from qtbase 6.4.2 `qtabbar.cpp` for a
+/// horizontal, left-to-right bar.
+///
+/// Tabs are named by a key that survives reordering (`K`), and their places
+/// come in each frame as laid out (left and right edge, in order), so the
+/// owner applies each move before the next frame.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TabSlide<K> {
+    pressed: Option<Pressed<K>>,
+    anims: Vec<(K, TabAnim)>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct Pressed<K> {
+    key: K,
+    start: (f32, f32),
+    in_progress: bool,
+    offset: f32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct TabAnim {
+    from: f32,
+    start_ms: u64,
+    duration_ms: u64,
+}
+
+/// `ANIMATION_DURATION` in `qtabbar_p.h`.
+pub const TAB_ANIMATION_MS: u64 = 250;
+
+impl<K> Default for TabSlide<K> {
+    fn default() -> Self {
+        Self {
+            pressed: None,
+            anims: Vec::new(),
+        }
+    }
+}
+
+impl<K: Copy + PartialEq> TabSlide<K> {
+    /// A new bar.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The left button went down on tab `key` at `pos` (`mousePressEvent`).
+    pub fn press(&mut self, key: K, pos: (f32, f32)) {
+        self.pressed = Some(Pressed {
+            key,
+            start: pos,
+            in_progress: false,
+            offset: 0.0,
+        });
+    }
+
+    /// The tab being slid by the cursor now, drawn above the others
+    /// (`QMovableTabWidget`).
+    pub fn sliding(&self) -> Option<K> {
+        self.pressed
+            .as_ref()
+            .filter(|p| p.in_progress)
+            .map(|p| p.key)
+    }
+
+    /// The tab pressed, slid or not.
+    pub fn pressed(&self) -> Option<K> {
+        self.pressed.as_ref().map(|p| p.key)
+    }
+
+    /// The cursor moved to `pos` with the button held (`mouseMoveEvent`).
+    /// `tabs` are the tabs as laid out now: key, left, right. Returns the
+    /// moves to make (`from`, `to`), in order: each is `QTabBar::moveTab`.
+    pub fn drag(
+        &mut self,
+        pos: (f32, f32),
+        tabs: &[(K, f32, f32)],
+        now_ms: u64,
+    ) -> Vec<(usize, usize)> {
+        let mut moves = Vec::new();
+        let Some(pressed) = self.pressed.as_mut() else {
+            return moves;
+        };
+        let Some(mut p) = tabs.iter().position(|t| t.0 == pressed.key) else {
+            self.pressed = None;
+            return moves;
+        };
+        if !pressed.in_progress && tab_drag_distance_reached(pressed.start, pos) {
+            pressed.in_progress = true;
+        }
+        if !pressed.in_progress {
+            return moves;
+        }
+        let distance = (pos.0 - pressed.start.0).round();
+        pressed.offset = distance;
+        // Where the tabs are as the moves go (the owner's layout lags a frame).
+        let mut rects = contiguous(tabs);
+        let gap = |r: &[(K, f32, f32)], i: usize| {
+            if i + 1 < r.len() {
+                r[i + 1].1 - r[i].2
+            } else {
+                0.0
+            }
+        };
+        let (left, right) = (rects[p].1 + distance, rects[p].2 + distance);
+        // `tabAt` on the leading edge (QRect's right is inclusive).
+        let edge = if distance < 0.0 { left } else { right - 1.0 };
+        let Some(over) = rects.iter().position(|t| edge >= t.1 && edge < t.2) else {
+            return moves;
+        };
+        if over == p {
+            return moves;
+        }
+        let step: isize = if distance < 0.0 { -1 } else { 1 };
+        let needs_to_be_over = |r: &[(K, f32, f32)]| ((r[over].2 - r[over].1) as i32 / 2) as f32;
+        let mut i = p as isize;
+        while (step > 0 && i < over as isize) || (step < 0 && i > over as isize) {
+            if distance.abs() > needs_to_be_over(&rects) {
+                let from = (i + step) as usize;
+                if from >= rects.len() || p == from {
+                    break;
+                }
+                // `slide(from, pressed)`: the neighbour takes the pressed
+                // tab's place and slides there from where it was.
+                let (a, b) = if from < p { (from, p) } else { (p, from) };
+                let g = gap(&rects, a);
+                let (wa, wb) = (rects[a].2 - rects[a].1, rects[b].2 - rects[b].1);
+                let a_left = rects[a].1;
+                let neighbour = rects[from].0;
+                let neighbour_was = rects[from].1;
+                // Swap the two in the local layout.
+                rects.swap(a, b);
+                rects[a].1 = a_left;
+                rects[a].2 = a_left + wb;
+                rects[b].1 = a_left + wb + g;
+                rects[b].2 = rects[b].1 + wa;
+                let neighbour_now = rects[p].1;
+                // dragStartPosition follows the pressed tab's new place.
+                let pressed_left_before = if from < p { a_left + wa + g } else { a_left };
+                let pressed_left_after = rects[from].1;
+                pressed.start.0 += pressed_left_after - pressed_left_before;
+                let length = neighbour_now - neighbour_was;
+                let current = self
+                    .anims
+                    .iter()
+                    .find(|(k, _)| *k == neighbour)
+                    .map(|(_, a)| a.value(now_ms))
+                    .unwrap_or(0.0);
+                self.anims.retain(|(k, _)| *k != neighbour);
+                self.anims.push((
+                    neighbour,
+                    TabAnim {
+                        from: current - length,
+                        start_ms: now_ms,
+                        duration_ms: TAB_ANIMATION_MS,
+                    },
+                ));
+                moves.push((p, from));
+                p = from;
+            }
+            i += step;
+        }
+        moves
+    }
+
+    /// Forget the press without sliding home (the tab bar went away).
+    pub fn forget(&mut self) {
+        self.pressed = None;
+    }
+
+    /// The button came up, or the drag left the bar for another pane
+    /// (`mouseReleaseEvent`): a slid tab goes home over
+    /// `min(250, |offset| * 250 / width)` ms.
+    pub fn release(&mut self, tabs: &[(K, f32, f32)], now_ms: u64) {
+        let Some(pressed) = self.pressed.take() else {
+            return;
+        };
+        if !pressed.in_progress {
+            return;
+        }
+        let Some(tab) = tabs.iter().find(|t| t.0 == pressed.key) else {
+            return;
+        };
+        let width = ((tab.2 - tab.1) as i64).max(1);
+        let duration = (TAB_ANIMATION_MS as i64)
+            .min((pressed.offset.abs() as i64 * TAB_ANIMATION_MS as i64) / width);
+        self.anims.retain(|(k, _)| *k != pressed.key);
+        if duration > 0 {
+            self.anims.push((
+                pressed.key,
+                TabAnim {
+                    from: pressed.offset,
+                    start_ms: now_ms,
+                    duration_ms: duration as u64,
+                },
+            ));
+        }
+    }
+
+    /// How far tab `key` is drawn from its place at `now_ms`.
+    pub fn offset(&self, key: K, now_ms: u64) -> f32 {
+        if let Some(p) = self
+            .pressed
+            .as_ref()
+            .filter(|p| p.in_progress && p.key == key)
+        {
+            return p.offset;
+        }
+        self.anims
+            .iter()
+            .find(|(k, _)| *k == key)
+            .map_or(0.0, |(_, a)| a.value(now_ms))
+    }
+
+    /// Whether anything still moves at `now_ms` (to ask for frames).
+    pub fn animating(&mut self, now_ms: u64) -> bool {
+        self.anims
+            .retain(|(_, a)| now_ms < a.start_ms + a.duration_ms);
+        !self.anims.is_empty() || self.sliding().is_some()
+    }
+}
+
+/// Qt's tabs touch: each tab's slot runs to where the next one starts, so a
+/// gap between drawn tabs counts as the tab before it.
+fn contiguous<K: Copy>(tabs: &[(K, f32, f32)]) -> Vec<(K, f32, f32)> {
+    let mut out = tabs.to_vec();
+    for i in 0..out.len().saturating_sub(1) {
+        out[i].2 = out[i + 1].1;
+    }
+    out
+}
+
+impl TabAnim {
+    /// `QVariantAnimation` from `from` to 0, linear (its default curve).
+    fn value(&self, now_ms: u64) -> f32 {
+        if self.duration_ms == 0 {
+            return 0.0;
+        }
+        let t = (now_ms.saturating_sub(self.start_ms) as f32 / self.duration_ms as f32).min(1.0);
+        (self.from * (1.0 - t)).round()
+    }
+}
+
+#[cfg(all(test, feature = "egui"))]
+mod list_drag_tests {
+    use super::*;
+
+    fn frame(ctx: &egui::Context, events: Vec<egui::Event>, time: f64) -> Vec<egui::Rect> {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(400.0, 300.0),
+            )),
+            events,
+            time: Some(time),
+            ..Default::default()
+        };
+        let mut shapes = Vec::new();
+        let mut out = ctx.run_ui(input, |ui| {
+            ui.add_space(50.0);
+            list_drag_source(
+                ui,
+                egui::Id::unique("item"),
+                || 1_u8,
+                |ui| {
+                    ui.label("Library");
+                },
+            );
+            let picture = egui::LayerId::new(
+                egui::Order::Tooltip,
+                egui::Id::unique("item").with("picture"),
+            );
+            shapes = ui.ctx().graphics(|g| {
+                g.get(picture)
+                    .map(|l| {
+                        l.all_entries()
+                            .map(|c| c.shape.visual_bounding_rect())
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            });
+        });
+        out.textures_delta.clear();
+        shapes
+    }
+
+    #[test]
+    fn the_item_stays_and_its_picture_keeps_the_grab_offset() {
+        let ctx = egui::Context::default();
+        frame(&ctx, Vec::new(), 0.0);
+        let at = egui::pos2(20.0, 58.0);
+        let press = egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(&ctx, vec![egui::Event::PointerMoved(at), press], 0.1);
+        assert!(!egui::DragAndDrop::has_any_payload(&ctx));
+        let to = at + egui::vec2(100.0, 40.0);
+        frame(&ctx, vec![egui::Event::PointerMoved(to)], 0.2);
+        assert!(egui::DragAndDrop::has_any_payload(&ctx));
+        let picture = frame(&ctx, Vec::new(), 0.3);
+        // The selected background first: where the item was, moved with
+        // the cursor.
+        let background = picture[0];
+        assert_eq!(background.min.x, 100.0);
+        assert!(background.contains(to));
+        assert!(picture.len() > 1, "the label is copied too");
+    }
+}
+
+#[cfg(test)]
+mod tab_slide_tests {
+    use super::*;
+
+    // Three tabs 100, 60 and 80 wide, 2 px apart.
+    fn bar(order: [u8; 3]) -> Vec<(u8, f32, f32)> {
+        let width = |k: u8| match k {
+            0 => 100.0,
+            1 => 60.0,
+            _ => 80.0,
+        };
+        let mut x = 0.0;
+        order
+            .iter()
+            .map(|&k| {
+                let t = (k, x, x + width(k));
+                x += width(k) + 2.0;
+                t
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_tab_starts_sliding_past_ten_pixels_and_follows_the_cursor() {
+        let mut slide = TabSlide::new();
+        let tabs = bar([0, 1, 2]);
+        slide.press(0, (50.0, 10.0));
+        assert!(slide.drag((60.0, 10.0), &tabs, 0).is_empty());
+        assert_eq!(slide.sliding(), None);
+        assert!(slide.drag((61.0, 10.0), &tabs, 0).is_empty());
+        assert_eq!(slide.sliding(), Some(0));
+        assert_eq!(slide.offset(0, 0), 11.0);
+    }
+
+    #[test]
+    fn it_changes_places_past_half_the_neighbour_and_the_neighbour_slides_over() {
+        let mut slide = TabSlide::new();
+        let tabs = bar([0, 1, 2]);
+        slide.press(0, (50.0, 10.0));
+        // Moving right, it changes places once it is more than half the
+        // next tab's slot (62 / 2 = 31) along.
+        assert!(slide.drag((81.0, 10.0), &tabs, 0).is_empty());
+        assert_eq!(slide.drag((82.0, 10.0), &tabs, 0), [(0, 1)]);
+        // Laid out again: 1 at 0, 0 at 62. The neighbour starts where it was.
+        let tabs = bar([1, 0, 2]);
+        assert_eq!(slide.offset(1, 0), 102.0);
+        assert_eq!(slide.offset(1, 125), 51.0);
+        assert_eq!(slide.offset(1, 250), 0.0);
+        // The pressed tab stays under the cursor: 32 - 62 = -30 off its new
+        // place, and does not swap back.
+        assert!(slide.drag((82.0, 10.0), &tabs, 0).is_empty());
+        assert_eq!(slide.offset(0, 0), -30.0);
+    }
+
+    #[test]
+    fn let_go_it_slides_home_shorter_the_closer_it_was() {
+        let mut slide = TabSlide::new();
+        let tabs = bar([0, 1, 2]);
+        slide.press(2, (200.0, 10.0));
+        slide.drag((180.0, 10.0), &tabs, 0);
+        assert_eq!(slide.offset(2, 0), -20.0);
+        slide.release(&tabs, 1000);
+        // min(250, 20 * 250 / 80) = 62 ms.
+        assert_eq!(slide.offset(2, 1000), -20.0);
+        assert_eq!(slide.offset(2, 1031), -10.0);
+        assert_eq!(slide.offset(2, 1062), 0.0);
+        assert!(!slide.animating(1062));
     }
 }

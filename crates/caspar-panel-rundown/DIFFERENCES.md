@@ -36,10 +36,6 @@ why.
   has no place for widgets in its bar. <!-- difference: panel-rundown/go-top-bottom-buttons -->
 - **Tab close buttons** are a small × after each tab title rather than
   inside the tab. What closing does (`tabs::close_effect`) is the original's. <!-- difference: panel-rundown/tab-close-buttons -->
-- **Tabs are dragged and dropped, not slid.** A tab dragged along its bar
-  moves when it is let go on another tab (`tab_drop`), where `QTabBar` slid
-  it live; dragged onto the other split pane it moves there, as in the
-  original. <!-- difference: panel-rundown/tabs-dragged-dropped-not-slid -->
 - **Selection and alternating-row colours** come from the egui theme; the
   original's came from the application style sheet, which the shell ports. <!-- difference: panel-rundown/selection-alternating-row-colours-2 -->
 - **Selection and alternating-row colours** are the theme's own rules

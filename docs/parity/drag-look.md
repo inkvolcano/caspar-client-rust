@@ -19,9 +19,11 @@ oracles build against); the code is `caspar_common::drag_look`.
 | Cursors | Qt's drag cursors (copy, move, forbidden). | PR #362 (`caspar_common::cursor`, native cursors). |
 | Dropping onto other programs | `QDrag` goes through the window system: rundown and Library rows reach another C++ client. | PR #371 (`caspar-dnd`, X11 and Windows). |
 
-Still different: a rundown tab dragged along its own bar moves when it is let
-go instead of sliding live as `QTabBar` slides it
-(`panel-rundown/tabs-dragged-dropped-not-slid`), and the Settings layout
-editor's lists use egui's drag source (the item moves out of the list and is
-centred on the cursor) where `QListWidget` shows a picture of the selected
-item at the offset it was grabbed and leaves the item in place.
+| Tabs dragged along their bar | `QTabBar::setMovable(true)`: the press selects the tab; past more than 10 px it slides with the cursor (clipped to the bar), changes places live once it is more than half the next tab along, and the tab it passes slides over in 250 ms; let go, it slides home over `min(250, offset * 250 / width)` ms. In split view, leaving the bar ends the slide and starts the tab drag to the other pane. | `drag_look::TabSlide` in the rundown tab bar (`slide_tabs`): the same, moving the drawn shapes. |
+| Settings layout editor lists | `QAbstractItemView::startDrag`: the item stays in its list; a picture of it drawn selected follows the cursor at the offset it was grabbed. No colour change over the list. | `drag_look::list_drag_source`; the lists no longer light up under a drag. |
+
+Still different: the layout editor's lists show no drop line (`QListWidget`
+draws Qt's 1 px indicator above or below the item, by halves) and drop on
+an item's place rather than by halves; the editor itself is laid out
+differently from the C++ `QListWidget` strip, which is the Settings visual
+work.

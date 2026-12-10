@@ -81,6 +81,8 @@ struct ViewState {
     drag_scroll: HashMap<TabId, DragScroll>,
     /// Each tree's viewport, content height and offset last frame.
     scroll_geometry: HashMap<TabId, ScrollGeometry>,
+    /// Each pane's tab bar slide (`QTabBar::setMovable`).
+    tab_slides: HashMap<usize, drag_look::TabSlide<TabId>>,
 }
 
 /// A tree under a drag: Qt's auto-scroll, and the drop line where the last
@@ -395,7 +397,7 @@ fn pane_ui(
     let pane_rect = ui.available_rect_before_wrap();
     // Read before the bar: a tab let go on the bar is taken there.
     let tab_drag = egui::DragAndDrop::payload::<TabDrag>(ui.ctx()).map(|d| *d);
-    tab_bar(ui, view, pane, pane_index, total_tabs, actions);
+    tab_bar(ui, view, pane, pane_index, total_tabs, state, actions);
     let released = ui.input(|i| i.pointer.any_released());
     let over = ui
         .ctx()
@@ -608,27 +610,111 @@ pub struct TabDrag {
 }
 
 /// What letting go of a dragged tab does over pane `pane`, on the tab at
-/// `onto` (`None`: elsewhere on the pane). On its own bar the tab moves to
-/// that place (`QTabBar` does it). Over the other pane in split view the tab
-/// moves there (`RundownWidget::eventFilter`). Anywhere else nothing.
+/// `onto` (`None`: elsewhere on the pane). Over the other pane in split view
+/// the tab moves there (`RundownWidget::eventFilter`). Over its own pane
+/// nothing: along its own bar it has moved live already, as `QTabBar`
+/// slides it (`slide_tabs`).
 pub fn tab_drop(
     drag: TabDrag,
     pane: usize,
     onto: Option<usize>,
     split: bool,
 ) -> Option<RundownAction> {
+    // Along its own bar the tab has moved already, live (`slide_tabs`);
+    // a tab drag over its own pane is refused.
     if drag.pane == pane {
-        let to = onto?;
-        return (to != drag.index).then_some(RundownAction::MoveTab {
-            pane,
-            from: drag.index,
-            to,
-        });
+        let _ = onto;
+        return None;
     }
     split.then_some(RundownAction::DropTabOnOtherPane {
         pane: drag.pane,
         index: drag.index,
     })
+}
+
+/// `QTabBar::setMovable(true)` on the drawn bar ([`drag_look::TabSlide`]):
+/// the pressed tab slides with the cursor and changes places live, the tabs
+/// it passes slide over, and let go it slides home. In split view a drag out
+/// of the bar instead lets the bar go (`RundownWidget::eventFilter` sends it
+/// a release) and becomes a tab drag to the other pane.
+#[allow(clippy::too_many_arguments)]
+fn slide_tabs(
+    ui: &Ui,
+    pane_index: usize,
+    split: bool,
+    bar: Rect,
+    drawn: &[(TabId, Rect, (usize, usize))],
+    pressed_now: Option<(TabId, Pos2)>,
+    now_ms: u64,
+    state: &mut ViewState,
+    actions: &mut Vec<RundownAction>,
+) {
+    let ctx = ui.ctx();
+    let slide = state.tab_slides.entry(pane_index).or_default();
+    let slots: Vec<(TabId, f32, f32)> = drawn
+        .iter()
+        .map(|(id, r, _)| (*id, r.left(), r.right()))
+        .collect();
+    if let Some((id, at)) = pressed_now {
+        slide.press(id, (at.x, at.y));
+    }
+    if slide.pressed().is_some() {
+        let (down, pointer, origin) = ui.input(|i| {
+            (
+                i.pointer.primary_down(),
+                i.pointer.latest_pos(),
+                i.pointer.press_origin(),
+            )
+        });
+        match (down, pointer) {
+            (true, Some(at)) => {
+                let out_of_bar = split
+                    && !bar.contains(at)
+                    && origin.is_some_and(|o| {
+                        drag_look::drag_distance_reached((o.x, o.y), (at.x, at.y))
+                    });
+                if out_of_bar {
+                    let key = slide.pressed();
+                    slide.release(&slots, now_ms);
+                    if let Some(index) = key.and_then(|k| slots.iter().position(|s| s.0 == k)) {
+                        egui::DragAndDrop::set_payload(
+                            ctx,
+                            TabDrag {
+                                pane: pane_index,
+                                index,
+                            },
+                        );
+                    }
+                } else {
+                    for (from, to) in slide.drag((at.x, at.y), &slots, now_ms) {
+                        actions.push(RundownAction::MoveTab {
+                            pane: pane_index,
+                            from,
+                            to,
+                        });
+                    }
+                }
+            }
+            _ => slide.release(&slots, now_ms),
+        }
+    }
+    // The bar clips the tabs drawn off their places (the moving tab is the
+    // bar's child widget).
+    let (Some(first), Some(last)) = (drawn.first(), drawn.last()) else {
+        return;
+    };
+    let clip = Rect::from_x_y_ranges(first.1.left()..=last.1.right(), bar.y_range());
+    let sliding = slide.sliding();
+    for (id, _, painted) in drawn {
+        let offset = slide.offset(*id, now_ms);
+        let raise = sliding == Some(*id);
+        if offset != 0.0 || raise {
+            drag_look::shift_painted(ctx, ui.layer_id(), *painted, vec2(offset, 0.0), clip, raise);
+        }
+    }
+    if slide.animating(now_ms) {
+        ctx.request_repaint();
+    }
 }
 
 /// The tab icon of a rundown that allows remote triggering.
@@ -640,9 +726,14 @@ fn tab_bar(
     pane: &Pane,
     pane_index: usize,
     total_tabs: usize,
+    state: &mut ViewState,
     actions: &mut Vec<RundownAction>,
 ) {
     let split = view.split.is_some();
+    let now_ms = (ui.input(|i| i.time) * 1000.0) as u64;
+    // Each tab as drawn: its key, its slot and what it painted.
+    let mut drawn: Vec<(TabId, Rect, (usize, usize))> = Vec::new();
+    let mut pressed_now: Option<(TabId, Pos2)> = None;
     let dragged = egui::DragAndDrop::payload::<TabDrag>(ui.ctx())
         .filter(|d| d.pane == pane_index)
         .map(|d| d.index);
@@ -668,16 +759,24 @@ fn tab_bar(
             let response = ui
                 .add(button.sense(Sense::click_and_drag()))
                 .on_hover_text(&tab.path);
-            // `QTabBar` moves a tab once the press has gone more than
-            // `startDragDistance()`.
-            if drag_look::tab_drag_started(&response) {
-                egui::DragAndDrop::set_payload(
-                    ui.ctx(),
-                    TabDrag {
+            // `QTabBar` selects a tab on the press
+            // (`SH_TabBar_SelectMouseType`), and a press is where a slide
+            // along the bar starts.
+            let pressed =
+                ui.input(|i| i.pointer.primary_pressed()) && response.is_pointer_button_down_on();
+            if pressed {
+                pressed_now = ui
+                    .input(|i| i.pointer.press_origin())
+                    .map(|at| (tab.id, at));
+                if view.focused_pane != pane_index {
+                    actions.push(RundownAction::FocusPane(pane_index));
+                }
+                if index != pane.current {
+                    actions.push(RundownAction::SelectTab {
                         pane: pane_index,
                         index,
-                    },
-                );
+                    });
+                }
             }
             if let Some(drag) = response.dnd_release_payload::<TabDrag>() {
                 if let Some(action) = tab_drop(*drag, pane_index, Some(index), split) {
@@ -693,7 +792,9 @@ fn tab_bar(
                     egui::CursorIcon::NoDrop
                 });
             }
-            if response.clicked() {
+            // From the keyboard (Space/Enter on the tab): a mouse press has
+            // selected it already.
+            if response.clicked() && !pressed && index != pane.current {
                 if view.focused_pane != pane_index {
                     actions.push(RundownAction::FocusPane(pane_index));
                 }
@@ -737,6 +838,11 @@ fn tab_bar(
             }
             // QTabBar's close button reads "Close Tab".
             let close = ui.small_button("\u{00d7}").accessible_name("Close Tab");
+            drawn.push((
+                tab.id,
+                response.rect.union(close.rect),
+                (painted_from, drag_look::mark(ui.ctx(), ui.layer_id())),
+            ));
             if dragged == Some(index) {
                 picture = Some((
                     (painted_from, drag_look::mark(ui.ctx(), ui.layer_id())),
@@ -792,6 +898,17 @@ fn tab_bar(
             }
         });
     });
+    slide_tabs(
+        ui,
+        pane_index,
+        split,
+        bar.response.rect,
+        &drawn,
+        pressed_now,
+        now_ms,
+        state,
+        actions,
+    );
     // In split view a tab dragged out of its bar takes its picture along,
     // centred on the cursor (`RundownWidget::startTabDrag`: the tab's grab,
     // hot spot in its middle). Inside the bar `QTabBar` slides the tab.
@@ -2924,18 +3041,10 @@ mod tests {
         assert!(!a.contains("rundown-reference-1"), "no row id in it: {a}");
     }
 
-    // difference: panel-rundown/tabs-dragged-dropped-not-slid
     #[test]
-    fn a_dragged_tab_moves_along_its_bar_or_to_the_other_pane() {
+    fn a_tab_dragged_out_of_its_bar_moves_only_to_the_other_pane() {
         let drag = TabDrag { pane: 0, index: 2 };
-        assert_eq!(
-            tab_drop(drag, 0, Some(0), false),
-            Some(RundownAction::MoveTab {
-                pane: 0,
-                from: 2,
-                to: 0
-            })
-        );
+        assert_eq!(tab_drop(drag, 0, Some(0), false), None, "slid live instead");
         assert_eq!(tab_drop(drag, 0, Some(2), true), None, "on itself");
         assert_eq!(tab_drop(drag, 0, None, true), None, "its own pane");
         assert_eq!(
@@ -3470,7 +3579,15 @@ mod tree_keys {
         };
         let mut output = ctx.run_ui(input, |ui| {
             let mut actions = Vec::new();
-            tab_bar(ui, &view, &pane, 0, 2, &mut actions);
+            tab_bar(
+                ui,
+                &view,
+                &pane,
+                0,
+                2,
+                &mut ViewState::default(),
+                &mut actions,
+            );
         });
         output.textures_delta.clear();
         output
@@ -3510,7 +3627,15 @@ mod tree_keys {
         };
         let mut output = ctx.run_ui(input, |ui| {
             let mut actions = Vec::new();
-            tab_bar(ui, &view, &pane, 0, 2, &mut actions);
+            tab_bar(
+                ui,
+                &view,
+                &pane,
+                0,
+                2,
+                &mut ViewState::default(),
+                &mut actions,
+            );
         });
         output.textures_delta.clear();
         output
@@ -4017,5 +4142,130 @@ mod drag_look_tests {
             2.2,
         );
         assert!(dragging(&ctx), "10 px is");
+    }
+}
+
+/// `QTabBar::setMovable(true)` in the rundown's tab bar (work item 403).
+#[cfg(test)]
+mod tab_slide_tests {
+    use super::*;
+
+    fn bar_frame(
+        ctx: &egui::Context,
+        view: &RundownView,
+        state: &mut ViewState,
+        events: Vec<egui::Event>,
+        time: f64,
+    ) -> (Vec<RundownAction>, Vec<Rect>) {
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 300.0))),
+            events,
+            time: Some(time),
+            ..Default::default()
+        };
+        let mut actions = Vec::new();
+        let mut output = ctx.run_ui(input, |ui| {
+            tab_bar(ui, view, &view.panes[0], 0, 3, state, &mut actions);
+        });
+        output.textures_delta.clear();
+        let tabs = output
+            .platform_output
+            .accesskit_update
+            .iter()
+            .flat_map(|u| u.nodes.iter())
+            .filter(|(_, n)| n.role() == egui::accesskit::Role::Button)
+            .filter_map(|(_, n)| n.bounds())
+            .map(|b| {
+                Rect::from_min_max(
+                    pos2(b.x0 as f32, b.y0 as f32),
+                    pos2(b.x1 as f32, b.y1 as f32),
+                )
+            })
+            .collect();
+        (actions, tabs)
+    }
+
+    fn view() -> RundownView {
+        RundownView {
+            panes: vec![Pane {
+                tabs: vec![
+                    RundownTab::new(1, "/shows/one.xml"),
+                    RundownTab::new(2, "/shows/two.xml"),
+                    RundownTab::new(3, "/shows/three.xml"),
+                ],
+                current: 0,
+            }],
+            split: None,
+            focused_pane: 0,
+            settings: DisplaySettings::default(),
+            recent: Vec::new(),
+            menu: Default::default(),
+        }
+    }
+
+    fn button(at: Pos2, pressed: bool) -> egui::Event {
+        egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    /// Pressed, a tab becomes current at once; dragged right past half the
+    /// next tab it changes places while the button is still down, and the
+    /// rundown sees the move then, not on release.
+    #[test]
+    fn a_tab_is_selected_on_press_and_moves_live_while_dragged() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let view = view();
+        let mut state = ViewState::default();
+        let (_, _) = bar_frame(&ctx, &view, &mut state, Vec::new(), 0.0);
+        // Second tab's slot, from the first frame's layout.
+        let (_, rects) = bar_frame(&ctx, &view, &mut state, Vec::new(), 0.01);
+        let tab = rects
+            .iter()
+            .copied()
+            .filter(|r| r.width() > 30.0)
+            .nth(1)
+            .expect("second tab");
+        let at = tab.center();
+        let (actions, _) = bar_frame(
+            &ctx,
+            &view,
+            &mut state,
+            vec![egui::Event::PointerMoved(at), button(at, true)],
+            0.1,
+        );
+        assert!(actions.contains(&RundownAction::SelectTab { pane: 0, index: 1 }));
+        let mut moved = Vec::new();
+        for step in 1..=40 {
+            let x = at.x + 5.0 * step as f32;
+            let (actions, _) = bar_frame(
+                &ctx,
+                &view,
+                &mut state,
+                vec![egui::Event::PointerMoved(pos2(x, at.y))],
+                0.1 + 0.02 * f64::from(step),
+            );
+            moved.extend(
+                actions
+                    .into_iter()
+                    .filter(|a| matches!(a, RundownAction::MoveTab { .. })),
+            );
+            if !moved.is_empty() {
+                break;
+            }
+        }
+        assert_eq!(
+            moved,
+            [RundownAction::MoveTab {
+                pane: 0,
+                from: 1,
+                to: 2
+            }]
+        );
+        assert_eq!(state.tab_slides[&0].sliding(), Some(TabId(2)));
     }
 }
