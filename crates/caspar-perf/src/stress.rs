@@ -48,12 +48,15 @@ pub struct Row {
     pub depth: usize,
     /// `GROUP` for a group; its children follow it one level deeper.
     pub kind: &'static str,
+    /// What the row shows.
     pub label: String,
     /// The clip, template or still the row plays (empty for a group).
     pub name: String,
     /// Server name, `Server 1` to `Server 8`.
     pub device: String,
+    /// The channel it plays on.
     pub channel: i32,
+    /// The video layer it plays on.
     pub videolayer: i32,
     /// Milliseconds.
     pub duration: i32,
@@ -62,6 +65,7 @@ pub struct Row {
 }
 
 impl Row {
+    /// Whether the row is a group.
     pub fn is_group(&self) -> bool {
         self.kind == "GROUP"
     }
@@ -238,9 +242,13 @@ fn osc_string(out: &mut Vec<u8>, s: &str) {
 
 /// An OSC argument.
 pub enum Arg<'a> {
+    /// `i`: a 32-bit integer.
     I(i32),
+    /// `f`: a 32-bit float.
     F(f32),
+    /// `s`: a string.
     S(&'a str),
+    /// `T` or `F`: a boolean, no data.
     B(bool),
 }
 

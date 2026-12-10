@@ -2,14 +2,19 @@
 //!
 //! ```text
 //! HOME=$(mktemp -d) xvfb-run -s "-screen 0 1920x1080x24" \
-//!     cargo run --release -p caspar-ui --example stress_show -- [--seconds 12] [--out report.md]
+//!     cargo run --release -p caspar-ui --example stress_show -- [--seconds 12] [--out report.md] [--budget]
 //! ```
+//!
+//! `--budget` exits 1 when a phase goes over its budget (window ui p95 over
+//! a 60 Hz frame, input latency p95 over 50 ms; 250 ms for the Library
+//! filter). `--serve <dir>` runs only the servers, for the C++ client;
+//! `--hold` opens the show and waits, for `tools/perf/stress-compare.py`.
 //!
 //! It opens the client window on a fresh database with eight servers
 //! (`caspar_perf::stress`), each a fake CasparCG on its own loopback address
 //! (127.0.0.2 to 127.0.0.9) that lists its share of 50,000 clips and sends
 //! OSC at 50 bundles a second on four channels of four playing layers. The
-//! rundown holds 2,000 items with 100 linked clones and groups eight deep,
+//! rundown holds 2,000 items with 100 linked clones and inner groups (items two deep, as deep as the original reads),
 //! and nine more such rundowns are kept loaded beside it as the other tabs.
 //!
 //! The window is driven from inside, between frames, the way winit hands it
@@ -48,12 +53,16 @@ fn main() {
     let mut seconds = 12.0f64;
     let mut out: Option<String> = None;
     let mut serve: Option<String> = None;
+    let mut hold = false;
+    let mut budget = false;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--seconds" => seconds = args.next().and_then(|s| s.parse().ok()).unwrap_or(seconds),
             "--out" => out = args.next(),
             "--serve" => serve = args.next(),
+            "--hold" => hold = true,
+            "--budget" => budget = true,
             _ => eprintln!("unknown argument {arg}"),
         }
     }
@@ -129,6 +138,12 @@ fn main() {
             let mut tabs = tabs;
             let first = tabs.remove(0);
             app.hosted_mut().rundown.model = first;
+            if hold {
+                // `--hold`: the show and nothing else, for an outside probe
+                // (tools/perf/stress-compare.py) to drive with real X input.
+                // The other tabs stay loaded, as open tabs are.
+                return Ok(Box::new(Held(app, tabs)));
+            }
             Ok(Box::new(Stress::new(
                 app,
                 tabs,
@@ -144,7 +159,10 @@ fn main() {
     let text = report.lock().unwrap().clone();
     println!("{text}");
     if let Some(path) = out {
-        std::fs::write(path, text).expect("write report");
+        std::fs::write(path, &text).expect("write report");
+    }
+    if budget && (text.contains("OVER BUDGET") || text.is_empty()) {
+        std::process::exit(1);
     }
 }
 
@@ -203,6 +221,15 @@ fn build_tab(tab: usize) -> CoreRundownVm {
     let first = rundown.tree().top_level()[0];
     rundown.select(Some(first), &[first]);
     CoreRundownVm::new(rundown)
+}
+
+/// The window with the other tabs kept alive beside it.
+struct Held(CasparApp, #[allow(dead_code)] Vec<CoreRundownVm>);
+
+impl eframe::App for Held {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        self.0.ui(ui, frame);
+    }
 }
 
 // --- the fake servers ---------------------------------------------------------
@@ -331,6 +358,8 @@ struct Stress {
     started: Instant,
     measured: Measured,
     rows: Vec<String>,
+    /// Budgets a phase went over, for `--budget`.
+    over: Vec<String>,
     /// Inputs that have "arrived" and not been handled: when they arrived.
     arrived: Arc<Mutex<VecDeque<Instant>>>,
     /// The ones handed to the frame now running.
@@ -364,6 +393,7 @@ impl Stress {
                 ..Default::default()
             },
             rows: Vec::new(),
+            over: Vec::new(),
             arrived: Arc::new(Mutex::new(VecDeque::new())),
             in_frame: Vec::new(),
             pacer: None,
@@ -425,6 +455,31 @@ impl Stress {
         let rss = rss_mb();
         self.rss_peak = self.rss_peak.max(rss);
         let ms = |v: f64| v / 1000.0;
+        // The budgets `--budget` holds a run to: a frame at 60 Hz, and the
+        // input latency a person does not notice (a Library filter over
+        // 50,000 clips gets more, it rebuilds three lists).
+        let (ui_budget, latency_budget) = match self.phase {
+            Phase::Filter => (250.0, 250.0),
+            _ => (16.7, 50.0),
+        };
+        if self.phase != Phase::Library {
+            if ms(pct(&m.ui_us, 95)) > ui_budget {
+                self.over.push(format!(
+                    "{}: window ui p95 {:.1} ms > {ui_budget} ms",
+                    self.phase.name(),
+                    ms(pct(&m.ui_us, 95))
+                ));
+            }
+            if ms(pct(&m.latency_us, 95)) > latency_budget {
+                self.over.push(format!(
+                    "{}: input latency p95 {:.1} ms > {latency_budget} ms",
+                    self.phase.name(),
+                    ms(pct(&m.latency_us, 95))
+                ));
+            }
+        } else if !m.note.starts_with("all") {
+            self.over.push(format!("library: {}", m.note));
+        }
         let row = format!(
             "| {} | {:.1} s | {:.1} | {:.2} / {:.2} / {:.1} | {:.2} / {:.2} | {} | {:.0} % | {:.0} MB | {} |",
             self.phase.name(),
@@ -576,6 +631,9 @@ impl Stress {
             "\nPeak RSS: {:.0} MB\n",
             self.rss_peak.max(rss_peak_mb())
         ));
+        for over in &self.over {
+            text.push_str(&format!("\nOVER BUDGET: {over}\n"));
+        }
         *self.report.lock().unwrap() = text;
     }
 }

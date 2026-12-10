@@ -449,13 +449,13 @@ impl CasparApp {
         self.notices = later;
     }
 
-    /// The running client, when the window was started with a database.
     /// The hosted panels, for harnesses that drive the window from outside
     /// (`examples/stress_show.rs`).
     pub fn hosted_mut(&mut self) -> &mut HostedPanels {
         &mut self.hosted
     }
 
+    /// The running client, when the window was started with a database.
     pub fn services(&self) -> Option<&Services> {
         self.services.as_ref()
     }
