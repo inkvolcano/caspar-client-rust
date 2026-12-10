@@ -610,6 +610,35 @@ impl OnAirHost {
         self.finish(rundown, outside, events)
     }
 
+    /// Keeps a report for the window. The reports wait until the window
+    /// next draws, and the on-air work also runs while it is minimized, so
+    /// a progress or countdown report replaces the waiting one for the same
+    /// layer: the Activity panel shows only the latest state of each, and
+    /// the queue stays one report per layer however long the window is
+    /// away. (The C++ widgets fire straight into the panel; nothing waits.)
+    fn push_shot_report(&mut self, report: ShotReport) {
+        let layer = |r: &ShotReport| match r {
+            ShotReport::Progress {
+                channel,
+                videolayer,
+                ..
+            } => Some((0, *channel, *videolayer)),
+            ShotReport::AutoLoopCountdown(c) => Some((1, c.channel, c.videolayer)),
+            ShotReport::Frozen { .. } => None,
+        };
+        if let Some(key) = layer(&report) {
+            if let Some(waiting) = self
+                .shot_reports
+                .iter_mut()
+                .find(|waiting| layer(waiting) == Some(key))
+            {
+                *waiting = report;
+                return;
+            }
+        }
+        self.shot_reports.push(report);
+    }
+
     /// Writes a Shotbox item's commands, does what its control effects ask
     /// and keeps a movie's progress and freeze for the window
     /// ([`take_shot_reports`](Self::take_shot_reports)). The rest of the
@@ -639,12 +668,11 @@ impl OnAirHost {
                     });
                 }
                 Output::AutoLoopCountdown(countdown) => {
-                    self.shot_reports
-                        .push(ShotReport::AutoLoopCountdown(countdown));
+                    self.push_shot_report(ShotReport::AutoLoopCountdown(countdown));
                 }
                 Output::MovieProgress { item, update } => {
                     if let Some(info) = self.shot_info.get(&item) {
-                        self.shot_reports.push(ShotReport::Progress {
+                        self.push_shot_report(ShotReport::Progress {
                             channel: info.channel,
                             videolayer: info.videolayer,
                             shown: info.shown.clone(),

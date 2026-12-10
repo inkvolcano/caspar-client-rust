@@ -493,3 +493,42 @@ fn a_shotbox_still_with_auto_loop_reports_its_countdown() {
         "{countdowns:?}"
     );
 }
+
+/// Reports wait for the window's next frame, and the on-air work runs
+/// while it is minimized too: a layer's progress waiting there is replaced
+/// by the newer one rather than queued behind it, so a long minimized show
+/// keeps one report per layer.
+#[test]
+fn waiting_progress_reports_keep_only_the_latest_per_layer() {
+    let servers = FakeServers::default();
+    let outside = outside(&servers);
+    let registry = Arc::new(OscSubscriptionRegistry::new());
+    let mut onair = OnAirHost::with_registry(registry.clone());
+    let mut nothing: Rundown<caspar_commands::Command> = Rundown::default();
+    let row = new_row("MOVIE");
+    onair.sync_shots([&row]);
+    onair.frame(&mut nothing, &outside, Vec::new());
+    let [time, _clip, fps, name] = &caspar_onair::osc::filters("127.0.0.1", 1, 10);
+    for second in 1..=500 {
+        registry.dispatch(fps, &[OscValue::Double(25.0)]);
+        registry.dispatch(name, &[OscValue::String("CLIP.mov".into())]);
+        registry.dispatch(
+            time,
+            &[
+                OscValue::Double(f64::from(second) / 100.0),
+                OscValue::Double(10.0),
+            ],
+        );
+        onair.frame(&mut nothing, &outside, Vec::new());
+        onair.advance(20);
+    }
+    let progress: Vec<f64> = onair
+        .take_shot_reports()
+        .into_iter()
+        .filter_map(|report| match report {
+            ShotReport::Progress { update, .. } => Some(update.time),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(progress, [5.0]);
+}

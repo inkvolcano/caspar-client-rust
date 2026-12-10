@@ -3,6 +3,8 @@
 //!
 //! `RundownMovieWidget` subscribes to four addresses for its channel and
 //! layer ([`filters`]) and keeps the last value of each in a `FileModel`.
+//! It also listens on the layer's `foreground/loop` ([`loop_filter`]),
+//! whose value completes no set but goes with every progress report.
 //! Once a set is complete - a time, a frame rate and the name of *this*
 //! file - `updateOscWidget` runs, and the set is cleared for the next one.
 //! That is where a movie with AutoPlay tells the rundown that it has

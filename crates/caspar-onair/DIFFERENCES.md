@@ -150,10 +150,12 @@ What this crate hands on, and where it is done now.
 - **The command type.** `PlayoutSource` is implemented for the real
   `caspar_commands::Command` in `src/from_commands.rs` (item 28); this
   crate's tests use their own command type. <!-- difference: onair/command-type -->
-- **OSC subscriptions.** `osc::filters` gives the four addresses a movie
-  listens to and `Player::movie_osc` takes the values. The window's
-  `OnAirHost` (`caspar-ui/src/onair_host.rs`) subscribes them in the
-  `OscSubscriptionRegistry` for each movie row's server, channel and layer. <!-- difference: onair/osc-subscriptions -->
+- **OSC subscriptions.** `osc::filters` gives the four addresses whose
+  values make up a set, and `osc::loop_filter` the layer's
+  `foreground/loop` (`loopSubscription`); `Player::movie_osc` takes the
+  values. The window's `OnAirHost` (`caspar-ui/src/onair_host.rs`)
+  subscribes all five in the `OscSubscriptionRegistry` for each movie row's
+  and Shotbox movie's server, channel and layer. <!-- difference: onair/osc-subscriptions -->
 - **What control items ask for besides AMCP** (GPO pulse, OSC out, HTTP,
   programs, key presses, Go To Top/Bottom) comes out as
   `Event::Item(Output::Control { .. })`; `OnAirHost` carries it out. Stop
