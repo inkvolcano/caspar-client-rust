@@ -20,9 +20,14 @@ every byte the server received.
   the profile name in place of `%1`. Same rule as the AMCP command builders
   (PORTING.md, *Deliberate differences*).
 
+- **Disconnect cancels a pending retry.** The original's `disconnectDevice()`
+  left the five-second retry timer running, so a device disconnected while it
+  was retrying (or within five seconds of a Connect) connected again by
+  itself. The port cancels the retry, the same rule caspar-amcp follows
+  (`crates/caspar-amcp/DIFFERENCES.md`), so both kinds of device stay down
+  once told to disconnect.
+
 ## Kept
 
 - `disconnectDevice()` reports a connection change even when it was not
-  connected, and leaves a pending five-second retry running, so a device
-  disconnected while it was retrying connects again. The original does the
-  same; the rundown that owns the device drops it rather than disconnecting.
+  connected, as the original does.

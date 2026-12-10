@@ -485,20 +485,34 @@ pub enum Then {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Request {
     None,
-    /// Pick a casparcg.config to open.
+    /// Pick a casparcg.config to open (`QFileDialog::getOpenFileName` with
+    /// this caption and Qt filter).
     OpenFile {
         start_folder: String,
+        title: &'static str,
+        filter: &'static str,
     },
-    /// Pick a folder for a Path field (relative to the config's folder).
+    /// Pick a folder for a Path field (relative to the config's folder), with
+    /// `getExistingDirectory`'s caption.
     ChooseFolder {
         start: String,
         owner_path: String,
+        title: &'static str,
     },
     OpenFolder(String),
     Close,
 }
 
 impl<A: ServerConfigApi> ServerConfigDialog<A> {
+    /// Open Other File's request: the caption and filter the original passes.
+    fn open_file_request(host: &dyn ServerHost, config_path: &str) -> Request {
+        Request::OpenFile {
+            start_folder: host.folder_of(config_path),
+            title: "Open casparcg.config",
+            filter: "CasparCG config (*.config);;All files (*)",
+        }
+    }
+
     /// Opens on the casparcg.config beside the server's executable.
     pub fn open(
         api: &A,
@@ -1198,9 +1212,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                 self.load(api, host, &path);
             }
             (Pending::DiscardThen(Then::OpenOther), Answer::Yes) => {
-                return Request::OpenFile {
-                    start_folder: host.folder_of(&self.config_path),
-                };
+                return Self::open_file_request(host, &self.config_path);
             }
             (Pending::CloseSave, Answer::Discard) => return Request::Close,
             (Pending::CloseSave, Answer::Save) => {
@@ -1422,9 +1434,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                         Pending::DiscardThen(Then::OpenOther),
                     );
                 } else {
-                    request = Request::OpenFile {
-                        start_folder: host.folder_of(&self.config_path),
-                    };
+                    request = Self::open_file_request(host, &self.config_path);
                 }
             }
             if ui
@@ -1548,6 +1558,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                                     request = Some(Request::ChooseFolder {
                                         start: text.clone(),
                                         owner_path: row.field.path.clone(),
+                                        title: "Choose Folder",
                                     });
                                 }
                             });

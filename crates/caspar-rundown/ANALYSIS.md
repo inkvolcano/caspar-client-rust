@@ -51,7 +51,9 @@ no widget, device or event bus under it.
 | `RundownTimingBar` walk (total, remaining, group lengths) | `timing.rs` |
 | `RundownGroupWidget::updateGroupInfo` | `group_info.rs` |
 | `addRepositoryChange`, `applyRepositoryChanges` | `repository.rs` |
+| `absorbTransforms`, `extractTransforms`, `getTransformFromCommand` | `transforms.rs` (`TransformCommand`; implemented for `caspar_commands::Command` in `transforms/commands_impl.rs`) |
 | `/control/...` OSC controls, Allow Remote Triggering | `remote.rs` |
+| the mixer rows' `preview(const PreviewEvent&)` slot (selected rows call `executePlay`) | `preview_event.rs` (`Rundown::preview_event`, `Effect::ExecutePlay`) |
 | `Playout::PlayoutType`, `logPlayoutAction` names | `playout.rs` (`caspar_common::playout::PlayoutType` plus `PlayoutTypeExt`) |
 
 ## Left for the layers above
@@ -84,5 +86,7 @@ The original has no tests for this code: it could only be reached through a
 live `QTreeWidget`. The tests here follow the source branch by branch and
 CHANGES.md ("Nestable Groups", "AutoPlay System", "Gateways", "Clone
 Groups"). Rundowns are written as one line (`a:G[am:x s:y] H(c)`, see
-`src/testkit.rs`). There is no oracle: nothing in this crate writes text to a
-wire or to disk.
+`src/testkit.rs`). Absorb and Extract Transforms are the exception: the
+original functions are cut out of `RundownTreeWidget.cpp` and run on real
+commands by `oracle/rundown_transforms/build.sh`, and
+`tests/transforms_golden.rs` replays its 32 cases on `caspar_commands::Command`.

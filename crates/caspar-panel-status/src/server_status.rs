@@ -374,6 +374,16 @@ fn file_name(path: &str) -> &str {
     path.rsplit(['/', '\\']).next().unwrap_or(path)
 }
 
+/// `updateReleaseMarks`: the process button's tooltip, naming a newer stable release when one is out.
+pub fn process_tooltip(newer: Option<&str>, running: &str) -> String {
+    match newer {
+        None => PROCESS_TOOLTIP.to_string(),
+        Some(newer) => format!(
+            "Start, stop or restart this server and its scanner.\n\nCasparCG Server {newer} is out; this server runs {running}."
+        ),
+    }
+}
+
 /// `fillProcessMenu`: what the menu offers for one server now.
 pub fn process_menu(
     control: &dyn ProcessControl,
@@ -1252,8 +1262,7 @@ impl ServerStatusPanel {
                 };
                 let tooltip = match (&busy, &newer) {
                     (Some(what), _) => what.clone(),
-                    (None, Some(newer)) => format!("{PROCESS_TOOLTIP}.\n\nCasparCG Server {newer} is out; this server runs {}.", server.version),
-                    (None, None) => PROCESS_TOOLTIP.to_string(),
+                    (None, newer) => process_tooltip(newer.as_deref(), &server.version),
                 };
                 ui.add_enabled_ui(busy.is_none(), |ui| {
                     let button = egui::Button::new("").min_size(egui::vec2(22.0, 20.0)).fill(rgba(60, 60, 60, 200)).stroke(egui::Stroke::new(1.0, border));
@@ -1869,6 +1878,18 @@ mod tests {
     fn enabled(menu: &[MenuItem], action: ProcessAction) -> bool {
         menu.iter()
             .any(|i| matches!(i, MenuItem::Action { action: a, enabled: true, .. } if *a == action))
+    }
+
+    #[test]
+    fn process_tooltip_names_a_newer_release() {
+        assert_eq!(
+            process_tooltip(None, "2.4.0"),
+            "Start, stop or restart this server and its scanner"
+        );
+        assert_eq!(
+            process_tooltip(Some("2.5.0"), "2.4.0"),
+            "Start, stop or restart this server and its scanner.\n\nCasparCG Server 2.5.0 is out; this server runs 2.4.0."
+        );
     }
 
     #[test]
