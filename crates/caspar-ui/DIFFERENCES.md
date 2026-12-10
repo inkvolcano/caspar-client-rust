@@ -394,8 +394,11 @@ Remote Desktop session or a monitor coming and going:
   the work area both ways is centred on it, a larger one goes to its top-left corner (Qt's 0,0).
   Unlike the C++, the window also shrinks so that its frame (title bar and borders) fits, not
   only its inside: `constrainToScreen` caps `QWidget::size`, so the C++ frame can run over the
-  task bar. After a display change a frame past the right or bottom edge is moved in; later, as
-  `constrainToScreen`, only the top and left edges are enforced. <!-- difference: ui/new-window-frame-fitted-work-area -->
+  task bar. The frame counts only when the window opens and after a display change (a screen came
+  or went, a resolution or scale changed; not a drag to another monitor or an unlock with the same
+  screens), when a frame past the right or bottom edge is also moved in. Otherwise only the
+  inside is capped and only the top and left edges are enforced, as `constrainToScreen` does, so
+  a window snapped to half the screen is left as Windows sized it. <!-- difference: ui/new-window-frame-fitted-work-area -->
 - **Not tested on real hardware here:** a GPU driver reset or an OpenGL context lost across a
   Remote Desktop switch. eframe's glow renderer does not recreate a lost context; Windows 10 and
   later keep the session's GPU context across RDP, which is what the port relies on. <!-- difference: ui/gl-context-across-rdp (no test: needs a Windows RDP session and a GPU) -->

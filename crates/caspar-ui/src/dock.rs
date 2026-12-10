@@ -1108,8 +1108,11 @@ impl MinWidths {
             let wanted = match *slot {
                 // Untouched since it was set: aim for what was wanted.
                 Some((wanted, set)) if (split.fraction - set).abs() <= 1e-6 => wanted,
-                // New, or dragged: where it is now, within the minimums.
-                _ => clamp(split.fraction),
+                // Dragged: where it was dropped, within the minimums.
+                Some(_) => clamp(split.fraction),
+                // New, or the layout was rebuilt: what the layout planned,
+                // even if the window is too narrow for it right now.
+                None => split.fraction,
             };
             let fraction = clamp(wanted);
             split.fraction = fraction;
@@ -1457,6 +1460,25 @@ mod tests {
         library_and_rundown(&mut state, 1460.0);
         enforce_min_widths(&mut state);
         assert!((split_fraction(&state) - 290.0 / 1024.0).abs() < 1e-6);
+    }
+
+    // Deep review of #259, finding 7.
+    #[test]
+    fn a_layout_first_seen_in_a_narrow_window_gets_its_widths_later() {
+        let mut state = DockState::new(vec![Tab::Panel("Library".into())]);
+        state.main_surface_mut().split(
+            NodeIndex::root(),
+            Split::Right,
+            0.25,
+            Node::leaf(Tab::Rundown),
+        );
+        let mut widths = MinWidths::default();
+        library_and_rundown(&mut state, 1024.0);
+        widths.apply(&mut state, false);
+        assert!((split_fraction(&state) - 290.0 / 1024.0).abs() < 1e-6);
+        library_and_rundown(&mut state, 1460.0);
+        widths.apply(&mut state, false);
+        assert_eq!(split_fraction(&state), 0.25);
     }
 
     #[test]
