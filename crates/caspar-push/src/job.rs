@@ -76,7 +76,7 @@ pub fn human_bytes(bytes: u64) -> String {
     if bytes >= 1024 * 1024 {
         return format!(
             "{} MB",
-            caspar_common::qt_number::fmt_f(bytes as f64 / (1024.0 * 1024.0), 1)
+            qtcompat::fmt_f(bytes as f64 / (1024.0 * 1024.0), 1)
         );
     }
     if bytes >= 1024 {

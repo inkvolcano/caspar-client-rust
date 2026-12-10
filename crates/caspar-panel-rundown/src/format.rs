@@ -37,7 +37,7 @@ pub fn human_readable_duration(seconds: f64) -> String {
         return String::new();
     }
     if seconds < 1.0 {
-        return format!("{}s", crate::qt::fmt_f(seconds, 1));
+        return format!("{}s", qtcompat::fmt_f(seconds, 1));
     }
     let total = seconds as i32;
     let hours = total / 3600;

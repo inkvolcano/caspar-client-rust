@@ -14,10 +14,6 @@
   about Qt's JSON reader and compact writer (lenient escapes, sorted keys, last
   duplicate wins, integer/double split, number formatting, error wording) is
   ported and checked against Qt 6.4.2.
-- **`fmt_f` / `fmt_g` round exact ties away from zero here**, as Qt does
-  (`QString::number(-70.25, 'f', 1)` is `-70.3`). This is a fix relative to
-  `qtcompat::fmt_f`/`fmt_g`, which use Rust's round-half-to-even; the crate-local
-  versions in `qt_extra.rs` are meant to replace those in `qtcompat`.
 - **`%N` inside names is not re-substituted** (as everywhere in the port): NDI
   source names, presenter URLs and template data are formatted directly rather
   than through chained `QString::arg`.
