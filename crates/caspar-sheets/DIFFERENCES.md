@@ -120,8 +120,10 @@ installed, and are skipped when it is not.
   takes the platform's separators as `QFileInfo` does (the stand-in took a
   backslash as one everywhere). <!-- difference: sheets/complete-base-name-qtcompat-file-info -->
 - `src/qjson.rs`: this crate's Qt JSON writer, from before
-  `caspar_common::qt_json` merged. Both are checked against Qt; switch to
-  the common one and keep `tests/golden_json.rs` as the check. <!-- difference: sheets/src-qjson-rs-crate-s-qt -->
+  `caspar_common::qt_json` merged. Reading already goes through the common
+  parser; the writer is still this crate's (the common one writes only
+  compact text). Both are checked against Qt; keep `tests/golden_json.rs` as
+  the check if they are joined. <!-- difference: sheets/src-qjson-rs-crate-s-qt -->
 - The `SheetsHost` trait is implemented by the window
   (`caspar-ui/src/host/sheets.rs`): `CG ADD/UPDATE/STOP` through the device
   manager, channel activity and as-run lines to the Activity and HTTP Log
@@ -129,5 +131,5 @@ installed, and are skipped when it is not.
 
 ## Not ported here
 
-- GitHub publishing (`RepoPublisher`, the publish half of test-github)
-  belongs to work item 23. <!-- difference: sheets/github-publishing-repopublisher-publish-half-test -->
+- GitHub publishing (`RepoPublisher`, the publish half of test-github) is
+  in `caspar-updater` (work item 23). <!-- difference: sheets/github-publishing-repopublisher-publish-half-test -->

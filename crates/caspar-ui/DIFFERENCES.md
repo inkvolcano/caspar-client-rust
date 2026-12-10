@@ -86,6 +86,13 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   hold caspar-commands' `Command` (`host/inspector.rs` implements `Inspected`
   for both). The Inspector's Invoke and Update play on the rundown's current
   row (`HostedPanels::ops_playout`). A new target changes the row's name and media property but
+- **The Inspector edits the row's `caspar_commands::Command`**
+  (`host/inspector.rs` implements `Inspected` for it, and still for
+  `caspar_rundown::BasicCommand`). The Inspector's Invoke and Update play on
+  the rundown's current row (`HostedPanels::ops_playout`). Stored data
+  dropped on a template row becomes one undo step ("Edit <item>"); the C++
+  `InspectorUndo` only sees gestures in the Inspector, so there the drop is
+  not undoable. A new target changes the row's name and media property but
   not yet its duration or thumbnail (the Library lookup the row widgets do).
   Without a running client there is no event bus, so a Library selection
   does not reach the Inspector in that mode. <!-- difference: ui/inspector-edits-what-basiccommand-carries -->
@@ -110,12 +117,21 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   and channel locks.** With one they belong to the device manager, as in the
   original, and the lock border is redrawn from it each frame; the examples
   have no device manager, so the shell holds them. <!-- difference: ui/server-status-s-process-control-sheet -->
+- **Server Status without a database.** With one, its process control,
+  sheet cache, relay, release checks and per-server listing refresh are the
+  running client's (`hosted.rs`), and Connect, Disconnect and the channel
+  locks belong to the device manager (the lock border is redrawn from it
+  each frame). Without one (the examples) the window keeps the locks, no
+  server is started or stopped, and the listing refresh does nothing. <!-- difference: ui/server-status-s-process-control-sheet -->
 ## Settings and the running client (`src/services.rs`, `src/settings_host.rs`)
 
 - **Settings is caspar-panel-settings' dialog on the real database.** `DbBackend` is its
   `SettingsBackend` over `caspar_db::Database`; `CoreServices` its `SettingsServices`, real
   for the event bus (status bar, library refresh, auto refresh, OSC output, layout, units, undo
   limit), Test Connection, the relay, template push, the updater, the GPI box and keep-awake. <!-- difference: ui/settings-caspar-panel-settings-dialog-real -->
+  limit) and Test Connection. The relay, template push, updater, GPI box, keep-awake and the
+  rest are the real services in `src/settings_services/`; the settings crate's recording
+  stand-in is no longer used by the window. <!-- difference: ui/settings-caspar-panel-settings-dialog-real -->
 - **Sheets, the web server and the live run sheet are `caspar-sheets`** (`src/settings_services/sheets.rs`).
   One `SheetsServices` (registry, resolver, cache server, live run sheet) is made by `Services`
   and shared with the Sheets panel, as the original's singletons are, so a key or `local` flag
@@ -177,7 +193,7 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
 - **Settings > Start in fullscreen** is honoured as `loadConfiguration` does,
   besides `-f`. **File > Open Recent Rundown** reads the database's list each
   time it opens and **Clear Menu** deletes it there (`openRecentMenuHovered`,
-  `clearOpenRecent`); opening an entry still waits for the rundown file port. <!-- difference: ui/settings-start-fullscreen -->
+  `clearOpenRecent`); opening an entry opens the rundown (`host/rundown_file.rs`). <!-- difference: ui/settings-start-fullscreen -->
 
 ## Menu bar chrome (`src/theme/menu_chrome.rs`)
 
@@ -222,12 +238,15 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   one is open, as they do for a modal dialog, but the panels stay clickable.
   One Download window per server can be open at a time. <!-- difference: ui/help-windows-not-modal -->
 - **What's New reads the change list built into the binary**
-  (`docs/user/CHANGES.html`), as the original reads its Qt resource. It is not
-  shown on startup from here: `Help::whats_new_on_startup` is for the startup
-  sequence to call. <!-- difference: ui/what-s-new-reads-change-list -->
+  (`docs/user/CHANGES.html`), as the original reads its Qt resource. The window
+  calls `Help::whats_new_on_startup` ten seconds after it is up, as
+  `MainWindow` does. <!-- difference: ui/what-s-new-reads-change-list -->
 - **The bug report's about.txt reads the client's facts from Settings**
   (preview, OGraf, relay, template push and master flags), and the toolkit
   line names egui instead of Qt. <!-- difference: ui/bug-report-s-about-txt-reads -->
+  (preview, OGraf, relay, template push and master flags). The relay's last
+  poll is the shell's relay client's (empty before its first poll, as in the
+  original), and the toolkit line names egui instead of Qt. <!-- difference: ui/bug-report-s-about-txt-reads -->
 - **Server start and stop are offered only for the real client's servers.**
   Without a database (the examples), the Server Status panel gets no process
   control, so pretend servers never start anything on this machine. <!-- difference: ui/server-start-stop-offered-only-real -->

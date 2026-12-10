@@ -106,9 +106,9 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `core/gpibindings-port-port-no-gpiport-row` [`gpiBindings[port]` on a port with no GpiPort row inserted a zero `PlayoutType`, which no item acts on.](../crates/caspar-core/DIFFERENCES.md#L109) | [`a_port_with_no_row_has_no_action`](../crates/caspar-core/tests/gpi_runtime.rs#L467) |
 | `core/isconnected-read-from-last-connectionstatechanged-ui` [`isConnected()` is read from the last `ConnectionStateChanged` the UI has pumped, at most one frame behind ...](../crates/caspar-core/DIFFERENCES.md#L111) | [`connection_state_is_tracked_for_every_handle`](../crates/caspar-core/tests/gpi_runtime.rs#L232) |
 | `core/gpi-output-item-s-delay-goes` [A GPI Output item's delay goes through `schedulePlayAndStop(delay, 0, ...)` without a frame rate, so with `...](../crates/caspar-core/DIFFERENCES.md#L113) | [`a_delay_in_frames_has_no_frame_rate_and_is_immediate`](../crates/caspar-core/src/gpi_output.rs#L350) |
-| `core/src-qt-rs-qtkey-qmap-qstring` [`src/qt.rs`: `QtKey` (a `QMap<QString, _>` key ordered by UTF-16 code unit) and `to_int` (`QString::toInt()...](../crates/caspar-core/DIFFERENCES.md#L127) | not behaviour (To move at merge) |
-| `core/commandref-shared-lockable-caspar-commands-command` [`CommandRef` is a shared, lockable caspar-commands `Command` (the original's `AbstractCommand*`).](../crates/caspar-core/DIFFERENCES.md#L129) | not behaviour (To move at merge) |
-| `core/devicemanager-getinstance-eventmanager-getinstance-gpimanager-getinstance` [`DeviceManager::getInstance`, `EventManager::getInstance`, `GpiManager::getInstance`, `LibraryManager::getI...](../crates/caspar-core/DIFFERENCES.md#L140) | not behaviour (Method parity) |
+| `core/src-qt-rs-qtkey-qmap-qstring` [Moved: `QtKey` (a `QMap<QString, _>` key ordered by UTF-16 code unit) is `qtcompat::Utf16Key` and `to_int` ...](../crates/caspar-core/DIFFERENCES.md#L127) | not behaviour (To move at merge) |
+| `core/commandref-shared-lockable-caspar-commands-command` [`CommandRef` is a shared, lockable caspar-commands `Command` (the original's `AbstractCommand*`).](../crates/caspar-core/DIFFERENCES.md#L130) | not behaviour (To move at merge) |
+| `core/devicemanager-getinstance-eventmanager-getinstance-gpimanager-getinstance` [`DeviceManager::getInstance`, `EventManager::getInstance`, `GpiManager::getInstance`, `LibraryManager::getI...](../crates/caspar-core/DIFFERENCES.md#L141) | not behaviour (Method parity) |
 
 ## caspar-db
 
@@ -523,9 +523,9 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `rundown-io/opening-file-cannot-read-does-nothing` [Opening a file that cannot be read does nothing and says nothing.](../crates/caspar-rundown-io/DIFFERENCES.md#L72) | [`save_then_open_then_save_again_keeps_a_version_and_the_recent_list`](../crates/caspar-rundown-io/tests/files.rs#L84)<br>[`the_script_runs_as_it_does_in_the_original`](../crates/caspar-rundown-io/tests/oracle.rs#L745) |
 | `rundown-io/src-qt-rs-qiodevice-text-reading` [`src/qt.rs`: `QIODevice::Text` reading, `QFileInfo::absolutePath`, `QDir::entryList` with `*.suffix` filter...](../crates/caspar-rundown-io/DIFFERENCES.md#L76) | not behaviour (Stand-ins to remove at merge) |
 | `rundown-io/caspar-ops-rundown-versions-keep-version` [`caspar_ops::rundown_versions::keep_version` is used as it is; its `versions_kept` takes caspar-ops' own `C...](../crates/caspar-rundown-io/DIFFERENCES.md#L79) | not behaviour (Stand-ins to remove at merge) |
-| `rundown-io/showing-dialogs-filedialog-native-open-save` [Showing the dialogs: `FileDialog` (native open/save), `Prompt` (Yes/No/Cancel, the "Fix layout parity issue...](../crates/caspar-rundown-io/DIFFERENCES.md#L85) | not behaviour (Left for the shell) |
-| `rundown-io/calling-autosavetimer-apply-startup-when-settings` [Calling `AutoSaveTimer::apply` at startup and when Settings closes, and `autosave::tick` when `due`.](../crates/caspar-rundown-io/DIFFERENCES.md#L89) | not behaviour (Left for the shell) |
-| `rundown-io/tab-paste-real-rundown-caspar-commands` [`Tab::paste` for the real rundown (`caspar_commands::rundown_xml::read_items` into `caspar_rundown::Rundown...](../crates/caspar-rundown-io/DIFFERENCES.md#L91) | not behaviour (Left for the shell) |
+| `rundown-io/showing-dialogs-filedialog-native-open-save` [It shows the dialogs: `FileDialog` (native open/save), `Prompt` (Yes/No/Cancel, drawn with `caspar_panel_ru...](../crates/caspar-rundown-io/DIFFERENCES.md#L88) | not behaviour (Done by the shell) |
+| `rundown-io/calling-autosavetimer-apply-startup-when-settings` [It calls `AutoSaveTimer::apply` at startup and when Settings closes (`RundownFiles::apply_settings`), and `...](../crates/caspar-rundown-io/DIFFERENCES.md#L92) | not behaviour (Done by the shell) |
+| `rundown-io/tab-paste-real-rundown-caspar-commands` [`Tab::paste` for the real rundown is `caspar-rundown-tabs`' `src/file_tab.rs` (the rows, the hard out, the ...](../crates/caspar-rundown-io/DIFFERENCES.md#L94) | not behaviour (Done by the shell) |
 
 ## caspar-rundown-tabs
 

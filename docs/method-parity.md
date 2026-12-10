@@ -31,9 +31,7 @@ None.
 
 ## Follow-ups
 
-Ported, but not reachable in the running client yet:
-
-- `CloneGroupRegistry::registerCommand`, `CloneGroupRegistry::syncFromSource`: caspar_commands::clone_group::CloneGroupRegistry is ported and tested, but no rundown or shell code holds one. In the original, AbstractCommand::setCloneGroupId registers every command with a clone group id, and RundownWidgetHelper.h:571 calls syncFromSource when an item's properties change, so editing one clone updates its siblings. The Rust client copies clone group ids on paste (caspar-rundown clipboard.rs) but never syncs them. Owner: the rundown host (caspar-ui rundown_host / CoreRundownVm) or caspar-rundown.
+None: every ported member is reachable in the running client.
 
 ## Every member
 
