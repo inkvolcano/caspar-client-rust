@@ -69,7 +69,6 @@ DIFFERENCES.md); this crate re-exports it.
   paragraphs, list items), not a full `QTextBrowser`. Its links work as in a
   `QTextBrowser`: a line of the contents scrolls to its section; a web
   address opens in the browser. <!-- difference: panel-settings/what-s-new-renders-release-notes -->
-- The Templates intro is shown without its bold markup. <!-- difference: panel-settings/templates-intro-shown-without-bold-markup -->
 - Colour pickers are egui's, not `QColorDialog`; the stored text is still
   `QColor::name(HexArgb)` form, `#aarrggbb` in lower case. <!-- difference: panel-settings/colour-pickers-egui-s-not-qcolordialog -->
 
@@ -77,5 +76,12 @@ DIFFERENCES.md); this crate re-exports it.
 
 - Importing servers keeps boost `property_tree`'s blank entries: comments and
   attributes under `<servers>` become blank devices, as in the original. <!-- difference: panel-settings/importing-servers-keeps-boost-property-tree -->
+- **A broken server export shows the error instead of quitting** (item 332).
+  The import reads through `caspar_commands::ptree` (the boost
+  `property_tree` port), so a file reads to the same servers and fails with
+  the same text (`<unspecified file>(1): expected >`, `No such node
+  (servers)`) as the original's 430 oracle cases (`oracle/import_devices`).
+  The original does not catch that exception and the client quits; here the
+  dialog shows the text and lists nothing. <!-- difference: panel-settings/broken-server-export-shows-error -->
 - `SheetsWarmSpacingMs` set to 0 reads back as 1500 (the original's
   `toInt() > 0 ? ... : 1500`), even though the spin box allows 0. <!-- difference: panel-settings/sheetswarmspacingms-set-0-reads-back-1500 -->

@@ -25,7 +25,6 @@ use caspar_rundown::{ActionSource, Item, ItemId, PlayoutType, Rundown, TriggerBa
 use caspar_ui::panel_guard::PanelGuard;
 use common::{group, still, TestCommand};
 use eframe::egui;
-use egui_dock::{DockArea, DockState, TabViewer};
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::net::TcpListener;
 use tokio::sync::mpsc;
@@ -105,18 +104,8 @@ struct Viewer<'a> {
     clock_drawn: &'a Cell<usize>,
 }
 
-impl TabViewer for Viewer<'_> {
-    type Tab = &'static str;
-
-    fn id(&mut self, tab: &mut Self::Tab) -> egui::Id {
-        egui::Id::unique(*tab)
-    }
-
-    fn title(&mut self, tab: &mut Self::Tab) -> egui::WidgetText {
-        (*tab).into()
-    }
-
-    fn ui(&mut self, ui: &mut egui::Ui, tab: &mut Self::Tab) {
+impl Viewer<'_> {
+    fn ui(&mut self, ui: &mut egui::Ui, tab: &'static str) {
         let Viewer {
             guard,
             onair,
@@ -124,7 +113,7 @@ impl TabViewer for Viewer<'_> {
             rundown_drawn,
             clock_drawn,
         } = self;
-        guard.show(ui, tab, tab, |ui| match *tab {
+        guard.show(ui, tab, tab, |ui| match tab {
             "Rundown" => {
                 let rows = onair.read(|rundown| {
                     // The injected fault, inside the engine's lock.
@@ -212,14 +201,11 @@ fn a_panel_panic_during_autoplay_does_not_stop_playout() {
 
     let ctx = egui::Context::default();
     // The two panels side by side, both drawn on every frame.
-    let mut dock = DockState::new(vec!["Rundown"]);
-    dock.main_surface_mut()
-        .split_right(egui_dock::NodeIndex::root(), 0.5, vec!["Clock"]);
     let mut guard = PanelGuard::new();
     let rundown_drawn = Cell::new(0);
     let clock_drawn = Cell::new(0);
     let frames = Cell::new(0);
-    let mut frame = |guard: &mut PanelGuard, inject: bool| {
+    let frame = |guard: &mut PanelGuard, inject: bool| {
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
             let mut viewer = Viewer {
                 guard,
@@ -228,7 +214,14 @@ fn a_panel_panic_during_autoplay_does_not_stop_playout() {
                 rundown_drawn: &rundown_drawn,
                 clock_drawn: &clock_drawn,
             };
-            DockArea::new(&mut dock).show_inside(ui, &mut viewer);
+            let style = caspar_ui::dock::FrameStyle::plain(ui.style());
+            let all = ui.max_rect();
+            let (left, right) = all.split_left_right_at_fraction(0.5);
+            for (tab, rect) in [("Rundown", left), ("Clock", right)] {
+                caspar_ui::dock::PanelFrame::show(ui, rect, &style, tab, |ui, _| {
+                    viewer.ui(ui, tab)
+                });
+            }
         });
         output.textures_delta.clear();
         frames.set(frames.get() + 1);

@@ -15,8 +15,6 @@ MediaInfoClient and TemplateInstaller (work item 22).
 - **Template installer, listings.** Pack files and digests are listed in
   sorted order. The original uses filesystem order, which differs between
   platforms. Hidden files are skipped, as QDir does by default. <!-- difference: ops/template-installer-listings -->
-- **I/O error texts.** Error messages that carry an OS error come from
-  `std::io::Error`, not `QFile::errorString()`, so the wording differs. <!-- difference: ops/i-o-error-texts -->
 - **Time trigger badges and watch-folder "gone" state** are keyed by
   (rundown index, item id) instead of by widget pointer. <!-- difference: ops/time-trigger-badges-watch-folder-gone -->
 - **Simple mode icon picker** (`ui::simple_icon`, the original's
@@ -30,8 +28,6 @@ MediaInfoClient and TemplateInstaller (work item 22).
   is a painting fault with nothing relying on it, so the port draws only the
   current grid. Both put the grid at the top left of a scroll area that
   fills the panel, scroll bars at the panel's edges. <!-- difference: ops/simple-mode-draws-one-grid (no test: a C++ painting artefact, nothing to call) -->
-- **Channel badge colours** use the default HSL parameters; the configurable
-  ones belong to caspar-common batch C. <!-- difference: ops/channel-badge-colours -->
 - **KeepAwake** calls `SetThreadExecutionState` on Windows and does nothing
   elsewhere, like the original. `pretty_product_name` (as-run header) is an
   approximation on Windows and macOS. <!-- difference: ops/keepawake -->
@@ -57,8 +53,6 @@ the narrow views these features need; caspar-ui implements them in
 
 Still open:
 
-- `src/rules/qt.rs` (mostly re-exports of qtcompat; `mid16`, `first_section`
-  and `last_part` are still local). <!-- difference: ops/src-rules-qt-rs-mostly-re -->
 
 ## Done by item 306
 
@@ -83,9 +77,6 @@ Still open:
 - `MediaInfoClient::forget` runs on every `RefreshLibraryEvent` on the bus,
   as `MediaInfoClient.cpp` connects it; `AutoRefreshLibraryEvent` does not
   clear it, as in the original. <!-- difference: ops/mediainfoclient-forget-runs-every-refreshlibraryevent-bus -->
-- Watch folders are polled by the window (caspar-ui `host/triggers.rs`,
-  `WatchFolderPoller`), which feeds each listing to `WatchFolders::apply` in
-  every open tab; its own entries there say how. <!-- difference: ops/watch-folders-not-polled-yet-they (no test: tested with caspar-ui's watch folder entries) -->
 
 ## Daylight saving (item 146)
 

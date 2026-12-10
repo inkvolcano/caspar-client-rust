@@ -44,7 +44,9 @@ use caspar_ops::rundown_versions::{RundownVersions, NOT_SAVED};
 use caspar_ops::shotbox::{CommandFactory, ShotItem, ShotPlayout, Shotbox};
 use caspar_ops::time_triggers::TimeTriggers;
 use caspar_ops::trigger_banks::TriggerBanks;
-use caspar_ops::ui::dialogs::{FindReplaceWindow, ReadinessWindow, RundownVersionsWindow};
+use caspar_ops::ui::dialogs::{
+    FindReplaceClick, FindReplaceWindow, ReadinessWindow, RundownVersionsWindow,
+};
 use caspar_ops::ui::shotbox::{ShotboxContext, ShotboxPanel};
 use caspar_ops::ui::simple_mode::{SimpleModeContext, SimpleModePanel};
 use caspar_ops::ui::trigger_banks::TriggerBanksPanel;
@@ -563,17 +565,112 @@ fn write_custom(c: &mut caspar_commands::CustomCommand, lines: &CustomCommands) 
     }
 }
 
+/// Row number to row, hashed as the number itself: the numbers are already
+/// spread, and SipHash over 20,000 rows on every Find was most of loading.
+type RowMap = HashMap<
+    u64,
+    (ItemId, std::cell::OnceCell<ItemData>),
+    std::hash::BuildHasherDefault<RowNumberHasher>,
+>;
+
+/// Hashes a row number as itself, mixed once.
+#[derive(Default)]
+struct RowNumberHasher(u64);
+
+impl std::hash::Hasher for RowNumberHasher {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.0 = (self.0 << 8 | u64::from(b)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        }
+    }
+    fn write_u64(&mut self, n: u64) {
+        self.0 = n.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    }
+}
+
 /// The shell's rundown as caspar-ops walks and changes it. Changes to a row
 /// go back to the rundown when an undo step opens or closes, the selection
 /// moves, or the view is dropped.
 pub struct ShellRundown<'a> {
-    vm: &'a mut CoreRundownVm,
-    /// The tab whose rundown this is.
-    tab: TabId,
+    target: Target<'a>,
     playout: &'a mut Vec<OpsPlayout>,
-    ids: HashMap<u64, ItemId>,
-    cache: HashMap<u64, ItemData>,
+    /// Each row's id and its fields, read the first time something asks:
+    /// Find and Replace over ten 2,000-row tabs read every row's command up
+    /// front and spent half its time there (item 289).
+    rows: RowMap,
     dirty: BTreeSet<u64>,
+}
+
+/// Which rundown a [`ShellRundown`] is: one tab's, through the view model,
+/// or one tab's rundown handed out by [`CoreRundownVm::with_tabs`] (Find
+/// and Replace over all open rundowns), which says in `touched` whether it
+/// changed it.
+enum Target<'a> {
+    Vm {
+        vm: &'a mut CoreRundownVm,
+        tab: TabId,
+    },
+    Tab {
+        tab: TabId,
+        path: String,
+        rundown: &'a mut caspar_rundown::Rundown<RowCommand>,
+        touched: &'a std::cell::Cell<bool>,
+        /// What new rows are built with, read from the view model before
+        /// it handed the tabs out.
+        factory: caspar_commands::item_factory::FactorySettings,
+    },
+}
+
+impl Target<'_> {
+    /// Whether the view's tab has closed: a closed tab shows no rows.
+    fn gone(&self) -> bool {
+        match self {
+            Target::Vm { vm, tab } => vm.rundown_of(*tab).is_none(),
+            Target::Tab { .. } => false,
+        }
+    }
+
+    fn factory(&self) -> caspar_commands::item_factory::FactorySettings {
+        match self {
+            Target::Vm { vm, .. } => vm.factory_settings(),
+            Target::Tab { factory, .. } => *factory,
+        }
+    }
+
+    fn tab(&self) -> Option<TabId> {
+        match self {
+            Target::Vm { tab, .. } | Target::Tab { tab, .. } => Some(*tab),
+        }
+    }
+
+    fn rundown(&self) -> &caspar_rundown::Rundown<RowCommand> {
+        match self {
+            Target::Vm { vm, tab } => vm.rundown_of(*tab).unwrap_or_else(|| vm.rundown()),
+            Target::Tab { rundown, .. } => rundown,
+        }
+    }
+
+    fn edit<R>(&mut self, f: impl FnOnce(&mut caspar_rundown::Rundown<RowCommand>) -> R) -> R {
+        match self {
+            Target::Vm { vm, tab } => match vm.rundown_of_mut(*tab) {
+                Some(rundown) => {
+                    let r = f(rundown);
+                    vm.settle();
+                    r
+                }
+                None => vm.edit(f),
+            },
+            Target::Tab {
+                rundown, touched, ..
+            } => {
+                touched.set(true);
+                f(rundown)
+            }
+        }
+    }
 }
 
 impl<'a> ShellRundown<'a> {
@@ -591,54 +688,62 @@ impl<'a> ShellRundown<'a> {
         tab: TabId,
         playout: &'a mut Vec<OpsPlayout>,
     ) -> Self {
-        let mut view = ShellRundown {
-            vm,
-            tab,
+        Self::over(Target::Vm { vm, tab }, playout)
+    }
+
+    /// One tab's rundown, as [`CoreRundownVm::with_tabs`] hands it out;
+    /// `touched` is set when anything in it is changed, for
+    /// [`CoreRundownVm::tabs_changed`].
+    pub fn handed_out(
+        tab: TabId,
+        path: String,
+        rundown: &'a mut caspar_rundown::Rundown<RowCommand>,
+        touched: &'a std::cell::Cell<bool>,
+        factory: caspar_commands::item_factory::FactorySettings,
+        playout: &'a mut Vec<OpsPlayout>,
+    ) -> Self {
+        Self::over(
+            Target::Tab {
+                tab,
+                path,
+                rundown,
+                touched,
+                factory,
+            },
             playout,
-            ids: HashMap::new(),
-            cache: HashMap::new(),
+        )
+    }
+
+    fn over(target: Target<'a>, playout: &'a mut Vec<OpsPlayout>) -> Self {
+        let mut view = ShellRundown {
+            target,
+            playout,
+            rows: RowMap::default(),
             dirty: BTreeSet::new(),
         };
         view.load();
         view
     }
 
-    fn rd(&self) -> &Rundown<RowCommand> {
-        self.vm
-            .rundown_of(self.tab)
-            .unwrap_or_else(|| self.vm.rundown())
-    }
-
-    fn ed<R>(&mut self, f: impl FnOnce(&mut Rundown<RowCommand>) -> R) -> R {
-        match self.vm.rundown_of_mut(self.tab) {
-            Some(rundown) => {
-                let r = f(rundown);
-                self.vm.settle();
-                r
-            }
-            None => self.vm.edit(f),
-        }
-    }
-
     /// Whether the view's tab has closed.
     fn gone(&self) -> bool {
-        self.vm.rundown_of(self.tab).is_none()
+        self.target.gone()
     }
 
     fn load(&mut self) {
-        self.ids.clear();
-        self.cache.clear();
+        self.rows.clear();
         if self.gone() {
             return;
         }
-        for id in self.rd().tree().all() {
-            self.ids.insert(id.raw(), id);
-            self.cache.insert(id.raw(), item_data(self.rd(), id));
+        let all = self.target.rundown().tree().all();
+        self.rows.reserve(all.len());
+        for id in all {
+            self.rows.insert(id.raw(), (id, std::cell::OnceCell::new()));
         }
     }
 
     fn id(&self, item: OpsId) -> Option<ItemId> {
-        self.ids.get(&item).copied()
+        self.rows.get(&item).map(|(id, _)| *id)
     }
 
     /// Writes the changed rows back to the rundown.
@@ -649,9 +754,9 @@ impl<'a> ShellRundown<'a> {
         let dirty = std::mem::take(&mut self.dirty);
         let changes: Vec<(ItemId, ItemData)> = dirty
             .into_iter()
-            .filter_map(|raw| Some((self.id(raw)?, self.cache.get(&raw)?.clone())))
+            .filter_map(|raw| Some((self.id(raw)?, self.rows.get(&raw)?.1.get()?.clone())))
             .collect();
-        self.ed(|r| {
+        self.target.edit(|r| {
             let tree = r.tree_mut();
             for (id, data) in &changes {
                 let Some(node) = tree.get_mut(*id) else {
@@ -734,29 +839,35 @@ impl Drop for ShellRundown<'_> {
 
 impl OpsRundown for ShellRundown<'_> {
     fn path(&self) -> String {
-        self.vm
-            .workspace()
-            .tab(self.tab)
-            .map_or_else(|| self.vm.path(), |t| t.active_rundown().to_string())
+        match &self.target {
+            Target::Vm { vm, tab } => vm
+                .workspace()
+                .tab(*tab)
+                .map_or_else(|| vm.path(), |t| t.active_rundown().to_string()),
+            Target::Tab { path, .. } => path.clone(),
+        }
     }
     /// `reloadRundown()` (Rundown Versions' Put Back): Rundown > Reload
     /// Rundown, run by the shell.
     fn reload(&mut self) {
         // Rundown > Reload acts on the tab in front: only for a view of it.
-        if self.vm.active_tab() == Some(self.tab) {
-            self.vm
-                .push_shell_command(crate::menu::Command::ReloadRundown);
+        if let Target::Vm { vm, tab } = &mut self.target {
+            if vm.active_tab() == Some(*tab) {
+                vm.push_shell_command(crate::menu::Command::ReloadRundown);
+            }
         }
     }
     /// `rundown->checkMissingMedia()` (a watch folder's missing files
     /// changed): scanned on the next frame ([`crate::host::missing_media`]).
     fn check_missing_media(&mut self) {
-        if !self.gone() {
-            self.vm.check_missing_media_later(self.tab);
+        if let Target::Vm { vm, tab } = &mut self.target {
+            if vm.rundown_of(*tab).is_some() {
+                vm.check_missing_media_later(*tab);
+            }
         }
     }
     fn is_locked(&self) -> bool {
-        self.rd().is_locked()
+        self.target.rundown().is_locked()
     }
     fn children(&self, parent: Option<OpsId>) -> Vec<OpsId> {
         let parent = match parent {
@@ -766,7 +877,8 @@ impl OpsRundown for ShellRundown<'_> {
                 None => return Vec::new(),
             },
         };
-        self.rd()
+        self.target
+            .rundown()
             .tree()
             .children(parent)
             .iter()
@@ -775,18 +887,20 @@ impl OpsRundown for ShellRundown<'_> {
     }
     fn parent(&self, item: OpsId) -> Option<OpsId> {
         let id = self.id(item)?;
-        self.rd().tree().parent(id).map(ItemId::raw)
+        self.target.rundown().tree().parent(id).map(ItemId::raw)
     }
     fn item(&self, item: OpsId) -> Option<&ItemData> {
-        self.cache.get(&item)
+        let (id, cell) = self.rows.get(&item)?;
+        Some(cell.get_or_init(|| item_data(self.target.rundown(), *id)))
     }
     fn item_mut(&mut self, item: OpsId) -> Option<&mut ItemData> {
-        let data = self.cache.get_mut(&item)?;
+        self.item(item)?;
+        let data = self.rows.get_mut(&item)?.1.get_mut()?;
         self.dirty.insert(item);
         Some(data)
     }
     fn current(&self) -> Option<OpsId> {
-        self.rd().current().map(ItemId::raw)
+        self.target.rundown().current().map(ItemId::raw)
     }
     fn set_current(&mut self, item: Option<OpsId>) {
         if self.gone() {
@@ -794,26 +908,26 @@ impl OpsRundown for ShellRundown<'_> {
         }
         self.commit();
         let id = item.and_then(|raw| self.id(raw));
-        self.ed(|r| r.set_current(id));
+        self.target.edit(|r| r.set_current(id));
     }
     fn begin_undo(&mut self, text: &str) {
         if self.gone() {
             return;
         }
         self.commit();
-        self.ed(|r| r.begin_undo(text));
+        self.target.edit(|r| r.begin_undo(text));
     }
     fn end_undo(&mut self) {
         if self.gone() {
             return;
         }
         self.commit();
-        self.ed(|r| r.end_undo());
+        self.target.edit(|r| r.end_undo());
     }
     fn execute(&mut self, item: OpsId, kind: PlayoutType, allow_preview_redirect: bool) {
         if let Some(item) = self.id(item) {
             self.playout.push(OpsPlayout::Item {
-                tab: Some(self.tab),
+                tab: self.target.tab(),
                 item,
                 kind,
                 allow_preview_redirect,
@@ -840,7 +954,7 @@ impl OpsRundown for ShellRundown<'_> {
             name: entry.name.clone(),
             timecode: entry.timecode.clone(),
         };
-        let factory = self.vm.factory_settings();
+        let factory = self.target.factory();
         let Some(mut item) = caspar_rundown::file::library_item(&library, factory, channel, layer)
         else {
             return false;
@@ -853,11 +967,10 @@ impl OpsRundown for ShellRundown<'_> {
         item.command.base_mut().set_channel(channel);
         item.command.base_mut().set_videolayer(layer);
         self.commit();
-        let Some(id) = self.ed(|r| r.append_to_group(group, item)) else {
+        let Some(id) = self.target.edit(|r| r.append_to_group(group, item)) else {
             return false;
         };
-        self.ids.insert(id.raw(), id);
-        self.cache.insert(id.raw(), item_data(self.rd(), id));
+        self.rows.insert(id.raw(), (id, std::cell::OnceCell::new()));
         true
     }
     fn move_current_into(&mut self, group: OpsId) -> bool {
@@ -865,13 +978,13 @@ impl OpsRundown for ShellRundown<'_> {
             return false;
         };
         self.commit();
-        let moved = self.ed(|r| r.move_current_item_into(group));
+        let moved = self.target.edit(|r| r.move_current_item_into(group));
         self.reshaped();
         moved
     }
     fn move_current_out_of_group(&mut self) {
         self.commit();
-        self.ed(|r| r.move_item_out_of_group());
+        self.target.edit(|r| r.move_item_out_of_group());
         self.reshaped();
     }
 }
@@ -912,14 +1025,27 @@ pub struct TabTriggers<'a> {
 }
 
 impl<'a> TabTriggers<'a> {
-    /// The tab's rows.
+    /// The tab's rows, as much of each as the time triggers read (its
+    /// time, whether it is disabled, its label and name): this runs over
+    /// every open tab each second, so no full copy of the rows.
     pub fn new(vm: &'a CoreRundownVm, tab: TabId) -> Option<Self> {
         let rundown = vm.rundown_of(tab)?;
         let mut cache = HashMap::new();
         let mut ids = HashMap::new();
         for id in rundown.tree().all() {
             ids.insert(id.raw(), id);
-            cache.insert(id.raw(), item_data(rundown, id));
+            let item = &rundown.tree().node(id).item;
+            let base = item.command.base();
+            cache.insert(
+                id.raw(),
+                ItemData {
+                    label: item.label.clone(),
+                    name: item.name.clone(),
+                    fire_at: base.fire_at().to_string(),
+                    disabled: base.disabled(),
+                    ..ItemData::default()
+                },
+            );
         }
         let path = vm
             .workspace()
@@ -1053,6 +1179,9 @@ pub struct OpsHost {
     pub simple: SimpleModePanel,
     /// Find and Replace, while open.
     pub find: Option<FindReplaceWindow>,
+    /// The tabs the last Find All looked in, in its order: what Show's
+    /// rundown index means.
+    find_tabs: Vec<caspar_rundown_tabs::TabId>,
     /// Readiness check, while open.
     pub readiness: Option<ReadinessWindow>,
     /// Rundown versions, while open.
@@ -1080,7 +1209,7 @@ pub struct OpsHost {
     pub media_info: Arc<Mutex<MediaInfoClient>>,
     refreshes: Option<Subscription<Event>>,
     devices: Option<Subscription<DeviceManagerEvent>>,
-    playout: Vec<OpsPlayout>,
+    pub(crate) playout: Vec<OpsPlayout>,
     events: Vec<OpsEvent>,
 }
 
@@ -1126,6 +1255,7 @@ impl OpsHost {
             banks: TriggerBanksPanel::new(TriggerBanks::new(config)),
             simple: simple_mode_panel(config),
             find: None,
+            find_tabs: Vec::new(),
             readiness: None,
             versions: None,
             time_triggers: TimeTriggers::new(),
@@ -1233,6 +1363,8 @@ impl OpsHost {
         config: OpsConfig<'_>,
     ) {
         let mut config = config;
+        let tab = shown_tab(vm);
+        let before = self.events.len();
         let mut rundown = ShellRundown::new(vm, &mut self.playout);
         // `SimpleModeWidget::rundownItemSelected`: the grid follows the
         // rundown's current row however it changed (opening a rundown makes
@@ -1248,6 +1380,49 @@ impl OpsHost {
             events: &mut self.events,
         };
         self.simple.ui(ui, &mut cx);
+        drop(rundown);
+        self.resolve_row_events(vm, tab, before);
+    }
+
+    /// The events from `from` on that name a row by its id were posted over
+    /// `tab`: they are carried out on that tab now, while the id still
+    /// means that row. By the pump, another tab may be in front, whose row
+    /// with the same number (ids count from 1 in every rundown) is another
+    /// row altogether.
+    fn resolve_row_events(&mut self, vm: &mut CoreRundownVm, tab: TabId, from: usize) {
+        if from >= self.events.len() {
+            return;
+        }
+        let posted = self.events.split_off(from);
+        for event in posted {
+            match event {
+                OpsEvent::ExecuteItem { kind, item } => {
+                    if let Some(id) = find_id_in(vm, tab, item) {
+                        self.playout.push(OpsPlayout::Item {
+                            tab: Some(tab),
+                            item: id,
+                            kind,
+                            allow_preview_redirect: true,
+                        });
+                    }
+                }
+                OpsEvent::InvokeItem { item, function } => {
+                    if let Some(id) = find_id_in(vm, tab, item) {
+                        self.playout.push(OpsPlayout::Invoke {
+                            tab: Some(tab),
+                            item: id,
+                            function,
+                        });
+                    }
+                }
+                OpsEvent::ItemReselected { item } => {
+                    if let Some(id) = find_id_in(vm, tab, item) {
+                        vm.edit_tab(tab, |r| r.set_current(Some(id)));
+                    }
+                }
+                other => self.events.push(other),
+            }
+        }
     }
 
     /// The menu commands of [`COMMANDS`], after [`Shell::run`] flipped their
@@ -1317,6 +1492,117 @@ impl OpsHost {
         true
     }
 
+    /// The rundowns Find and Replace looks in, as the original's
+    /// `FindReplaceDialog::rundowns()` lists them: the one on screen alone
+    /// ("This rundown"), or every open tab in the order the tabs were made
+    /// with the one on screen first ("All open rundowns"). Runs `f` over
+    /// them with where the one on screen stands, and has the tabs it changed
+    /// built again. Returns the tabs, in the order `f` saw them.
+    fn with_find_rundowns(
+        &mut self,
+        vm: &mut CoreRundownVm,
+        f: impl FnOnce(
+            &mut FindReplaceWindow,
+            &mut [&mut dyn OpsRundown],
+            Option<usize>,
+            &mut Vec<OpsEvent>,
+        ),
+    ) -> Vec<caspar_rundown_tabs::TabId> {
+        let Some(window) = self.find.as_mut() else {
+            return Vec::new();
+        };
+        let active = vm.active_tab();
+        let all = window.model.all_rundowns;
+        let factory = vm.factory_settings();
+        let playout = &mut self.playout;
+        let events = &mut self.events;
+        let (order, touched) = vm.with_tabs(|tabs| {
+            // The one on screen first, then the rest in the order made.
+            let mut chosen: Vec<_> = tabs
+                .iter_mut()
+                .filter(|(id, _, _)| all || Some(*id) == active)
+                .collect();
+            if let Some(at) = chosen.iter().position(|(id, _, _)| Some(*id) == active) {
+                let first = chosen.remove(at);
+                chosen.insert(0, first);
+            }
+            let order: Vec<caspar_rundown_tabs::TabId> =
+                chosen.iter().map(|(id, _, _)| *id).collect();
+            let on_screen = (order.first().copied() == active && active.is_some()).then_some(0);
+            let touched: Vec<std::cell::Cell<bool>> =
+                order.iter().map(|_| std::cell::Cell::new(false)).collect();
+            // Find and Replace plays nothing, so the tabs not on screen get
+            // queues of their own that are thrown away.
+            let mut scratch: Vec<Vec<OpsPlayout>> = order.iter().map(|_| Vec::new()).collect();
+            {
+                let mut shared = Some(playout);
+                let mut views: Vec<ShellRundown<'_>> = chosen
+                    .iter_mut()
+                    .zip(scratch.iter_mut())
+                    .zip(touched.iter())
+                    .map(|((entry, own_queue), touched)| {
+                        let (id, path, rundown) = &mut **entry;
+                        let queue = match shared.take_if(|_| Some(*id) == active) {
+                            Some(q) => q,
+                            None => own_queue,
+                        };
+                        ShellRundown::handed_out(
+                            *id,
+                            path.clone(),
+                            rundown,
+                            touched,
+                            factory,
+                            queue,
+                        )
+                    })
+                    .collect();
+                let mut refs: Vec<&mut dyn OpsRundown> =
+                    views.iter_mut().map(|v| v as &mut dyn OpsRundown).collect();
+                f(window, &mut refs, on_screen, events);
+            }
+            let touched: Vec<caspar_rundown_tabs::TabId> = order
+                .iter()
+                .zip(&touched)
+                .filter_map(|(&tab, changed)| changed.get().then_some(tab))
+                .collect();
+            (order, touched)
+        });
+        vm.tabs_changed(&touched);
+        self.simple.dirty |= !touched.is_empty();
+        order
+    }
+
+    /// Find and Replace's Find All, over the rundowns its options name.
+    pub fn find_all(&mut self, vm: &mut CoreRundownVm) {
+        let order = self.with_find_rundowns(vm, |window, rundowns, on_screen, _| {
+            window.model.find_all(rundowns, on_screen);
+        });
+        self.find_tabs = order;
+    }
+
+    /// Find and Replace's Replace All, over the rundowns its options name.
+    pub fn replace_all(&mut self, vm: &mut CoreRundownVm) {
+        let order = self.with_find_rundowns(vm, |window, rundowns, on_screen, events| {
+            window.model.replace_all(rundowns, on_screen, events);
+        });
+        self.find_tabs = order;
+    }
+
+    /// Show on a row Find All listed: its tab comes forward and the row
+    /// becomes current (`FindReplaceDialog::showSelected`).
+    fn show_found(&mut self, vm: &mut CoreRundownVm, index: usize, item: OpsId) {
+        let Some(&tab) = self.find_tabs.get(index) else {
+            return;
+        };
+        let Some(id) = vm
+            .rundown_of(tab)
+            .and_then(|r| r.tree().all().into_iter().find(|id| id.raw() == item))
+        else {
+            return;
+        };
+        vm.reveal(tab, id);
+    }
+
     /// The dialogs, drawn over the window.
     pub fn windows(
         &mut self,
@@ -1332,18 +1618,30 @@ impl OpsHost {
             return;
         }
         let mut config = config;
-        let mut rundown = ShellRundown::new(vm, &mut self.playout);
+        // Find and Replace reads the rundowns only when a button asks: with
+        // ten 2,000-item tabs open, copying them every frame would cost more
+        // than a frame (item 289).
+        let tab = shown_tab(vm);
+        let before = self.events.len();
         if let Some(window) = self.find.as_mut() {
-            if let Some((_, item)) =
-                window.show(ctx, &mut [&mut rundown], Some(0), &mut self.events)
-            {
-                rundown.set_current(Some(item));
+            let click = window.ui(ctx);
+            let open = window.open;
+            match click {
+                FindReplaceClick::None => {}
+                FindReplaceClick::FindAll => self.find_all(vm),
+                FindReplaceClick::ReplaceAll => self.replace_all(vm),
+                FindReplaceClick::Show((index, item)) => self.show_found(vm, index, item),
             }
-            if !window.open {
+            if !open {
                 self.find = None;
                 self.simple.dirty = true;
             }
         }
+        if self.readiness.is_none() && self.versions.is_none() {
+            self.resolve_row_events(vm, tab, before);
+            return;
+        }
+        let mut rundown = ShellRundown::new(vm, &mut self.playout);
         if let Some(window) = self.readiness.as_mut() {
             let mut again = false;
             if let Some(item) = window.show(ctx, Some(&rundown), &mut again) {
@@ -1352,7 +1650,12 @@ impl OpsHost {
             }
             if again {
                 rundown.commit();
-                let missing = ReadinessScan::of(rundown.vm, services);
+                let missing = match &mut rundown.target {
+                    Target::Vm { vm, .. } => ReadinessScan::of(vm, services),
+                    Target::Tab { .. } => {
+                        unreachable!("the readiness window is over the active tab")
+                    }
+                };
                 self.sheet_reads.clear();
                 window.run(
                     Some(&rundown),
@@ -1388,6 +1691,8 @@ impl OpsHost {
             }
         }
         let _ = &mut config;
+        drop(rundown);
+        self.resolve_row_events(vm, tab, before);
     }
 
     /// What runs on the clock, also while the window is hidden
@@ -1587,6 +1892,15 @@ impl OpsHost {
 
 fn find_id(vm: &CoreRundownVm, raw: OpsId) -> Option<ItemId> {
     vm.rundown()
+        .tree()
+        .all()
+        .into_iter()
+        .find(|id| id.raw() == raw)
+}
+
+/// Row `raw` of one tab's rundown.
+fn find_id_in(vm: &CoreRundownVm, tab: TabId, raw: OpsId) -> Option<ItemId> {
+    vm.rundown_of(tab)?
         .tree()
         .all()
         .into_iter()
@@ -1927,7 +2241,6 @@ mod tests {
         );
     }
 
-    // difference: ui/simple-mode-s-invoke-override-dropped
     #[test]
     fn a_simple_mode_invoke_button_leaves_no_override_behind() {
         let (_, mut hosted) = setup();
@@ -2406,5 +2719,46 @@ mod tests {
             1,
             "{reads:?}"
         );
+    }
+
+    /// Deep review of #251: a Simple Mode key plays the row of the tab the
+    /// grid was drawn over, even when another tab (with a row of the same
+    /// number) comes to the front before the pump.
+    #[test]
+    fn a_simple_mode_key_plays_its_own_tabs_row_after_a_tab_switch() {
+        let (mut shell, mut hosted) = setup();
+        let first_tab = hosted.rundown.model.active_tab().unwrap();
+        let row = hosted.rundown.model.rundown().tree().top_level()[0];
+        // The grid's key for the row, pressed over the first tab.
+        let before = hosted.ops.events.len();
+        hosted.ops.events.push(OpsEvent::ExecuteItem {
+            kind: PlayoutType::Play,
+            item: row.raw(),
+        });
+        hosted
+            .ops
+            .resolve_row_events(&mut hosted.rundown.model, first_tab, before);
+        // Then, in the same frame, another rundown with the same row ids
+        // opens in front.
+        let front = second_tab(&mut hosted, &["Weather", "Sports", "News", "Close"]);
+        assert!(hosted
+            .rundown
+            .model
+            .rundown()
+            .tree()
+            .all()
+            .iter()
+            .any(|id| id.raw() == row.raw()));
+        OpsHost::pump(&mut hosted, &mut shell, None, now());
+        assert_eq!(
+            hosted.ops.take_playout(),
+            [OpsPlayout::Item {
+                tab: Some(first_tab),
+                item: row,
+                kind: PlayoutType::Play,
+                allow_preview_redirect: true
+            }]
+        );
+        assert_ne!(front, first_tab);
     }
 }

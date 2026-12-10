@@ -142,7 +142,6 @@ impl TextMeasure for EguiMeasure<'_> {
 mod tests {
     use super::*;
 
-    // difference: ops/channel-badge-colours
     #[test]
     fn channel_colours_follow_the_golden_angle() {
         // The colour Qt names for channel 1 with the default settings.

@@ -22,7 +22,6 @@ percent-encoding = "2.3.2"
 qtcompat = { path = "../qtcompat", features = ["net"] }
 regex = { workspace = true }
 reqwest = { workspace = true }
-serde_json = { workspace = true }
 sha1 = { workspace = true }
 sha2 = { workspace = true }
 tokio = { workspace = true, features = [
@@ -40,6 +39,7 @@ caspar-log = { path = "../caspar-log" }
 caspar-updater = { path = "../caspar-updater" }
 eframe = { workspace = true }
 tempfile = { workspace = true }
+serde_json = { workspace = true }
 
 # md-5 is imported as `md5`, which cargo-machete does not map back.
 [package.metadata.cargo-machete]

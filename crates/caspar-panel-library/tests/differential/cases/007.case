@@ -1,0 +1,13 @@
+config|OgrafEnabled|false
+config|UseDropFrameNotation|true
+config|LibrarySortBy|bogus
+item|2335|_/ａıbopener|42|1|21|01:10:11:12|\z|20210707233119
+item|1287|.|41|3|4||965826053592|\z
+item|4205|openerOpener|42|4|17|00:39:28:01|2000|20010214144059
+preset|80|A|<items><item/></items>
+preset|9|١٢A2|<items/>
+preset|55|1жß|<items><item/></items>
+preset|38|a b/Clipж|<items/>
+preset|8|_ω２_|<items/>
+step|sort|largest
+step|filter|.

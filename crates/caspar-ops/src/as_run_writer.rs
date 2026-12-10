@@ -13,8 +13,9 @@ use std::path::{Path, PathBuf};
 use chrono::{NaiveDate, NaiveDateTime};
 
 use crate::host::{ConfigStore, Devices};
-use crate::rules::qt::{to_int, trimmed};
 use caspar_common::as_run_log as as_run;
+use qtcompat::string::trimmed;
+use qtcompat::to_int_or_zero as to_int;
 
 /// Settings > As-run folder (build 314): a NAS or a traffic system's drop
 /// folder, when it is an absolute path; otherwise `~/.CasparCG/Client/AsRun`.
@@ -27,7 +28,8 @@ pub fn folder(config: &dyn ConfigStore) -> PathBuf {
     home().join(".CasparCG/Client/AsRun")
 }
 
-/// `QDir::homePath()` (`caspar_settings::paths::home_path`).
+/// `QDir::homePath()`: `/` when `$HOME` is empty or unset, as the C++ client
+/// and the rest of this one use (`caspar_settings::paths::home_path`).
 pub(crate) fn home() -> PathBuf {
     PathBuf::from(caspar_settings::paths::home_path())
 }

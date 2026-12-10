@@ -1,80 +1,10 @@
 [
   {
-    "path": "crates/caspar-commands/src/qt.rs",
-    "text": "",
-    "left": true,
-    "item": "309",
-    "reason": "Crate-local Qt helpers (number_i32/f32/bool, bound, mid, to_int_hex, hex2); move into qtcompat."
-  },
-  {
-    "path": "crates/caspar-ops/src/rules/qt.rs",
-    "text": "",
-    "left": true,
-    "item": "308",
-    "reason": "mid16, first_section, last_part still local; move into qtcompat."
-  },
-  {
-    "path": "crates/caspar-panel-inspector/src/qt.rs",
-    "text": "",
-    "left": true,
-    "item": "309",
-    "reason": "q_round, round_decimals, complete_base_name, right_justified, to_int, argb_hex; move into qtcompat."
-  },
-  {
-    "path": "crates/caspar-panel-rundown/src/qt.rs",
-    "text": "",
-    "left": true,
-    "item": "309",
-    "reason": "parse_qcolor, parse_style_color; QColor parsing belongs in qtcompat."
-  },
-  {
-    "path": "crates/caspar-panel-settings/src/qt.rs",
-    "text": "",
-    "left": true,
-    "item": "309",
-    "reason": "Argb/parse_hex_color, hsl_to_rgb, simplified, number, gmt_offset_text; Qt parts into qtcompat, glue renamed."
-  },
-  {
-    "path": "crates/caspar-settings/src/qt.rs",
-    "text": "",
-    "left": true,
-    "item": "309",
-    "reason": "Crate-local Qt helpers; move into qtcompat."
-  },
-  {
-    "path": "crates/caspar-rundown-io/src/qt.rs",
-    "text": "",
-    "left": true,
-    "item": "308",
-    "reason": "MD5 hex, QIODevice::Text, absolutePath, entryList, toNativeSeparators, UTF-16 order; move into qtcompat."
-  },
-  {
     "path": "crates/caspar-rundown-io/DIFFERENCES.md",
     "text": "## Stand-ins to remove at merge",
     "left": true,
     "item": "308",
     "reason": "Heading of the open rundown-io list (src/qt.rs); goes when that list is empty."
-  },
-  {
-    "path": "crates/caspar-sheets/src/qjson.rs",
-    "text": "",
-    "left": true,
-    "item": "307",
-    "reason": "The Sheets panel's own Qt JSON writer; switch to caspar_common::qt_json."
-  },
-  {
-    "path": "crates/caspar-push/src/qjson.rs",
-    "text": "",
-    "left": true,
-    "item": "314",
-    "reason": "Facade over caspar_common::qt_json; call qt_json directly."
-  },
-  {
-    "path": "crates/caspar-settings/src/qjson.rs",
-    "text": "",
-    "left": true,
-    "item": "314",
-    "reason": "Facade over caspar_common::qt_json; call qt_json directly."
   },
   {
     "path": "crates/caspar-ui/src/mock.rs",
@@ -103,13 +33,6 @@
     "left": false,
     "item": "310-312",
     "reason": "Heading of the note that lists the ops stand-ins removed (items 77, 310-312)."
-  },
-  {
-    "path": "crates/caspar-panel-rundown/DIFFERENCES.md",
-    "text": "- **No Qt stand-ins left.** `QColor::fromHslF` and `name()`, `qRound` and",
-    "left": false,
-    "item": "83",
-    "reason": "Says the panel's stand-ins are gone."
   },
   {
     "path": "crates/caspar-panel-status/DIFFERENCES.md",
@@ -210,13 +133,6 @@
     "reason": "Plain English: a play is counted in place of a template's own read report."
   },
   {
-    "path": "fuzz/fuzz_targets/osc_websocket.rs",
-    "text": "//! A text frame on the OSC WebSocket: Qt's JSON reader stand-in",
-    "left": true,
-    "item": "314 (not in its list)",
-    "reason": "caspar-osc/src/json.rs is a second Qt JSON reader (QJsonDocument::fromJson, 397 lines) beside caspar_common::qt_json; fold it into qt_json with item 314."
-  },
-  {
     "path": "tests/visual/media/src/main.rs",
     "text": "//! harness. Servers, thumbnails and OSC are the crate's in-memory stand-ins",
     "left": false,
@@ -236,5 +152,33 @@
     "left": false,
     "item": "test",
     "reason": "The soak test's simulated frame loop, not client code."
+  },
+  {
+    "path": "crates/caspar-core/tests/bus_differential.rs",
+    "text": "// The servers and the stand-in for CasparDevice",
+    "left": false,
+    "item": "test",
+    "reason": "Test fakes."
+  },
+  {
+    "path": "crates/caspar-core/tests/bus_differential.rs",
+    "text": "//! Here the server connection is a stand-in for `CasparDevice` that behaves",
+    "left": false,
+    "item": "test",
+    "reason": "Test fakes."
+  },
+  {
+    "path": "crates/caspar-ui/src/window.rs",
+    "text": "// stand-in monitor.",
+    "left": false,
+    "item": "test",
+    "reason": "Test comment: the monitor egui reports with no screens."
+  },
+  {
+    "path": "tests/visual/media/src/main.rs",
+    "text": "/// The OSC stand-in, the meters' filter and the readings still to send.",
+    "left": false,
+    "item": "test",
+    "reason": "Visual-parity harness fakes."
   }
 ]
