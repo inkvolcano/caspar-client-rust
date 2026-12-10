@@ -745,10 +745,6 @@ mod tests {
             models: vec![("f#VALUE".into(), "x".into())],
             ..Default::default()
         };
-        assert!(
-            data.text().contains("id=\\\"fx\\\""),
-            "{}",
-            data.text()
-        );
+        assert!(data.text().contains("id=\\\"fx\\\""), "{}", data.text());
     }
 }
