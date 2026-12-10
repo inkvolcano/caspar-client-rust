@@ -37,11 +37,6 @@ why.
   difference: the missing-media tooltip now carries `MediaCheck::explain`'s
   full text ("\"clip\" was not found." and which sources were checked)
   instead of the scanner's own short line. <!-- difference: panel-rundown/channel-colours-colorize-menu-row-sizes -->
-- **No Qt stand-ins left.** `QColor::fromHslF` and `name()`, `qRound` and
-  `QString::arg(double, 0, 'f', n)` come from `qtcompat`, whose `fmt_f` now
-  rounds ties away from zero as Qt does (0.25 at one decimal is "0.3"; the
-  oracle caught it in `humanReadableDuration`). `src/colours.rs` keeps only the
-  rundown's own reading of style-sheet colours. <!-- difference: panel-rundown/stand-ins -->
 
 ## Layout
 
