@@ -519,7 +519,7 @@ fn tab_bar(
         }
 
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.menu_button("\u{2261}", |ui| {
+            caspar_common::menu::menu_button(ui, "\u{2261}", |ui| {
                 if view.focused_pane != pane_index {
                     actions.push(RundownAction::FocusPane(pane_index));
                 }
@@ -580,7 +580,7 @@ fn dropdown_menu(ui: &mut Ui, view: &RundownView, pane: &Pane, actions: &mut Vec
         RundownCommand::OpenFromRepository,
     );
     ui.separator();
-    ui.menu_button("Open Recent Rundown", |ui| {
+    caspar_common::menu::menu_button(ui, "Open Recent Rundown", |ui| {
         for path in &view.recent {
             pick_rundown(
                 ui,
@@ -605,7 +605,7 @@ fn dropdown_menu(ui: &mut Ui, view: &RundownView, pane: &Pane, actions: &mut Vec
         RundownCommand::SaveAs,
     );
     ui.separator();
-    ui.menu_button("Mark Item", |ui| {
+    caspar_common::menu::menu_button(ui, "Mark Item", |ui| {
         pick_rundown(ui, actions, true, "As Used", RundownCommand::MarkAsUsed);
         pick_rundown(ui, actions, true, "As Unused", RundownCommand::MarkAsUnused);
         pick_rundown(
@@ -905,92 +905,103 @@ fn tree_ui(
     let mut drop_line: Option<f32> = None;
     let mut last_row_bottom: Option<f32> = None;
 
-    egui::ScrollArea::vertical()
-        .id_salt(("rundown-scroll", tab.id.0))
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 0.0;
-            let rows = rows::visible_rows(tab);
-            // Only the rows in view are drawn: the others take their height,
-            // as a QTreeWidget paints only what is on screen. With a
-            // 2,000-item rundown drawing every row cost most of the frame
-            // and with it the time from F2 to the server (work item 190).
-            let view = ui.clip_rect().expand(rows::OFFSCREEN_MARGIN);
-            // The tree keeps its current row in view (`scrollTo`, ensure
-            // visible) when the current row changes.
-            let current_moved = state.last_current.insert(tab.id, tab.current) != Some(tab.current);
-            for (index, row) in rows.iter().enumerate() {
-                let top = ui.cursor().top();
-                let height = rows::row_height(row.item, tab.compact_view);
-                if top > view.bottom() || top + height < view.top() {
-                    let (rect, _) =
-                        ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
-                    // What drawing the row keeps up to date: a play seen
-                    // off screen does not flash later.
-                    state.play_counts.insert(row.item.id, row.item.play_count);
-                    state.flashes.remove(&row.item.id);
-                    last_row_bottom = Some(rect.bottom());
-                    if current_moved && tab.current == Some(row.item.id) {
-                        ui.scroll_to_rect(rect, None);
-                    }
-                    continue;
-                }
-                let rect = row_ui(
-                    ui,
-                    RowContext {
-                        tab,
-                        settings,
-                        timing,
-                        row,
-                        index,
-                        tree_id,
-                        focused,
-                    },
-                    state,
-                    actions,
-                    &mut drop_line,
-                    hovered_image.as_deref(),
-                    dropped_image.as_deref(),
-                );
+    // The tree keeps its current row in view (`scrollTo`, ensure visible)
+    // when the current row changes, in the same paint as the new selection:
+    // egui's scroll_to_rect lands a frame later, so for one frame the
+    // selection had gone off the bottom before the list followed (item 388).
+    let current_moved = state.last_current.insert(tab.id, tab.current) != Some(tab.current);
+    let scroll_salt = egui::IdSalt::new(("rundown-scroll", tab.id.0));
+    let mut scroll = egui::ScrollArea::vertical()
+        .id_salt(scroll_salt)
+        .auto_shrink([false, false]);
+    if current_moved {
+        let id = ui.make_persistent_id(scroll_salt);
+        let offset =
+            egui::scroll_area::State::load(ui.ctx(), id).map_or(0.0, |s| s.clamped_offset().y);
+        if let Some(y) = ensure_visible(tab, offset, ui.available_height()) {
+            scroll = scroll.vertical_scroll_offset(y);
+        }
+    }
+    scroll.show(ui, |ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        let rows = rows::visible_rows(tab);
+        // Only the rows in view are drawn: the others take their height,
+        // as a QTreeWidget paints only what is on screen. With a
+        // 2,000-item rundown drawing every row cost most of the frame
+        // and with it the time from F2 to the server (work item 190).
+        let view = ui.clip_rect().expand(rows::OFFSCREEN_MARGIN);
+        for (index, row) in rows.iter().enumerate() {
+            let top = ui.cursor().top();
+            let height = rows::row_height(row.item, tab.compact_view);
+            if top > view.bottom() || top + height < view.top() {
+                let (rect, _) =
+                    ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+                // What drawing the row keeps up to date: a play seen
+                // off screen does not flash later.
+                state.play_counts.insert(row.item.id, row.item.play_count);
+                state.flashes.remove(&row.item.id);
                 last_row_bottom = Some(rect.bottom());
                 if current_moved && tab.current == Some(row.item.id) {
                     ui.scroll_to_rect(rect, None);
                 }
+                continue;
             }
+            let rect = row_ui(
+                ui,
+                RowContext {
+                    tab,
+                    settings,
+                    timing,
+                    row,
+                    index,
+                    tree_id,
+                    focused,
+                },
+                state,
+                actions,
+                &mut drop_line,
+                hovered_image.as_deref(),
+                dropped_image.as_deref(),
+            );
+            last_row_bottom = Some(rect.bottom());
+            if current_moved && tab.current == Some(row.item.id) {
+                ui.scroll_to_rect(rect, None);
+            }
+        }
 
-            // The space under the last row: past the end of the rundown.
-            let rest = ui.available_size().max(vec2(0.0, 40.0));
-            // Not a Tab stop: the tree is (as one QTreeWidget).
-            let (rect, response) = ui.allocate_exact_size(rest, Sense::CLICK);
-            if response.clicked() {
-                ui.memory_mut(|m| m.request_focus(tree_id));
+        // The space under the last row: past the end of the rundown.
+        let rest = ui.available_size().max(vec2(0.0, 40.0));
+        // Not a Tab stop: the tree is (as one QTreeWidget).
+        let (rect, response) = ui.allocate_exact_size(rest, Sense::CLICK);
+        if response.clicked() {
+            ui.memory_mut(|m| m.request_focus(tree_id));
+        }
+        if let Some(payload) = dnd_hover(ui, &response) {
+            if accepts(tab, &payload) {
+                drop_line = Some(last_row_bottom.unwrap_or(rect.top()));
             }
-            if let Some(payload) = dnd_hover(ui, &response) {
-                if accepts(tab, &payload) {
-                    drop_line = Some(last_row_bottom.unwrap_or(rect.top()));
-                }
+        }
+        if let Some(payload) = dnd_release(ui, &response) {
+            if accepts(tab, &payload) {
+                actions.push(RundownAction::Drop {
+                    tab: tab.id,
+                    payload: payload.clone(),
+                    anchor: None,
+                    place: Place::End,
+                });
             }
-            if let Some(payload) = dnd_release(ui, &response) {
-                if accepts(tab, &payload) {
-                    actions.push(RundownAction::Drop {
-                        tab: tab.id,
-                        payload: payload.clone(),
-                        anchor: None,
-                        place: Place::End,
-                    });
-                }
-            }
+        }
 
-            if let Some(y) = drop_line {
-                let width = ui.clip_rect().width();
-                let left = ui.clip_rect().left();
-                ui.painter().rect_filled(
-                    Rect::from_min_size(pos2(left, y), vec2(width, 2.0)),
-                    0.0,
-                    DROP_LINE,
-                );
-            }
-        });
+        if let Some(y) = drop_line {
+            let width = ui.clip_rect().width();
+            let left = ui.clip_rect().left();
+            ui.painter().rect_filled(
+                Rect::from_min_size(pos2(left, y), vec2(width, 2.0)),
+                0.0,
+                DROP_LINE,
+            );
+        }
+    });
 
     if pane_index == view.focused_pane && !state.flashes.is_empty() {
         ui.ctx().request_repaint();
@@ -2011,13 +2022,13 @@ fn context_menu(
     };
 
     ui.add_enabled_ui(s.tools, |ui| {
-        ui.menu_button("Tools", |ui| {
+        caspar_common::menu::menu_button(ui, "Tools", |ui| {
             for (title, entries) in [
                 ("Library", menus::TOOLS_LIBRARY),
                 ("Mixer", menus::TOOLS_MIXER),
                 ("Other", menus::TOOLS_OTHER),
             ] {
-                ui.menu_button(title, |ui| {
+                caspar_common::menu::menu_button(ui, title, |ui| {
                     for (label, item_type) in entries {
                         pick(ui, actions, true, label, ContextCommand::AddItem(item_type));
                     }
@@ -2030,7 +2041,7 @@ fn context_menu(
     pick(ui, actions, s.ungroup, "Ungroup", ContextCommand::Ungroup);
     ui.separator();
     ui.add_enabled_ui(s.mark, |ui| {
-        ui.menu_button("Mark Item", |ui| {
+        caspar_common::menu::menu_button(ui, "Mark Item", |ui| {
             pick(ui, actions, true, "As Used", ContextCommand::MarkAsUsed);
             pick(ui, actions, true, "As Unused", ContextCommand::MarkAsUnused);
             pick(
@@ -2115,7 +2126,7 @@ fn context_menu(
     }
     ui.separator();
     ui.add_enabled_ui(s.colorize, |ui| {
-        ui.menu_button("Colorize Item", |ui| {
+        caspar_common::menu::menu_button(ui, "Colorize Item", |ui| {
             for entry in COLORIZE_MENU {
                 match entry {
                     None => {
@@ -2137,7 +2148,7 @@ fn context_menu(
     });
     ui.separator();
     if s.auto_loop_visible {
-        ui.menu_button("Auto-Loop", |ui| {
+        caspar_common::menu::menu_button(ui, "Auto-Loop", |ui| {
             if caspar_common::menu::check_entry(ui, true, s.auto_loop_enabled, "Enable Auto-Loop")
                 .clicked()
             {
@@ -2296,6 +2307,28 @@ fn named_font(ui: &Ui, name: &str, size: f32) -> FontId {
     } else {
         FontId::proportional(size)
     }
+}
+
+/// The offset that brings the current row into a view `view_height` tall,
+/// scrolled to `offset`, moving as little as `QAbstractItemView::scrollTo`
+/// (EnsureVisible) does; `None` when it is in view already.
+fn ensure_visible(tab: &RundownTab, offset: f32, view_height: f32) -> Option<f32> {
+    let current = tab.current?;
+    let mut top = 0.0;
+    for row in rows::visible_rows(tab) {
+        let height = rows::row_height(row.item, tab.compact_view);
+        if row.item.id == current {
+            return if top < offset {
+                Some(top)
+            } else if top + height > offset + view_height {
+                Some(top + height - view_height)
+            } else {
+                None
+            };
+        }
+        top += height;
+    }
+    None
 }
 
 #[cfg(test)]
@@ -2622,6 +2655,25 @@ mod tests {
         });
         tab.items = vec![empty, full];
         tab
+    }
+
+    // Qt: QAbstractItemView::scrollTo, item 388
+    #[test]
+    fn the_current_row_comes_into_view_in_the_same_frame_moving_least() {
+        let mut t = RundownTab::new(1, "");
+        t.items = (0..20).map(|i| RundownItem::new(i, "MOVIE", "m")).collect();
+        let h = rows::row_height(&t.items[0], false);
+        let view = h * 5.0;
+        t.current = Some(ItemId(2));
+        assert_eq!(ensure_visible(&t, 0.0, view), None);
+        // Just past the bottom: scrolls one row, the row at the bottom.
+        t.current = Some(ItemId(5));
+        assert_eq!(ensure_visible(&t, 0.0, view), Some(h));
+        // Above the top: the row at the top.
+        t.current = Some(ItemId(1));
+        assert_eq!(ensure_visible(&t, 3.0 * h, view), Some(h));
+        t.current = None;
+        assert_eq!(ensure_visible(&t, 0.0, view), None);
     }
 
     #[test]

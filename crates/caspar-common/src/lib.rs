@@ -53,6 +53,7 @@ pub mod panel_tabs;
 pub mod playout;
 pub mod presenter_output_rules;
 pub mod qt_json;
+pub mod qt_timing;
 pub mod readiness_rules;
 pub mod reference_capture_rules;
 pub mod reference_image;

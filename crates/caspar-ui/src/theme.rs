@@ -797,6 +797,8 @@ pub fn apply(ctx: &egui::Context, theme: Theme, font_px: f32) {
         style.spacing.button_padding = egui::vec2(10.0, 3.0);
     });
     caspar_common::panel_tabs::set_colors(ctx, tab_bar_colors(theme));
+    // Qt's timing: no fades, jumps into view, the OS cursor blink (item 388).
+    crate::qt_timing::apply_style(ctx, crate::qt_timing::OsTiming::read());
 }
 
 /// The colours of a side panel's own tab bar and tab page (Live, Preview,

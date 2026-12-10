@@ -617,7 +617,7 @@ impl ActivityPanel {
             host.set_big_bold_mode(big);
             self.model.set_big_bold(big);
         }
-        ui.menu_button("Minimum Height", |ui| {
+        caspar_common::menu::menu_button(ui, "Minimum Height", |ui| {
             for h in MIN_HEIGHTS {
                 let label = if h == 0 {
                     "None".to_string()

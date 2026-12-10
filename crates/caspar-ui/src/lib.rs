@@ -36,6 +36,7 @@ pub mod panel_menu;
 pub mod panels;
 pub mod panic;
 pub mod perf;
+pub mod qt_timing;
 pub mod remote;
 pub mod repaint;
 pub mod rundown_host;

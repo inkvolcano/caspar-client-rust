@@ -83,7 +83,7 @@ impl ShotboxPanel {
         ui.horizontal(|ui| {
             ui.label(RichText::new("Shotbox").strong());
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.menu_button("\u{2261}", |ui| {
+                caspar_common::menu::menu_button(ui, "\u{2261}", |ui| {
                     caspar_common::panel_layout_menu::ui::entries(ui, "Shotbox");
                     if ui.button("Clear Shotbox...").clicked() {
                         self.confirm_clear = self.shotbox.clear_question().is_some();

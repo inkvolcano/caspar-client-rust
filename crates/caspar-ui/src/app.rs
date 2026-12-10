@@ -121,6 +121,8 @@ pub struct CasparApp {
     remote_synced: Option<u64>,
     /// The performance gates' first-frame hook ([`crate::perf`]).
     first_frame: crate::perf::FirstFrame,
+    /// Qt's tooltip timers over egui's tooltips (item 388).
+    qt_timing: crate::qt_timing::QtTiming,
     /// The title last given to the window.
     window_title: Option<String>,
     /// Asks for a frame when the core has something for the window.
@@ -364,6 +366,7 @@ impl CasparApp {
             frame_stats: crate::frame_stats::FrameStats::new(building.elapsed()),
             remote_synced: None,
             first_frame: crate::perf::FirstFrame::from_env(building.elapsed()),
+            qt_timing: crate::qt_timing::QtTiming::default(),
             window_title: None,
             waker,
             files,
@@ -1503,10 +1506,12 @@ impl CasparApp {
                     chrome.separator(ui);
                 }
                 Entry::Submenu { label, entries } => {
-                    ui.menu_button(*label, |ui| self.menu_entries(ui, chrome, entries, fired));
+                    caspar_common::menu::menu_button(ui, *label, |ui| {
+                        self.menu_entries(ui, chrome, entries, fired)
+                    });
                 }
                 Entry::OpenRecent => {
-                    ui.menu_button("Open Recent Rundown", |ui| {
+                    caspar_common::menu::menu_button(ui, "Open Recent Rundown", |ui| {
                         // `openRecentMenuHovered`: the list is read again each
                         // time the submenu shows.
                         if let Some(services) = &self.services {
@@ -2104,6 +2109,8 @@ impl eframe::App for CasparApp {
             }
         }
         self.guard.window_banner(&ctx);
+        // After everything that may show a tooltip.
+        self.qt_timing.end_pass(&ctx);
         self.frame_stats.frame(&ctx, began, frame.info().cpu_usage);
         self.first_frame.frame_built();
         crate::frame_stats::watchdog_end();
