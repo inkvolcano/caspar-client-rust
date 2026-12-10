@@ -1017,3 +1017,30 @@ fn a_movie_followed_by_a_gateway_is_not_asked_to_report_at_its_end() {
     );
     assert_eq!(executes(&r, &effects), ["y:Play"]);
 }
+
+#[test]
+fn a_collapsed_inner_group_without_a_movie_is_stood_for_by_its_first_timed_still() {
+    let mut r = build("a:G[H(ps:q s:p s:r) am:z]");
+    let h = host();
+    let first = run(&mut r, &h, "G", Play);
+    assert_eq!(first[..2], ["G:Play".to_string(), "q:Play".to_string()]);
+    // The still without AutoPlay and duration does not stand for it, and the
+    // second timed still does not replace the first.
+    assert_eq!(queues(&r), [["p", "z"]]);
+    assert_eq!(label(&r, r.current_auto_play()), "p");
+}
+
+#[test]
+fn a_template_does_not_stand_for_a_collapsed_group_that_goes_up_first() {
+    for (outline, queue, current) in [
+        ("a:G[H(t:w s:p) am:z]", vec!["p", "z"], "p"),
+        ("a:G[H(s:p t:w) am:z]", vec!["p", "z"], "p"),
+        ("a:G[H(t:w t:v) am:z]", vec!["z"], "-"),
+    ] {
+        let mut r = build(outline);
+        let h = host();
+        run(&mut r, &h, "G", Play);
+        assert_eq!(queues(&r), [queue], "{outline}");
+        assert_eq!(label(&r, r.current_auto_play()), current, "{outline}");
+    }
+}
