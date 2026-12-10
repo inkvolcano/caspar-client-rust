@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<!-- Shows exactly what update() was given: its type, length, the UTF-16 code
+     units of anything outside printable ASCII, and the text itself. -->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; width: 1920px; height: 1080px; background: #202020; color: #eee; font-family: "DejaVu Sans Mono"; font-size: 15px; }
+  pre { margin: 40px; white-space: pre; }
+</style>
+<script>
+  window.debugData = {"f0": "Zoë \"quoted\"", "f1": "€ 5 – ok"};
+</script>
+</head>
+<body>
+<pre id="out">waiting</pre>
+<script>
+  var calls = [];
+  function codes(s) {
+    var out = [];
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charCodeAt(i);
+      if (c < 32 || c > 126) out.push(i + ':U+' + ('000' + c.toString(16).toUpperCase()).slice(-4));
+    }
+    return out.join(' ');
+  }
+  window.update = function (raw) {
+    calls.push('update(' + typeof raw + ', ' + (typeof raw === 'string' ? raw.length : '-') + ')');
+    var text = typeof raw === 'string' ? raw : JSON.stringify(raw);
+    document.getElementById('out').textContent = calls.join('\n') + '\n\n' + text + '\n\n' + codes(text);
+  };
+  window.play = function () { calls.push('play()'); document.getElementById('out').textContent += '\nplay()'; };
+  window.next = function () { calls.push('next()'); document.getElementById('out').textContent += '\nnext()'; };
+  window.stop = function () { calls.push('stop()'); document.getElementById('out').textContent += '\nstop()'; };
+</script>
+</body>
+</html>
