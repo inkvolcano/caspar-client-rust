@@ -1,0 +1,130 @@
+Undo=Ctrl+Z Redo=Ctrl+Y Cut=Ctrl+X Copy=Ctrl+C Paste=Ctrl+V SelectAll=Ctrl+A
+tree customContextMenuRequested at 280,7
+tree, no current row: menu at 280,7 (widget 578x173) active=-
+   [on] First
+   [on] Second
+   [--] 
+   [off] Third
+   [on] Fourth
+   Down -> First
+   Up Up -> Second
+   Esc -> popup closed, focus tree
+tree customContextMenuRequested at 280,37
+tree, current row 2: menu at 280,37 (widget 578x173) active=-
+   [on] First
+   [on] Second
+   [--] 
+   [off] Third
+   [on] Fourth
+   Down -> First
+   Up Up -> Second
+   Esc -> popup closed, focus tree
+   row 2 visualRect 0,30 562x15 viewport at 1,1
+tree customContextMenuRequested at 280,592
+tree, current row 39 off screen: menu at 280,592 (widget 578x173) active=-
+   [on] First
+   [on] Second
+   [--] 
+   [off] Third
+   [on] Fourth
+   Down -> First
+   Up Up -> Second
+   Esc -> popup closed, focus tree
+tab bar focus policy 1, has focus 1
+   tab 0 rect x=0 w=126
+   tab 1 rect x=126 w=48
+   tab 2 rect x=174 w=58
+tabbar request at 116,13 -> tabAt 0 (bar 232x27, current 0)
+tabbar request at 116,13 -> tabAt 0 (bar 232x27, current 2)
+edit cursorRect center 29,11
+line edit, no selection: menu at 29,11 (widget 578x23) active=-
+   [off] &Undo TAB Ctrl+Z
+   [off] &Redo TAB Ctrl+Y
+   [--] 
+   [off] Cu&t TAB Ctrl+X
+   [off] &Copy TAB Ctrl+C
+   [off] &Paste TAB Ctrl+V
+   [off] Delete
+   [--] 
+   [on] Select All TAB Ctrl+A
+   Down -> Select All	Ctrl+A
+   Up Up -> Select All	Ctrl+A
+   Esc -> popup closed, focus edit
+line edit, selection, clipboard: menu at 29,11 (widget 578x23) active=-
+   [off] &Undo TAB Ctrl+Z
+   [off] &Redo TAB Ctrl+Y
+   [--] 
+   [on] Cu&t TAB Ctrl+X
+   [on] &Copy TAB Ctrl+C
+   [on] &Paste TAB Ctrl+V
+   [on] Delete
+   [--] 
+   [on] Select All TAB Ctrl+A
+   Down -> Cu&t	Ctrl+X
+   Up Up -> Delete
+   Esc -> popup closed, focus edit
+line edit, all selected: menu at 64,11 (widget 578x23) active=-
+   [off] &Undo TAB Ctrl+Z
+   [off] &Redo TAB Ctrl+Y
+   [--] 
+   [on] Cu&t TAB Ctrl+X
+   [on] &Copy TAB Ctrl+C
+   [on] &Paste TAB Ctrl+V
+   [on] Delete
+   [--] 
+   [off] Select All TAB Ctrl+A
+   Down -> Cu&t	Ctrl+X
+   Up Up -> &Paste	Ctrl+V
+   Esc -> popup closed, focus edit
+line edit, empty, no clipboard: menu at 2,11 (widget 578x23) active=-
+   [off] &Undo TAB Ctrl+Z
+   [off] &Redo TAB Ctrl+Y
+   [--] 
+   [off] Cu&t TAB Ctrl+X
+   [off] &Copy TAB Ctrl+C
+   [off] &Paste TAB Ctrl+V
+   [off] Delete
+   [--] 
+   [off] Select All TAB Ctrl+A
+   Down -> -
+   Up Up -> -
+   Esc -> popup closed, focus edit
+read-only line edit: menu at 55,11 (widget 578x23) active=-
+   [off] &Copy TAB Ctrl+C
+   [--] 
+   [on] Select All TAB Ctrl+A
+   Down -> Select All	Ctrl+A
+   Up Up -> Select All	Ctrl+A
+   Esc -> popup closed, focus ro
+spin box at max (exec): menu at 290,12 (widget 578x24) active=-
+   [off] &Undo TAB Ctrl+Z
+   [off] &Redo TAB Ctrl+Y
+   [--] 
+   [off] Cu&t TAB Ctrl+X
+   [off] &Copy TAB Ctrl+C
+   [off] &Paste TAB Ctrl+V
+   [off] Delete
+   [--] 
+   [on] &Select All
+   [--] 
+   [off] &Step up
+   [on] Step &down
+   [--] 
+   Down -> &Select All
+   Up Up -> &Select All
+   Esc -> popup closed, focus spin
+plain text edit: menu at 5,12 (widget 578x174) active=-
+   [off] &Undo TAB Ctrl+Z
+   [off] &Redo TAB Ctrl+Y
+   [--] 
+   [off] Cu&t TAB Ctrl+X
+   [off] &Copy TAB Ctrl+C
+   [off] &Paste TAB Ctrl+V
+   [off] Delete
+   [--] 
+   [on] Select All TAB Ctrl+A
+   Down -> Select All	Ctrl+A
+   Up Up -> Select All	Ctrl+A
+   Esc -> popup closed, focus text
+letter t: popup closed, text ' def', focus edit
+Shift+F10 key event (not Windows): popup closed
