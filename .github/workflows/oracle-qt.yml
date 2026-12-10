@@ -32,9 +32,13 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same pull request cancels the run it replaces. Runs on
+# main (one group per commit, so every merge gets a result), schedules and
+# dispatches are never cancelled; this used to group by github.ref with
+# cancel-in-progress, so a merge cancelled the nightly (docs/testing/flakes.md).
 concurrency:
-  group: oracle-qt-${{ github.ref }}
-  cancel-in-progress: true
+  group: oracle-qt-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   QT_VERSION: ${{ inputs.qt_version || '6.5.3' }}
