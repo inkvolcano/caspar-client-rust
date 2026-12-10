@@ -85,7 +85,8 @@ timers. See `src/lib.rs` for how the pieces map.
   value stays the same, so the original sends `CALL ... LOOP` with an
   unchanged Loop (for each playing row, the Inspector's row first, then in
   selection order) and starts the row's Auto-Loop countdown again. The port
-  sends the CALL only for rows whose Loop changed (in row order) and keeps
+  sends the CALL only for rows whose Loop changed (in the order the rows
+  were created) and keeps
   the countdown. Test:
   `golden_edits_match_the_original` (`edit-loop-paste-props`). <!-- difference: onair/paste-properties-acts-on-changes -->
 
