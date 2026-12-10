@@ -21,6 +21,8 @@ pub mod color;
 pub mod config;
 pub mod dock;
 pub mod frame_stats;
+#[cfg(test)]
+mod gateway_parity;
 pub mod gpi;
 pub mod host;
 pub mod hosted;
@@ -49,7 +51,7 @@ pub mod startup;
 pub mod theme;
 pub mod window;
 
-pub use app::{run, CasparApp, Options};
+pub use app::{run, CasparApp, KeyRecording, Options};
 
 /// Installs the image loaders the shell uses (PNG icons in the panels), for
 /// tools that draw panels outside the window, such as `tests/visual`.
