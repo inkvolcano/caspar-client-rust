@@ -89,6 +89,7 @@ These were faults in the previous client that the rewrite found and does not rep
 - **A slow network share freezes the window.** With the as-run log folder or a server's media folder on a share that answered slowly, every PLAY (which writes an as-run line) and every rundown opened (which checks the media is there) held the whole window, and with it GPI and OSC triggers, until the share answered. Both now happen in the background: the as-run lines and the missing-media marks are the same, they just no longer make the window wait. Stopping a Live stream or an NDI source, and starting a clip's sound in the Preview, no longer pause the window either
 - **Recover Rundowns with ten rundowns open.** After a crash with all ten tabs in use, Open read the tenth recovered rundown over the ninth and then deleted every recovery copy, so one rundown was lost. All ten come back now
 - **Auto-save no longer freezes the window.** Every auto-save serialised every open rundown in the window's own time (about half a second with nine 2,000-item rundowns, at every auto-save even when nothing had changed); it is now written in the background
+- **The Clock changes on the second.** The clocks used to tick once a second from whenever the panel was opened, so they could show the time up to a second late and now and then skip or repeat a second. The digits now turn over on the second
 
 ---
 

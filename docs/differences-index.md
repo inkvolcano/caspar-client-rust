@@ -15,6 +15,7 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 563 entries: 494 of 501 behaviour entries have a test, 24 cannot be tested in CI, 38 are not behaviour.
 560 entries: 491 of 498 behaviour entries have a test, 24 cannot be tested in CI, 38 are not behaviour.
 560 entries: 490 of 497 behaviour entries have a test, 25 cannot be tested in CI, 38 are not behaviour.
+560 entries: 491 of 498 behaviour entries have a test, 24 cannot be tested in CI, 38 are not behaviour.
 
 ## caspar-amcp
 
@@ -397,7 +398,7 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
 | Entry | Test |
 | --- | --- |
-| `panel-status/duration-countdown-without-drop-frame-notation` [Duration countdown without drop-frame notation.](../crates/caspar-panel-status/DIFFERENCES.md#L6) | [`non_drop_frame_counts_down_too`](../crates/caspar-panel-status/src/duration.rs#L216)<br>[`duration_without_drop_frame_differs_on_purpose`](../crates/caspar-panel-status/tests/golden.rs#L85) |
+| `panel-status/duration-countdown-without-drop-frame-notation` [Duration countdown without drop-frame notation.](../crates/caspar-panel-status/DIFFERENCES.md#L6) | [`non_drop_frame_counts_down_too`](../crates/caspar-panel-status/src/duration.rs#L371)<br>[`duration_without_drop_frame_differs_on_purpose`](../crates/caspar-panel-status/tests/golden.rs#L85) |
 | `panel-status/http-log-lines-keep-n-from` [HTTP log lines keep `%N` from URLs and labels.](../crates/caspar-panel-status/DIFFERENCES.md#L10) | [`entries`](../crates/caspar-panel-status/src/http_log.rs#L200)<br>[`http_log_lines_match_except_for_resubstitution`](../crates/caspar-panel-status/tests/golden.rs#L133) |
 | `panel-status/performance-figures-every-system` [Performance figures on every system.](../crates/caspar-panel-status/DIFFERENCES.md#L15) | [`the_sampler_reads_this_machine`](../crates/caspar-panel-status/src/performance.rs#L634) |
 | `panel-status/unknown-stored-time-zones` [Unknown stored time zones.](../crates/caspar-panel-status/DIFFERENCES.md#L19) | [`stored_zones`](../crates/caspar-panel-status/src/clock.rs#L358) |
@@ -406,6 +407,13 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `panel-status/reference-picture-hover` [The reference-picture hover](../crates/caspar-panel-status/DIFFERENCES.md#L33) | [`the_hover_shows_the_hosts_picture_the_note_and_the_hint`](../crates/caspar-panel-status/tests/differences.rs#L76) |
 | `panel-status/process-menu-actions` [Process menu actions](../crates/caspar-panel-status/DIFFERENCES.md#L35) | [`confirmations`](../crates/caspar-panel-status/src/server_status.rs#L2139) |
 | `panel-status/no-stand-ins-left` [No stand-ins left.](../crates/caspar-panel-status/DIFFERENCES.md#L37) | [`starting_a_server_starts_its_scanner_too`](../crates/caspar-panel-status/src/server_status.rs#L2155)<br>[`the_shared_badge_colour_matches_the_old_stand_in_on_channels_0_to_999`](../crates/caspar-panel-status/tests/differences.rs#L139) |
+| `panel-status/clocks-turn-over-on-the-second` [The clocks turn over on the second.](../crates/caspar-panel-status/DIFFERENCES.md#L19) | [`the_digits_turn_over_on_the_second`](../crates/caspar-panel-status/tests/clock_layout.rs#L126) |
+| `panel-status/unknown-stored-time-zones` [Unknown stored time zones.](../crates/caspar-panel-status/DIFFERENCES.md#L26) | [`stored_zones`](../crates/caspar-panel-status/src/clock.rs#L469) |
+| `panel-status/symbols-drawn-not-typed` [Symbols drawn, not typed.](../crates/caspar-panel-status/DIFFERENCES.md#L29) | [`every_glyph_of_the_original_has_an_icon`](../crates/caspar-panel-status/src/icons.rs#L203) |
+| `panel-status/status-bar-messages-read-rich-text` [Status bar messages are read as rich text, as the original's label does,](../crates/caspar-panel-status/DIFFERENCES.md#L32) | [`the_line_reads_the_message_as_rich_text`](../crates/caspar-panel-status/src/status_bar.rs#L388)<br>[`every_message_reads_as_qt_shows_it`](../crates/caspar-panel-status/tests/status_bar_text.rs#L31) |
+| `panel-status/reference-picture-hover` [The reference-picture hover](../crates/caspar-panel-status/DIFFERENCES.md#L40) | [`the_hover_shows_the_hosts_picture_the_note_and_the_hint`](../crates/caspar-panel-status/tests/differences.rs#L76) |
+| `panel-status/process-menu-actions` [Process menu actions](../crates/caspar-panel-status/DIFFERENCES.md#L42) | [`confirmations`](../crates/caspar-panel-status/src/server_status.rs#L2131) |
+| `panel-status/no-stand-ins-left` [No stand-ins left.](../crates/caspar-panel-status/DIFFERENCES.md#L44) | [`starting_a_server_starts_its_scanner_too`](../crates/caspar-panel-status/src/server_status.rs#L2147)<br>[`the_shared_badge_colour_matches_the_old_stand_in_on_channels_0_to_999`](../crates/caspar-panel-status/tests/differences.rs#L139) |
 
 ## caspar-playout
 
@@ -747,6 +755,7 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `ui/light-open-menu-title-darker-blue` [Light's open menu title is a darker blue.](../crates/caspar-ui/DIFFERENCES.md#L200) | [`every_theme_keeps_menu_text_readable`](../crates/caspar-ui/src/theme/menu_chrome.rs#L348)<br>[`lights_open_title_is_fusions_blue_darkened_to_aa`](../crates/caspar-ui/src/theme/menu_chrome.rs#L368) |
 | `ui/light-menus-wide-enough-shortcuts` [Light's menus are wide enough for their shortcuts.](../crates/caspar-ui/DIFFERENCES.md#L203) | no test: egui sizes a popup to its entries; the window-chrome screenshots, which need the C++ app, show it |
 | `ui/panel-listed-two-layout-columns` [A panel listed in two layout columns](../crates/caspar-ui/DIFFERENCES.md#L205) | [`a_panel_in_two_columns_shows_once_in_the_last`](../crates/caspar-ui/src/dock.rs#L2235) |
+| `ui/panel-listed-two-layout-columns` [A panel listed in two layout columns](../crates/caspar-ui/DIFFERENCES.md#L205) | [`a_panel_in_two_columns_shows_once_in_the_last`](../crates/caspar-ui/src/dock.rs#L2076) |
 | `ui/holding-shift-asks-safe-start-windows` [Holding Shift asks for a safe start on Windows only.](../crates/caspar-ui/DIFFERENCES.md#L212) | [`shift_asks_for_a_safe_start_on_windows_only`](../crates/caspar-client/src/main.rs#L229) |
 | `ui/safe-start-question-platform-s-message` [The safe start question is the platform's message box](../crates/caspar-ui/DIFFERENCES.md#L216) | no test: a native message box needs a desktop and a person to answer it |
 | `ui/another-running-client-recognised-windows-only` [Another running client is recognised on Windows only](../crates/caspar-ui/DIFFERENCES.md#L219) | [`another_running_client_is_recognised_on_windows_only`](../crates/caspar-client/src/main.rs#L238) |
@@ -782,6 +791,7 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `ui/window-untouched-without-screens` [Nothing is moved or resized while the OS reports no screens](../crates/caspar-ui/DIFFERENCES.md#L380) | [`nothing_moves_while_the_session_reports_no_screens`](../crates/caspar-ui/src/window.rs#L855) |
 | `ui/other-windows-brought-back` [The Live window comes back from an unplugged monitor](../crates/caspar-ui/DIFFERENCES.md#L382) | [`the_live_window_comes_back_from_an_unplugged_monitor`](../crates/caspar-ui/src/window.rs#L957) |
 | `ui/columns-come-back-after-narrow-window` [Columns squeezed by a narrow window come back.](../crates/caspar-ui/DIFFERENCES.md#L384) | [`columns_squeezed_by_a_narrow_window_come_back_when_it_widens`](../crates/caspar-ui/src/dock.rs#L2361) |
+| `ui/columns-come-back-after-narrow-window` [Columns squeezed by a narrow window come back.](../crates/caspar-ui/DIFFERENCES.md#L384) | [`columns_squeezed_by_a_narrow_window_come_back_when_it_widens`](../crates/caspar-ui/src/dock.rs#L2140) |
 | `ui/new-window-frame-fitted-work-area` [A new window's frame is fitted inside the work area.](../crates/caspar-ui/DIFFERENCES.md#L389) | [`a_window_opening_at_250_percent_fits_its_frame_on_the_screen`](../crates/caspar-ui/src/window.rs#L1022) |
 | `ui/window-fits-screen-below-layout-minimum` [The window stays inside a screen smaller than the layout's minimum](../crates/caspar-ui/DIFFERENCES.md#L395) | [`below_every_minimum_the_columns_share_like_qsplitter`](../crates/caspar-ui/src/dock.rs#L2288) |
 | `ui/gl-context-across-rdp` [Not tested on real hardware here:](../crates/caspar-ui/DIFFERENCES.md#L401) | no test: needs a Windows RDP session and a GPU |

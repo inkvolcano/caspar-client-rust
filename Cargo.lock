@@ -1088,6 +1088,7 @@ dependencies = [
  "chrono-tz",
  "eframe",
  "egui",
+ "image",
  "log",
  "qtcompat",
  "sysinfo",

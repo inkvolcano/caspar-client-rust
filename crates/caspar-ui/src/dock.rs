@@ -1081,8 +1081,17 @@ pub fn column_handle(theme: &str) -> f32 {
 /// Live and NDI draw their whole `QTabWidget` themselves
 /// (`caspar_common::panel_tabs`: the CH 1 / video tabs and the ≡ corner), so
 /// a dock tab over it would be a second header (the C++ window shows only
-/// the panel's own; tools/visual/geometry, item 407).
-pub const NO_TITLE_TAB: &[&str] = &["StatusBar", "AudioLevels", "Preview", "Live", "NDI"];
+/// the panel's own; tools/visual/geometry, item 407). `DurationWidget`
+/// (iNews) is a bare widget too: its form is the counter's frame and bar
+/// row, with no tab widget, menu or margins (item 429).
+pub const NO_TITLE_TAB: &[&str] = &[
+    "StatusBar",
+    "AudioLevels",
+    "Preview",
+    "Live",
+    "NDI",
+    "Duration",
+];
 
 /// Whether `tab` is drawn under a title tab.
 pub fn has_title_tab(tab: &Tab) -> bool {
