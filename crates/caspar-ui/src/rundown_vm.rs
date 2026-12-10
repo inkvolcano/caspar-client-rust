@@ -458,7 +458,16 @@ impl CoreRundownVm {
         }
     }
 
+    /// `dropMimeData`: the whole drop is one `"Drag & Drop"` undo step
+    /// (`UndoScope`), so the paste and the removal of the dragged rows are
+    /// taken back together.
     fn drop_payload(&mut self, payload: DragPayload, anchor: Option<ViewId>, place: Place) {
+        self.rundown.begin_undo("Drag & Drop");
+        self.drop_payload_inner(payload, anchor, place);
+        self.rundown.end_undo();
+    }
+
+    fn drop_payload_inner(&mut self, payload: DragPayload, anchor: Option<ViewId>, place: Place) {
         let anchor = anchor.and_then(|a| self.id_of(a));
         match payload {
             DragPayload::RundownItems {

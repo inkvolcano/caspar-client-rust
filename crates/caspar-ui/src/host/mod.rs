@@ -12,3 +12,4 @@ pub mod ops;
 pub mod preview;
 pub mod repository;
 pub mod sheets;
+pub mod undo;

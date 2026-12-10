@@ -296,6 +296,37 @@ impl InspectorHosting {
         }
     }
 
+    /// One gesture on an Inspector field without drawing the panel, for
+    /// tests: the frame's selection sync, a press on `field`, then `write`
+    /// through the shell's [`InspectorHost`].
+    #[cfg(test)]
+    pub(crate) fn field_gesture(
+        &mut self,
+        vm: &mut CoreRundownVm,
+        shell: &mut ShellHost<'_>,
+        field: egui::Id,
+        write: impl FnOnce(&mut dyn InspectorHost),
+    ) {
+        let mut undo = std::mem::take(&mut self.undo);
+        let mut bridge = Bridge::new(vm, shell, &mut self.playout, &mut self.scans, None);
+        Self::sync(
+            &mut self.panel,
+            &mut self.simple,
+            &mut self.shown,
+            &mut undo,
+            &mut bridge,
+        );
+        undo.field_event(
+            caspar_panel_inspector::undo::FieldEvent::Press {
+                field,
+                popup_open: false,
+            },
+            &mut bridge,
+        );
+        write(&mut bridge);
+        self.undo = undo;
+    }
+
     /// Hands a changed selection to both panels, and keeps the undo watcher
     /// in step with the rundown: with no capture left (a rundown operation
     /// or an undo took it), the gesture in progress is over.
@@ -438,10 +469,7 @@ impl<'a, 'b> Bridge<'a, 'b> {
     /// Records an Inspector edit that is still open on the rundown, under
     /// the current row's name.
     fn commit_open_capture(&mut self) {
-        if self.vm.rundown().has_edit_capture() {
-            let description = step_description(self.current_item_label(TREE));
-            self.vm.edit(|r| r.commit_edit_capture_as(&description));
-        }
+        crate::host::undo::commit_inspector_edit(self.vm);
     }
 
     /// Opens the rundown's edit capture, named after the current row in case
