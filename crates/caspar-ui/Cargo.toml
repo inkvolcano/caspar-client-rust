@@ -9,4 +9,12 @@ description = "The client's window: egui + egui_dock shell, theme, layout and pa
 eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
 egui_dock = "0.23"
 qtcompat = { path = "../qtcompat" }
+caspar-core = { path = "../caspar-core" }
+caspar-db = { path = "../caspar-db" }
+caspar-gpi = { path = "../caspar-gpi" }
+caspar-rundown = { path = "../caspar-rundown" }
+tokio = { version = "1.54.1", features = ["rt"] }
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+
+[dev-dependencies]
+tokio = { version = "1.54.1", features = ["rt", "sync"] }
