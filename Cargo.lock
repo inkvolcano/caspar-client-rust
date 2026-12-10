@@ -963,6 +963,7 @@ name = "caspar-panel-rundown"
 version = "0.1.0"
 dependencies = [
  "caspar-common",
+ "caspar-panel-library",
  "caspar-web",
  "eframe",
  "egui",

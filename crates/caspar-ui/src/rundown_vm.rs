@@ -15,8 +15,8 @@ use std::collections::HashMap;
 use caspar_panel_rundown::keys::KeyCommand;
 use caspar_panel_rundown::menus::{ContextCommand, RundownCommand as MenuCommand};
 use caspar_panel_rundown::model::{
-    DisplaySettings, DragPayload, Group, ItemId as ViewId, Pane, RundownAction, RundownItem,
-    RundownTab, RundownView, TabId,
+    DisplaySettings, DragPayload, Gateway, Group, ItemId as ViewId, Pane, RundownAction,
+    RundownItem, RundownTab, RundownView, TabId,
 };
 use caspar_panel_rundown::RundownViewModel;
 use caspar_rundown::{BasicCommand, Clipboard, Item, ItemId, PasteOptions, Place, Rundown};
@@ -190,6 +190,29 @@ impl CoreRundownVm {
         row.note = c.note.clone();
         if let Some(color) = self.colors.get(&id) {
             row.color = color.clone();
+        }
+        if let Some(g) = c.gateway.as_ref() {
+            use chrono::Timelike;
+            let now = chrono::Local::now().time();
+            let now_ms = now.num_seconds_from_midnight() * 1000 + now.nanosecond() / 1_000_000;
+            let (exits, selected_exit) = self
+                .rundown
+                .gateway_exit_buttons(id, now_ms)
+                .unwrap_or_default();
+            // `setupGatewayBadge`'s colour per gateway type.
+            let badge_color = match item.type_name.as_str() {
+                "AUTOPLAYGATEWAY" => "rgba(0, 150, 136, 220)",
+                "COMMANDGATEWAY" => "rgba(180, 100, 40, 220)",
+                _ => "rgba(100, 80, 180, 220)",
+            };
+            row.gateway = Some(Gateway {
+                is_exit: g.is_exit,
+                badge_color: badge_color.to_string(),
+                exit_label: g.exit_label.clone(),
+                gateway_id: g.gateway_id.clone(),
+                exits,
+                selected_exit,
+            });
         }
         if item.is_group() {
             row.group = Some(Group {
@@ -427,7 +450,7 @@ impl CoreRundownVm {
             }
             DragPayload::RundownItems { .. } => self.waits("Dragging between rundowns"),
             DragPayload::LibraryItem(_) => self.waits("Dropping Library items"),
-            DragPayload::ImageFile(_) => {}
+            DragPayload::ImageFile(_) | DragPayload::LibraryData(_) => {}
         }
     }
 }
@@ -487,6 +510,15 @@ impl RundownViewModel for CoreRundownVm {
                     self.rundown.select(Some(id), &[id]);
                 }
             }
+            RundownAction::SelectGatewayExit { item, label, .. } => {
+                if let Some(id) = self.id_of(item) {
+                    self.rundown.select_gateway_exit(id, &label);
+                }
+            }
+            RundownAction::ReturnToEntrance { gateway_id, .. } => {
+                self.rundown.focus_jump_to_entrance(&gateway_id);
+            }
+            RundownAction::AddTemplateData { .. } => self.waits("Stored data on a template row"),
             RundownAction::SelectTab { .. } | RundownAction::FocusPane(_) => {}
             RundownAction::CloseTab { .. }
             | RundownAction::MoveTab { .. }
