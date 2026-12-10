@@ -94,9 +94,7 @@ fn until(what: &str, mut condition: impl FnMut() -> bool) {
 }
 
 fn model(name: &str, address: &str, port: i32) -> DeviceModel {
-    DeviceModel::new(
-        0, name, address, port, "", "", "", "", "No", 0, "", 0, 0,
-    )
+    DeviceModel::new(0, name, address, port, "", "", "", "", "No", 0, "", 0, 0)
 }
 
 fn core() -> ClientCore {
