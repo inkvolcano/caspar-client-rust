@@ -9,7 +9,7 @@ repository.workspace = true
 [dependencies]
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 log = "0.4"
-qtcompat = { path = "../qtcompat" }
+qtcompat = { path = "../qtcompat", features = ["net"] }
 socket2 = { version = "0.5", features = ["all"] }
 tokio = { version = "1", features = ["macros", "net", "rt", "sync", "time"] }
 tokio-tungstenite = { version = "0.24", default-features = false, features = ["handshake"] }

@@ -1,7 +1,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 //! CasparCG Client: the application entry (`src/Shell/Main.cpp`).
 //!
-//! Ported so far: the command line, the window, the fullscreen start, the
+//! Ported so far: App Nap off on macOS, the command line, the window, the fullscreen start, the
 //! database (`--sqlitepath`, `--dbmemory`, `~/.CasparCG/Client/Database.s3db`),
 //! the library and device managers, and the log file with its retention and
 //! crash records (`caspar-log`). Waiting on other crates: the startup guard
@@ -9,9 +9,12 @@
 
 use std::process::ExitCode;
 
+#[cfg(target_os = "macos")]
+mod app_nap;
+
 use std::path::PathBuf;
 
-use caspar_core::client::{database_location, DatabaseSource};
+use caspar_core::client::{database_location, home_dir, DatabaseSource};
 use caspar_ui::shell::{version, APPLICATION_NAME};
 
 /// `CommandLineArgs`.
@@ -113,13 +116,6 @@ fn parse(args: &[String]) -> Parsed {
     }
 }
 
-/// The user's home folder, as `QDir::homePath` gives it.
-fn home_dir() -> PathBuf {
-    std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("."))
-}
-
 /// `loadDatabase`: in memory with `--dbmemory`, else `--sqlitepath`, else
 /// `~/.CasparCG/Client/Database.s3db`.
 fn database_source(args: &CommandLineArgs, home: PathBuf) -> DatabaseSource {
@@ -135,6 +131,10 @@ fn show_help(program: &str) {
 }
 
 fn main() -> ExitCode {
+    // `AppNap appNap;` on Q_OS_MAC: held until main returns.
+    #[cfg(target_os = "macos")]
+    let _app_nap = app_nap::AppNap::new();
+
     let args: Vec<String> = std::env::args().collect();
     let program = args
         .first()
@@ -171,6 +171,7 @@ fn main() -> ExitCode {
         safe_start: false,
         fullscreen: args.fullscreen,
         rundown: args.rundown,
+        demo: false,
         database: Some(database),
     };
     match caspar_ui::run(options) {

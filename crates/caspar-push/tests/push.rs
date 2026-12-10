@@ -8,8 +8,8 @@
 
 mod common;
 
-use caspar_push::deps::sha1_hex;
 use caspar_push::http::Network;
+use caspar_push::job::sha1_hex;
 use caspar_push::settings::{Saved, Store, TargetRow};
 use caspar_push::window::PushWindow;
 use common::{percent_decode, query, write_file, Handler, Seen, Server, TempDir};
@@ -89,8 +89,7 @@ fn client(root: std::path::PathBuf) -> Arc<Handler> {
                     if entry.path().is_dir() {
                         walk(&entry.path(), &rel, out);
                     } else {
-                        let sha =
-                            caspar_push::deps::sha1_hex(&std::fs::read(entry.path()).unwrap());
+                        let sha = sha1_hex(&std::fs::read(entry.path()).unwrap());
                         out.push(format!(r#"{{"path":"{rel}","sha1":"{sha}"}}"#));
                     }
                 }

@@ -520,6 +520,25 @@ pub fn body_weight() -> Weight {
     }
 }
 
+/// The symbols and emoji the panels draw that neither Open Sans nor egui's
+/// own fonts (Ubuntu Light and its icon font) have, in the order they are
+/// tried after the face: text-style symbols first, then emoji (see
+/// `assets/fonts/README`).
+pub const SYMBOL_FONTS: [(&str, &[u8]); 2] = [
+    (
+        "CasparSymbols",
+        include_bytes!("../assets/fonts/CasparSymbols.ttf"),
+    ),
+    (
+        "NotoEmoji-Regular",
+        include_bytes!("../assets/fonts/NotoEmoji-Regular.ttf"),
+    ),
+];
+
+/// Symbols the panels draw that the fonts above must have (the full check
+/// over every panel's strings is `tests/glyphs.rs`).
+pub const SYMBOLS: &str = "→↺⇄⇅⇥≡⎙⏭⏱⏳⏸⏺■▣▤▲▶▸▼▾☐☑♪⚙⚠⚡✎✔✕✖➜⟳⤒⤓⧉📷🔁🔊🔌🔒🔓🔗🖼🟢🟥🧤";
+
 /// `loadFonts`: every face, the body face first in the proportional family.
 /// egui's own fonts stay behind them for symbols Open Sans lacks.
 pub fn fonts() -> FontDefinitions {
@@ -528,6 +547,18 @@ pub fn fonts() -> FontDefinitions {
         fonts
             .font_data
             .insert(stem.into(), Arc::new(FontData::from_static(bytes)));
+    }
+    // The symbols come straight after the face, before egui's fonts.
+    // Monospace keeps its own face first.
+    for (i, (name, bytes)) in SYMBOL_FONTS.into_iter().enumerate() {
+        fonts
+            .font_data
+            .insert(name.into(), Arc::new(FontData::from_static(bytes)));
+        let proportional = fonts.families.entry(FontFamily::Proportional).or_default();
+        proportional.insert(i, name.into());
+        let mono = fonts.families.entry(FontFamily::Monospace).or_default();
+        let at = mono.len().min(1 + i);
+        mono.insert(at, name.into());
     }
     let fallbacks = fonts
         .families
@@ -693,6 +724,36 @@ mod tests {
             "OpenSans-BoldItalic"
         );
         assert!(defs.families.contains_key(&FontFamily::Name(BOLD.into())));
+    }
+
+    /// The symbol fonts are in every family, behind the face and before
+    /// egui's.
+    #[test]
+    fn the_symbol_fonts_are_in_every_family() {
+        let defs = fonts();
+        for (family, chain) in &defs.families {
+            for (i, (name, _)) in SYMBOL_FONTS.iter().enumerate() {
+                let at = chain.iter().position(|f| f == name);
+                assert_eq!(at, Some(1 + i), "{family:?}: {chain:?}");
+            }
+        }
+    }
+
+    /// Every symbol is in one of the symbol fonts.
+    #[test]
+    fn the_symbol_fonts_have_their_glyphs() {
+        use read_fonts::{FontRef, TableProvider};
+        let cmaps: Vec<_> = SYMBOL_FONTS
+            .iter()
+            .map(|(_, bytes)| FontRef::new(bytes).expect("font").cmap().expect("cmap"))
+            .collect();
+        for c in SYMBOLS.chars() {
+            assert!(
+                cmaps.iter().any(|cmap| cmap.map_codepoint(c).is_some()),
+                "{c} U+{:04X} is in no symbol font",
+                c as u32
+            );
+        }
     }
 
     #[test]
