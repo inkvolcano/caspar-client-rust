@@ -211,6 +211,10 @@ pub struct LibraryPanel<V: LibraryViewModel> {
     trees: [Tree; 7],
     /// The tree that has keyboard focus.
     pub(crate) focus: Option<Page>,
+    /// Where the open tree was last drawn, for its keyboard stop.
+    pub(crate) tree_rect: egui::Rect,
+    /// The sort combo's widget id, to keep it out of the Tab order.
+    pub(crate) sort_combo_id: Option<egui::Id>,
     loaded: bool,
 }
 
@@ -243,6 +247,8 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                 Tree::default(),
             ],
             focus: None,
+            tree_rect: egui::Rect::NOTHING,
+            sort_combo_id: None,
             loaded: false,
         }
     }
