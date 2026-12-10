@@ -12,8 +12,8 @@
 
 use std::collections::BTreeMap;
 
-use crate::deps::PlayoutType;
 use crate::gpi_runtime::GpiHandle;
+use crate::interfaces::PlayoutType;
 
 /// The command fields the item reads (`GpiOutputCommand` and
 /// `AbstractCommand`).

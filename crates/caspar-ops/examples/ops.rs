@@ -10,7 +10,7 @@
 
 use std::collections::HashMap;
 
-use caspar_ops::deps::*;
+use caspar_ops::host::*;
 use caspar_ops::mock::{MockDevices, MockRundown};
 use caspar_ops::rundown_versions::RundownVersions;
 use caspar_ops::shotbox::{PlainFactory, ShotItem, ShotPlayout, Shotbox};

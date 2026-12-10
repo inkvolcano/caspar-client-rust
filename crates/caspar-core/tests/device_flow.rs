@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 
 use caspar_core::client::{open_database, DatabaseSource};
 use caspar_core::connection_test::success_text;
-use caspar_core::deps::DeviceModel;
 use caspar_core::events::{Event, RefreshLibraryEvent};
+use caspar_core::interfaces::DeviceModel;
 use caspar_core::{ClientCore, ConnectionTest, TestOutcome};
 
 /// A server that answers VERSION and INFO and reports every line it reads.

@@ -1018,7 +1018,12 @@ impl CasparApp {
             }
             Effect::Restyle => self.shell.reload_appearance(),
             Effect::ShowSettings => match self.services.as_mut() {
-                Some(services) => services.open_settings(""),
+                Some(services) => {
+                    services.set_template_rendering(
+                        self.hosted.media.preview.template_rendering_available(),
+                    );
+                    services.open_settings("")
+                }
                 None => self.show_settings = true,
             },
             Effect::ShowAbout => self.help.about = true,

@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use caspar_core::client::{open_database, DatabaseSource};
 use caspar_core::EventManager;
-use caspar_panel_settings::deps::{ServiceEvent, SettingsBackend, SettingsServices};
+use caspar_panel_settings::host::{ServiceEvent, SettingsBackend, SettingsServices};
 use caspar_panel_settings::rules::{CommonLayoutRules, CommonPanels};
 use caspar_panel_settings::settings_dialog::{Env, SettingsDialog};
 use caspar_sheets::Settings;

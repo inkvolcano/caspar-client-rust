@@ -15,15 +15,15 @@ use tokio::sync::mpsc;
 use tokio::time::Instant;
 
 use crate::bus::Subscription;
-use crate::deps::{
-    CasparData, CasparDevice, CasparMedia, CasparTemplate, CasparThumbnail, DeviceEvent,
-    DeviceModel, LibraryModel, SharedDevice, Store, ThumbnailModel,
-};
 use crate::device_manager::{DeviceManager, DeviceManagerEvent};
 use crate::event_manager::EventManager;
 use crate::events::{
     AutoRefreshLibraryEvent, DataChangedEvent, Event, MediaChangedEvent, RefreshLibraryEvent,
     StatusbarEvent, TemplateChangedEvent,
+};
+use crate::interfaces::{
+    CasparData, CasparDevice, CasparMedia, CasparTemplate, CasparThumbnail, DeviceEvent,
+    DeviceModel, LibraryModel, SharedDevice, Store, ThumbnailModel,
 };
 use crate::thumbnail_worker::ThumbnailWorker;
 use qtcompat::to_int_or_zero as to_int;

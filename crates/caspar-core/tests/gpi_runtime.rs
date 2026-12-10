@@ -9,8 +9,8 @@ mod common;
 
 use std::sync::{Arc, Mutex};
 
-use caspar_core::deps::{GpiDevice, GpiPortModel, GpoPortModel, PlayoutType, Store};
 use caspar_core::gpi_runtime::{run_worker, GpiEvent};
+use caspar_core::interfaces::{GpiDevice, GpiPortModel, GpoPortModel, PlayoutType, Store};
 use caspar_core::{
     GpiBindings, GpiCommand, GpiManager, GpiOutputFields, GpiOutputs, GpiRuntime, GpiUpdate,
 };

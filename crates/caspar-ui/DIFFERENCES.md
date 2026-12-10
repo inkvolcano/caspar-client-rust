@@ -291,7 +291,7 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
   writes it** (`caspar_web`), as the original logs it; a client without a
   database (the examples) has no network runtime and sends nothing.
 - **The Shotbox plays movies and stills only**: it keeps a copy of the row's
-  basic fields (`caspar_ops::deps::ItemData`), not the whole command, so other
+  basic fields (`caspar_ops::host::ItemData`), not the whole command, so other
   types report that they wait. Transitions of a Shotbox copy are the defaults.
 - **One player per rundown tab**, as each `RundownTreeWidget` runs its own
   items' timers; a closed tab's timers stop with it. The Shotbox has a player

@@ -15,7 +15,7 @@
 //! | Mark > All as Used / Unused | `setAllUsed` | `MarkAllAsUsed`/`MarkAllAsUnused` |
 //! | Go to Top / Bottom | `rundownGoTo(bottom)`; the active tab's `goToEdge` | `RundownAction::GoToEdge` on the focused tab |
 //! | Lock Rundown | `LockRundownEvent(checked)`; the focused tab's `setLocked` | `RundownCommand::Lock(checked)` |
-//! | Disable Commands | `setDisableCommands(checked)` on every server | [`set_disable_commands`](caspar_core::deps::CasparDevice::set_disable_commands) on every server |
+//! | Disable Commands | `setDisableCommands(checked)` on every server | [`set_disable_commands`](caspar_core::interfaces::CasparDevice::set_disable_commands) on every server |
 //! | Edit > Undo / Redo | the active tab's stack in the `QUndoGroup` | `Rundown::undo`/`redo` |
 //! | Copy / Paste Item Properties | `CopyItemPropertiesEvent` / `PasteItemPropertiesEvent` to the active tab | `RundownCommand::CopyItemProperties`/`PasteItemProperties` |
 //! | Allow Remote Triggering | `AllowRemoteTriggeringEvent(checked)`; the active tab's switch and its OSC subscriptions | `RundownCommand::AllowRemoteTriggering(checked)`; `remote_triggers` subscribes from the rundown |
@@ -250,7 +250,7 @@ fn focused_tab(rundown: &impl RundownViewModel) -> Option<caspar_panel_rundown::
 mod tests {
     use std::sync::{Arc, Mutex};
 
-    use caspar_core::deps::{CasparDevice, DeviceEvent, SharedDevice, Store};
+    use caspar_core::interfaces::{CasparDevice, DeviceEvent, SharedDevice, Store};
     use caspar_core::{Bus, Event, Subscription};
     use caspar_db::DeviceModel;
 
