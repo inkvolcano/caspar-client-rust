@@ -75,6 +75,8 @@ caspar-preview = { path = "../caspar-preview", features = ["mock"] }
 raw-window-handle = { workspace = true }
 caspar-updater = { path = "../caspar-updater", features = ["ui"] }
 if-addrs = "0.16"
+# qt_file_dialog: icon-theme SVGs drawn as Qt draws them (the module builds on every OS).
+resvg = { workspace = true }
 
 # The global menu bar, as the Qt client has on macOS (item 280, docs/parity/macos-menu-bar.md).
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -87,8 +89,6 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 gtk = { version = "0.19", optional = true }
 # native_cursor.rs: Qt's WM_CLASS and the theme's "dnd-move" cursor.
 x11rb = { version = "0.13", default-features = false, features = ["cursor"] }
-# qt_file_dialog: the icon theme's SVG icons.
-resvg = { workspace = true }
 
 [dev-dependencies]
 # src/row_text_oracle.rs reads patterns in tests/golden/row_text.known.

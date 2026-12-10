@@ -3,6 +3,8 @@
 //! search; today's log is followed as it is written.
 
 use caspar_common::os_window::OsWindow;
+use caspar_common::qt_chrome::QtScrollArea as _;
+use caspar_common::tool_tip::QtToolTip;
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -197,6 +199,25 @@ pub struct LogViewer {
     file: LogFile,
     last_follow: i64,
     shown: (String, String),
+    /// The text was set again since it was last drawn: the view goes to the
+    /// end or the top, as `refreshView` leaves it.
+    refreshed: bool,
+    /// The text view as last drawn: content height, visible height and
+    /// scroll offset, in points.
+    text_view: (f32, f32, f32),
+}
+
+/// Where `LogViewerDialog::refreshView` leaves the text after setting it
+/// again (`caspar_common::scroll_to::log_viewer_after_refresh`, item 424):
+/// at the end (`true`) when it was within two lines of the end, otherwise at
+/// the top. `view` is (content height, visible height, offset) before, in
+/// points; `line` is a line's height.
+fn after_refresh(view: (f32, f32, f32), line: f32) -> bool {
+    let (content, visible, offset) = view;
+    let line = line.max(1.0);
+    let value = (offset / line).round() as i64;
+    let max = ((content - visible).max(0.0) / line).ceil() as i64;
+    caspar_common::scroll_to::log_viewer_at_end(value, max)
 }
 
 impl LogViewer {
@@ -214,10 +235,53 @@ impl LogViewer {
             file: LogFile::default(),
             last_follow: 0,
             shown: (String::new(), String::new()),
+            refreshed: false,
+            text_view: (0.0, 0.0, 0.0),
         };
         viewer.fill_days(today);
         viewer.load(today);
         viewer
+    }
+
+    /// The log text in its scroll area, `max_height` high at most: after
+    /// a refresh at the end or the top, as [`after_refresh`] says.
+    /// Returns the area's id and its rectangle on screen.
+    fn text_area(&mut self, ui: &mut egui::Ui, max_height: f32) -> (egui::Id, egui::Rect) {
+        let mut area = egui::ScrollArea::both()
+            .id_salt("caspar-log-viewer-text")
+            .max_height(max_height)
+            .auto_shrink([false, false]);
+        let mut to_end = false;
+        if std::mem::take(&mut self.refreshed) {
+            let line = ui.text_style_height(&egui::TextStyle::Monospace);
+            to_end = after_refresh(self.text_view, line);
+            if !to_end {
+                area = area.vertical_scroll_offset(0.0);
+            }
+        }
+        let shown = area.show_qt(ui, |ui| {
+            ui.add(
+                egui::Label::new(RichText::new(&self.shown.0).monospace())
+                    .selectable(true)
+                    .extend(),
+            );
+            if to_end {
+                // The end of the new text as laid out, so the offset
+                // stays in range (past it egui rubber-bands back,
+                // showing nothing); drawn from the next frame.
+                ui.scroll_to_cursor_animation(
+                    Some(egui::Align::BOTTOM),
+                    egui::style::ScrollAnimation::none(),
+                );
+                ui.ctx().request_repaint();
+            }
+        });
+        self.text_view = (
+            shown.content_size.y,
+            shown.inner_rect.height(),
+            shown.state.clamped_offset().y,
+        );
+        (shown.id, shown.inner_rect)
     }
 
     fn fill_days(&mut self, today: NaiveDate) {
@@ -236,6 +300,7 @@ impl LogViewer {
                 folder
             };
             self.shown = (format!("No log files in {folder}"), String::new());
+            self.refreshed = true;
             return;
         }
         self.file.follow(today, self.following);
@@ -250,6 +315,7 @@ impl LogViewer {
             self.filter,
             &self.search,
         );
+        self.refreshed = true;
     }
 
     /// Draws the window, if open.
@@ -349,27 +415,16 @@ impl LogViewer {
                     {
                         self.search_changed_at = Some(now);
                     }
-                    ui.checkbox(&mut self.following, "Follow").on_hover_text(
-                        "Add new lines as the client writes them (today's log only).",
-                    );
+                    ui.checkbox(&mut self.following, "Follow")
+                        .qt_tooltip("Add new lines as the client writes them (today's log only).");
                 });
 
                 let bottom = 28.0;
                 // plainTextEditLog: a read-only QPlainTextEdit, one Tab stop.
-                let text = egui::ScrollArea::both()
-                    .stick_to_bottom(true)
-                    .max_height(ui.available_height() - bottom)
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        ui.add(
-                            egui::Label::new(RichText::new(&self.shown.0).monospace())
-                                .selectable(true)
-                                .extend(),
-                        );
-                    });
+                let (_, text_rect) = self.text_area(ui, ui.available_height() - bottom);
                 caspar_common::focus::tab_stop(
                     ui,
-                    text.inner_rect,
+                    text_rect,
                     egui::Id::unique("log-viewer-text"),
                     "Log",
                 );
@@ -489,6 +544,58 @@ mod tests {
                 "1 matching entries, of 5003 in this log."
             )
         );
+    }
+
+    // Qt: LogViewerDialog::refreshView, QPlainTextEdit::setPlainText (item 424)
+    #[test]
+    fn a_refresh_follows_the_end_only_from_near_it_else_goes_to_the_top() {
+        let line = 14.0;
+        // 100 lines, 20 shown: the end is 80 lines down.
+        let view = |at: f32| (100.0 * line, 20.0 * line, at * line);
+        assert!(after_refresh(view(80.0), line));
+        assert!(after_refresh(view(78.0), line));
+        assert!(!after_refresh(view(77.0), line));
+        assert!(!after_refresh(view(0.0), line));
+        // Opened: nothing drawn yet, at the end.
+        assert!(after_refresh((0.0, 0.0, 0.0), line));
+    }
+
+    /// Following the end keeps the offset inside the text, never past it
+    /// (egui would show empty space while it springs back).
+    #[test]
+    fn the_viewer_follows_the_end_without_overscrolling() {
+        let ctx = egui::Context::default();
+        let mut viewer = LogViewer::new(temp_folder("follow-end"), day(2026, 12, 10));
+        let lines = |n: usize| -> String { (0..n).map(|i| format!("line {i}\n")).collect() };
+        let mut seen = Vec::new();
+        for n in [200, 200, 260, 260, 260] {
+            if viewer.shown.0.lines().count() != n {
+                viewer.shown.0 = lines(n);
+                viewer.refreshed = true;
+            }
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(800.0, 600.0),
+                )),
+                ..Default::default()
+            };
+            let mut id = None;
+            let mut out = ctx.run_ui(input, |ui| id = Some(viewer.text_area(ui, 500.0).0));
+            out.textures_delta.clear();
+            let (content, visible, _) = viewer.text_view;
+            let offset = egui::scroll_area::State::load(&ctx, id.unwrap())
+                .unwrap()
+                .unclamped_offset()
+                .y;
+            assert!(
+                offset <= content - visible + 0.5,
+                "{offset} {content} {visible}"
+            );
+            seen.push((offset, content - visible));
+        }
+        let (offset, max) = *seen.last().unwrap();
+        assert!(max > 1000.0 && (offset - max).abs() < 0.5, "{seen:?}");
     }
 
     #[test]

@@ -5,6 +5,8 @@
 
 use crate::actions_dialog::{parse_color, DialogResult, SheetsActionsDialog};
 use crate::panel::{SheetsActionDef, SheetsPanelModel, POLL_CHOICES};
+use caspar_common::qt_chrome::QtScrollArea as _;
+use caspar_common::tool_tip::QtToolTip;
 use egui::{Color32, RichText, Stroke};
 
 /// The Sheets panel: the model and its dialog, drawn with egui.
@@ -124,7 +126,7 @@ impl SheetsPanel {
                     }
                 })
                 .response
-                .on_hover_text("Project (folder with project.js in a device template path)")
+                .qt_tooltip("Project (folder with project.js in a device template path)")
                 .accessible_name("Project (folder with project.js in a device template path)");
             if let Some(i) = picked {
                 self.model.select_project(i);
@@ -146,7 +148,7 @@ impl SheetsPanel {
                     }
                 })
                 .response
-                .on_hover_text("Sheet tab")
+                .qt_tooltip("Sheet tab")
                 .accessible_name("Sheet tab");
             if let Some(i) = picked {
                 self.model.select_tab(i);
@@ -156,7 +158,7 @@ impl SheetsPanel {
             // and for screen readers.
             if ui
                 .button("\u{21BB}")
-                .on_hover_text("Refresh sheet data")
+                .qt_tooltip("Refresh sheet data")
                 .accessible_name("Refresh sheet data")
                 .clicked()
             {
@@ -183,7 +185,7 @@ impl SheetsPanel {
                     }
                 })
                 .response
-                .on_hover_text("Auto-refresh interval")
+                .qt_tooltip("Auto-refresh interval")
                 .accessible_name("Auto-refresh interval");
             if let Some(seconds) = poll {
                 self.model.set_poll_seconds(seconds);
@@ -195,7 +197,7 @@ impl SheetsPanel {
                 .size(10.0)
                 .color(egui::Color32::from_rgba_unmultiplied(180, 180, 180, 180));
             ui.add(egui::Label::new(status).truncate())
-                .on_hover_text(&self.model.status);
+                .qt_tooltip(&self.model.status);
         });
     }
 
@@ -239,7 +241,7 @@ impl SheetsPanel {
                 egui::ScrollArea::both()
                     .id_salt(("sheets-table", self.model.render_key()))
                     .auto_shrink([false, false])
-                    .show(ui, |ui| {
+                    .show_qt(ui, |ui| {
                         egui::Grid::new(("sheets-grid", self.model.render_key()))
                             .striped(true)
                             .num_columns(shown.len() + usize::from(has_row_buttons))

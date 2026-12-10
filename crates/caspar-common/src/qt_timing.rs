@@ -29,9 +29,8 @@ pub const TOOLTIP_AWAKE_WAKE_UP_MS: u32 = 20;
 pub const TOOLTIP_FALL_ASLEEP_MS: u32 = 2000;
 
 /// `QTipLabel::hideTip`: after the pointer leaves the widget the tip stays
-/// this long. egui closes a tooltip on the frame the pointer leaves, and the
-/// tip's contents are gone by then, so the Rust client cannot linger; see
-/// DIFFERENCES.md (`ui/tooltip-hides-at-once-on-leave`).
+/// this long ([`TooltipClock::lingering`]; the window keeps drawing what the
+/// tip last showed).
 pub const TOOLTIP_HIDE_AFTER_LEAVE_MS: u32 = 300;
 
 /// `QTipLabel::restartExpireTimer`: how long a tooltip of `chars` UTF-16
@@ -121,17 +120,18 @@ pub struct TooltipClock {
     asleep_at: Option<f64>,
     /// The tip shown: whose, and when it expires.
     shown: Option<(u64, f64)>,
+    /// `hideTip`'s 300 ms timer: the tip that was left stays up until then.
+    linger_until: Option<f64>,
+    /// UTF-16 length of the wanted tip's text, for its expiry.
+    chars: usize,
     /// Expiry length of a tip, for tests to shorten.
-    expire_ms: f64,
+    expire_ms: Option<f64>,
 }
 
 impl TooltipClock {
     /// A clock with nothing running.
     pub fn new() -> Self {
-        Self {
-            expire_ms: f64::from(tooltip_expire_ms(0)),
-            ..Self::default()
-        }
+        Self::default()
     }
 
     fn asleep(&self, now: f64) -> bool {
@@ -144,10 +144,14 @@ impl TooltipClock {
         if self.asleep_at.is_some_and(|t| now >= t) {
             self.asleep_at = None;
         }
+        if self.linger_until.is_some_and(|t| now >= t) {
+            self.linger_until = None;
+        }
         if input.button || input.wheel || input.focus {
             // QTipLabel::eventFilter: hideTipImmediately; notify: both
             // timers stop.
             self.shown = None;
+            self.linger_until = None;
             self.wake_at = None;
             self.asleep_at = None;
         }
@@ -156,6 +160,7 @@ impl TooltipClock {
             self.asleep_at = None;
             if cfg!(target_os = "macos") {
                 self.shown = None;
+                self.linger_until = None;
             }
         }
         if input.moved {
@@ -170,18 +175,22 @@ impl TooltipClock {
         if !input.active {
             self.wake_at = None;
             self.shown = None;
-        }
-        // The pointer left the widget (egui has no tip for it now), or is
-        // on another widget whose tip has not come yet.
-        if self.shown.is_some_and(|(id, _)| Some(id) != wanted) {
-            self.shown = None;
+            self.linger_until = None;
         }
         if let Some((_, expires)) = self.shown {
             if now >= expires {
-                // expireTimer: hidden until the pointer moves again.
+                // expireTimer: hideTipImmediately, hidden until the pointer
+                // moves again.
                 self.shown = None;
                 self.wake_at = None;
             }
+        }
+        // The pointer left the widget (egui has no tip for it now), or is
+        // on another widget whose tip has not come yet: the Leave event's
+        // hideTip, which keeps the tip up 300 ms more.
+        if self.shown.is_some_and(|(id, _)| Some(id) != wanted) {
+            self.shown = None;
+            self.linger_until = Some(now + f64::from(TOOLTIP_HIDE_AFTER_LEAVE_MS));
         }
         if let Some(at) = self.wake_at {
             if now >= at {
@@ -191,11 +200,16 @@ impl TooltipClock {
                     // QToolTip::showText reuses the tip (restarting its
                     // expiry) only when tipChanged: the same widget's own
                     // tip keeps the expiry it had.
+                    let expire_ms = self
+                        .expire_ms
+                        .unwrap_or_else(|| f64::from(tooltip_expire_ms(self.chars)));
                     let expires = match self.shown {
                         Some((shown, at)) if shown == id => at,
-                        _ => now + self.expire_ms,
+                        _ => now + expire_ms,
                     };
                     self.shown = Some((id, expires));
+                    // The new tip replaces the one being hidden.
+                    self.linger_until = None;
                     self.asleep_at = Some(now + f64::from(TOOLTIP_FALL_ASLEEP_MS));
                 }
             }
@@ -207,19 +221,36 @@ impl TooltipClock {
         self.shown.is_some()
     }
 
+    /// Whether the tip the pointer just left is still up (`hideTip`'s
+    /// 300 ms): the window keeps drawing what it last showed.
+    pub fn lingering(&self) -> bool {
+        self.shown.is_none() && self.linger_until.is_some()
+    }
+
+    /// The UTF-16 length of the text of the tip wanted next, which sets how
+    /// long it stays up once shown (`QTipLabel::restartExpireTimer`).
+    pub fn set_chars(&mut self, chars: usize) {
+        self.chars = chars;
+    }
+
     /// When the clock next changes by itself (a wake-up, an expiry, falling
     /// asleep), so the window can ask for a frame then.
     pub fn next_change(&self) -> Option<f64> {
-        [self.wake_at, self.shown.map(|(_, t)| t), self.asleep_at]
-            .into_iter()
-            .flatten()
-            .reduce(f64::min)
+        [
+            self.wake_at,
+            self.shown.map(|(_, t)| t),
+            self.asleep_at,
+            self.linger_until,
+        ]
+        .into_iter()
+        .flatten()
+        .reduce(f64::min)
     }
 
     /// Shortens the expiry, for tests.
     #[doc(hidden)]
     pub fn with_expiry_ms(mut self, ms: f64) -> Self {
-        self.expire_ms = ms;
+        self.expire_ms = Some(ms);
         self
     }
 }
@@ -377,17 +408,48 @@ mod tests {
         assert_eq!(first_shown(&mut c, 105.0, 3000.0, Some(1)), None);
     }
 
-    // difference: ui/tooltip-hides-at-once-on-leave
     #[test]
-    fn leaving_the_widget_hides_and_inactive_windows_get_no_tips() {
+    fn leaving_the_widget_lingers_300_ms_and_inactive_windows_get_no_tips() {
         let mut c = TooltipClock::new();
         c.step(0.0, moved(), Some(1));
         first_shown(&mut c, 5.0, 1000.0, Some(1));
         c.step(1000.0, moved(), None);
         assert!(!c.visible());
+        assert!(c.lingering());
+        c.step(1299.0, active(), None);
+        assert!(c.lingering());
+        c.step(1300.0, active(), None);
+        assert!(!c.lingering());
+        // A click while it lingers hides it at once.
+        let mut c = TooltipClock::new();
+        c.step(0.0, moved(), Some(1));
+        first_shown(&mut c, 5.0, 1000.0, Some(1));
+        c.step(1000.0, moved(), None);
+        c.step(
+            1010.0,
+            TooltipInput {
+                button: true,
+                ..active()
+            },
+            None,
+        );
+        assert!(!c.lingering());
         let mut c = TooltipClock::new();
         c.step(0.0, moved(), Some(1));
         c.step(800.0, TooltipInput::default(), Some(1));
+        assert!(!c.visible());
+    }
+
+    #[test]
+    fn a_long_tip_stays_up_longer() {
+        // 150 UTF-16 units: 10 s + 40 ms x 50.
+        let mut c = TooltipClock::new();
+        c.set_chars(150);
+        c.step(0.0, moved(), Some(1));
+        let shown = first_shown(&mut c, 5.0, 1000.0, Some(1)).unwrap();
+        c.step(shown + 11_999.0, active(), Some(1));
+        assert!(c.visible());
+        c.step(shown + 12_000.0, active(), Some(1));
         assert!(!c.visible());
     }
 

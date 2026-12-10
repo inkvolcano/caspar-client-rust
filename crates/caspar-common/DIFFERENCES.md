@@ -133,6 +133,34 @@ element, checks repeated attributes after the whole tag, and words the `<`,
   the wait to a `child-reaper` thread; the program stays tracked, so the
   quit sequence still waits for it. <!-- difference: common/tracked-child-drop-waits-briefly -->
 
+## Scroll bars, rows and focus (`qt_chrome`, item 385)
+
+- **A rounded scroll bar handle's ends are antialiased by sampling**
+  (4 x 4 per pixel) where Qt computes exact coverage: the few pixels of
+  Curve's and Light's handle ends differ by a few levels. <!-- difference: common/qt-chrome-handle-end-antialiasing -->
+- **Keyboard focus shows egui's pressed look on buttons, check boxes and
+  combo boxes**, where Qt draws nothing. egui offers no hook; the Qt-style
+  controls (`caspar_widgets`, PR #272) will drop it. <!-- difference: common/qt-chrome-focus-pressed-look (no test: egui draws focus inside its own widgets) -->
+- **Template Push keeps egui's scroll bars.** The C++ Push tool sets no
+  style sheet, so its bars are the platform style's (Fusion on Linux, with
+  arrow buttons); the Rust tool installs no Qt chrome and `show_qt` falls
+  back to egui's own bars there rather than drawing the client's Flat bar
+  outside its lists. <!-- difference: common/qt-chrome-push-egui-bars (no test: a whole-window look, covered by the visual sweep) -->
+
+## Where lists scroll to (item 424, `scroll_to.rs`)
+
+Checked by `oracle/scroll_to/build.sh` (Qt 6.4.2 item views and plain text
+views as the C++ client sets them up); `tests/scroll_to.rs` replays it.
+
+- **The delay before a pressed row is scrolled into view uses Qt's default
+  double-click interval, not the system setting** (`delayed_auto_scroll_ms`).
+  Qt waits `QApplication::doubleClickInterval() + 100` ms, and on Windows and
+  macOS reads that interval from the system (`GetDoubleClickTime`,
+  `NSEvent.doubleClickInterval`). The port uses each system's default, 500 ms,
+  and the generic Unix theme's 400 ms elsewhere, so the scroll comes the same
+  time after the press unless the operator changed the system's double-click
+  speed. <!-- difference: common/delayed-scroll-default-double-click -->
+
 ## Wayland window frame (`src/wayland_frame.rs`; item 390)
 
 - **A right click on the drawn title bar opens no window menu.** Qt's
@@ -189,3 +217,41 @@ oracle runs Qt 6.4.2; the Windows client ships Qt 6.5.3.
   there is blue but does nothing on a click (checked by the oracle). The port
   opens it in a new browser tab and shows a hand pointer over it. nick's
   decision (2026-12-10). <!-- difference: common/markdown-links-open -->
+
+## Context menus from the keyboard (item 423, `context_key.rs`, `text_menu.rs`)
+
+See `docs/parity/context-menu-keys.md` for the Qt rules followed.
+
+- **A right click on a spin box that is not being typed in opens no menu.**
+  Qt opens the spin box menu on any right click. An Inspector number field
+  is an egui `DragValue`, which becomes a text field only once it has the
+  focus (Tab or a click), and only then does it have the menu, from the
+  Menu key or a right click. <!-- difference: common/spin-box-right-click-needs-focus (no test: an egui limit, DragValue draws no text field to open the menu on until it has the focus) -->
+- **A spin box menu's entries run as the keys egui fields take.** Qt calls
+  `QLineEdit::undo()` and friends; the Rust spin box menu replays Ctrl+Z,
+  Cut, Copy, Paste, Delete or Ctrl+A to the `DragValue`'s field, so what
+  each entry does is what that key does there (egui's undo groups typing
+  differently from Qt's). Text fields are `TextField`s, whose menu calls
+  Qt's ported engine directly. <!-- difference: common/text-menu-entries-are-keys -->
+- **In a spin box Redo is lost once the cursor moves.** egui's field undo records the
+  cursor with the text, so moving the cursor after an Undo drops what Redo
+  could bring back; Qt keeps it until the next edit. The menu's Undo and Redo
+  are enabled only when they would change the text, as in Qt, and one Undo
+  skips the cursor-only steps egui keeps in between. <!-- difference: common/text-menu-redo-lost-on-cursor-move (no test: an egui limit in TextEdit's undoer; the enable rule is tested by undo_and_redo_count_only_text_changes) -->
+
+## Left for later (item 423)
+
+- Menus opened from the keyboard and the text field menus use egui's menu
+  look until PR #366 (`caspar_common::menu` drawn like QMenu) merges; then
+  `context_key::popup` and `text_menu` draw their entries with it. <!-- difference: common/menus-opened-from-keyboard-text-field -->
+## Tooltips (item 402)
+
+- **A tooltip stays inside its own window** (`tool_tip`). Qt's `QTipLabel` is
+  a top-level window of its own: `placeTip` flips it left or up at the edge of
+  the screen under the pointer, and plain text wraps only when it is wider
+  than that screen. egui draws a tooltip inside the window it belongs to, so
+  here it flips at the edge of the main window or of the dialog's own OS
+  window, a plain tip wider than that window wraps at its width, and a tip in
+  a small dialog cannot run past the dialog's edge. Where the window has room
+  the tip sits exactly where Qt puts it (pointer + 2 px, one cursor height
+  down). <!-- difference: common/tooltips-stay-inside-their-window -->

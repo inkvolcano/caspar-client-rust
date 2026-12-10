@@ -5,6 +5,8 @@
 //! ImportDeviceDialog.{cpp,ui}.
 
 use caspar_commands::ptree::{self, Ptree, PtreeError};
+use caspar_common::qt_chrome::QtScrollArea as _;
+use caspar_common::tool_tip::QtToolTip;
 use egui::{Color32, Ui};
 
 use crate::host::{DeviceModel, OscOutputModel, SettingsBackend, SettingsServices};
@@ -639,7 +641,7 @@ impl DeviceDialog {
                             ui,
                             egui::Button::new("...").min_size(ui.available_size()),
                         )
-                        .on_hover_text(tip)
+                        .qt_tooltip(tip)
                         .clicked()
                         {
                             *browse = Some(which);
@@ -679,9 +681,15 @@ impl DeviceDialog {
                 });
                 r.cell(4, 2, |ui| {
                     ui.add_enabled_ui(form.preview, |ui| {
-                        ui.add_sized(
+                        let response = ui.add_sized(
                             ui.available_size(),
                             egui::DragValue::new(&mut form.preview_channel).range(1..=99),
+                        );
+                        caspar_common::text_menu::stepped(
+                            response,
+                            &mut form.preview_channel,
+                            1..=99,
+                            1.0,
                         )
                     });
                 });
@@ -695,9 +703,15 @@ impl DeviceDialog {
                 });
                 r.cell(4, 2, |ui| {
                     ui.add_enabled_ui(form.locked, |ui| {
-                        ui.add_sized(
+                        let response = ui.add_sized(
                             ui.available_size(),
                             egui::DragValue::new(&mut form.locked_channel).range(1..=99),
+                        );
+                        caspar_common::text_menu::stepped(
+                            response,
+                            &mut form.locked_channel,
+                            1..=99,
+                            1.0,
                         )
                     });
                 });
@@ -965,7 +979,7 @@ impl ImportDeviceDialog {
         // opens; its rows take clicks, not the focus.
         let tree = egui::ScrollArea::vertical()
             .max_height(300.0)
-            .show(ui, |ui| {
+            .show_qt(ui, |ui| {
                 egui::Grid::new("import grid")
                     .striped(true)
                     .num_columns(3)

@@ -1219,7 +1219,10 @@ fn a_focus_gateway_jumps_to_its_partner_in_another_tab() {
     assert_eq!(w.tab(tabs[1]).unwrap().rundown.current(), Some(partner));
     assert!(w.take_out().contains(&Out::Rundown {
         tab: tabs[1],
-        effect: Effect::ScrollTo { item: partner }
+        effect: Effect::ScrollTo {
+            item: partner,
+            hint: caspar_rundown::ScrollHint::EnsureVisible
+        }
     }));
 
     // And back from the exit to the entrance.
@@ -1306,7 +1309,10 @@ fn find_in_all_rundowns() {
     assert_eq!(w.tab(tabs[1]).unwrap().rundown.current(), Some(inner));
     assert!(w.take_out().contains(&Out::Rundown {
         tab: tabs[1],
-        effect: Effect::ScrollTo { item: inner }
+        effect: Effect::ScrollTo {
+            item: inner,
+            hint: caspar_rundown::ScrollHint::EnsureVisible
+        }
     }));
     // It wraps both ways.
     w.search_next();
