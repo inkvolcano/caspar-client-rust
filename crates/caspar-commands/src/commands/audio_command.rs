@@ -20,7 +20,9 @@ pub struct AudioCommand {
 impl Default for AudioCommand {
     fn default() -> Self {
         AudioCommand {
-            base: CommandBase::default(),
+            base: CommandBase::on_videolayer(
+                caspar_common::global::output::DEFAULT_AUDIO_VIDEOLAYER,
+            ),
             audio_name: defaults::audio::DEFAULT_NAME.to_string(),
             transition: defaults::mixer::DEFAULT_TRANSITION.to_string(),
             transition_duration: defaults::mixer::DEFAULT_DURATION,

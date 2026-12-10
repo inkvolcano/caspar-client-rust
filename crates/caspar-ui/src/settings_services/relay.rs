@@ -2,10 +2,9 @@
 //! [`caspar_sheets::relay::RelayClient`] (`RelayClient::getInstance()` in the
 //! original).
 //!
-//! The client polls on its own once started ([`RelayService::start`], called
-//! from `Main.cpp`'s place in [`crate::services::Services::start_background`]
-//! unless the start is a safe one), and again whenever the Templates tab is
-//! accepted. Test, Check now, Get packs and the check-in Test run on the
+//! The Sheets host ([`crate::host::sheets::HostedSheets`]) polls with the
+//! same client: it starts the timer at launch unless the start is a safe
+//! one, and again whenever Settings is accepted. Test, Check now, Get packs and the check-in Test run on the
 //! core's tokio runtime; what they report comes back through
 //! [`RelayService::poll`] as the dialog's `ServiceEvent`s, in the order the
 //! original's signals arrive: every `progress` line, then `packsListed` and
