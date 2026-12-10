@@ -44,3 +44,9 @@ pub mod theme;
 pub mod window;
 
 pub use app::{run, CasparApp, Options};
+
+/// Installs the image loaders the shell uses (PNG icons in the panels), for
+/// tools that draw panels outside the window, such as `tests/visual`.
+pub fn install_image_loaders(ctx: &eframe::egui::Context) {
+    egui_extras::install_image_loaders(ctx);
+}
