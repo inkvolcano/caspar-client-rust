@@ -821,6 +821,7 @@ dependencies = [
  "caspar-db",
  "caspar-gpi",
  "caspar-osc",
+ "caspar-repository",
  "futures-util",
  "qtcompat",
  "rusqlite",
@@ -1124,6 +1125,7 @@ dependencies = [
 name = "caspar-ui"
 version = "0.1.0"
 dependencies = [
+ "caspar-commands",
  "caspar-common",
  "caspar-core",
  "caspar-db",
@@ -1135,13 +1137,16 @@ dependencies = [
  "caspar-panel-rundown",
  "caspar-panel-settings",
  "caspar-panel-status",
+ "caspar-repository",
  "caspar-rundown",
  "caspar-updater",
+ "caspar-web",
  "chrono",
  "eframe",
  "egui_dock",
  "egui_extras",
  "image",
+ "log",
  "qtcompat",
  "read-fonts",
  "rfd",
