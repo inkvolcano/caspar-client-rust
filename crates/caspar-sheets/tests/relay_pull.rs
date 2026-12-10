@@ -12,13 +12,13 @@
 
 mod support;
 
-use caspar_sheets::deps::{MemorySettings, Settings, TemplatePacks};
 use caspar_sheets::relay::RelayClient;
+use caspar_sheets::InstallerPacks;
+use caspar_sheets::{MemorySettings, Settings, TemplatePacks};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::time::Duration;
-use support::installer::FsInstaller;
 
 /// caspar-updater's view of the settings, read from the same store.
 struct PublisherSettings(Arc<MemorySettings>);
@@ -129,7 +129,7 @@ fn serve(dir: &Path, port: u16, script: &str) -> Php {
 
 fn client(settings: &Arc<MemorySettings>) -> RelayClient {
     let s: Arc<dyn Settings> = settings.clone();
-    let packs: Arc<dyn TemplatePacks> = Arc::new(FsInstaller::new(s.clone()));
+    let packs: Arc<dyn TemplatePacks> = Arc::new(InstallerPacks::new(s.clone()));
     RelayClient::new(s, packs)
 }
 
@@ -546,7 +546,7 @@ async fn a_github_pull_end_to_end() {
             Arc::new(PublisherSettings(settings.clone())),
             Arc::new(PublisherSource {
                 settings: settings.clone(),
-                packs: Arc::new(FsInstaller::new(s)),
+                packs: Arc::new(InstallerPacks::new(s)),
             }),
             Arc::new(caspar_updater::http::ReqwestHttp::new()),
             |_| {},
@@ -653,7 +653,7 @@ async fn a_github_pull_end_to_end() {
             commit["message"], "Edited at the venue",
             "the commit carries the operator's message"
         );
-        let host = gethostname::gethostname().to_string_lossy().to_string();
+        let host = caspar_ops::template_installer::host_name();
         assert!(
             commit["author"]["name"]
                 .as_str()

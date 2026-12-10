@@ -213,6 +213,10 @@ impl CasparDevice for AmcpDevice {
     fn subscribe(&self) -> Subscription<DeviceEvent> {
         self.signals.subscribe()
     }
+
+    fn subscribe_written(&self) -> Option<Subscription<String>> {
+        Some(self.written.subscribe())
+    }
 }
 
 #[cfg(test)]
