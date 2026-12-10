@@ -29,8 +29,8 @@ over the C++ picture dimmed).
   child widget's place, for measuring.
 * **Rust.** [`tests/visual/media`](../../tests/visual/media/) (`caspar-visual-media`)
   draws `LivePanel`, `PreviewPanel`, `AudioLevelsPanel`, `NdiPanelView` and
-  `PresenterOutputDialog` with the shell's theme and fonts, a panel inside an
-  egui_dock tab with the shell's dock style, at the height the shell's layout
+  `PresenterOutputDialog` with the shell's theme and fonts, a panel inside a
+  `dock::PanelFrame` with the shell's frame style, at the height the shell's layout
   gives it; the picture is the tab's body (the C++ picture has no main-window
   dock title either). Settings are a fresh database's configuration
   (`DbSettings`, `RunSheet` as the shell has them); servers, thumbnails and OSC

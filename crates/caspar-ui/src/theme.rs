@@ -452,52 +452,27 @@ impl Palette {
         v
     }
 
-    /// The dock's tab bars, separators and drop overlay in the theme's colours.
-    pub fn dock_style(&self, style: &egui::Style) -> egui_dock::Style {
+    /// The panels' `QTabWidget` frames in the theme's colours: the tab bar,
+    /// the one title tab and the page ([`crate::dock::FrameStyle`]).
+    pub fn frame_style(&self, style: &egui::Style) -> crate::dock::FrameStyle {
         let c = |c: Rgba| c.to_color32();
-        let mut dock = egui_dock::Style::from_egui(style);
-        dock.tab_bar.bg_fill = c(self.window);
-        dock.tab_bar.hline_color = c(self.pane_line);
-        dock.tab_bar.corner_radius = CornerRadius::ZERO;
-        dock.tab_bar.height = tab_bar_height(style);
-        dock.separator.width = 4.0;
-        // egui_dock keeps both sides of every split at least `extra` tall
-        // (175 px by default), which evens out a column of short panels.
-        // A Qt column lets a panel be as short as its own size; here the
-        // floor is a panel showing just its tab bar.
-        dock.separator.extra = dock.tab_bar.height;
-        dock.separator.color_idle = c(self.window);
-        dock.separator.color_hovered = c(self.border);
-        dock.separator.color_dragged = c(self.accent);
-        dock.tab.tab_body.bg_fill = c(self.window);
-        dock.tab.tab_body.stroke = Stroke::NONE;
-        dock.tab.tab_body.corner_radius = CornerRadius::ZERO;
-        // A leaf without a title tab (`dock::NO_TITLE_TAB`) shows nothing
-        // in its place: no show-tab-bar triangle, no drag strip.
-        dock.buttons.show_tab_bar_size = 0.0;
-        dock.buttons.show_tab_bar_hover_expand = 0.0;
-        dock.tab.tab_body.hidden_tab_bar_drag_height = Some(0.0);
-        dock.tab.hline_below_active_tab_name = false;
-        dock.tab.active.bg_fill = c(self.tab_selected);
-        dock.tab.active.text_color = c(if self.high_contrast {
-            self.selected_text
-        } else {
-            self.text
-        });
-        dock.tab.active.outline_color = c(self.border);
-        dock.tab.active.corner_radius = CornerRadius::ZERO;
-        dock.tab.focused = dock.tab.active.clone();
-        dock.tab.inactive.bg_fill = c(self.tab);
-        dock.tab.inactive.text_color = c(self.text_dim);
-        dock.tab.inactive.outline_color = c(self.border);
-        dock.tab.inactive.corner_radius = CornerRadius::ZERO;
-        dock.tab.hovered = dock.tab.inactive.clone();
-        dock.tab.hovered.text_color = c(self.text);
-        dock.tab.active_with_kb_focus = dock.tab.active.clone();
-        dock.tab.focused_with_kb_focus = dock.tab.active.clone();
-        dock.tab.inactive_with_kb_focus = dock.tab.inactive.clone();
-        dock.overlay.selection_color = c(self.selection);
-        dock
+        crate::dock::FrameStyle {
+            bar_height: tab_bar_height(style),
+            bar_fill: c(self.window),
+            bar_line: c(self.pane_line),
+            page_fill: c(self.window),
+            page_margin: 4.0,
+            tab: crate::dock::TabLook {
+                fill: c(self.tab_selected),
+                text: c(if self.high_contrast {
+                    self.selected_text
+                } else {
+                    self.text
+                }),
+                outline: c(self.border),
+            },
+            font: TextStyle::Button.resolve(style),
+        }
     }
 }
 
@@ -843,18 +818,9 @@ mod tests {
 
     // difference: ui/unknown-theme-values-flat
     #[test]
-    fn a_dock_split_lets_a_panel_be_as_short_as_its_tab_bar() {
-        // egui_dock's default floor (175 px each side of a split) evened out
-        // the side columns, hiding the Inspector's Label field.
-        for theme in Theme::ALL {
-            let dock = theme.palette().dock_style(&egui::Style::default());
-            assert_eq!(
-                dock.separator.extra,
-                dock.tab_bar.height,
-                "{}",
-                theme.name()
-            );
-        }
+    fn an_unknown_theme_value_is_flat() {
+        assert_eq!(Theme::from_config("Plasma"), Theme::Flat);
+        assert_eq!(Theme::from_config(""), Theme::Flat);
     }
 
     #[test]
@@ -921,9 +887,8 @@ mod tests {
             apply(&ctx, Theme::Flat, px);
             Theme::Flat
                 .palette()
-                .dock_style(&ctx.global_style())
-                .tab_bar
-                .height
+                .frame_style(&ctx.global_style())
+                .bar_height
         };
         assert_eq!(height(12.0), 21.0, "the original's 21 px at the default");
         assert_eq!(height(10.0), 21.0, "never below the original's");

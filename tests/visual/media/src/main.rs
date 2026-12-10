@@ -10,8 +10,9 @@
 //!
 //! What is the same as the shell: the panels (`LivePanel`, `PreviewPanel`,
 //! `AudioLevelsPanel`, `NdiPanelView`, `PresenterOutputDialog`), the theme
-//! and fonts (`caspar_ui::theme`), the dock tab around a panel (egui_dock
-//! with the theme's dock style; the picture is the tab's body, as the C++
+//! and fonts (`caspar_ui::theme`), the panel frame around a panel
+//! (`caspar_ui::dock::PanelFrame` with the theme's frame style; the picture
+//! is the frame's page, as the C++
 //! picture is the widget without the main window's dock title), and the
 //! settings, which are a fresh database's configuration rows as in the C++
 //! harness. Servers, thumbnails and OSC are the crate's in-memory stand-ins
@@ -156,7 +157,6 @@ type Shot = Arc<Mutex<Option<Arc<egui::ColorImage>>>>;
 struct App {
     panel: Panel,
     db: Arc<Database>,
-    dock: egui_dock::DockState<&'static str>,
     theme: Theme,
     out: PathBuf,
     /// Where the panel was drawn, in points, last frame.
@@ -205,23 +205,9 @@ fn draw(panel: &mut Panel, ui: &mut egui::Ui, db: &mut Arc<Database>) {
     }
 }
 
-impl egui_dock::TabViewer for Viewer<'_> {
-    type Tab = &'static str;
-
-    fn id(&mut self, tab: &mut Self::Tab) -> egui::Id {
-        egui::Id::unique(*tab)
-    }
-
-    fn title(&mut self, tab: &mut Self::Tab) -> egui::WidgetText {
-        (*tab).into()
-    }
-
-    fn ui(&mut self, ui: &mut egui::Ui, _tab: &mut Self::Tab) {
+impl Viewer<'_> {
+    fn ui(&mut self, ui: &mut egui::Ui) {
         *self.body = draw_in(self.panel, ui, self.db, self.height);
-    }
-
-    fn is_closeable(&self, _tab: &Self::Tab) -> bool {
-        false
     }
 }
 
@@ -275,20 +261,17 @@ impl eframe::App for App {
                     });
                     return;
                 }
-                let dock_style = palette.dock_style(ui.style());
+                let frame_style = palette.frame_style(ui.style());
                 let mut viewer = Viewer {
                     panel: &mut self.panel,
                     db: &mut self.db,
                     body: &mut self.body,
                     height: self.height,
                 };
-                egui_dock::DockArea::new(&mut self.dock)
-                    .style(dock_style)
-                    .show_close_buttons(false)
-                    .show_add_buttons(false)
-                    .show_leaf_close_all_buttons(false)
-                    .show_leaf_collapse_buttons(false)
-                    .show_inside(ui, &mut viewer);
+                let rect = ui.max_rect();
+                caspar_ui::dock::PanelFrame::show(ui, rect, &frame_style, "Panel", |ui, _| {
+                    viewer.ui(ui)
+                });
             });
 
         let taken = self.shot.lock().unwrap().take();
@@ -299,7 +282,7 @@ impl eframe::App for App {
         }
         self.frames += 1;
         if self.frames == 2 {
-            // The dock's margins take from the window: widen it so the panel
+            // The frame's margins take from the window: widen it so the panel
             // gets the scene's width.
             let short = self.width - self.body.width();
             if short.abs() > 0.1 {
@@ -441,7 +424,6 @@ fn main() {
     let app = App {
         panel,
         db,
-        dock: egui_dock::DockState::new(vec!["Panel"]),
         theme,
         out,
         body: egui::Rect::NOTHING,

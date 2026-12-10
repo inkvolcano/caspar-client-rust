@@ -3,7 +3,7 @@
 //! The C++ reads the layout rows from the configuration and builds Qt layouts
 //! straight away. Here the same reading produces a [`Layout`], a plain
 //! description of the columns, what is in them and how big each piece wants to
-//! be; [`crate::dock`] turns it into an `egui_dock` tree. Keeping the decisions
+//! be; [`crate::dock`] places and draws it. Keeping the decisions
 //! here lets them be tested without a window.
 //!
 //! What the configuration says:

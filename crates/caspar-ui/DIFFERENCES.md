@@ -207,9 +207,6 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
   `WM_NCHITTEST` itself so the top 6 px of the client area resize the window
   (Windows 11's border is 1 px). winit draws the system frame and its own
   hit-testing, so the extra zone is not there. <!-- difference: ui/no-nativeevent-resize-zone (no test: Windows window-manager hit testing; nothing to call in a test) -->
-- **No `PanelResizeHandle`.** The original puts a drag handle under each
-  fixed-height side panel. The dock's own splitters resize here, with
-  `dock::enforce_min_widths` and the layout's panel heights. <!-- difference: ui/no-panelresizehandle -->
 - **No `WheelGuard`.** It stops a wheel over an unfocused spin box, combo box
   or slider from changing it and passes the wheel to the scroll area. egui's
   combo boxes, drag values and sliders take no wheel input, so the page
@@ -231,8 +228,8 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   them off ("Shift" for `Shift+C`); egui sizes the menu to its entries. <!-- difference: ui/light-menus-wide-enough-shortcuts (no test: egui sizes a popup to its entries; the window-chrome screenshots, which need the C++ app, show it) -->
 - **A panel listed in two layout columns** shows once, in the last column, as
   the original's reparenting leaves it; the layout model still lists it in
-  both (`layout::build` matches the C++ data), and `dock::plan` drops the
-  earlier one. <!-- difference: ui/panel-listed-two-layout-columns -->
+  both (`layout::build` matches the C++ data), and `dock::PanelDock::new`
+  drops the earlier one. <!-- difference: ui/panel-listed-two-layout-columns -->
 
 ## Startup guard and OSC remote triggering (`src/startup.rs`, `src/remote.rs`)
 
@@ -384,9 +381,10 @@ Remote Desktop session or a monitor coming and going:
   session) or while the window is minimized (Windows reports it at -32000,-32000). <!-- difference: ui/window-untouched-without-screens -->
 - **The Live window comes back from an unplugged monitor** too, to the middle of the primary
   screen, as the main window does. <!-- difference: ui/other-windows-brought-back -->
-- **Columns squeezed by a narrow window come back.** The column minimums (`dock::MinWidths`) remember
-  the width each column had before the window narrowed and give it back when the window widens, as
-  a QSplitter column with no stretch keeps its width. A column dragged meanwhile keeps where it was
+- **Columns squeezed by a narrow window come back.** A side column keeps its own width
+  (`dock::PanelDock::column_widths`): a window narrower than the columns squeezes them only for as
+  long as it is narrow, and they are as wide as before when it widens, as a QSplitter column with no
+  stretch keeps its width. A column dragged meanwhile keeps where it was
   dropped (within its minimum). <!-- difference: ui/columns-come-back-after-narrow-window -->
 - **A new window's frame is fitted inside the work area.** The window shrinks so that its frame
   (title bar and borders) fits, not only its inside, and a window that opens past the right or

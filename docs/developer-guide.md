@@ -130,8 +130,9 @@ see all of it.
   block and a test for it. See [unsafe.md](unsafe.md) for the list and the
   rules; `tools/unsafe-audit.py` checks them in CI.
 - **Runtime choices.** tokio for network I/O, rusqlite for the database
-  (same schema and the 55 change scripts as text), egui + egui_dock for the
-  window, `libloading` for the NDI runtime (loaded at run time as the original
+  (same schema and the 55 change scripts as text), egui for the
+  window (panels laid out by `caspar_ui::dock`, a port of the C++ splitter
+  and box layouts, not a docking library), `libloading` for the NDI runtime (loaded at run time as the original
   does), cpal for audio out.
 
 ### Names
@@ -226,7 +227,7 @@ outside itself through a trait it declares, for example
 
 ```mermaid
 flowchart LR
-    dock["egui_dock tab<br/>(registry id, e.g. Clock)"] --> kind["panels::PanelKind::from_id<br/>(MainWindow::widgetById)"]
+    dock["dock::PanelDock box<br/>(registry id, e.g. Clock)"] --> kind["panels::PanelKind::from_id<br/>(MainWindow::widgetById)"]
     kind --> draw["panels::draw<br/>one match arm per kind"]
     draw --> guard["panel_guard<br/>(a panic stays in the panel)"]
     guard --> panel["hosted.clock.ui(ui, host)"]
@@ -631,8 +632,8 @@ cargo doc --workspace --no-deps --open
 Versions shared by several crates live in `[workspace.dependencies]`; see
 [dependencies.md](dependencies.md) for the rules, the feature flags and how
 test-only code is kept out of release builds, and for Dependabot and the
-MSRV (`rust-version`, checked by the `msrv` CI job). Upgrading egui or
-egui_dock is a port of its own: see [upgrading-egui.md](upgrading-egui.md),
+MSRV (`rust-version`, checked by the `msrv` CI job). Upgrading egui is a
+port of its own: see [upgrading-egui.md](upgrading-egui.md),
 including how to check the panels visually.
 
 ## Releases
