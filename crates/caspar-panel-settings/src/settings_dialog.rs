@@ -1786,7 +1786,11 @@ impl SettingsDialog {
                     return;
                 }
                 let mut value = int_value(&env.backend.config(row.id), min, max, read);
-                let response = spin(&mut value, ui);
+                // The interval is only editable while the Library refreshes
+                // on its own (autoSynchronizeChanged).
+                let enabled = row.id != "RefreshLibraryInterval"
+                    || env.backend.config("AutoRefreshLibrary") == "true";
+                let response = ui.add_enabled_ui(enabled, |ui| spin(&mut value, ui)).inner;
                 if response.changed() {
                     self.write(env, row.id, &value.to_string());
                 }
