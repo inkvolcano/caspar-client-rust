@@ -256,6 +256,7 @@ mod os {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use caspar_common::qt_chrome::QtScrollArea as _;
 
     #[test]
     fn the_reference_row_is_the_rundowns() {
@@ -430,7 +431,7 @@ mod tests {
                     .auto_shrink([false, false])
                     .animated(false)
                     .wheel_scroll_multiplier(caspar_common::wheel::multiplier(ui.ctx(), factor))
-                    .show_rows(ui, row_height, 500, |ui, range| {
+                    .show_rows_qt(ui, row_height, 500, |ui, range| {
                         for row in range {
                             ui.add_sized(
                                 [200.0, row_height],
