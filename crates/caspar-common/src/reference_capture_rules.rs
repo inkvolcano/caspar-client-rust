@@ -16,7 +16,7 @@
 
 use std::cmp::Ordering;
 
-use crate::qt_extra::trimmed;
+use qtcompat::string::trimmed;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Setting {

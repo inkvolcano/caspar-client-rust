@@ -149,15 +149,14 @@ fn column_db_key(col: &str) -> Option<&'static str> {
 
 /// `QString::split(",", Qt::SkipEmptyParts)`.
 fn split_skip_empty(value: &str) -> Vec<String> {
-    value
-        .split(',')
-        .filter(|s| !s.is_empty())
+    qtcompat::string::split_skip_empty(value, ",")
+        .into_iter()
         .map(str::to_string)
         .collect()
 }
 
 fn to_int(value: &str) -> i32 {
-    qtcompat::to_int(value).unwrap_or(0)
+    qtcompat::to_int_or_zero(value)
 }
 
 struct Reader<'a, P: PanelSource> {

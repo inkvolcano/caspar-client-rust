@@ -640,7 +640,7 @@ fn faded(color: Color32, opacity: f32) -> Color32 {
 }
 
 fn rgba(c: Rgba) -> Color32 {
-    c.to_egui()
+    crate::qt::to_egui(c)
 }
 
 #[allow(clippy::too_many_arguments)]

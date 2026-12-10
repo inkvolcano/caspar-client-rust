@@ -92,7 +92,15 @@ pub fn pump(
     for event in devices.drain() {
         deliver_device(panel, &event);
     }
-    loop {
+    // The panel's handlers only re-read lists, so this settles in two or
+    // three rounds. The cap turns a handler that starts re-firing into a
+    // visible failure instead of a frozen frame.
+    const MAX_ROUNDS: usize = 16;
+    for round in 0.. {
+        debug_assert!(round < MAX_ROUNDS, "Library bus traffic did not settle");
+        if round >= MAX_ROUNDS {
+            break;
+        }
         let outgoing = panel.view_model_mut().take_events();
         for event in outgoing {
             events.fire(to_core(event));

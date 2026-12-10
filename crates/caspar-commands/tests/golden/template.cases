@@ -1,0 +1,25 @@
+# flags|key=value...  s stored data, j json, u uppercase, 0/1/2 newline behaviour
+2|f0=Hello|f1=World
+2|f0=a<b>&c"d'e
+2|f0=line one\nline two
+2|f0=line one\r\nline two\rthree
+0|f0=line one\nline two\r\nthree
+1|f0=line one\nline two\r\nthree\ttab
+2u|f0=straße|f1=hello
+2|f0=back\\slash
+j|f0=Hello|f1=Wo"rld
+ju|f0=Hello|f1=world
+j|f0=a\nb|f1=back\\slash
+j|f1=one|f0=two
+j|f0=x|f0=y
+j
+2
+s|f0=<templateData>raw</templateData>|f1=ignored
+s
+su|f0=lower
+2|f0=
+2|f0=é ü 日本
+j|f0=é ü 日本|f1=\x01
+j|f0=\x1f\x7f\x08\x0c|f1=\xE2\x80\xA8
+j|b=1|a=2|B=3|é=4|Z=5
+2|#VALUE=x|k=#KEY

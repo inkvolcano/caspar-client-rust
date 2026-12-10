@@ -4,7 +4,8 @@
 use std::sync::{Arc, Mutex};
 
 use crate::deps::{osc_defaults, OscWebSocketListener, Store};
-use crate::qt::{lock, to_int};
+use crate::sync::lock;
+use qtcompat::to_int_or_zero as to_int;
 
 /// `new OscWebSocketListener(parent)`.
 pub type OscWebSocketListenerFactory<L> = Box<dyn Fn() -> Arc<L> + Send + Sync>;

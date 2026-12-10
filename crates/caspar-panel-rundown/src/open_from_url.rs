@@ -1,0 +1,494 @@
+//! Port of `src/Widgets/Rundown/OpenRundownFromUrlDialog` and of the download
+//! half of `RundownTreeWidget::openRundownFromUrl` / `doOpenRundownFromUrl`.
+//!
+//! The repository serves a plain-text listing: one rundown URL per line. The
+//! dialog fetches it from the `RundownRepository` setting (the host reads it
+//! from the database and passes it in), lists each URL under the last segment
+//! of its path, and gives back the URL of the selected row. The host then
+//! opens a new rundown tab and downloads that URL with [`download_rundown`],
+//! which also gives the MD5 the original keeps to notice remote changes, and
+//! subscribes to the repository at [`repository_host`] for
+//! [`subscription`]'s rundown and profile.
+//!
+//! What the original does that may look odd, kept on purpose:
+//!
+//! - The listing's last line is always dropped (`rundowns.removeLast()`), so a
+//!   listing without a trailing newline loses its last rundown.
+//! - The HTTP status is not looked at: an error page's lines are listed too,
+//!   and a network error lists nothing. No message is shown either way.
+//! - Enter, the OK button and a double-click accept even with no row selected;
+//!   the path is then empty and the host opens nothing.
+
+use std::sync::Arc;
+
+use caspar_web::client::{Client, Reply};
+use caspar_web::http::Method;
+use md5::{Digest, Md5};
+use qtcompat::url::recode;
+use qtcompat::url::QUrl;
+use tokio::sync::oneshot;
+
+/// `windowTitle` in OpenRundownFromUrlDialog.ui.
+pub const WINDOW_TITLE: &str = "Open Rundown from repository";
+/// The dialog's geometry in the .ui file.
+pub const DEFAULT_SIZE: [f32; 2] = [679.0, 521.0];
+/// `setColumnWidth(0, 25)`.
+pub const ICON_COLUMN_WIDTH: f32 = 25.0;
+/// `headerDefaultSectionSize` in the .ui file (the Name column).
+pub const NAME_COLUMN_WIDTH: f32 = 350.0;
+/// The OK button's text; `&O` makes Alt+O its shortcut.
+pub const OK_TEXT: &str = "OK";
+
+/// One row of the dialog: column 1 (Name) and the hidden column 3 (Url).
+/// Column 2 (Description) is always empty in the original.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ListedRundown {
+    pub name: String,
+    pub url: String,
+}
+
+/// `QUrl(rundown).path().split("/").last()`: the fully decoded last path
+/// segment, empty when the URL ends in `/` or has no path.
+pub fn listing_name(url: &str) -> String {
+    let parsed = QUrl::parse(url);
+    let path = recode::recoded(parsed.path(), recode::FULLY_DECODED, &[]);
+    path.rsplit('/').next().unwrap_or_default().to_string()
+}
+
+/// `OpenRundownFromUrlDialog::finished`: the reply body split on `\n`, the
+/// last piece dropped, one row per remaining line (empty lines included).
+pub fn parse_listing(data: &str) -> Vec<ListedRundown> {
+    let mut lines: Vec<&str> = data.split('\n').collect();
+    lines.pop();
+    lines
+        .into_iter()
+        .map(|line| ListedRundown {
+            name: listing_name(line),
+            url: line.to_string(),
+        })
+        .collect()
+}
+
+/// `QNetworkAccessManager::get(QNetworkRequest(QUrl(url)))`, as both the
+/// dialog and the rundown download make it. Must run inside a tokio runtime.
+pub async fn fetch(client: &Client, url: &str) -> Reply {
+    client.execute(Method::Get, QUrl::parse(url), None).await
+}
+
+/// The rundown text the original hands to `pasteXml`, with the hash it keeps.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RemoteRundown {
+    /// `QString::fromUtf8(reply->readAll())`.
+    pub data: String,
+    /// `QCryptographicHash::hash(data.toUtf8(), Md5).toHex()`.
+    pub hex_hash: String,
+}
+
+/// The `hexHash` of `doOpenRundownFromUrl`: lower-case hex MD5 of the text
+/// re-encoded as UTF-8.
+pub fn rundown_hash(data: &str) -> String {
+    let digest = Md5::digest(data.as_bytes());
+    let mut hex = String::with_capacity(32);
+    for b in digest {
+        hex.push_str(&format!("{b:02x}"));
+    }
+    hex
+}
+
+/// `RundownTreeWidget::openRundownFromUrl`'s download, finished as
+/// `doOpenRundownFromUrl` finishes it (minus the tree, which is the rundown's).
+pub async fn download_rundown(client: &Client, url: &str) -> RemoteRundown {
+    let reply = fetch(client, url).await;
+    RemoteRundown {
+        hex_hash: rundown_hash(&reply.body),
+        data: reply.body,
+    }
+}
+
+/// `QUrl(url).host()`: the address the rundown's `RepositoryDevice` connects to.
+pub fn repository_host(url: &str) -> String {
+    QUrl::parse(url).host()
+}
+
+/// `repositoryConnectionStateChanged`: the URL split on `/`, the last piece is
+/// the rundown and the one before it the profile, passed to
+/// `RepositoryDevice::subscribe(rundown, profile)`. `None` where the original
+/// would call `takeLast()` on an empty list (a URL without a `/`).
+pub fn subscription(url: &str) -> Option<(String, String)> {
+    let mut parts: Vec<&str> = url.split('/').collect();
+    let rundown = parts.pop()?;
+    let profile = parts.pop()?;
+    Some((rundown.to_string(), profile.to_string()))
+}
+
+/// How the dialog closed, as `QDialog::exec()` reports it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DialogResult {
+    Accepted,
+    Rejected,
+}
+
+/// The dialog's state between frames. Open it with [`Self::open`], draw it
+/// with [`Self::ui`] every frame until that returns a result, then read
+/// [`Self::path`] (the original's `getPath()`).
+pub struct OpenRundownFromUrlDialog {
+    repository_url: String,
+    rows: Vec<ListedRundown>,
+    selected: Option<usize>,
+    /// `currentItem`, which keyboard moves start from.
+    current: Option<usize>,
+    pending: Option<oneshot::Receiver<Reply>>,
+    /// Set by keyboard moves so the list scrolls to the new selection.
+    scroll_to_selected: bool,
+}
+
+impl OpenRundownFromUrlDialog {
+    /// The dialog with no request sent, for hosts and tests that feed the
+    /// listing themselves through [`Self::finished`].
+    pub fn new(repository_url: impl Into<String>) -> Self {
+        OpenRundownFromUrlDialog {
+            repository_url: repository_url.into(),
+            rows: Vec::new(),
+            selected: None,
+            current: None,
+            pending: None,
+            scroll_to_selected: false,
+        }
+    }
+
+    /// The constructor: sends the GET for `repository_url` (the
+    /// `RundownRepository` setting) on `runtime` with a client of its own, as
+    /// the original makes a `QNetworkAccessManager` per dialog.
+    pub fn open(repository_url: impl Into<String>, runtime: &tokio::runtime::Handle) -> Self {
+        Self::open_with(repository_url, runtime, Arc::new(Client::new()))
+    }
+
+    /// [`Self::open`] with a given client.
+    pub fn open_with(
+        repository_url: impl Into<String>,
+        runtime: &tokio::runtime::Handle,
+        client: Arc<Client>,
+    ) -> Self {
+        let mut dialog = Self::new(repository_url);
+        let (tx, rx) = oneshot::channel();
+        let url = dialog.repository_url.clone();
+        runtime.spawn(async move {
+            let reply = fetch(&client, &url).await;
+            let _ = tx.send(reply);
+        });
+        dialog.pending = Some(rx);
+        dialog
+    }
+
+    pub fn repository_url(&self) -> &str {
+        &self.repository_url
+    }
+
+    /// True until the listing has arrived (or failed).
+    pub fn is_loading(&self) -> bool {
+        self.pending.is_some()
+    }
+
+    /// Take the reply if it has arrived. [`Self::ui`] calls this; call it
+    /// yourself when driving the dialog without drawing it. Returns true when
+    /// the rows changed.
+    pub fn poll(&mut self) -> bool {
+        let Some(rx) = self.pending.as_mut() else {
+            return false;
+        };
+        match rx.try_recv() {
+            Ok(reply) => {
+                self.pending = None;
+                self.finished(&reply.body);
+                true
+            }
+            Err(oneshot::error::TryRecvError::Empty) => false,
+            Err(oneshot::error::TryRecvError::Closed) => {
+                // the task died without a reply: Qt would have finished
+                // with an error and an empty body
+                self.pending = None;
+                self.finished("");
+                true
+            }
+        }
+    }
+
+    /// The `finished(QNetworkReply*)` slot: rows are appended.
+    pub fn finished(&mut self, data: &str) {
+        self.rows.extend(parse_listing(data));
+    }
+
+    pub fn rows(&self) -> &[ListedRundown] {
+        &self.rows
+    }
+
+    pub fn selected(&self) -> Option<usize> {
+        self.selected
+    }
+
+    /// Select a row (and make it current), or clear the selection.
+    pub fn select(&mut self, row: Option<usize>) {
+        let row = row.filter(|&r| r < self.rows.len());
+        self.selected = row;
+        if row.is_some() {
+            self.current = row;
+        }
+    }
+
+    /// `getPath()`: the selected row's URL, or "" when nothing is selected.
+    pub fn path(&self) -> String {
+        self.selected
+            .and_then(|r| self.rows.get(r))
+            .map(|r| r.url.clone())
+            .unwrap_or_default()
+    }
+
+    /// A key pressed while the dialog has focus. Arrow keys, Home, End and
+    /// Page Up/Down move the selection like `QTreeView::moveCursor` (from no
+    /// current row, any of them goes to the first row); Enter and Alt+O
+    /// accept; Escape rejects.
+    pub fn key(&mut self, key: egui::Key, modifiers: egui::Modifiers) -> Option<DialogResult> {
+        use egui::Key;
+        match key {
+            Key::Enter => return Some(DialogResult::Accepted),
+            Key::O if modifiers.alt => return Some(DialogResult::Accepted),
+            Key::Escape => return Some(DialogResult::Rejected),
+            _ => {}
+        }
+        if self.rows.is_empty() {
+            return None;
+        }
+        let last = self.rows.len() - 1;
+        let target = match (self.current, key) {
+            (None, Key::ArrowUp | Key::ArrowDown | Key::Home | Key::End)
+            | (None, Key::PageUp | Key::PageDown) => 0,
+            (Some(c), Key::ArrowUp) => c.saturating_sub(1),
+            (Some(c), Key::ArrowDown) => (c + 1).min(last),
+            (Some(_), Key::Home) => 0,
+            (Some(_), Key::End) => last,
+            (Some(c), Key::PageUp) => c.saturating_sub(PAGE_ROWS),
+            (Some(c), Key::PageDown) => (c + PAGE_ROWS).min(last),
+            _ => return None,
+        };
+        self.select(Some(target));
+        self.scroll_to_selected = true;
+        None
+    }
+
+    /// A click on a row. Ctrl/Cmd+click on the selected row clears the
+    /// selection, as single-selection trees do in Qt.
+    pub fn click(&mut self, row: usize, modifiers: egui::Modifiers) {
+        if modifiers.command && self.selected == Some(row) {
+            self.selected = None;
+            self.current = Some(row);
+        } else {
+            self.select(Some(row));
+        }
+    }
+
+    /// Draw the dialog as a modal window. Returns the result on the frame it
+    /// closes.
+    pub fn ui(&mut self, ctx: &egui::Context) -> Option<DialogResult> {
+        if self.poll() {
+            ctx.request_repaint();
+        }
+        if self.is_loading() {
+            // keep polling while the listing is on its way
+            ctx.request_repaint_after(std::time::Duration::from_millis(50));
+        }
+
+        let mut result = None;
+        let keys: Vec<(egui::Key, egui::Modifiers)> = ctx.input(|i| {
+            i.events
+                .iter()
+                .filter_map(|e| match e {
+                    egui::Event::Key {
+                        key,
+                        pressed: true,
+                        modifiers,
+                        ..
+                    } => Some((*key, *modifiers)),
+                    _ => None,
+                })
+                .collect()
+        });
+        for (key, modifiers) in keys {
+            if let Some(r) = self.key(key, modifiers) {
+                result = Some(r);
+                break;
+            }
+        }
+
+        egui::Modal::new(egui::Id::unique("open_rundown_from_url_dialog")).show(ctx, |ui| {
+            ui.set_width(DEFAULT_SIZE[0] - 24.0);
+            ui.heading(WINDOW_TITLE);
+            ui.separator();
+            let list_height = DEFAULT_SIZE[1] - 110.0;
+            egui::Frame::group(ui.style()).show(ui, |ui| {
+                ui.set_min_size(egui::vec2(ui.available_width(), list_height));
+                // header: column 0's text is set to "" by the constructor
+                let (header, _) = ui.allocate_exact_size(
+                    egui::vec2(ui.available_width(), ROW_HEIGHT),
+                    egui::Sense::hover(),
+                );
+                ui.painter().text(
+                    egui::pos2(header.left() + ICON_COLUMN_WIDTH + 4.0, header.center().y),
+                    egui::Align2::LEFT_CENTER,
+                    "Name",
+                    egui::TextStyle::Body.resolve(ui.style()),
+                    ui.visuals().strong_text_color(),
+                );
+                ui.separator();
+                egui::ScrollArea::vertical()
+                    .max_height(list_height - 30.0)
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        ui.spacing_mut().item_spacing.y = 0.0;
+                        for i in 0..self.rows.len() {
+                            let selected = self.selected == Some(i);
+                            let (rect, response) = ui.allocate_exact_size(
+                                egui::vec2(ui.available_width(), ROW_HEIGHT),
+                                egui::Sense::click(),
+                            );
+                            let visuals = ui.visuals();
+                            if selected {
+                                ui.painter()
+                                    .rect_filled(rect, 0.0, visuals.selection.bg_fill);
+                            } else if response.hovered() {
+                                ui.painter().rect_filled(
+                                    rect,
+                                    0.0,
+                                    visuals.widgets.hovered.weak_bg_fill,
+                                );
+                            }
+                            let text_color = if selected {
+                                visuals.selection.stroke.color
+                            } else {
+                                visuals.text_color()
+                            };
+                            paint_rundown_icon(ui.painter(), rect, text_color);
+                            ui.painter().text(
+                                egui::pos2(rect.left() + ICON_COLUMN_WIDTH + 4.0, rect.center().y),
+                                egui::Align2::LEFT_CENTER,
+                                &self.rows[i].name,
+                                egui::TextStyle::Body.resolve(ui.style()),
+                                text_color,
+                            );
+                            if response.double_clicked() {
+                                self.select(Some(i));
+                                result = Some(DialogResult::Accepted);
+                            } else if response.clicked() {
+                                let modifiers = ui.input(|i| i.modifiers);
+                                self.click(i, modifiers);
+                            }
+                            if selected && self.scroll_to_selected {
+                                response.scroll_to_me(None);
+                            }
+                        }
+                        self.scroll_to_selected = false;
+                    });
+            });
+            ui.add_space(6.0);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.button(OK_TEXT).clicked() {
+                    result = Some(DialogResult::Accepted);
+                }
+            });
+        });
+        result
+    }
+}
+
+/// Row height of the list.
+const ROW_HEIGHT: f32 = 20.0;
+
+/// The original shows `:/Graphics/Images/Rundown.png` in column 0. Until the
+/// shell's images come across, a page outline is drawn in its place (egui's
+/// fonts have no page glyph).
+fn paint_rundown_icon(painter: &egui::Painter, row: egui::Rect, color: egui::Color32) {
+    let page = egui::Rect::from_center_size(
+        egui::pos2(row.left() + ICON_COLUMN_WIDTH / 2.0, row.center().y),
+        egui::vec2(9.0, 12.0),
+    );
+    let stroke = egui::Stroke::new(1.0, color);
+    painter.rect_stroke(page, 0.0, stroke, egui::StrokeKind::Inside);
+    for k in 0..3 {
+        let y = page.top() + 3.5 + k as f32 * 2.5;
+        painter.line_segment(
+            [
+                egui::pos2(page.left() + 2.0, y),
+                egui::pos2(page.right() - 2.0, y),
+            ],
+            stroke,
+        );
+    }
+}
+/// Rows moved by Page Up/Down (Qt moves by the visible height).
+const PAGE_ROWS: usize = 20;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn last_line_is_dropped() {
+        let rows = parse_listing("http://h/p/a.xml\nhttp://h/p/b.xml");
+        assert_eq!(
+            rows,
+            vec![ListedRundown {
+                name: "a.xml".into(),
+                url: "http://h/p/a.xml".into()
+            }]
+        );
+        assert!(parse_listing("").is_empty());
+        assert_eq!(parse_listing("\n").len(), 1);
+    }
+
+    #[test]
+    fn names_are_decoded_last_segments() {
+        assert_eq!(listing_name("http://h/p/My%20Show.xml"), "My Show.xml");
+        assert_eq!(listing_name("http://h/p/"), "");
+        assert_eq!(listing_name("http://h"), "");
+        assert_eq!(listing_name("http://h/p/a.xml?x=1/2"), "a.xml");
+    }
+
+    #[test]
+    fn subscription_and_hash() {
+        assert_eq!(
+            subscription("http://repo:8250/profile/show.xml"),
+            Some(("show.xml".into(), "profile".into()))
+        );
+        assert_eq!(subscription("noslash"), None);
+        assert_eq!(rundown_hash(""), "d41d8cd98f00b204e9800998ecf8427e");
+        assert_eq!(
+            repository_host("http://Repo.Example:8250/a/b"),
+            "repo.example"
+        );
+    }
+
+    #[test]
+    fn keyboard_and_path() {
+        let mut d = OpenRundownFromUrlDialog::new("");
+        let none = egui::Modifiers::NONE;
+        assert_eq!(d.key(egui::Key::Enter, none), Some(DialogResult::Accepted));
+        assert_eq!(d.path(), "");
+        d.finished("http://h/p/a\nhttp://h/p/b\nhttp://h/p/c\n");
+        assert_eq!(d.key(egui::Key::ArrowUp, none), None);
+        assert_eq!(d.path(), "http://h/p/a");
+        d.key(egui::Key::End, none);
+        assert_eq!(d.path(), "http://h/p/c");
+        d.key(egui::Key::ArrowDown, none);
+        assert_eq!(d.path(), "http://h/p/c");
+        d.key(egui::Key::ArrowUp, none);
+        assert_eq!(d.path(), "http://h/p/b");
+        d.click(1, egui::Modifiers::COMMAND);
+        assert_eq!(d.path(), "");
+        d.key(egui::Key::ArrowDown, none);
+        assert_eq!(d.path(), "http://h/p/c");
+        assert_eq!(
+            d.key(egui::Key::O, egui::Modifiers::ALT),
+            Some(DialogResult::Accepted)
+        );
+        assert_eq!(d.key(egui::Key::Escape, none), Some(DialogResult::Rejected));
+    }
+}

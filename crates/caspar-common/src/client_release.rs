@@ -7,7 +7,11 @@
 //! that belongs on this machine. The build number is the part that matters:
 //! upstream's semantic version barely moves while this fork counts builds.
 
-use crate::qchar::{contains_ci, is_digit, section_first, section_last, starts_with_ci, utf16_len};
+use qtcompat::qchar::is_digit;
+use qtcompat::string::{
+    contains_case_insensitive as contains_ci, len_utf16 as utf16_len, section_first, section_last,
+    starts_with_case_insensitive as starts_with_ci,
+};
 
 /// `ClientRelease::allowedSources`: where builds may be fetched from, and
 /// nowhere else.

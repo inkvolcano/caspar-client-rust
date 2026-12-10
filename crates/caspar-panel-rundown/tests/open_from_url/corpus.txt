@@ -1,0 +1,42 @@
+# Cases for the Open Rundown from URL oracle (oracle/open_from_url/build.sh)
+# and tests/open_from_url.rs. One case per line:
+#   listing <status> <body>   the dialog's listing, served by a local server
+#   listing_url <url>         the dialog pointed at a URL with no server
+#   rundown <status> <body>   a rundown download (data and MD5)
+#   url <url>                 repository host and subscription of a rundown URL
+# Bodies use \n \r \t \\ \xNN escapes; SERVER is replaced by http://127.0.0.1:<port>.
+listing 200 http://repo:8250/news/morning.xml\nhttp://repo:8250/news/evening.xml\n
+listing 200 http://repo:8250/news/morning.xml\nhttp://repo:8250/news/evening.xml
+listing 200 
+listing 200 \n
+listing 200 \n\n\n
+listing 200 http://repo/p/a.xml\r\nhttp://repo/p/b.xml\r\n
+listing 200 http://repo/p/My%20Show.xml\nhttp://repo/p/%C3%A9t%C3%A9.xml\nhttp://repo/p/caf\xc3\xa9.xml\n
+listing 200 http://repo/p/\nhttp://repo\nhttp://repo/p/a.xml?x=1/2\nhttp://repo/p/a.xml#frag/x\n
+listing 200 not a url\n/just/a/path.xml\nrelative/name\n  spaced /x y.xml  \n
+listing 200 http://repo/p/a%2Fb.xml\nhttp://repo/p/100%25.xml\nhttp://repo/p/bad%zz.xml\nhttp://repo/p/%FF.xml\n
+listing 200 http://user:pw@repo:1/p/x.xml\nftp://repo/p/y.xml\nfile:///c:/shows/z.xml\nhttp://[::1]:8250/p/v6.xml\n
+listing 200 http://repo/p/\xff\xfe.xml\nhttp://repo/p/trunc\xe2\x82.xml\n
+listing 404 <html>\n<body>Not Found</body>\n</html>\n
+listing 500 http://repo/p/still-listed.xml\n
+listing_url 
+listing_url http://127.0.0.1:1/listing
+listing_url not-a-scheme://x/y
+rundown 200 <items>\n  <item><type>MOVIE</type></item>\n</items>\n
+rundown 200 
+rundown 200 caf\xc3\xa9 \xe2\x8f\xb3\n
+rundown 200 bad \xff bytes \xe2\x82 end
+rundown 404 Not Found
+url http://repo:8250/profile/show.xml
+url http://Repo.Example.COM/a/b
+url http://repo/show.xml
+url http://repo/
+url noslash
+url /x
+url http://[::1]:8250/p/v6.xml
+url http://user:pw@repo:1/p/x.xml
+url http://xn--caf-dma.example/p/r.xml
+url http://café.example/p/r.xml
+rundown 200 \xef\xbb\xbf<items/>\n
+rundown 200 four \xf0\x9f\x8e and \xed\xa0\x80 surrogate \xc0\xaf overlong
+listing 200 \xef\xbb\xbfhttp://repo/p/bom.xml\n
