@@ -414,11 +414,13 @@ Remote Desktop session or a monitor coming and going:
 - **A Shell Command item set to wait blocks the window** until its program
   ends or times out, as the original blocks its GUI thread on purpose. Item
   timers, GPI and OSC wait with it, as they did. <!-- difference: ui/shell-command-item-set-wait-blocks -->
-- **A Shell Command's output is what it wrote by the time it exits**, read
-  for up to 50 ms after the exit. Qt reads what is buffered at that moment.
-  A program it started that keeps the output pipe open (`cmd /c start ...`,
-  `sh -c "... &"`) holds neither the window nor the report. What that
-  program writes later is read and dropped, where Qt closes the pipe. <!-- difference: ui/shell-command-s-output-what-wrote -->
+- **A Shell Command's output is what it wrote by the time it exits.** When
+  the end is seen, what is waiting in the pipe is read at once and the pipe
+  is closed, as Qt's `_q_processDied` reads what is available before
+  `finished`. A program it started that keeps the output pipe open
+  (`cmd /c start ...`, `sh -c "... &"`) holds neither the window nor the
+  report, and gets a broken pipe at its next write. The reader thread lets
+  its end go within 50 ms (Qt closes it at once). <!-- difference: ui/shell-command-s-output-what-wrote -->
 - **The time triggers, watch folders and as-run log run on the clock while
   the window is hidden** (`OpsHost::background` from `App::logic`), and
   HTTP log lines are stamped when the reply arrives. <!-- difference: ui/time-triggers-watch-folders-run-log -->

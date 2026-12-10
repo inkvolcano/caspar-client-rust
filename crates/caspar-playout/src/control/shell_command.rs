@@ -10,6 +10,7 @@ use super::{mark_used, trigger_execute, Context, ControlEffect, Effect, ItemBase
 use crate::effect::Scheduler;
 use crate::PlayoutType;
 use caspar_common::child_process::TrackedChild;
+use std::io::PipeReader;
 use std::io::Read;
 use std::process::{ChildStdin, Command, ExitStatus, Stdio};
 use std::sync::{Arc, Mutex};
@@ -303,21 +304,16 @@ fn ansi_to_string(bytes: &[u8]) -> Option<String> {
     Some(String::from_utf16_lossy(&wide))
 }
 
-/// What the reader thread and the [`ShellProcess`] share.
+/// What the reader thread and the [`ShellProcess`] share. The reader
+/// stores under the lock and reads the pipe only while holding it, so the
+/// process can take everything at once when it sees the end.
 struct Output {
     /// What the program wrote and nobody has taken yet.
     bytes: Vec<u8>,
     /// The process was reported finished or let go: the reader stores
-    /// nothing more and closes the pipe at its next wake-up, as
+    /// nothing more and drops its end of the pipe within [`READ_POLL`], as
     /// `deleteLater` closes the `QProcess`'s.
     closed: bool,
-    /// Every holder of the pipe's write end has closed it.
-    eof: bool,
-    /// The reader is in (or about to enter) a read with nothing to store:
-    /// what was in the pipe has been taken.
-    waiting: bool,
-    /// When the reader last stored something.
-    last: Instant,
 }
 
 /// A started program: `QProcess` with `MergedChannels`.
@@ -329,26 +325,126 @@ pub struct ShellProcess {
     /// What the program wrote so far, filled by the reader thread. The
     /// thread is never joined, so a program that left the pipe to a child
     /// of its own (`cmd /c start ...`, `sh -c "x &"`) cannot hold up the
-    /// window; once [`Output::closed`] is set it ends at that child's next
-    /// write, which then gets a broken pipe as it does with the C++.
+    /// window; once [`Output::closed`] is set it ends within [`READ_POLL`]
+    /// and the child gets a broken pipe at its next write, as with the C++.
     output: Arc<Mutex<Output>>,
-    /// When the program was seen to end, and how.
-    exited: Option<(ExitStatus, Instant)>,
+    /// A second handle on the read end, to take what is waiting in the
+    /// pipe at the end (`_q_processDied`'s read) on the caller's thread.
+    pipe: Option<PipeReader>,
+    /// How the program ended, once seen.
+    exited: Option<ExitStatus>,
     /// The write end of the program's stdin, held and never written, as
     /// `QProcess` opened ReadWrite does: a read waits instead of ending.
     stdin: Option<ChildStdin>,
 }
 
-/// How long the pipe must stay quiet, with the reader waiting on it, after
-/// the program's end before the output counts as read. What it wrote before
-/// it ended is already in the pipe and is read at once; Qt reads only what
-/// is waiting when `finished` comes (`_q_processDied`), so anything a
-/// program it started writes later is not its output.
-pub const OUTPUT_GRACE: Duration = Duration::from_millis(100);
+/// How often the reader thread looks whether its process was let go while
+/// the pipe is quiet.
+const READ_POLL: Duration = Duration::from_millis(50);
 
-/// The longest the end is held for the output: a program it started that
-/// keeps writing, or a reader the machine does not get round to.
-pub const OUTPUT_MAX_WAIT: Duration = Duration::from_secs(1);
+/// What [`pipe_ready`] found.
+#[derive(Debug, PartialEq, Eq)]
+enum Ready {
+    /// This many bytes can be read without blocking.
+    Data(usize),
+    /// Every writer has closed the pipe and it is empty.
+    Eof,
+    /// Nothing yet.
+    Quiet,
+}
+
+/// Wait up to `timeout` for the pipe to have something, and say how much.
+/// `poll`, then `FIONREAD`. See docs/unsafe.md.
+#[cfg(unix)]
+#[allow(unsafe_code)]
+fn pipe_ready(pipe: &PipeReader, timeout: Duration) -> std::io::Result<Ready> {
+    use std::os::fd::AsRawFd;
+    let fd = pipe.as_raw_fd();
+    let mut poll = libc::pollfd {
+        fd,
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    let ms = libc::c_int::try_from(timeout.as_millis()).unwrap_or(libc::c_int::MAX);
+    // SAFETY: one valid `pollfd` for the length 1 passed; `fd` is open for
+    // as long as `pipe` is borrowed.
+    let polled = unsafe { libc::poll(&mut poll, 1, ms) };
+    if polled < 0 {
+        let error = std::io::Error::last_os_error();
+        return if error.kind() == std::io::ErrorKind::Interrupted {
+            Ok(Ready::Quiet)
+        } else {
+            Err(error)
+        };
+    }
+    if polled == 0 {
+        return Ok(Ready::Quiet);
+    }
+    let mut waiting: libc::c_int = 0;
+    // SAFETY: FIONREAD writes one c_int through the pointer, which points
+    // at `waiting`; `fd` is open as above.
+    if unsafe { libc::ioctl(fd, libc::FIONREAD, &mut waiting) } < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(match usize::try_from(waiting).unwrap_or(0) {
+        0 => Ready::Eof,
+        n => Ready::Data(n),
+    })
+}
+
+/// `PeekNamedPipe` for the bytes waiting; anonymous pipes cannot be waited
+/// on, so a quiet pipe sleeps `timeout`. See docs/unsafe.md.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn pipe_ready(pipe: &PipeReader, timeout: Duration) -> std::io::Result<Ready> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Foundation::ERROR_BROKEN_PIPE;
+    use windows_sys::Win32::System::Pipes::PeekNamedPipe;
+    let mut waiting: u32 = 0;
+    // SAFETY: the handle is open for as long as `pipe` is borrowed; no
+    // buffer is passed (null with size 0), and the one out-pointer used
+    // points at `waiting`.
+    let ok = unsafe {
+        PeekNamedPipe(
+            pipe.as_raw_handle(),
+            std::ptr::null_mut(),
+            0,
+            std::ptr::null_mut(),
+            &mut waiting,
+            std::ptr::null_mut(),
+        )
+    };
+    if ok == 0 {
+        let error = std::io::Error::last_os_error();
+        return if error.raw_os_error() == Some(ERROR_BROKEN_PIPE as i32) {
+            Ok(Ready::Eof)
+        } else {
+            Err(error)
+        };
+    }
+    if waiting > 0 {
+        return Ok(Ready::Data(waiting as usize));
+    }
+    if !timeout.is_zero() {
+        std::thread::sleep(timeout.min(Duration::from_millis(10)));
+    }
+    Ok(Ready::Quiet)
+}
+
+/// Read what `pipe_ready` said is waiting (up to `n` bytes) into `into`.
+/// Never blocks: the bytes are there and only this caller reads now.
+fn read_waiting(pipe: &mut PipeReader, n: usize, into: &mut Vec<u8>) -> std::io::Result<usize> {
+    let start = into.len();
+    into.resize(start + n, 0);
+    let got = loop {
+        match pipe.read(&mut into[start..]) {
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            other => break other,
+        }
+    };
+    into.truncate(start + *got.as_ref().unwrap_or(&0));
+    got
+}
 
 /// Qt's `KillProcessExitCode` on Windows: the code `kill()` terminates with.
 #[cfg(windows)]
@@ -399,35 +495,27 @@ fn terminate_with_qt_code(pid: u32) -> bool {
     done
 }
 
-/// The reader thread: store what the pipe gives until end of file or until
-/// the process is closed, then drop the read end.
-fn read_output(mut read: std::io::PipeReader, output: &Mutex<Output>) {
-    let mut chunk = [0u8; 4096];
+/// The reader thread: store what the pipe gives until end of file or
+/// until the process is closed, then drop the read end. It reads only what
+/// is waiting, holding the lock, so it never sits in a read the process
+/// cannot end.
+fn read_output(mut pipe: PipeReader, output: &Mutex<Output>) {
     loop {
-        {
-            let mut out = lock(output);
-            if out.closed {
-                return;
-            }
-            out.waiting = true;
-        }
-        let got = read.read(&mut chunk);
+        let ready = pipe_ready(&pipe, READ_POLL);
         let mut out = lock(output);
-        out.waiting = false;
-        match got {
-            Ok(0) => break,
-            Ok(n) => {
-                if out.closed {
+        if out.closed {
+            return;
+        }
+        match ready {
+            Ok(Ready::Quiet) => {}
+            Ok(Ready::Data(n)) => {
+                if read_waiting(&mut pipe, n, &mut out.bytes).is_err() {
                     return;
                 }
-                out.bytes.extend_from_slice(&chunk[..n]);
-                out.last = Instant::now();
             }
-            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
-            Err(_) => break,
+            Ok(Ready::Eof) | Err(_) => return,
         }
     }
-    lock(output).eof = true;
 }
 
 impl ShellProcess {
@@ -469,12 +557,10 @@ impl ShellProcess {
         // reader sees end of file when the program exits.
         drop(command);
         let stdin = child.take_stdin();
+        let pipe = read.try_clone().map_err(|e| fail(qt_error("pipe", &e)))?;
         let output = Arc::new(Mutex::new(Output {
             bytes: Vec::new(),
             closed: false,
-            eof: false,
-            waiting: false,
-            last: Instant::now(),
         }));
         let filled = output.clone();
         std::thread::Builder::new()
@@ -485,14 +571,27 @@ impl ShellProcess {
             command_line: run.command_line.clone(),
             child,
             output,
+            pipe: Some(pipe),
             exited: None,
             stdin,
         })
     }
 
+    /// `_q_processDied`: take what is waiting in the pipe now, and with it
+    /// all the reader stored, as the output; then close, so what a program
+    /// it started writes later is not kept.
     fn finish(&mut self, status: ExitStatus) -> Vec<Effect> {
         let output = {
             let mut out = lock(&self.output);
+            // Holding the lock, the reader is not mid-read: the pipe holds
+            // exactly what has not been stored.
+            if let Some(mut pipe) = self.pipe.take() {
+                while let Ok(Ready::Data(n)) = pipe_ready(&pipe, Duration::ZERO) {
+                    if read_waiting(&mut pipe, n, &mut out.bytes).is_err() {
+                        break;
+                    }
+                }
+            }
             out.closed = true;
             std::mem::take(&mut out.bytes)
         };
@@ -502,38 +601,27 @@ impl ShellProcess {
         finished_effects(&self.command_line, code, &output, crashed)
     }
 
-    /// Whether the program has ended (`state() == NotRunning` once Qt has
-    /// seen it), even if its output is still being read. Never blocks.
+    /// Whether the program has ended (`state() == NotRunning`). Never
+    /// blocks.
     pub fn has_ended(&mut self) -> bool {
-        if self.exited.is_some() {
-            return true;
-        }
-        match self.child.try_wait() {
-            Ok(Some(status)) => {
-                self.exited = Some((status, Instant::now()));
-                true
+        if self.exited.is_none() {
+            if let Ok(Some(status)) = self.child.try_wait() {
+                self.exited = Some(status);
             }
-            _ => false,
         }
+        self.exited.is_some()
     }
 
-    /// The `finished` handler's effects if the program has ended and its
-    /// output has been read: the pipe is closed, or it has been quiet for
-    /// [`OUTPUT_GRACE`] with the reader waiting on it (a program it started
-    /// may hold it open for as long as that runs), or [`OUTPUT_MAX_WAIT`]
-    /// has passed since the end. Never blocks.
+    /// The `finished` handler's effects once the program has ended, with
+    /// what it wrote up to then, read from the pipe at once: a program it
+    /// started that keeps the pipe neither holds up the report nor adds to
+    /// it. Never blocks.
     pub fn try_finish(&mut self) -> Option<Vec<Effect>> {
         if !self.has_ended() {
             return None;
         }
-        let (status, at) = self.exited?;
-        let read = {
-            let out = lock(&self.output);
-            out.eof
-                || (out.waiting && out.last.max(at).elapsed() >= OUTPUT_GRACE)
-                || at.elapsed() >= OUTPUT_MAX_WAIT
-        };
-        read.then(|| self.finish(status))
+        let status = self.exited?;
+        Some(self.finish(status))
     }
 
     /// `kill()`, as Stop does: on Windows with Qt's exit code, so the end
@@ -546,20 +634,16 @@ impl ShellProcess {
         let _ = self.child.kill();
     }
 
-    /// Wait up to `timeout` for the program to end (`waitForFinished`),
-    /// then for its output. `None` if it did not end in time.
+    /// Wait up to `timeout` for the program to end (`waitForFinished`).
+    /// `None` if it did not end in time.
     pub fn wait_for(&mut self, timeout: Duration) -> Option<Vec<Effect>> {
         let end = Instant::now().checked_add(timeout);
-        while !self.has_ended() {
-            if end.is_some_and(|end| Instant::now() >= end) {
-                return None;
-            }
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        // Ended in time: whatever the output still takes is no timeout.
         loop {
             if let Some(done) = self.try_finish() {
                 return Some(done);
+            }
+            if end.is_some_and(|end| Instant::now() >= end) {
+                return None;
             }
             std::thread::sleep(Duration::from_millis(5));
         }
@@ -823,20 +907,63 @@ mod process_tests {
         }
     }
 
-    /// A waited program that ends before its timeout is never reported as
-    /// timed out, however long its output then takes.
+    /// A program it started that writes on and on: the end is reported as
+    /// soon as the program itself ends, and nothing the child writes after
+    /// that is kept.
     #[cfg(unix)]
     #[test]
-    fn an_end_before_the_timeout_is_no_timeout() {
-        // Ends at 0.6 s; the child writes on, so the output is taken only
-        // OUTPUT_MAX_WAIT later, past the 1 s timeout.
-        let script = "(while echo more; do sleep 0.02; done) & sleep 0.6; echo own";
-        let (effects, process) = run(&sh(script, Some(1)));
-        assert!(process.is_none());
+    fn a_chatty_child_does_not_hold_the_report() {
+        let started = Instant::now();
+        let (_, process) = run(&sh("yes & echo own", None));
+        let mut process = process.unwrap();
+        let effects = finished(&mut process);
+        let elapsed = started.elapsed();
+        assert!(elapsed < Duration::from_secs(1), "{elapsed:?}");
         let text = format!("{effects:?}");
-        assert!(!text.contains("timed out"), "{text}");
-        assert!(text.contains("exited 0"), "{text}");
-        assert!(text.contains("own"), "{text}");
+        assert!(text.contains("exited 0"));
+        let shared = process.output.clone();
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(lock(&shared).bytes.is_empty());
+    }
+
+    /// A program it started that keeps the pipe and never writes: the
+    /// reader thread still lets the pipe go soon after the end.
+    #[cfg(unix)]
+    #[test]
+    fn a_silent_child_does_not_keep_the_reader() {
+        let (_, process) = run(&sh("(sleep 5) & echo own", None));
+        let mut process = process.unwrap();
+        let shared = process.output.clone();
+        let effects = finished(&mut process);
+        assert!(format!("{effects:?}").contains("own"), "{effects:?}");
+        let end = Instant::now() + Duration::from_secs(2);
+        while Arc::strong_count(&shared) > 2 {
+            assert!(Instant::now() < end, "the reader kept the pipe");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(process.pipe.is_none());
+    }
+
+    /// Output written just before the end is all kept, even when the
+    /// reader thread has not run since: the end reads the pipe itself.
+    #[cfg(unix)]
+    #[test]
+    fn the_end_reads_what_waits_in_the_pipe() {
+        let (_, process) = run(&sh("sleep 0.2; echo last-line", None));
+        let mut process = process.unwrap();
+        // Hold the reader off, as a busy machine would.
+        let shared = process.output.clone();
+        let held = lock(&shared);
+        let end = Instant::now() + Duration::from_secs(5);
+        while process.child.try_wait().ok().flatten().is_none() {
+            assert!(Instant::now() < end);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        // try_finish locks the same mutex: let the reader be blocked on it
+        // instead, by handing the guard over at the last moment.
+        drop(held);
+        let effects = finished(&mut process);
+        assert!(format!("{effects:?}").contains("last-line"), "{effects:?}");
     }
 
     /// stdin is a pipe the client holds and never writes: a read waits, as
