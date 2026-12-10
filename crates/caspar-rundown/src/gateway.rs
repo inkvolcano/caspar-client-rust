@@ -164,9 +164,7 @@ impl<C: RundownCommand> Rundown<C> {
         match self.find_gateway_partner(gateway_id, !from_is_exit, exit_label) {
             Some(location) => {
                 self.set_current(Some(location.item));
-                self.effects.push(Effect::ScrollTo {
-                    item: location.item,
-                });
+                self.scroll_to(location.item);
                 true
             }
             None => false,
@@ -310,6 +308,10 @@ impl<C: RundownCommand> Rundown<C> {
                 return true;
             }
             self.set_current(Some(target));
+            // `setCurrentItem` on the shown tree scrolls to the row
+            // (`QAbstractItemView::currentChanged`), which opens the
+            // collapsed groups above it.
+            self.expand_parents(target);
             self.following_gateways.push(gateway);
             let result = self.execute_command_following(host, playout, source, Some(target), false);
             self.following_gateways.pop();
@@ -339,7 +341,10 @@ impl<C: RundownCommand> Rundown<C> {
         };
         match self.tree.child(location.container, location.index + 1) {
             Some(target) => {
+                // The tab was brought to the front first, so its tree is
+                // shown and `setCurrentItem` opens the groups above the row.
                 self.set_current(Some(target));
+                self.expand_parents(target);
                 self.execute_command(host, playout, ActionSource::KeyPress, Some(target), false)
             }
             None => false,
@@ -411,6 +416,7 @@ impl<C: RundownCommand> Rundown<C> {
                 group: Some(group),
                 pending_end_of_clip: false,
                 is_top_level_chain: self.tree.parent(group).is_none(),
+                preview: false,
             });
         }
         true

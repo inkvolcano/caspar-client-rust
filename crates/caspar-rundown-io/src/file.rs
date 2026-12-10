@@ -134,6 +134,13 @@ impl RundownFile {
         &self.auto_save_hash
     }
 
+    /// Records a recovery copy written for this tab elsewhere (an auto-save
+    /// tick on another thread, [`crate::autosave::adopt_detached`]).
+    pub fn set_auto_save(&mut self, path: &str, hash: &str) {
+        self.auto_save_path = path.to_string();
+        self.auto_save_hash = hash.to_string();
+    }
+
     /// `openRundownFromUrl` / `doOpenRundownFromUrl`, the part that is file
     /// state: the tab belongs to `url`, `data` is what it holds, and it is a
     /// repository rundown from here on. The download and the repository
@@ -283,7 +290,8 @@ impl RundownFile {
         let data = tab.serialise();
         keep_version(&path, &data, env.now, versions_kept(env));
 
-        let _ = fs::remove_file(&path);
+        // QFile::remove: refuses a read-only file on Windows.
+        let _ = qtcompat::file::remove(&path);
 
         match fs::File::create(&path).and_then(|mut file| file.write_all(&data)) {
             Ok(()) => {

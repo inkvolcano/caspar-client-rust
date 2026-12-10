@@ -41,6 +41,20 @@ pub enum DeviceEvent {
     ThumbnailChanged(Vec<CasparThumbnail>),
     /// `THUMBNAIL RETRIEVE`: the thumbnail, base64-encoded PNG.
     ThumbnailRetrieveChanged(String),
+    /// A reply arrived: its first line, trimmed. Sent by the connection
+    /// before the reply's other events, never by [`interpret`]. The original
+    /// writes `Received message from <address>:<port>: <line>\r\n` to the log
+    /// at this point, on the GUI thread, and its Library slots run right
+    /// after; the port writes the line where the replies are handled in that
+    /// same order ([`log_received`]), so the log reads as the original's.
+    Received(String),
+}
+
+/// `CasparDevice::readMessage`'s log line for a reply from `address:port`.
+/// Called by whoever handles the server's [`DeviceEvent::Received`] in order
+/// with the reply's other events (`caspar-core`'s `LibraryManager`).
+pub fn log_received(address: &str, port: impl std::fmt::Display, first_line: &str) {
+    tracing::debug!("Received message from {address}:{port}: {first_line}\\r\\n");
 }
 
 /// `QString::trimmed`.

@@ -58,6 +58,11 @@ async fn commands_go_out_trimmed_with_crlf_and_replies_come_back() {
         .write_all(&"201 VERSION OK\r\n2.3.3 ü\r\n".as_bytes()[22..])
         .await
         .unwrap();
+    // The log line's cue comes first, then what the reply means.
+    assert_eq!(
+        next(&mut events).await,
+        ConnectionEvent::Device(DeviceEvent::Received("201 VERSION OK".into()))
+    );
     assert_eq!(
         next(&mut events).await,
         ConnectionEvent::Device(DeviceEvent::VersionChanged("2.3.3 ü".into()))

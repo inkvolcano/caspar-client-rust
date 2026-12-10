@@ -110,10 +110,10 @@ impl NdiInput {
     pub fn execute_play(&mut self, ctx: &Context) -> Vec<Effect> {
         let c = &self.command;
         // No source and nothing loaded: nothing to play, and no state change.
-        if c.source.trim().is_empty() && !self.state.loaded {
+        if c.source.trim().is_empty() && !self.state.loaded_on(c.channel) {
             return Vec::new();
         }
-        let content = if self.state.loaded {
+        let content = if self.state.loaded_on(c.channel) {
             layer::play_loaded(c.channel, c.videolayer)
         } else {
             amcp::send_command(&self.ndi_command("PLAY"))
@@ -133,7 +133,7 @@ impl NdiInput {
             return Vec::new();
         }
         let out = ctx.send_each(vec![amcp::send_command(&self.ndi_command("LOADBG"))]);
-        self.state.loaded();
+        self.state.loaded(self.command.channel);
         out
     }
 
@@ -253,7 +253,7 @@ mod tests {
         assert!(!n.state.playing);
         assert!(n.execute(PlayoutType::Load, &ctx(&t)).is_empty());
         assert!(!n.state.loaded);
-        n.state.loaded = true;
+        n.state.loaded(n.command.channel);
         assert_eq!(
             lines(&n.execute(PlayoutType::PlayNow, &ctx(&t)))[0],
             "main: PLAY 1-10"

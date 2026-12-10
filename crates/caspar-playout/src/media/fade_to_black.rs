@@ -121,7 +121,7 @@ impl FadeToBlack {
     /// `executePlay`. No embedded transform on this item.
     pub fn execute_play(&mut self, ctx: &Context) -> Vec<Effect> {
         let c = &self.command;
-        let content = if self.state.loaded {
+        let content = if self.state.loaded_on(c.channel) {
             layer::play_loaded(c.channel, c.videolayer)
         } else {
             amcp::play_color(
@@ -160,7 +160,7 @@ impl FadeToBlack {
         let out = ctx.send_each(vec![
             self.load_color(self.command.channel, self.command.use_auto)
         ]);
-        self.state.loaded();
+        self.state.loaded(self.command.channel);
         out
     }
 

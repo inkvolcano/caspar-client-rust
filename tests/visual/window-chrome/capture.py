@@ -18,6 +18,18 @@ there is one (the whole screen is grabbed, cropped to the window).
 
 Scenes that name no menu are taken from the same start as the menus of their
 theme, so a theme costs one start per scene line.
+
+Other harnesses reuse this script with their own scene list: SCENES=<file>
+(default scenes.txt next to this script). Besides menu=, a scene line can say
+  size=WxH     the window size in logical pixels (default 1460x950)
+  scale=F      QT_SCALE_FACTOR / WINIT_X11_SCALE_FACTOR (default 1); the
+               window and the picture are size x F device pixels, so the
+               screen must be big enough (run.sh of tests/visual/layouts
+               starts a 3840x2400 one)
+  keys=K,K     xdotool key names pressed in the window after it settled
+  click=X,Y    a left click at logical window coordinates (after keys=)
+The picture is cropped to the window's real geometry, so a client that keeps
+a minimum size larger than size= shows it.
 """
 import json
 import os
@@ -58,26 +70,40 @@ def window_id(timeout=60):
     raise SystemExit("no client window named %r" % WINDOW)
 
 
-def window_origin(win):
+def window_geometry(win):
     r = subprocess.run(["xdotool", "getwindowgeometry", "--shell", win], capture_output=True, text=True)
     vals = dict(line.split("=", 1) for line in r.stdout.split() if "=" in line)
-    return int(vals.get("X", 0)), int(vals.get("Y", 0))
+    return (int(vals.get("X", 0)), int(vals.get("Y", 0)),
+            int(vals.get("WIDTH", WIDTH)), int(vals.get("HEIGHT", HEIGHT)))
+
 
 
 def read_scenes():
     """scenes.txt: `name theme [menu=<x>,<title>] [Key=Value ...]`."""
     scenes = []
-    with open(os.path.join(HERE, "scenes.txt"), encoding="utf-8") as f:
+    path = os.environ.get("SCENES") or os.path.join(HERE, "scenes.txt")
+    with open(path, encoding="utf-8") as f:
         for raw in f:
             line = raw.split("#", 1)[0].strip()
             if not line:
                 continue
             words = line.split()
-            scene = {"name": words[0], "theme": words[1], "menu": None, "rows": {}}
+            scene = {"name": words[0], "theme": words[1], "menu": None, "rows": {},
+                     "size": (WIDTH, HEIGHT), "scale": 1.0, "keys": [], "click": None}
             for word in words[2:]:
                 key, _, value = word.partition("=")
                 if key == "menu":
                     scene["menu"] = value
+                elif key == "size":
+                    w, _, h = value.partition("x")
+                    scene["size"] = (int(w), int(h))
+                elif key == "scale":
+                    scene["scale"] = float(value)
+                elif key == "keys":
+                    scene["keys"] = value.split(",")
+                elif key == "click":
+                    x, _, y = value.partition(",")
+                    scene["click"] = (int(x), int(y))
                 else:
                     scene["rows"][key] = value
             scenes.append(scene)
@@ -131,6 +157,10 @@ def main():
         time.sleep(3)
         first.send_signal(signal.SIGTERM)
         first.wait(30)
+        # Every scene starts from the database as the first start left it, so
+        # the rows one scene sets do not leak into the next.
+        pristine = db_path + ".pristine"
+        shutil.copy(db_path, pristine)
         base = {"HideWhatsNew": "true", "StartFullscreen": "false"}
         for scene in read_scenes():
             if only and scene["name"] not in only:
@@ -141,28 +171,65 @@ def main():
                 path = os.path.join(home, ".CasparCG", "Client", marker)
                 if os.path.exists(path):
                     os.remove(path)
+            shutil.copy(pristine, db_path)
             set_rows(db_path, dict(base, Theme=scene["theme"], **scene["rows"]), amcp_port)
-            client = subprocess.Popen([binary, "--sqlitepath", db_path, "--rundown", rundown], env=env,
+            f = scene["scale"]
+            scene_env = dict(env, QT_SCALE_FACTOR=str(f), WINIT_X11_SCALE_FACTOR=str(f))
+            # Panel geometry for tests/visual/layouts/geometry.py: the C++
+            # client with tools/layout-probe preloaded (PROBE_LIB), which
+            # prints PROBE lines into the scene's log a little before the
+            # picture; the Rust client writes its dock's leaves to a file,
+            # copied at the same moment.
+            live_probe = os.path.join(work, "layout.probe")
+            if os.path.exists(live_probe):
+                os.remove(live_probe)
+            if kind == "rust":
+                scene_env["CASPAR_LAYOUT_PROBE"] = live_probe
+            elif os.environ.get("PROBE_LIB"):
+                scene_env["LD_PRELOAD"] = os.environ["PROBE_LIB"]
+                scene_env["PROBE_MS"] = str(int(float(os.environ.get("SETTLE", "8")) * 1000) + 1000)
+            client = subprocess.Popen([binary, "--sqlitepath", db_path, "--rundown", rundown], env=scene_env,
                                       stdout=open(os.path.join(out_dir, scene["name"] + ".log"), "w"),
                                       stderr=subprocess.STDOUT)
             try:
                 win = window_id()
                 subprocess.run(["xdotool", "windowmove", win, "0", "0"], check=False)
-                subprocess.run(["xdotool", "windowsize", win, str(WIDTH), str(HEIGHT)], check=False)
+                w, h = scene["size"]
+                subprocess.run(["xdotool", "windowsize", win, str(round(w * f)), str(round(h * f))], check=False)
                 time.sleep(float(os.environ.get("SETTLE", "8")))
-                x0, y0 = window_origin(win)
+                x0, y0, ww, wh = window_geometry(win)
+                if os.path.exists(live_probe):
+                    shutil.copy(live_probe, os.path.join(out_dir, scene["name"] + ".probe"))
                 # Park the pointer on the empty part of the rundown, inside the
                 # window: a pointer that leaves the window can leave a hover
                 # behind in egui, and the rundown's empty area shows none.
-                subprocess.run(["xdotool", "mousemove", str(x0 + 740), str(y0 + 700)], check=False)
+                subprocess.run(["xdotool", "mousemove", str(x0 + round(min(740, w // 2) * f)),
+                                str(y0 + round(min(700, h - 100) * f))], check=False)
                 time.sleep(0.5)
+                for key in scene["keys"]:
+                    # XTEST keys (--window would send synthetic events, which
+                    # Qt and winit ignore) to the focused client window.
+                    subprocess.run(["xdotool", "windowfocus", "--sync", win], check=False)
+                    subprocess.run(["xdotool", "key", key], check=False)
+                    time.sleep(1.0)
+                if scene["click"]:
+                    cx, cy = scene["click"]
+                    subprocess.run(["xdotool", "mousemove", str(x0 + round(cx * f)), str(y0 + round(cy * f)),
+                                    "click", "1"], check=False)
+                    time.sleep(1.0)
+                    subprocess.run(["xdotool", "mousemove", str(x0 + round(min(740, w // 2) * f)),
+                                    str(y0 + round(min(700, h - 100) * f))], check=False)
+                    time.sleep(1.0)
+                if scene["keys"] or scene["click"]:
+                    x0, y0, ww, wh = window_geometry(win)
                 if scene["menu"]:
                     x, y = positions["titles"][scene["menu"]], positions["bar_y"]
-                    subprocess.run(["xdotool", "mousemove", str(x0 + x), str(y0 + y), "click", "1"], check=False)
+                    subprocess.run(["xdotool", "mousemove", str(x0 + round(x * f)), str(y0 + round(y * f)),
+                                    "click", "1"], check=False)
                     time.sleep(1.5)
                 out = os.path.join(out_dir, scene["name"] + ".png")
                 subprocess.run(["import", "-window", "root", "-crop",
-                                "%dx%d+%d+%d" % (WIDTH, HEIGHT, x0, y0), "+repage", out], check=True)
+                                "%dx%d+%d+%d" % (ww, wh, x0, y0), "+repage", out], check=True)
             finally:
                 client.send_signal(signal.SIGTERM)
                 try:
