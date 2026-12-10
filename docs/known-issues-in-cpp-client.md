@@ -67,6 +67,8 @@ Severity:
 | 51 | Activity | Minor | "No Activity" stays on screen above the rows that are playing | playing anything after a start or a clear |
 | 52 | Duration | Degraded | The Duration (iNews) counter never counts down; its total reads `:00` | any item with a duration |
 | 53 | OSC | Degraded | On 59.94/29.97 channels the frame rate is read as 60000/30000, so end-of-clip AutoPlay waits for the clip's last report | any AutoPlay chain after a clip on a 59.94 or 29.97 channel |
+| 66 | Inspector | On-air | After Edit > Undo or Redo the Inspector keeps the deleted item; the next edit in it writes freed memory and usually closes the client | an Inspector edit right after an undo, without clicking the row first |
+| 67 | Inspector | Minor | Selecting a Crop item can move its Left crop one pixel to the left (and rewrites it) | a Crop item opened from a file or brought back by undo |
 
 ## 1. AMCP: the client goes deaf to a server after a `400` reply
 
@@ -832,6 +834,55 @@ Severity:
   (`amcp/cls_10k_clips_to_media_list`) and a refresh does not hold up a
   play: 95th percentile 39 ms (F2) and 22 ms (OSC) on the same machine.
   Found by item 190.
+
+## 66. Inspector: an edit after Undo writes into a deleted item
+
+- **Where:** `RundownTreeBaseWidget::restoreFromSnapshot`
+  (`src/Widgets/Rundown/RundownTreeBaseWidget.cpp:133-252`) deletes every row
+  widget and its command and builds new ones with the tree's signals blocked,
+  so no `rundownItemSelected` goes out. It fires
+  `rundownStructureChanged`, which the Inspector does not listen to
+  (only Simple Mode and the reference marker do). Every Inspector section
+  keeps its `command` pointer to the deleted command.
+- **Effect:** select a row, edit a field in the Inspector, press Ctrl+Z (or
+  Edit > Undo), then change any field in the Inspector without clicking the
+  row first: the section calls the deleted command (`setTween`,
+  `setRotation`, ...), a use-after-free. In the oracle it is a segmentation
+  fault in `QObjectPrivate::maybeSignalConnected` from
+  `RotationCommand::tweenChanged`. Undoing the open of a rundown ("Paste
+  Items") leaves the Inspector on a row that no longer exists at all, with
+  no row to click.
+- **Reproduce:** `oracle/inspector_window/build.sh`, then remove the
+  `clickRow` after undo in `inspector_sequence_oracle.cpp` and run
+  sequence 1 of `sequences.txt`.
+- **Fix in C++:** send the current row again after a restore (or have the
+  Inspector clear its sections on `rundownStructureChanged`).
+- **Rust:** the Inspector holds no pointer into the rundown (it reads and
+  writes the current item through its host), so an undo cannot leave it on
+  freed memory. The
+  random sequence test (item 349) clicks the row after each undo so that the
+  C++ side can go on. Found by item 349.
+
+## 67. Inspector: selecting a Crop item can move its Left crop by a pixel
+
+- **Where:** `InspectorCropWidget::blockAllSignals`
+  (`src/Widgets/Inspector/InspectorCropWidget.cpp:114-129`) blocks
+  `sliderLeft` twice and never `spinBoxLeft`. `setPositionValues` then sets
+  the spin box from `QString("%1").arg(left * width).toFloat()`, which
+  `setValue(int)` truncates.
+- **Effect:** when a Crop row is selected and its Left in pixels is not what
+  the spin box showed before, `spinBoxLeftChanged` runs and writes the
+  truncated value back. A Left of 97 px on a 1920 channel is stored as
+  `0.0505208`; read back from a file or an undo snapshot that is
+  96.9999 px, so selecting the row stores 96 px (`0.05`). The rundown
+  changes just by being looked at.
+- **Reproduce:** set a Crop item's Left to 97, save, open the file again and
+  select the row; or set it to 97, change another field and undo.
+- **Fix in C++:** block `spinBoxLeft` in `blockAllSignals`, and round rather
+  than truncate in `setPositionValues`.
+- **Rust:** selecting a row never writes it. The random sequence test found it
+  (seed 7, sequence 104); `crop_left_is_kept_when_the_row_is_selected_again`
+  pins the Rust behaviour. Found by item 349.
 
 ## Kept up to date
 

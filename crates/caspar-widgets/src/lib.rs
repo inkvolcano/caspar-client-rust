@@ -36,7 +36,7 @@ pub use check_box::{checkbox, CheckBox};
 pub use combo_box::{editable_combo, ComboBox, EditableCombo};
 pub use elide::{elide_right, elide_right_with, ELLIPSIS};
 pub use spin_box::{
-    format_value, line_edit, number_locale, set_number_locale, spin_config, SpinBox,
+    format_value, line_edit, line_edit_rect, number_locale, set_number_locale, spin_config, SpinBox,
 };
 pub use style::{
     set_style, style, Brush, ButtonStyle, ControlStyle, FieldStyle, IndicatorStyle, SubButtonStyle,

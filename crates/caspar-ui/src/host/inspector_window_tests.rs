@@ -653,6 +653,9 @@ impl Window {
                     }
                 }
                 let Some(option) = option else {
+                    // The operator closes the list again, as the oracle does.
+                    self.key(Key::Escape, Modifiers::NONE);
+                    self.idle(1);
                     return Err(format!("no entry \"{}\" in the list", e.value));
                 };
                 let option = self.scroll_into_view(option, &e.value);
@@ -1149,6 +1152,11 @@ mod sequences {
         format!("--- original\n{}\n--- window\n{}", window(&a), window(&b))
     }
 
+    // The C++ oracle's transcripts hold these quirks; the test fails if the
+    // window loses one of them.
+    // difference: panel-inspector/spin-box-two-undo-fields
+    // difference: panel-inspector/press-on-disabled-field-ends-gesture
+    // difference: panel-inspector/target-label-previous-text-drop-down-press
     #[test]
     fn random_inspector_sequences_save_what_the_original_saves() {
         let sequences = read_sequences();
@@ -1173,17 +1181,28 @@ mod sequences {
         let mut differ = Vec::new();
         let mut stale = Vec::new();
         for s in sequences.iter().take(limit) {
-            let expected = golden.get(&s.head).map(String::as_str).unwrap_or("(not in the golden)");
+            let expected = golden
+                .get(&s.head)
+                .map(String::as_str)
+                .unwrap_or("(not in the golden)");
             let got = ours.get(&s.head).map(String::as_str).unwrap_or("(not run)");
             let listed = known.contains_key(&s.head);
             if got != expected && !listed {
-                differ.push(format!("== {}\n{}", s.head, first_difference(expected, got)));
+                differ.push(format!(
+                    "== {}\n{}",
+                    s.head,
+                    first_difference(expected, got)
+                ));
             } else if got == expected && listed {
                 stale.push(s.head.clone());
             }
         }
         if limit == usize::MAX {
-            assert_eq!(golden.len(), sequences.len(), "the golden has every sequence");
+            assert_eq!(
+                golden.len(),
+                sequences.len(),
+                "the golden has every sequence"
+            );
         }
         assert!(
             differ.is_empty(),
@@ -1197,3 +1216,57 @@ mod sequences {
             "listed as known differences but now the same: {stale:?}"
         );
     }
+
+    fn edit(section: &str, label: &str, action: &str, value: &str) -> Edit {
+        Edit {
+            section: section.into(),
+            label: label.into(),
+            nth: 0,
+            action: action.into(),
+            value: value.into(),
+        }
+    }
+
+    /// The same spin box edited twice is two undo steps, as in the original
+    /// (the press is the line edit's, the keys the box's).
+    #[test]
+    fn the_same_spin_box_edited_twice_is_two_undo_steps() {
+        let defaults = read_defaults();
+        let mut window = Window::new();
+        window.open(&defaults["ROTATION"]);
+        for value in ["111", "50"] {
+            window
+                .edit(&edit("Rotation", "Rotation", "spin", value))
+                .expect("edit");
+        }
+        crate::host::undo::undo(&mut window.vm);
+        window.idle(2);
+        let saved = String::from_utf8(window.save()).expect("utf-8");
+        assert!(saved.contains("<rotation>111</rotation>"), "{saved}");
+    }
+
+    /// A Crop row's Left survives being selected again (C++ known issue 67:
+    /// the original truncates it to whole pixels and writes it back).
+    // difference: panel-inspector/crop-selection-never-writes-left
+    #[test]
+    fn crop_left_is_kept_when_the_row_is_selected_again() {
+        let defaults = read_defaults();
+        let crop = defaults["CROP"].replace("<left>0</left>", "<left>0.0505208</left>");
+        assert!(crop.contains("0.0505208"));
+        let mut window = Window::new();
+        window.open(&format!("{crop}{}", defaults["MOVIE"]));
+        // The Left spin box shows another value first.
+        window
+            .edit(&edit("Crop", "Left", "spin", "200"))
+            .expect("edit");
+        crate::host::undo::undo(&mut window.vm);
+        window.idle(2);
+        for row in [1, 0] {
+            let id = window.vm.rundown().tree().top_level()[row];
+            window.vm.edit(|r| r.select(Some(id), &[id]));
+            window.idle(3);
+        }
+        let saved = String::from_utf8(window.save()).expect("utf-8");
+        assert!(saved.contains("<left>0.0505208</left>"), "{saved}");
+    }
+}

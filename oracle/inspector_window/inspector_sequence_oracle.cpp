@@ -285,8 +285,10 @@ int main(int argc, char* argv[])
                         if (e.nth >= inputs.count())
                             problem = QString("no field %1 on the row \"%2\" (%3 found)").arg(e.nth).arg(e.label).arg(inputs.count());
                     }
+                    // A hidden row is not there for the operator, as the
+                    // window does not draw it.
                     if (problem.isEmpty() && !inputs[e.nth]->isVisibleTo(section))
-                        problem = "the field on the row \"" + e.label + "\" is hidden";
+                        problem = "no field on the row \"" + e.label + "\"";
                     if (problem.isEmpty())
                     {
                         if (!inputs[e.nth]->isEnabled())
@@ -294,6 +296,10 @@ int main(int argc, char* argv[])
                         problem = edit(inputs[e.nth], e);
                     }
                     settle();
+                    // The window cannot list a list's entries: the entry is
+                    // what matters.
+                    if (problem.startsWith("no entry ") && problem.contains(" in ["))
+                        problem = problem.left(problem.indexOf(" in [")) + " in the list";
                     // A field that is not there is part of the answer: the
                     // window has to agree on it, and the sequence goes on.
                     if (!problem.isEmpty())

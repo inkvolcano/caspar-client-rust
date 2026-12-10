@@ -1117,12 +1117,23 @@ impl Section for GatewaySection {
                 if gateway_entrance {
                     ui.separator();
                     ui.end_row();
-                    if section::check(
-                        ui,
-                        &mut self.condition_enabled,
-                        "Enable time condition",
-                        true,
-                    ) {
+                    // An id of its own: the Selected Exit row above comes
+                    // and goes with this box, and auto ids count the widgets
+                    // before (push_id's too), so the box would be another
+                    // field after a flip, which ends the undo gesture (the
+                    // C++ box is one widget throughout; item 349).
+                    let id = ui.scope_id().with("gateway-condition-enabled");
+                    let flipped = ui
+                        .scope_builder(egui::UiBuilder::new().scope_id(id), |ui| {
+                            section::check(
+                                ui,
+                                &mut self.condition_enabled,
+                                "Enable time condition",
+                                true,
+                            )
+                        })
+                        .inner;
+                    if flipped {
                         cx.set(
                             item,
                             "conditionEnabled",

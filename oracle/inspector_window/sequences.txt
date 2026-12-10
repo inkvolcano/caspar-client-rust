@@ -1439,3 +1439,354 @@ undo
 edit Opacity | Opacity | spin | 36
 redo
 edit Opacity | Defer | check | flip
+
+== 121: FILL PRINT
+edit Transform | Duration | spin | 67
+edit Transform | Defer | check | flip
+edit Transform | Size Y | spin | 43
+undo
+edit Transform | Trigger on next | check | flip
+undo
+edit Transform | Position Y | spin | 95
+edit Transform | Defer | check | flip
+select 0
+edit Transform | Trigger on next | check | flip
+edit Transform | Position X | spin | 61
+undo
+edit Transform | Use Mipmapping | check | flip
+
+== 122: TEMPLATE ROUTEVIDEOLAYER FILERECORDER
+edit Output | Channel | spin | 103
+edit Template Settings | Newline behavior | combo | innerText
+edit Output | Target | text | NOT-IN-LIBRARY
+edit Template Settings | Trigger on next | check | flip
+redo
+edit Template Settings | Use uppercase data | check | flip
+redo
+select 1
+undo
+redo
+select 1
+select 0
+edit Simple Mode | Show invokes on group button | check | flip
+
+== 123: SATURATION PERSPECTIVE
+undo
+edit Saturation | Duration | spin | 12
+edit Saturation | Defer | check | flip
+undo
+edit Saturation | Duration | spin | 82
+select 1
+redo
+edit Free Transform | Lower Right Y | spin | 68
+edit Free Transform | Upper Left Y | spin | 33
+
+== 124: LEVELS CLEAROUTPUT GRID PERSPECTIVE
+undo
+redo
+edit Levels | Max in | spin | 1
+edit Levels | Gamma | spin | 30
+edit Levels | Defer | check | flip
+select 1
+edit Clear Output | Clear Channel | check | flip
+redo
+
+== 125: GROUP BRIGHTNESS
+edit Group | Loop | check | flip
+edit Simple Mode | Treat as shotbox | check | flip
+edit Group | Notes | plain | one line
+edit Simple Mode | Treat as dropdown | check | flip
+edit Simple Mode | Treat as shotbox | check | flip
+edit Simple Mode | Treat as dropdown | check | flip
+edit Group | Notes | plain | first line\nsecond line
+select 0
+edit Simple Mode | Treat as shotbox | check | flip
+edit Group | Auto play | check | flip
+select 1
+edit Brightness | Brightness | spin | 92
+undo
+undo
+
+== 126: HTTPGET KEYER BRIGHTNESS
+undo
+edit HTTP GET Request | Trigger on next | check | flip
+redo
+edit HTTP GET Request | URL | text | edited text
+edit HTTP GET Request | URL | text | &<>"'
+edit HTTP GET Request | URL | text | edited text
+
+== 127: SHELLCOMMAND LEVELS SHELLCOMMAND
+edit Shell Command | Wait for it | check | flip
+edit Shell Command | Command | text | 
+edit Shell Command | Command | text | edited text
+select 1
+edit Levels | Max in | spin | 87
+select 0
+edit Shell Command | Run in | text | edited text
+undo
+
+== 128: MOVIE LEVELS GPIOUTPUT FADETOBLACK
+undo
+edit Video | Auto play | check | flip
+edit Video | Loop | check | flip
+undo
+edit Simple Mode | Show as button | check | flip
+edit Metadata | Notes | plain | first\nsecond
+undo
+select 1
+
+== 129: VOLUME DECKLINKINPUT
+select 0
+edit Volume | Volume | spin | 16
+edit Volume | Tween | combo | EaseInQuad
+select 0
+select 1
+edit DeckLink Input | Transition | combo | MIX
+edit DeckLink Input | Transition | combo | MIX
+undo
+
+== 130: TEMPLATE GROUP DECKLINKINPUT CLEAROUTPUT
+edit Output | Target | combo | LOWER-THIRD
+edit Template Settings | Trigger on next | check | flip
+edit Template Settings | Use stored data | check | flip
+edit Output | Channel | spin | 112
+select 3
+select 3
+edit Clear Output | Clear Channel | check | flip
+edit Clear Output | Clear Channel | check | flip
+edit Clear Output | Clear Channel | check | flip
+edit Clear Output | Trigger on next | check | flip
+select 3
+select 2
+select 1
+undo
+
+== 131: MOVIE FADETOBLACK
+select 1
+select 0
+edit Video | Length | spin | 83
+select 0
+undo
+edit Video | Length | spin | 999
+select 1
+edit Fade Out | Direction | combo | LEFT
+select 0
+
+== 132: KEYER FADETOBLACK KEYER
+edit Mask | Defer | check | flip
+select 2
+redo
+redo
+undo
+edit Mask | Defer | check | flip
+edit Mask | Defer | check | flip
+select 1
+edit Fade Out | Direction | combo | LEFT
+redo
+undo
+select 2
+
+== 133: SATURATION CUSTOMCOMMAND OPACITY BRIGHTNESS
+edit Saturation | Saturation | spin | 100000
+undo
+redo
+redo
+redo
+
+== 134: TEMPLATE OSCOUTPUT OPACITY
+select 1
+edit OSC Output | Use bundle | check | flip
+redo
+edit OSC Output | Trigger on next | check | flip
+select 2
+edit Opacity | Opacity | spin | 66
+undo
+
+== 135: GROUP HTML
+select 0
+edit Group | Notes | plain | first\nsecond
+select 0
+edit Group | Auto play | check | flip
+edit Group | Loop | check | flip
+edit Group | Auto play | check | flip
+select 1
+redo
+
+== 136: BLENDMODE ROUTEVIDEOLAYER FADETOBLACK
+redo
+redo
+edit Blend Mode | Blend Mode | combo | Multiply
+edit Blend Mode | Blend Mode | combo | Multiply
+edit Blend Mode | Blend Mode | combo | Multiply
+edit Blend Mode | Blend Mode | combo | Multiply
+edit Blend Mode | Blend Mode | combo | Multiply
+edit Blend Mode | Blend Mode | combo | Multiply
+undo
+edit Blend Mode | Blend Mode | combo | Multiply
+undo
+select 0
+edit Blend Mode | Blend Mode | combo | Multiply
+
+== 137: CHROMAKEY HTML TEMPLATE ROUTECHANNEL
+edit Chroma Key | Threshold | spin | 44
+redo
+edit Chroma Key | Softness | spin | 79
+edit Chroma Key | Key | combo | Green
+edit Chroma Key | Key | combo | Green
+select 2
+edit Template Settings | Use uppercase data | check | flip
+select 2
+redo
+select 0
+edit Chroma Key | Softness | spin | 93
+edit Chroma Key | Key | combo | Green
+
+== 138: PRINT SHELLCOMMAND FOCUSGATEWAY TEMPLATE
+select 3
+edit Template Settings | Trigger on next | check | flip
+edit Embedded Transform | Fill | check | flip
+select 3
+undo
+edit Embedded Transform | Fill | check | flip
+redo
+select 0
+select 3
+redo
+undo
+edit Output | Target | combo | LOWER-THIRD
+edit Template Settings | Use uppercase data | check | flip
+edit Template Settings | Newline behavior | combo | innerText
+
+== 139: LEVELS HTTPGET ROTATION STILL
+edit Levels | Min in | spin | 78
+edit Levels | Min out | spin | 26
+edit Levels | Gamma | spin | 37
+edit Levels | Gamma | spin | 40
+edit Levels | Tween | combo | EaseInQuad
+select 1
+edit HTTP GET Request | URL | text | &<>"'
+
+== 140: PLAYOUTCOMMAND PERSPECTIVE ROUTECHANNEL
+edit Playout Command | Playout | combo | Pause / Resume
+select 1
+edit Free Transform | Use Mipmapping | check | flip
+edit Free Transform | Defer | check | flip
+edit Free Transform | Lower Left X | spin | 14
+undo
+edit Free Transform | Trigger on next | check | flip
+select 1
+
+== 141: TEMPLATE TEMPLATE CLIP
+edit Output | Target | text | NOT-IN-LIBRARY
+select 0
+edit Template Settings | Use uppercase data | check | flip
+edit Simple Mode | Show invokes on group button | check | flip
+undo
+redo
+select 2
+undo
+edit Clipping | Tween | combo | EaseInQuad
+select 1
+
+== 142: ROUTECHANNEL GRID SOLIDCOLOR HTTPGET
+select 0
+undo
+select 0
+edit Route Channel | Channel | spin | 72
+edit Route Channel | Channel | spin | 102
+undo
+select 3
+edit HTTP GET Request | Trigger on next | check | flip
+edit HTTP GET Request | Trigger on next | check | flip
+edit HTTP GET Request | URL | text | edited text
+edit HTTP GET Request | URL | text | Opening titles
+edit HTTP GET Request | URL | text | cue-7
+
+== 143: HTTPPOST STILL
+undo
+edit HTTP POST Request | Trigger on next | check | flip
+edit HTTP POST Request | Trigger on next | check | flip
+edit HTTP POST Request | Trigger on next | check | flip
+edit HTTP POST Request | URL | text | edited text
+edit HTTP POST Request | Trigger on next | check | flip
+select 0
+select 1
+edit Image | Transition | combo | MIX
+edit Image | Direction | combo | LEFT
+edit Embedded Transform | Fill | check | flip
+undo
+edit Output | Target | text | NOT-IN-LIBRARY
+edit Image | Trigger on next | check | flip
+
+== 144: NDIINPUT HTTPGET STILL
+edit NDI Input | Low bandwidth | check | flip
+select 1
+edit HTTP GET Request | URL | text | edited text
+edit HTTP GET Request | Trigger on next | check | flip
+edit HTTP GET Request | Trigger on next | check | flip
+edit HTTP GET Request | URL | text | a  b
+edit HTTP GET Request | Trigger on next | check | flip
+edit HTTP GET Request | Trigger on next | check | flip
+undo
+
+== 145: TEMPLATE CLIP SHELLCOMMAND
+edit Template Settings | Send as JSON | check | flip
+undo
+redo
+undo
+select 0
+undo
+edit Output | Target | combo | LOWER-THIRD
+undo
+edit Template Settings | Send as JSON | check | flip
+
+== 146: HTTPPOST MOVIE STILL FADETOBLACK
+select 0
+edit HTTP POST Request | Trigger on next | check | flip
+edit HTTP POST Request | URL | text | a  b
+select 1
+edit Metadata | Label | text | &<>"'
++ Output | Target | combo | GO1080P25
+
+== 147: STILL ROUTEVIDEOLAYER
+edit Image | Transition | combo | MIX
+edit Image | Transition | combo | MIX
+edit Output | Target | text | NOT-IN-LIBRARY
+edit Image | Transition | combo | MIX
+edit Image | Duration | spin | 12
+edit Output | Target | combo | LOGO
+
+== 148: LEVELS VOLUME AUTOPLAYGATEWAY
+undo
+undo
+edit Levels | Max out | spin | 0
+edit Levels | Duration | spin | 92
+edit Levels | Duration | spin | 100000
+select 2
+edit Gateway | Enable time condition | check | flip
+
+== 149: STILL ANCHOR
+select 1
+edit Anchor Point | Position Y | spin | 33
+edit Anchor Point | Defer | check | flip
+undo
+edit Anchor Point | Trigger on next | check | flip
+redo
+edit Anchor Point | Defer | check | flip
+undo
+edit Anchor Point | Position Y | spin | 37
+select 1
+edit Anchor Point | Position Y | spin | 90
+
+== 150: CHROMAKEY GPIOUTPUT GROUP ANCHOR
+undo
+edit Chroma Key | Threshold | spin | 14
+select 0
+select 1
+edit GPI Output | GPO Port | spin | -5
+edit GPI Output | Trigger on next | check | flip
+edit GPI Output | GPO Port | spin | 112
+edit GPI Output | GPO Port | spin | 103
+redo
+select 1
+select 0

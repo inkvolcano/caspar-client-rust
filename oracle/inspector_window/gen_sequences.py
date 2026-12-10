@@ -90,7 +90,7 @@ def step_edit(rng, cases, kind):
 
 
 def main():
-    count = int(sys.argv[1]) if len(sys.argv) > 1 else 120
+    count = int(sys.argv[1]) if len(sys.argv) > 1 else 150
     seed = int(sys.argv[2]) if len(sys.argv) > 2 else 349
     rng = random.Random(seed)
     cases = read_cases()
