@@ -101,7 +101,6 @@ module public in every build.
 Still in release builds on purpose, because the shell runs on them until the
 real wiring lands:
 
-- `caspar-ui::mock` (`MockData`, the panels still drawn from example data);
 - `caspar-preview`'s `mock` feature (`deps::mock::Mocks`, `media::mock::MockMedia`),
   which caspar-ui turns on to run the media panels without a database;
 - `caspar-panel-library::mock::MockViewModel` (the Library without a database);

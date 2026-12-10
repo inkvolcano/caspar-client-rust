@@ -145,6 +145,10 @@ pub fn safe_start_log_line() -> String {
 /// The `QMessageBox` of `main`: "Safe Start" (the default) or "Start
 /// Normally". True for a safe start. Where the native dialog cannot show
 /// its own button names it shows OK and Cancel, and OK is the safe start.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the startup guard asks before the window exists, as Main.cpp does"
+)]
 pub fn ask_safe_start() -> bool {
     let answer = rfd::MessageDialog::new()
         .set_level(rfd::MessageLevel::Warning)

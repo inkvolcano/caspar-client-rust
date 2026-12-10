@@ -135,10 +135,18 @@ impl NativeDialogs {
 }
 
 impl FileDialogs for NativeDialogs {
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a native file dialog; PR #291 (Keep playout running behind file dialogs) moves it off the frame"
+    )]
     fn open(&mut self, dialog: &FileDialog) -> String {
         Self::answer(Self::dialog(dialog).pick_file())
     }
 
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a native file dialog; PR #291 (Keep playout running behind file dialogs) moves it off the frame"
+    )]
     fn save(&mut self, dialog: &FileDialog) -> String {
         Self::answer(Self::dialog(dialog).save_file())
     }
@@ -156,6 +164,7 @@ impl Store for NoStore {
         Vec::new()
     }
     fn insert_open_recent(&self, _path: &str) {}
+    fn delete_open_recent(&self) {}
 }
 
 /// What one call into `caspar_rundown_io` said, applied once it returns.
@@ -372,7 +381,12 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
         // the thread wrote is kept and taken into the tabs on the next
         // frame, not dropped.
         if let Some(AutoSaveJob::Writing { keys, thread }) = self.auto_save_job.take() {
-            if let Ok(outcome) = thread.join() {
+            #[allow(
+                clippy::disallowed_methods,
+                reason = "after Settings closes, the auto-save write in flight (one rundown file) ends first"
+            )]
+            let joined = thread.join();
+            if let Ok(outcome) = joined {
                 self.auto_save_job = Some(AutoSaveJob::Written { keys, outcome });
             }
         }
@@ -385,6 +399,13 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
     pub fn refresh_recent<T: RundownTabs<Key = K>>(&mut self, tabs: &mut T, store: &dyn Store) {
         self.recent = store.open_recent();
         tabs.set_recent(&self.recent);
+    }
+
+    /// `clearOpenRecent`: the database's list emptied, then read again so
+    /// every menu that lists it is empty too.
+    pub fn clear_recent<T: RundownTabs<Key = K>>(&mut self, tabs: &mut T, store: &dyn Store) {
+        store.delete_open_recent();
+        self.refresh_recent(tabs, store);
     }
 
     fn env_call<T: RundownTabs<Key = K>, R>(
@@ -996,6 +1017,10 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
                     self.auto_save_job = Some(AutoSaveJob::Writing { keys, thread });
                     return;
                 }
+                #[allow(
+                    clippy::disallowed_methods,
+                    reason = "the thread has finished, or the caller asked to wait (quit)"
+                )]
                 let Ok(outcome) = thread.join() else {
                     return;
                 };
@@ -1097,6 +1122,10 @@ fn warning_ui(ctx: &egui::Context, title: &str, text: &str) -> bool {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "tests may wait for the auto-save thread"
+)]
 mod tests {
     use super::*;
     use std::collections::HashMap;
@@ -1229,6 +1258,7 @@ mod tests {
             Vec::new()
         }
         fn insert_open_recent(&self, _path: &str) {}
+        fn delete_open_recent(&self) {}
     }
 
     fn store() -> Config {

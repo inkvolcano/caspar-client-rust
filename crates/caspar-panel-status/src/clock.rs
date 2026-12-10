@@ -2,7 +2,7 @@
 //! its own.
 
 use chrono::{DateTime, Offset, TimeZone, Timelike, Utc};
-use egui::{Color32, RichText};
+use egui::Color32;
 
 use crate::lcd;
 use crate::style::{self, rgba};
@@ -275,56 +275,167 @@ impl ClockPanel {
 
         let now = host.now_utc();
         let s = self.settings.clone();
-        let card = |ui: &mut egui::Ui, zone: Zone, colour: Color32| {
-            ui.vertical_centered(|ui| {
-                ui.spacing_mut().item_spacing.y = 0.0;
-                if s.show_labels {
-                    ui.label(
-                        RichText::new(gmt_offset_string(zone.offset_at(now)))
-                            .size(12.0)
-                            .color(rgba(140, 140, 140, 200)),
+        let avail = ui.available_rect_before_wrap();
+        // ClockWidget fixes its height at expandedHeight(): the content gets
+        // what the tab bar leaves of it.
+        let content_height = (s.expanded_height() as f32 - style::panel::COMPACT_HEIGHT).max(0.0);
+        let content =
+            egui::Rect::from_min_size(avail.min, egui::vec2(avail.width(), content_height));
+        ui.allocate_rect(content, egui::Sense::hover());
+        let painter = ui.painter_at(content.expand2(egui::vec2(0.0, 4.0)));
+        let layout = card_layout(&s, content.width(), content.height());
+        let label_font = egui::FontId::proportional(12.0);
+        for (card, (zone, colour)) in layout
+            .cards
+            .iter()
+            .zip([(s.zone1, s.colour1), (s.zone2, s.colour2)])
+        {
+            let at = |r: egui::Rect| r.translate(content.min.to_vec2());
+            if let Some(label) = card.label {
+                let label = at(label);
+                painter
+                    .with_clip_rect(label.intersect(painter.clip_rect()))
+                    .text(
+                        label.center(),
+                        egui::Align2::CENTER_CENTER,
+                        gmt_offset_string(zone.offset_at(now)),
+                        label_font.clone(),
+                        rgba(140, 140, 140, 200),
                     );
-                }
-                lcd::clock_card(ui, zone.time_at(now), colour, s.shadow);
-            });
-        };
-
-        if s.stacked || !s.dual {
-            card(ui, s.zone1, s.colour1);
-            if s.dual {
-                card(ui, s.zone2, s.colour2);
             }
-        } else {
-            // card1 | 1 px divider "color: rgba(60, 60, 60, 180)" | card2,
-            // the cards sharing the width (stretch 1 each), each frame centred.
-            let half = ((ui.available_width() - 1.0) / 2.0).max(130.0);
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = 0.0;
-                let first = ui
-                    .allocate_ui(egui::vec2(half, 0.0), |ui| {
-                        ui.set_width(half);
-                        card(ui, s.zone1, s.colour1)
-                    })
-                    .response
-                    .rect;
-                let (line, _) =
-                    ui.allocate_exact_size(egui::vec2(1.0, first.height()), egui::Sense::hover());
-                ui.painter().vline(
-                    line.center().x,
-                    line.y_range(),
-                    egui::Stroke::new(1.0, rgba(60, 60, 60, 180)),
-                );
-                ui.allocate_ui(egui::vec2(half, 0.0), |ui| {
-                    ui.set_width(half);
-                    card(ui, s.zone2, s.colour2)
-                });
-            });
+            lcd::clock_card(
+                &painter.with_clip_rect(at(card.clip).intersect(painter.clip_rect())),
+                at(card.frame).min,
+                zone.time_at(now),
+                colour,
+                s.shadow,
+            );
         }
+        // The divider (`QFrame::VLine`, style sheet "color: rgba(60, 60, 60,
+        // 180)") keeps its 1 px but draws nothing: a styled frame with no
+        // border rule is not painted (measured in all three themes).
 
-        // Next whole second.
-        let wait = 1000 - now.timestamp_subsec_millis().min(999) as u64;
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_millis(wait));
+        ui.ctx().request_repaint_after(until_next_second(now));
+    }
+}
+
+/// How long until the clocks next change: the next whole second of `now`.
+/// The digits turn over on the second. (`ClockWidget` ticks every 1000 ms
+/// from whenever the panel was made, on a coarse timer, so the C++ clocks
+/// turn over anywhere in the second, up to a second late, and now and then
+/// skip or repeat a second; see known issue 103.)
+pub fn until_next_second(now: DateTime<Utc>) -> std::time::Duration {
+    let nanos = now.timestamp_subsec_nanos().min(999_999_999);
+    std::time::Duration::from_nanos(u64::from(1_000_000_000 - nanos))
+}
+
+/// Where one clock card goes, relative to the panel's content (the top
+/// left of the area under the tab bar).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CardRects {
+    /// The zone label, when labels are shown: 12 px text centred in it.
+    pub label: Option<egui::Rect>,
+    /// The 130x52 clock frame's top left and full size.
+    pub frame: egui::Rect,
+    /// What of the frame shows: a frame wider than its card's cell is cut
+    /// to the cell, as `QLayout` gives a fixed-size widget no more than its
+    /// cell.
+    pub clip: egui::Rect,
+}
+
+/// The Clock panel's content: one or two cards and the divider between
+/// side-by-side cards.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ClockLayout {
+    /// Clock 1's card, then clock 2's when two are shown.
+    pub cards: Vec<CardRects>,
+    /// The 1 px divider between side-by-side clocks. It takes its pixel but
+    /// is not drawn, as in the C++ client.
+    pub divider: Option<egui::Rect>,
+}
+
+/// The zone label's height (`font-size: 12px` QLabel's size hint).
+const LABEL_HEIGHT: f32 = 17.0;
+/// `createClockCard`'s frame.
+const FRAME: egui::Vec2 = egui::vec2(130.0, 52.0);
+
+/// `ClockWidget::rebuildLayout` for a content area `width` x `height` (the
+/// widget below its tab bar): `widgetClockContent` at x 1 with 1 px layout
+/// margins left and right. Side by side, the two cards share the width
+/// (stretch 1 each, the odd pixel to the first) around a 1 px divider, each
+/// frame centred in its card under a label as wide as the card. Stacked, each
+/// card is centred at its hint (130 px wide) and the two share the height.
+/// A card's label takes 17 px, or what its card has over the frame; without
+/// labels the frame is centred in its card. Measured against the C++ client
+/// at 200, 300 and 520 px (tests/visual/status/fixtures/clock-*.fixture).
+pub fn card_layout(settings: &ClockSettings, width: f32, height: f32) -> ClockLayout {
+    let inner_left = 2.0;
+    let inner_width = (width - 4.0).max(0.0);
+    let card = |cell: egui::Rect| -> CardRects {
+        let frame_width = FRAME.x.min(cell.width());
+        let frame_left = cell.left() + ((cell.width() - frame_width) / 2.0).floor();
+        let (label, frame_top) = if settings.show_labels {
+            let label_height = LABEL_HEIGHT.max(cell.height() - FRAME.y);
+            (
+                Some(egui::Rect::from_min_size(
+                    cell.min,
+                    egui::vec2(cell.width(), label_height),
+                )),
+                cell.top() + label_height,
+            )
+        } else {
+            (
+                None,
+                cell.top() + ((cell.height() - FRAME.y) / 2.0).max(0.0).floor(),
+            )
+        };
+        let frame = egui::Rect::from_min_size(egui::pos2(frame_left, frame_top), FRAME);
+        let clip = egui::Rect::from_min_size(frame.min, egui::vec2(frame_width, FRAME.y));
+        CardRects { label, frame, clip }
+    };
+    if settings.stacked {
+        let card_height = FRAME.y
+            + if settings.show_labels {
+                LABEL_HEIGHT
+            } else {
+                0.0
+            };
+        let card_width = FRAME.x.min(inner_width);
+        let left = inner_left + ((inner_width - card_width) / 2.0).floor();
+        let count = if settings.dual { 2.0 } else { 1.0 };
+        let share = (height / count).floor();
+        let cells = (0..count as usize).map(|i| {
+            // Each card is centred in its share; squeezed, it keeps its
+            // height and runs into the next one.
+            let top = i as f32 * share + ((share - card_height) / 2.0).max(0.0).floor();
+            egui::Rect::from_min_size(egui::pos2(left, top), egui::vec2(card_width, card_height))
+        });
+        return ClockLayout {
+            cards: cells.map(card).collect(),
+            divider: None,
+        };
+    }
+    if !settings.dual {
+        let cell =
+            egui::Rect::from_min_size(egui::pos2(inner_left, 0.0), egui::vec2(inner_width, height));
+        return ClockLayout {
+            cards: vec![card(cell)],
+            divider: None,
+        };
+    }
+    let shared = (inner_width - 1.0).max(0.0);
+    let first = (shared / 2.0).ceil();
+    let second = shared - first;
+    let cell1 = egui::Rect::from_min_size(egui::pos2(inner_left, 0.0), egui::vec2(first, height));
+    let divider =
+        egui::Rect::from_min_size(egui::pos2(inner_left + first, 0.0), egui::vec2(1.0, height));
+    let cell2 = egui::Rect::from_min_size(
+        egui::pos2(inner_left + first + 1.0, 0.0),
+        egui::vec2(second, height),
+    );
+    ClockLayout {
+        cards: vec![card(cell1), card(cell2)],
+        divider: Some(divider),
     }
 }
 

@@ -2,6 +2,11 @@
 //! the shell's repository host: a fake repository serves the listing and the
 //! rundown over HTTP and pushes story changes over RRUP.
 
+#![allow(
+    clippy::disallowed_methods,
+    reason = "tests and examples may wait for threads, servers and clocks"
+)]
+
 use std::sync::mpsc as std_mpsc;
 use std::time::{Duration, Instant};
 
