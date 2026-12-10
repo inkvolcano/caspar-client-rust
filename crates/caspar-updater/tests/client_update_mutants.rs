@@ -257,6 +257,18 @@ async fn nothing_published_is_not_called_a_missing_package() {
 }
 
 #[tokio::test]
+async fn releases_without_a_version_are_not_called_a_missing_package() {
+    let dir = tempfile::tempdir().unwrap();
+    let http = github(&[r#"{"tag_name":"latest","assets":[]}"#.to_string()]);
+    let mut u = updater(&dir, MapSettings::with(&[]), &http);
+    u.check().await;
+    assert_eq!(
+        u.said.text,
+        "No release there has a version this understands."
+    );
+}
+
+#[tokio::test]
 async fn an_older_download_is_a_rollback() {
     let dir = tempfile::tempdir().unwrap();
     let http = downloadable_build(207, PACKAGE);

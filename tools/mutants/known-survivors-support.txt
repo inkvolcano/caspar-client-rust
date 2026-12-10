@@ -189,3 +189,39 @@ replace scripted::ScriptedHttp::clear_routes with ()
 # Only true while prepare() or push() holds the publisher mutably, so no
 # caller can ask then; both refuse a second run from inside.
 replace RepoPublisher::is_busy -> bool with false
+# Free disk space is only read on Windows: off Windows bytes_available is
+# None, so the not-enough-space check (and its root path) never runs.
+replace bytes_available -> Option<u64> with None
+replace != with == in bytes_available
+replace root_path -> String with "xyzzy".into()
+replace root_path -> String with String::new()
+replace >= with < in root_path
+replace && with || in root_path
+replace == with != in root_path
+replace * with + in ServerDownload::prepare_install
+replace * with / in ServerDownload::prepare_install
+replace > with < in ServerDownload::prepare_install
+replace > with == in ServerDownload::prepare_install
+replace > with >= in ServerDownload::prepare_install
+replace < with <= in ServerDownload::prepare_install
+replace < with == in ServerDownload::prepare_install
+replace < with > in ServerDownload::prepare_install
+# (Same name as the Keep config test's `&&`, which config_and_switch_only_as_ticked kills.)
+replace && with || in ServerDownload::prepare_install
+# The install folder is only made when unpacking starts; every clean_up(false)
+# comes before that, so the folder test never finds one to remove.
+replace && with || in InstallJob::clean_up
+# A failed write always sets the error as well.
+replace || with && in InstallJob::run
+# GitHub answers 201 Created for a new tree and commit; 200 is accepted too,
+# as the original does, but no fake GitHub (nor the real one) answers 200.
+replace != with == in RepoPublisher::push
+# Windows-only code (#[cfg(windows)]); cargo-mutants 27.1 ignores exclude_re
+# for struct field deletions, so these are listed by name instead.
+delete field cbSize from struct SHELLEXECUTEINFOW expression in windows::start_elevated
+delete field fMask from struct SHELLEXECUTEINFOW expression in windows::start_elevated
+delete field lpClass from struct SHELLEXECUTEINFOW expression in windows::start_elevated
+delete field lpVerb from struct SHELLEXECUTEINFOW expression in windows::start_elevated
+delete field lpFile from struct SHELLEXECUTEINFOW expression in windows::start_elevated
+delete field nShow from struct SHELLEXECUTEINFOW expression in windows::start_elevated
+delete field dwSize from struct PROCESSENTRY32W expression in win::running_named

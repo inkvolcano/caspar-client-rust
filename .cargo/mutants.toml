@@ -46,6 +46,7 @@ exclude_re = [
     # updater: the Windows process table (snapshot, open, wait, terminate) is
     # not compiled on the Linux runner; windows-scripts CI exercises it.
     'caspar-updater/src/process_control\.rs:.*win::',
+    'caspar-updater/src/platform\.rs:.*windows::',
 ]
 
 # egui drawing code: checked by the visual parity pictures, not unit tests.
