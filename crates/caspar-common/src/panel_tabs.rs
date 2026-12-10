@@ -392,21 +392,7 @@ impl<'a> TabBar<'a> {
                 egui::StrokeKind::Middle,
             );
         }
-        // "≡" in Open Sans at the panel's size: three short bars, the top one
-        // heavier, a little below the middle.
-        let left = shown.rect.left() + 7.0;
-        let right = left + 7.0;
-        let top = shown.rect.top();
-        for (dy, thickness) in [(9.0, 2.0), (12.0, 1.0), (14.0, 1.0)] {
-            ui.painter().rect_filled(
-                Rect::from_min_max(
-                    egui::pos2(left, top + dy),
-                    egui::pos2(right, top + dy + thickness),
-                ),
-                0.0,
-                colors.button_text,
-            );
-        }
+        menu_glyph(ui.painter(), shown.rect, colors.button_text);
         // The tab page starts right under the line.
         ui.add_space(-ui.spacing().item_spacing.y);
         response
@@ -441,7 +427,13 @@ impl TabBar<'_> {
             };
         // With its own rule (`top: 0px`) the pane's top border is a row of
         // its own under the tabs.
-        let total = 1.0 + tab_h + if overlap { 0.0 } else { 1.0 };
+        let mut total = 1.0 + tab_h + if overlap { 0.0 } else { 1.0 };
+        // A collapsed panel is one row shorter than the bar: Qt then keeps
+        // the pane's line on the last row, under the selected tab.
+        let squeezed = ui.available_height() < total && ui.available_height() >= total - 1.0;
+        if squeezed {
+            total -= 1.0;
+        }
         let width = ui.available_width();
         let (bar, _) = ui.allocate_exact_size(Vec2::new(width, total), Sense::hover());
         let painter = ui.painter_at(bar);
@@ -449,7 +441,7 @@ impl TabBar<'_> {
         let line = Rect::from_min_size(
             egui::pos2(
                 bar.left(),
-                bar.top() + tab_h + if overlap { 0.0 } else { 1.0 },
+                bar.top() + tab_h + if overlap { 0.0 } else { 1.0 } - if squeezed { 1.0 } else { 0.0 },
             ),
             Vec2::new(bar.width(), 1.0),
         );
@@ -591,21 +583,7 @@ impl TabBar<'_> {
             fill.paint(&painter, shown.rect.shrink(1.0));
             boxed_border(&painter, shown.rect, boxed.border, colors.window, true);
         }
-        {
-            let left = shown.rect.left() + 7.0;
-            let right = left + 7.0;
-            let top = shown.rect.top();
-            for (dy, thickness) in [(9.0, 2.0), (12.0, 1.0), (14.0, 1.0)] {
-                painter.rect_filled(
-                    Rect::from_min_max(
-                        egui::pos2(left, top + dy),
-                        egui::pos2(right, top + dy + thickness),
-                    ),
-                    0.0,
-                    colors.button_text,
-                );
-            }
-        }
+        menu_glyph(&painter, shown.rect, colors.button_text);
         if overlap {
             ui.add_space(-ui.spacing().item_spacing.y);
         } else {
@@ -613,6 +591,27 @@ impl TabBar<'_> {
             ui.add_space(line.bottom() - ui.cursor().top());
         }
         response
+    }
+}
+
+/// The corner button's "≡" as Qt draws the glyph (DejaVu Sans, the
+/// fallback for U+2261, at the panel's 12 px, unhinted): three bars over six
+/// rows, each row and the bars' last column partly covered. The coverage was
+/// read off the C++ client's pictures (Flat and Curve agree).
+fn menu_glyph(painter: &egui::Painter, button: Rect, colour: Color32) {
+    const ROWS: [f32; 6] = [0.48, 0.59, 0.29, 0.79, 0.08, 1.0];
+    // (x offset, width, coverage) across the glyph.
+    const COLUMNS: [(f32, f32, f32); 3] = [(0.0, 1.0, 0.98), (1.0, 6.0, 1.0), (7.0, 1.0, 0.52)];
+    let left = button.left() + 7.0;
+    let top = button.top() + 9.0;
+    for (row, cover) in ROWS.iter().enumerate() {
+        for (x, width, column_cover) in COLUMNS {
+            let run = Rect::from_min_size(
+                egui::pos2(left + x, top + row as f32),
+                Vec2::new(width, 1.0),
+            );
+            painter.rect_filled(run, 0.0, colour.gamma_multiply(cover * column_cover));
+        }
     }
 }
 
