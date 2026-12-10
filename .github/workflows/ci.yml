@@ -95,16 +95,16 @@ jobs:
         run: cargo test --workspace --doc ${{ matrix.features }}
       # What .config/nextest.toml leaves out (keep the two lists the same):
       # the `harness = false` targets (updater end to end, ClearType OpenGL
-      # check, macOS menu bar) and the XTest drag-and-drop tests, which need
+      # check, macOS menu bar, native dialog windows) and the XTest drag-and-drop tests, which need
       # the pointer of a display no other test draws on.
       - name: Tests outside nextest
         if: ${{ !cancelled() && runner.os != 'Linux' }}
-        run: cargo test --workspace ${{ matrix.features }} --test end_to_end --test opengl --test mac_menu_bar --test x11_xdnd
+        run: cargo test --workspace ${{ matrix.features }} --test end_to_end --test opengl --test mac_menu_bar --test native_dialog_window --test x11_xdnd
       - name: Tests outside nextest (each on a display of its own)
         if: ${{ !cancelled() && runner.os == 'Linux' }}
         run: |
-          cargo test --workspace ${{ matrix.features }} --no-run --test end_to_end --test opengl --test mac_menu_bar --test x11_xdnd
-          for t in end_to_end opengl mac_menu_bar x11_xdnd; do
+          cargo test --workspace ${{ matrix.features }} --no-run --test end_to_end --test opengl --test mac_menu_bar --test native_dialog_window --test x11_xdnd
+          for t in end_to_end opengl mac_menu_bar native_dialog_window x11_xdnd; do
             # 1920x1080: x11_xdnd puts windows at x = 1600..1900, off
             # xvfb-run's default 640x480 screen (it failed there on main).
             xvfb-run -a -s "-screen 0 1920x1080x24" cargo test --workspace ${{ matrix.features }} --test $t || failed="$failed $t"

@@ -15,6 +15,7 @@ not (
     (package(caspar-updater) & binary(end_to_end))
   | (package(caspar-cleartype) & binary(opengl))
   | (package(caspar-ui) & binary(mac_menu_bar))
+  | (package(caspar-ui) & binary(native_dialog_window))
   | (package(caspar-dnd) & binary(x11_xdnd))
 )
 """

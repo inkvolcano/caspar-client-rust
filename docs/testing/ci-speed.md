@@ -62,7 +62,9 @@ dialog is).
   nextest", each target on an Xvfb display of its own on Linux:
   - `harness = false` targets, which do not answer nextest's `--list`
     (nextest would fail at "creating test list"): `caspar-updater`
-    `end_to_end`, `caspar-cleartype` `opengl`, `caspar-ui` `mac_menu_bar`;
+    `end_to_end`, `caspar-cleartype` `opengl`, `caspar-ui` `mac_menu_bar` and
+    `native_dialog_window` (which answers `--list`, but wants winit's event
+    loop on its main thread and a display to itself);
   - tests that drive the X pointer and keyboard with XTest (`caspar-dnd`
     `x11_xdnd`): nextest runs tests as separate processes at once, so their
     `static Mutex` no longer makes them take turns, and any other test's

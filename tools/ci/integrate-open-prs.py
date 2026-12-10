@@ -79,7 +79,7 @@ DEFAULT_CHECKS = [
     "cargo nextest run --profile ci --workspace --all-features",
     "cargo test --workspace --doc --all-features",
     # What .config/nextest.toml leaves out; the XTest one on a display of its own.
-    "cargo test --workspace --all-features --test end_to_end --test opengl --test mac_menu_bar",
+    "cargo test --workspace --all-features --test end_to_end --test opengl --test mac_menu_bar --test native_dialog_window",
     "xvfb-run -a -s '-screen 0 1920x1080x24' cargo test --workspace --all-features --test x11_xdnd",
 ]
 
