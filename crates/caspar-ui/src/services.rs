@@ -10,7 +10,7 @@
 use caspar_core::client::{open_database, DatabaseSource};
 use caspar_core::events::Event;
 use caspar_core::{ClientCore, ServerState, Subscription};
-use caspar_panel_settings::mock::{FixedPanels, SimpleLayoutRules};
+use caspar_panel_settings::rules::{CommonLayoutRules, CommonPanels};
 use caspar_panel_settings::settings_dialog::{Env, Outcome, SettingsDialog};
 use eframe::egui;
 
@@ -32,8 +32,8 @@ pub struct Services {
     window_events: Subscription<Event>,
     backend: DbBackend,
     settings_services: CoreServices,
-    rules: SimpleLayoutRules,
-    panels: FixedPanels,
+    rules: CommonLayoutRules,
+    panels: CommonPanels,
     settings: Option<SettingsDialog>,
     /// The GPI box (`GpiManager`), when the core has a runtime.
     gpi: Option<ShellGpi>,
@@ -71,8 +71,8 @@ impl Services {
             window_events,
             backend,
             settings_services,
-            rules: SimpleLayoutRules,
-            panels: FixedPanels,
+            rules: CommonLayoutRules,
+            panels: CommonPanels,
             settings: None,
             gpi,
             gpi_updates: Vec::new(),

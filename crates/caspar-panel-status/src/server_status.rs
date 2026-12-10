@@ -9,9 +9,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use egui::{Color32, RichText};
 
-use crate::deps::process_control::{availability_for, ProcessControl};
 use crate::style::{self, rgba};
 use caspar_common::standing_failures::{command_of, StandingFailures};
+use caspar_updater::process_control::{availability_for, Running};
 
 /// Standing refusals are asked about again this often.
 pub const RECHECK_MS: i64 = 30_000;
@@ -952,6 +952,56 @@ fn start_scanner_if_stopped(control: &dyn ProcessControl, scanner: &str) -> Opti
     })
 }
 
+/// The process functions the Server Status panel calls: `caspar_updater`'s
+/// `process_control` (`ServerProcessControl`), behind a trait so the panel
+/// can be tested with pretend processes. [`caspar_updater::process_control::System`]
+/// is this machine.
+pub trait ProcessControl {
+    fn supported(&self) -> bool;
+    fn scanner_path_for(&self, server_executable: &str) -> String;
+    fn running_named(&self, file_name: &str) -> Vec<Running>;
+    fn running_from(&self, executable: &str) -> Vec<u32>;
+    fn same_path(&self, left: &str, right: &str) -> bool;
+    fn is_file(&self, path: &str) -> bool;
+    fn is_running(&self, pid: u32) -> bool;
+    fn terminate(&self, pid: u32) -> bool;
+    fn start_detached(&self, executable: &str) -> bool;
+    /// `QDir::toNativeSeparators`.
+    fn native_separators(&self, path: &str) -> String {
+        caspar_updater::platform::to_native_separators(path)
+    }
+}
+
+impl ProcessControl for caspar_updater::process_control::System {
+    fn supported(&self) -> bool {
+        caspar_updater::process_control::supported()
+    }
+    fn scanner_path_for(&self, server_executable: &str) -> String {
+        caspar_updater::process_control::scanner_path_for(server_executable)
+    }
+    fn running_named(&self, file_name: &str) -> Vec<Running> {
+        caspar_updater::process_control::running_named(file_name)
+    }
+    fn running_from(&self, executable: &str) -> Vec<u32> {
+        caspar_updater::process_control::running_from(executable)
+    }
+    fn same_path(&self, left: &str, right: &str) -> bool {
+        caspar_updater::process_control::same_path(left, right)
+    }
+    fn is_file(&self, path: &str) -> bool {
+        caspar_updater::platform::is_file(path)
+    }
+    fn is_running(&self, pid: u32) -> bool {
+        caspar_updater::process_control::is_running(pid)
+    }
+    fn terminate(&self, pid: u32) -> bool {
+        caspar_updater::process_control::terminate(pid)
+    }
+    fn start_detached(&self, executable: &str) -> bool {
+        caspar_updater::process_control::start_detached(executable, &[])
+    }
+}
+
 /// What the Server Status panel asks of the rest of the client.
 pub trait ServerStatusHost {
     fn now_ms(&self) -> i64;
@@ -1582,7 +1632,6 @@ fn status_row(ui: &mut egui::Ui, row: &StatusRow) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::process_control::Running;
     use std::cell::RefCell;
 
     #[test]

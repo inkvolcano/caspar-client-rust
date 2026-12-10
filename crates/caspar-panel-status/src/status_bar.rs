@@ -5,8 +5,8 @@ use std::collections::VecDeque;
 
 use egui::{Color32, RichText};
 
-use crate::deps::events::Statusbar;
 use crate::style::rgba;
+use caspar_core::events::StatusbarEvent as Statusbar;
 
 pub const MAX_MESSAGES: usize = 10;
 
