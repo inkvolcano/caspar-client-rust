@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish = false
-description = "Item 187: renders the shell's Shotbox, Trigger Banks, Simple Mode, Sheets, Find and Replace, readiness and Rundown Versions from a fixture, for the side-by-side images in docs/visual/"
+description = "Item 187: renders the shell's Shotbox, Trigger Banks, Simple Mode, Sheets, Find and Replace, readiness, Rundown Versions and the As-Run export from a fixture, in any theme and scale, for the side-by-side images in docs/visual/"
 
 [[bin]]
 name = "visual-ops"
@@ -15,6 +15,7 @@ path = "src/main.rs"
 caspar-ui = { path = "../../../crates/caspar-ui" }
 caspar-core = { path = "../../../crates/caspar-core" }
 caspar-common = { path = "../../../crates/caspar-common" }
+caspar-ops = { path = "../../../crates/caspar-ops" }
 caspar-rundown-tabs = { path = "../../../crates/caspar-rundown-tabs" }
 caspar-settings = { path = "../../../crates/caspar-settings" }
 eframe = { workspace = true }
