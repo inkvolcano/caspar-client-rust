@@ -170,6 +170,18 @@ pub struct CasparApp {
     menu_labels: BTreeMap<Command, String>,
     /// The menu bar title that was open or hovered on the last frame.
     lit_title: Option<usize>,
+    /// macOS: the global menu bar, as the Qt client has it (item 280). The
+    /// in-window bar is drawn only when there is none.
+    #[cfg(target_os = "macos")]
+    native_menu: Option<crate::native_menu::mac::NativeMenu>,
+    /// The main window's focus widget, given back after dialogs and menus
+    /// (item 283).
+    focus_return: crate::focus_return::FocusReturn,
+    /// The OS's wheel, double-click and drag numbers, as Qt reads them (item 282).
+    habits: crate::pointer::Habits,
+    /// When the native bar last read the recent rundowns.
+    #[cfg(target_os = "macos")]
+    recent_read: Option<Instant>,
     /// The menu bar by keyboard: the Alt tap and the bar's keys.
     menu_keys: crate::menu_keys::MenuKeys,
     /// Open, save, auto-save, recovery and the unsaved-changes prompts.
@@ -458,6 +470,16 @@ impl CasparApp {
             visual_areas: crate::visual_areas::VisualAreas::from_env(),
             menu_labels: BTreeMap::new(),
             lit_title: None,
+            focus_return: Default::default(),
+            habits: {
+                let habits = crate::pointer::Habits::from_os();
+                habits.apply(&cc.egui_ctx);
+                habits
+            },
+            #[cfg(target_os = "macos")]
+            native_menu: native_menu(&cc.egui_ctx),
+            #[cfg(target_os = "macos")]
+            recent_read: None,
             menu_keys: Default::default(),
             guard: crate::panel_guard::PanelGuard::new(),
             selection_menu: Default::default(),
@@ -1913,6 +1935,136 @@ impl CasparApp {
         }
     }
 
+    /// Item 281: a paste key's text goes to the rundowns' clipboard for this
+    /// frame (on Wayland the window's own seat read it, which every
+    /// compositor serves), and on Wayland what the rundowns copied is copied
+    /// through the window as well, as Qt's `QClipboard` does.
+    fn clipboard_bridge(&mut self, ctx: &egui::Context) {
+        let Some(bridge) = self.hosted.rundown_vm_mut().clipboard_bridge() else {
+            return;
+        };
+        let paste = ctx.input(|i| {
+            i.events.iter().find_map(|e| match e {
+                egui::Event::Paste(text) => Some(text.clone()),
+                _ => None,
+            })
+        });
+        // Only on Wayland, where the window's seat is the one source every
+        // compositor serves; elsewhere the system clipboard is read as Qt
+        // reads it (and a test's Paste event may carry other text).
+        let wayland = crate::os_clipboard::wayland_session();
+        bridge.offer_paste(paste.as_deref().filter(|_| wayland));
+        if let Some(text) = bridge.take_copied() {
+            if crate::os_clipboard::wayland_session() {
+                ctx.copy_text(text);
+            }
+        }
+    }
+
+    /// Whether the menus are the system's (macOS) rather than in the window.
+    fn has_native_menu(&self) -> bool {
+        #[cfg(target_os = "macos")]
+        return self.native_menu.is_some();
+        #[cfg(not(target_os = "macos"))]
+        false
+    }
+
+    /// Whether a dialog is open over the main window, so its menus and
+    /// shortcuts do nothing.
+    #[cfg(target_os = "macos")]
+    fn dialog_open(&self, ctx: &egui::Context) -> bool {
+        self.dialog_covers(ctx) || egui::Popup::is_any_open(ctx)
+    }
+
+    /// Whether one of the window's dialogs or message boxes is open.
+    fn dialog_covers(&self, ctx: &egui::Context) -> bool {
+        // egui modals (every `caspar_common::dialog::MessageBox`, the
+        // Timed Channel Lock and Custom Delay boxes), the panels' `exec()`
+        // dialogs (Inspector key/value, Sheet Actions) and the preset dialog.
+        ctx.memory(|m| m.top_modal_layer()).is_some()
+            || caspar_common::dialog::modal_box_open(ctx)
+            || caspar_common::dialog::exec_open(ctx)
+            || self.preset_dialog.is_open()
+            || self.show_settings
+            || self.services.as_ref().is_some_and(|s| s.settings_open())
+            || self.help.modal_open()
+            || self.repository.dialog_open()
+            || self.files.dialog_open()
+            || self.as_run_export.is_open()
+            || self.window_prompt.is_some()
+    }
+
+    /// macOS: brings the native bar up to date and returns what was chosen.
+    #[cfg(target_os = "macos")]
+    fn native_menu_frame(&mut self, ctx: &egui::Context) -> Vec<Command> {
+        // What was chosen first: an Open Recent entry's number counts in the
+        // list the bar showed, so the list is not read again under it.
+        let fired = self
+            .native_menu
+            .as_mut()
+            .map(|native| native.fired())
+            .unwrap_or_default();
+        let chose_recent = fired.iter().any(|c| matches!(c, Command::OpenRecent(_)));
+        // `openRecentMenuHovered` reads the list each time the submenu opens;
+        // the native submenu cannot ask, so the list is read every 2 s.
+        if !chose_recent
+            && self
+                .recent_read
+                .is_none_or(|t| t.elapsed() > Duration::from_secs(2))
+        {
+            self.recent_read = Some(Instant::now());
+            if let Some(services) = &self.services {
+                self.data.recent = services.core.database.get_open_recent();
+            }
+        }
+        let focus = if ctx.text_edit_focused() {
+            shortcuts::field::Focus::LineEdit
+        } else {
+            shortcuts::field::Focus::Other
+        };
+        let modal = self.dialog_open(ctx);
+        let recent = self.data.recent.clone();
+        let menu_enabled = &self.menu_enabled;
+        let shell = &self.shell;
+        let labels = &self.menu_labels;
+        let loaded = self.keyboard.loaded();
+        // `editMenu`'s `aboutToShow` commits an Inspector edit in progress
+        // before Undo is drawn; the native menu cannot ask when it opens, so
+        // Undo is on while there is one to commit.
+        let inspector_edit = self.hosted.rundown.model.rundown().has_edit_capture();
+        let inputs = crate::native_menu::Inputs {
+            enabled: &|c, e| {
+                (c == Command::Undo && inspector_edit) || menu_enabled.get(&c).copied().unwrap_or(e)
+            },
+            checked: &|c| shell.is_checked(c),
+            label: &|c, l| {
+                loaded
+                    .menu_text(c)
+                    .map(str::to_string)
+                    .or_else(|| labels.get(&c).cloned())
+                    .unwrap_or_else(|| l.to_string())
+            },
+            focus,
+            modal,
+        };
+        let Some(native) = self.native_menu.as_mut() else {
+            return Vec::new();
+        };
+        native.sync(&inputs, &recent);
+        if fired.contains(&Command::Undo) || fired.contains(&Command::Redo) {
+            // `editMenu` `aboutToShow`: the Inspector edit in progress is the
+            // step Undo takes.
+            crate::host::undo::about_to_show_edit_menu(&mut self.hosted.rundown.model);
+            self.follow_undo();
+        }
+        fired
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn native_menu_frame(&mut self, _ctx: &egui::Context) -> Vec<Command> {
+        Vec::new()
+    }
+
     /// `refreshOpenRecent` / `openRecentMenuHovered`: the recent rundowns
     /// from the database (none without one), into the File menu's list and
     /// every rundown panel's menu.
@@ -2253,6 +2405,32 @@ fn channel_fps(database: &caspar_db::Database) -> std::collections::HashMap<Stri
         .collect()
 }
 
+/// macOS: the global menu bar, installed in place of winit's default one.
+/// `CASPAR_IN_WINDOW_MENU=1` keeps the in-window bar instead.
+#[cfg(target_os = "macos")]
+fn native_menu(ctx: &egui::Context) -> Option<crate::native_menu::mac::NativeMenu> {
+    if std::env::var_os("CASPAR_IN_WINDOW_MENU").is_some_and(|v| v == "1") {
+        return None;
+    }
+    // AppKit menus exist only on the main thread (`muda::Menu::new` panics
+    // elsewhere): a window built on another thread, as libtest's window
+    // tests do, keeps the in-window bar. Rust names the main thread "main".
+    if std::thread::current().name() != Some("main") {
+        return None;
+    }
+    let bar = crate::native_menu::native_bar(&menu::menu_bar(), crate::shell::APPLICATION_NAME);
+    match crate::native_menu::mac::NativeMenu::new(bar, Some(ctx.clone())) {
+        Ok(native) => {
+            native.install();
+            Some(native)
+        }
+        Err(error) => {
+            log::warn!("The macOS menu bar could not be built, using the window's: {error}");
+            None
+        }
+    }
+}
+
 /// The active rundown's path (`ActiveRundownChangedEvent`): the current tab
 /// of the focused pane, "New Rundown" when there is none.
 fn active_rundown_path(hosted: &mut HostedPanels) -> String {
@@ -2418,8 +2596,11 @@ impl Viewer<'_> {
 }
 
 impl eframe::App for CasparApp {
+    /// Item 282: wheel notches scroll as Qt's lists do.
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         self.menu_raw_input(ctx, raw_input);
+        let notches = self.habits.rewrite_wheel(raw_input);
+        caspar_common::wheel::mark_notches(ctx, notches);
         self.os_drags.raw_input(ctx, raw_input);
     }
 
@@ -2534,6 +2715,7 @@ impl CasparApp {
             || self.repository.dialog_open()
             || self.as_run_export.is_open()
             || caspar_common::dialog::modal_box_open(ctx)
+            || self.dialog_covers(ctx)
     }
 
     /// Quit ([`crate::shutdown`]): once, after the window agreed to close.
@@ -2595,6 +2777,7 @@ impl CasparApp {
         {
             self.rebuild_dock(ctx.content_rect().height());
         }
+        self.clipboard_bridge(&ctx);
         self.key_order.apply(&ctx);
         self.handle_keys(&ctx);
         self.panel_keys(&ctx);
@@ -2609,13 +2792,17 @@ impl CasparApp {
         self.follow_menus();
         crate::frame_stats::mark("pre");
 
-        let chrome = MenuChrome::of(self.shell.theme, &self.shell.theme.effective_palette());
-        let fired = egui::Panel::top("menu-bar")
-            .frame(chrome.bar_frame())
-            .exact_size(chrome.bar_height)
-            .show_separator_line(false)
-            .show(ui, |ui| self.menu_bar(ui))
-            .inner;
+        let fired = if self.has_native_menu() {
+            self.native_menu_frame(&ctx)
+        } else {
+            let chrome = MenuChrome::of(self.shell.theme, &self.shell.theme.effective_palette());
+            egui::Panel::top("menu-bar")
+                .frame(chrome.bar_frame())
+                .exact_size(chrome.bar_height)
+                .show_separator_line(false)
+                .show(ui, |ui| self.menu_bar(ui))
+                .inner
+        };
         for command in fired {
             self.execute(&ctx, command);
         }
@@ -2867,6 +3054,11 @@ impl CasparApp {
         caspar_common::accessible::name_from_neighbours(&ctx);
         // The dock splitters are read out by the panels either side.
         crate::a11y::name_splitters(&ctx);
+        // Item 283: after a dialog or a menu the main window's focus widget
+        // has the keys again, as in Qt.
+        let dialog = self.dialog_covers(&ctx);
+        self.focus_return
+            .frame(&ctx, dialog, egui::Popup::is_any_open(&ctx));
         // A drag in flight shows the drop action's cursor where it is taken
         // and Qt's forbidden cursor elsewhere.
         caspar_common::cursor::drag_feedback(&ctx);
@@ -3044,6 +3236,166 @@ mod window_prompt_tests {
             },
         );
         assert!(app.fullscreen);
+    }
+
+    fn frame_with(ctx: &egui::Context, app: &mut CasparApp, events: Vec<egui::Event>) {
+        let mut frame = eframe::Frame::_new_kittest();
+        let raw = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1460.0, 900.0),
+            )),
+            events,
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(raw, |ui| {
+            eframe::App::logic(app, ui.ctx(), &mut frame);
+            eframe::App::ui(app, ui, &mut frame)
+        });
+        out.textures_delta.clear();
+    }
+
+    fn key(key: egui::Key) -> Vec<egui::Event> {
+        [true, false]
+            .into_iter()
+            .map(|pressed| egui::Event::Key {
+                key,
+                physical_key: Some(key),
+                pressed,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            })
+            .collect()
+    }
+
+    fn click(at: egui::Pos2) -> Vec<egui::Event> {
+        vec![
+            egui::Event::PointerMoved(at),
+            egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            },
+            egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ]
+    }
+
+    /// Item 283: where the keys are after each step of
+    /// `tests/golden/focus.golden`, which Qt recorded (`oracle/focus`), in
+    /// the real window. The Inspector steps are the same rule for another
+    /// main-window widget (`focus_return` unit test).
+    #[test]
+    fn focus_returns_where_qt_puts_it() {
+        let golden = include_str!("../tests/golden/focus.golden");
+        let expected: std::collections::BTreeMap<&str, &str> =
+            golden.lines().filter_map(|l| l.split_once('\t')).collect();
+        let (ctx, mut app) = app();
+        frame_with(&ctx, &mut app, Vec::new());
+        app.hosted.rundown_vm_mut().focus_active_tree();
+        frame_with(&ctx, &mut app, Vec::new());
+        frame_with(&ctx, &mut app, Vec::new());
+        let rundown = ctx
+            .memory(|m| m.focused())
+            .expect("the tree takes the focus");
+        let name = |ctx: &egui::Context| match ctx.memory(|m| m.focused()) {
+            Some(id) if id == rundown => "rundown",
+            Some(_) => "other",
+            None => "none",
+        };
+        let mut seen = Vec::new();
+        let mut check = |step: &'static str, ctx: &egui::Context| {
+            assert_eq!(Some(&name(ctx)), expected.get(step), "after {step}");
+            seen.push(step);
+        };
+        check("start", &ctx);
+
+        app.show_settings = true;
+        frame_with(&ctx, &mut app, Vec::new());
+        assert_ne!(name(&ctx), "rundown", "the dialog has the keys");
+        app.show_settings = false;
+        frame_with(&ctx, &mut app, Vec::new());
+        frame_with(&ctx, &mut app, Vec::new());
+        check("settings-dialog-esc", &ctx);
+
+        app.shell
+            .notices
+            .push(("Remove".into(), "Remove the rundown?".into()));
+        frame_with(&ctx, &mut app, Vec::new());
+        assert!(app.window_prompt.is_some());
+        app.window_prompt = None;
+        frame_with(&ctx, &mut app, Vec::new());
+        frame_with(&ctx, &mut app, Vec::new());
+        check("message-box-esc", &ctx);
+
+        // The File menu, opened with a click on its title and closed with Esc.
+        frame_with(&ctx, &mut app, click(egui::pos2(14.0, 10.0)));
+        frame_with(&ctx, &mut app, Vec::new());
+        assert!(egui::Popup::is_any_open(&ctx), "the File menu opened");
+        frame_with(&ctx, &mut app, key(egui::Key::Escape));
+        frame_with(&ctx, &mut app, Vec::new());
+        frame_with(&ctx, &mut app, Vec::new());
+        check("menu-esc", &ctx);
+
+        frame_with(&ctx, &mut app, key(egui::Key::F2));
+        frame_with(&ctx, &mut app, Vec::new());
+        check("f2-play", &ctx);
+        frame_with(&ctx, &mut app, key(egui::Key::F3));
+        frame_with(&ctx, &mut app, Vec::new());
+        check("f3-stop", &ctx);
+
+        // Find and Replace (`show()`n, modeless): its Find field takes the
+        // keys; when it closes the rundown has them again.
+        let layers = |ctx: &egui::Context| -> Vec<egui::LayerId> {
+            ctx.viewport(|v| v.prev_pass.widgets.layer_ids().collect())
+        };
+        let before = layers(&ctx);
+        app.hosted.ops.find = Some(caspar_ops::ui::dialogs::FindReplaceWindow::default());
+        frame_with(&ctx, &mut app, Vec::new());
+        let field = ctx
+            .viewport(|v| {
+                let pass = &v.prev_pass.widgets;
+                pass.layer_ids()
+                    .filter(|l| !before.contains(l))
+                    .flat_map(|l| pass.get_layer(l).cloned().collect::<Vec<_>>())
+                    .find(|w| w.sense.is_focusable() && w.sense.senses_drag())
+                    .map(|w| w.id)
+            })
+            .expect("Find and Replace has a field");
+        ctx.memory_mut(|m| m.request_focus(field));
+        frame_with(&ctx, &mut app, Vec::new());
+        assert_eq!(expected.get("find-replace-open"), Some(&"findField"));
+        assert_eq!(
+            ctx.memory(|m| m.focused()),
+            Some(field),
+            "its field has the keys"
+        );
+        app.hosted.ops.find = None;
+        frame_with(&ctx, &mut app, Vec::new());
+        frame_with(&ctx, &mut app, Vec::new());
+        check("find-replace-closed", &ctx);
+
+        // Steps driven elsewhere: find-replace-open is checked above (a field
+        // of its own, not "other"); a menu command closes the menu like Esc;
+        // the Inspector steps are the focus_return unit test's.
+        let elsewhere = [
+            "find-replace-open",
+            "menu-command",
+            "inspector-start",
+            "inspector-settings-dialog-esc",
+            "inspector-f2-play",
+        ];
+        for step in expected.keys() {
+            assert!(
+                seen.contains(step) || elsewhere.contains(step),
+                "golden step {step} is not checked"
+            );
+        }
     }
 
     #[test]

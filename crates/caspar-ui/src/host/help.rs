@@ -189,6 +189,17 @@ impl Help {
             || self.server_config.is_some()
     }
 
+    /// Whether one of the windows the original `exec()`s is open (all but
+    /// Server Download and Server Config, which it only `show()`s, so the
+    /// main window keeps its focus and keys beside them).
+    pub fn modal_open(&self) -> bool {
+        self.whats_new.is_some()
+            || self.view_help
+            || self.about
+            || self.update.is_some()
+            || self.bug_report.is_some()
+    }
+
     /// `ServerReleaseWatcher::latestStable`: "2.5.1", or `None` until a
     /// check found one.
     pub fn latest_stable_release(&self) -> Option<String> {

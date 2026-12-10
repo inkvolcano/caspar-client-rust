@@ -1250,9 +1250,19 @@ fn tree_ui(
     let mut drop_line: Option<f32> = None;
     let mut last_row_bottom: Option<f32> = None;
 
+    // Item 282: a wheel notch moves three of Qt's steps for this tab's rows.
+    let row = if tab.compact_view {
+        crate::palette::COMPACT_ITEM_HEIGHT
+    } else {
+        crate::palette::DEFAULT_ITEM_HEIGHT
+    };
     let scrolled = egui::ScrollArea::vertical()
         .id_salt(("rundown-scroll", tab.id.0))
         .auto_shrink([false, false])
+        .wheel_scroll_multiplier(caspar_common::wheel::multiplier(
+            ui.ctx(),
+            caspar_common::wheel::list_factor(row),
+        ))
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             let rows = rows::visible_rows(tab);

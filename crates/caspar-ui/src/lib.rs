@@ -23,6 +23,7 @@ pub mod color;
 pub mod config;
 pub mod dock;
 pub mod emoji_font;
+pub mod focus_return;
 pub mod frame_stats;
 #[cfg(test)]
 mod gateway_parity;
@@ -35,14 +36,17 @@ pub mod layout;
 pub mod menu;
 pub mod menu_keys;
 pub mod native_cursor;
+pub mod native_menu;
 pub mod ndi;
 pub mod onair_host;
+pub mod os_clipboard;
 pub mod os_dnd;
 pub mod panel_guard;
 pub mod panel_menu;
 pub mod panels;
 pub mod panic;
 pub mod perf;
+pub mod pointer;
 pub mod remote;
 pub mod repaint;
 #[cfg(test)]

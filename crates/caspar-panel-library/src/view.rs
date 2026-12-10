@@ -365,7 +365,12 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         let height = row_height(ui, page);
         let mut area = egui::ScrollArea::vertical()
             .id_salt(page.tree_name())
-            .auto_shrink([false, false]);
+            .auto_shrink([false, false])
+            // Item 282: a wheel notch moves three of Qt's steps for these rows.
+            .wheel_scroll_multiplier(caspar_common::wheel::multiplier(
+                ui.ctx(),
+                caspar_common::wheel::list_factor(height),
+            ));
         // `scrollTo(current, EnsureVisible)` after a keyboard move: the least
         // scrolling that shows the whole row.
         if let Some((_, row, hint)) = self.reveal.take_if(|(p, _, _)| *p == page) {
