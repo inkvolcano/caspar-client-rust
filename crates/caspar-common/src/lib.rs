@@ -81,6 +81,7 @@ pub mod presenter_output_rules;
 #[cfg(feature = "egui")]
 pub mod qt_grid;
 pub mod qt_json;
+pub mod qt_timing;
 pub mod readiness_rules;
 pub mod reference_capture_rules;
 pub mod reference_image;
@@ -88,6 +89,7 @@ pub mod run_sheet_rules;
 pub mod rundown_helper;
 pub mod rundown_timing;
 pub mod rundown_versions;
+pub mod scroll_to;
 pub mod server_config_file;
 pub mod server_config_schema;
 pub mod server_config_xml;
@@ -107,6 +109,8 @@ pub mod time_trigger_rules;
 pub mod timecode;
 pub mod undo_snapshot;
 pub mod watch_folder_rules;
+#[cfg(feature = "egui")]
+pub mod wayland_frame;
 pub mod wheel;
 pub mod xml;
 

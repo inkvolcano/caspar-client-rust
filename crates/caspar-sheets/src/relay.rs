@@ -526,24 +526,35 @@ impl RelayClient {
         match builder.send().await {
             Ok(reply) => {
                 let status = reply.status().as_u16();
-                let reason = reply.status().canonical_reason().unwrap_or("").to_string();
+                // `errorString()` of an HTTP error: Qt names the URL and the
+                // reason; a reply Qt does not count as an error has none.
+                let error = if status >= 400 {
+                    format!(
+                        "Error transferring {} - server replied: {}",
+                        reply.url(),
+                        crate::net_error::reply_reason(&reply)
+                    )
+                } else {
+                    "Unknown error".to_string()
+                };
                 match reply.bytes().await {
                     Ok(body) => Reply {
                         status,
                         body: body.to_vec(),
-                        error: reason,
+                        error,
                     },
                     Err(e) => Reply {
                         status: 0,
                         body: Vec::new(),
-                        error: e.to_string(),
+                        error: crate::net_error::reply_error_string(&e),
                     },
                 }
             }
+            // `reply->errorString()`, as Qt words it.
             Err(e) => Reply {
                 status: 0,
                 body: Vec::new(),
-                error: e.to_string(),
+                error: crate::net_error::reply_error_string(&e),
             },
         }
     }

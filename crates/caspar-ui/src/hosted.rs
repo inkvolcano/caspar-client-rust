@@ -948,6 +948,11 @@ impl HostedPanels {
         let before = self.onair_events.len();
         self.note_clears(Some(tab), &events);
         for event in events {
+            // `scrollToItem`: for the tab's tree, and on to the panels
+            // like any other effect.
+            if let caspar_onair::Event::Rundown(E::ScrollTo { item, hint }) = &event {
+                self.rundown.model.request_scroll(tab, *item, *hint);
+            }
             match event {
                 caspar_onair::Event::Rundown(
                     effect @ (E::CrossTabGateway { .. }
@@ -1000,6 +1005,7 @@ impl HostedPanels {
             | E::AllowRemoteTriggering { .. }
             | E::RepositoryRundown { .. }
             | E::StructureChanged
+            | E::Rebuilt { .. }
             | E::ItemsChanged
             | E::BankAssignmentChanged { .. }
             | E::AutoLoopChanged { .. }
@@ -1787,6 +1793,7 @@ impl HostedPanels {
             | E::GatewayExitsChanged { .. }
             | E::BankAssignmentChanged { .. }
             | E::StructureChanged
+            | E::Rebuilt { .. }
             | E::ItemsChanged => {}
             // Ignored: the workspace answered these before the pump
             // (cross-tab gateways, the Rundown menu's switches).
@@ -2918,6 +2925,59 @@ mod stop_all_tests {
         for _ in 0..3 {
             hosted.play(None);
         }
+    }
+
+    /// `RundownTreeBaseWidget::selectEdgeItem` scrolls the last row to the
+    /// bottom of the tree (`PositionAtBottom`), also when it was current
+    /// already: the rundown's `scrollToItem` reaches the tab's tree.
+    #[test]
+    fn go_to_bottom_reaches_the_tree_as_a_scroll_request() {
+        use caspar_panel_rundown::keys::KeyCommand;
+        use caspar_panel_rundown::model::RundownAction;
+        use caspar_panel_rundown::RundownViewModel;
+        let config = Config::schema_defaults();
+        let mut hosted = crate::hosted::HostedPanels::new(&config, None, false);
+        let mut vm = CoreRundownVm::default();
+        let last = vm.edit(|r| {
+            let mut last = None;
+            for i in 0..5 {
+                let name = format!("Row {i}");
+                last = Some(r.insert_item(
+                    crate::rundown_vm::new_item("STILL", &name, "", "Studio A").unwrap(),
+                    Place::AfterCurrent,
+                ));
+            }
+            last.unwrap()
+        });
+        hosted.rundown.model = vm;
+        hosted.play(None);
+        let view_tab = |hosted: &crate::hosted::HostedPanels| {
+            let view = hosted.rundown.model.view();
+            view.panes[0].tabs[view.panes[0].current].clone()
+        };
+        let tab = view_tab(&hosted).id;
+        let mut serials = Vec::new();
+        for _ in 0..2 {
+            hosted.rundown.model.apply(RundownAction::Key {
+                tab,
+                command: KeyCommand::GoToBottom,
+                held: None,
+            });
+            hosted.play(None);
+            let request = view_tab(&hosted).scroll_request.expect("a scroll request");
+            assert_eq!(request.item.0, last.raw());
+            assert_eq!(request.hint, caspar_rundown::ScrollHint::PositionAtBottom);
+            serials.push(request.serial);
+        }
+        assert_ne!(serials[0], serials[1], "the second press scrolls again");
+        hosted.rundown.model.apply(RundownAction::Key {
+            tab,
+            command: KeyCommand::GoToTop,
+            held: None,
+        });
+        hosted.play(None);
+        let request = view_tab(&hosted).scroll_request.unwrap();
+        assert_eq!(request.hint, caspar_rundown::ScrollHint::PositionAtTop);
     }
 
     /// Item 321: a template row's play reaches the Sheets resolver

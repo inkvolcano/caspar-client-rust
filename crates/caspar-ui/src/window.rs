@@ -40,6 +40,10 @@ pub fn constrained_size(inner: Vec2, available: Vec2) -> Option<Vec2> {
 /// Where the screens come from: the OS, or a fixed list in tests.
 pub type ScreenSource = Box<dyn FnMut() -> Option<Screens>>;
 
+/// Where the mouse pointer is (desktop units): the OS, or a fixed point in
+/// tests.
+pub type CursorSource = Box<dyn FnMut() -> Option<caspar_screens::Point>>;
+
 /// Keeps a window on its screen, as `constrainToScreen` does after the
 /// window opens and after every layout rebuild ([`ScreenClamp::request`]):
 /// the maximum size becomes the work area of the screen the window is on
@@ -78,6 +82,9 @@ pub struct ScreenClamp {
     /// The screen the window was on last frame.
     screen: Option<String>,
     applied_max: Option<Vec2>,
+    /// The room the inside has once the title bar and borders are counted
+    /// in the work area (points), once known.
+    framed_room: Option<Vec2>,
     pending: bool,
     /// The work area height in points, once known.
     available_height: Option<f32>,
@@ -90,6 +97,15 @@ pub struct ScreenClamp {
     placed: bool,
     /// The first placement (where Qt puts a new window) is done.
     opened: bool,
+    /// Whether the first placement moves the window at all: Qt's Windows
+    /// and macOS plugins place a new window, on X11 the window manager does.
+    places: bool,
+    /// The mouse pointer, which picks the screen a new window opens on.
+    cursor: CursorSource,
+    /// Fullscreen was asked for (`-f`, Settings > Start in fullscreen): on
+    /// its first frame the window is put where Qt creates the C++ one, then
+    /// made fullscreen there.
+    fullscreen_asked: bool,
     /// The other windows sent back to a screen on the last frame.
     rescued: Vec<(ViewportId, Pos2)>,
 }
@@ -120,7 +136,12 @@ struct Stranded {
 
 impl Default for ScreenClamp {
     fn default() -> Self {
-        Self::with_source(Box::new(caspar_screens::query))
+        let mut clamp = Self::with_source(Box::new(caspar_screens::query));
+        clamp.cursor = Box::new(caspar_screens::cursor);
+        // On X11 Qt asks only for a size and the window manager places the
+        // window, as it does winit's.
+        clamp.places = cfg!(any(windows, target_os = "macos"));
+        clamp
     }
 }
 
@@ -157,14 +178,42 @@ impl ScreenClamp {
             reread_every: REREAD_EVERY,
             screen: None,
             applied_max: None,
+            framed_room: None,
             pending: true,
             available_height: None,
             shrunk: None,
             stranded: None,
             placed: false,
             opened: false,
+            places: true,
+            cursor: Box::new(|| None),
+            fullscreen_asked: false,
             rescued: Vec::new(),
         }
+    }
+
+    /// Makes the window fullscreen on its first frame (`-f`, Settings >
+    /// Start in fullscreen). The C++ window is created at Qt's spot
+    /// (`splashScreen.finish`) and `showFullScreen` then fills that screen
+    /// and comes back there; so the clamp first moves the window to the
+    /// same spot, then asks for fullscreen, which fills the window's screen
+    /// and remembers the spot for when it leaves fullscreen.
+    pub fn start_fullscreen(&mut self) {
+        self.fullscreen_asked = true;
+    }
+
+    /// Where the pointer is, for tests.
+    #[cfg(test)]
+    fn with_cursor(mut self, at: Option<caspar_screens::Point>) -> Self {
+        self.cursor = Box::new(move || at);
+        self
+    }
+
+    /// The biggest inside the window can have with its title bar and
+    /// borders still inside the work area (points), once known. A minimum
+    /// size above it puts the frame off the screen.
+    pub fn max_inner(&self) -> Option<Vec2> {
+        self.framed_room
     }
 
     /// Constrain again on the next frame (`rebuildLayout` ends with
@@ -269,6 +318,10 @@ impl ScreenClamp {
             return;
         }
         let Some(monitor) = monitor else {
+            if std::mem::take(&mut self.fullscreen_asked) {
+                // Nothing known about screens yet: fullscreen where it is.
+                ctx.send_viewport_cmd(ViewportCommand::Fullscreen(true));
+            }
             return;
         };
         if self.read_for != Some((monitor, ppp)) {
@@ -293,11 +346,11 @@ impl ScreenClamp {
         }
         self.bring_back_other_windows(ctx);
 
-        let per_point = self
+        let mut per_point = self
             .screens
             .as_ref()
             .map_or(1.0, |s| s.units_per_point(ppp));
-        let frame = outer.map(|r| to_desktop(r, per_point));
+        let mut frame = outer.map(|r| to_desktop(r, per_point));
         if frame.is_some_and(|f| f.x <= MINIMIZED_AT && f.y <= MINIMIZED_AT) {
             return;
         }
@@ -306,11 +359,33 @@ impl ScreenClamp {
                 return;
             }
         }
+        let off_screen = |frame: Option<_>, screens: Option<&Screens>| {
+            frame
+                .zip(screens)
+                .and_then(|(frame, screens)| caspar_screens::bring_back(frame, screens))
+        };
+        let mut rescue = off_screen(frame, self.screens.as_ref());
+        if rescue.is_some() {
+            // The list may be up to REREAD_EVERY old, and a move onto a
+            // monitor of the same size and scale does not make it read
+            // again: after a display sleep the OS puts the window back on a
+            // monitor that has just woken up, which a stale list does not
+            // show. Ask again and bring the window back only if the fresh
+            // list still shows it nowhere (as for the other windows).
+            self.read_screens();
+            if self.lost {
+                ctx.request_repaint_after(HIDDEN_TICK);
+                return;
+            }
+            per_point = self
+                .screens
+                .as_ref()
+                .map_or(1.0, |s| s.units_per_point(ppp));
+            frame = outer.map(|r| to_desktop(r, per_point));
+            rescue = off_screen(frame, self.screens.as_ref());
+        }
         // Off every screen (its monitor went away): bring the window back.
-        if let Some(to) = frame
-            .zip(self.screens.as_ref())
-            .and_then(|(frame, screens)| caspar_screens::bring_back(frame, screens))
-        {
+        if let Some(to) = rescue {
             if self.stranded.is_none() {
                 self.stranded = self
                     .screen
@@ -358,6 +433,30 @@ impl ScreenClamp {
             Vec2::new(a.width as f32, a.height as f32) / per_point
         });
         self.available_height = Some(available_size.y);
+        if std::mem::take(&mut self.fullscreen_asked) && !fullscreen {
+            if !self.opened {
+                let cursor = if self.places { (self.cursor)() } else { None };
+                let wanted = inner.map_or(Vec2::ZERO, |r| r.size());
+                let to = inner
+                    .filter(|_| self.places)
+                    .zip(self.screens.as_ref())
+                    .zip(frame)
+                    .and_then(|((i, screens), frame)| {
+                        first_position(screens, cursor, i, outer?, wanted, frame.size())
+                    })
+                    .filter(|&to| Some(to) != frame.map(|f| f.top_left()));
+                if let Some(to) = to {
+                    self.moved_to(to);
+                    ctx.send_viewport_cmd(ViewportCommand::OuterPosition(
+                        Pos2::new(to.x as f32, to.y as f32) / per_point,
+                    ));
+                }
+            }
+            ctx.send_viewport_cmd(ViewportCommand::Fullscreen(true));
+            self.opened = true;
+            self.placed = true;
+            return;
+        }
         if fullscreen {
             self.placed = true;
             self.opened = true;
@@ -385,6 +484,7 @@ impl ScreenClamp {
         // includes the invisible resize borders, so a window snapped to half
         // the screen would otherwise lose ~7 px every frame.
         let framed_room = (available_size - decorations).max(Vec2::ZERO);
+        self.framed_room = Some(framed_room);
         let shrink_room = if self.placed {
             available_size
         } else {
@@ -402,19 +502,12 @@ impl ScreenClamp {
                     // Just opened: where Qt puts the C++ window, judged by
                     // the size it asked for before any shrinking.
                     let wanted = self.shrunk.map_or(inner_size, |s| s.wanted);
+                    let cursor = if self.places { (self.cursor)() } else { None };
                     inner
-                        .map(|i| {
-                            let inside = to_desktop(i, per_point);
-                            let requested = wanted * per_point;
-                            caspar_screens::initial_position(
-                                frame,
-                                inside,
-                                caspar_screens::Size::new(
-                                    requested.x.round() as i32,
-                                    requested.y.round() as i32,
-                                ),
-                                available,
-                            )
+                        .filter(|_| self.places)
+                        .zip(self.screens.as_ref())
+                        .and_then(|(i, screens)| {
+                            first_position(screens, cursor, i, outer?, wanted, frame.size())
                         })
                         .filter(|&to| to != frame.top_left())
                 };
@@ -560,6 +653,47 @@ impl ScreenClamp {
         }
         self.rescued = stranded;
     }
+}
+
+/// Where the frame of a window that has just opened goes, in desktop units:
+/// its inside where Qt puts it ([`caspar_screens::opening`], for the size it
+/// asked for, `wanted` points), and the frame out by its borders as they are
+/// on that screen (`QWindowCreationContext` takes the target screen's frame
+/// margins). An inside at 0,0 puts the frame there instead: Qt takes 0,0 for
+/// "default" and gives it to the frame on Windows, and macOS moves a window
+/// under its menu bar. Then `constrainToScreen`, which the C++ runs right
+/// after (`QTimer::singleShot(0)`): a frame above or left of that screen's
+/// work area (a task bar at the top, a spot off a scaled screen) moves to
+/// its edge. `frame` is the frame's size (desktop units).
+fn first_position(
+    screens: &Screens,
+    cursor: Option<caspar_screens::Point>,
+    inner: Rect,
+    outer: Rect,
+    wanted: Vec2,
+    frame: caspar_screens::Size,
+) -> Option<caspar_screens::Point> {
+    let size = caspar_screens::Size::new(wanted.x.round() as i32, wanted.y.round() as i32);
+    let opening = caspar_screens::opening(size, screens, cursor)?;
+    let screen = caspar_screens::opening_screen(screens, cursor)?;
+    let at = if opening.inside == caspar_screens::Point::new(0, 0) {
+        opening.inside
+    } else {
+        let scale = match screens.units {
+            caspar_screens::Units::Physical => screen.scale.unwrap_or(1.0) as f32,
+            caspar_screens::Units::Logical => 1.0,
+        };
+        let borders = (inner.min - outer.min) * scale;
+        caspar_screens::Point::new(
+            opening.inside.x - borders.x.round() as i32,
+            opening.inside.y - borders.y.round() as i32,
+        )
+    };
+    Some(
+        caspar_screens::constrain_to_screen(at, frame, screen.available)
+            .position
+            .unwrap_or(at),
+    )
 }
 
 /// The viewports other than the main window that no screen shows, with
@@ -1164,6 +1298,22 @@ mod tests {
         assert!(positions(&commands).is_empty(), "{commands:?}");
     }
 
+    // difference: ui/window-fits-screen-below-layout-minimum
+    #[test]
+    fn the_inside_room_leaves_space_for_the_frame() {
+        let mut clamp = opening(Rc::new(RefCell::new(uhd_250())));
+        assert_eq!(clamp.max_inner(), None);
+        let ppp = 2.5;
+        framed(&mut clamp, Pos2::new(488.0, 488.0), DEFAULT_SIZE, ppp);
+        // The work area is 1536x912 points; the frame takes 12.8x37.6, so a
+        // minimum at most this big keeps the whole frame above the task bar.
+        let room = clamp.max_inner().expect("known after a frame");
+        assert!(
+            near(room, Vec2::new(1536.0 - 32.0 / ppp, 912.0 - 94.0 / ppp)),
+            "{room:?}"
+        );
+    }
+
     // difference: ui/new-window-frame-fitted-work-area
     #[test]
     fn a_window_that_fits_opens_centred_as_qt_centres_it() {
@@ -1292,6 +1442,35 @@ mod tests {
         assert!(!stranded.seen);
     }
 
+    // Deep review of #387, finding 1.
+    #[test]
+    fn after_a_display_sleep_the_window_stays_on_the_monitor_the_os_put_it_back_on() {
+        // Two monitors of the same size and scale: moving between them
+        // changes nothing egui reports, so the clamp does not read again.
+        let screens = Rc::new(RefCell::new(desk(1.0, false)));
+        let mut clamp = clamp_on(screens.clone());
+        clamp.reread_every = Duration::from_secs(3600);
+        let size = Vec2::new(1200.0, 800.0);
+        let monitor = Vec2::new(1920.0, 1080.0);
+        // Asleep: the monitor is gone, and Windows has put the client on
+        // the laptop.
+        let on_laptop = Rect::from_min_size(Pos2::new(100.0, 100.0), size);
+        frame(&mut clamp, on_laptop, size, monitor, 1.0);
+        // Awake: Windows puts it back on the monitor before the clamp's
+        // next read of the screens.
+        *screens.borrow_mut() = desk(1.0, true);
+        let on_monitor = Rect::from_min_size(Pos2::new(2200.0, 100.0), size);
+        for _ in 0..3 {
+            let commands = frame(&mut clamp, on_monitor, size, monitor, 1.0);
+            assert!(positions(&commands).is_empty(), "{commands:?}");
+        }
+        assert!(clamp.stranded.is_none());
+        // Really off every screen: still brought back.
+        let nowhere = Rect::from_min_size(Pos2::new(5000.0, 100.0), size);
+        let commands = frame(&mut clamp, nowhere, size, monitor, 1.0);
+        assert_eq!(positions(&commands).len(), 1, "{commands:?}");
+    }
+
     #[test]
     fn high_dpi_scaling_is_any_screen_scaled_as_qt_has_it() {
         let screens = Rc::new(RefCell::new(desk(1.0, true)));
@@ -1306,5 +1485,110 @@ mod tests {
         let mut unknown = ScreenClamp::with_source(Box::new(|| None));
         unknown.read_screens();
         assert_eq!(unknown.high_dpi_scaling(), None);
+    }
+    // Item 401: the screen under the pointer, and the frame's borders as
+    // they are there (deep review of #377, finding 3).
+    #[test]
+    fn the_window_opens_on_the_screen_under_the_pointer() {
+        let mut laptop = Screen::whole("laptop", SRect::new(0, 0, 1920, 1080), 1.0, true);
+        laptop.available = SRect::new(0, 0, 1920, 1032);
+        let monitor = Screen::whole("monitor", SRect::new(1920, 0, 3840, 2160), 1.5, false);
+        let screens = Screens {
+            screens: vec![laptop, monitor],
+            units: Units::Physical,
+        };
+        let pointer = Some(caspar_screens::Point::new(3000, 500));
+        let inside =
+            caspar_screens::opening(caspar_screens::Size::new(1460, 950), &screens, pointer)
+                .unwrap()
+                .inside;
+        assert_eq!(inside, caspar_screens::Point::new(2745, 368));
+        let mut clamp = opening(Rc::new(RefCell::new(screens))).with_cursor(pointer);
+        let outer = Rect::from_min_size(Pos2::new(26.0, 26.0), DEFAULT_SIZE + Vec2::new(0.0, 30.0));
+        let commands = frame(
+            &mut clamp,
+            outer,
+            DEFAULT_SIZE,
+            Vec2::new(1920.0, 1080.0),
+            1.0,
+        );
+        // The 30 point title bar is 45 px on the 150% monitor.
+        assert_eq!(positions(&commands), [Pos2::new(2745.0, 368.0 - 45.0)]);
+    }
+
+    // Deep review of #377: finding 1 and, at 25bd521, finding 2.
+    #[test]
+    fn start_in_fullscreen_is_placed_first_and_fills_the_pointers_screen() {
+        let pointer = Some(caspar_screens::Point::new(3000, 500));
+        let mut clamp = opening(Rc::new(RefCell::new(desk(1.0, true)))).with_cursor(pointer);
+        clamp.start_fullscreen();
+        let at_default = Rect::from_min_size(Pos2::new(26.0, 26.0), DEFAULT_SIZE);
+        let monitor = Vec2::new(1920.0, 1080.0);
+        let inner = DEFAULT_SIZE - Vec2::new(0.0, 30.0);
+        let commands = frame(&mut clamp, at_default, inner, monitor, 1.0);
+        // Qt's spot on the monitor under the pointer, then fullscreen,
+        // which winit gives that monitor and returns to the spot.
+        let inside = caspar_screens::opening(
+            caspar_screens::Size::new(1460, 920),
+            &desk(1.0, true),
+            pointer,
+        )
+        .unwrap()
+        .inside;
+        let spot = Pos2::new(inside.x as f32, inside.y as f32 - 30.0);
+        assert_eq!(
+            commands
+                .iter()
+                .filter(|c| matches!(
+                    c,
+                    ViewportCommand::OuterPosition(_) | ViewportCommand::Fullscreen(_)
+                ))
+                .cloned()
+                .collect::<Vec<_>>(),
+            [
+                ViewportCommand::OuterPosition(spot),
+                ViewportCommand::Fullscreen(true)
+            ]
+        );
+        // Out of fullscreen later, back at the spot: left there.
+        let back = Rect::from_min_size(spot, DEFAULT_SIZE);
+        let commands = frame(&mut clamp, back, inner, Vec2::new(2560.0, 1440.0), 1.0);
+        assert!(positions(&commands).is_empty(), "{commands:?}");
+    }
+
+    // Deep review of #377 at 25bd521, finding 1.
+    #[test]
+    fn a_window_too_large_to_centre_stays_below_a_task_bar_at_the_top() {
+        let mut screen = Screen::whole("one", SRect::new(0, 0, 1920, 1080), 1.0, true);
+        screen.available = SRect::new(0, 40, 1920, 1040);
+        let screens = Screens {
+            screens: vec![screen],
+            units: Units::Physical,
+        };
+        let mut clamp = opening(Rc::new(RefCell::new(screens)));
+        let outer = Rect::from_min_size(Pos2::new(26.0, 66.0), DEFAULT_SIZE + Vec2::new(0.0, 30.0));
+        let commands = frame(
+            &mut clamp,
+            outer,
+            DEFAULT_SIZE,
+            Vec2::new(1920.0, 1080.0),
+            1.0,
+        );
+        // Qt's 0,0, then constrainToScreen: below the task bar.
+        assert_eq!(positions(&commands), [Pos2::new(0.0, 40.0)]);
+    }
+
+    #[test]
+    fn only_windows_and_macos_place_a_new_window() {
+        assert_eq!(
+            ScreenClamp::default().places,
+            cfg!(any(windows, target_os = "macos"))
+        );
+        // X11: the window manager's spot is kept.
+        let mut clamp = opening(Rc::new(RefCell::new(uhd_250())));
+        clamp.places = false;
+        let inner = Vec2::new(1000.0, 600.0);
+        let commands = framed(&mut clamp, Pos2::new(488.0, 488.0), inner, 2.5);
+        assert!(positions(&commands).is_empty(), "{commands:?}");
     }
 }
