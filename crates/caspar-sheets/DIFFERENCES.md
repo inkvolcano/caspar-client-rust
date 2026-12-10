@@ -92,9 +92,13 @@ installed, and are skipped when it is not.
   2 cm frame margin `QTextDocument::print` adds, page numbers bottom right,
   columns at the original's percentages and widened to their longest word as
   Qt's table layout does. It is not the same bytes as QPdfWriter's output.
-  Text outside Windows-1252 (for example CJK labels) shows as `?`, because
-  the core fonts are not embedded; reference pictures are drawn (scaled to
-  160 x 90, transparency on white). <!-- difference: sheets/run-sheet-pdf -->
+  Text outside Windows-1252 (Greek, Cyrillic, CJK) is drawn, as Qt draws
+  it, with a system font that has it, embedded as a subset
+  (`src/pdf_font.rs`): the first TrueType face found, trying the platform's
+  usual CJK fonts first, where Qt asks fontconfig or the platform. Such
+  text is not made bold or italic, and a character whose only system font
+  has CFF outlines (`.otf`) still prints as `?`. Reference pictures are
+  drawn (scaled to 160 x 90, transparency on white). <!-- difference: sheets/run-sheet-pdf -->
 - **The live run sheet** knows items by an id the UI gives them (the
   original used the command's address, and forgot it when the command was
   destroyed: call `LiveRunSheet::forget`). The rundowns and loudness

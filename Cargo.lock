@@ -1231,6 +1231,7 @@ dependencies = [
  "md-5",
  "percent-encoding",
  "qtcompat",
+ "read-fonts",
  "regex",
  "reqwest",
  "rustls",

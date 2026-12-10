@@ -17,6 +17,7 @@ pub mod net_error;
 pub mod panel;
 pub mod panel_ui;
 pub mod pdf;
+mod pdf_font;
 mod pdf_metrics;
 pub mod project;
 pub mod qjson;
