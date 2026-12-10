@@ -265,3 +265,41 @@ async fn the_watcher_tells_and_only_tells() {
     assert_eq!(watcher.latest_stable(), "", "turned off, it forgets");
     assert_eq!(http.requests().len(), 2, "and asks nothing");
 }
+
+/// Added by mutation testing (item 364): the check runs a minute after
+/// start and then once a day, and a reply with no stable release in it
+/// leaves what was known alone.
+#[tokio::test]
+async fn the_watcher_keeps_its_release_when_none_is_stable() {
+    assert_eq!(release_watcher::FIRST_CHECK.as_secs(), 60);
+    assert_eq!(release_watcher::CHECK_EVERY.as_secs(), 86_400);
+
+    let settings = Arc::new(MapSettings::default());
+    let http = ScriptedHttp::new();
+    http.route(
+        "GET",
+        "https://api.github.com/",
+        200,
+        r#"[{"tag_name":"v2.5.1-stable","published_at":"2025-09-01T10:00:00Z","assets":[{"name":"casparcg-server-v2.5.1-windows.zip"}]}]"#,
+    );
+    let watcher = ServerReleaseWatcher::new(settings.clone(), Arc::new(http.clone()));
+    watcher.check().await;
+    assert_eq!(watcher.latest_stable(), "2.5.1");
+    let mut changed = watcher.subscribe();
+    changed.borrow_and_update();
+
+    http.clear_routes();
+    http.route(
+        "GET",
+        "https://api.github.com/",
+        200,
+        r#"[{"tag_name":"v2.6.0-rc1","prerelease":true,"published_at":"2026-01-01T10:00:00Z","assets":[{"name":"x-windows.zip"}]}]"#,
+    );
+    watcher.check().await;
+    assert_eq!(
+        watcher.latest_stable(),
+        "2.5.1",
+        "only pre-releases: nothing newer to tell"
+    );
+    assert!(!changed.has_changed().unwrap());
+}

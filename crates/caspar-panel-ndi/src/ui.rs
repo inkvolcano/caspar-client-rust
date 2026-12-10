@@ -318,16 +318,20 @@ impl NdiPanelView {
         caspar_common::menu::context_menu(&response, |ui| {
             caspar_common::menu::menu_button(ui, "Set Source", |ui| {
                 if entries.is_empty() {
-                    ui.add_enabled(false, egui::Button::new(NO_SOURCES_FOUND));
+                    caspar_common::menu::Item::new(NO_SOURCES_FOUND)
+                        .enabled(false)
+                        .ui(ui);
                 }
                 for entry in &entries {
-                    // Only the connected source is checkable (and checked).
-                    let clicked = caspar_common::menu::check_entry(
-                        ui,
-                        true,
-                        entry.checked,
-                        &entry.source.name,
-                    )
+                    // Only the connected source is checkable (and checked):
+                    // with none connected Qt has no checkable action here and
+                    // no check column.
+                    let name = &entry.source.name;
+                    let clicked = if entry.checked {
+                        caspar_common::menu::check_entry(ui, true, true, name)
+                    } else {
+                        caspar_common::menu::entry(ui, name)
+                    }
                     .clicked();
                     if clicked {
                         actions.push(Action::Connect(index, entry.source.clone()));

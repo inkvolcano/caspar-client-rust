@@ -16,14 +16,21 @@ different, and why.
 - **`%N` inside names is not re-substituted** (as everywhere in the port).
   Release titles, tags and paths are formatted directly, not through chained
   `QString::arg`, so a tag that holds `%1` is shown as written. <!-- difference: updater/n-inside-names-not-re-substituted -->
-- **Release notes are shown as plain text.** The original sets them with
-  `QTextBrowser::setMarkdown`. egui has no Markdown view in its core crates.
-  The text is unchanged, so headings and lists still read correctly. <!-- difference: updater/release-notes-shown-plain-text -->
 - **Network error texts are close to Qt's but not identical.** HTTP errors
   (status 400 and above) use Qt's exact wording ("Error transferring <url> -
   server replied: <reason>"), and a stalled transfer ends as "Operation
   canceled", as in Qt. Transport failures (DNS, TLS, refused connections) come
   from reqwest/rustls and are worded by them. <!-- difference: updater/network-error-texts-close-qt-s -->
+- **Through an HTTP proxy, the `CONNECT` head is reqwest's.** For an
+  `https` URL behind a proxy, Qt's `QHttpSocketEngine` writes
+  `CONNECT api.github.com:443 HTTP/1.1`, `Proxy-Connection: keep-alive`,
+  `Host: api.github.com` and the request's `User-Agent`; reqwest (through
+  hyper-util) writes the same request line and only `Host:
+  api.github.com:443`. Seen by `oracle/wire` (the update check a minute
+  after start). reqwest's tunnel cannot be given Qt's head: matching it
+  needs the update check on an HTTP client of the port's own
+  (docs/parity/wire-traffic.md). The sockets themselves are QNAM's
+  (`http::qnam_sockets`: Nagle on, keepalive at the system's two hours). <!-- difference: updater/connect-head-through-proxy-reqwest (no test: recorded by oracle/wire against the C++ client, which runs in the oracle nightly) -->
 - **The operating-system line in `about.txt` is approximated.**
   `QSysInfo::prettyProductName()` reads the registry/os-release. The port
   builds the same "Windows 11 Version 23H2"-style line from the registry, and
@@ -67,6 +74,11 @@ different, and why.
   step. <!-- difference: updater/scripts-wait-by-image-name-restore-on-copy-failure -->
 - Close in Check for Updates stops a download in progress and throws away the
   `.part` file, nothing recorded, as closing the original's dialog destroys
+  its `QNetworkAccessManager` and aborts the reply. <!-- difference: updater/close-cancels-download -->
+- Downloads use the system HTTP proxy like the original's
+  `QNetworkAccessManager` (`http::qt_system_proxy`), read by
+  `qtcompat::proxy`. A SOCKS proxy is not used for update checks or downloads
+  (the original would use one); they go direct instead. <!-- difference: updater/socks-proxy-not-used (no test: needs a SOCKS server on the build machine) -->
   its `QNetworkAccessManager` and aborts the reply. The cancel is raced
   against the request and each chunk, so a stalled server does not hold it.
   Each download writes its own part file, `<package>.<pid>-<n>.part` (the

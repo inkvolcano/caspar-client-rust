@@ -146,7 +146,10 @@ fn look_id() -> Id {
 /// Sets the look every menu opened through this module uses. The window
 /// calls it once per frame, before the panels draw.
 pub fn provide(ctx: &Context, look: MenuLook) {
-    ctx.data_mut(|d| d.insert_temp(look_id(), look));
+    // Stored only when it changes: a frame with no change allocates nothing.
+    if ctx.data(|d| d.get_temp::<MenuLook>(look_id())) != Some(look) {
+        ctx.data_mut(|d| d.insert_temp(look_id(), look));
+    }
 }
 
 /// The provided look, or Flat's.
@@ -181,9 +184,25 @@ pub fn config_with(look: MenuLook) -> MenuConfig {
         .submenu_gap(0.0)
 }
 
-/// A menu config in the provided look.
+/// A menu config in the provided look. Built once per look and kept, so a
+/// ≡ button drawn every frame clones two `Arc`s and allocates nothing.
 pub fn config(ctx: &Context) -> MenuConfig {
-    config_with(look(ctx))
+    cached_config(ctx, look(ctx))
+}
+
+#[derive(Clone)]
+struct CachedConfig(MenuLook, MenuConfig);
+
+fn cached_config(ctx: &Context, look: MenuLook) -> MenuConfig {
+    let id = look_id().with("config");
+    if let Some(CachedConfig(kept, config)) = ctx.data(|d| d.get_temp::<CachedConfig>(id)) {
+        if kept == look {
+            return config;
+        }
+    }
+    let config = config_with(look);
+    ctx.data_mut(|d| d.insert_temp(id, CachedConfig(look, config.clone())));
+    config
 }
 
 /// `response`'s right-click menu, in the provided look.
@@ -191,16 +210,22 @@ pub fn context_menu(
     response: &Response,
     add_contents: impl FnOnce(&mut Ui),
 ) -> Option<InnerResponse<()>> {
+    // Nothing is built for the many rows whose menu is shut (a rundown row,
+    // a Library row, a Shotbox cell, each frame).
+    let popup_id = egui::Popup::default_response_id(response);
+    if !response.secondary_clicked() && !egui::Popup::is_id_open(&response.ctx, popup_id) {
+        return None;
+    }
     let look = look(&response.ctx);
     egui::Popup::context_menu(response)
         // QMenu::popup lands one pixel above the pointer (measured on the
         // rundown tree's right-click menu).
         .gap(-1.0)
         .style(move |style: &mut Style| look.apply(style))
-        .info(
-            egui::UiStackInfo::new(egui::UiKind::Menu)
-                .with_tag_value(MenuConfig::MENU_CONFIG_TAG, config_with(look)),
-        )
+        .info(egui::UiStackInfo::new(egui::UiKind::Menu).with_tag_value(
+            MenuConfig::MENU_CONFIG_TAG,
+            cached_config(&response.ctx, look),
+        ))
         .show(add_contents)
 }
 
@@ -356,7 +381,15 @@ impl<'a> Item<'a> {
                 TextStyle::Button,
             )
         };
-        let (shown, mnemonic) = mnemonic(self.text);
+        // A QAction text: `&x` is a mnemonic, drawn underlined only where
+        // the platform shows them (SH_UnderlineShortcut; none on macOS).
+        let drawn = crate::mnemonic::drawn(self.text);
+        let underlined = if crate::mnemonic::shown(ui, crate::mnemonic::Place::Menu) {
+            drawn.underlined.clone()
+        } else {
+            Vec::new()
+        };
+        let shown = drawn.text;
         let text = galley(ui, &shown);
         let shortcut = self.shortcut.map(|s| galley(ui, s));
         let (cols, moved) = columns(
@@ -391,6 +424,31 @@ impl<'a> Item<'a> {
             Some(checked) => WidgetInfo::selected(kind, self.enabled, checked, &shown),
             None => WidgetInfo::labeled(kind, self.enabled, &shown),
         });
+        // Qt's roles: every QAction is a menu item, a checkable one a check
+        // menu item; its name is the text without `&`, the shortcut is its
+        // key binding (read apart from the name).
+        let shortcut_text = self.shortcut;
+        let checked = self.checked;
+        ui.ctx().accesskit_node_builder(response.id, |node| {
+            node.set_role(if checked.is_some() {
+                egui::accesskit::Role::MenuItemCheckBox
+            } else {
+                egui::accesskit::Role::MenuItem
+            });
+            match checked {
+                Some(on) => node.set_toggled(if on {
+                    egui::accesskit::Toggled::True
+                } else {
+                    egui::accesskit::Toggled::False
+                }),
+                None => node.clear_toggled(),
+            }
+            node.set_label(shown.as_str());
+            match shortcut_text {
+                Some(keys) => node.set_keyboard_shortcut(keys),
+                None => node.clear_keyboard_shortcut(),
+            }
+        });
         if !ui.is_rect_visible(response.rect) {
             return response;
         }
@@ -410,8 +468,8 @@ impl<'a> Item<'a> {
         let cy = rect.center().y;
         let left = rect.left() + look.padding_left + check;
         let text_pos = egui::pos2(left, (cy - text.size().y / 2.0).floor());
-        if let Some(index) = mnemonic {
-            // Qt underlines the mnemonic character in menus.
+        for index in underlined {
+            // Qt underlines every mnemonic character (qt_format_text).
             let a = text.pos_from_cursor(egui::text::CCursor::new(index));
             let b = text.pos_from_cursor(egui::text::CCursor::new(index + 1));
             let y = (text_pos.y + a.bottom() - 2.0).round() + 0.5;
@@ -448,38 +506,6 @@ impl<'a> Item<'a> {
         }
         response
     }
-}
-
-/// `QAction` text with its mnemonic taken out: `&x` shows `x` underlined,
-/// `&&` shows one `&` (`qt_strippedText` / `QFontMetrics` with
-/// `Qt::TextShowMnemonic`). Returns the text and the char index to underline.
-pub fn mnemonic(text: &str) -> (String, Option<usize>) {
-    let mut out = String::with_capacity(text.len());
-    let mut underline = None;
-    let mut chars = text.chars().peekable();
-    let mut count = 0;
-    while let Some(c) = chars.next() {
-        if c == '&' {
-            match chars.next() {
-                Some('&') => {
-                    out.push('&');
-                    count += 1;
-                }
-                Some(next) => {
-                    if underline.is_none() {
-                        underline = Some(count);
-                    }
-                    out.push(next);
-                    count += 1;
-                }
-                None => {}
-            }
-        } else {
-            out.push(c);
-            count += 1;
-        }
-    }
-    (out, underline)
 }
 
 fn paint_check(ui: &Ui, look: &MenuLook, entry: Rect, checked: bool, ink: Color32) {
@@ -627,21 +653,42 @@ pub fn key_context_menu<R>(
     add_contents: impl FnOnce(&mut Ui) -> R,
 ) -> Option<egui::InnerResponse<R>> {
     let id = response.id.with("key-context-menu");
+    let back = id.with("return-focus");
     if open {
-        ui.ctx().memory_mut(|m| m.surrender_focus(focused));
+        ui.ctx().memory_mut(|m| {
+            m.surrender_focus(focused);
+            m.data.insert_temp(back, Some(focused));
+        });
         egui::Popup::open_id(ui.ctx(), id);
     }
+    let waiting = ui
+        .ctx()
+        .data(|d| d.get_temp::<Option<egui::Id>>(back))
+        .is_some();
+    if !waiting && !egui::Popup::is_id_open(ui.ctx(), id) {
+        return None;
+    }
     let look = look(ui.ctx());
-    egui::Popup::menu(response)
+    let shown = egui::Popup::menu(response)
         .id(id)
         .open_memory(None)
         .align(egui::RectAlign::BOTTOM_START)
         .style(move |style: &mut Style| look.apply(style))
         .info(
             egui::UiStackInfo::new(egui::UiKind::Menu)
-                .with_tag_value(MenuConfig::MENU_CONFIG_TAG, config_with(look)),
+                .with_tag_value(MenuConfig::MENU_CONFIG_TAG, cached_config(ui.ctx(), look)),
         )
-        .show(add_contents)
+        .show(add_contents);
+    // The menu closed (Esc, an entry chosen, a click away): the widget that
+    // had the keyboard gets it back, as QApplication::closePopup does.
+    if shown.is_none() && !egui::Popup::is_id_open(ui.ctx(), id) {
+        ui.ctx().memory_mut(|m| {
+            if let Some(Some(widget)) = m.data.remove_temp::<Option<egui::Id>>(back) {
+                m.request_focus(widget);
+            }
+        });
+    }
+    shown
 }
 
 #[cfg(test)]
@@ -669,18 +716,6 @@ mod tests {
         }
         let out = rects.lock().unwrap().clone();
         out
-    }
-
-    #[test]
-    fn mnemonics_as_qt_shows_them() {
-        assert_eq!(
-            mnemonic("Big & Bold Mode"),
-            ("Big  Bold Mode".into(), Some(4))
-        );
-        assert_eq!(mnemonic("&Undo"), ("Undo".into(), Some(0)));
-        assert_eq!(mnemonic("Fish && Chips"), ("Fish & Chips".into(), None));
-        assert_eq!(mnemonic("Save"), ("Save".into(), None));
-        assert_eq!(mnemonic("Trailing&"), ("Trailing".into(), None));
     }
 
     #[test]

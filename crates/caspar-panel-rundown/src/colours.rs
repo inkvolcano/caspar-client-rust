@@ -20,21 +20,33 @@ pub fn parse_qcolor(text: &str) -> Option<Rgba> {
 /// anything `QColor` reads. A colour Qt's style sheet parser would refuse
 /// leaves the row unpainted, which is transparent.
 pub fn parse_style_color(text: &str) -> Rgba {
+    // Every row's colour is read every frame: no lower-cased copy, no Vec.
     let t = text.trim();
-    let lower = t.to_ascii_lowercase();
-    let inner = lower
-        .strip_prefix("rgba(")
-        .or_else(|| lower.strip_prefix("rgb("))
+    let strip = |prefix: &str| {
+        t.get(..prefix.len())
+            .filter(|head| head.eq_ignore_ascii_case(prefix))
+            .map(|_| &t[prefix.len()..])
+    };
+    let inner = strip("rgba(")
+        .or_else(|| strip("rgb("))
         .and_then(|rest| rest.strip_suffix(')'));
     if let Some(inner) = inner {
-        let parts: Vec<i64> = inner
+        let mut parts = [0i64; 4];
+        let mut count = 0;
+        for value in inner
             .split(',')
             .filter_map(|p| p.trim().parse::<i64>().ok())
-            .collect();
+        {
+            if count < 4 {
+                parts[count] = value;
+            }
+            count += 1;
+        }
         let clamp = |v: i64| v.clamp(0, 255) as u8;
-        return match parts.as_slice() {
-            [r, g, b] => Rgba::new(clamp(*r), clamp(*g), clamp(*b), 255),
-            [r, g, b, a] => Rgba::new(clamp(*r), clamp(*g), clamp(*b), clamp(*a)),
+        let [r, g, b, a] = parts;
+        return match count {
+            3 => Rgba::new(clamp(r), clamp(g), clamp(b), 255),
+            4 => Rgba::new(clamp(r), clamp(g), clamp(b), clamp(a)),
             _ => Rgba::TRANSPARENT,
         };
     }
@@ -52,6 +64,12 @@ mod tests {
             Rgba::new(70, 150, 210, 112)
         );
         assert_eq!(parse_style_color("Transparent"), Rgba::TRANSPARENT);
+        assert_eq!(
+            parse_style_color(" RGB(1, x, 2, 300) "),
+            Rgba::new(1, 2, 255, 255)
+        );
+        assert_eq!(parse_style_color("rgba(1,2,3,4,5)"), Rgba::TRANSPARENT);
+        assert_eq!(parse_style_color("rgb(1,2)"), Rgba::TRANSPARENT);
         assert_eq!(
             parse_style_color("#444444"),
             Rgba::new(0x44, 0x44, 0x44, 255)

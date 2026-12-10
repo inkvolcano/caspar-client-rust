@@ -6,6 +6,7 @@
 //! every rule about them, with the clock passed in so it is testable;
 //! [`ActivityPanel`] draws it.
 
+use caspar_common::mnemonic;
 use std::collections::BTreeMap;
 
 use egui::{Color32, RichText};
@@ -586,6 +587,11 @@ pub trait ActivityHost {
     fn set_big_bold_mode(&mut self, active: bool);
 }
 
+/// The ≡ menu's "Show No Activity" entry.
+const SHOW_NO_ACTIVITY: &str = "Show No Activity";
+/// The ≡ menu's Big & Bold entry, as the C++ `addAction` has it.
+const BIG_BOLD: &str = "Big & Bold Mode";
+
 /// The Activity panel.
 pub struct ActivityPanel {
     /// The rows and rules.
@@ -607,15 +613,19 @@ impl ActivityPanel {
     pub fn menu(&mut self, ui: &mut egui::Ui, host: &mut dyn ActivityHost) {
         caspar_common::panel_layout_menu::ui::entries(ui, "Activity");
         let mut show = self.model.settings.show_no_activity;
-        if caspar_common::menu::toggle_entry(ui, &mut show, "Show No Activity") {
-            self.model.settings.show_no_activity = show;
-            host.save_setting("ShowNoActivity", if show { "true" } else { "false" });
+        let show_response = caspar_common::menu::check_entry(ui, true, show, SHOW_NO_ACTIVITY);
+        if show_response.clicked() {
+            show = !show;
+            self.set_show_no_activity(show, host);
         }
         let mut big = self.model.settings.big_bold;
-        if caspar_common::menu::toggle_entry(ui, &mut big, "Big & Bold Mode") {
-            host.save_setting("BigBoldMode", if big { "true" } else { "false" });
-            host.set_big_bold_mode(big);
-            self.model.set_big_bold(big);
+        // Qt reads the "&" as a mnemonic: drawn "Big  Bold Mode" with the
+        // second space underlined, and Space in the open menu toggles it
+        // (caspar_common::mnemonic; not on macOS).
+        let big_response = caspar_common::menu::check_entry(ui, true, big, BIG_BOLD);
+        let mut big_changed = big_response.clicked();
+        if big_changed {
+            big = !big;
         }
         caspar_common::menu::menu_button(ui, "Minimum Height", |ui| {
             for h in MIN_HEIGHTS {
@@ -633,11 +643,44 @@ impl ActivityPanel {
             }
         });
         caspar_common::menu::separator(ui);
-        if caspar_common::menu::entry(ui, if self.collapsed { "Expand" } else { "Collapse" })
-            .clicked()
-        {
+        let collapse_text = if self.collapsed { "Expand" } else { "Collapse" };
+        let collapse = caspar_common::menu::entry(ui, collapse_text);
+        let mut collapse_clicked = collapse.clicked();
+        let letters = [
+            (SHOW_NO_ACTIVITY, &show_response),
+            (BIG_BOLD, &big_response),
+            (collapse_text, &collapse),
+        ];
+        match mnemonic::menu_letters(ui, &letters) {
+            Some(0) => {
+                show = !show;
+                self.set_show_no_activity(show, host);
+                ui.close();
+            }
+            Some(1) => {
+                big = !big;
+                big_changed = true;
+                ui.close();
+            }
+            Some(_) => {
+                collapse_clicked = true;
+                ui.close();
+            }
+            None => {}
+        }
+        if big_changed {
+            host.save_setting("BigBoldMode", if big { "true" } else { "false" });
+            host.set_big_bold_mode(big);
+            self.model.set_big_bold(big);
+        }
+        if collapse_clicked {
             self.collapsed = !self.collapsed;
         }
+    }
+
+    fn set_show_no_activity(&mut self, show: bool, host: &mut dyn ActivityHost) {
+        self.model.settings.show_no_activity = show;
+        host.save_setting("ShowNoActivity", if show { "true" } else { "false" });
     }
 
     /// Draws the panel for one frame.

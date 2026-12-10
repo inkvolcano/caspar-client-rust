@@ -10,9 +10,10 @@ the way a 2.3 server does, so that Auto Play and the progress bars see
 clips end. Every line a client sends is written to the log as one JSON
 object per line:
 
-    {"t": 1234, "conn": 1, "line": "PLAY 1-10 \\"AMB\\" ..."}
+    {"t": 1234, "wall": 1765375323.123456, "conn": 1, "line": "PLAY 1-10 \\"AMB\\" ..."}
 
-where t is milliseconds since the server started. The log is the AMCP stream
+where t is milliseconds since the server started and wall the clock time
+(logdiff.py uses it to put each client log line in its step). The log is the AMCP stream
 that tools/acceptance/run.py compares between the C++ and the Rust client.
 
     fake_caspar.py --port 5250 --log amcp.jsonl
@@ -166,8 +167,10 @@ class Handler(socketserver.StreamRequestHandler):
         for raw in self.rfile:
             line = raw.decode('utf-8', 'replace').rstrip('\r\n')
             self.server.record({'conn': conn, 'line': line})
-            self.server.layers.command(line)
-            reply = answer(line)
+            refused = self.server.refusal(line)
+            if refused is None:
+                self.server.layers.command(line)
+            reply = refused or answer(line)
             if reply:
                 try:
                     self.wfile.write(reply.encode('utf-8'))
@@ -184,9 +187,21 @@ class Server(socketserver.ThreadingTCPServer):
         super().__init__(('127.0.0.1', port), Handler)
         self.log = open(log, 'a', buffering=1, encoding='utf-8')
         self.layers = Layers(osc_port)
+        # Commands refused on purpose: {'PLAY': 404}; set by run.py's `fault`.
+        self.faults = {}
+
+    def refusal(self, line):
+        """The failure reply for a command a `fault` refuses, else None.
+        The text is the server's own: `<code> <COMMAND> FAILED` (2.3) for
+        4xx, `<code> <COMMAND> ERROR` for 5xx."""
+        words = line.strip().split()
+        code = self.faults.get(words[0].upper()) if words else None
+        if code is None:
+            return None
+        return '%d %s %s\r\n' % (code, words[0].upper(), 'FAILED' if code < 500 else 'ERROR')
 
     def record(self, entry):
-        entry = dict(t=int((time.monotonic() - START) * 1000), **entry)
+        entry = dict(t=int((time.monotonic() - START) * 1000), wall=round(time.time(), 6), **entry)
         with LOCK:
             self.log.write(json.dumps(entry) + '\n')
 

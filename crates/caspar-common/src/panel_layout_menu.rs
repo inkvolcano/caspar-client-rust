@@ -444,7 +444,7 @@ pub mod ui {
                 }
             }
             crate::menu::separator(ui);
-            ui.add_enabled(false, egui::Button::new(SETTINGS_HINT));
+            crate::menu::Item::new(SETTINGS_HINT).enabled(false).ui(ui);
         });
         crate::menu::menu_button(ui, ANCHOR, |ui| {
             for (label, value) in ANCHORS {
@@ -458,7 +458,11 @@ pub mod ui {
                 (state.move_up, MOVE_UP, Action::MoveUp),
                 (state.move_down, MOVE_DOWN, Action::MoveDown),
             ] {
-                if ui.add_enabled(enabled, egui::Button::new(label)).clicked() {
+                if crate::menu::Item::new(label)
+                    .enabled(enabled)
+                    .ui(ui)
+                    .clicked()
+                {
                     push(ui, panel_id, action);
                 }
             }
@@ -467,7 +471,11 @@ pub mod ui {
                 (state.move_left, MOVE_LEFT, Action::MoveLeft),
                 (state.move_right, MOVE_RIGHT, Action::MoveRight),
             ] {
-                if ui.add_enabled(enabled, egui::Button::new(label)).clicked() {
+                if crate::menu::Item::new(label)
+                    .enabled(enabled)
+                    .ui(ui)
+                    .clicked()
+                {
                     push(ui, panel_id, action);
                 }
             }

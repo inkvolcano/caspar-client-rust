@@ -406,13 +406,13 @@ impl LivePanel {
                 caspar_common::panel_layout_menu::ui::entries(ui, "Live");
                 caspar_common::menu::menu_button(ui, "Connect to", |ui| {
                     for entry in &entries {
-                        if ui.button(&entry.label).clicked() {
+                        if caspar_common::menu::entry(ui, &entry.label).clicked() {
                             picked = Some(Picked::Connect(entry.clone()));
                             ui.close();
                         }
                     }
                     caspar_common::menu::separator(ui);
-                    if ui.button("Disconnect").clicked() {
+                    if caspar_common::menu::entry(ui, "Disconnect").clicked() {
                         picked = Some(Picked::Disconnect);
                         ui.close();
                     }
@@ -457,6 +457,7 @@ impl LivePanel {
     fn dialog_window(&mut self, ctx: &egui::Context) {
         let builder = egui::ViewportBuilder::default()
             .with_title("Live")
+            .with_app_id(caspar_common::DESKTOP_APP_ID)
             .with_inner_size([1280.0, 720.0])
             .with_fullscreen(self.dialog.is_fullscreen());
         let surface = &self.surface;

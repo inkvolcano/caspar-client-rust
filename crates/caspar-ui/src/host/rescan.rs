@@ -23,6 +23,10 @@
 //! refresh timer refreshes inside `LibraryManager` without a
 //! `RefreshLibraryEvent`, as in the C++, so it does not rescan.
 
+// Item 321: a new variant of an event or effect enum must be handled or
+// named as ignored here, never fall into a `_` arm.
+#![deny(clippy::wildcard_enum_match_arm)]
+
 use caspar_core::{Event, Subscription};
 
 /// The Configuration row that turns the rescans on.
@@ -81,7 +85,97 @@ impl RescanAfterRefresh {
             {
                 self.changed_at = Some(now_ms);
             }
-            _ => {}
+            // Ignored: a refresh not asked for (or switched off), and events that
+            // say nothing about the listings settling.
+            Event::CurrentItemChanged(_)
+            | Event::DurationChanged(_)
+            | Event::RemoveItemFromAutoPlayQueue(_)
+            | Event::ClearCurrentPlayingItem(_)
+            | Event::ExecutePlayoutCommand(_)
+            | Event::DeleteRundown(_)
+            | Event::ReloadRundown(_)
+            | Event::OpenRundown(_)
+            | Event::OpenRundownMenu(_)
+            | Event::OpenRundownFromUrl(_)
+            | Event::AddTemplateData(_)
+            | Event::SaveRundown(_)
+            | Event::OscOutputChanged(_)
+            | Event::CloseRundown(_)
+            | Event::ActiveRundownChanged(_)
+            | Event::RundownItemSelected(_)
+            | Event::LibraryItemSelected(_)
+            | Event::Statusbar(_)
+            | Event::NewRundown(_)
+            | Event::NewRundownMenu(_)
+            | Event::OpenRundownFromUrlMenu(_)
+            | Event::DataChanged(_)
+            | Event::MediaChanged(_)
+            | Event::TemplateChanged(_)
+            | Event::AllowRemoteTriggeringMenu(_)
+            | Event::ImportPreset(_)
+            | Event::ExportPreset(_)
+            | Event::EmptyRundown(_)
+            | Event::PresetChanged(_)
+            | Event::RefreshLibrary(_)
+            | Event::AutoRefreshLibrary(_)
+            | Event::Preview(_)
+            | Event::ChannelChanged(_)
+            | Event::VideolayerChanged(_)
+            | Event::LabelChanged(_)
+            | Event::TargetChanged(_)
+            | Event::DeviceChanged(_)
+            | Event::SaveAsPreset(_)
+            | Event::AddPresetItem(_)
+            | Event::AddRundownItem(_)
+            | Event::CompactView(_)
+            | Event::ExecuteRundownItem(_)
+            | Event::AllowRemoteTriggering(_)
+            | Event::LockRundown(_)
+            | Event::AutoPlayRundownItem(_)
+            | Event::AutoPlayChanged(_)
+            | Event::AutoPlayNextRundownItem(_)
+            | Event::ShowAddTemplateDataDialog(_)
+            | Event::MarkItemAsUsed(_)
+            | Event::MarkItemAsUnused(_)
+            | Event::MarkAllItemsAsUsed(_)
+            | Event::MarkAllItemsAsUnused(_)
+            | Event::CloseApplication(_)
+            | Event::CopyItemProperties(_)
+            | Event::PasteItemProperties(_)
+            | Event::LibraryFilterChanged(_)
+            | Event::ExportPresetMenu(_)
+            | Event::SaveAsPresetMenu(_)
+            | Event::ToggleFullscreen(_)
+            | Event::SaveMenu(_)
+            | Event::SaveAsMenu(_)
+            | Event::RepositoryRundown(_)
+            | Event::InsertRepositoryChanges(_)
+            | Event::ReloadRundownMenu(_)
+            | Event::ShowAddHttpGetDataDialog(_)
+            | Event::ShowAddHttpPostDataDialog(_)
+            | Event::BankAssignmentChanged(_)
+            | Event::AssignBank(_)
+            | Event::PlaybackProgress(_)
+            | Event::ChannelActivity(_)
+            | Event::AutoLoopCountdown(_)
+            | Event::ClearDelayedCommands
+            | Event::RundownGoTo { .. }
+            | Event::MuteAudio { .. }
+            | Event::DisconnectStream
+            | Event::PlayoutAction { .. }
+            | Event::ChannelCleared { .. }
+            | Event::StopAllAutoLoops
+            | Event::RundownStructureChanged
+            | Event::RundownItemFired { .. }
+            | Event::RundownItemStopped { .. }
+            | Event::PreviewModeChanged { .. }
+            | Event::PreviewModifierHeld { .. }
+            | Event::AutostepModeChanged { .. }
+            | Event::BigBoldModeChanged { .. }
+            | Event::GatewayExitsChanged { .. }
+            | Event::UndoLimitChanged { .. }
+            | Event::UnitSettingsChanged
+            | Event::RebuildLayout => {}
         }
     }
 

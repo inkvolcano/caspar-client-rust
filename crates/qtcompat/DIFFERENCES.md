@@ -32,3 +32,12 @@ Found and fixed by the differential test (each now matches Qt):
 - `QUrl::toAce` forbids a leading dot, and for non-ASCII names only maps, normalises and
   punycode-encodes: it does not reject joiners, a leading combining mark or an `xn--` label
   that does not decode. <!-- difference: qtcompat/qurl-toace-forbids-leading-dot-non -->
+
+## Text field engines (`line_control`, item 396)
+
+- **An undo or redo never leaves the cursor or the selection past the text.**
+  `QWidgetLineControl` records a separator's cursor after
+  `Command(Insert, m_cursor++, ..)` has already moved it, so redoing a paste
+  that followed another can end one character past the end, and Qt's next
+  insert there pads the string. The port clamps the cursor to the text and
+  drops a selection outside it after every undo and redo. <!-- difference: qtcompat/line-control-redo-cursor-clamped -->

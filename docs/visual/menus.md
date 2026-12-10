@@ -77,18 +77,17 @@ Now `caspar_common::menu` draws every menu:
   pointer moves); `check_entry`, `radio_entry`, `toggle_entry`, `entry`,
   `submenu` and `separator` are the short forms every panel uses.
 
+Text fields: Qt's standard `QLineEdit`/`QTextEdit` menu (&Undo, &Redo,
+Cu&t, &Copy, &Paste, Delete, Select All, scene `Flat-field`) is drawn by
+`caspar_common::text_field` through `menu::context_menu` and `menu::Item`,
+so it has the QMenu look, the shortcut column and the menu-item roles.
+
 Found on the way: the Library tree opened no right-click menu on the first
 right click of a row that was not selected yet (Qt selects the row, then opens
 the menu). Fixed.
 
 ## Still different
 
-- **Text fields have no right-click menu.** Qt gives every `QLineEdit` its
-  standard Undo, Redo, Cut, Copy, Paste, Delete, Select All menu (scene
-  `Flat-field`). egui keeps a field's text outside the widget, so a menu
-  added from the window cannot tell which entries are enabled; it needs a
-  shared text field widget that every panel uses; the thread making text
-  fields behave like `QLineEdit` owns it and can draw it with `menu::Item`.
 - **A menu stays inside the window, for now.** Qt's ≡ menus in the
   right-hand column (and long submenus near the bottom) open past the
   window's edge; egui draws every popup inside the window, so they flip to

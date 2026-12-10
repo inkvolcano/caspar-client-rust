@@ -192,3 +192,34 @@ async fn switch_handles_track_state_and_expire() {
     dev.shutdown().await;
     assert!(trigger.fire().is_err());
 }
+
+#[test]
+fn trigger_errors_read_as_the_original_messages() {
+    // The log shows these where the original's exceptions were printed.
+    assert_eq!(TriggerError::NotSetUp.to_string(), "GPO not setup for port");
+    assert_eq!(TriggerError::Expired.to_string(), "GPO trigger is expired");
+}
+
+#[tokio::test(start_paused = true)]
+async fn dropping_the_device_closes_the_port() {
+    let ports = Ports::default();
+    let mut b = ports.add();
+    let (dev, _rx) = SerialPortDevice::with_opener("p", 9600, ports.clone());
+    assert_eq!(read_frame(&mut b).await, "a?");
+    drop(dev);
+    // The port is closed: the box reads the end, not another keep-alive.
+    let mut buf = [0u8; 4];
+    let n = tokio::time::timeout(Duration::from_secs(30), b.read(&mut buf))
+        .await
+        .expect("closed in time")
+        .unwrap();
+    assert_eq!(n, 0, "read {:?}", &buf[..n]);
+}
+
+#[test]
+fn an_expired_handle_says_so() {
+    assert_eq!(
+        caspar_gpi::serial::GpoHandleExpired.to_string(),
+        "GPO handle is expired"
+    );
+}

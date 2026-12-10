@@ -328,3 +328,68 @@ pub fn template_file_path(
         String::new()
     }
 }
+
+#[cfg(test)]
+mod mutants_tests {
+    //! Added by mutation testing (item 365).
+    use super::*;
+
+    fn project(name: &str, folder: &str) -> SheetsProject {
+        SheetsProject {
+            name: name.into(),
+            folder: folder.into(),
+            ..SheetsProject::default()
+        }
+    }
+
+    #[test]
+    fn only_the_written_project_changes() {
+        let root =
+            std::env::temp_dir().join(format!("caspar-sheets-project-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (a, b) = (root.join("A"), root.join("B"));
+        for dir in [&a, &b] {
+            std::fs::create_dir_all(dir).unwrap();
+            std::fs::write(
+                dir.join("project.js"),
+                "var local = false;\nvar apiKey = 'old';\n",
+            )
+            .unwrap();
+        }
+        let (a, b) = (
+            a.to_string_lossy().into_owned(),
+            b.to_string_lossy().into_owned(),
+        );
+        let mut registry =
+            SheetsProjectRegistry::with_projects(vec![project("A", &a), project("B", &b)]);
+        registry.write_local_flag(&a, true).unwrap();
+        registry.write_api_key(&a, "new").unwrap();
+        let [pa, pb] = [&registry.projects()[0], &registry.projects()[1]];
+        assert!(pa.uses_local_cache && pa.api_key == "new");
+        assert!(!pb.uses_local_cache && pb.api_key.is_empty());
+        assert_eq!(
+            std::fs::read_to_string(format!("{a}/project.js")).unwrap(),
+            "var local = true;\nvar apiKey = 'new';\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(format!("{b}/project.js")).unwrap(),
+            "var local = false;\nvar apiKey = 'old';\n"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_leading_slash_names_no_project() {
+        let registry =
+            SheetsProjectRegistry::with_projects(vec![project("", "/x"), project("P", "/p")]);
+        assert_eq!(registry.project_for_template("P/lower").name, "P");
+        assert_eq!(
+            registry.project_for_template("/lower"),
+            SheetsProject::default()
+        );
+        assert_eq!(
+            registry.project_for_template("lower"),
+            SheetsProject::default()
+        );
+    }
+}

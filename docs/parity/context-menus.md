@@ -102,10 +102,8 @@ Disconnect, separator, Mute (checkable). Same; the checkable look is fixed.
 - Qt gives every `QLineEdit`/`QTextEdit` its standard menu: &Undo, &Redo,
   Cu&t, &Copy, &Paste, Delete and Select All, with their shortcuts and
   enabled as the field's state allows (`tests/visual/menus` scene
-  `Flat-field`). egui text fields have none; the keyboard shortcuts do the
-  same. Still open after item 382: egui keeps a field's text outside the
-  widget, so a window-wide menu cannot tell whether Undo or Select All
-  applies; it needs a shared field widget (see `docs/visual/menus.md`).
+  `Flat-field`). `caspar_common::text_field` draws it, through
+  `menu::context_menu` and `menu::Item` since item 382's review.
 
 ## Fixed here
 

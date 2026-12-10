@@ -28,11 +28,21 @@ timers. See `src/lib.rs` for how the pieces map.
   started. The port counts 1000 ms per tick. The Delay and Duration timers
   (`ItemScheduler`) are precise timers in the original and are matched to the
   millisecond. <!-- difference: onair/auto-loop-ticks-exactly-once-second -->
-- **A rundown plays on its own task, not on the window's thread.** The
-  original's timers are served by the GUI event loop, so a slow repaint or a
-  modal dialog delays a scheduled play. Here the timers of a rundown are
-  served by a tokio task and are not held up by drawing. The order of
-  commands is unchanged: they are decided and written under one lock. <!-- difference: onair/rundown-plays-own-task-not-window -->
+- **The `OnAir` task plays a rundown on a tokio task of its own; the
+  client's window does not use it.** The original's timers are served by
+  the GUI event loop, so a slow repaint delays a scheduled play. The window
+  runs the same engine (`Playout`) on its own thread, as the original did
+  (caspar-ui `ui/item-timers-run-window-s-thread`): a slow frame delays a
+  play there too, while a file dialog or a minimized window does not stop
+  it (caspar-ui `ui/file-dialogs-do-not-stop-playout`,
+  `ui/hidden-window-keeps-playing`). `OnAir`, for tools and tests without a
+  window, serves its timers on a tokio task that nothing draws on. The
+  order of commands is the same either way: they are decided and written
+  under one lock. <!-- difference: onair/rundown-plays-own-task-not-window -->
+- **The frozen-clip alarm ignores wall clock changes.** The original's
+  `RundownMovieWidget::checkFrozen` compares wall clock times, so setting the
+  clock back while a clip plays hid its alarm (known issue 79). The engine
+  measures both times on its monotonic clock. See docs/clocks.md. <!-- difference: onair/frozen-alarm-monotonic (no test: the engine has no wall clock to move) -->
 
 - **A panic in the engine does not stop the rundown.** In the original a
   crash in an item's timer slot ends the client. Here each timer runs under
@@ -52,6 +62,12 @@ timers. See `src/lib.rs` for how the pieces map.
   engine counts a time only while the layer's last name message names the item's file
   (`osc::names_file`, the same rule the movie's progress and autoplay use), and another file taking
   the layer clears the row's FROZEN state. <!-- difference: onair/frozen-clips-follow-item-s-own -->
+- **A clip that ended on its last frame is not frozen.** `RundownMovieWidget::updateOscWidget`
+  clears the clip's total time after each OSC update, so the frozen check's "not at its end" rule
+  never applies and the original raises the FROZEN alarm three seconds after every clip that ends
+  holding its last frame (known issue 72). The engine keeps the last reported total
+  (`FrozenWatch::total`), as the rule intends. Found by the status bar show (item 412,
+  `docs/parity/status-show.md`). <!-- difference: onair/finished-clip-is-not-frozen -->
 - **The frame rate is the server's fraction.** `RundownMovieWidget::fpsSubscriptionReceived` reads
   only the first value of `/channel/N/framerate`, which a 2.x server sends as
   `[numerator * field_count, denominator]`. On a 59.94 channel that is 60000, so the end-of-clip
@@ -191,10 +207,12 @@ What this crate hands on, and where it is done now.
 - **The command type.** `PlayoutSource` is implemented for the real
   `caspar_commands::Command` in `src/from_commands.rs` (item 28); this
   crate's tests use their own command type. <!-- difference: onair/command-type -->
-- **OSC subscriptions.** `osc::filters` gives the four addresses a movie
-  listens to and `Player::movie_osc` takes the values. The window's
-  `OnAirHost` (`caspar-ui/src/onair_host.rs`) subscribes them in the
-  `OscSubscriptionRegistry` for each movie row's server, channel and layer. <!-- difference: onair/osc-subscriptions -->
+- **OSC subscriptions.** `osc::filters` gives the four addresses whose
+  values make up a set, and `osc::loop_filter` the layer's
+  `foreground/loop` (`loopSubscription`); `Player::movie_osc` takes the
+  values. The window's `OnAirHost` (`caspar-ui/src/onair_host.rs`)
+  subscribes all five in the `OscSubscriptionRegistry` for each movie row's
+  and Shotbox movie's server, channel and layer. <!-- difference: onair/osc-subscriptions -->
 - **What control items ask for besides AMCP** (GPO pulse, OSC out, HTTP,
   programs, key presses, Go To Top/Bottom) comes out as
   `Event::Item(Output::Control { .. })`; `OnAirHost` carries it out. Stop
@@ -205,12 +223,6 @@ What this crate hands on, and where it is done now.
   window's `HostedPanels` (`caspar-ui/src/hosted.rs`) hands to the panels. <!-- difference: onair/events-panels -->
 - **Cross-tab autoplay and gateways**: `Player` and `Playout` pass
   `Effect::CrossTabGateway*` on untouched. `gateway::TabsPlayout` (item 139)
-  answers them with one `Playout` per tab of a
-  `caspar_rundown_tabs::Workspace` (used by `caspar-e2e`'s gateway tests).
-  The window does the same without it: each tab has its own `OnAirHost`,
-  and `HostedPanels::played` hands the cross-tab effects to the window's
-  `Workspace`, which executes them in the other tab at its next pump, where
-  that tab's own player plays them. <!-- difference: onair/cross-tab-autoplay-gateways -->
   is the layer that answers them: one `Playout` per tab of a
   `caspar_rundown_tabs::Workspace`, which finds the other tab; what that
   tab then plays goes through its own `Playout`. The window (caspar-ui)
@@ -227,7 +239,7 @@ What this crate hands on, and where it is done now.
   by `executePlay` and `executeNext`) and acts on a set for AutoPlay only when the clip has not
   played longer than it has been since then, with half a second and 1 % of slack
   (`osc::from_this_run`). The time played is counted from the in point, as `file/time` counts from
-  the start of the file: `file/clip`'s in point, or the Seek sent with the file (`Movie::sent_seek`; a negative Seek counts as 0) before the run's first
+  the start of the file: `file/clip`'s in point, or the Seek sent with the file (`Movie::sent_seek`, in frames of the channel's format, not the OSC field rate; a negative Seek counts as 0) before the run's first
   `file/clip` and from a server that sends none. Such a set still shows as progress. The half-collected set is kept across runs, as the
   widget's `FileModel` keeps it, so reports fire in the same batch as in the original. A set
   whose time came while the layer named another file (the clip before, until this file's name
