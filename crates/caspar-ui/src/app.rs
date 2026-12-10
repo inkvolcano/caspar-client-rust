@@ -2391,10 +2391,11 @@ pub(crate) fn settings_from(services: &Services) -> Config {
 
 /// Opens the window and runs until it closes (`main` after the splash).
 pub fn run(options: Options) -> eframe::Result {
+    let zoom = qt_scale_factor(std::env::var_os("QT_SCALE_FACTOR").as_deref());
     let viewport = egui::ViewportBuilder::default()
         .with_title(crate::shell::window_title(options.safe_start))
         // MainWindow.ui's size; no minimum beyond the layout's (#50).
-        .with_inner_size(crate::window::DEFAULT_SIZE)
+        .with_inner_size(crate::window::DEFAULT_SIZE * zoom)
         .with_fullscreen(options.fullscreen)
         .with_icon(
             eframe::icon_data::from_png_bytes(include_bytes!("../assets/CasparCG.png"))
@@ -2407,8 +2408,47 @@ pub fn run(options: Options) -> eframe::Result {
     eframe::run_native(
         crate::shell::APPLICATION_NAME,
         native,
-        Box::new(|cc| Ok(Box::new(CasparApp::new(cc, options)))),
+        Box::new(move |cc| {
+            if zoom != 1.0 {
+                cc.egui_ctx.set_zoom_factor(zoom);
+            }
+            Ok(Box::new(CasparApp::new(cc, options)))
+        }),
     )
+}
+
+/// The `QT_SCALE_FACTOR` environment variable, which the C++ client (Qt)
+/// multiplies into the screen's own scale: the whole window, its size
+/// included, drawn that much bigger. As Qt reads it
+/// (`QHighDpiScaling::initHighDpiScaling`), a value that is not a number
+/// above zero is ignored (1). The Windows side-by-side pictures use it at
+/// 250 % where the runner's display cannot be scaled (item 373).
+pub(crate) fn qt_scale_factor(value: Option<&std::ffi::OsStr>) -> f32 {
+    value
+        .and_then(|v| v.to_str())
+        .and_then(|v| v.trim().parse::<f64>().ok())
+        .filter(|f| f.is_finite() && *f > 0.0)
+        .map_or(1.0, |f| f as f32)
+}
+
+#[cfg(test)]
+mod qt_scale_factor_tests {
+    use super::qt_scale_factor;
+    use std::ffi::OsStr;
+
+    #[test]
+    fn reads_qt_scale_factor_like_qt() {
+        assert_eq!(qt_scale_factor(None), 1.0);
+        assert_eq!(qt_scale_factor(Some(OsStr::new("2.5"))), 2.5);
+        assert_eq!(qt_scale_factor(Some(OsStr::new(" 2 "))), 2.0);
+        for ignored in ["", "0", "-1", "x", "nan", "inf"] {
+            assert_eq!(
+                qt_scale_factor(Some(OsStr::new(ignored))),
+                1.0,
+                "{ignored:?}"
+            );
+        }
+    }
 }
 
 #[cfg(test)]
