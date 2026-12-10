@@ -71,6 +71,9 @@ pub struct CasparApp {
     /// Menu entries switched on or off since the menus were built
     /// (`QAction::setEnabled`).
     menu_enabled: BTreeMap<Command, bool>,
+    /// Panels that panicked, shown as errors while playout carries on
+    /// ([`crate::panel_guard`]).
+    guard: crate::panel_guard::PanelGuard,
 }
 
 /// The screen height the layout fits panels to before the window knows its
@@ -159,6 +162,7 @@ impl CasparApp {
             startup: options.startup,
             notices,
             menu_enabled: BTreeMap::new(),
+            guard: crate::panel_guard::PanelGuard::new(),
         }
     }
 
@@ -777,6 +781,7 @@ fn rundown_title(hosted: &mut HostedPanels) -> String {
 struct Viewer<'a> {
     cx: PanelContext<'a>,
     compact: bool,
+    guard: &'a mut crate::panel_guard::PanelGuard,
 }
 
 impl TabViewer for Viewer<'_> {
@@ -796,17 +801,26 @@ impl TabViewer for Viewer<'_> {
     }
 
     fn ui(&mut self, ui: &mut Ui, tab: &mut Tab) {
-        match tab {
+        let (key, name) = match tab {
+            Tab::Panel(id) => (id.clone(), panel_registry::display_name(id).to_string()),
+            Tab::Rundown => ("Rundown".to_string(), "Rundown".to_string()),
+            Tab::SimpleMode => ("SimpleMode".to_string(), "Simple Mode".to_string()),
+            Tab::EmptyColumn(_) | Tab::Spacer(_) => return,
+        };
+        let Viewer { cx, compact, guard } = self;
+        // A panic in a panel is caught here: the panel shows the error and
+        // the rest of the client, playout included, carries on (#105).
+        guard.show(ui, &key, &name, |ui| match tab {
             Tab::Panel(id) => match PanelKind::from_id(id) {
-                Some(kind) => panels::draw(kind, ui, &mut self.cx),
+                Some(kind) => panels::draw(kind, ui, cx),
                 None => {
                     ui.label(format!("{id}: no such panel"));
                 }
             },
-            Tab::Rundown => panels::rundown(ui, &mut self.cx, self.compact),
-            Tab::SimpleMode => panels::simple_mode(ui, &mut self.cx),
+            Tab::Rundown => panels::rundown(ui, cx, *compact),
+            Tab::SimpleMode => panels::simple_mode(ui, cx),
             Tab::EmptyColumn(_) | Tab::Spacer(_) => {}
-        }
+        });
     }
 
     fn is_closeable(&self, _tab: &Tab) -> bool {
@@ -847,6 +861,20 @@ impl TabViewer for Viewer<'_> {
 
 impl eframe::App for CasparApp {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        // A panic outside the panels (a menu, a dialog) skips the rest of the
+        // frame rather than ending the process and playout with it.
+        if let Err(caught) = caspar_log::crash::catch("the window", || self.frame(ui)) {
+            self.guard.record(crate::panel_guard::FRAME, caught);
+            ctx.request_repaint();
+        }
+        self.guard.window_banner(&ctx);
+    }
+}
+
+impl CasparApp {
+    /// One frame of the window.
+    fn frame(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         self.restyle(&ctx);
         // MainWindow::activeRundownChanged (#51).
@@ -909,6 +937,7 @@ impl eframe::App for CasparApp {
                             .map(|[r, g, b]| Color32::from_rgb(r, g, b)),
                     },
                     compact,
+                    guard: &mut self.guard,
                 };
                 DockArea::new(&mut self.dock)
                     .style(dock_style)
