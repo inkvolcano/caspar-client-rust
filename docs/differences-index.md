@@ -599,8 +599,8 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `ui/http-item-s-reply-logged-url` [**An HTTP item's reply is logged with the URL as Qt's `QUrl::toString` writes it** (`caspar_web`), as the o...](../crates/caspar-ui/DIFFERENCES.md#L305) | **missing** |
 | `ui/shotbox-plays-movies-stills-only` [The Shotbox plays movies and stills only](../crates/caspar-ui/DIFFERENCES.md#L308) | **missing** |
 | `ui/one-player-per-rundown-tab` [One player per rundown tab](../crates/caspar-ui/DIFFERENCES.md#L311) | **missing** |
-| `ui/gateway-into-another-tab-next-pass` [A gateway into another tab plays there on the window's next pass.](../crates/caspar-ui/DIFFERENCES.md#L314) | [`a_command_gateway_plays_the_row_after_its_exit_in_another_tab`](../crates/caspar-ui/src/host/commands.rs#L328) |
-| `ui/linked-clones-synced-next-frame` [Linked clones are synced in the frame after a change](../crates/caspar-ui/DIFFERENCES.md#L320) | [`a_linked_clone_in_another_tab_follows_its_source`](../crates/caspar-ui/src/rundown_vm.rs#L1968) |
+| `ui/gateway-into-another-tab-next-pass` [A gateway into another tab plays there on the window's next pass.](../crates/caspar-ui/DIFFERENCES.md#L314) | [`a_command_gateway_plays_the_row_after_its_exit_in_another_tab`](../crates/caspar-ui/src/host/commands.rs#L351) |
+| `ui/linked-clones-synced-next-frame` [Linked clones are synced in the frame after a change](../crates/caspar-ui/DIFFERENCES.md#L320) | [`a_linked_clone_in_another_tab_follows_its_source`](../crates/caspar-ui/src/rundown_vm.rs#L1988) |
 | `ui/simple-mode-s-invoke-override-dropped` [Simple Mode's invoke override is dropped](../crates/caspar-ui/DIFFERENCES.md#L322) | **missing** |
 | `ui/item-120` [Item 120.](../crates/caspar-ui/DIFFERENCES.md#L326) | **missing** |
 | `ui/preview-s-decoders-programs-they-killed` [The preview's decoders are programs, and they are killed on quit.](../crates/caspar-ui/DIFFERENCES.md#L341) | **missing** |

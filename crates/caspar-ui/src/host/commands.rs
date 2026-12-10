@@ -21,6 +21,8 @@
 //! | Allow Remote Triggering | `AllowRemoteTriggeringEvent(checked)`; the active tab's switch and its OSC subscriptions | `RundownCommand::AllowRemoteTriggering(checked)`; `remote_triggers` subscribes from the rundown |
 //! | View > Split Horizontal / Vertical (Ctrl+\\, Ctrl+Shift+\\) | `RundownWidget::splitHorizontal`/`splitVertical` (`toggleSplitView`) | `RundownCommand::SplitHorizontal`/`SplitVertical` |
 //! | View > Compact View | `CompactViewEvent(checked)`; the rundown's dropdown sets the check back | the shell's check, which the rundown panel follows |
+//! | Settings > Hotkeys Trigger Bank n | `AssignBankEvent(n)`; the active tab's `assignBank` | [`CoreRundownVm::assign_bank`](crate::rundown_vm::CoreRundownVm::assign_bank) ([`run_action`]) |
+//! | Esc in the search field | `RundownWidget::hideSearch` | `RundownPanel::hide_search` ([`run_action`]) |
 //! | Playout > Stop ... Play Now, and their hotkeys | `MainWindow::executeStop` and friends: `ExecutePlayoutCommandEvent(type)`; the active tab's `executeCommand(type, KeyPress, nullptr, true)` | [`HostedPanels::execute_playout`] with the window's preview redirect |
 //!
 //! The OSC and GPI triggers themselves are not here (`crate::remote`, `crate::gpi`).
@@ -35,6 +37,8 @@ use crate::hosted::{HostedPanels, Library};
 use crate::menu::Command;
 use crate::services::Services;
 use crate::shell::Shell;
+use crate::shortcuts::Action;
+use eframe::egui;
 
 /// The Playout menu's commands and what each executes.
 pub const PLAYOUT: [(Command, PlayoutType); 12] = [
@@ -192,6 +196,25 @@ pub fn run(
         }
         _ => unreachable!("COMMANDS lists every command handled above"),
     }
+    true
+}
+
+/// The hotkey actions that are not menu commands and that the window does
+/// not run itself (it runs Ctrl+], Ctrl+[ and Ctrl+F in
+/// `CasparApp::apply_key_effects`): the hidden Trigger Bank actions
+/// (`fireAssignBankEvent`) and the search field's Esc. Returns whether it
+/// ran `action`.
+pub fn run_action(action: Action, hosted: &mut HostedPanels, ctx: &egui::Context) -> bool {
+    let rundown = &mut hosted.rundown;
+    match action {
+        Action::AssignBank(bank) => rundown.model.assign_bank(i32::from(bank)),
+        Action::HideSearch => rundown.hide_search(ctx),
+        Action::Command(_)
+        | Action::NextRundownTab
+        | Action::PreviousRundownTab
+        | Action::ShowSearch => return false,
+    }
+    ctx.request_repaint();
     true
 }
 
