@@ -15,12 +15,9 @@
 //!   [`Rundown`] when the download lands and applies each change the
 //!   repository pushes, as the original's slots do.
 //! - [`RepositoryHost`] runs the menu commands, shows the dialog, keeps the
-//!   repository rundowns that are open, and says which menu entries a
-//!   repository rundown turns on and off.
-//!
-//! The rundown panel (PR #67) owns the rundown tabs once it is hosted; it then
-//! keeps a [`RepositorySource`] beside the tab's rundown. Until then the host
-//! keeps the rundowns itself, so the commands work end to end.
+//!   source of the repository rundown, and says which menu entries a
+//!   repository rundown turns on and off. The rundown itself is the rundown
+//!   panel's ([`RundownTabs`], implemented by `CoreRundownVm`).
 
 use std::sync::Arc;
 
@@ -29,8 +26,8 @@ use caspar_panel_rundown::open_from_url::{
     self, DialogResult, OpenRundownFromUrlDialog, RemoteRundown,
 };
 use caspar_rundown::{
-    BasicCommand, Effect, Item, ItemData, PasteOptions, Place, RepositoryChange,
-    RepositoryChangeKind, Rundown, RundownCommand, TriggerBanks,
+    BasicCommand, Item, ItemData, PasteOptions, Place, RepositoryChange, RepositoryChangeKind,
+    Rundown, RundownCommand,
 };
 use caspar_web::client::Client;
 use eframe::egui;
@@ -39,9 +36,6 @@ use tokio::sync::oneshot;
 use crate::config::Config;
 use crate::menu::Command;
 use crate::shell::StatusMessage;
-
-/// The rundown tab's name until it is saved: `Rundown::DEFAULT_NAME`.
-pub const DEFAULT_TAB_NAME: &str = caspar_common::global::rundown::DEFAULT_NAME;
 
 /// A command type the repository's XML can be read into.
 ///
@@ -270,18 +264,18 @@ impl RepositorySource {
     }
 }
 
-/// A repository rundown the host keeps while the rundown panel is not
-/// hosted.
-pub struct RepositoryTab {
-    pub source: RepositorySource,
-    pub rundown: Rundown<BasicCommand>,
-}
-
-impl RepositoryTab {
-    /// The tab's title: `Rundown::DEFAULT_NAME`, as `RundownWidget` names it.
-    pub fn title(&self) -> &str {
-        DEFAULT_TAB_NAME
-    }
+/// The rundown tabs, as the repository host needs them: the rundown panel's
+/// model implements this.
+pub trait RundownTabs {
+    /// `RundownWidget::openRundownFromUrl`: a new tab named
+    /// `Rundown::DEFAULT_NAME` with the URL as its path, made active. A panel
+    /// with one tab empties it instead.
+    fn open_repository_tab(&mut self, url: &str);
+    /// The active tab's rundown.
+    fn active_rundown(&mut self) -> &mut Rundown<BasicCommand>;
+    /// After the rundown changed: whether it is a repository rundown, and
+    /// whether changes are waiting (the orange border, Insert enabled).
+    fn repository_state(&mut self, repository: bool, changes_pending: bool);
 }
 
 /// The menu entries a repository rundown changes, and their state while the
@@ -305,14 +299,20 @@ pub enum Handled {
     No,
 }
 
-/// The shell's repository host.
+/// The shell's repository host: the dialog, and the [`RepositorySource`] of
+/// the active rundown tab when it came from the repository.
+///
+/// The rundown panel has one tab until rundown tabs are ported; the host
+/// then keeps one source, for that tab. With tabs, keep one per tab and pass
+/// the active one's here.
 pub struct RepositoryHost {
     runtime: Option<tokio::runtime::Runtime>,
     handle: Option<tokio::runtime::Handle>,
     client: Arc<Client>,
     dialog: Option<OpenRundownFromUrlDialog>,
-    tabs: Vec<RepositoryTab>,
-    active: Option<usize>,
+    source: Option<RepositorySource>,
+    /// The state last given to the tab and the menus.
+    shown: Option<(bool, bool)>,
     /// Menu states to apply, set when the active rundown changes.
     menu_dirty: bool,
     /// Where repositories listen for RRUP: [`caspar_repository::DEFAULT_PORT`].
@@ -333,8 +333,8 @@ impl RepositoryHost {
             handle: None,
             client: Arc::new(Client::new()),
             dialog: None,
-            tabs: Vec::new(),
-            active: None,
+            source: None,
+            shown: None,
             menu_dirty: true,
             rrup_port: caspar_repository::DEFAULT_PORT,
         }
@@ -346,6 +346,12 @@ impl RepositoryHost {
             handle: Some(handle),
             ..Self::new()
         }
+    }
+
+    /// Connect to repositories on another port than 8250 (tests run a fake
+    /// repository on a free one).
+    pub fn set_rrup_port(&mut self, port: u16) {
+        self.rrup_port = port;
     }
 
     fn handle(&mut self) -> tokio::runtime::Handle {
@@ -364,34 +370,15 @@ impl RepositoryHost {
         handle
     }
 
-    /// Connect to repositories on another port than 8250 (tests run a fake
-    /// repository on a free one).
-    pub fn set_rrup_port(&mut self, port: u16) {
-        self.rrup_port = port;
+    /// The active tab's repository source, when it came from the repository.
+    pub fn source(&self) -> Option<&RepositorySource> {
+        self.source.as_ref()
     }
 
-    /// The repository rundowns that are open.
-    pub fn tabs(&self) -> &[RepositoryTab] {
-        &self.tabs
-    }
-
-    /// The active repository rundown, if the active rundown is one.
-    pub fn active(&self) -> Option<&RepositoryTab> {
-        self.active.and_then(|i| self.tabs.get(i))
-    }
-
-    /// Mutable access to the active repository rundown.
-    pub fn active_mut(&mut self) -> Option<&mut RepositoryTab> {
-        self.active.and_then(|i| self.tabs.get_mut(i))
-    }
-
-    /// The rundown panel says which tab is active: `None` for a rundown that
-    /// is not from the repository. Fires the `RepositoryRundownEvent` the
-    /// original fires on activation, as menu states.
-    pub fn set_active(&mut self, index: Option<usize>) {
-        let index = index.filter(|&i| i < self.tabs.len());
-        if index != self.active {
-            self.active = index;
+    /// The active rundown stopped being a repository rundown (it was closed,
+    /// or another rundown was opened into the tab).
+    pub fn forget(&mut self) {
+        if self.source.take().is_some() {
             self.menu_dirty = true;
         }
     }
@@ -407,26 +394,32 @@ impl RepositoryHost {
         if !std::mem::take(&mut self.menu_dirty) {
             return None;
         }
-        Some(menu_state(self.active.is_some()))
+        Some(menu_state(self.source.is_some()))
     }
 
-    /// The menu commands that are the host's.
-    pub fn run(&mut self, command: Command, config: &Config) -> (Handled, Vec<StatusMessage>) {
+    /// The menu commands that are the host's: *Open Rundown from
+    /// repository...* and *Insert Repository Changes*.
+    pub fn run(
+        &mut self,
+        command: Command,
+        config: &Config,
+        tabs: &mut dyn RundownTabs,
+    ) -> Handled {
         match command {
             Command::OpenRundownFromRepository => {
                 self.open_dialog(config.get("RundownRepository"));
-                (Handled::Yes, Vec::new())
+                Handled::Yes
             }
-            Command::InsertRepositoryChanges => match self.active_mut() {
-                // `insertRepositoryChanges` reaches only the active rundown.
-                Some(tab) => {
-                    RepositorySource::insert_changes(&mut tab.rundown);
-                    let statuses = statuses(tab.rundown.take_effects());
-                    (Handled::Yes, statuses)
+            Command::InsertRepositoryChanges => {
+                // `insertRepositoryChanges` reaches only the active rundown,
+                // and only a repository rundown has changes waiting.
+                if self.source.is_some() {
+                    RepositorySource::insert_changes(tabs.active_rundown());
+                    self.sync(tabs);
                 }
-                None => (Handled::Yes, Vec::new()),
-            },
-            _ => (Handled::No, Vec::new()),
+                Handled::Yes
+            }
+            _ => Handled::No,
         }
     }
 
@@ -440,50 +433,58 @@ impl RepositoryHost {
         ));
     }
 
-    /// `RundownWidget::openRundownFromUrl` with a path: a new repository
-    /// rundown, made active.
-    pub fn open(&mut self, url: &str) -> Vec<StatusMessage> {
+    /// `RundownWidget::openRundownFromUrl` with a path.
+    pub fn open(&mut self, url: &str, tabs: &mut dyn RundownTabs) -> Vec<StatusMessage> {
         let handle = self.handle();
+        log::debug!("Open rundown from url {url}");
+        tabs.open_repository_tab(url);
         let link = RepositoryLink::open_at(url, self.rrup_port, &handle);
-        let source = RepositorySource::with_link(url, link, &handle, self.client.clone());
-        self.push(source)
-    }
-
-    /// As [`RepositoryHost::open`] with a source made by the caller.
-    pub fn push(&mut self, source: RepositorySource) -> Vec<StatusMessage> {
-        log::debug!("Open rundown from url {}", source.url());
-        self.tabs.push(RepositoryTab {
-            source,
-            rundown: Rundown::new(TriggerBanks::new()),
-        });
-        self.set_active(Some(self.tabs.len() - 1));
+        self.source = Some(RepositorySource::with_link(
+            url,
+            link,
+            &handle,
+            self.client.clone(),
+        ));
+        self.menu_dirty = true;
+        self.sync(tabs);
         vec![StatusMessage::new("Opening rundown...")]
     }
 
-    /// Once a frame: the dialog's listing, the downloads and the
-    /// repositories' changes. Gives the status messages to show.
-    pub fn pump(&mut self) -> Vec<StatusMessage> {
+    fn sync(&mut self, tabs: &mut dyn RundownTabs) {
+        let repository = self.source.is_some();
+        let pending = repository && tabs.active_rundown().has_repository_changes();
+        if self.shown != Some((repository, pending)) {
+            self.shown = Some((repository, pending));
+            tabs.repository_state(repository, pending);
+        }
+    }
+
+    /// Once a frame: the dialog's listing, the download and the repository's
+    /// changes. Gives the status messages to show; the rundown's own effects
+    /// stay on it for the rundown host to take.
+    pub fn pump(&mut self, tabs: &mut dyn RundownTabs) -> Vec<StatusMessage> {
         if let Some(dialog) = self.dialog.as_mut() {
             dialog.poll();
         }
         let mut messages = Vec::new();
-        for tab in &mut self.tabs {
-            for notice in tab.source.pump(&mut tab.rundown) {
-                match notice {
-                    Notice::Status(message) => messages.push(message),
-                    Notice::Unreadable(text) => {
-                        messages.push(StatusMessage::timed(text, 5000).important())
-                    }
-                    Notice::Loaded | Notice::Connection { .. } => {}
+        let Some(source) = self.source.as_mut() else {
+            return messages;
+        };
+        for notice in source.pump(tabs.active_rundown()) {
+            match notice {
+                Notice::Status(message) => messages.push(message),
+                Notice::Unreadable(text) => {
+                    messages.push(StatusMessage::timed(text, 5000).important())
                 }
+                Notice::Loaded | Notice::Connection { .. } => {}
             }
-            messages.extend(statuses(tab.rundown.take_effects()));
         }
+        self.sync(tabs);
         messages
     }
 
     /// Draws the dialog while it is up. Accepting with a row opens it.
-    pub fn ui(&mut self, ctx: &egui::Context) -> Vec<StatusMessage> {
+    pub fn ui(&mut self, ctx: &egui::Context, tabs: &mut dyn RundownTabs) -> Vec<StatusMessage> {
         let Some(dialog) = self.dialog.as_mut() else {
             return Vec::new();
         };
@@ -493,20 +494,13 @@ impl RepositoryHost {
                 self.dialog = None;
                 Vec::new()
             }
-            Some(DialogResult::Accepted) => {
-                let path = dialog.path();
-                self.dialog = None;
-                if path.is_empty() {
-                    Vec::new()
-                } else {
-                    self.open(&path)
-                }
-            }
+            Some(DialogResult::Accepted) => self.accept_dialog(tabs),
         }
     }
 
-    /// Accepts the dialog as if OK was pressed (tests and remote control).
-    pub fn accept_dialog(&mut self) -> Vec<StatusMessage> {
+    /// Closes the dialog as OK does: the selected rundown opens, if a row
+    /// is selected.
+    pub fn accept_dialog(&mut self, tabs: &mut dyn RundownTabs) -> Vec<StatusMessage> {
         let Some(dialog) = self.dialog.take() else {
             return Vec::new();
         };
@@ -514,7 +508,7 @@ impl RepositoryHost {
         if path.is_empty() {
             Vec::new()
         } else {
-            self.open(&path)
+            self.open(&path, tabs)
         }
     }
 
@@ -524,31 +518,27 @@ impl RepositoryHost {
     }
 }
 
-/// The status bar messages among a rundown's effects.
-fn statuses(effects: Vec<Effect>) -> Vec<StatusMessage> {
-    effects
-        .into_iter()
-        .filter_map(|effect| match effect {
-            Effect::Statusbar {
-                message,
-                timeout_ms,
-                error,
-            } => {
-                let mut status = StatusMessage::new(message);
-                if timeout_ms > 0 {
-                    status.timeout = Some(std::time::Duration::from_millis(timeout_ms as u64));
-                }
-                status.important = error;
-                Some(status)
-            }
-            _ => None,
-        })
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[derive(Default)]
+    struct OneTab {
+        rundown: Rundown<BasicCommand>,
+        state: Option<(bool, bool)>,
+    }
+
+    impl RundownTabs for OneTab {
+        fn open_repository_tab(&mut self, _url: &str) {
+            self.rundown.remove_all_items();
+        }
+        fn active_rundown(&mut self) -> &mut Rundown<BasicCommand> {
+            &mut self.rundown
+        }
+        fn repository_state(&mut self, repository: bool, pending: bool) {
+            self.state = Some((repository, pending));
+        }
+    }
 
     #[test]
     fn a_repository_rundown_turns_save_off_and_insert_on() {
@@ -590,10 +580,15 @@ mod tests {
     #[test]
     fn insert_without_a_repository_rundown_does_nothing() {
         let mut host = RepositoryHost::new();
-        let (handled, statuses) = host.run(Command::InsertRepositoryChanges, &Config::new());
-        assert_eq!(handled, Handled::Yes);
-        assert!(statuses.is_empty());
-        assert_eq!(host.run(Command::Play, &Config::new()).0, Handled::No);
+        let mut tab = OneTab::default();
+        let config = Config::new();
+        assert_eq!(
+            host.run(Command::InsertRepositoryChanges, &config, &mut tab),
+            Handled::Yes
+        );
+        assert!(tab.rundown.take_effects().is_empty());
+        assert_eq!(tab.state, None);
+        assert_eq!(host.run(Command::Play, &config, &mut tab), Handled::No);
         assert_eq!(host.take_menu_state(), Some(menu_state(false)));
         assert_eq!(host.take_menu_state(), None);
     }

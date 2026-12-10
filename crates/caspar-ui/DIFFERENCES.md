@@ -46,6 +46,23 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   that ambiguous. Changing it would change which of the two an operator gets.
 - In split view, holding Left or Right switches panes over and over (the
   double tap does not skip auto-repeat).
+- **The hosted rundown runs on `caspar_rundown::BasicCommand`** until the
+  real command types (caspar-commands) are joined on. Row colours, which the
+  original keeps on each command, are kept beside the rundown by item
+  (`rundown_vm.rs`). One rundown tab only for now; tabs, split view, file
+  I/O, reference images and drops from the Library say in the status bar
+  that they wait for their port instead of doing nothing.
+- **Symbols and emoji come from bundled fonts.** egui 0.38 no longer ships an
+  emoji font, and the panels draw type icons and menu marks as text, so the
+  shell bundles a FreeSerif symbol subset and Noto Emoji (see
+  `assets/fonts/README`); `tests/glyphs.rs` fails if a panel draws a
+  character no font has.
+- **Server Status's process control, sheet cache, relay and release checks
+  are empty** in the shell host until those services are wired in, and its
+  per-server listing refresh says so in the status bar. Connect, Disconnect
+  and the channel locks belong to the device manager when a database is open
+  (the lock border is redrawn from it each frame); without one the window
+  keeps them.
 ## Settings and the running client (`src/services.rs`, `src/settings_host.rs`)
 
 - **Settings is caspar-panel-settings' dialog on the real database.** `DbBackend` is its
@@ -64,11 +81,10 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
 
 ## Repository rundowns (`src/host/repository.rs`)
 
-- **The host keeps the repository rundowns until the rundown panel is
-  hosted.** In the original each one is a `RundownTreeWidget` tab. Here the
-  host owns a `Rundown` per opened URL beside its `RepositorySource`; once the
-  rundown panel's tabs are in the shell, a tab keeps the `RepositorySource`
-  and the host only runs the dialog and the menu commands.
+- **A repository rundown opens into the rundown tab.** The original adds a
+  new tab for it. The hosted rundown has one tab until rundown tabs are
+  ported, so the tab is emptied and takes the URL as its path; the host keeps
+  one `RepositorySource` for it. With tabs, keep one source per tab.
 - **Rows carry the shared command fields only.** Until the rundown runs on
   `caspar_commands::Command`, the rundown and the stories are read with
   `caspar_commands::rundown_xml::read_items` into `BasicCommand` (channel,
