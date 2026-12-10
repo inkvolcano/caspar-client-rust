@@ -20,6 +20,7 @@ pub mod mock;
 pub mod ndi;
 pub mod panels;
 pub mod rundown_vm;
+pub mod server_status_feed;
 pub mod services;
 pub mod settings_host;
 pub mod shell;

@@ -138,6 +138,13 @@ impl CasparApp {
             return;
         };
         services.pump();
+        let now = chrono::Utc::now().timestamp_millis();
+        let feed = &mut services.server_status;
+        feed.pump(
+            &services.core.devices,
+            &mut self.hosted.server_status.model,
+            now,
+        );
         for event in services.window_events() {
             match event {
                 WindowEvent::Status(text, ms, error) => {
