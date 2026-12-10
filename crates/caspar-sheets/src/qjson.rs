@@ -275,8 +275,30 @@ pub fn to_bool(value: Option<&Value>) -> bool {
 }
 
 /// `QJsonDocument::fromJson(...).object()`: an object, or empty for anything else.
+///
+/// Qt's parser takes raw control characters inside strings; serde_json does
+/// not, so they are escaped first.
 pub fn parse_object(bytes: &[u8]) -> Map<String, Value> {
-    match serde_json::from_slice::<Value>(bytes) {
+    let mut lenient = Vec::with_capacity(bytes.len());
+    let (mut in_string, mut escaped) = (false, false);
+    for &b in bytes {
+        if in_string {
+            if escaped {
+                escaped = false;
+            } else if b == b'\\' {
+                escaped = true;
+            } else if b == b'"' {
+                in_string = false;
+            } else if b < 0x20 {
+                lenient.extend_from_slice(format!("\\u{b:04x}").as_bytes());
+                continue;
+            }
+        } else if b == b'"' {
+            in_string = true;
+        }
+        lenient.push(b);
+    }
+    match serde_json::from_slice::<Value>(&lenient) {
         Ok(Value::Object(map)) => map,
         _ => Map::new(),
     }

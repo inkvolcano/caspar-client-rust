@@ -1,0 +1,265 @@
+//! The Sheets panel in egui: project and tab pickers, refresh, the poll
+//! interval, the status line, the ≡ menu (Refresh Projects, Edit Actions...,
+//! Columns, Collapse), the standalone buttons and the table with its row
+//! buttons. Everything it shows and does is [`SheetsPanelModel`]'s.
+
+use crate::actions_dialog::{parse_color, DialogResult, SheetsActionsDialog};
+use crate::panel::{SheetsActionDef, SheetsPanelModel, POLL_CHOICES};
+use egui::{Color32, RichText, Stroke};
+
+pub struct SheetsPanel {
+    pub model: SheetsPanelModel,
+    pub dialog: Option<SheetsActionsDialog>,
+}
+
+impl SheetsPanel {
+    pub fn new(model: SheetsPanelModel) -> Self {
+        Self {
+            model,
+            dialog: None,
+        }
+    }
+
+    /// The panel's height in the dock (`Panel::DEFAULT_SHEETS_HEIGHT`, or
+    /// the compact height when collapsed).
+    pub fn height(&self) -> f32 {
+        if self.model.collapsed {
+            crate::panel::COMPACT_SHEETS_HEIGHT
+        } else {
+            crate::panel::DEFAULT_SHEETS_HEIGHT
+        }
+    }
+
+    pub fn ui(&mut self, ui: &mut egui::Ui) {
+        self.model.pump();
+        if self.model.poll_seconds > 0 {
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
+        }
+
+        ui.horizontal(|ui| {
+            ui.strong("Sheets");
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                self.menu(ui);
+            });
+        });
+        if self.model.collapsed {
+            self.dialog_ui(ui);
+            return;
+        }
+
+        self.toolbar(ui);
+        self.standalone(ui);
+        self.table(ui);
+        self.dialog_ui(ui);
+    }
+
+    fn menu(&mut self, ui: &mut egui::Ui) {
+        ui.menu_button("\u{2261}", |ui| {
+            if ui.button("Refresh Projects").clicked() {
+                self.model.discover_projects();
+                ui.close();
+            }
+            if ui.button("Edit Actions...").clicked() {
+                self.edit_actions();
+                ui.close();
+            }
+            ui.menu_button("Columns", |ui| {
+                let columns = self.model.column_menu();
+                if self.model.headers.is_empty() {
+                    ui.add_enabled(false, egui::Button::new("(No columns loaded)"));
+                    return;
+                }
+                for (name, shown) in columns {
+                    let mut checked = shown;
+                    if ui.checkbox(&mut checked, &name).changed() {
+                        self.model.set_column_hidden(&name, !checked);
+                    }
+                }
+                ui.separator();
+                if ui.button("Show All").clicked() {
+                    self.model.show_all_columns();
+                    ui.close();
+                }
+            });
+            ui.separator();
+            let label = if self.model.collapsed { "Expand" } else { "Collapse" };
+            if ui.button(label).clicked() {
+                self.model.toggle_collapsed();
+                ui.close();
+            }
+        });
+    }
+
+    fn toolbar(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            let projects: Vec<String> = self.model.projects.iter().map(|p| p.name.clone()).collect();
+            let mut picked = None;
+            egui::ComboBox::from_id_salt("sheets-project")
+                .selected_text(self.model.project_name())
+                .show_ui(ui, |ui| {
+                    for (i, name) in projects.iter().enumerate() {
+                        if ui.selectable_label(self.model.project_index == Some(i), name).clicked() {
+                            picked = Some(i);
+                        }
+                    }
+                });
+            if let Some(i) = picked {
+                self.model.select_project(i);
+            }
+
+            let tabs = self.model.tabs.clone();
+            let mut picked = None;
+            egui::ComboBox::from_id_salt("sheets-tab")
+                .selected_text(self.model.current_tab())
+                .show_ui(ui, |ui| {
+                    for (i, name) in tabs.iter().enumerate() {
+                        if ui.selectable_label(self.model.tab_index == Some(i), name).clicked() {
+                            picked = Some(i);
+                        }
+                    }
+                });
+            if let Some(i) = picked {
+                self.model.select_tab(i);
+            }
+
+            if ui.button("Refresh").clicked() {
+                self.model.refresh();
+            }
+
+            let current = POLL_CHOICES
+                .iter()
+                .find(|(_, s)| *s == self.model.poll_seconds)
+                .map(|(l, _)| *l)
+                .unwrap_or("30s");
+            let mut poll = None;
+            egui::ComboBox::from_id_salt("sheets-poll")
+                .selected_text(current)
+                .width(50.0)
+                .show_ui(ui, |ui| {
+                    for (label, seconds) in POLL_CHOICES {
+                        if ui.selectable_label(self.model.poll_seconds == seconds, label).clicked() {
+                            poll = Some(seconds);
+                        }
+                    }
+                });
+            if let Some(seconds) = poll {
+                self.model.set_poll_seconds(seconds);
+            }
+
+            ui.add(egui::Label::new(&self.model.status).truncate())
+                .on_hover_text(&self.model.status);
+        });
+    }
+
+    fn standalone(&mut self, ui: &mut egui::Ui) {
+        let actions = self.model.actions();
+        if actions.standalone.is_empty() {
+            return;
+        }
+        let mut pressed = None;
+        ui.horizontal_wrapped(|ui| {
+            for (i, label, key, lit) in self.model.standalone_buttons() {
+                let def = &actions.standalone[i];
+                if action_button(ui, &label, def, lit).clicked() {
+                    pressed = Some((def.clone(), key));
+                }
+            }
+        });
+        if let Some((def, key)) = pressed {
+            self.model.execute_action(&def, -1, &key);
+        }
+    }
+
+    fn table(&mut self, ui: &mut egui::Ui) {
+        let hidden = self.model.hidden_columns();
+        let headers = self.model.headers.clone();
+        let shown: Vec<usize> = (0..headers.len())
+            .filter(|c| !hidden.contains(&headers[*c]))
+            .collect();
+        let actions = self.model.actions();
+        let has_row_buttons = !actions.row_buttons.is_empty();
+        let mut pressed = None;
+
+        egui::ScrollArea::both()
+            .id_salt(("sheets-table", self.model.render_key()))
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                egui::Grid::new(("sheets-grid", self.model.render_key()))
+                    .striped(true)
+                    .num_columns(shown.len() + usize::from(has_row_buttons))
+                    .show(ui, |ui| {
+                        for &c in &shown {
+                            ui.strong(&headers[c]);
+                        }
+                        if has_row_buttons {
+                            ui.label("");
+                        }
+                        ui.end_row();
+
+                        for (r, row) in self.model.rows.iter().enumerate() {
+                            for &c in &shown {
+                                ui.label(row.get(c).map(String::as_str).unwrap_or(""));
+                            }
+                            if has_row_buttons {
+                                ui.horizontal(|ui| {
+                                    ui.spacing_mut().item_spacing.x = 3.0;
+                                    for (i, label, key, lit) in self.model.row_buttons(r) {
+                                        let def = &actions.row_buttons[i];
+                                        if action_button(ui, &label, def, lit).clicked() {
+                                            pressed = Some((def.clone(), r, key));
+                                        }
+                                    }
+                                });
+                            }
+                            ui.end_row();
+                        }
+                    });
+            });
+
+        if let Some((def, row, key)) = pressed {
+            self.model.execute_action(&def, row as i32, &key);
+        }
+    }
+
+    fn edit_actions(&mut self) {
+        let tab = self.model.current_tab();
+        if tab.is_empty() {
+            return;
+        }
+        self.dialog = Some(SheetsActionsDialog::new(
+            &tab,
+            self.model.headers.clone(),
+            self.model.template_names(),
+            self.model.actions(),
+        ));
+    }
+
+    fn dialog_ui(&mut self, ui: &mut egui::Ui) {
+        let Some(dialog) = self.dialog.as_mut() else { return };
+        match dialog.show(ui.ctx()) {
+            Some(DialogResult::Saved(actions)) => {
+                self.dialog = None;
+                self.model.set_actions(actions);
+            }
+            Some(DialogResult::Cancelled) => self.dialog = None,
+            None => {}
+        }
+    }
+}
+
+/// `styleActionButton`: its colour (or dark grey), white bold text, a green
+/// border while its toggle is on air.
+pub fn action_button(ui: &mut egui::Ui, label: &str, def: &SheetsActionDef, lit: bool) -> egui::Response {
+    let fill = parse_color(&def.color).unwrap_or(Color32::from_rgba_unmultiplied(60, 60, 60, 220));
+    let stroke = if lit {
+        Stroke::new(2.0, Color32::from_rgb(0x50, 0xc8, 0x78))
+    } else {
+        Stroke::new(1.0, Color32::from_rgba_unmultiplied(90, 90, 90, 200))
+    };
+    ui.add(
+        egui::Button::new(RichText::new(label).color(Color32::WHITE).strong().size(11.0))
+            .fill(fill)
+            .stroke(stroke)
+            .corner_radius(3.0),
+    )
+}

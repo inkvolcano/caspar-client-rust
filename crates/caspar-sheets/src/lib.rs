@@ -7,10 +7,13 @@
 //! writes to a wire or a disk is checked against the compiled original by
 //! `oracle/sheets` (golden files in `tests/golden`).
 
+pub mod actions_dialog;
 pub mod cache_server;
 pub mod connection;
 pub mod deps;
 pub mod live_run_sheet;
+pub mod panel;
+pub mod panel_ui;
 pub mod pdf;
 mod pdf_metrics;
 pub mod project;

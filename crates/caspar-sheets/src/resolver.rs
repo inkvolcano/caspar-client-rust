@@ -620,6 +620,16 @@ impl SheetDataResolver {
         *self.sheets_api.write().unwrap() = base.trim_end_matches('/').to_string();
     }
 
+    /// Where API reads go (`https://sheets.googleapis.com` unless a test moved it).
+    pub fn sheets_api(&self) -> String {
+        self.sheets_api.read().unwrap().clone()
+    }
+
+    /// The HTTP client API reads use (User-Agent `CasparCG-Client`).
+    pub fn http(&self) -> reqwest::Client {
+        self.http.clone()
+    }
+
     pub fn state(&self) -> std::sync::MutexGuard<'_, ResolverState> {
         self.state.lock().unwrap()
     }
