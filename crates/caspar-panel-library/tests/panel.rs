@@ -13,8 +13,8 @@ fn device(name: &str, address: &str) -> DeviceModel {
     DeviceModel {
         name: name.into(),
         address: address.into(),
-        template_path: String::new(),
-        shadow: false,
+        shadow: "No".into(),
+        ..DeviceModel::default()
     }
 }
 
@@ -136,7 +136,7 @@ fn the_device_filter_limits_every_list_but_presets() {
 fn a_shadow_server_never_joins_the_device_filter() {
     let mut vm = view_model();
     vm.devices.push(DeviceModel {
-        shadow: true,
+        shadow: "Yes".into(),
         ..device("Mirror", "10.0.0.3")
     });
     let mut panel = LibraryPanel::new(vm);
@@ -364,7 +364,7 @@ fn an_image_can_be_added_as_an_image_scroller() {
     let kinds: Vec<String> = take(&mut panel)
         .into_iter()
         .map(|e| match e {
-            LibraryEvent::AddRundownItem(m) => m.kind,
+            LibraryEvent::AddRundownItem(m) => m.r#type,
             other => panic!("{other:?}"),
         })
         .collect();
@@ -540,7 +540,7 @@ fn ograf_graphics_join_the_templates_only_when_switched_on() {
         panic!()
     };
     assert_eq!(model.label, "SEVILLE/l3rd");
-    assert_eq!(model.kind, "TEMPLATE");
+    assert_eq!(model.r#type, "TEMPLATE");
     assert_eq!(model.device_name, "Studio");
 
     std::fs::remove_dir_all(&dir).unwrap();

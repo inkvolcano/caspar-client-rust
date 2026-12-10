@@ -1,0 +1,9 @@
+**On build 210 or newer:** Help -> Check for Updates -> Download -> Install and Restart.
+
+**On anything older**, which has no Install and Restart: Download, then Show Download, put `install-update.cmd` from this release into the folder that opens, close the client and run it. It works out the rest for itself. Only needed once.
+
+Verified against SHA256SUMS.txt either way.
+
+`casparcg-client-<tag>-symbols.zip` holds the Windows build's .pdb, for reading a crash dump from a venue. It is not a client and the updater never picks it.
+
+`server-php.zip` is the relay and the sheet cache, for a web host rather than a venue machine. Only needed if you want the estate view; templates and updates work without it. Deploy every file in it, the dotfiles included.

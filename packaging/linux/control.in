@@ -1,0 +1,14 @@
+Package: casparcg-client
+Version: @VERSION@
+Architecture: @ARCH@
+Maintainer: @MAINTAINER@
+Installed-Size: @INSTALLED_SIZE@
+Depends: @DEPENDS@
+Recommends: libwayland-client0, libwayland-egl1
+Section: video
+Priority: optional
+Homepage: https://github.com/inkvolcano/caspar-client-rust
+Description: CasparCG Client
+ Controls CasparCG Server playout: rundowns, the library, the inspector and
+ live monitoring. This is the Rust build of the client; it reads and writes
+ the same database, rundowns and settings as the C++ client it replaces.
