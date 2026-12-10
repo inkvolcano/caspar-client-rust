@@ -61,8 +61,7 @@ fn relative_links(markdown: &str) -> Vec<&str> {
         rest = &rest[at + 2..];
         let Some(end) = rest.find(')') else { break };
         let target = rest[..end].trim();
-        if !target.contains("://") && !target.starts_with('#') && !target.starts_with("mailto:")
-        {
+        if !target.contains("://") && !target.starts_with('#') && !target.starts_with("mailto:") {
             out.push(target.split('#').next().unwrap_or(target));
         }
         rest = &rest[end..];
@@ -73,7 +72,10 @@ fn relative_links(markdown: &str) -> Vec<&str> {
 #[test]
 fn relative_links_of_the_operator_and_tester_documents_land() {
     let root = repository_root();
-    let mut files = vec![root.join("docs/user/migrating.md"), root.join("docs/releasing.md")];
+    let mut files = vec![
+        root.join("docs/user/migrating.md"),
+        root.join("docs/releasing.md"),
+    ];
     for entry in std::fs::read_dir(root.join("docs/testing")).unwrap() {
         files.push(entry.unwrap().path());
     }

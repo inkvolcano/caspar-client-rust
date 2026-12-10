@@ -152,7 +152,9 @@ fn notes_since_the_last_cpp_build_are_the_whole_rust_section() {
             (file, &version(321)),
             (
                 "CHANGES.md",
-                &format!("# Changelog\n\n---\n\n## The Rust Client\n\n- rewritten\n\n---\n\n{cpp_part}"),
+                &format!(
+                    "# Changelog\n\n---\n\n## The Rust Client\n\n- rewritten\n\n---\n\n{cpp_part}"
+                ),
             ),
         ],
         "carried over",
@@ -210,7 +212,12 @@ fn the_real_changelog_since_the_last_cpp_build() {
         return; // a source package, not a checkout
     }
     let shallow = std::process::Command::new("git")
-        .args(["-C", root.to_str().unwrap(), "rev-parse", "--is-shallow-repository"])
+        .args([
+            "-C",
+            root.to_str().unwrap(),
+            "rev-parse",
+            "--is-shallow-repository",
+        ])
         .output()
         .map(|o| String::from_utf8_lossy(&o.stdout).trim() == "true")
         .unwrap_or(true);
@@ -219,7 +226,11 @@ fn the_real_changelog_since_the_last_cpp_build() {
     }
     let notes = notes_since(&root, VERSION_FILE, CHANGELOG, 321);
     assert!(notes.starts_with("### The Rust Client\n"), "{notes}");
-    assert_eq!(notes.matches("\n### ").count(), 0, "one section only:\n{notes}");
+    assert_eq!(
+        notes.matches("\n### ").count(),
+        0,
+        "one section only:\n{notes}"
+    );
 }
 
 /// Just enough of a temporary directory, removed on drop.

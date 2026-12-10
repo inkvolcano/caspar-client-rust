@@ -81,7 +81,9 @@ pub const RUST_SECTION: &str = "The Rust Client";
 /// where the Rust client's count took over (`docs/releasing.md`).
 pub fn last_cpp_build(text: &str) -> Option<u32> {
     text.lines().find_map(|line| {
-        let rest = line.trim().strip_prefix("pub const LAST_CPP_BUILD: u32 =")?;
+        let rest = line
+            .trim()
+            .strip_prefix("pub const LAST_CPP_BUILD: u32 =")?;
         rest.trim().trim_end_matches(';').trim().parse().ok()
     })
 }
