@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, Color32, FontId, LayerId, Order, Stroke, StrokeKind, Ui};
 use egui_dock::{DockArea, DockState, TabStyle, TabViewer};
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use crate::appearance::HeaderOwner;
 use crate::config::Config;
@@ -70,6 +70,10 @@ pub struct CasparApp {
     dock: DockState<Tab>,
     /// Keeps each column of panels sized as its QVBoxLayout would.
     column_fit: crate::dock::ColumnFit,
+    /// The columns' widths as the original's splitter keeps them.
+    column_width_fit: crate::dock::ColumnWidthFit,
+    /// Dock tab title widths, for Curve's and Light's tab padding.
+    tab_title_widths: HashMap<Tab, f32>,
     status_bar_fit: crate::dock::HeightFit,
     /// The layout rows the panels' Size Mode / Anchor / Move / Span entries read.
     layout_menu_rows: crate::panel_menu::LayoutMenuRows,
@@ -212,11 +216,12 @@ fn build_dock(
     config: &Config,
     height: f32,
     available_height: i32,
-) -> (DockState<Tab>, dock::ColumnFit) {
+) -> (DockState<Tab>, dock::ColumnFit, dock::ColumnWidthFit) {
     let layout = layout::build(config, &Panels::new(config), available_height);
     (
         dock::to_dock_state(&dock::plan(&layout, height)),
         dock::ColumnFit::new(&layout),
+        dock::ColumnWidthFit::new(&layout),
     )
 }
 
@@ -229,7 +234,8 @@ impl CasparApp {
     /// window's screen, then `constrainToScreen`.
     fn rebuild_dock(&mut self, height: f32) {
         self.fitted_to = screen_height(&mut self.screen);
-        (self.dock, self.column_fit) = build_dock(&self.shell.config, height, self.fitted_to);
+        (self.dock, self.column_fit, self.column_width_fit) =
+            build_dock(&self.shell.config, height, self.fitted_to);
         self.screen.request();
     }
 
@@ -268,7 +274,7 @@ impl CasparApp {
         let keyboard = Keyboard::new(&shell.config, &menus);
         let mut screen = crate::window::ScreenClamp::default();
         let fitted_to = screen_height(&mut screen);
-        let (dock, column_fit) = build_dock(&shell.config, 900.0, fitted_to);
+        let (dock, column_fit, column_width_fit) = build_dock(&shell.config, 900.0, fitted_to);
         let mut hosted = HostedPanels::new(&shell.config, opened.as_ref(), options.safe_start);
         if let Some(services) = opened.as_mut() {
             // An OSC trigger takes the next frame now, not the next timed one.
@@ -331,6 +337,8 @@ impl CasparApp {
             had_focus: true,
             dock,
             column_fit,
+            column_width_fit,
+            tab_title_widths: HashMap::new(),
             status_bar_fit: crate::dock::HeightFit,
             layout_menu_rows: crate::panel_menu::LayoutMenuRows::default(),
             data: MockData::new(),
@@ -1932,6 +1940,12 @@ struct Viewer<'a> {
     /// The dock's style, for where a tab's bar is.
     dock_style: &'a egui_dock::Style,
     compact: bool,
+    /// Curve's and Light's panel frame and tab shape.
+    frame: Option<theme::PaneFrame>,
+    /// Each tab's title width as last drawn, for the Qt tab padding:
+    /// egui_dock asks for a tab's style before its title.
+    title_widths: &'a mut HashMap<Tab, f32>,
+    ctx: &'a egui::Context,
     guard: &'a mut crate::panel_guard::PanelGuard,
     focus: &'a mut crate::a11y::PanelFocus,
     /// What the panels that size to their content drew this frame
@@ -1957,7 +1971,17 @@ impl TabViewer for Viewer<'_> {
     }
 
     fn title(&mut self, tab: &mut Tab) -> egui::WidgetText {
-        tab_title(tab, self.cx.hosted).into()
+        let title = tab_title(tab, self.cx.hosted);
+        if self.frame.is_some() {
+            let font = egui::TextStyle::Button.resolve(&self.ctx.global_style());
+            let width = self.ctx.fonts_mut(|f| {
+                f.layout_no_wrap(title.clone(), font, Color32::WHITE)
+                    .size()
+                    .x
+            });
+            self.title_widths.insert(tab.clone(), width);
+        }
+        title.into()
     }
 
     fn ui(&mut self, ui: &mut Ui, tab: &mut Tab) {
@@ -1972,9 +1996,11 @@ impl TabViewer for Viewer<'_> {
             cx,
             dock_style,
             compact,
+            frame,
             guard,
             focus,
             content_heights,
+            ..
         } = self;
         let content_top = ui.min_rect().top();
         let bar = panels::tab_bar_above(ui, dock_style);
@@ -2030,6 +2056,9 @@ impl TabViewer for Viewer<'_> {
         let _timed = crate::frame_stats::PanelTimer::start(&key);
         // A panic in a panel is caught here: the panel shows the error and
         // the rest of the client, playout included, carries on (#105).
+        let frame = *frame;
+        let margin = dock_style.tab.tab_body.inner_margin;
+        let body = ui.max_rect() + margin;
         caspar_panel_status::style::in_tab(ui, bar, |ui| {
             guard.show(ui, &key, &name, |ui| match tab {
                 Tab::Panel(id) => match PanelKind::from_id(id) {
@@ -2049,6 +2078,10 @@ impl TabViewer for Viewer<'_> {
         if crate::dock::sizes_to_content(&key) {
             content_heights.push((key, ui.min_rect().bottom() - content_top));
         }
+        // Curve and Light box each panel (`QTabWidget::pane`).
+        if let Some(frame) = frame {
+            frame.paint(&ui.ctx().layer_painter(ui.layer_id()), bar, body);
+        }
     }
 
     fn scroll_bars(&self, tab: &Tab) -> [bool; 2] {
@@ -2065,6 +2098,21 @@ impl TabViewer for Viewer<'_> {
     }
 
     fn tab_style_override(&self, tab: &Tab, global: &TabStyle) -> Option<TabStyle> {
+        let style = self.header_style(tab, global);
+        // Curve and Light pad a tab's title by 20 px either side
+        // (`QTabBar::tab { padding }`); egui_dock's own padding is 8.
+        let (Some(frame), Some(width)) = (self.frame, self.title_widths.get(tab)) else {
+            return style;
+        };
+        let mut style = style.unwrap_or_else(|| global.clone());
+        style.minimum_width = Some(width + frame.tab_extra_width);
+        Some(style)
+    }
+}
+
+impl Viewer<'_> {
+    /// The tab colours Settings > Appearance and the theme give a panel.
+    fn header_style(&self, tab: &Tab, global: &TabStyle) -> Option<TabStyle> {
         let owner = match tab {
             Tab::Panel(id) => HeaderOwner::Panel(id),
             Tab::Rundown => HeaderOwner::Rundown,
@@ -2249,7 +2297,11 @@ impl CasparApp {
         let messages = std::mem::take(&mut self.shell.status);
         self.hosted.post_status(messages, local_now);
         let palette = self.shell.theme.effective_palette();
-        let dock_style = palette.dock_style(&ctx.global_style());
+        let mut dock_style = palette.dock_style(&ctx.global_style());
+        let pane_frame = self.shell.theme.pane_frame();
+        if let Some(frame) = pane_frame {
+            frame.apply(&mut dock_style);
+        }
         let separator_width = dock_style.separator.width;
         let chrome = crate::dock::Chrome {
             tab_bar: dock_style.tab_bar.height,
@@ -2296,6 +2348,9 @@ impl CasparApp {
                     },
                     dock_style: &dock_style,
                     compact,
+                    frame: pane_frame,
+                    title_widths: &mut self.tab_title_widths,
+                    ctx: &ctx,
                     guard: &mut self.guard,
                     focus: &mut self.panel_focus,
                     content_heights: Vec::new(),
@@ -2323,9 +2378,19 @@ impl CasparApp {
                 }
                 self.column_fit
                     .apply(&mut self.dock, separator_width, chrome);
-                // A QSplitter column is never narrower than its panels (#52).
+                // Side columns at their own width, the main column takes the
+                // rest; and a QSplitter column is never narrower than its
+                // panels (#52).
                 let clock = &viewer.cx.hosted.clock.settings;
-                crate::dock::enforce_min_widths_with(&mut self.dock, clock.dual && !clock.stacked);
+                let clock_side_by_side = clock.dual && !clock.stacked;
+                let min_width = |tab: &Tab| crate::dock::column_min_width(tab, clock_side_by_side);
+                if self
+                    .column_width_fit
+                    .apply(&mut self.dock, separator_width, &min_width)
+                {
+                    ui.ctx().request_repaint();
+                }
+                crate::dock::enforce_min_widths_with(&mut self.dock, clock_side_by_side);
                 // The Status Bar is as tall as its row (collapsed) or its
                 // history (open), as its fixed size policy makes it in Qt.
                 let margin = dock_style.tab.tab_body.inner_margin;

@@ -223,6 +223,17 @@ impl Theme {
             .filter(|fill| fill.a > 0)
     }
 
+    /// The frame round each panel and the shape of its tab, where the theme
+    /// draws one (Curve and Light); `None` for Flat, whose pane border is
+    /// transparent but for the blue line under the tab bar, and while the OS
+    /// high-contrast colours are on.
+    pub fn pane_frame(self) -> Option<PaneFrame> {
+        if high_contrast::palette().is_some() {
+            return None;
+        }
+        PaneFrame::from_stylesheet(self.stylesheet())
+    }
+
     /// The theme's colours, read from its stylesheets.
     pub fn palette(self) -> Palette {
         static PALETTES: [OnceLock<Palette>; 3] =
@@ -252,6 +263,100 @@ pub fn panel_tab_widget(panel_id: &str) -> Option<&'static str> {
         "Action" => "tabWidgetAction",
         _ => return None,
     })
+}
+
+/// Curve's and Light's panel frame: `QTabWidget::pane` is a 1 px box with
+/// 2 px rounded corners, its top edge (`top: -1px`) the line the tabs stand
+/// on, and `QTabBar::tab` is boxed in the same way with rounded top corners,
+/// the selected one open at the bottom so it joins its pane.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PaneFrame {
+    /// `QTabWidget::pane { border-color }`.
+    pub border: Rgba,
+    /// `QTabWidget::pane { border-radius }`.
+    pub radius: u8,
+    /// `QTabBar::tab { border-color }`.
+    pub tab_border: Rgba,
+    /// `QTabBar::tab { border-top-left-radius }`.
+    pub tab_radius: u8,
+    /// A tab's width beside its title: `padding-left`, `padding-right` and
+    /// the two 1 px borders of `QTabBar::tab`.
+    pub tab_extra_width: f32,
+}
+
+impl PaneFrame {
+    /// The frame a stylesheet draws; `None` where its pane border is
+    /// transparent or has no width.
+    pub fn from_stylesheet(sheet: &Stylesheet) -> Option<PaneFrame> {
+        const PANE: &str = "QTabWidget::pane";
+        const TAB: &str = "QTabBar::tab";
+        let border = sheet.color(PANE, "border-color").filter(|c| c.a > 0)?;
+        if sheet.px(PANE, "border-width").unwrap_or(0.0) <= 0.0
+            || sheet
+                .get(PANE, "border-style")
+                .is_some_and(|s| s.trim() == "none")
+        {
+            return None;
+        }
+        let px = |selector: &str, property: &str| {
+            sheet
+                .px(selector, property)
+                .map_or(0, |r| r.clamp(0.0, 255.0) as u8)
+        };
+        Some(PaneFrame {
+            border,
+            radius: px(PANE, "border-radius"),
+            tab_border: sheet.color(TAB, "border-color").unwrap_or(border),
+            tab_radius: px(TAB, "border-top-left-radius"),
+            tab_extra_width: sheet.px(TAB, "padding-left").unwrap_or(0.0)
+                + sheet.px(TAB, "padding-right").unwrap_or(0.0)
+                + 2.0 * sheet.px(TAB, "border-width").unwrap_or(0.0),
+        })
+    }
+
+    /// Puts the frame's tab shape and the line under the tabs in `dock`.
+    pub fn apply(&self, dock: &mut egui_dock::Style) {
+        let c = |c: Rgba| c.to_color32();
+        dock.tab_bar.hline_color = c(self.border);
+        let top = CornerRadius {
+            nw: self.tab_radius,
+            ne: self.tab_radius,
+            sw: 0,
+            se: 0,
+        };
+        let tab = &mut dock.tab;
+        for s in [
+            &mut tab.active,
+            &mut tab.focused,
+            &mut tab.hovered,
+            &mut tab.inactive,
+            &mut tab.active_with_kb_focus,
+            &mut tab.focused_with_kb_focus,
+            &mut tab.inactive_with_kb_focus,
+        ] {
+            s.outline_color = c(self.tab_border);
+            s.corner_radius = top;
+        }
+    }
+
+    /// Draws the box round a tab body below its tab bar `bar`: `body` is
+    /// the whole body. Only the sides and the bottom: the top edge is the
+    /// line egui_dock draws along the bar's last pixel row, which leaves the
+    /// selected tab open into its pane. Drawn over the panel, as Qt draws a
+    /// widget's border over its contents' edge.
+    pub fn paint(&self, painter: &egui::Painter, bar: Rect, body: Rect) {
+        let rect = Rect::from_min_max(
+            Pos2::new(body.left(), bar.bottom() - 1.0),
+            Pos2::new(body.right(), body.bottom()),
+        );
+        let clip = Rect::from_min_max(Pos2::new(rect.left(), bar.bottom()), rect.max);
+        painter.with_clip_rect(clip).rect_stroke(
+            rect,
+            CornerRadius::same(self.radius),
+            Stroke::new(1.0, self.border.to_color32()),
+            egui::StrokeKind::Inside,
+        );
+    }
 }
 
 /// The colours one theme paints with, each read from the rule named beside it.
@@ -928,6 +1033,27 @@ mod tests {
         assert_eq!(Theme::Flat.panel_page_fill("Clock"), None);
         assert_eq!(Theme::Flat.panel_page_fill("Inspector"), None);
         assert_eq!(Theme::Flat.panel_page_fill("NoSuchPanel"), None);
+    }
+
+    #[test]
+    fn curve_and_light_frame_their_panes_and_flat_does_not() {
+        // Curve/Default.css and Light/Default.css: QTabWidget::pane and
+        // QTabBar::tab; Flat's pane border is transparent.
+        assert_eq!(PaneFrame::from_stylesheet(Theme::Flat.stylesheet()), None);
+        let curve = PaneFrame::from_stylesheet(Theme::Curve.stylesheet()).unwrap();
+        assert_eq!(curve.border, Rgba::opaque(42, 42, 42));
+        assert_eq!(curve.tab_border, Rgba::opaque(42, 42, 42));
+        assert_eq!((curve.radius, curve.tab_radius), (2, 2));
+        assert_eq!(curve.tab_extra_width, 42.0);
+        let light = PaneFrame::from_stylesheet(Theme::Light.stylesheet()).unwrap();
+        assert_eq!(light.border, Rgba::opaque(190, 190, 190));
+        assert_eq!((light.radius, light.tab_radius), (2, 2));
+
+        let mut dock = Theme::Curve.palette().dock_style(&egui::Style::default());
+        curve.apply(&mut dock);
+        assert_eq!(dock.tab_bar.hline_color, Color32::from_rgb(42, 42, 42));
+        assert_eq!(dock.tab.active.corner_radius.nw, 2);
+        assert_eq!(dock.tab.active.corner_radius.sw, 0);
     }
 
     #[test]
