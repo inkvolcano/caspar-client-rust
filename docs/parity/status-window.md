@@ -149,7 +149,7 @@ host (`hosted.rs` `ServerStatusHost for ShellHost`) every frame and is fed devic
 
 | C++ | Text | Rust | Result |
 |---|---|---|---|
-| `MainWindow` constructor | `CasparCG Client v2.3.1 build <DEV_BUILD_ID>` (+ ` - SAFE START`) | `shell::window_title(safe_start)` | OK |
+| `MainWindow` constructor | `CasparCG Client v2.3.1 build <DEV_BUILD_ID>` (+ ` - SAFE START`) | `shell::window_title(safe_start)` | differs on purpose: ` - RUST` after the build (`ui/title-says-rust`) |
 | `activeRundownChanged` | the bare title while the rundown's `baseName()` is `New Rundown`, else `<title> - <path>` | `window::title_with_rundown`, recomputed every frame in `app.rs` from the focused tab | OK (pull: follows the focused tab, which is when C++ fires the event too) |
 | Fired from | open, save, save as, new, recovery, tab switch | the focused tab's path | OK |
 

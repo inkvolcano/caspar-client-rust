@@ -21,7 +21,7 @@ Every place shows the same text as the C++ client:
 
 | Where | Text |
 |---|---|
-| Window title | `CasparCG Client v2.3.1 build 322` (`- SAFE START` after it in a safe start) |
+| Window title | `CasparCG Client v2.3.1 build 322 - RUST` (`- SAFE START` after it in a safe start) |
 | About box | `CasparCG Client 2.3.1`, `Built on <commit date>`, `From revision <commit>` |
 | `--version` | `CasparCG Client 2.3.1.<commit>` (Qt's `applicationVersion`) |
 | Bug report about.txt | `CasparCG Client 2.3.1 build 322 (<commit>)` |
