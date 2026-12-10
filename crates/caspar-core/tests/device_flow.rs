@@ -187,6 +187,7 @@ fn a_server_added_later_is_picked_up_by_a_library_refresh_and_a_removed_one_drop
     core.shutdown();
 }
 
+// difference: core/test-connection
 #[test]
 fn test_connection_reports_success_with_the_original_text() {
     let server = FakeServer::start();
@@ -207,6 +208,7 @@ fn test_connection_reports_success_with_the_original_text() {
     );
 }
 
+// difference: core/test-connection
 #[test]
 fn test_connection_to_nothing_says_nothing_and_keeps_trying() {
     // A port nothing listens on. The original's socket fails without a

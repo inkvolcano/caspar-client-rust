@@ -86,6 +86,7 @@ mod tests {
     use super::*;
     use chrono::NaiveDate;
 
+    // difference: log/thread-id-pthread-self-unix-windows
     #[test]
     fn thread_ids_are_per_thread_and_stable() {
         let here = current_thread_id();
@@ -96,6 +97,7 @@ mod tests {
         let _ = there;
     }
 
+    // difference: log/line-format-yyyy-mm-dd-hh
     #[test]
     fn line_shape() {
         let t = NaiveDate::from_ymd_opt(2026, 11, 15)
