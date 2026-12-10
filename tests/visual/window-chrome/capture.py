@@ -175,6 +175,19 @@ def main():
             set_rows(db_path, dict(base, Theme=scene["theme"], **scene["rows"]), amcp_port)
             f = scene["scale"]
             scene_env = dict(env, QT_SCALE_FACTOR=str(f), WINIT_X11_SCALE_FACTOR=str(f))
+            # Panel geometry for tests/visual/layouts/geometry.py: the C++
+            # client with tools/layout-probe preloaded (PROBE_LIB), which
+            # prints PROBE lines into the scene's log a little before the
+            # picture; the Rust client writes its dock's leaves to a file,
+            # copied at the same moment.
+            live_probe = os.path.join(work, "layout.probe")
+            if os.path.exists(live_probe):
+                os.remove(live_probe)
+            if kind == "rust":
+                scene_env["CASPAR_LAYOUT_PROBE"] = live_probe
+            elif os.environ.get("PROBE_LIB"):
+                scene_env["LD_PRELOAD"] = os.environ["PROBE_LIB"]
+                scene_env["PROBE_MS"] = str(int(float(os.environ.get("SETTLE", "8")) * 1000) + 1000)
             client = subprocess.Popen([binary, "--sqlitepath", db_path, "--rundown", rundown], env=scene_env,
                                       stdout=open(os.path.join(out_dir, scene["name"] + ".log"), "w"),
                                       stderr=subprocess.STDOUT)
@@ -185,6 +198,8 @@ def main():
                 subprocess.run(["xdotool", "windowsize", win, str(round(w * f)), str(round(h * f))], check=False)
                 time.sleep(float(os.environ.get("SETTLE", "8")))
                 x0, y0, ww, wh = window_geometry(win)
+                if os.path.exists(live_probe):
+                    shutil.copy(live_probe, os.path.join(out_dir, scene["name"] + ".probe"))
                 # Park the pointer on the empty part of the rundown, inside the
                 # window: a pointer that leaves the window can leave a hover
                 # behind in egui, and the rundown's empty area shows none.

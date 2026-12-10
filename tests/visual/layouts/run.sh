@@ -28,6 +28,12 @@ if [[ ! -x "$BUILD/Shell/casparcg-client" ]]; then
 fi
 (cd "$ROOT" && cargo build -q -p caspar-client)
 
+# tools/layout-probe preloaded into the C++ client gives geometry.py its
+# panel boxes.
+mkdir -p "$OUT"
+g++ -shared -fPIC -O1 -o "$OUT/libprobe.so" "$ROOT/tools/layout-probe/probe.cpp" $(pkg-config --cflags --libs Qt6Widgets)
+export PROBE_LIB="$OUT/libprobe.so"
+
 # 250 % of the 1460x950 window is 3650x2375.
 DISPLAY_NUMBER="${DISPLAY_NUMBER:-:95}"
 Xvfb "$DISPLAY_NUMBER" -screen 0 3840x2400x24 -noreset > /dev/null 2>&1 &
@@ -41,5 +47,7 @@ if [[ -z "${RUST_ONLY:-}" ]]; then
 fi
 SETTLE=6 python3 "$CHROME/capture.py" "$ROOT/target/debug/caspar-client" "$OUT/rust" "$@"
 python3 "$CHROME/compare.py" "$OUT/cpp" "$OUT/rust" "$OUT/compare"
+python3 "$HERE/geometry.py" "$OUT/cpp" "$OUT/rust" "$OUT/compare/geometry.md"
+tail -1 "$OUT/compare/geometry.md"
 git -C "$CLIENT" rev-parse HEAD > "$OUT/ORIGINAL_COMMIT" 2> /dev/null || true
 echo "side-by-side pictures in $OUT/compare"
