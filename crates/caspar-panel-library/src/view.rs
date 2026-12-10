@@ -350,7 +350,9 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         let mut double_clicked: Option<usize> = None;
         let mut secondary: Option<usize> = None;
         let mut drag_started: Option<usize> = None;
-        let mut pressed: Option<usize> = None;
+        // The row pressed this frame, and how many presses reached it (both
+        // presses of a double click can arrive in one frame).
+        let mut pressed: Option<(usize, usize)> = None;
         let mut chosen: Option<MenuAction> = None;
         let menu = self.context_menu(page);
         // The Menu key on the focused tree: Qt sends the tree a keyboard
@@ -431,10 +433,26 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                 if response.drag_started() {
                     drag_started = Some(row);
                 }
-                if response.contains_pointer()
-                    && ui.input(|i| i.pointer.primary_pressed() || i.pointer.secondary_pressed())
-                {
-                    pressed = Some(row);
+                if response.contains_pointer() {
+                    let presses = ui.input(|i| {
+                        i.events
+                            .iter()
+                            .filter(|e| {
+                                matches!(
+                                    e,
+                                    egui::Event::PointerButton {
+                                        pressed: true,
+                                        button: egui::PointerButton::Primary
+                                            | egui::PointerButton::Secondary,
+                                        ..
+                                    }
+                                )
+                            })
+                            .count()
+                    });
+                    if presses > 0 {
+                        pressed = Some((row, presses));
+                    }
                 }
                 if let Some(entries) = &menu {
                     if self.tree(page).is_selected(row) {
@@ -477,8 +495,10 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             }
             ui.memory_mut(|m| m.request_focus(tree_focus_id(page)));
         }
-        if let Some(row) = pressed {
-            self.note_press(page, row);
+        if let Some((row, presses)) = pressed {
+            for _ in 0..presses.min(2) {
+                self.note_press(page, row);
+            }
         }
         // A refresh rebuilt the list between a press and what egui reports
         // at the release: the row under the pointer is another entry now.
@@ -519,9 +539,14 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         if let Some(action) = chosen {
             self.menu_action(page, action);
         }
-        if let Some(row) = drag_started.filter(|_| pressed_current) {
-            if let Some(payload) = self.start_drag(page, row) {
-                egui::DragAndDrop::set_payload(ui.ctx(), payload);
+        if let Some(row) = drag_started {
+            if pressed_current {
+                if let Some(payload) = self.start_drag(page, row) {
+                    egui::DragAndDrop::set_payload(ui.ctx(), payload);
+                }
+            } else {
+                // Also a still press held past egui's click limit.
+                self.press_before_refresh(false);
             }
         }
 

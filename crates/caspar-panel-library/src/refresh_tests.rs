@@ -635,9 +635,40 @@ fn a_drag_across_a_refresh_carries_nothing() {
             run.frame_at(vec![egui::Event::PointerMoved(pos + Vec2::new(dx, 0.0))], t);
             t += 0.05;
         }
-        egui::DragAndDrop::payload::<crate::drag::LibraryDrag>(&run.ctx).map(|p| p.data.clone())
+        let payload = egui::DragAndDrop::payload::<crate::drag::LibraryDrag>(&run.ctx)
+            .map(|p| p.data.clone());
+        (payload, selected_events(&run))
     };
-    let plain = drag(false).expect("a drag without a refresh");
+    let (plain, _) = drag(false);
+    let plain = plain.expect("a drag without a refresh");
     assert!(plain.contains("CLIP105"), "{plain}");
-    assert_eq!(drag(true), None);
+    let (payload, selected) = drag(true);
+    assert_eq!(payload, None);
+    // Qt's press made CLIP105 current before the refresh, whatever followed.
+    assert_eq!(selected, ["CLIP105"]);
+}
+
+/// Both presses of a double click handled in one frame (the window was
+/// busy): both are noted with this frame's rows, so the clip is added even
+/// when an older press came before a refresh.
+#[test]
+fn a_double_click_in_one_frame_adds_the_clip() {
+    let (mut run, pos) = on_videos();
+    // An old press, then a refresh: that press no longer points at a row.
+    run.frame_at(vec![button(pos, true)], 1.2);
+    run.frame_at(vec![button(pos, false)], 1.25);
+    refresh(&mut run);
+    run.frame_at(Vec::new(), 5.0);
+    run.panel.view_model_mut().fired.clear();
+    run.frame_at(
+        vec![
+            button(pos, true),
+            button(pos, false),
+            button(pos, true),
+            button(pos, false),
+        ],
+        6.0,
+    );
+    // CLIP104 moved under the pointer with the refresh, before both presses.
+    assert_eq!(added(&run), ["CLIP104"]);
 }

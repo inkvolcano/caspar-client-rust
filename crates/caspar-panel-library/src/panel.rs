@@ -95,6 +95,8 @@ pub(crate) struct Press {
     entry: Row,
     /// The press made it the current row (it was not before).
     made_current: bool,
+    /// Already announced after a refresh.
+    announced: bool,
 }
 
 /// How [`LibraryPanel::scroll_to`] brings a row into view, as Qt's
@@ -700,7 +702,15 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             }
             all
         } else {
-            self.vm.library_media_by_filter(&self.filter, &devices)
+            let some = self.vm.library_media_by_filter(&self.filter, &devices);
+            // A filtered read says nothing about the library's size: count
+            // it on the view model's own connection (never the reader's), so
+            // a library that grows under a filter or a server pick still
+            // moves its reads off this thread.
+            if let (Some(reader), Some(size)) = (self.vm.media_reader(), self.vm.media_count()) {
+                reader.note_size(size);
+            }
+            some
         };
 
         rows::apply_sort(
@@ -957,6 +967,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             generation: tree.generation,
             entry: entry.clone(),
             made_current: tree.current() != Some(row),
+            announced: false,
         };
         self.presses = [self.presses[1].take(), Some(press)];
     }
@@ -988,13 +999,17 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
     /// press of a double click also added it (`itemDoubleClicked`). Nothing
     /// is selected afterwards: `clear()` dropped it.
     pub(crate) fn press_before_refresh(&mut self, double: bool) {
-        let Some(press) = self.presses[1].clone() else {
-            return;
-        };
         if self.lock {
             return;
         }
-        if press.made_current {
+        let Some(press) = self.presses[1].as_mut() else {
+            return;
+        };
+        // Once per press, whatever egui reports after it (a drag, then no
+        // click at the release).
+        let announce = press.made_current && !std::mem::replace(&mut press.announced, true);
+        let press = press.clone();
+        if announce {
             self.announce_current(press.page, &press.entry);
         }
         if double {

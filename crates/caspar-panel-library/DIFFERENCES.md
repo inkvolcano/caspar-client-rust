@@ -23,7 +23,10 @@ Each was checked against the original source (`src/Widgets/Library`,
   media lists' database read, sort and rows are made off the window's thread
   and shown when ready (the old rows stay until then); the original read
   them on the GUI thread on every Library change, which with 50,000 clips
-  took about 0.6 s a time. The rows and their order are the same.
+  took about 0.6 s a time. The rows and their order are the same. The size
+  is what the last read found (counted after a filtered one), so the first
+  refresh after a library grows past 5,000 clips is still read on the
+  window's thread, and the ones after it are not.
   <!-- difference: panel-library/big-library-read-on-another-thread -->
 
 Kept on purpose, although odd:
