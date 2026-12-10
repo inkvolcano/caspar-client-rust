@@ -274,6 +274,9 @@ pub struct BoxButton {
     /// message boxes do that): it never takes focus, and the dialog never
     /// makes it the default on its own.
     pub focusable: bool,
+    /// `setToolTip`, shown on hover (also while disabled, as Qt does);
+    /// empty for none.
+    pub tooltip: String,
 }
 
 impl BoxButton {
@@ -284,6 +287,7 @@ impl BoxButton {
             role: button.role(),
             standard: Some(button),
             focusable: true,
+            tooltip: String::new(),
         }
     }
 
@@ -294,6 +298,7 @@ impl BoxButton {
             role,
             standard: None,
             focusable: true,
+            tooltip: String::new(),
         }
     }
 }
@@ -560,18 +565,21 @@ pub fn message_box_escape(
     None
 }
 
-/// The icon of a message box. The client's own `Attention.png` and
-/// `Information.png` pixmaps stand for [`Icon::Warning`] and
-/// [`Icon::Information`].
+/// The icon of a message box: one of Qt's standard icons, or one of the
+/// client's own pictures where the original calls `setIconPixmap`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Icon {
     /// No icon.
     #[default]
     None,
-    /// `QMessageBox::Information` (or the client's Information.png).
+    /// `QMessageBox::Information`.
     Information,
-    /// `QMessageBox::Warning` (or the client's Attention.png).
+    /// `QMessageBox::Warning`.
     Warning,
+    /// `setIconPixmap(QPixmap(":/Graphics/Images/Attention.png"))`.
+    Attention,
+    /// `setIconPixmap(QPixmap(":/Graphics/Images/Information.png"))`.
+    InformationPicture,
     /// `QMessageBox::Critical`.
     Critical,
     /// `QMessageBox::Question`.
@@ -860,6 +868,13 @@ impl ButtonBoxSpec {
         self.buttons.iter().position(|b| b.standard == Some(button))
     }
 
+    /// `setToolTip` on button `index`.
+    pub fn set_tooltip(&mut self, index: usize, tooltip: impl Into<String>) {
+        if let Some(b) = self.buttons.get_mut(index) {
+            b.tooltip = tooltip.into();
+        }
+    }
+
     /// The row, left to right.
     pub fn slots(&self) -> Vec<Slot> {
         arrange(&self.buttons, self.layout)
@@ -920,6 +935,14 @@ impl FixedRow {
         self.buttons
             .push(BoxButton::custom(text, ButtonRole::Action));
         self.mnemonics.push(text.to_string());
+        self
+    }
+
+    /// `setToolTip` on the button added last.
+    pub fn tooltip(mut self, tooltip: impl Into<String>) -> Self {
+        if let Some(b) = self.buttons.last_mut() {
+            b.tooltip = tooltip.into();
+        }
         self
     }
 

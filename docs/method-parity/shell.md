@@ -5,7 +5,7 @@ edit `docs/method-parity/shell.map` and re-run. Scope: `src/Widgets/*.h` (not Ru
 Library, which are item 93's), `src/Widgets/Utils`, `src/Widgets/Action`, `src/Shell`, `src/Push`, plus every
 menu action, timer, handled event and event-bus subscription of `MainWindow.cpp`.
 
-502 declarations: 123 found by name, 32 cited by name in the porting crate, 279 mapped by hand, 68 with a stated reason, **0 without either**.
+502 declarations: 123 found by name, 32 cited by name in the porting crate, 333 mapped by hand, 14 with a stated reason, **0 without either**.
 
 ## Every declaration
 
@@ -85,7 +85,7 @@ menu action, timer, handled event and event-bus subscription of `MainWindow.cpp`
 | DeviceDialog::eventFilter | protected | `crates/caspar-panel-settings/src/device_dialog.rs` `filter_name` | mapped |
 | DeviceDialog::nameChanged | slot | `crates/caspar-panel-settings/src/device_dialog.rs` `name_free` | mapped |
 | DeviceDialog::addressChanged | slot | `crates/caspar-panel-settings/src/device_dialog.rs` `address_free` | mapped |
-| DeviceDialog::testConnection | slot | `crates/caspar-panel-settings/src/deps.rs` `test_connection` (+1) | by name |
+| DeviceDialog::testConnection | slot | `crates/caspar-panel-settings/src/host.rs` `test_connection` (+1) | by name |
 | DeviceDialog::connectionStateChanged | slot | `crates/caspar-panel-settings/src/device_dialog.rs` `connection_tested` | mapped |
 | DeviceDialog::previewChannelChanged | slot | `crates/caspar-panel-settings/src/device_dialog.rs` `set_preview` | mapped |
 | DeviceDialog::lockedChannelChanged | slot | `crates/caspar-panel-settings/src/device_dialog.rs` `set_locked` | mapped |
@@ -99,7 +99,7 @@ menu action, timer, handled event and event-bus subscription of `MainWindow.cpp`
 |---|---|---|---|
 | DurationWidget::updateTime | slot | `crates/caspar-panel-status/src/duration.rs` `remaining` | mapped |
 | DurationWidget::durationChanged | slot | `crates/caspar-panel-status/src/duration.rs` `duration_changed` | by name |
-| DurationWidget::executePlayoutCommand | slot | Not yet: Duration::reset exists, but keyed ExecutePlayoutCommand events (F1/F10/F11/F12 from Playout Command items; the menu's type-only events carry key 0 and never reset it) are not routed to it. See shell-gaps.md N3. | reason |
+| DurationWidget::executePlayoutCommand | slot | `crates/caspar-ui/src/hosted.rs` `duration_resets` | mapped |
 
 ### src/Widgets/FrozenOutputs.h
 
@@ -140,7 +140,7 @@ menu action, timer, handled event and event-bus subscription of `MainWindow.cpp`
 
 | Declaration | Kind | Rust | |
 |---|---|---|---|
-| KeepAwake::isEnabled | public | `crates/caspar-ops/src/deps.rs` `is_enabled` (+3) | by name |
+| KeepAwake::isEnabled | public | `crates/caspar-ops/src/host.rs` `is_enabled` (+3) | by name |
 | KeepAwake::setEnabled | public | `crates/caspar-ops/src/keep_awake.rs` `set_enabled` | by name |
 | KeepAwake::apply | public | `crates/caspar-ops/src/keep_awake.rs` `apply` (+1) | by name |
 
@@ -197,37 +197,37 @@ menu action, timer, handled event and event-bus subscription of `MainWindow.cpp`
 
 | Declaration | Kind | Rust | |
 |---|---|---|---|
-| MainWindow::closeEvent | protected | Not yet: no close interception. checkForSaveBeforeQuit and CloseApplicationEvent (LiveWidget stops its stream) are not wired: see shell-gaps.md N5. | reason |
+| MainWindow::closeEvent | protected | `crates/caspar-ui/src/app.rs` `close_requested` | mapped |
 | MainWindow::eventFilter | protected | `crates/caspar-ui/src/app.rs` `handle_keys` | mapped |
 | MainWindow::nativeEvent | protected | Windows WM_NCHITTEST widening of the top resize border on Windows 11's thin frame. winit draws its own resize zones; caspar-ui/DIFFERENCES.md. | reason |
 | MainWindow::setupMenu | private | `crates/caspar-ui/src/menu.rs` `menu_bar` | mapped |
 | MainWindow::loadHotkeys | private | `crates/caspar-ui/src/shortcuts.rs` `reload` | mapped |
 | MainWindow::rebuildLayout | private | `crates/caspar-ui/src/app.rs` `build_dock` | mapped |
 | MainWindow::constrainToScreen | private | `crates/caspar-ui/src/window.rs` `ScreenClamp` | mapped |
-| MainWindow::offerAutoSaveRecovery | private | Not yet: the Recover Rundowns box 500 ms after start is not shown: caspar-rundown-io (item 49, merged) has the recovery; shell-gaps.md N1. | reason |
+| MainWindow::offerAutoSaveRecovery | private | `crates/caspar-ui/src/host/rundown_file.rs` `RecoveryOffer` | mapped |
 | MainWindow::availableScreenHeight | private | `crates/caspar-ui/src/window.rs` `constrained_size` | mapped |
 | MainWindow::widgetById | private | `crates/caspar-ui/src/panels.rs` `from_id` | mapped |
 | MainWindow::openRecentMenuActionTriggered | slot | `crates/caspar-ui/src/app.rs` `OpenRecent` | mapped |
 | MainWindow::openRecentMenuHovered | slot | `crates/caspar-ui/src/app.rs` `get_open_recent` | mapped |
 | MainWindow::clearOpenRecent | slot | `crates/caspar-ui/src/app.rs` `delete_open_recent` | mapped |
-| MainWindow::newRundown | slot | Not yet: Command::NewRundown is queued. caspar-rundown-tabs (item 50, merged) has it; the shell does not call it yet (shell-gaps.md N2). | reason |
-| MainWindow::openRundown | slot | Not yet: Command::OpenRundown is queued. caspar-rundown-io (item 49, merged) has it; the shell does not call it yet (shell-gaps.md N1). | reason |
-| MainWindow::openRundownFromUrl | slot | `crates/caspar-ui/src/host/repository.rs` `Command::OpenRundownFromRepository` | mapped |
-| MainWindow::saveRundown | slot | Not yet: Command::Save is queued. caspar-rundown-io (item 49, merged) has it; the shell does not call it yet (shell-gaps.md N1). | reason |
-| MainWindow::saveAsRundown | slot | Not yet: Command::SaveAs is queued. caspar-rundown-io (item 49, merged) has it; the shell does not call it yet (shell-gaps.md N1). | reason |
+| MainWindow::newRundown | slot | `crates/caspar-ui/src/app.rs` `Command::NewRundown` | mapped |
+| MainWindow::openRundown | slot | `crates/caspar-ui/src/app.rs` `Command::OpenRundown` | mapped |
+| MainWindow::openRundownFromUrl | slot | `crates/caspar-ui/src/host/repository.rs` `MenuCommand::OpenRundownFromRepository` | mapped |
+| MainWindow::saveRundown | slot | `crates/caspar-ui/src/app.rs` `Command::Save` | mapped |
+| MainWindow::saveAsRundown | slot | `crates/caspar-ui/src/app.rs` `Command::SaveAs` | mapped |
 | MainWindow::exportAsRunLog | slot | `crates/caspar-ui/src/host/as_run_export.rs` `AsRunExport` | mapped |
-| MainWindow::executeStop | slot | Not yet: playout menu commands are queued; caspar-onair (item 61, merged as PR #91) plays items but the shell does not use it yet (shell-gaps.md N3). | reason |
-| MainWindow::executePlay | slot | Not yet: playout menu commands are queued; caspar-onair (item 61, merged as PR #91) plays items but the shell does not use it yet (shell-gaps.md N3). | reason |
-| MainWindow::executePlayNow | slot | Not yet: playout menu commands are queued; caspar-onair (item 61, merged as PR #91) plays items but the shell does not use it yet (shell-gaps.md N3). | reason |
-| MainWindow::executePause | slot | Not yet: playout menu commands are queued; caspar-onair (item 61, merged as PR #91) plays items but the shell does not use it yet (shell-gaps.md N3). | reason |
-| MainWindow::executeLoad | slot | Not yet: playout menu commands are queued; caspar-onair (item 61, merged as PR #91) plays items but the shell does not use it yet (shell-gaps.md N3). | reason |
-| MainWindow::executeNext | slot | Not yet: playout menu commands are queued; caspar-onair (item 61, merged as PR #91) plays items but the shell does not use it yet (shell-gaps.md N3). | reason |
-| MainWindow::executeUpdate | slot | Not yet: playout menu commands are queued; caspar-onair (item 61, merged as PR #91) plays items but the shell does not use it yet (shell-gaps.md N3). | reason |
-| MainWindow::executeInvoke | slot | Not yet: playout menu commands are queued; caspar-onair (item 61, merged as PR #91) plays items but the shell does not use it yet (shell-gaps.md N3). | reason |
-| MainWindow::executePreview | slot | Not yet: playout menu commands are queued; caspar-onair (item 61, merged as PR #91) plays items but the shell does not use it yet (shell-gaps.md N3). | reason |
-| MainWindow::executeClear | slot | Not yet: playout menu commands are queued; caspar-onair (item 61, merged as PR #91) plays items but the shell does not use it yet (shell-gaps.md N3). | reason |
-| MainWindow::executeClearVideolayer | slot | Not yet: playout menu commands are queued; caspar-onair (item 61, merged as PR #91) plays items but the shell does not use it yet (shell-gaps.md N3). | reason |
-| MainWindow::executeClearChannel | slot | Not yet: playout menu commands are queued; caspar-onair (item 61, merged as PR #91) plays items but the shell does not use it yet (shell-gaps.md N3). | reason |
+| MainWindow::executeStop | slot | `crates/caspar-ui/src/host/commands.rs` `Command::Stop` | mapped |
+| MainWindow::executePlay | slot | `crates/caspar-ui/src/host/commands.rs` `Command::Play` | mapped |
+| MainWindow::executePlayNow | slot | `crates/caspar-ui/src/host/commands.rs` `Command::PlayNow` | mapped |
+| MainWindow::executePause | slot | `crates/caspar-ui/src/host/commands.rs` `Command::PauseResume` | mapped |
+| MainWindow::executeLoad | slot | `crates/caspar-ui/src/host/commands.rs` `Command::Load` | mapped |
+| MainWindow::executeNext | slot | `crates/caspar-ui/src/host/commands.rs` `Command::Next` | mapped |
+| MainWindow::executeUpdate | slot | `crates/caspar-ui/src/host/commands.rs` `Command::Update` | mapped |
+| MainWindow::executeInvoke | slot | `crates/caspar-ui/src/host/commands.rs` `Command::Invoke` | mapped |
+| MainWindow::executePreview | slot | `crates/caspar-ui/src/host/commands.rs` `Command::Preview` | mapped |
+| MainWindow::executeClear | slot | `crates/caspar-ui/src/host/commands.rs` `Command::Clear` | mapped |
+| MainWindow::executeClearVideolayer | slot | `crates/caspar-ui/src/host/commands.rs` `Command::ClearVideoLayer` | mapped |
+| MainWindow::executeClearChannel | slot | `crates/caspar-ui/src/host/commands.rs` `Command::ClearChannel` | mapped |
 | MainWindow::showAboutDialog | slot | `crates/caspar-ui/src/shell.rs` `ShowAbout` | mapped |
 | MainWindow::showWhatsNewDialog | slot | `crates/caspar-ui/src/host/help.rs` `Command::WhatsNew` | mapped |
 | MainWindow::showUpdateDialog | slot | `crates/caspar-ui/src/host/help.rs` `Command::CheckForUpdates` | mapped |
@@ -236,18 +236,18 @@ menu action, timer, handled event and event-bus subscription of `MainWindow.cpp`
 | MainWindow::showSettingsDialog | slot | `crates/caspar-ui/src/shell.rs` `ShowSettings` | mapped |
 | MainWindow::toggleFullscreen | slot | `crates/caspar-ui/src/shell.rs` `ToggleFullscreen` | mapped |
 | MainWindow::refreshLibrary | slot | `crates/caspar-ui/src/host/commands.rs` `RefreshLibraryEvent` | mapped |
-| MainWindow::importPreset | slot | Not yet: Command::ImportPreset is queued; the Library panel has its own import (presets.rs). caspar-rundown-tabs (item 50, merged) has it; the shell does not call it yet (shell-gaps.md N2). | reason |
-| MainWindow::exportPreset | slot | Not yet: Command::ExportPreset is queued. caspar-rundown-tabs (item 50, merged) has it; the shell does not call it yet (shell-gaps.md N2). | reason |
-| MainWindow::saveAsPreset | slot | Not yet: Command::SaveAsPreset is queued. caspar-rundown-tabs (item 50, merged) has it; the shell does not call it yet (shell-gaps.md N2). | reason |
-| MainWindow::closeRundown | slot | Not yet: Command::CloseRundown is queued. caspar-rundown-tabs (item 50, merged) has it; the shell does not call it yet (shell-gaps.md N2). | reason |
-| MainWindow::reloadRundown | slot | Not yet: Command::ReloadRundown is queued. caspar-rundown-io (item 49, merged) has it; the shell does not call it yet (shell-gaps.md N1). | reason |
+| MainWindow::importPreset | slot | `crates/caspar-ui/src/app.rs` `Command::ImportPreset` | mapped |
+| MainWindow::exportPreset | slot | `crates/caspar-ui/src/app.rs` `Command::ExportPreset` | mapped |
+| MainWindow::saveAsPreset | slot | `crates/caspar-ui/src/app.rs` `Command::SaveAsPreset` | mapped |
+| MainWindow::closeRundown | slot | `crates/caspar-ui/src/app.rs` `Command::CloseRundown` | mapped |
+| MainWindow::reloadRundown | slot | `crates/caspar-ui/src/app.rs` `Command::ReloadRundown` | mapped |
 | MainWindow::markItemAsUsed | slot | `crates/caspar-ui/src/host/commands.rs` `MarkAsUsed` | mapped |
 | MainWindow::markItemAsUnused | slot | `crates/caspar-ui/src/host/commands.rs` `MarkAsUnused` | mapped |
 | MainWindow::markAllItemsAsUsed | slot | `crates/caspar-ui/src/host/commands.rs` `MarkAllAsUsed` | mapped |
 | MainWindow::markAllItemsAsUnused | slot | `crates/caspar-ui/src/host/commands.rs` `MarkAllAsUnused` | mapped |
 | MainWindow::copyItemProperties | slot | `crates/caspar-ui/src/host/commands.rs` `CopyItemProperties` | mapped |
 | MainWindow::pasteItemProperties | slot | `crates/caspar-ui/src/host/commands.rs` `PasteItemProperties` | mapped |
-| MainWindow::insertRepositoryChanges | slot | `crates/caspar-ui/src/host/repository.rs` `Command::InsertRepositoryChanges` | mapped |
+| MainWindow::insertRepositoryChanges | slot | `crates/caspar-ui/src/host/repository.rs` `MenuCommand::InsertRepositoryChanges` | mapped |
 | MainWindow::compactView | slot | `crates/caspar-ui/src/host/commands.rs` `CompactView` | mapped |
 | MainWindow::allowRemoteTriggering | slot | `crates/caspar-ui/src/host/commands.rs` `AllowRemoteTriggering` | mapped |
 | MainWindow::lockRundown | slot | `crates/caspar-ui/src/host/commands.rs` `LockRundown` | mapped |
@@ -277,14 +277,14 @@ menu action, timer, handled event and event-bus subscription of `MainWindow.cpp`
 
 | Declaration | Kind | Rust | |
 |---|---|---|---|
-| MainWindow::menu[fileMenu:New Rundown] | menu | Queued; see MainWindow::newRundown (shell-gaps.md N2). | reason |
-| MainWindow::menu[fileMenu:Open Rundown...] | menu | Queued; see MainWindow::openRundown (shell-gaps.md N1). | reason |
-| MainWindow::menu[fileMenu:Open Rundown from repository...] | menu | `crates/caspar-ui/src/host/repository.rs` `Command::OpenRundownFromRepository` | mapped |
-| MainWindow::menu[fileMenu:Import Preset...] | menu | Queued; see MainWindow::importPreset (shell-gaps.md N2). | reason |
-| MainWindow::menu[fileMenu:Export Preset...] | menu | Queued; see MainWindow::exportPreset (shell-gaps.md N2). | reason |
-| MainWindow::menu[fileMenu:Save as Preset...] | menu | Queued; see MainWindow::saveAsPreset (shell-gaps.md N2). | reason |
-| MainWindow::menu[fileMenu:Save] | menu | Queued; see MainWindow::saveRundown (shell-gaps.md N1). | reason |
-| MainWindow::menu[fileMenu:Save As...] | menu | Queued; see MainWindow::saveAsRundown (shell-gaps.md N1). | reason |
+| MainWindow::menu[fileMenu:New Rundown] | menu | `crates/caspar-ui/src/app.rs` `Command::NewRundown` | mapped |
+| MainWindow::menu[fileMenu:Open Rundown...] | menu | `crates/caspar-ui/src/app.rs` `Command::OpenRundown` | mapped |
+| MainWindow::menu[fileMenu:Open Rundown from repository...] | menu | `crates/caspar-ui/src/host/repository.rs` `MenuCommand::OpenRundownFromRepository` | mapped |
+| MainWindow::menu[fileMenu:Import Preset...] | menu | `crates/caspar-ui/src/app.rs` `Command::ImportPreset` | mapped |
+| MainWindow::menu[fileMenu:Export Preset...] | menu | `crates/caspar-ui/src/app.rs` `Command::ExportPreset` | mapped |
+| MainWindow::menu[fileMenu:Save as Preset...] | menu | `crates/caspar-ui/src/app.rs` `Command::SaveAsPreset` | mapped |
+| MainWindow::menu[fileMenu:Save] | menu | `crates/caspar-ui/src/app.rs` `Command::Save` | mapped |
+| MainWindow::menu[fileMenu:Save As...] | menu | `crates/caspar-ui/src/app.rs` `Command::SaveAs` | mapped |
 | MainWindow::menu[fileMenu:Rundown Versions...] | menu | `crates/caspar-ui/src/host/ops.rs` `Command::RundownVersions` | mapped |
 | MainWindow::menu[fileMenu:Export Run Sheet...] | menu | `crates/caspar-ui/src/host/sheets.rs` `Command::ExportRunSheet` | mapped |
 | MainWindow::menu[fileMenu:Export As-Run Log...] | menu | `crates/caspar-ui/src/app.rs` `Command::ExportAsRunLog` | mapped |
@@ -293,8 +293,8 @@ menu action, timer, handled event and event-bus subscription of `MainWindow.cpp`
 | MainWindow::menu[editMenu:Settings...] | menu | `crates/caspar-ui/src/app.rs` `open_settings` | mapped |
 | MainWindow::menu[viewMenu:Compact View] | menu | `crates/caspar-ui/src/panels.rs` `set_compact_view` | mapped |
 | MainWindow::menu[viewMenu:Simple Mode] | menu | `crates/caspar-ui/src/shell.rs` `RebuildLayout` | mapped |
-| MainWindow::menu[viewMenu:Split Horizontal] | menu | Queued; caspar-rundown-tabs has split panes; shell-gaps.md N2. | reason |
-| MainWindow::menu[viewMenu:Split Vertical] | menu | Queued; caspar-rundown-tabs has split panes; shell-gaps.md N2. | reason |
+| MainWindow::menu[viewMenu:Split Horizontal] | menu | `crates/caspar-ui/src/rundown_vm.rs` `MenuCommand::SplitHorizontal` | mapped |
+| MainWindow::menu[viewMenu:Split Vertical] | menu | `crates/caspar-ui/src/rundown_vm.rs` `MenuCommand::SplitVertical` | mapped |
 | MainWindow::menu[viewMenu:Toggle Fullscreen] | menu | `crates/caspar-ui/src/app.rs` `ViewportCommand::Fullscreen` | mapped |
 | MainWindow::menu[libraryMenu:Refresh Library] | menu | `crates/caspar-ui/src/host/commands.rs` `RefreshLibraryEvent` | mapped |
 | MainWindow::menu[markMenu:As Used] | menu | `crates/caspar-ui/src/host/commands.rs` `MarkAsUsed` | mapped |
@@ -310,21 +310,21 @@ menu action, timer, handled event and event-bus subscription of `MainWindow.cpp`
 | MainWindow::menu[rundownMenu:Arm Time Triggers] | menu | `crates/caspar-ui/src/host/ops.rs` `Command::ArmTimeTriggers` | mapped |
 | MainWindow::menu[rundownMenu:Check Before Going Live...] | menu | `crates/caspar-ui/src/host/ops.rs` `Command::CheckBeforeGoingLive` | mapped |
 | MainWindow::menu[rundownMenu:Presenter View On A Channel...] | menu | `crates/caspar-ui/src/host/preview.rs` `Command::PresenterViewOnChannel` | mapped |
-| MainWindow::menu[rundownMenu:Insert Repository Changes] | menu | `crates/caspar-ui/src/host/repository.rs` `Command::InsertRepositoryChanges` | mapped |
-| MainWindow::menu[rundownMenu:Reload Rundown] | menu | Queued; see MainWindow::reloadRundown (shell-gaps.md N1). | reason |
-| MainWindow::menu[rundownMenu:Close Rundown] | menu | Queued; see MainWindow::closeRundown (shell-gaps.md N2). | reason |
-| MainWindow::menu[playoutMenu:Stop] | menu | Queued; shell-gaps.md N3 (caspar-onair). | reason |
-| MainWindow::menu[playoutMenu:Play] | menu | Queued; shell-gaps.md N3 (caspar-onair). | reason |
-| MainWindow::menu[playoutMenu:Load] | menu | Queued; shell-gaps.md N3 (caspar-onair). | reason |
-| MainWindow::menu[playoutMenu:Pause / Resume] | menu | Queued; shell-gaps.md N3 (caspar-onair). | reason |
-| MainWindow::menu[playoutMenu:Next] | menu | Queued; shell-gaps.md N3 (caspar-onair). | reason |
-| MainWindow::menu[playoutMenu:Update] | menu | Queued; shell-gaps.md N3 (caspar-onair). | reason |
-| MainWindow::menu[playoutMenu:Invoke] | menu | Queued; shell-gaps.md N3 (caspar-onair). | reason |
-| MainWindow::menu[playoutMenu:Preview] | menu | Queued; shell-gaps.md N3 (caspar-onair). | reason |
-| MainWindow::menu[playoutMenu:Clear] | menu | Queued; shell-gaps.md N3 (caspar-onair). | reason |
-| MainWindow::menu[playoutMenu:Clear Video Layer] | menu | Queued; shell-gaps.md N3 (caspar-onair). | reason |
-| MainWindow::menu[playoutMenu:Clear Channel] | menu | Queued; shell-gaps.md N3 (caspar-onair). | reason |
-| MainWindow::menu[playoutMenu:Play Now] | menu | Queued; shell-gaps.md N3 (caspar-onair). | reason |
+| MainWindow::menu[rundownMenu:Insert Repository Changes] | menu | `crates/caspar-ui/src/host/repository.rs` `MenuCommand::InsertRepositoryChanges` | mapped |
+| MainWindow::menu[rundownMenu:Reload Rundown] | menu | `crates/caspar-ui/src/app.rs` `Command::ReloadRundown` | mapped |
+| MainWindow::menu[rundownMenu:Close Rundown] | menu | `crates/caspar-ui/src/app.rs` `Command::CloseRundown` | mapped |
+| MainWindow::menu[playoutMenu:Stop] | menu | `crates/caspar-ui/src/host/commands.rs` `Command::Stop` | mapped |
+| MainWindow::menu[playoutMenu:Play] | menu | `crates/caspar-ui/src/host/commands.rs` `Command::Play` | mapped |
+| MainWindow::menu[playoutMenu:Load] | menu | `crates/caspar-ui/src/host/commands.rs` `Command::Load` | mapped |
+| MainWindow::menu[playoutMenu:Pause / Resume] | menu | `crates/caspar-ui/src/host/commands.rs` `Command::PauseResume` | mapped |
+| MainWindow::menu[playoutMenu:Next] | menu | `crates/caspar-ui/src/host/commands.rs` `Command::Next` | mapped |
+| MainWindow::menu[playoutMenu:Update] | menu | `crates/caspar-ui/src/host/commands.rs` `Command::Update` | mapped |
+| MainWindow::menu[playoutMenu:Invoke] | menu | `crates/caspar-ui/src/host/commands.rs` `Command::Invoke` | mapped |
+| MainWindow::menu[playoutMenu:Preview] | menu | `crates/caspar-ui/src/host/commands.rs` `Command::Preview` | mapped |
+| MainWindow::menu[playoutMenu:Clear] | menu | `crates/caspar-ui/src/host/commands.rs` `Command::Clear` | mapped |
+| MainWindow::menu[playoutMenu:Clear Video Layer] | menu | `crates/caspar-ui/src/host/commands.rs` `Command::ClearVideoLayer` | mapped |
+| MainWindow::menu[playoutMenu:Clear Channel] | menu | `crates/caspar-ui/src/host/commands.rs` `Command::ClearChannel` | mapped |
+| MainWindow::menu[playoutMenu:Play Now] | menu | `crates/caspar-ui/src/host/commands.rs` `Command::PlayNow` | mapped |
 | MainWindow::menu[otherMenu:Disable Commands] | menu | `crates/caspar-ui/src/host/commands.rs` `DisableCommands` | mapped |
 | MainWindow::menu[otherMenu:Disconnect Stream] | menu | `crates/caspar-ui/src/host/preview.rs` `Command::DisconnectStream` | mapped |
 | MainWindow::menu[otherMenu:Sheet Cache Bypass] | menu | `crates/caspar-ui/src/host/sheets.rs` `Command::SheetCacheBypass` | mapped |
@@ -342,7 +342,7 @@ menu action, timer, handled event and event-bus subscription of `MainWindow.cpp`
 | MainWindow::submenu[Mark Item] | menu | `crates/caspar-ui/src/menu.rs` `Mark Item` | mapped |
 | MainWindow::submenu[Bug Report] | menu | `crates/caspar-ui/src/menu.rs` `Bug Report` | mapped |
 | MainWindow::timer[constrainToScreen at start] | timer | `crates/caspar-ui/src/window.rs` `ScreenClamp` | mapped |
-| MainWindow::timer[offerAutoSaveRecovery after 500 ms] | timer | shell-gaps.md N1 (caspar-rundown-io has the recovery). | reason |
+| MainWindow::timer[offerAutoSaveRecovery after 500 ms] | timer | `crates/caspar-ui/src/host/rundown_file.rs` `RECOVERY_AFTER` | mapped |
 | MainWindow::timer[WhatsNewDialog::showOnStartupIfEnabled after 10 s] | timer | `crates/caspar-ui/src/app.rs` `WHATS_NEW_AFTER` | mapped |
 | MainWindow::timer[rundownItemSelected->updateReleaseHint] | timer | `crates/caspar-ui/src/app.rs` `release_hint` | mapped |
 | MainWindow::timer[panic disarm] | timer | `crates/caspar-ui/src/shell.rs` `panic_window_ms` | mapped |
@@ -360,18 +360,18 @@ menu action, timer, handled event and event-bus subscription of `MainWindow.cpp`
 | MainWindow::bus[previewModeChanged] | bus | `crates/caspar-ui/src/hosted.rs` `set_preview_mode` | mapped |
 | MainWindow::bus[rundownItemSelected] | bus | `crates/caspar-ui/src/app.rs` `release_hint` | mapped |
 | MainWindow::bus[previewModifierHeld] | bus | `crates/caspar-ui/src/app.rs` `PreviewModifierHeld` | mapped |
-| MainWindow::bus[emptyRundown] | bus | See MainWindow::emptyRundown (shell-gaps.md N2). | reason |
+| MainWindow::bus[emptyRundown] | bus | `crates/caspar-ui/src/host/main_menu.rs` `Event::EmptyRundown` | mapped |
 | MainWindow::bus[activeRundownChanged] | bus | `crates/caspar-ui/src/window.rs` `title_with_rundown` | mapped |
-| MainWindow::bus[newRundownMenu] | bus | See MainWindow::newRundownMenu. | reason |
-| MainWindow::bus[openRundownMenu] | bus | See MainWindow::openRundownMenu. | reason |
+| MainWindow::bus[newRundownMenu] | bus | `crates/caspar-ui/src/host/main_menu.rs` `Event::NewRundownMenu` | mapped |
+| MainWindow::bus[openRundownMenu] | bus | `crates/caspar-ui/src/host/main_menu.rs` `Event::OpenRundownMenu` | mapped |
 | MainWindow::bus[openRundownFromUrlMenu] | bus | `crates/caspar-ui/src/host/repository.rs` `menu_state` | mapped |
 | MainWindow::bus[compactView] | bus | `crates/caspar-ui/src/host/commands.rs` `sync_checks` | mapped |
 | MainWindow::bus[allowRemoteTriggering] | bus | `crates/caspar-ui/src/host/commands.rs` `sync_checks` | mapped |
 | MainWindow::bus[lockRundown] | bus | `crates/caspar-ui/src/host/commands.rs` `sync_checks` | mapped |
 | MainWindow::bus[repositoryRundown] | bus | `crates/caspar-ui/src/host/repository.rs` `menu_state` | mapped |
-| MainWindow::bus[exportPresetMenu] | bus | See MainWindow::exportPresetMenu. | reason |
-| MainWindow::bus[saveAsPresetMenu] | bus | See MainWindow::saveAsPresetMenu. | reason |
-| MainWindow::bus[reloadRundownMenu] | bus | See MainWindow::reloadRundownMenu. | reason |
+| MainWindow::bus[exportPresetMenu] | bus | `crates/caspar-ui/src/host/main_menu.rs` `Event::ExportPresetMenu` | mapped |
+| MainWindow::bus[saveAsPresetMenu] | bus | `crates/caspar-ui/src/host/main_menu.rs` `Event::SaveAsPresetMenu` | mapped |
+| MainWindow::bus[reloadRundownMenu] | bus | `crates/caspar-ui/src/host/main_menu.rs` `Event::ReloadRundownMenu` | mapped |
 | MainWindow::bus[rebuildLayout] | bus | `crates/caspar-ui/src/app.rs` `WindowEvent::RebuildLayout` | mapped |
 | MainWindow::bus[channelLockChanged] | bus | `crates/caspar-ui/src/hosted.rs` `sync_locks` | mapped |
 
@@ -575,8 +575,8 @@ menu action, timer, handled event and event-bus subscription of `MainWindow.cpp`
 
 | Declaration | Kind | Rust | |
 |---|---|---|---|
-| SettingsDialog::gpiBindingChanged | signal | `crates/caspar-panel-settings/src/deps.rs` `gpi_binding_changed` (+1) | by name |
-| SettingsDialog::hotkeyChanged | signal | `crates/caspar-panel-settings/src/deps.rs` cites `hotkeyChanged` | cited |
+| SettingsDialog::gpiBindingChanged | signal | `crates/caspar-panel-settings/src/host.rs` `gpi_binding_changed` (+1) | by name |
+| SettingsDialog::hotkeyChanged | signal | `crates/caspar-panel-settings/src/host.rs` cites `hotkeyChanged` | cited |
 | SettingsDialog::removeDevice | slot | `crates/caspar-panel-settings/src/settings_dialog.rs` `remove_device` | by name |
 | SettingsDialog::showAddDeviceDialog | slot | `crates/caspar-panel-settings/src/device_dialog.rs` cites `showAddDeviceDialog` | cited |
 | SettingsDialog::startFullscreenChanged | slot | `crates/caspar-panel-settings/src/catalog.rs` `StartFullscreen` | mapped |
@@ -621,7 +621,7 @@ menu action, timer, handled event and event-bus subscription of `MainWindow.cpp`
 | SettingsDialog::logLevelChanged | slot | `crates/caspar-panel-settings/src/catalog.rs` `LogLevel` | mapped |
 | SettingsDialog::themeChanged | slot | `crates/caspar-panel-settings/src/catalog.rs` `Theme` | mapped |
 | SettingsDialog::rundownRepositoryChanged | slot | `crates/caspar-panel-settings/src/catalog.rs` `RundownRepository` | mapped |
-| SettingsDialog::deleteThumbnails | slot | `crates/caspar-panel-settings/src/deps.rs` `delete_thumbnails` (+1) | by name |
+| SettingsDialog::deleteThumbnails | slot | `crates/caspar-panel-settings/src/host.rs` `delete_thumbnails` (+1) | by name |
 | SettingsDialog::storeThumbnailsInDatabaseChanged | slot | `crates/caspar-panel-settings/src/catalog.rs` `StoreThumbnailsInDatabase` | mapped |
 | SettingsDialog::markUsedItemsChanged | slot | `crates/caspar-panel-settings/src/settings_dialog.rs` `MarkUsedItems` | mapped |
 | SettingsDialog::disableAudioInStreamChanged | slot | `crates/caspar-panel-settings/src/catalog.rs` `DisableAudioInStream` | mapped |
@@ -732,7 +732,7 @@ menu action, timer, handled event and event-bus subscription of `MainWindow.cpp`
 
 | Declaration | Kind | Rust | |
 |---|---|---|---|
-| TemplateInstaller::isEnabled | public | `crates/caspar-ops/src/deps.rs` `is_enabled` (+3) | by name |
+| TemplateInstaller::isEnabled | public | `crates/caspar-ops/src/host.rs` `is_enabled` (+3) | by name |
 | TemplateInstaller::token | public | `crates/caspar-ops/src/template_installer.rs` `token` | by name |
 | TemplateInstaller::templatesRoot | public | `crates/caspar-ops/src/template_installer.rs` `templates_root` | by name |
 | TemplateInstaller::isProtected | public | `crates/caspar-ops/src/template_installer.rs` `is_protected` | by name |
@@ -788,12 +788,12 @@ menu action, timer, handled event and event-bus subscription of `MainWindow.cpp`
 
 | Declaration | Kind | Rust | |
 |---|---|---|---|
-| Main::messageHandler | free | `crates/caspar-client/src/main.rs` cites `messageHandler` (+4) | cited |
+| Main::messageHandler | free | `crates/caspar-log/src/file.rs` cites `messageHandler` (+3) | cited |
 | Main::loadDatabase | free | `crates/caspar-client/src/main.rs` cites `loadDatabase` (+1) | cited |
 | Main::loadStyleSheets | free | `crates/caspar-ui/src/theme.rs` cites `loadStyleSheets` | cited |
 | Main::loadFonts | free | `crates/caspar-ui/src/theme.rs` cites `loadFonts` | cited |
 | Main::loadConfiguration | free | `crates/caspar-ui/src/app.rs` `StartFullscreen` | mapped |
-| Main::parseCommandLine | free | `crates/caspar-client/src/main.rs` cites `parseCommandLine` | cited |
+| Main::parseCommandLine | free | `crates/caspar-client/src/command_line.rs` cites `parseCommandLine` | cited |
 | Main::main | free | `crates/caspar-client/src/main.rs` `main` | mapped |
 
 ### src/Push/AssignmentsDialog.h

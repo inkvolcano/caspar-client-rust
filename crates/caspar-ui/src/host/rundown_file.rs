@@ -227,6 +227,12 @@ pub struct RundownFiles<K> {
     /// Tabs a rundown file was read into (`openRundown` got as far as
     /// `checkMissingMedia()`), oldest first.
     read: Vec<K>,
+    /// Recovery copies a crashed run left that this run has not recovered
+    /// or deleted: found at startup, and still there after the offer was
+    /// answered (Not Now, a copy that would not open, one with no tab of its
+    /// own). Neither a quit nor an auto-save tick removes or overwrites
+    /// them, so the next start offers them again (DIFFERENCES.md).
+    kept: Vec<String>,
 }
 
 impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
@@ -246,7 +252,21 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
             status: Vec::new(),
             recent: Vec::new(),
             read: Vec::new(),
+            kept: Vec::new(),
         }
+        .keeping_pending()
+    }
+
+    fn keeping_pending(mut self) -> Self {
+        if self.real {
+            self.kept = autosave::pending(&self.home);
+        }
+        self
+    }
+
+    /// The recovery copies kept from a crashed run (see the field).
+    pub fn kept_copies(&self) -> &[String] {
+        &self.kept
     }
 
     /// The tabs a rundown file was read into since the last call: File >
@@ -290,7 +310,7 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
     /// `applyAutoSaveSettings()`: at startup and after Settings is closed.
     pub fn apply_settings(&mut self, store: &dyn Store, now: Instant) {
         if self.real {
-            self.timer.apply(store, &self.home, now);
+            self.timer.apply_keeping(store, &self.home, now, &self.kept);
         }
     }
 
@@ -333,6 +353,14 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
             self.status.push(StatusMessage::new(text));
         }
         self.warnings.extend(events.warnings);
+        self.next_warning();
+    }
+
+    /// A warning box, as a failed open or save raises it.
+    #[cfg(test)]
+    pub(crate) fn warn(&mut self, title: &str, text: &str) {
+        self.warnings
+            .push_back((title.to_string(), text.to_string()));
         self.next_warning();
     }
 
@@ -525,11 +553,24 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
         if self.quit.is_none() {
             // A box that is up (a close prompt, the recovery offer) is
             // dropped: the quit check asks about every tab itself.
-            if matches!(self.dialog, Some(Dialog::Close(..))) {
-                self.dialog = None;
-                self.after_close = None;
+            match self.dialog.take() {
+                Some(Dialog::Close(..)) => self.after_close = None,
+                // Asked again once the window is back to itself, if the
+                // quit is cancelled; the copies stay either way.
+                Some(Dialog::Recovery(_)) => self.recovery_at = Some(Instant::now()),
+                Some(Dialog::Warning { title, text }) => {
+                    self.warnings.push_front((title, text));
+                }
+                Some(Dialog::Quit(..)) | None => {}
             }
-            self.quit = Some(QuitCheck::new(tabs.keys()));
+            let check = QuitCheck::new(tabs.keys()).keeping(self.kept.clone());
+            // A window without a database never auto-saves: the copies in
+            // the folder belong to another run, not to this quit.
+            self.quit = Some(if self.real {
+                check
+            } else {
+                check.without_clearing()
+            });
         }
         self.step_quit(tabs, store, dialogs).close_window
     }
@@ -552,6 +593,11 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
             });
             match step {
                 QuitStep::Ask(key, _) => {
+                    // A warning a save just raised waits behind the prompt
+                    // rather than being replaced by it.
+                    if let Some(Dialog::Warning { title, text }) = self.dialog.take() {
+                        self.warnings.push_front((title, text));
+                    }
                     let text = tabs.tab_text(&key).unwrap_or_default();
                     self.dialog = Some(Dialog::Quit(
                         key,
@@ -560,7 +606,9 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
                     return Outcome::default();
                 }
                 QuitStep::Save(key) => {
-                    self.save_tab(tabs, store, dialogs, &key, false);
+                    if !self.saved_for_quit(tabs, store, dialogs, &key) {
+                        return Outcome::default();
+                    }
                 }
                 QuitStep::Abort => {
                     self.quit = None;
@@ -569,10 +617,36 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
                 QuitStep::Quit => {
                     self.quit = None;
                     self.quitting = true;
+                    // A recovery offer dropped for the quit must not come
+                    // back over the closing window (Enter there is Open).
+                    self.recovery_at = None;
                     // Nothing more to recover once quitting was agreed to.
                     self.timer = AutoSaveTimer::new();
                     return Outcome { close_window: true };
                 }
+            }
+        }
+    }
+
+    /// Yes in the quit box: saves the tab, and stops quitting when it was
+    /// not saved (dialog cancelled, file not written). The original quits
+    /// all the same and the rundown is gone (DIFFERENCES.md).
+    fn saved_for_quit<T: RundownTabs<Key = K>>(
+        &mut self,
+        tabs: &mut T,
+        store: &dyn Store,
+        dialogs: &mut dyn FileDialogs,
+        key: &K,
+    ) -> bool {
+        match self.save_tab(tabs, store, dialogs, key, false) {
+            Some(SaveOutcome::Saved(_)) | None => true,
+            Some(SaveOutcome::Cancelled | SaveOutcome::Failed(_)) => {
+                self.quit = None;
+                self.status.push(
+                    StatusMessage::timed("Rundown not saved: the client stays open", 10000)
+                        .important(),
+                );
+                false
             }
         }
     }
@@ -592,9 +666,17 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
             (Dialog::Close(key, _), Reply::Prompt(answer)) => {
                 match answer {
                     Answer::Yes => {
-                        // Closed whatever came of the save, as the original.
-                        self.save_tab(tabs, store, dialogs, &key, false);
-                        self.closed(tabs, store, &key);
+                        // Closed only once saved. The original closes
+                        // whatever came of the save, so a cancelled dialog
+                        // or a full disk loses the rundown (DIFFERENCES.md).
+                        match self.save_tab(tabs, store, dialogs, &key, false) {
+                            Some(SaveOutcome::Saved(_)) | None => self.closed(tabs, store, &key),
+                            Some(SaveOutcome::Cancelled | SaveOutcome::Failed(_)) => {
+                                self.after_close = None;
+                                self.status
+                                    .push(StatusMessage::new("Rundown not saved: left open"));
+                            }
+                        }
                     }
                     Answer::No => self.closed(tabs, store, &key),
                     Answer::Cancel => self.after_close = None,
@@ -605,8 +687,11 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
                 let step = self.quit.as_mut().and_then(|check| check.answer(answer));
                 match step {
                     Some(QuitStep::Save(key)) => {
-                        self.save_tab(tabs, store, dialogs, &key, false);
-                        self.step_quit(tabs, store, dialogs)
+                        if self.saved_for_quit(tabs, store, dialogs, &key) {
+                            self.step_quit(tabs, store, dialogs)
+                        } else {
+                            Outcome::default()
+                        }
                     }
                     Some(QuitStep::Abort) => {
                         self.quit = None;
@@ -659,6 +744,9 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
             }
             recovered
         });
+        // What the answer left on disk stays kept: Not Now, copies that
+        // would not open, and those with no tab of their own.
+        self.kept.retain(|path| std::path::Path::new(path).exists());
         if kept > 0 {
             self.status.push(
                 StatusMessage::timed(
@@ -683,7 +771,7 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
         now: Instant,
     ) -> Option<Instant> {
         if let Some(at) = self.recovery_at {
-            if now >= at && self.dialog.is_none() {
+            if now >= at && self.dialog.is_none() && !self.quitting {
                 self.recovery_at = None;
                 if let Some(offer) = RecoveryOffer::pending(&self.home) {
                     self.dialog = Some(Dialog::Recovery(offer));
@@ -701,13 +789,17 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
                     home: &self.home,
                     now: chrono::Local::now().naive_local(),
                 };
-                autosave::tick(&mut env, tabs.files());
+                autosave::tick_keeping(&mut env, tabs.files(), &self.kept);
             }
             self.apply(events, tabs);
         }
+        // Only what is still to come: a deadline that passed while a box is
+        // up (the tick and the offer wait for it) would ask for a repaint
+        // every frame. Answering the box repaints anyway.
         [self.recovery_at, self.timer.next()]
             .into_iter()
             .flatten()
+            .filter(|at| *at > now)
             .min()
     }
 
@@ -734,7 +826,7 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
 fn recovery_spec(offer: &RecoveryOffer) -> caspar_common::button_box::MessageSpec {
     use caspar_common::button_box::{ButtonRole, Icon, MessageSpec};
     let mut spec = MessageSpec::new(offer.title)
-        .icon(Icon::Warning)
+        .icon(Icon::Attention)
         .text(offer.text.as_str())
         .informative(offer.informative);
     let roles = [
@@ -1106,15 +1198,204 @@ mod tests {
         s.answer(Reply::Prompt(Answer::Yes));
         assert_eq!(s.tabs.keys(), [1]);
         assert_eq!(std::fs::read_to_string(s.path("Kept.xml")).unwrap(), ROWS);
+    }
 
-        // Yes with the save dialog cancelled: closed all the same, as the
-        // original.
+    // difference: ui/unsaved-yes-not-saved-stays-open
+    #[test]
+    fn yes_to_close_keeps_the_tab_when_the_save_did_not_happen() {
+        let mut s = setup(false, false);
         s.files.new_rundown(&mut s.tabs, &s.store);
-        let fourth = s.tabs.active().unwrap();
-        s.tabs.edit(fourth, ROWS);
+        let tab = s.tabs.active().unwrap();
+        s.tabs.edit(tab, ROWS);
+
+        // The save dialog cancelled: the original closes it all the same.
         s.files.close_rundown(&mut s.tabs, &s.store);
         s.answer(Reply::Prompt(Answer::Yes));
-        assert_eq!(s.tabs.keys(), [1]);
+        assert_eq!(s.tabs.keys(), [1, tab]);
+        assert_eq!(s.files.dialog(), None);
+
+        // The file cannot be written: the warning, and the tab stays.
+        s.files.close_rundown(&mut s.tabs, &s.store);
+        s.answers.paths.push_back(s.path("no such folder/Show.xml"));
+        s.answer(Reply::Prompt(Answer::Yes));
+        assert_eq!(s.tabs.keys(), [1, tab]);
+        assert!(matches!(s.files.dialog(), Some(Dialog::Warning { .. })));
+        s.answer(Reply::Ok);
+        let (file, rows) = s.tabs.file(&tab).unwrap();
+        assert!(file.check_for_save(rows), "still unsaved");
+
+        // New Rundown waiting on the close (one tab only) is dropped too.
+        let mut one = setup(false, false);
+        one.tabs.one = true;
+        one.tabs.edit(1, ROWS);
+        one.files.new_rundown(&mut one.tabs, &one.store);
+        assert_eq!(one.prompt_tab(), Some(("close", 1)));
+        one.answer(Reply::Prompt(Answer::Yes));
+        assert_eq!(one.tabs.tabs[0].2 .0, ROWS);
+        assert_eq!(one.files.dialog(), None);
+    }
+
+    // difference: ui/unsaved-yes-not-saved-stays-open
+    #[test]
+    fn yes_to_quit_stays_open_when_the_save_did_not_happen() {
+        let mut s = setup(true, false);
+        s.tabs.edit(1, ROWS);
+        let copy = format!("{}/New Rundown.xml", autosave::directory(&s.home));
+        std::fs::create_dir_all(autosave::directory(&s.home)).unwrap();
+        std::fs::write(&copy, "x").unwrap();
+
+        // Save dialog cancelled.
+        assert!(!s.close_requested());
+        assert_eq!(s.prompt_tab(), Some(("quit", 1)));
+        assert_eq!(s.answer(Reply::Prompt(Answer::Yes)), Outcome::default());
+        assert!(!s.files.quit_in_progress());
+        assert!(!s.files.quitting());
+        assert!(
+            std::path::Path::new(&copy).exists(),
+            "the copy is the way back"
+        );
+
+        // Not written: the warning stays up and the window stays open.
+        assert!(!s.close_requested());
+        s.answers.paths.push_back(s.path("no such folder/Show.xml"));
+        assert_eq!(s.answer(Reply::Prompt(Answer::Yes)), Outcome::default());
+        assert!(matches!(s.files.dialog(), Some(Dialog::Warning { .. })));
+        assert!(!s.files.quitting());
+        assert!(std::path::Path::new(&copy).exists());
+
+        // Saved: quits.
+        s.answer(Reply::Ok);
+        assert!(!s.close_requested());
+        s.answers.paths.push_back(s.path("Show.xml"));
+        assert_eq!(
+            s.answer(Reply::Prompt(Answer::Yes)),
+            Outcome { close_window: true }
+        );
+    }
+
+    #[test]
+    fn a_box_left_open_past_the_auto_save_time_does_not_spin_repaints() {
+        let mut s = setup(true, true);
+        s.store.0.insert("AutoSaveMinutes", "1");
+        s.files.apply_settings(&s.store, s.now);
+        s.files.new_rundown(&mut s.tabs, &s.store);
+        s.tabs.edit(2, ROWS);
+        s.files.close_rundown(&mut s.tabs, &s.store);
+        assert_eq!(s.prompt_tab(), Some(("close", 2)));
+
+        let later = s.now + Duration::from_secs(90);
+        let next = s.files.frame(&mut s.tabs, &s.store, later);
+        assert!(next.is_none_or(|at| at > later), "{next:?} is in the past");
+    }
+
+    #[test]
+    fn a_warning_on_screen_survives_the_quit_prompts() {
+        let mut s = setup(true, false);
+        s.files.new_rundown(&mut s.tabs, &s.store);
+        s.tabs.edit(1, ROWS);
+        s.tabs.edit(2, ROWS);
+        // A warning is up (a failed save) when the window is closed.
+        s.answers.paths.push_back(s.path("no such folder/Show.xml"));
+        s.files.save(&mut s.tabs, &s.store, &mut s.answers, false);
+        assert!(matches!(s.files.dialog(), Some(Dialog::Warning { .. })));
+
+        assert!(!s.close_requested());
+        assert_eq!(s.prompt_tab(), Some(("quit", 1)));
+        s.answers.paths.push_back(s.path("One.xml"));
+        s.answer(Reply::Prompt(Answer::Yes));
+        assert_eq!(s.prompt_tab(), Some(("quit", 2)));
+        s.answer(Reply::Prompt(Answer::Cancel));
+        assert!(
+            matches!(s.files.dialog(), Some(Dialog::Warning { .. })),
+            "the warning comes back once the quit is cancelled"
+        );
+    }
+
+    // difference: ui/auto-save-recovery-offer-need-database
+    #[test]
+    fn quitting_without_a_database_leaves_the_auto_save_folder_alone() {
+        let mut s = setup(false, false);
+        let copy = leave_recovery_copy(&s.home, &s.path("Live.xml"));
+        assert!(s.close_requested());
+        assert!(std::path::Path::new(&copy).exists());
+    }
+
+    // difference: ui/crash-copies-kept-until-dealt-with
+    #[test]
+    fn closing_the_window_during_the_recovery_offer_keeps_every_copy() {
+        let mut s = setup(true, false);
+        let a = leave_recovery_copy(&s.home, &s.path("A.xml"));
+        let b = leave_recovery_copy(&s.home, &s.path("B.xml"));
+        s.files = RundownFiles::new(s.home.clone(), true, false, s.now);
+        s.files.frame(&mut s.tabs, &s.store, s.now + RECOVERY_AFTER);
+        assert!(matches!(s.files.dialog(), Some(Dialog::Recovery(_))));
+
+        // With something unsaved, cancelled: the offer comes back.
+        s.tabs.edit(1, ROWS);
+        assert!(!s.close_requested());
+        assert_eq!(s.prompt_tab(), Some(("quit", 1)));
+        s.answer(Reply::Prompt(Answer::Cancel));
+        s.files.frame(&mut s.tabs, &s.store, Instant::now());
+        assert!(matches!(s.files.dialog(), Some(Dialog::Recovery(_))));
+
+        // Quit for real: both copies are still there for the next start.
+        assert!(!s.close_requested());
+        assert_eq!(
+            s.answer(Reply::Prompt(Answer::No)),
+            Outcome { close_window: true }
+        );
+        // The offer dropped for the quit stays down while the window closes.
+        s.files.frame(&mut s.tabs, &s.store, Instant::now());
+        assert_eq!(s.files.dialog(), None);
+        assert!(std::path::Path::new(&a).exists());
+        assert!(std::path::Path::new(&b).exists());
+
+        // Before the offer even came up, too.
+        let mut early = setup(true, false);
+        let c = leave_recovery_copy(&early.home, &early.path("C.xml"));
+        early.files = RundownFiles::new(early.home.clone(), true, false, early.now);
+        assert!(early.close_requested());
+        assert!(std::path::Path::new(&c).exists());
+    }
+
+    // difference: ui/crash-copies-kept-until-dealt-with
+    #[test]
+    fn not_now_and_a_safe_start_keep_the_copies_through_a_clean_quit() {
+        let mut s = setup(true, false);
+        let copy = leave_recovery_copy(&s.home, &s.path("Show.xml"));
+        s.files = RundownFiles::new(s.home.clone(), true, false, s.now);
+        s.store.0.insert("AutoSaveMinutes", "1");
+        s.files.apply_settings(&s.store, s.now);
+        s.files.frame(&mut s.tabs, &s.store, s.now + RECOVERY_AFTER);
+        s.answer(Reply::Recovery(RecoveryChoice::NotNow));
+
+        // This run's own Show.xml gets a copy of its own, not the crash's.
+        let mine = s.path("Show.xml");
+        std::fs::write(&mine, ROWS).unwrap();
+        s.files.open(&mut s.tabs, &s.store, &mut s.answers, &mine);
+        let tab = s.tabs.active().unwrap();
+        s.tabs.edit(tab, "<item>b</item>");
+        s.files
+            .frame(&mut s.tabs, &s.store, s.now + Duration::from_secs(61));
+        let crash = std::fs::read_to_string(&copy).unwrap();
+        assert!(crash.ends_with(ROWS), "{crash}");
+        assert_eq!(autosave::pending(&s.home).len(), 2);
+
+        // A clean quit, the rundown knowingly dropped: only this run's
+        // copy goes.
+        assert!(!s.close_requested());
+        s.answer(Reply::Prompt(Answer::No));
+        assert_eq!(autosave::pending(&s.home), std::slice::from_ref(&copy));
+
+        // A safe start: kept through the quit, and through auto-save
+        // being off.
+        let mut safe = setup(true, true);
+        let copy = leave_recovery_copy(&safe.home, &safe.path("A.xml"));
+        safe.files = RundownFiles::new(safe.home.clone(), true, true, safe.now);
+        safe.store.0.insert("AutoSaveEnabled", "false");
+        safe.files.apply_settings(&safe.store, safe.now);
+        assert!(safe.close_requested());
+        assert!(std::path::Path::new(&copy).exists());
     }
 
     #[test]
@@ -1312,6 +1593,7 @@ mod tests {
         s.tabs.one = true;
         leave_recovery_copy(&s.home, &s.path("A.xml"));
         leave_recovery_copy(&s.home, &s.path("B.xml"));
+        s.files = RundownFiles::new(s.home.clone(), true, false, s.now);
         s.files.frame(&mut s.tabs, &s.store, s.now + RECOVERY_AFTER);
         s.answer(Reply::Recovery(RecoveryChoice::Open));
         assert_eq!(s.tabs.path(1), s.path("A.xml"));
@@ -1323,6 +1605,10 @@ mod tests {
             .take_status()
             .iter()
             .any(|m| m.text.starts_with("1 more recovered rundown")));
+        // Kept through a clean quit too.
+        assert!(!s.close_requested());
+        s.answer(Reply::Prompt(Answer::No));
+        assert_eq!(autosave::pending(&s.home), left);
     }
 
     #[test]

@@ -6,6 +6,18 @@ timers. See `src/lib.rs` for how the pieces map.
 
 ## Deliberate differences
 
+- **An Auto-Loop starts when the item is played, not when the rundown is
+  opened.** In the original, reading a group (or movie, still or template)
+  with Auto-Loop on calls its `autoLoopChanged(true)` slot, which starts the
+  loop's countdown: the moment the rundown is opened, the item starts playing
+  to air by itself, again and again, before anyone presses Play
+  (`docs/known-issues-in-cpp-client.md` #55, captured from the C++ app in
+  item 221). The port starts the loop on Play only. Waiting for nick's
+  decision (keep, or match the original). <!-- difference: onair/auto-loop-starts-when-item-played -->
+  (`docs/known-issues-in-cpp-client.md` #56, captured from the C++ app in
+  item 221). The port starts the loop on Play only. nick
+  chose to keep this (2026-12-10).
+
 - **The Auto-Loop ticks exactly once a second.** `AutoLoopController`'s 1 Hz
   timer is a default (coarse) `QTimer`, which Qt lets run up to 5% off so it
   can share wake-ups: on the oracle's run a two second loop fired after
@@ -31,18 +43,6 @@ timers. See `src/lib.rs` for how the pieces map.
   lost: an autoplay chain stops on the item that was playing, as if Stop
   had been pressed on the rest. Tests: `tests/recovery.rs`,
   `tests/recovery_onair.rs`. <!-- difference: onair/panic-engine-does-not-stop-rundown -->
-- **A report of an earlier run does not move the AutoPlay chain** (issue #194).
-  `RundownMovieWidget::updateOscWidget` takes any complete set for the item's file as the
-  current run's, so batches of an earlier run of the same file on that layer, still on their
-  way or read in the same pass as the new `PLAY`, could fire the start report and then the
-  end-of-clip hand-over at once. The engine notes when each run starts (`Movie::runs`, counted
-  by `executePlay` and `executeNext`) and acts on a set for AutoPlay only when the clip has not
-  played longer than it has been since then, with half a second and 1 % of slack
-  (`osc::from_this_run`). The time played is counted from the in point, as `file/time` counts from
-  the start of the file: `file/clip`'s in point, or the item's Seek before the run's first
-  `file/clip` and from a server that sends none. Such a set still shows as progress. A new run also starts the
-  half-collected set afresh, where the widget's `FileModel` kept the last run's values.
-  `tests/autoplay_handover.rs` pins it. <!-- difference: onair/report-earlier-run-does-not-move -->
 - **Frozen clips follow the item's own file.** `RundownMovieWidget::timeSubscriptionReceived` counts
   every time message on the item's layer, whatever file is playing there, so a row whose clip was
   replaced by another file on the same layer is neither flagged nor cleared by its own clip. The
@@ -76,7 +76,7 @@ timers. See `src/lib.rs` for how the pieces map.
   The port moves the row itself: its timers run on as if it had not moved,
   and nothing is sent. What a move changes in both (an autoplay group that is
   ungrouped stops handing over, a movie moved out of a playing group is
-  played again after it) is the same. C++ known issue 56. Test:
+  played again after it) is the same. C++ known issue 63. Test:
   `golden_edits_match_the_original` (`timeline_oracle/edits.rs`, `KEPT`). <!-- difference: onair/moved-row-keeps-its-timers -->
 - **Paste Item Properties and the Inspector act on what changed.** Pasting
   properties onto a playing movie reads the copy into its command, and the
@@ -88,6 +88,7 @@ timers. See `src/lib.rs` for how the pieces map.
   sends the CALL only for rows whose Loop changed (in row order) and keeps
   the countdown. Test:
   `golden_edits_match_the_original` (`edit-loop-paste-props`). <!-- difference: onair/paste-properties-acts-on-changes -->
+
 
 ## Original behaviour kept on purpose
 
@@ -222,7 +223,7 @@ What this crate hands on, and where it is done now.
   by `executePlay` and `executeNext`) and acts on a set for AutoPlay only when the clip has not
   played longer than it has been since then, with half a second and 1 % of slack
   (`osc::from_this_run`). The time played is counted from the in point, as `file/time` counts from
-  the start of the file: `file/clip`'s in point, or the item's Seek before the run's first
+  the start of the file: `file/clip`'s in point, or the Seek sent with the file (`Movie::sent_seek`; a negative Seek counts as 0) before the run's first
   `file/clip` and from a server that sends none. Such a set still shows as progress. The half-collected set is kept across runs, as the
   widget's `FileModel` keeps it, so reports fire in the same batch as in the original. A set
   whose time came while the layer named another file (the clip before, until this file's name

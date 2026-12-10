@@ -127,6 +127,60 @@ fn list_view(
         rect.max - egui::vec2(1.0, 1.0),
     );
     let mut clicked = None;
+    // The tree's one keyboard stop (a QTreeWidget is one widget): the keys
+    // `QAbstractItemView::keyPressEvent` hands to `QTreeView::moveCursor`,
+    // single selection, so Shift selects the same row as without it.
+    let stop_id = egui::Id::unique(("list-view-keys", salt));
+    let stop = ui.interact(body, stop_id, egui::Sense::FOCUSABLE);
+    stop.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Tree, true, salt));
+    let mut moved_to = None;
+    if stop.has_focus() {
+        ui.memory_mut(|m| {
+            m.set_focus_lock_filter(
+                stop_id,
+                egui::EventFilter {
+                    vertical_arrows: true,
+                    ..Default::default()
+                },
+            )
+        });
+        let last = rows.len().checked_sub(1);
+        let mut at = selected;
+        if let Some((down, _shift)) = caspar_common::page_keys::take(ui) {
+            let heights = vec![ROW_HEIGHT; rows.len()];
+            at = caspar_common::page_keys::target(
+                caspar_common::page_keys::View::Tree,
+                &heights,
+                at,
+                body.height(),
+                down,
+            );
+            moved_to = at;
+        }
+        let (up, down, home, end) = ui.input(|i| {
+            (
+                i.key_pressed(egui::Key::ArrowUp),
+                i.key_pressed(egui::Key::ArrowDown),
+                i.key_pressed(egui::Key::Home),
+                i.key_pressed(egui::Key::End),
+            )
+        });
+        if let Some(last) = last {
+            let step = match (at, up, down, home, end) {
+                (None, true, ..) | (None, _, true, ..) | (_, _, _, true, _) => Some(0),
+                (_, _, _, _, true) => Some(last),
+                (Some(c), true, ..) => Some(c.saturating_sub(1)),
+                (Some(c), _, true, ..) => Some((c + 1).min(last)),
+                _ => None,
+            };
+            if step.is_some() {
+                moved_to = step;
+            }
+        }
+        if let Some(row) = moved_to {
+            clicked = Some(Clicked { row, double: false });
+        }
+    }
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(body).id_salt(salt));
     egui::ScrollArea::vertical()
         .auto_shrink([false, false])
@@ -172,7 +226,11 @@ fn list_view(
                     );
                     x += w;
                 }
+                if moved_to == Some(r) {
+                    ui.scroll_to_rect(row_rect, None);
+                }
                 if response.clicked() || response.double_clicked() {
+                    stop.request_focus();
                     clicked = Some(Clicked {
                         row: r,
                         double: response.double_clicked(),
@@ -409,6 +467,7 @@ impl ReadinessWindow {
                     .is_some_and(|r| r.id >= 0);
                 let row = FixedRow::new()
                     .button("Show")
+                    .tooltip("Select the item in the rundown")
                     .button("Check Again")
                     .stretch()
                     .button("Close");
@@ -532,7 +591,9 @@ impl RundownVersionsWindow {
                 let chosen = self.model.chosen.is_some();
                 let row = FixedRow::new()
                     .button("Open in a New Tab")
+                    .tooltip("Open this version on its own, to look at it or copy items from it. The rundown is not changed.")
                     .button("Put Back...")
+                    .tooltip("Make this version the rundown again. The rundown as it is now is kept as a version first.")
                     .stretch()
                     .button("Open Folder")
                     .button("Close");
@@ -616,5 +677,105 @@ impl RundownVersionsWindow {
         }
         self.open = open;
         folder
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn key(key: egui::Key, modifiers: egui::Modifiers) -> egui::Event {
+        egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        }
+    }
+
+    /// One frame of a 100-row list `height` high with `selected`; the row a
+    /// key or click chose.
+    fn frame(
+        ctx: &egui::Context,
+        selected: Option<usize>,
+        height: f32,
+        events: Vec<egui::Event>,
+    ) -> Option<usize> {
+        let cells: Vec<String> = (0..100).map(|i| format!("row {i}")).collect();
+        let rows: Vec<Vec<&str>> = cells.iter().map(|c| vec![c.as_str()]).collect();
+        let columns = [Column("Item", Col::Stretch, false)];
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(500.0, height + 50.0),
+            )),
+            events,
+            ..Default::default()
+        };
+        let mut chosen = None;
+        let mut output = ctx.run_ui(input, |ui| {
+            chosen =
+                list_view(ui, "fr-list", &columns, &rows, &[], selected, height).map(|c| c.row);
+        });
+        output.textures_delta.clear();
+        chosen
+    }
+
+    /// Find and Replace's results (and the Readiness and Versions lists)
+    /// take the keys a QTreeWidget does; Page Up/Down move by the list's
+    /// visible height, at two heights.
+    #[test]
+    fn page_keys_move_by_the_visible_height() {
+        let none = egui::Modifiers::NONE;
+        for height in [200.0, 400.0] {
+            let ctx = egui::Context::default();
+            frame(&ctx, None, height, Vec::new());
+            ctx.memory_mut(|m| m.request_focus(egui::Id::unique(("list-view-keys", "fr-list"))));
+            frame(&ctx, None, height, Vec::new());
+            // The body under the header is what scrolls.
+            let viewport = height - HEADER_HEIGHT - 1.0;
+            let page = (viewport.round() / ROW_HEIGHT).floor() as usize;
+            assert_eq!(
+                frame(&ctx, None, height, vec![key(egui::Key::PageDown, none)]),
+                Some(0)
+            );
+            assert_eq!(
+                frame(&ctx, Some(0), height, vec![key(egui::Key::PageDown, none)]),
+                Some(page),
+                "{height}"
+            );
+            assert_eq!(
+                frame(
+                    &ctx,
+                    Some(page),
+                    height,
+                    vec![key(egui::Key::PageDown, egui::Modifiers::SHIFT)]
+                ),
+                Some(2 * page)
+            );
+            let up = 2 * page - (viewport.round() / ROW_HEIGHT).ceil() as usize;
+            assert_eq!(
+                frame(
+                    &ctx,
+                    Some(2 * page),
+                    height,
+                    vec![key(egui::Key::PageUp, none)]
+                ),
+                Some(up)
+            );
+            assert_eq!(
+                frame(&ctx, Some(98), height, vec![key(egui::Key::PageDown, none)]),
+                Some(99)
+            );
+            assert_eq!(
+                frame(&ctx, Some(5), height, vec![key(egui::Key::ArrowDown, none)]),
+                Some(6)
+            );
+            assert_eq!(
+                frame(&ctx, Some(5), height, vec![key(egui::Key::End, none)]),
+                Some(99)
+            );
+        }
     }
 }

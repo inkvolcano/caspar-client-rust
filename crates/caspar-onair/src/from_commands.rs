@@ -88,7 +88,7 @@ impl PlayoutSource for Command {
                 ..FadeToBlack::default()
             }
             .into(),
-            Command::FileRecorder(c) => FileRecorder { command: c.into() }.into(),
+            Command::FileRecorder(c) => FileRecorder::new(c.into()).into(),
             Command::Html(c) => Html {
                 command: c.into(),
                 ..Html::default()

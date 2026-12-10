@@ -13,6 +13,12 @@ pub const PANEL_ID: &str = "NDI";
 /// Where the runtime can be downloaded (the link in [`Notice::RuntimeMissing`]).
 pub const RUNTIME_URL: &str = "https://ndi.video/for-developers/ndi-sdk/";
 
+/// `NdiPanelWidget::startNdi`'s label in a safe start.
+const SAFE_START_HTML: &str = "<div style='color: #ccc; text-align: center; padding: 20px;'><b>NDI is off for this safe start.</b><br><br>Start the client normally to have it back.</div>";
+
+/// `NdiPanelWidget::startNdi`'s label when `NdiManager::initialize()` fails.
+const RUNTIME_MISSING_HTML: &str = "<div style='color: #ccc; text-align: center; padding: 20px;'><b>NDI Runtime not installed</b><br><br>Download the free NDI Runtime from:<br><a href='https://ndi.video/for-developers/ndi-sdk/' style='color: #6af;'>ndi.video/for-developers/ndi-sdk/</a></div>";
+
 /// What the panel shows instead of the grid when NDI does not start. The
 /// C++ puts these in a rich-text label; the parts are kept here word for word.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,25 +54,13 @@ impl Notice {
         }
     }
 
-    /// The label's text as the C++ sets it (`Qt::RichText`).
-    pub fn rich_text(self) -> String {
+    /// The label's text as the C++ sets it (`Qt::RichText`), word for
+    /// word. The panel draws it from [`title`](Self::title),
+    /// [`body`](Self::body) and [`link`](Self::link), which are its parts.
+    pub fn rich_text(self) -> &'static str {
         match self {
-            Notice::SafeStart => format!(
-                "<div style='color: #ccc; text-align: center; padding: 20px;'>\
-                 <b>{}</b><br><br>{}</div>",
-                self.title(),
-                self.body()
-            ),
-            Notice::RuntimeMissing => {
-                let (text, href) = self.link().expect("has a link");
-                format!(
-                    "<div style='color: #ccc; text-align: center; padding: 20px;'>\
-                     <b>{}</b><br><br>{}<br>\
-                     <a href='{href}' style='color: #6af;'>{text}</a></div>",
-                    self.title(),
-                    self.body()
-                )
-            }
+            Notice::SafeStart => SAFE_START_HTML,
+            Notice::RuntimeMissing => RUNTIME_MISSING_HTML,
         }
     }
 }

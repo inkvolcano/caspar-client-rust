@@ -14,7 +14,7 @@ use caspar_rundown::{ActionSource, Effect, Host, Item, ItemId, Rundown, RundownC
 use crate::engine::{Engine, Output};
 use crate::env::Env;
 use crate::item::PlayItem;
-use crate::osc::MovieOscMessage;
+use crate::osc::{MovieOscMessage, RecorderOscMessage};
 
 /// A command type the playout layer can play: the bridge from the commands
 /// crate (`Core/Commands`) to the item types of `caspar-playout`.
@@ -57,7 +57,12 @@ impl PlayoutSource for caspar_rundown::BasicCommand {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
     /// One AMCP command for the server of that name.
-    Send { device: String, command: String },
+    Send {
+        /// The server's name.
+        device: String,
+        /// The AMCP command line, without its line end.
+        command: String,
+    },
     /// What the rundown reports and the player does not act on itself:
     /// status bar lines, activity, selection moves, cross-tab gateways.
     Rundown(Effect),
@@ -69,7 +74,9 @@ pub enum Event {
     /// carries on. `item` is the row whose timer or report failed, when
     /// known. The panic itself is in the client log.
     Fault {
+        /// The row whose timer or report failed, when known.
         item: Option<ItemId>,
+        /// The panic's message.
         message: String,
     },
 }
@@ -104,12 +111,15 @@ fn playout_type(playout: caspar_rundown::PlayoutType) -> caspar_playout::Playout
     }
 }
 
+/// A [`Playout`] with the rundown it plays inside: one rundown on air on
+/// its own, as the tests and single-rundown hosts use it.
 pub struct Player<C> {
     rundown: Rundown<C>,
     playout: Playout,
 }
 
 impl<C: PlayoutSource> Player<C> {
+    /// A player for `rundown` with nothing on air yet.
     pub fn new(rundown: Rundown<C>) -> Self {
         Player {
             rundown,
@@ -117,6 +127,7 @@ impl<C: PlayoutSource> Player<C> {
         }
     }
 
+    /// The rundown being played.
     pub fn rundown(&self) -> &Rundown<C> {
         &self.rundown
     }
@@ -127,6 +138,7 @@ impl<C: PlayoutSource> Player<C> {
         &mut self.rundown
     }
 
+    /// The items on air and their timers.
     pub fn engine(&self) -> &Engine<ItemId> {
         self.playout.engine()
     }
@@ -182,6 +194,17 @@ impl<C: PlayoutSource> Player<C> {
     ) -> Vec<Event> {
         self.playout
             .movie_osc(&mut self.rundown, host, env, now_ms, item, message)
+    }
+
+    /// `shouldPreviewRedirect()` from now on; see
+    /// [`Playout::set_preview_redirect`].
+    pub fn set_preview_redirect(&mut self, on: bool) {
+        self.playout.set_preview_redirect(on);
+    }
+
+    /// One OSC value for a File Recorder row.
+    pub fn recorder_osc(&mut self, item: ItemId, message: RecorderOscMessage) -> Vec<Event> {
+        self.playout.recorder_osc(&mut self.rundown, item, message)
     }
 
     /// `EventManager::stopAllAutoLoops`, from another rundown or a panel.
@@ -241,15 +264,29 @@ pub struct Playout {
     /// Every `Execute` / `ExecutePlay` acted on since the last
     /// [`Playout::take_executed`] (`LiveRunSheet::noteExecuted`'s feed).
     executed: Vec<(ItemId, caspar_rundown::PlayoutType)>,
+    /// `shouldPreviewRedirect()` as the window sees it now: a group's
+    /// Auto-Loop replay goes through `executeCommand(Play, KeyPress, item,
+    /// true)`, which redirects to the preview channel only while the PVW
+    /// toggle is on or the preview modifier is held.
+    preview_redirect: bool,
 }
 
 impl Playout {
+    /// A playout with nothing on air.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// The items on air and their timers.
     pub fn engine(&self) -> &Engine<ItemId> {
         &self.engine
+    }
+
+    /// `shouldPreviewRedirect()` from now on: the PVW toggle is on or the
+    /// preview modifier is held. A group's Auto-Loop replays on the preview
+    /// channel only then. Off until set.
+    pub fn set_preview_redirect(&mut self, on: bool) {
+        self.preview_redirect = on;
     }
 
     /// The playout actions items ran since the last call, in order:
@@ -431,6 +468,27 @@ impl Playout {
         events
     }
 
+    /// One OSC value for a File Recorder row. Like a movie row, the
+    /// original's recorder listens from the moment the rundown is open,
+    /// recorded or not.
+    pub fn recorder_osc<C: PlayoutSource>(
+        &mut self,
+        rundown: &mut Rundown<C>,
+        item: ItemId,
+        message: RecorderOscMessage,
+    ) -> Vec<Event> {
+        if !self.engine.contains(item) {
+            if let Some((device, fresh)) = current(rundown, item) {
+                self.engine.set_item(item, &device, fresh);
+            }
+        }
+        self.engine
+            .recorder_osc(item, message)
+            .into_iter()
+            .map(Event::Item)
+            .collect()
+    }
+
     /// `EventManager::stopAllAutoLoops`, from another rundown or a panel.
     pub fn stop_all_auto_loops(&mut self) -> Vec<Event> {
         self.engine
@@ -595,6 +653,25 @@ impl Playout {
                     }
                     self.engine.set_auto_loop_delay(item, seconds);
                 }
+                // `setRundownDisabled` on the row's widget, and a group's
+                // cascade over its rows: each takes `own || group`, and
+                // a disabled one stops its loop.
+                Effect::DisabledChanged { item, disabled } => {
+                    let mut outputs = self.engine.disabled_changed(item, disabled, env, now_ms);
+                    if rundown.tree().contains(item) && rundown.tree().is_group(item) {
+                        for row in rundown.tree().subtree(item) {
+                            if row == item {
+                                continue;
+                            }
+                            let own = rundown.tree().command(row).disabled();
+                            if disabled || own {
+                                outputs.extend(self.engine.stop_item_auto_loop(row));
+                            }
+                        }
+                    }
+                    self.handle(rundown, outputs, host, env, now_ms, events);
+                    events.push(Event::Rundown(effect));
+                }
                 Effect::StructureChanged => {
                     self.engine.retain(|id| rundown.tree().contains(id));
                     events.push(Event::Rundown(effect));
@@ -655,7 +732,8 @@ impl Playout {
                         caspar_rundown::PlayoutType::Play,
                         ActionSource::KeyPress,
                         Some(item),
-                        true,
+                        // allowPreview && shouldPreviewRedirect().
+                        self.preview_redirect,
                     );
                     self.drain(rundown, host, env, now_ms, events);
                 }
@@ -665,6 +743,18 @@ impl Playout {
                     }
                     events.push(Event::Item(Output::MarkUsed { item }));
                 }
+                // A Clear Output item's `fireChannelClearedEvent`: the same
+                // event a clear key on any row fires, for the other
+                // rundowns and the Activity panel.
+                Output::ChannelCleared {
+                    device,
+                    channel,
+                    videolayer,
+                } => events.push(Event::Rundown(Effect::ChannelCleared {
+                    device,
+                    channel,
+                    videolayer,
+                })),
                 Output::TimerFailed { item, message } => events.push(Event::Fault {
                     item: Some(item),
                     message,
@@ -678,12 +768,15 @@ impl Playout {
 /// The row an output is about, if it names one.
 fn output_item(output: &Output<ItemId>) -> Option<ItemId> {
     match output {
-        Output::Send { .. } | Output::AutoLoopCountdown(_) => None,
+        Output::Send { .. } | Output::AutoLoopCountdown(_) | Output::ChannelCleared { .. } => None,
         Output::AutoPlay { item, .. }
         | Output::GroupPlay { item }
         | Output::MarkUsed { item }
         | Output::Progress { item, .. }
         | Output::MovieProgress { item, .. }
+        | Output::AudioProgress { item, .. }
+        | Output::RecorderProgress { item, .. }
+        | Output::Recording { item, .. }
         | Output::Frozen { item, .. }
         | Output::Control { item, .. }
         | Output::TimerFailed { item, .. } => Some(*item),

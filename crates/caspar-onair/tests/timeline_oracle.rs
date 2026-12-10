@@ -36,6 +36,14 @@
 //!     cargo test -p caspar-onair --test timeline_oracle
 //! ```
 //!
+//! The same two runs again with servers restarting mid-show (work item 325):
+//! `golden_restarts_match_the_original` (`tests/golden/restart.*`) and
+//! `random_restarts_match_the_oracle`. The oracle's `down`/`up` steps stop
+//! and restart a server; its `state` lines say when the original saw the
+//! connection go and come back, which the replay gives the player as each
+//! target's `connected`, and `check_reconnects` holds against the reconnect
+//! rule the port's connection follows.
+//!
 //! `DIFF_CASES` sets the number of cases (default 40), `DIFF_SEED` replays a
 //! run (printed on failure), `AUTOPLAY_CASES=<file>` runs the cases in a
 //! file instead (a failure prints each case's text) and `DIFF_REQUIRE_ORACLE=1` turns a missing
@@ -445,6 +453,9 @@ enum Line {
         path: String,
         args: Vec<Arg>,
     },
+    /// A server's connection went down or came back (the original's
+    /// `connectionStateChanged`).
+    State { at: u64, server: String, up: bool },
 }
 
 #[derive(Debug, Default)]
@@ -504,6 +515,20 @@ fn parse_transcripts(text: &str) -> BTreeMap<String, Transcript> {
                     .push((at.parse().unwrap(), command.to_string()));
             }
             "pre" => current.pre.push(rest.to_string()),
+            "state" => {
+                let mut words = rest.split(' ');
+                let at = words.next().unwrap().parse().unwrap();
+                let server = match words.next() {
+                    Some("backup") => BACKUP,
+                    _ => MAIN,
+                };
+                let up = words.next() == Some("up");
+                current.lines.push(Line::State {
+                    at,
+                    server: server.to_string(),
+                    up,
+                });
+            }
             _ => {}
         }
     }
@@ -516,13 +541,22 @@ fn parse_transcripts(text: &str) -> BTreeMap<String, Transcript> {
 
 struct Studio {
     settings: Settings,
+    /// Each server's `CasparDevice::isConnected()` as the original saw it
+    /// (the transcript's `state` lines); up unless a line said otherwise.
+    down: BTreeMap<String, bool>,
+}
+
+impl Studio {
+    fn connected(&self, server: &str) -> bool {
+        !self.down.get(server).copied().unwrap_or(false)
+    }
 }
 
 impl Env for Studio {
     fn targets(&self, device: &str) -> Targets {
         Targets {
-            primary: (device == MAIN).then(|| DeviceTarget::new(MAIN, true, 0)),
-            shadows: vec![DeviceTarget::new(BACKUP, true, 0)],
+            primary: (device == MAIN).then(|| DeviceTarget::new(MAIN, self.connected(MAIN), 0)),
+            shadows: vec![DeviceTarget::new(BACKUP, self.connected(BACKUP), 0)],
         }
     }
     fn channel_fps(&self, device: &str) -> Option<Vec<f64>> {
@@ -683,6 +717,7 @@ fn replay(case: &Case, transcript: &Transcript) -> BTreeMap<String, Vec<(u64, St
                 duration_unit: case.duration_unit.clone(),
                 ..Settings::default()
             },
+            down: BTreeMap::new(),
         },
         sent: BTreeMap::new(),
         edit: edits::EditState::default(),
@@ -694,7 +729,7 @@ fn replay(case: &Case, transcript: &Transcript) -> BTreeMap<String, Vec<(u64, St
     let mut ran_until = None;
     for line in &transcript.lines {
         let at = match line {
-            Line::Do { at, .. } | Line::Osc { at, .. } => *at,
+            Line::Do { at, .. } | Line::Osc { at, .. } | Line::State { at, .. } => *at,
         };
         if ran_until != Some(at) {
             run.run_until(at);
@@ -704,6 +739,13 @@ fn replay(case: &Case, transcript: &Transcript) -> BTreeMap<String, Vec<(u64, St
             continue;
         }
         match line {
+            Line::State { server, up, .. } => {
+                run.studio.down.insert(server.clone(), !up);
+            }
+            Line::Do { action, .. } if action == "down" || action == "up" => {
+                // The server itself; what the client saw of it is the
+                // `state` line that follows.
+            }
             Line::Do { at, action, row } if edits::is_edit(action) => {
                 edits::apply(&mut run, case, *at, action, row);
                 // The rows (re)subscribe their OSC addresses as they are now.
@@ -1060,6 +1102,145 @@ fn random_cases(seed: u64, count: usize) -> Vec<Case> {
         .collect()
 }
 
+/// A random case with server restarts in the middle (work item 325): the
+/// server that plays goes down once or twice and comes back on the same
+/// port with nothing playing, and now and then the shadow does too. Autoplay
+/// chains, group loops, Auto-Loop, Duration STOP and gateways are running
+/// while it happens.
+fn restart_case(name: String, rng: &mut Rng) -> Case {
+    let mut case = random_case(name, rng);
+    let outages = if rng.chance(25) { 2 } else { 1 };
+    let mut from = 300;
+    for _ in 0..outages {
+        let down = rng.range(from, from + 9_000);
+        let up = down + rng.range(100, 9_000);
+        case.steps
+            .push((down, "down".to_string(), "main".to_string()));
+        case.steps.push((up, "up".to_string(), "main".to_string()));
+        from = up + 6_000;
+    }
+    if rng.chance(25) {
+        let down = rng.range(300, 15_000);
+        let up = down + rng.range(100, 6_000);
+        case.steps
+            .push((down, "down".to_string(), "backup".to_string()));
+        case.steps
+            .push((up, "up".to_string(), "backup".to_string()));
+    }
+    case.steps.sort_by_key(|step| step.0);
+    case.end = case.end.max(from + 2_000);
+    case
+}
+
+fn restart_cases(seed: u64, count: usize) -> Vec<Case> {
+    let mut rng = Rng(seed);
+    (0..count)
+        .map(|i| restart_case(format!("restart-{i}"), &mut rng))
+        .collect()
+}
+
+/// What the original's connection does across a restart, which the port's
+/// `caspar_amcp` connection does too (tests/resilience): the drop is seen at
+/// once; one reconnect timer, started with each attempt and not restarted
+/// while it runs (`AmcpDevice::scheduleReconnect`), tries again 5 s after the
+/// attempt that made the connection or 5 s after the drop, whichever is later,
+/// then every 5 s.
+fn expected_states(steps: &[(u64, bool)], end: u64) -> Vec<(u64, bool)> {
+    let mut states = Vec::new();
+    let mut server_up = true;
+    let mut connected = true;
+    let mut timer: Option<u64> = None;
+    let mut steps = steps.iter().peekable();
+    loop {
+        let next_step = steps.peek().map(|(at, _)| *at);
+        match (next_step, timer) {
+            // The timer first when both fall on the same millisecond: the
+            // oracle runs the timers due by then before it takes its steps,
+            // so an `up` at the moment of an attempt comes too late for it.
+            (Some(at), due) if due.is_none_or(|due| at < due) => {
+                let (_, up) = *steps.next().unwrap();
+                server_up = up;
+                if !up && connected {
+                    connected = false;
+                    states.push((at, false));
+                    timer.get_or_insert(at + RECONNECT_MS);
+                }
+            }
+            (_, Some(due)) if due <= end => {
+                timer = None;
+                if !connected {
+                    timer = Some(due + RECONNECT_MS);
+                    if server_up {
+                        connected = true;
+                        states.push((due, true));
+                    }
+                }
+            }
+            _ => break,
+        }
+    }
+    states
+}
+
+fn check_reconnects(case: &Case, transcript: &Transcript) {
+    for server in ["main", "backup"] {
+        let name = if server == "main" { MAIN } else { BACKUP };
+        let steps: Vec<(u64, bool)> = case
+            .steps
+            .iter()
+            .filter(|(_, action, row)| (action == "down" || action == "up") && row == server)
+            .map(|(at, action, _)| (*at, action == "up"))
+            .collect();
+        let states: Vec<(u64, bool)> = transcript
+            .lines
+            .iter()
+            .filter_map(|line| match line {
+                Line::State { at, server, up } if server == name => Some((*at, *up)),
+                _ => None,
+            })
+            .collect();
+        let expected = expected_states(&steps, case.end);
+        // The connect itself takes a moment of real time, which the
+        // oracle's clock can only count as the next thing it does (an OSC
+        // batch at most 200 ms on).
+        let close = states.len() == expected.len()
+            && states
+                .iter()
+                .zip(&expected)
+                .all(|((at, up), (want, want_up))| {
+                    up == want_up && *at >= *want && *at <= want + if *up { 200 } else { 0 }
+                });
+        assert!(
+            close,
+            "case {}: when the original saw {server} go and come back (steps {steps:?}):\n  \
+             original {states:?}\n  expected {expected:?}",
+            case.name
+        );
+    }
+}
+
+/// An `up` at the very moment of a retry is too late for it: the original
+/// is back 5 s later (seen in the oracle: down 1000, up 6000, back at
+/// 11000). A second `down` before `up` changes nothing.
+#[test]
+fn an_up_at_the_moment_of_a_retry_waits_for_the_next() {
+    assert_eq!(
+        expected_states(&[(1_000, false), (6_000, true)], 20_000),
+        vec![(1_000, false), (11_000, true)]
+    );
+    assert_eq!(
+        expected_states(&[(1_000, false), (2_000, false), (3_000, true)], 20_000),
+        vec![(1_000, false), (6_000, true)]
+    );
+}
+
+/// The original's reconnect timer (`AmcpDevice::scheduleReconnect`).
+const RECONNECT_MS: u64 = 5_000;
+
+/// The restart golden cases: this many, from this seed.
+const RESTART_SEED: u64 = 325;
+const RESTART_CASES: usize = 40;
+
 /// The golden cases: this many, from this seed.
 const GOLDEN_SEED: u64 = 205;
 const GOLDEN_CASES: usize = 60;
@@ -1118,6 +1299,61 @@ fn random_timelines_match_the_oracle() {
         None => random_cases(seed, count),
     };
     let transcripts = parse_transcripts(&run_oracle(&oracle, &cases));
+    check_all(&cases, &transcripts, Some(seed));
+}
+
+#[test]
+fn golden_restarts_match_the_original() {
+    let cases = parse_cases(&std::fs::read_to_string(golden("restart.cases")).unwrap());
+    let transcripts =
+        parse_transcripts(&std::fs::read_to_string(golden("restart.transcript")).unwrap());
+    assert_eq!(cases.len(), RESTART_CASES);
+    for case in &cases {
+        check_reconnects(case, &transcripts[&case.name]);
+    }
+    check_all(&cases, &transcripts, None);
+}
+
+#[test]
+fn the_restart_cases_are_the_generator_s() {
+    let mut text = String::new();
+    for case in restart_cases(RESTART_SEED, RESTART_CASES) {
+        case.write(&mut text);
+    }
+    assert_eq!(
+        text,
+        std::fs::read_to_string(golden("restart.cases")).unwrap(),
+        "the generator changed: run oracle/autoplay/build.sh"
+    );
+}
+
+#[test]
+fn random_restarts_match_the_oracle() {
+    let Some(oracle) = oracle() else {
+        eprintln!(
+            "AUTOPLAY_ORACLE not set: no random restart cases (see oracle/autoplay/README.md)"
+        );
+        return;
+    };
+    let count = std::env::var("DIFF_CASES")
+        .ok()
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(40);
+    let seed = std::env::var("DIFF_SEED")
+        .ok()
+        .and_then(|n| n.parse().ok())
+        .unwrap_or_else(|| {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos() as u64
+        });
+    eprintln!("DIFF_SEED={seed}");
+    let cases = restart_cases(seed, count);
+    let transcripts = parse_transcripts(&run_oracle(&oracle, &cases));
+    for case in &cases {
+        check_reconnects(case, &transcripts[&case.name]);
+    }
     check_all(&cases, &transcripts, Some(seed));
 }
 
@@ -1186,6 +1422,15 @@ fn regenerate_golden() {
     let transcript = run_oracle(&oracle, &cases);
     std::fs::write(golden("timeline.cases"), text).unwrap();
     std::fs::write(golden("timeline.transcript"), transcript).unwrap();
+
+    let cases = restart_cases(RESTART_SEED, RESTART_CASES);
+    let mut text = String::new();
+    for case in &cases {
+        case.write(&mut text);
+    }
+    let transcript = run_oracle(&oracle, &cases);
+    std::fs::write(golden("restart.cases"), text).unwrap();
+    std::fs::write(golden("restart.transcript"), transcript).unwrap();
 
     let cases = edits::cases();
     let mut text = String::new();

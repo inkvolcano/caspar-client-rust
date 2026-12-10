@@ -901,6 +901,7 @@ fn looping_clip() -> (Run, ItemId) {
                 duration_unit: case.duration_unit.clone(),
                 ..Settings::default()
             },
+            down: BTreeMap::new(),
         },
         sent: BTreeMap::new(),
         edit: EditState::default(),

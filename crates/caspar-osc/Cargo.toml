@@ -9,6 +9,7 @@ publish = false
 repository.workspace = true
 
 [dependencies]
+caspar-common = { path = "../caspar-common" }
 futures-util = { workspace = true, features = ["sink"] }
 log = { workspace = true }
 qtcompat = { path = "../qtcompat", features = ["net"] }
@@ -17,4 +18,5 @@ tokio = { workspace = true, features = ["macros", "net", "rt", "sync", "time"] }
 tokio-tungstenite = { workspace = true }
 
 [dev-dependencies]
+caspar-log = { path = "../caspar-log" }
 tokio = { workspace = true, features = ["macros", "net", "rt", "rt-multi-thread", "sync", "time"] }

@@ -15,11 +15,14 @@ use crate::metrics::ProcessReading;
 pub struct Sample {
     /// Seconds since the soak started.
     pub elapsed_s: f64,
+    /// Memory, threads and handles.
     pub process: ProcessReading,
     /// AMCP round trip of the probes answered since the last sample:
     /// 50th, 99th percentile and largest, ms.
     pub latency_ms: Option<(f64, f64, f64)>,
+    /// AMCP probes sent.
     pub probes_sent: u64,
+    /// AMCP probes answered.
     pub probes_answered: u64,
     /// Times the looping groups went round.
     pub loops: u64,
@@ -31,11 +34,20 @@ pub struct Sample {
     pub library_refreshes: u64,
     /// AMCP commands the client wrote.
     pub amcp_commands: u64,
+    /// Frames the stand-in frame loop ran.
+    pub frames: u64,
+    /// Of those, frames over the frame watchdog's budget (50 ms).
+    pub long_frames: u64,
+    /// The longest frame since the sample before, ms.
+    pub worst_frame_ms: f64,
 }
 
 impl Sample {
-    pub const CSV_HEADER: &'static str = "elapsed_s,rss_kib,threads,handles,latency_p50_ms,latency_p99_ms,latency_max_ms,probes_sent,probes_answered,loops,osc_messages,gpi_pulses,library_refreshes,amcp_commands";
+    /// The first line of the `--csv` file.
+    pub const CSV_HEADER: &'static str = "elapsed_s,rss_kib,threads,handles,latency_p50_ms,latency_p99_ms,latency_max_ms,probes_sent,probes_answered,loops,osc_messages,gpi_pulses,library_refreshes,amcp_commands,frames,long_frames,worst_frame_ms";
 
+    /// The sample as a line of the `--csv` file, in [`Sample::CSV_HEADER`]'s
+    /// order. A value that could not be read is left empty.
     pub fn csv_row(&self) -> String {
         let opt = |v: Option<u64>| v.map(|v| v.to_string()).unwrap_or_default();
         let (p50, p99, max) = match self.latency_ms {
@@ -43,7 +55,7 @@ impl Sample {
             None => Default::default(),
         };
         format!(
-            "{:.1},{},{},{},{p50},{p99},{max},{},{},{},{},{},{},{}",
+            "{:.1},{},{},{},{p50},{p99},{max},{},{},{},{},{},{},{},{},{},{:.3}",
             self.elapsed_s,
             opt(self.process.rss_kib),
             opt(self.process.threads),
@@ -55,6 +67,9 @@ impl Sample {
             self.gpi_pulses,
             self.library_refreshes,
             self.amcp_commands,
+            self.frames,
+            self.long_frames,
+            self.worst_frame_ms,
         )
     }
 }
@@ -71,8 +86,11 @@ pub struct Limits {
     /// ... and a steady climb steeper than this (KiB per hour) fails once the
     /// growth is past `rss_noise_kib`.
     pub rss_slope_kib_per_hour: f64,
+    /// Growth (KiB) below which a climb counts as noise.
     pub rss_noise_kib: f64,
+    /// Threads the last quarter's most may be over the first's.
     pub extra_threads: u64,
+    /// Open handles the last quarter's most may be over the first's.
     pub extra_handles: u64,
     /// The last quarter's typical p99 may be this many times the first's...
     pub latency_factor: f64,
@@ -84,6 +102,11 @@ pub struct Limits {
     pub probes_answered: f64,
     /// Growth checks need at least this many samples after the warm-up.
     pub min_samples: usize,
+    /// Share of frames after the warm-up that may go over the frame
+    /// watchdog's budget (a busy CI machine preempts the odd one)...
+    pub long_frame_share: f64,
+    /// ... and no frame may take longer than this, ms.
+    pub frame_ceiling_ms: f64,
 }
 
 impl Default for Limits {
@@ -100,31 +123,43 @@ impl Default for Limits {
             latency_ceiling_ms: 1000.0,
             probes_answered: 0.99,
             min_samples: 8,
+            long_frame_share: 0.001,
+            frame_ceiling_ms: 250.0,
         }
     }
 }
 
+/// How one check came out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
+    /// Within its limits.
     Pass,
+    /// Over its limits: the soak fails.
     Fail,
     /// Not enough data, or not measurable on this system.
     Skipped,
 }
 
+/// One line of the verdict.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Check {
+    /// What was checked, such as "Threads".
     pub name: &'static str,
+    /// How it came out.
     pub outcome: Outcome,
+    /// The numbers behind it, for the report.
     pub detail: String,
 }
 
+/// Every check of a run.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Verdict {
+    /// The checks in the order they are reported.
     pub checks: Vec<Check>,
 }
 
 impl Verdict {
+    /// Whether no check failed (skipped ones do not count).
     pub fn passed(&self) -> bool {
         self.checks.iter().all(|c| c.outcome != Outcome::Fail)
     }
@@ -318,6 +353,29 @@ pub fn judge(samples: &[Sample], limits: &Limits) -> Verdict {
         }
     }
 
+    // -- Frame watchdog -----------------------------------------------------
+    if let (Some(a), Some(b)) = (steady.first(), steady.last()) {
+        let frames = b.frames.saturating_sub(a.frames);
+        let long = b.long_frames.saturating_sub(a.long_frames);
+        let worst = steady
+            .iter()
+            .skip(1)
+            .map(|s| s.worst_frame_ms)
+            .fold(0.0, f64::max);
+        if frames > 0 {
+            let share = long as f64 / frames as f64;
+            checks.push(check(
+                "Frame watchdog",
+                share <= limits.long_frame_share && worst <= limits.frame_ceiling_ms,
+                format!(
+                    "{long} of {frames} frames over the watchdog's budget (CASPARCG_FRAME_WATCHDOG_MS, 50 ms unless set), longest {worst:.1} ms; allowed {:.1}% and {:.0} ms",
+                    limits.long_frame_share * 100.0,
+                    limits.frame_ceiling_ms
+                ),
+            ));
+        }
+    }
+
     // -- Still running ------------------------------------------------------
     type Counter = fn(&Sample) -> u64;
     let activity: [(&'static str, Counter); 5] = [
@@ -383,6 +441,9 @@ mod tests {
                     gpi_pulses: n * 5,
                     library_refreshes: n / 3,
                     amcp_commands: n * 30,
+                    frames: n * 600,
+                    long_frames: 0,
+                    worst_frame_ms: 2.0,
                 }
             })
             .collect()
@@ -459,6 +520,31 @@ mod tests {
         last.probes_answered -= 100;
         let verdict = judge(&samples, &Limits::default());
         assert_eq!(outcome(&verdict, "AMCP answers"), Outcome::Fail);
+    }
+
+    #[test]
+    fn frames_that_block_fail() {
+        let limits = Limits::default();
+        let flat = run(60, |_| 50_000, |_| 20);
+        assert_eq!(
+            outcome(&judge(&flat, &limits), "Frame watchdog"),
+            Outcome::Pass
+        );
+        let mut slow = flat.clone();
+        for s in slow.iter_mut() {
+            s.long_frames = s.frames / 100;
+        }
+        assert_eq!(
+            outcome(&judge(&slow, &limits), "Frame watchdog"),
+            Outcome::Fail
+        );
+        let mut stall = flat;
+        let last = stall.len() - 1;
+        stall[last].worst_frame_ms = 400.0;
+        assert_eq!(
+            outcome(&judge(&stall, &limits), "Frame watchdog"),
+            Outcome::Fail
+        );
     }
 
     #[test]
