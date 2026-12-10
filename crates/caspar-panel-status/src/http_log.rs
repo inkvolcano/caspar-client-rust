@@ -151,6 +151,7 @@ impl HttpLogPanel {
     /// Draws the panel for one frame.
     pub fn ui(&mut self, ui: &mut egui::Ui, host: &mut dyn HttpLogHost) {
         style::panel_header(ui, "Http Log", |ui| {
+            caspar_common::panel_layout_menu::ui::entries(ui, "HttpLog");
             if ui.button("Clear Log").clicked() {
                 self.log.clear();
             }

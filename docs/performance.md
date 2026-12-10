@@ -139,7 +139,7 @@ in the same harness on the same machine. Milliseconds, 100 samples each:
 | Rust | 12.6 | 39.2 | 67.2 | 5.0 | 22.3 | 43.0 |
 
 The C++ client is quick while idle and very slow while a Library refresh is
-being parsed on its GUI thread (`docs/known-issues-in-cpp-client.md` #55),
+being parsed on its GUI thread (`docs/known-issues-in-cpp-client.md` #57),
 so its median is the idle figure and its 95th percentile the refresh figure.
 The Rust client's figures are about one frame: a key or a trigger waits for
 the frame being drawn (with Mesa's software renderer under Xvfb, most of a

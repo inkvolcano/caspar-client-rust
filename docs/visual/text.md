@@ -133,6 +133,25 @@ ClearType or grayscale setting; egui has no sub-pixel (ClearType) rendering,
 and the picture there needs a Windows run of `tests/visual/text/run.sh`'s two
 programs.
 
+## Japanese, Chinese and Korean (item 274)
+
+The bundled fonts (Open Sans, the symbol subsets, egui's own) have no CJK
+glyphs. Qt falls back through the system's fonts (Yu Gothic or Microsoft
+YaHei on Windows, Hiragino or PingFang on macOS, Noto CJK or whatever
+fontconfig has on Linux), picking by script and the system locale. The
+window does the same through eframe's `system_fonts` provider: only a
+character no bundled font has is looked up, the font file is memory-mapped
+and appended to the chain, so Latin text lays out exactly as above
+(`crates/caspar-ui/tests/cjk_fonts.rs` checks the width). No CJK font is
+bundled: a machine without one shows boxes, as the C++ client does.
+
+Cost, measured on Linux (119 system fonts, WenQuanYi Zen Hei), release
+build: the system fonts are listed on a background thread at start (under
+1 ms here; hundreds of ms on machines with thousands of fonts, which the
+first CJK label waits for if it comes sooner); the first frame with CJK
+text takes about 1.2 ms more; resident memory grows by about 2 MB (the
+font list, and the mapped pages of the glyphs drawn).
+
 ## Running it
 
 ```sh

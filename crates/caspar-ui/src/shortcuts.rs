@@ -952,6 +952,33 @@ mod tests {
     }
 
     #[test]
+    fn a_modal_box_stops_the_panic_esc() {
+        // Qt 6.4: with a modal QMessageBox open, the ApplicationShortcut panic
+        // Esc does not fire; the box takes Esc. The window passes both
+        // contexts as inactive while `dialog::modal_box_open` is true.
+        let mut c = config();
+        c.set("PanicDoubleEsc", "true");
+        let mut k = Keyboard::new(&c, &menu_bar());
+        let blocked = Situation {
+            context: Context {
+                main_window_active: false,
+                application_active: false,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let panic = run(Action::Command(Command::PanicClearAll), Mods::NONE);
+        for _ in 0..2 {
+            let effects = press(&mut k, "Esc", blocked);
+            assert!(!effects.contains(&panic), "{effects:?}");
+            assert!(
+                matches!(effects.as_slice(), [Effect::ToWidget(_)]),
+                "Esc goes on to the box: {effects:?}"
+            );
+        }
+    }
+
+    #[test]
     fn on_release_a_held_key_fires_when_let_go() {
         let mut c = config();
         c.set("HotkeyOnRelease", "true");
