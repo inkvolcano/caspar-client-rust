@@ -666,3 +666,47 @@ async fn a_web_page_cannot_lock_the_push_tool_out() {
     );
     r.server.stop();
 }
+
+/// The right token on /bypass clears the address's count of wrong ones, as
+/// it does on /templates: four wrong, one right, four wrong is no lockout.
+// difference: sheets/bypass-from-web-page-needs-token
+#[tokio::test(flavor = "multi_thread")]
+async fn a_good_bypass_token_clears_the_wrong_token_count() {
+    let r = start(
+        true,
+        &[
+            ("TemplatePushEnabled", "true"),
+            ("TemplatePushToken", TOKEN),
+        ],
+    )
+    .await;
+    let port = r.port;
+    let from_page = |token: &str| {
+        let mut raw = request("GET", "/bypass?on=1", Some(token), b"");
+        let at = raw.len() - 2;
+        raw.splice(at..at, b"Origin: http://pusher.local\r\n".iter().copied());
+        raw
+    };
+    for _ in 0..4 {
+        assert_eq!(
+            status_of(&send_raw(port, &from_page("guess"), 3000).await),
+            403
+        );
+    }
+    assert_eq!(
+        status_of(&send_raw(port, &from_page(TOKEN), 3000).await),
+        200
+    );
+    for _ in 0..4 {
+        assert_eq!(
+            status_of(&send_raw(port, &from_page("typo"), 3000).await),
+            403
+        );
+    }
+    assert_eq!(
+        status_of(&send_raw(port, &from_page(TOKEN), 3000).await),
+        200,
+        "the count started again after the right token"
+    );
+    r.server.stop();
+}

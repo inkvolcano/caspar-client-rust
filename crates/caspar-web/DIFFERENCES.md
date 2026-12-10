@@ -82,6 +82,12 @@ Qt gave (`variants.txt.gz`).
   request still sends the credentials. `tests/http_oracle.rs` applies the
   same masking to the original's logged URL and compares everything else
   byte for byte. See docs/security.md. <!-- difference: web/password-item-s-url-not-logged -->
+- **The transfer timeout restarts on any bytes read**
+  (`Client::execute_raw`). Qt's `setTransferTimeout` timer restarts when the
+  response head is complete and on each body chunk; the port restarts it on
+  every read that brings bytes, head included. Only a server that trickles
+  its head slower than the timeout behaves differently (the port keeps
+  waiting). The media scanner requests are the only user. <!-- difference: web/transfer-timeout-restarts-any-bytes -->
 
 ## Not ported (yet)
 

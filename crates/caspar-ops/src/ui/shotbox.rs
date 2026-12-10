@@ -81,6 +81,7 @@ impl ShotboxPanel {
     /// Draws the panel for one frame.
     pub fn ui(&mut self, ui: &mut Ui, cx: &mut ShotboxContext<'_>) {
         caspar_widgets::panel_header(ui, "Shotbox", |ui| {
+            caspar_common::panel_layout_menu::ui::entries(ui, "Shotbox");
             if ui.button("Clear Shotbox...").clicked() {
                 self.confirm_clear = self.shotbox.clear_question().is_some();
                 ui.close();
