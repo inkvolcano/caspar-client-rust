@@ -102,6 +102,11 @@ Windows, WKWebView on macOS, WebKitGTK on Linux. It is the cargo feature
 **`webview`**, off by default, which mirrors the original exactly: there it is
 the build flag `CASPARCG_HAS_WEBENGINE`, and a build without it shows
 "Template preview needs ..., and this client was built without it."
+A build *with* the feature on a computer whose system web view will not
+start (on Windows: no WebView2 Runtime) degrades the same way and says why
+instead (`set_template_view_unavailable`, `NO_WEBVIEW2_RUNTIME`); on Windows
+the web view's profile is kept in `~/.CasparCG/Client/WebView2`, because
+WebView2's default (beside the exe) is not writable under Program Files.
 
 Why wry and not an embedded Chromium (CEF): the panel needs "load a local
 file, run a line of JavaScript, tell me when it loaded", which every system
@@ -134,20 +139,21 @@ The shell owns a `LoudnessMonitors` and should call its `poll` once a frame,
 so loudness goes on being measured while no readout is on screen, as it does
 in the original.
 
-## What stands in for crates not merged yet (`src/deps.rs`)
+## What the panels use from the client (`src/services.rs`)
 
 - **Rules**: `Common/AudioLevelTrack.h`, `MeterBallistics.h`,
   `LoudnessMeter.h`, `TemplatePreviewData.h`, `PresenterOutputRules.h`,
   `ReferenceCaptureRules.h`, `ReferenceImage.h`, `NdiInputRules.h`,
-  `FrozenRules.h` and `StreamCommand.h` come from `caspar-common` (re-exported
-  through `deps` so the panels have one place to look). This crate first
-  carried its own ports of the first eight; they were dropped for
-  `caspar-common`'s once those merged, and this crate's 589 oracle cases pass
-  against them unchanged.
+  `FrozenRules.h`, `StreamCommand.h` and the `Global.h` constants come from
+  `caspar-common` (re-exported through `services` so the panels have one
+  place to look). This crate first carried its own ports of the first eight;
+  they were dropped for `caspar-common`'s once those merged, and this crate's
+  589 oracle cases pass against them unchanged.
 - **Services** (traits): `Settings`, `Library`, `Devices`, `OscHub`,
   `NdiRuntime`, `ServerConfig`, `RunSheetServer`, `OgrafLibrary`,
-  `SelectedCommand`. Each says in `deps.rs` which crate will implement it.
-  `deps::mock` has in-memory versions.
+  `SelectedCommand`. The shell implements them over the running client in
+  `caspar-ui/src/host/preview.rs`; `NdiRuntime` is `ndi::NdiSystem` here.
+  `services::mock` has in-memory versions for the tests and the example.
 - **`src/qt.rs`**: Qt helpers this crate needed and `qtcompat` does not have:
   `QString::number(x, 'f', n)` with Qt's rounding, `QUrl::toPercentEncoding`,
   `QSize::scaled(KeepAspectRatio)`. For the owner of `qtcompat`:

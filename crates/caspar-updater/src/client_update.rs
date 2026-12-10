@@ -20,7 +20,7 @@ use std::sync::Arc;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use crate::deps::Settings;
+use crate::host::Settings;
 use crate::http::{self, Http, Request};
 use crate::json::{json_array, json_bool, json_str};
 use crate::platform;
@@ -33,7 +33,9 @@ pub const RELEASES_LISTED: u32 = 50;
 /// One line of the dialog's result label.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Said {
+    /// The text.
     pub text: String,
+    /// Whether it reports a problem (shown in red).
     pub problem: bool,
 }
 
@@ -56,6 +58,7 @@ pub struct UpdaterEnv {
 }
 
 impl UpdaterEnv {
+    /// This process's places, for a build of `version`.
     pub fn current(version: (i32, i32, i32, i32)) -> Self {
         UpdaterEnv {
             app_dir: platform::application_dir_path(),
@@ -89,44 +92,66 @@ impl UpdaterEnv {
 /// One published build that can be installed here.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Offer {
+    /// The repository it was published in.
+    pub source: String,
+    /// The release tag.
     pub tag: String,
+    /// The version the tag names.
     pub version: Version,
+    /// The package's file name.
     pub asset_name: String,
+    /// Where the package downloads from.
     pub asset_url: String,
+    /// Where its checksums file downloads from.
     pub sums_url: String,
+    /// The release notes, Markdown.
     pub notes: String,
 }
 
 /// A question to put to the operator before closing the client.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Confirm {
+    /// The dialog title.
     pub title: String,
+    /// The question.
     pub text: String,
+    /// The detail text.
     pub informative: String,
+    /// The OK button's label.
     pub ok_label: String,
 }
 
 /// Which buttons may be pressed: `UpdateDialog::setBusy`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Buttons {
+    /// Check for Updates.
     pub check: bool,
+    /// Download.
     pub download: bool,
+    /// The build list.
     pub version_list: bool,
+    /// Install.
     pub install: bool,
+    /// Put Back Previous.
     pub previous: bool,
+    /// Show in Folder.
     pub reveal: bool,
     /// Install and Put Back are hidden where they cannot work.
     pub install_visible: bool,
 }
 
+/// Check for Updates (`ClientUpdater`): finding, downloading, verifying and installing client builds, without the dialog.
 pub struct ClientUpdater {
+    /// Where the running client is.
     pub env: UpdaterEnv,
     settings: Arc<dyn Settings>,
     http: Arc<dyn Http>,
 
+    /// The builds offered, newest first.
     pub offers: Vec<Offer>,
     /// The labels of the build list, one per offer.
     pub labels: Vec<String>,
+    /// The build chosen in the list.
     pub chosen: Option<usize>,
 
     found_tag: String,
@@ -140,11 +165,14 @@ pub struct ClientUpdater {
     downloaded_tag: String,
     downloaded_sha: String,
 
+    /// The result line.
     pub said: Said,
     /// The notes shown under the list, Markdown; None hides the box.
     pub notes: Option<String>,
+    /// The Download button's text.
     pub download_label: String,
     reveal_enabled: bool,
+    /// A check or download is running.
     pub busy: bool,
     /// Download progress, 0..=100, while a download runs.
     pub progress: Option<u8>,
@@ -174,6 +202,8 @@ fn octet_headers(request: Request, token: &str) -> Request {
 }
 
 /// `UpdateDialog::source()`: a stored value only if it is on the allowlist.
+/// The preferred source: asked first, and the one a build published in more
+/// than one place is taken from.
 pub fn source(settings: &dyn Settings) -> String {
     let stored = settings.get("UpdateSource").trim().to_string();
     if !stored.is_empty() && cr::is_allowed_source(&stored) {
@@ -182,12 +212,34 @@ pub fn source(settings: &dyn Settings) -> String {
     cr::default_source().to_string()
 }
 
-/// Whether a stored source is being ignored for not being on the allowlist.
-pub fn source_was_overridden(settings: &dyn Settings) -> bool {
-    let stored = settings.get("UpdateSource").trim().to_string();
-    !stored.is_empty() && !cr::is_allowed_source(&stored)
+/// Every source a check asks: the preferred one, then the rest this build
+/// was compiled with.
+pub fn sources(settings: &dyn Settings) -> Vec<String> {
+    let first = source(settings);
+    let mut all = vec![first.clone()];
+    all.extend(
+        cr::allowed_sources()
+            .into_iter()
+            .filter(|s| qtcompat::compare_case_insensitive(s, &first) != std::cmp::Ordering::Equal)
+            .map(str::to_string),
+    );
+    all
 }
 
+/// Whether a stored source is being ignored for not being on the allowlist.
+///
+/// The C++ client's own repository is never counted: a venue upgraded from
+/// the C++ client may have it stored, and a build compiled to ask somewhere
+/// else reads it as no preference rather than warning at every check. The row
+/// is left as it is, so the C++ client still reads it after a rollback.
+pub fn source_was_overridden(settings: &dyn Settings) -> bool {
+    let stored = settings.get("UpdateSource").trim().to_string();
+    !stored.is_empty()
+        && !cr::is_allowed_source(&stored)
+        && !cr::is_allowed_source_in(&stored, &[cr::ORIGINAL_SOURCE])
+}
+
+/// The `UpdateToken` setting, trimmed: a token for a private release source.
 pub fn token(settings: &dyn Settings) -> String {
     settings.get("UpdateToken").trim().to_string()
 }
@@ -218,15 +270,27 @@ pub fn sha256_of_file(path: &str) -> std::io::Result<String> {
     Ok(hex::encode(hash.finalize()))
 }
 
-/// The release list request, owned so it can run off the UI.
+/// The release list requests, one per source, owned so they can run off the
+/// UI.
 pub struct CheckJob {
     http: Arc<dyn Http>,
-    request: Request,
+    requests: Vec<(String, Request)>,
+}
+
+/// What each source answered, in the order asked.
+pub struct CheckReply {
+    /// (source, reply) pairs.
+    pub replies: Vec<(String, http::Reply)>,
 }
 
 impl CheckJob {
-    pub async fn run(self) -> http::Reply {
-        http::fetch(self.http.as_ref(), self.request).await
+    /// Sends every request and reads the whole replies.
+    pub async fn run(self) -> CheckReply {
+        let mut replies = Vec::with_capacity(self.requests.len());
+        for (source, request) in self.requests {
+            replies.push((source, http::fetch(self.http.as_ref(), request).await));
+        }
+        CheckReply { replies }
     }
 }
 
@@ -244,7 +308,9 @@ pub struct DownloadJob {
 /// Said on the way, for a dialog to show.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum JobEvent {
+    /// A line for the result label.
     Say(String),
+    /// Download progress, 0 to 100.
     Percent(u8),
 }
 
@@ -253,10 +319,14 @@ pub enum JobEvent {
 pub enum DownloadOutcome {
     /// Verified, renamed into place and recorded.
     Verified {
+        /// The package on disk.
         path: String,
+        /// The release tag.
         tag: String,
+        /// The package's SHA-256, hex.
         sha: String,
     },
+    /// Why the download was not kept.
     Problem(String),
 }
 
@@ -276,14 +346,13 @@ impl DownloadJob {
             return DownloadOutcome::Problem(format!("Could not fetch the checksums: {error}"));
         }
 
-        let expected = cr::sha256_for(&self.asset_name, &String::from_utf8_lossy(&sums.body))
-            .unwrap_or_default();
-        if expected.is_empty() {
+        let Some(expected) = cr::sha256_for(&self.asset_name, &String::from_utf8_lossy(&sums.body))
+        else {
             return DownloadOutcome::Problem(format!(
                 "The checksums file has no usable entry for {}, so there is nothing to verify against.",
                 self.asset_name
             ));
-        }
+        };
 
         // A file name from the API is used as a file name here, so it is held
         // to the same rule as a record read back from disk.
@@ -428,8 +497,11 @@ impl ClientUpdater {
         };
 
         if source_was_overridden(updater.settings.as_ref()) {
+            // Cleared rather than warned about at every opening: the C++
+            // client ignores such a row too, so nothing reads it.
+            updater.settings.set("UpdateSource", "");
             updater.say(
-                "A different update source is configured, and is being ignored: builds are only accepted from the repository above.",
+                "A different update source was configured, and has been cleared: builds are only accepted from the repositories this build names.",
                 true,
             );
         } else {
@@ -440,14 +512,26 @@ impl ClientUpdater {
         updater
     }
 
+    /// The release source in use (`UpdateSource`, or the default when not allowed).
     pub fn source(&self) -> String {
         source(self.settings.as_ref())
     }
 
+    /// What the dialog's Source line says: where the chosen build was
+    /// published, or before a check every repository that will be asked.
+    pub fn shown_source(&self) -> String {
+        match self.chosen.and_then(|i| self.offers.get(i)) {
+            Some(offer) => offer.source.clone(),
+            None => sources(self.settings.as_ref()).join(", "),
+        }
+    }
+
+    /// The running build's version.
     pub fn running(&self) -> Version {
         cr::parse(&self.env.running_version_text())
     }
 
+    /// The tooltip of the release source field.
     pub fn source_tooltip() -> &'static str {
         "Fixed in this build. A build is a program that runs on this machine, so where one may come from is not a setting."
     }
@@ -459,6 +543,7 @@ impl ClientUpdater {
         };
     }
 
+    /// Which buttons may be pressed now.
     pub fn buttons(&self) -> Buttons {
         let busy = self.busy;
         Buttons {
@@ -569,12 +654,14 @@ impl ClientUpdater {
         }
     }
 
+    /// The verified package, once downloaded; empty before.
     pub fn downloaded_path(&self) -> &str {
         &self.downloaded_path
     }
 
     // ---- which builds are there ---------------------------------------------
 
+    /// Starts a check: clears the list and returns the request to run off the UI.
     pub fn begin_check(&mut self) -> CheckJob {
         self.offers.clear();
         self.labels.clear();
@@ -588,50 +675,69 @@ impl ClientUpdater {
         self.notes = None;
         self.busy = true;
         self.progress = None;
-        let source = self.source();
-        self.say(format!("Asking {source}..."), false);
+        let sources = sources(self.settings.as_ref());
+        self.say(format!("Asking {}...", sources.join(" and ")), false);
 
-        let url = format!(
-            "{}/repos/{}/releases?per_page={}",
-            api_base(self.settings.as_ref()),
-            source,
-            RELEASES_LISTED
-        );
+        let base = api_base(self.settings.as_ref());
+        let token = token(self.settings.as_ref());
+        let requests = sources
+            .into_iter()
+            .map(|source| {
+                let url = format!("{base}/repos/{source}/releases?per_page={RELEASES_LISTED}");
+                (source, json_headers(Request::get(url), &token))
+            })
+            .collect();
         CheckJob {
             http: self.http.clone(),
-            request: json_headers(Request::get(url), &token(self.settings.as_ref())),
+            requests,
         }
     }
 
-    pub fn finish_check(&mut self, reply: http::Reply) {
+    /// Every source's answer, merged. A source that cannot be reached, or has
+    /// published nothing, is only reported when no other source has a build:
+    /// while releases move from one repository to the other, one of them is
+    /// expected to be empty or missing.
+    pub fn finish_check(&mut self, reply: CheckReply) {
         self.busy = false;
 
-        if let Some(error) = reply.error {
-            match reply.status {
-                404 => self.say(
-                    "No such repository, or it is private and needs a token.",
-                    true,
-                ),
-                401 | 403 => self.say(
-                    "The token was refused. It needs read access to that repository.",
-                    true,
-                ),
-                _ => self.say(format!("Could not reach it: {error}"), true),
+        let mut first_error: Option<http::Reply> = None;
+        let mut releases: Vec<(String, Value)> = Vec::new();
+        for (source, reply) in reply.replies {
+            if reply.error.is_some() {
+                first_error.get_or_insert(reply);
+                continue;
             }
-            return;
+            let document: Value = serde_json::from_slice(&reply.body).unwrap_or(Value::Null);
+            if let Value::Array(list) = document {
+                releases.extend(list.into_iter().map(|r| (source.clone(), r)));
+            }
         }
 
-        let document: Value = serde_json::from_slice(&reply.body).unwrap_or(Value::Null);
-        let releases = document.as_array().map(Vec::as_slice).unwrap_or(&[]);
         if releases.is_empty() {
-            self.say("That repository has published no releases yet.", true);
+            match first_error {
+                Some(reply) => {
+                    let error = reply.error.unwrap_or_default();
+                    match reply.status {
+                        404 => self.say(
+                            "No such repository, or it is private and needs a token.",
+                            true,
+                        ),
+                        401 | 403 => self.say(
+                            "The token was refused. It needs read access to that repository.",
+                            true,
+                        ),
+                        _ => self.say(format!("Could not reach it: {error}"), true),
+                    }
+                }
+                None => self.say("That repository has published no releases yet.", true),
+            }
             return;
         }
 
         let running = self.running();
         let mut without_package = 0;
 
-        for release in releases {
+        for (source, release) in &releases {
             // A draft is not published and a pre-release is not something to
             // offer a venue, in either direction.
             if json_bool(release, "draft") || json_bool(release, "prerelease") {
@@ -654,7 +760,14 @@ impl ClientUpdater {
                 continue;
             };
 
+            // Published in two places: the preferred source's copy, which
+            // came first, is the one offered.
+            if self.offers.iter().any(|o| o.tag.eq_ignore_ascii_case(&tag)) {
+                continue;
+            }
+
             let mut offer = Offer {
+                source: source.clone(),
                 tag,
                 version,
                 asset_name: String::new(),
@@ -849,6 +962,7 @@ impl ClientUpdater {
         }
     }
 
+    /// Takes the result of a download.
     pub fn finish_download(&mut self, outcome: DownloadOutcome) {
         self.busy = false;
         self.progress = None;
@@ -970,7 +1084,12 @@ impl ClientUpdater {
     pub fn start_install(&mut self) -> bool {
         let paths = self.script_paths("apply-update.cmd");
         let script = platform::file_path(&self.env.staging_folder(), "apply-update.cmd");
-        if std::fs::write(&script, scripts::updater_script(&paths)).is_err() {
+        if std::fs::write(
+            &script,
+            scripts::to_cmd_file(&scripts::updater_script(&paths)),
+        )
+        .is_err()
+        {
             self.say(
                 format!("Could not write the updater to {}", paths.folder),
                 true,
@@ -1008,12 +1127,14 @@ impl ClientUpdater {
         scripts::updater_script(&self.script_paths("apply-update.cmd"))
     }
 
+    /// The text of the script that puts the previous build back.
     pub fn restore_script_text(&self) -> String {
         scripts::restore_script(&self.script_paths("restore-previous.cmd"))
     }
 
     // ---- the build the last install replaced ------------------------------------
 
+    /// Whether an earlier install left a previous build to put back.
     pub fn has_previous_build(&self) -> bool {
         platform::exists(&platform::file_path(
             &self.env.staging_folder(),
@@ -1021,6 +1142,7 @@ impl ClientUpdater {
         ))
     }
 
+    /// Names the previous build, or empty when there is none.
     pub fn previous_build_text(&self) -> String {
         if !self.has_previous_build() {
             return String::new();
@@ -1038,6 +1160,7 @@ impl ClientUpdater {
         "an earlier build (its version was not recorded)".to_string()
     }
 
+    /// Put Back Previous's tooltip.
     pub fn previous_tooltip(&self) -> String {
         let previous = self.previous_build_text();
         if previous.is_empty() {
@@ -1049,6 +1172,7 @@ impl ClientUpdater {
         }
     }
 
+    /// The question to ask before putting the previous build back; None when there is none.
     pub fn prepare_restore(&self) -> Option<Confirm> {
         let previous = self.previous_build_text();
         if previous.is_empty() {
@@ -1070,7 +1194,12 @@ impl ClientUpdater {
     pub fn start_restore(&mut self) -> bool {
         let paths = self.script_paths("restore-previous.cmd");
         let script = platform::file_path(&self.env.staging_folder(), "restore-previous.cmd");
-        if std::fs::write(&script, scripts::restore_script(&paths)).is_err() {
+        if std::fs::write(
+            &script,
+            scripts::to_cmd_file(&scripts::restore_script(&paths)),
+        )
+        .is_err()
+        {
             self.say(
                 format!("Could not write the restore script to {}", paths.folder),
                 true,

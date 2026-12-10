@@ -10,23 +10,30 @@
 use std::collections::{HashMap, VecDeque};
 use std::path::Path;
 
-use crate::deps::{DeviceModel, LibraryModel, LibraryViewModel, OgrafManifest, PresetModel};
 use crate::events::LibraryEvent;
 use crate::panel::LibraryPanel;
+use crate::view_model::{DeviceModel, LibraryModel, LibraryViewModel, OgrafManifest, PresetModel};
 
 #[derive(Debug, Default, Clone)]
+/// A [`LibraryViewModel`] over plain data, for tests and the example.
 pub struct MockViewModel {
     /// Every library row, of any type, with `device_name` naming a device.
     pub library: Vec<LibraryModel>,
+    /// The presets, in insertion order.
     pub presets: Vec<PresetModel>,
+    /// The servers.
     pub devices: Vec<DeviceModel>,
+    /// The configuration rows.
     pub configuration: HashMap<String, String>,
+    /// Whether the panel is collapsed.
     pub collapsed: bool,
+    /// Events fired, oldest first.
     pub fired: VecDeque<LibraryEvent>,
     next_preset_id: i32,
 }
 
 impl MockViewModel {
+    /// An empty view model.
     pub fn new() -> Self {
         MockViewModel {
             next_preset_id: 1,

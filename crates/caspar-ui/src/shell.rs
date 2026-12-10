@@ -11,19 +11,46 @@ use crate::config::Config;
 use crate::menu::Command;
 use crate::theme::{self, Theme};
 
-/// `Version.h` of the C++ client this port follows.
+/// `Version.h`: the version this build calls itself everywhere (title, About,
+/// `--version`, the updater, the relay check-in, the startup markers).
+///
+/// The numbers continue the C++ client's, so the updater orders C++ and Rust
+/// builds in one sequence: `DEV_BUILD_ID` counts on from the C++ client's
+/// (321 when the port was made) and a C++ venue is only offered a Rust build
+/// numbered above the one it runs. Each release takes the next free number,
+/// whichever client it is; see docs/releasing.md. The release workflow and
+/// caspar-client's build script read these lines as text, so keep each on one
+/// line as `pub const NAME: type = value;`.
 pub mod version {
+    /// Major version.
     pub const MAJOR: u32 = 2;
+    /// Minor version.
     pub const MINOR: u32 = 3;
+    /// Revision.
     pub const REVISION: u32 = 1;
-    pub const DEV_BUILD_ID: &str = "321";
+    /// The build number.
+    pub const DEV_BUILD_ID: &str = "322";
+    /// The database schema version.
     pub const DATABASE_VERSION: &str = "262";
+    /// The last build of the C++ client when this port took over its numbers.
+    /// Rust builds are numbered above it, so C++ venues are offered them.
+    pub const LAST_CPP_BUILD: u32 = 321;
+    /// `BUILD_VERSION`: the commit, `git rev-parse --short=10`, or "N/A".
+    pub const BUILD_VERSION: &str = env!("CASPAR_GIT_VERSION");
+    /// `BUILD_TIMESTAMP`: the commit's date (`git log --format=%ai`), or "".
+    pub const BUILD_TIMESTAMP: &str = env!("CASPAR_GIT_TIMESTAMP");
+
+    /// `QCoreApplication::applicationVersion()`, as `Main.cpp` sets it:
+    /// `"2.3.1.<commit>"`. `--version` prints it after the application name.
+    pub fn application_version() -> String {
+        format!("{MAJOR}.{MINOR}.{REVISION}.{BUILD_VERSION}")
+    }
 }
 
 /// The window title's first part (`MainWindow.ui` `windowTitle`).
 pub const APPLICATION_NAME: &str = "CasparCG Client";
 
-/// `MainWindow` constructor: "CasparCG Client v2.3.1 build 321", and
+/// `MainWindow` constructor: "CasparCG Client v2.3.1 build 322", and
 /// " - SAFE START" after it in a safe start.
 pub fn window_title(safe_start: bool) -> String {
     let mut title = format!(
@@ -39,9 +66,14 @@ pub fn window_title(safe_start: bool) -> String {
     title
 }
 
+/// `StatusbarEvent`'s default timeout: a message with none given stays three
+/// seconds.
+pub const DEFAULT_STATUS_TIMEOUT_MS: u64 = 3000;
+
 /// A status bar message (`StatusbarEvent`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StatusMessage {
+    /// The text.
     pub text: String,
     /// How long it stays; `None` until replaced.
     pub timeout: Option<Duration>,
@@ -50,7 +82,13 @@ pub struct StatusMessage {
 }
 
 impl StatusMessage {
+    /// `StatusbarEvent(message)`: up for the default three seconds.
     pub fn new(text: impl Into<String>) -> Self {
+        Self::timed(text, DEFAULT_STATUS_TIMEOUT_MS)
+    }
+
+    /// `StatusbarEvent(message, 0)`: up until the next message replaces it.
+    pub fn sticky(text: impl Into<String>) -> Self {
         Self {
             text: text.into(),
             timeout: None,
@@ -58,6 +96,17 @@ impl StatusMessage {
         }
     }
 
+    /// A message with the timeout a `StatusbarEvent` carries: 0 or less stays
+    /// until replaced.
+    pub fn with_timeout_ms(text: impl Into<String>, ms: i64) -> Self {
+        if ms > 0 {
+            Self::timed(text, ms as u64)
+        } else {
+            Self::sticky(text)
+        }
+    }
+
+    /// A message that goes after `ms` milliseconds.
     pub fn timed(text: impl Into<String>, ms: u64) -> Self {
         Self {
             text: text.into(),
@@ -66,6 +115,7 @@ impl StatusMessage {
         }
     }
 
+    /// Drawn as a warning.
     pub fn important(mut self) -> Self {
         self.important = true;
         self
@@ -75,32 +125,52 @@ impl StatusMessage {
 /// What the window must do after a command.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Effect {
+    /// Nothing.
     None,
+    /// Close the window.
     Quit,
+    /// Go in or out of full screen.
     ToggleFullscreen,
+    /// Build the panel layout again.
     RebuildLayout,
+    /// Apply the theme and fonts again.
     Restyle,
+    /// Open Settings.
     ShowSettings,
+    /// Open About.
     ShowAbout,
 }
 
 /// A server and its channels, as the panic clear sees them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PanicTarget {
+    /// The server's name.
     pub name: String,
+    /// Whether it is connected.
     pub connected: bool,
+    /// How many channels it has.
     pub channels: i32,
 }
 
+/// The window's own state: settings, appearance, modes, locks and status messages (`MainWindow`).
 pub struct Shell {
+    /// The settings.
     pub config: Config,
+    /// Settings > Appearance.
     pub appearance: Appearance,
+    /// The theme.
     pub theme: Theme,
+    /// The font size in pixels.
     pub font_px: f32,
+    /// This start is a safe start.
     pub safe_start: bool,
+    /// Show a border around preview items.
     pub show_preview_border: bool,
+    /// PVW mode is on.
     pub preview_mode: bool,
+    /// The preview modifier key is held.
     pub preview_modifier_held: bool,
+    /// STEP mode is on.
     pub autostep: bool,
     /// Ticked state of the checkable menu entries.
     pub checked: BTreeSet<Command>,
@@ -108,11 +178,15 @@ pub struct Shell {
     pub locked: BTreeMap<i32, Vec<String>>,
     /// Commands for the parts of the client that are not ported yet.
     pub queued: Vec<Command>,
+    /// Status bar messages, oldest first.
     pub status: Vec<StatusMessage>,
+    /// `QMessageBox::information` boxes to show, oldest first: (title, text).
+    pub notices: Vec<(String, String)>,
     panic_armed_at: Option<u64>,
 }
 
 impl Shell {
+    /// A shell over `config`.
     pub fn new(config: Config, safe_start: bool) -> Self {
         let mut shell = Self {
             appearance: Appearance::load(&config),
@@ -131,6 +205,7 @@ impl Shell {
             locked: BTreeMap::new(),
             queued: Vec::new(),
             status: Vec::new(),
+            notices: Vec::new(),
             panic_armed_at: None,
         };
         if shell.config.get("SimpleMode") == "true" {
@@ -139,6 +214,7 @@ impl Shell {
         shell
     }
 
+    /// The window title.
     pub fn title(&self) -> String {
         window_title(self.safe_start)
     }
@@ -170,6 +246,7 @@ impl Shell {
         Some(format!("\u{1f512} Locked: {}", parts.join(", ")))
     }
 
+    /// Whether a checkable menu entry is ticked.
     pub fn is_checked(&self, command: Command) -> bool {
         self.checked.contains(&command)
     }
@@ -306,11 +383,45 @@ mod tests {
 
     #[test]
     fn title_carries_version_and_build() {
-        assert_eq!(window_title(false), "CasparCG Client v2.3.1 build 321");
+        assert_eq!(window_title(false), "CasparCG Client v2.3.1 build 322");
         assert_eq!(
             window_title(true),
-            "CasparCG Client v2.3.1 build 321 - SAFE START"
+            "CasparCG Client v2.3.1 build 322 - SAFE START"
         );
+    }
+
+    #[test]
+    fn rust_builds_are_numbered_above_the_cpp_ones() {
+        let build: u32 = version::DEV_BUILD_ID.parse().unwrap();
+        assert!(build > version::LAST_CPP_BUILD);
+    }
+
+    #[test]
+    fn the_database_version_is_caspar_dbs() {
+        assert_eq!(
+            version::DATABASE_VERSION,
+            caspar_db::DATABASE_VERSION.to_string()
+        );
+    }
+
+    #[test]
+    fn the_crate_version_is_the_client_version() {
+        assert_eq!(
+            env!("CARGO_PKG_VERSION"),
+            format!(
+                "{}.{}.{}",
+                version::MAJOR,
+                version::MINOR,
+                version::REVISION
+            )
+        );
+    }
+
+    #[test]
+    fn application_version_ends_with_the_commit() {
+        let v = version::application_version();
+        assert_eq!(v, format!("2.3.1.{}", version::BUILD_VERSION));
+        assert!(!version::BUILD_VERSION.is_empty());
     }
 
     #[test]
@@ -354,6 +465,26 @@ mod tests {
         assert_eq!(
             s.status.last().map(|m| m.text.as_str()),
             Some("STEP toggle: 0 \u{2192} 1")
+        );
+        // StatusbarEvent's default: both go after three seconds, as in the
+        // original, rather than staying until the next message.
+        assert!(s
+            .status
+            .iter()
+            .all(|m| m.timeout == Some(Duration::from_millis(3000)) && !m.important));
+    }
+
+    #[test]
+    fn a_message_without_a_timeout_stays_three_seconds() {
+        assert_eq!(
+            StatusMessage::new("Opening rundown...").timeout,
+            Some(Duration::from_millis(DEFAULT_STATUS_TIMEOUT_MS))
+        );
+        assert_eq!(StatusMessage::with_timeout_ms("x", 0).timeout, None);
+        assert_eq!(StatusMessage::with_timeout_ms("x", -1).timeout, None);
+        assert_eq!(
+            StatusMessage::with_timeout_ms("x", 4000).timeout,
+            Some(Duration::from_millis(4000))
         );
     }
 

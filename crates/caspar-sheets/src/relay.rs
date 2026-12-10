@@ -13,9 +13,13 @@
 //! its signals become return values, and `progress` lines go to a broadcast
 //! channel ([`RelayClient::subscribe`]).
 
-use crate::deps::{self, check_in_target, Settings, TemplatePacks};
 use crate::qjson;
 use crate::resolver::percent_encode;
+use crate::settings::Settings;
+use crate::template_packs::{self, TemplatePacks};
+use caspar_common::check_in_target;
+use caspar_common::git_blob_sha::git_blob_sha_of as git_blob_sha;
+use caspar_ops::template_installer::{host_name as machine_host_name, pretty_product_name};
 use md5::Md5;
 use serde_json::{json, Map, Value};
 use sha1::{Digest, Sha1};
@@ -42,14 +46,18 @@ pub const NO_PACKS: &str = "\u{1}none";
 /// One pack as the source lists it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PackListing {
+    /// The pack's name.
     pub name: String,
+    /// Its version.
     pub version: String,
+    /// How many files it has.
     pub files: usize,
 }
 
 /// The answer to [`RelayClient::list_packs`].
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PacksListed {
+    /// The packs listed.
     pub packs: Vec<PackListing>,
     /// What the source assigns this machine.
     pub assigned_here: Vec<String>,
@@ -64,22 +72,27 @@ pub fn worth_retrying(http_status: u16) -> bool {
 
 // ---- settings ----
 
+/// Whether templates come from a relay (`RelayEnabled`).
 pub fn is_enabled(settings: &dyn Settings) -> bool {
     settings.get("RelayEnabled") == "true"
 }
 
+/// The relay's address (`RelayUrl`).
 pub fn url(settings: &dyn Settings) -> String {
     settings.get("RelayUrl").trim().to_string()
 }
 
+/// The relay's token (`RelayToken`).
 pub fn token(settings: &dyn Settings) -> String {
     settings.get("RelayToken").trim().to_string()
 }
 
+/// Where this client checks in (`RelayCheckInUrl`).
 pub fn check_in_url(settings: &dyn Settings) -> String {
     settings.get("RelayCheckInUrl").trim().to_string()
 }
 
+/// The check-in token (`RelayCheckInToken`).
 pub fn check_in_token(settings: &dyn Settings) -> String {
     settings.get("RelayCheckInToken").trim().to_string()
 }
@@ -93,6 +106,7 @@ pub fn heartbeat_minutes(settings: &dyn Settings) -> i32 {
     }
 }
 
+/// How many files a poll fetches at most (`RelayFilesPerPoll`).
 pub fn files_per_poll(settings: &dyn Settings) -> usize {
     match qtcompat::to_int(settings.get("RelayFilesPerPoll").trim()) {
         Some(n) if n > 0 => n as usize,
@@ -100,6 +114,7 @@ pub fn files_per_poll(settings: &dyn Settings) -> usize {
     }
 }
 
+/// Minutes between polls (`RelayPollMinutes`).
 pub fn poll_minutes(settings: &dyn Settings) -> i32 {
     match qtcompat::to_int(&settings.get("RelayPollMinutes")) {
         Some(n) if n > 0 => n,
@@ -119,10 +134,12 @@ pub fn pack_filter(settings: &dyn Settings) -> Vec<String> {
         .collect()
 }
 
+/// Whether the packs followed are chosen here rather than by the source (`RelayPacksLocal`).
 pub fn packs_decided_locally(settings: &dyn Settings) -> bool {
     settings.get("RelayPacksLocal") == "true"
 }
 
+/// Whether the relay address is a `github:` one.
 pub fn is_github(settings: &dyn Settings) -> bool {
     url(settings).to_lowercase().starts_with("github:")
 }
@@ -256,19 +273,22 @@ pub fn packs_for_machine(
     pack_filter(settings)
 }
 
+/// The packs `assignments` give this machine.
 pub fn assigned_packs(assignments: &Map<String, Value>) -> Vec<String> {
-    assigned_packs_for(assignments, &deps::machine_host_name())
+    assigned_packs_for(assignments, &machine_host_name())
 }
 
+/// The packs this machine follows: chosen locally or assigned.
 pub fn packs_for_this_machine(
     settings: &dyn Settings,
     assignments: &Map<String, Value>,
 ) -> Vec<String> {
-    packs_for_machine(settings, assignments, &deps::machine_host_name())
+    packs_for_machine(settings, assignments, &machine_host_name())
 }
 
+/// Whether `assignments` names this machine.
 pub fn source_names_this_machine(assignments: &Map<String, Value>) -> bool {
-    source_names_machine(assignments, &deps::machine_host_name())
+    source_names_machine(assignments, &machine_host_name())
 }
 
 fn contains_case_insensitive(list: &[String], name: &str) -> bool {
@@ -287,12 +307,13 @@ pub fn pack_of_tree_path(path: &str) -> String {
         return String::new();
     }
     let pack = &path[..slash];
-    if pack.starts_with('.') || !deps::is_safe_segment(pack) {
+    if pack.starts_with('.') || !template_packs::is_safe_segment(pack) {
         return String::new();
     }
     pack.to_string()
 }
 
+/// The packs in a relay manifest.
 pub fn packs_in_manifest(manifest_json: &[u8]) -> Vec<PackListing> {
     let document = qjson::parse_object(manifest_json);
     qjson::array(document.get("packs"))
@@ -309,6 +330,7 @@ pub fn packs_in_manifest(manifest_json: &[u8]) -> Vec<PackListing> {
         .collect()
 }
 
+/// The packs in a GitHub tree listing.
 pub fn packs_in_tree(tree_json: &[u8]) -> Vec<PackListing> {
     let mut packs: Vec<PackListing> = Vec::new();
     let document = qjson::parse_object(tree_json);
@@ -336,12 +358,16 @@ pub fn packs_in_tree(tree_json: &[u8]) -> Vec<PackListing> {
 /// One file to fetch.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Wanted {
+    /// The pack the file is in.
     pub pack: String,
+    /// Its path inside the pack.
     pub relative_path: String,
     /// What the listing promised: a plain sha1 from a relay, a Git blob hash
     /// from GitHub. The bytes must match it.
     pub sha1: String,
+    /// Its size in bytes.
     pub bytes: i64,
+    /// How many times it has been fetched.
     pub attempts: u32,
 }
 
@@ -388,6 +414,7 @@ pub struct RelayClient {
 }
 
 impl RelayClient {
+    /// A client reading `settings` and installing through `packs`.
     pub fn new(settings: Arc<dyn Settings>, packs: Arc<dyn TemplatePacks>) -> Self {
         Self {
             settings,
@@ -403,7 +430,7 @@ impl RelayClient {
             progress: broadcast::channel(1024).0,
             version: Arc::new(Mutex::new((String::new(), String::new()))),
             timer: Arc::new(Mutex::new(None)),
-            host: Arc::new(deps::machine_host_name()),
+            host: Arc::new(machine_host_name()),
         }
     }
 
@@ -417,14 +444,17 @@ impl RelayClient {
         *self.version.lock().unwrap() = (version.trim().to_string(), build.trim().to_string());
     }
 
+    /// Whether a poll is running.
     pub fn is_busy(&self) -> bool {
         self.status.lock().unwrap().busy
     }
 
+    /// When the last poll ran.
     pub fn last_run(&self) -> Option<chrono::DateTime<chrono::Local>> {
         self.status.lock().unwrap().ran_at
     }
 
+    /// What the last poll did.
     pub fn last_summary(&self) -> String {
         self.status.lock().unwrap().summary.clone()
     }
@@ -466,6 +496,7 @@ impl RelayClient {
         }));
     }
 
+    /// Stops polling.
     pub fn stop(&self) {
         if let Some(task) = self.timer.lock().unwrap().take() {
             task.abort();
@@ -634,8 +665,8 @@ impl RelayClient {
             let reply =
                 Self::send(self.request_accepting(&url, "application/vnd.github.raw")).await;
             if reply.status == 200 {
-                match serde_json::from_slice::<Value>(&reply.body) {
-                    Ok(Value::Object(o)) => assignments = o,
+                match qjson::parse(&reply.body) {
+                    Some(Value::Object(o)) => assignments = o,
                     _ => self
                         .say("  assignments.json is not a JSON object; using the local pack list"),
                 }
@@ -663,25 +694,23 @@ impl RelayClient {
 
         let result = match self.fetch_listing().await {
             Err(why) => Err(why),
-            Ok(Listing::Relay(manifest)) => match serde_json::from_slice::<Value>(&manifest) {
-                Ok(Value::Object(document)) => Ok((
+            Ok(Listing::Relay(manifest)) => match qjson::parse(&manifest) {
+                Some(Value::Object(document)) => Ok((
                     packs_in_manifest(&manifest),
                     qjson::object(document.get("assignments")),
                 )),
                 _ => Err("the relay did not answer with a manifest".to_string()),
             },
-            Ok(Listing::GitHub(tree, assignments)) => {
-                match serde_json::from_slice::<Value>(&tree) {
-                    Ok(Value::Object(document)) => {
-                        if qjson::to_bool(document.get("truncated")) {
-                            Err("the repository is too large for one tree listing".to_string())
-                        } else {
-                            Ok((packs_in_tree(&tree), assignments))
-                        }
+            Ok(Listing::GitHub(tree, assignments)) => match qjson::parse(&tree) {
+                Some(Value::Object(document)) => {
+                    if qjson::to_bool(document.get("truncated")) {
+                        Err("the repository is too large for one tree listing".to_string())
+                    } else {
+                        Ok((packs_in_tree(&tree), assignments))
                     }
-                    _ => Err("GitHub did not answer with a tree".to_string()),
                 }
-            }
+                _ => Err("GitHub did not answer with a tree".to_string()),
+            },
         };
 
         self.status.lock().unwrap().busy = false;
@@ -718,8 +747,8 @@ impl RelayClient {
     /// What the relay has, minus what this machine already has. `Some(note)` ends
     /// the poll there.
     fn plan_from(&self, poll: &mut Poll, manifest_json: &[u8]) -> Option<String> {
-        let document = match serde_json::from_slice::<Value>(manifest_json) {
-            Ok(Value::Object(o)) => o,
+        let document = match qjson::parse(manifest_json) {
+            Some(Value::Object(o)) => o,
             _ => return Some("the relay did not answer with a manifest".into()),
         };
         let wanted_packs = packs_for_machine(
@@ -758,10 +787,10 @@ impl RelayClient {
                 let file = qjson::object(Some(entry));
                 let path = qjson::to_string(file.get("path")).replace('\\', "/");
                 let sha1 = qjson::to_string(file.get("sha1"));
-                if path.is_empty() || sha1.is_empty() || deps::is_protected(&path) {
+                if path.is_empty() || sha1.is_empty() || template_packs::is_protected(&path) {
                     continue;
                 }
-                if !deps::is_safe_relative_path(&path) {
+                if !template_packs::is_safe_relative_path(&path) {
                     self.say(&format!("  {name} / {path} refused: not a usable path"));
                     continue;
                 }
@@ -799,8 +828,8 @@ impl RelayClient {
         tree_json: &[u8],
         assignments: &Map<String, Value>,
     ) -> Option<String> {
-        let root = match serde_json::from_slice::<Value>(tree_json) {
-            Ok(Value::Object(o)) => o,
+        let root = match qjson::parse(tree_json) {
+            Some(Value::Object(o)) => o,
             _ => return Some("GitHub did not answer with a tree".into()),
         };
         if qjson::to_bool(root.get("truncated")) {
@@ -849,10 +878,10 @@ impl RelayClient {
                 .insert(pack.clone(), digest[..12].to_string());
 
             for (relative, sha) in entries {
-                if relative.is_empty() || sha.is_empty() || deps::is_protected(relative) {
+                if relative.is_empty() || sha.is_empty() || template_packs::is_protected(relative) {
                     continue;
                 }
-                if !deps::is_safe_relative_path(relative) {
+                if !template_packs::is_safe_relative_path(relative) {
                     self.say(&format!("  {pack} / {relative} refused: not a usable path"));
                     continue;
                 }
@@ -969,7 +998,7 @@ impl RelayClient {
                 }
 
                 let actual = if github {
-                    deps::git_blob_sha(&reply.body)
+                    git_blob_sha(&reply.body)
                 } else {
                     hex::encode(Sha1::digest(&reply.body))
                 };
@@ -1049,7 +1078,7 @@ impl RelayClient {
             .collect();
         let mut body = Map::new();
         body.insert("host".into(), json!(*self.host));
-        body.insert("os".into(), json!(deps::pretty_product_name()));
+        body.insert("os".into(), json!(pretty_product_name()));
         body.insert("packs".into(), Value::Object(packs));
         let (version, build) = self.version.lock().unwrap().clone();
         if !version.is_empty() {

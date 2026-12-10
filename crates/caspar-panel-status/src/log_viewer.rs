@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use chrono::NaiveDate;
 use egui::RichText;
 
-use crate::deps::log_lines::{self, Entry, Filter, Reader};
+use caspar_common::log_lines::{self, Entry, Filter, Reader};
 
 /// The newest this many matching entries are shown.
 pub const SHOWN: usize = 5000;
@@ -94,13 +94,16 @@ pub fn view(
 /// One open log, read as it grows.
 #[derive(Debug, Default)]
 pub struct LogFile {
+    /// The log file; `None` when there is none for the day.
     pub path: Option<PathBuf>,
+    /// The entries read so far.
     pub entries: Vec<Entry>,
     reader: Reader,
     read_to: u64,
 }
 
 impl LogFile {
+    /// Opens `path` and reads what is there.
     pub fn open(path: Option<PathBuf>) -> Self {
         LogFile {
             path,
@@ -150,13 +153,15 @@ impl LogFile {
 
     /// The entry still being written, so following is not one behind.
     pub fn writing(&self) -> Option<Entry> {
-        self.reader.peek()
+        self.reader.peek().cloned()
     }
 }
 
 /// What the log viewer asks of the rest of the client.
 pub trait LogViewerHost {
+    /// The time now, in milliseconds.
     fn now_ms(&self) -> i64;
+    /// Today's date.
     fn today(&self) -> NaiveDate;
     /// Opens the log folder in the file manager.
     fn open_folder(&mut self, folder: &Path);
@@ -164,7 +169,9 @@ pub trait LogViewerHost {
 
 /// The log viewer window.
 pub struct LogViewer {
+    /// The log folder.
     pub folder: PathBuf,
+    /// Whether the window is open.
     pub open: bool,
     days: Vec<(String, PathBuf)>,
     day: usize,
@@ -178,6 +185,7 @@ pub struct LogViewer {
 }
 
 impl LogViewer {
+    /// A viewer over `folder`, showing `today`'s log.
     pub fn new(folder: PathBuf, today: NaiveDate) -> Self {
         let mut viewer = LogViewer {
             folder,
@@ -229,6 +237,7 @@ impl LogViewer {
         );
     }
 
+    /// Draws the window, if open.
     pub fn show(&mut self, ctx: &egui::Context, host: &mut dyn LogViewerHost) {
         let now = host.now_ms();
         let today = host.today();

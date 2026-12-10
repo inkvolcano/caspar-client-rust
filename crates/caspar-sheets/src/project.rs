@@ -5,7 +5,8 @@
 //! Sheets panel and the template data resolver both read from here, so a project
 //! is discovered once and described the same way everywhere.
 
-use crate::deps::{template_scan, Settings};
+use crate::settings::Settings;
+use caspar_common::template_scan;
 use regex::Regex;
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
@@ -18,7 +19,9 @@ pub struct SheetsProject {
     pub name: String,
     /// The project folder.
     pub folder: String,
+    /// The Google spreadsheet's id.
     pub spreadsheet_id: String,
+    /// The API key it is read with.
     pub api_key: String,
     /// Device whose template path contains this project.
     pub device_name: String,
@@ -31,6 +34,7 @@ pub struct SheetsProject {
 }
 
 impl SheetsProject {
+    /// Whether it names a spreadsheet.
     pub fn is_valid(&self) -> bool {
         !self.spreadsheet_id.is_empty()
     }
@@ -126,6 +130,7 @@ pub struct SheetsProjectRegistry {
 }
 
 impl SheetsProjectRegistry {
+    /// An empty registry.
     pub fn new() -> Self {
         Self::default()
     }
@@ -190,6 +195,7 @@ impl SheetsProjectRegistry {
         }
     }
 
+    /// The projects found.
     pub fn projects(&self) -> &[SheetsProject] {
         &self.discovered
     }
@@ -213,6 +219,7 @@ impl SheetsProjectRegistry {
         }
     }
 
+    /// The project reading `spreadsheet_id`; a default one when none does.
     pub fn project_by_spreadsheet_id(&self, spreadsheet_id: &str) -> SheetsProject {
         self.discovered
             .iter()

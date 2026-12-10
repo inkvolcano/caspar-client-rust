@@ -29,7 +29,8 @@ impl SemanticColor {
 
 macro_rules! colors {
     ($($name:ident = $value:literal;)*) => {
-        $(pub const $name: SemanticColor = SemanticColor { constant: stringify!($name), value: $value };)*
+        $(#[doc = concat!("`Color::", stringify!($name), "`: ", $value, ".")]
+        pub const $name: SemanticColor = SemanticColor { constant: stringify!($name), value: $value };)*
         /// Every `Color::` constant, in Global.h order.
         pub const ALL: &[SemanticColor] = &[$($name),*];
     };

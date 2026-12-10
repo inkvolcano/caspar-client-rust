@@ -1,0 +1,251 @@
+//! The real window: `startup_first_frame_ms`, `startup_rundown_2000_ms` and
+//! the idle figures. The built `caspar-client` is started in a home folder of
+//! its own, the way an operator starts it, and reports its first frame
+//! through `CASPAR_PERF_FIRST_FRAME_FILE` (caspar-ui `src/perf.rs`).
+//!
+//! * Startup is timed here, from spawning the process to the file appearing:
+//!   loading the program, the database, the layout and the window (and the
+//!   rundown, when one is named), up to the first frame built. A first start
+//!   that is not timed makes the database and is closed the normal way (the
+//!   smoke test's quit file, caspar-ui `src/smoke.rs`); every timed start
+//!   runs in a fresh copy of that home folder and is killed at its first
+//!   frame, so it is a venue's every-day start and never a safe-mode start
+//!   after an unclean exit, nor held up by a save prompt on the way out.
+//! * Idle: started with the 2,000-item rundown, left alone past the start-up
+//!   timers (What's New comes at 10 s), then CPU and memory are read over
+//!   the idle period. No hook asks for frames in this run; the process is
+//!   killed at the end and its home folder thrown away.
+
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+use crate::procstat;
+
+/// The longest a start may take before the round fails.
+const START_TIMEOUT: Duration = Duration::from_secs(60);
+/// How long a close may take.
+const CLOSE_TIMEOUT: Duration = Duration::from_secs(30);
+/// Left alone this long before the idle period starts.
+pub const SETTLE: Duration = Duration::from_secs(15);
+
+/// The variable the smoke test's quit hook reads (caspar-ui `src/smoke.rs`).
+const QUIT_FILE_VAR: &str = "CASPAR_SMOKE_QUIT_FILE";
+/// The variable the first-frame hook reads (caspar-ui `src/perf.rs`).
+const FIRST_FRAME_FILE_VAR: &str = "CASPAR_PERF_FIRST_FRAME_FILE";
+
+/// Whether a window can be opened here: on Linux, a display.
+pub fn display_available() -> bool {
+    if cfg!(target_os = "linux") {
+        std::env::var_os("DISPLAY").is_some_and(|d| !d.is_empty())
+            || std::env::var_os("WAYLAND_DISPLAY").is_some_and(|d| !d.is_empty())
+    } else {
+        true
+    }
+}
+
+/// A client started in `home`.
+struct Started {
+    child: Child,
+    first_frame: PathBuf,
+    quit: Option<PathBuf>,
+    spawned: Instant,
+}
+
+fn start(
+    client: &Path,
+    home: &Path,
+    rundown: Option<&Path>,
+    quit_hook: bool,
+    round: usize,
+) -> Result<Started, String> {
+    let first_frame = home.join(format!("first-frame-{round}"));
+    let quit = quit_hook.then(|| home.join(format!("quit-{round}")));
+    for file in [Some(&first_frame), quit.as_ref()].into_iter().flatten() {
+        let _ = std::fs::remove_file(file);
+    }
+    let mut command = Command::new(client);
+    if let Some(rundown) = rundown {
+        command.arg("--rundown").arg(rundown);
+    }
+    command
+        .env("HOME", home)
+        .env("USERPROFILE", home)
+        .env("XDG_CONFIG_HOME", home.join(".config"))
+        .env("XDG_DATA_HOME", home.join(".local/share"))
+        .env(FIRST_FRAME_FILE_VAR, &first_frame)
+        .env_remove(QUIT_FILE_VAR)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    if let Some(quit) = &quit {
+        command.env(QUIT_FILE_VAR, quit);
+    }
+    let spawned = Instant::now();
+    let child = command
+        .spawn()
+        .map_err(|e| format!("{}: {e}", client.display()))?;
+    Ok(Started {
+        child,
+        first_frame,
+        quit,
+        spawned,
+    })
+}
+
+impl Started {
+    /// Waits for the first frame; milliseconds from spawning.
+    fn first_frame(&mut self) -> Result<f64, String> {
+        loop {
+            if self.first_frame.exists() {
+                return Ok(self.spawned.elapsed().as_secs_f64() * 1000.0);
+            }
+            if let Ok(Some(status)) = self.child.try_wait() {
+                return Err(format!(
+                    "the client exited before its first frame ({status})"
+                ));
+            }
+            if self.spawned.elapsed() > START_TIMEOUT {
+                let _ = self.child.kill();
+                let _ = self.child.wait();
+                return Err(format!(
+                    "no first frame within {} s",
+                    START_TIMEOUT.as_secs()
+                ));
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    /// Closes it the normal way (the quit file), or kills it when it was
+    /// started without the hook or does not close in time.
+    fn close(mut self) -> Result<(), String> {
+        let Some(quit) = &self.quit else {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+            return Ok(());
+        };
+        std::fs::write(quit, b"").map_err(|e| e.to_string())?;
+        let asked = Instant::now();
+        loop {
+            match self.child.try_wait() {
+                Ok(Some(status)) if status.success() => return Ok(()),
+                Ok(Some(status)) => return Err(format!("the client closed with {status}")),
+                Ok(None) if asked.elapsed() > CLOSE_TIMEOUT => {
+                    let _ = self.child.kill();
+                    let _ = self.child.wait();
+                    return Err(format!(
+                        "the client did not close within {} s",
+                        CLOSE_TIMEOUT.as_secs()
+                    ));
+                }
+                Ok(None) => std::thread::sleep(Duration::from_millis(20)),
+                Err(e) => return Err(e.to_string()),
+            }
+        }
+    }
+}
+
+/// A home folder with its database made by a first, untimed start.
+fn prepared_home(client: &Path, parent: &Path, name: &str) -> Result<PathBuf, String> {
+    let home = parent.join(name);
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).map_err(|e| e.to_string())?;
+    let mut first = start(client, &home, None, true, 0)?;
+    first.first_frame()?;
+    first.close()?;
+    for leftover in ["first-frame-0", "quit-0"] {
+        let _ = std::fs::remove_file(home.join(leftover));
+    }
+    Ok(home)
+}
+
+/// Copies a folder and everything in it.
+fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_dir(&entry.path(), &target)?;
+        } else {
+            std::fs::copy(entry.path(), &target)?;
+        }
+    }
+    Ok(())
+}
+
+/// One timed start in a fresh copy of `template`.
+fn timed_start(
+    client: &Path,
+    template: &Path,
+    rundown: Option<&Path>,
+    round: usize,
+) -> Result<f64, String> {
+    let home = template.with_file_name(format!("home-round-{round}"));
+    let _ = std::fs::remove_dir_all(&home);
+    copy_dir(template, &home).map_err(|e| e.to_string())?;
+    let mut started = start(client, &home, rundown, false, round)?;
+    let ms = started.first_frame();
+    let _ = started.close();
+    let _ = std::fs::remove_dir_all(&home);
+    ms
+}
+
+/// Start-up times: `rounds` starts with no rundown and `rounds` with the
+/// rundown at `rundown`, alternating.
+pub fn startup(
+    client: &Path,
+    dir: &Path,
+    rundown: &Path,
+    rounds: usize,
+) -> Result<(Vec<f64>, Vec<f64>), String> {
+    let template = prepared_home(client, dir, "home-startup")?;
+    let mut plain = Vec::new();
+    let mut with_rundown = Vec::new();
+    // One of each untimed first: the program and fonts into the file cache.
+    timed_start(client, &template, None, 0)?;
+    timed_start(client, &template, Some(rundown), 0)?;
+    for round in 1..=rounds {
+        plain.push(timed_start(client, &template, None, round)?);
+        with_rundown.push(timed_start(client, &template, Some(rundown), round)?);
+    }
+    let _ = std::fs::remove_dir_all(&template);
+    Ok((plain, with_rundown))
+}
+
+/// What the idle run measured.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Idle {
+    /// CPU over the idle period, in percent of one core.
+    pub cpu_percent: f64,
+    /// Resident memory at its end, MB.
+    pub rss_mb: f64,
+    /// Resident memory growth over it, MB.
+    pub rss_growth_mb: f64,
+}
+
+/// One idle run of `seconds`, with the rundown open.
+pub fn idle(client: &Path, dir: &Path, rundown: &Path, seconds: u64) -> Result<Idle, String> {
+    let home = prepared_home(client, dir, "home-idle")?;
+    let mut started = start(client, &home, Some(rundown), false, 1)?;
+    let outcome = (|| {
+        started.first_frame()?;
+        std::thread::sleep(SETTLE);
+        let pid = started.child.id();
+        let unreadable = || format!("cannot read /proc/{pid}");
+        let before = procstat::read(Some(pid)).ok_or_else(unreadable)?;
+        let from = Instant::now();
+        std::thread::sleep(Duration::from_secs(seconds));
+        let after = procstat::read(Some(pid)).ok_or_else(unreadable)?;
+        let wall_ms = from.elapsed().as_secs_f64() * 1000.0;
+        Ok(Idle {
+            cpu_percent: (after.cpu_ms - before.cpu_ms) / wall_ms * 100.0,
+            rss_mb: after.rss_mb,
+            rss_growth_mb: after.rss_mb - before.rss_mb,
+        })
+    })();
+    started.close()?;
+    let _ = std::fs::remove_dir_all(&home);
+    outcome
+}

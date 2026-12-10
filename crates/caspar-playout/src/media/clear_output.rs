@@ -7,13 +7,20 @@ use super::{layer, Context};
 use crate::effect::{Effect, Scheduler};
 use crate::PlayoutType;
 
+/// The fields of `ClearOutputCommand` this item plays with.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ClearOutputCommand {
+    /// Channel on the server.
     pub channel: i32,
+    /// Video layer on the channel.
     pub videolayer: i32,
+    /// Delay before the item fires.
     pub delay: i32,
+    /// Duration of the item.
     pub duration: i32,
+    /// Whether the item is skipped when the rundown plays.
     pub disabled: bool,
+    /// Whether the item waits for the next `Next` trigger instead of firing on play.
     pub trigger_on_next: bool,
     /// Clear the channel (and its mixer) rather than one layer.
     pub clear_channel: bool,
@@ -28,17 +35,20 @@ impl Default for ClearOutputCommand {
             duration: 0,
             disabled: false,
             trigger_on_next: false,
-            clear_channel: false,
+            clear_channel: true,
         }
     }
 }
 
+/// A clear-output item (CLEAR of a layer or channel) as it plays out: its command and play state.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ClearOutput {
+    /// The item's command: the settings it plays with.
     pub command: ClearOutputCommand,
 }
 
 impl ClearOutput {
+    /// Creates a `ClearOutput` from the given parts.
     pub fn new(command: ClearOutputCommand) -> Self {
         ClearOutput { command }
     }
@@ -91,10 +101,12 @@ impl ClearOutput {
         }
     }
 
+    /// Runs the item's stop action and returns the effects to carry out.
     pub fn execute_stop(&mut self) -> Vec<Effect> {
         Self::cancel_both()
     }
 
+    /// Runs the item's clear videolayer action and returns the effects to carry out.
     pub fn execute_clear_videolayer(&mut self, ctx: &Context) -> Vec<Effect> {
         let mut out = Self::cancel_both();
         out.extend(layer::clear_videolayer(
@@ -108,6 +120,7 @@ impl ClearOutput {
         out
     }
 
+    /// Runs the item's clear channel action and returns the effects to carry out.
     pub fn execute_clear_channel(&mut self, ctx: &Context) -> Vec<Effect> {
         let mut out = Self::cancel_both();
         out.extend(layer::clear_channel(ctx, self.command.channel));

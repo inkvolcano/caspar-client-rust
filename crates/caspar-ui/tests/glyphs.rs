@@ -4,14 +4,22 @@
 use eframe::egui::{self, FontFamily, FontId};
 
 /// Characters in string and char literals (and `\u{...}` escapes) of the
-/// panel crates and this crate, outside comments.
+/// panel crates, caspar-ops, the Sheets panel and this crate, outside
+/// comments.
 fn drawn_characters() -> Vec<char> {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let mut files = Vec::new();
     for entry in std::fs::read_dir(&root).unwrap().flatten() {
         let name = entry.file_name().to_string_lossy().to_string();
-        if name == "caspar-ui" || name.starts_with("caspar-panel-") {
+        if name == "caspar-ui" || name == "caspar-ops" || name.starts_with("caspar-panel-") {
             collect(&entry.path().join("src"), &mut files);
+        }
+        // The Sheets panel and its actions dialog; the rest of the crate
+        // (PDF writer, wire formats) draws nothing.
+        if name == "caspar-sheets" {
+            for file in ["panel_ui.rs", "actions_dialog.rs"] {
+                files.push(entry.path().join("src").join(file));
+            }
         }
     }
     let mut chars = std::collections::BTreeSet::new();

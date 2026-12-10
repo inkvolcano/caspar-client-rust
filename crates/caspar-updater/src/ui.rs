@@ -13,9 +13,8 @@ use std::sync::{Arc, Mutex};
 use egui::{Color32, RichText};
 
 use crate::bug_report::{self, BugReportEnv, Shown};
-use crate::client_update::{self, ClientUpdater, Confirm, DownloadOutcome, Said};
-use crate::deps::{ClientFacts, Devices};
-use crate::http;
+use crate::client_update::{self, CheckReply, ClientUpdater, Confirm, DownloadOutcome, Said};
+use crate::host::{ClientFacts, Devices};
 use crate::platform;
 use crate::process_control::{self, Processes};
 use crate::server_download::{self, InstallOutcome, Listing, Row, ServerDownload};
@@ -23,6 +22,7 @@ use crate::server_download::{self, InstallOutcome, Listing, Row, ServerDownload}
 /// What the shell should do after a frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
+    /// Nothing.
     None,
     /// Close the dialog.
     Close,
@@ -83,12 +83,14 @@ fn drain<T>(queue: &Queue<T>) -> Vec<T> {
 // ---- Check for Updates -------------------------------------------------------
 
 enum UpdateEvent {
-    Checked(http::Reply),
+    Checked(CheckReply),
     Job(client_update::JobEvent),
     Downloaded(DownloadOutcome),
 }
 
+/// The Check for Updates dialog.
 pub struct UpdateDialog {
+    /// The state behind it.
     pub updater: ClientUpdater,
     runtime: tokio::runtime::Handle,
     events: Queue<UpdateEvent>,
@@ -96,6 +98,7 @@ pub struct UpdateDialog {
 }
 
 impl UpdateDialog {
+    /// A dialog over `updater`, running work on `runtime`.
     pub fn new(updater: ClientUpdater, runtime: tokio::runtime::Handle) -> Self {
         UpdateDialog {
             updater,
@@ -105,6 +108,7 @@ impl UpdateDialog {
         }
     }
 
+    /// The window title.
     pub fn title() -> &'static str {
         "Check for Updates"
     }
@@ -146,6 +150,7 @@ impl UpdateDialog {
         });
     }
 
+    /// Draws the dialog for one frame.
     pub fn ui(&mut self, ui: &mut egui::Ui) -> Action {
         for event in drain(&self.events) {
             match event {
@@ -163,7 +168,7 @@ impl UpdateDialog {
             ui.label(RichText::new(self.updater.env.running_version_text()).strong());
             ui.end_row();
             ui.label("Source:");
-            ui.label(self.updater.source())
+            ui.label(self.updater.shown_source())
                 .on_hover_text(ClientUpdater::source_tooltip());
             ui.end_row();
             ui.label("Build:");
@@ -289,7 +294,9 @@ enum ServerEvent {
     Switched(server_download::Said),
 }
 
+/// The Download CasparCG Server dialog.
 pub struct ServerDownloadDialog {
+    /// The state behind it.
     pub download: ServerDownload,
     runtime: tokio::runtime::Handle,
     processes: Arc<dyn Processes>,
@@ -303,6 +310,7 @@ pub struct ServerDownloadDialog {
 }
 
 impl ServerDownloadDialog {
+    /// A dialog over `download`, which starts listing builds at once.
     pub fn new(
         download: ServerDownload,
         runtime: tokio::runtime::Handle,
@@ -324,6 +332,7 @@ impl ServerDownloadDialog {
         dialog
     }
 
+    /// The window title.
     pub fn title(&self) -> String {
         self.download.title()
     }
@@ -395,6 +404,7 @@ impl ServerDownloadDialog {
         });
     }
 
+    /// Draws the dialog for one frame.
     pub fn ui(&mut self, ui: &mut egui::Ui) -> Action {
         let ctx = ui.ctx().clone();
         for event in drain(&self.events) {
@@ -640,6 +650,7 @@ pub struct BugReportDialog {
 }
 
 impl BugReportDialog {
+    /// Starts collecting on a worker thread.
     pub fn start(
         env: BugReportEnv,
         version_line: String,
@@ -659,6 +670,7 @@ impl BugReportDialog {
         BugReportDialog { result }
     }
 
+    /// Draws the dialog for one frame.
     pub fn ui(&mut self, ui: &mut egui::Ui) -> Action {
         let Some(shown) = self.result.lock().unwrap().clone() else {
             ui.label("Collecting a bug report...");

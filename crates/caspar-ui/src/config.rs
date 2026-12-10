@@ -11,11 +11,13 @@
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// The Configuration table, as name/value rows.
 pub struct Config {
     values: BTreeMap<String, String>,
 }
 
 impl Config {
+    /// No rows.
     pub fn new() -> Self {
         Self::default()
     }
@@ -30,6 +32,7 @@ impl Config {
         self.values.insert(name.into(), value.into());
     }
 
+    /// Every row, by name.
     pub fn iter(&self) -> impl Iterator<Item = (&str, &str)> {
         self.values.iter().map(|(k, v)| (k.as_str(), v.as_str()))
     }
@@ -44,6 +47,8 @@ impl Config {
             ("Theme", "Flat"),
             ("ShowPreviewBorder", "true"),
             ("ShowChannelHeaders", "true"),
+            // OscTimeWidget: a rundown row shows no in and out points.
+            ("DisableInAndOutPoints", "true"),
             ("LayoutColumnOrder", "panel1,mainwindow,panel2"),
             ("LayoutPanel1", "AudioLevels,Library,StatusBar"),
             (

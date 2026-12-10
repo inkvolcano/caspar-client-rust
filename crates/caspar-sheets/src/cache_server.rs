@@ -20,10 +20,11 @@
 //! close. [`parse_request`], [`handle`] and [`Response::to_bytes`] are pure, so
 //! the bytes are compared against the original (`server.golden`).
 
-use crate::deps::{Settings, TemplatePacks};
 use crate::project::file_path;
 use crate::qjson;
 use crate::resolver::SheetDataResolver;
+use crate::settings::Settings;
+use crate::template_packs::TemplatePacks;
 use chrono::{DateTime, Utc};
 use regex::Regex;
 use serde_json::{json, Value};
@@ -35,17 +36,24 @@ use tokio::net::TcpStream;
 
 /// The live run sheet as the server needs it (`LiveRunSheet`).
 pub trait RunSheetPages: Send + Sync {
+    /// Whether the live run sheet is on.
     fn is_enabled(&self) -> bool;
+    /// The run sheet page (`/runsheet`).
     fn page(&self) -> Vec<u8>;
+    /// The run sheet data (`/runsheet.json`).
     fn snapshot(&self) -> Vec<u8>;
 }
 
 /// What the server answers from.
 #[derive(Clone)]
 pub struct CacheContext {
+    /// The settings.
     pub settings: Arc<dyn Settings>,
+    /// Where sheet rows are read.
     pub resolver: SheetDataResolver,
+    /// Template packs, for `/templates`.
     pub packs: Arc<dyn TemplatePacks>,
+    /// The live run sheet, when there is one.
     pub run_sheet: Option<Arc<dyn RunSheetPages>>,
 }
 
@@ -57,10 +65,12 @@ impl CacheContext {
 
 // ---- settings ----
 
+/// Whether this client hosts the sheet cache (`SheetsHostCache`).
 pub fn is_enabled(settings: &dyn Settings) -> bool {
     settings.get("SheetsHostCache") == "true"
 }
 
+/// The cache's port (`SheetsHostCachePort`), or the default when unset or invalid.
 pub fn configured_port(settings: &dyn Settings) -> u16 {
     match qtcompat::to_int(&settings.get("SheetsHostCachePort")) {
         Some(p) if p > 0 && p <= 65535 => p as u16,
@@ -81,10 +91,12 @@ pub fn cache_directory(settings: &dyn Settings) -> String {
     format!("{dir}/sheets_data")
 }
 
+/// Whether reads go to Google directly instead of the cache (`SheetsCacheBypass`).
 pub fn is_bypassing(settings: &dyn Settings) -> bool {
     settings.get("SheetsCacheBypass") == "true"
 }
 
+/// Turns the cache bypass on or off.
 pub fn set_bypassing(settings: &dyn Settings, bypass: bool) {
     settings.set("SheetsCacheBypass", if bypass { "true" } else { "false" });
 }
@@ -198,11 +210,22 @@ pub fn clear_cache(settings: &dyn Settings) -> Result<usize, String> {
 /// One parsed request.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Request {
+    /// The HTTP method.
     pub method: String,
+    /// The request target (path and query).
     pub target: String,
+    /// The body.
     pub body: Vec<u8>,
+    /// The `X-Push-Token` header.
     pub push_token: String,
+    /// The `X-Content-SHA1` header.
     pub content_sha1: String,
+    /// The `Origin` header, which browsers add to script requests. Empty
+    /// when the request came from anything else (a typed URL, curl, a tool).
+    pub origin: String,
+    /// The `Sec-Fetch-Site` header, which current browsers add to every
+    /// request (`none` for a typed URL or a bookmark). Empty from tools.
+    pub sec_fetch_site: String,
 }
 
 /// What a buffer holds so far.
@@ -214,6 +237,7 @@ pub enum Parsed {
     Abort,
     /// Answer 400.
     Malformed,
+    /// A whole request.
     Complete(Request),
 }
 
@@ -275,6 +299,12 @@ pub fn parse_request(buffer: &[u8]) -> Parsed {
             request.push_token = String::from_utf8_lossy(after_colon(line)).into_owned();
         } else if lower.starts_with(b"x-content-sha1:") {
             request.content_sha1 = String::from_utf8_lossy(after_colon(line)).into_owned();
+        } else if lower.starts_with(b"origin:") {
+            request.origin = String::from_utf8_lossy(after_colon(line)).into_owned();
+        } else if lower.starts_with(b"sec-fetch-site:") {
+            request.sec_fetch_site = String::from_utf8_lossy(after_colon(line))
+                .trim()
+                .to_ascii_lowercase();
         }
     }
 
@@ -293,13 +323,18 @@ pub fn parse_request(buffer: &[u8]) -> Parsed {
 /// An answer, written the way the original writes it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Response {
+    /// The HTTP status.
     pub status: u16,
+    /// The body.
     pub body: Vec<u8>,
+    /// When the data was cached, for the `X-Cached-At` header.
     pub cached_at: Option<DateTime<Utc>>,
+    /// The `Content-Type`.
     pub content_type: String,
 }
 
 impl Response {
+    /// A JSON response with `status`.
     pub fn json(status: u16, body: impl Into<Vec<u8>>) -> Self {
         Self {
             status,
@@ -444,8 +479,8 @@ pub fn handle(ctx: &CacheContext, request: &Request, peer: IpAddr) -> Response {
     // ---- strain ----
     if path.ends_with("/strain") || path == "/strain" {
         if method == "POST" {
-            let document = match serde_json::from_slice::<Value>(&request.body) {
-                Ok(Value::Object(o)) => o,
+            let document = match qjson::parse(&request.body) {
+                Some(Value::Object(o)) => o,
                 _ => return Response::json(400, r#"{"error":"Expected a JSON object"}"#),
             };
             return match ctx.resolver.accept_external_report(&document) {
@@ -474,7 +509,32 @@ pub fn handle(ctx: &CacheContext, request: &Request, peer: IpAddr) -> Response {
     // ---- bypass ----
     if path.ends_with("/bypass") || path == "/bypass" {
         if query.has("on") {
-            if !may_change_bypass(peer, &request.push_token, &ctx.packs.token()) {
+            // A web page open in this machine's browser also reaches us from
+            // loopback, by script, <img>, prefetch or navigation. Only a
+            // request no page started counts as this machine: no Origin, and
+            // Sec-Fetch-Site absent (a tool) or "none" (a typed URL or a
+            // bookmark). Anything else needs the token (DIFFERENCES.md).
+            let from = peer.to_string();
+            let started_by_a_page = !request.origin.is_empty()
+                || !matches!(request.sec_fetch_site.as_str(), "" | "none");
+            let peer = if started_by_a_page {
+                IpAddr::from([0, 0, 0, 0])
+            } else {
+                peer
+            };
+            if ctx.packs.is_throttled(&from) {
+                return Response::json(
+                    429,
+                    r#"{"error":"Too many wrong tokens from this address; try later"}"#,
+                );
+            }
+            let expected = ctx.packs.token();
+            if !may_change_bypass(peer, &request.push_token, &expected) {
+                // Guesses count towards the template push lockout, so this
+                // route is no quicker way to try tokens than /templates.
+                if !request.push_token.is_empty() {
+                    ctx.packs.note_bad_token(&from);
+                }
                 return Response::json(
                     403,
                     "{\"error\":\"Bypass can only be changed from this machine, or with the template push token\"}",
@@ -612,6 +672,7 @@ impl Default for SheetCacheServer {
 }
 
 impl SheetCacheServer {
+    /// A server that is not listening.
     pub fn new() -> Self {
         Self {
             port: Mutex::new(0),
@@ -619,6 +680,7 @@ impl SheetCacheServer {
         }
     }
 
+    /// Whether it is listening.
     pub fn is_running(&self) -> bool {
         self.task
             .lock()
@@ -627,6 +689,7 @@ impl SheetCacheServer {
             .is_some_and(|t| !t.is_finished())
     }
 
+    /// The port it listens on; 0 when it is not.
     pub fn listening_port(&self) -> u16 {
         if self.is_running() {
             *self.port.lock().unwrap()
@@ -667,6 +730,7 @@ impl SheetCacheServer {
         Ok(())
     }
 
+    /// Stops listening.
     pub fn stop(&self) {
         if let Some(task) = self.task.lock().unwrap().take() {
             task.abort();

@@ -11,15 +11,63 @@ caspar-repository's.
   timer kept running after `disconnectDevice()`, so a device disconnected
   within five seconds of a Connect (or while retrying) connected again by
   itself. caspar-repository follows the same rule
-  (`crates/caspar-repository/DIFFERENCES.md`).
+  (`crates/caspar-repository/DIFFERENCES.md`). <!-- difference: amcp/disconnect-cancels-pending-reconnect -->
 - **Each connection starts with fresh line and decoder state.** The original
   kept a half-read line across a reconnect and glued it to the new server's
-  first reply.
+  first reply. <!-- difference: amcp/each-connection-starts-fresh-line-decoder -->
+
+- **A write never waits for the server** (`connection.rs`). Commands go into
+  a buffer that the connection task drains while it goes on reading replies
+  and answering Connect/Disconnect, as `QTcpSocket` buffers. A server that
+  stops reading (hung, or a half-open socket) used to stall the whole task
+  in the port; the original's GUI thread did not wait either. <!-- difference: amcp/write-never-waits-server -->
+- **Disconnect drops what a stalled server has not taken.** The original's
+  `disconnectFromHost` waited for pending bytes to go out first; with a
+  server that never read them, the socket stayed in its closing state and,
+  because `connectDevice` only connects an idle socket, never connected
+  again. Here Disconnect closes at once and the next Connect works. <!-- difference: amcp/disconnect-drops-what-stalled-server-has -->
+- **One attempt is given up after five seconds** (`CONNECT_TIMEOUT`). The
+  original had no limit, so a server whose packets vanish (powered off,
+  unplugged, a firewall that drops) or a DNS server that stopped answering
+  held each attempt for the system's connect timeout (up to two minutes on
+  Linux) before the five-second retry could try again. Attempts still start
+  five seconds apart, counted from the start of the last one, as the
+  original's timer is. <!-- difference: amcp/one-attempt-given-up-after-five -->
+- **TCP keepalive is on** (`Keepalive`: first probe after 10 s of silence,
+  then every 2 s, dropped after 5 unanswered; on Linux also after 20 s of
+  unacknowledged writes). The original left it off, so a server that
+  vanished without closing (power cut, cable pulled) looked connected for
+  about fifteen minutes, and commands written meanwhile were delivered late
+  in a burst if the cable came back. Now the drop is seen within about 20 s,
+  shown, and retried every five seconds. A server that is alive but slow to
+  answer AMCP is not affected: there is still no reply timeout, as in the
+  original. <!-- difference: amcp/tcp-keepalive -->
+- **`resolveIpAddress` waits at most 250 ms** (`resolve::SharedResolver`,
+  used by caspar-core's `AmcpDevice`). The lookup runs on a thread of its
+  own; a slower one returns empty for now and its answer is kept for the
+  next call. The original looked up on the GUI thread, for each OSC filter
+  it built, as long as the resolver took. <!-- difference: amcp/resolveipaddress-waits-most-250-ms -->
 
 ## Kept
+
+- No AMCP reply timeout: a server that accepts commands and never answers is
+  still connected, and an answer that comes late is handled as any other. <!-- difference: amcp/no-amcp-reply-timeout-server-accepts -->
+- Commands written while a server is disconnected are dropped, not kept for
+  the next connection. <!-- difference: amcp/commands-written-while-server-disconnected-dropped -->
+- After a drop the next attempt is five seconds later; Connect pressed again
+  while retrying does not start a second chain. <!-- difference: amcp/after-drop-next-attempt-five-seconds -->
 
 - `resolveIpAddress()` returns anything `QHostAddress` accepts as it was
   written (`127.1`, ` 10.0.0.5 `, `fe80::1%eth0`) without a lookup, and
   "localhost" as `127.0.0.1`. The check is `qtcompat::ip::HostAddress`, not
   Rust's `IpAddr` parser, which rejects those forms and would send them to
-  DNS.
+  DNS. <!-- difference: amcp/resolveipaddress-returns-anything-qhostaddress-accepts-written -->
+
+## Method parity
+
+Checked by `tools/method-parity-audit.py` (report: `docs/method-parity.md`). `AmcpDevice` is
+`AmcpConnection`; `CasparDevice`'s command methods are the builders in `commands`, its signals
+`notify::DeviceEvent`. Members with no Rust counterpart, and why:
+
+- `CasparDevice::mediaInfoChanged`: declared in the original but never emitted (no `MINFO`
+  reply is parsed), so nothing could listen to it. <!-- difference: amcp/caspardevice-mediainfochanged-declared-original-but-never -->

@@ -14,15 +14,20 @@ use qtcompat::url::QUrl;
 /// zlib only) advertises. Linux distribution builds of Qt with brotli/zstd
 /// add those too; the release builds do not, so neither does the port.
 pub const ACCEPT_ENCODING: &str = "gzip, deflate";
+/// User agent.
 pub const USER_AGENT: &str = "Mozilla/5.0";
 
+/// Method.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Method {
+    /// `GET`.
     Get,
+    /// `POST`.
     Post,
 }
 
 impl Method {
+    /// The text form.
     pub fn as_str(self) -> &'static str {
         match self {
             Method::Get => "GET",
@@ -43,6 +48,27 @@ pub fn host_header(url: &QUrl) -> String {
     } else {
         to_ace(&host_name)
     };
+    // Deliberate difference: QUrl::host() decodes an IPv6 zone id fully and
+    // Qt copies it into the header as it is, so "[::1%25%0D%0AX:%201]" would
+    // put a line break (and a header of the URL's choosing) into the request.
+    // Control characters and spaces are sent percent-encoded instead. Found
+    // by the `qurl` fuzz target; see DIFFERENCES.md.
+    if host.chars().any(|c| c.is_control() || c == ' ') {
+        host = host
+            .chars()
+            .map(|c| {
+                if c.is_control() || c == ' ' {
+                    let mut buf = [0u8; 4];
+                    c.encode_utf8(&mut buf)
+                        .bytes()
+                        .map(|b| format!("%{b:02X}"))
+                        .collect()
+                } else {
+                    c.to_string()
+                }
+            })
+            .collect();
+    }
     if url.port() != -1 {
         host.push(':');
         host.push_str(&url.port().to_string());
@@ -229,13 +255,18 @@ enum BodyMode {
 /// One parsed response head.
 #[derive(Clone, Debug, Default)]
 pub struct ResponseHead {
+    /// HTTP major version.
     pub major: u32,
+    /// HTTP minor version.
     pub minor: u32,
+    /// Status.
     pub status: u16,
+    /// Header names and values, in the order received.
     pub headers: Vec<(String, String)>,
 }
 
 impl ResponseHead {
+    /// Header.
     pub fn header(&self, name: &str) -> Option<&str> {
         self.headers
             .iter()
@@ -274,10 +305,14 @@ impl ResponseHead {
     }
 }
 
+/// Parse error.
 #[derive(Debug, PartialEq, Eq)]
 pub enum ParseError {
+    /// The status line is not `HTTP/x.y code reason`.
     BadStatusLine,
+    /// A header line has no colon.
     BadHeader,
+    /// A chunk of a chunked body is malformed.
     BadChunk,
 }
 
@@ -295,6 +330,7 @@ pub struct ResponseParser {
 }
 
 impl ResponseParser {
+    /// Creates a `ResponseParser` with the original's defaults.
     pub fn new() -> Self {
         Self {
             buf: Vec::new(),
@@ -308,10 +344,12 @@ impl ResponseParser {
         }
     }
 
+    /// The head.
     pub fn head(&self) -> Option<&ResponseHead> {
         self.head.as_ref()
     }
 
+    /// Whether it is done.
     pub fn is_done(&self) -> bool {
         self.done
     }
@@ -331,10 +369,12 @@ impl ResponseParser {
         self.done
     }
 
+    /// The into body.
     pub fn into_body(self) -> Vec<u8> {
         self.body
     }
 
+    /// Feed.
     pub fn feed(&mut self, data: &[u8]) -> Result<(), ParseError> {
         self.buf.extend_from_slice(data);
         loop {
@@ -342,10 +382,7 @@ impl ResponseParser {
                 return Ok(());
             }
             if self.head.is_none() {
-                let Some(end) = find(&self.buf, b"\r\n\r\n")
-                    .map(|p| (p, 4))
-                    .or_else(|| find_lf_lf(&self.buf))
-                else {
+                let Some(end) = find_head_end(&self.buf) else {
                     return Ok(());
                 };
                 let (pos, sep) = end;
@@ -448,9 +485,26 @@ fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     haystack.windows(needle.len()).position(|w| w == needle)
 }
 
-/// A head ended by a bare "\n\n", which Qt also accepts.
-fn find_lf_lf(buf: &[u8]) -> Option<(usize, usize)> {
-    find(buf, b"\n\n").map(|p| (p, 2))
+/// Where the head ends: the first empty line, as `QHttpNetworkReplyPrivate::
+/// readHeader` finds it. Qt reads lines ended by `\n` and stops at the first
+/// `\n\n` or `\n\r\n` (so CRLFCRLF, CRLFLF, LFCRLF and LFLF all end it).
+/// Returns the position of that `\n` (the head is the bytes before it, a
+/// trailing `\r` included) and how many bytes the terminator takes.
+///
+/// The earliest terminator must win: looking for CRLFCRLF anywhere first and
+/// only then for LFLF made the head depend on how the response was split
+/// into reads (found by the `http_response` fuzz target).
+fn find_head_end(buf: &[u8]) -> Option<(usize, usize)> {
+    buf.iter().enumerate().find_map(|(i, &b)| {
+        if b != b'\n' {
+            return None;
+        }
+        match buf.get(i + 1..) {
+            Some([b'\n', ..]) => Some((i, 2)),
+            Some([b'\r', b'\n', ..]) => Some((i, 3)),
+            _ => None,
+        }
+    })
 }
 
 fn parse_head(raw: &[u8]) -> Result<ResponseHead, ParseError> {
@@ -633,5 +687,64 @@ mod tests {
         let mut d = DeflateEncoder::new(Vec::new(), Compression::default());
         d.write_all(b"raw").unwrap();
         assert_eq!(decompress("deflate", &d.finish().unwrap()).unwrap(), b"raw");
+    }
+
+    /// Fuzz finding (http_response): a bare LF LF before a CRLF CRLF ends
+    /// the head, however the bytes arrive.
+    #[test]
+    fn head_ends_at_the_first_empty_line_whatever_the_reads() {
+        let response = b"HTTP/1.1 200 OK\r\nX-A: 1\n\nbody\r\nX-B: 2\r\n\r\nrest";
+        let mut whole = ResponseParser::new();
+        whole.feed(response).unwrap();
+        whole.finish_on_close();
+        let mut bytewise = ResponseParser::new();
+        for b in response.iter() {
+            bytewise.feed(std::slice::from_ref(b)).unwrap();
+        }
+        bytewise.finish_on_close();
+        for parser in [whole, bytewise] {
+            assert_eq!(
+                parser.head().unwrap().headers,
+                vec![("X-A".to_string(), "1".to_string())]
+            );
+            assert_eq!(parser.into_body(), b"body\r\nX-B: 2\r\n\r\nrest");
+        }
+    }
+
+    #[test]
+    fn head_terminators_qt_accepts() {
+        for response in [
+            &b"HTTP/1.1 200 OK\r\nA: 1\r\n\r\nx"[..],
+            b"HTTP/1.1 200 OK\r\nA: 1\r\n\nx",
+            b"HTTP/1.1 200 OK\nA: 1\n\r\nx",
+            b"HTTP/1.1 200 OK\nA: 1\n\nx",
+        ] {
+            let mut parser = ResponseParser::new();
+            parser.feed(response).unwrap();
+            parser.finish_on_close();
+            assert_eq!(parser.head().unwrap().header("a"), Some("1"));
+            assert_eq!(parser.into_body(), b"x");
+        }
+        let mut parser = ResponseParser::new();
+        parser.feed(b"HTTP/1.1 204 No Content\r\n\r\n").unwrap();
+        assert!(parser.is_done());
+        assert!(parser.head().unwrap().headers.is_empty());
+    }
+
+    /// Fuzz finding (qurl): an IPv6 zone id cannot break the Host header.
+    #[test]
+    fn zone_id_cannot_inject_headers() {
+        let url = QUrl::parse("http://[fe80::1%25eth0%0D%0AX-Evil:%201]:8080/x");
+        let request = encode_request(Method::Get, &url, None, "en,*", None);
+        let text = String::from_utf8(request).unwrap();
+        assert!(!text.contains("\r\nX-Evil"), "{text}");
+        let host = text.lines().nth(1).unwrap();
+        assert!(
+            host.starts_with("Host: [fe80::1%eth0%0D%0AX-Evil:%201]:8080"),
+            "{host}"
+        );
+        // An ordinary zone id is sent as Qt sends it.
+        let url = QUrl::parse("http://[fe80::1%25eth0]/");
+        assert_eq!(host_header(&url), "[fe80::1%eth0]");
     }
 }

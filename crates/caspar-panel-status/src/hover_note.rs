@@ -7,13 +7,14 @@
 
 use egui::{Color32, RichText};
 
-use crate::deps::reference_image::mark_glyphs;
 use crate::style::rgba;
+use caspar_common::reference_image::mark_glyphs;
 
 /// What an item offers to hover.
 pub trait HoverSource {
     /// The reference picture as a `data:image/...` URI, empty for none.
     fn reference_image(&self) -> &str;
+    /// The item's note, empty for none.
     fn note(&self) -> &str;
 }
 

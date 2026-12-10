@@ -1,0 +1,6 @@
+%ZZ=string:
+[double/%=string:\u{3d}A\u{9}@ByteArray\u{28}\u{29}
+[double/x y=string:
+groups:[double
+keys:%ZZ
+status:format

@@ -51,14 +51,17 @@ pub fn page_url(client_address: &str, port: i32, token: &str) -> String {
     url
 }
 
+/// Whether `channel` and `layer` are a place the presenter output can play on.
 pub fn valid_place(channel: i32, layer: i32, channel_count: i32) -> bool {
     channel >= 1 && (channel_count <= 0 || channel <= channel_count) && (0..=9999).contains(&layer)
 }
 
+/// The AMCP play command line.
 pub fn play_command(channel: i32, layer: i32, url: &str) -> String {
     format!("PLAY {channel}-{layer} [HTML] \"{url}\"")
 }
 
+/// The AMCP clear command line.
 pub fn clear_command(channel: i32, layer: i32) -> String {
     format!("CLEAR {channel}-{layer}")
 }

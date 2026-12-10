@@ -1,7 +1,7 @@
 //! The text a rundown row shows: `RundownWidgetHelper`'s formatting, the item
 //! widgets' label texts and the group row's summary.
 
-use crate::deps::rundown_timing::format_length;
+use caspar_common::rundown_timing::format_length;
 use caspar_common::timecode::{from_time_of_day, TimeOfDay};
 
 /// `Output::DEFAULT_DELAY_IN_MILLISECONDS`, the value of the DelayType and
@@ -113,7 +113,7 @@ pub fn timecode_to_seconds(timecode: &str) -> f64 {
     if parts.len() < 3 {
         return 0.0;
     }
-    let number = |s: &str| qtcompat::to_double(s).unwrap_or(0.0);
+    let number = |s: &str| qtcompat::to_double_or_zero(s);
     number(parts[0]) * 3600.0 + number(parts[1]) * 60.0 + number(parts[2])
 }
 
@@ -208,14 +208,20 @@ pub fn group_duration_text(duration_ms: i32, use_drop_frame_notation: bool) -> S
 /// The item types a group row counts, in the order its type list shows them.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct GroupTypeCounts {
+    /// Images.
     pub images: usize,
+    /// Videos.
     pub videos: usize,
+    /// Templates.
     pub templates: usize,
+    /// Audio.
     pub audio: usize,
+    /// Anything else.
     pub other: usize,
 }
 
 impl GroupTypeCounts {
+    /// Counts one item of `item_type`.
     pub fn add(&mut self, item_type: &str) {
         match item_type {
             "STILL" => self.images += 1,
@@ -245,10 +251,9 @@ impl GroupTypeCounts {
 /// `updateGroupInfo`'s row height: room for every type line, never less than
 /// an item row.
 pub fn group_row_height(type_lines: usize, compact_view: bool) -> f32 {
-    let needed =
-        (crate::deps::palette::DEFAULT_ITEM_HEIGHT as i32).max(19 + type_lines as i32 * 16 + 6);
+    let needed = (crate::palette::DEFAULT_ITEM_HEIGHT as i32).max(19 + type_lines as i32 * 16 + 6);
     if compact_view {
-        (crate::deps::palette::COMPACT_ITEM_HEIGHT as i32).max(needed) as f32
+        (crate::palette::COMPACT_ITEM_HEIGHT as i32).max(needed) as f32
     } else {
         needed as f32
     }
@@ -266,6 +271,7 @@ pub enum GroupBadge {
 }
 
 impl GroupBadge {
+    /// The badge for children on `channels`.
     pub fn from_channels(channels: impl IntoIterator<Item = i32>) -> Self {
         let mut seen: Option<i32> = None;
         for channel in channels {
@@ -281,6 +287,7 @@ impl GroupBadge {
         }
     }
 
+    /// The badge text: "-", the channel, or "mix".
     pub fn text(&self) -> String {
         match self {
             GroupBadge::Empty => "-".to_string(),
@@ -303,14 +310,16 @@ pub fn total_label(total_seconds: f64) -> String {
     format!("Total {}", format_length(total_seconds))
 }
 
+/// `"From selected <length>"`.
 pub fn from_selected_label(remaining_seconds: f64) -> String {
     format!("From selected {}", format_length(remaining_seconds))
 }
 
+/// `"Ends <time of day>"`, `remaining_seconds` after `now_seconds`.
 pub fn ends_label(now_seconds: i32, remaining_seconds: f64) -> String {
     format!(
         "Ends {}",
-        crate::deps::rundown_timing::format_time_of_day(
+        caspar_common::rundown_timing::format_time_of_day(
             now_seconds + crate::qt::q_round(remaining_seconds)
         )
     )
@@ -319,10 +328,13 @@ pub fn ends_label(now_seconds: i32, remaining_seconds: f64) -> String {
 /// Over or under the hard out, and the colour it is written in.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OverUnder {
+    /// "On time", or how far over or under.
     pub text: String,
+    /// The colour it is written in.
     pub color: crate::qt::Rgba,
 }
 
+/// The over/under label for `over` seconds past the hard out.
 pub fn over_under(over: f64) -> OverUnder {
     use crate::qt::Rgba;
     if over.abs() < 1.0 {
@@ -346,8 +358,8 @@ pub fn over_under(over: f64) -> OverUnder {
 /// The tab title for a rundown's path: the file's base name, or the last part
 /// of a URL, with the lock mark in front of a locked one.
 pub fn tab_title(path: &str, locked: bool) -> String {
-    let mut title = if path.is_empty() || path == crate::deps::palette::DEFAULT_NAME {
-        crate::deps::palette::DEFAULT_NAME.to_string()
+    let mut title = if path.is_empty() || path == crate::palette::DEFAULT_NAME {
+        crate::palette::DEFAULT_NAME.to_string()
     } else if path.starts_with("http") {
         path.rsplit('/').next().unwrap_or("").to_string()
     } else {

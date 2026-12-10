@@ -3,13 +3,14 @@
 
 use std::sync::{Arc, Mutex};
 
-use crate::deps::{osc_defaults, OscWebSocketListener, Store};
+use crate::interfaces::{osc_defaults, OscWebSocketListener, Store};
 use crate::sync::lock;
 use qtcompat::to_int_or_zero as to_int;
 
 /// `new OscWebSocketListener(parent)`.
 pub type OscWebSocketListenerFactory<L> = Box<dyn Fn() -> Arc<L> + Send + Sync>;
 
+/// `OscWebSocketManager`: owns the OSC WebSocket listener.
 pub struct OscWebSocketManager<L: OscWebSocketListener> {
     database: Arc<dyn Store>,
     factory: OscWebSocketListenerFactory<L>,
@@ -17,6 +18,7 @@ pub struct OscWebSocketManager<L: OscWebSocketListener> {
 }
 
 impl<L: OscWebSocketListener> OscWebSocketManager<L> {
+    /// Creates an `OscWebSocketManager` from the given parts.
     pub fn new(
         database: Arc<dyn Store>,
         factory: impl Fn() -> Arc<L> + Send + Sync + 'static,
@@ -28,6 +30,7 @@ impl<L: OscWebSocketListener> OscWebSocketManager<L> {
         }
     }
 
+    /// Starts the WebSocket listener if Settings has it switched on.
     pub fn initialize(&self) {
         let osc_web_socket_port = self.database.get_configuration_by_name("OscWebSocketPort");
         let listener = (self.factory)();

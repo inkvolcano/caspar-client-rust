@@ -1,0 +1,8 @@
+General/back\u{5c}slash=string:true
+a/_%25/per%cent=invalid
+dot.ted/semi\u{3b}colonB=string:0.3062281608581543
+general=string:2039225040
+\u{d83c}\u{dfac}/@at=string:1939815497
+groups:General|a|dot.ted|\u{d83c}\u{dfac}
+keys:general
+status:ok

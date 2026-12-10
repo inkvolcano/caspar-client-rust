@@ -3,7 +3,7 @@
 //! with the client's main AMCP traffic. The server is the one that will
 //! receive the source, so its list is the one that counts, not this machine's.
 
-use crate::deps::ndi_input_rules;
+use crate::services::ndi_input_rules;
 use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::sync::mpsc;
@@ -15,7 +15,9 @@ const TIMEOUT: Duration = Duration::from_secs(5);
 /// list (which may itself be empty).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NdiSourceAnswer {
+    /// The sources' names.
     pub sources: Vec<String>,
+    /// Why there is no list, or empty.
     pub problem: String,
 }
 

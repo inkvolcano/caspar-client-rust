@@ -22,9 +22,12 @@ use std::sync::OnceLock;
 /// `ServerConfigSchema::Version`, ordered as the original's numbering.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub enum Version {
+    /// CasparCG Server 2.4.
     #[default]
     V24 = 0,
+    /// CasparCG Server 2.5.
     V25 = 1,
+    /// The server's main branch.
     Master = 2,
 }
 
@@ -67,12 +70,16 @@ pub fn version_from_text(text: &str) -> Version {
 pub enum Type {
     /// true / false
     Bool,
+    /// A whole number.
     Int,
+    /// A decimal number.
     Float,
+    /// Free text.
     #[default]
     Text,
     /// A folder; relative is resolved against the server's folder.
     Path,
+    /// One of a fixed set of values.
     Enum,
     /// A built-in mode or a custom one from `<video-modes>`.
     VideoMode,
@@ -80,6 +87,7 @@ pub enum Type {
     Host,
     /// An address literal: the server does not look names up here.
     IPv4,
+    /// A network port.
     Port,
     /// Frames, or a number with s, ms, us or ns.
     Timespan,
@@ -92,17 +100,23 @@ pub enum Type {
 pub struct Field {
     /// Relative to the item: `a/b`, `a/@x`, `@x`, `.`.
     pub path: String,
+    /// Value type.
     pub ty: Type,
     /// What the server uses when it is left out, as shown.
     pub default_text: &'static str,
     /// For [`Type::Enum`].
     pub values: Vec<&'static str>,
+    /// First server version that reads it.
     pub since: Version,
+    /// Label shown in the rundown.
     pub label: &'static str,
+    /// Help text shown for it.
     pub help: &'static str,
     /// Must be there for the server to start, or for the item to work.
     pub required: bool,
+    /// Whether repeated elements stay grouped when written.
     pub keep_groups: bool,
+    /// Whether enum values compare case-sensitively.
     pub case_sensitive: bool,
     /// A heading the form groups it under.
     pub section: &'static str,
@@ -975,7 +989,9 @@ pub fn consumer_field_kind(element: &str) -> &str {
 /// `ServerConfigSchema::Page`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Page {
+    /// Kind.
     pub kind: &'static str,
+    /// Title shown on the page.
     pub title: &'static str,
 }
 
@@ -1000,10 +1016,12 @@ pub fn pages() -> Vec<Page> {
 // ---------------------------------------------------------------------------
 // Values
 
+/// Whether `text` is `true` or `1`.
 pub fn is_true(text: &str) -> bool {
     text == "true" || text == "1"
 }
 
+/// Whether `text` is a valid IPv4 address.
 pub fn is_valid_ipv4(text: &str) -> bool {
     static IP: OnceLock<Regex> = OnceLock::new();
     IP.get_or_init(|| {
@@ -1013,6 +1031,7 @@ pub fn is_valid_ipv4(text: &str) -> bool {
     .is_match(text.trim())
 }
 
+/// Whether `text` is a valid timespan.
 pub fn is_valid_timespan(text: &str) -> bool {
     static SPAN: OnceLock<Regex> = OnceLock::new();
     SPAN.get_or_init(|| {
@@ -1290,7 +1309,9 @@ pub fn starter_config() -> &'static str {
 pub struct Problem {
     /// Otherwise: one output skipped, or a setting ignored.
     pub stops_server: bool,
+    /// Where in the config the problem is.
     pub where_: String,
+    /// Text.
     pub text: String,
 }
 

@@ -8,12 +8,17 @@ use std::sync::{Mutex, OnceLock};
 /// One `responseReceived(method, url, statusCode, body)` emission.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HttpResponse {
+    /// HTTP method.
     pub method: String,
+    /// URL.
     pub url: String,
+    /// HTTP status code of the reply.
     pub status_code: i32,
+    /// Body.
     pub body: String,
 }
 
+/// HTTP response log.
 #[derive(Default)]
 pub struct HttpResponseLog {
     subscribers: Mutex<Vec<Sender<HttpResponse>>>,

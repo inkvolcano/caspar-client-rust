@@ -17,16 +17,21 @@ pub type SheetRow = BTreeMap<String, String>;
 /// Where a set of rows came from (`SheetRowsOrigin::Source`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Source {
+    /// Held in this client's memory.
     Memory,
+    /// From the sheet cache service.
     Cache,
     #[default]
+    /// From Google Sheets.
     Sheet,
+    /// Through the proxy.
     Proxy,
 }
 
 /// `SheetRowsOrigin`: where the rows came from and when that copy was made.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SheetRowsOrigin {
+    /// Where they came from.
     pub source: Source,
     /// When the copy was made, in milliseconds since the epoch; `None` when the
     /// source could not say.
@@ -36,10 +41,12 @@ pub struct SheetRowsOrigin {
 }
 
 impl SheetRowsOrigin {
+    /// Whether the rows are a held copy rather than a fresh read.
     pub fn is_cached(&self) -> bool {
         matches!(self.source, Source::Memory | Source::Cache)
     }
 
+    /// How the status line names the source: cache, proxy or live.
     pub fn describe(&self) -> &'static str {
         match self.source {
             Source::Memory | Source::Cache => "cache",
@@ -55,7 +62,7 @@ pub fn rows_from_cache_json(body: &[u8]) -> (Vec<SheetRow>, Vec<String>) {
     let mut rows = Vec::new();
     let mut columns = Vec::new();
 
-    let Ok(Value::Array(items)) = serde_json::from_slice::<Value>(body) else {
+    let Some(Value::Array(items)) = qjson::parse(body) else {
         return (rows, columns);
     };
 

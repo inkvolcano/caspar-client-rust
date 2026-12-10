@@ -11,12 +11,12 @@
 //! an `async fn` that returns the rows or the reason.
 
 use crate::connection::{parse_connection, TemplateSheetConnection};
-use crate::deps::Settings;
 use crate::project::{template_file_path, SheetsProject, SheetsProjectRegistry};
 use crate::qjson;
 use crate::rows::{
     rows_from_api_json, rows_from_cache_json, rows_to_cache_json, SheetRow, SheetRowsOrigin, Source,
 };
+use crate::settings::Settings;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, HashMap, VecDeque};
@@ -52,12 +52,16 @@ pub struct SheetsKeyUsage {
     pub key_id: String,
     /// Empty when the spreadsheet belongs to no discovered project.
     pub project: String,
+    /// Reads by this client.
     pub client_reads: i32,
+    /// Reads by templates.
     pub template_reads: i32,
+    /// Reads other applications reported.
     pub external_reads: i32,
 }
 
 impl SheetsKeyUsage {
+    /// Every read.
     pub fn total(&self) -> i32 {
         self.client_reads + self.template_reads + self.external_reads
     }
@@ -66,32 +70,47 @@ impl SheetsKeyUsage {
 /// The busiest key's reads (`SheetDataResolver::quotaUsage`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct QuotaUsage {
+    /// Reads by this client.
     pub client_calls: i32,
+    /// Reads by templates.
     pub template_calls: i32,
+    /// Reads other applications reported.
     pub external_calls: i32,
+    /// The project of the busiest key.
     pub busiest_project: String,
 }
 
 /// What another application last told us it was spending.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ExternalReport {
+    /// The application.
     pub source: String,
+    /// The machine.
     pub host: String,
+    /// When it reported, in milliseconds since the epoch.
     pub received_at: i64,
+    /// The window its counts cover, in seconds.
     pub window_seconds: i32,
     /// spreadsheetId -> reads in that window
     pub reads: BTreeMap<String, i32>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
+/// A tab's rows kept for when the sheet cannot be read.
 pub struct CachedRows {
+    /// When they were read, in milliseconds since the epoch.
     pub taken_at: i64,
+    /// The rows.
     pub rows: Vec<SheetRow>,
+    /// Where they came from.
     pub origin: SheetRowsOrigin,
 }
 
+/// A report older than this no longer counts.
 pub const EXTERNAL_REPORT_STALE_MS: i64 = 90_000;
+/// At most this many reporting applications are kept.
 pub const MAXIMUM_EXTERNAL_SOURCES: usize = 64;
+/// At most this many sheets are read from one report.
 pub const MAXIMUM_SHEETS_PER_REPORT: usize = 64;
 /// One copy per tab, kept a day: the last thing known about a sheet when the
 /// internet is gone.
@@ -109,15 +128,21 @@ pub fn warm_key(spreadsheet_id: &str, tab: &str) -> String {
 pub struct ResolverState {
     /// device|template -> connection
     pub connection_cache: HashMap<String, TemplateSheetConnection>,
+    /// Per spreadsheet: when this client read it.
     pub client_call_stamps: BTreeMap<String, Vec<i64>>,
+    /// Per spreadsheet: when templates reading it were played.
     pub template_play_stamps: BTreeMap<String, Vec<i64>>,
+    /// Per spreadsheet: when templates read it.
     pub template_read_stamps: BTreeMap<String, Vec<i64>>,
+    /// Per spreadsheet: when it was read through the proxy.
     pub proxy_read_stamps: BTreeMap<String, Vec<i64>>,
     /// "source|host" -> what it said
     pub external_reports: BTreeMap<String, ExternalReport>,
     /// spreadsheetId|tab -> when it was last refreshed
     pub warmed_at: HashMap<String, i64>,
+    /// Tabs waiting to be read ahead of demand.
     pub warm_queue: VecDeque<(SheetsProject, String)>,
+    /// `spreadsheetId|tab` to the rows last read.
     pub row_cache: HashMap<String, CachedRows>,
 }
 
@@ -198,6 +223,7 @@ pub fn cache_service_url(settings: &dyn Settings) -> String {
 }
 
 impl ResolverState {
+    /// An empty state.
     pub fn new() -> Self {
         Self::default()
     }
@@ -285,6 +311,7 @@ impl ResolverState {
         true
     }
 
+    /// How many tabs wait to be read ahead.
     pub fn warm_queue_length(&self) -> usize {
         self.warm_queue.len()
     }
@@ -330,6 +357,7 @@ impl ResolverState {
         ids
     }
 
+    /// Reads other applications reported for `spreadsheet_id` that still count at `now`.
     pub fn external_reads_for(&self, spreadsheet_id: &str, now: i64) -> i32 {
         self.external_reports
             .values()
@@ -551,6 +579,7 @@ impl ResolverState {
         Some((held.rows.clone(), origin))
     }
 
+    /// Keeps `rows` under `key`.
     pub fn hold(&mut self, key: String, rows: Vec<SheetRow>, origin: SheetRowsOrigin, now: i64) {
         self.row_cache.insert(
             key,
@@ -592,6 +621,7 @@ pub struct SheetDataResolver {
 }
 
 impl SheetDataResolver {
+    /// A resolver over the projects in `registry`.
     pub fn new(settings: Arc<dyn Settings>, registry: Arc<RwLock<SheetsProjectRegistry>>) -> Self {
         Self {
             state: Arc::new(Mutex::new(ResolverState::new())),
@@ -621,14 +651,17 @@ impl SheetDataResolver {
         self.http.clone()
     }
 
+    /// The state, locked.
     pub fn state(&self) -> std::sync::MutexGuard<'_, ResolverState> {
         self.state.lock().unwrap()
     }
 
+    /// The project registry.
     pub fn registry(&self) -> Arc<RwLock<SheetsProjectRegistry>> {
         self.registry.clone()
     }
 
+    /// The settings.
     pub fn settings(&self) -> Arc<dyn Settings> {
         self.settings.clone()
     }
@@ -697,14 +730,17 @@ impl SheetDataResolver {
             .remove(&format!("{device_name}|{template_name}"));
     }
 
+    /// Counts a read by this client.
     pub fn note_client_read(&self, spreadsheet_id: &str) {
         self.state().note_client_read(spreadsheet_id, now_ms());
     }
 
+    /// Counts a read by a template.
     pub fn note_template_read(&self, spreadsheet_id: &str) {
         self.state().note_template_read(spreadsheet_id, now_ms());
     }
 
+    /// Notes that a template was played, so its sheet is read ahead.
     pub fn note_template_played(&self, device_name: &str, template_name: &str) {
         let registry = self.registry.read().unwrap().clone();
         let stale = warm_stale_seconds(&*self.settings);
@@ -716,6 +752,7 @@ impl SheetDataResolver {
         }
     }
 
+    /// Notes that a tab is wanted, queueing a read ahead if it is stale.
     pub fn note_demand(&self, project: &SheetsProject, tab: &str) {
         let stale = warm_stale_seconds(&*self.settings);
         if self.state().note_demand(project, tab, stale, now_ms()) {
@@ -723,40 +760,47 @@ impl SheetDataResolver {
         }
     }
 
+    /// Takes a usage report from another application.
     pub fn accept_external_report(&self, report: &Map<String, Value>) -> Result<(), String> {
         self.state().accept_external_report(report, now_ms())
     }
 
+    /// Reads over the last minute, per API key.
     pub fn quota_usage_by_key(&self) -> Vec<SheetsKeyUsage> {
         let registry = self.registry.read().unwrap().clone();
         self.state().quota_usage_by_key(&registry, now_ms())
     }
 
+    /// The busiest key's reads over the last minute.
     pub fn quota_usage(&self) -> QuotaUsage {
         let registry = self.registry.read().unwrap().clone();
         self.state().quota_usage(&registry, now_ms())
     }
 
+    /// The reads per minute allowed (`SheetsQuotaPerMinute`).
     pub fn quota_limit(&self) -> i32 {
         quota_limit(&*self.settings)
     }
 
+    /// The strain report other applications are sent.
     pub fn strain_report(&self) -> Value {
         let registry = self.registry.read().unwrap().clone();
         let at = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
         self.state().strain_report(
             &registry,
             quota_limit(&*self.settings),
-            &crate::deps::machine_host_name(),
+            &caspar_ops::template_installer::host_name(),
             &at,
             now_ms(),
         )
     }
 
+    /// Where the strain report goes (`SheetsStrainReportUrl`).
     pub fn strain_report_url(&self) -> String {
         self.settings.get("SheetsStrainReportUrl")
     }
 
+    /// The sheet cache service's address.
     pub fn cache_service_url(&self) -> String {
         cache_service_url(&*self.settings)
     }

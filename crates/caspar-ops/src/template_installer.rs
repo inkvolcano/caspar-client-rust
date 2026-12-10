@@ -24,17 +24,26 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, SecondsFormat, Utc};
 use serde_json::{json, Map, Value};
 
-use crate::deps::{ConfigStore, DeviceInfo};
+use crate::host::{ConfigStore, DeviceInfo};
 use crate::rules::qt::{first_section, is_letter_or_number, trimmed};
 use caspar_common::git_blob_sha::git_blob_sha_of;
 use sha1::{Digest, Sha1};
 
+/// Whether this client accepts template pushes (`TemplatePushEnabled`).
 pub fn is_enabled(config: &dyn ConfigStore) -> bool {
     config.get("TemplatePushEnabled") == "true"
 }
 
+/// The token a push must carry (`TemplatePushToken`).
 pub fn token(config: &dyn ConfigStore) -> String {
     trimmed(&config.get("TemplatePushToken")).to_string()
+}
+
+/// A fresh push token, as the Settings dialog's Generate button makes one:
+/// `QUuid::createUuid().toString(QUuid::WithoutBraces)`, a random (version 4)
+/// UUID from the operating system's random source, in lowercase with dashes.
+pub fn new_token() -> String {
+    uuid::Uuid::new_v4().hyphenated().to_string()
 }
 
 /// Where packs live: the configured path, or the template path of the first
@@ -109,37 +118,11 @@ pub fn git_blob_sha(content: &[u8]) -> String {
     git_blob_sha_of(content)
 }
 
-/// `QDir::cleanPath` for '/'-separated paths: no empty or `.` segments, `..`
-/// folded where it can be, no trailing separator.
+/// `QDir::cleanPath`, as Qt 6.4 does it: a `..` that climbs past the root
+/// of an absolute path is kept (`/../a` stays), and an empty path stays
+/// empty. Checked on random paths in `tests/differential.rs`.
 pub fn clean_path(path: &str) -> String {
-    let path = if cfg!(windows) {
-        path.replace('\\', "/")
-    } else {
-        path.to_string()
-    };
-    let absolute = path.starts_with('/');
-    let mut out: Vec<&str> = Vec::new();
-    for part in path.split('/') {
-        match part {
-            "" | "." => {}
-            ".." => {
-                if out.last().is_some_and(|l| *l != "..") {
-                    out.pop();
-                } else if !absolute {
-                    out.push("..");
-                }
-            }
-            p => out.push(p),
-        }
-    }
-    let joined = out.join("/");
-    if absolute {
-        format!("/{joined}")
-    } else if joined.is_empty() {
-        ".".to_string()
-    } else {
-        joined
-    }
+    qtcompat::file_info::clean_path(path)
 }
 
 /// `QDir(dir).filePath(name)`.
@@ -315,7 +298,9 @@ pub fn describe_pack(root: &str, pack: &str) -> (Value, bool) {
 /// reason survives all the way to the pusher's log.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InstallError {
+    /// The HTTP status to answer.
     pub status: u16,
+    /// Why.
     pub message: String,
 }
 
@@ -414,15 +399,10 @@ pub fn install_status(result: &Result<(), InstallError>) -> u16 {
     }
 }
 
-/// This machine's name, `QSysInfo::machineHostName()`.
+/// This machine's name, `QSysInfo::machineHostName()`: `gethostname()` on
+/// Unix and the DNS host name on Windows, as Qt asks the system for it.
 pub fn host_name() -> String {
-    if let Ok(name) = std::env::var("COMPUTERNAME") {
-        return name;
-    }
-    fs::read_to_string("/proc/sys/kernel/hostname")
-        .or_else(|_| fs::read_to_string("/etc/hostname"))
-        .map(|s| s.trim().to_string())
-        .unwrap_or_default()
+    gethostname::gethostname().to_string_lossy().into_owned()
 }
 
 /// `QSysInfo::prettyProductName()`: on Linux the os-release PRETTY_NAME, as Qt
@@ -485,24 +465,29 @@ fn now_ms() -> i64 {
 }
 
 impl Throttle {
+    /// Nobody throttled.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Whether `peer` is locked out now.
     pub fn is_throttled(&self, peer: &str) -> bool {
         self.is_throttled_at(peer, now_ms())
     }
 
+    /// Whether `peer` is locked out at `now_ms`.
     pub fn is_throttled_at(&self, peer: &str, now_ms: i64) -> bool {
         self.attempts
             .get(peer)
             .is_some_and(|a| a.blocked_until > now_ms)
     }
 
+    /// Counts a bad token from `peer` now.
     pub fn note_bad_token(&mut self, peer: &str) {
         self.note_bad_token_at(peer, now_ms());
     }
 
+    /// Counts a bad token from `peer` at `now_ms`.
     pub fn note_bad_token_at(&mut self, peer: &str, now_ms: i64) {
         let attempts = self.attempts.entry(peer.to_string()).or_default();
         attempts.failures += 1;
@@ -529,7 +514,25 @@ pub fn sha1_hex(content: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::MemoryConfig;
+    use crate::host::MemoryConfig;
+
+    #[test]
+    fn new_tokens_are_random_uuids() {
+        let a = new_token();
+        let b = new_token();
+        assert_ne!(a, b, "every press of Generate gives a new token");
+        // QUuid::WithoutBraces: 8-4-4-4-12 lowercase hex, version 4.
+        assert_eq!(a.len(), 36);
+        let parts: Vec<&str> = a.split('-').collect();
+        assert_eq!(
+            parts.iter().map(|p| p.len()).collect::<Vec<_>>(),
+            [8, 4, 4, 4, 12]
+        );
+        assert!(a
+            .chars()
+            .all(|c| c == '-' || c.is_ascii_digit() || ('a'..='f').contains(&c)));
+        assert!(parts[2].starts_with('4'));
+    }
 
     #[test]
     fn settings_and_root() {
@@ -570,8 +573,10 @@ mod tests {
     #[test]
     fn clean_path_as_qt() {
         assert_eq!(clean_path("/a/b/../c//d/./"), "/a/c/d");
-        assert_eq!(clean_path("/../a"), "/a");
+        assert_eq!(clean_path("/../a"), "/../a");
+        assert_eq!(clean_path("/a/b/../../.."), "/..");
         assert_eq!(clean_path("a/../../b"), "../b");
-        assert_eq!(clean_path(""), ".");
+        assert_eq!(clean_path(""), "");
+        assert_eq!(clean_path("a/.."), ".");
     }
 }

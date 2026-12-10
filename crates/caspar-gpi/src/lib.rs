@@ -9,6 +9,7 @@
 //! part of this crate.
 
 #![deny(missing_docs)]
+#![forbid(unsafe_code)]
 
 pub mod engine;
 pub mod gpi_device;

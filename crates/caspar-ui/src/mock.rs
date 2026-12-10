@@ -7,42 +7,69 @@
 use crate::color::{self, Rgba};
 
 #[derive(Clone, Debug, PartialEq)]
+/// A mock rundown row.
 pub struct RundownItem {
+    /// The item type.
     pub kind: &'static str,
+    /// The label.
     pub label: &'static str,
+    /// The server.
     pub device: &'static str,
+    /// The channel.
     pub channel: i32,
+    /// The video layer.
     pub layer: i32,
+    /// The delay, as shown.
     pub delay: &'static str,
+    /// The duration, as shown.
     pub duration: &'static str,
     /// `Global.h` Color::DEFAULT_*_COLOR for the item kind.
     pub color: Rgba,
+    /// How deep it is in groups.
     pub group_depth: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// A mock Library entry.
 pub struct LibraryEntry {
+    /// The type.
     pub kind: &'static str,
+    /// The name.
     pub name: &'static str,
+    /// The server.
     pub device: &'static str,
+    /// What the second line says.
     pub detail: &'static str,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// A mock server.
 pub struct Server {
+    /// Its name.
     pub name: &'static str,
+    /// Its address.
     pub address: &'static str,
+    /// The version it reports.
     pub version: &'static str,
+    /// Whether it is connected.
     pub connected: bool,
+    /// How many channels it has.
     pub channels: i32,
 }
 
+/// What the window shows when it runs without a database.
 pub struct MockData {
+    /// The rundown's name.
     pub rundown_name: &'static str,
+    /// The rundown's rows.
     pub rundown: Vec<RundownItem>,
+    /// The Library.
     pub library: Vec<LibraryEntry>,
+    /// The servers.
     pub servers: Vec<Server>,
+    /// Activity lines.
     pub activity: Vec<String>,
+    /// Recent rundowns.
     pub recent: Vec<String>,
 }
 
@@ -51,6 +78,7 @@ fn c(text: &str) -> Rgba {
 }
 
 impl MockData {
+    /// The example data.
     pub fn new() -> Self {
         let item = |kind, label, channel, layer, delay, duration, color_text: &str, group_depth| {
             RundownItem {

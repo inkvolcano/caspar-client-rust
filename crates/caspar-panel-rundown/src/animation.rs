@@ -2,7 +2,7 @@
 //! a row that flashes white and settles to the channel's colour when the item
 //! plays, and the colours the original styles it with.
 
-use crate::deps::channel_color::ChannelColorSettings;
+use crate::palette::channel_color::ChannelColorSettings;
 use crate::qt::{parse_qcolor, Rgba};
 
 /// The flash runs 350 ms, its value falling linearly from 255 to 0.
@@ -50,7 +50,9 @@ pub const AUTOPLAY_HIGHLIGHT: Rgba = Rgba::new(33, 150, 243, 32);
 /// A flash in progress on one row.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Flash {
+    /// When it started, in seconds.
     pub started: f64,
+    /// The channel whose colour it flashes in.
     pub channel: i32,
 }
 

@@ -1,7 +1,7 @@
 //! `tools/test-inspectorundo.cpp`, through the panel's mapping of egui keys:
 //! which key presses in an Inspector field may start an undo step.
 
-use caspar_panel_inspector::deps::inspector_undo_rules::{key, key_can_edit, Key};
+use caspar_panel_inspector::host::inspector_undo_rules::{key, key_can_edit, Key};
 use egui::Key as K;
 
 fn can(k: K) -> bool {

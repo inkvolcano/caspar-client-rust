@@ -1,0 +1,6 @@
+%ZZkey=string:\u{3d}un closed\u{3b}not a comment
+%u20ac=string:
+General\u{e9}=string:" spaced
+groups:
+keys:%ZZkey|%u20ac|General\u{e9}
+status:format

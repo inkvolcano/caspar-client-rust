@@ -8,8 +8,11 @@ use crate::model::{ItemId, Pane, RundownItem};
 /// A row that matches, and where it is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SearchHit {
+    /// The pane.
     pub pane: usize,
+    /// The tab's index in the pane.
     pub tab_index: usize,
+    /// The row.
     pub item: ItemId,
 }
 
@@ -55,8 +58,11 @@ pub fn find(panes: &[Pane], text: &str) -> Vec<SearchHit> {
 /// The search bar's state between keystrokes.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SearchState {
+    /// The search text.
     pub text: String,
+    /// Every match, in order.
     pub hits: Vec<SearchHit>,
+    /// The match landed on.
     pub current: Option<usize>,
 }
 
@@ -69,6 +75,7 @@ impl SearchState {
     }
 
     #[allow(clippy::should_implement_trait)]
+    /// Lands on the next match, wrapping.
     pub fn next(&mut self) -> Option<SearchHit> {
         if self.hits.is_empty() {
             return None;
@@ -78,6 +85,7 @@ impl SearchState {
         Some(self.hits[i])
     }
 
+    /// Lands on the previous match, wrapping.
     pub fn prev(&mut self) -> Option<SearchHit> {
         if self.hits.is_empty() {
             return None;

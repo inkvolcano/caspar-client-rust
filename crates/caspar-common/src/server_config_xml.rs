@@ -16,31 +16,42 @@ use crate::xml_stream::{Reader, Token};
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
+/// A shared, mutable node of the tree.
 pub type NodePtr = Rc<RefCell<Node>>;
 
 /// `ServerConfigXml::Node`.
 #[derive(Debug, Default)]
 pub struct Node {
+    /// Whether this node is a comment.
     pub comment: bool,
-    /// Element name; empty for a comment.
+    /// Element name (the local name, which lookups use); empty for a comment.
     pub name: String,
-    /// In file order.
+    /// The element's namespace prefix as written (`p` for `<p:name>`), or
+    /// empty. Not in the original, which drops it; see DIFFERENCES.md.
+    pub prefix: String,
+    /// In file order. Namespace declarations are kept here too (the
+    /// original drops them; see DIFFERENCES.md).
     pub attributes: Vec<(String, String)>,
     /// A leaf's text, or the comment's.
     pub text: String,
     /// Elements and comments, in file order.
     pub children: Vec<NodePtr>,
+    /// Parent.
     pub parent: Weak<RefCell<Node>>,
 }
 
 /// `ServerConfigXml::Document`.
 #[derive(Debug, Default)]
 pub struct Document {
+    /// Whether the file parsed.
     pub ok: bool,
+    /// Error.
     pub error: String,
+    /// Line of the parse error, when there is one.
     pub error_line: usize,
     /// Comments before the root element.
     pub before: Vec<NodePtr>,
+    /// The root element.
     pub root: Option<NodePtr>,
     /// Comments after it.
     pub after: Vec<NodePtr>,
@@ -131,6 +142,7 @@ fn attribute_index(node: &Node, name: &str) -> Option<usize> {
     node.attributes.iter().position(|(n, _)| n == name)
 }
 
+/// Whether `node` has an attribute `name`.
 pub fn has_attribute(node: Option<&NodePtr>, name: &str) -> bool {
     node.is_some_and(|n| attribute_index(&n.borrow(), name).is_some())
 }
@@ -144,6 +156,7 @@ pub fn attribute(node: Option<&NodePtr>, name: &str) -> String {
     attribute_index(&node, name).map_or_else(String::new, |i| node.attributes[i].1.clone())
 }
 
+/// Sets the attribute.
 pub fn set_attribute(node: &NodePtr, name: &str, value: &str) {
     let mut node = node.borrow_mut();
     match attribute_index(&node, name) {
@@ -152,6 +165,7 @@ pub fn set_attribute(node: &NodePtr, name: &str, value: &str) {
     }
 }
 
+/// Removes the attribute `name` from `node`, if it has one.
 pub fn remove_attribute(node: &NodePtr, name: &str) {
     let mut node = node.borrow_mut();
     if let Some(i) = attribute_index(&node, name) {
@@ -159,6 +173,7 @@ pub fn remove_attribute(node: &NodePtr, name: &str) {
     }
 }
 
+/// Whether `node` has no children, no attributes and no text.
 pub fn is_empty_element(node: &NodePtr) -> bool {
     let node = node.borrow();
     node.children.is_empty() && node.attributes.is_empty() && node.text.trim().is_empty()
@@ -337,10 +352,21 @@ pub fn parse(xml: &str) -> Document {
         };
         match token {
             Token::StartElement {
-                name, attributes, ..
+                name,
+                qualified_name,
+                all_attributes,
+                ..
             } => {
+                // Deliberate difference: the original takes `attributes()`,
+                // which leaves out namespace declarations, and the local
+                // `name()`, which leaves out the prefix. A config that used a
+                // prefix was then written back unreadable ("Namespace prefix
+                // 'p' not declared"). Both are kept here.
                 let node = make_element(&name, "");
-                node.borrow_mut().attributes = attributes;
+                if let Some((prefix, _)) = qualified_name.split_once(':') {
+                    node.borrow_mut().prefix = prefix.to_string();
+                }
+                node.borrow_mut().attributes = all_attributes;
                 match stack.last() {
                     None => {
                         // Unreachable with Qt's reader, which reports a second
@@ -387,16 +413,31 @@ pub fn parse(xml: &str) -> Document {
     document
 }
 
-/// `ServerConfigXml::escapeText`.
+/// `ServerConfigXml::escapeText`, plus `\r` as `&#13;`.
+///
+/// Deliberate difference: the original writes a carriage return as it is,
+/// and an XML reader turns it into `\n`, so a value that held one (from
+/// `&#13;` in the file) changes on every save. Found by the
+/// `server_config_xml` fuzz target; see DIFFERENCES.md.
 pub fn escape_text(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
+        .replace('\r', "&#13;")
 }
 
-/// `ServerConfigXml::escapeAttribute`.
+/// `ServerConfigXml::escapeAttribute`, plus tab, line feed and carriage
+/// return as character references.
+///
+/// Deliberate difference: the original writes them as they are, and XML
+/// attribute-value normalisation reads each back as a space, so an attribute
+/// that held one (from `&#9;`, `&#10;` or `&#13;`) loses it on save. Found by
+/// the `server_config_xml` fuzz target; see DIFFERENCES.md.
 pub fn escape_attribute(text: &str) -> String {
-    escape_text(text).replace('"', "&quot;")
+    escape_text(text)
+        .replace('"', "&quot;")
+        .replace('\t', "&#9;")
+        .replace('\n', "&#10;")
 }
 
 fn write_node(out: &mut String, node: &NodePtr, depth: usize) {
@@ -408,7 +449,12 @@ fn write_node(out: &mut String, node: &NodePtr, depth: usize) {
         return;
     }
 
-    let mut open = format!("<{}", node.name);
+    let name = if node.prefix.is_empty() {
+        node.name.clone()
+    } else {
+        format!("{}:{}", node.prefix, node.name)
+    };
+    let mut open = format!("<{name}");
     for (name, value) in &node.attributes {
         open.push_str(&format!(" {}=\"{}\"", name, escape_attribute(value)));
     }
@@ -420,7 +466,7 @@ fn write_node(out: &mut String, node: &NodePtr, depth: usize) {
             out.push_str(&format!(
                 "{indent}{open}>{}</{}>\n",
                 escape_text(&node.text),
-                node.name
+                name
             ));
         }
         return;
@@ -433,7 +479,7 @@ fn write_node(out: &mut String, node: &NodePtr, depth: usize) {
     for child in &node.children {
         write_node(out, child, depth + 1);
     }
-    out.push_str(&format!("{indent}</{}>\n", node.name));
+    out.push_str(&format!("{indent}</{name}>\n"));
 }
 
 /// `ServerConfigXml::write`.
@@ -450,4 +496,50 @@ pub fn write(document: &Document) -> String {
         write_node(&mut out, node, 0);
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Fuzz finding (server_config_xml): whitespace held in a value by a
+    /// character reference must survive a save and a reload.
+    #[test]
+    fn character_references_survive_write() {
+        let document = parse("<a b=\"x\ty\nz\r\nw &#9;&#10;&#13; &amp;\">t&#13;u</a>");
+        assert!(document.ok);
+        let root = document.root.clone().unwrap();
+        assert_eq!(attribute(Some(&root), "b"), "x y z w \t\n\r &");
+        assert_eq!(root.borrow().text, "t\ru");
+        let written = write(&document);
+        assert!(
+            written.contains("b=\"x y z w &#9;&#10;&#13; &amp;\""),
+            "{written}"
+        );
+        assert!(written.contains(">t&#13;u</a>"), "{written}");
+        let again = parse(&written);
+        assert_eq!(attribute(again.root.as_ref(), "b"), "x y z w \t\n\r &");
+        assert_eq!(again.root.unwrap().borrow().text, "t\ru");
+        assert_eq!(write(&parse(&written)), written);
+    }
+
+    /// Fuzz finding (server_config_xml): a config using a namespace prefix
+    /// must still read after a save.
+    #[test]
+    fn namespaces_survive_write() {
+        let document = parse(r#"<a xmlns="u" xmlns:p="v" p:c="1" d="2"><p:e>x</p:e></a>"#);
+        assert!(document.ok);
+        let root = document.root.clone();
+        assert_eq!(value(root.as_ref(), "e"), "x");
+        assert_eq!(attribute(root.as_ref(), "p:c"), "1");
+        let written = write(&document);
+        assert!(
+            written.contains(r#"<a xmlns="u" xmlns:p="v" p:c="1" d="2">"#),
+            "{written}"
+        );
+        assert!(written.contains("<p:e>x</p:e>"), "{written}");
+        let again = parse(&written);
+        assert!(again.ok, "{}", again.error);
+        assert_eq!(write(&again), written);
+    }
 }

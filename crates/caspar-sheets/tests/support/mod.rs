@@ -1,25 +1,36 @@
 //! Shared by the golden tests: the case-file escapes and the way the oracle prints.
 #![allow(dead_code)]
 
-pub mod installer;
-
 use std::path::Path;
 
 pub fn golden_dir() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden")
 }
 
+/// A file under tests/golden, or its `.gz` (the random cases, item 176).
+fn read_golden_file(name: &str) -> String {
+    let plain = golden_dir().join(name);
+    if plain.exists() {
+        return std::fs::read_to_string(plain).unwrap();
+    }
+    let gz = golden_dir().join(format!("{name}.gz"));
+    let file = std::fs::File::open(&gz).unwrap_or_else(|e| panic!("{}: {e}", gz.display()));
+    let mut text = String::new();
+    std::io::Read::read_to_string(&mut flate2::read::GzDecoder::new(file), &mut text).unwrap();
+    text
+}
+
 /// Case lines, skipping blanks and comments.
 pub fn cases(mode: &str) -> Vec<String> {
-    let text = std::fs::read_to_string(golden_dir().join(format!("{mode}.cases"))).unwrap();
-    text.lines()
+    read_golden_file(&format!("{mode}.cases"))
+        .lines()
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
         .map(str::to_string)
         .collect()
 }
 
 pub fn golden(mode: &str) -> String {
-    std::fs::read_to_string(golden_dir().join(format!("{mode}.golden"))).unwrap()
+    read_golden_file(&format!("{mode}.golden"))
 }
 
 /// The oracle's `show`: every byte that could hide made visible.
@@ -85,16 +96,40 @@ pub fn unescape(text: &str) -> Vec<u8> {
     out
 }
 
-/// Compare line by line so a failure names the first case that differs.
+/// Compare line by line. A failure names every case that differs (up to
+/// twenty), so one run of the random cases shows all of them.
 pub fn assert_golden(mode: &str, actual: &str) {
     let expected = golden(mode);
     let mut case = String::new();
+    let mut differ = Vec::new();
+    let mut last_case = String::new();
     for (n, (want, got)) in expected.lines().zip(actual.lines()).enumerate() {
         if want.starts_with("case ") {
             case = want.to_string();
         }
-        assert_eq!(got, want, "{mode}.golden line {} differs, in {case}", n + 1);
+        if got != want && case != last_case {
+            last_case = case.clone();
+            let cut = |s: &str| s.chars().take(400).collect::<String>();
+            differ.push(format!(
+                "line {}, in {}\n    original {}\n    port     {}",
+                n + 1,
+                cut(&case),
+                cut(want),
+                cut(got)
+            ));
+        }
     }
+    assert!(
+        differ.is_empty(),
+        "{mode}.golden: {} case(s) differ:\n{}",
+        differ.len(),
+        differ
+            .iter()
+            .take(20)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
     assert_eq!(
         actual.lines().count(),
         expected.lines().count(),

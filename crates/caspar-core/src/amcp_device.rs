@@ -8,11 +8,15 @@
 
 use std::sync::Arc;
 
+use caspar_amcp::connection::ConnectOptions;
+use caspar_amcp::resolve::SharedResolver;
 use caspar_amcp::{commands, AmcpConnection, ConnectionEvent};
 
 use crate::bus::{Bus, Subscription};
-use crate::deps::{CasparDevice, DeviceEvent, SharedDevice};
+use crate::interfaces::{CasparDevice, DeviceEvent, SharedDevice};
 
+/// A server connection as the managers use it: an `AmcpConnection` with the device's
+/// settings, its signals and a log of the commands sent.
 pub struct AmcpDevice {
     connection: AmcpConnection,
     /// The port as Settings holds it, which is what the managers compare.
@@ -20,14 +24,34 @@ pub struct AmcpDevice {
     signals: Bus<DeviceEvent>,
     /// Every command as it was really written, for the activity log.
     written: Bus<String>,
+    /// `resolveIpAddress`'s remembered answer, looked up off the caller's
+    /// thread.
+    resolved: SharedResolver,
 }
 
 impl AmcpDevice {
     /// `new CasparDevice(address, port)`. Must be called inside a tokio
     /// runtime. A port that is not a port number is 0, which cannot connect.
     pub fn spawn(address: &str, port: i32) -> Arc<Self> {
+        Self::spawn_with(
+            address,
+            port,
+            ConnectOptions::default(),
+            SharedResolver::default(),
+        )
+    }
+
+    /// [`AmcpDevice::spawn`] with the connection's settings and the resolver
+    /// for [`CasparDevice::resolve_ip_address`] given (tests use short
+    /// intervals and names only they resolve).
+    pub fn spawn_with(
+        address: &str,
+        port: i32,
+        options: ConnectOptions,
+        resolver: SharedResolver,
+    ) -> Arc<Self> {
         let (connection, mut events) =
-            AmcpConnection::spawn(address, u16::try_from(port).unwrap_or(0));
+            AmcpConnection::spawn_with(address, u16::try_from(port).unwrap_or(0), options);
         let signals = Bus::new();
         let written = Bus::new();
 
@@ -50,12 +74,22 @@ impl AmcpDevice {
             port,
             signals,
             written,
+            resolved: resolver,
         })
     }
 
     /// The factory [`DeviceManager::new`](crate::DeviceManager::new) takes.
     pub fn factory() -> impl Fn(&str, i32) -> SharedDevice + Send + Sync {
         |address, port| Self::spawn(address, port)
+    }
+
+    /// [`AmcpDevice::factory`] with the settings of [`AmcpDevice::spawn_with`].
+    /// Each server gets a [`SharedResolver::fresh`] copy of `resolver`.
+    pub fn factory_with(
+        options: ConnectOptions,
+        resolver: SharedResolver,
+    ) -> impl Fn(&str, i32) -> SharedDevice + Send + Sync {
+        move |address, port| Self::spawn_with(address, port, options.clone(), resolver.fresh())
     }
 
     /// The connection, for sending the commands that are not here.
@@ -80,6 +114,18 @@ impl CasparDevice for AmcpDevice {
 
     fn is_connected(&self) -> bool {
         self.connection.is_connected()
+    }
+
+    fn local_address(&self) -> String {
+        self.connection.local_address()
+    }
+
+    fn resolve_ip_address(&self) -> String {
+        // `CasparDevice::resolveIpAddress`: an IP (or "localhost") as it is,
+        // a name looked up once and kept, a failure kept for thirty seconds.
+        // The original looked up on the GUI thread; this waits at most
+        // `caspar_amcp::resolve::LOOKUP_BUDGET`.
+        self.resolved.resolve(self.connection.address())
     }
 
     fn connect_device(&self) {
@@ -128,5 +174,9 @@ impl CasparDevice for AmcpDevice {
 
     fn subscribe(&self) -> Subscription<DeviceEvent> {
         self.signals.subscribe()
+    }
+
+    fn subscribe_written(&self) -> Option<Subscription<String>> {
+        Some(self.written.subscribe())
     }
 }

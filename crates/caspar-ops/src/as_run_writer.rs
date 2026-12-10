@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 use chrono::{NaiveDate, NaiveDateTime};
 
-use crate::deps::{ConfigStore, Devices};
+use crate::host::{ConfigStore, Devices};
 use crate::rules::qt::{to_int, trimmed};
 use caspar_common::as_run_log as as_run;
 
@@ -47,12 +47,13 @@ pub fn server_name_of(devices: &dyn Devices, address: &str, port: u16) -> String
     devices
         .models()
         .into_iter()
-        .find(|d| d.address == address && d.port == port)
+        .find(|d| d.address == address && d.port == i32::from(port))
         .map(|d| d.name)
         .unwrap_or_else(|| format!("{address}:{port}"))
 }
 
 #[derive(Debug, Default)]
+/// Writes the as-run log: one line per playout action, in a file per day (`AsRunWriter`).
 pub struct AsRunWriter {
     file: Option<File>,
     file_name: PathBuf,
@@ -60,6 +61,7 @@ pub struct AsRunWriter {
 }
 
 impl AsRunWriter {
+    /// A writer with no file open yet.
     pub fn new() -> Self {
         Self::default()
     }
@@ -144,7 +146,7 @@ fn matches_glob(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::MemoryConfig;
+    use crate::host::MemoryConfig;
     use chrono::NaiveDate;
 
     fn at(d: u32, h: u32, m: u32, s: u32, ms: u32) -> NaiveDateTime {

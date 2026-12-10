@@ -11,9 +11,15 @@
 //! `oracle/`, which compiles the original C++ and prints what it produces.
 
 #![deny(missing_docs)]
+#![deny(
+    unsafe_code,
+    unsafe_op_in_unsafe_fn,
+    clippy::undocumented_unsafe_blocks
+)]
 
 use std::cmp::Ordering;
 
+pub mod case;
 pub mod color;
 pub mod file_info;
 pub mod ip;
@@ -291,14 +297,25 @@ pub fn compare_case_insensitive(left: &str, right: &str) -> Ordering {
     string::compare_case_insensitive(left, right)
 }
 
-/// `QString::toLongLong(&ok)` in base 10: surrounding whitespace allowed, a
-/// sign allowed, nothing else.
+/// `QString::toLongLong(&ok)` in base 10: surrounding ASCII whitespace
+/// allowed, a sign allowed, nothing else.
+///
+/// Qt 6.4 parses a C string here, so the text ends at the first NUL
+/// (`"6\0x"` is 6) and only C `isspace` whitespace is skipped (a no-break
+/// space or U+2003 makes it fail, unlike in [`to_double`]). Both were found
+/// by caspar-playout's `tests/differential.rs` against the compiled Qt.
 pub fn to_long_long(text: &str) -> Option<i64> {
-    let trimmed = text.trim();
+    let text = text.split('\0').next().unwrap_or("");
+    let trimmed = text.trim_matches(is_c_space);
     if trimmed.is_empty() {
         return None;
     }
     trimmed.parse::<i64>().ok()
+}
+
+/// C `isspace` in the C locale: the whitespace `QString::toInt` skips.
+fn is_c_space(c: char) -> bool {
+    matches!(c, ' ' | '\t' | '\n' | '\x0b' | '\x0c' | '\r')
 }
 
 /// `QString::toInt(&ok)` in base 10.
@@ -311,25 +328,74 @@ pub fn to_int_or_zero(text: &str) -> i32 {
     to_int(text).unwrap_or(0)
 }
 
+/// `QString::toDouble()` with no `ok`: the number, or what Qt returns when it
+/// is not one. That is 0, except for a value too large for a double, where Qt
+/// returns the infinity it overflowed to ("1e400" is inf, "-1e400" -inf).
+pub fn to_double_or_zero(text: &str) -> f64 {
+    if let Some(value) = to_double(text) {
+        return value;
+    }
+    let text = text.trim().replace('\u{2212}', "-");
+    match text.parse::<f64>() {
+        Ok(v) if v.is_infinite() && !text.to_ascii_lowercase().contains("inf") => v,
+        _ => 0.0,
+    }
+}
+
 /// `QString::toDouble(&ok)`.
+///
+/// Surrounding Unicode whitespace is skipped (`QChar::isSpace`, the same set
+/// as Rust's `char::is_whitespace`), and U+2212 MINUS SIGN counts as '-'.
+/// A value out of range is not a number: Qt sets `ok` false when the text
+/// overflows to infinity or a non-zero text underflows to zero. For the value
+/// Qt returns then (the infinity), use [`to_double_or_zero`].
 pub fn to_double(text: &str) -> Option<f64> {
     let trimmed = text.trim();
     if trimmed.is_empty() {
         return None;
     }
+    let text = trimmed.replace('\u{2212}', "-");
     // Qt accepts "inf" and "nan" in the C locale, as Rust does, but not
-    // "infinity" spelled out or a hexadecimal float.
-    let lower = trimmed.to_ascii_lowercase();
+    // "infinity" spelled out, a signed "nan" or a hexadecimal float.
+    let lower = text.to_ascii_lowercase();
     let bare = lower.trim_start_matches(['+', '-']);
-    if bare == "infinity" || bare.starts_with("0x") {
+    if bare == "infinity" || bare.starts_with("0x") || (bare == "nan" && bare != lower) {
         return None;
     }
-    trimmed.parse::<f64>().ok()
+    let value = text.parse::<f64>().ok()?;
+    if value.is_infinite() && bare != "inf" {
+        return None;
+    }
+    if value == 0.0
+        && bare
+            .bytes()
+            .take_while(|b| *b != b'e')
+            .any(|b| (b'1'..=b'9').contains(&b))
+    {
+        return None;
+    }
+    Some(value)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn to_int_and_to_double_whitespace_and_nul_as_qt() {
+        // What Qt 6.4.2 returned for QString::toInt(&ok) / toDouble(&ok).
+        assert_eq!(to_int("1\0"), Some(1));
+        assert_eq!(to_int("6\0🎬true"), Some(6));
+        assert_eq!(to_int("\u{0}1"), None);
+        assert_eq!(to_int("\u{a0}1"), None);
+        assert_eq!(to_int("1\u{2003}"), None);
+        assert_eq!(to_int("\u{b}1"), Some(1));
+        assert_eq!(to_int(" 1 "), Some(1));
+        assert_eq!(to_double("\u{a0}1.5"), Some(1.5));
+        assert_eq!(to_double("1\u{2028}"), Some(1.0));
+        assert_eq!(to_double("1.5\0zz"), None);
+        assert_eq!(to_double("1\0"), None);
+    }
 
     #[test]
     #[allow(clippy::approx_constant)] // 3.14159 is a test value, not pi.

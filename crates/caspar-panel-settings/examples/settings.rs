@@ -3,12 +3,11 @@
 //! Also shows About, Help, What's New and the Simple Mode icon picker from the
 //! menu at the top.
 
-use caspar_panel_settings::deps::DeviceModel;
-use caspar_panel_settings::deps::SettingsBackend;
+use caspar_panel_settings::host::DeviceModel;
+use caspar_panel_settings::host::SettingsBackend;
 use caspar_panel_settings::info_dialogs::{self, BuildInfo, SimpleIconDialog, WhatsNewDialog};
-use caspar_panel_settings::mock::{
-    FixedPanels, MemoryBackend, RecordingServices, SimpleLayoutRules,
-};
+use caspar_panel_settings::mock::{MemoryBackend, RecordingServices};
+use caspar_panel_settings::rules::{CommonLayoutRules, CommonPanels};
 use caspar_panel_settings::settings_dialog::{Env, Outcome, SettingsDialog};
 
 #[derive(PartialEq)]
@@ -23,8 +22,8 @@ enum Shown {
 struct App {
     backend: MemoryBackend,
     services: RecordingServices,
-    rules: SimpleLayoutRules,
-    panels: FixedPanels,
+    rules: CommonLayoutRules,
+    panels: CommonPanels,
     dialog: Option<SettingsDialog>,
     whats_new: WhatsNewDialog,
     icon: SimpleIconDialog,
@@ -53,8 +52,8 @@ impl App {
         App {
             backend,
             services: RecordingServices::default(),
-            rules: SimpleLayoutRules,
-            panels: FixedPanels,
+            rules: CommonLayoutRules,
+            panels: CommonPanels,
             dialog: None,
             whats_new,
             icon: SimpleIconDialog::new(""),

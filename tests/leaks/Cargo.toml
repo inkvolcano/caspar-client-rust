@@ -1,0 +1,27 @@
+[package]
+name = "caspar-leaks"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Memory and handle growth tests: open and close things 1,000 times, check the process is back where it started"
+
+[dependencies]
+# Counts every allocation, so the live heap can be compared byte for byte.
+stats_alloc = "0.1.10"
+eframe = { workspace = true }
+caspar-ui = { path = "../../crates/caspar-ui" }
+caspar-core = { path = "../../crates/caspar-core" }
+caspar-rundown-io = { path = "../../crates/caspar-rundown-io" }
+caspar-db = { path = "../../crates/caspar-db" }
+tempfile = { workspace = true }
+
+[dev-dependencies]
+caspar-amcp = { path = "../../crates/caspar-amcp" }
+tokio = { workspace = true, features = ["sync", "time", "rt", "rt-multi-thread", "macros", "net", "io-util"] }
+caspar-commands = { path = "../../crates/caspar-commands" }
+caspar-rundown = { path = "../../crates/caspar-rundown" }
+caspar-rundown-tabs = { path = "../../crates/caspar-rundown-tabs", default-features = false }
+caspar-preview = { path = "../../crates/caspar-preview", features = ["mock"] }
+caspar-resilience = { path = "../resilience" }

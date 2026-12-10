@@ -3,22 +3,27 @@
 
 use std::collections::HashMap;
 
-use crate::deps::rundown_timing::{clip_seconds, duration_seconds, over_by, parse_hard_out};
 use crate::format::{timecode_to_seconds, MILLISECONDS};
 use crate::model::{DisplaySettings, ItemId, RundownItem, RundownTab};
+use caspar_common::rundown_timing::{clip_seconds, duration_seconds, over_by, parse_hard_out};
 
 /// A row the bar counts, in play order, with its length in seconds.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Leaf {
+    /// The row.
     pub item: ItemId,
+    /// Its length in seconds.
     pub seconds: f64,
 }
 
 /// The bar's figures for one rundown.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Timing {
+    /// The rows counted, in play order.
     pub leaves: Vec<Leaf>,
+    /// The whole rundown's length.
     pub total_seconds: f64,
+    /// What is left from the selected row.
     pub remaining_seconds: f64,
     /// Each group's worked-out length: the sum of what is in it, whether or
     /// not its own Duration stands for it. Shown on the group's row.
@@ -135,7 +140,7 @@ pub fn hard_out_over(hard_out: &str, now_seconds: i32, remaining_seconds: f64) -
 /// Cleared is cleared; a time of day is tidied to `HH:MM:SS`; anything else
 /// goes back to what it was.
 pub fn edited_hard_out(typed: &str, previous: &str) -> String {
-    use crate::deps::rundown_timing::format_time_of_day;
+    use caspar_common::rundown_timing::format_time_of_day;
     let typed = typed.trim();
     if typed.is_empty() {
         return String::new();

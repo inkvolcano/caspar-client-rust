@@ -1,8 +1,8 @@
 use super::*;
-use crate::deps::mock::Mocks;
-use crate::deps::{OgrafManifest, TemplateData};
 use crate::media::mock::MockMedia;
 use crate::media::AudioDecodeEvent;
+use crate::services::mock::Mocks;
+use crate::services::{OgrafManifest, TemplateData};
 use std::sync::Mutex;
 
 struct Rig {
@@ -543,6 +543,25 @@ fn without_a_web_view_the_panel_says_so_plainly() {
 }
 
 #[test]
+fn without_the_webview2_runtime_the_panel_says_what_to_install() {
+    // A build with the web view on a Windows machine without WebView2: the
+    // shell reports it, and template and OGraf previews say what is missing.
+    let mut rig = rig(TEMPLATES);
+    rig.panel
+        .set_template_view_unavailable(crate::preview::NO_WEBVIEW2_RUNTIME);
+    assert!(!rig.panel.template_rendering_available());
+    write(&rig, "lower.html", b"<html></html>");
+    rig.panel.library_item_selected(item("TEMPLATE", "lower"));
+    rig.panel.show();
+    assert_eq!(
+        rig.panel.content().placeholder(),
+        "Template preview needs the web view, and this computer has no Microsoft Edge WebView2 Runtime (install \
+         it from Microsoft, then restart the client).\n\nEverything else in this panel works as normal."
+    );
+    assert!(!rig.panel.template_bar_visible());
+}
+
+#[test]
 fn a_template_that_is_not_found_says_which_and_where_to_set_the_path() {
     let mut rig = rig(TEMPLATES);
     with_view(&mut rig);
@@ -668,7 +687,7 @@ fn a_rundown_item_previews_the_name_and_fields_on_its_command() {
     assert_eq!(rig.panel.template_design_size(), (1280, 720));
     assert_eq!(
         rig.panel.template_data_string(),
-        crate::deps::template_preview_data::data_string(
+        crate::services::template_preview_data::data_string(
             &[
                 ("f0".to_string(), "Anna".to_string()),
                 ("f1".to_string(), "Line\nTwo".to_string())

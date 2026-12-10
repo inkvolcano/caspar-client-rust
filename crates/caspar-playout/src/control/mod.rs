@@ -19,7 +19,7 @@
 //! [`crate::Targets::each`]; [`fanout`] adds the variant where shadows are
 //! sent something different.
 
-pub mod deps;
+pub mod base;
 pub mod fanout;
 pub mod scheduler;
 
@@ -64,20 +64,33 @@ use crate::PlayoutType;
 
 pub use crate::effect::Effect;
 pub use crate::media::Context;
-pub use deps::ItemBase;
+pub use base::ItemBase;
 
 /// What a control item asks of the rest of the client, other than AMCP and
 /// its timers.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ControlEffect {
     /// `GpiManager::getGpiDevice()->trigger(port)`.
-    GpoTrigger { port: i32 },
+    GpoTrigger {
+        /// GPO port to trigger.
+        port: i32,
+    },
     /// `OscSender::send(address, port, path, value, useBundle)`.
     Osc(osc_output::OscSend),
     /// `HttpRequest::sendGet(url, data)`.
-    HttpGet { url: String, data: String },
+    HttpGet {
+        /// URL.
+        url: String,
+        /// The query items, in order.
+        data: Vec<(String, String)>,
+    },
     /// `HttpRequest::sendPost(url, data)`.
-    HttpPost { url: String, data: String },
+    HttpPost {
+        /// URL.
+        url: String,
+        /// The query items, in order; sent as the form body.
+        data: Vec<(String, String)>,
+    },
     /// Start a program; see [`shell_command`].
     ShellRun(shell_command::ShellRun),
     /// `QProcess::kill` on the item's running program.
@@ -86,16 +99,23 @@ pub enum ControlEffect {
     Statusbar(String),
     /// `HttpResponseLog::logResponse(kind, request, code, text)`.
     LogResponse {
+        /// Kind.
         kind: String,
+        /// Request.
         request: String,
+        /// Code.
         code: i32,
+        /// Text.
         text: String,
     },
     /// `EventManager::fireExecutePlayoutCommandEvent`: the key press the
     /// rundown then handles as if the operator had pressed it.
     ExecutePlayoutCommand(playout_command::PlayoutKey),
     /// `EventManager::fireRundownGoTo(bottom)`.
-    RundownGoTo { bottom: bool },
+    RundownGoTo {
+        /// Whether to go to the bottom (otherwise the top).
+        bottom: bool,
+    },
     /// `EventManager::fireStopAllAutoLoopsEvent`.
     StopAllAutoLoops,
 }

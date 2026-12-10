@@ -16,30 +16,51 @@ use crate::qt::number_shortest;
 pub enum Value {
     /// `QVariant()`.
     Invalid,
+    /// `QString`.
     String(String),
+    /// `QStringList`.
     StringList(Vec<String>),
+    /// `QVariantList`.
     List(Vec<Value>),
+    /// `QByteArray`.
     ByteArray(Vec<u8>),
+    /// `bool`.
     Bool(bool),
+    /// `int`.
     Int(i32),
+    /// `uint`.
     UInt(u32),
+    /// `qlonglong`.
     LongLong(i64),
+    /// `qulonglong`.
     ULongLong(u64),
+    /// `double`.
     Double(f64),
     /// `float`. Qt 6.4 widens it to `double` before printing it.
     Float(f32),
+    /// `QRect`.
     Rect {
+        /// Horizontal position.
         x: i32,
+        /// Vertical position.
         y: i32,
+        /// Width.
         width: i32,
+        /// Height.
         height: i32,
     },
+    /// `QSize`.
     Size {
+        /// Width.
         width: i32,
+        /// Height.
         height: i32,
     },
+    /// `QPoint`.
     Point {
+        /// Horizontal position.
         x: i32,
+        /// Vertical position.
         y: i32,
     },
     /// `QVariantMap`.
@@ -82,6 +103,7 @@ impl From<Vec<u8>> for Value {
 }
 
 impl Value {
+    /// Whether it is valid.
     pub fn is_valid(&self) -> bool {
         !matches!(self, Value::Invalid)
     }
@@ -279,6 +301,9 @@ pub fn string_list_to_variant_list(list: &[String]) -> Value {
 }
 
 fn to_int0(s: &str) -> i32 {
+    // QString::toInt converts to a C string first, so a NUL ends the number:
+    // "2\0x" is 2 (measured against Qt 6.4 by tests/differential_formats.rs).
+    let s = s.split('\0').next().unwrap_or("");
     qtcompat::to_int(s).unwrap_or(0)
 }
 
@@ -289,7 +314,11 @@ fn split_args(s: &str, idx: usize) -> Vec<String> {
     let mut result = Vec::new();
     let mut item = String::new();
     for &c in &chars[idx + 1..] {
-        if c == ')' || c == ' ' {
+        if c == ')' {
+            // Qt appends the item here without clearing it, so an inner ')'
+            // carries the item on: "@Rect(1 2)x)" gives 1, 2, 2 and "2x".
+            result.push(item.clone());
+        } else if c == ' ' {
             result.push(std::mem::take(&mut item));
         } else {
             item.push(c);
