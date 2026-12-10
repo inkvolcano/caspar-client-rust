@@ -8,6 +8,7 @@
 //! selection, no rubber band). The port keeps exactly that and reports the
 //! selection back.
 
+use caspar_common::qt_chrome::QtScrollArea as _;
 use egui::{Color32, FontId, Key, Sense};
 
 use crate::layout::{self, Move, Rect, Size};
@@ -124,7 +125,7 @@ impl<M: ActionViewModel> ActionPanel<M> {
         let output = egui::ScrollArea::both()
             .id_salt(list_id)
             .auto_shrink([false, false])
-            .show(ui, |ui| {
+            .show_qt(ui, |ui| {
                 let origin = ui.min_rect().min + egui::vec2(1.0, 1.0);
                 let content = egui::vec2(laid.content.w as f32, laid.content.h as f32);
                 let (_, area) = ui.allocate_exact_size(content, Sense::click());

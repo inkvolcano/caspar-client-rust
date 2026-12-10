@@ -26,10 +26,12 @@ fn hover(item: &Item, picture: hover_note::Picture) -> (Vec<String>, Vec<egui::T
     let mut texts = Vec::new();
     let mut textures = Vec::new();
     for frame in 0..4 {
-        let events = if frame == 0 {
-            vec![]
-        } else {
+        // The pointer comes to rest on the button in frame 1; the tooltip
+        // shows once it has rested Qt's wake-up delay.
+        let events = if frame == 1 {
             vec![egui::Event::PointerMoved(egui::pos2(30.0, 15.0))]
+        } else {
+            vec![]
         };
         let input = egui::RawInput {
             screen_rect: Some(screen),

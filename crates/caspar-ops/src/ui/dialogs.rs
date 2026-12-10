@@ -5,6 +5,8 @@ use caspar_common::button_box::{ButtonBoxSpec, ButtonRole, FixedRow, MessageSpec
 use caspar_common::dialog::{ButtonBox, MessageBox};
 use caspar_common::item_view;
 use caspar_common::os_window::OsWindow;
+use caspar_common::qt_chrome::QtScrollArea as _;
+use caspar_common::tool_tip::QtToolTip;
 use chrono::NaiveDateTime;
 use egui::{Color32, Context, RichText, Ui};
 
@@ -58,14 +60,24 @@ fn text_width(ui: &Ui, text: &str) -> f32 {
 
 /// A `QTreeWidget` with no root decoration, as the three dialogs use it: a
 /// header, cells left-aligned (or right-aligned where asked) and elided at
-/// the column's edge, the whole list framed and filling `height`. Each row's
-/// tooltip is `tips[row]` when given.
+/// the column's edge, the whole list framed and filling `height`. The cell
+/// in column `tips.0` of each row has the tooltip `tips.1[row]` when given
+/// (`QTreeWidgetItem::setToolTip(column, ...)`: only that cell shows it).
+/// A cell's tooltip.
+enum Tip<'a> {
+    /// Plain text.
+    Plain(&'a str),
+    /// Rich text: the text it shows, and the HTML the C++ sets (whose
+    /// length sets how long the tip stays up).
+    Rich(String, &'a str),
+}
+
 fn list_view(
     ui: &mut Ui,
     salt: &str,
     columns: &[Column<'_>],
     rows: &[Vec<&str>],
-    tips: &[&str],
+    tips: (usize, &[Tip]),
     selected: Option<usize>,
     height: f32,
 ) -> Option<Clicked> {
@@ -215,7 +227,7 @@ fn list_view(
         // Only the rows in view are laid out: Find All over a big show lists
         // a thousand rows and more, which cost every frame 20 ms while the
         // window was open (item 289).
-        .show_rows(&mut child, ROW_HEIGHT, rows.len(), |ui, in_view| {
+        .show_rows_qt(&mut child, ROW_HEIGHT, rows.len(), |ui, in_view| {
             // The top of the first row laid out: rows are ROW_HEIGHT apart.
             let first_top = ui.cursor().top();
             // A key that moved to a row not laid out this frame (End, Page
@@ -239,10 +251,6 @@ fn list_view(
                     egui::vec2(body.width(), ROW_HEIGHT),
                     egui::Sense::click(),
                 );
-                let response = match tips.get(r) {
-                    Some(tip) if !tip.is_empty() => response.on_hover_text(*tip),
-                    _ => response,
-                };
                 if view.is_selected(&r) {
                     ui.painter()
                         .rect_filled(row_rect, 0.0, visuals.selection.bg_fill);
@@ -270,6 +278,17 @@ fn list_view(
                         g,
                         colour,
                     );
+                    if i == tips.0 {
+                        if let Some(tip) = tips.1.get(r) {
+                            let cell = egui::Rect::from_x_y_ranges(x..=x + w, row_rect.y_range());
+                            let id = ui.scope_id().with(("cell-tip", r));
+                            let hover = ui.interact(cell, id, egui::Sense::hover());
+                            match tip {
+                                Tip::Plain(text) => hover.qt_tooltip(*text),
+                                Tip::Rich(text, html) => hover.qt_tooltip_rich(text, html),
+                            };
+                        }
+                    }
                     x += w;
                 }
                 if response.clicked() || response.double_clicked() {
@@ -303,6 +322,27 @@ fn list_view(
     });
     painter.rect_stroke(rect, 0.0, border, egui::StrokeKind::Inside);
     clicked
+}
+
+/// The tooltip Qt shows for `text`: `QTipLabel` reads it as rich text only
+/// when `Qt::mightBeRichText` says so, else it shows the string as it is,
+/// entities and all.
+fn qt_tip(text: &str) -> Tip<'_> {
+    if caspar_common::tool_tip::might_be_rich_text(text) {
+        Tip::Rich(rich_shown(text), text)
+    } else {
+        Tip::Plain(text)
+    }
+}
+
+/// What Qt shows for an escaped rich-text string: `<br/>` breaks the line,
+/// the four entities `toHtmlEscaped` writes are characters again.
+fn rich_shown(html: &str) -> String {
+    html.replace("<br/>", "\n")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&amp;", "&")
 }
 
 /// Reserves a dialog's bottom row of buttons (the `QDialogButtonBox` or
@@ -490,16 +530,24 @@ impl FindReplaceWindow {
                     .iter()
                     .map(|r| vec![r.rundown.as_str(), &r.item, &r.location, &r.text])
                     .collect();
-                let tips: Vec<&str> = m.rows.iter().map(|r| r.text.as_str()).collect();
+                // The full text (`hit.text.toHtmlEscaped().replace("\n", "<br/>")`),
+                // on the Text cell only.
+                let tips: Vec<Tip> = m.rows.iter().map(|r| qt_tip(&r.tooltip)).collect();
                 let columns = [
                     Column("Rundown", Col::Fixed(140.0), false),
                     Column("Item", Col::Fixed(180.0), false),
                     Column("Where", Col::Fixed(140.0), false),
                     Column("Text", Col::Stretch, false),
                 ];
-                if let Some(c) =
-                    list_view(ui, "fr-list", &columns, &rows, &tips, self.selected, height)
-                {
+                if let Some(c) = list_view(
+                    ui,
+                    "fr-list",
+                    &columns,
+                    &rows,
+                    (3, &tips),
+                    self.selected,
+                    height,
+                ) {
                     self.selected = Some(c.row);
                     if c.double {
                         show = m.target_of_row(c.row);
@@ -613,7 +661,8 @@ impl ReadinessWindow {
                     .iter()
                     .map(|r| vec![r.what, r.item.as_str(), r.why.as_str()])
                     .collect();
-                let tips: Vec<&str> = rows.iter().map(|r| r.why.as_str()).collect();
+                // `row->setToolTip(2, finding.text)`: the Why cell only.
+                let tips: Vec<Tip> = rows.iter().map(|r| Tip::Plain(r.why.as_str())).collect();
                 let columns = [
                     Column("What", Col::Contents, false),
                     Column("Item", Col::Contents, false),
@@ -624,7 +673,7 @@ impl ReadinessWindow {
                     "ready-list",
                     &columns,
                     &cells,
-                    &tips,
+                    (2, &tips),
                     self.selected,
                     height,
                 ) {
@@ -774,7 +823,7 @@ impl RundownVersionsWindow {
                     "versions-list",
                     &columns,
                     &rows,
-                    &[],
+                    (0, &[]),
                     self.model.chosen,
                     height,
                 ) {
@@ -914,8 +963,8 @@ mod tests {
         };
         let mut chosen = None;
         let mut output = ctx.run_ui(input, |ui| {
-            chosen =
-                list_view(ui, "fr-list", &columns, &rows, &[], selected, height).map(|c| c.row);
+            chosen = list_view(ui, "fr-list", &columns, &rows, (0, &[]), selected, height)
+                .map(|c| c.row);
         });
         output.textures_delta.clear();
         chosen
@@ -942,7 +991,9 @@ mod tests {
                 ..Default::default()
             };
             let mut output = ctx.run_ui(input, |ui| {
-                if let Some(c) = list_view(ui, "fr-list", &columns, &rows, &[], *selected, 200.0) {
+                if let Some(c) =
+                    list_view(ui, "fr-list", &columns, &rows, (0, &[]), *selected, 200.0)
+                {
                     *selected = Some(c.row);
                 }
             });
