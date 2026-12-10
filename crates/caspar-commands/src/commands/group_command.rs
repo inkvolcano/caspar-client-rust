@@ -3,6 +3,7 @@
 #[allow(unused_imports)]
 use crate::prelude::*;
 
+/// `GroupCommand`: the settings of a group item in a rundown.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GroupCommand {
     pub(crate) base: CommandBase,
@@ -45,66 +46,80 @@ impl Default for GroupCommand {
 }
 
 impl GroupCommand {
+    /// Creates a `GroupCommand` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// The notes.
     pub fn notes(&self) -> &str {
         &self.notes
     }
 
+    /// Whether the next item plays when this one ends.
     pub fn auto_play(&self) -> bool {
         self.auto_play
     }
 
+    /// Whether playback loops.
     pub fn looping(&self) -> bool {
         self.looping
     }
 
+    /// Whether the item loops by itself.
     pub fn auto_loop(&self) -> bool {
         self.auto_loop
     }
 
+    /// The seconds between automatic loops.
     pub fn auto_loop_delay(&self) -> i32 {
         self.auto_loop_delay
     }
 
+    /// Whether the value is shown as a drop-down.
     pub fn treat_as_dropdown(&self) -> bool {
         self.treat_as_dropdown
     }
 
+    /// The index selected in the drop-down.
     pub fn dropdown_index(&self) -> i32 {
         self.dropdown_index
     }
 
+    /// Whether the group is shown as a shotbox.
     pub fn treat_as_shotbox(&self) -> bool {
         self.treat_as_shotbox
     }
 
+    /// Sets whether the next item plays when this one ends.
     pub fn set_auto_play(&mut self, value: bool) {
         self.auto_play = value;
         self.base.signals.emit("autoPlayChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets whether playback loops.
     pub fn set_loop(&mut self, value: bool) {
         self.looping = value;
         self.base.signals.emit("loopChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets whether the item loops by itself.
     pub fn set_auto_loop(&mut self, value: bool) {
         self.auto_loop = value;
         self.base.signals.emit("autoLoopChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the seconds between automatic loops.
     pub fn set_auto_loop_delay(&mut self, value: i32) {
         self.auto_loop_delay = value;
         self.base.signals.emit("autoLoopDelayChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets whether the value is shown as a drop-down.
     pub fn set_treat_as_dropdown(&mut self, value: bool) {
         self.treat_as_dropdown = value;
         self.base.signals.emit("treatAsDropdownChanged");
@@ -120,22 +135,26 @@ impl GroupCommand {
         self.base.signals.emit("treatAsShotboxChanged");
     }
 
+    /// Sets the index selected in the drop-down.
     pub fn set_dropdown_index(&mut self, value: i32) {
         self.dropdown_index = value;
         self.base.signals.emit("dropdownIndexChanged");
     }
 
+    /// Sets the notes.
     pub fn set_notes(&mut self, value: &str) {
         self.notes = value.to_string();
         self.base.signals.emit("notesChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets whether the watch is on.
     pub fn set_watch_enabled(&mut self, value: bool) {
         self.watch_enabled = value;
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the server the watch follows.
     pub fn set_watch_server(&mut self, value: &str) {
         self.watch_server = value.to_string();
         self.base.signals.emit("propertyChanged");
@@ -147,40 +166,49 @@ impl GroupCommand {
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Whether the watch is on.
     pub fn watch_enabled(&self) -> bool {
         self.watch_enabled
     }
 
+    /// The server the watch follows.
     pub fn watch_server(&self) -> &str {
         &self.watch_server
     }
 
+    /// The folder the watch adds files from.
     pub fn watch_folder(&self) -> &str {
         &self.watch_folder
     }
 
+    /// The channel the watch follows.
     pub fn watch_channel(&self) -> i32 {
         self.watch_channel
     }
 
+    /// The layer the watch follows.
     pub fn watch_layer(&self) -> i32 {
         self.watch_layer
     }
 
+    /// Names the watch has already added.
     pub fn watch_seen(&self) -> &[String] {
         &self.watch_seen
     }
 
+    /// Sets the channel the watch follows.
     pub fn set_watch_channel(&mut self, value: i32) {
         self.watch_channel = value;
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the layer the watch follows.
     pub fn set_watch_layer(&mut self, value: i32) {
         self.watch_layer = value;
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the names the watch has already added.
     pub fn set_watch_seen(&mut self, value: Vec<String>) {
         self.watch_seen = value;
     }

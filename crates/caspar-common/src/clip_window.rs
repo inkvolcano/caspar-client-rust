@@ -15,6 +15,7 @@
 //! length as an out point, so a clip with Seek and Length showed the wrong time
 //! left and the end-of-clip autoplay fired early.
 
+/// The part of a file a clip plays (its in and out points) and how far into it playback is.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Window {
     /// Seconds into the file where playback started.

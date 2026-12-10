@@ -14,12 +14,18 @@
 #   MACOS_SIGN_NAME                      codesign identity; unsigned without it
 #   APPLEID APPLEIDPASS APPLEIDTEAM      notarise and staple the dmg
 #   MACOS_MINIMUM_SYSTEM_VERSION         LSMinimumSystemVersion, default 11.0
+#   PUSH_BINARY                          caspar-push for this arch: adds
+#                                        "CasparCG Template Push.app" (packaging/push/)
+#   THIRD_PARTY_NOTICES                  the notices file (packaging/notices);
+#                                        generated now (needs cargo-about) without it
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 # shellcheck source=../version.sh
 . "$HERE/../version.sh"
+# shellcheck source=../notices/resolve.sh
+. "$HERE/../notices/resolve.sh"
 
 ARCH="${1:?usage: package.sh <arch> <version> <binary> [out-dir]}"
 parse_version "${2:?version missing}"
@@ -44,11 +50,15 @@ WORK="$(mktemp -d)"
 trap '[ -n "${KEEP_WORK:-}" ] && echo "work dir $WORK" || rm -rf "$WORK"' EXIT
 FOLDER="$WORK/$NAME"
 APP="$FOLDER/$NAME.app"
+resolve_notices "$WORK"
 
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$OUT"
 cp "$BINARY" "$APP/Contents/MacOS/casparcg-client"
 chmod 755 "$APP/Contents/MacOS/casparcg-client"
 cp "$HERE/CasparCG.icns" "$APP/Contents/Resources/"
+# In the bundle, so the notices go wherever the app is copied, and beside it in
+# the dmg (below), where they are seen before installing.
+cp "$NOTICES" "$APP/Contents/Resources/THIRD-PARTY-NOTICES.txt"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 sed -e "s/@SHORT_VERSION@/$SHORT_VERSION/" \
     -e "s/@BUNDLE_VERSION@/${BUILD_NUMBER:-$SHORT_VERSION}/" \
@@ -65,11 +75,19 @@ if [ -n "${MACOS_SIGN_NAME:-}" ]; then
     codesign --verify --strict --verbose=2 "$APP"
 fi
 
+# CasparCG Template Push beside the client, when PUSH_BINARY names a build of
+# caspar-push for this arch (packaging/push/).
+if [ -n "${PUSH_BINARY:-}" ]; then
+    SHORT_VERSION="$SHORT_VERSION" BUILD_NUMBER="${BUILD_NUMBER:-}" \
+        "$HERE/../push/make-app.sh" "$ARCH" "$PUSH_BINARY" "$FOLDER" "$NOTICES"
+fi
+
 # Beside the app, as in the C++ dmg: the licence, the change log and a link to
 # /Applications to drag onto.
 for doc in LICENSE CHANGELOG CHANGES.md; do
     if [ -f "$ROOT/$doc" ]; then cp "$ROOT/$doc" "$FOLDER/"; else echo "note: no $doc at the repository root, left out of the dmg"; fi
 done
+cp "$NOTICES" "$FOLDER/THIRD-PARTY-NOTICES.txt"
 ln -s /Applications "$FOLDER/Applications"
 
 DMG="$OUT/casparcg-client-v$VERSION-macos-$ARCH.dmg"

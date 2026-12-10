@@ -16,8 +16,11 @@ use chrono::{NaiveDate, NaiveDateTime};
 use regex::Regex;
 use std::sync::OnceLock;
 
+/// Github API.
 pub const GITHUB_API: &str = "https://api.github.com/repos/CasparCG/server/releases?per_page=40";
+/// Nightly root.
 pub const NIGHTLY_ROOT: &str = "https://casparcg.com/builds/CasparCG%20Server/";
+/// Nightlies per branch.
 pub const NIGHTLIES_PER_BRANCH: usize = 5;
 
 fn regex(cell: &'static OnceLock<Regex>, pattern: &str) -> &'static Regex {
@@ -27,15 +30,19 @@ fn regex(cell: &'static OnceLock<Regex>, pattern: &str) -> &'static Regex {
 /// `ServerReleases::Kind`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Kind {
+    /// A stable release.
     #[default]
     Stable,
+    /// A beta or release candidate.
     PreRelease,
+    /// A nightly build.
     Nightly,
 }
 
 /// `ServerReleases::Build`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Build {
+    /// Kind.
     pub kind: Kind,
     /// "2.5.1" for a release; the branch for a nightly.
     pub version: String,
@@ -50,6 +57,7 @@ pub struct Build {
     pub date: Option<NaiveDateTime>,
     /// Bytes; approximate for a nightly (the index rounds).
     pub size: i64,
+    /// URL.
     pub url: String,
     /// Releases only; empty when GitHub gave none.
     pub sha256: String,
@@ -346,6 +354,7 @@ pub fn is_relative_config_path(path: &str) -> bool {
 /// `ServerReleases::CarriedConfig`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CarriedConfig {
+    /// The config text for the new folder.
     pub xml: String,
     /// `media-path: media/ -> C:/CasparCG/CasparCG Server/media/`
     pub changed: Vec<String>,

@@ -5,6 +5,7 @@ use crate::effect::Effect;
 use crate::item::{ItemData, RundownCommand};
 use crate::rundown::Rundown;
 
+/// What a repository change does to the rundown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RepositoryChangeKind {
     /// "ADD": the story's items are added.
@@ -14,10 +15,14 @@ pub enum RepositoryChangeKind {
 }
 
 /// `RepositoryChangeModel`, with its item XML already read.
+/// One change the repository server sent, for one story.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RepositoryChange<C> {
+    /// Kind.
     pub kind: RepositoryChangeKind,
+    /// Story id.
     pub story_id: String,
+    /// The story's items, for `Add`.
     pub items: Vec<ItemData<C>>,
 }
 
@@ -89,6 +94,7 @@ impl<C: RundownCommand> Rundown<C> {
         let first = last.map_or(0, |row| row + 1);
         for (offset, data) in items.iter().enumerate() {
             let id = self.tree.insert_data(None, first + offset, data, 1);
+            self.note_read(id);
             self.tree.node_mut(id).expanded = false;
         }
     }

@@ -5,10 +5,16 @@ on:
     branches: [main]
   pull_request:
 
+# A newer push to the same branch or PR replaces the run in progress, so the
+# queue does not fill up with superseded runs.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     strategy:
-      # One OS failing must not cancel the others: each OS's result is needed.
+      # One OS failing must not hide the others' results.
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
@@ -22,10 +28,85 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
-      # The updater against the other release source: builds published to
-      # this repository are compiled to check this repository.
-      - name: Updater end to end, source caspar-client-rust
+      # Item 132: rundowns, recovery, the database and the update scripts in
+      # non-ASCII, long, UNC, OneDrive and read-only folders, run by name so
+      # a failure here is easy to find (docs/windows-paths.md).
+      - name: Windows path edge cases
+        if: runner.os == 'Windows'
+        run: cargo test -p caspar-client --test windows_paths -- --nocapture
+      # Releases compile in one update source (casparcg-builds). The updater
+      # can ask several and merge them; keep that tested with a second one.
+      - name: Updater with two compiled-in sources
         if: runner.os == 'Linux'
         env:
-          CASPAR_UPDATE_SOURCE: inkvolcano/caspar-client-rust
-        run: cargo test -p caspar-updater --test end_to_end && cargo test -p caspar-common --lib client_release
+          CASPAR_UPDATE_SOURCE: inkvolcano/casparcg-builds,example/second-source
+        run: cargo test -p caspar-updater --test end_to_end --test client_update && cargo test -p caspar-common --lib client_release
+
+  # The workspace still builds on its declared MSRV (rust-version in the root
+  # Cargo.toml). --locked: the MSRV is checked against the committed lockfile,
+  # the one releases build from. Keep the toolchain here equal to rust-version.
+  msrv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain from rust-version
+        id: msrv
+        run: echo "version=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.msrv.outputs.version }}
+      - uses: Swatinem/rust-cache@v2
+      - name: Every crate inherits rust-version
+        run: |
+          missing=$(grep -L '^rust-version.workspace = true' crates/*/Cargo.toml xtask/Cargo.toml || true)
+          if [ -n "$missing" ]; then echo "Add rust-version.workspace = true to: $missing"; exit 1; fi
+      - run: cargo check --workspace --all-targets --locked
+
+  # The release build-number guard (release.yml) against a fake gh: a
+  # mistake there would only show on release day.
+  release-scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: packaging/test-check-build-number.sh
+
+  # The Python tools that read this repository's audits (tools/tests).
+  tools:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -I -m unittest discover -s tools/tests -v
+
+  # THIRD-PARTY-NOTICES.txt still generates (packaging/notices): every crate
+  # built into the client has an accepted licence and a licence text, and
+  # about.toml accepts the same licences as deny.toml. Without this a new
+  # dependency would first fail on release day.
+  notices:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.3
+      - run: packaging/notices/generate.sh v0.0.0-0 THIRD-PARTY-NOTICES.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: third-party-notices
+          path: THIRD-PARTY-NOTICES.txt
+
+  # Unsafe code: the rules and inventory in docs/unsafe.md, and Miri over the
+  # unsafe code it can run (NDI against the fake runtime, thread ids).
+  unsafe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -I tools/unsafe-audit.py
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: miri, rust-src
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: miri
+      - run: cargo miri setup
+      - run: cargo miri test -p caspar-ndi --lib --test fake_runtime
+      - run: "cargo miri test -p caspar-log --lib line::"

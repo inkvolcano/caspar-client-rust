@@ -1,8 +1,10 @@
 [package]
 name = "caspar-commands"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+publish = false
 
 [dependencies]
 caspar-common = { path = "../caspar-common" }

@@ -36,9 +36,20 @@ fatal line).
   replaces `Application::notify`'s `qCritical("Exception thrown: %s")`: a Rust
   panic is what a C++ exception escaping an event handler was.
 - **A panic does not end the client by itself.** The panicking thread unwinds
-  as Rust does by default: a panic in a background task ends that task, and a
-  panic on the main thread ends the process (exit code 101), which the
-  startup guard then reports as a session that did not close normally.
+  as Rust does by default: a panic in a background task ends that task. On
+  the main thread the window catches it (`crash::catch`, used by
+  `caspar_ui::panel_guard`): a panic in a panel stops that panel, which shows
+  the error, and a panic elsewhere in a frame skips the frame; the on-air
+  engine and the server connections carry on. A caught panic is a `[C]`
+  entry ending `Caught in the <name> panel; the client keeps running.`, as
+  the original's `Application::notify` wrote `[C] Exception thrown` and went
+  on. A panic nothing catches ends the process (exit code 101), which the
+  startup guard then reports as a session that did not close normally. See
+  `docs/panics.md`.
+- **A place that panics again is written short.** The first panic at a place
+  is written in full with its backtrace (and a dump on Windows); after that
+  only its 2nd, 4th, 8th... time, as one line ending `again (<n> times)`, so a
+  panel that fails on every frame does not fill the log.
 - **The client writes its own crash dumps on Windows.** The original left
   dumps to WER's LocalDumps, which a machine only has when someone set it up.
   The port writes `%LOCALAPPDATA%\CrashDumps\casparcg-client.exe.<pid>.dmp`
@@ -56,3 +67,13 @@ fatal line).
   client's `casparcg_client.pdb` / `caspar_client.pdb` as well as
   `casparcg-client.pdb`. A Rust release needs to publish its `.pdb` as
   `casparcg-client-<tag>-symbols.zip` for this to name functions.
+  `cargo xtask symbolicate` is the cross-platform successor: it reads a log,
+  a dump or a whole bug report on any OS, with the symbols every release now
+  keeps for Windows, macOS and Linux (docs/crash-reports.md).
+- **A panic's report ends with its frames as `module+offset`** (the
+  `frames for cargo xtask symbolicate` block, `caspar_log::frames`), and an
+  unhandled exception's line on Windows carries the same block. A release
+  build keeps no line tables of its own, so Rust's backtrace in the log names
+  no file or line (on Linux, where the packages strip the symbol table, not
+  even the function); the offsets let `symbolicate` find them in the
+  release's symbols.

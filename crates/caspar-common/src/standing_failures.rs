@@ -57,6 +57,7 @@ pub struct StandingFailures {
 }
 
 impl StandingFailures {
+    /// Creates a `StandingFailures` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
@@ -88,10 +89,12 @@ impl StandingFailures {
             .retain(|entry| servers.iter().any(|server| server.as_ref() == entry.server));
     }
 
+    /// Whether it is empty.
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
 
+    /// The count.
     pub fn count(&self) -> usize {
         self.entries.len()
     }

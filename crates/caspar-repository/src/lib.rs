@@ -6,6 +6,8 @@
 //! `protocol` is the wire format without I/O, `device` the self-reconnecting
 //! tokio client (`RrupDevice` + `RepositoryDevice`), `model` the change
 //! record (`RepositoryChangeModel`).
+#![forbid(unsafe_code)]
+#![deny(missing_docs)]
 
 pub mod device;
 pub mod model;

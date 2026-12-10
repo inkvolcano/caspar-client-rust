@@ -3,6 +3,7 @@
 #[allow(unused_imports)]
 use crate::prelude::*;
 
+/// `PrintCommand`: the settings of a print (channel snapshot) item in a rundown.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PrintCommand {
     pub(crate) base: CommandBase,
@@ -19,14 +20,17 @@ impl Default for PrintCommand {
 }
 
 impl PrintCommand {
+    /// Creates a `PrintCommand` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// The output.
     pub fn output(&self) -> &str {
         &self.output
     }
 
+    /// Sets the output.
     pub fn set_output(&mut self, value: &str) {
         self.output = value.to_string();
         self.base.signals.emit("outputChanged");

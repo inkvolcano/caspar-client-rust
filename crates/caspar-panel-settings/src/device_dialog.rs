@@ -28,20 +28,35 @@ pub enum Refused {
 /// What the Device dialog holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeviceForm {
+    /// Whether an existing device is being edited.
     pub edit_mode: bool,
+    /// Name.
     pub name: String,
+    /// Address.
     pub address: String,
+    /// Port text ("" for the default).
     pub port: String,
+    /// User name.
     pub username: String,
+    /// Password.
     pub password: String,
+    /// Description.
     pub description: String,
+    /// Whether the device is a shadow.
     pub shadow: bool,
+    /// Whether a preview channel is set.
     pub preview: bool,
+    /// Preview channel.
     pub preview_channel: i32,
+    /// Whether a channel is locked.
     pub locked: bool,
+    /// Locked channel.
     pub locked_channel: i32,
+    /// Template folder.
     pub template_path: String,
+    /// Media folder.
     pub media_path: String,
+    /// Server folder.
     pub server_path: String,
 }
 
@@ -68,8 +83,10 @@ impl Default for DeviceForm {
 }
 
 impl DeviceForm {
+    /// Port shown when the field is empty.
     pub const PORT_PLACEHOLDER: &'static str = "5250";
 
+    /// The window title.
     pub fn title(&self) -> &'static str {
         if self.edit_mode {
             "Edit CasparCG Server"
@@ -116,6 +133,7 @@ impl DeviceForm {
         }
     }
 
+    /// The shadow check box text.
     pub fn shadow_text(&self) -> &'static str {
         if self.shadow {
             "Yes"
@@ -124,6 +142,7 @@ impl DeviceForm {
         }
     }
 
+    /// The preview channel to store (0 for none).
     pub fn preview_channel_value(&self) -> i32 {
         if self.preview {
             self.preview_channel
@@ -132,6 +151,7 @@ impl DeviceForm {
         }
     }
 
+    /// The locked channel to store (0 for none).
     pub fn locked_channel_value(&self) -> i32 {
         if self.locked {
             self.locked_channel
@@ -148,6 +168,7 @@ impl DeviceForm {
         }
     }
 
+    /// Turns the locked channel on or off.
     pub fn set_locked(&mut self, on: bool) {
         self.locked = on;
         if !on {
@@ -235,16 +256,23 @@ impl DeviceForm {
 /// What the OSC Output dialog holds.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct OscOutputForm {
+    /// Whether an existing output is being edited.
     pub edit_mode: bool,
+    /// Name.
     pub name: String,
+    /// Address.
     pub address: String,
+    /// Port text ("" for the default).
     pub port: String,
+    /// Description.
     pub description: String,
 }
 
 impl OscOutputForm {
+    /// Port shown when the field is empty.
     pub const PORT_PLACEHOLDER: &'static str = "7250";
 
+    /// The window title.
     pub fn title(&self) -> &'static str {
         if self.edit_mode {
             "Edit OSC Output"
@@ -253,6 +281,7 @@ impl OscOutputForm {
         }
     }
 
+    /// A form for editing an existing output.
     pub fn edit(model: &OscOutputModel) -> Self {
         OscOutputForm {
             edit_mode: true,
@@ -263,6 +292,7 @@ impl OscOutputForm {
         }
     }
 
+    /// The port to store, as text.
     pub fn port_text(&self) -> String {
         if self.port.is_empty() {
             Self::PORT_PLACEHOLDER.to_string()
@@ -271,6 +301,7 @@ impl OscOutputForm {
         }
     }
 
+    /// Whether the name is not used by another output.
     pub fn name_free(&self, backend: &dyn SettingsBackend) -> bool {
         if self.edit_mode {
             return true;
@@ -281,6 +312,7 @@ impl OscOutputForm {
         !matches!(backend.osc_output_by_name(&self.name), Some(m) if m.name == self.name)
     }
 
+    /// Whether the address and port are not used by another output.
     pub fn address_free(&self, backend: &dyn SettingsBackend) -> bool {
         if self.edit_mode {
             return true;
@@ -291,6 +323,7 @@ impl OscOutputForm {
         !matches!(backend.osc_output_by_address(&self.address), Some(m) if m.address == self.address)
     }
 
+    /// Checks the form; the refusal to show when it is not valid.
     pub fn accept(&self, backend: &dyn SettingsBackend) -> Result<(), Refused> {
         if !self.name_free(backend) || !self.address_free(backend) {
             return Err(Refused::Silent);
@@ -309,6 +342,7 @@ impl OscOutputForm {
         Ok(())
     }
 
+    /// The model to store under this id.
     pub fn model(&self, id: i32) -> OscOutputModel {
         OscOutputModel {
             id,
@@ -400,7 +434,9 @@ pub fn imported_model(model: &DeviceModel) -> DeviceModel {
 /// How a dialog ended.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Closed {
+    /// OK.
     Accepted,
+    /// Cancel.
     Rejected,
 }
 
@@ -440,6 +476,7 @@ fn field(
 
 /// The Device dialog as a window.
 pub struct DeviceDialog {
+    /// The fields.
     pub form: DeviceForm,
     prompt: Option<Prompt>,
     /// The file dialog is the host's: the field it fills.
@@ -447,13 +484,18 @@ pub struct DeviceDialog {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Which folder a Browse button picks.
 pub enum Browse {
+    /// Template folder.
     TemplatePath,
+    /// Media folder.
     MediaPath,
+    /// Server folder.
     ServerPath,
 }
 
 impl DeviceDialog {
+    /// A dialog over this form.
     pub fn new(form: DeviceForm) -> Self {
         DeviceDialog {
             form,
@@ -642,6 +684,7 @@ impl DeviceDialog {
         }
     }
 
+    /// Takes the folder the host picked.
     pub fn browsed(&mut self, path: String) {
         match self.browse.take() {
             Some(Browse::TemplatePath) => self.form.template_path = path,
@@ -662,6 +705,7 @@ impl DeviceDialog {
         }
     }
 
+    /// Whether a question is waiting for an answer.
     pub fn answer_pending(&self) -> bool {
         self.prompt.is_some()
     }
@@ -669,15 +713,18 @@ impl DeviceDialog {
 
 /// The OSC Output dialog.
 pub struct OscOutputDialog {
+    /// The fields.
     pub form: OscOutputForm,
     prompt: Option<Prompt>,
 }
 
 impl OscOutputDialog {
+    /// A dialog over this form.
     pub fn new(form: OscOutputForm) -> Self {
         OscOutputDialog { form, prompt: None }
     }
 
+    /// Draws the dialog; `Some` when it closed.
     pub fn ui(&mut self, ui: &mut Ui, backend: &dyn SettingsBackend) -> Option<Closed> {
         if let Some(prompt) = self.prompt.as_mut() {
             if prompt
@@ -744,11 +791,14 @@ impl OscOutputDialog {
 
 /// The Import CasparCG Servers dialog: every server in the file, pick some.
 pub struct ImportDeviceDialog {
+    /// The devices in the file.
     pub models: Vec<DeviceModel>,
+    /// Which devices are ticked.
     pub selected: Vec<bool>,
 }
 
 impl ImportDeviceDialog {
+    /// A dialog listing the devices in this export file.
     pub fn new(file_text: &str) -> Self {
         let models = parse_import_file(file_text);
         let selected = vec![false; models.len()];
@@ -765,6 +815,7 @@ impl ImportDeviceDialog {
             .collect()
     }
 
+    /// Draws the dialog; `Some` when it closed.
     pub fn ui(&mut self, ui: &mut Ui) -> Option<Closed> {
         let mut closed = None;
         egui::ScrollArea::vertical()

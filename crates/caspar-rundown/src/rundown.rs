@@ -22,6 +22,8 @@ pub type Snapshot<C> = Vec<ItemData<C>>;
 
 static NEXT_RUNDOWN: AtomicU64 = AtomicU64::new(1);
 
+/// One rundown: the tree, the selection, the lock, the undo history and the
+/// playout state.
 pub struct Rundown<C> {
     pub(crate) id: RundownId,
     pub(crate) tree: Tree<C>,
@@ -50,6 +52,11 @@ pub struct Rundown<C> {
     pub(crate) allow_remote_triggering: bool,
 
     pub(crate) repository_changes: Vec<RepositoryChange<C>>,
+
+    /// Rows read from XML since [`Rundown::take_read_rows`]: the order they
+    /// were read in (a number from `caspar_commands::signals::next_sequence`),
+    /// and the clone group id they were read with.
+    pub(crate) read_rows: Vec<(u64, ItemId, String)>,
 }
 
 impl<C: RundownCommand> Default for Rundown<C> {
@@ -87,6 +94,7 @@ impl<C: RundownCommand> Rundown<C> {
             autostep_highlight: None,
             allow_remote_triggering: false,
             repository_changes: Vec::new(),
+            read_rows: Vec::new(),
         }
     }
 
@@ -95,10 +103,30 @@ impl<C: RundownCommand> Rundown<C> {
         self.new_uuid = Box::new(source);
     }
 
+    /// The id.
     pub fn id(&self) -> RundownId {
         self.id
     }
 
+    /// The rows read from rundown XML (open, paste, undo and redo, repository
+    /// stories) since the last call, in the order they were read, each with
+    /// the clone group id it was read with. In the original reading a row
+    /// with a clone group id queues a sync of its group; see
+    /// [`crate::clone_sync`], which is what calls this.
+    pub fn take_read_rows(&mut self) -> Vec<(u64, ItemId, String)> {
+        std::mem::take(&mut self.read_rows)
+    }
+
+    /// `id` and the rows under it have just been read from XML.
+    pub(crate) fn note_read(&mut self, id: ItemId) {
+        for row in self.tree.subtree(id) {
+            let group_id = self.tree.command(row).clone_group_id().to_string();
+            self.read_rows
+                .push((caspar_commands::signals::next_sequence(), row, group_id));
+        }
+    }
+
+    /// The tree.
     pub fn tree(&self) -> &Tree<C> {
         &self.tree
     }
@@ -110,6 +138,7 @@ impl<C: RundownCommand> Rundown<C> {
         &mut self.tree
     }
 
+    /// The banks.
     pub fn banks(&self) -> &TriggerBanks {
         &self.banks
     }
@@ -121,6 +150,7 @@ impl<C: RundownCommand> Rundown<C> {
 
     // ----- lock -----
 
+    /// Whether it is locked.
     pub fn is_locked(&self) -> bool {
         self.locked
     }
@@ -133,6 +163,7 @@ impl<C: RundownCommand> Rundown<C> {
 
     // ----- selection -----
 
+    /// The current value.
     pub fn current(&self) -> Option<ItemId> {
         self.current
     }
@@ -341,6 +372,7 @@ impl<C: RundownCommand> Rundown<C> {
 
     // ----- undo -----
 
+    /// The undo stack.
     pub fn undo_stack(&self) -> &UndoStack<Snapshot<C>> {
         &self.undo
     }
@@ -437,6 +469,7 @@ impl<C: RundownCommand> Rundown<C> {
         }
     }
 
+    /// Whether it has edit capture.
     pub fn has_edit_capture(&self) -> bool {
         self.edit_capture.is_some()
     }
@@ -475,7 +508,8 @@ impl<C: RundownCommand> Rundown<C> {
         self.remove_all_items();
         for data in snapshot {
             let end = self.tree.child_count(None);
-            self.tree.insert_data(None, end, data, 2);
+            let id = self.tree.insert_data(None, end, data, 2);
+            self.note_read(id);
         }
         self.register_banks_after_restore();
 

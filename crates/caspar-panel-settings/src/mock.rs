@@ -10,19 +10,29 @@ use crate::deps::*;
 /// A database in memory. `calls` records what was written, in order.
 #[derive(Clone, Debug, Default)]
 pub struct MemoryBackend {
+    /// Configuration rows.
     pub config: BTreeMap<String, String>,
+    /// The schema text.
     pub schema: String,
+    /// Devices.
     pub devices: Vec<DeviceModel>,
+    /// OSC outputs.
     pub osc_outputs: Vec<OscOutputModel>,
+    /// GPI ports.
     pub gpi: Vec<GpiPortModel>,
+    /// GPO ports.
     pub gpo: Vec<GpoPortModel>,
+    /// Layout presets.
     pub presets: Vec<LayoutPresetModel>,
+    /// Every configuration write, in order.
     pub writes: Vec<(String, String)>,
+    /// Whether thumbnails were deleted.
     pub thumbnails_deleted: bool,
     next_id: i32,
 }
 
 impl MemoryBackend {
+    /// An empty backend with the schema defaults.
     pub fn new() -> Self {
         let gpi = (0..8)
             .map(|port| GpiPortModel {
@@ -46,6 +56,7 @@ impl MemoryBackend {
         }
     }
 
+    /// Sets a configuration row.
     pub fn with(mut self, key: &str, value: &str) -> Self {
         self.config.insert(key.to_string(), value.to_string());
         self
@@ -180,17 +191,30 @@ impl SettingsBackend for MemoryBackend {
 pub struct RecordingServices {
     /// What the file and folder pickers answer.
     pub chosen_path: Option<String>,
+    /// Calls made, by name.
     pub calls: Vec<String>,
+    /// Events the next poll returns.
     pub events: Vec<ServiceEvent>,
+    /// Keep awake state.
     pub keep_awake: bool,
+    /// Live run sheet state.
     pub live_run_sheet: bool,
+    /// Release notice state.
     pub release_notice: bool,
+    /// Reference image source.
     pub reference: String,
+    /// Sheet cache file count and bytes.
     pub sheet_files: (i32, i64),
+    /// Sheets projects found.
     pub projects: Vec<SheetsProject>,
+    /// Local flags written, by folder.
     pub local_flags: BTreeMap<String, bool>,
+    /// API keys, by folder.
     pub api_keys: BTreeMap<String, String>,
+    /// Relay pack filter.
     pub pack_filter: Vec<String>,
+    /// The timeout of each status bar message, in order.
+    pub status_timeouts: Vec<i32>,
 }
 
 impl RecordingServices {
@@ -203,7 +227,8 @@ impl SettingsServices for RecordingServices {
     fn poll(&mut self) -> Vec<ServiceEvent> {
         std::mem::take(&mut self.events)
     }
-    fn status(&mut self, text: &str, _timeout_ms: i32, error: bool) {
+    fn status(&mut self, text: &str, timeout_ms: i32, error: bool) {
+        self.status_timeouts.push(timeout_ms);
         self.note(format!(
             "status {}{text}",
             if error { "error " } else { "" }
@@ -450,9 +475,9 @@ impl SettingsServices for RecordingServices {
         self.note(format!("test connection {address} {port:?}"));
     }
     fn server_releases_api(&self) -> String {
-        "https://api.github.com/repos/CasparCG/server/releases".into()
+        caspar_common::server_releases::GITHUB_API.into()
     }
     fn server_nightlies_root(&self) -> String {
-        "https://builds.casparcg.com/".into()
+        caspar_common::server_releases::NIGHTLY_ROOT.into()
     }
 }

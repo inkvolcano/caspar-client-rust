@@ -30,10 +30,15 @@ pub enum Scope {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// One registered shortcut.
 pub struct Entry {
+    /// Its keys.
     pub sequence: KeySequence,
+    /// What it does.
     pub action: Action,
+    /// Where it works.
     pub scope: Scope,
+    /// Whether it is on.
     pub enabled: bool,
 }
 
@@ -44,6 +49,7 @@ pub struct Context {
     pub main_window_active: bool,
     /// Any window of the client is active.
     pub application_active: bool,
+    /// The rundown search bar is shown.
     pub search_visible: bool,
 }
 
@@ -86,6 +92,7 @@ enum Match {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// The window's shortcuts and the chord being typed (`QShortcutMap`).
 pub struct ShortcutMap {
     entries: Vec<Entry>,
     /// The keys of a chord typed so far.
@@ -93,6 +100,7 @@ pub struct ShortcutMap {
 }
 
 impl ShortcutMap {
+    /// A map of `entries`.
     pub fn new(entries: Vec<Entry>) -> Self {
         Self {
             entries,
@@ -100,6 +108,7 @@ impl ShortcutMap {
         }
     }
 
+    /// The shortcuts.
     pub fn entries(&self) -> &[Entry] {
         &self.entries
     }
@@ -109,6 +118,7 @@ impl ShortcutMap {
         !self.pending.is_empty()
     }
 
+    /// Drops a chord being typed.
     pub fn reset(&mut self) {
         self.pending.clear();
     }

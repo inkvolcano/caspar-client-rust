@@ -10,6 +10,7 @@ use chrono::{Datelike, Duration, NaiveDate};
 use regex::Regex;
 use std::sync::OnceLock;
 
+/// Keep days.
 pub const KEEP_DAYS: i32 = 30;
 
 /// `LogRetention::dateOf`: the date in a client log file name, or `None` if

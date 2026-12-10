@@ -3,6 +3,7 @@
 #[allow(unused_imports)]
 use crate::prelude::*;
 
+/// `GpiOutputCommand`: the settings of a GPI output item in a rundown.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GpiOutputCommand {
     pub(crate) base: CommandBase,
@@ -21,24 +22,29 @@ impl Default for GpiOutputCommand {
 }
 
 impl GpiOutputCommand {
+    /// Creates a `GpiOutputCommand` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// The GPO port.
     pub fn gpo_port(&self) -> i32 {
         self.gpo_port
     }
 
+    /// Whether the item waits for the next `Next` trigger instead of firing on play.
     pub fn trigger_on_next(&self) -> bool {
         self.trigger_on_next
     }
 
+    /// Sets the GPO port.
     pub fn set_gpo_port(&mut self, value: i32) {
         self.gpo_port = value;
         self.base.signals.emit("gpoPortChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets whether the item waits for the next `Next` trigger instead of firing on play.
     pub fn set_trigger_on_next(&mut self, value: bool) {
         self.trigger_on_next = value;
         self.base.signals.emit("triggerOnNextChanged");

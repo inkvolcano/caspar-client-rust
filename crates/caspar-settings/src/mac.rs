@@ -208,6 +208,7 @@ pub struct PlistFileSettings {
 }
 
 impl PlistFileSettings {
+    /// Opens the property list at `path`, reading it if it exists.
     pub fn open(path: impl Into<PathBuf>) -> io::Result<Self> {
         let path = path.into();
         let mut status = Status::NoError;
@@ -301,8 +302,6 @@ mod native {
     use core_foundation::data::CFData;
     use core_foundation::propertylist::{create_data, create_with_data, CFPropertyList};
     use core_foundation::string::CFString;
-    use core_foundation_sys::array::{CFArrayGetCount, CFArrayGetValueAtIndex, CFArrayRef};
-    use core_foundation_sys::base::CFRelease;
     use core_foundation_sys::preferences::{
         kCFPreferencesAnyHost, kCFPreferencesCurrentUser, CFPreferencesAppSynchronize,
         CFPreferencesCopyKeyList, CFPreferencesCopyValue, CFPreferencesSetValue,
@@ -335,19 +334,23 @@ mod native {
         fn copy(id: &str, key: &str) -> Option<plist::Value> {
             let id = CFString::new(id);
             let key = CFString::new(key);
-            unsafe {
-                let raw = CFPreferencesCopyValue(
+            // SAFETY: the key and application id are live CFStrings for the
+            // whole call; the user/host constants are the framework's own.
+            let raw = unsafe {
+                CFPreferencesCopyValue(
                     key.as_concrete_TypeRef(),
                     id.as_concrete_TypeRef(),
                     kCFPreferencesCurrentUser,
                     kCFPreferencesAnyHost,
-                );
-                if raw.is_null() {
-                    return None;
-                }
-                let value = CFPropertyList::wrap_under_create_rule(raw);
-                cf_to_plist(&value)
+                )
+            };
+            if raw.is_null() {
+                return None;
             }
+            // SAFETY: a non-null property list from a Copy function, so this
+            // owns one reference, which the wrapper releases when dropped.
+            let value = unsafe { CFPropertyList::wrap_under_create_rule(raw) };
+            cf_to_plist(&value)
         }
     }
 
@@ -373,17 +376,20 @@ mod native {
             .ok()?;
         let data = CFData::from_buffer(&bytes);
         let (raw, _) = create_with_data(data, 0).ok()?;
-        unsafe {
-            let array = raw as CFArrayRef;
-            let result = if CFArrayGetCount(array) == 1 {
-                let item = CFArrayGetValueAtIndex(array, 0);
-                Some(CFPropertyList::wrap_under_get_rule(item))
-            } else {
-                None
-            };
-            CFRelease(raw);
-            result
+        // SAFETY: `create_with_data` returns a non-null property list from
+        // CFPropertyListCreateWithData (a Create function), so this owns its
+        // one reference and releases it on drop, whatever happens below.
+        let list = unsafe { CFPropertyList::wrap_under_create_rule(raw) };
+        // Checked rather than assumed: only an array is read as one.
+        let array: CFArray = list.downcast_into()?;
+        if array.len() != 1 {
+            return None;
         }
+        let item = *array.get(0)?;
+        // SAFETY: an element of a property-list array is a property list; the
+        // array keeps it alive here and the get rule takes a reference of our
+        // own, so it outlives the array.
+        Some(unsafe { CFPropertyList::wrap_under_get_rule(item) })
     }
 
     impl Backend for PreferencesSettings {
@@ -391,19 +397,23 @@ mod native {
             let mut keys = Vec::new();
             for id in &self.ids {
                 let cf_id = CFString::new(id);
-                unsafe {
-                    let raw = CFPreferencesCopyKeyList(
+                // SAFETY: the application id is a live CFString for the call.
+                let raw = unsafe {
+                    CFPreferencesCopyKeyList(
                         cf_id.as_concrete_TypeRef(),
                         kCFPreferencesCurrentUser,
                         kCFPreferencesAnyHost,
-                    );
-                    if raw.is_null() {
-                        continue;
-                    }
-                    let array: CFArray<CFString> = CFArray::wrap_under_create_rule(raw);
-                    for k in array.iter() {
-                        keys.push(qt_key(&k.to_string()));
-                    }
+                    )
+                };
+                if raw.is_null() {
+                    continue;
+                }
+                // SAFETY: a non-null array from a Copy function (one reference
+                // ours, released on drop) whose elements are CFStrings, as
+                // CFPreferencesCopyKeyList documents.
+                let array: CFArray<CFString> = unsafe { CFArray::wrap_under_create_rule(raw) };
+                for k in array.iter() {
+                    keys.push(qt_key(&k.to_string()));
                 }
             }
             keys.sort_by(|a, b| qtcompat::compare_utf16(a, b));
@@ -426,6 +436,8 @@ mod native {
             };
             let id = CFString::new(&self.ids[0]);
             let k = CFString::new(&mac_key(key));
+            // SAFETY: key, value and id are live CF objects for the call;
+            // CFPreferences retains what it keeps.
             unsafe {
                 CFPreferencesSetValue(
                     k.as_concrete_TypeRef(),
@@ -447,6 +459,8 @@ mod native {
             let id = CFString::new(&self.ids[0]);
             for k in doomed {
                 let k = CFString::new(&mac_key(&k));
+                // SAFETY: key and id are live CFStrings for the call; a null
+                // value is how CFPreferencesSetValue removes a key.
                 unsafe {
                     CFPreferencesSetValue(
                         k.as_concrete_TypeRef(),
@@ -461,6 +475,7 @@ mod native {
 
         fn sync(&mut self) -> io::Result<()> {
             let id = CFString::new(&self.ids[0]);
+            // SAFETY: the application id is a live CFString for the call.
             let ok = unsafe { CFPreferencesAppSynchronize(id.as_concrete_TypeRef()) };
             if ok == 0 {
                 self.status = Status::AccessError;
@@ -476,6 +491,39 @@ mod native {
         fn location(&self) -> String {
             let home = crate::paths::home_path();
             format!("{home}/Library/Preferences/{}.plist", self.ids[0])
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        /// Exercises the reference counting in `plist_to_cf`: every kind of
+        /// value comes back the same after a round trip through
+        /// CoreFoundation, and the array wrapper is dropped in between.
+        #[test]
+        fn every_value_kind_survives_core_foundation() {
+            let mut dict = plist::Dictionary::new();
+            dict.insert("a".into(), plist::Value::Integer(1.into()));
+            let values = [
+                plist::Value::String("Régie".into()),
+                plist::Value::String(String::new()),
+                plist::Value::Integer((-5).into()),
+                plist::Value::Real(1.5),
+                plist::Value::Boolean(true),
+                plist::Value::Data(vec![0, 1, 255]),
+                plist::Value::Array(vec![plist::Value::String("x".into())]),
+                plist::Value::Array(vec![]),
+                plist::Value::Dictionary(dict),
+            ];
+            for value in values {
+                let cf = plist_to_cf(&value).expect("converts");
+                // A second wrapper on the same object, dropped first: the
+                // item must hold a reference of its own.
+                let again = cf.clone();
+                drop(again);
+                assert_eq!(cf_to_plist(&cf), Some(value));
+            }
         }
     }
 }

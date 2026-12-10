@@ -12,14 +12,15 @@
 
 use std::collections::HashMap;
 
+use caspar_common::drop_rules::Place as DropPlace;
 use caspar_panel_rundown::keys::KeyCommand;
 use caspar_panel_rundown::menus::{ContextCommand, RundownCommand as MenuCommand};
 use caspar_panel_rundown::model::{
-    DisplaySettings, DragPayload, Group, ItemId as ViewId, Pane, RundownAction, RundownItem,
-    RundownTab, RundownView, TabId,
+    DisplaySettings, DragPayload, Gateway, Group, ItemId as ViewId, Pane, RundownAction,
+    RundownItem, RundownTab, RundownView, TabId,
 };
 use caspar_panel_rundown::RundownViewModel;
-use caspar_rundown::{BasicCommand, Clipboard, Item, ItemId, PasteOptions, Place, Rundown};
+use caspar_rundown::{BasicCommand, Clipboard, Item, ItemId, Place, Rundown};
 
 /// The tab id of the one rundown the shell has open.
 pub const TAB: TabId = TabId(1);
@@ -27,11 +28,15 @@ pub const TAB: TabId = TabId(1);
 /// The path a never saved rundown shows (`Rundown::DEFAULT_NAME`).
 pub const NEW_RUNDOWN: &str = "New Rundown";
 
+/// The rundown panel's view model over a `caspar_rundown::Rundown` of basic commands.
 pub struct CoreRundownVm {
     rundown: Rundown<BasicCommand>,
     /// The row colours. The real commands carry their colour; BasicCommand
     /// does not, so the colour is kept here by item.
     colors: HashMap<ItemId, String>,
+    /// Rows the on-air engine dropped after an error, with the badge's
+    /// hover text, until they are played again.
+    stopped: HashMap<ItemId, String>,
     clipboard: Option<Clipboard<BasicCommand>>,
     path: String,
     compact_view: bool,
@@ -45,6 +50,12 @@ pub struct CoreRundownVm {
     shell_commands: Vec<crate::menu::Command>,
     /// Opened from the repository, and whether changes are waiting.
     repository: (bool, bool),
+    /// The Library's channel and layer for dropped rows
+    /// (`LibraryWidget::dropChannel`, `dropVideolayer`).
+    library_drop: (i32, i32),
+    /// Rows clicked or selected from the panel, counted: a click on the row
+    /// that is already current still counts (`itemClicked`).
+    selects: u64,
 }
 
 impl Default for CoreRundownVm {
@@ -54,10 +65,12 @@ impl Default for CoreRundownVm {
 }
 
 impl CoreRundownVm {
+    /// A view model over `rundown`.
     pub fn new(rundown: Rundown<BasicCommand>) -> Self {
         let mut vm = CoreRundownVm {
             rundown,
             colors: HashMap::new(),
+            stopped: HashMap::new(),
             clipboard: None,
             path: NEW_RUNDOWN.to_string(),
             compact_view: false,
@@ -71,8 +84,10 @@ impl CoreRundownVm {
                 recent: Vec::new(),
             },
             messages: Vec::new(),
+            selects: 0,
             shell_commands: Vec::new(),
             repository: (false, false),
+            library_drop: (1, 10),
         };
         vm.rebuild();
         vm
@@ -127,6 +142,7 @@ impl CoreRundownVm {
         vm
     }
 
+    /// The rundown.
     pub fn rundown(&self) -> &Rundown<BasicCommand> {
         &self.rundown
     }
@@ -157,31 +173,93 @@ impl CoreRundownVm {
         r
     }
 
+    /// The rundown's path or URL; [`NEW_RUNDOWN`] while it has no file.
+    pub fn path(&self) -> &str {
+        &self.path
+    }
+
+    /// `ActiveRundownChangedEvent`: the tab now belongs to this path.
+    pub fn set_path(&mut self, path: &str) {
+        self.path = path.to_string();
+        self.rebuild();
+    }
+
+    /// Marks a row the on-air engine dropped after an error (STOPPED badge).
+    pub fn mark_stopped(&mut self, id: ItemId, text: String) {
+        if self.rundown.tree().contains(id) {
+            self.stopped.insert(id, text);
+            self.rebuild();
+        }
+    }
+
+    /// Clears the STOPPED badge of `id` and the rows under it: they are
+    /// being played again.
+    pub fn clear_stopped(&mut self, id: ItemId) {
+        if self.stopped.is_empty() || !self.rundown.tree().contains(id) {
+            return;
+        }
+        let before = self.stopped.len();
+        for row in self.rundown.tree().subtree(id) {
+            self.stopped.remove(&row);
+        }
+        if self.stopped.len() != before {
+            self.rebuild();
+        }
+    }
+
     /// The row's colour as the rundown XML writes it, if it has one.
     pub fn color(&self, id: ItemId) -> Option<&str> {
         self.colors.get(&id).map(String::as_str)
     }
 
-    /// The open rundown's file, or [`NEW_RUNDOWN`].
-    pub fn path(&self) -> &str {
-        &self.path
+    /// The timing bar's hard out; empty when not set.
+    pub fn hard_out(&self) -> &str {
+        &self.hard_out
     }
 
+    /// Sets the hard-out time shown in the rundown.
+    pub fn set_hard_out(&mut self, hard_out: &str) {
+        self.hard_out = hard_out.to_string();
+        self.rebuild();
+    }
+
+    /// A new, empty rundown in place of this one (the tab closed and a new
+    /// one made): no rows, no file, no lock, nothing from the repository.
+    pub fn reset(&mut self) {
+        let recent = std::mem::take(&mut self.view.recent);
+        let (compact_view, settings) = (self.compact_view, self.settings.clone());
+        *self = CoreRundownVm::default();
+        self.compact_view = compact_view;
+        self.settings = settings;
+        self.view.recent = recent;
+        self.rebuild();
+    }
+
+    /// Sets a row's colour.
     pub fn set_color(&mut self, id: ItemId, color: &str) {
         self.colors.insert(id, color.to_string());
         self.rebuild();
     }
 
+    /// Turns compact view on or off.
     pub fn set_compact_view(&mut self, on: bool) {
         self.compact_view = on;
         self.rebuild();
     }
 
+    /// Sets the display settings.
     pub fn set_settings(&mut self, settings: DisplaySettings) {
         self.settings = settings;
         self.rebuild();
     }
 
+    /// The Library panel's channel and layer selectors, which a dropped
+    /// Library row takes.
+    pub fn set_library_drop(&mut self, channel: i32, videolayer: i32) {
+        self.library_drop = (channel, videolayer);
+    }
+
+    /// Sets the Open Recent list.
     pub fn set_recent(&mut self, recent: Vec<String>) {
         self.view.recent = recent;
     }
@@ -192,7 +270,11 @@ impl CoreRundownVm {
         std::mem::take(&mut self.shell_commands)
     }
 
-    /// The status bar messages since the last call.
+    /// Hands a command to the shell, as the rundown's own menus do.
+    pub fn push_shell_command(&mut self, command: crate::menu::Command) {
+        self.shell_commands.push(command);
+    }
+
     /// The current item (the one the Preview and Inspector follow): its id,
     /// its type, name and server (`LibraryModel`), and its command's channel.
     pub fn current_item(&self) -> Option<(u64, (String, String, String), i32)> {
@@ -210,6 +292,14 @@ impl CoreRundownVm {
         ))
     }
 
+    /// How many times a row was selected from the panel, a click on the
+    /// current row included: the Inspector sends the selection again on one
+    /// (`RundownTreeWidget::itemClicked`).
+    pub fn select_count(&self) -> u64 {
+        self.selects
+    }
+
+    /// The status bar messages since the last call.
     pub fn take_messages(&mut self) -> Vec<String> {
         std::mem::take(&mut self.messages)
     }
@@ -240,6 +330,7 @@ impl CoreRundownVm {
         row.duration = c.duration;
         row.disabled = self.rundown.effective_disabled(id);
         row.used = node.used;
+        row.stopped_after_error = self.stopped.get(&id).cloned();
         row.active = node.active;
         row.auto_play = c.auto_play;
         row.looping = c.group_loop;
@@ -249,6 +340,29 @@ impl CoreRundownVm {
         row.note = c.note.clone();
         if let Some(color) = self.colors.get(&id) {
             row.color = color.clone();
+        }
+        if let Some(g) = c.gateway.as_ref() {
+            use chrono::Timelike;
+            let now = chrono::Local::now().time();
+            let now_ms = now.num_seconds_from_midnight() * 1000 + now.nanosecond() / 1_000_000;
+            let (exits, selected_exit) = self
+                .rundown
+                .gateway_exit_buttons(id, now_ms)
+                .unwrap_or_default();
+            // `setupGatewayBadge`'s colour per gateway type.
+            let badge_color = match item.type_name.as_str() {
+                "AUTOPLAYGATEWAY" => "rgba(0, 150, 136, 220)",
+                "COMMANDGATEWAY" => "rgba(180, 100, 40, 220)",
+                _ => "rgba(100, 80, 180, 220)",
+            };
+            row.gateway = Some(Gateway {
+                is_exit: g.is_exit,
+                badge_color: badge_color.to_string(),
+                exit_label: g.exit_label.clone(),
+                gateway_id: g.gateway_id.clone(),
+                exits,
+                selected_exit,
+            });
         }
         if item.is_group() {
             row.group = Some(Group {
@@ -269,6 +383,7 @@ impl CoreRundownVm {
         tab.locked = self.rundown.is_locked();
         (tab.repository, tab.repository_changes_pending) = self.repository;
         tab.compact_view = self.compact_view;
+        tab.allow_remote_triggering = self.rundown.allow_remote_triggering();
         tab.hard_out = self.hard_out.clone();
         tab.items = self
             .rundown
@@ -444,18 +559,53 @@ impl CoreRundownVm {
             }
             MenuCommand::CompactView(on) => self.compact_view = on,
             MenuCommand::Lock(on) => r.set_locked(on),
-            MenuCommand::AllowRemoteTriggering(_) => self.waits("Allow Remote Triggering"),
+            // `RundownTreeWidget::allowRemoteTriggering`: the shell's OSC
+            // subscriptions follow the switch (remote.rs `sync`).
+            MenuCommand::AllowRemoteTriggering(on) => r.set_allow_remote_triggering(on),
             MenuCommand::OpenFromRepository => self
                 .shell_commands
                 .push(crate::menu::Command::OpenRundownFromRepository),
             MenuCommand::InsertRepositoryChanges => self
                 .shell_commands
                 .push(crate::menu::Command::InsertRepositoryChanges),
+            // The rundown's own File entries are the window's.
+            MenuCommand::New => self.shell_commands.push(crate::menu::Command::NewRundown),
+            MenuCommand::Open => self.shell_commands.push(crate::menu::Command::OpenRundown),
+            MenuCommand::OpenRecent(path) => {
+                if let Some(i) = self.view.recent.iter().position(|p| *p == path) {
+                    self.shell_commands
+                        .push(crate::menu::Command::OpenRecent(i));
+                }
+            }
+            MenuCommand::ClearRecent => self
+                .shell_commands
+                .push(crate::menu::Command::ClearOpenRecent),
+            MenuCommand::Save => self.shell_commands.push(crate::menu::Command::Save),
+            MenuCommand::SaveAs => self.shell_commands.push(crate::menu::Command::SaveAs),
+            MenuCommand::Reload => self
+                .shell_commands
+                .push(crate::menu::Command::ReloadRundown),
+            MenuCommand::Close => self.shell_commands.push(crate::menu::Command::CloseRundown),
             other => self.waits(&format!("{other:?}")),
         }
     }
 
-    fn drop_payload(&mut self, payload: DragPayload, anchor: Option<ViewId>, place: Place) {
+    /// `dropMimeData`: the whole drop is one `"Drag & Drop"` undo step
+    /// (`UndoScope`), so the paste and the removal of the dragged rows are
+    /// taken back together.
+    fn drop_payload(&mut self, payload: DragPayload, anchor: Option<ViewId>, place: DropPlace) {
+        self.rundown.begin_undo("Drag & Drop");
+        self.drop_payload_inner(payload, anchor, place);
+        self.rundown.end_undo();
+    }
+
+    fn drop_payload_inner(
+        &mut self,
+        payload: DragPayload,
+        anchor: Option<ViewId>,
+        place: DropPlace,
+    ) {
+        use crate::host::drag_drop::{self, LibraryDropped};
         let anchor = anchor.and_then(|a| self.id_of(a));
         match payload {
             DragPayload::RundownItems {
@@ -464,40 +614,58 @@ impl CoreRundownVm {
                 linked_clone,
             } if source == TAB => {
                 let rows: Vec<ItemId> = items.iter().filter_map(|&i| self.id_of(i)).collect();
-                let r = &mut self.rundown;
-                // The same rundown: copy the dragged rows, then put them at
-                // the drop place. A plain drag moves; Ctrl links.
-                let keep = r.selected().to_vec();
-                r.select(rows.first().copied(), &rows);
-                let mut clip = r.copy_selected_items();
-                if let Some(a) = anchor {
-                    r.select(Some(a), &[a]);
-                } else {
-                    r.select_edge_item(true);
-                }
-                if linked_clone {
-                    r.paste_as_linked_clones(&mut clip);
-                } else {
-                    let data = clip.items.clone();
-                    r.paste(
-                        &data,
-                        place,
-                        PasteOptions {
-                            preserve_clone_links: true,
-                            ..Default::default()
-                        },
-                    );
-                    r.remove_dragged_rows(&rows);
-                }
-                if r.selected().is_empty() {
-                    r.select(keep.first().copied(), &keep);
+                let outcome =
+                    drag_drop::drop_within(&mut self.rundown, &rows, anchor, place, linked_clone);
+                if !outcome.notice.is_empty() {
+                    self.messages.push(outcome.notice.to_string());
                 }
             }
             DragPayload::RundownItems { .. } => self.waits("Dragging between rundowns"),
-            DragPayload::LibraryItem(_) => self.waits("Dropping Library items"),
-            DragPayload::ImageFile(_) => {}
+            DragPayload::LibraryItem(data) => match drag_drop::read_library_item(&data) {
+                Some(LibraryDropped::Items(models)) => {
+                    let (channel, videolayer) = self.library_drop;
+                    drag_drop::drop_library_items(
+                        &mut self.rundown,
+                        &models,
+                        anchor,
+                        place,
+                        |model| library_row(model, channel, videolayer),
+                    );
+                }
+                Some(LibraryDropped::Preset(_)) => self.waits("Dropping presets"),
+                None => {}
+            },
+            DragPayload::ImageFile(_) | DragPayload::LibraryData(_) => {}
         }
     }
+}
+
+/// A new row for a Library item (`RundownItemFactory::createWidget`): the
+/// types the factory knows, with the Library's drop channel and layer
+/// (`LibraryWidget::dropChannel`). A gateway keeps its default channel and
+/// layer, as in the original, and gets its gateway fields.
+pub fn library_row(
+    model: &caspar_panel_library::LibraryModel,
+    channel: i32,
+    videolayer: i32,
+) -> Option<Item<BasicCommand>> {
+    if !caspar_commands::item_factory::knows(&model.r#type) {
+        return None;
+    }
+    let mut item = Item::new(
+        &model.r#type,
+        &model.label,
+        &model.name,
+        &model.device_name,
+        BasicCommand::default(),
+    );
+    if item.kind().is_gateway() {
+        item.command.gateway = Some(caspar_rundown::GatewayProps::default());
+    } else {
+        item.command.channel = channel;
+        item.command.videolayer = videolayer;
+    }
+    Some(item)
 }
 
 /// One tab: a repository rundown opens into it.
@@ -538,6 +706,7 @@ impl RundownViewModel for CoreRundownVm {
                 ..
             } => {
                 if let Some(id) = self.id_of(item) {
+                    self.selects += 1;
                     self.select(id, toggle, extend);
                 }
             }
@@ -553,18 +722,7 @@ impl RundownViewModel for CoreRundownVm {
                 anchor,
                 place,
                 ..
-            } => {
-                use caspar_common::drop_rules::Place as At;
-                let place = match place {
-                    At::Before => Place::BeforeCurrent,
-                    At::Into | At::IntoEmpty => match anchor.and_then(|a| self.id_of(a)) {
-                        Some(group) => Place::IntoGroup(group),
-                        None => Place::AfterCurrent,
-                    },
-                    At::After | At::End => Place::AfterCurrent,
-                };
-                self.drop_payload(payload, anchor, place);
-            }
+            } => self.drop_payload(payload, anchor, place),
             RundownAction::SetReferenceImage { .. } => self.waits("Reference images"),
             RundownAction::ContextMenu { command, .. } => self.context(command),
             RundownAction::Rundown(command) => self.menu(command),
@@ -574,6 +732,15 @@ impl RundownViewModel for CoreRundownVm {
                     self.rundown.select(Some(id), &[id]);
                 }
             }
+            RundownAction::SelectGatewayExit { item, label, .. } => {
+                if let Some(id) = self.id_of(item) {
+                    self.rundown.select_gateway_exit(id, &label);
+                }
+            }
+            RundownAction::ReturnToEntrance { gateway_id, .. } => {
+                self.rundown.focus_jump_to_entrance(&gateway_id);
+            }
+            RundownAction::AddTemplateData { .. } => self.waits("Stored data on a template row"),
             RundownAction::SelectTab { .. } | RundownAction::FocusPane(_) => {}
             RundownAction::CloseTab { .. }
             | RundownAction::MoveTab { .. }
@@ -720,6 +887,26 @@ mod tests {
     }
 
     #[test]
+    fn a_stopped_row_shows_until_it_is_played_again() {
+        let mut vm = vm_with(&["A", "B"]);
+        let ids = vm.rundown().tree().all();
+        let (a, b) = (ids[0], ids[1]);
+        vm.mark_stopped(a, "Stopped after an error".into());
+        let stopped = |vm: &CoreRundownVm| -> Vec<Option<String>> {
+            vm.view().panes[0].tabs[0]
+                .items
+                .iter()
+                .map(|row| row.stopped_after_error.clone())
+                .collect()
+        };
+        assert_eq!(stopped(&vm), [Some("Stopped after an error".into()), None]);
+        vm.clear_stopped(b);
+        assert_eq!(stopped(&vm)[0].as_deref(), Some("Stopped after an error"));
+        vm.clear_stopped(a);
+        assert_eq!(stopped(&vm), [None, None]);
+    }
+
+    #[test]
     fn grouping_and_expanding() {
         let mut vm = vm_with(&["A", "B"]);
         let (a, b) = (view_id(&vm, "A"), view_id(&vm, "B"));
@@ -845,10 +1032,35 @@ mod tests {
     #[test]
     fn what_is_not_ported_yet_says_so() {
         let mut vm = CoreRundownVm::default();
-        vm.apply(RundownAction::Rundown(MenuCommand::Save));
+        vm.apply(RundownAction::Rundown(MenuCommand::SplitHorizontal));
         let messages = vm.take_messages();
         assert_eq!(messages.len(), 1);
-        assert!(messages[0].starts_with("Save"));
+        assert!(messages[0].starts_with("SplitHorizontal"));
+        assert!(vm.take_messages().is_empty());
+    }
+
+    #[test]
+    fn the_rundown_file_entries_are_the_windows() {
+        let mut vm = CoreRundownVm::default();
+        vm.set_recent(vec!["/a.xml".into(), "/b.xml".into()]);
+        for command in [
+            MenuCommand::Save,
+            MenuCommand::SaveAs,
+            MenuCommand::OpenRecent("/b.xml".into()),
+            MenuCommand::Close,
+        ] {
+            vm.apply(RundownAction::Rundown(command));
+        }
+        use crate::menu::Command;
+        assert_eq!(
+            vm.take_shell_commands(),
+            [
+                Command::Save,
+                Command::SaveAs,
+                Command::OpenRecent(1),
+                Command::CloseRundown
+            ]
+        );
         assert!(vm.take_messages().is_empty());
     }
 }

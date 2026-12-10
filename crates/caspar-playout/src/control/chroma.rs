@@ -7,10 +7,15 @@ use caspar_amcp::commands as c;
 /// The fields `ChromaCommand` gives the widget.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChromaItem {
+    /// State every command or item shares.
     pub base: ItemBase,
+    /// Key.
     pub key: String,
+    /// Threshold.
     pub threshold: f32,
+    /// Chroma key spread.
     pub spread: f32,
+    /// Chroma key spill suppression.
     pub spill: f32,
 }
 
