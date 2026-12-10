@@ -39,20 +39,7 @@ pub fn keep_aspect_ratio_size(
     target_width: i32,
     target_height: i32,
 ) -> (i32, i32) {
-    // QSize::scaled returns the target unchanged when either size is empty or
-    // the mode is IgnoreAspectRatio.
-    if width == 0 || height == 0 {
-        return (target_width, target_height);
-    }
-    let rw = i64::from(target_height) * i64::from(width) / i64::from(height);
-    if rw <= i64::from(target_width) {
-        (rw as i32, target_height)
-    } else {
-        (
-            target_width,
-            (i64::from(target_width) * i64::from(height) / i64::from(width)) as i32,
-        )
-    }
+    qtcompat::size::scaled_keep_aspect(width, height, target_width, target_height)
 }
 
 /// The size `QImage::scaled(target, Qt::KeepAspectRatio)` gives a

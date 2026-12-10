@@ -6,11 +6,11 @@
 //! a line: function, JSON arguments, JSON result.
 
 use caspar_common::stream_command;
-use caspar_preview::qt;
 use caspar_preview::services::{
     loudness_meter, ndi_input_rules, presenter_output_rules, reference_capture_rules as capture,
     reference_image, template_preview_data as template,
 };
+use qtcompat::size as qt;
 use serde_json::Value;
 
 fn text(value: &Value) -> &str {

@@ -1,0 +1,578 @@
+//! Items, their timers and their auto-loops, with no socket and no clock of
+//! its own.
+//!
+//! The [`Engine`] holds one [`PlayItem`] per rundown row that has been
+//! executed, and does what the item widgets, their `ItemScheduler`s and
+//! their `AutoLoopController`s do between them: it runs an action on an
+//! item, carries out the timers the item asks for, and when a timer comes
+//! due runs the slot the widget connects it to. Everything that leaves the
+//! rundown comes back as [`Output`]s in the order the original does it.
+//!
+//! Time is a count of milliseconds the caller passes in. The caller sleeps
+//! until [`Engine::next_deadline`] and calls [`Engine::poll`].
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use caspar_playout::control::scheduler::{self, ScheduleUnits};
+use caspar_playout::control::ControlEffect;
+use caspar_playout::media::Context;
+use caspar_playout::{Effect, PlayoutType};
+use caspar_rundown::autoloop::{AutoLoop, AutoLoopCountdown, AutoLoopTick};
+
+use crate::env::Env;
+use crate::item::{Outside, PlayItem};
+use crate::osc::{MovieOsc, MovieOscUpdate};
+use crate::timers::{SchedulerId, TimerKind, TimerQueue};
+
+/// Something for the world outside the rundown.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Output<K> {
+    /// One AMCP command for one server. `device` is the server's name; it
+    /// was connected when the item decided to send.
+    Send { device: String, command: String },
+    /// `fireAutoPlayRundownItemEvent(item)`: the rundown moves on.
+    AutoPlay { item: K },
+    /// A group's Auto-Loop ran out: `ExecuteRundownItemEvent(Play, item)`.
+    GroupPlay { item: K },
+    /// `setUsed(true)` on the row.
+    MarkUsed { item: K },
+    /// `AutoLoopCountdownEvent` for the Activity panel.
+    AutoLoopCountdown(AutoLoopCountdown),
+    /// The still's progress bar: started for so many milliseconds, or
+    /// stopped.
+    Progress { item: K, duration_ms: Option<i32> },
+    /// A movie reported its position (`PlaybackProgressEvent`).
+    MovieProgress { item: K, update: MovieOscUpdate },
+    /// What a control item asks for besides AMCP: GPO, OSC, HTTP, a
+    /// program, a key press.
+    Control { item: K, effect: ControlEffect },
+}
+
+#[derive(Debug, Clone)]
+struct Slot {
+    item: PlayItem,
+    /// `model.getDeviceName()`.
+    device: String,
+    auto_loop: AutoLoop,
+    osc: MovieOsc,
+}
+
+#[derive(Debug, Clone)]
+pub struct Engine<K> {
+    slots: BTreeMap<K, Slot>,
+    timers: TimerQueue<K>,
+    shell_running: BTreeSet<K>,
+}
+
+impl<K> Default for Engine<K> {
+    fn default() -> Self {
+        Engine {
+            slots: BTreeMap::new(),
+            timers: TimerQueue::default(),
+            shell_running: BTreeSet::new(),
+        }
+    }
+}
+
+impl<K: Copy + Ord> Engine<K> {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The item as it stands, if it has been executed or set.
+    pub fn item(&self, key: K) -> Option<&PlayItem> {
+        self.slots.get(&key).map(|slot| &slot.item)
+    }
+
+    pub fn contains(&self, key: K) -> bool {
+        self.slots.contains_key(&key)
+    }
+
+    pub fn keys(&self) -> impl Iterator<Item = K> + '_ {
+        self.slots.keys().copied()
+    }
+
+    /// Puts an item's current settings in place without executing anything.
+    /// Its play state and timers are kept when it was already known.
+    pub fn set_item(&mut self, key: K, device: &str, fresh: PlayItem) {
+        match self.slots.get_mut(&key) {
+            Some(slot) => {
+                slot.item.adopt(fresh);
+                slot.device = device.to_string();
+            }
+            None => {
+                self.slots.insert(
+                    key,
+                    Slot {
+                        item: fresh,
+                        device: device.to_string(),
+                        auto_loop: AutoLoop::new(),
+                        osc: MovieOsc::default(),
+                    },
+                );
+            }
+        }
+    }
+
+    /// `executeCommand` on the item's widget, with the item's settings as
+    /// they are now.
+    pub fn execute(
+        &mut self,
+        key: K,
+        device: &str,
+        fresh: PlayItem,
+        action: PlayoutType,
+        env: &dyn Env,
+        now_ms: u64,
+    ) -> Vec<Output<K>> {
+        self.set_item(key, device, fresh);
+        let mut out = Vec::new();
+        self.with_item(key, env, now_ms, &mut out, |item, ctx, outside| {
+            Some(item.execute(action, ctx, outside))
+        });
+        out
+    }
+
+    /// `executePlay` on the item's widget, called directly: what its play
+    /// timer runs, with no delay, no scheduler and nothing cancelled. The
+    /// Inspector's live preview of a mixer value does this
+    /// (`EventManager::preview`).
+    pub fn execute_play(
+        &mut self,
+        key: K,
+        device: &str,
+        fresh: PlayItem,
+        env: &dyn Env,
+        now_ms: u64,
+    ) -> Vec<Output<K>> {
+        self.set_item(key, device, fresh);
+        let mut out = Vec::new();
+        self.with_item(key, env, now_ms, &mut out, |item, ctx, outside| {
+            Some(item.fire(TimerKind::Play(SchedulerId::Main), ctx, outside))
+        });
+        out
+    }
+
+    /// When the next timer is due.
+    pub fn next_deadline(&self) -> Option<u64> {
+        self.timers.next_deadline()
+    }
+
+    /// Whether anything is waiting to fire.
+    pub fn is_idle(&self) -> bool {
+        self.timers.is_empty()
+    }
+
+    /// One pass of the event loop: runs the timers that are due by `now_ms`
+    /// as the call begins, in Qt's order. A timer that one of them starts
+    /// is left for the next call even when it has nothing to wait for, so
+    /// call again while [`Engine::next_deadline`] is not in the future.
+    pub fn poll(&mut self, env: &dyn Env, now_ms: u64) -> Vec<Output<K>> {
+        self.poll_with(env, now_ms, &mut |_| None)
+    }
+
+    /// [`Engine::poll`], asking `refresh` for an item's server and current
+    /// settings before each of its timers runs: the widget's slots read the
+    /// command as it is when the timer fires, not as it was when the item
+    /// was executed.
+    pub fn poll_with(
+        &mut self,
+        env: &dyn Env,
+        now_ms: u64,
+        refresh: &mut dyn FnMut(K) -> Option<(String, PlayItem)>,
+    ) -> Vec<Output<K>> {
+        let mut out = Vec::new();
+        let pass = self.timers.pass();
+        while let Some(fired) = self.timers.take_due(now_ms, pass) {
+            if let Some((device, fresh)) = refresh(fired.item) {
+                self.set_item(fired.item, &device, fresh);
+            }
+            match fired.kind {
+                TimerKind::AutoLoopTick => {
+                    self.auto_loop_tick(fired.item, fired.due_ms, env, now_ms, &mut out)
+                }
+                kind => self.with_item(fired.item, env, now_ms, &mut out, |item, ctx, outside| {
+                    Some(item.fire(kind, ctx, outside))
+                }),
+            }
+        }
+        out
+    }
+
+    fn auto_loop_tick(
+        &mut self,
+        key: K,
+        due_ms: u64,
+        env: &dyn Env,
+        now_ms: u64,
+        out: &mut Vec<Output<K>>,
+    ) {
+        let Some(slot) = self.slots.get_mut(&key) else {
+            return;
+        };
+        match slot.auto_loop.tick() {
+            Some(AutoLoopTick::Countdown(event)) => {
+                out.push(Output::AutoLoopCountdown(event));
+                // A repeating QTimer counts its next round from when this
+                // one was due, not from when it was served.
+                self.timers
+                    .start_at(key, TimerKind::AutoLoopTick, due_ms + 1000);
+            }
+            Some(AutoLoopTick::FirePlay) => {
+                self.with_item(key, env, now_ms, out, |item, ctx, _| {
+                    item.auto_loop_fired(ctx)
+                });
+            }
+            None => {}
+        }
+    }
+
+    /// `clearDelayedCommands` on one item.
+    pub fn clear_delayed_commands(&mut self, key: K, env: &dyn Env, now_ms: u64) -> Vec<Output<K>> {
+        let mut out = Vec::new();
+        self.with_item(key, env, now_ms, &mut out, |item, _, _| {
+            Some(item.clear_delayed_commands())
+        });
+        out
+    }
+
+    /// The row is gone: its widget, and with it its timers, are destroyed.
+    /// Nothing is sent and no countdown event goes out, as in the original
+    /// (the Activity panel row of a running loop is left to time out there
+    /// too).
+    pub fn remove(&mut self, key: K) {
+        self.slots.remove(&key);
+        self.timers.stop_all(key);
+        self.shell_running.remove(&key);
+    }
+
+    /// Drops every item `keep` does not want.
+    pub fn retain(&mut self, mut keep: impl FnMut(K) -> bool) {
+        let gone: Vec<K> = self
+            .slots
+            .keys()
+            .copied()
+            .filter(|&key| !keep(key))
+            .collect();
+        for key in gone {
+            self.remove(key);
+        }
+    }
+
+    /// `EventManager::channelCleared`: a Clear Output is a panic action and
+    /// stops the loop of every item on that channel of that server (or that
+    /// exact layer; `videolayer` -1 is the whole channel), and of every
+    /// group on that channel whatever the server.
+    pub fn channel_cleared(
+        &mut self,
+        device: &str,
+        channel: i32,
+        videolayer: i32,
+    ) -> Vec<Output<K>> {
+        let hit: Vec<K> = self
+            .slots
+            .iter()
+            .filter(|(_, slot)| {
+                slot.item.loop_target().is_some_and(|target| {
+                    if target.group {
+                        AutoLoop::group_cleared(
+                            target.channel,
+                            target.videolayer,
+                            channel,
+                            videolayer,
+                        )
+                    } else {
+                        AutoLoop::item_cleared(
+                            &slot.device,
+                            target.channel,
+                            target.videolayer,
+                            device,
+                            channel,
+                            videolayer,
+                        )
+                    }
+                })
+            })
+            .map(|(&key, _)| key)
+            .collect();
+        let mut out = Vec::new();
+        for key in hit {
+            self.stop_auto_loop(key, &mut out);
+        }
+        out
+    }
+
+    /// `EventManager::stopAllAutoLoops`.
+    pub fn stop_all_auto_loops(&mut self) -> Vec<Output<K>> {
+        let keys: Vec<K> = self.slots.keys().copied().collect();
+        let mut out = Vec::new();
+        for key in keys {
+            self.stop_auto_loop(key, &mut out);
+        }
+        out
+    }
+
+    /// Whether the item's Auto-Loop is counting down.
+    pub fn auto_loop_active(&self, key: K) -> bool {
+        self.slots
+            .get(&key)
+            .is_some_and(|slot| slot.auto_loop.is_active())
+    }
+
+    /// `autoLoopChanged`: the Inspector's Auto-Loop box was ticked or
+    /// cleared. Ticking it starts the countdown at once.
+    pub fn set_auto_loop(
+        &mut self,
+        key: K,
+        auto_loop: bool,
+        env: &dyn Env,
+        now_ms: u64,
+    ) -> Vec<Output<K>> {
+        let mut out = Vec::new();
+        self.with_item(key, env, now_ms, &mut out, |item, ctx, _| match item {
+            PlayItem::Movie(movie) => Some(movie.set_auto_loop(auto_loop)),
+            PlayItem::Still(still) => Some(still.set_auto_loop(auto_loop)),
+            PlayItem::Template(template) => Some(template.set_auto_loop(auto_loop)),
+            PlayItem::Group(group) => {
+                group.auto_loop = auto_loop;
+                if auto_loop {
+                    // The same arming as a Play, without the used mark.
+                    Some(
+                        group
+                            .execute(PlayoutType::Play, ctx)
+                            .into_iter()
+                            .filter(|effect| matches!(effect, Effect::AutoLoopRestart { .. }))
+                            .collect(),
+                    )
+                } else {
+                    Some(vec![Effect::AutoLoopStop])
+                }
+            }
+            _ => None,
+        });
+        out
+    }
+
+    /// `setRundownDisabled` on a group: disabling stops its loop.
+    pub fn group_disabled(
+        &mut self,
+        key: K,
+        disabled: bool,
+        env: &dyn Env,
+        now_ms: u64,
+    ) -> Vec<Output<K>> {
+        let mut out = Vec::new();
+        self.with_item(key, env, now_ms, &mut out, |item, _, _| match item {
+            PlayItem::Group(group) => Some(group.disabled_changed(disabled)),
+            _ => None,
+        });
+        out
+    }
+
+    /// `requestEndOfClipAutoPlay` on a movie.
+    pub fn request_end_of_clip(&mut self, key: K) {
+        if let Some(Slot {
+            item: PlayItem::Movie(movie),
+            ..
+        }) = self.slots.get_mut(&key)
+        {
+            movie.request_end_of_clip_auto_play();
+        }
+    }
+
+    /// One OSC value for a movie arrived. When the set for its file is
+    /// complete this is `updateOscWidget`: the movie reports that it has
+    /// started, and later that it is about to end, to the autoplay chain.
+    pub fn movie_osc(&mut self, key: K, message: crate::osc::MovieOscMessage) -> Vec<Output<K>> {
+        let mut out = Vec::new();
+        let Some(Slot {
+            item: PlayItem::Movie(movie),
+            osc,
+            ..
+        }) = self.slots.get_mut(&key)
+        else {
+            return out;
+        };
+        let Some(update) = osc.receive(message, &movie.command.video_name) else {
+            return out;
+        };
+        let mut early = false;
+        if movie.send_auto_play && !movie.has_sent_auto_play {
+            out.push(Output::AutoPlay { item: key });
+            movie.send_auto_play = false;
+            movie.has_sent_auto_play = true;
+            early = true;
+        }
+        // Not in the update that reported the start (the handler may have
+        // just asked for the end, on values of the clip's first frames), and
+        // not in the first second.
+        if movie.fire_at_end_of_clip
+            && !early
+            && update.total_clip > 0.0
+            && update.time > 1.0
+            && update.remaining <= (1.0 / update.frames_per_second) * 2.0
+        {
+            out.push(Output::AutoPlay { item: key });
+            movie.fire_at_end_of_clip = false;
+        }
+        movie.state.playing = true;
+        out.push(Output::MovieProgress { item: key, update });
+        out
+    }
+
+    /// The program a shell command item started is running, or has ended.
+    pub fn set_shell_running(&mut self, key: K, running: bool) {
+        if running {
+            self.shell_running.insert(key);
+        } else {
+            self.shell_running.remove(&key);
+        }
+    }
+
+    fn stop_auto_loop(&mut self, key: K, out: &mut Vec<Output<K>>) {
+        if let Some(slot) = self.slots.get_mut(&key) {
+            if let Some(event) = slot.auto_loop.stop() {
+                out.push(Output::AutoLoopCountdown(event));
+            }
+            self.timers.stop(key, TimerKind::AutoLoopTick);
+        }
+    }
+
+    /// Runs `act` on an item with the servers and settings as they are now,
+    /// then carries out what it asked for.
+    fn with_item(
+        &mut self,
+        key: K,
+        env: &dyn Env,
+        now_ms: u64,
+        out: &mut Vec<Output<K>>,
+        act: impl FnOnce(&mut PlayItem, &Context, &Outside) -> Option<Vec<Effect>>,
+    ) {
+        let Some(slot) = self.slots.get_mut(&key) else {
+            return;
+        };
+        let settings = env.settings();
+        let targets = env.targets(&slot.device);
+        let fps = env.channel_fps(&slot.device);
+        // The widgets read DelayType with "Milliseconds" for an unset value;
+        // the scheduler ignores what they pass and reads the setting itself.
+        let delay_type = if settings.delay_type.is_empty() {
+            scheduler::DELAY_IN_MILLISECONDS
+        } else {
+            settings.delay_type.as_str()
+        };
+        let ctx = Context {
+            targets: &targets,
+            channel_fps: fps.as_deref(),
+            delay_type,
+            mark_used_items: settings.mark_used_items,
+            duration_unit: &settings.duration_unit,
+            preview_freeze_template: settings.preview_freeze_template,
+        };
+        let outside = Outside {
+            env,
+            shell_running: self.shell_running.contains(&key),
+        };
+        let is_group = matches!(slot.item, PlayItem::Group(_));
+        let Some(effects) = act(&mut slot.item, &ctx, &outside) else {
+            return;
+        };
+        let units = ScheduleUnits::new(&settings.delay_type, &settings.duration_unit);
+        for effect in effects {
+            self.apply(key, is_group, effect, &units, now_ms, out);
+        }
+    }
+
+    fn apply(
+        &mut self,
+        key: K,
+        is_group: bool,
+        effect: Effect,
+        units: &ScheduleUnits,
+        now_ms: u64,
+        out: &mut Vec<Output<K>>,
+    ) {
+        match effect {
+            Effect::Send(sent) => out.push(Output::Send {
+                device: sent.device,
+                command: sent.command,
+            }),
+            Effect::Cancel(which) => {
+                // ItemScheduler::cancel stops all three of its timers.
+                let id = SchedulerId::from(which);
+                self.timers.stop(key, TimerKind::Play(id));
+                self.timers.stop(key, TimerKind::Stop(id));
+                self.timers.stop(key, TimerKind::Update(id));
+            }
+            Effect::SchedulePlayAndStop {
+                scheduler: which,
+                delay,
+                duration,
+                fps,
+                ..
+            } => {
+                let id = SchedulerId::from(which);
+                self.timers.stop(key, TimerKind::Play(id));
+                self.timers.stop(key, TimerKind::Stop(id));
+                self.timers.stop(key, TimerKind::Update(id));
+                let intervals = scheduler::play_and_stop(delay, duration, fps, units);
+                self.timers
+                    .start(key, TimerKind::Play(id), now_ms, i64::from(intervals.play));
+                if let Some(stop) = intervals.stop {
+                    self.timers
+                        .start(key, TimerKind::Stop(id), now_ms, i64::from(stop));
+                }
+            }
+            Effect::ScheduleUpdate { delay, fps, .. } => {
+                let after = scheduler::update(delay, fps, units);
+                self.timers.start(
+                    key,
+                    TimerKind::Update(SchedulerId::Main),
+                    now_ms,
+                    i64::from(after),
+                );
+            }
+            Effect::AutoLoopRestart {
+                channel,
+                videolayer,
+                label,
+                item_type,
+                delay_seconds,
+            } => {
+                if let Some(slot) = self.slots.get_mut(&key) {
+                    slot.auto_loop
+                        .set_context(channel, videolayer, &label, item_type);
+                    slot.auto_loop.set_delay_seconds(delay_seconds);
+                    out.push(Output::AutoLoopCountdown(
+                        slot.auto_loop.restart_countdown(),
+                    ));
+                    self.timers
+                        .start(key, TimerKind::AutoLoopTick, now_ms, 1000);
+                }
+            }
+            Effect::AutoLoopStop => self.stop_auto_loop(key, out),
+            Effect::FireAutoPlay if is_group => out.push(Output::GroupPlay { item: key }),
+            Effect::FireAutoPlay => out.push(Output::AutoPlay { item: key }),
+            Effect::MarkUsed => out.push(Output::MarkUsed { item: key }),
+            Effect::StartProgress { duration_ms } => out.push(Output::Progress {
+                item: key,
+                duration_ms: Some(duration_ms),
+            }),
+            Effect::StopProgress => out.push(Output::Progress {
+                item: key,
+                duration_ms: None,
+            }),
+            Effect::Control(ControlEffect::StopAllAutoLoops) => {
+                // The event reaches every item of every rundown; this
+                // engine's own are stopped here, and the output lets the
+                // caller pass it to the other rundowns.
+                out.extend(self.stop_all_auto_loops());
+                out.push(Output::Control {
+                    item: key,
+                    effect: ControlEffect::StopAllAutoLoops,
+                });
+            }
+            Effect::Control(effect) => out.push(Output::Control { item: key, effect }),
+        }
+    }
+}

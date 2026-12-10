@@ -1,0 +1,131 @@
+=== absorb-all-ten-kinds absorb 0.3
+<items>
+<item><type>GROUP</type><label>G</label><expanded>true</expanded><items><item><type>FILL</type><devicename>srv</devicename><label>fill</label><name>fill</name><channel>1</channel><videolayer>10</videolayer><positionx>0.25</positionx><positiony>0.125</positiony><scalex>0.5</scalex><scaley>0.75</scaley></item><item><type>OPACITY</type><devicename>srv</devicename><label>opacity</label><name>opacity</name><channel>1</channel><videolayer>10</videolayer><opacity>0.5</opacity></item><item><type>ROTATION</type><devicename>srv</devicename><label>rotation</label><name>rotation</name><channel>1</channel><videolayer>10</videolayer><rotation>12.5</rotation></item><item><type>MOVIE</type><devicename>srv</devicename><label>m</label><name>AMB</name><channel>1</channel><videolayer>10</videolayer></item><item><type>CLIP</type><devicename>srv</devicename><label>clip</label><name>clip</name><channel>1</channel><videolayer>10</videolayer><left>0.1</left><width>0.8</width><top>0.2</top><height>0.6</height></item><item><type>CROP</type><devicename>srv</devicename><label>crop</label><name>crop</name><channel>1</channel><videolayer>10</videolayer><left>0.05</left><top>0.1</top><right>0.9</right><bottom>0.95</bottom></item><item><type>ANCHOR</type><devicename>srv</devicename><label>anchor</label><name>anchor</name><channel>1</channel><videolayer>10</videolayer><positionx>0.5</positionx><positiony>0.25</positiony></item><item><type>BRIGHTNESS</type><devicename>srv</devicename><label>brightness</label><name>brightness</name><channel>1</channel><videolayer>10</videolayer><brightness>1.25</brightness></item><item><type>CONTRAST</type><devicename>srv</devicename><label>contrast</label><name>contrast</name><channel>1</channel><videolayer>10</videolayer><contrast>0.8</contrast></item><item><type>SATURATION</type><devicename>srv</devicename><label>saturation</label><name>saturation</name><channel>1</channel><videolayer>10</videolayer><saturation>0.333333</saturation></item><item><type>VOLUME</type><devicename>srv</devicename><label>volume</label><name>volume</name><channel>1</channel><videolayer>10</videolayer><volume>0.4</volume></item><item><type>SEPARATOR</type><devicename>srv</devicename><label>separator</label><name>separator</name><channel>1</channel><videolayer>10</videolayer></item></items></item>
+</items>
+=== absorb-skips-other-channel-and-layer absorb 0.0
+<items>
+<item><type>GROUP</type><label>G</label><expanded>true</expanded><items><item><type>MOVIE</type><devicename>srv</devicename><label>m</label><name>m</name><channel>1</channel><videolayer>10</videolayer></item><item><type>OPACITY</type><devicename>srv</devicename><label>other-layer</label><name>other-layer</name><channel>1</channel><videolayer>20</videolayer><opacity>0.1</opacity></item><item><type>FILL</type><devicename>srv</devicename><label>other-channel</label><name>other-channel</name><channel>2</channel><videolayer>10</videolayer><positionx>0.25</positionx><positiony>0.125</positiony><scalex>0.5</scalex><scaley>0.75</scaley></item><item><type>VOLUME</type><devicename>srv</devicename><label>same</label><name>same</name><channel>1</channel><videolayer>10</videolayer><volume>0.4</volume></item></items></item>
+</items>
+=== absorb-later-row-wins-disabled-counts absorb 0.1
+<items>
+<item><type>GROUP</type><label>G</label><expanded>true</expanded><items><item><type>OPACITY</type><devicename>srv</devicename><label>first</label><name>first</name><channel>1</channel><videolayer>10</videolayer><opacity>0.2</opacity></item><item><type>STILL</type><devicename>srv</devicename><label>s</label><name>s</name><channel>1</channel><videolayer>10</videolayer></item><item><type>OPACITY</type><devicename>srv</devicename><label>second</label><name>second</name><channel>1</channel><videolayer>10</videolayer><opacity>0.7</opacity><disabled>true</disabled></item></items></item>
+</items>
+=== absorb-nothing-to-take absorb 0.0
+<items>
+<item><type>GROUP</type><label>G</label><expanded>true</expanded><items><item><type>MOVIE</type><devicename>srv</devicename><label>m</label><name>m</name><channel>1</channel><videolayer>10</videolayer></item><item><type>OPACITY</type><devicename>srv</devicename><label>x</label><name>x</name><channel>1</channel><videolayer>11</videolayer><opacity>0.3</opacity></item><item><type>SEPARATOR</type><devicename>srv</devicename><label>separator</label><name>separator</name><channel>1</channel><videolayer>10</videolayer></item></items></item>
+</items>
+=== absorb-at-top-level absorb 1
+<items>
+<item><type>OPACITY</type><devicename>srv</devicename><label>opacity</label><name>opacity</name><channel>1</channel><videolayer>10</videolayer><opacity>0.3</opacity></item>
+<item><type>MOVIE</type><devicename>srv</devicename><label>m</label><name>m</name><channel>1</channel><videolayer>10</videolayer></item>
+<item><type>FILL</type><devicename>srv</devicename><label>fill</label><name>fill</name><channel>1</channel><videolayer>10</videolayer><positionx>0.25</positionx><positiony>0.125</positiony><scalex>0.5</scalex><scaley>0.75</scaley></item>
+</items>
+=== absorb-on-a-transform-row absorb 0.0
+<items>
+<item><type>GROUP</type><label>G</label><expanded>true</expanded><items><item><type>OPACITY</type><devicename>srv</devicename><label>opacity</label><name>opacity</name><channel>1</channel><videolayer>10</videolayer><opacity>0.3</opacity></item><item><type>MOVIE</type><devicename>srv</devicename><label>m</label><name>m</name><channel>1</channel><videolayer>10</videolayer></item></items></item>
+</items>
+=== absorb-with-no-current-row absorb -
+<items>
+<item><type>GROUP</type><label>G</label><expanded>true</expanded><items><item><type>OPACITY</type><devicename>srv</devicename><label>opacity</label><name>opacity</name><channel>1</channel><videolayer>10</videolayer><opacity>0.3</opacity></item><item><type>MOVIE</type><devicename>srv</devicename><label>m</label><name>m</name><channel>1</channel><videolayer>10</videolayer></item></items></item>
+</items>
+=== absorb-into-template absorb 0.1
+<items>
+<item><type>GROUP</type><label>G</label><expanded>true</expanded><items><item><type>OPACITY</type><devicename>srv</devicename><label>opacity</label><name>opacity</name><channel>1</channel><videolayer>10</videolayer><opacity>0.6</opacity></item><item><type>TEMPLATE</type><devicename>srv</devicename><label>target</label><name>target</name><channel>1</channel><videolayer>10</videolayer></item><item><type>ROTATION</type><devicename>srv</devicename><label>rotation</label><name>rotation</name><channel>1</channel><videolayer>10</videolayer><rotation>12.5</rotation></item></items></item>
+</items>
+=== absorb-into-audio absorb 0.1
+<items>
+<item><type>GROUP</type><label>G</label><expanded>true</expanded><items><item><type>OPACITY</type><devicename>srv</devicename><label>opacity</label><name>opacity</name><channel>1</channel><videolayer>10</videolayer><opacity>0.6</opacity></item><item><type>AUDIO</type><devicename>srv</devicename><label>target</label><name>target</name><channel>1</channel><videolayer>10</videolayer></item><item><type>ROTATION</type><devicename>srv</devicename><label>rotation</label><name>rotation</name><channel>1</channel><videolayer>10</videolayer><rotation>12.5</rotation></item></items></item>
+</items>
+=== absorb-into-html absorb 0.1
+<items>
+<item><type>GROUP</type><label>G</label><expanded>true</expanded><items><item><type>OPACITY</type><devicename>srv</devicename><label>opacity</label><name>opacity</name><channel>1</channel><videolayer>10</videolayer><opacity>0.6</opacity></item><item><type>HTML</type><devicename>srv</devicename><label>target</label><name>target</name><channel>1</channel><videolayer>10</videolayer></item><item><type>ROTATION</type><devicename>srv</devicename><label>rotation</label><name>rotation</name><channel>1</channel><videolayer>10</videolayer><rotation>12.5</rotation></item></items></item>
+</items>
+=== absorb-into-imagescroller absorb 0.1
+<items>
+<item><type>GROUP</type><label>G</label><expanded>true</expanded><items><item><type>OPACITY</type><devicename>srv</devicename><label>opacity</label><name>opacity</name><channel>1</channel><videolayer>10</videolayer><opacity>0.6</opacity></item><item><type>IMAGESCROLLER</type><devicename>srv</devicename><label>target</label><name>target</name><channel>1</channel><videolayer>10</videolayer></item><item><type>ROTATION</type><devicename>srv</devicename><label>rotation</label><name>rotation</name><channel>1</channel><videolayer>10</videolayer><rotation>12.5</rotation></item></items></item>
+</items>
+=== absorb-into-still absorb 0.1
+<items>
+<item><type>GROUP</type><label>G</label><expanded>true</expanded><items><item><type>OPACITY</type><devicename>srv</devicename><label>opacity</label><name>opacity</name><channel>1</channel><videolayer>10</videolayer><opacity>0.6</opacity></item><item><type>STILL</type><devicename>srv</devicename><label>target</label><name>target</name><channel>1</channel><videolayer>10</videolayer></item><item><type>ROTATION</type><devicename>srv</devicename><label>rotation</label><name>rotation</name><channel>1</channel><videolayer>10</videolayer><rotation>12.5</rotation></item></items></item>
+</items>
+=== absorb-into-a-non-media-row absorb 0.1
+<items>
+<item><type>GROUP</type><label>G</label><expanded>true</expanded><items><item><type>OPACITY</type><devicename>srv</devicename><label>opacity</label><name>opacity</name><channel>1</channel><videolayer>10</videolayer><opacity>0.6</opacity></item><item><type>SOLIDCOLOR</type><devicename>srv</devicename><label>target</label><name>target</name><channel>1</channel><videolayer>10</videolayer></item></items></item>
+</items>
+=== absorb-in-an-inner-group absorb 0.1.1
+<items>
+<item><type>GROUP</type><label>G</label><expanded>true</expanded><items><item><type>OPACITY</type><devicename>srv</devicename><label>outer</label><name>outer</name><channel>1</channel><videolayer>10</videolayer><opacity>0.9</opacity></item><item><type>GROUP</type><label>H</label><expanded>true</expanded><items><item><type>FILL</type><devicename>srv</devicename><label>fill</label><name>fill</name><channel>1</channel><videolayer>10</videolayer><positionx>0.25</positionx><positiony>0.125</positiony><scalex>0.5</scalex><scaley>0.75</scaley></item><item><type>MOVIE</type><devicename>srv</devicename><label>m</label><name>m</name><channel>1</channel><videolayer>10</videolayer></item><item><type>VOLUME</type><devicename>srv</devicename><label>volume</label><name>volume</name><channel>1</channel><videolayer>10</videolayer><volume>0.4</volume></item></items></item><item><type>ROTATION</type><devicename>srv</devicename><label>outer-rot</label><name>outer-rot</name><channel>1</channel><videolayer>10</videolayer><rotation>12.5</rotation></item></items></item>
+</items>
+=== absorb-ignores-a-sibling-group absorb 0.0
+<items>
+<item><type>GROUP</type><label>G</label><expanded>true</expanded><items><item><type>MOVIE</type><devicename>srv</devicename><label>m</label><name>m</name><channel>1</channel><videolayer>10</videolayer></item><item><type>GROUP</type><label>H</label><expanded>true</expanded><items><item><type>OPACITY</type><devicename>srv</devicename><label>opacity</label><name>opacity</name><channel>1</channel><videolayer>10</videolayer><opacity>0.1</opacity></item></items></item><item><type>CONTRAST</type><devicename>srv</devicename><label>contrast</label><name>contrast</name><channel>1</channel><videolayer>10</videolayer><contrast>0.8</contrast></item></items></item>
+</items>
+=== absorb-fill-with-mipmap absorb 0.1
+<items>
+<item><type>GROUP</type><label>G</label><expanded>true</expanded><items><item><type>FILL</type><devicename>srv</devicename><label>fill</label><name>fill</name><channel>1</channel><videolayer>10</videolayer><positionx>0.25</positionx><positiony>0.125</positiony><scalex>0.5</scalex><scaley>0.75</scaley><usemipmap>true</usemipmap></item><item><type>MOVIE</type><devicename>srv</devicename><label>m</label><name>m</name><channel>1</channel><videolayer>10</videolayer></item></items></item>
+</items>
+=== absorb-over-embedded-values absorb 0.0
+<items>
+<item><type>GROUP</type><label>G</label><expanded>true</expanded><items><item><type>MOVIE</type><devicename>srv</devicename><label>m</label><name>m</name><channel>1</channel><videolayer>10</videolayer><transform><opacity>0.1</opacity><keyer>true</keyer><volume>0.9</volume></transform></item><item><type>OPACITY</type><devicename>srv</devicename><label>opacity</label><name>opacity</name><channel>1</channel><videolayer>10</videolayer><opacity>0.55</opacity></item></items></item>
+</items>
+=== absorb-default-rows absorb 0.0
+<items>
+<item><type>GROUP</type><label>G</label><expanded>true</expanded><items><item><type>MOVIE</type><devicename>srv</devicename><label>m</label><name>m</name><channel>1</channel><videolayer>10</videolayer></item><item><type>FILL</type><devicename>srv</devicename><label>fill</label><name>fill</name><channel>1</channel><videolayer>10</videolayer></item><item><type>OPACITY</type><devicename>srv</devicename><label>opacity</label><name>opacity</name><channel>1</channel><videolayer>10</videolayer></item><item><type>ROTATION</type><devicename>srv</devicename><label>rotation</label><name>rotation</name><channel>1</channel><videolayer>10</videolayer></item><item><type>CLIP</type><devicename>srv</devicename><label>clip</label><name>clip</name><channel>1</channel><videolayer>10</videolayer></item><item><type>CROP</type><devicename>srv</devicename><label>crop</label><name>crop</name><channel>1</channel><videolayer>10</videolayer></item><item><type>ANCHOR</type><devicename>srv</devicename><label>anchor</label><name>anchor</name><channel>1</channel><videolayer>10</videolayer></item><item><type>BRIGHTNESS</type><devicename>srv</devicename><label>brightness</label><name>brightness</name><channel>1</channel><videolayer>10</videolayer></item><item><type>CONTRAST</type><devicename>srv</devicename><label>contrast</label><name>contrast</name><channel>1</channel><videolayer>10</videolayer></item><item><type>SATURATION</type><devicename>srv</devicename><label>saturation</label><name>saturation</name><channel>1</channel><videolayer>10</videolayer></item><item><type>VOLUME</type><devicename>srv</devicename><label>volume</label><name>volume</name><channel>1</channel><videolayer>10</videolayer></item></items></item>
+</items>
+=== absorb-collapsed-group absorb 0.1
+<items>
+<item><type>GROUP</type><label>G</label><expanded>false</expanded><items><item><type>OPACITY</type><devicename>srv</devicename><label>opacity</label><name>opacity</name><channel>1</channel><videolayer>10</videolayer><opacity>0.3</opacity></item><item><type>MOVIE</type><devicename>srv</devicename><label>m</label><name>m</name><channel>1</channel><videolayer>10</videolayer></item></items></item>
+<item><type>MOVIE</type><devicename>srv</devicename><label>after</label><name>after</name><channel>1</channel><videolayer>10</videolayer></item>
+</items>
+=== extract-seven-kinds extract 0.1
+<items>
+<item><type>GROUP</type><label>G</label><expanded>true</expanded><items><item><type>SEPARATOR</type><devicename>srv</devicename><label>separator</label><name>separator</name><channel>1</channel><videolayer>10</videolayer></item><item><type>MOVIE</type><devicename>srv</devicename><label>m</label><name>m</name><channel>2</channel><videolayer>30</videolayer><transform><fill><x>0.25</x><y>0.125</y><scalex>0.5</scalex><scaley>0.75</scaley></fill><opacity>0.5</opacity><rotation>12.5</rotation><brightness>1.25</brightness><contrast>0.8</contrast><saturation>0.333333</saturation><volume>0.4</volume></transform></item><item><type>OPACITY</type><devicename>srv</devicename><label>after</label><name>after</name><channel>1</channel><videolayer>10</videolayer></item></items></item>
+</items>
+=== extract-one-at-the-top-of-the-group extract 0.0
+<items>
+<item><type>GROUP</type><label>G</label><expanded>true</expanded><items><item><type>STILL</type><devicename>srv</devicename><label>s</label><name>s</name><channel>1</channel><videolayer>10</videolayer><transform><opacity>0.5</opacity></transform></item><item><type>SEPARATOR</type><devicename>srv</devicename><label>separator</label><name>separator</name><channel>1</channel><videolayer>10</videolayer></item></items></item>
+</items>
+=== extract-from-a-template extract 0.0
+<items>
+<item><type>GROUP</type><label>G</label><expanded>true</expanded><items><item><type>TEMPLATE</type><devicename>other</devicename><label>t</label><name>t</name><channel>1</channel><videolayer>10</videolayer><transform><volume>0</volume><rotation>-90</rotation></transform></item></items></item>
+</items>
+=== extract-from-audio extract 0.0
+<items>
+<item><type>GROUP</type><label>G</label><expanded>true</expanded><items><item><type>AUDIO</type><devicename>srv</devicename><label>a</label><name>a</name><channel>1</channel><videolayer>10</videolayer><transform><volume>0.123456789</volume></transform></item></items></item>
+</items>
+=== extract-nothing-set extract 0.0
+<items>
+<item><type>GROUP</type><label>G</label><expanded>true</expanded><items><item><type>MOVIE</type><devicename>srv</devicename><label>m</label><name>m</name><channel>1</channel><videolayer>10</videolayer></item></items></item>
+</items>
+=== extract-entrance-only extract 0.0
+<items>
+<item><type>GROUP</type><label>G</label><expanded>true</expanded><items><item><type>MOVIE</type><devicename>srv</devicename><label>m</label><name>m</name><channel>1</channel><videolayer>10</videolayer><transform><entrance><property>opacity</property><from>0</from><to>1</to><duration>25</duration></entrance></transform></item></items></item>
+</items>
+=== extract-at-top-level extract 0
+<items>
+<item><type>MOVIE</type><devicename>srv</devicename><label>m</label><name>m</name><channel>1</channel><videolayer>10</videolayer><transform><opacity>0.5</opacity></transform></item>
+</items>
+=== extract-from-a-non-media-row extract 0.0
+<items>
+<item><type>GROUP</type><label>G</label><expanded>true</expanded><items><item><type>OPACITY</type><devicename>srv</devicename><label>opacity</label><name>opacity</name><channel>1</channel><videolayer>10</videolayer><opacity>0.5</opacity></item></items></item>
+</items>
+=== extract-in-an-inner-group extract 0.1.0
+<items>
+<item><type>GROUP</type><label>G</label><expanded>true</expanded><items><item><type>SEPARATOR</type><devicename>srv</devicename><label>separator</label><name>separator</name><channel>1</channel><videolayer>10</videolayer></item><item><type>GROUP</type><label>H</label><expanded>true</expanded><items><item><type>MOVIE</type><devicename>srv</devicename><label>m</label><name>m</name><channel>1</channel><videolayer>10</videolayer><transform><brightness>2</brightness><contrast>0.5</contrast></transform></item></items></item></items></item>
+</items>
+=== extract-then-the-rest-of-the-group extract 0.1
+<items>
+<item><type>GROUP</type><label>G</label><expanded>true</expanded><items><item><type>SEPARATOR</type><devicename>srv</devicename><label>a</label><name>a</name><channel>1</channel><videolayer>10</videolayer></item><item><type>HTML</type><devicename>srv</devicename><label>h</label><name>h</name><channel>1</channel><videolayer>10</videolayer><transform><saturation>0</saturation></transform></item><item><type>SEPARATOR</type><devicename>srv</devicename><label>b</label><name>b</name><channel>1</channel><videolayer>10</videolayer></item></items></item>
+</items>
+=== differs-extract-clears-clip-crop-anchor extract 0.0
+<items>
+<item><type>GROUP</type><label>G</label><expanded>true</expanded><items><item><type>MOVIE</type><devicename>srv</devicename><label>m</label><name>m</name><channel>1</channel><videolayer>10</videolayer><transform><clip><x>0.1</x><y>0.1</y><width>0.5</width><height>0.5</height></clip><crop><left>0.1</left></crop><anchor><x>0.2</x></anchor><opacity>0.5</opacity></transform></item></items></item>
+</items>
+=== differs-extract-only-unextractable extract 0.0
+<items>
+<item><type>GROUP</type><label>G</label><expanded>true</expanded><items><item><type>MOVIE</type><devicename>srv</devicename><label>m</label><name>m</name><channel>1</channel><videolayer>10</videolayer><transform><perspective><ulx>0.1</ulx></perspective><levels><gamma>1.2</gamma></levels><blendmode>3</blendmode><keyer>true</keyer><entrance><duration>10</duration></entrance></transform></item></items></item>
+</items>
+=== differs-extract-fill-mipmap extract 0.0
+<items>
+<item><type>GROUP</type><label>G</label><expanded>true</expanded><items><item><type>MOVIE</type><devicename>srv</devicename><label>m</label><name>m</name><channel>1</channel><videolayer>10</videolayer><transform><fill><x>0.5</x><y>0.5</y><scalex>0.5</scalex><scaley>0.5</scaley><mipmap>true</mipmap></fill></transform></item></items></item>
+</items>
