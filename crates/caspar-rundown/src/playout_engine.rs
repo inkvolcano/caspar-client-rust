@@ -926,6 +926,7 @@ impl<C: RundownCommand> Rundown<C> {
     /// An entrance replaces the queue with what follows its exit. Returns
     /// false when the exit is in another rundown and the queue is gone.
     fn pass_gateways(&mut self, host: &dyn Host, index: usize) -> bool {
+        let mut passed = Vec::new();
         while let Some(&front) = self.queues[index].queue.first() {
             if self.kind(front) != ItemKind::AutoPlayGateway {
                 break;
@@ -938,6 +939,15 @@ impl<C: RundownCommand> Rundown<C> {
                 self.queues[index].queue.remove(0);
                 continue;
             }
+            // Entrances that lead to each other round in a circle, with the
+            // rows between jumped over each time, would loop here for ever
+            // and freeze the window. An entrance met again in one hand-over
+            // is skipped, as an entrance whose exit is just above it is.
+            if passed.contains(&front) {
+                self.queues[index].queue.remove(0);
+                continue;
+            }
+            passed.push(front);
 
             let selected = props
                 .effective_exit_label(host.time_of_day_ms())

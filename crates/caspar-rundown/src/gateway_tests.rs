@@ -279,6 +279,38 @@ fn a_command_gateway_picks_the_exit_by_label_and_falls_back_to_the_first() {
     assert_eq!(run(&mut r, &h, "1>C", Play), ["a:Play"]);
 }
 
+// difference: rundown/command-gateway-leads-back-stops
+#[test]
+fn a_command_gateway_that_leads_back_to_itself_stops_instead_of_overflowing_the_stack() {
+    let h = host();
+    // The row after the exit is the entrance itself, or another entrance
+    // whose exit is followed by the first.
+    for (outline, entrance) in [
+        ("cg:1<A cg:1>", "1>"),
+        ("cg:2<A cg:1> a cg:1<A cg:2>", "1>"),
+    ] {
+        let mut r = build(outline);
+        let row = id(&r, entrance);
+        r.take_effects();
+        assert!(r.execute_command(&h, Play, ActionSource::KeyPress, Some(row), false));
+        let effects = r.take_effects();
+        assert!(executes(&r, &effects).is_empty(), "{outline}");
+        assert!(
+            effects.iter().any(|effect| matches!(
+                effect,
+                Effect::Statusbar { message, error: true, .. }
+                    if message.contains("leads back to itself")
+            )),
+            "{outline}: {effects:?}"
+        );
+        // Nothing is left half followed: the next press acts the same way.
+        assert!(r.following_gateways.is_empty());
+    }
+    // A chain through two gateways that ends somewhere still plays.
+    let mut r = build("cg:1> cg:1<A cg:2> cg:2<A b");
+    assert_eq!(run(&mut r, &h, "1>", Play), ["b:Play"]);
+}
+
 #[test]
 fn a_command_with_no_exit_among_its_siblings_is_relayed() {
     let h = host();

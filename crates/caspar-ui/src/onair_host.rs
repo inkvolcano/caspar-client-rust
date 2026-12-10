@@ -1033,7 +1033,7 @@ fn osc_output(message: OscOut) {
     static QUEUE: OnceLock<Mutex<Sender<OscOut>>> = OnceLock::new();
     let queue = QUEUE.get_or_init(|| {
         let (sender, receiver) = channel::<OscOut>();
-        std::thread::Builder::new()
+        let started = std::thread::Builder::new()
             .name("osc-output".into())
             .spawn(move || {
                 let osc = OscSender::new();
@@ -1047,8 +1047,14 @@ fn osc_output(message: OscOut) {
                         log::warn!("OSC Output to {}:{}: {error:?}", m.address, m.port);
                     }
                 }
-            })
-            .expect("start the OSC Output thread");
+            });
+        // Out of threads: OSC Output items send nothing (their messages go
+        // to a closed queue) and everything else plays on.
+        if let Err(error) = started {
+            log::error!(
+                "OSC Output cannot start its thread; OSC Output items send nothing: {error}"
+            );
+        }
         Mutex::new(sender)
     });
     let _ = lock(queue).send(message);

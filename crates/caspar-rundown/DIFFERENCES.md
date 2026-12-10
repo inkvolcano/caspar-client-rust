@@ -65,6 +65,20 @@ port's tests state the behaviour chosen here.
   `set_item_auto_loop`/`set_item_auto_loop_delay` report an `AutoLoopChanged`/
   `AutoLoopDelayChanged` effect only for a row whose value changed, and the
   on-air engine never restarts a countdown that is already running. <!-- difference: rundown/auto-loop-unchanged-not-reported -->
+- **A command gateway that leads back to itself stops.** When the row after
+  the exit is the entrance itself, or another command gateway whose exit
+  leads back, `executeCommandGateway` executes the entrance again and again
+  until the stack overflows and the client crashes mid-show. The port stops at
+  the second visit and says "Gateway N leads back to itself; stopped" in the
+  status bar. Found by the item 267 stress test; the C++ path was read from
+  the port of `executeCommandGateway`, not run here
+  (`a_command_gateway_that_leads_back_to_itself_stops_instead_of_overflowing_the_stack`). <!-- difference: rundown/command-gateway-leads-back-stops -->
+- **Autoplay gateways that lead round in a circle do not freeze the window.**
+  The original steps over an entrance whose exit is above it only when nothing
+  playable lies between them. With two entrances jumping over the playable rows
+  between them in turn, the hand-over loops for ever on the UI thread. The port
+  steps over an entrance met a second time in one hand-over, so the chain goes
+  on with the row after it (`entrances_that_lead_round_in_a_circle_do_not_freeze_the_hand_over`). <!-- difference: rundown/autoplay-gateway-circle-skipped -->
 
 ## Kept on purpose
 
