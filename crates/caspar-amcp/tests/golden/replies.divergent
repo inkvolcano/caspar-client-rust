@@ -1,0 +1,43 @@
+# The port's reading of the transcripts where it deliberately differs from the
+# original (see PORTING.md, Deliberate differences): every reply resets the
+# parser, so a failed reply no longer swallows or contaminates the next.
+=== error 400 then later replies
+< [400 ERROR]
+< [PLAYY 1-10 AMB]
+  > failed 400 [400 ERROR]
+  > response [400 ERROR]
+< [202 PLAY OK]
+  > response [202 PLAY OK]
+< [201 VERSION OK]
+< [2.3.3.0]
+  > version [2.3.3.0]
+< []
+=== failure 501 then a listing
+< [501 CLS FAILED]
+  > failed 501 [501 CLS FAILED]
+  > response [501 CLS FAILED]
+< [200 CLS OK]
+< ["AMB"  MOVIE  6445960 20121101160514 643 1/60]
+< []
+  > response [200 CLS OK]
+  > media 1
+  >   [AMB] [MOVIE] [00:00:10:43] 6445960 [20121101160514]
+< [202 PLAY OK]
+  > response [202 PLAY OK]
+< []
+=== failure 404 then ok
+< [404 PLAY FAILED]
+  > failed 404 [404 PLAY FAILED]
+  > response [404 PLAY FAILED]
+< [202 PLAY OK]
+  > response [202 PLAY OK]
+< []
+=== failure 404 then reconnect
+< [404 PLAY FAILED]
+  > failed 404 [404 PLAY FAILED]
+  > response [404 PLAY FAILED]
+< [!disconnected]
+  > connectionState down
+< [!connected]
+  > connectionState up
+< []

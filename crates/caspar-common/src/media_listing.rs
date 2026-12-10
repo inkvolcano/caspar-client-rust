@@ -106,8 +106,10 @@ pub fn fps_from(timebase: &str) -> f64 {
     else {
         return 0.0;
     };
-    // Written so that NaN fails as the original's comparisons make it fail.
-    if !(numerator > 0.0) || !(denominator > 0.0) {
+    // "nan" parses as a number. The original lets it through to a NaN rate,
+    // which every caller then treats as no rate and no length; refusing it
+    // here gives the same answer without carrying a NaN around.
+    if numerator.is_nan() || denominator.is_nan() || numerator <= 0.0 || denominator <= 0.0 {
         return 0.0;
     }
     denominator / numerator
@@ -136,7 +138,7 @@ fn qt_trimmed(s: &str) -> &str {
 /// `split(QRegularExpression("\\s+"), Qt::SkipEmptyParts)`. Without the
 /// Unicode-properties option PCRE's `\s` is ASCII whitespace only.
 fn split_ascii_whitespace_runs(s: &str) -> Vec<&str> {
-    s.split(|c: char| matches!(c, ' ' | '\t' | '\n' | '\x0B' | '\x0C' | '\r'))
+    s.split([' ', '\t', '\n', '\x0B', '\x0C', '\r'])
         .filter(|part| !part.is_empty())
         .collect()
 }
