@@ -85,3 +85,29 @@ pub trait Env {
         OscOutputTarget::default()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_switches_are_on_only_for_true() {
+        let read = |value: &'static str| {
+            Settings::read(move |name| match name {
+                "MarkUsedItems" | "PreviewFreezeTemplate" | "AllowShellCommands" => value.into(),
+                "FrozenAlarmSeconds" => "7".into(),
+                _ => String::new(),
+            })
+        };
+        let on = read("true");
+        assert!(on.mark_used_items && on.preview_freeze_template && on.allow_shell_commands);
+        assert_eq!(on.frozen_after_ms, 7000);
+        for value in ["false", "", "True", "1"] {
+            let off = read(value);
+            assert!(
+                !off.mark_used_items && !off.preview_freeze_template && !off.allow_shell_commands,
+                "{value}"
+            );
+        }
+    }
+}

@@ -440,6 +440,8 @@ mod tests {
             b"[-0",
             b"{\"a\":tru",
             b"{\"a\":12",
+            b"[\"abc",
+            b"{\"abc",
         ] {
             assert_eq!(from_json(text), None, "{}", String::from_utf8_lossy(text));
         }

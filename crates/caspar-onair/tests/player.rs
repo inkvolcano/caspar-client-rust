@@ -3,7 +3,7 @@
 
 mod common;
 
-use caspar_onair::{Event, Output, Player};
+use caspar_onair::{Event, Output, PlayItem, Player};
 use caspar_playout::control::stop_auto_loops::StopAutoLoopsItem;
 use caspar_playout::control::ItemBase;
 use caspar_rundown::{
@@ -992,4 +992,109 @@ fn a_removed_row_with_a_running_loop_sends_no_loop_ended() {
     // No countdown at all after the removal, not even an inactive one.
     assert_eq!(stage.countdowns(), before);
     assert_eq!(stage.take_sent(), []);
+}
+
+#[test]
+fn a_clip_whose_time_last_moved_at_the_engine_start_is_frozen_too() {
+    // The engine's clock starts at 0, so a time heard at 0 ms is a real
+    // change, not "never moved".
+    use caspar_onair::MovieOscMessage as M;
+    let mut stage = Stage::new(FakeEnv::new());
+    let a = stage.add(None, movie("a", |_| {}));
+    stage.press(PlayoutType::Play, a);
+    for message in [
+        M::Name("A.MOV".into()),
+        M::Time {
+            time: 1.0,
+            total: 60.0,
+        },
+    ] {
+        let events = stage
+            .player
+            .movie_osc(&FakeHost, &stage.env, stage.now, a, message);
+        stage.record(events);
+    }
+    assert_eq!(stage.now, 0);
+    stage.run_until(3000);
+    let frozen: Vec<(u64, bool)> = stage
+        .other
+        .iter()
+        .filter_map(|(at, event)| match event {
+            Event::Item(Output::Frozen { on, .. }) => Some((*at, *on)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(frozen, [(3000, true)]);
+}
+
+#[test]
+fn a_template_with_autoplay_hands_over_once_at_its_duration_stop() {
+    let mut stage = Stage::new(FakeEnv::new());
+    let g = stage.add(None, group("G", |b, _| b.auto_play = true));
+    let t = stage.add(
+        Some(g),
+        template("lower", |c| {
+            c.duration = 1000;
+            c.auto_play = true;
+        }),
+    );
+    stage.add(Some(g), still("next", |_| {}));
+    stage.press(PlayoutType::Play, g);
+    stage.run_until(10_000);
+    let sent = stage.take_sent();
+    let handed_over = sent
+        .iter()
+        .filter(|(_, line)| line.contains("\"next\""))
+        .count();
+    assert_eq!(handed_over, 1, "{sent:?}");
+    // The handover leaves the template unarmed and unloaded.
+    let Some(PlayItem::Template(template)) = stage.player.engine().item(t) else {
+        panic!("a template");
+    };
+    assert!(!template.send_auto_play && !template.loaded);
+}
+
+#[test]
+fn a_clip_back_on_its_layer_at_the_same_time_is_watched_again() {
+    use caspar_onair::MovieOscMessage as M;
+    let mut stage = Stage::new(FakeEnv::new());
+    let a = stage.add(None, movie("a", |_| {}));
+    stage.press(PlayoutType::Play, a);
+    let mut osc = |stage: &mut Stage, at: u64, message: M| {
+        stage.run_until(at);
+        let events = stage
+            .player
+            .movie_osc(&FakeHost, &stage.env, stage.now, a, message);
+        stage.record(events);
+    };
+    osc(&mut stage, 100, M::Name("A.MOV".into()));
+    osc(
+        &mut stage,
+        100,
+        M::Time {
+            time: 1.0,
+            total: 60.0,
+        },
+    );
+    // Another file takes the layer, then this one is back at the same time.
+    osc(&mut stage, 500, M::Name("other.mov".into()));
+    osc(&mut stage, 600, M::Name("A.MOV".into()));
+    osc(
+        &mut stage,
+        600,
+        M::Time {
+            time: 1.0,
+            total: 60.0,
+        },
+    );
+    stage.run_until(5000);
+    let frozen: Vec<(u64, bool)> = stage
+        .other
+        .iter()
+        .filter_map(|(at, event)| match event {
+            Event::Item(Output::Frozen { on, .. }) => Some((*at, *on)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(frozen, [(3600, true)]);
 }
