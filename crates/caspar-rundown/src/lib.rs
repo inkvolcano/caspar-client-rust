@@ -42,6 +42,7 @@ pub mod gateway;
 pub mod group_info;
 pub mod item;
 pub mod item_state;
+pub mod mouse;
 pub mod playout;
 pub mod playout_engine;
 pub mod preview_event;

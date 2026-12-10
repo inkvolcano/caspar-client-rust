@@ -1,0 +1,2492 @@
+=== nothing: left - B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+=== nothing: left - C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - C
+selected=C current=C focus=tree expanded=G:1,E:0 inspector=C/1 menu=0
+=== nothing: left - D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - D
+selected=D current=D focus=tree expanded=G:1,E:0 inspector=D/1 menu=0
+=== nothing: left - G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+=== nothing: left - G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G1
+selected=G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=0
+=== nothing: left - G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G1@indent
+selected=G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=0
+=== nothing: left - G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G2@right
+selected=G2 current=G2 focus=tree expanded=G:1,E:0 inspector=G2/1 menu=0
+=== nothing: left - empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - empty
+selected=- current=A focus=tree expanded=G:1,E:0 inspector=A/1 menu=0
+=== nothing: left ctrl B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left ctrl B
+selected=A,B current=B focus=tree expanded=G:1,E:0 inspector=B/2 menu=0
+=== nothing: left ctrl C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left ctrl C
+selected=A,C current=C focus=tree expanded=G:1,E:0 inspector=C/2 menu=0
+=== nothing: left ctrl D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left ctrl D
+selected=A,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+=== nothing: left ctrl G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left ctrl G
+selected=A,G current=G focus=tree expanded=G:1,E:0 inspector=G/2 menu=0
+=== nothing: left ctrl G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left ctrl G1
+selected=A,G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/2 menu=0
+=== nothing: left ctrl G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left ctrl G1@indent
+selected=A,G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/2 menu=0
+=== nothing: left ctrl G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left ctrl G2@right
+selected=A,G2 current=G2 focus=tree expanded=G:1,E:0 inspector=G2/2 menu=0
+=== nothing: left ctrl empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left ctrl empty
+selected=A current=A focus=tree expanded=G:1,E:0 inspector=A/1 menu=0
+=== nothing: left shift B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left shift B
+selected=A,B current=B focus=tree expanded=G:1,E:0 inspector=B/2 menu=0
+=== nothing: left shift C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left shift C
+selected=G1,G2,A,B,G,E,C current=C focus=tree expanded=G:1,E:0 inspector=C/7 menu=0
+=== nothing: left shift D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left shift D
+selected=G1,G2,A,B,G,E,C,D current=D focus=tree expanded=G:1,E:0 inspector=D/8 menu=0
+=== nothing: left shift G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left shift G
+selected=A,B,G current=G focus=tree expanded=G:1,E:0 inspector=G/3 menu=0
+=== nothing: left shift G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left shift G1
+selected=G1,A,B,G current=G1 focus=tree expanded=G:1,E:0 inspector=G1/4 menu=0
+=== nothing: left shift G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left shift G1@indent
+selected=G1,A,B,G current=G1 focus=tree expanded=G:1,E:0 inspector=G1/4 menu=0
+=== nothing: left shift G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left shift G2@right
+selected=G1,G2,A,B,G current=G2 focus=tree expanded=G:1,E:0 inspector=G2/5 menu=0
+=== nothing: left shift empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left shift empty
+selected=A current=A focus=tree expanded=G:1,E:0 inspector=A/1 menu=0
+=== nothing: left ctrl+shift B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left ctrl+shift B
+selected=A,B current=B focus=tree expanded=G:1,E:0 inspector=B/2 menu=0
+=== nothing: left ctrl+shift C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left ctrl+shift C
+selected=G1,G2,A,B,G,E,C current=C focus=tree expanded=G:1,E:0 inspector=C/7 menu=0
+=== nothing: left ctrl+shift D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left ctrl+shift D
+selected=G1,G2,A,B,G,E,C,D current=D focus=tree expanded=G:1,E:0 inspector=D/8 menu=0
+=== nothing: left ctrl+shift G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left ctrl+shift G
+selected=A,B,G current=G focus=tree expanded=G:1,E:0 inspector=G/3 menu=0
+=== nothing: left ctrl+shift G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left ctrl+shift G1
+selected=G1,A,B,G current=G1 focus=tree expanded=G:1,E:0 inspector=G1/4 menu=0
+=== nothing: left ctrl+shift G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left ctrl+shift G1@indent
+selected=G1,A,B,G current=G1 focus=tree expanded=G:1,E:0 inspector=G1/4 menu=0
+=== nothing: left ctrl+shift G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left ctrl+shift G2@right
+selected=G1,G2,A,B,G current=G2 focus=tree expanded=G:1,E:0 inspector=G2/5 menu=0
+=== nothing: left ctrl+shift empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left ctrl+shift empty
+selected=A current=A focus=tree expanded=G:1,E:0 inspector=A/1 menu=0
+=== nothing: right - B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click right - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=1
+=== nothing: right - C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click right - C
+selected=C current=C focus=tree expanded=G:1,E:0 inspector=C/1 menu=1
+=== nothing: right - D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click right - D
+selected=D current=D focus=tree expanded=G:1,E:0 inspector=D/1 menu=1
+=== nothing: right - G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click right - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=1
+=== nothing: right - G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click right - G1
+selected=G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=1
+=== nothing: right - G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click right - G1@indent
+selected=G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=1
+=== nothing: right - G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click right - G2@right
+selected=G2 current=G2 focus=tree expanded=G:1,E:0 inspector=G2/1 menu=1
+=== nothing: right - empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click right - empty
+selected=- current=A focus=tree expanded=G:1,E:0 inspector=A/1 menu=1
+=== nothing: right ctrl B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click right ctrl B
+selected=A current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=1
+=== nothing: right ctrl C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click right ctrl C
+selected=A current=C focus=tree expanded=G:1,E:0 inspector=C/1 menu=1
+=== nothing: right ctrl D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click right ctrl D
+selected=A current=D focus=tree expanded=G:1,E:0 inspector=D/1 menu=1
+=== nothing: right ctrl G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click right ctrl G
+selected=A current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=1
+=== nothing: right ctrl G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click right ctrl G1
+selected=A current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=1
+=== nothing: right ctrl G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click right ctrl G1@indent
+selected=A current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=1
+=== nothing: right ctrl G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click right ctrl G2@right
+selected=A current=G2 focus=tree expanded=G:1,E:0 inspector=G2/1 menu=1
+=== nothing: right ctrl empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click right ctrl empty
+selected=A current=A focus=tree expanded=G:1,E:0 inspector=A/1 menu=1
+=== nothing: right shift B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click right shift B
+selected=A current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=1
+=== nothing: right shift C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click right shift C
+selected=A current=C focus=tree expanded=G:1,E:0 inspector=C/1 menu=1
+=== nothing: right shift D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click right shift D
+selected=A current=D focus=tree expanded=G:1,E:0 inspector=D/1 menu=1
+=== nothing: right shift G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click right shift G
+selected=A current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=1
+=== nothing: right shift G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click right shift G1
+selected=A current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=1
+=== nothing: right shift G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click right shift G1@indent
+selected=A current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=1
+=== nothing: right shift G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click right shift G2@right
+selected=A current=G2 focus=tree expanded=G:1,E:0 inspector=G2/1 menu=1
+=== nothing: right shift empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click right shift empty
+selected=A current=A focus=tree expanded=G:1,E:0 inspector=A/1 menu=1
+=== nothing: right ctrl+shift B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click right ctrl+shift B
+selected=A current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=1
+=== nothing: right ctrl+shift C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click right ctrl+shift C
+selected=A current=C focus=tree expanded=G:1,E:0 inspector=C/1 menu=1
+=== nothing: right ctrl+shift D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click right ctrl+shift D
+selected=A current=D focus=tree expanded=G:1,E:0 inspector=D/1 menu=1
+=== nothing: right ctrl+shift G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click right ctrl+shift G
+selected=A current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=1
+=== nothing: right ctrl+shift G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click right ctrl+shift G1
+selected=A current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=1
+=== nothing: right ctrl+shift G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click right ctrl+shift G1@indent
+selected=A current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=1
+=== nothing: right ctrl+shift G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click right ctrl+shift G2@right
+selected=A current=G2 focus=tree expanded=G:1,E:0 inspector=G2/1 menu=1
+=== nothing: right ctrl+shift empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click right ctrl+shift empty
+selected=A current=A focus=tree expanded=G:1,E:0 inspector=A/1 menu=1
+=== nothing: middle - B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click middle - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+=== nothing: middle - C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click middle - C
+selected=C current=C focus=tree expanded=G:1,E:0 inspector=C/1 menu=0
+=== nothing: middle - D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click middle - D
+selected=D current=D focus=tree expanded=G:1,E:0 inspector=D/1 menu=0
+=== nothing: middle - G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click middle - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+=== nothing: middle - G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click middle - G1
+selected=G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=0
+=== nothing: middle - G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click middle - G1@indent
+selected=G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=0
+=== nothing: middle - G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click middle - G2@right
+selected=G2 current=G2 focus=tree expanded=G:1,E:0 inspector=G2/1 menu=0
+=== nothing: middle - empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click middle - empty
+selected=- current=A focus=tree expanded=G:1,E:0 inspector=A/1 menu=0
+=== nothing: middle ctrl B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click middle ctrl B
+selected=A,B current=B focus=tree expanded=G:1,E:0 inspector=B/2 menu=0
+=== nothing: middle ctrl C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click middle ctrl C
+selected=A,C current=C focus=tree expanded=G:1,E:0 inspector=C/2 menu=0
+=== nothing: middle ctrl D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click middle ctrl D
+selected=A,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+=== nothing: middle ctrl G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click middle ctrl G
+selected=A,G current=G focus=tree expanded=G:1,E:0 inspector=G/2 menu=0
+=== nothing: middle ctrl G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click middle ctrl G1
+selected=A,G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/2 menu=0
+=== nothing: middle ctrl G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click middle ctrl G1@indent
+selected=A,G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/2 menu=0
+=== nothing: middle ctrl G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click middle ctrl G2@right
+selected=A,G2 current=G2 focus=tree expanded=G:1,E:0 inspector=G2/2 menu=0
+=== nothing: middle ctrl empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click middle ctrl empty
+selected=A current=A focus=tree expanded=G:1,E:0 inspector=A/1 menu=0
+=== nothing: middle shift B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click middle shift B
+selected=A,B current=B focus=tree expanded=G:1,E:0 inspector=B/2 menu=0
+=== nothing: middle shift C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click middle shift C
+selected=G1,G2,A,B,G,E,C current=C focus=tree expanded=G:1,E:0 inspector=C/7 menu=0
+=== nothing: middle shift D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click middle shift D
+selected=G1,G2,A,B,G,E,C,D current=D focus=tree expanded=G:1,E:0 inspector=D/8 menu=0
+=== nothing: middle shift G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click middle shift G
+selected=A,B,G current=G focus=tree expanded=G:1,E:0 inspector=G/3 menu=0
+=== nothing: middle shift G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click middle shift G1
+selected=G1,A,B,G current=G1 focus=tree expanded=G:1,E:0 inspector=G1/4 menu=0
+=== nothing: middle shift G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click middle shift G1@indent
+selected=G1,A,B,G current=G1 focus=tree expanded=G:1,E:0 inspector=G1/4 menu=0
+=== nothing: middle shift G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click middle shift G2@right
+selected=G1,G2,A,B,G current=G2 focus=tree expanded=G:1,E:0 inspector=G2/5 menu=0
+=== nothing: middle shift empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click middle shift empty
+selected=A current=A focus=tree expanded=G:1,E:0 inspector=A/1 menu=0
+=== nothing: middle ctrl+shift B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click middle ctrl+shift B
+selected=A,B current=B focus=tree expanded=G:1,E:0 inspector=B/2 menu=0
+=== nothing: middle ctrl+shift C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click middle ctrl+shift C
+selected=G1,G2,A,B,G,E,C current=C focus=tree expanded=G:1,E:0 inspector=C/7 menu=0
+=== nothing: middle ctrl+shift D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click middle ctrl+shift D
+selected=G1,G2,A,B,G,E,C,D current=D focus=tree expanded=G:1,E:0 inspector=D/8 menu=0
+=== nothing: middle ctrl+shift G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click middle ctrl+shift G
+selected=A,B,G current=G focus=tree expanded=G:1,E:0 inspector=G/3 menu=0
+=== nothing: middle ctrl+shift G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click middle ctrl+shift G1
+selected=G1,A,B,G current=G1 focus=tree expanded=G:1,E:0 inspector=G1/4 menu=0
+=== nothing: middle ctrl+shift G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click middle ctrl+shift G1@indent
+selected=G1,A,B,G current=G1 focus=tree expanded=G:1,E:0 inspector=G1/4 menu=0
+=== nothing: middle ctrl+shift G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click middle ctrl+shift G2@right
+selected=G1,G2,A,B,G current=G2 focus=tree expanded=G:1,E:0 inspector=G2/5 menu=0
+=== nothing: middle ctrl+shift empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click middle ctrl+shift empty
+selected=A current=A focus=tree expanded=G:1,E:0 inspector=A/1 menu=0
+=== B: left - B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+=== B: left - C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left - C
+selected=C current=C focus=tree expanded=G:1,E:0 inspector=C/1 menu=0
+=== B: left - D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left - D
+selected=D current=D focus=tree expanded=G:1,E:0 inspector=D/1 menu=0
+=== B: left - G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+=== B: left - G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left - G1
+selected=G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=0
+=== B: left - G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left - G1@indent
+selected=G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=0
+=== B: left - G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left - G2@right
+selected=G2 current=G2 focus=tree expanded=G:1,E:0 inspector=G2/1 menu=0
+=== B: left - empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left - empty
+selected=- current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+=== B: left ctrl B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl B
+selected=- current=B focus=tree expanded=G:1,E:0 inspector=B/0 menu=0
+=== B: left ctrl C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl C
+selected=B,C current=C focus=tree expanded=G:1,E:0 inspector=C/2 menu=0
+=== B: left ctrl D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+=== B: left ctrl G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl G
+selected=B,G current=G focus=tree expanded=G:1,E:0 inspector=G/2 menu=0
+=== B: left ctrl G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl G1
+selected=B,G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/2 menu=0
+=== B: left ctrl G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl G1@indent
+selected=B,G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/2 menu=0
+=== B: left ctrl G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl G2@right
+selected=B,G2 current=G2 focus=tree expanded=G:1,E:0 inspector=G2/2 menu=0
+=== B: left ctrl empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl empty
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+=== B: left shift B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left shift B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+=== B: left shift C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left shift C
+selected=G1,G2,B,G,E,C current=C focus=tree expanded=G:1,E:0 inspector=C/6 menu=0
+=== B: left shift D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left shift D
+selected=G1,G2,B,G,E,C,D current=D focus=tree expanded=G:1,E:0 inspector=D/7 menu=0
+=== B: left shift G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left shift G
+selected=B,G current=G focus=tree expanded=G:1,E:0 inspector=G/2 menu=0
+=== B: left shift G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left shift G1
+selected=G1,B,G current=G1 focus=tree expanded=G:1,E:0 inspector=G1/3 menu=0
+=== B: left shift G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left shift G1@indent
+selected=G1,B,G current=G1 focus=tree expanded=G:1,E:0 inspector=G1/3 menu=0
+=== B: left shift G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left shift G2@right
+selected=G1,G2,B,G current=G2 focus=tree expanded=G:1,E:0 inspector=G2/4 menu=0
+=== B: left shift empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left shift empty
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+=== B: left ctrl+shift B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl+shift B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+=== B: left ctrl+shift C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl+shift C
+selected=G1,G2,B,G,E,C current=C focus=tree expanded=G:1,E:0 inspector=C/6 menu=0
+=== B: left ctrl+shift D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl+shift D
+selected=G1,G2,B,G,E,C,D current=D focus=tree expanded=G:1,E:0 inspector=D/7 menu=0
+=== B: left ctrl+shift G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl+shift G
+selected=B,G current=G focus=tree expanded=G:1,E:0 inspector=G/2 menu=0
+=== B: left ctrl+shift G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl+shift G1
+selected=G1,B,G current=G1 focus=tree expanded=G:1,E:0 inspector=G1/3 menu=0
+=== B: left ctrl+shift G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl+shift G1@indent
+selected=G1,B,G current=G1 focus=tree expanded=G:1,E:0 inspector=G1/3 menu=0
+=== B: left ctrl+shift G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl+shift G2@right
+selected=G1,G2,B,G current=G2 focus=tree expanded=G:1,E:0 inspector=G2/4 menu=0
+=== B: left ctrl+shift empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl+shift empty
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+=== B: right - B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click right - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=1
+=== B: right - C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click right - C
+selected=C current=C focus=tree expanded=G:1,E:0 inspector=C/1 menu=1
+=== B: right - D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click right - D
+selected=D current=D focus=tree expanded=G:1,E:0 inspector=D/1 menu=1
+=== B: right - G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click right - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=1
+=== B: right - G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click right - G1
+selected=G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=1
+=== B: right - G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click right - G1@indent
+selected=G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=1
+=== B: right - G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click right - G2@right
+selected=G2 current=G2 focus=tree expanded=G:1,E:0 inspector=G2/1 menu=1
+=== B: right - empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click right - empty
+selected=- current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=1
+=== B: right ctrl B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click right ctrl B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=1
+=== B: right ctrl C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click right ctrl C
+selected=B current=C focus=tree expanded=G:1,E:0 inspector=C/1 menu=1
+=== B: right ctrl D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click right ctrl D
+selected=B current=D focus=tree expanded=G:1,E:0 inspector=D/1 menu=1
+=== B: right ctrl G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click right ctrl G
+selected=B current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=1
+=== B: right ctrl G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click right ctrl G1
+selected=B current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=1
+=== B: right ctrl G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click right ctrl G1@indent
+selected=B current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=1
+=== B: right ctrl G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click right ctrl G2@right
+selected=B current=G2 focus=tree expanded=G:1,E:0 inspector=G2/1 menu=1
+=== B: right ctrl empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click right ctrl empty
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=1
+=== B: right shift B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click right shift B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=1
+=== B: right shift C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click right shift C
+selected=B current=C focus=tree expanded=G:1,E:0 inspector=C/1 menu=1
+=== B: right shift D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click right shift D
+selected=B current=D focus=tree expanded=G:1,E:0 inspector=D/1 menu=1
+=== B: right shift G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click right shift G
+selected=B current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=1
+=== B: right shift G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click right shift G1
+selected=B current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=1
+=== B: right shift G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click right shift G1@indent
+selected=B current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=1
+=== B: right shift G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click right shift G2@right
+selected=B current=G2 focus=tree expanded=G:1,E:0 inspector=G2/1 menu=1
+=== B: right shift empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click right shift empty
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=1
+=== B: right ctrl+shift B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click right ctrl+shift B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=1
+=== B: right ctrl+shift C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click right ctrl+shift C
+selected=B current=C focus=tree expanded=G:1,E:0 inspector=C/1 menu=1
+=== B: right ctrl+shift D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click right ctrl+shift D
+selected=B current=D focus=tree expanded=G:1,E:0 inspector=D/1 menu=1
+=== B: right ctrl+shift G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click right ctrl+shift G
+selected=B current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=1
+=== B: right ctrl+shift G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click right ctrl+shift G1
+selected=B current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=1
+=== B: right ctrl+shift G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click right ctrl+shift G1@indent
+selected=B current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=1
+=== B: right ctrl+shift G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click right ctrl+shift G2@right
+selected=B current=G2 focus=tree expanded=G:1,E:0 inspector=G2/1 menu=1
+=== B: right ctrl+shift empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click right ctrl+shift empty
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=1
+=== B: middle - B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click middle - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+=== B: middle - C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click middle - C
+selected=C current=C focus=tree expanded=G:1,E:0 inspector=C/1 menu=0
+=== B: middle - D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click middle - D
+selected=D current=D focus=tree expanded=G:1,E:0 inspector=D/1 menu=0
+=== B: middle - G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click middle - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+=== B: middle - G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click middle - G1
+selected=G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=0
+=== B: middle - G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click middle - G1@indent
+selected=G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=0
+=== B: middle - G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click middle - G2@right
+selected=G2 current=G2 focus=tree expanded=G:1,E:0 inspector=G2/1 menu=0
+=== B: middle - empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click middle - empty
+selected=- current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+=== B: middle ctrl B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click middle ctrl B
+selected=- current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+=== B: middle ctrl C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click middle ctrl C
+selected=B,C current=C focus=tree expanded=G:1,E:0 inspector=C/2 menu=0
+=== B: middle ctrl D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click middle ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+=== B: middle ctrl G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click middle ctrl G
+selected=B,G current=G focus=tree expanded=G:1,E:0 inspector=G/2 menu=0
+=== B: middle ctrl G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click middle ctrl G1
+selected=B,G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/2 menu=0
+=== B: middle ctrl G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click middle ctrl G1@indent
+selected=B,G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/2 menu=0
+=== B: middle ctrl G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click middle ctrl G2@right
+selected=B,G2 current=G2 focus=tree expanded=G:1,E:0 inspector=G2/2 menu=0
+=== B: middle ctrl empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click middle ctrl empty
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+=== B: middle shift B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click middle shift B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+=== B: middle shift C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click middle shift C
+selected=G1,G2,B,G,E,C current=C focus=tree expanded=G:1,E:0 inspector=C/6 menu=0
+=== B: middle shift D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click middle shift D
+selected=G1,G2,B,G,E,C,D current=D focus=tree expanded=G:1,E:0 inspector=D/7 menu=0
+=== B: middle shift G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click middle shift G
+selected=B,G current=G focus=tree expanded=G:1,E:0 inspector=G/2 menu=0
+=== B: middle shift G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click middle shift G1
+selected=G1,B,G current=G1 focus=tree expanded=G:1,E:0 inspector=G1/3 menu=0
+=== B: middle shift G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click middle shift G1@indent
+selected=G1,B,G current=G1 focus=tree expanded=G:1,E:0 inspector=G1/3 menu=0
+=== B: middle shift G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click middle shift G2@right
+selected=G1,G2,B,G current=G2 focus=tree expanded=G:1,E:0 inspector=G2/4 menu=0
+=== B: middle shift empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click middle shift empty
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+=== B: middle ctrl+shift B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click middle ctrl+shift B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+=== B: middle ctrl+shift C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click middle ctrl+shift C
+selected=G1,G2,B,G,E,C current=C focus=tree expanded=G:1,E:0 inspector=C/6 menu=0
+=== B: middle ctrl+shift D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click middle ctrl+shift D
+selected=G1,G2,B,G,E,C,D current=D focus=tree expanded=G:1,E:0 inspector=D/7 menu=0
+=== B: middle ctrl+shift G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click middle ctrl+shift G
+selected=B,G current=G focus=tree expanded=G:1,E:0 inspector=G/2 menu=0
+=== B: middle ctrl+shift G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click middle ctrl+shift G1
+selected=G1,B,G current=G1 focus=tree expanded=G:1,E:0 inspector=G1/3 menu=0
+=== B: middle ctrl+shift G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click middle ctrl+shift G1@indent
+selected=G1,B,G current=G1 focus=tree expanded=G:1,E:0 inspector=G1/3 menu=0
+=== B: middle ctrl+shift G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click middle ctrl+shift G2@right
+selected=G1,G2,B,G current=G2 focus=tree expanded=G:1,E:0 inspector=G2/4 menu=0
+=== B: middle ctrl+shift empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click middle ctrl+shift empty
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+=== B+D: left - B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+=== B+D: left - C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click left - C
+selected=C current=C focus=tree expanded=G:1,E:0 inspector=C/1 menu=0
+=== B+D: left - D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click left - D
+selected=D current=D focus=tree expanded=G:1,E:0 inspector=D/1 menu=0
+=== B+D: left - G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+=== B+D: left - G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click left - G1
+selected=G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=0
+=== B+D: left - G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click left - G1@indent
+selected=G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=0
+=== B+D: left - G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click left - G2@right
+selected=G2 current=G2 focus=tree expanded=G:1,E:0 inspector=G2/1 menu=0
+=== B+D: left - empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click left - empty
+selected=- current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+=== B+D: left ctrl B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click left ctrl B
+selected=D current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+=== B+D: left ctrl C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click left ctrl C
+selected=B,D,C current=C focus=tree expanded=G:1,E:0 inspector=C/3 menu=0
+=== B+D: left ctrl D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click left ctrl D
+selected=B current=D focus=tree expanded=G:1,E:0 inspector=D/1 menu=0
+=== B+D: left ctrl G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click left ctrl G
+selected=B,D,G current=G focus=tree expanded=G:1,E:0 inspector=G/3 menu=0
+=== B+D: left ctrl G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click left ctrl G1
+selected=B,D,G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/3 menu=0
+=== B+D: left ctrl G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click left ctrl G1@indent
+selected=B,D,G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/3 menu=0
+=== B+D: left ctrl G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click left ctrl G2@right
+selected=B,D,G2 current=G2 focus=tree expanded=G:1,E:0 inspector=G2/3 menu=0
+=== B+D: left ctrl empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click left ctrl empty
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+=== B+D: left shift B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click left shift B
+selected=G1,G2,B,G,E,C,D current=B focus=tree expanded=G:1,E:0 inspector=B/7 menu=0
+=== B+D: left shift C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click left shift C
+selected=B,C,D current=C focus=tree expanded=G:1,E:0 inspector=C/3 menu=0
+=== B+D: left shift D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click left shift D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+=== B+D: left shift G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click left shift G
+selected=B,G1,G2,G,E,C,D current=G focus=tree expanded=G:1,E:0 inspector=G/7 menu=0
+=== B+D: left shift G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click left shift G1
+selected=B,G1,G2,E,C,D current=G1 focus=tree expanded=G:1,E:0 inspector=G1/6 menu=0
+=== B+D: left shift G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click left shift G1@indent
+selected=B,G1,G2,E,C,D current=G1 focus=tree expanded=G:1,E:0 inspector=G1/6 menu=0
+=== B+D: left shift G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click left shift G2@right
+selected=B,G2,E,C,D current=G2 focus=tree expanded=G:1,E:0 inspector=G2/5 menu=0
+=== B+D: left shift empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click left shift empty
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+=== B+D: left ctrl+shift B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click left ctrl+shift B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+=== B+D: left ctrl+shift C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click left ctrl+shift C
+selected=B,C,D current=C focus=tree expanded=G:1,E:0 inspector=C/3 menu=0
+=== B+D: left ctrl+shift D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click left ctrl+shift D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+=== B+D: left ctrl+shift G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click left ctrl+shift G
+selected=B,G1,G2,G,E,C,D current=G focus=tree expanded=G:1,E:0 inspector=G/7 menu=0
+=== B+D: left ctrl+shift G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click left ctrl+shift G1
+selected=B,G1,G2,E,C,D current=G1 focus=tree expanded=G:1,E:0 inspector=G1/6 menu=0
+=== B+D: left ctrl+shift G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click left ctrl+shift G1@indent
+selected=B,G1,G2,E,C,D current=G1 focus=tree expanded=G:1,E:0 inspector=G1/6 menu=0
+=== B+D: left ctrl+shift G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click left ctrl+shift G2@right
+selected=B,G2,E,C,D current=G2 focus=tree expanded=G:1,E:0 inspector=G2/5 menu=0
+=== B+D: left ctrl+shift empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click left ctrl+shift empty
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+=== B+D: right - B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click right - B
+selected=B,D current=B focus=tree expanded=G:1,E:0 inspector=B/2 menu=1
+=== B+D: right - C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click right - C
+selected=C current=C focus=tree expanded=G:1,E:0 inspector=C/1 menu=1
+=== B+D: right - D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click right - D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=1
+=== B+D: right - G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click right - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=1
+=== B+D: right - G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click right - G1
+selected=G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=1
+=== B+D: right - G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click right - G1@indent
+selected=G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=1
+=== B+D: right - G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click right - G2@right
+selected=G2 current=G2 focus=tree expanded=G:1,E:0 inspector=G2/1 menu=1
+=== B+D: right - empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click right - empty
+selected=- current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=1
+=== B+D: right ctrl B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click right ctrl B
+selected=B,D current=B focus=tree expanded=G:1,E:0 inspector=B/2 menu=1
+=== B+D: right ctrl C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click right ctrl C
+selected=B,D current=C focus=tree expanded=G:1,E:0 inspector=C/2 menu=1
+=== B+D: right ctrl D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click right ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=1
+=== B+D: right ctrl G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click right ctrl G
+selected=B,D current=G focus=tree expanded=G:1,E:0 inspector=G/2 menu=1
+=== B+D: right ctrl G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click right ctrl G1
+selected=B,D current=G1 focus=tree expanded=G:1,E:0 inspector=G1/2 menu=1
+=== B+D: right ctrl G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click right ctrl G1@indent
+selected=B,D current=G1 focus=tree expanded=G:1,E:0 inspector=G1/2 menu=1
+=== B+D: right ctrl G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click right ctrl G2@right
+selected=B,D current=G2 focus=tree expanded=G:1,E:0 inspector=G2/2 menu=1
+=== B+D: right ctrl empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click right ctrl empty
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=1
+=== B+D: right shift B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click right shift B
+selected=B,D current=B focus=tree expanded=G:1,E:0 inspector=B/2 menu=1
+=== B+D: right shift C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click right shift C
+selected=B,D current=C focus=tree expanded=G:1,E:0 inspector=C/2 menu=1
+=== B+D: right shift D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click right shift D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=1
+=== B+D: right shift G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click right shift G
+selected=B,D current=G focus=tree expanded=G:1,E:0 inspector=G/2 menu=1
+=== B+D: right shift G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click right shift G1
+selected=B,D current=G1 focus=tree expanded=G:1,E:0 inspector=G1/2 menu=1
+=== B+D: right shift G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click right shift G1@indent
+selected=B,D current=G1 focus=tree expanded=G:1,E:0 inspector=G1/2 menu=1
+=== B+D: right shift G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click right shift G2@right
+selected=B,D current=G2 focus=tree expanded=G:1,E:0 inspector=G2/2 menu=1
+=== B+D: right shift empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click right shift empty
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=1
+=== B+D: right ctrl+shift B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click right ctrl+shift B
+selected=B,D current=B focus=tree expanded=G:1,E:0 inspector=B/2 menu=1
+=== B+D: right ctrl+shift C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click right ctrl+shift C
+selected=B,D current=C focus=tree expanded=G:1,E:0 inspector=C/2 menu=1
+=== B+D: right ctrl+shift D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click right ctrl+shift D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=1
+=== B+D: right ctrl+shift G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click right ctrl+shift G
+selected=B,D current=G focus=tree expanded=G:1,E:0 inspector=G/2 menu=1
+=== B+D: right ctrl+shift G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click right ctrl+shift G1
+selected=B,D current=G1 focus=tree expanded=G:1,E:0 inspector=G1/2 menu=1
+=== B+D: right ctrl+shift G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click right ctrl+shift G1@indent
+selected=B,D current=G1 focus=tree expanded=G:1,E:0 inspector=G1/2 menu=1
+=== B+D: right ctrl+shift G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click right ctrl+shift G2@right
+selected=B,D current=G2 focus=tree expanded=G:1,E:0 inspector=G2/2 menu=1
+=== B+D: right ctrl+shift empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click right ctrl+shift empty
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=1
+=== B+D: middle - B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click middle - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+=== B+D: middle - C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click middle - C
+selected=C current=C focus=tree expanded=G:1,E:0 inspector=C/1 menu=0
+=== B+D: middle - D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click middle - D
+selected=D current=D focus=tree expanded=G:1,E:0 inspector=D/1 menu=0
+=== B+D: middle - G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click middle - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+=== B+D: middle - G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click middle - G1
+selected=G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=0
+=== B+D: middle - G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click middle - G1@indent
+selected=G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=0
+=== B+D: middle - G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click middle - G2@right
+selected=G2 current=G2 focus=tree expanded=G:1,E:0 inspector=G2/1 menu=0
+=== B+D: middle - empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click middle - empty
+selected=- current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+=== B+D: middle ctrl B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click middle ctrl B
+selected=D current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+=== B+D: middle ctrl C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click middle ctrl C
+selected=B,D,C current=C focus=tree expanded=G:1,E:0 inspector=C/3 menu=0
+=== B+D: middle ctrl D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click middle ctrl D
+selected=B current=D focus=tree expanded=G:1,E:0 inspector=D/1 menu=0
+=== B+D: middle ctrl G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click middle ctrl G
+selected=B,D,G current=G focus=tree expanded=G:1,E:0 inspector=G/3 menu=0
+=== B+D: middle ctrl G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click middle ctrl G1
+selected=B,D,G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/3 menu=0
+=== B+D: middle ctrl G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click middle ctrl G1@indent
+selected=B,D,G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/3 menu=0
+=== B+D: middle ctrl G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click middle ctrl G2@right
+selected=B,D,G2 current=G2 focus=tree expanded=G:1,E:0 inspector=G2/3 menu=0
+=== B+D: middle ctrl empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click middle ctrl empty
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+=== B+D: middle shift B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click middle shift B
+selected=G1,G2,B,G,E,C,D current=B focus=tree expanded=G:1,E:0 inspector=B/7 menu=0
+=== B+D: middle shift C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click middle shift C
+selected=B,C,D current=C focus=tree expanded=G:1,E:0 inspector=C/3 menu=0
+=== B+D: middle shift D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click middle shift D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+=== B+D: middle shift G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click middle shift G
+selected=B,G1,G2,G,E,C,D current=G focus=tree expanded=G:1,E:0 inspector=G/7 menu=0
+=== B+D: middle shift G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click middle shift G1
+selected=B,G1,G2,E,C,D current=G1 focus=tree expanded=G:1,E:0 inspector=G1/6 menu=0
+=== B+D: middle shift G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click middle shift G1@indent
+selected=B,G1,G2,E,C,D current=G1 focus=tree expanded=G:1,E:0 inspector=G1/6 menu=0
+=== B+D: middle shift G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click middle shift G2@right
+selected=B,G2,E,C,D current=G2 focus=tree expanded=G:1,E:0 inspector=G2/5 menu=0
+=== B+D: middle shift empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click middle shift empty
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+=== B+D: middle ctrl+shift B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click middle ctrl+shift B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+=== B+D: middle ctrl+shift C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click middle ctrl+shift C
+selected=B,C,D current=C focus=tree expanded=G:1,E:0 inspector=C/3 menu=0
+=== B+D: middle ctrl+shift D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click middle ctrl+shift D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+=== B+D: middle ctrl+shift G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click middle ctrl+shift G
+selected=B,G1,G2,G,E,C,D current=G focus=tree expanded=G:1,E:0 inspector=G/7 menu=0
+=== B+D: middle ctrl+shift G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click middle ctrl+shift G1
+selected=B,G1,G2,E,C,D current=G1 focus=tree expanded=G:1,E:0 inspector=G1/6 menu=0
+=== B+D: middle ctrl+shift G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click middle ctrl+shift G1@indent
+selected=B,G1,G2,E,C,D current=G1 focus=tree expanded=G:1,E:0 inspector=G1/6 menu=0
+=== B+D: middle ctrl+shift G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click middle ctrl+shift G2@right
+selected=B,G2,E,C,D current=G2 focus=tree expanded=G:1,E:0 inspector=G2/5 menu=0
+=== B+D: middle ctrl+shift empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click middle ctrl+shift empty
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+=== G: left - B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+=== G: left - C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click left - C
+selected=C current=C focus=tree expanded=G:1,E:0 inspector=C/1 menu=0
+=== G: left - D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click left - D
+selected=D current=D focus=tree expanded=G:1,E:0 inspector=D/1 menu=0
+=== G: left - G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+=== G: left - G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click left - G1
+selected=G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=0
+=== G: left - G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click left - G1@indent
+selected=G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=0
+=== G: left - G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click left - G2@right
+selected=G2 current=G2 focus=tree expanded=G:1,E:0 inspector=G2/1 menu=0
+=== G: left - empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click left - empty
+selected=- current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+=== G: left ctrl B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click left ctrl B
+selected=G,B current=B focus=tree expanded=G:1,E:0 inspector=B/2 menu=0
+=== G: left ctrl C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click left ctrl C
+selected=G,C current=C focus=tree expanded=G:1,E:0 inspector=C/2 menu=0
+=== G: left ctrl D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click left ctrl D
+selected=G,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+=== G: left ctrl G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click left ctrl G
+selected=- current=G focus=tree expanded=G:1,E:0 inspector=G/0 menu=0
+=== G: left ctrl G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click left ctrl G1
+selected=G,G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/2 menu=0
+=== G: left ctrl G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click left ctrl G1@indent
+selected=G,G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/2 menu=0
+=== G: left ctrl G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click left ctrl G2@right
+selected=G,G2 current=G2 focus=tree expanded=G:1,E:0 inspector=G2/2 menu=0
+=== G: left ctrl empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click left ctrl empty
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+=== G: left shift B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click left shift B
+selected=B,G current=B focus=tree expanded=G:1,E:0 inspector=B/2 menu=0
+=== G: left shift C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click left shift C
+selected=G1,G2,G,E,C current=C focus=tree expanded=G:1,E:0 inspector=C/5 menu=0
+=== G: left shift D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click left shift D
+selected=G1,G2,G,E,C,D current=D focus=tree expanded=G:1,E:0 inspector=D/6 menu=0
+=== G: left shift G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click left shift G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+=== G: left shift G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click left shift G1
+selected=G1,G current=G1 focus=tree expanded=G:1,E:0 inspector=G1/2 menu=0
+=== G: left shift G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click left shift G1@indent
+selected=G1,G current=G1 focus=tree expanded=G:1,E:0 inspector=G1/2 menu=0
+=== G: left shift G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click left shift G2@right
+selected=G1,G2,G current=G2 focus=tree expanded=G:1,E:0 inspector=G2/3 menu=0
+=== G: left shift empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click left shift empty
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+=== G: left ctrl+shift B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click left ctrl+shift B
+selected=B,G current=B focus=tree expanded=G:1,E:0 inspector=B/2 menu=0
+=== G: left ctrl+shift C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click left ctrl+shift C
+selected=G1,G2,G,E,C current=C focus=tree expanded=G:1,E:0 inspector=C/5 menu=0
+=== G: left ctrl+shift D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click left ctrl+shift D
+selected=G1,G2,G,E,C,D current=D focus=tree expanded=G:1,E:0 inspector=D/6 menu=0
+=== G: left ctrl+shift G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click left ctrl+shift G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+=== G: left ctrl+shift G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click left ctrl+shift G1
+selected=G1,G current=G1 focus=tree expanded=G:1,E:0 inspector=G1/2 menu=0
+=== G: left ctrl+shift G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click left ctrl+shift G1@indent
+selected=G1,G current=G1 focus=tree expanded=G:1,E:0 inspector=G1/2 menu=0
+=== G: left ctrl+shift G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click left ctrl+shift G2@right
+selected=G1,G2,G current=G2 focus=tree expanded=G:1,E:0 inspector=G2/3 menu=0
+=== G: left ctrl+shift empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click left ctrl+shift empty
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+=== G: right - B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click right - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=1
+=== G: right - C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click right - C
+selected=C current=C focus=tree expanded=G:1,E:0 inspector=C/1 menu=1
+=== G: right - D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click right - D
+selected=D current=D focus=tree expanded=G:1,E:0 inspector=D/1 menu=1
+=== G: right - G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click right - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=1
+=== G: right - G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click right - G1
+selected=G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=1
+=== G: right - G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click right - G1@indent
+selected=G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=1
+=== G: right - G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click right - G2@right
+selected=G2 current=G2 focus=tree expanded=G:1,E:0 inspector=G2/1 menu=1
+=== G: right - empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click right - empty
+selected=- current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=1
+=== G: right ctrl B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click right ctrl B
+selected=G current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=1
+=== G: right ctrl C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click right ctrl C
+selected=G current=C focus=tree expanded=G:1,E:0 inspector=C/1 menu=1
+=== G: right ctrl D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click right ctrl D
+selected=G current=D focus=tree expanded=G:1,E:0 inspector=D/1 menu=1
+=== G: right ctrl G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click right ctrl G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=1
+=== G: right ctrl G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click right ctrl G1
+selected=G current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=1
+=== G: right ctrl G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click right ctrl G1@indent
+selected=G current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=1
+=== G: right ctrl G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click right ctrl G2@right
+selected=G current=G2 focus=tree expanded=G:1,E:0 inspector=G2/1 menu=1
+=== G: right ctrl empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click right ctrl empty
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=1
+=== G: right shift B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click right shift B
+selected=G current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=1
+=== G: right shift C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click right shift C
+selected=G current=C focus=tree expanded=G:1,E:0 inspector=C/1 menu=1
+=== G: right shift D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click right shift D
+selected=G current=D focus=tree expanded=G:1,E:0 inspector=D/1 menu=1
+=== G: right shift G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click right shift G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=1
+=== G: right shift G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click right shift G1
+selected=G current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=1
+=== G: right shift G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click right shift G1@indent
+selected=G current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=1
+=== G: right shift G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click right shift G2@right
+selected=G current=G2 focus=tree expanded=G:1,E:0 inspector=G2/1 menu=1
+=== G: right shift empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click right shift empty
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=1
+=== G: right ctrl+shift B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click right ctrl+shift B
+selected=G current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=1
+=== G: right ctrl+shift C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click right ctrl+shift C
+selected=G current=C focus=tree expanded=G:1,E:0 inspector=C/1 menu=1
+=== G: right ctrl+shift D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click right ctrl+shift D
+selected=G current=D focus=tree expanded=G:1,E:0 inspector=D/1 menu=1
+=== G: right ctrl+shift G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click right ctrl+shift G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=1
+=== G: right ctrl+shift G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click right ctrl+shift G1
+selected=G current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=1
+=== G: right ctrl+shift G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click right ctrl+shift G1@indent
+selected=G current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=1
+=== G: right ctrl+shift G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click right ctrl+shift G2@right
+selected=G current=G2 focus=tree expanded=G:1,E:0 inspector=G2/1 menu=1
+=== G: right ctrl+shift empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click right ctrl+shift empty
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=1
+=== G: middle - B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click middle - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+=== G: middle - C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click middle - C
+selected=C current=C focus=tree expanded=G:1,E:0 inspector=C/1 menu=0
+=== G: middle - D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click middle - D
+selected=D current=D focus=tree expanded=G:1,E:0 inspector=D/1 menu=0
+=== G: middle - G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click middle - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+=== G: middle - G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click middle - G1
+selected=G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=0
+=== G: middle - G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click middle - G1@indent
+selected=G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=0
+=== G: middle - G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click middle - G2@right
+selected=G2 current=G2 focus=tree expanded=G:1,E:0 inspector=G2/1 menu=0
+=== G: middle - empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click middle - empty
+selected=- current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+=== G: middle ctrl B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click middle ctrl B
+selected=G,B current=B focus=tree expanded=G:1,E:0 inspector=B/2 menu=0
+=== G: middle ctrl C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click middle ctrl C
+selected=G,C current=C focus=tree expanded=G:1,E:0 inspector=C/2 menu=0
+=== G: middle ctrl D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click middle ctrl D
+selected=G,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+=== G: middle ctrl G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click middle ctrl G
+selected=- current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+=== G: middle ctrl G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click middle ctrl G1
+selected=G,G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/2 menu=0
+=== G: middle ctrl G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click middle ctrl G1@indent
+selected=G,G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/2 menu=0
+=== G: middle ctrl G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click middle ctrl G2@right
+selected=G,G2 current=G2 focus=tree expanded=G:1,E:0 inspector=G2/2 menu=0
+=== G: middle ctrl empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click middle ctrl empty
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+=== G: middle shift B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click middle shift B
+selected=B,G current=B focus=tree expanded=G:1,E:0 inspector=B/2 menu=0
+=== G: middle shift C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click middle shift C
+selected=G1,G2,G,E,C current=C focus=tree expanded=G:1,E:0 inspector=C/5 menu=0
+=== G: middle shift D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click middle shift D
+selected=G1,G2,G,E,C,D current=D focus=tree expanded=G:1,E:0 inspector=D/6 menu=0
+=== G: middle shift G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click middle shift G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+=== G: middle shift G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click middle shift G1
+selected=G1,G current=G1 focus=tree expanded=G:1,E:0 inspector=G1/2 menu=0
+=== G: middle shift G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click middle shift G1@indent
+selected=G1,G current=G1 focus=tree expanded=G:1,E:0 inspector=G1/2 menu=0
+=== G: middle shift G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click middle shift G2@right
+selected=G1,G2,G current=G2 focus=tree expanded=G:1,E:0 inspector=G2/3 menu=0
+=== G: middle shift empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click middle shift empty
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+=== G: middle ctrl+shift B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click middle ctrl+shift B
+selected=B,G current=B focus=tree expanded=G:1,E:0 inspector=B/2 menu=0
+=== G: middle ctrl+shift C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click middle ctrl+shift C
+selected=G1,G2,G,E,C current=C focus=tree expanded=G:1,E:0 inspector=C/5 menu=0
+=== G: middle ctrl+shift D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click middle ctrl+shift D
+selected=G1,G2,G,E,C,D current=D focus=tree expanded=G:1,E:0 inspector=D/6 menu=0
+=== G: middle ctrl+shift G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click middle ctrl+shift G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+=== G: middle ctrl+shift G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click middle ctrl+shift G1
+selected=G1,G current=G1 focus=tree expanded=G:1,E:0 inspector=G1/2 menu=0
+=== G: middle ctrl+shift G1@indent
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click middle ctrl+shift G1@indent
+selected=G1,G current=G1 focus=tree expanded=G:1,E:0 inspector=G1/2 menu=0
+=== G: middle ctrl+shift G2@right
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click middle ctrl+shift G2@right
+selected=G1,G2,G current=G2 focus=tree expanded=G:1,E:0 inspector=G2/3 menu=0
+=== G: middle ctrl+shift empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click middle ctrl+shift empty
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+=== double: dclick left - G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> dclick left - G
+selected=G current=G focus=tree expanded=G:0,E:0 inspector=G/1 menu=0
+=== double: dclick left - G; dclick left - G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> dclick left - G
+selected=G current=G focus=tree expanded=G:0,E:0 inspector=G/1 menu=0
+> dclick left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+=== double: dclick left - E
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> dclick left - E
+selected=E current=E focus=tree expanded=G:1,E:0 inspector=E/1 menu=0
+=== double: dclick left - B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> dclick left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+=== double: dclick left - G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> dclick left - G1
+selected=G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=0
+=== double: dclick left ctrl B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> dclick left ctrl B
+selected=A,B current=B focus=tree expanded=G:1,E:0 inspector=B/2 menu=0
+=== double: click left - D; dclick left ctrl B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - D
+selected=D current=D focus=tree expanded=G:1,E:0 inspector=D/1 menu=0
+> dclick left ctrl B
+selected=D,B current=B focus=tree expanded=G:1,E:0 inspector=B/2 menu=0
+=== double: click left - D; dclick left shift B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - D
+selected=D current=D focus=tree expanded=G:1,E:0 inspector=D/1 menu=0
+> dclick left shift B
+selected=G1,G2,B,G,E,C,D current=B focus=tree expanded=G:1,E:0 inspector=B/7 menu=0
+=== double: dclick left ctrl G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> dclick left ctrl G
+selected=A,G current=G focus=tree expanded=G:0,E:0 inspector=G/2 menu=0
+=== double: dclick left shift G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> dclick left shift G
+selected=A,B,G current=G focus=tree expanded=G:0,E:0 inspector=G/3 menu=0
+=== double: dclick right - G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> dclick right - G
+selected=G current=G focus=tree expanded=G:0,E:0 inspector=G/1 menu=1
+=== double: dclick middle - G
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> dclick middle - G
+selected=G current=G focus=tree expanded=G:0,E:0 inspector=G/1 menu=0
+=== double: dclick left - empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> dclick left - empty
+selected=- current=A focus=tree expanded=G:1,E:0 inspector=A/1 menu=0
+=== double: click left - B; click left ctrl D; dclick left - D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> dclick left - D
+selected=D current=D focus=tree expanded=G:1,E:0 inspector=D/1 menu=0
+=== sequence: click left - A; click left ctrl C; click left shift D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - A
+selected=A current=A focus=tree expanded=G:1,E:0 inspector=A/1 menu=0
+> click left ctrl C
+selected=A,C current=C focus=tree expanded=G:1,E:0 inspector=C/2 menu=0
+> click left shift D
+selected=A,C,D current=D focus=tree expanded=G:1,E:0 inspector=D/3 menu=0
+=== sequence: click left - D; click left shift B; click left shift G2
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - D
+selected=D current=D focus=tree expanded=G:1,E:0 inspector=D/1 menu=0
+> click left shift B
+selected=G1,G2,B,G,E,C,D current=B focus=tree expanded=G:1,E:0 inspector=B/7 menu=0
+> click left shift G2
+selected=G2,E,C,D current=G2 focus=tree expanded=G:1,E:0 inspector=G2/4 menu=0
+=== sequence: click left - D; click left shift B; click left - G1; click left shift C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - D
+selected=D current=D focus=tree expanded=G:1,E:0 inspector=D/1 menu=0
+> click left shift B
+selected=G1,G2,B,G,E,C,D current=B focus=tree expanded=G:1,E:0 inspector=B/7 menu=0
+> click left - G1
+selected=G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=0
+> click left shift C
+selected=G1,G2,E,C current=C focus=tree expanded=G:1,E:0 inspector=C/4 menu=0
+=== sequence: click left - A; click left ctrl C; click left ctrl C; click left shift D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - A
+selected=A current=A focus=tree expanded=G:1,E:0 inspector=A/1 menu=0
+> click left ctrl C
+selected=A,C current=C focus=tree expanded=G:1,E:0 inspector=C/2 menu=0
+> click left ctrl C
+selected=A current=C focus=tree expanded=G:1,E:0 inspector=C/1 menu=0
+> click left shift D
+selected=A,C,D current=D focus=tree expanded=G:1,E:0 inspector=D/3 menu=0
+=== sequence: click left - A; click left shift C; click left ctrl+shift D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - A
+selected=A current=A focus=tree expanded=G:1,E:0 inspector=A/1 menu=0
+> click left shift C
+selected=G1,G2,A,B,G,E,C current=C focus=tree expanded=G:1,E:0 inspector=C/7 menu=0
+> click left ctrl+shift D
+selected=G1,G2,A,B,G,E,C,D current=D focus=tree expanded=G:1,E:0 inspector=D/8 menu=0
+=== sequence: click left - B; click left ctrl D; click left ctrl+shift G1
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click left ctrl+shift G1
+selected=B,G1,G2,E,C,D current=G1 focus=tree expanded=G:1,E:0 inspector=G1/6 menu=0
+=== sequence: click left - B; click right - D; click left shift C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click right - D
+selected=D current=D focus=tree expanded=G:1,E:0 inspector=D/1 menu=1
+> click left shift C
+selected=C,D current=C focus=tree expanded=G:1,E:0 inspector=C/2 menu=0
+=== sequence: click left - B; click right ctrl D; click left shift C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click right ctrl D
+selected=B current=D focus=tree expanded=G:1,E:0 inspector=D/1 menu=1
+> click left shift C
+selected=C,D current=C focus=tree expanded=G:1,E:0 inspector=C/2 menu=0
+=== sequence: click left - B; click middle - D; click left shift C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click middle - D
+selected=D current=D focus=tree expanded=G:1,E:0 inspector=D/1 menu=0
+> click left shift C
+selected=C,D current=C focus=tree expanded=G:1,E:0 inspector=C/2 menu=0
+=== sequence: click left - B; click left - empty; click left shift D
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left - empty
+selected=- current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left shift D
+selected=G1,G2,B,G,E,C,D current=D focus=tree expanded=G:1,E:0 inspector=D/7 menu=0
+=== sequence: click left - B; click left ctrl D; click left - B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+=== sequence: click left - B; click left ctrl D; click left ctrl D; click left ctrl B
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=0
+> click left ctrl D
+selected=B,D current=D focus=tree expanded=G:1,E:0 inspector=D/2 menu=0
+> click left ctrl D
+selected=B current=D focus=tree expanded=G:1,E:0 inspector=D/1 menu=0
+> click left ctrl B
+selected=- current=B focus=tree expanded=G:1,E:0 inspector=B/0 menu=0
+=== sequence: click left - G; click left shift G2
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G
+selected=G current=G focus=tree expanded=G:1,E:0 inspector=G/1 menu=0
+> click left shift G2
+selected=G1,G2,G current=G2 focus=tree expanded=G:1,E:0 inspector=G2/3 menu=0
+=== sequence: click left - G1; click left shift C
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click left - G1
+selected=G1 current=G1 focus=tree expanded=G:1,E:0 inspector=G1/1 menu=0
+> click left shift C
+selected=G1,G2,E,C current=C focus=tree expanded=G:1,E:0 inspector=C/4 menu=0
+=== sequence: click right - B; click right - C; click right - empty
+selected=A current=A focus=other expanded=G:1,E:0 inspector=A/1 menu=0
+> click right - B
+selected=B current=B focus=tree expanded=G:1,E:0 inspector=B/1 menu=1
+> click right - C
+selected=C current=C focus=tree expanded=G:1,E:0 inspector=C/1 menu=1
+> click right - empty
+selected=- current=C focus=tree expanded=G:1,E:0 inspector=C/1 menu=1
