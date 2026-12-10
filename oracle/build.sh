@@ -48,3 +48,10 @@ g++ -std=c++17 -w -I"$SRC/lib/ndi/include" -o "$OUT/ndi_layout_oracle" "$HERE/nd
 NDI_GOLDEN="$ROOT/crates/caspar-ndi/tests/golden"
 "$OUT/ndi_layout_oracle" > "$NDI_GOLDEN/ndi_layout.golden"
 cp "$GOLDEN/ORIGINAL_COMMIT" "$NDI_GOLDEN/ORIGINAL_COMMIT"
+
+# Every oracle in its own folder: oracle/<name>/build.sh <client checkout>.
+for script in "$HERE"/*/build.sh; do
+    [ -x "$script" ] || continue
+    echo "running $script"
+    "$script" "$CLIENT"
+done

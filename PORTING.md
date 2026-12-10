@@ -172,7 +172,13 @@ colliding:
   C++ against Qt 6 (`apt install qt6-base-dev qt6-5compat-dev`) and writes a
   golden file the Rust tests compare against. `oracle/amcp_oracle.cpp` is the
   pattern.
-- **Record every deliberate difference** in the list below, with the reason.
+- **Record every deliberate difference** with the reason in your crate's own
+  `crates/<name>/DIFFERENCES.md` (not in this file, which every thread would
+  otherwise edit in the same place). The list below keeps the cross-cutting
+  ones and those recorded before this rule.
+- **Oracles live in their own folder**: `oracle/<name>/build.sh` taking the
+  path of the C++ checkout. `oracle/build.sh` runs every one of them, so it
+  never needs editing.
 - **Branches and PRs.** Branch `port/<crate>` from `main`, open a PR against
   `main`. Rebase on `main` before asking for review; if `Cargo.lock` conflicts,
   take `main`'s and run `cargo build` to regenerate it.
