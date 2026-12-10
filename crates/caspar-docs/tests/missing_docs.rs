@@ -9,9 +9,20 @@ use caspar_docs::repository_root;
 /// the attribute to its `lib.rs`.
 const STABLE: &[&str] = &[
     "caspar-amcp",
+    "caspar-commands",
+    "caspar-common",
+    "caspar-core",
+    "caspar-db",
     "caspar-docs",
     "caspar-gpi",
+    "caspar-log",
     "caspar-ndi",
+    "caspar-osc",
+    "caspar-playout",
+    "caspar-repository",
+    "caspar-rundown",
+    "caspar-settings",
+    "caspar-web",
     "qtcompat",
 ];
 

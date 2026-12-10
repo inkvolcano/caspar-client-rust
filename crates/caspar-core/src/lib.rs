@@ -25,6 +25,8 @@
 //! real types: see [`amcp_device`] and [`osc`]), and a stand-in for the one
 //! crate that is not merged yet (caspar-commands).
 
+#![deny(missing_docs)]
+
 pub mod amcp_device;
 pub mod bus;
 pub mod client;

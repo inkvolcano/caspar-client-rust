@@ -21,8 +21,10 @@ use caspar_common::panel_registry;
 
 /// Stored in the `Scope` column; on disk, so never renamed.
 pub const SCOPE_PANEL: &str = "panel";
+/// Scope simple.
 pub const SCOPE_SIMPLE: &str = "simple";
 
+/// Whether `scope` is a known layout scope.
 pub fn is_known_scope(scope: &str) -> bool {
     scope == SCOPE_PANEL || scope == SCOPE_SIMPLE
 }

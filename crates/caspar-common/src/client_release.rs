@@ -53,6 +53,7 @@ pub fn sources_from(spec: &str) -> Vec<&str> {
     }
 }
 
+/// The release source used when none is set: the first allowed one.
 pub fn default_source() -> &'static str {
     allowed_sources()[0]
 }
@@ -94,9 +95,13 @@ pub fn is_allowed_source_in(raw: &str, allowed: &[&str]) -> bool {
 /// `ClientRelease::Version`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Version {
+    /// Whether the text parsed as a version.
     pub valid: bool,
+    /// Major version number.
     pub major: i32,
+    /// Minor version number.
     pub minor: i32,
+    /// Revision number.
     pub revision: i32,
     /// This fork's own counter; 0 when a tag carries none.
     pub build: i32,
@@ -282,12 +287,17 @@ pub fn sha256_for(asset_name: &str, sums_file: &str) -> Option<String> {
 /// machine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Direction {
+    /// One of the versions did not parse, so the direction is not known.
     Unknown,
+    /// The candidate is the version already running.
     Same,
+    /// The candidate is newer.
     Upgrade,
+    /// The candidate is older.
     Rollback,
 }
 
+/// `ClientRelease::directionOf`: which way installing `candidate` over `running` moves.
 pub fn direction_of(candidate: &Version, running: &Version) -> Direction {
     if !candidate.valid || !running.valid {
         Direction::Unknown
@@ -327,11 +337,17 @@ pub fn backup_marker_name() -> &'static str {
 /// `ClientRelease::DownloadRecord`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DownloadRecord {
+    /// Whether a record was read.
     pub valid: bool,
+    /// Release tag the build came from.
     pub tag: String,
+    /// File name of the downloaded asset.
     pub asset: String,
+    /// SHA-256 of the download, as hex.
     pub sha256: String,
+    /// Size.
     pub size: i64,
+    /// When it was downloaded, as text.
     pub when: String,
 }
 
@@ -435,7 +451,9 @@ pub fn whats_new(notes: &str) -> String {
 /// `ClientRelease::PublishedNotes`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PublishedNotes {
+    /// Version.
     pub version: Version,
+    /// Notes.
     pub notes: String,
 }
 

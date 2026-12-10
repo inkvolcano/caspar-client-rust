@@ -73,11 +73,14 @@ fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
 /// that is not there has size 0 and no time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FileStamp {
+    /// Size.
     pub size: i64,
+    /// Modification time, when the file system gives one.
     pub modified: Option<SystemTime>,
 }
 
 impl FileStamp {
+    /// The stamp of the file at `path`; zero when it cannot be read.
     pub fn of(path: &Path) -> FileStamp {
         match std::fs::metadata(path) {
             Ok(meta) => FileStamp {
@@ -136,6 +139,7 @@ pub fn read_scannable(path: &Path) -> Option<String> {
 /// Above this a template is not scanned when it is merely selected.
 pub const SCAN_ON_SELECTION_LIMIT: i64 = 64 * 1024 * 1024;
 
+/// Whether a template of `file_size` bytes is scanned as soon as it is selected.
 pub fn scan_on_selection(file_size: i64) -> bool {
     file_size <= SCAN_ON_SELECTION_LIMIT
 }
@@ -152,16 +156,20 @@ pub fn skipped_notice(file_size: i64) -> String {
 /// One scanned file. Fresh while the file on disk has the same size and time.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
+    /// Size and time of the file when it was scanned.
     pub stamp: FileStamp,
+    /// Functions found in it.
     pub functions: Vec<String>,
 }
 
+/// Scan results by path, reused while a file is unchanged.
 #[derive(Debug, Clone, Default)]
 pub struct Cache {
     entries: HashMap<String, Entry>,
 }
 
 impl Cache {
+    /// Creates a `Cache` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
@@ -172,6 +180,7 @@ impl Cache {
         (entry.stamp == *info).then_some(entry.functions.as_slice())
     }
 
+    /// Stores the functions found in `path`, stamped with `info`.
     pub fn remember(&mut self, path: &str, info: &FileStamp, functions: Vec<String>) {
         self.entries.insert(
             path.to_string(),
@@ -182,6 +191,7 @@ impl Cache {
         );
     }
 
+    /// The count.
     pub fn count(&self) -> usize {
         self.entries.len()
     }

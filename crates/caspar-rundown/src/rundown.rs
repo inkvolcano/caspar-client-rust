@@ -22,6 +22,8 @@ pub type Snapshot<C> = Vec<ItemData<C>>;
 
 static NEXT_RUNDOWN: AtomicU64 = AtomicU64::new(1);
 
+/// One rundown: the tree, the selection, the lock, the undo history and the
+/// playout state.
 pub struct Rundown<C> {
     pub(crate) id: RundownId,
     pub(crate) tree: Tree<C>,
@@ -95,10 +97,12 @@ impl<C: RundownCommand> Rundown<C> {
         self.new_uuid = Box::new(source);
     }
 
+    /// The id.
     pub fn id(&self) -> RundownId {
         self.id
     }
 
+    /// The tree.
     pub fn tree(&self) -> &Tree<C> {
         &self.tree
     }
@@ -110,6 +114,7 @@ impl<C: RundownCommand> Rundown<C> {
         &mut self.tree
     }
 
+    /// The banks.
     pub fn banks(&self) -> &TriggerBanks {
         &self.banks
     }
@@ -121,6 +126,7 @@ impl<C: RundownCommand> Rundown<C> {
 
     // ----- lock -----
 
+    /// Whether it is locked.
     pub fn is_locked(&self) -> bool {
         self.locked
     }
@@ -133,6 +139,7 @@ impl<C: RundownCommand> Rundown<C> {
 
     // ----- selection -----
 
+    /// The current value.
     pub fn current(&self) -> Option<ItemId> {
         self.current
     }
@@ -341,6 +348,7 @@ impl<C: RundownCommand> Rundown<C> {
 
     // ----- undo -----
 
+    /// The undo stack.
     pub fn undo_stack(&self) -> &UndoStack<Snapshot<C>> {
         &self.undo
     }
@@ -428,6 +436,7 @@ impl<C: RundownCommand> Rundown<C> {
         }
     }
 
+    /// Whether it has edit capture.
     pub fn has_edit_capture(&self) -> bool {
         self.edit_capture.is_some()
     }

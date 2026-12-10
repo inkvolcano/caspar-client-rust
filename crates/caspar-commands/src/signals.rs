@@ -9,6 +9,7 @@
 //! commands compare equal whatever is queued, so undo snapshots that clone and
 //! compare commands see only their properties.
 
+/// The Qt signals a command emits, queued by name for the owner to collect.
 #[derive(Debug, Default)]
 pub struct Signals {
     blocked: bool,
@@ -16,6 +17,7 @@ pub struct Signals {
 }
 
 impl Signals {
+    /// Queues signal `name`, unless signals are blocked.
     pub fn emit(&mut self, name: &'static str) {
         if !self.blocked {
             self.pending.push(name);
@@ -37,6 +39,7 @@ impl Signals {
         self.blocked = blocked;
     }
 
+    /// Whether signals are blocked (`QObject::signalsBlocked`).
     pub fn blocked(&self) -> bool {
         self.blocked
     }

@@ -4,6 +4,7 @@
 
 use caspar_common::global::{color, rundown};
 
+/// Group.
 pub const GROUP: &str = "GROUP";
 
 /// Every type `Command::for_item_type` knows, in the order the original's

@@ -79,10 +79,15 @@ pub fn refusal_reason(
 /// and the only way in was Ctrl+Right.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Place {
+    /// Before the row.
     Before,
+    /// After the row.
     After,
+    /// Inside the row, which is a group.
     Into,
+    /// Inside the row, which is an empty group.
     IntoEmpty,
+    /// At the end of the list, below the last row.
     End,
 }
 

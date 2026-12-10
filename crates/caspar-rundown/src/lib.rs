@@ -23,6 +23,8 @@
 //! this crate's `Cargo.toml` maps the C++ sources to these modules and lists
 //! what is left for the layers above.
 
+#![deny(missing_docs)]
+
 pub mod autoloop;
 pub mod banks;
 pub mod basic;

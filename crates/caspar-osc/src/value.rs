@@ -6,13 +6,17 @@
 /// the WebSocket listener produces only `Bool`, `Double` and `String`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum OscValue {
+    /// `bool`, from an OSC `T` or `F`.
     Bool(bool),
     /// `int` (`qint32`), from an OSC `i`.
     Int(i32),
     /// `qlonglong`, from an OSC `h`.
     LongLong(i64),
+    /// `float`, from an OSC `f`.
     Float(f32),
+    /// `double`, from an OSC `d`.
     Double(f64),
+    /// `QString`, from an OSC `s`.
     String(String),
 }
 

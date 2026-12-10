@@ -15,6 +15,7 @@ use crate::tree::ItemId;
 /// `GatewayExitLocation`: a gateway row and where it sits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GatewayLocation {
+    /// The gateway row.
     pub item: ItemId,
     /// The group the row is in; `None` at the top level.
     pub container: Option<ItemId>,

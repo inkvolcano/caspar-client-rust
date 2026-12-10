@@ -3,6 +3,7 @@
 #[allow(unused_imports)]
 use crate::prelude::*;
 
+/// `GatewayCommand`: the settings of a gateway item in a rundown.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GatewayCommand {
     pub(crate) base: CommandBase,
@@ -37,95 +38,116 @@ impl Default for GatewayCommand {
 }
 
 impl GatewayCommand {
+    /// Creates a `GatewayCommand` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// The gateway id.
     pub fn gateway_id(&self) -> &str {
         &self.gateway_id
     }
 
+    /// Whether this gateway is an exit.
     pub fn is_exit(&self) -> bool {
         self.is_exit
     }
 
+    /// The label of the exit.
     pub fn exit_label(&self) -> &str {
         &self.exit_label
     }
 
+    /// The label of the exit currently selected.
     pub fn selected_exit_label(&self) -> &str {
         &self.selected_exit_label
     }
 
+    /// Whether the time condition is on.
     pub fn condition_enabled(&self) -> bool {
         self.condition_enabled
     }
 
+    /// The comparison of the time condition.
     pub fn condition_operator(&self) -> i32 {
         self.condition_operator
     }
 
+    /// The hour of the time condition.
     pub fn condition_hour(&self) -> i32 {
         self.condition_hour
     }
 
+    /// The minute of the time condition.
     pub fn condition_minute(&self) -> i32 {
         self.condition_minute
     }
 
+    /// The second of the time condition.
     pub fn condition_second(&self) -> i32 {
         self.condition_second
     }
 
+    /// The exit taken when the time condition holds.
     pub fn condition_exit_label(&self) -> &str {
         &self.condition_exit_label
     }
 
+    /// Sets the gateway id.
     pub fn set_gateway_id(&mut self, value: &str) {
         self.gateway_id = value.to_string();
         self.base.signals.emit("gatewayIdChanged");
     }
 
+    /// Sets whether this gateway is an exit.
     pub fn set_is_exit(&mut self, value: bool) {
         self.is_exit = value;
         self.base.signals.emit("isExitChanged");
     }
 
+    /// Sets the label of the exit.
     pub fn set_exit_label(&mut self, value: &str) {
         self.exit_label = value.to_string();
         self.base.signals.emit("exitLabelChanged");
     }
 
+    /// Sets the label of the exit currently selected.
     pub fn set_selected_exit_label(&mut self, value: &str) {
         self.selected_exit_label = value.to_string();
         self.base.signals.emit("selectedExitLabelChanged");
     }
 
+    /// Sets whether the time condition is on.
     pub fn set_condition_enabled(&mut self, value: bool) {
         self.condition_enabled = value;
         self.base.signals.emit("conditionEnabledChanged");
     }
 
+    /// Sets the comparison of the time condition.
     pub fn set_condition_operator(&mut self, value: i32) {
         self.condition_operator = value;
         self.base.signals.emit("conditionOperatorChanged");
     }
 
+    /// Sets the hour of the time condition.
     pub fn set_condition_hour(&mut self, value: i32) {
         self.condition_hour = qt::bound(0, value, 23);
         self.base.signals.emit("conditionHourChanged");
     }
 
+    /// Sets the minute of the time condition.
     pub fn set_condition_minute(&mut self, value: i32) {
         self.condition_minute = qt::bound(0, value, 59);
         self.base.signals.emit("conditionMinuteChanged");
     }
 
+    /// Sets the second of the time condition.
     pub fn set_condition_second(&mut self, value: i32) {
         self.condition_second = qt::bound(0, value, 59);
         self.base.signals.emit("conditionSecondChanged");
     }
 
+    /// Sets the exit taken when the time condition holds.
     pub fn set_condition_exit_label(&mut self, value: &str) {
         self.condition_exit_label = value.to_string();
         self.base.signals.emit("conditionExitLabelChanged");

@@ -14,12 +14,14 @@ use crate::response_log::HttpResponseLog;
 use qtcompat::url::query::UrlQuery;
 use qtcompat::url::QUrl;
 
+/// HTTP request.
 #[derive(Default)]
 pub struct HttpRequest {
     client: OnceLock<Arc<Client>>,
 }
 
 impl HttpRequest {
+    /// Creates a `HttpRequest` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }

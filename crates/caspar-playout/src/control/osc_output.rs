@@ -7,14 +7,19 @@ use crate::PlayoutType;
 /// The fields `OscOutputCommand` gives the widget.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OscOutputItem {
+    /// State every command or item shares.
     pub base: ItemBase,
     /// The name of an OSC output in the database.
     pub output: String,
+    /// Path.
     pub path: String,
+    /// Message.
     pub message: String,
     /// `"Boolean"`, `"Double"`, `"Float"`, `"Integer"` or `"String"`.
     pub message_type: String,
+    /// Whether messages are sent as an OSC bundle.
     pub use_bundle: bool,
+    /// Whether the item waits for the next `Next` trigger instead of firing on play.
     pub trigger_on_next: bool,
 }
 
@@ -23,27 +28,39 @@ pub struct OscOutputItem {
 /// original sends to that regardless.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct OscOutputTarget {
+    /// Address.
     pub address: String,
+    /// Port.
     pub port: i32,
 }
 
 /// The argument of the message, typed as the item's type says.
 #[derive(Debug, Clone, PartialEq)]
 pub enum OscValue {
+    /// A boolean.
     Bool(bool),
+    /// A 64-bit float.
     Double(f64),
+    /// A 32-bit float.
     Float(f32),
+    /// A 32-bit integer.
     Int(i32),
+    /// A string.
     String(String),
 }
 
 /// One `OscSender::send` call.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OscSend {
+    /// Address.
     pub address: String,
+    /// Port.
     pub port: i32,
+    /// Path.
     pub path: String,
+    /// Value.
     pub value: OscValue,
+    /// Whether messages are sent as an OSC bundle.
     pub use_bundle: bool,
 }
 

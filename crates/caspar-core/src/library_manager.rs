@@ -33,8 +33,11 @@ use qtcompat::to_int_or_zero as to_int;
 /// `DatabaseManager::getInstance()`.
 #[derive(Clone)]
 pub struct Services {
+    /// Events.
     pub events: Arc<EventManager>,
+    /// Devices.
     pub devices: DeviceManager,
+    /// Database.
     pub database: Arc<dyn Store>,
 }
 
@@ -91,6 +94,7 @@ enum Input {
     Manager(DeviceManagerEvent),
 }
 
+/// `LibraryManager`: keeps the Library in step with what each server says it has.
 pub struct LibraryManager {
     services: Services,
 
@@ -402,6 +406,7 @@ impl LibraryManager {
         }
     }
 
+    /// `versionChanged`: stores the version `device` reported.
     pub fn version_changed(&mut self, version: &str, device: &SharedDevice) {
         self.services
             .database
@@ -466,6 +471,7 @@ impl LibraryManager {
         ));
     }
 
+    /// `connectionStateChanged`: refreshes the Library when `device` connects.
     pub fn connection_state_changed(&mut self, device: &SharedDevice) {
         // Only refresh library for current device.
         if device.is_connected() {

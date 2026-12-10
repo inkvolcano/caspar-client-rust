@@ -30,6 +30,7 @@ pub struct ItemData {
     pub item_type: String,
     /// The library model's device name (not saved for groups).
     pub device_name: String,
+    /// Label shown in the rundown.
     pub label: String,
     /// The library model's name (not saved for groups).
     pub name: String,
@@ -39,6 +40,7 @@ pub struct ItemData {
     pub timecode: String,
     /// Whether a group is open in the tree.
     pub expanded: bool,
+    /// The item's command: the settings it plays with.
     pub command: Command,
     /// A group's rows.
     pub children: Vec<ItemData>,
@@ -61,6 +63,7 @@ impl ItemData {
         })
     }
 
+    /// Whether it is group.
     pub fn is_group(&self) -> bool {
         self.item_type == GROUP
     }

@@ -16,6 +16,8 @@
 //!
 //! [`Context`]: media::Context
 
+#![deny(missing_docs)]
+
 pub mod control;
 pub mod effect;
 pub mod media;

@@ -77,6 +77,7 @@ pub fn stream_url(port: i32) -> String {
     format!("udp://<client_ip_address>:{port}?pkt_size=1316")
 }
 
+/// The AMCP `ADD ... STREAM` line that starts a stream of `channel` on `port`.
 pub fn build_add(channel: i32, port: i32, parameters: &str) -> String {
     format!("ADD {channel} STREAM {} {parameters}", stream_url(port))
 }
@@ -86,10 +87,14 @@ pub fn build_remove(channel: i32, port: i32) -> String {
     format!("REMOVE {channel} STREAM {}", stream_url(port))
 }
 
+/// A stream settings preset.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Preset {
+    /// Name shown in the list.
     pub name: &'static str,
+    /// FFmpeg parameters it sets.
     pub parameters: &'static str,
+    /// What it trades.
     pub note: &'static str,
 }
 

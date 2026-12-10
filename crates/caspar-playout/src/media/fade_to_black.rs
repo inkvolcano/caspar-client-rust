@@ -6,19 +6,32 @@ use crate::effect::{Effect, Scheduler};
 use crate::PlayoutType;
 use caspar_amcp::commands as amcp;
 
+/// The fields of `FadeToBlackCommand` this item plays with.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FadeToBlackCommand {
+    /// Channel on the server.
     pub channel: i32,
+    /// Video layer on the channel.
     pub videolayer: i32,
+    /// Delay before the item fires.
     pub delay: i32,
+    /// Duration of the item.
     pub duration: i32,
+    /// Whether the item is skipped when the rundown plays.
     pub disabled: bool,
+    /// Whether the item waits for the next `Next` trigger instead of firing on play.
     pub trigger_on_next: bool,
+    /// Colour.
     pub color: String,
+    /// Transition type (`CUT`, `MIX`, `PUSH`, ...).
     pub transition: String,
+    /// Transition duration, in frames.
     pub transition_duration: i32,
+    /// Tween (easing curve) of the transition.
     pub tween: String,
+    /// Transition direction (`LEFT` or `RIGHT`).
     pub direction: String,
+    /// Whether the clip is loaded with `AUTO`, to play when the current one ends.
     pub use_auto: bool,
 }
 
@@ -41,13 +54,17 @@ impl Default for FadeToBlackCommand {
     }
 }
 
+/// A fade-to-black item as it plays out: its command and play state.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct FadeToBlack {
+    /// The item's command: the settings it plays with.
     pub command: FadeToBlackCommand,
+    /// Play state.
     pub state: PlayState,
 }
 
 impl FadeToBlack {
+    /// Creates a `FadeToBlack` from the given parts.
     pub fn new(command: FadeToBlackCommand) -> Self {
         FadeToBlack {
             command,
@@ -89,6 +106,7 @@ impl FadeToBlack {
         }
     }
 
+    /// Runs the item's stop action and returns the effects to carry out.
     pub fn execute_stop(&mut self, ctx: &Context) -> Vec<Effect> {
         let mut out = vec![Effect::Cancel(Scheduler::Main)];
         out.extend(layer::stop(
@@ -160,6 +178,7 @@ impl FadeToBlack {
         )
     }
 
+    /// Runs the item's clear videolayer action and returns the effects to carry out.
     pub fn execute_clear_videolayer(&mut self, ctx: &Context) -> Vec<Effect> {
         let mut out = vec![Effect::Cancel(Scheduler::Main)];
         out.extend(layer::clear_videolayer(
@@ -171,6 +190,7 @@ impl FadeToBlack {
         out
     }
 
+    /// Runs the item's clear channel action and returns the effects to carry out.
     pub fn execute_clear_channel(&mut self, ctx: &Context) -> Vec<Effect> {
         let mut out = vec![Effect::Cancel(Scheduler::Main)];
         out.extend(layer::clear_channel(ctx, self.command.channel));

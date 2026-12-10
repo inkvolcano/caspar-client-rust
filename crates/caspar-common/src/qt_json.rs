@@ -16,14 +16,22 @@
 //! holding a lone UTF-16 surrogate (`"\ud800"`) cannot be a Rust `String` and
 //! reads as U+FFFD.
 
+/// A JSON value, as `QJsonValue` holds it.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Json {
+    /// `null`.
     Null,
+    /// `true` or `false`.
     Bool(bool),
+    /// A number that fits a 64-bit integer.
     Integer(i64),
+    /// Any other number.
     Double(f64),
+    /// A string.
     String(String),
+    /// An array.
     Array(Vec<Json>),
+    /// An object.
     Object(JsonObject),
 }
 
@@ -34,6 +42,7 @@ pub struct JsonObject {
 }
 
 impl JsonObject {
+    /// Creates a `JsonObject` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
@@ -43,10 +52,12 @@ impl JsonObject {
             .binary_search_by(|(k, _)| qtcompat::compare_utf16(k, key))
     }
 
+    /// The entry for the key, if any.
     pub fn get(&self, key: &str) -> Option<&Json> {
         self.position(key).ok().map(|i| &self.entries[i].1)
     }
 
+    /// Whether the key is present.
     pub fn contains(&self, key: &str) -> bool {
         self.position(key).is_ok()
     }
@@ -59,14 +70,17 @@ impl JsonObject {
         }
     }
 
+    /// Iterates over the entries.
     pub fn iter(&self) -> impl Iterator<Item = (&str, &Json)> {
         self.entries.iter().map(|(k, v)| (k.as_str(), v))
     }
 
+    /// Number of entries.
     pub fn len(&self) -> usize {
         self.entries.len()
     }
 
+    /// Whether it is empty.
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
@@ -74,6 +88,7 @@ impl JsonObject {
 
 /// `QJsonValue` accessors, on a value that may be missing (`QJsonValue::Undefined`).
 pub trait JsonValue<'a> {
+    /// The JSON.
     fn json(self) -> Option<&'a Json>;
 
     /// `toString()`: the string, or empty.
@@ -140,6 +155,7 @@ pub trait JsonValue<'a> {
         matches!(self.json(), Some(Json::Integer(_) | Json::Double(_)))
     }
 
+    /// The object.
     fn object(self) -> Option<&'a JsonObject>
     where
         Self: Sized,
@@ -150,6 +166,7 @@ pub trait JsonValue<'a> {
         }
     }
 
+    /// The array.
     fn array(self) -> Option<&'a [Json]>
     where
         Self: Sized,
@@ -189,18 +206,31 @@ fn double_to_int(d: f64) -> Option<i64> {
 /// `QJsonParseError::ParseError`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ParseError {
+    /// `QJsonParseError::UnterminatedObject`.
     UnterminatedObject,
+    /// `QJsonParseError::MissingNameSeparator`.
     MissingNameSeparator,
+    /// `QJsonParseError::UnterminatedArray`.
     UnterminatedArray,
+    /// `QJsonParseError::MissingValueSeparator`.
     MissingValueSeparator,
+    /// `QJsonParseError::IllegalValue`.
     IllegalValue,
+    /// `QJsonParseError::TerminationByNumber`.
     TerminationByNumber,
+    /// `QJsonParseError::IllegalNumber`.
     IllegalNumber,
+    /// `QJsonParseError::IllegalEscapeSequence`.
     IllegalEscapeSequence,
+    /// `QJsonParseError::IllegalUTF8String`.
     IllegalUtf8String,
+    /// `QJsonParseError::UnterminatedString`.
     UnterminatedString,
+    /// `QJsonParseError::MissingObject`.
     MissingObject,
+    /// `QJsonParseError::DeepNesting`.
     DeepNesting,
+    /// `QJsonParseError::GarbageAtEnd`.
     GarbageAtEnd,
 }
 

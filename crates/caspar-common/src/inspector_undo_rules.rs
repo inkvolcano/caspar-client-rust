@@ -14,29 +14,53 @@
 
 /// The `Qt::Key` codes these rules and their tests name.
 pub mod key {
+    /// Space.
     pub const SPACE: i32 = 0x20;
+    /// Key 5.
     pub const KEY_5: i32 = 0x35;
+    /// A.
     pub const A: i32 = 0x41;
+    /// Escape.
     pub const ESCAPE: i32 = 0x0100_0000;
+    /// Tab.
     pub const TAB: i32 = 0x0100_0001;
+    /// Backtab.
     pub const BACKTAB: i32 = 0x0100_0002;
+    /// Backspace.
     pub const BACKSPACE: i32 = 0x0100_0003;
+    /// Return.
     pub const RETURN: i32 = 0x0100_0004;
+    /// Enter.
     pub const ENTER: i32 = 0x0100_0005;
+    /// Delete.
     pub const DELETE: i32 = 0x0100_0007;
+    /// Up.
     pub const UP: i32 = 0x0100_0013;
+    /// Down.
     pub const DOWN: i32 = 0x0100_0015;
+    /// Shift.
     pub const SHIFT: i32 = 0x0100_0020;
+    /// Control.
     pub const CONTROL: i32 = 0x0100_0021;
+    /// Meta.
     pub const META: i32 = 0x0100_0022;
+    /// Alt.
     pub const ALT: i32 = 0x0100_0023;
+    /// Caps lock.
     pub const CAPS_LOCK: i32 = 0x0100_0024;
+    /// Num lock.
     pub const NUM_LOCK: i32 = 0x0100_0025;
+    /// F1.
     pub const F1: i32 = 0x0100_0030;
+    /// F2.
     pub const F2: i32 = 0x0100_0031;
+    /// F12.
     pub const F12: i32 = 0x0100_003b;
+    /// F35.
     pub const F35: i32 = 0x0100_0052;
+    /// Alt gr.
     pub const ALT_GR: i32 = 0x0100_1103;
+    /// Unknown.
     pub const UNKNOWN: i32 = 0x01ff_ffff;
 }
 

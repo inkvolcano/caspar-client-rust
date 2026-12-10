@@ -8,18 +8,24 @@ use crate::PlayoutType;
 /// GET or POST.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Method {
+    /// `GET`.
     Get,
+    /// `POST`.
     Post,
 }
 
 /// The fields `HttpGetCommand` / `HttpPostCommand` give the widget.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HttpItem {
+    /// HTTP method.
     pub method: Method,
+    /// State every command or item shares.
     pub base: ItemBase,
+    /// URL.
     pub url: String,
     /// `getHttpData()`: the key/value text the request is built from.
     pub http_data: String,
+    /// Whether the item waits for the next `Next` trigger instead of firing on play.
     pub trigger_on_next: bool,
 }
 

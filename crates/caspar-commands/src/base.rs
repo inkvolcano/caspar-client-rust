@@ -41,6 +41,7 @@ pub struct CommandBase {
     note: String,
     /// `HH:mm:ss`, empty = none.
     fire_at: String,
+    /// The change signals the command emits.
     pub signals: Signals,
 }
 
@@ -77,10 +78,12 @@ impl Default for CommandBase {
 
 macro_rules! plain {
     ($get:ident, $set:ident, $field:ident: $ty:ty $(, $signal:literal)*) => {
+        #[doc = concat!("The `", stringify!($field), "` property.")]
         pub fn $get(&self) -> $ty {
             self.$field
         }
 
+        #[doc = concat!("Sets the `", stringify!($field), "` property and emits its change signals.")]
         pub fn $set(&mut self, value: $ty) {
             self.$field = value;
             $(self.signals.emit($signal);)*
@@ -90,10 +93,12 @@ macro_rules! plain {
 
 macro_rules! text {
     ($get:ident, $set:ident, $field:ident $(, $signal:literal)*) => {
+        #[doc = concat!("The `", stringify!($field), "` property.")]
         pub fn $get(&self) -> &str {
             &self.$field
         }
 
+        #[doc = concat!("Sets the `", stringify!($field), "` property and emits its change signals.")]
         pub fn $set(&mut self, value: &str) {
             self.$field = value.to_string();
             $(self.signals.emit($signal);)*
@@ -104,10 +109,12 @@ macro_rules! text {
 /// A setter that does nothing, and emits nothing, when the value is the same.
 macro_rules! text_if_changed {
     ($get:ident, $set:ident, $field:ident, $signal:literal) => {
+        #[doc = concat!("The `", stringify!($field), "` property.")]
         pub fn $get(&self) -> &str {
             &self.$field
         }
 
+        #[doc = concat!("Sets the `", stringify!($field), "` property and emits its change signals.")]
         pub fn $set(&mut self, value: &str) {
             if self.$field == value {
                 return;
@@ -142,6 +149,7 @@ impl CommandBase {
         self.channel_override_value = channel;
     }
 
+    /// Drops the channel override, so the configured channel applies again.
     pub fn clear_channel_override(&mut self) {
         self.channel_override_value = 0;
     }
@@ -211,6 +219,7 @@ impl CommandBase {
     text_if_changed!(note, set_note, note, "noteChanged");
     text_if_changed!(fire_at, set_fire_at, fire_at, "fireAtChanged");
 
+    /// The clone group the item belongs to.
     pub fn clone_group_id(&self) -> &str {
         &self.clone_group_id
     }

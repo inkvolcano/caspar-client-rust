@@ -3,9 +3,13 @@
 /// A wall-clock time of day, standing in for the `QTime` the original takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TimeOfDay {
+    /// Hour, 0 to 23.
     pub hour: u32,
+    /// Minute, 0 to 59.
     pub minute: u32,
+    /// Second, 0 to 59.
     pub second: u32,
+    /// Millisecond, 0 to 999.
     pub msec: u32,
 }
 
