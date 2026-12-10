@@ -412,7 +412,8 @@ mod tests {
             name: name.into(),
             address: "127.0.0.1".into(),
             template_path: folder.0.to_string_lossy().into_owned(),
-            shadow: false,
+            shadow: "No".into(),
+            ..DeviceModel::default()
         }
     }
 
@@ -434,6 +435,7 @@ mod tests {
             } else {
                 String::new()
             },
+            ..OgrafManifest::default()
         }
     }
 
@@ -501,7 +503,8 @@ mod tests {
             name: "x".into(),
             address: "".into(),
             template_path: "/no/such/folder/anywhere".into(),
-            shadow: false,
+            shadow: "No".into(),
+            ..DeviceModel::default()
         };
         let empty = DeviceModel {
             template_path: String::new(),
