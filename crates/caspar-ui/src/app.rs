@@ -195,6 +195,38 @@ impl CasparApp {
         });
     }
 
+    /// What has to keep running while the window is hidden, as the
+    /// original's GUI thread kept running when minimized: the GPI box's
+    /// pulses go to the rundown (`RundownWidget::gpiPortTriggered`), and the
+    /// rundown's items play (`crate::hosted::HostedPanels::play`). Runs
+    /// before each frame and, while hidden, whenever a repaint is asked for;
+    /// asks for one when the next item timer is due.
+    fn playout(&mut self, ctx: &egui::Context) {
+        self.hosted.preview_redirect = self.shell.preview_mode || self.shell.preview_modifier_held;
+        if let Some(services) = self.services.as_mut() {
+            services.pump();
+            let pulses = services
+                .gpi_updates()
+                .iter()
+                .any(|u| matches!(u, caspar_core::GpiUpdate::Pulse { .. }));
+            if pulses {
+                let host = crate::rundown_host::CoreRundownHost {
+                    core: &services.core,
+                    config: &self.shell.config,
+                };
+                let preview = self.shell.preview_mode || self.shell.preview_modifier_held;
+                let updates = services.gpi_updates();
+                self.hosted.rundown_vm_mut().edit(|rundown| {
+                    crate::gpi::ShellGpi::deliver(updates, [rundown], &host, preview)
+                });
+            }
+        }
+        self.hosted.play(self.services.as_ref());
+        if let Some(due) = self.hosted.onair.next_due() {
+            ctx.request_repaint_after(due);
+        }
+    }
+
     /// The timers `main` sets once the window is up: the start counts as
     /// finished after five seconds, and the startup notices go to the status
     /// bar after a second and a half.
@@ -232,7 +264,6 @@ impl CasparApp {
         let Some(services) = self.services.as_mut() else {
             return;
         };
-        services.pump();
         let now = chrono::Utc::now().timestamp_millis();
         let feed = &mut services.server_status;
         feed.pump(
@@ -846,6 +877,10 @@ impl TabViewer for Viewer<'_> {
 }
 
 impl eframe::App for CasparApp {
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.playout(ctx);
+    }
+
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.restyle(&ctx);
@@ -958,6 +993,10 @@ impl eframe::App for CasparApp {
         }
         // The meters and the clock move.
         ctx.request_repaint_after(Duration::from_millis(50));
+        // An item timer due sooner (a Delay, a Duration, an auto-loop).
+        if let Some(due) = self.hosted.onair.next_due() {
+            ctx.request_repaint_after(due);
+        }
     }
 }
 

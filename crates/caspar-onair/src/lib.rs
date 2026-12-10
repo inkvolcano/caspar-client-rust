@@ -41,4 +41,4 @@ pub use group::GroupItem;
 pub use item::PlayItem;
 pub use onair::{OnAir, OnAirEvents};
 pub use osc::{MovieOscMessage, MovieOscUpdate};
-pub use player::{Event, Player, PlayoutSource};
+pub use player::{Event, Player, Playout, PlayoutSource};

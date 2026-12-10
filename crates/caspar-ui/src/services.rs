@@ -123,6 +123,11 @@ impl Services {
         self.gpi.as_mut()
     }
 
+    /// The GPI box's handle, to pulse a GPO from a GPI Output item.
+    pub fn gpi_handle(&self) -> Option<caspar_core::GpiHandle> {
+        self.gpi.as_ref().map(ShellGpi::handle)
+    }
+
     /// What the GPI box reported on this frame's [`pump`](Self::pump).
     pub fn gpi_updates(&self) -> &[GpiUpdate] {
         &self.gpi_updates

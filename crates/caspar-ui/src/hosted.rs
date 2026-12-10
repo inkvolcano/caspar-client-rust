@@ -112,6 +112,13 @@ pub struct HostedPanels {
     pub ndi: caspar_panel_ndi::NdiPanelView,
     /// View > Compact View as last handed to the rundown.
     pub shell_compact: bool,
+    /// The rundown's items on air: timers, servers, GPO, movie OSC.
+    pub onair: crate::onair_host::OnAirHost,
+    /// `shouldPreviewRedirect()` as the window last saw it (PVW toggle or
+    /// the preview modifier held), for what items execute on their own.
+    pub preview_redirect: bool,
+    /// What playout reported and the panels have not taken yet.
+    onair_events: Vec<caspar_onair::Event>,
 }
 
 fn collapsed(config: &Config, id: &str) -> bool {
@@ -184,6 +191,9 @@ impl HostedPanels {
             server_status,
             ndi: crate::ndi::panel(config, safe_start),
             shell_compact: false,
+            onair: crate::onair_host::OnAirHost::new(),
+            onair_events: Vec::new(),
+            preview_redirect: false,
         }
     }
 
@@ -207,6 +217,48 @@ impl HostedPanels {
         }
     }
 
+    /// Plays what the rundown decided since the last call (its
+    /// `Effect::Execute`s and the rest), and the items' timers and movie OSC
+    /// that are due. Cheap when there is nothing to do. Called before each
+    /// frame and while the window is hidden (`App::logic`), and from
+    /// [`pump`](Self::pump); what comes out waits for the panels there.
+    pub fn play(&mut self, services: Option<&Services>) {
+        let effects = self.rundown.model.take_effects();
+        if effects.is_empty() && !self.onair.due() {
+            return;
+        }
+        let mut outside = crate::onair_host::Outside::of(services);
+        outside.preview_redirect = self.preview_redirect;
+        let onair = &mut self.onair;
+        let events = self
+            .rundown
+            .model
+            .edit(|rundown| onair.frame(rundown, &outside, effects));
+        self.onair_events.extend(events);
+    }
+
+    /// `RundownTreeWidget::executeCommand(playout, source, item, ...)` on the
+    /// shell's rundown: the Playout menu, its hotkeys, GPI pulses, Simple
+    /// Mode. `preview_active` is `allowPreview && shouldPreviewRedirect()`.
+    pub fn execute_playout(
+        &mut self,
+        services: Option<&Services>,
+        playout: caspar_rundown::PlayoutType,
+        source: caspar_rundown::ActionSource,
+        item: Option<caspar_rundown::ItemId>,
+        preview_active: bool,
+    ) {
+        // What the rundown reported before this goes first.
+        self.play(services);
+        let mut outside = crate::onair_host::Outside::of(services);
+        outside.preview_redirect = self.preview_redirect;
+        let onair = &mut self.onair;
+        let events = self.rundown.model.edit(|rundown| {
+            onair.execute(rundown, &outside, playout, source, item, preview_active)
+        });
+        self.onair_events.extend(events);
+    }
+
     /// Moves what the panels produced since the last frame to where it goes:
     /// the rundown's effects to the activity, log and status panels, and the
     /// Library's events back to the Library.
@@ -219,11 +271,90 @@ impl HostedPanels {
         let time = clock_text(now);
         let mut status = Vec::new();
         self.library.pump(services);
-        let vm = self.rundown_vm_mut();
-        let messages = vm.take_messages();
-        let effects = vm.take_effects();
+        let messages = self.rundown.model.take_messages();
+        self.play(services);
+        let events = std::mem::take(&mut self.onair_events);
         for text in messages {
             status.push(StatusMessage::timed(text, 3000));
+        }
+        let mut effects = Vec::new();
+        for event in events {
+            use caspar_onair::{Event, Output};
+            match event {
+                Event::Rundown(effect) => effects.push(effect),
+                // Written already.
+                Event::Send { .. } => {}
+                Event::Item(Output::AutoLoopCountdown(countdown)) => {
+                    self.activity.model.auto_loop_countdown(
+                        &caspar_panel_status::deps::events::AutoLoopCountdown {
+                            channel: countdown.channel,
+                            videolayer: countdown.videolayer,
+                            label: countdown.label,
+                            item_type: countdown.item_type,
+                            remaining_seconds: countdown.remaining,
+                            total_seconds: countdown.delay_seconds,
+                            active: countdown.active,
+                        },
+                        now_ms,
+                    )
+                }
+                Event::Item(Output::MovieProgress { item, update }) => {
+                    let row = self.rundown.model.rundown().tree().get(item).map(|node| {
+                        use caspar_rundown::RundownCommand;
+                        let item = &node.item;
+                        (
+                            item.command.channel(),
+                            item.command.videolayer(),
+                            item.label.clone(),
+                            item.type_name.clone(),
+                        )
+                    });
+                    if let Some((channel, videolayer, label, item_type)) = row {
+                        self.activity.model.playback_progress(
+                            &caspar_panel_status::deps::events::PlaybackProgress {
+                                channel,
+                                videolayer,
+                                label,
+                                item_type,
+                                time: update.time,
+                                total_time: update.total_time,
+                                clip: update.clip,
+                                total_clip: update.total_clip,
+                                fps: update.frames_per_second,
+                                paused: false,
+                                looping: false,
+                            },
+                            now_ms,
+                        );
+                    }
+                }
+                Event::Item(Output::Control { effect, .. }) => {
+                    use caspar_playout::control::ControlEffect as C;
+                    let what = match effect {
+                        // DurationWidget::executePlayoutCommand: a Playout
+                        // Command item's F1, F10, F11 or F12 resets the bar.
+                        // (The Playout menu's events carry no key and
+                        // never reset it.)
+                        C::ExecutePlayoutCommand(key) => {
+                            let qt_key = crate::shortcuts::keys::key::F1 + i32::from(key.key.0) - 1;
+                            if crate::shortcuts::contexts::duration_resets(qt_key) {
+                                self.duration.reset();
+                            }
+                            continue;
+                        }
+                        C::HttpGet { .. } | C::HttpPost { .. } => "HTTP requests",
+                        C::ShellRun(_) | C::ShellKill => "Shell commands",
+                        _ => continue,
+                    };
+                    status.push(StatusMessage::timed(
+                        format!("{what}: waits for the part of the client that does it"),
+                        3000,
+                    ));
+                }
+                // The row's progress bar and used mark are the rundown
+                // panel's; the used mark is already on the row.
+                Event::Item(_) => {}
+            }
         }
         for effect in effects {
             use caspar_rundown::Effect as E;

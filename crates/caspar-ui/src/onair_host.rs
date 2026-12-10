@@ -1,0 +1,566 @@
+//! Rundown items on air from the window: the playout layer
+//! (`caspar-onair`) joined to the rundown the shell has open, the servers of
+//! the running core, the GPI box and the OSC registry.
+//!
+//! In the C++ client all of this runs on the GUI thread: a key press, a menu
+//! entry, a GPI pulse or an OSC message reaches `RundownTreeWidget`, which
+//! calls the item widgets, which write to their devices and start
+//! `QTimer`s that call back on the same thread. [`OnAirHost`] does the same
+//! from the window's frame. It keeps a [`Playout`] (the items' timers and
+//! auto-loops) beside the rundown, which stays where the rundown panel keeps
+//! it; every call takes the rundown it plays. The window calls
+//! [`OnAirHost::frame`] once a frame with the rundown's effects, asks egui
+//! for a repaint when the next timer is due ([`OnAirHost::next_due`]), and
+//! does so from `App::logic` too, which eframe still calls while the window
+//! is minimized, so the timers keep running then.
+//!
+//! What it does itself:
+//!
+//! * `Effect::Execute` and the rest of the rundown's playout effects go to the
+//!   items; the AMCP commands they decide are written to the servers by name
+//!   (`CasparDevice::writeMessage`), shadows included.
+//! * The control items' GPO pulses (GPI Output) go to the GPI box, their OSC
+//!   messages are sent (OSC Output), "Stop all auto-loops", "Go to top/bottom"
+//!   and the Playout Command item's key press act on the rundown (the key
+//!   is passed on as well, for the Duration panel).
+//! * A movie row listens to its server's OSC for its channel and layer
+//!   ([`caspar_onair::osc::filters`]), which is how a movie with AutoPlay
+//!   hands over to the next row.
+//!
+//! Everything else comes back as [`Event`]s for the panels.
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use caspar_core::{ClientCore, GpiHandle};
+use caspar_onair::{
+    CoreEnv, CoreHost, Env, Event, MovieOscMessage, Output, Playout, PlayoutSource,
+};
+use caspar_osc::{OscSender, OscSubscription, OscSubscriptionRegistry, OscValue};
+use caspar_playout::control::ControlEffect;
+use caspar_rundown::{ActionSource, Effect, Host, ItemId, PlayoutType, PlayoutTypeExt, Rundown};
+
+use crate::services::Services;
+
+/// The servers as an item sees them, and the way to write to one.
+pub trait Servers: Env {
+    /// `CasparDevice::writeMessage` on the server of that name.
+    fn send(&self, device: &str, command: &str);
+
+    /// `DeviceManager::getDeviceByName(name)->getAddress()`, `None` when
+    /// there is no server by that name.
+    fn address_of(&self, _name: &str) -> Option<String> {
+        None
+    }
+}
+
+impl Servers for CoreEnv {
+    fn send(&self, device: &str, command: &str) {
+        CoreEnv::send(self, device, command);
+    }
+
+    fn address_of(&self, name: &str) -> Option<String> {
+        self.devices
+            .device_by_name(name)
+            .map(|device| device.address())
+    }
+}
+
+/// No servers: the window without a database (the example, tests). Items
+/// see no server, so nothing is sent.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Offline;
+
+impl Env for Offline {
+    fn targets(&self, _device: &str) -> caspar_playout::Targets {
+        caspar_playout::Targets {
+            primary: None,
+            shadows: Vec::new(),
+        }
+    }
+
+    fn channel_fps(&self, _device: &str) -> Option<Vec<f64>> {
+        None
+    }
+
+    fn settings(&self) -> caspar_onair::Settings {
+        caspar_onair::Settings::default()
+    }
+}
+
+impl Servers for Offline {
+    fn send(&self, _device: &str, _command: &str) {}
+}
+
+impl Host for Offline {
+    fn preview_channel(&self, _device: &str) -> i32 {
+        0
+    }
+
+    fn is_channel_locked(&self, _device: &str, _channel: i32) -> bool {
+        false
+    }
+
+    fn in_library(&self, _device: &str, _name: &str) -> bool {
+        true
+    }
+
+    fn is_caspar_device(&self, _device: &str) -> bool {
+        false
+    }
+
+    fn show_last_action(&self) -> bool {
+        false
+    }
+
+    fn active_indicator_per_channel(&self) -> bool {
+        true
+    }
+
+    fn autostep_mode(&self) -> bool {
+        false
+    }
+
+    fn time_of_day_ms(&self) -> u32 {
+        0
+    }
+}
+
+/// What the playout layer talks to on one call: the servers, the client,
+/// the GPI box.
+pub struct Outside {
+    pub servers: Box<dyn Servers>,
+    pub host: Box<dyn Host>,
+    /// `GpiManager::getGpiDevice()->trigger(port)`; `None` without a GPI
+    /// box, and the pulse goes nowhere.
+    pub gpo: Option<Arc<dyn Fn(i32) + Send + Sync>>,
+    /// `shouldPreviewRedirect()`: the PVW toggle is on or the preview
+    /// modifier is held. A Playout Command item's key press is executed
+    /// with it, as the rundown's own key handler does.
+    pub preview_redirect: bool,
+}
+
+impl Outside {
+    /// No servers, no client, no GPI box.
+    pub fn offline() -> Self {
+        Outside {
+            servers: Box::new(Offline),
+            host: Box::new(Offline),
+            gpo: None,
+            preview_redirect: false,
+        }
+    }
+
+    /// The running core: its device manager and database for the servers
+    /// and settings, its event manager for autostep, and the GPI box.
+    pub fn core(core: &ClientCore, gpi: Option<GpiHandle>) -> Self {
+        let mut env = CoreEnv::new(core.database.clone(), core.devices.clone());
+        if let Some(handle) = gpi.clone() {
+            env.gpi_connected = Arc::new(move || handle.is_connected());
+        }
+        Outside {
+            servers: Box::new(env.clone()),
+            host: Box::new(CoreHost::new(env, core.events.clone())),
+            gpo: gpi.map(|handle| -> Arc<dyn Fn(i32) + Send + Sync> {
+                Arc::new(move |port| handle.trigger(port))
+            }),
+            preview_redirect: false,
+        }
+    }
+
+    /// [`core`](Self::core) when the window runs with a database, else
+    /// [`offline`](Self::offline).
+    pub fn of(services: Option<&Services>) -> Self {
+        match services {
+            Some(services) => Self::core(&services.core, services.gpi_handle()),
+            None => Self::offline(),
+        }
+    }
+}
+
+/// One rundown's items on air.
+pub struct OnAirHost {
+    playout: Playout,
+    started: Instant,
+    /// Added to the clock by [`advance`](OnAirHost::advance).
+    offset_ms: u64,
+    movies: MovieOsc,
+    /// When the movie subscriptions were last brought up to date.
+    movies_synced: Option<Instant>,
+}
+
+impl Default for OnAirHost {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl std::fmt::Debug for OnAirHost {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OnAirHost")
+            .field("next_deadline", &self.playout.next_deadline())
+            .finish_non_exhaustive()
+    }
+}
+
+/// How often the movie subscriptions follow the rundown's rows when nothing
+/// was played: an edited channel or layer is heard within this time. Every
+/// playout action brings them up to date at once.
+const MOVIE_RESYNC: Duration = Duration::from_millis(500);
+
+impl OnAirHost {
+    pub fn new() -> Self {
+        Self::with_registry(ClientCore::osc_registry().clone())
+    }
+
+    /// With the movie subscriptions in `registry` instead of the client's.
+    pub fn with_registry(registry: Arc<OscSubscriptionRegistry>) -> Self {
+        OnAirHost {
+            playout: Playout::new(),
+            started: Instant::now(),
+            offset_ms: 0,
+            movies: MovieOsc::new(registry),
+            movies_synced: None,
+        }
+    }
+
+    /// The milliseconds the timers run on.
+    pub fn now_ms(&self) -> u64 {
+        self.started.elapsed().as_millis() as u64 + self.offset_ms
+    }
+
+    /// Moves this host's clock on by `ms`, as if that much time had passed:
+    /// for tests, which then need not wait for an item's Delay.
+    pub fn advance(&mut self, ms: u64) {
+        self.offset_ms += ms;
+    }
+
+    pub fn playout(&self) -> &Playout {
+        &self.playout
+    }
+
+    /// `RundownTreeWidget::executeCommand`: a playout action on `item`, or
+    /// on the current row. `preview_active` is `allowPreview &&
+    /// shouldPreviewRedirect()`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn execute<C: PlayoutSource>(
+        &mut self,
+        rundown: &mut Rundown<C>,
+        outside: &Outside,
+        playout: PlayoutType,
+        source: ActionSource,
+        item: Option<ItemId>,
+        preview_active: bool,
+    ) -> Vec<Event> {
+        let now = self.now_ms();
+        let events = self.playout.execute(
+            rundown,
+            outside.host.as_ref(),
+            outside.servers.as_ref(),
+            now,
+            playout,
+            source,
+            item,
+            preview_active,
+        );
+        self.movies_synced = None;
+        self.finish(rundown, outside, events)
+    }
+
+    /// Once a frame: acts on `effects` (the rundown's, as the panel's model
+    /// took them) and anything the rundown reported since, runs the timers
+    /// that are due and hands each movie row what its server said.
+    pub fn frame<C: PlayoutSource>(
+        &mut self,
+        rundown: &mut Rundown<C>,
+        outside: &Outside,
+        effects: Vec<Effect>,
+    ) -> Vec<Event> {
+        let now = self.now_ms();
+        let (host, env) = (outside.host.as_ref(), outside.servers.as_ref());
+        if !effects.is_empty() {
+            self.movies_synced = None;
+        }
+        let mut events = self.playout.settle(rundown, host, env, now, effects);
+        events.extend(self.playout.poll(rundown, host, env, now));
+        for (item, message) in self.movies.take() {
+            events.extend(
+                self.playout
+                    .movie_osc(rundown, host, env, now, item, message),
+            );
+        }
+        let events = self.finish(rundown, outside, events);
+        let stale = self
+            .movies_synced
+            .is_none_or(|at| at.elapsed() >= MOVIE_RESYNC);
+        if stale {
+            self.movies.sync(rundown, outside);
+            self.movies_synced = Some(Instant::now());
+        }
+        events
+    }
+
+    /// Whether [`frame`](Self::frame) has work now with no effects given:
+    /// a timer due or a movie message waiting.
+    pub fn due(&self) -> bool {
+        self.playout
+            .next_deadline()
+            .is_some_and(|due| due <= self.now_ms())
+            || self.movies.waiting()
+            || self
+                .movies_synced
+                .is_none_or(|at| at.elapsed() >= MOVIE_RESYNC)
+    }
+
+    /// How long until the next timer of any item, to ask for a repaint then.
+    pub fn next_due(&self) -> Option<Duration> {
+        let due = self.playout.next_deadline()?;
+        Some(Duration::from_millis(due.saturating_sub(self.now_ms())))
+    }
+
+    /// The addresses the movie rows listen on now.
+    pub fn movie_addresses(&self) -> Vec<String> {
+        self.movies.addresses()
+    }
+
+    /// Writes the commands, does what the control items ask that needs no
+    /// panel, and passes the rest on, in order.
+    fn finish<C: PlayoutSource>(
+        &mut self,
+        rundown: &mut Rundown<C>,
+        outside: &Outside,
+        events: Vec<Event>,
+    ) -> Vec<Event> {
+        let mut queue: std::collections::VecDeque<Event> = events.into();
+        let mut out = Vec::new();
+        while let Some(event) = queue.pop_front() {
+            match &event {
+                Event::Send { device, command } => outside.servers.send(device, command),
+                Event::Item(Output::Control { effect, .. }) => {
+                    let more = self.control(rundown, outside, effect);
+                    match more {
+                        Control::Done(more) => {
+                            // What the effect started runs before what
+                            // followed it, as a direct call would.
+                            for e in more.into_iter().rev() {
+                                queue.push_front(e);
+                            }
+                            continue;
+                        }
+                        Control::PassOnThen(more) => {
+                            out.push(event);
+                            for e in more.into_iter().rev() {
+                                queue.push_front(e);
+                            }
+                            continue;
+                        }
+                        Control::PassOn => {}
+                    }
+                }
+                _ => {}
+            }
+            out.push(event);
+        }
+        out
+    }
+
+    fn control<C: PlayoutSource>(
+        &mut self,
+        rundown: &mut Rundown<C>,
+        outside: &Outside,
+        effect: &ControlEffect,
+    ) -> Control {
+        let now = self.now_ms();
+        let (host, env) = (outside.host.as_ref(), outside.servers.as_ref());
+        match effect {
+            // GpiManager::getGpiDevice()->trigger(port).
+            ControlEffect::GpoTrigger { port } => {
+                if let Some(gpo) = &outside.gpo {
+                    gpo(*port);
+                }
+                Control::Done(Vec::new())
+            }
+            ControlEffect::Osc(send) => {
+                // oscpack throws on a port it cannot use; the widget catches
+                // nothing, the Rust sender reports it and the item carries on.
+                use caspar_playout::control::osc_output::OscValue as V;
+                let port = u16::try_from(send.port).unwrap_or(0);
+                let value = match &send.value {
+                    V::Bool(b) => OscValue::Bool(*b),
+                    V::Double(d) => OscValue::Double(*d),
+                    V::Float(f) => OscValue::Float(*f),
+                    V::Int(i) => OscValue::Int(*i),
+                    V::String(s) => OscValue::String(s.clone()),
+                };
+                if let Err(error) =
+                    OscSender::new().send(&send.address, port, &send.path, &value, send.use_bundle)
+                {
+                    log::warn!("OSC Output to {}:{}: {error:?}", send.address, send.port);
+                }
+                Control::Done(Vec::new())
+            }
+            ControlEffect::StopAllAutoLoops => Control::Done(self.playout.stop_all_auto_loops()),
+            ControlEffect::RundownGoTo { bottom } => {
+                rundown.select_edge_item(*bottom);
+                Control::Done(Vec::new())
+            }
+            // fireExecutePlayoutCommandEvent: the active rundown handles it
+            // as the key (executeCommand(type, KeyPress, nullptr, true)).
+            ControlEffect::ExecutePlayoutCommand(key) => {
+                let Some(playout) = PlayoutType::from_function_key(key.key.0, key.shift) else {
+                    return Control::Done(Vec::new());
+                };
+                let events = self.playout.execute(
+                    rundown,
+                    host,
+                    env,
+                    now,
+                    playout,
+                    ActionSource::KeyPress,
+                    None,
+                    outside.preview_redirect,
+                );
+                // The Duration panel hears the key too (it resets on F1,
+                // F10, F11, F12).
+                Control::PassOnThen(events)
+            }
+            ControlEffect::Statusbar(message) => {
+                Control::Done(vec![Event::Rundown(Effect::Statusbar {
+                    message: message.clone(),
+                    timeout_ms: 0,
+                    error: false,
+                })])
+            }
+            ControlEffect::HttpGet { .. }
+            | ControlEffect::HttpPost { .. }
+            | ControlEffect::ShellRun(_)
+            | ControlEffect::ShellKill
+            | ControlEffect::LogResponse { .. } => Control::PassOn,
+        }
+    }
+}
+
+enum Control {
+    /// Done here; these events follow in its place.
+    Done(Vec<Event>),
+    /// Done here and passed on to the panels as well, then these follow.
+    PassOnThen(Vec<Event>),
+    /// For the panels.
+    PassOn,
+}
+
+/// The OSC a movie row hears (`RundownMovieWidget::configureOscSubscriptions`):
+/// time, clip, frame rate and file name of its channel and layer on its
+/// server. One subscription per address, shared by every row on it.
+struct MovieOsc {
+    registry: Arc<OscSubscriptionRegistry>,
+    /// Address -> the subscription and the rows listening on it.
+    subscriptions: BTreeMap<String, (OscSubscription, Arc<Mutex<Vec<ItemId>>>)>,
+    queue: Arc<Mutex<Vec<(ItemId, MovieOscMessage)>>>,
+}
+
+/// Which of the four addresses: the order of `osc::filters`.
+#[derive(Clone, Copy)]
+enum Part {
+    Time,
+    Clip,
+    Fps,
+    Name,
+}
+
+/// The message a widget's slot reads from the arguments, `None` when there
+/// are too few (the original would assert in `QList::at`).
+fn message(part: Part, arguments: &[OscValue]) -> Option<MovieOscMessage> {
+    let at = |i: usize| arguments.get(i);
+    Some(match part {
+        Part::Time => MovieOscMessage::Time {
+            time: at(0)?.to_double(),
+            total: at(1)?.to_double(),
+        },
+        Part::Clip => MovieOscMessage::Clip {
+            clip_in: at(0)?.to_double(),
+            length: at(1)?.to_double(),
+        },
+        Part::Fps => MovieOscMessage::FramesPerSecond(at(0)?.to_double()),
+        Part::Name => MovieOscMessage::Name(at(0)?.to_qstring()),
+    })
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+impl MovieOsc {
+    fn new(registry: Arc<OscSubscriptionRegistry>) -> Self {
+        MovieOsc {
+            registry,
+            subscriptions: BTreeMap::new(),
+            queue: Arc::default(),
+        }
+    }
+
+    fn waiting(&self) -> bool {
+        !lock(&self.queue).is_empty()
+    }
+
+    fn take(&mut self) -> Vec<(ItemId, MovieOscMessage)> {
+        std::mem::take(&mut *lock(&self.queue))
+    }
+
+    fn addresses(&self) -> Vec<String> {
+        self.subscriptions.keys().cloned().collect()
+    }
+
+    /// Follows the rows: every movie row whose server the device manager
+    /// has (`getDeviceByName(...) == NULL` subscribes nothing) listens on
+    /// its four addresses, with the server's resolved address.
+    fn sync<C: PlayoutSource>(&mut self, rundown: &Rundown<C>, outside: &Outside) {
+        let mut wanted: BTreeMap<String, (Part, Vec<ItemId>)> = BTreeMap::new();
+        let tree = rundown.tree();
+        for id in tree.all() {
+            let item = tree.item(id);
+            let Some(caspar_onair::PlayItem::Movie(_)) = C::play_item(item) else {
+                continue;
+            };
+            let Some(address) = outside.servers.address_of(&item.device_name) else {
+                continue;
+            };
+            let ip = caspar_repository::resolve::resolve_ip_address(&address);
+            let filters =
+                caspar_onair::osc::filters(&ip, item.command.channel(), item.command.videolayer());
+            for (path, part) in
+                filters
+                    .into_iter()
+                    .zip([Part::Time, Part::Clip, Part::Fps, Part::Name])
+            {
+                wanted.entry(path).or_insert((part, Vec::new())).1.push(id);
+            }
+        }
+        self.subscriptions
+            .retain(|path, _| wanted.contains_key(path));
+        for (path, (part, rows)) in wanted {
+            if let Some((_, listeners)) = self.subscriptions.get(&path) {
+                *lock(listeners) = rows;
+                continue;
+            }
+            let listeners = Arc::new(Mutex::new(rows));
+            let queue = Arc::clone(&self.queue);
+            let rows = Arc::clone(&listeners);
+            let subscription =
+                OscSubscription::new(&self.registry, &path, move |_path, arguments| {
+                    let Some(message) = message(part, arguments) else {
+                        return;
+                    };
+                    let rows = lock(&rows).clone();
+                    let mut queue = lock(&queue);
+                    for row in rows {
+                        queue.push((row, message.clone()));
+                    }
+                });
+            self.subscriptions.insert(path, (subscription, listeners));
+        }
+    }
+}
