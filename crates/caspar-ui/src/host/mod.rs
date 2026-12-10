@@ -18,3 +18,6 @@ pub mod server_config;
 pub mod sheets;
 pub mod undo;
 pub mod workspace_files;
+
+#[cfg(test)]
+mod context_menu_tests;

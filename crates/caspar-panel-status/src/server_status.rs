@@ -1427,7 +1427,7 @@ impl ServerStatusPanel {
                         })
                         .0;
                     crate::icons::paint(ui.painter(), response.rect.shrink(5.0), crate::icons::Icon::Menu, text_colour);
-                    response.on_hover_text(tooltip);
+                    response.accessible_name(tooltip.clone()).on_hover_text(tooltip);
                 });
 
                 if self.model.settings.disconnect_mode != "hidden" {
@@ -1508,7 +1508,12 @@ impl ServerStatusPanel {
                                 }
                                 None => (lock_look(locked, timed, remaining), None),
                             };
-                            let mut response = lock_button(ui, &look, egui::vec2(28.0, 20.0));
+                            let mut response = lock_button(
+                                ui,
+                                &look,
+                                egui::vec2(28.0, 20.0),
+                                &format!("{name} channel {ch}"),
+                            );
                             if let Some(tip) = tooltip {
                                 response = response.on_hover_text(tip);
                             }
@@ -1531,7 +1536,9 @@ impl ServerStatusPanel {
                             let stopwatch = egui::Button::new("")
                                 .fill(fill)
                                 .stroke(egui::Stroke::new(1.0, border));
-                            let stopwatch = ui.add_sized(egui::vec2(28.0, 16.0), stopwatch);
+                            let stopwatch = ui
+                                .add_sized(egui::vec2(28.0, 16.0), stopwatch)
+                                .accessible_name(format!("{name} channel {ch}: timed lock"));
                             crate::icons::paint(
                                 ui.painter(),
                                 stopwatch.rect.shrink(2.0),
@@ -1563,7 +1570,14 @@ impl ServerStatusPanel {
                         ui.vertical_centered(|ui| {
                             ui.spacing_mut().interact_size.y = 16.0;
                             ui.spacing_mut().button_padding = egui::vec2(0.0, 0.0);
-                            if lock_button(ui, &look, egui::vec2(28.0, 20.0)).clicked() {
+                            if lock_button(
+                                ui,
+                                &look,
+                                egui::vec2(28.0, 20.0),
+                                &format!("All servers channel {ch}"),
+                            )
+                            .clicked()
+                            {
                                 host.toggle_global_channel_lock(ch);
                             }
                         });
@@ -1656,7 +1670,8 @@ impl ServerStatusPanel {
     }
 }
 
-fn lock_button(ui: &mut egui::Ui, look: &LockLook, size: egui::Vec2) -> egui::Response {
+/// `what` names the server and channel for a screen reader.
+fn lock_button(ui: &mut egui::Ui, look: &LockLook, size: egui::Vec2, what: &str) -> egui::Response {
     let mut chars = look.text.chars();
     let icon = match (chars.next(), chars.next()) {
         (Some(c), None) => crate::icons::Icon::for_glyph(c),
@@ -1687,7 +1702,13 @@ fn lock_button(ui: &mut egui::Ui, look: &LockLook, size: egui::Vec2) -> egui::Re
             look.text_colour,
         );
     }
-    response
+    // The button shows an icon or a count down: say whose lock it is too.
+    let state = match look.text.as_str() {
+        "\u{1F512}" => "locked".to_string(),
+        "\u{1F513}" => "unlocked".to_string(),
+        other => format!("locked, {other}"),
+    };
+    response.accessible_name(format!("{what}: {state}"))
 }
 
 /// A name, a light and a button: returns whether the button was clicked.

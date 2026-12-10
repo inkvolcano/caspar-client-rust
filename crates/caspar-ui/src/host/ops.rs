@@ -1086,6 +1086,29 @@ mod tests {
     }
 
     #[test]
+    fn a_simple_mode_invoke_button_leaves_no_override_behind() {
+        let (_, mut hosted) = setup();
+        let tree = hosted.rundown.model.rundown().tree();
+        let template = tree
+            .all()
+            .into_iter()
+            .find(|&id| tree.item(id).type_name == "TEMPLATE")
+            .unwrap();
+        hosted.ops.playout.push(OpsPlayout::Invoke {
+            item: template,
+            function: "next".into(),
+        });
+        hosted.ops_playout(None);
+        // Playing the row takes the override off the command again
+        // (`takePendingInvokeOverride`), so it does not stick to the row.
+        let tree = hosted.rundown.model.rundown().tree();
+        let caspar_commands::Command::Template(t) = tree.command(template) else {
+            panic!("not a template");
+        };
+        assert_eq!(t.pending_invoke_override(), "");
+    }
+
+    #[test]
     fn compact_and_simple_mode_are_taken_off_the_queue() {
         let (mut shell, mut hosted) = setup();
         assert!(menu(&mut shell, &mut hosted, Command::CompactView));

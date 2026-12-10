@@ -22,6 +22,12 @@
 //! it has just built) instead of one made here, so the real casparcg-client.exe
 //! is what gets put in place and started.
 //!
+//! With `CASPAR_DRY_RUN_DIST=<dir>` and `CASPAR_DRY_RUN_VERSION=<2.3.1-322>`
+//! the `release_dry_run` case serves a whole release as release.yml assembled
+//! it (every asset and its own SHA256SUMS.txt, not one written here) and has a
+//! build 321 updater find it, download this platform's package and verify it
+//! (docs/release.md).
+//!
 //! Run one case: `cargo test -p caspar-updater --test end_to_end -- <name>`.
 
 #[path = "common/release_server.rs"]
@@ -106,6 +112,7 @@ fn main() {
             a_build_numbered_like_the_cpp_one_is_not_offered,
         ),
         ("cpp_install_to_rust_and_back", cpp_install_to_rust_and_back),
+        ("release_dry_run", release_dry_run),
     ];
 
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -509,6 +516,128 @@ fn a_build_numbered_like_the_cpp_one_is_not_offered() {
             "Up to date. 2.3.1 build 321 is the newest published build. Choose an older one in the list to roll back."
         );
         assert!(!u.buttons().download);
+    });
+}
+
+// ---- a release dry run -------------------------------------------------------------
+
+/// A release as release.yml's dry run leaves it (docs/release.md): the
+/// packages of every platform and the SHA256SUMS.txt written over them, served
+/// as GitHub serves a published release, on top of the C++ history. A build
+/// 321 updater (a venue on the last C++ build, or a Rust build before this one)
+/// must be offered it, pick this platform's package, download it and verify
+/// it against that SHA256SUMS.txt.
+fn release_dry_run() {
+    let Some(dist) = std::env::var_os("CASPAR_DRY_RUN_DIST").map(PathBuf::from) else {
+        println!("  CASPAR_DRY_RUN_DIST not set: no release to try, skipped");
+        return;
+    };
+    let version = std::env::var("CASPAR_DRY_RUN_VERSION")
+        .expect("CASPAR_DRY_RUN_VERSION goes with CASPAR_DRY_RUN_DIST");
+    let tag = format!("v{}", version.trim_start_matches('v'));
+
+    let mut assets: Vec<Asset> = std::fs::read_dir(&dist)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.is_file())
+        .map(|p| Asset {
+            name: p.file_name().unwrap().to_string_lossy().into_owned(),
+            bytes: std::fs::read(&p).unwrap(),
+        })
+        .collect();
+    assets.sort_by(|a, b| a.name.cmp(&b.name));
+    let names: Vec<&str> = assets.iter().map(|a| a.name.as_str()).collect();
+    println!("  {tag}: {}", names.join(", "));
+
+    // The release is whole: SHA256SUMS.txt lists every other asset with the
+    // hash it has, and every platform finds its package in it.
+    let sums = &assets
+        .iter()
+        .find(|a| a.name == "SHA256SUMS.txt")
+        .expect("the release has a SHA256SUMS.txt")
+        .bytes;
+    let sums = String::from_utf8(sums.clone()).unwrap();
+    for asset in assets.iter().filter(|a| a.name != "SHA256SUMS.txt") {
+        assert_eq!(
+            cr::sha256_for(&asset.name, &sums).as_deref(),
+            Some(sha(&asset.bytes).as_str()),
+            "SHA256SUMS.txt has {}'s hash",
+            asset.name
+        );
+    }
+    assert_eq!(
+        sums.lines().count(),
+        assets.len() - 1,
+        "SHA256SUMS.txt lists the assets and nothing else"
+    );
+    for platform in ["windows", "linux", "macos-arm64", "macos-x86_64"] {
+        let found = cr::asset_for(platform, &names);
+        assert!(found.is_some(), "no package for {platform} in {names:?}");
+        assert!(
+            found.unwrap().contains(&tag),
+            "{platform}'s package {found:?} is named for {tag}"
+        );
+    }
+    let mine = cr::asset_for(cr::platform_key(), &names)
+        .unwrap()
+        .to_string();
+    let package = assets
+        .iter()
+        .find(|a| a.name == mine)
+        .unwrap()
+        .bytes
+        .clone();
+
+    runtime().block_on(async {
+        let server = ReleaseServer::start().await;
+        server.publish(&source(), release("v2.3.1-320", some_package("v2.3.1-320")));
+        server.publish(&source(), release("v2.3.1-321", some_package("v2.3.1-321")));
+        server.publish(
+            &source(),
+            Release {
+                tag: tag.clone(),
+                body: format!("## {tag}\n\nThe dry run."),
+                draft: false,
+                prerelease: false,
+                assets: assets.clone(),
+            },
+        );
+
+        let dir = tempfile::tempdir().unwrap();
+        let env = env_at(dir.path(), CPP_VERSION);
+        let mut u = updater(env.clone(), settings(&server, &[]));
+        u.check().await;
+        assert!(!u.said.problem, "the check worked: {:?}", u.said);
+        assert_eq!(u.offers[0].tag, tag, "the dry run is the newest build");
+        assert_eq!(u.offers[0].asset_name, mine);
+        println!("  found: {}", u.said.text);
+        assert!(u.buttons().download, "Download is offered");
+
+        u.download().await;
+        assert!(!u.said.problem, "the download worked: {:?}", u.said);
+        assert!(u.said.text.starts_with("Downloaded and verified."));
+        let kept = staging(&env).join(&mine);
+        assert_eq!(std::fs::read(&kept).unwrap(), package, "the package, whole");
+        assert!(u.verify_downloaded().is_ok());
+        println!(
+            "  downloaded and verified {mine} ({} bytes, sha256 {})",
+            package.len(),
+            sha(&package)
+        );
+
+        // Opening the window again finds it waiting; installing from the
+        // window is Windows only, as in the C++ client (apt or the dmg elsewhere).
+        let again = updater(env.clone(), settings(&server, &[]));
+        assert!(again.downloaded_path().ends_with(&mine));
+        if cfg!(windows) {
+            assert!(again.buttons().install);
+        } else {
+            assert!(again
+                .said
+                .text
+                .contains("Installing from this window works on Windows only"));
+            assert!(!again.buttons().install_visible);
+        }
     });
 }
 

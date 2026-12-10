@@ -272,6 +272,11 @@ impl HostedPanels {
             sheets: Some(hosted.sheets.inspector_link()),
         };
         hosted.inspector.link(links);
+        // Presenter View's Serve starts the Sheets cache server, which
+        // serves the live run sheet.
+        if let Some(run_sheet) = &hosted.media.run_sheet {
+            run_sheet.attach(hosted.sheets.run_sheet_link());
+        }
         crate::settings_services::appearance::startup(config, &mut hosted);
         hosted
     }
@@ -427,10 +432,17 @@ impl HostedPanels {
                     );
                 }
                 OpsPlayout::Invoke { item, function } => {
-                    // setPendingInvokeOverride is the template command's;
-                    // the rundown's stand-in command has none, so the
-                    // row's own invoke runs.
-                    log::debug!("Simple Mode invoke {function}: the row's own invoke runs");
+                    // `setPendingInvokeOverride(function)` on the template
+                    // row, then Invoke; playing it takes the override.
+                    self.rundown.model.edit(|r| {
+                        if r.tree().contains(item) {
+                            if let caspar_commands::Command::Template(t) =
+                                r.tree_mut().command_mut(item)
+                            {
+                                t.set_pending_invoke_override(&function);
+                            }
+                        }
+                    });
                     self.execute_playout(
                         services,
                         caspar_rundown::PlayoutType::Invoke,
