@@ -4612,6 +4612,7 @@ version = "0.1.0"
 dependencies = [
  "caspar-perf",
  "criterion",
+ "flate2",
  "idna",
 ]
 
