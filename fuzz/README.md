@@ -18,9 +18,9 @@ cargo +nightly fuzz run -O amcp_reply -- -max_total_time=60 -max_len=4096
 | `osc_packet` | a UDP datagram -> oscpack's packet/bundle walk (`packet::process_packet`), the listeners' argument conversion, the control filter and the monitor batch | every string/blob argument lies inside the datagram; both listeners agree with `listen_packet` |
 | `osc_websocket` | a WebSocket text frame -> the Qt JSON reader stand-in (`json::from_json`) -> `websocket::parse_text_message` | an event always has a path and arguments |
 | `server_config_xml` | `casparcg.config` text -> `server_config_xml::parse` (on `xml_stream`), path lookups, `write` | what `write` produces parses again, and `write(parse(write(x))) == write(x)` |
-| `rrup` | repository socket bytes, cut into reads of any size -> `RrupParser` -> `notification` | the messages do not depend on how the stream was cut |
+| `rrup` | repository socket bytes, cut into reads of any size -> `RrupParser` -> `notification` | for valid UTF-8, the messages do not depend on how the stream was cut (invalid UTF-8 may, as with Qt's streaming decoder) |
 | `http_response` | a web device's response, cut into reads of any size -> `http::ResponseParser`, `decompress`, `body_text` | head and body do not depend on how the stream was cut |
-| `qurl` | a URL (and a relative one after a newline) -> caspar-web's `QUrl` (parse, IDNA, IP hosts, recoding, `resolved`) and the request it makes | a valid URL's string form parses to itself; the URL cannot break the request line or the Host header |
+| `qurl` | a URL (and a relative one after a newline) -> qtcompat's `QUrl` (parse, IDNA, IP hosts, recoding, `resolved`) and the request it makes | a valid URL's string form parses to itself; the URL cannot break the request line or the Host header |
 
 Still to add: the full rundown XML reader (`caspar-core` command
 deserialisation).

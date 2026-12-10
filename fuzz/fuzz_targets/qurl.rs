@@ -1,5 +1,5 @@
 //! URLs typed into web devices and HTTP requests: the `QUrl` port in
-//! caspar-web (parse, IDNA, IPv4/IPv6 hosts, recoding, `resolved`) and the
+//! qtcompat (parse, IDNA, IPv4/IPv6 hosts, recoding, `resolved`) and the
 //! request line built from it.
 //!
 //! Besides "no panic": a valid URL's string form parses to the same string,
@@ -7,8 +7,8 @@
 #![no_main]
 
 use caspar_web::http::{encode_request, Method};
-use caspar_web::qt::url::QUrl;
 use libfuzzer_sys::fuzz_target;
+use qtcompat::url::QUrl;
 
 fuzz_target!(|data: &[u8]| {
     let text = String::from_utf8_lossy(data);
@@ -27,15 +27,26 @@ fuzz_target!(|data: &[u8]| {
 
     if url.is_valid() && !url.is_relative() {
         let reparsed = QUrl::parse(&shown);
-        assert_eq!(reparsed.to_qstring(), shown, "to_qstring does not round-trip");
+        assert_eq!(
+            reparsed.to_qstring(),
+            shown,
+            "to_qstring does not round-trip"
+        );
         let request = encode_request(Method::Get, &url, None, "en,*", None);
         // Nothing in the URL may end the request line or the Host header early.
         let head = String::from_utf8_lossy(&request);
         let mut lines = head.split("\r\n");
         let request_line = lines.next().unwrap();
-        assert_eq!(request_line.split(' ').count(), 3, "request line: {request_line:?}");
+        assert_eq!(
+            request_line.split(' ').count(),
+            3,
+            "request line: {request_line:?}"
+        );
         let host_line = lines.next().unwrap();
-        assert!(host_line.starts_with("Host: ") && !host_line.contains(['\r', '\n']), "{host_line:?}");
+        assert!(
+            host_line.starts_with("Host: ") && !host_line.contains(['\r', '\n']),
+            "{host_line:?}"
+        );
         let _ = url.resolved(&QUrl::parse(relative));
     }
 });

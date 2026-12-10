@@ -15,6 +15,7 @@ caspar-common = { path = "../crates/caspar-common" }
 caspar-osc = { path = "../crates/caspar-osc" }
 caspar-repository = { path = "../crates/caspar-repository" }
 caspar-web = { path = "../crates/caspar-web" }
+qtcompat = { path = "../crates/qtcompat" }
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 
 # Its own workspace: the fuzz targets need nightly and libFuzzer, so they stay

@@ -16,7 +16,12 @@ fuzz_target!(|data: &[u8]| {
         return;
     }
     let root = document.root.clone();
-    for path in ["paths/media-path", "channels/channel/video-mode", "amcp/media-server/port", "@name"] {
+    for path in [
+        "paths/media-path",
+        "channels/channel/video-mode",
+        "amcp/media-server/port",
+        "@name",
+    ] {
         let _ = config::value(root.as_ref(), path);
         let _ = config::find(root.as_ref(), path);
     }

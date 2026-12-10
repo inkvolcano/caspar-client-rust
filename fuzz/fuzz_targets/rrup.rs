@@ -1,7 +1,9 @@
 //! The repository (RRUP) socket: bytes in reads of any size ->
 //! `RrupParser` -> `notification`.
 //!
-//! Besides "no panic": the messages do not depend on how the stream was cut.
+//! Besides "no panic": for valid UTF-8 the messages do not depend on how the
+//! stream was cut. Invalid UTF-8 may: the port keeps Qt's streaming decoder,
+//! which drops a byte after a sequence cut off at the end of a read.
 #![no_main]
 
 use caspar_repository::protocol::{notification, RrupParser};
@@ -21,7 +23,9 @@ fuzz_target!(|data: &[u8]| {
     for piece in rest.chunks(chunk) {
         messages.extend(parser.feed(piece));
     }
-    assert_eq!(messages, expected);
+    if std::str::from_utf8(rest).is_ok() {
+        assert_eq!(messages, expected);
+    }
 
     for message in &messages {
         let _ = notification(message);
