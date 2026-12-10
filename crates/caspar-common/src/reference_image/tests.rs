@@ -34,6 +34,7 @@ fn which_files_are_pictures() {
     );
 }
 
+// difference: common/reference-images-encoded-image-crate-not
 #[test]
 fn storing_and_reading_back() {
     let stored = encode(&frame());

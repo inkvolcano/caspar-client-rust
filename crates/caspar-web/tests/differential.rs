@@ -265,6 +265,9 @@ fn show(line: &str) -> String {
     }
 }
 
+// difference: web/basic-authentication-follows-qt-s-per
+// difference: web/credentials-sent-latin-1
+// difference: web/redirect-whose-next-hop-fails-keeps
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn random_requests_match_the_original() {
     let (scenarios_text, golden, variants_text) = inputs();

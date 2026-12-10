@@ -247,6 +247,7 @@ mod tests {
     use super::*;
     use std::cell::Cell;
 
+    // difference: amcp/resolveipaddress-returns-anything-qhostaddress-accepts-written
     #[test]
     fn an_ip_or_localhost_needs_no_lookup() {
         let mut r = Resolver::new();
@@ -302,6 +303,7 @@ mod tests {
         );
     }
 
+    // difference: amcp/resolveipaddress-waits-most-250-ms
     #[test]
     fn a_lookup_that_hangs_costs_the_caller_only_the_budget() {
         let gate = Arc::new((Mutex::new(false), Condvar::new()));

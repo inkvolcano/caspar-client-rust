@@ -181,13 +181,13 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
 
 - **Light's open menu title is a darker blue.** Qt draws Fusion's highlight
   (#308cc6) under white text there, 3.6:1. It is darkened, keeping its hue,
-  until the text meets WCAG AA, as item 121 does for other text on colour.
+  until the text meets WCAG AA, as item 121 does for other text on colour. <!-- difference: ui/light-s-open-menu-title-darker -->
 - **Light's menus are wide enough for their shortcuts.** The C++ menus cut
-  them off ("Shift" for `Shift+C`); egui sizes the menu to its entries.
+  them off ("Shift" for `Shift+C`); egui sizes the menu to its entries. <!-- difference: ui/light-s-menus-wide-enough-their -->
 - **A panel listed in two layout columns** shows once, in the last column, as
   the original's reparenting leaves it; the layout model still lists it in
   both (`layout::build` matches the C++ data), and `dock::plan` drops the
-  earlier one.
+  earlier one. <!-- difference: ui/panel-listed-two-layout-columns -->
 
 ## Startup guard and OSC remote triggering (`src/startup.rs`, `src/remote.rs`)
 
@@ -311,6 +311,14 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
 - **One player per rundown tab**, as each `RundownTreeWidget` runs its own
   items' timers; a closed tab's timers stop with it. The Shotbox has a player
   of its own. <!-- difference: ui/one-player-per-rundown-tab -->
+- **A gateway into another tab plays there on the window's next pass.** The
+  original's cross-tab signals are direct connections, so the other tab
+  played inside the call that reached the gateway. Here the tab's player
+  hands the gateway to the tabs (`HostedPanels::played`), which execute it in
+  the other tab at the frame's pump, and that tab's own player plays it. The
+  commands go out in the same order. <!-- difference: ui/gateway-into-another-tab-next-pass -->
+- **Linked clones are synced in the frame after a change** (`CoreRundownVm::sync_clones`),
+  as the original queues the sync for the next pass of the event loop. <!-- difference: ui/linked-clones-synced-next-frame -->
 - **Simple Mode's invoke override is dropped**: the row's own invoke runs. <!-- difference: ui/simple-mode-s-invoke-override-dropped -->
 
 ## Accessibility (`src/a11y.rs`)

@@ -635,6 +635,7 @@ mod windows {
 mod tests {
     use super::*;
 
+    // difference: log/client-writes-own-crash-dumps-windows
     #[test]
     fn dump_names_are_client_dumps() {
         for nth in 1..=MAX_DUMPS {
@@ -682,6 +683,7 @@ mod tests {
 mod catch_tests {
     use super::*;
 
+    // difference: log/place-panics-again-written-short
     #[test]
     fn repeats_write_the_first_and_then_powers_of_two() {
         let mut repeats = Repeats::new();
@@ -717,6 +719,7 @@ mod catch_tests {
         );
     }
 
+    // difference: log/panic-does-not-end-client-itself
     #[test]
     fn catch_returns_the_value_or_the_panic() {
         assert_eq!(catch("x", || 5), Ok(5));
@@ -735,6 +738,7 @@ mod catch_tests {
 mod windows_tests {
     use super::*;
 
+    // difference: log/client-writes-own-crash-dumps-windows
     #[test]
     fn writes_a_minidump() {
         let dir = std::env::temp_dir().join(format!("caspar-log-dump-{}", std::process::id()));
