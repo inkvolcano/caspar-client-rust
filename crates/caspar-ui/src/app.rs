@@ -191,6 +191,15 @@ impl CasparApp {
                 ) {
                     return;
                 }
+                if crate::host::ops::OpsHost::run(
+                    command,
+                    &mut self.shell,
+                    &mut self.hosted,
+                    self.services.as_ref(),
+                    chrono::Local::now().naive_local(),
+                ) {
+                    return;
+                }
                 if let Some(&queued) = self.shell.queued.last() {
                     if queued == command {
                         self.shell.status.push(StatusMessage::timed(
@@ -780,7 +789,17 @@ impl eframe::App for CasparApp {
                     viewer.cx.rebuild_layout,
                 )
             });
-        let (writes, rebuild_layout) = central.inner;
+        let (mut writes, rebuild_layout) = central.inner;
+        self.hosted.ops.windows(
+            &ctx,
+            &mut self.hosted.rundown.model,
+            crate::host::ops::OpsConfig {
+                config: &mut self.shell.config,
+                writes: &mut writes,
+            },
+            self.services.as_ref(),
+            local_now.naive_local(),
+        );
         if let Some(services) = &self.services {
             // Panel settings go to the database as the C++ panels write them.
             for (name, value) in &writes {
@@ -796,6 +815,12 @@ impl eframe::App for CasparApp {
         }
         let produced = self.hosted.pump(local_now, self.services.as_ref());
         self.shell.status.extend(produced);
+        crate::host::ops::OpsHost::pump(
+            &mut self.hosted,
+            &mut self.shell,
+            self.services.as_ref(),
+            local_now.naive_local(),
+        );
         crate::host::commands::sync_checks(&mut self.shell, &self.hosted);
         self.overlays(&ctx, central.response.rect);
         self.dialogs(&ctx);

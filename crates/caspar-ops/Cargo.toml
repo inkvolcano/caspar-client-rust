@@ -13,6 +13,7 @@ ui = ["dep:egui"]
 [dependencies]
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 caspar-common = { path = "../caspar-common" }
+caspar-db = { path = "../caspar-db" }
 qtcompat = { path = "../qtcompat" }
 log = "0.4"
 regex = "1"
