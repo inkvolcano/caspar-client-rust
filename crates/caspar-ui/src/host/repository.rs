@@ -50,12 +50,13 @@ pub trait StoryItems: RundownCommand + Sized {
 
 /// What [`StoryItems::read_story`] gives.
 pub struct StoryRead<C> {
+    /// The items read.
     pub items: Vec<ItemData<C>>,
     /// `<allowremotetriggering>` of the `<items>` element.
     pub allow_remote_triggering: Option<bool>,
 }
 
-fn basic_row(row: &caspar_commands::rundown_xml::ItemData) -> ItemData<BasicCommand> {
+pub(crate) fn basic_row(row: &caspar_commands::rundown_xml::ItemData) -> ItemData<BasicCommand> {
     let base = row.command.base();
     let command = BasicCommand {
         channel: base.base_channel(),
@@ -67,6 +68,8 @@ fn basic_row(row: &caspar_commands::rundown_xml::ItemData) -> ItemData<BasicComm
         trigger_bank: base.trigger_bank(),
         story_id: base.story_id().to_string(),
         note: base.note().to_string(),
+        allow_remote_triggering: base.allow_remote_triggering(),
+        remote_trigger_id: base.remote_trigger_id().to_string(),
         ..BasicCommand::default()
     };
     let item = Item::new(
@@ -134,7 +137,10 @@ pub enum Notice {
     /// leaves in `lastParseError`.
     Unreadable(String),
     /// The repository connection came or went.
-    Connection { connected: bool },
+    Connection {
+        /// Whether it is connected now.
+        connected: bool,
+    },
 }
 
 /// What a rundown tab keeps when it was opened from the repository.
@@ -315,6 +321,9 @@ pub struct RepositoryHost {
     shown: Option<(bool, bool)>,
     /// Menu states to apply, set when the active rundown changes.
     menu_dirty: bool,
+    /// Rundown > Reload Rundown as `openRundownFromUrl` (off) and
+    /// `doOpenRundownFromUrl` (on) switch it, not yet given to the window.
+    reload: Option<bool>,
     /// Where repositories listen for RRUP: [`caspar_repository::DEFAULT_PORT`].
     rrup_port: u16,
 }
@@ -336,6 +345,7 @@ impl RepositoryHost {
             source: None,
             shown: None,
             menu_dirty: true,
+            reload: None,
             rrup_port: caspar_repository::DEFAULT_PORT,
         }
     }
@@ -389,12 +399,17 @@ impl RepositoryHost {
     }
 
     /// The menu states to apply, once after each change of the active
-    /// rundown ([`menu_state`]).
-    pub fn take_menu_state(&mut self) -> Option<[(Command, bool); 4]> {
-        if !std::mem::take(&mut self.menu_dirty) {
-            return None;
+    /// rundown ([`menu_state`]), and Reload Rundown off while a repository
+    /// rundown downloads and on once it landed (`ReloadRundownMenuEvent`).
+    pub fn take_menu_state(&mut self) -> Option<Vec<(Command, bool)>> {
+        let mut states = Vec::new();
+        if std::mem::take(&mut self.menu_dirty) {
+            states.extend(menu_state(self.source.is_some()));
         }
-        Some(menu_state(self.source.is_some()))
+        if let Some(on) = self.reload.take() {
+            states.push((Command::ReloadRundown, on));
+        }
+        (!states.is_empty()).then_some(states)
     }
 
     /// The menu commands that are the host's: *Open Rundown from
@@ -446,6 +461,9 @@ impl RepositoryHost {
             self.client.clone(),
         ));
         self.menu_dirty = true;
+        // openRundownFromUrl: `ReloadRundownMenuEvent(false)` until the
+        // download lands.
+        self.reload = Some(false);
         self.sync(tabs);
         vec![StatusMessage::new("Opening rundown...")]
     }
@@ -476,7 +494,9 @@ impl RepositoryHost {
                 Notice::Unreadable(text) => {
                     messages.push(StatusMessage::timed(text, 5000).important())
                 }
-                Notice::Loaded | Notice::Connection { .. } => {}
+                // doOpenRundownFromUrl: `ReloadRundownMenuEvent(true)`.
+                Notice::Loaded => self.reload = Some(true),
+                Notice::Connection { .. } => {}
             }
         }
         self.sync(tabs);
@@ -589,7 +609,7 @@ mod tests {
         assert!(tab.rundown.take_effects().is_empty());
         assert_eq!(tab.state, None);
         assert_eq!(host.run(Command::Play, &config, &mut tab), Handled::No);
-        assert_eq!(host.take_menu_state(), Some(menu_state(false)));
+        assert_eq!(host.take_menu_state(), Some(menu_state(false).to_vec()));
         assert_eq!(host.take_menu_state(), None);
     }
 }

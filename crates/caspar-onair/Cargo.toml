@@ -1,20 +1,34 @@
 [package]
 name = "caspar-onair"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish = false
 
 [dependencies]
-tokio = { version = "1.54.1", features = ["sync", "time", "rt", "macros"] }
+tokio = { workspace = true, features = ["sync", "time", "rt", "macros"] }
+chrono = { workspace = true }
 tracing = "0.1.44"
-chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+caspar-commands = { path = "../caspar-commands" }
 caspar-common = { path = "../caspar-common" }
 caspar-playout = { path = "../caspar-playout" }
 caspar-rundown = { path = "../caspar-rundown" }
+# Gateways that lead to another tab (gateway.rs); without the URL download.
+caspar-rundown-tabs = { path = "../caspar-rundown-tabs", default-features = false }
 caspar-core = { path = "../caspar-core" }
 caspar-db = { path = "../caspar-db" }
 caspar-amcp = { path = "../caspar-amcp" }
+caspar-log = { path = "../caspar-log" }
 
 [dev-dependencies]
-tokio = { version = "1.54.1", features = ["sync", "time", "rt", "rt-multi-thread", "macros", "net", "io-util", "test-util"] }
-tempfile = "3"
+tokio = { workspace = true, features = [
+    "sync",
+    "time",
+    "rt",
+    "rt-multi-thread",
+    "macros",
+    "net",
+    "io-util",
+    "test-util",
+] }
+tempfile = { workspace = true }

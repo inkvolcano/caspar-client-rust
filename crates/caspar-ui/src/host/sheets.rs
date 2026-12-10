@@ -19,7 +19,7 @@
 //! screenshots) the settings are in memory and nothing is fetched.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, Mutex};
 
 use caspar_amcp::commands;
 use caspar_core::events::ChannelActivityEvent as ChannelActivity;
@@ -30,18 +30,19 @@ use caspar_panel_rundown::RundownViewModel;
 use caspar_panel_status::activity::ActivityPanel;
 use caspar_panel_status::http_log::HttpLogPanel;
 use caspar_panel_status::performance::SheetsKeyUsage;
-use caspar_sheets::cache_server::{self, CacheContext, SheetCacheServer};
+use caspar_panel_status::server_status::{CacheStatus, RelayStatus};
+use caspar_sheets::cache_server::{self, SheetCacheServer};
 use caspar_sheets::panel::{SheetsHost, SheetsPanelModel};
 use caspar_sheets::panel_ui::SheetsPanel;
-use caspar_sheets::project::SheetsProjectRegistry;
-use caspar_sheets::resolver::SheetDataResolver;
+use caspar_sheets::relay::{self, RelayClient};
 use caspar_sheets::run_sheet::{self, Row, RunSheetSource};
-use caspar_sheets::{InstallerPacks, MemorySettings, Settings};
+use caspar_sheets::{InstallerPacks, Settings};
 use eframe::egui::{self, Align2};
 
 use crate::hosted::HostedPanels;
 use crate::menu::Command;
 use crate::services::Services;
+use crate::settings_services::sheets::SheetsServices;
 use crate::shell::Shell;
 
 /// The commands this module runs.
@@ -55,25 +56,39 @@ pub const EXPORT_TITLE: &str = "Export Run Sheet";
 pub enum SheetsEffect {
     /// `EventManager::fireChannelActivityEvent`.
     ChannelActivity {
+        /// Channel.
         channel: i32,
+        /// Layer.
         layer: i32,
+        /// Item label.
         label: String,
+        /// Item type.
         kind: String,
+        /// Whether it went on air.
         on_air: bool,
     },
     /// `EventManager::playoutAction`, for the as-run lines in the HTTP log.
     PlayoutAction {
+        /// What was done.
         action: String,
+        /// Item label.
         label: String,
+        /// Server name.
         device: String,
+        /// Channel.
         channel: i32,
+        /// Layer.
         layer: i32,
     },
     /// `HttpResponseLog::logResponse`.
     Response {
+        /// HTTP method.
         method: String,
+        /// Request URL.
         url: String,
+        /// Status code.
         status: i32,
+        /// Response body.
         body: String,
     },
 }
@@ -187,29 +202,30 @@ impl SheetsHost for ShellSheetsHost {
 
 /// The Sheets panel and what runs behind it.
 pub struct HostedSheets {
+    /// The Sheets panel.
     pub panel: SheetsPanel,
     /// The client's settings (the database), or settings in memory.
     pub settings: Arc<dyn Settings>,
     effects: Arc<Mutex<Vec<SheetsEffect>>>,
-    cache_server: Arc<SheetCacheServer>,
+    /// The cache server, project registry and resolver, shared with the
+    /// Settings dialog (`crate::settings_services::sheets`).
+    pub services: SheetsServices,
+    /// `RelayClient`: template packs pulled from a relay or GitHub. Only
+    /// with a runtime; its timer runs once [`HostedSheets::start_relay`]
+    /// was called.
+    relay: Option<RelayClient>,
     runtime: Option<tokio::runtime::Handle>,
     /// Export Run Sheet could not write: the warning's text, until closed.
     pub warning: Option<String>,
-    /// `SheetsProjectRegistry::getInstance()`: what the resolver reads.
-    projects: Arc<RwLock<SheetsProjectRegistry>>,
 }
 
 impl HostedSheets {
-    /// The Sheets projects the resolver reads, shared with Settings.
-    pub fn projects(&self) -> Arc<RwLock<SheetsProjectRegistry>> {
-        self.projects.clone()
-    }
-
     /// The panel over the running client when there is one, otherwise over
-    /// settings in memory with nothing fetched.
-    pub fn new(services: Option<&Services>) -> Self {
+    /// settings in memory with nothing fetched. As `Main.cpp`, the cache
+    /// server and the relay's poll start here unless this is a safe start.
+    pub fn new(services: Option<&Services>, safe_start: bool) -> Self {
         let effects = Arc::new(Mutex::new(Vec::new()));
-        let (settings, host, runtime): (Arc<dyn Settings>, _, _) = match services {
+        let (sheets, host) = match services {
             Some(services) => {
                 let core = &services.core;
                 let host = ShellSheetsHost {
@@ -217,74 +233,124 @@ impl HostedSheets {
                     database: Some(core.database.clone()),
                     effects: effects.clone(),
                 };
-                (core.database.clone(), host, core.handle())
+                let sheets = services
+                    .sheets()
+                    .cloned()
+                    .unwrap_or_else(|| SheetsServices::new(core.database.clone(), core.handle()));
+                (sheets, host)
             }
             None => (
-                Arc::new(MemorySettings::new()),
+                SheetsServices::in_memory(),
                 ShellSheetsHost {
                     devices: None,
                     database: None,
                     effects: effects.clone(),
                 },
-                None,
             ),
         };
-        Self::with(settings, Arc::new(host), runtime, effects)
+        let hosted = Self::with(sheets, Arc::new(host), effects);
+        if !safe_start {
+            hosted.start_cache_server();
+            hosted.start_relay();
+        }
+        hosted
     }
 
     fn with(
-        settings: Arc<dyn Settings>,
+        sheets: SheetsServices,
         host: Arc<dyn SheetsHost>,
-        runtime: Option<tokio::runtime::Handle>,
         effects: Arc<Mutex<Vec<SheetsEffect>>>,
     ) -> Self {
-        let registry = Arc::new(RwLock::new(SheetsProjectRegistry::new()));
-        let resolver = SheetDataResolver::new(settings.clone(), registry.clone());
-        let cache_server = Arc::new(SheetCacheServer::new());
-        if let Some(runtime) = &runtime {
-            let _entered = runtime.enter();
-            resolver.start();
-        }
-        let model = SheetsPanelModel::new(settings.clone(), resolver, host, runtime.clone());
-        let hosted = Self {
+        let runtime = sheets.runtime();
+        let settings = sheets.settings.clone();
+        let relay = runtime.as_ref().map(|_| {
+            let packs = Arc::new(InstallerPacks::new(settings.clone()));
+            let relay = RelayClient::new(settings.clone(), packs);
+            // MainWindow's constructor: `RelayClient::setClientVersion`.
+            use crate::shell::version::{DEV_BUILD_ID, MAJOR, MINOR, REVISION};
+            relay.set_client_version(&format!("{MAJOR}.{MINOR}.{REVISION}"), DEV_BUILD_ID);
+            relay
+        });
+        let model = SheetsPanelModel::new(settings, sheets.resolver.clone(), host, runtime.clone());
+        Self {
             panel: SheetsPanel::new(model),
-            settings,
+            settings: sheets.settings.clone(),
             effects,
-            cache_server,
+            services: sheets,
+            relay,
             runtime,
             warning: None,
-            projects: registry,
-        };
-        hosted.start_cache_server();
-        hosted
+        }
+    }
+
+    /// `RelayClient::start`: (re)builds the poll timer on the settings as
+    /// they are now; stops it when the relay is off. Nothing without a
+    /// runtime.
+    pub fn start_relay(&self) {
+        if let (Some(relay), Some(runtime)) = (&self.relay, &self.runtime) {
+            let _entered = runtime.enter();
+            relay.start();
+        }
+    }
+
+    /// What the Server Status panel's cache and relay rows read, as a handle
+    /// that outlives this frame's borrow of the panels.
+    pub fn status(&self) -> SheetStatus {
+        SheetStatus {
+            settings: self.settings.clone(),
+            cache_server: self.services.server.clone(),
+            relay: self.relay.clone(),
+            runtime: self.runtime.clone(),
+        }
+    }
+
+    /// Other > Sheet Cache Bypass is greyed while the cache is off, read as
+    /// the menu opens (`otherMenu` `aboutToShow`).
+    pub fn bypass_menu_enabled(&self) -> bool {
+        cache_server::is_enabled(&*self.settings)
+    }
+
+    /// The resolver and runtime the Inspector's expected-row box reads through.
+    pub fn inspector_link(&self) -> crate::host::inspector::SheetsLink {
+        crate::host::inspector::SheetsLink {
+            resolver: self.panel.model.resolver.clone(),
+            runtime: self.runtime.clone(),
+        }
+    }
+
+    /// The Sheets projects the resolver reads (`SheetsProjectRegistry::getInstance()`),
+    /// the same registry Settings writes to.
+    pub fn projects(
+        &self,
+    ) -> Arc<std::sync::RwLock<caspar_sheets::project::SheetsProjectRegistry>> {
+        self.services.registry.clone()
     }
 
     /// `SheetCacheServer::start`: listens when the cache, template push or
     /// the live run sheet is switched on; does nothing when it already runs
     /// or there is no runtime.
     pub fn start_cache_server(&self) {
-        let Some(runtime) = &self.runtime else {
-            return;
-        };
-        let ctx = CacheContext {
-            settings: self.settings.clone(),
-            resolver: self.panel.model.resolver.clone(),
-            packs: Arc::new(InstallerPacks::new(self.settings.clone())),
-            run_sheet: None,
-        };
-        let server = self.cache_server.clone();
-        runtime.spawn(async move {
-            if let Err(e) = server.start(ctx).await {
-                log::warn!("The sheet cache server could not start: {e}");
-            }
-        });
+        self.services.start_web_server();
+    }
+
+    /// `RelayClient::stop`, on the way out: no more polling.
+    pub fn stop_relay(&self) {
+        if let Some(relay) = &self.relay {
+            relay.stop();
+        }
+    }
+
+    /// `SheetCacheServer::stop`, on the way out: the port is let go.
+    pub fn stop_cache_server(&self) {
+        self.services.server.stop();
     }
 
     /// The port the cache server listens on, 0 when it does not run.
     pub fn cache_port(&self) -> u16 {
-        self.cache_server.listening_port()
+        self.services.listening_port()
     }
 
+    /// Draws the panel.
     pub fn ui(&mut self, ui: &mut egui::Ui) {
         self.panel.ui(ui);
     }
@@ -379,6 +445,73 @@ impl HostedSheets {
             });
         if !open || ok {
             self.warning = None;
+        }
+    }
+}
+
+/// The sheet cache and the relay as `ServerStatusPanelWidget` reads them
+/// (`updateCacheStatus`, `updateRelayStatus`) and the two buttons on their
+/// rows. Cheap to clone: every part is shared.
+#[derive(Clone)]
+pub struct SheetStatus {
+    settings: Arc<dyn Settings>,
+    cache_server: Arc<SheetCacheServer>,
+    relay: Option<RelayClient>,
+    runtime: Option<tokio::runtime::Handle>,
+}
+
+impl SheetStatus {
+    /// `SheetCacheServer::isEnabled`, `isRunning`, `isBypassing` and
+    /// `configuredPort` (the configured port, not the one bound: a cache
+    /// that could not bind still names the port it wanted).
+    pub fn cache(&self) -> CacheStatus {
+        let s = &*self.settings;
+        CacheStatus {
+            enabled: cache_server::is_enabled(s),
+            listening: self.cache_server.is_running(),
+            bypassing: cache_server::is_bypassing(s),
+            port: i32::from(cache_server::configured_port(s)),
+        }
+    }
+
+    /// The row's switch: `SheetCacheServer::setBypassing`.
+    pub fn set_bypassing(&self, bypassing: bool) {
+        cache_server::set_bypassing(&*self.settings, bypassing);
+    }
+
+    /// `RelayClient::isEnabled`, `isBusy`, `lastRun`, `lastCheckOk`,
+    /// `isGitHub`, `sourceLabel` and `lastSummary`; `now` is the local time
+    /// `lastRun().secsTo(currentDateTime())` counts to.
+    pub fn relay(&self, now: chrono::DateTime<chrono::Local>) -> RelayStatus {
+        let s = &*self.settings;
+        let (busy, ran, ok, summary) = match &self.relay {
+            Some(r) => (
+                r.is_busy(),
+                r.last_run(),
+                r.last_check_ok(),
+                r.last_summary(),
+            ),
+            None => (false, None, true, String::new()),
+        };
+        RelayStatus {
+            enabled: relay::is_enabled(s),
+            busy,
+            is_github: relay::is_github(s),
+            seconds_since_last_run: ran.map(|ran| (now - ran).num_seconds()),
+            last_check_ok: ok,
+            source_label: relay::source_label(s),
+            last_summary: summary,
+        }
+    }
+
+    /// The row's Check button: `RelayClient::checkNow`, which does nothing
+    /// while a check runs or nothing is configured.
+    pub fn relay_check_now(&self) {
+        if let (Some(relay), Some(runtime)) = (&self.relay, &self.runtime) {
+            let relay = relay.clone();
+            runtime.spawn(async move {
+                relay.check_now().await;
+            });
         }
     }
 }
@@ -696,12 +829,7 @@ mod tests {
             database: None,
             effects: effects.clone(),
         };
-        let mut sheets = HostedSheets::with(
-            Arc::new(MemorySettings::new()),
-            Arc::new(host),
-            None,
-            effects,
-        );
+        let mut sheets = HostedSheets::with(SheetsServices::in_memory(), Arc::new(host), effects);
         let mut activity = ActivityPanel::new(ActivitySettings::from_config("", "", "", ""));
         let mut http_log = HttpLogPanel::new(HttpLog::from_config("false", "true"), false);
         let host = &sheets.panel.model.host;
@@ -719,9 +847,8 @@ mod tests {
     fn a_button_sends_cg_add_to_the_projects_server() {
         let recorder = Arc::new(Recorder(Mutex::new(Vec::new())));
         let mut sheets = HostedSheets::with(
-            Arc::new(MemorySettings::new()),
+            SheetsServices::in_memory(),
             recorder.clone(),
-            None,
             Arc::default(),
         );
         let model = &mut sheets.panel.model;
@@ -766,7 +893,7 @@ mod tests {
 
     #[test]
     fn usage_maps_to_the_performance_panels_type() {
-        let sheets = HostedSheets::new(None);
+        let sheets = HostedSheets::new(None, false);
         let (usage, limit) = sheets.usage();
         assert!(usage.is_empty());
         assert_eq!(limit, 60);

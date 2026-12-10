@@ -54,6 +54,7 @@ Severity:
 | 30 | Rundown | Minor | A carriage return inside a saved value is lost the next time the file opens | a value containing `&#13;` or a pasted CR |
 | 30 | Server config | Minor | Saving a server config turns tabs and line breaks written as `&#9;`/`&#10;`/`&#13;` in attribute values (and `&#13;` in text) into spaces or line feeds | a hand-edited config |
 | 31 | Server config | Minor | Saving a server config that uses a namespace prefix writes a file that no longer opens | a config with `xmlns:` declarations |
+| 36 | Packaging | Minor | CasparCG Template Push is in no release package, though the docs say it sits beside the client | every release |
 
 ## 1. AMCP: the client goes deaf to a server after a `400` reply
 
@@ -397,11 +398,16 @@ Severity:
 - **Effect:** every edit to a linked Template clone adds another copy of all
   its template data rows to the other members, so after a few edits a clone
   sends the same `<componentData>` fields several times; HTTP items send their
-  key/value pairs several times. Opening a rundown is not affected (the
-  commands start empty).
-- **Rust:** kept as the original does it (caspar-commands DIFFERENCES.md), so
-  files and behaviour match. Fixing it means clearing the models before
-  reading, in both clients; nick to decide.
+  key/value pairs several times. Opening, pasting or undoing also triggers it:
+  every row read with a clone group id queues a sync of its group
+  (`RundownWidgetHelper::setupCloneSupport` hooks `propertyChanged` before
+  `readProperties` runs), so opening a rundown with two linked Template clones
+  holding one data row each leaves them with three and two rows
+  (`oracle/clone_sync`, case `opening-two-template-clones`).
+- **Rust:** kept as the original does it (caspar-commands DIFFERENCES.md;
+  `caspar_rundown::clone_sync` runs the syncs at the same moments), so files
+  and behaviour match. Fixing it means clearing the models before reading, in
+  both clients; nick to decide.
 
 ## 30. Rundown: a carriage return inside a value does not survive save and open
 
@@ -455,6 +461,21 @@ Severity:
   `xmlns`/`xmlns:prefix` attributes) and keep `reader.qualifiedName()` for
   writing.
 - **Rust:** keeps both; found by the `server_config_xml` fuzz target.
+
+## 36. Packaging: Template Push is in no release package
+
+- **Where:** `src/Push/CMakeLists.txt` has no `install()` rule, so CPack
+  leaves the tool out of the deb, and `tools/build-macos.sh` moves only
+  `casparcg-client.app` into the dmg. On Windows `tools/build-windows.bat` and
+  `tools/publish-build.ps1` zip `build\Release`, while the tool builds to
+  `build\Push\Release`.
+- **Effect:** README, CHANGES and `tools/php/SETUP.md` tell users to open
+  CasparCG Template Push "beside the client", but no download has it; it has
+  to be built from source.
+- **Fix in C++:** an `install(TARGETS templatepush ...)` rule and copying
+  `build\Push\Release\CasparCG Template Push.exe` into the zip folder.
+- **Rust port:** ships it in the Windows zip, the deb and the dmgs, beside the
+  client (`packaging/push/`, `crates/caspar-push/DIFFERENCES.md`).
 
 ## Kept up to date
 

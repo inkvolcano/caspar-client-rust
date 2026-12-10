@@ -20,12 +20,20 @@
 //!   dump exists even where WER's LocalDumps is not set up; WER still records
 //!   the crash as before.
 //!
-//! At most [`MAX_DUMPS`] dumps are written per run.
+//! - A panic caught by [`catch`] (a panel's drawing code, say) is written the
+//!   same way but as a `[C]` line naming what was running, and the client
+//!   carries on. A place that panics again is written as one line on its 2nd,
+//!   4th, 8th... time ([`Repeats`]), so a panel that fails on every frame
+//!   does not fill the log.
+//!
+//! At most [`MAX_DUMPS`] dumps are written per run, and only on the first
+//! panic at a place.
 
-use std::panic::PanicHookInfo;
+use std::cell::RefCell;
+use std::panic::{AssertUnwindSafe, PanicHookInfo};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 use crate::line::Level;
 use crate::logger;
@@ -105,25 +113,178 @@ pub fn install_with(folder: Option<PathBuf>) {
     let _ = FOLDER.set(folder);
     std::panic::set_hook(Box::new(|info| {
         let thread = std::thread::current();
-        let backtrace = std::backtrace::Backtrace::force_capture().to_string();
-        let text = panic_text(
-            thread.name(),
-            info.location().map(|l| l.to_string()),
-            &payload_text(info),
-            &backtrace,
-        );
-        logger::write(Level::Fatal, &text);
-        if let Some(Some(folder)) = FOLDER.get() {
-            if let Some(path) = write_dump(folder, None) {
-                logger::write(
-                    Level::Fatal,
-                    &format!("Crash dump written to {}", path.display()),
-                );
+        let location = info.location().map(|l| l.to_string());
+        let message = payload_text(info);
+        let context = CONTEXT.with(|c| c.borrow().last().cloned());
+        LAST.with(|last| {
+            *last.borrow_mut() = Some(Caught {
+                message: message.clone(),
+                location: location.clone(),
+            })
+        });
+        // Caught by [`catch`]: the client goes on, so it is not an `[F]`.
+        let level = if context.is_some() {
+            Level::Critical
+        } else {
+            Level::Fatal
+        };
+        let key = location.clone().unwrap_or_default();
+        let seen = REPEATS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .record(&key);
+        match seen {
+            Seen::First => {
+                let backtrace = std::backtrace::Backtrace::force_capture().to_string();
+                let mut text = panic_text(thread.name(), location.clone(), &message, &backtrace);
+                if let Some(context) = &context {
+                    text.push_str(&caught_note(context));
+                }
+                logger::write(level, &text);
+                if let Some(Some(folder)) = FOLDER.get() {
+                    if let Some(path) = write_dump(folder, None) {
+                        logger::write(level, &format!("Crash dump written to {}", path.display()));
+                    }
+                }
             }
+            Seen::Again(times) => logger::write(
+                level,
+                &repeat_text(thread.name(), location, &message, times, context.as_deref()),
+            ),
+            Seen::Quiet => {}
         }
     }));
     #[cfg(windows)]
     windows::install_filter();
+}
+
+/// What [`catch`] caught: the panic's message and where it happened.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Caught {
+    /// The panic's message (`index out of bounds: ...`).
+    pub message: String,
+    /// `src/file.rs:12:5`, when the panic hook saw it.
+    pub location: Option<String>,
+}
+
+impl std::fmt::Display for Caught {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.location {
+            Some(location) => write!(f, "{} ({location})", self.message),
+            None => f.write_str(&self.message),
+        }
+    }
+}
+
+thread_local! {
+    /// What the code running under [`catch`] on this thread is, innermost last.
+    static CONTEXT: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    /// The last panic the hook saw on this thread.
+    static LAST: RefCell<Option<Caught>> = const { RefCell::new(None) };
+}
+
+static REPEATS: Mutex<Repeats> = Mutex::new(Repeats::new());
+
+/// Runs `f`, and if it panics, returns what panicked instead of unwinding
+/// further. `context` names what was running (`the Library panel`): the
+/// panic hook writes it with the panic, as a `[C]` line rather than `[F]`,
+/// because the client carries on.
+///
+/// The state `f` was changing may be half changed. The caller must not trust
+/// it: the panel guard in `caspar-ui` stops drawing a panel that panicked
+/// until the operator asks for it again.
+///
+/// Needs `panic = "unwind"`, which every profile of the workspace uses; with
+/// `abort` the process ends at the panic.
+pub fn catch<R>(context: &str, f: impl FnOnce() -> R) -> Result<R, Caught> {
+    CONTEXT.with(|c| c.borrow_mut().push(context.to_string()));
+    LAST.with(|last| last.borrow_mut().take());
+    let result = std::panic::catch_unwind(AssertUnwindSafe(f));
+    CONTEXT.with(|c| c.borrow_mut().pop());
+    result.map_err(|payload| {
+        LAST.with(|last| last.borrow_mut().take())
+            .unwrap_or_else(|| Caught {
+                // No hook installed (a test): the payload alone.
+                message: payload
+                    .downcast_ref::<&str>()
+                    .map(|s| (*s).to_string())
+                    .or_else(|| payload.downcast_ref::<String>().cloned())
+                    .unwrap_or_else(|| "Box<dyn Any>".to_string()),
+                location: None,
+            })
+    })
+}
+
+/// The line under a caught panic's report.
+pub fn caught_note(context: &str) -> String {
+    format!("\nCaught in {context}; the client keeps running.")
+}
+
+/// The one line written when a place panics again.
+pub fn repeat_text(
+    thread: Option<&str>,
+    location: Option<String>,
+    payload: &str,
+    times: usize,
+    context: Option<&str>,
+) -> String {
+    let mut text = format!(
+        "thread '{}' panicked at {} again ({times} times): {}",
+        thread.unwrap_or("<unnamed>"),
+        location.unwrap_or_else(|| "<unknown>".into()),
+        payload.lines().next().unwrap_or_default()
+    );
+    if let Some(context) = context {
+        text.push_str(&format!(" (caught in {context})"));
+    }
+    text
+}
+
+/// How often a place has panicked, so a panel that panics on every frame
+/// does not fill the log: the first panic is written in full, with its
+/// backtrace and a dump; after that only the 2nd, 4th, 8th... as one line.
+#[derive(Debug, Default)]
+pub struct Repeats {
+    counts: Vec<(String, usize)>,
+}
+
+/// What [`Repeats::record`] says to write.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Seen {
+    /// Never seen: the full report.
+    First,
+    /// Seen this many times, a power of two: one line.
+    Again(usize),
+    /// Nothing.
+    Quiet,
+}
+
+impl Repeats {
+    /// Nothing seen yet.
+    pub const fn new() -> Self {
+        Repeats { counts: Vec::new() }
+    }
+
+    /// Counts one panic at `location`.
+    pub fn record(&mut self, location: &str) -> Seen {
+        let times = match self.counts.iter_mut().find(|(l, _)| l == location) {
+            Some((_, count)) => {
+                *count += 1;
+                *count
+            }
+            None => {
+                self.counts.push((location.to_string(), 1));
+                1
+            }
+        };
+        if times == 1 {
+            Seen::First
+        } else if times.is_power_of_two() {
+            Seen::Again(times)
+        } else {
+            Seen::Quiet
+        }
+    }
 }
 
 /// Writes a dump of this process into `folder`, unless [`MAX_DUMPS`] have
@@ -287,6 +448,59 @@ mod tests {
             panic_text(None, None, "x", ""),
             "thread '<unnamed>' panicked at <unknown>:\nx"
         );
+    }
+}
+
+#[cfg(test)]
+mod catch_tests {
+    use super::*;
+
+    #[test]
+    fn repeats_write_the_first_and_then_powers_of_two() {
+        let mut repeats = Repeats::new();
+        let seen: Vec<Seen> = (0..9).map(|_| repeats.record("a.rs:1:1")).collect();
+        assert_eq!(
+            seen,
+            [
+                Seen::First,
+                Seen::Again(2),
+                Seen::Quiet,
+                Seen::Again(4),
+                Seen::Quiet,
+                Seen::Quiet,
+                Seen::Quiet,
+                Seen::Again(8),
+                Seen::Quiet,
+            ]
+        );
+        assert_eq!(repeats.record("b.rs:1:1"), Seen::First);
+    }
+
+    #[test]
+    fn repeat_text_shape() {
+        assert_eq!(
+            repeat_text(
+                Some("main"),
+                Some("src/x.rs:3:5".into()),
+                "boom\nmore",
+                4,
+                Some("the Library panel")
+            ),
+            "thread 'main' panicked at src/x.rs:3:5 again (4 times): boom (caught in the Library panel)"
+        );
+    }
+
+    #[test]
+    fn catch_returns_the_value_or_the_panic() {
+        assert_eq!(catch("x", || 5), Ok(5));
+        let caught = catch("x", || -> i32 { panic!("bad {}", 1) }).unwrap_err();
+        assert_eq!(caught.message, "bad 1");
+        // Nested: the inner one is caught, the outer goes on.
+        let outer = catch("outer", || {
+            let inner = catch("inner", || panic!("inner"));
+            inner.is_err()
+        });
+        assert_eq!(outer, Ok(true));
     }
 }
 

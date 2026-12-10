@@ -10,15 +10,20 @@ use caspar_common::rundown_timing::{clip_seconds, duration_seconds, over_by, par
 /// A row the bar counts, in play order, with its length in seconds.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Leaf {
+    /// The row.
     pub item: ItemId,
+    /// Its length in seconds.
     pub seconds: f64,
 }
 
 /// The bar's figures for one rundown.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Timing {
+    /// The rows counted, in play order.
     pub leaves: Vec<Leaf>,
+    /// The whole rundown's length.
     pub total_seconds: f64,
+    /// What is left from the selected row.
     pub remaining_seconds: f64,
     /// Each group's worked-out length: the sum of what is in it, whether or
     /// not its own Duration stands for it. Shown on the group's row.

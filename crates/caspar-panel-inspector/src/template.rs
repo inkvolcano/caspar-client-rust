@@ -53,10 +53,12 @@ pub enum Tone {
     Amber,
     /// rgb(140, 140, 140).
     Grey,
+    /// The text colour.
     Normal,
 }
 
 impl Tone {
+    /// The colour to draw in.
     pub fn colour(self, ui: &egui::Ui) -> egui::Color32 {
         match self {
             Tone::Blue => egui::Color32::from_rgb(150, 180, 215),
@@ -80,8 +82,11 @@ pub enum ExpectedLine {
 /// What `renderExpectedRow` puts in the box.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExpectedRender {
+    /// The lines.
     pub lines: Vec<ExpectedLine>,
+    /// The status line under them.
     pub status: String,
+    /// Some block got fewer lines than it asked for.
     pub any_short: bool,
 }
 
@@ -256,14 +261,17 @@ impl Default for TemplateSection {
 }
 
 impl TemplateSection {
+    /// An empty section.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// The template field rows.
     pub fn rows(&self) -> &[KeyValue] {
         &self.table.rows
     }
 
+    /// The number the next new field is named with.
     pub fn field_counter(&self) -> usize {
         self.field_counter
     }
@@ -316,7 +324,7 @@ impl TemplateSection {
     /// `addTemplateData`: a value dropped from elsewhere replaces the table
     /// with a single `f0` row.
     pub fn add_template_data(&mut self, cx: &mut Ctx, value: &str, stored_data: bool) {
-        if self.library.as_ref().map(|l| l.kind.as_str())
+        if self.library.as_ref().map(|l| l.r#type.as_str())
             != Some(crate::deps::rundown_type::TEMPLATE)
         {
             return;

@@ -36,9 +36,13 @@ use crate::color::Rgba;
 use qss::{Fill, Stylesheet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// The three themes the original ships.
 pub enum Theme {
+    /// `Curve`.
     Curve,
+    /// `Flat`.
     Flat,
+    /// `Light`.
     Light,
 }
 
@@ -100,6 +104,7 @@ impl Theme {
     /// The names Settings offers and stores in the `Theme` row.
     pub const ALL: [Theme; 3] = [Theme::Curve, Theme::Flat, Theme::Light];
 
+    /// The name Settings shows and stores.
     pub fn name(self) -> &'static str {
         match self {
             Theme::Curve => "Curve",
@@ -136,6 +141,7 @@ impl Theme {
         sheet
     }
 
+    /// The theme's colours, read from its stylesheets.
     pub fn palette(self) -> Palette {
         static PALETTES: [OnceLock<Palette>; 3] =
             [OnceLock::new(), OnceLock::new(), OnceLock::new()];
@@ -259,6 +265,7 @@ impl Palette {
         }
     }
 
+    /// egui's visuals for the theme.
     pub fn visuals(&self) -> egui::Visuals {
         let c = |c: Rgba| c.to_color32();
         let mut v = if self.dark {
@@ -457,10 +464,15 @@ pub const FACES: [(&str, &[u8]); 10] = [
 /// Open Sans weights, as a stylesheet's `font-weight` picks them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Weight {
+    /// 300.
     Light,
+    /// 400.
     Regular,
+    /// 600.
     Semibold,
+    /// 700.
     Bold,
+    /// 800.
     ExtraBold,
 }
 

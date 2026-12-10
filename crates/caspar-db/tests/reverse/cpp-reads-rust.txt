@@ -1,0 +1,362 @@
+OK
+DatabaseVersion = Configuration{131|DatabaseVersion|262}
+TwiceStored = Configuration{133|TwiceStored|second}
+EmptySetting = Configuration{134|EmptySetting|}
+PreviewLegacyMode = Configuration{90|PreviewLegacyMode|false}
+MeterPeakHold = Configuration{0||}
+NetworkCache = Configuration{25|NetworkCache|C:\Users\Öffentlich\cache}
+getAllConfigurations -> 138
+  ActiveIndicatorPerChannel=true
+  ActivityGrowMode=grow
+  AllowShellCommands=false
+  AutoRefreshLibrary=false
+  AutoSaveEnabled=true
+  AutoSaveMinutes=3
+  ClockTimezone1=Local
+  ClockTimezone2=UTC
+  DatabaseVersion=262
+  DelayType=Milliseconds
+  DisableAudioInStream=true
+  DisableInAndOutPoints=true
+  DisconnectMode=ask
+  EmptySetting=
+  EnableOscInputControl=true
+  EnableOscInputMonitor=true
+  EnableOscInputWebSocket=true
+  FontSize=13
+  GpiBaudRate=115200
+  GpiSerialPort=COM1
+  HideWhatsNew=false
+  HotkeyBank1=Ctrl+1
+  HotkeyBank1Alt=
+  HotkeyBank2=Ctrl+2
+  HotkeyBank2Alt=
+  HotkeyBank3=Ctrl+3
+  HotkeyBank3Alt=
+  HotkeyBank4=Ctrl+4
+  HotkeyBank4Alt=
+  HotkeyBank5=Ctrl+5
+  HotkeyBank5Alt=
+  HotkeyBank6=Ctrl+6
+  HotkeyBank6Alt=
+  HotkeyBank7=Ctrl+7
+  HotkeyBank7Alt=
+  HotkeyBank8=Ctrl+8
+  HotkeyBank8Alt=
+  HotkeyBank9=Ctrl+9
+  HotkeyBank9Alt=
+  HotkeyClear=F10
+  HotkeyClearAlt=
+  HotkeyClearChannel=F12
+  HotkeyClearChannelAlt=
+  HotkeyClearVideoLayer=F11
+  HotkeyClearVideoLayerAlt=
+  HotkeyInvoke=F7
+  HotkeyInvokeAlt=
+  HotkeyLoad=F3
+  HotkeyLoadAlt=
+  HotkeyNext=F5
+  HotkeyNextAlt=
+  HotkeyPauseResume=F4
+  HotkeyPauseResumeAlt=
+  HotkeyPlay=F2
+  HotkeyPlayAlt=
+  HotkeyPlayNow=
+  HotkeyPlayNowAlt=
+  HotkeyPreview=F8
+  HotkeyPreviewAlt=
+  HotkeyStop=F1
+  HotkeyStopAlt=
+  HotkeyToggleAutostep=Ctrl+Shift+N
+  HotkeyToggleAutostepAlt=
+  HotkeyTogglePreview=Ctrl+P
+  HotkeyTogglePreviewAlt=
+  HotkeyUpdate=F6
+  HotkeyUpdateAlt=
+  LayoutColumnOrder=panel1,mainwindow,panel2
+  LayoutPanel1=AudioLevels,Library,StatusBar
+  LayoutPanel2=Clock,ServerStatus,Activity,TriggerBanks,HttpLog,Inspector
+  LayoutPanel3=
+  LayoutPanel4=
+  LayoutRows=Library=1;Rundown=1
+Inspector=0
+  LogLevel=-1
+  MarkUsedItems=false
+  NdiRestoreOutputs=true
+  NetworkCache=C:\Users\Öffentlich\cache
+  OgrafEnabled=false
+  OscControlPort=3250
+  OscMonitorPort=6250
+  OscPort=6250
+  OscWebSocketPort=4250
+  PanelSizeMode_Activity=expanding
+  PanelSizeMode_AudioLevels=fixed
+  PanelSizeMode_Clock=fixed
+  PanelSizeMode_HttpLog=fixed
+  PanelSizeMode_Inspector=expanding
+  PanelSizeMode_Library=expanding
+  PanelSizeMode_Live=resizable
+  PanelSizeMode_NDI=resizable
+  PanelSizeMode_Performance=fixed
+  PanelSizeMode_Preview=resizable
+  PanelSizeMode_ServerStatus=fixed
+  PanelSizeMode_StatusBar=fixed
+  PanelSizeMode_TriggerBanks=fixed
+  PreviewAudioMeters=true
+  PreviewAutoPlayVideo=false
+  PreviewLegacyMode=false
+  PreviewModifier=Shift
+  PreviewTemplates=true
+  Quote'Name=it's "quoted"	tab
+  RefreshLibraryInterval=60
+  RelayCheckInToken=
+  RelayCheckInUrl=
+  RelayEnabled=false
+  RelayGitHubApi=
+  RelayPacks=
+  RelayPacksLocal=false
+  RelayPollMinutes=15
+  RelayToken=
+  RelayUrl=
+  RepositoryPort=8250
+  ReverseOscTime=true
+  RundownRepository=http://10.1.0.9:8250/rundowns
+  ShowBankIcons=true
+  ShowChannelHeaders=true
+  ShowChannelLocks=true
+  ShowLastAction=false
+  ShowPVWButton=true
+  ShowPreviewBorder=true
+  ShowSTEPButton=true
+  ShowServers=true
+  ShowThumbnailTooltip=true
+  StartFullscreen=false
+  StoreThumbnailsInDatabase=true
+  StreamParameters=
+  StreamPort=9250
+  StreamQuality=25
+  TemplatePushEnabled=false
+  TemplatePushPath=
+  TemplatePushToken=
+  Theme=Dark
+  Tilde=~
+  TwiceStored=second
+  Unicode=Bühne — 演播室 🎬
+  UseDropFrameNotation=false
+  UseFreezeOnLoad=false
+  WarnMissingMedia=true
+getDevice() -> 3
+  Device{2|Backup B|10.1.0.2|5300|admin|s3cr;et	|edited||Yes|0||1|2|||}
+  Device{1|Main 'A'|10.1.0.1|5250|||Studio 1|2.4.0 a5e0f4c Stable|No|3|1080i5000,720p5000,PAL|0|0|C:/server/template|C:/server/media|C:\server\casparcg.exe}
+  Device{3|Ü-Wagen|truck.local|5250|||OB
+van||No|0||0|0|||}
+getFormat() -> 47
+  Format{1|PAL|720|576|25}
+  Format{2|NTSC|720|486|29.97}
+  Format{3|576p2500|1024|576|25}
+  Format{4|720p2398|1280|720|23.98}
+  Format{5|720p2400|1280|720|24}
+  Format{6|720p2500|1280|720|25}
+  Format{7|720p5000|1280|720|50}
+  Format{8|720p2997|1280|720|29.97}
+  Format{9|720p5994|1280|720|59.94}
+  Format{10|720p3000|1280|720|30}
+  Format{11|720p6000|1280|720|60}
+  Format{12|1080p2398|1920|1080|23.98}
+  Format{13|1080p2400|1920|1080|24}
+  Format{14|1080i5000|1920|1080|25}
+  Format{15|1080i5994|1920|1080|59.94}
+  Format{16|1080i6000|1920|1080|30}
+  Format{17|1080p2500|1920|1080|25}
+  Format{18|1080p2997|1920|1080|29.97}
+  Format{19|1080p3000|1920|1080|30}
+  Format{20|1080p5000|1920|1080|50}
+  Format{21|1080p5994|1920|1080|59.94}
+  Format{22|1080p6000|1920|1080|60}
+  Format{23|1556p2398|2048|1556|23.98}
+  Format{24|1556p2400|2048|1556|24}
+  Format{25|1556p2500|2048|1556|25}
+  Format{26|2160p2398|3840|2160|23.98}
+  Format{27|2160p2400|3840|2160|24}
+  Format{28|2160p2500|3840|2160|25}
+  Format{29|2160p2997|3840|2160|29.97}
+  Format{30|2160p3000|3840|2160|30}
+  Format{31|2160p5000|3840|2160|50}
+  Format{32|2160p5994|3840|2160|59.94}
+  Format{33|2160p6000|3840|2160|60}
+  Format{34|dci1080p2398|2048|1080|23.98}
+  Format{35|dci1080p2400|2048|1080|24}
+  Format{36|dci1080p2500|2048|1080|25}
+  Format{37|dci2160p2398|4096|2160|23.98}
+  Format{38|dci2160p2400|4096|2160|24}
+  Format{39|dci2160p2500|4096|2160|25}
+  Format{40|4kDCIp2398|4096|2160|23.98}
+  Format{41|4kDCIp2400|4096|2160|24}
+  Format{42|4kDCIp2500|4096|2160|25}
+  Format{43|4kDCIp2997|4096|2160|29.97}
+  Format{44|4kDCIp3000|4096|2160|30}
+  Format{45|4kDCIp5000|4096|2160|50}
+  Format{46|4kDCIp5994|4096|2160|59.94}
+  Format{47|4kDCIp6000|4096|2160|60}
+getPreset() -> 2
+  Preset{1|Opener|<?xml version="1.0" encoding="UTF-8"?>
+<items>
+    <item>
+        <type>MOVIE</type>
+    </item>
+</items>
+}
+  Preset{2|Bühne & 'Licht'|<items/>}
+getLayoutPresets(panel) -> 1
+  LayoutPreset{1|Morning show|panel|{"Library":"0"}}
+getLayoutPresets(simple) -> 1
+  LayoutPreset{2|Simple|simple|{"SimpleMode":"true"}}
+getOpenRecent() -> 2
+  /shows/it's.xml
+  C:\Shows\Bühne.xml
+getBlendMode() -> 29
+  BlendMode{1|Normal}
+  BlendMode{2|Lighten}
+  BlendMode{3|Darken}
+  BlendMode{4|Multiply}
+  BlendMode{5|Average}
+  BlendMode{6|Add}
+  BlendMode{7|Subtract}
+  BlendMode{8|Difference}
+  BlendMode{9|Negation}
+  BlendMode{10|Exclusion}
+  BlendMode{11|Screen}
+  BlendMode{12|Overlay}
+  BlendMode{13|Soft_Light}
+  BlendMode{14|Hard_Light}
+  BlendMode{15|Color_Dodge }
+  BlendMode{16|Color_Burn}
+  BlendMode{17|Linear_Dodge}
+  BlendMode{18|Linear_Burn}
+  BlendMode{19|Linear_Light}
+  BlendMode{20|Vivid_Light}
+  BlendMode{21|Pin_Light }
+  BlendMode{22|Hard_Mix}
+  BlendMode{23|Reflect}
+  BlendMode{24|Glow}
+  BlendMode{25|Phoenix}
+  BlendMode{26|Contrast}
+  BlendMode{27|Saturation}
+  BlendMode{28|Color}
+  BlendMode{29|Luminosity}
+getChroma() -> 3
+  Chroma{1|None}
+  Chroma{2|Green}
+  Chroma{3|Blue}
+getDirection() -> 2
+  Direction{1|RIGHT}
+  Direction{2|LEFT}
+getTransition() -> 5
+  Transition{1|CUT}
+  Transition{2|MIX}
+  Transition{3|PUSH}
+  Transition{4|SLIDE}
+  Transition{5|WIPE}
+getTween() -> 42
+  Tween{1|Linear}
+  Tween{2|EaseNone}
+  Tween{3|EaseInQuad}
+  Tween{4|EaseOutQuad}
+  Tween{5|EaseInOutQuad}
+  Tween{6|EaseOutInQuad}
+  Tween{7|EaseInCubic}
+  Tween{8|EaseOutCubic}
+  Tween{9|EaseInOutCubic}
+  Tween{10|EaseOutInCubic}
+  Tween{11|EaseInQuart}
+  Tween{12|EaseOutQuart}
+  Tween{13|EaseInOutQuart}
+  Tween{14|EaseOutInQuart}
+  Tween{15|EaseInQuint}
+  Tween{16|EaseOutQuint}
+  Tween{17|EaseInOutQuint}
+  Tween{18|EaseOutInQuint}
+  Tween{19|EaseInSine}
+  Tween{20|EaseOutSine}
+  Tween{21|EaseInOutSine}
+  Tween{22|EaseOutInSine}
+  Tween{23|EaseInExpo}
+  Tween{24|EaseOutExpo}
+  Tween{25|EaseInOutExpo}
+  Tween{26|EaseOutInExpo}
+  Tween{27|EaseInCirc}
+  Tween{28|EaseOutCirc}
+  Tween{29|EaseInOutCirc}
+  Tween{30|EaseOutInCirc}
+  Tween{31|EaseInElastic}
+  Tween{32|EaseOutElastic}
+  Tween{33|EaseInOutElastic}
+  Tween{34|EaseOutInElastic}
+  Tween{35|EaseInBack}
+  Tween{36|EaseOutBack}
+  Tween{37|EaseInOutBack}
+  Tween{38|EaseOutInBack}
+  Tween{39|EaseOutBounce}
+  Tween{40|EaseInBounce}
+  Tween{41|EaseInOutBounce}
+  Tween{42|EaseOutInBounce}
+getType() -> 5
+  Type{1|AUDIO}
+  Type{2|DATA}
+  Type{3|MOVIE}
+  Type{4|STILL}
+  Type{5|TEMPLATE}
+getOscOutput() -> 3
+  OscOutput{2|Audio desk|10.1.0.61|9002|Ü}
+  OscOutput{1|Localhost|127.0.0.1|3250|}
+  OscOutput{4|Spare|10.1.0.52|9001|x}
+getGpiPorts() -> 12
+  GpiPort{0|1|Play Now}
+  GpiPort{1|1|Play}
+  GpiPort{2|1|Play Now}
+  GpiPort{3|0|Clear Channel}
+  GpiPort{4|1|Load}
+  GpiPort{5|1|Next}
+  GpiPort{6|1|Update}
+  GpiPort{7|1|Stop}
+  GpiPort{8|1|Preview}
+  GpiPort{9|1|Clear}
+  GpiPort{10|1|Clear Video Layer}
+  GpiPort{11|1|Clear Channel}
+getGpoPorts() -> 8
+  GpoPort{0|0|250}
+  GpoPort{1|1|100}
+  GpoPort{2|1|100}
+  GpoPort{3|1|100}
+  GpoPort{4|1|100}
+  GpoPort{5|1|100}
+  GpoPort{6|1|100}
+  GpoPort{7|1|1000}
+getLibraryMedia() -> 6
+  Library{1|AMB|AMB|Main 'A'|MOVIE|1||6445961|20261210061501}
+  Library{2|Bühne/intro|Bühne/intro|Main 'A'|MOVIE|0||-1|}
+  Library{3|it's 100% live|it's 100% live|Main 'A'|STILL|0||0|}
+  Library{5|jingle|jingle|Main 'A'|AUDIO|0||99|}
+  Library{11|new clip|new clip|Main 'A'|MOVIE|0||77|20261210061500}
+  Library{6|odd type|odd type|Main 'A'|AUDIO|0||5|}
+getLibraryTemplate() -> 2
+  Library{7|CG1080i50|CG1080i50|Main 'A'|TEMPLATE|0||-1|}
+  Library{8|lower/third|lower/third|Main 'A'|TEMPLATE|0||-1|}
+getLibraryData() -> 1
+  Library{9|SCORE|SCORE|Main 'A'|DATA|0||-1|}
+getLibraryByDeviceId(Backup B) -> 0
+getThumbnailByDeviceAddress(10.1.0.2) -> 0
+getLibraryByDeviceId(Main 'A') -> 9
+  Library{1|AMB|AMB|Main 'A'|MOVIE|1||6445961|20261210061501}
+  Library{2|Bühne/intro|Bühne/intro|Main 'A'|MOVIE|0||-1|}
+  Library{7|CG1080i50|CG1080i50|Main 'A'|TEMPLATE|0||-1|}
+  Library{9|SCORE|SCORE|Main 'A'|DATA|0||-1|}
+  Library{3|it's 100% live|it's 100% live|Main 'A'|STILL|0||0|}
+  Library{5|jingle|jingle|Main 'A'|AUDIO|0||99|}
+  Library{8|lower/third|lower/third|Main 'A'|TEMPLATE|0||-1|}
+  Library{11|new clip|new clip|Main 'A'|MOVIE|0||77|20261210061500}
+  Library{6|odd type|odd type|Main 'A'|AUDIO|0||5|}
+getThumbnailByDeviceAddress(10.1.0.1) -> 1
+  Thumbnail{1|iVBORw0KGgr=|20261210061503|64x36|AMB|10.1.0.1}
+getLibraryByDeviceId(Ü-Wagen) -> 0
+getThumbnailByDeviceAddress(truck.local) -> 0

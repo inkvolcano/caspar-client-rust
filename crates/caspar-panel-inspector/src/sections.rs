@@ -3,7 +3,8 @@
 
 use crate::deps::{
     rundown_type, watch_folder_rules, InspectorEvent, ItemId, ItemKind, KeyValue, LibraryItem,
-    ListKind, MediaInfo, Pending, TransformData, TransformEntrance, TransformFill, Value,
+    ListKind, MediaInfo, Pending, TransformAnchor, TransformClip, TransformCrop, TransformData,
+    TransformEntrance, TransformFill, Value,
 };
 use crate::key_value_dialog::{DialogOutcome, KeyValueDialog};
 use crate::qt::bound;
@@ -80,6 +81,7 @@ struct MediaRequest {
     still: bool,
 }
 
+/// The "Fire at" field's tooltip.
 pub const FIRE_AT_TOOLTIP: &str =
     "A time of day this item plays at, every day - only while Rundown > Arm Time Triggers is on.";
 
@@ -177,7 +179,7 @@ impl Section for MetadataSection {
         self.show_media(
             &sel.library.device_name,
             &sel.library.name,
-            &sel.library.kind,
+            &sel.library.r#type,
         );
         self.item = Some(sel.item);
         self.reference = None;
@@ -210,7 +212,7 @@ impl Section for MetadataSection {
     fn target_changed(&mut self, _cx: &mut Ctx, target: &str) {
         if let Some(model) = self.model.clone() {
             if self.media_visible() {
-                self.show_media(&model.device_name, target, &model.kind);
+                self.show_media(&model.device_name, target, &model.r#type);
             }
         }
     }
@@ -218,7 +220,7 @@ impl Section for MetadataSection {
     fn device_changed(&mut self, _cx: &mut Ctx, device: &str) {
         if let Some(model) = self.model.clone() {
             if self.media_visible() && !device.is_empty() {
-                self.show_media(device, &model.name, &model.kind);
+                self.show_media(device, &model.name, &model.r#type);
             }
         }
     }
@@ -266,8 +268,13 @@ impl Section for MetadataSection {
                     let size = egui::vec2(128.0, 72.0);
                     match &self.reference_texture {
                         Some(texture) => {
-                            let tip = cx.host.reference_tooltip(&picture);
-                            ui.add(egui::Image::new(texture).fit_to_exact_size(size - egui::vec2(2.0, 2.0))).on_hover_text(tip);
+                            // `ReferenceImage::tooltip`: the picture again, fitted into the hover frame.
+                            let [w, h] = texture.resolution();
+                            let (hw, hh) = caspar_common::reference_image::hover_size(Some((w as i32, h as i32)));
+                            ui.add(egui::Image::new(texture).fit_to_exact_size(size - egui::vec2(2.0, 2.0)))
+                                .on_hover_ui(|ui| {
+                                    ui.add(egui::Image::new(texture).fit_to_exact_size(egui::vec2(hw as f32, hh as f32)));
+                                });
                         }
                         None => {
                             ui.add_sized(size, egui::Label::new("No picture"))
@@ -499,6 +506,7 @@ pub const ENTRANCE_TWEENS: [&str; 42] = [
     "EaseOutInBounce",
 ];
 
+/// The properties an entrance can animate.
 pub const ENTRANCE_PROPERTIES: [&str; 6] = [
     "opacity",
     "rotation",
@@ -620,17 +628,17 @@ impl TransformSection {
         if let Some(v) = data.rotation {
             self.set(5, v as f64);
         }
-        if let Some((x, y)) = data.anchor {
-            self.set(6, x as f64);
-            self.set(7, y as f64);
+        if let Some(a) = data.anchor {
+            self.set(6, a.x as f64);
+            self.set(7, a.y as f64);
         }
         if let Some(c) = data.crop {
-            for (i, v) in c.into_iter().enumerate() {
+            for (i, v) in [c.left, c.top, c.right, c.bottom].into_iter().enumerate() {
                 self.set(8 + i, v as f64);
             }
         }
         if let Some(c) = data.clip {
-            for (i, v) in c.into_iter().enumerate() {
+            for (i, v) in [c.x, c.y, c.width, c.height].into_iter().enumerate() {
                 self.set(12 + i, v as f64);
             }
         }
@@ -655,35 +663,52 @@ impl TransformSection {
         }
     }
 
-    /// `syncToData`: the checked parts from the boxes, the rest cleared.
-    pub fn data(&self) -> TransformData {
+    /// `syncToData`: the parts this section shows are written from the
+    /// boxes (unticked ones cleared); the parts it does not show
+    /// (perspective, levels, blend mode, keyer) are left as they are.
+    pub fn sync_to(&self, td: &mut TransformData) {
         let v = |i: usize| self.values[i].value as f32;
         let on = |i: usize| self.checks[i];
-        TransformData {
-            fill: on(0).then(|| TransformFill {
-                x: v(0),
-                y: v(1),
-                scale_x: v(2),
-                scale_y: v(3),
-                flag: false,
-            }),
-            opacity: on(1).then(|| v(4)),
-            rotation: on(2).then(|| v(5)),
-            anchor: on(3).then(|| (v(6), v(7))),
-            crop: on(4).then(|| [v(8), v(9), v(10), v(11)]),
-            clip: on(5).then(|| [v(12), v(13), v(14), v(15)]),
-            brightness: on(6).then(|| v(16)),
-            contrast: on(7).then(|| v(17)),
-            saturation: on(8).then(|| v(18)),
-            volume: on(9).then(|| v(19)),
-            entrance: on(10).then(|| TransformEntrance {
-                property: ENTRANCE_PROPERTIES[self.entrance_property].to_string(),
-                from: self.entrance_from as f32,
-                to: self.entrance_to as f32,
-                duration: self.entrance_duration,
-                tween: ENTRANCE_TWEENS[self.entrance_tween].to_string(),
-            }),
-        }
+        td.fill = on(0).then(|| TransformFill {
+            x: v(0),
+            y: v(1),
+            scale_x: v(2),
+            scale_y: v(3),
+            mipmap: false,
+        });
+        td.opacity = on(1).then(|| v(4));
+        td.rotation = on(2).then(|| v(5));
+        td.anchor = on(3).then(|| TransformAnchor { x: v(6), y: v(7) });
+        td.crop = on(4).then(|| TransformCrop {
+            left: v(8),
+            top: v(9),
+            right: v(10),
+            bottom: v(11),
+        });
+        td.clip = on(5).then(|| TransformClip {
+            x: v(12),
+            y: v(13),
+            width: v(14),
+            height: v(15),
+        });
+        td.brightness = on(6).then(|| v(16));
+        td.contrast = on(7).then(|| v(17));
+        td.saturation = on(8).then(|| v(18));
+        td.volume = on(9).then(|| v(19));
+        td.entrance = on(10).then(|| TransformEntrance {
+            property: ENTRANCE_PROPERTIES[self.entrance_property].to_string(),
+            from: self.entrance_from as f32,
+            to: self.entrance_to as f32,
+            duration: self.entrance_duration,
+            tween: ENTRANCE_TWEENS[self.entrance_tween].to_string(),
+        });
+    }
+
+    /// The parts this section shows, over an empty transform.
+    pub fn data(&self) -> TransformData {
+        let mut td = TransformData::default();
+        self.sync_to(&mut td);
+        td
     }
 
     fn pair(&mut self, ui: &mut egui::Ui, i: usize, suffix: &str) -> bool {
@@ -814,7 +839,12 @@ impl Section for TransformSection {
             });
         if changed {
             if let Some(item) = cx.alive(self.item) {
-                cx.set(item, "transform", Value::Transform(Box::new(self.data())));
+                let mut td = match cx.get(item, "transform") {
+                    Value::Transform(td) => *td,
+                    _ => TransformData::default(),
+                };
+                self.sync_to(&mut td);
+                cx.set(item, "transform", Value::Transform(Box::new(td)));
             }
         }
     }
@@ -824,6 +854,7 @@ impl Section for TransformSection {
 // Gateway
 // ---------------------------------------------------------------------------
 
+/// The condition operators.
 pub const CONDITION_OPERATORS: [&str; 5] = [
     "is after",
     "is before",
@@ -876,7 +907,7 @@ impl Section for GatewaySection {
         }
         let item = sel.item;
         self.item = Some(item);
-        self.item_type = sel.library.kind.clone();
+        self.item_type = sel.library.r#type.clone();
         self.is_exit = cx.get(item, "isExit").as_bool();
         let find =
             |list: &[String], text: &str| list.iter().position(|t| t == text).map(|i| i as i32);
@@ -1058,6 +1089,7 @@ impl Section for GatewaySection {
 // Group
 // ---------------------------------------------------------------------------
 
+/// Auto-loop's delay when none is set, in seconds.
 pub const AUTO_LOOP_DEFAULT_DELAY: i32 = 5;
 
 /// `InspectorGroupWidget`: notes, auto play, loop, auto-loop and the watch folder.
@@ -1330,7 +1362,9 @@ impl Section for GroupSection {
 /// edits, Ctrl+D duplicates, Ctrl+C / Ctrl+V copy and paste as `key#value`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct KeyValueTable {
+    /// The rows.
     pub rows: Vec<KeyValue>,
+    /// The current row.
     pub current: Option<usize>,
 }
 
@@ -1346,6 +1380,7 @@ impl KeyValueTable {
         at
     }
 
+    /// Removes the current row; false when there is none.
     pub fn remove_current(&mut self) -> bool {
         match self.current {
             Some(i) if i < self.rows.len() => {
@@ -1420,16 +1455,25 @@ impl KeyValueTable {
 /// What a table frame asked for.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TableActions {
+    /// Add (Enter).
     pub add: bool,
+    /// Edit (Shift+Enter or double click).
     pub edit: bool,
+    /// Remove (Delete).
     pub remove: bool,
+    /// Duplicate (Ctrl+D).
     pub duplicate: bool,
+    /// Copy (Ctrl+C).
     pub copy: bool,
+    /// Paste (Ctrl+V).
     pub paste: bool,
+    /// The current row changed.
     pub current_changed: bool,
+    /// A row was dragged to a new place.
     pub moved: bool,
     /// (row, up) for a click on the stepper column.
     pub step: Option<(usize, bool)>,
+    /// (row, colour) chosen with a colour button.
     pub colour: Option<(usize, String)>,
 }
 
@@ -1646,6 +1690,7 @@ pub struct HttpSection {
 }
 
 impl HttpSection {
+    /// An empty section for an HTTP GET or POST item.
     pub fn new(kind: ItemKind) -> Self {
         Self {
             kind,
@@ -2114,11 +2159,28 @@ mod tests {
         section.checks[3] = true;
         let data = section.data();
         assert_eq!(data.opacity, Some(1.0));
-        assert_eq!(data.anchor, Some((0.5, 0.5)));
+        assert_eq!(data.anchor, Some(TransformAnchor { x: 0.5, y: 0.5 }));
         assert!(data.fill.is_none());
         let mut loaded = TransformSection::default();
         loaded.load(&data);
         assert_eq!(loaded.data(), data);
+    }
+
+    #[test]
+    fn transform_sync_leaves_the_parts_it_does_not_show() {
+        let mut section = TransformSection::default();
+        section.checks[1] = true;
+        let mut td = TransformData {
+            blend_mode: Some(3),
+            keyer: Some(true),
+            rotation: Some(45.0),
+            ..TransformData::default()
+        };
+        section.sync_to(&mut td);
+        assert_eq!(td.opacity, Some(1.0));
+        assert_eq!(td.rotation, None, "shown and unticked: cleared");
+        assert_eq!(td.blend_mode, Some(3), "not shown: kept");
+        assert_eq!(td.keyer, Some(true));
     }
 
     #[test]

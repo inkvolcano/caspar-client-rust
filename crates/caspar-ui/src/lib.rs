@@ -6,6 +6,8 @@
 //! what they decide. The panels are placeholders fed by [`mock`] until the
 //! core crates land.
 
+#![deny(missing_docs)]
+
 pub mod app;
 pub mod appearance;
 pub mod color;
@@ -18,6 +20,8 @@ pub mod layout;
 pub mod menu;
 pub mod mock;
 pub mod ndi;
+pub mod onair_host;
+pub mod panel_guard;
 pub mod panels;
 pub mod remote;
 pub mod rundown_host;
@@ -28,6 +32,7 @@ pub mod settings_host;
 pub mod settings_services;
 pub mod shell;
 pub mod shortcuts;
+pub mod shutdown;
 pub mod startup;
 pub mod theme;
 pub mod window;

@@ -16,7 +16,9 @@ use crate::{ptree, Command};
 
 /// How the registry reaches the commands it links.
 pub trait Commands<K> {
+    /// The item's command.
     fn command(&self, key: K) -> Option<&Command>;
+    /// The item's command: the settings it plays with, for changing.
     fn command_mut(&mut self, key: K) -> Option<&mut Command>;
 }
 
@@ -46,6 +48,7 @@ impl<K> Default for CloneGroupRegistry<K> {
 }
 
 impl<K: Copy + Eq> CloneGroupRegistry<K> {
+    /// Creates a `CloneGroupRegistry` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }

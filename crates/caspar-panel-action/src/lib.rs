@@ -12,6 +12,8 @@
 //!   with [`ActionList::handle`] for [`AddActionItemEvent`].
 //! * [`layout`] is the pure Qt list layout; [`style`] the theme values.
 
+#![deny(missing_docs)]
+
 pub mod event;
 pub mod layout;
 pub mod panel;
@@ -24,11 +26,14 @@ pub use style::Theme;
 /// The plain view model: the tiles' labels and the theme.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ActionList {
+    /// The tiles' labels, in order.
     pub labels: Vec<String>,
+    /// The theme the tiles are painted in.
     pub theme: Theme,
 }
 
 impl ActionList {
+    /// An empty list in `theme`.
     pub fn new(theme: Theme) -> Self {
         Self {
             labels: Vec::new(),

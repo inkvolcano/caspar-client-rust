@@ -9,18 +9,31 @@ use crate::PlayoutType;
 /// nothing for that action.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct CustomCommandItem {
+    /// State every command or item shares.
     pub base: ItemBase,
+    /// Stop command.
     pub stop_command: String,
+    /// Play command.
     pub play_command: String,
+    /// Load command.
     pub load_command: String,
+    /// Pause command.
     pub pause_command: String,
+    /// Next command.
     pub next_command: String,
+    /// Update command.
     pub update_command: String,
+    /// Invoke command.
     pub invoke_command: String,
+    /// Preview command.
     pub preview_command: String,
+    /// Clear command.
     pub clear_command: String,
+    /// Clear videolayer command.
     pub clear_videolayer_command: String,
+    /// Clear channel command.
     pub clear_channel_command: String,
+    /// Whether the item waits for the next `Next` trigger instead of firing on play.
     pub trigger_on_next: bool,
 }
 

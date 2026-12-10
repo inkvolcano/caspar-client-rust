@@ -10,17 +10,20 @@
 //! depends on another crate's UI-facing wiring; move it at merge.
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// `AddActionItemEvent`: asks for an action tile to be added.
 pub struct AddActionItemEvent {
     action: String,
 }
 
 impl AddActionItemEvent {
+    /// An event for the action named `action`.
     pub fn new(action: &str) -> Self {
         Self {
             action: action.to_string(),
         }
     }
 
+    /// The action's name (`getAction`).
     pub fn action(&self) -> &str {
         &self.action
     }

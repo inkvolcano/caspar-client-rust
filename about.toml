@@ -1,0 +1,44 @@
+# cargo-about configuration (work item 123): the third-party notices shipped in
+# every package. packaging/notices/generate.sh runs it; see packaging/README.md.
+#
+# The client is GPL-3.0-only, so every licence accepted here must be
+# GPLv3-compatible. Keep this list the same as [licenses] allow in deny.toml,
+# which checks the same thing on every pull request (generate.sh compares
+# them).
+accepted = [
+    "GPL-3.0-only",
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "0BSD",
+    "ISC",
+    "Zlib",
+    "BSL-1.0",
+    "Unlicense",
+    "Unicode-3.0",
+    "MPL-2.0",
+    "CDLA-Permissive-2.0",
+]
+
+# One notices file covers every platform a package is built for, so each
+# package ships the same text.
+targets = [
+    "x86_64-pc-windows-msvc",
+    "x86_64-unknown-linux-gnu",
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+]
+
+# Our own crates are GPL-3.0-only and covered by LICENSE.
+private = { ignore = true }
+# Build scripts and their dependencies run on the build machine and are not
+# shipped.
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+
+# egui's built-in fonts: data embedded in the binary, under font licences that
+# allow bundling with any program (deny.toml has the same exception).
+[epaint_default_fonts]
+accepted = ["OFL-1.1", "Ubuntu-font-1.0"]

@@ -3,12 +3,15 @@
 //! Each module corresponds to one header there and keeps its name, so a reader
 //! can hold the two side by side.
 
+#![deny(missing_docs)]
+
 pub mod as_run_log;
 pub mod audio_level_track;
 pub mod auto_save_naming;
 pub mod bug_report_rules;
 pub mod channel_badge;
 pub mod check_in_target;
+pub mod child_process;
 pub mod client_release;
 pub mod clip_window;
 pub mod drop_rules;
@@ -45,6 +48,7 @@ pub mod run_sheet_rules;
 pub mod rundown_helper;
 pub mod rundown_timing;
 pub mod rundown_versions;
+pub mod server_config_file;
 pub mod server_config_schema;
 pub mod server_config_xml;
 pub mod server_releases;

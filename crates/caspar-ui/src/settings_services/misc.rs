@@ -1,7 +1,7 @@
 //! Settings services that are neither a manager nor a server: Keep Awake,
 //! the reference picture source, the stream presets, this machine's
 //! addresses, whether templates can render, a Sheets project's `local` flag,
-//! the application folder and a fresh token.
+//! and the application folder.
 //!
 //! | Settings call | The original | Here |
 //! |---|---|---|
@@ -12,7 +12,6 @@
 //! | `template_rendering_available` | `PreviewWidget::templateRenderingAvailable()` | the shell's Preview panel has a web view |
 //! | `read_local_flag` / `write_local_flag` | `SheetsProjectRegistry::readLocalFlag` / `getInstance().writeLocalFlag` | `caspar_sheets::project`, on the registry the Sheets panel resolves with |
 //! | `application_dir` | `QCoreApplication::applicationDirPath()` | the executable's folder |
-//! | `new_token` | `QUuid::createUuid().toString(QUuid::WithoutBraces)` | a v4 UUID |
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, RwLock};
@@ -45,6 +44,7 @@ impl Default for MiscServices {
 }
 
 impl MiscServices {
+    /// Over `settings`, with a registry of its own.
     pub fn new(settings: Arc<dyn Settings>) -> Self {
         Self {
             settings,
@@ -58,6 +58,7 @@ impl MiscServices {
         Self::new(Arc::new(crate::host::preview::DbSettings(database)))
     }
 
+    /// `KeepAwake::isEnabled`: on unless switched off.
     pub fn keep_awake_enabled(&self) -> bool {
         caspar_ops::keep_awake::is_enabled(&Config(&*self.settings))
     }
@@ -67,6 +68,7 @@ impl MiscServices {
         caspar_ops::keep_awake::set_enabled(&mut Config(&*self.settings), on);
     }
 
+    /// The stored source as `settingText` writes it: auto, ndi or server.
     pub fn reference_source(&self) -> String {
         let setting = reference::setting_from(&self.settings.get(REFERENCE_SETTING));
         reference::setting_text(setting).to_string()
@@ -79,10 +81,12 @@ impl MiscServices {
             .set(REFERENCE_SETTING, reference::setting_text(setting));
     }
 
+    /// `PreviewWidget::templateRenderingAvailable`.
     pub fn template_rendering_available(&self) -> bool {
         self.template_rendering
     }
 
+    /// `StreamCommand::presets()` as (name, parameters, note).
     pub fn stream_presets(&self) -> Vec<(String, String, String)> {
         caspar_common::stream_command::presets()
             .into_iter()
@@ -96,14 +100,17 @@ impl MiscServices {
             .collect()
     }
 
+    /// See [`local_ipv4_addresses`].
     pub fn local_ipv4_addresses(&self) -> Vec<String> {
         local_ipv4_addresses()
     }
 
+    /// `SheetsProjectRegistry::readLocalFlag`: (local, found).
     pub fn read_local_flag(&self, folder: &str) -> (bool, bool) {
         caspar_sheets::project::read_local_flag(folder)
     }
 
+    /// `writeLocalFlag`: rewrites the value in project.js, and the registry's copy.
     pub fn write_local_flag(&mut self, folder: &str, local: bool) -> Result<(), String> {
         self.projects
             .write()
@@ -111,12 +118,9 @@ impl MiscServices {
             .write_local_flag(folder, local)
     }
 
+    /// See [`application_dir`].
     pub fn application_dir(&self) -> String {
         application_dir()
-    }
-
-    pub fn new_token(&mut self) -> String {
-        uuid::Uuid::new_v4().hyphenated().to_string()
     }
 }
 

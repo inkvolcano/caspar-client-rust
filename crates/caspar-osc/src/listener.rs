@@ -33,7 +33,9 @@ use crate::value::OscValue;
 /// One OSC event: the path the registry dispatches on, and its arguments.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OscEvent {
+    /// Path.
     pub path: String,
+    /// Arguments.
     pub arguments: Vec<OscValue>,
 }
 
@@ -42,6 +44,7 @@ pub struct OscEvent {
 /// dropped as malformed.
 pub const RECEIVE_BUFFER_SIZE: usize = 4098;
 
+/// Default monitor batch interval.
 pub const DEFAULT_MONITOR_BATCH_INTERVAL: Duration = Duration::from_millis(200);
 
 /// What a zero batch interval becomes in [`bind_monitor`].
@@ -114,6 +117,7 @@ pub struct ControlListener {
 }
 
 impl ControlListener {
+    /// Creates a `ControlListener` from the given parts.
     pub fn new(port: u16) -> Self {
         Self { port }
     }
@@ -169,6 +173,7 @@ pub struct MonitorListener {
 }
 
 impl MonitorListener {
+    /// Creates a `MonitorListener` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
@@ -202,6 +207,7 @@ impl MonitorListener {
             .collect()
     }
 
+    /// Whether it is empty.
     pub fn is_empty(&self) -> bool {
         self.events.is_empty()
     }
@@ -225,6 +231,7 @@ impl ListenerHandle {
         self.local_addr
     }
 
+    /// Stops listening: dropping the listener ends its task.
     pub fn stop(self) {}
 }
 
