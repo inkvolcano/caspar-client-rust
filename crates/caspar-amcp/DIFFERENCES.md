@@ -23,3 +23,12 @@ caspar-repository's.
   "localhost" as `127.0.0.1`. The check is `qtcompat::ip::HostAddress`, not
   Rust's `IpAddr` parser, which rejects those forms and would send them to
   DNS.
+
+## Method parity
+
+Checked by `tools/method-parity-audit.py` (report: `docs/method-parity.md`). `AmcpDevice` is
+`AmcpConnection`; `CasparDevice`'s command methods are the builders in `commands`, its signals
+`notify::DeviceEvent`. Members with no Rust counterpart, and why:
+
+- `CasparDevice::mediaInfoChanged`: declared in the original but never emitted (no `MINFO`
+  reply is parsed), so nothing could listen to it.
