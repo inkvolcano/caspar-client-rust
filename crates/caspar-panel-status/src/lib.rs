@@ -1,6 +1,6 @@
 //! Server status, activity and monitoring panels, ported from the C++
 //! client's `src/Widgets`.
-
+#![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
 pub mod activity;

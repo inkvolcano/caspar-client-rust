@@ -81,17 +81,19 @@ impl Ptree {
             .ok_or_else(|| PtreeError::NoSuchNode(key.to_string()))
     }
 
-    /// `pt.get(key, L"default")`: the text as it is.
+    /// `QString::fromStdWString(pt.get(key, L"default"))`, as every string
+    /// the client reads is taken: the text as Boost read it, less one leading
+    /// U+FEFF (see [`from_std_wstring`]).
     pub fn get_str(&self, key: &str, default: &str) -> String {
         match self.child(key) {
-            Some(child) => child.data.clone(),
+            Some(child) => from_std_wstring(&child.data),
             None => default.to_string(),
         }
     }
 
-    /// `pt.get<std::wstring>(key)`.
+    /// `QString::fromStdWString(pt.get<std::wstring>(key))`.
     pub fn try_str(&self, key: &str) -> Result<String, PtreeError> {
-        Ok(self.get_child(key)?.data.clone())
+        Ok(from_std_wstring(&self.get_child(key)?.data))
     }
 
     /// `pt.get(key, int)`: the default when missing or not an int.
@@ -186,6 +188,14 @@ fn extract_integer(chars: &[char], start: usize) -> (usize, Option<i128>) {
         return (pos, None);
     }
     (pos, Some(if negative { -value } else { value }))
+}
+
+/// `QString::fromStdWString`: Qt decodes the wide string as UTF-32 (UTF-16
+/// where `wchar_t` is 16 bits) with a decoder that drops one leading byte
+/// order mark, so a value that starts with U+FEFF loses it (one only). Found
+/// by the rundown XML differential test (item 166); checked on Qt 6.4.2.
+pub fn from_std_wstring(data: &str) -> String {
+    data.strip_prefix('\u{FEFF}').unwrap_or(data).to_string()
 }
 
 /// `get<int>`: whitespace around it allowed, nothing else.

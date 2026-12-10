@@ -759,6 +759,7 @@ impl Section for OutputSection {
                         if pressed && menu.response.is_pointer_button_down_on() {
                             self.target_previous = self.target_text.clone();
                         }
+                        let _ = menu.response.clone().accessible_name("Targets");
                         crate::undo::probe(ui, &menu.response);
                     });
                     if changed {

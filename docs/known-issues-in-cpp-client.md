@@ -52,8 +52,19 @@ Severity:
 | 28 | DB | Minor | `getTypeByValue` always returns an empty name | no caller today |
 | 29 | Rundown | Degraded | Each edit to a linked clone duplicates the template data / HTTP key-value rows of its siblings | clone groups with Template, HTTP GET or HTTP POST items |
 | 30 | Rundown | Minor | A carriage return inside a saved value is lost the next time the file opens | a value containing `&#13;` or a pasted CR |
-| 30 | Server config | Minor | Saving a server config turns tabs and line breaks written as `&#9;`/`&#10;`/`&#13;` in attribute values (and `&#13;` in text) into spaces or line feeds | a hand-edited config |
-| 31 | Server config | Minor | Saving a server config that uses a namespace prefix writes a file that no longer opens | a config with `xmlns:` declarations |
+| 31 | Server config | Minor | Saving a server config turns tabs and line breaks written as `&#9;`/`&#10;`/`&#13;` in attribute values (and `&#13;` in text) into spaces or line feeds | a hand-edited config |
+| 32 | Server config | Minor | Saving a server config that uses a namespace prefix writes a file that no longer opens | a config with `xmlns:` declarations |
+| 35 | Updater | Degraded | Update, Put Back and Restart scripts cannot find a client, download or profile under a non-ASCII folder name | a user name such as Jürgen, or a show folder in another script |
+| 37 | Updater | Degraded | `%`, `&` or `'` in the installation, download or profile path breaks the update scripts | a folder such as `100% Show` or `O'Brien` |
+| 38 | Rundown | Minor | A rundown named close to the 255-character limit never gets a recovery copy | a very long rundown name |
+| 36 | Packaging | Minor | CasparCG Template Push is in no release package, though the docs say it sits beside the client | every release |
+| 33 | DB | On-air | A damaged database, or one another program has locked, closes the client at startup with only a log line, and the next start offers Safe Start, which does not help | a disk error, a copy taken mid-write, two clients started on one file |
+| 34 | Rundown | On-air | On a full disk, File > Save marks the rundown saved and leaves an empty file, and auto-save replaces the last good recovery copy with an empty one | a full disk or quota |
+| 39 | DB | Minor | Reopening a rundown already in Open Recent logs a critical SQL error every time | daily use: any recent rundown opened again |
+| 45 | Time triggers | On-air | In the repeated autumn hour a "Fire at" time fires twice, an hour apart, or once, depending on hidden C library state | a Fire at time inside the hour the clock shows twice |
+| 46 | Time triggers | Degraded | A "Fire at" time inside the skipped spring hour does not fire that night (kept in the port) | a Fire at time inside the hour the clock skips |
+| 47 | Versions | Minor | Rundown versions saved in the repeated autumn hour are ordered by wall clock, so Keep N can delete the version just saved | saves in the hour the clock shows twice |
+| 37 | DB | Minor | Reopening a rundown already in Open Recent logs a critical SQL error every time | daily use: any recent rundown opened again |
 
 ## 1. AMCP: the client goes deaf to a server after a `400` reply
 
@@ -460,6 +471,231 @@ Severity:
   `xmlns`/`xmlns:prefix` attributes) and keep `reader.qualifiedName()` for
   writing.
 - **Rust:** keeps both; found by the `server_config_xml` fuzz target.
+
+## 35. Updater: non-ASCII folder names break the update scripts
+
+- **Where:** `src/Widgets/UpdateDialog.cpp:720` and `:828` write
+  `apply-update.cmd` and `restore-previous.cmd` with `text.toUtf8()`;
+  `src/Widgets/ClientRestart.cpp:39` writes the restart script with
+  `toLocal8Bit()` (the ANSI code page).
+- **Effect:** `cmd.exe` reads a batch file in the console's OEM code page
+  (437, 850, ...), which is neither. A path such as `C:\Users\Jürgen\...`
+  is read as `C:\Users\J├╝rgen\...`: the download is not found, the update
+  stops at "Could not unpack the download", and a profile under such a name
+  never gets its `Database-at-update.s3db` copy. Restart does not find the
+  client.
+- **Reproduce:** install the client under `C:\Temp\Jürgen\` and run Check for
+  Updates; or run `the_original_encoding_misses_a_non_ascii_installation` in
+  `crates/caspar-client/tests/windows_paths/updater.rs` on Windows, which runs
+  the original's bytes.
+- **Fix in C++:** when the text is not ASCII, insert `chcp 65001 >nul` after
+  `@echo off` and write UTF-8 (also in `ClientRestart`).
+- **Rust:** does that (`caspar_updater::scripts::to_cmd_file`).
+
+## 37. Updater: `%`, `&` and `'` in paths break the update scripts
+
+- **Where:** the same functions insert paths into the script text unescaped.
+- **Effect:** `%` is expanded by `cmd.exe` (`100% Show` loses text); `&` in
+  the "run this file again" `echo` line runs the rest of the path as a
+  command; `'` in the download's path ends PowerShell's `-LiteralPath '...'`
+  early, so unpacking fails.
+- **Fix in C++:** double `%` everywhere a path is written, escape
+  `& | < > ^` with `^` in the `echo` line, and pass the zip and work folder to
+  PowerShell as `$env:ZIP` / `$env:WORK` when a path holds `'`.
+- **Rust:** does that; checked by `crates/caspar-client/tests/windows_paths`.
+
+## 38. Rundown: very long names get no recovery copy
+
+- **Where:** `RundownTreeWidget::writeAutoSaveCopy` names the copy
+  `<AutoSaveNaming::stemFor(path)>.xml.part` with the whole stem.
+- **Effect:** for a rundown name of about 246 characters or more the name is
+  past the 255 limit, the write fails, and nothing is recoverable after a
+  crash. Nothing is shown.
+- **Fix in C++:** cut the stem (the Rust port cuts it to 200 bytes).
+- **Rust:** `caspar_rundown_io::auto_save_stem_for`.
+## 36. Packaging: Template Push is in no release package
+
+- **Where:** `src/Push/CMakeLists.txt` has no `install()` rule, so CPack
+  leaves the tool out of the deb, and `tools/build-macos.sh` moves only
+  `casparcg-client.app` into the dmg. On Windows `tools/build-windows.bat` and
+  `tools/publish-build.ps1` zip `build\Release`, while the tool builds to
+  `build\Push\Release`.
+- **Effect:** README, CHANGES and `tools/php/SETUP.md` tell users to open
+  CasparCG Template Push "beside the client", but no download has it; it has
+  to be built from source.
+- **Fix in C++:** an `install(TARGETS templatepush ...)` rule and copying
+  `build\Push\Release\CasparCG Template Push.exe` into the zip folder.
+- **Rust port:** ships it in the Windows zip, the deb and the dmgs, beside the
+  client (`packaging/push/`, `crates/caspar-push/DIFFERENCES.md`).
+## 33. Database: a damaged or locked database closes the client
+
+- **Where:** `src/Core/DatabaseManager.cpp:31` asks `QSqlDatabase::tables()`,
+  which answers an empty list when the file cannot be read, so
+  `createDatabase()` runs and its first statement fails into
+  `qFatal` (`DatabaseManager.cpp:96`).
+- **Effect:** the client closes before the window is up. The log has
+  "Failed to execute sql query: CREATE TABLE BlendMode (Id INTEGER PRIMARY
+  KEY, Value TEXT), Error: file is not a database Unable to execute
+  statement" (or "database disk image is malformed", or after a 5 s wait
+  "database is locked"). The next start offers Safe Start, which still opens
+  the same file and closes again. Locked happens when a second client, a
+  backup tool or a DB browser holds a write transaction on
+  `Database.s3db` at that moment.
+- **Reproduce:** `oracle/failure_modes/build.sh <client>`, cases `db
+  db-garbage`, `db db-truncated`, `db-locked existing`, `db-locked new` in
+  `crates/caspar-e2e/tests/failure_modes/golden/original.txt`.
+- **Fix in C++:** in `loadDatabase`/`initialize`, check
+  `QSqlDatabase::lastError()` after `tables()` and show a message box naming
+  the file and the error instead of creating the schema in it; offer to move
+  the file aside and start fresh.
+- **Rust:** fails with the same message, then opens with default settings and
+  says "Unable to open database: <message>" on the status bar. The file is
+  not touched.
+
+## 34. Rundown: a full disk empties the saved rundown and the recovery copy
+
+- **Where:** `src/Widgets/Rundown/RundownTreeWidget.cpp:1704-1720`
+  (`saveRundown`) and `:1906-1924` (`writeAutoSaveCopy`). Both write with
+  `QFile`, which buffers: `write()` of a rundown under 16 KB returns its full
+  size on a full disk and the error only comes at `close()`, which neither
+  checks.
+- **Effect:** File > Save removes the old file, writes nothing, records the
+  new hash (the tab shows as saved) and adds the file to Open Recent; the file
+  on disk is empty. An auto-save renames the empty `.part` over the last good
+  recovery copy, so a crash after that recovers nothing.
+- **Reproduce:** `oracle/failure_modes/build.sh`, case `qfile-full 200`:
+  `QFile("/dev/full")`, `write()` of 200 bytes returns 200, `close()` leaves
+  "No space left on device".
+- **Fix in C++:** `file.flush()` and check it, or use `QSaveFile` and check
+  `commit()` (the server config editor already does), in both places; on
+  failure keep the hash and say so.
+- **Rust:** writes unbuffered and checks each write: the save says it failed
+  and the tab stays unsaved; the auto-save keeps the old copy
+  (`caspar-e2e/tests/failure_modes/disk_full.rs`).
+
+## 39. Database: reopening a recent rundown logs a critical error
+## 45. Time triggers: the repeated autumn hour fires twice, or once
+
+- **Where:** `src/Common/TimeTriggerRules.h` (`due`, `next`), called from
+  `src/Widgets/TimeTriggers.cpp:57-140` once a second.
+- **Effect:** `QDateTime(date, time)` for a wall time the clock shows twice
+  asks the C library (`mktime` with `tm_isdst = -1` on Linux) which of the two
+  moments it is. glibc answers with the offset of whatever local time it
+  converted last, so the answer changes with the rows above the trigger, the
+  badges just drawn and anything else that touched local time. A trigger at
+  02:30 in Amsterdam on the last Sunday of October fires at 02:30 summer time
+  and again an hour later at 02:30 winter time, so the item plays twice on
+  air. A trigger at exactly the first second of the hour (02:00:00 in
+  Amsterdam, 02:00:00 in Sydney and Auckland, 23:00:00 in Santiago, 01:30:00
+  on Lord Howe) fired only at the first moment in every oracle run. Windows'
+  C runtime answers differently again, so the C++ client has no single
+  behaviour.
+- **Reproduce:** `oracle/dst_triggers/build.sh <client>`; the golden in
+  `crates/caspar-ops/tests/golden/dst_triggers/` has 16 runs across five zones
+  where 02:00:00 (or the zone's first repeated second) fires once while every
+  later second of the hour fires twice. A short program shows the hidden
+  state: with `TZ=Europe/Amsterdam`, `QDateTime(QDate(2026,10,25), QTime(2,30))`
+  has offset +2 when built after summer-time conversions and +1 once a
+  winter-time instant has been converted, and keeps +1 after that.
+- **Fix in C++:** decide what a daily time means on that night and build the
+  moment from `QTimeZone::systemTimeZone()` transitions instead of from
+  `QDateTime(date, time)`: either fire once (at the first moment) or at both,
+  but the same for every second and every OS.
+- **Rust:** fires at each moment the clock shows the time, every second of the
+  hour alike, on every OS (`caspar_common::time_trigger_rules`;
+  `crates/caspar-ops/DIFFERENCES.md`, "Daylight saving"). Asked nick whether
+  to fire once instead.
+
+## 46. Time triggers: the skipped spring hour waits a day (kept)
+
+- **Where:** `src/Common/TimeTriggerRules.h` (`next`, `due`).
+- **Effect:** a time inside the hour the clock skips (02:00-02:59 in
+  Amsterdam on the last Sunday of March, 02:00-02:59 in Sydney on the first
+  Sunday of October) is an invalid `QDateTime` that day, so nothing fires that
+  night and the badge counts to the next day. When the change is at midnight
+  (Santiago, São Paulo until 2019) `addDays` moves it to the first moment after
+  the gap and it fires there.
+- **Reproduce:** `oracle/dst_triggers/build.sh` and `oracle/locale_time/build.sh`.
+- **Fix in C++:** fire at the end of the gap (03:00) when the time is in it.
+- **Rust:** does the same as the C++ client, on purpose, until nick decides
+  otherwise.
+
+## 47. Versions: the repeated autumn hour is ordered by wall clock
+
+- **Where:** `src/Common/RundownVersions.h` (`versionName`, `versionsAmong`,
+  `beyondKept`), `src/Widgets/RundownVersionsDialog.cpp:52-61`.
+- **Effect:** version names carry local wall time with no offset. A version
+  saved at 02:10 winter time sorts older than one saved at 02:50 summer time
+  forty minutes earlier, so the dialog lists them in the wrong order, and when
+  the folder is at its limit the save can delete the version it just wrote.
+  Two saves at the same wall second an hour apart overwrite each other.
+- **Reproduce:** `oracle/dst_triggers/build.sh`, `versions` cases.
+- **Fix in C++:** order by file time, or write the UTC offset into the name.
+- **Rust:** the same as the C++ client (names are read back by other
+  installations).
+
+## 37. Database: reopening a recent rundown logs a critical error
+
+- **Where:** `DatabaseManager::insertOpenRecent` runs a plain
+  `INSERT INTO OpenRecent (Value) VALUES(:Value)`; `OpenRecent.Value` is
+  `UNIQUE`.
+- **Effect:** each time a rundown already in File > Open Recent is opened
+  again (from the menu, the command line or File > Open), the insert fails
+  and the log gets `[C] Failed to execute sql query: INSERT INTO OpenRecent
+  (Value) VALUES(:Value), Error: UNIQUE constraint failed: OpenRecent.Value
+  Unable to fetch row`. Nothing else goes wrong (the list is unchanged and the
+  path keeps its place), but the log fills with critical lines that operators
+  report as faults.
+- **Reproduce:** open a rundown, close the client, open the same rundown
+  again; or `tests/smoke/smoke.py`, whose second start does exactly that.
+- **Fix in C++:** `INSERT OR IGNORE`, or delete the path first and insert it
+  again so it moves to the top of the list.
+- **Rust:** `INSERT OR IGNORE` (caspar-db `DIFFERENCES.md`): same list, no
+  log line.
+
+## 39. Rundown: deleting a linked row can crash the client
+
+- **Severity:** On-air (the client exits).
+- **Where:** `CloneGroupRegistry::unregisterCommand` (`src/Core/CloneGroupRegistry.cpp`),
+  run from `QObject::destroyed` when a command is deleted. When the deleted
+  command's group drops to one member it calls `setCloneGroupId("")` on the
+  survivor, which calls `unregisterCommand` again while the outer loop is
+  still walking `groups`. The inner call erases every other group that has
+  one member left, and the outer iterator is then left pointing at freed
+  memory.
+- **Effect:** with any clone group that has a single member (a rundown file
+  with a `<clonegroupid>` on one row only, as a hand-edited or older file
+  can have), deleting one row of a two-row linked pair ends the client with
+  a segmentation fault. Deleting from a pair with no single-member group
+  elsewhere is fine.
+- **Reproduce:** the oracle reproduces it with the original's classes:
+  three commands, `a` and `b` in group `g`, `c` alone in group `h`; `delete a`
+  crashes (signal 11). In the client: open a rundown whose rows carry
+  `<clonegroupid>g</clonegroupid>` twice and `<clonegroupid>h</clonegroupid>`
+  once, then delete one of the `g` rows. Found by the rundown XML
+  differential oracle (`oracle/rundown_diff`), which leaves its commands
+  alive for this reason.
+- **Fix in C++:** collect the groups to dissolve first and clear their
+  survivors after the loop, or block the re-entrant call (the `syncing`
+  flag pattern the class already uses).
+- **Rust:** `caspar_commands::clone_group::CloneGroupRegistry::unregister`
+  walks its groups by index, so the nested call is safe: the row is deleted,
+  the pair dissolves and, as the nested call in the original does, the
+  single-member group dissolves too.
+## 48. Repository: a byte order mark after a reconnect hides a message
+
+- **Where:** `RrupDevice` creates its UTF-8 `QTextDecoder` once and keeps it
+  across reconnects; the decoder drops a byte order mark only as the very
+  first character it ever decodes.
+- **Effect:** a repository server that starts every connection with a BOM has
+  the first message of each later connection read as `\uFEFFADD` (or
+  `\uFEFFREMOVE`), which is not a command, so that story change is lost.
+- **Reproduce:** `oracle/repository/differential_oracle` on a case that sends
+  `REMOVE`, reconnects, and sends `EF BB BF REMOVE`: the second is `ignored`.
+- **Fix in C++:** create a new decoder (and clear `fragments`) in
+  `setConnected`.
+- **Rust:** each connection gets a new decoder (caspar-repository
+  `DIFFERENCES.md`). Found by the differential test (item 177).
 
 ## Kept up to date
 

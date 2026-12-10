@@ -6,6 +6,7 @@
 //! connected to; this file only draws.
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
+#![forbid(unsafe_code)]
 
 use caspar_push::assignments::AssignmentsDialog;
 use caspar_push::http::Network;

@@ -1,0 +1,278 @@
+sim Europe/Amsterdam 1774740600 10800 1 01:30,01:59:59,02:00,02:00:01,02:15,02:30,02:59:59,03:00,03:00:01,03:30
+sim Europe/Amsterdam 1774740600 10800 7 01:30,01:59:59,02:00,02:00:01,02:15,02:30,02:59:59,03:00,03:00:01,03:30
+fmt Europe/Amsterdam 1774659600
+fmt Europe/Amsterdam 1774742399
+fmt Europe/Amsterdam 1774742400
+fmt Europe/Amsterdam 1774745999
+fmt Europe/Amsterdam 1774746000
+fmt Europe/Amsterdam 1774746001
+fmt Europe/Amsterdam 1774747800
+fmt Europe/Amsterdam 1774749599
+fmt Europe/Amsterdam 1774749600
+fmt Europe/Amsterdam 1774749601
+fmt Europe/Amsterdam 1774832400
+parse Europe/Amsterdam 2026-03-29_013000
+parse Europe/Amsterdam 2026-03-29_015959
+parse Europe/Amsterdam 2026-03-29_020000
+parse Europe/Amsterdam 2026-03-29_020001
+parse Europe/Amsterdam 2026-03-29_021500
+parse Europe/Amsterdam 2026-03-29_023000
+parse Europe/Amsterdam 2026-03-29_025959
+parse Europe/Amsterdam 2026-03-29_030000
+parse Europe/Amsterdam 2026-03-29_030001
+parse Europe/Amsterdam 2026-03-29_033000
+sim Europe/Amsterdam 1792884600 10800 1 01:30,01:59:59,02:00,02:00:01,02:15,02:30,02:59:59,03:00,03:00:01,03:30
+sim Europe/Amsterdam 1792884600 10800 7 01:30,01:59:59,02:00,02:00:01,02:15,02:30,02:59:59,03:00,03:00:01,03:30
+fmt Europe/Amsterdam 1792803600
+fmt Europe/Amsterdam 1792886399
+fmt Europe/Amsterdam 1792886400
+fmt Europe/Amsterdam 1792889999
+fmt Europe/Amsterdam 1792890000
+fmt Europe/Amsterdam 1792890001
+fmt Europe/Amsterdam 1792891800
+fmt Europe/Amsterdam 1792893599
+fmt Europe/Amsterdam 1792893600
+fmt Europe/Amsterdam 1792893601
+fmt Europe/Amsterdam 1792976400
+parse Europe/Amsterdam 2026-10-25_013000
+parse Europe/Amsterdam 2026-10-25_015959
+parse Europe/Amsterdam 2026-10-25_020000
+parse Europe/Amsterdam 2026-10-25_020001
+parse Europe/Amsterdam 2026-10-25_021500
+parse Europe/Amsterdam 2026-10-25_023000
+parse Europe/Amsterdam 2026-10-25_025959
+parse Europe/Amsterdam 2026-10-25_030000
+parse Europe/Amsterdam 2026-10-25_030001
+parse Europe/Amsterdam 2026-10-25_033000
+sim America/New_York 1772947800 10800 1 01:30,01:59:59,02:00,02:30,02:59:59,03:00,03:00:01
+sim America/New_York 1772947800 10800 7 01:30,01:59:59,02:00,02:30,02:59:59,03:00,03:00:01
+fmt America/New_York 1772866800
+fmt America/New_York 1772949599
+fmt America/New_York 1772949600
+fmt America/New_York 1772953199
+fmt America/New_York 1772953200
+fmt America/New_York 1772953201
+fmt America/New_York 1772955000
+fmt America/New_York 1772956799
+fmt America/New_York 1772956800
+fmt America/New_York 1772956801
+fmt America/New_York 1773039600
+parse America/New_York 2026-03-08_013000
+parse America/New_York 2026-03-08_015959
+parse America/New_York 2026-03-08_020000
+parse America/New_York 2026-03-08_023000
+parse America/New_York 2026-03-08_025959
+parse America/New_York 2026-03-08_030000
+parse America/New_York 2026-03-08_030001
+sim America/New_York 1793507400 10800 1 01:30,01:59:59,02:00,02:30,02:59:59,03:00,03:00:01
+sim America/New_York 1793507400 10800 7 01:30,01:59:59,02:00,02:30,02:59:59,03:00,03:00:01
+fmt America/New_York 1793426400
+fmt America/New_York 1793509199
+fmt America/New_York 1793509200
+fmt America/New_York 1793512799
+fmt America/New_York 1793512800
+fmt America/New_York 1793512801
+fmt America/New_York 1793514600
+fmt America/New_York 1793516399
+fmt America/New_York 1793516400
+fmt America/New_York 1793516401
+fmt America/New_York 1793599200
+parse America/New_York 2026-11-01_013000
+parse America/New_York 2026-11-01_015959
+parse America/New_York 2026-11-01_020000
+parse America/New_York 2026-11-01_023000
+parse America/New_York 2026-11-01_025959
+parse America/New_York 2026-11-01_030000
+parse America/New_York 2026-11-01_030001
+sim Australia/Lord_Howe 1775309400 10800 1 01:45,01:59:59,02:00,02:15,02:29:59,02:30,02:30:01,03:00
+sim Australia/Lord_Howe 1775309400 10800 7 01:45,01:59:59,02:00,02:15,02:29:59,02:30,02:30:01,03:00
+fmt Australia/Lord_Howe 1775228400
+fmt Australia/Lord_Howe 1775311199
+fmt Australia/Lord_Howe 1775311200
+fmt Australia/Lord_Howe 1775314799
+fmt Australia/Lord_Howe 1775314800
+fmt Australia/Lord_Howe 1775314801
+fmt Australia/Lord_Howe 1775316600
+fmt Australia/Lord_Howe 1775318399
+fmt Australia/Lord_Howe 1775318400
+fmt Australia/Lord_Howe 1775318401
+fmt Australia/Lord_Howe 1775401200
+parse Australia/Lord_Howe 2026-04-05_014500
+parse Australia/Lord_Howe 2026-04-05_015959
+parse Australia/Lord_Howe 2026-04-05_020000
+parse Australia/Lord_Howe 2026-04-05_021500
+parse Australia/Lord_Howe 2026-04-05_022959
+parse Australia/Lord_Howe 2026-04-05_023000
+parse Australia/Lord_Howe 2026-04-05_023001
+parse Australia/Lord_Howe 2026-04-05_030000
+sim Australia/Lord_Howe 1791036000 10800 1 01:45,01:59:59,02:00,02:15,02:29:59,02:30,02:30:01,03:00
+sim Australia/Lord_Howe 1791036000 10800 7 01:45,01:59:59,02:00,02:15,02:29:59,02:30,02:30:01,03:00
+fmt Australia/Lord_Howe 1790955000
+fmt Australia/Lord_Howe 1791037799
+fmt Australia/Lord_Howe 1791037800
+fmt Australia/Lord_Howe 1791041399
+fmt Australia/Lord_Howe 1791041400
+fmt Australia/Lord_Howe 1791041401
+fmt Australia/Lord_Howe 1791043200
+fmt Australia/Lord_Howe 1791044999
+fmt Australia/Lord_Howe 1791045000
+fmt Australia/Lord_Howe 1791045001
+fmt Australia/Lord_Howe 1791127800
+parse Australia/Lord_Howe 2026-10-04_014500
+parse Australia/Lord_Howe 2026-10-04_015959
+parse Australia/Lord_Howe 2026-10-04_020000
+parse Australia/Lord_Howe 2026-10-04_021500
+parse Australia/Lord_Howe 2026-10-04_022959
+parse Australia/Lord_Howe 2026-10-04_023000
+parse Australia/Lord_Howe 2026-10-04_023001
+parse Australia/Lord_Howe 2026-10-04_030000
+sim America/Sao_Paulo 1518913800 10800 1 23:30,23:59:59,0:00,00:00:01,00:30,00:59:59,01:00,01:00:01
+sim America/Sao_Paulo 1518913800 10800 7 23:30,23:59:59,0:00,00:00:01,00:30,00:59:59,01:00,01:00:01
+fmt America/Sao_Paulo 1518832800
+fmt America/Sao_Paulo 1518915599
+fmt America/Sao_Paulo 1518915600
+fmt America/Sao_Paulo 1518919199
+fmt America/Sao_Paulo 1518919200
+fmt America/Sao_Paulo 1518919201
+fmt America/Sao_Paulo 1518921000
+fmt America/Sao_Paulo 1518922799
+fmt America/Sao_Paulo 1518922800
+fmt America/Sao_Paulo 1518922801
+fmt America/Sao_Paulo 1519005600
+parse America/Sao_Paulo 2018-02-17_233000
+parse America/Sao_Paulo 2018-02-17_235959
+parse America/Sao_Paulo 2018-02-17_000000
+parse America/Sao_Paulo 2018-02-17_000001
+parse America/Sao_Paulo 2018-02-17_003000
+parse America/Sao_Paulo 2018-02-17_005959
+parse America/Sao_Paulo 2018-02-17_010000
+parse America/Sao_Paulo 2018-02-17_010001
+sim America/Sao_Paulo 1541295000 10800 1 23:30,23:59:59,0:00,00:00:01,00:30,00:59:59,01:00,01:00:01
+sim America/Sao_Paulo 1541295000 10800 7 23:30,23:59:59,0:00,00:00:01,00:30,00:59:59,01:00,01:00:01
+fmt America/Sao_Paulo 1541214000
+fmt America/Sao_Paulo 1541296799
+fmt America/Sao_Paulo 1541296800
+fmt America/Sao_Paulo 1541300399
+fmt America/Sao_Paulo 1541300400
+fmt America/Sao_Paulo 1541300401
+fmt America/Sao_Paulo 1541302200
+fmt America/Sao_Paulo 1541303999
+fmt America/Sao_Paulo 1541304000
+fmt America/Sao_Paulo 1541304001
+fmt America/Sao_Paulo 1541386800
+parse America/Sao_Paulo 2018-11-04_233000
+parse America/Sao_Paulo 2018-11-04_235959
+parse America/Sao_Paulo 2018-11-04_000000
+parse America/Sao_Paulo 2018-11-04_000001
+parse America/Sao_Paulo 2018-11-04_003000
+parse America/Sao_Paulo 2018-11-04_005959
+parse America/Sao_Paulo 2018-11-04_010000
+parse America/Sao_Paulo 2018-11-04_010001
+sim Europe/London 1774740600 10800 1 00:30,00:59:59,01:00,01:30,01:59:59,02:00,02:00:01
+sim Europe/London 1774740600 10800 7 00:30,00:59:59,01:00,01:30,01:59:59,02:00,02:00:01
+fmt Europe/London 1774659600
+fmt Europe/London 1774742399
+fmt Europe/London 1774742400
+fmt Europe/London 1774745999
+fmt Europe/London 1774746000
+fmt Europe/London 1774746001
+fmt Europe/London 1774747800
+fmt Europe/London 1774749599
+fmt Europe/London 1774749600
+fmt Europe/London 1774749601
+fmt Europe/London 1774832400
+parse Europe/London 2026-03-29_003000
+parse Europe/London 2026-03-29_005959
+parse Europe/London 2026-03-29_010000
+parse Europe/London 2026-03-29_013000
+parse Europe/London 2026-03-29_015959
+parse Europe/London 2026-03-29_020000
+parse Europe/London 2026-03-29_020001
+sim Europe/London 1792884600 10800 1 00:30,00:59:59,01:00,01:30,01:59:59,02:00,02:00:01
+sim Europe/London 1792884600 10800 7 00:30,00:59:59,01:00,01:30,01:59:59,02:00,02:00:01
+fmt Europe/London 1792803600
+fmt Europe/London 1792886399
+fmt Europe/London 1792886400
+fmt Europe/London 1792889999
+fmt Europe/London 1792890000
+fmt Europe/London 1792890001
+fmt Europe/London 1792891800
+fmt Europe/London 1792893599
+fmt Europe/London 1792893600
+fmt Europe/London 1792893601
+fmt Europe/London 1792976400
+parse Europe/London 2026-10-25_003000
+parse Europe/London 2026-10-25_005959
+parse Europe/London 2026-10-25_010000
+parse Europe/London 2026-10-25_013000
+parse Europe/London 2026-10-25_015959
+parse Europe/London 2026-10-25_020000
+parse Europe/London 2026-10-25_020001
+sim Asia/Kolkata 1774740600 10800 1 00:00,05:30,12:00,23:59:59
+sim Asia/Kolkata 1774740600 10800 7 00:00,05:30,12:00,23:59:59
+fmt Asia/Kolkata 1774659600
+fmt Asia/Kolkata 1774742399
+fmt Asia/Kolkata 1774742400
+fmt Asia/Kolkata 1774745999
+fmt Asia/Kolkata 1774746000
+fmt Asia/Kolkata 1774746001
+fmt Asia/Kolkata 1774747800
+fmt Asia/Kolkata 1774749599
+fmt Asia/Kolkata 1774749600
+fmt Asia/Kolkata 1774749601
+fmt Asia/Kolkata 1774832400
+parse Asia/Kolkata 2026-03-29_000000
+parse Asia/Kolkata 2026-03-29_053000
+parse Asia/Kolkata 2026-03-29_120000
+parse Asia/Kolkata 2026-03-29_235959
+sim Asia/Kolkata 1792884600 10800 1 00:00,05:30,12:00,23:59:59
+sim Asia/Kolkata 1792884600 10800 7 00:00,05:30,12:00,23:59:59
+fmt Asia/Kolkata 1792803600
+fmt Asia/Kolkata 1792886399
+fmt Asia/Kolkata 1792886400
+fmt Asia/Kolkata 1792889999
+fmt Asia/Kolkata 1792890000
+fmt Asia/Kolkata 1792890001
+fmt Asia/Kolkata 1792891800
+fmt Asia/Kolkata 1792893599
+fmt Asia/Kolkata 1792893600
+fmt Asia/Kolkata 1792893601
+fmt Asia/Kolkata 1792976400
+parse Asia/Kolkata 2026-10-25_000000
+parse Asia/Kolkata 2026-10-25_053000
+parse Asia/Kolkata 2026-10-25_120000
+parse Asia/Kolkata 2026-10-25_235959
+sim UTC 1774740600 10800 1 00:00,01:00,02:30,23:59:59
+sim UTC 1774740600 10800 7 00:00,01:00,02:30,23:59:59
+fmt UTC 1774659600
+fmt UTC 1774742399
+fmt UTC 1774742400
+fmt UTC 1774745999
+fmt UTC 1774746000
+fmt UTC 1774746001
+fmt UTC 1774747800
+fmt UTC 1774749599
+fmt UTC 1774749600
+fmt UTC 1774749601
+fmt UTC 1774832400
+parse UTC 2026-03-29_000000
+parse UTC 2026-03-29_010000
+parse UTC 2026-03-29_023000
+parse UTC 2026-03-29_235959
+sim UTC 1792884600 10800 1 00:00,01:00,02:30,23:59:59
+sim UTC 1792884600 10800 7 00:00,01:00,02:30,23:59:59
+fmt UTC 1792803600
+fmt UTC 1792886399
+fmt UTC 1792886400
+fmt UTC 1792889999
+fmt UTC 1792890000
+fmt UTC 1792890001
+fmt UTC 1792891800
+fmt UTC 1792893599
+fmt UTC 1792893600
+fmt UTC 1792893601
+fmt UTC 1792976400
+parse UTC 2026-10-25_000000
+parse UTC 2026-10-25_010000
+parse UTC 2026-10-25_023000
+parse UTC 2026-10-25_235959
