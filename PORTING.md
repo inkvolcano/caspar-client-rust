@@ -80,3 +80,31 @@ Each step is one or more reviewable pull requests.
 - Where the original would index past the end of a malformed server reply
   (for example a `THUMBNAIL LIST` line with no size), the port skips the line
   instead of crashing.
+
+## Working in parallel
+
+Several porting threads work at once, one crate each. To keep them from
+colliding:
+
+- **One crate per thread.** Create `crates/<name>/` and touch nothing outside
+  it except, where unavoidable, adding a line to this file's module map. The
+  workspace picks crates up by glob, so the root `Cargo.toml` never needs
+  editing.
+- **Shared code goes through its owner.** `qtcompat` (Qt formatting and parsing
+  behaviour) and `caspar-common` (ports of `src/Common`) are shared. If you need
+  something added there, put it in your own crate's `src/qt.rs` for now and say
+  so in your PR; it gets moved when merged.
+- **Port the tests with the code.** Every check in the matching
+  `tools/test-*.cpp` and `src/Tests/*Test.cpp` becomes a Rust test with the
+  same wording. Name the source file at the top of each test module.
+- **Prove fidelity against the original.** Where output is text on a wire or
+  on disk, add an oracle program under `oracle/` that compiles the original
+  C++ against Qt 6 (`apt install qt6-base-dev qt6-5compat-dev`) and writes a
+  golden file the Rust tests compare against. `oracle/amcp_oracle.cpp` is the
+  pattern.
+- **Record every deliberate difference** in the list below, with the reason.
+- **Branches and PRs.** Branch `port/<crate>` from `main`, open a PR against
+  `main`. Rebase on `main` before asking for review; if `Cargo.lock` conflicts,
+  take `main`'s and run `cargo build` to regenerate it.
+- **Before pushing:** `cargo fmt --all`, `cargo clippy --workspace --all-targets`,
+  `cargo test --workspace`.
