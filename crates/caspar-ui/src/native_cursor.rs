@@ -578,7 +578,7 @@ mod tests {
             assert_eq!(image.size, (c.size, c.size), "{:?}", c.picture);
             assert!(c.hot_spot.0 < c.size && c.hot_spot.1 < c.size);
             // Something is drawn.
-            assert!(image.pixels.chunks_exact(4).any(|p| p[3] > 0));
+            assert!(image.pixels.as_chunks::<4>().0.iter().any(|p| p[3] > 0));
         }
     }
 

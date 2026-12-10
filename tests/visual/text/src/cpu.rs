@@ -44,7 +44,7 @@ pub fn paint(
         let cy0 = (clip.min.y * pixels_per_point).round().max(0.0) as usize;
         let cx1 = ((clip.max.x * pixels_per_point).round().max(0.0) as usize).min(width);
         let cy1 = ((clip.max.y * pixels_per_point).round().max(0.0) as usize).min(height);
-        for tri in mesh.indices.chunks_exact(3) {
+        for tri in mesh.indices.as_chunks::<3>().0 {
             let mut v = [
                 &mesh.vertices[tri[0] as usize],
                 &mesh.vertices[tri[1] as usize],
