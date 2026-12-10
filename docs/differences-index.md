@@ -163,7 +163,7 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
 | Entry | Test |
 | --- | --- |
-| `None` [**An Auto-Loop starts when the item is played, not when the rundown is opened.** In the original, reading a...](../crates/caspar-onair/DIFFERENCES.md#L9) | **missing** |
+| `onair/auto-loop-starts-when-item-played` [**An Auto-Loop starts when the item is played, not when the rundown is opened.** In the original, reading a...](../crates/caspar-onair/DIFFERENCES.md#L9) | **missing** |
 | `onair/auto-loop-ticks-exactly-once-second` [The Auto-Loop ticks exactly once a second.](../crates/caspar-onair/DIFFERENCES.md#L18) | [`an_auto_loop_plays_the_item_again_every_delay_until_it_is_stopped`](../crates/caspar-onair/tests/player.rs#L555)<br>[`the_context_menus_auto_loop_entries_reach_the_rows_loop`](../crates/caspar-onair/tests/player.rs#L618) |
 | `onair/rundown-plays-own-task-not-window` [A rundown plays on its own task, not on the window's thread.](../crates/caspar-onair/DIFFERENCES.md#L25) | [`a_rundown_plays_on_its_server_and_the_shadow_in_order_and_on_time`](../crates/caspar-onair/tests/end_to_end.rs#L123) |
 | `onair/panic-engine-does-not-stop-rundown` [A panic in the engine does not stop the rundown.](../crates/caspar-onair/DIFFERENCES.md#L31) | [`a_timer_that_panics_is_dropped_and_the_chain_plays_on`](../crates/caspar-onair/tests/recovery.rs#L183)<br>[`a_report_that_panics_is_dropped_and_other_timers_run`](../crates/caspar-onair/tests/recovery.rs#L228)<br>[`a_write_that_panics_does_not_stop_the_chain`](../crates/caspar-onair/tests/recovery_onair.rs#L62) |
