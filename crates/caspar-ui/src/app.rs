@@ -100,6 +100,9 @@ pub struct CasparApp {
     menu_enabled: BTreeMap<Command, bool>,
     /// The startup line and, when asked for, the per-frame record.
     frame_stats: crate::frame_stats::FrameStats,
+    /// The rundowns' revision the remote trigger subscriptions were last
+    /// brought up to date with.
+    remote_synced: Option<u64>,
     /// The performance gates' first-frame hook ([`crate::perf`]).
     first_frame: crate::perf::FirstFrame,
     /// The title last given to the window.
@@ -284,6 +287,7 @@ impl CasparApp {
             notices,
             menu_enabled: BTreeMap::new(),
             frame_stats: crate::frame_stats::FrameStats::new(building.elapsed()),
+            remote_synced: None,
             first_frame: crate::perf::FirstFrame::from_env(building.elapsed()),
             window_title: None,
             waker,
@@ -557,11 +561,16 @@ impl CasparApp {
         let vm = self.hosted.rundown_vm_mut();
         let remote = services.remote_triggers();
         // Every open rundown listens, in front or not.
-        remote.sync(
-            vm.tab_ids()
-                .into_iter()
-                .filter_map(|tab| vm.rundown_of(tab)),
-        );
+        // Only when the rundowns may have changed: at rest this walked
+        // every row of every tab on every frame.
+        if self.remote_synced != Some(vm.revision()) {
+            self.remote_synced = Some(vm.revision());
+            remote.sync(
+                vm.tab_ids()
+                    .into_iter()
+                    .filter_map(|tab| vm.rundown_of(tab)),
+            );
+        }
         let received = remote.take();
         if received.is_empty() {
             return;
@@ -1235,17 +1244,27 @@ impl CasparApp {
 
     fn panic(&mut self) {
         let now = self.started.elapsed().as_millis() as u64;
-        let targets: Vec<PanicTarget> = self
-            .data
-            .servers
-            .iter()
-            .map(|s| PanicTarget {
-                name: s.name.to_string(),
-                connected: s.connected,
-                channels: s.channels,
+        // With a database the device manager holds the servers and the
+        // locks, and the CLEARs go to the servers.
+        let cleared = if let Some(services) = self.services.as_ref() {
+            crate::panic::panic_clear_all(&mut self.shell, now, &services.core)
+        } else {
+            let targets: Vec<PanicTarget> = self
+                .data
+                .servers
+                .iter()
+                .map(|s| PanicTarget {
+                    name: s.name.to_string(),
+                    connected: s.connected,
+                    channels: s.channels,
+                })
+                .collect();
+            let locked = self.shell.locked.clone();
+            self.shell.panic(now, &targets, &|server, channel| {
+                crate::shell::locked_in(&locked, server, channel)
             })
-            .collect();
-        for (server, channel) in self.shell.panic(now, &targets) {
+        };
+        for (server, channel) in cleared {
             self.data
                 .activity
                 .push(format!("CLEAR {channel} on {server}"));
@@ -2068,7 +2087,7 @@ impl CasparApp {
 }
 
 /// Every setting in the database, as the window reads them.
-fn settings_from(services: &Services) -> Config {
+pub(crate) fn settings_from(services: &Services) -> Config {
     services
         .core
         .database

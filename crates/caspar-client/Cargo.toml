@@ -50,7 +50,7 @@ tempfile = "3"
 eframe = { workspace = true }
 egui_kittest = { workspace = true, features = ["eframe"] }
 image = { workspace = true }
-zip = { version = "2", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [[test]]
 name = "windows_paths"

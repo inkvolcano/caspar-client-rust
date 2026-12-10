@@ -36,7 +36,7 @@ colours).
   `QPropertyAnimation` that writes into a widget. <!-- difference: commands/active-animation-driven-caller-s-clock -->
 - **`KeyValueModel` is local** to this crate (caspar-db has the database
   side's copy of the same 4 fields); they can merge when a crate depends on
-  both. <!-- difference: commands/keyvaluemodel-local -->
+  both. <!-- difference: commands/keyvaluemodel-local (no test: where a type lives, no behaviour) -->
 
 Kept on purpose, though they look like bugs:
 

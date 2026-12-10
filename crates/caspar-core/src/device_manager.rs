@@ -331,6 +331,15 @@ impl DeviceManager {
         lock(&self.inner.state).devices.len()
     }
 
+    /// How many of the servers are connected now.
+    pub fn connected_count(&self) -> usize {
+        lock(&self.inner.state)
+            .devices
+            .values()
+            .filter(|device| device.is_connected())
+            .count()
+    }
+
     /// The connection to the server named `name`, if there is one.
     pub fn device_by_name(&self, name: &str) -> Option<SharedDevice> {
         lock(&self.inner.state)

@@ -140,6 +140,7 @@ mod template_command_test {
         assert_eq!(restored.invoke_at(2), "next");
     }
 
+    // difference: commands/templatecommandtest-xmlroundtripallproperties-fails-original-hotkey-index
     /// The original fails this test, and so does the port, for the same
     /// reason: there is one invoke, so hotkey index 1 is out of range and
     /// `setInvokeHotkeyIndex` keeps 0. The other checks hold.
