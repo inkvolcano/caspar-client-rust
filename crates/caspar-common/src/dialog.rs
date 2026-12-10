@@ -11,6 +11,7 @@ use crate::button_box::{
     BoxButton, ButtonBoxSpec, ButtonRole, FixedRow, Icon, Keys, MessageSpec, Settled, Slot,
     StandardButton, HIDE_DETAILS, MAC_GAP, SHOW_DETAILS,
 };
+use crate::mnemonic::{Fire, Kind, Place};
 use egui::{
     Align, Color32, Context, Id, Key, Layout, Modifiers, RichText, Sense, Stroke, Ui, Vec2,
 };
@@ -39,6 +40,20 @@ pub fn button_row_sized(
     enabled: &dyn Fn(usize) -> bool,
     min_size: Vec2,
 ) -> RowResponse {
+    button_row_keys(ui, buttons, slots, default, enabled, min_size, true)
+}
+
+/// [`button_row_sized`]; `mnemonics` false leaves the buttons' Alt+letter
+/// keys out (another dialog has the keyboard).
+fn button_row_keys(
+    ui: &mut Ui,
+    buttons: &[BoxButton],
+    slots: &[Slot],
+    default: Option<usize>,
+    enabled: &dyn Fn(usize) -> bool,
+    min_size: Vec2,
+    mnemonics: bool,
+) -> RowResponse {
     let split = slots
         .iter()
         .position(|s| *s == Slot::Stretch)
@@ -49,7 +64,9 @@ pub fn button_row_sized(
     let draw = |ui: &mut Ui, slot: &Slot, out: &mut RowResponse| match *slot {
         Slot::Button(i) => {
             let b = &buttons[i];
-            let mut button = egui::Button::new(&b.text).min_size(min_size);
+            // Qt draws the `&` mnemonic underlined (crate::mnemonic).
+            let label = crate::mnemonic::text(ui, &b.label, egui::TextStyle::Button, Place::Widget);
+            let mut button = egui::Button::new(label).min_size(min_size);
             if default == Some(i) {
                 button = button.stroke(ui.visuals().selection.stroke);
             }
@@ -71,6 +88,18 @@ pub fn button_row_sized(
             }
             if response.clicked() {
                 out.clicked = Some(i);
+            }
+            if on && mnemonics {
+                // Alt+letter: pressed, or focused when another button of
+                // the window has the same letter (QShortcutMap).
+                let kind = Kind::Button {
+                    focusable: b.focusable,
+                };
+                match crate::mnemonic::register(ui, response.id, &b.label, kind) {
+                    Some(Fire::Click) => out.clicked = Some(i),
+                    Some(Fire::Focus) => response.request_focus(),
+                    _ => {}
+                }
             }
             out.ids.push((i, response.id));
         }
@@ -283,13 +312,15 @@ impl<'a> ButtonBox<'a> {
         let keys = self.settled_keys();
         let enabled = |i: usize| self.enabled.get(i).copied().unwrap_or(true);
         let slots = self.spec.slots();
-        let row = button_row_sized(
+        // An inactive dialog (`keys(false)`) has no Alt+letter keys either.
+        let row = button_row_keys(
             ui,
             &self.spec.buttons,
             &slots,
             keys.default,
             &enabled,
             self.min_size,
+            self.keys,
         );
         let mut clicked = row.clicked;
         let mut rejected = false;
@@ -329,7 +360,15 @@ pub fn fixed_row(
     field_first: bool,
 ) -> FixedResponse {
     let k = row.keys(field_first);
-    let drawn = button_row(ui, &row.buttons, &row.slots, k.default, enabled);
+    let drawn = button_row_keys(
+        ui,
+        &row.buttons,
+        &row.slots,
+        k.default,
+        enabled,
+        Vec2::ZERO,
+        keys,
+    );
     let mut out = FixedResponse {
         clicked: drawn.clicked,
         rejected: false,
@@ -340,17 +379,8 @@ pub fn fixed_row(
     match dialog_keys(ui, &drawn, k.enter, enabled) {
         Some(DialogKey::Button(i)) => out.clicked = Some(i),
         Some(DialogKey::Reject) => out.rejected = true,
-        None => {
-            for i in 0..row.buttons.len() {
-                let Some(key) = row.mnemonic(i).and_then(|c| Key::from_name(&c.to_string())) else {
-                    continue;
-                };
-                if enabled(i) && ui.input_mut(|inp| inp.consume_key(Modifiers::ALT, key)) {
-                    out.clicked = Some(i);
-                    break;
-                }
-            }
-        }
+        // The buttons' Alt mnemonics answered in button_row.
+        None => {}
     }
     out
 }
@@ -446,6 +476,7 @@ impl MessageBox {
                     SHOW_DETAILS
                 }
                 .into();
+                buttons[d].label = buttons[d].text.clone();
             }
             let enabled = |_: usize| true;
             let row = button_row(ui, &buttons, &settled.slots, settled.keys.default, &enabled);
@@ -514,6 +545,10 @@ fn box_mnemonic(
     buttons: &[crate::button_box::BoxButton],
     layout: crate::button_box::ButtonLayout,
 ) -> Option<usize> {
+    // macOS: Qt makes no mnemonic shortcuts, so letters press nothing.
+    if !crate::mnemonic::os(ui.ctx()).mnemonics_on() {
+        return None;
+    }
     for (index, button) in buttons.iter().enumerate() {
         let Some(letter) = button
             .standard
@@ -625,6 +660,8 @@ mod tests {
         // the unsaved-changes boxes have (work item 358).
         let answer_with = |key: Key, modifiers: Modifiers| {
             let ctx = Context::default();
+            // Mnemonics are off on macOS; the rule is checked as on Linux.
+            crate::mnemonic::set_os(&ctx, crate::mnemonic::Os::Linux);
             let id = Id::NULL.with("mnemonic-box");
             let mut answer = None;
             for events in [

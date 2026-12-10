@@ -5,6 +5,7 @@
 #![deny(clippy::wildcard_enum_match_arm)]
 
 use crate::color::ToColor32;
+use caspar_common::mnemonic;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Color32, FontId, LayerId, Order, Stroke, StrokeKind, Ui};
@@ -1845,6 +1846,10 @@ impl CasparApp {
         entries: &[Entry],
         fired: &mut Vec<Command>,
     ) {
+        // The actions' texts and responses, for letters typed into the open
+        // menu: a label is a QAction text, so an `&` in it (an undo step
+        // named "Drag & Drop" makes "Undo Drag & Drop") is a mnemonic.
+        let mut letters: Vec<(String, egui::Response, Command)> = Vec::new();
         for entry in entries {
             match entry {
                 Entry::Separator => {
@@ -1863,16 +1868,45 @@ impl CasparApp {
                             self.refresh_recent();
                         }
                         self.recent_menu_seen = true;
-                        for (i, path) in self.files.recent().iter().enumerate() {
-                            if ui.button(path).clicked() {
+                        // The paths are QAction texts: an `&` in a path is a
+                        // mnemonic (drawn underlined, its letter triggers the
+                        // entry), as in the C++ menu (caspar_common::mnemonic).
+                        let recent = self.files.recent();
+                        let mut responses = Vec::with_capacity(recent.len() + 1);
+                        for (i, path) in recent.iter().enumerate() {
+                            let text = mnemonic::text(
+                                ui,
+                                path,
+                                egui::TextStyle::Button,
+                                mnemonic::Place::Menu,
+                            );
+                            let r = ui.button(text);
+                            if r.clicked() {
                                 fired.push(Command::OpenRecent(i));
                             }
+                            responses.push(r);
                         }
-                        if !self.files.recent().is_empty() {
+                        if !recent.is_empty() {
                             chrome.separator(ui);
-                            if ui.button("Clear Menu").clicked() {
+                            let r = ui.button("Clear Menu");
+                            if r.clicked() {
                                 fired.push(Command::ClearOpenRecent);
                             }
+                            responses.push(r);
+                        }
+                        let mut texts: Vec<&str> = recent.iter().map(String::as_str).collect();
+                        if !texts.is_empty() {
+                            texts.push("Clear Menu");
+                        }
+                        let entries: Vec<(&str, &egui::Response)> =
+                            texts.iter().copied().zip(responses.iter()).collect();
+                        if let Some(i) = mnemonic::menu_letters(ui, &entries) {
+                            fired.push(if i < recent.len() {
+                                Command::OpenRecent(i)
+                            } else {
+                                Command::ClearOpenRecent
+                            });
+                            ui.close();
                         }
                     });
                     self.menu_keys.submenu_button(button.response.id);
@@ -1913,7 +1947,9 @@ impl CasparApp {
                     };
                     // The text sits in `QMenu::item`'s 20 px left padding; a
                     // checkable entry's indicator is drawn there.
-                    let mut button = egui::Button::new(label);
+                    let text =
+                        mnemonic::text(ui, &label, egui::TextStyle::Button, mnemonic::Place::Menu);
+                    let mut button = egui::Button::new(text);
                     if let Some(keys) = hotkey {
                         button = button.shortcut_text(keys);
                     } else if let Some(text) = shortcut {
@@ -1931,8 +1967,17 @@ impl CasparApp {
                     if response.clicked() {
                         fired.push(*command);
                     }
+                    if enabled {
+                        letters.push((label, response, *command));
+                    }
                 }
             }
+        }
+        let typed: Vec<(&str, &egui::Response)> =
+            letters.iter().map(|(t, r, _)| (t.as_str(), r)).collect();
+        if let Some(i) = mnemonic::menu_letters(ui, &typed) {
+            fired.push(letters[i].2);
+            ui.close();
         }
     }
 
@@ -2094,6 +2139,8 @@ impl CasparApp {
         let mut lit = None;
         let mut titles = Vec::with_capacity(menus.len());
         self.menu_keys.before_bar(ui.ctx());
+        // Windows underlines menu mnemonics while the bar has the keyboard.
+        mnemonic::set_menu_bar_keys(ui.ctx(), self.menu_keys.active());
         let keyboard = self.menu_keys.highlighted();
         egui::MenuBar::new()
             .config(config)
@@ -2784,6 +2831,28 @@ impl CasparApp {
         }
         self.clipboard_bridge(&ctx);
         self.key_order.apply(&ctx);
+        // Alt+letter mnemonics (buttons, rundown tabs) take their keys
+        // before the window's own shortcuts see them, as Qt's shortcut map
+        // does; Windows draws their underlines once Alt was pressed.
+        mnemonic::set_always_underline(&ctx, crate::theme::high_contrast::keyboard_cues());
+        if ctx.input(|i| {
+            i.events.iter().any(
+                |e| matches!(e, egui::Event::Key { pressed: true, modifiers, .. } if modifiers.alt),
+            )
+        }) {
+            // A playout hotkey (or its Alt preview twin) on a mnemonic's key
+            // takes its turn in the same ambiguity cycle.
+            mnemonic::set_window_actions(&ctx, self.keyboard.alt_letters());
+        }
+        // A dialog with the keyboard (or an open menu) puts the main
+        // window's mnemonics (the rundown tabs) out of context, even when it
+        // has none of its own (Settings capturing a hotkey).
+        let main_keys = !self.modal_open(&ctx)
+            && !caspar_common::dialog::modeless_active(&ctx)
+            && !egui::Popup::is_any_open(&ctx)
+            && !self.menu_keys.active();
+        mnemonic::set_main_window_keys(&ctx, main_keys);
+        mnemonic::begin_pass(&ctx);
         self.handle_keys(&ctx);
         self.panel_keys(&ctx);
         self.startup_timers(&ctx);

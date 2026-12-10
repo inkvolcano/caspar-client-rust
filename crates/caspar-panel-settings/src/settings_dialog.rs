@@ -17,6 +17,7 @@
 // named as ignored here, never fall into a `_` arm.
 #![deny(clippy::wildcard_enum_match_arm)]
 
+use caspar_common::mnemonic;
 use std::collections::BTreeMap;
 use std::time::Instant;
 
@@ -937,12 +938,22 @@ impl SettingsDialog {
             ui.label(RichText::new(self.section_name()).heading());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 // "&OK" in the .ui: Qt::NoFocus, so Enter does nothing, and
-                // its mnemonic Alt+O presses it.
-                let alt_o = self.prompt.is_none()
+                // its mnemonic Alt+O presses it (not on macOS, where Qt has
+                // no mnemonics), drawn with the O underlined as Qt does.
+                let answers = self.prompt.is_none()
                     && self.child.is_none()
-                    && self.hotkey_capture.is_none()
-                    && ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::O));
-                if ui.button("OK").clicked() || alt_o {
+                    && self.hotkey_capture.is_none();
+                let ok = mnemonic::text(ui, "&OK", egui::TextStyle::Button, mnemonic::Place::Widget);
+                let response = ui.add(egui::Button::new(ok).sense(egui::Sense::CLICK));
+                let alt_o = answers
+                    && mnemonic::register(
+                        ui,
+                        response.id,
+                        "&OK",
+                        mnemonic::Kind::Button { focusable: false },
+                    )
+                    .is_some();
+                if response.clicked() || alt_o {
                     outcome = self.accept(env);
                 }
                 if ui.button("Cancel").clicked()
@@ -1572,8 +1583,10 @@ impl SettingsDialog {
     fn custom_row(&mut self, ui: &mut Ui, env: &mut Env, row: &'static Row) {
         match row.id {
             "DeleteThumbnails" => {
-                // "&Delete Now!": egui draws no mnemonics.
-                if ui.button("Delete Now!").clicked() {
+                // "&Delete Now!": Alt+D presses it while the Database
+                // section is shown (Qt: a hidden button has no shortcut).
+                let (_, pressed) = mnemonic::button(ui, egui::Button::new, "&Delete Now!", true);
+                if pressed {
                     env.services
                         .status("Deleting thumbnails...", DEFAULT_STATUS_TIMEOUT_MS, false);
                     env.backend.delete_thumbnails();

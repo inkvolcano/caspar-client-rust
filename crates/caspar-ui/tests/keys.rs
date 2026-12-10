@@ -1082,10 +1082,162 @@ fn key_value_dialog_enter() {
     assert!(w.shows("one\ntwo"), "Return was a new line");
     w.press("Alt+O");
     w.frames(3);
+    if cfg!(target_os = "macos") {
+        // No mnemonics on macOS: Alt+O does nothing, OK is clicked.
+        assert!(w.shows("New Template Data"), "Alt+O did nothing");
+        w.click_text("OK", |_| true);
+        w.frames(3);
+    }
     assert!(!w.shows("New Template Data"), "Alt+O accepted");
     // The Inspector draws the item again from the top.
     w.scroll(eframe::egui::pos2(1300.0, 1200.0), -200.0, 30);
     assert_eq!(w.count("f2x", 1190.0), 1, "the row was added");
+}
+
+// ---------------------------------------------------------------------------
+// & mnemonics (work item 422, oracle/mnemonics, docs/parity/mnemonics.md).
+
+/// Settings' `&OK` (Qt::NoFocus) and `&Delete Now!`: Alt+D deletes the
+/// thumbnails, Alt+O accepts the dialog. macOS has no mnemonics.
+#[test]
+fn settings_mnemonics() {
+    let mac = cfg!(target_os = "macos");
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.press("Ctrl+,");
+    w.frames(3);
+    assert!(w.shows("Delete Now!"), "the button is drawn without its &");
+    assert!(!w.shows("&Delete Now!"));
+    w.press("Alt+D");
+    w.frames(3);
+    let deleted = "Successfully deleted all thumbnails from the database.";
+    assert_eq!(w.shows(deleted), !mac, "Alt+D pressed Delete Now!");
+    if !mac {
+        w.press("Return");
+        w.frames(3);
+        assert!(!w.shows(deleted));
+    }
+    w.press("Alt+O");
+    w.frames(3);
+    assert_eq!(w.shows("Delete Now!"), mac, "Alt+O accepted Settings");
+}
+
+/// The menu bar titles have no `&` in the C++ client: Alt+F opens nothing
+/// and runs nothing (Qt: no shortcut is made).
+#[test]
+fn alt_letter_opens_no_menu() {
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.app.record_keys(KeyRecording::RecordOnly);
+    for keys in ["Alt+F", "Alt+E", "Alt+H"] {
+        w.press(keys);
+        w.frames(2);
+        assert!(!w.shows("Open Recent Rundown"), "{keys} opened File");
+        assert!(!w.shows("About"), "{keys} opened Help");
+    }
+    assert_eq!(w.ran(), [], "Alt+letter is no window shortcut");
+}
+
+/// A rundown named "A&B Show.xml": QTabBar shows "AB Show" with B
+/// underlined, and Alt+B selects the tab.
+#[test]
+fn rundown_tab_mnemonic_selects_the_tab() {
+    let mac = cfg!(target_os = "macos");
+    let mut w = Window::open_named(RUNDOWN, "A&B Show.xml");
+    assert!(w.shows("AB Show"), "the tab is drawn without its &");
+    let first = w.active_tab();
+    w.press("Ctrl+N");
+    w.frames(3);
+    let second = w.active_tab();
+    assert_ne!(first, second, "a new tab is in front");
+    w.press("Alt+B");
+    w.frames(3);
+    assert_eq!(
+        w.active_tab() == first,
+        !mac,
+        "Alt+B selected the A&B tab (not on macOS)"
+    );
+}
+
+/// A playout hotkey on a tab's mnemonic key (Play on "A", preview modifier
+/// Alt, so Alt+A is Play's preview twin; tab "Q&A Show"): Qt's shortcut map
+/// finds both, so the press is ambiguous and cycles. The hotkey was set at
+/// start, before the tab got its name, so it has the first turn and ignores
+/// it (an ambiguous `QAction` does nothing), then the tab is selected, then
+/// the hotkey again. The mnemonics oracle's `tabs hotkey-first` case is this.
+/// macOS has no mnemonics: Alt+A plays every time.
+#[test]
+fn hotkey_and_tab_mnemonic_on_one_key_take_turns() {
+    let mac = cfg!(target_os = "macos");
+    let mut w = Window::open_named_with(
+        RUNDOWN,
+        "Q&A Show.xml",
+        &[("HotkeyPlay", "A"), ("PreviewModifier", "Alt")],
+    );
+    let first = w.active_tab();
+    w.press("Ctrl+N");
+    w.frames(3);
+    let second = w.active_tab();
+    assert_ne!(first, second, "a new tab is in front");
+    w.app.record_keys(KeyRecording::RecordOnly);
+    let play = Action::Command(Command::Play);
+    w.press("Alt+A");
+    w.frames(3);
+    if mac {
+        assert_eq!(w.ran(), [play], "macOS: Alt+A is Play's preview twin");
+        return;
+    }
+    assert_eq!(
+        w.ran(),
+        [],
+        "the hotkey's turn: an ambiguous action does nothing"
+    );
+    assert_eq!(
+        w.active_tab(),
+        second,
+        "nothing selected on the first press"
+    );
+    w.press("Alt+A");
+    w.frames(3);
+    assert_eq!(w.ran(), []);
+    assert_eq!(w.active_tab(), first, "the second press selects Q&A Show");
+    w.press("Alt+A");
+    w.frames(3);
+    assert_eq!(w.ran(), [], "the third is the hotkey's turn again");
+    assert_eq!(w.active_tab(), first);
+}
+
+/// A dialog with the keyboard puts the main window's mnemonics out of
+/// context (Qt fires a `WindowShortcut` only in the active window), even
+/// when it has no `&` of its own: with Find and Replace active, Alt+A does
+/// not select the "Q&A Show" tab behind it. Back in the main window, the
+/// open but inactive dialog takes no Alt+letter, and the tab answers.
+#[test]
+fn a_dialog_with_the_keys_hides_the_tab_mnemonics() {
+    let mac = cfg!(target_os = "macos");
+    let mut w = Window::open_named(RUNDOWN, "Q&A Show.xml");
+    let first = w.active_tab();
+    w.press("Ctrl+N");
+    w.frames(3);
+    let second = w.active_tab();
+    assert_ne!(first, second, "a new tab is in front");
+    w.press("Ctrl+Shift+F");
+    w.frames(3);
+    assert!(
+        caspar_common::dialog::modeless_active(w.ctx()),
+        "Find and Replace has the keys"
+    );
+    w.press("Alt+A");
+    w.frames(3);
+    assert_eq!(w.active_tab(), second, "the tab behind the dialog stays");
+    w.click_text("Filter the Library", |_| true);
+    w.frames(3);
+    assert!(!caspar_common::dialog::modeless_active(w.ctx()));
+    w.press("Alt+A");
+    w.frames(3);
+    assert_eq!(
+        w.active_tab() == first,
+        !mac,
+        "the main window has the keys: Alt+A selects Q&A Show"
+    );
 }
 
 /// Open Rundown from repository: the listing from the repository, a row
@@ -1486,6 +1638,11 @@ mod harness {
 
     pub const SIZE: Vec2 = Vec2::new(1460.0, 1300.0);
 
+    thread_local! {
+        /// The file name [`Window::open_named`] asks for.
+        static FILE_NAME: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+    }
+
     /// Ctrl as the platform has it: Command on macOS.
     pub fn ctrl() -> Modifiers {
         if cfg!(target_os = "macos") {
@@ -1549,6 +1706,17 @@ mod harness {
             Self::start(rundown, settings, None, |_| {})
         }
 
+        /// [`Window::open`] with the rundown saved under this file name.
+        pub fn open_named(rundown: &str, file_name: &str) -> Self {
+            Self::open_named_with(rundown, file_name, &[])
+        }
+
+        /// [`Window::open_named`] with these settings.
+        pub fn open_named_with(rundown: &str, file_name: &str, settings: &[(&str, &str)]) -> Self {
+            FILE_NAME.with(|n| *n.borrow_mut() = Some(file_name.to_string()));
+            Self::start(rundown, settings, None, |_| {})
+        }
+
         /// [`Window::open`] with more put in the database first.
         pub fn open_with(
             rundown: &str,
@@ -1605,7 +1773,10 @@ mod harness {
                 }
                 setup(&db);
             }
-            let path = home.join(format!("rundown-{n}.xml"));
+            let name = FILE_NAME
+                .with(|n| n.borrow_mut().take())
+                .unwrap_or_else(|| format!("rundown-{n}.xml"));
+            let path = home.join(name);
             std::fs::write(&path, rundown).expect("the rundown file");
             let ctx = Context::default();
             ctx.enable_accesskit();

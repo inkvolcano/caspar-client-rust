@@ -49,6 +49,7 @@ pub mod media_listing;
 #[cfg(feature = "egui")]
 pub mod menu;
 pub mod meter_ballistics;
+pub mod mnemonic;
 pub mod ndi_input_rules;
 pub mod ograf_library;
 pub mod ograf_manifest;
