@@ -912,6 +912,7 @@ dependencies = [
 name = "caspar-rundown"
 version = "0.1.0"
 dependencies = [
+ "caspar-commands",
  "qtcompat",
  "uuid",
 ]

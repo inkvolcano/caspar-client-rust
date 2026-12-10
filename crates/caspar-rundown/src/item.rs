@@ -2,9 +2,12 @@
 //!
 //! In the C++ client a row is a `QTreeWidgetItem`, the widget set on it (an
 //! `AbstractRundownWidget`), that widget's `LibraryModel` and its command. Here
-//! it is an [`Item`]: the four `LibraryModel` fields the rundown reads, and the
-//! command. The command type is a parameter, so this crate does not depend on
-//! the crate that ports `Core/Commands`; it asks for [`RundownCommand`].
+//! it is an [`Item`]: the four `LibraryModel` fields the rundown reads, the
+//! two things the widget itself saves (colour, a movie's timecode) and the
+//! command. Rundown logic is written against [`RundownCommand`], so its tests
+//! run on a small double ([`crate::BasicCommand`]); the client's rows hold
+//! `caspar_commands::Command`, which implements the trait in
+//! [`crate::command_impl`].
 
 /// The `Rundown::` item type names of `Common/Global.h` that rundown logic
 /// tells apart.
@@ -73,81 +76,13 @@ impl ItemKind {
     }
 }
 
-/// The gateway fields of `GatewayCommand`, as the rundown reads them.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct GatewayProps {
-    pub gateway_id: String,
-    pub is_exit: bool,
-    pub exit_label: String,
-    pub selected_exit_label: String,
-    pub condition_enabled: bool,
-    /// 0 after, 1 before, 2 at or after, 3 at or before, 4 equals.
-    pub condition_operator: i32,
-    pub condition_hour: i32,
-    pub condition_minute: i32,
-    pub condition_second: i32,
-    pub condition_exit_label: String,
-}
-
-impl Default for GatewayProps {
-    fn default() -> Self {
-        GatewayProps {
-            gateway_id: String::new(),
-            is_exit: false,
-            exit_label: "Exit A".to_string(),
-            selected_exit_label: "Exit A".to_string(),
-            condition_enabled: false,
-            condition_operator: 0,
-            condition_hour: 0,
-            condition_minute: 0,
-            condition_second: 0,
-            condition_exit_label: String::new(),
-        }
-    }
-}
-
-impl GatewayProps {
-    /// `GatewayCommand::getEffectiveExitLabel`, with the clock handed in:
-    /// `now_ms` is milliseconds since local midnight, as `QTime` counts them.
-    ///
-    /// The condition's exit when the condition is enabled, names an exit and
-    /// holds; otherwise the selected exit. A condition time that is not a time
-    /// of day (25:00:00) never holds. "Equals" compares hour, minute and
-    /// second; the other four compare instants, so "after 12:00:00" holds from
-    /// one millisecond past noon.
-    pub fn effective_exit_label(&self, now_ms: u32) -> &str {
-        if !self.condition_enabled || self.condition_exit_label.is_empty() {
-            return &self.selected_exit_label;
-        }
-        let valid = (0..24).contains(&self.condition_hour)
-            && (0..60).contains(&self.condition_minute)
-            && (0..60).contains(&self.condition_second);
-        if !valid {
-            return &self.selected_exit_label;
-        }
-        let at_seconds = (self.condition_hour * 3600
-            + self.condition_minute * 60
-            + self.condition_second) as u32;
-        let at_ms = at_seconds * 1000;
-        let holds = match self.condition_operator {
-            0 => now_ms > at_ms,
-            1 => now_ms < at_ms,
-            2 => now_ms >= at_ms,
-            3 => now_ms <= at_ms,
-            4 => now_ms / 1000 == at_seconds,
-            _ => false,
-        };
-        if holds {
-            &self.condition_exit_label
-        } else {
-            &self.selected_exit_label
-        }
-    }
-}
+/// The gateway fields of `GatewayCommand`, as the rundown reads them: the one
+/// definition, in the commands crate.
+pub use caspar_commands::GatewayProps;
 
 /// What rundown logic reads and writes on a command.
 ///
-/// The crate that ports `Core/Commands` implements this for its command type.
+/// Implemented for `caspar_commands::Command` in [`crate::command_impl`].
 /// `Clone` is how an item is duplicated; `PartialEq` is how undo knows whether
 /// an operation changed anything (the original compared two serialisations of
 /// the rundown).
@@ -228,6 +163,13 @@ pub struct Item<C> {
     pub label: String,
     pub name: String,
     pub device_name: String,
+    /// The row's colour as the widget saves it (a stylesheet colour). Empty
+    /// until set: [`Item::new`] leaves it to the caller, since the colour a
+    /// new row starts with depends on its type
+    /// (`caspar_commands::item_types::default_color`).
+    pub color: String,
+    /// A movie's `<timecode>`, kept by the movie widget; empty for the rest.
+    pub timecode: String,
     pub command: C,
 }
 
@@ -238,6 +180,8 @@ impl<C> Item<C> {
             label: label.to_string(),
             name: name.to_string(),
             device_name: device_name.to_string(),
+            color: String::new(),
+            timecode: String::new(),
             command,
         }
     }
