@@ -71,6 +71,7 @@ Severity:
 | 64 | Rundown | Degraded | A 2,000-item rundown takes 1.27 GB and 17-41 s to open; under full OSC an arrow key takes 216 ms to show, one in four over a second | large shows (many rows, many servers sending OSC) |
 | 65 | Recovery | Degraded | After a crash with ten rundowns open, the tenth recovered rundown is read over the ninth and the copies are deleted | ten tabs open at a crash |
 | 66 | Auto-save | Degraded | Every auto-save holds the window 430-500 ms with nine 2,000-item rundowns, even when nothing changed | large shows with auto-save on |
+| 55 | Auto-Loop | On-air | An item with Auto-Loop on starts looping to air as soon as the rundown is opened, before Play | opening any rundown with an Auto-Loop movie, still, template or group |
 
 ## 1. AMCP: the client goes deaf to a server after a `400` reply
 
@@ -906,6 +907,7 @@ Severity:
 - **Fix in C++:** start the countdown in `autoLoopChanged` only when the
   item is playing, or not while reading properties.
 - **Rust:** the loop starts on Play, kept by nick's choice (`crates/caspar-onair/DIFFERENCES.md`).
+
 ## 60. Command gateway: an exit followed by its own entrance crashes the client (suspected, unconfirmed)
 
 - **Status:** suspected from reading the source; the C++ client was not run.
