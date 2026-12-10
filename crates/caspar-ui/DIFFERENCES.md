@@ -78,3 +78,14 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   reloaded and the layout rebuilt, where the original reloads its style sheet and layout.
 - **File and folder pickers are the platform's** (rfd), with the original's titles and Qt
   filters turned into the platform's (`qt_filters`).
+
+## Rundown and Library menu commands (`src/host/commands.rs`)
+
+- Rundown > Lock Rundown shows the focused rundown's lock every frame. The
+  original's check only changes when that action itself is toggled, so it
+  goes stale when the rundown's own dropdown locks the tab or another tab
+  takes focus, and the next click then does nothing visible.
+- Refresh Library, Mark, Go to Top/Bottom and Lock Rundown run straight on
+  the hosted rundown instead of through `EventManager` events. The rundown
+  ends up the same; with no rundown open they do nothing where the original
+  dereferences a null tab.

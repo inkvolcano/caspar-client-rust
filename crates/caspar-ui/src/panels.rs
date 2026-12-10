@@ -127,6 +127,9 @@ pub struct PanelContext<'a> {
     pub host: ShellHost<'a>,
     /// A panel asked for the layout to be rebuilt.
     pub rebuild_layout: bool,
+    /// While a release hotkey is held: the outline colour over each selected
+    /// rundown row (`updateReleaseHint`).
+    pub release_outline: Option<Color32>,
 }
 
 impl PanelContext<'_> {

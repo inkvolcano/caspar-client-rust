@@ -123,3 +123,27 @@ async fn writes_only_while_connected_and_disconnect_reports_itself() {
     );
     assert_eq!(sock.read(&mut buf).await.unwrap(), 0, "socket closed");
 }
+
+#[tokio::test]
+async fn disconnect_cancels_a_pending_retry() {
+    // as caspar-amcp: once told to disconnect, a device stays down
+    let port = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let (device, mut events) =
+        RepositoryDevice::with_reconnect_interval("127.0.0.1", port, Duration::from_millis(100));
+    device.connect_device();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    device.disconnect_device();
+    assert_eq!(
+        next(&mut events).await,
+        RepositoryEvent::ConnectionStateChanged { connected: false }
+    );
+    let listener = TcpListener::bind(("127.0.0.1", port)).await.unwrap();
+    let accepted = tokio::time::timeout(Duration::from_millis(600), listener.accept()).await;
+    assert!(accepted.is_err(), "no retry after disconnect");
+    assert!(!device.is_connected());
+}

@@ -266,6 +266,10 @@ impl CasparDevice for FakeDevice {
         self.called(&format!("THUMBNAIL RETRIEVE {name}"));
     }
 
+    fn set_disable_commands(&self, disable: bool) {
+        self.called(&format!("disable commands {disable}"));
+    }
+
     fn subscribe(&self) -> Subscription<DeviceEvent> {
         self.signals.subscribe()
     }

@@ -609,6 +609,47 @@ pub fn to_compact(value: &Json) -> String {
     out
 }
 
+/// `toJson(QJsonDocument::Indented)` of a value: four spaces a level,
+/// `"key": value`, an empty container still opened and closed on two lines,
+/// and a newline at the end (`qjsonwriter.cpp`).
+pub fn to_indented(value: &Json) -> String {
+    let mut out = String::new();
+    write_indented(value, &mut out, 0);
+    out.push('\n');
+    out
+}
+
+fn write_indented(value: &Json, out: &mut String, indent: usize) {
+    let pad = |out: &mut String, level: usize| out.push_str(&" ".repeat(4 * level));
+    match value {
+        Json::Array(values) => {
+            out.push_str("[\n");
+            for (i, v) in values.iter().enumerate() {
+                pad(out, indent + 1);
+                write_indented(v, out, indent + 1);
+                out.push_str(if i + 1 == values.len() { "\n" } else { ",\n" });
+            }
+            pad(out, indent);
+            out.push(']');
+        }
+        Json::Object(object) => {
+            out.push_str("{\n");
+            let count = object.len();
+            for (i, (k, v)) in object.iter().enumerate() {
+                pad(out, indent + 1);
+                out.push('"');
+                escaped_string(k, out);
+                out.push_str("\": ");
+                write_indented(v, out, indent + 1);
+                out.push_str(if i + 1 == count { "\n" } else { ",\n" });
+            }
+            pad(out, indent);
+            out.push('}');
+        }
+        scalar => write_compact(scalar, out),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -693,5 +734,17 @@ mod tests {
         for (d, expected) in cases {
             assert_eq!(number_shortest(*d), *expected, "{d}");
         }
+    }
+
+    #[test]
+    fn indented_has_qt_spacing() {
+        // What Qt 6.4 wrote for the push tool's assignments file (the push
+        // oracle checks more shapes through caspar-push).
+        let doc = parse(br#"{"x":[],"*":["A","B"],"o":{}}"#).unwrap();
+        assert_eq!(
+            to_indented(&doc),
+            "{\n    \"*\": [\n        \"A\",\n        \"B\"\n    ],\n    \"o\": {\n    },\n    \"x\": [\n    ]\n}\n"
+        );
+        assert_eq!(to_indented(&Json::Object(JsonObject::new())), "{\n}\n");
     }
 }
