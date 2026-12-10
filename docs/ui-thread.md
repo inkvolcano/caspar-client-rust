@@ -92,15 +92,21 @@ request), the Library and AMCP (tokio), template scans, the updater.
 
 ### Left for later
 
-- **Native file dialogs block the frame loop.** `rfd::FileDialog` is
-  synchronous: while File > Open, Save As, the Settings folder pickers, the
-  Inspector's file picker, Server Config or As-Run export is open, no frame
-  runs, so GPI pulses and OSC triggers are not delivered to the rundowns
-  until it closes (the on-air engine's own timers and the server connections
-  carry on). Qt's `QFileDialog` kept its event loop running. Fixing it means
-  `rfd::AsyncFileDialog` and a two-step (ask, then answer a frame later)
-  API in `FileDialogs`, the Settings and Inspector panel traits and Server
-  Config: a work item of its own.
+- **A native file dialog stops playout (high priority, before any venue
+  runs a Rust build).** `rfd::FileDialog` is synchronous: while File > Open,
+  Save As, Export Run Sheet, the Settings folder pickers, the Inspector's
+  file picker, Server Config or As-Run export is open, no frame runs. Item
+  timers run from the frame (`App::logic`, `OnAirHost`), so a running
+  AutoPlay chain does not hand over, a delayed item does not fire, Duration
+  does not stop its clip, and GPI pulses and OSC triggers are not delivered
+  until the dialog closes. Qt's `QFileDialog::get*FileName` runs a nested
+  event loop, so in the C++ client all of that carries on; saving mid-show
+  is normal. Stop-gap: run the on-air pump (`OnAirHost::frame` without the
+  UI) on a timer thread while a native dialog is open, so only drawing
+  stops, as with Qt's modal dialog; then `rfd::AsyncFileDialog` with a
+  two-step (ask, answer a frame later) API in `FileDialogs`, the Settings
+  and Inspector panel traits and Server Config. Test: a fake blocking
+  dialog opened during an AutoPlay chain must not move the hand-over time.
 - **The Rundown panel at 2,000 rows** is the long part of every long frame
   the stress scenarios see (26 ms median, up to 80 ms under llvmpipe). It is
   CPU, not waiting, and drawing only the visible rows is on its way in PRs
