@@ -29,6 +29,7 @@ wayland-client = { workspace = true }
 egui = ["dep:egui"]
 
 [dev-dependencies]
+regex = { workspace = true }
 serde_json = { workspace = true }
 criterion = { workspace = true }
 caspar-perf = { path = "../caspar-perf" }

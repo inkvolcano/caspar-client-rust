@@ -186,6 +186,10 @@ pub fn qt_filters(filter: &str) -> Vec<(String, Vec<String>)> {
 }
 
 impl Pickers for NativePickers {
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a native file dialog; PR #291 (Keep playout running behind file dialogs) moves it off the frame"
+    )]
     fn open_file(&mut self, start_folder: &str, title: &str, filter: &str) -> Option<String> {
         let mut dialog = crate::file_dialog::FileDialog::new()
             .set_title(title)
@@ -195,6 +199,10 @@ impl Pickers for NativePickers {
         }
         dialog.pick_file().map(|p| p.display().to_string())
     }
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a native file dialog; PR #291 (Keep playout running behind file dialogs) moves it off the frame"
+    )]
     fn folder(&mut self, start: &str, title: &str) -> Option<String> {
         crate::file_dialog::FileDialog::new()
             .set_title(title)
@@ -297,7 +305,8 @@ impl ServerConfigWindow {
         self.poll(devices);
         let id = egui::Id::unique("server-config-window");
         if std::mem::take(&mut self.raise) {
-            ctx.move_to_top(egui::LayerId::new(egui::Order::Middle, id));
+            // `raise()` + `activateWindow()`.
+            caspar_common::attention::raise_window(ctx, id);
         }
         let mut open = true;
         let mut request = Request::None;
@@ -318,6 +327,10 @@ impl ServerConfigWindow {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "tests may wait for threads, servers and clocks"
+)]
 mod tests {
     use super::*;
     use caspar_updater::host::DeviceModel;

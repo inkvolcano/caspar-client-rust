@@ -32,7 +32,10 @@ caspar-amcp = { path = "../caspar-amcp" }
 caspar-panel-action = { path = "../caspar-panel-action" }
 caspar-sheets = { path = "../caspar-sheets" }
 # AccessKit: screen readers (item 120, docs/accessibility.md).
-eframe = { workspace = true, features = ["accesskit"] }
+# clipboard: text fields copy to and paste from the system clipboard (arboard,
+# and smithay-clipboard on Wayland); without it they only had the window's
+# own memory (item 281, docs/parity/clipboard.md).
+eframe = { workspace = true, features = ["accesskit", "clipboard"] }
 # Colour emoji from the system emoji font, like Qt's font fallback.
 fontique = { workspace = true }
 caspar-panel-ndi = { path = "../caspar-panel-ndi" }
@@ -70,6 +73,12 @@ caspar-preview = { path = "../caspar-preview", features = ["mock"] }
 raw-window-handle = { workspace = true }
 caspar-updater = { path = "../caspar-updater", features = ["ui"] }
 if-addrs = "0.16"
+
+# The global menu bar, as the Qt client has on macOS (item 280, docs/parity/macos-menu-bar.md).
+[target.'cfg(target_os = "macos")'.dependencies]
+muda = { workspace = true }
+# NSEvent.doubleClickInterval, as Qt's Cocoa theme reads it (item 282).
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSEvent"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # file_dialog: GTK 3's file chooser where Qt's gtk3 theme shows it.
@@ -113,3 +122,8 @@ caspar-perf = { path = "../caspar-perf" }
 # decoders behind egui_extras' image loaders.
 [package.metadata.cargo-machete]
 ignored = ["image"]
+
+# AppKit menus need the main thread: the test has its own main (item 280).
+[[test]]
+name = "mac_menu_bar"
+harness = false

@@ -96,6 +96,10 @@ impl FileDialog {
         self.show_rfd(mode)
     }
 
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a native file dialog; PR #291 (Keep playout running behind file dialogs) moves it off the frame"
+    )]
     fn show_rfd(self, mode: Mode) -> Option<PathBuf> {
         let mut dialog = rfd::FileDialog::new().set_title(&self.title);
         for (name, extensions) in &self.filters {

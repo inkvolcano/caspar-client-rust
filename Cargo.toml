@@ -39,6 +39,8 @@ image = { version = "0.25.10", default-features = false, features = ["bmp", "gif
 libc = "0.2"
 log = "0.4"
 md-5 = "0.10"
+# The native macOS menu bar (item 280). macOS only; no default features (no GTK).
+muda = { version = "0.17", default-features = false }
 proptest = { version = "1.9", default-features = false, features = ["std"] }
 pulldown-cmark = { version = "0.13", default-features = false }
 raw-window-handle = "0.6"
@@ -57,6 +59,7 @@ tempfile = "3"
 tokio = { version = "1.54.1", default-features = false }
 tokio-tungstenite = { version = "0.24", default-features = false, features = ["handshake"] }
 tracing = "0.1.44"
+unicode-segmentation = "1.12"
 uuid = { version = "1", default-features = false, features = ["std", "v4"] }
 # winit already links it; caspar-ui asks the compositor for its globals.
 wayland-client = "0.31"

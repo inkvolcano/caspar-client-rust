@@ -275,6 +275,8 @@ def stand_ins_section():
     found = tool.hits(tool.ROOT)
     left = tool.left(found, allow)
     reasons = {(e["path"], e["text"]): e for e in allow}
+    if not left:
+        return ["None (`python3 -I tools/ci/stand-ins.py`; CI fails on a new one)."]
     out = [f"{len(left)} left (`python3 -I tools/ci/stand-ins.py`; CI fails on a new one):", ""]
     for hit in left:
         e = reasons[hit]
