@@ -78,7 +78,8 @@ OPEN_GROUP = ("Open group", {"autoplay": "true", "color": "rgba(100, 80, 180, 12
 STATE_ROWS = [
     ("STILL", "Looping card", "CG1080I50", {"videolayer": "40", "autoloop": "true", "autoloopdelay": "5"}),
     ("MOVIE", "A label far longer than any rundown row is wide, to see where each client cuts it off: "
-              "the end of this sentence should never be visible in either client at this window size", "AMB",
+              "the end of this sentence should never be visible in either client at this window size, "
+              "not at 100 % and not at 250 %, in any of the three themes", "AMB",
      {"videolayer": "50"}),
     ("MOVIE", "Missing clip", "NOT_ON_SERVER", {"videolayer": "60"}),
 ]

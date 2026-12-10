@@ -33,7 +33,8 @@ TAB_BAR = round(26 * SCALE)  # above the first row: the rundown's tab bar
 ROWS_HEIGHT = round(820 * SCALE)  # rows compared in the diff, from the first row down
 # shoot.py's scenes, in its order; a scene missing from a run is skipped.
 SCENES = ["opened", "multi-select", "group-collapsed", "group-expanded", "active", "frozen",
-          "auto-loop", "disabled", "search", "drag", "middle", "bottom", "closed-group-opened"]
+          "auto-loop", "disabled", "search", "drag", "middle", "bottom", "closed-group-opened",
+          "remote-locked"]
 TOLERANCE = 48  # per channel: anti-aliasing and font hinting are not differences
 
 

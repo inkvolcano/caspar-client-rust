@@ -51,7 +51,9 @@ PARK = os.environ.get("PARK", "0 %d" % int(999 * SCALE)).split()
 #                 down, holding it there for the shot (drop-end puts it back)
 #   frozen        a playing clip's server time stops (OSC file/time that
 #                 does not move) long enough for the FROZEN badge
-#   menu:TITLE:N  opens the menu bar menu TITLE and clicks its Nth entry
+#   rundown-menu:Y  opens the menu bar's Rundown menu and clicks the entry
+#                 Y px (unscaled) from the window's top: both clients put
+#                 Allow Remote Triggering at 155 and Lock Rundown at 178
 SCENES = [
     # Just opened: the open group at the top with its rows, first row current.
     ("opened", []),
@@ -80,7 +82,13 @@ SCENES = [
     ("bottom", ["Down"] * 40),
     # The closed group opened with Right.
     ("closed-group-opened", ["Right"]),
+    # Rundown > Allow Remote Triggering and Lock Rundown: the tab's icon and
+    # lock mark.
+    ("remote-locked", ["ctrl+Home", "rundown-menu:155", "rundown-menu:178"]),
 ]
+# Where each client's menu bar has "Rundown" (unscaled x): the menu bars are
+# laid out differently (item 382's area).
+RUNDOWN_MENU_X = {"cpp": 207, "rust": 197}
 
 def scenes():
     """SCENES, or VISUAL_SCENES from the environment (`name:Key,Key;name:...`)
@@ -121,6 +129,17 @@ def setup(binary, work, env, amcp_port):
             db.execute("INSERT INTO Configuration (Name, Value) VALUES(?, ?)", (name, value))
     db.commit()
     db.close()
+    # One more start with the server in place, so the Library tables hold
+    # its clips when the shots start: both clients then mark the row whose
+    # clip the server does not have the moment the rundown opens.
+    second = subprocess.Popen([binary, "--sqlitepath", db_path], env=env,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    capture.window_id(WINDOW)
+    time.sleep(6)
+    second.send_signal(signal.SIGTERM)
+    second.wait(30)
+    if os.path.exists(marker):
+        os.remove(marker)
     return db_path, monitor_port
 
 
@@ -188,13 +207,33 @@ def step(state, item):
     elif kind == "frozen":
         # The Opener (channel 1, layer 10) at 5 s of 10.72 s, and staying there.
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        packet = capture.osc_packet("/channel/1/stage/layer/10/foreground/file/time",
-                                    [("f", 5.0), ("f", 10.72)])
-        end = time.time() + 5
+        # A server sends the layer's file name with every time: the Rust
+        # client counts the time only while the layer names the row's file.
+        packets = [capture.osc_packet("/channel/1/stage/layer/10/foreground/file/name", [("s", "AMB.mov")]),
+                   capture.osc_packet("/channel/1/stage/layer/10/foreground/file/time",
+                                      [("f", 5.0), ("f", 10.72)])]
+        # 8 s: the C++ client looks once a second after its 3 s, and
+        # did not always mark the row by the shot after 5 s.
+        end = time.time() + 8
         while time.time() < end:
-            sock.sendto(packet, ("127.0.0.1", state["monitor"]))
+            for packet in packets:
+                sock.sendto(packet, ("127.0.0.1", state["monitor"]))
             time.sleep(0.1)
         sock.close()
+    elif kind == "click" and arg:
+        # click:X/Y in the window, in unscaled pixels.
+        x, y = (int(float(v) * SCALE) for v in arg.split("/"))
+        geometry = subprocess.run(["xdotool", "getwindowgeometry", "--shell", win],
+                                  capture_output=True, text=True).stdout
+        origin = dict(line.split("=") for line in geometry.split())
+        subprocess.run(["xdotool", "mousemove", str(x + int(origin["X"])), str(y + int(origin["Y"])),
+                        "click", "1"], check=True)
+        time.sleep(0.8)
+    elif kind == "rundown-menu" and arg:
+        step(state, "click:%d/12" % RUNDOWN_MENU_X[state["client"]])
+        step(state, "click:250/" + arg)
+    elif kind == "shot" and arg:
+        subprocess.run(["import", "-window", "root", os.path.join(state["out"], arg + ".png")], check=True)
     else:
         focus(win)
         subprocess.run(["xdotool", "key", "--clearmodifiers", item], check=True)
@@ -230,7 +269,8 @@ def main():
         width = int(int(os.environ.get("WINDOW_WIDTH", "1600")) * SCALE)
         subprocess.run(["xdotool", "windowsize", win, str(width), str(int(1000 * SCALE))], check=False)
         time.sleep(8)  # connect, library refresh, rundown open
-        state = {"win": win, "out": out, "monitor": monitor_port, "drag": None}
+        state = {"win": win, "out": out, "monitor": monitor_port, "drag": None,
+                 "client": "cpp" if os.path.basename(binary) == "casparcg-client" else "rust"}
         for name, steps in scenes():
             for item in steps:
                 step(state, item)

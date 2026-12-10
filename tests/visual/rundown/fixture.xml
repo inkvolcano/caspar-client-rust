@@ -138,7 +138,7 @@
     <item>
         <type>MOVIE</type>
         <devicename>Server</devicename>
-        <label>A label far longer than any rundown row is wide, to see where each client cuts it off: the end of this sentence should never be visible in either client at this window size</label>
+        <label>A label far longer than any rundown row is wide, to see where each client cuts it off: the end of this sentence should never be visible in either client at this window size, not at 100 % and not at 250 %, in any of the three themes</label>
         <name>AMB</name>
         <channel>1</channel>
         <videolayer>50</videolayer>

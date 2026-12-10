@@ -166,6 +166,16 @@ impl Theme {
                 selection_border: q(p.selected_text),
                 detail_text: q(p.text),
                 detail_italic: false,
+                scroll_bar: caspar_panel_rundown::scroll_bar::ScrollBarStyle {
+                    border_left: Some(q(p.border)),
+                    page: (q(p.base), q(p.base)),
+                    handle: (q(p.text), q(p.text)),
+                    handle_border: q(p.base),
+                    button_fill: (q(p.base), q(p.base)),
+                    button_border: q(p.text),
+                    button_hover: q(p.selection),
+                    ..Default::default()
+                },
             };
         }
         let sheet = self.stylesheet();
@@ -194,6 +204,7 @@ impl Theme {
             ),
             detail_text: or(sheet.color("#labelDevice", "color"), flat.detail_text),
             detail_italic: sheet.get("#labelDevice", "font-style") == Some("italic"),
+            scroll_bar: rundown_scroll_bar(sheet, self.palette()),
         }
     }
 
@@ -360,6 +371,70 @@ impl TabGeometry {
 }
 
 /// The middle colour of a rule's brush, or transparent where the rule sets none.
+/// The rundown tree's `QScrollBar:vertical` from the theme's style sheet,
+/// and `QToolButton` for the go-to buttons in it (item 377).
+fn rundown_scroll_bar(
+    sheet: &Stylesheet,
+    palette: Palette,
+) -> caspar_panel_rundown::scroll_bar::ScrollBarStyle {
+    use caspar_panel_rundown::scroll_bar::ScrollBarStyle;
+    let q = |c: Rgba| qtcompat::color::Rgba::new(c.r, c.g, c.b, c.a);
+    // A vertical bar's brushes run across it (x1:0 to x2:1): left, right.
+    let across = |f: Fill| (q(f.at(0.0)), q(f.at(1.0)));
+    let flat = ScrollBarStyle::default();
+    let bar = "QScrollBar:vertical";
+    let handle = "QScrollBar::handle:vertical";
+    let page = "QScrollBar::add-page:vertical";
+    let width_of = |selector: &str, side: &str| {
+        sheet
+            .px(selector, &format!("border-{side}-width"))
+            .or_else(|| sheet.px(selector, "border-width"))
+            .unwrap_or(0.0)
+    };
+    let left_border = |selector: &str| {
+        (width_of(selector, "left") > 0.0)
+            .then(|| sheet.color(selector, "border-color").map(q))
+            .flatten()
+    };
+    let button = sheet.fill("QToolButton", "background-color");
+    // `y1:1, y2:0`: the first stop is at the bottom.
+    let button_fill = button.map_or(flat.button_fill, |f| match &f {
+        Fill::Linear { start, end, .. } if start[1] > end[1] => (q(f.at(1.0)), q(f.at(0.0))),
+        _ => (q(f.at(0.0)), q(f.at(1.0))),
+    });
+    let button_border = sheet
+        .color("QToolButton", "border-color")
+        .map_or_else(|| q(palette.border), q);
+    ScrollBarStyle {
+        width: sheet.px(bar, "width").unwrap_or(flat.width),
+        border_left: left_border(bar),
+        page: sheet
+            .fill(page, "background-color")
+            .or_else(|| sheet.fill(bar, "background-color"))
+            .map_or(flat.page, across),
+        page_border_left: left_border(page),
+        handle: sheet
+            .fill(handle, "background-color")
+            .map_or(flat.handle, across),
+        handle_border: sheet
+            .color(handle, "border-color")
+            .map_or(flat.handle_border, q),
+        handle_border_width: [
+            width_of(handle, "top"),
+            width_of(handle, "right"),
+            width_of(handle, "bottom"),
+            width_of(handle, "left"),
+        ],
+        handle_radius: sheet.px(handle, "border-radius").unwrap_or(0.0),
+        handle_min: sheet.px(handle, "min-height").unwrap_or(flat.handle_min),
+        button_fill,
+        button_border,
+        button_hover: sheet
+            .color("QToolButton:hover", "border-color")
+            .map_or(button_border, q),
+    }
+}
+
 fn mid(sheet: &Stylesheet, selectors: &[&str], property: &str) -> Option<Rgba> {
     selectors
         .iter()
@@ -1172,6 +1247,43 @@ mod tests {
         let button = sheet.fill("QPushButton", "background-color").unwrap();
         assert!(button.is_gradient());
         assert_eq!(p.button, button.representative());
+    }
+
+    #[test]
+    fn the_rundown_scroll_bar_is_each_themes_qscrollbar() {
+        use caspar_panel_rundown::scroll_bar::ScrollBarStyle;
+        use qtcompat::color::Rgba as Q;
+        // Flat's rules are the panel's own default.
+        assert_eq!(
+            Theme::Flat.rundown_tree_colors().scroll_bar,
+            ScrollBarStyle::default()
+        );
+        let curve = Theme::Curve.rundown_tree_colors().scroll_bar;
+        assert_eq!(curve.width, 12.0);
+        assert_eq!(curve.border_left, None);
+        assert_eq!(
+            curve.page,
+            (Q::new(42, 42, 42, 255), Q::new(55, 55, 55, 255))
+        );
+        assert_eq!(curve.page_border_left, Some(Q::new(42, 42, 42, 255)));
+        assert_eq!(
+            curve.handle,
+            (Q::new(80, 80, 80, 255), Q::new(60, 60, 60, 255))
+        );
+        assert_eq!(curve.handle_border_width, [1.0, 0.0, 1.0, 1.0]);
+        assert_eq!((curve.handle_radius, curve.handle_min), (6.0, 21.0));
+        // `y1:1, y2:0`: 80 at the top, 60 at the bottom.
+        assert_eq!(
+            curve.button_fill,
+            (Q::new(80, 80, 80, 255), Q::new(60, 60, 60, 255))
+        );
+        let light = Theme::Light.rundown_tree_colors().scroll_bar;
+        assert_eq!(
+            light.page,
+            (Q::new(230, 230, 230, 255), Q::new(230, 230, 230, 255))
+        );
+        assert_eq!(light.page_border_left, Some(Q::new(190, 190, 190, 255)));
+        assert_eq!(light.handle_border, Q::new(160, 160, 160, 255));
     }
 
     // difference: panel-rundown/selection-alternating-row-colours

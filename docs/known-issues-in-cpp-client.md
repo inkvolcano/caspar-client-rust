@@ -1178,6 +1178,25 @@ Severity:
 - **Rust:** fixed (`playout/play-after-load-on-another-channel-sends-full-play`).
   Found by item 160.
 
+## 75. Rundown: Ctrl+Home and Ctrl+End add to the selection instead of replacing it
+
+- **Where:** Rundown > Go to Top / Go to Bottom (`Ctrl+Home`, `Ctrl+End`) end in
+  `RundownTreeBaseWidget::selectEdgeItem`, which calls
+  `QTreeWidget::setCurrentItem`. With no event to read, Qt's
+  `extendedSelectionCommand` takes `QGuiApplication::keyboardModifiers()`, and
+  Ctrl is still held from the shortcut, so the command is `Toggle`.
+- **Effect:** the first (or last) row's selection is toggled and every row
+  selected before stays selected: after Ctrl+Home from row 5, rows 1 and 5
+  are both selected, and Delete, F2 or Ctrl+G act on both. Pressed with the
+  first row already selected among others, Ctrl+Home deselects it. The go-to
+  buttons at the ends of the scroll bar (no Ctrl held) select only that row.
+- **Fix in C++:** pass the selection command explicitly:
+  `selectionModel()->setCurrentIndex(index, ClearAndSelect | Rows)`.
+- **Rust:** Ctrl+Home and Ctrl+End select only the first or last row, as the
+  buttons do (`panel-rundown/go-to-edge-replaces-the-selection`). Found by the
+  rundown state shots (item 377, `group-collapsed` scene). For nick to decide
+  whether the port should copy it.
+
 ## Kept up to date
 
 Add a note here whenever a crate's deliberate differences (in its
