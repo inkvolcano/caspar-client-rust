@@ -4,6 +4,7 @@ description = "All open rundowns of the CasparCG client: tabs, split panes, the 
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
+publish = false
 
 [features]
 default = ["open-from-url"]

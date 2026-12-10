@@ -22,6 +22,7 @@ on:
   pull_request:
     paths:
       - packaging/**
+      - about.toml
       - .github/workflows/release-unix.yml
       - crates/caspar-client/**
 
@@ -48,6 +49,16 @@ jobs:
 
       - name: Build
         run: cargo build --release --locked -p caspar-client
+
+      # THIRD-PARTY-NOTICES.txt for every package this job makes (packaging/notices).
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.3
+      - name: Third-party notices
+        shell: bash
+        run: |
+          packaging/notices/generate.sh "$VERSION" "$RUNNER_TEMP/THIRD-PARTY-NOTICES.txt"
+          echo "THIRD_PARTY_NOTICES=$RUNNER_TEMP/THIRD-PARTY-NOTICES.txt" >> "$GITHUB_ENV"
 
       # appimagetool validates the desktop file and refuses without this.
       - name: Install packaging tools
@@ -76,6 +87,7 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q xvfb ./dist/*.deb
           /usr/bin/casparcg-client --version
+          test -s /usr/share/doc/casparcg-client/THIRD-PARTY-NOTICES.txt
           set +e
           timeout 10 xvfb-run -a -s "-screen 0 1280x800x24" /usr/bin/casparcg-client
           status=$?
@@ -115,6 +127,16 @@ jobs:
       - name: Build
         run: cargo build --release --locked -p caspar-client --target ${{ matrix.target }}
 
+      # THIRD-PARTY-NOTICES.txt for every package this job makes (packaging/notices).
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.3
+      - name: Third-party notices
+        shell: bash
+        run: |
+          packaging/notices/generate.sh "$VERSION" "$RUNNER_TEMP/THIRD-PARTY-NOTICES.txt"
+          echo "THIRD_PARTY_NOTICES=$RUNNER_TEMP/THIRD-PARTY-NOTICES.txt" >> "$GITHUB_ENV"
+
       # As in the C++ client's macos.yaml: only when the secrets are there.
       - name: Install the Apple certificate
         env:
@@ -150,6 +172,8 @@ jobs:
           plutil -lint "$APP/Contents/Info.plist"
           lipo "$APP/Contents/MacOS/casparcg-client" -verify_arch ${{ matrix.arch }}
           test -L "$MOUNT/Applications"
+          test -s "$APP/Contents/Resources/THIRD-PARTY-NOTICES.txt"
+          test -s "$MOUNT/THIRD-PARTY-NOTICES.txt"
           if [[ "${{ matrix.arch }}" == "arm64" ]]; then
             "$APP/Contents/MacOS/casparcg-client" --version
           fi
