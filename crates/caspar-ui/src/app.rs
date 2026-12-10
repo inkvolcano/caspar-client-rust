@@ -348,6 +348,8 @@ impl CasparApp {
         }
         // The rundown's reference images are PNG, JPEG, BMP or GIF bytes.
         egui_extras::install_image_loaders(&cc.egui_ctx);
+        // Links open in the browser like QDesktopServices::openUrl.
+        cc.egui_ctx.add_plugin(crate::open_url::OpenUrls::system());
         crate::rundown_vm::install_text_field_clipboard(&cc.egui_ctx);
         let mut opened = None;
         let mut database_error = None;

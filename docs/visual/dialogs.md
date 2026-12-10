@@ -245,8 +245,11 @@ Each picture is C++ | Rust at 100 %.
   Sans (`ceil(ascent) + ceil(descent)`), the version line at the theme's
   `#labelApplicationVersion` size (13 px, 14 px in Flat on Linux).
 - Licence text is one rich-text label like the C++ QLabel: 17 px lines,
-  wrapped at 251 px with the trailing space allowed to hang (QTextLayout),
-  links in #4673c3 that open on click with a hand cursor.
+  251 px wide, broken where QTextLayout breaks (only the spaces after a
+  line's last word hang past the edge), selectable, read out by screen
+  readers; links in #4673c3 open on click or Enter with a hand cursor and a
+  focus mark. Every link in the window goes to the desktop's opener
+  without waiting (`caspar_ui::open_url`, like `QDesktopServices::openUrl`).
 - OK is 75x22 at the `.ui` position; Alt+O and Esc close.
 - Result: every info and licence line starts on the same pixel row as the
   C++ in Flat, Curve and Light; the sweep's 4-5 % differ is the dialog

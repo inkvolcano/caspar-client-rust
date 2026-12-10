@@ -129,8 +129,22 @@ const LICENCE_RUNS: &[(&str, Option<&str>)] = &[
 /// (`openExternalLinks`: a click opens the browser).
 fn licence_job(ui: &Ui, width: f32, line_height: f32) -> egui::text::LayoutJob {
     let font = egui::TextStyle::Body.resolve(ui.style());
+    let full: String = LICENCE_RUNS.iter().map(|(t, _)| *t).collect();
+    let wrapped = ui.fonts_mut(|f| {
+        qt_wrap(&full, width, |line| {
+            f.layout_no_wrap(line.to_owned(), font.clone(), egui::Color32::WHITE)
+                .size()
+                .x
+        })
+    });
     let mut job = egui::text::LayoutJob::default();
+    let mut from = 0;
     for (text, link) in LICENCE_RUNS {
+        // The run's own text with Qt's line breaks in it (a break replaces
+        // a space, so every run keeps its length).
+        let to = from + text.len();
+        let text = &wrapped[from..to];
+        from = to;
         job.append(
             text,
             0.0,
@@ -146,12 +160,38 @@ fn licence_job(ui: &Ui, width: f32, line_height: f32) -> egui::text::LayoutJob {
             },
         );
     }
-    // QTextLayout lets the space a line breaks at hang past the edge;
-    // egui counts it. "…GPLv3 or higher," is 250.5 px of the label's 251
-    // with Open Sans 12 px: without the space's width it would wrap early.
-    let space = ui.fonts_mut(|f| f.glyph_width(&font, ' '));
-    job.wrap.max_width = width + space;
+    // The breaks are Qt's already.
+    job.wrap.max_width = f32::INFINITY;
     job
+}
+
+/// `text` with the spaces QTextLayout breaks its lines at, in a label
+/// `width` wide, made line breaks. A line takes the next word while the
+/// line up to that word's end (without the spaces after it, which hang
+/// past the edge) fits in `width`; egui's own wrap also counts the space
+/// a line breaks at and lets the last word of a paragraph pass the edge
+/// by up to a space's width. `measure` gives a line's width.
+fn qt_wrap(text: &str, width: f32, mut measure: impl FnMut(&str) -> f32) -> String {
+    let mut out = text.as_bytes().to_vec();
+    let mut paragraph_start = 0;
+    for paragraph in text.split('\n') {
+        let mut line_start = paragraph_start;
+        let mut at = paragraph_start;
+        for word in paragraph.split(' ') {
+            let word_start = at;
+            let word_end = word_start + word.len();
+            at = word_end + 1;
+            if word.is_empty() || word_start == line_start {
+                continue;
+            }
+            if measure(text[line_start..word_end].trim_end()) > width {
+                out[word_start - 1] = b'\n';
+                line_start = word_start;
+            }
+        }
+        paragraph_start += paragraph.len() + 1;
+    }
+    String::from_utf8(out).unwrap_or_else(|_| text.to_owned())
 }
 
 /// The licence label's two links: each run's index in [`LICENCE_RUNS`]
@@ -186,7 +226,6 @@ pub fn about_ui(ui: &mut Ui, info: &BuildInfo, style: AboutStyle) -> bool {
     );
     let lines = info.lines();
     let tops = [19.0, 39.0, 54.0, 69.0, 84.0];
-    let text_color = ui.visuals().text_color();
     for (index, (line, top)) in lines.iter().zip(tops).enumerate() {
         // A QLabel centres its line in its 16 px box (AlignVCenter), also
         // the larger version line, which then reaches above it.
@@ -208,10 +247,12 @@ pub fn about_ui(ui: &mut Ui, info: &BuildInfo, style: AboutStyle) -> bool {
             .first()
             .and_then(|r| r.glyphs.first().map(|g| r.pos.y + g.pos.y))
             .unwrap_or(0.0);
-        ui.painter().galley(
-            egui::pos2(rect.left(), baseline - egui_baseline),
-            galley,
-            text_color,
+        // A Label, so a screen reader reads the line (QLabel's static
+        // text); exactly the galley's size, so it sits where it is put.
+        let pos = egui::pos2(rect.left(), baseline - egui_baseline);
+        ui.put(
+            egui::Rect::from_min_size(pos, galley.size()),
+            egui::Label::new(galley),
         );
     }
     let body = egui::TextStyle::Body.resolve(ui.style()).size;
@@ -293,7 +334,12 @@ fn licence_link_rects(
 fn licence_label(ui: &mut Ui, rect: egui::Rect, line_height: f32) {
     let job = licence_job(ui, rect.width(), line_height);
     let galley = ui.fonts_mut(|f| f.layout_job(job));
-    let text_color = ui.visuals().text_color();
+    // Qt::TextBrowserInteraction: the text is read out and can be selected
+    // and copied; the links are on top of it.
+    ui.put(
+        egui::Rect::from_min_size(rect.min, galley.size()),
+        egui::Label::new(galley.clone()).selectable(true),
+    );
     for (run, bounds, url) in licence_link_rects(&galley, rect) {
         let id = ui.scope_id().with(("about-link", run));
         let response = ui
@@ -301,11 +347,19 @@ fn licence_label(ui: &mut Ui, rect: egui::Rect, line_height: f32) {
             .on_hover_cursor(egui::CursorIcon::PointingHand);
         response
             .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, LICENCE_RUNS[run].0));
+        // The link Tab reached shows it, as QLabel marks its focused anchor.
+        if response.has_focus() {
+            ui.painter().rect_stroke(
+                response.rect.expand(1.0),
+                0.0,
+                egui::Stroke::new(1.0, ABOUT_LINK_COLOR),
+                egui::StrokeKind::Inside,
+            );
+        }
         if response.clicked() {
             ui.ctx().open_url(egui::OpenUrl::new_tab(url));
         }
     }
-    ui.painter_at(rect).galley(rect.min, galley, text_color);
 }
 
 /// The `.ui` dialogs' lone OK: right-aligned, `Qt::NoFocus` (so Enter does
@@ -958,6 +1012,30 @@ mod tests {
             let (_, opened) = frame(vec![button(false)]);
             assert_eq!(opened, [url.to_string()], "{rect:?}");
         }
+    }
+
+    /// QTextLayout's breaks: only the spaces after a line's last word hang;
+    /// a paragraph's last word that does not fit goes to the next line.
+    /// Each character 1 px wide here.
+    #[test]
+    fn the_licence_breaks_where_qt_breaks_it() {
+        let measure = |line: &str| line.chars().count() as f32;
+        // "available at" is 12 wide: "casparcg.com." (13) does not fit
+        // after it in 20, though egui's wrap at width + a space would keep
+        // the line's last 1 px over the edge.
+        assert_eq!(
+            qt_wrap("available at casparcg.com.", 20.0, measure),
+            "available at\ncasparcg.com."
+        );
+        // A line exactly as wide as the label keeps its word.
+        assert_eq!(qt_wrap("abc def", 7.0, measure), "abc def");
+        assert_eq!(qt_wrap("abc def", 6.0, measure), "abc\ndef");
+        // Paragraphs are wrapped on their own; a word wider than the label
+        // stays on its own line.
+        assert_eq!(
+            qt_wrap("ab cd\n\nverylongword x", 5.0, measure),
+            "ab cd\n\nverylongword\nx"
+        );
     }
 
     #[test]
