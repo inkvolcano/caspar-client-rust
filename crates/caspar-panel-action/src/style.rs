@@ -87,6 +87,9 @@ pub struct ActionStyle {
     /// The "Actions" tab's size under the theme with the original's
     /// Open Sans 12 px.
     pub tab_size: (i32, i32),
+    /// The list's 1 px frame, right under the tab (`QTabWidget::pane` /
+    /// `QListView` border; measured in the Qt renders, item 183).
+    pub frame: Color32,
 }
 
 const fn grey(v: u8) -> Color32 {
@@ -105,6 +108,7 @@ pub static FLAT: ActionStyle = ActionStyle {
     tab_fill: Fill::Solid(Color32::from_rgb(70, 115, 195)),
     scrollbar_extent: 17,
     tab_size: (61, 22),
+    frame: grey(65),
 };
 
 /// The `Curve` theme's look.
@@ -128,6 +132,7 @@ pub static CURVE: ActionStyle = ActionStyle {
     },
     scrollbar_extent: 12,
     tab_size: (83, 24),
+    frame: grey(42),
 };
 
 /// The `Light` theme's look.
@@ -151,6 +156,7 @@ pub static LIGHT: ActionStyle = ActionStyle {
     },
     scrollbar_extent: 12,
     tab_size: (83, 23),
+    frame: grey(190),
 };
 
 /// Paints a style sheet fill into `rect`.
