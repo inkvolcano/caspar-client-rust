@@ -1049,7 +1049,7 @@ fn tab_bar(
         }
 
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.menu_button("\u{2261}", |ui| {
+            caspar_common::menu::menu_button(ui, "\u{2261}", |ui| {
                 if view.focused_pane != pane_index {
                     actions.push(RundownAction::FocusPane(pane_index));
                 }
@@ -1131,7 +1131,7 @@ fn dropdown_menu(ui: &mut Ui, view: &RundownView, pane: &Pane, actions: &mut Vec
     ui.separator();
     // `aboutToShow` -> `refreshOpenRecent`: once each time it opens.
     let shown_id = ui.scope_id().with("open_recent_shown");
-    let recent = ui.menu_button("Open Recent Rundown", |ui| {
+    let recent = caspar_common::menu::menu_button(ui, "Open Recent Rundown", |ui| {
         if !ui
             .ctx()
             .data(|d| d.get_temp::<bool>(shown_id).unwrap_or(false))
@@ -1166,7 +1166,7 @@ fn dropdown_menu(ui: &mut Ui, view: &RundownView, pane: &Pane, actions: &mut Vec
         RundownCommand::SaveAs,
     );
     ui.separator();
-    ui.menu_button("Mark Item", |ui| {
+    caspar_common::menu::menu_button(ui, "Mark Item", |ui| {
         pick_rundown(ui, actions, true, "As Used", RundownCommand::MarkAsUsed);
         pick_rundown(ui, actions, true, "As Unused", RundownCommand::MarkAsUnused);
         pick_rundown(
@@ -1566,9 +1566,26 @@ fn tree_ui(
     // The drag's auto-scroll, or where the scroll bar was dragged.
     let scroll_to = scroll_to.or(state.scroll_to.remove(&tab.id));
     let mut list_ui = ui.new_child(egui::UiBuilder::new().max_rect(list_rect));
+    // The tree keeps its current row in view (`scrollTo`, ensure visible)
+    // when the current row changes, in the same paint as the new selection:
+    // egui's scroll_to_rect lands a frame later, so for one frame the
+    // selection had gone off the bottom before the list followed (item 388).
+    // A tab seen for the first time keeps the frame-later scroll below.
+    let before = state.last_current.insert(tab.id, tab.current);
+    let current_moved = before != Some(tab.current);
+    let scroll_salt = egui::IdSalt::new(("rundown-scroll", tab.id.0));
+    let scroll_to = scroll_to.or_else(|| {
+        if !current_moved || before.is_none() {
+            return None;
+        }
+        // Where the list was last frame (the area's state is stored under
+        // an id hashed from the salt more than once: read our own copy).
+        let offset = state.scroll_geometry.get(&tab.id).map_or(0.0, |g| g.offset);
+        ensure_visible(tab, offset, list_rect.height())
+    });
     let scrolled = with_offset(
         egui::ScrollArea::vertical()
-            .id_salt(("rundown-scroll", tab.id.0))
+            .id_salt(scroll_salt)
             .auto_shrink([false, false])
             .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
             .wheel_scroll_multiplier(caspar_common::wheel::multiplier(
@@ -1585,9 +1602,6 @@ fn tree_ui(
         // 2,000-item rundown drawing every row cost most of the frame
         // and with it the time from F2 to the server (work item 190).
         let view = ui.clip_rect().expand(rows::OFFSCREEN_MARGIN);
-        // The tree keeps its current row in view (`scrollTo`, ensure
-        // visible) when the current row changes.
-        let current_moved = state.last_current.insert(tab.id, tab.current) != Some(tab.current);
         let mut hits: Vec<RowHit> = Vec::new();
         for (index, row) in rows.iter().enumerate() {
             let top = ui.cursor().top();
@@ -3071,13 +3085,13 @@ fn context_menu(
     };
 
     ui.add_enabled_ui(s.tools, |ui| {
-        ui.menu_button("Tools", |ui| {
+        caspar_common::menu::menu_button(ui, "Tools", |ui| {
             for (title, entries) in [
                 ("Library", menus::TOOLS_LIBRARY),
                 ("Mixer", menus::TOOLS_MIXER),
                 ("Other", menus::TOOLS_OTHER),
             ] {
-                ui.menu_button(title, |ui| {
+                caspar_common::menu::menu_button(ui, title, |ui| {
                     for (label, item_type, icon) in entries {
                         // `addAction(QIcon(...), label)`.
                         if caspar_common::images::menu_button(ui, true, icon, label).clicked() {
@@ -3097,7 +3111,7 @@ fn context_menu(
     pick(ui, actions, s.ungroup, "Ungroup", ContextCommand::Ungroup);
     ui.separator();
     ui.add_enabled_ui(s.mark, |ui| {
-        ui.menu_button("Mark Item", |ui| {
+        caspar_common::menu::menu_button(ui, "Mark Item", |ui| {
             pick(ui, actions, true, "As Used", ContextCommand::MarkAsUsed);
             pick(ui, actions, true, "As Unused", ContextCommand::MarkAsUnused);
             pick(
@@ -3182,7 +3196,7 @@ fn context_menu(
     }
     ui.separator();
     ui.add_enabled_ui(s.colorize, |ui| {
-        ui.menu_button("Colorize Item", |ui| {
+        caspar_common::menu::menu_button(ui, "Colorize Item", |ui| {
             for entry in COLORIZE_MENU {
                 match entry {
                     None => {
@@ -3204,7 +3218,7 @@ fn context_menu(
     });
     ui.separator();
     if s.auto_loop_visible {
-        ui.menu_button("Auto-Loop", |ui| {
+        caspar_common::menu::menu_button(ui, "Auto-Loop", |ui| {
             if caspar_common::menu::check_entry(ui, true, s.auto_loop_enabled, "Enable Auto-Loop")
                 .clicked()
             {
@@ -3405,6 +3419,28 @@ pub fn search_bar_shown(ctx: &egui::Context) -> bool {
     let pass = ctx.cumulative_pass_nr();
     ctx.data(|d| d.get_temp::<u64>(search_bar_key()))
         .is_some_and(|drawn| drawn + 1 >= pass)
+}
+
+/// The offset that brings the current row into a view `view_height` tall,
+/// scrolled to `offset`, moving as little as `QAbstractItemView::scrollTo`
+/// (EnsureVisible) does; `None` when it is in view already.
+fn ensure_visible(tab: &RundownTab, offset: f32, view_height: f32) -> Option<f32> {
+    let current = tab.current?;
+    let mut top = 0.0;
+    for row in rows::visible_rows(tab) {
+        let height = rows::row_height(row.item, tab.compact_view);
+        if row.item.id == current {
+            return if top < offset {
+                Some(top)
+            } else if top + height > offset + view_height {
+                Some(top + height - view_height)
+            } else {
+                None
+            };
+        }
+        top += height;
+    }
+    None
 }
 
 #[cfg(test)]
@@ -3871,6 +3907,28 @@ mod tests {
         assert!(first.contains(&"row 0".to_string()), "{first:?}");
     }
 
+    // Qt: scrollTo(EnsureVisible) leaves a row that is in view where it is.
+    #[test]
+    fn a_new_current_row_already_in_the_scrolled_view_does_not_scroll() {
+        let ctx = egui::Context::default();
+        let mut state = ViewState::default();
+        let mut tab = long_tab(2_000);
+        tree_frame(&ctx, &tab, &mut state);
+        tab.current = Some(ItemId(1_501));
+        for _ in 0..3 {
+            tree_frame(&ctx, &tab, &mut state);
+        }
+        let offset = |state: &ViewState| state.scroll_geometry[&tab.id].offset;
+        let scrolled = offset(&state);
+        assert!(scrolled > 0.0);
+        // A few rows up, still in view.
+        tab.current = Some(ItemId(1_498));
+        for _ in 0..3 {
+            tree_frame(&ctx, &tab, &mut state);
+        }
+        assert_eq!(offset(&state), scrolled, "a row in view moves nothing");
+    }
+
     #[test]
     fn a_current_row_in_the_margin_below_the_view_is_scrolled_into_view() {
         // Rows just past the bottom edge are drawn (the off-screen margin)
@@ -3907,6 +3965,25 @@ mod tests {
         });
         tab.items = vec![empty, full];
         tab
+    }
+
+    // Qt: QAbstractItemView::scrollTo, item 388
+    #[test]
+    fn the_current_row_comes_into_view_in_the_same_frame_moving_least() {
+        let mut t = RundownTab::new(1, "");
+        t.items = (0..20).map(|i| RundownItem::new(i, "MOVIE", "m")).collect();
+        let h = rows::row_height(&t.items[0], false);
+        let view = h * 5.0;
+        t.current = Some(ItemId(2));
+        assert_eq!(ensure_visible(&t, 0.0, view), None);
+        // Just past the bottom: scrolls one row, the row at the bottom.
+        t.current = Some(ItemId(5));
+        assert_eq!(ensure_visible(&t, 0.0, view), Some(h));
+        // Above the top: the row at the top.
+        t.current = Some(ItemId(1));
+        assert_eq!(ensure_visible(&t, 3.0 * h, view), Some(h));
+        t.current = None;
+        assert_eq!(ensure_visible(&t, 0.0, view), None);
     }
 
     #[test]

@@ -2065,7 +2065,7 @@ impl CasparApp {
                     chrome.separator(ui);
                 }
                 Entry::Submenu { label, entries } => {
-                    let button = ui.menu_button(*label, |ui| {
+                    let button = caspar_common::menu::menu_button(ui, *label, |ui| {
                         crate::a11y::name_menu(ui, label);
                         self.menu_entries(ui, chrome, entries, fired)
                     });
@@ -2078,55 +2078,56 @@ impl CasparApp {
                     self.menu_keys.submenu_button(button.response.id);
                 }
                 Entry::OpenRecent => {
-                    let button = ui.menu_button("Open Recent Rundown", |ui| {
-                        crate::a11y::name_menu(ui, "Open Recent Rundown");
-                        // `openRecentMenuHovered`: the list is read from the
-                        // database again each time the submenu shows.
-                        if !self.recent_menu_open {
-                            self.refresh_recent();
-                        }
-                        self.recent_menu_seen = true;
-                        // The paths are QAction texts: an `&` in a path is a
-                        // mnemonic (drawn underlined, its letter triggers the
-                        // entry), as in the C++ menu (caspar_common::mnemonic).
-                        let recent = self.files.recent();
-                        let mut responses = Vec::with_capacity(recent.len() + 1);
-                        for (i, path) in recent.iter().enumerate() {
-                            let text = mnemonic::text(
-                                ui,
-                                path,
-                                egui::TextStyle::Button,
-                                mnemonic::Place::Menu,
-                            );
-                            let r = ui.button(text);
-                            if r.clicked() {
-                                fired.push(Command::OpenRecent(i));
+                    let button =
+                        caspar_common::menu::menu_button(ui, "Open Recent Rundown", |ui| {
+                            crate::a11y::name_menu(ui, "Open Recent Rundown");
+                            // `openRecentMenuHovered`: the list is read from the
+                            // database again each time the submenu shows.
+                            if !self.recent_menu_open {
+                                self.refresh_recent();
                             }
-                            responses.push(r);
-                        }
-                        if !recent.is_empty() {
-                            chrome.separator(ui);
-                            let r = ui.button("Clear Menu");
-                            if r.clicked() {
-                                fired.push(Command::ClearOpenRecent);
+                            self.recent_menu_seen = true;
+                            // The paths are QAction texts: an `&` in a path is a
+                            // mnemonic (drawn underlined, its letter triggers the
+                            // entry), as in the C++ menu (caspar_common::mnemonic).
+                            let recent = self.files.recent();
+                            let mut responses = Vec::with_capacity(recent.len() + 1);
+                            for (i, path) in recent.iter().enumerate() {
+                                let text = mnemonic::text(
+                                    ui,
+                                    path,
+                                    egui::TextStyle::Button,
+                                    mnemonic::Place::Menu,
+                                );
+                                let r = ui.button(text);
+                                if r.clicked() {
+                                    fired.push(Command::OpenRecent(i));
+                                }
+                                responses.push(r);
                             }
-                            responses.push(r);
-                        }
-                        let mut texts: Vec<&str> = recent.iter().map(String::as_str).collect();
-                        if !texts.is_empty() {
-                            texts.push("Clear Menu");
-                        }
-                        let entries: Vec<(&str, &egui::Response)> =
-                            texts.iter().copied().zip(responses.iter()).collect();
-                        if let Some(i) = mnemonic::menu_letters(ui, &entries) {
-                            fired.push(if i < recent.len() {
-                                Command::OpenRecent(i)
-                            } else {
-                                Command::ClearOpenRecent
-                            });
-                            ui.close();
-                        }
-                    });
+                            if !recent.is_empty() {
+                                chrome.separator(ui);
+                                let r = ui.button("Clear Menu");
+                                if r.clicked() {
+                                    fired.push(Command::ClearOpenRecent);
+                                }
+                                responses.push(r);
+                            }
+                            let mut texts: Vec<&str> = recent.iter().map(String::as_str).collect();
+                            if !texts.is_empty() {
+                                texts.push("Clear Menu");
+                            }
+                            let entries: Vec<(&str, &egui::Response)> =
+                                texts.iter().copied().zip(responses.iter()).collect();
+                            if let Some(i) = mnemonic::menu_letters(ui, &entries) {
+                                fired.push(if i < recent.len() {
+                                    Command::OpenRecent(i)
+                                } else {
+                                    Command::ClearOpenRecent
+                                });
+                                ui.close();
+                            }
+                        });
                     crate::a11y::menu_role(
                         ui.ctx(),
                         button.response.id,
@@ -3510,7 +3511,9 @@ impl CasparApp {
 /// up: an invisible layer over the window on top of every other.
 fn block_input(ctx: &egui::Context) {
     let screen = ctx.content_rect();
-    egui::Area::new(egui::Id::unique("caspar-file-dialog-up"))
+    let id = egui::Id::unique("caspar-file-dialog-up");
+    crate::qt_timing::not_a_tooltip(ctx, id);
+    egui::Area::new(id)
         .order(egui::Order::Tooltip)
         .fixed_pos(screen.min)
         .interactable(true)

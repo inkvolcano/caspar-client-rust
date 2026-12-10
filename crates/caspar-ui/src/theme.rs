@@ -1168,6 +1168,8 @@ pub fn apply(ctx: &egui::Context, theme: Theme, font_px: f32) {
     caspar_common::panel_tabs::set_colors(ctx, tab_bar_colors(theme));
     caspar_common::dialog::set_push_button_metrics(ctx, push_button_metrics(theme, font_px));
     cleartype::apply(&palette);
+    // Qt's timing: no fades, jumps into view, the OS cursor blink (item 388).
+    crate::qt_timing::apply_style(ctx, crate::qt_timing::OsTiming::read());
 }
 
 /// The height Qt gives a line of Open Sans at `font_px` (`QFontMetrics::height`,

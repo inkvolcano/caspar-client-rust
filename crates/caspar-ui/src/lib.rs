@@ -51,6 +51,7 @@ pub mod perf;
 pub mod picker;
 pub mod pointer;
 pub mod qt_file_dialog;
+pub mod qt_timing;
 pub mod remote;
 pub mod repaint;
 #[cfg(test)]
