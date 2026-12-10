@@ -419,6 +419,7 @@ impl InspectorHosting {
     /// (a rundown operation or an undo took it), the gesture in progress is
     /// over.
     fn sync(&mut self, undo: &mut InspectorUndo, bridge: &mut Bridge<'_, '_>) {
+        bridge.kept.library_names.get_mut().settle();
         crate::host::undo::commit_inspector_edits_behind(bridge.vm);
         if undo.is_pending() && !bridge.vm.rundown().has_edit_capture() {
             undo.commit(bridge);
@@ -639,13 +640,13 @@ impl LibraryNames {
         core: &caspar_core::client::ClientCore,
         address: &str,
     ) -> &mut (Vec<String>, Option<Vec<String>>) {
-        let bus = self.bus.get_or_insert_with(|| {
-            core.events
-                .subscribe_where(|e| matches!(e, Event::MediaChanged(_)))
-        });
-        if !bus.drain().is_empty() {
-            self.by_address.clear();
+        if self.bus.is_none() {
+            self.bus = Some(
+                core.events
+                    .subscribe_where(|e| matches!(e, Event::MediaChanged(_))),
+            );
         }
+        self.settle();
         if !self.by_address.contains_key(address) {
             self.reads += 1;
             let names: Vec<String> = core
@@ -657,6 +658,15 @@ impl LibraryNames {
             self.by_address.insert(address.to_string(), (names, None));
         }
         self.by_address.get_mut(address).expect("just inserted")
+    }
+
+    /// Forgets the names once the Library changed. Called every frame, so
+    /// the bus never holds more than a frame's `MediaChanged` events.
+    pub(crate) fn settle(&mut self) {
+        let changed = self.bus.as_mut().is_some_and(|bus| !bus.drain().is_empty());
+        if changed {
+            self.by_address.clear();
+        }
     }
 
     /// The media names of the server at `address`, oldest row first.

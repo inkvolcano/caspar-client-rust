@@ -654,12 +654,12 @@ fn the_context_menus_auto_loop_entries_reach_the_rows_loop() {
     assert_eq!(stage.countdowns().last(), Some(&(9500, 0, false)));
 }
 
-/// Enable Auto-Loop again over a row whose loop is running, and an
-/// `AutoLoopChanged` that repeats the switch as it is (a rundown that did not
-/// see the old value): neither pushes the running countdown back.
-// difference: rundown/auto-loop-unchanged-not-reported
+/// Enable Auto-Loop over a row whose loop is running and a row whose box is
+/// ticked but whose loop was stopped: the running countdown goes on as it
+/// was, the stopped loop starts (`restartCountdown`, as in the C++).
+// difference: onair/running-auto-loop-not-restarted
 #[test]
-fn a_repeated_auto_loop_switch_does_not_restart_a_running_loop() {
+fn enable_auto_loop_starts_stopped_loops_and_leaves_running_ones() {
     let mut stage = Stage::new(FakeEnv::new());
     let a = stage.add(None, movie("a", |c| c.auto_loop_delay = 2));
     stage.player.rundown_mut().select(Some(a), &[a]);
@@ -668,19 +668,11 @@ fn a_repeated_auto_loop_switch_does_not_restart_a_running_loop() {
     stage.record(events);
     stage.run_until(1500);
 
-    // The menu entry again: the row is already on, nothing is reported.
+    // Again, half way through the count: the next fire stays at 2000.
     stage.player.rundown_mut().set_selected_auto_loop(true);
-    assert!(stage.player.rundown_mut().take_effects().is_empty());
-
-    // The effect itself, repeated: the switch is cleared behind the
-    // rundown's back so the rundown reports it once more.
-    let rundown = stage.player.rundown_mut();
-    RundownCommand::set_auto_loop(rundown.tree_mut().command_mut(a), false);
-    rundown.set_item_auto_loop(a, true);
     let events = stage.player.settle(&FakeHost, &stage.env, stage.now);
     stage.record(events);
     assert!(stage.player.engine().auto_loop_active(a));
-
     stage.run_until(4500);
     assert_eq!(
         stage.take_sent(),
@@ -688,6 +680,27 @@ fn a_repeated_auto_loop_switch_does_not_restart_a_running_loop() {
             (2000, &format!("main: {PLAY_A}")),
             (4000, &format!("main: {PLAY_A}")),
         ])
+    );
+
+    // Stop ends the loop and leaves the box ticked.
+    stage.press(PlayoutType::Stop, a);
+    stage.run_until(5000);
+    stage.take_sent();
+    assert!(!stage.player.engine().auto_loop_active(a));
+    assert_eq!(
+        stage.player.rundown().tree().command(a).auto_loop(),
+        Some((true, 2))
+    );
+
+    // Enable Auto-Loop on it: the loop starts again.
+    stage.player.rundown_mut().set_selected_auto_loop(true);
+    let events = stage.player.settle(&FakeHost, &stage.env, stage.now);
+    stage.record(events);
+    assert!(stage.player.engine().auto_loop_active(a));
+    stage.run_until(7500);
+    assert_eq!(
+        stage.take_sent(),
+        timeline(&[(7000, &format!("main: {PLAY_A}"))])
     );
 }
 
