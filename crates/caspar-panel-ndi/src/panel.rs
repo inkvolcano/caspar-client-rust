@@ -79,6 +79,7 @@ pub struct PanelRequests {
     pub rebuild_layout: bool,
 }
 
+/// The NDI panel's state: the viewer grid, its layout and the saved configuration (`NdiPanelWidget`), without drawing.
 pub struct NdiPanel {
     backend: Box<dyn NdiBackend>,
     safe_start: bool,
@@ -112,6 +113,7 @@ impl NdiPanel {
         }
     }
 
+    /// Whether [`start`](Self::start) has run.
     pub fn is_started(&self) -> bool {
         self.started
     }
@@ -126,10 +128,12 @@ impl NdiPanel {
         self.notice
     }
 
+    /// The viewers, one per tile.
     pub fn viewers(&self) -> &[NdiViewer] {
         &self.viewers
     }
 
+    /// The viewer in tile `index`, if there is one.
     pub fn viewer_mut(&mut self, index: usize) -> Option<&mut NdiViewer> {
         self.viewers.get_mut(index)
     }
@@ -144,6 +148,7 @@ impl NdiPanel {
         (self.cols, self.rows)
     }
 
+    /// Whether the panel is collapsed to its title bar.
     pub fn is_collapsed(&self) -> bool {
         self.collapsed
     }
@@ -153,6 +158,7 @@ impl NdiPanel {
         &self.pending
     }
 
+    /// Where receivers and sources come from.
     pub fn backend(&mut self) -> &mut dyn NdiBackend {
         self.backend.as_mut()
     }
@@ -362,6 +368,7 @@ impl NdiPanel {
             .collect()
     }
 
+    /// Mutes every viewer and saves the configuration.
     pub fn mute_all(&mut self, config: &mut dyn ConfigStore) {
         for v in &mut self.viewers {
             v.set_muted(true);
@@ -369,6 +376,7 @@ impl NdiPanel {
         self.save_config(config);
     }
 
+    /// Unmutes every viewer and saves the configuration.
     pub fn unmute_all(&mut self, config: &mut dyn ConfigStore) {
         for v in &mut self.viewers {
             v.set_muted(false);

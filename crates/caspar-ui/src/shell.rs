@@ -22,10 +22,15 @@ use crate::theme::{self, Theme};
 /// caspar-client's build script read these lines as text, so keep each on one
 /// line as `pub const NAME: type = value;`.
 pub mod version {
+    /// Major version.
     pub const MAJOR: u32 = 2;
+    /// Minor version.
     pub const MINOR: u32 = 3;
+    /// Revision.
     pub const REVISION: u32 = 1;
+    /// The build number.
     pub const DEV_BUILD_ID: &str = "322";
+    /// The database schema version.
     pub const DATABASE_VERSION: &str = "262";
     /// The last build of the C++ client when this port took over its numbers.
     /// Rust builds are numbered above it, so C++ venues are offered them.
@@ -68,6 +73,7 @@ pub const DEFAULT_STATUS_TIMEOUT_MS: u64 = 3000;
 /// A status bar message (`StatusbarEvent`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StatusMessage {
+    /// The text.
     pub text: String,
     /// How long it stays; `None` until replaced.
     pub timeout: Option<Duration>,
@@ -100,6 +106,7 @@ impl StatusMessage {
         }
     }
 
+    /// A message that goes after `ms` milliseconds.
     pub fn timed(text: impl Into<String>, ms: u64) -> Self {
         Self {
             text: text.into(),
@@ -108,6 +115,7 @@ impl StatusMessage {
         }
     }
 
+    /// Drawn as a warning.
     pub fn important(mut self) -> Self {
         self.important = true;
         self
@@ -117,32 +125,52 @@ impl StatusMessage {
 /// What the window must do after a command.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Effect {
+    /// Nothing.
     None,
+    /// Close the window.
     Quit,
+    /// Go in or out of full screen.
     ToggleFullscreen,
+    /// Build the panel layout again.
     RebuildLayout,
+    /// Apply the theme and fonts again.
     Restyle,
+    /// Open Settings.
     ShowSettings,
+    /// Open About.
     ShowAbout,
 }
 
 /// A server and its channels, as the panic clear sees them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PanicTarget {
+    /// The server's name.
     pub name: String,
+    /// Whether it is connected.
     pub connected: bool,
+    /// How many channels it has.
     pub channels: i32,
 }
 
+/// The window's own state: settings, appearance, modes, locks and status messages (`MainWindow`).
 pub struct Shell {
+    /// The settings.
     pub config: Config,
+    /// Settings > Appearance.
     pub appearance: Appearance,
+    /// The theme.
     pub theme: Theme,
+    /// The font size in pixels.
     pub font_px: f32,
+    /// This start is a safe start.
     pub safe_start: bool,
+    /// Show a border around preview items.
     pub show_preview_border: bool,
+    /// PVW mode is on.
     pub preview_mode: bool,
+    /// The preview modifier key is held.
     pub preview_modifier_held: bool,
+    /// STEP mode is on.
     pub autostep: bool,
     /// Ticked state of the checkable menu entries.
     pub checked: BTreeSet<Command>,
@@ -150,11 +178,13 @@ pub struct Shell {
     pub locked: BTreeMap<i32, Vec<String>>,
     /// Commands for the parts of the client that are not ported yet.
     pub queued: Vec<Command>,
+    /// Status bar messages, oldest first.
     pub status: Vec<StatusMessage>,
     panic_armed_at: Option<u64>,
 }
 
 impl Shell {
+    /// A shell over `config`.
     pub fn new(config: Config, safe_start: bool) -> Self {
         let mut shell = Self {
             appearance: Appearance::load(&config),
@@ -181,6 +211,7 @@ impl Shell {
         shell
     }
 
+    /// The window title.
     pub fn title(&self) -> String {
         window_title(self.safe_start)
     }
@@ -212,6 +243,7 @@ impl Shell {
         Some(format!("\u{1f512} Locked: {}", parts.join(", ")))
     }
 
+    /// Whether a checkable menu entry is ticked.
     pub fn is_checked(&self, command: Command) -> bool {
         self.checked.contains(&command)
     }

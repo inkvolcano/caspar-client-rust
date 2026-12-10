@@ -107,6 +107,7 @@ impl ShellGpi {
         self.runtime.binding_changed(port, action);
     }
 
+    /// What each GPI port triggers.
     pub fn bindings(&self) -> &GpiBindings {
         self.runtime.bindings()
     }

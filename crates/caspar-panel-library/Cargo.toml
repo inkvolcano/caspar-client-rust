@@ -21,6 +21,7 @@ egui = { workspace = true }
 qtcompat = { path = "../qtcompat" }
 
 [dev-dependencies]
+tempfile = { workspace = true }
 rusqlite = { workspace = true }
 eframe = { workspace = true }
 

@@ -20,4 +20,6 @@ core-foundation = "0.10"
 core-foundation-sys = "0.8"
 
 [dev-dependencies]
+# The reverse test reads the layout JSON with a parser that is neither client's.
+serde_json = { workspace = true }
 tempfile = { workspace = true }

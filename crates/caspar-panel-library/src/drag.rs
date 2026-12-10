@@ -18,13 +18,17 @@
 use crate::deps::LibraryModel;
 use crate::rows::{col, to_int, Row};
 
+/// MIME type for dragged library items.
 pub const LIBRARY_ITEM_MIME: &str = "application/library-item";
+/// MIME type for a dragged stored-data item.
 pub const LIBRARY_DATA_ITEM_MIME: &str = "application/library-dataitem";
 
 /// What is being dragged out of the Library.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LibraryDrag {
+    /// One of the MIME types above.
     pub mime: &'static str,
+    /// The payload text.
     pub data: String,
 }
 
@@ -80,6 +84,7 @@ pub fn data_item(row: &Row) -> LibraryDrag {
 /// `TemplateDataTreeBaseWidget::dropMimeData`).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Dropped {
+    /// Library items, as parsed from the payload.
     Items(Vec<LibraryModel>),
     /// The preset XML.
     Preset(String),

@@ -42,10 +42,15 @@ use crate::shell::{Shell, StatusMessage};
 /// The Library panel: on the database and the core's bus when the client
 /// runs with a database, on in-memory data otherwise.
 pub enum Library {
+    /// On in-memory data.
     Mock(LibraryPanel<MockViewModel>),
+    /// On the database and the core's bus.
     Db {
+        /// The panel.
         panel: LibraryPanel<DbViewModel>,
+        /// The core's events.
         bus: Subscription<Event>,
+        /// The device manager's events.
         devices: Subscription<DeviceManagerEvent>,
     },
 }
@@ -78,6 +83,7 @@ impl Library {
         }
     }
 
+    /// Draws the panel for one frame.
     pub fn ui(&mut self, ui: &mut eframe::egui::Ui) {
         match self {
             Library::Mock(panel) => panel.ui(ui),
@@ -109,15 +115,25 @@ impl Library {
 /// Timed channel locks: (server, channel) -> until, in ms since the epoch.
 pub type TimedLocks = BTreeMap<(String, i32), i64>;
 
+/// The panels that are ported, as the window holds them.
 pub struct HostedPanels {
+    /// Library.
     pub library: Library,
+    /// Rundown.
     pub rundown: RundownPanel<CoreRundownVm>,
+    /// Status bar.
     pub status_bar: StatusBar,
+    /// Activity.
     pub activity: ActivityPanel,
+    /// Clock.
     pub clock: ClockPanel,
+    /// Duration.
     pub duration: Duration,
+    /// HTTP log.
     pub http_log: HttpLogPanel,
+    /// Performance.
     pub performance: PerformancePanel,
+    /// Server Status.
     pub server_status: ServerStatusPanel,
     /// The NDI panel (`caspar-panel-ndi`); NDI starts the first time it is
     /// drawn.
@@ -131,6 +147,9 @@ pub struct HostedPanels {
     /// `shouldPreviewRedirect()` as the window last saw it (PVW toggle or
     /// the preview modifier held), for what items execute on their own.
     pub preview_redirect: bool,
+    /// `HttpResponseLog::responseReceived`: the replies of HTTP items and
+    /// the ends of Shell Command programs, for the HTTP log panel.
+    http_responses: std::sync::mpsc::Receiver<caspar_web::HttpResponse>,
     /// What playout reported and the panels have not taken yet.
     onair_events: Vec<caspar_onair::Event>,
     /// Shotbox, Trigger Banks, Simple Mode and the show-operation dialogs
@@ -221,6 +240,7 @@ impl HostedPanels {
             shell_compact: false,
             onair: crate::onair_host::OnAirHost::new(),
             onair_events: Vec::new(),
+            http_responses: caspar_web::HttpResponseLog::instance().subscribe(),
             preview_redirect: false,
             ops: crate::host::ops::OpsHost::new(config, services, safe_start),
             sheets: crate::host::sheets::HostedSheets::new(services, safe_start),
@@ -235,6 +255,7 @@ impl HostedPanels {
             sheets: Some(hosted.sheets.inspector_link()),
         };
         hosted.inspector.link(links);
+        crate::settings_services::appearance::startup(config, &mut hosted);
         hosted
     }
 
@@ -381,6 +402,15 @@ impl HostedPanels {
         let messages = self.rundown.model.take_messages();
         self.play(services);
         let events = std::mem::take(&mut self.onair_events);
+        while let Ok(response) = self.http_responses.try_recv() {
+            self.http_log.log.response(
+                &time,
+                &response.method,
+                &response.url,
+                response.status_code,
+                &response.body,
+            );
+        }
         for text in messages {
             status.push(StatusMessage::timed(text, 3000));
         }
@@ -435,32 +465,30 @@ impl HostedPanels {
                         );
                     }
                 }
-                Event::Item(Output::Control { effect, .. }) => {
-                    use caspar_playout::control::ControlEffect as C;
-                    let what = match effect {
-                        // DurationWidget::executePlayoutCommand: a Playout
-                        // Command item's F1, F10, F11 or F12 resets the bar.
-                        // (The Playout menu's events carry no key and
-                        // never reset it.)
-                        C::ExecutePlayoutCommand(key) => {
-                            let qt_key = crate::shortcuts::keys::key::F1 + i32::from(key.key.0) - 1;
-                            if crate::shortcuts::contexts::duration_resets(qt_key) {
-                                self.duration.reset();
-                            }
-                            continue;
-                        }
-                        C::HttpGet { .. } | C::HttpPost { .. } => "HTTP requests",
-                        C::ShellRun(_) | C::ShellKill => "Shell commands",
-                        _ => continue,
-                    };
-                    status.push(StatusMessage::timed(
-                        format!("{what}: waits for the part of the client that does it"),
-                        3000,
-                    ));
+                // DurationWidget::executePlayoutCommand: a Playout Command
+                // item's F1, F10, F11 or F12 resets the bar. (The Playout
+                // menu's events carry no key and never reset it.) The other
+                // control effects are done by the on-air host.
+                Event::Item(Output::Control {
+                    effect: caspar_playout::control::ControlEffect::ExecutePlayoutCommand(key),
+                    ..
+                }) => {
+                    let qt_key = crate::shortcuts::keys::key::F1 + i32::from(key.key.0) - 1;
+                    if crate::shortcuts::contexts::duration_resets(qt_key) {
+                        self.duration.reset();
+                    }
                 }
                 // The row's progress bar and used mark are the rundown
                 // panel's; the used mark is already on the row.
                 Event::Item(_) => {}
+                // A panic in the on-air engine, caught; the rest of the
+                // rundown plays on. The report is in the client log.
+                Event::Fault { item, .. } => {
+                    let label = item
+                        .and_then(|id| self.rundown.model.rundown().tree().get(id))
+                        .map(|node| node.item.label.clone());
+                    status.push(StatusMessage::timed(fault_text(label.as_deref()), 10000));
+                }
             }
         }
         for effect in effects {
@@ -516,6 +544,7 @@ impl HostedPanels {
         status
     }
 
+    /// The rundown's view model.
     pub fn rundown_vm_mut(&mut self) -> &mut CoreRundownVm {
         &mut self.rundown.model
     }
@@ -556,14 +585,18 @@ impl ProcessControl for NoProcesses {
 
 /// The shell's side of every panel host trait, for one frame.
 pub struct ShellHost<'a> {
+    /// The shell.
     pub shell: &'a mut Shell,
     /// The running client, when the window has a database.
     pub services: Option<&'a Services>,
     /// The settings the panels changed this frame, in order, for the window
     /// to write to the database (they are in the shell's config already).
     pub writes: Vec<(String, String)>,
+    /// The servers, for the Server Status panel.
     pub servers: Vec<ServerInfo>,
+    /// Timed channel locks.
     pub timed_locks: &'a mut TimedLocks,
+    /// The time this frame.
     pub now: chrono::DateTime<chrono::Utc>,
     /// The Help menu's server tools: the release watcher and the servers'
     /// executables. `None` in tests.
@@ -1057,5 +1090,24 @@ mod tests {
         assert_eq!(current.message, "second");
         assert!(current.is_error);
         assert_eq!(panels.status_bar.model.history().count(), 2);
+    }
+}
+
+/// The status bar line for a caught fault in the on-air engine.
+fn fault_text(label: Option<&str>) -> String {
+    match label {
+        Some(label) => format!(
+            "\"{label}\" stopped after an error; play it again to retry. The rest of the rundown carries on (see the client log)."
+        ),
+        None => "The on-air engine hit an error; playout carries on (see the client log).".to_string(),
+    }
+}
+
+#[cfg(test)]
+mod fault_tests {
+    #[test]
+    fn fault_text_names_the_row() {
+        assert!(super::fault_text(Some("Intro")).starts_with("\"Intro\" stopped after an error"));
+        assert!(super::fault_text(None).contains("playout carries on"));
     }
 }

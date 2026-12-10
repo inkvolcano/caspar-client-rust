@@ -17,20 +17,25 @@ use crate::section::{self, Ctx, Section, FIREBRICK};
 /// Where a combo box's items come from.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Items {
+    /// A database list.
     Db(ListKind),
+    /// A fixed list.
     Fixed(&'static [&'static str]),
 }
 
 /// Which side of the channel's format a resolution row is measured against.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Axis {
+    /// The format's width.
     Width,
+    /// The format's height.
     Height,
 }
 
 /// When an "Auto play" tick is live.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Gate {
+    /// Always live.
     Always,
     /// Movie and still: enabled only when `EnableOscInputControl` is on; off, it
     /// is disabled and shown unticked.
@@ -42,72 +47,117 @@ pub enum Gate {
 /// One row of a section.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Row {
+    /// A combo box.
     Combo {
+        /// The row's label.
         label: &'static str,
+        /// The property it edits.
         prop: &'static str,
+        /// Where its entries come from.
         items: Items,
+        /// Changes apply to every selected item.
         multi: bool,
+        /// A change fires a preview.
         preview: bool,
     },
     /// `offset` is added for display and taken off when written (the GPO port
     /// is 0-based in the command and 1-based on screen).
     Spin {
+        /// The row's label.
         label: &'static str,
+        /// The property it edits.
         prop: &'static str,
+        /// The smallest value.
         min: i32,
+        /// The largest value.
         max: i32,
+        /// The unit, for the delay/duration unit setting.
         unit: &'static str,
+        /// Text after the number.
         suffix: &'static str,
+        /// Added for display.
         offset: i32,
+        /// Changes apply to every selected item.
         multi: bool,
+        /// A change fires a preview.
         preview: bool,
+        /// Read from the item on selection.
         load: bool,
     },
+    /// A tick box.
     Check {
+        /// The row's label.
         label: &'static str,
+        /// The property it edits.
         prop: &'static str,
+        /// Changes apply to every selected item.
         multi: bool,
+        /// When it is live.
         gate: Gate,
+        /// Read from the item on selection.
         load: bool,
     },
     /// Slider and spin box over a 0..max percentage of a ratio. `via_double`:
     /// the C++ divides by `100.0`, a double, before narrowing to float.
     Ratio {
+        /// The row's label.
         label: &'static str,
+        /// The property it edits.
         prop: &'static str,
+        /// The largest percentage.
         max: i32,
+        /// Divide through a double, as the C++ does.
         via_double: bool,
     },
     /// The rotation pair: slider in hundredths of a degree, spin box in degrees.
     Rotation {
+        /// The row's label.
         label: &'static str,
+        /// The property it edits.
         prop: &'static str,
     },
     /// Slider and spin box in pixels of the channel's format, stored as a ratio.
     /// The range is `lo..hi` times the resolution once the format is known;
     /// before that it is the widgets' own default range.
     Scaled {
+        /// The row's label.
         label: &'static str,
+        /// The property it edits.
         prop: &'static str,
+        /// Which side of the format it is measured against.
         axis: Axis,
+        /// The low end, in resolutions.
         lo: i32,
+        /// The high end, in resolutions.
         hi: i32,
+        /// The widgets' range before the format is known.
         default_max: i32,
     },
+    /// A line edit.
     Text {
+        /// The row's label.
         label: &'static str,
+        /// The property it edits.
         prop: &'static str,
+        /// The border turns red while it is empty.
         warn_empty: bool,
+        /// Placeholder text.
         hint: &'static str,
+        /// The tooltip.
         tooltip: &'static str,
     },
     /// A line edit with a colour button beside it (solid colour).
     Color {
+        /// The row's label.
         label: &'static str,
+        /// The property it edits.
         prop: &'static str,
     },
     /// "Auto-Loop": a tick and a delay in seconds (1..3600).
-    AutoLoop { multi: bool },
+    AutoLoop {
+        /// Changes apply to every selected item.
+        multi: bool,
+    },
 }
 
 impl Row {
@@ -129,6 +179,7 @@ impl Row {
 /// What makes a form differ from plain load-and-write.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Quirk {
+    /// Nothing special.
     None,
     /// Rows measured against the channel's format; follows device and channel changes.
     Resolution,
@@ -145,8 +196,11 @@ pub enum Quirk {
 /// One section built from rows.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FormSpec {
+    /// The item kind it is for.
     pub kind: ItemKind,
+    /// Its rows, in order.
     pub rows: Vec<Row>,
+    /// What else it does.
     pub quirk: Quirk,
 }
 
@@ -924,6 +978,7 @@ pub fn file_recorder_codec(codec: &str, output: &str) -> Option<(String, &'stati
 }
 
 impl FormSection {
+    /// A section built from `spec`.
     pub fn new(spec: FormSpec) -> Self {
         let state = spec
             .rows
@@ -983,6 +1038,7 @@ impl FormSection {
         }
     }
 
+    /// The item kind it is for.
     pub fn kind(&self) -> ItemKind {
         self.spec.kind
     }

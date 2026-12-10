@@ -31,6 +31,7 @@ pub struct ShellServerHost {
 }
 
 impl ShellServerHost {
+    /// A host that runs process work on this runtime.
     pub fn new(processes: Arc<dyn Processes>, handle: tokio::runtime::Handle) -> Self {
         ShellServerHost {
             processes,
@@ -203,7 +204,9 @@ impl Pickers for NativePickers {
 
 /// The open window.
 pub struct ServerConfigWindow {
+    /// The dialog.
     pub dialog: ServerConfigDialog<CommonServerConfig>,
+    /// What the dialog reaches on this machine.
     pub host: ShellServerHost,
     /// Set when asked to open while already open: the next frame raises it.
     raise: bool,

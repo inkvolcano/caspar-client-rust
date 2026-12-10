@@ -23,6 +23,7 @@ const NDI_SILENT_MS: i64 = 5000;
 /// How often a declared but unseen source is looked for.
 const NDI_LOOK_MS: i64 = 10000;
 
+/// Loudness of one server channel: R128 from the channel's NDI output when there is one, else an estimate from OSC peaks (`LoudnessMonitor`).
 pub struct LoudnessMonitor {
     services: Services,
     server_name: String,
@@ -75,18 +76,22 @@ impl LoudnessMonitor {
         }
     }
 
+    /// The server's name.
     pub fn server(&self) -> &str {
         &self.server_name
     }
 
+    /// The channel.
     pub fn channel(&self) -> i32 {
         self.channel_number
     }
 
+    /// Whether it has started.
     pub fn is_started(&self) -> bool {
         self.running
     }
 
+    /// Starts measuring.
     pub fn start(&mut self, now: i64) {
         if self.running {
             return;
@@ -248,6 +253,7 @@ impl LoudnessMonitor {
         self.changes += 1;
     }
 
+    /// Starts the integrated reading again.
     pub fn reset(&mut self) {
         self.estimate.reset();
         if let Some(receiver) = &self.receiver {
@@ -262,6 +268,7 @@ impl LoudnessMonitor {
         self.from_ndi
     }
 
+    /// Momentary loudness, LUFS.
     pub fn momentary(&self) -> f64 {
         if self.from_ndi {
             self.ndi_momentary
@@ -270,6 +277,7 @@ impl LoudnessMonitor {
         }
     }
 
+    /// Short-term loudness at `now`, LUFS.
     pub fn short_term(&self, now: i64) -> f64 {
         if self.from_ndi {
             self.ndi_short
@@ -278,6 +286,7 @@ impl LoudnessMonitor {
         }
     }
 
+    /// Integrated loudness, LUFS.
     pub fn integrated(&self) -> f64 {
         if self.from_ndi {
             self.ndi_integrated
@@ -286,6 +295,7 @@ impl LoudnessMonitor {
         }
     }
 
+    /// Where the readings come from, for the tooltip.
     pub fn source_text(&self) -> String {
         if self.from_ndi {
             return format!("R128 from NDI ({})", self.ndi_source);
@@ -296,11 +306,13 @@ impl LoudnessMonitor {
         "Estimate from OSC peaks (no NDI output on this channel) - reads high on speech".to_string()
     }
 
+    /// A number that goes up when anything shown changes.
     pub fn changes(&self) -> u64 {
         self.changes
     }
 }
 
+/// A monitor shared between readouts.
 pub type SharedMonitor = Arc<Mutex<LoudnessMonitor>>;
 
 /// One monitor per server channel, made on first ask and kept, so the
@@ -317,6 +329,7 @@ pub struct LoudnessMonitors {
 }
 
 impl LoudnessMonitors {
+    /// An empty table over `services`.
     pub fn new(services: Services) -> Self {
         Self {
             services,

@@ -7,6 +7,8 @@
 //! tests; the egui parts draw those structs. What the dialogs need from the
 //! host is in [`deps`]; the panel and layout preset rules are [`rules`].
 
+#![deny(missing_docs)]
+
 pub mod appearance;
 pub mod catalog;
 pub mod deps;

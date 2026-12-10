@@ -17,7 +17,9 @@ use std::collections::HashMap;
 /// `updateConfiguration(ConfigurationModel(0, name, value))`. A missing name
 /// reads as the empty string, as the original's does.
 pub trait ConfigStore {
+    /// The value of `name`; empty when unset.
     fn get(&self, name: &str) -> String;
+    /// Sets `name` to `value`.
     fn set(&mut self, name: &str, value: &str);
 }
 
@@ -71,10 +73,13 @@ pub use caspar_db::DeviceModel as DeviceInfo;
 pub trait Devices {
     /// Every server set up, in the database's order.
     fn models(&self) -> Vec<DeviceInfo>;
+    /// The server called `name`.
     fn model(&self, name: &str) -> Option<DeviceInfo> {
         self.models().into_iter().find(|d| d.name == name)
     }
+    /// Whether server `name` is connected.
     fn is_connected(&self, name: &str) -> bool;
+    /// Whether `channel` on server `name` is locked.
     fn is_channel_locked(&self, name: &str, channel: i32) -> bool;
     /// `getLibraryMediaByDeviceAddress(address)`: the media names the Library
     /// holds for that server.
@@ -99,37 +104,67 @@ pub use caspar_common::playout::PlayoutType;
 pub enum OpsEvent {
     /// `fireStatusbarEvent(StatusbarEvent(text, timeout, highlight))`.
     Status {
+        /// The message.
         text: String,
+        /// How long it shows, in milliseconds; 0 keeps it.
         timeout_ms: u32,
+        /// Whether it is highlighted.
         highlight: bool,
     },
     /// `fireOpenRundownEvent(OpenRundownEvent(path))`.
-    OpenRundown { path: String },
+    OpenRundown {
+        /// The rundown file.
+        path: String,
+    },
     /// `fireExecuteRundownItemEvent(ExecuteRundownItemEvent(type, item))`.
-    ExecuteItem { kind: PlayoutType, item: ItemId },
+    ExecuteItem {
+        /// What to do.
+        kind: PlayoutType,
+        /// The item.
+        item: ItemId,
+    },
     /// `emit playoutAction(action, label, device, channel, layer)`.
     PlayoutAction {
+        /// What was done.
         action: String,
+        /// The item's label.
         label: String,
+        /// The server's name.
         device: String,
+        /// The channel.
         channel: i32,
+        /// The video layer.
         layer: i32,
     },
     /// `fireChannelActivityEvent(ChannelActivityEvent(channel, layer, label, type, active))`.
     ChannelActivity {
+        /// The channel.
         channel: i32,
+        /// The video layer.
         layer: i32,
+        /// The item's label.
         label: String,
+        /// The item type.
         item_type: String,
+        /// Played (true) or taken off.
         active: bool,
     },
     /// An invoke button: `setPendingInvokeOverride(function)` then execute
     /// Invoke on the item that owns it.
-    InvokeItem { item: ItemId, function: String },
+    InvokeItem {
+        /// The item.
+        item: ItemId,
+        /// The function to invoke.
+        function: String,
+    },
     /// `fireRundownItemSelectedEvent`, after a replace changed the item on show.
-    ItemReselected { item: ItemId },
+    ItemReselected {
+        /// The item.
+        item: ItemId,
+    },
 }
 
+/// A status bar message, not highlighted.
 pub fn status(text: impl Into<String>, timeout_ms: u32) -> OpsEvent {
     OpsEvent::Status {
         text: text.into(),
@@ -149,26 +184,42 @@ pub const DEFAULT_RUNDOWN_NAME: &str = "New Rundown";
 pub use caspar_db::KeyValueModel as KeyValue;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// A template item's data.
 pub struct TemplateData {
+    /// The template.
     pub template_name: String,
+    /// Its fields.
     pub fields: Vec<KeyValue>,
+    /// Its invoke function names.
     pub invokes: Vec<String>,
+    /// Their button labels.
     pub invoke_labels: Vec<String>,
 }
 
 /// A custom command item's eleven AMCP lines, in the Inspector's order.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CustomCommands {
+    /// Stop.
     pub stop: String,
+    /// Play.
     pub play: String,
+    /// Load.
     pub load: String,
+    /// Pause.
     pub pause: String,
+    /// Next.
     pub next: String,
+    /// Update.
     pub update: String,
+    /// Invoke.
     pub invoke: String,
+    /// Preview.
     pub preview: String,
+    /// Clear.
     pub clear: String,
+    /// Clear Videolayer.
     pub clear_videolayer: String,
+    /// Clear Channel.
     pub clear_channel: String,
 }
 
@@ -189,6 +240,7 @@ impl CustomCommands {
             ("Clear Channel", &mut self.clear_channel),
         ]
     }
+    /// The lines by the name the Inspector gives them.
     pub fn lines(&self) -> [(&'static str, &String); 11] {
         [
             ("Stop", &self.stop),
@@ -209,35 +261,49 @@ impl CustomCommands {
 /// A group's watch-folder settings (GroupCommand, build 317).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct WatchSettings {
+    /// Whether the watch is on.
     pub enabled: bool,
+    /// The server whose media folder is watched.
     pub server: String,
+    /// The folder, inside the media folder.
     pub folder: String,
+    /// The channel new items play on.
     pub channel: i32,
+    /// The layer new items play on.
     pub layer: i32,
     /// What the group has had, in capitals.
     pub seen: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// A group item's own settings.
 pub struct GroupData {
+    /// Treat as Shotbox.
     pub treat_as_shotbox: bool,
+    /// Treat as Dropdown.
     pub treat_as_dropdown: bool,
+    /// The dropdown's chosen entry.
     pub dropdown_index: i32,
+    /// The watch folder.
     pub watch: WatchSettings,
 }
 
 /// The Simple Mode properties every command carries, persisted with the item.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SimpleModeProps {
+    /// Shown as a button.
     pub show: bool,
     /// -1: never placed.
     pub slot: i32,
+    /// Width in grid columns.
     pub width: i32,
     /// 0: auto.
     pub height: i32,
     /// 0: the default size.
     pub label_size: i32,
+    /// An icon glyph shown above the label.
     pub icon: String,
+    /// A Next button is shown on the key.
     pub next_button: bool,
     /// "Show invokes on group button".
     pub group_invokes: bool,
@@ -262,13 +328,21 @@ impl Default for SimpleModeProps {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CommandKind {
     #[default]
+    /// Anything else.
     Other,
+    /// A movie.
     Movie,
+    /// A template.
     Template,
+    /// An HTML page.
     Html,
+    /// Custom AMCP commands.
     Custom,
+    /// A shell command.
     Shell,
+    /// A group.
     Group,
+    /// A separator.
     Separator,
 }
 
@@ -277,27 +351,43 @@ pub enum CommandKind {
 /// from the rundown row and its command (`caspar_ui::host::ops::ShellRundown`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ItemData {
+    /// The command kind.
     pub kind: CommandKind,
     /// LibraryModel type: MOVIE, STILL, TEMPLATE, GROUP, SEPARATOR, ...
     pub item_type: String,
+    /// The label.
     pub label: String,
+    /// The media or template name.
     pub name: String,
+    /// The server's name.
     pub device_name: String,
     /// `getChannel()`: the base channel, or the preview override while set.
     pub channel: i32,
+    /// The channel as saved.
     pub base_channel: i32,
+    /// The video layer.
     pub videolayer: i32,
+    /// Disabled: skipped by playout.
     pub disabled: bool,
+    /// The operator's note.
     pub note: String,
+    /// The "Fire at" time, empty for none.
     pub fire_at: String,
+    /// The row colour.
     pub color: String,
     /// MovieCommand::getAutoPlay.
     pub auto_play: bool,
+    /// For a template item.
     pub template: Option<TemplateData>,
+    /// For an HTML item, its URL.
     pub html_url: Option<String>,
+    /// For a custom command item.
     pub custom: Option<CustomCommands>,
+    /// For a shell command item.
     pub shell_command: Option<String>,
+    /// For a group.
     pub group: Option<GroupData>,
+    /// Simple Mode properties.
     pub simple: SimpleModeProps,
 }
 
@@ -336,6 +426,7 @@ impl ItemData {
             &self.label
         }
     }
+    /// Whether it is a group.
     pub fn is_group(&self) -> bool {
         self.kind == CommandKind::Group
     }
@@ -344,12 +435,19 @@ impl ItemData {
 /// A new item for a group, built from a Library entry (`LibraryModel`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LibraryEntry {
+    /// The Library id.
     pub id: i32,
+    /// The label.
     pub label: String,
+    /// The name.
     pub name: String,
+    /// The server's name.
     pub device_name: String,
+    /// The media type.
     pub item_type: String,
+    /// The thumbnail id.
     pub thumbnail_id: i32,
+    /// The length as timecode.
     pub timecode: String,
 }
 
@@ -358,14 +456,19 @@ pub struct LibraryEntry {
 pub trait Rundown {
     /// `getActiveRundown()`: the file path, or [`DEFAULT_RUNDOWN_NAME`].
     fn path(&self) -> String;
+    /// Whether the rundown is locked.
     fn is_locked(&self) -> bool;
     /// The children of `parent`, or the top-level rows for `None`, in order.
     fn children(&self, parent: Option<ItemId>) -> Vec<ItemId>;
+    /// The group `item` is in.
     fn parent(&self, item: ItemId) -> Option<ItemId>;
+    /// The item's data.
     fn item(&self, item: ItemId) -> Option<&ItemData>;
+    /// The item's data, to change.
     fn item_mut(&mut self, item: ItemId) -> Option<&mut ItemData>;
     /// The selected row.
     fn current(&self) -> Option<ItemId>;
+    /// Selects `item`.
     fn set_current(&mut self, item: Option<ItemId>);
     /// A label change made through the item's own handler, so every item type
     /// redraws it as it does from the Inspector.
@@ -376,6 +479,7 @@ pub trait Rundown {
     }
     /// `UndoScope`: everything between begin and end is one undo step.
     fn begin_undo(&mut self, text: &str);
+    /// Closes the undo step.
     fn end_undo(&mut self);
     /// `executeCommand(type, KeyPress, item, allowPreviewRedirect)`.
     fn execute(&mut self, item: ItemId, kind: PlayoutType, allow_preview_redirect: bool);
@@ -388,7 +492,9 @@ pub trait Rundown {
         channel: i32,
         layer: i32,
     ) -> bool;
+    /// After a batch of appends: tidy up once.
     fn finish_appending(&mut self) {}
+    /// Runs the missing-media scan again.
     fn check_missing_media(&mut self) {}
     /// `reloadRundown()`: read the file again.
     fn reload(&mut self) {}
@@ -447,6 +553,7 @@ pub trait TriggerBankSource {
 
 /// `MissingMediaScanner`, as the readiness check asks it.
 pub trait MissingMedia {
+    /// Whether the scan is on.
     fn is_enabled(&self) -> bool;
     /// The rows with missing media or templates, and why.
     fn scan(&self, rundown: &dyn Rundown) -> Vec<(ItemId, String)>;
@@ -456,22 +563,29 @@ pub trait MissingMedia {
 /// caspar-sheets, item 21).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SheetConnection {
+    /// The template declares a connection.
     pub declared: bool,
+    /// The tab it reads.
     pub tab: String,
 }
 
 /// A sheet project (`SheetsProjectRegistry::projectForTemplate`, item 21).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SheetsProject {
+    /// The project's name.
     pub name: String,
+    /// Its spreadsheet.
     pub spreadsheet_id: String,
 }
 
 /// The Sheets subsystem as the readiness check asks it (caspar-sheets; the
 /// shell implements it when Sheets is hosted).
 pub trait Sheets {
+    /// The template's sheet connection.
     fn connection_for(&self, device: &str, template: &str) -> SheetConnection;
+    /// The project a template belongs to.
     fn project_for_template(&mut self, template: &str) -> Option<SheetsProject>;
+    /// Looks for projects again.
     fn discover(&mut self);
     /// Starts a read; its answer comes back through
     /// `Readiness::sheet_answered(request_id, failure)`.

@@ -17,7 +17,12 @@ order the work happens in, and states the rules the port follows.
    `qtcompat` crate and are checked against Qt itself.
 3. **Same data on disk.** The SQLite schema and its change scripts, the rundown
    XML and the settings are read and written unchanged, so a venue can move
-   between the old and the new client and back.
+   between the old and the new client and back. The way back is checked by
+   `oracle/reverse/` (the C++ client reading what the Rust client wrote) and
+   each crate's `tests/reverse.rs`. A new database change script
+   (`ChangeScript-263` and on) lands in the C++ client first: the C++
+   `upgradeDatabase` leaves a database at or above its own version alone, so
+   a C++ build going back to a newer Rust schema would run on it unawares.
 4. **Tests come across too.** Every `tools/test-*.cpp` and `src/Tests/*Test.cpp`
    check is ported as a Rust test with the same wording, and the header-only
    rules are additionally compared against the compiled original by the oracle.

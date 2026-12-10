@@ -126,6 +126,8 @@ pub struct ClientCore {
     pub devices: DeviceManager,
     library: Option<LibraryManager>,
     library_task: Option<tokio::task::JoinHandle<()>>,
+    /// [`ClientCore::shutdown_devices`] has run.
+    devices_down: bool,
     osc: Option<Osc>,
     started: bool,
 }
@@ -179,6 +181,7 @@ impl ClientCore {
             devices,
             library: Some(library),
             library_task: None,
+            devices_down: false,
             osc: None,
             started: false,
         })
@@ -287,22 +290,49 @@ impl ClientCore {
     }
 
     /// `main` after `application.exec()`: disconnect from every server and
-    /// stop the library.
+    /// stop the library. The same as [`shutdown_osc`](Self::shutdown_osc),
+    /// [`shutdown_devices`](Self::shutdown_devices) and
+    /// [`shutdown_library`](Self::shutdown_library) in that order; each
+    /// does its part once.
     pub fn shutdown(&mut self) {
         self.events.uninitialize();
+        self.shutdown_osc();
+        self.shutdown_devices();
+        self.shutdown_library();
+    }
+
+    /// `OscWebSocketManager::uninitialize`, then
+    /// `OscDeviceManager::uninitialize`, as `Main.cpp` does after the relay
+    /// and the sheet cache. The listeners close with their managers.
+    pub fn shutdown_osc(&mut self) {
+        let Some(runtime) = self.runtime.as_ref() else {
+            return;
+        };
+        let _guard = runtime.enter();
+        if let Some(osc) = self.osc.take() {
+            osc.web_socket.uninitialize();
+            osc.devices.uninitialize();
+            osc.dispatcher.abort();
+        }
+    }
+
+    /// `DeviceManager::uninitialize`: every server connection closed. Items
+    /// on air are left playing, as the original leaves them.
+    pub fn shutdown_devices(&mut self) {
+        if self.devices_down {
+            return;
+        }
+        self.devices_down = true;
+        let _guard = self.runtime.as_ref().map(|r| r.enter());
+        if self.runtime.is_some() {
+            self.devices.uninitialize();
+        }
+    }
+
+    /// `LibraryManager::uninitialize`, last; then the runtime the managers
+    /// ran on is let go, waiting at most half a second for its tasks.
+    pub fn shutdown_library(&mut self) {
         if let Some(runtime) = self.runtime.take() {
-            {
-                let _guard = runtime.enter();
-                // OscWebSocketManager, then OscDeviceManager, then the
-                // servers, as Main.cpp uninitializes them. The listeners
-                // close with their managers.
-                if let Some(osc) = self.osc.take() {
-                    osc.web_socket.uninitialize();
-                    osc.devices.uninitialize();
-                    osc.dispatcher.abort();
-                }
-                self.devices.uninitialize();
-            }
             if let Some(task) = self.library_task.take() {
                 task.abort();
             }

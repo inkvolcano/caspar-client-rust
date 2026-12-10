@@ -85,6 +85,7 @@ pub fn keep_version(rundown_path: &str, replacement: &[u8], now: NaiveDateTime, 
 /// One row of the list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Version {
+    /// The saved copy.
     pub path: PathBuf,
     /// "Mon 16 Nov 2026, 14:32:05"
     pub saved: String,
@@ -95,13 +96,19 @@ pub struct Version {
 /// The window's state, without the window.
 #[derive(Debug, Clone)]
 pub struct RundownVersions {
+    /// The rundown's path.
     pub rundown_path: String,
+    /// The window title.
     pub title: String,
+    /// The line above the list.
     pub info: String,
+    /// The saved copies, newest first.
     pub versions: Vec<Version>,
+    /// The copy chosen.
     pub chosen: Option<usize>,
 }
 
+/// Shown instead of the window for an unsaved rundown.
 pub const NOT_SAVED: &str = "This rundown has not been saved yet, so it has no versions.";
 
 impl RundownVersions {
@@ -123,6 +130,7 @@ impl RundownVersions {
         Some(model)
     }
 
+    /// Lists the saved copies again.
     pub fn fill(&mut self, config: &dyn ConfigStore) {
         let folder = rules::folder_for(&self.rundown_path);
         let names = rules::versions_among(&self.rundown_path, &list_files(Path::new(&folder)));

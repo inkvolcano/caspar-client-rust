@@ -8,6 +8,8 @@
 //! dialogs are in [`ui`] (feature `ui`, on by default). What this crate needs
 //! from crates that are not merged yet is in [`deps`] and [`rules`].
 
+#![deny(missing_docs)]
+
 pub mod as_run_writer;
 pub mod deps;
 pub mod find_replace;

@@ -8,13 +8,17 @@ use egui::{Color32, RichText};
 use crate::style::rgba;
 use caspar_core::events::StatusbarEvent as Statusbar;
 
+/// The status bar keeps this many messages.
 pub const MAX_MESSAGES: usize = 10;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// One status bar message.
 pub struct LogEntry {
     /// "HH:mm:ss".
     pub time: String,
+    /// The message.
     pub message: String,
+    /// Whether it is an error.
     pub is_error: bool,
 }
 
@@ -25,10 +29,12 @@ pub struct StatusBarModel {
     /// When the line clears; `None` while the newest message has no timeout.
     clear_at: Option<i64>,
     cleared: bool,
+    /// Whether the history is shown.
     pub expanded: bool,
 }
 
 impl StatusBarModel {
+    /// Takes a `StatusbarEvent` that arrived at `now`, stamped `time`.
     pub fn message(&mut self, event: &Statusbar, time: &str, now: i64) {
         self.log.push_front(LogEntry {
             time: time.to_string(),
@@ -55,10 +61,12 @@ impl StatusBarModel {
         }
     }
 
+    /// Every message kept, newest first.
     pub fn history(&self) -> impl Iterator<Item = &LogEntry> {
         self.log.iter()
     }
 
+    /// When the line clears, if it will.
     pub fn clear_at(&self) -> Option<i64> {
         self.clear_at
     }
@@ -228,6 +236,7 @@ fn bold_font(ui: &egui::Ui, size: f32) -> egui::FontId {
 /// The status bar.
 #[derive(Default)]
 pub struct StatusBar {
+    /// The messages.
     pub model: StatusBarModel,
     /// How tall the panel's content was when last drawn.
     content_height: f32,
