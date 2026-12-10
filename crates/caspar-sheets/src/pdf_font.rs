@@ -8,8 +8,9 @@
 //! renumbering. A system whose only face for a character has CFF outlines
 //! still prints `?` for it.
 
+use read_fonts::tables::cmap::Cmap;
 use read_fonts::types::Tag;
-use read_fonts::{FileRef, FontRef, TableProvider};
+use read_fonts::{FileRef, FontData, FontRead, FontRef, TableProvider};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -292,47 +293,126 @@ fn sanitize(name: &str) -> String {
 
 /// The fonts searched for characters Helvetica lacks, the first face with
 /// the character winning: preferred files first, then every font file of
-/// the system's font folders, read only when nothing before had it.
+/// the system's font folders.
+///
+/// A file is only read whole, and kept, once its `cmap` (read on its own,
+/// a few KB) shows it has a character asked for; the others cost a few
+/// small reads per search and nothing after it. So a character no font has
+/// neither loads the system's fonts into memory nor takes long.
 #[derive(Debug, Default)]
 pub struct Fallbacks {
-    faces: Vec<Arc<Face>>,
-    pending: Vec<PathBuf>,
-    misses: HashMap<char, ()>,
+    files: Vec<PathBuf>,
+    /// The faces of the files read whole, by their place in `files`.
+    faces: BTreeMap<usize, Vec<Arc<Face>>>,
+    /// Each character's answer, so files are searched once per character.
+    found: HashMap<char, Option<(Arc<Face>, u16)>>,
 }
 
 impl Fallbacks {
     /// Searches `files` in order.
     pub fn new(files: Vec<PathBuf>) -> Self {
         Fallbacks {
-            faces: Vec::new(),
-            pending: files.into_iter().rev().collect(),
-            misses: HashMap::new(),
+            files,
+            faces: BTreeMap::new(),
+            found: HashMap::new(),
         }
     }
 
-    /// The face to draw `c` with, and its glyph.
+    /// The face to draw `c` with, and its glyph: from the first file, in
+    /// order, that has it, whatever was asked before.
     pub fn find(&mut self, c: char) -> Option<(Arc<Face>, u16)> {
-        if (c as u32) < 0x20 || self.misses.contains_key(&c) {
+        if (c as u32) < 0x20 {
             return None;
         }
-        for face in &self.faces {
-            if let Some(g) = face.glyph(c) {
-                return Some((face.clone(), g));
-            }
+        if let Some(answer) = self.found.get(&c) {
+            return answer.clone();
         }
-        while let Some(path) = self.pending.pop() {
-            let loaded = load_file(&path);
-            let start = self.faces.len();
-            self.faces.extend(loaded);
-            for face in &self.faces[start..] {
+        let answer = self.search(c);
+        self.found.insert(c, answer.clone());
+        answer
+    }
+
+    fn search(&mut self, c: char) -> Option<(Arc<Face>, u16)> {
+        for i in 0..self.files.len() {
+            if !self.faces.contains_key(&i) {
+                if !file_has(&self.files[i], c) {
+                    continue;
+                }
+                self.faces.insert(i, load_file(&self.files[i]));
+            }
+            for face in &self.faces[&i] {
                 if let Some(g) = face.glyph(c) {
                     return Some((face.clone(), g));
                 }
             }
         }
-        self.misses.insert(c, ());
         None
     }
+
+    /// How many faces are held in memory.
+    #[cfg(test)]
+    pub fn loaded_faces(&self) -> usize {
+        self.faces.values().map(Vec::len).sum()
+    }
+}
+
+/// Whether a face of the font file at `path` with TrueType outlines maps
+/// `c`, reading only the table directories and `cmap`s.
+fn file_has(path: &Path, c: char) -> bool {
+    use std::io::{Read, Seek, SeekFrom};
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return false;
+    };
+    let mut read_at = |at: u64, len: usize| -> Option<Vec<u8>> {
+        let mut buf = vec![0; len];
+        file.seek(SeekFrom::Start(at)).ok()?;
+        file.read_exact(&mut buf).ok()?;
+        Some(buf)
+    };
+    let Some(header) = read_at(0, 12) else {
+        return false;
+    };
+    let offsets: Vec<u64> = if &header[0..4] == b"ttcf" {
+        let count = u32_at(&header, 8).min(256) as usize;
+        match read_at(12, 4 * count) {
+            Some(b) => (0..count).map(|i| u64::from(u32_at(&b, 4 * i))).collect(),
+            None => return false,
+        }
+    } else {
+        vec![0]
+    };
+    for offset in offsets {
+        let Some(head) = read_at(offset, 12) else {
+            continue;
+        };
+        let tables = usize::from(u16_at(&head, 4)).min(512);
+        let Some(dir) = read_at(offset + 12, 16 * tables) else {
+            continue;
+        };
+        let find = |tag: &[u8; 4]| {
+            (0..tables)
+                .map(|t| &dir[16 * t..16 * t + 16])
+                .find(|r| &r[0..4] == tag)
+                .map(|r| (u64::from(u32_at(r, 8)), u32_at(r, 12) as usize))
+        };
+        let (Some(_), Some((at, len))) = (find(b"glyf"), find(b"cmap")) else {
+            continue;
+        };
+        if len > 16 << 20 {
+            continue;
+        }
+        let Some(bytes) = read_at(at, len) else {
+            continue;
+        };
+        let has = Cmap::read(FontData::new(&bytes))
+            .ok()
+            .and_then(|cmap| cmap.map_codepoint(c))
+            .is_some_and(|g| g.to_u32() != 0);
+        if has {
+            return true;
+        }
+    }
+    false
 }
 
 /// Every face with TrueType outlines in a font file (one, or a collection).
@@ -369,12 +449,14 @@ pub fn system_font_files() -> Vec<PathBuf> {
         (
             dirs,
             &[
+                "segoeui.ttf",
                 "arial.ttf",
                 "msyh.ttc",
                 "YuGothR.ttc",
                 "malgun.ttf",
                 "msjh.ttc",
                 "simsun.ttc",
+                "seguisym.ttf",
             ],
         )
     } else if cfg!(target_os = "macos") {
@@ -407,11 +489,13 @@ pub fn system_font_files() -> Vec<PathBuf> {
         (
             dirs,
             &[
+                "NotoSans-Regular.ttf",
                 "DejaVuSans.ttf",
                 "DroidSansFallbackFull.ttf",
                 "DroidSansFallback.ttf",
                 "wqy-zenhei.ttc",
                 "wqy-microhei.ttc",
+                "NotoSansSymbols2-Regular.ttf",
             ],
         )
     };
@@ -512,5 +596,29 @@ mod tests {
             subset.len(),
             full.len()
         );
+    }
+
+    #[test]
+    fn a_character_no_font_has_reads_no_font_whole() {
+        let mut files = vec![open_sans()];
+        files.extend(system_font_files());
+        let count = files.len();
+        let mut f = Fallbacks::new(files);
+        let started = std::time::Instant::now();
+        assert!(f.find('\u{10FFFD}').is_none());
+        assert!(f.find('\u{10FFFD}').is_none(), "remembered");
+        assert_eq!(
+            f.loaded_faces(),
+            0,
+            "no file kept for a miss ({count} files)"
+        );
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(2),
+            "{:?} for {count} files",
+            started.elapsed()
+        );
+        // A hit keeps only the file that has it.
+        assert!(f.find('Ω').is_some());
+        assert_eq!(f.loaded_faces(), 1);
     }
 }

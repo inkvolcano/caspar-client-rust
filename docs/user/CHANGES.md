@@ -31,6 +31,7 @@ The client has been rewritten in Rust. It is the same client: the same panels, r
 - The client builds and runs on Windows, macOS and Linux from the same code
 - The NDI panel and NDI inputs work on macOS and Linux too when the NDI Runtime is installed; the client looks for it in the same places and in `NDI_RUNTIME_DIR_V6`
 - **CasparCG Template Push** now comes with every release, beside the client: `CasparCG Template Push.exe` in the Windows zip, `CasparCG Template Push.app` in the macOS disk image and `casparcg-template-push` in the Linux package
+- On Linux, the editing keys in text fields follow Qt's Linux rules, as the previous client does: Redo is Ctrl+Shift+Z there (Ctrl+Y redoes only on Windows). Earlier Rust test builds used the Windows keys on Linux
 
 ### Windows
 - Runs on Windows 10 and Windows 11, and on Windows 11 on ARM (the x64 build runs there under Windows' own emulation)
