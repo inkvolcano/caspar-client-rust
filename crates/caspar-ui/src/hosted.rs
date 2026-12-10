@@ -521,9 +521,9 @@ impl ServerStatusHost for ShellHost<'_> {
         }
     }
     fn refresh_listing(&mut self, server: &str, command: &str) {
-        self.queue_status(format!(
-            "{command} on {server}: waits for the library refresh port"
-        ));
+        if let Some(services) = self.services {
+            crate::server_status_feed::refresh_listing(&services.core.devices, server, command);
+        }
     }
     fn preview_mode(&self) -> bool {
         self.shell.preview_mode

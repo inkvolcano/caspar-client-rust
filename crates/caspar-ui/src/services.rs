@@ -17,6 +17,7 @@ use eframe::egui;
 
 use crate::gpi::ShellGpi;
 use crate::remote::RemoteTriggers;
+use crate::server_status_feed::ServerStatusFeed;
 use crate::settings_host::{CoreServices, DbBackend};
 use caspar_core::GpiUpdate;
 
@@ -45,6 +46,8 @@ pub struct Services {
     /// the open rundowns ([`ShellGpi::deliver`]) and connection changes for
     /// the GPI icons. Kept for one frame only.
     gpi_updates: Vec<GpiUpdate>,
+    /// What the Server Status panel hears from the servers.
+    pub server_status: ServerStatusFeed,
 }
 
 impl Services {
@@ -63,6 +66,9 @@ impl Services {
             .subscribe_where(|e| matches!(e, Event::Statusbar(_) | Event::RebuildLayout));
         let backend = DbBackend::new(core.database.clone());
         let mut settings_services = CoreServices::new(core.events.clone(), core.handle());
+        // The panel is built before any server connects, so it hears every
+        // server's first signals.
+        let server_status = ServerStatusFeed::new(&core.devices);
         core.start();
         // Main.cpp: GpiManager::getInstance().initialize(), after the
         // database and before the main window.
@@ -81,6 +87,7 @@ impl Services {
             remote: RemoteTriggers::new(ClientCore::osc_registry().clone()),
             gpi,
             gpi_updates: Vec::new(),
+            server_status,
         })
     }
 
