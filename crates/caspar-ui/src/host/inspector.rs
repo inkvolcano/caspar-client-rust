@@ -2891,9 +2891,9 @@ mod tests {
 
 #[cfg(test)]
 mod color_tests {
+    use super::egui::Color32;
     use super::inspector_colors;
     use crate::theme::Theme;
-    use super::egui::Color32;
 
     /// The header bars take `QTreeView::item:has-children` (the style
     /// sheet's brush wins over the items' rgb(45, 45, 45)); .ui headers take
