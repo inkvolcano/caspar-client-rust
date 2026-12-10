@@ -20,23 +20,7 @@ None. Every ported crate is reachable from the window; remaining parity work is 
 
 ## Stand-ins left
 
-15 left (`python3 -I tools/ci/stand-ins.py`; CI fails on a new one):
-
-- `crates/caspar-commands/src/qt.rs`: item 309. Crate-local Qt helpers (number_i32/f32/bool, bound, mid, to_int_hex, hex2); move into qtcompat.
-- `crates/caspar-ops/src/rules/qt.rs`: item 308. mid16, first_section, last_part still local; move into qtcompat.
-- `crates/caspar-panel-inspector/src/qt.rs`: item 309. q_round, round_decimals, complete_base_name, right_justified, to_int, argb_hex; move into qtcompat.
-- `crates/caspar-panel-rundown/src/qt.rs`: item 309. parse_qcolor, parse_style_color; QColor parsing belongs in qtcompat.
-- `crates/caspar-panel-settings/src/qt.rs`: item 309. Argb/parse_hex_color, hsl_to_rgb, simplified, number, gmt_offset_text; Qt parts into qtcompat, glue renamed.
-- `crates/caspar-push/src/qjson.rs`: item 314. Facade over caspar_common::qt_json; call qt_json directly.
-- `crates/caspar-rundown-io/DIFFERENCES.md` (Stand-ins to remove at merge): item 308. Heading of the open rundown-io list (src/qt.rs); goes when that list is empty.
-- `crates/caspar-rundown-io/src/qt.rs`: item 308. MD5 hex, QIODevice::Text, absolutePath, entryList, toNativeSeparators, UTF-16 order; move into qtcompat.
-- `crates/caspar-settings/src/qjson.rs`: item 314. Facade over caspar_common::qt_json; call qt_json directly.
-- `crates/caspar-settings/src/qt.rs`: item 309. Crate-local Qt helpers; move into qtcompat.
-- `crates/caspar-sheets/src/qjson.rs`: item 307. The Sheets panel's own Qt JSON writer; switch to caspar_common::qt_json.
-- `crates/caspar-ui/src/a11y.rs` (The shell's panels with its stand-in data, as the window dra): item new (after 315). The a11y harness draws panels over MockData; goes with mock.rs.
-- `crates/caspar-ui/src/mock.rs` (Stand-in data for the placeholder panels, until the core cra): item new (after 315). MockData: the window still keeps Open Recent's list in it; its other example data is only drawn by test harnesses. Move `recent` to the shell and keep MockData test-only.
-- `crates/caspar-updater/src/ui.rs` (they are shown as text until a Markdown view lands in caspar): item new (after 315). Release notes are plain text where the C++ client uses QTextEdit::setMarkdown.
-- `fuzz/fuzz_targets/osc_websocket.rs` (A text frame on the OSC WebSocket: Qt's JSON reader stand-in): item 314 (not in its list). caspar-osc/src/json.rs is a second Qt JSON reader (QJsonDocument::fromJson, 397 lines) beside caspar_common::qt_json; fold it into qt_json with item 314.
+None (`python3 -I tools/ci/stand-ins.py`; CI fails on a new one).
 
 ## By work item
 

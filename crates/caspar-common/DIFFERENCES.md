@@ -162,12 +162,13 @@ See `docs/parity/context-menu-keys.md` for the Qt rules followed.
   is an egui `DragValue`, which becomes a text field only once it has the
   focus (Tab or a click), and only then does it have the menu, from the
   Menu key or a right click. <!-- difference: common/spin-box-right-click-needs-focus (no test: an egui limit, DragValue draws no text field to open the menu on until it has the focus) -->
-- **The text menu's entries run as the keys egui fields take.** Qt calls
-  `QLineEdit::undo()` and friends; the Rust menu replays Ctrl+Z, Cut,
-  Copy, Paste, Delete or Ctrl+A to the field, so what each entry does is
-  what that key does in the field (egui's undo groups typing differently
-  from Qt's, see the `caspar-ui` undo entries). <!-- difference: common/text-menu-entries-are-keys -->
-- **Redo is lost once the cursor moves.** egui's field undo records the
+- **A spin box menu's entries run as the keys egui fields take.** Qt calls
+  `QLineEdit::undo()` and friends; the Rust spin box menu replays Ctrl+Z,
+  Cut, Copy, Paste, Delete or Ctrl+A to the `DragValue`'s field, so what
+  each entry does is what that key does there (egui's undo groups typing
+  differently from Qt's). Text fields are `TextField`s, whose menu calls
+  Qt's ported engine directly. <!-- difference: common/text-menu-entries-are-keys -->
+- **In a spin box Redo is lost once the cursor moves.** egui's field undo records the
   cursor with the text, so moving the cursor after an Undo drops what Redo
   could bring back; Qt keeps it until the next edit. The menu's Undo and Redo
   are enabled only when they would change the text, as in Qt, and one Undo

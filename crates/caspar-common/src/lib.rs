@@ -8,6 +8,8 @@
 #[cfg(feature = "egui")]
 pub mod accessible;
 pub mod as_run_log;
+#[cfg(feature = "egui")]
+pub mod attention;
 pub mod audio_level_track;
 pub mod auto_save_naming;
 pub mod bug_report_rules;
@@ -81,6 +83,8 @@ pub mod template_preview_data;
 pub mod template_root;
 pub mod template_scan;
 #[cfg(feature = "egui")]
+pub mod text_field;
+#[cfg(feature = "egui")]
 pub mod text_fit;
 #[cfg(feature = "egui")]
 pub mod text_menu;
@@ -88,6 +92,7 @@ pub mod time_trigger_rules;
 pub mod timecode;
 pub mod undo_snapshot;
 pub mod watch_folder_rules;
+pub mod wheel;
 pub mod xml;
 
 mod xml_stream;

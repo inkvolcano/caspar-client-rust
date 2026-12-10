@@ -225,11 +225,22 @@ pub fn by_letter(
     current: Option<usize>,
     platform: Platform,
 ) -> Option<(usize, bool)> {
+    let texts: Vec<Option<&str>> = entries.iter().map(|e| e.act.map(|_| e.text)).collect();
+    pick_letter(&texts, c, current, platform)
+}
+
+/// [`by_letter`] over entry texts (None for a separator).
+pub fn pick_letter(
+    texts: &[Option<&str>],
+    c: char,
+    current: Option<usize>,
+    platform: Platform,
+) -> Option<(usize, bool)> {
     let c = c.to_uppercase().next()?;
-    let matching: Vec<usize> = entries
+    let matching: Vec<usize> = texts
         .iter()
         .enumerate()
-        .filter(|(_, e)| e.act.is_some() && mnemonic(e.text, platform) == Some(c))
+        .filter(|(_, t)| t.is_some_and(|t| mnemonic(t, platform) == Some(c)))
         .map(|(i, _)| i)
         .collect();
     match matching.len() {
@@ -368,8 +379,8 @@ pub struct TextMenu {
     open: Option<Open>,
     /// What the chosen entry gives the field in the next frame.
     replay: Option<(Id, Vec<Event>)>,
-    /// The field gets the focus back in the next frame.
-    focus_back: Option<Id>,
+    /// The field gets the focus (and its selection) back in the next frame.
+    focus_back: Option<(Id, Option<CCursorRange>)>,
 }
 
 impl TextMenu {
@@ -418,8 +429,11 @@ impl TextMenu {
         let focused = ctx.memory(|m| m.focused());
         self.track_text(&ctx, focused);
         self.keep_selection(&ctx);
-        if let Some(field) = self.focus_back.take() {
-            if ctx.memory(|m| m.focused().is_none()) {
+        if let Some((field, range)) = self.focus_back.take() {
+            // egui collapsed the selection of the field while it had no
+            // focus; Qt keeps it (a popup focus-out does not deselect).
+            set_range(&ctx, field, range);
+            if ctx.memory(|m| m.focused().is_none_or(|f| f != field)) {
                 ctx.memory_mut(|m| m.request_focus(field));
             }
         }
@@ -589,61 +603,37 @@ impl TextMenu {
         let platform = context_key::platform(&ctx);
         let mut chosen: Option<Act> = None;
         let entries = open.entries.clone();
-        let letters: Vec<char> = if open.shown > 0 {
-            ctx.input(|i| {
-                i.events
-                    .iter()
-                    .filter_map(|e| match e {
-                        Event::Text(t) => t.chars().next(),
-                        _ => None,
-                    })
-                    .collect()
-            })
+        let letters = if open.shown > 0 {
+            typed_letters(&ctx)
         } else {
             Vec::new()
         };
-        let mut ids = Vec::new();
-        let shown = context_key::popup(&ctx, id, open.field, open.at, ui.layer_id()).show(|ui| {
-            for entry in &entries {
-                let Some(act) = entry.act else {
-                    ui.separator();
-                    ids.push(None);
-                    continue;
-                };
-                let mut button = egui::Button::new(label(ui, entry.text, platform));
-                if let Some(key) = entry.shortcut {
-                    button = button.shortcut_text(key);
-                }
-                let response = ui.add_enabled(entry.enabled, button);
-                ids.push(Some(response.id));
-                if response.clicked() {
-                    chosen = Some(act);
-                    ui.close();
-                }
-            }
-        });
+        let lines: Vec<Option<MenuLine<'_>>> = entries
+            .iter()
+            .map(|e| {
+                e.act.map(|_| MenuLine {
+                    text: e.text,
+                    shortcut: e.shortcut,
+                    enabled: e.enabled,
+                })
+            })
+            .collect();
+        context_key::mark_open(&ctx);
+        let shown = context_key::popup(&ctx, id, open.at, ui.layer_id())
+            .show(|ui| draw_lines(ui, &lines, &letters, platform));
+        if let Some(index) = shown.as_ref().and_then(|s| s.inner) {
+            chosen = entries[index].act;
+            egui::Popup::close_id(&ctx, id);
+        }
         open.shown += 1;
         set_range(&ctx, open.field, open.range);
-        // A mnemonic letter: one match runs it, several move between them.
-        for c in letters {
-            let current = ctx
-                .memory(|m| m.focused())
-                .and_then(|f| ids.iter().position(|id| *id == Some(f)));
-            if let Some((index, run)) = by_letter(&entries, c, current, platform) {
-                if run && entries[index].enabled {
-                    chosen = entries[index].act;
-                    egui::Popup::close_id(&ctx, id);
-                } else if let Some(Some(target)) = ids.get(index) {
-                    ctx.memory_mut(|m| m.request_focus(*target));
-                }
-            }
-        }
         let still_open = shown.is_some() && egui::Popup::is_id_open(&ctx, id);
         if still_open && chosen.is_none() {
             return;
         }
         let field = open.field;
         let steps = open.steps;
+        let range = open.range;
         self.open = None;
         egui::Popup::close_id(&ctx, id);
         match chosen {
@@ -660,11 +650,22 @@ impl TextMenu {
                     Act::Redo => steps.1,
                     _ => 1,
                 };
-                events = std::iter::repeat_n(events, times.max(1)).flatten().collect();
+                events = std::iter::repeat_n(events, times.max(1))
+                    .flatten()
+                    .collect();
                 self.replay = Some((field, events));
                 ctx.memory_mut(|m| m.request_focus(field));
             }
-            None => self.focus_back = Some(field),
+            None => {
+                // At once when nothing else took the keyboard (Esc, a click
+                // outside), as Qt's `closePopup` does; the selection again
+                // in the next frame.
+                if ctx.memory(|m| m.focused().is_none()) {
+                    ctx.memory_mut(|m| m.request_focus(field));
+                }
+                set_range(&ctx, field, range);
+                self.focus_back = Some((field, range));
+            }
         }
         ctx.request_repaint();
     }
@@ -728,15 +729,96 @@ fn set_range(ctx: &Context, field: Id, range: Option<CCursorRange>) {
 }
 
 /// Whether `id` is an egui text field.
+/// An egui text field this menu serves: a spin box being typed in, or a
+/// plain `TextEdit`. [`crate::text_field::TextField`] has Qt's menu itself.
 fn is_field(ctx: &Context, id: Id) -> bool {
-    TextEditState::load(ctx, id).is_some()
+    TextEditState::load(ctx, id).is_some() && !crate::text_field::is_text_field(ctx, id)
+}
+
+/// One entry of a menu drawn with [`draw_lines`] (None is a separator).
+#[derive(Clone, Copy, Debug)]
+pub struct MenuLine<'a> {
+    /// The text with Qt's `&` before the mnemonic letter.
+    pub text: &'a str,
+    /// The key shown in the shortcut column.
+    pub shortcut: Option<&'a str>,
+    /// Whether it can be chosen.
+    pub enabled: bool,
+}
+
+/// Draws a QMenu's entries (mnemonic underlined, shortcut column) and runs
+/// the `letters` typed while it is up as `QMenu::keyPressEvent` does: the
+/// one entry with that mnemonic is chosen, several are cycled. Returns the
+/// index of the entry chosen (clicked, Return, or its letter) and closes the
+/// menu then.
+pub fn draw_lines(
+    ui: &mut Ui,
+    lines: &[Option<MenuLine<'_>>],
+    letters: &[char],
+    platform: Platform,
+) -> Option<usize> {
+    let mut chosen = None;
+    let mut ids = Vec::with_capacity(lines.len());
+    for (index, line) in lines.iter().enumerate() {
+        let Some(line) = line else {
+            ui.separator();
+            ids.push(None);
+            continue;
+        };
+        let mut button = egui::Button::new(label(ui, line.text, platform));
+        if let Some(key) = line.shortcut {
+            button = button.shortcut_text(key);
+        }
+        let response = ui.add_enabled(line.enabled, button);
+        ids.push(Some(response.id));
+        if response.clicked() {
+            chosen = Some(index);
+        }
+    }
+    let texts: Vec<Option<&str>> = lines.iter().map(|l| l.map(|l| l.text)).collect();
+    for &c in letters {
+        if chosen.is_some() {
+            break;
+        }
+        let current = ui
+            .ctx()
+            .memory(|m| m.focused())
+            .and_then(|f| ids.iter().position(|id| *id == Some(f)));
+        if let Some((index, run)) = pick_letter(&texts, c, current, platform) {
+            if run && lines[index].is_some_and(|l| l.enabled) {
+                chosen = Some(index);
+            } else if let Some(Some(target)) = ids.get(index) {
+                ui.ctx().memory_mut(|m| m.request_focus(*target));
+            }
+        }
+    }
+    if chosen.is_some() {
+        ui.close();
+    }
+    chosen
+}
+
+/// The letters typed this frame, for [`draw_lines`].
+pub fn typed_letters(ctx: &Context) -> Vec<char> {
+    ctx.input(|i| {
+        i.events
+            .iter()
+            .filter_map(|e| match e {
+                Event::Text(t) => t.chars().next(),
+                _ => None,
+            })
+            .collect()
+    })
 }
 
 /// `text` without its `&`, the mnemonic letter underlined (Qt draws the
 /// underline in menus on Windows and Linux; macOS has no mnemonics).
 pub fn label(ui: &Ui, text: &str, platform: Platform) -> egui::WidgetText {
     let font = egui::TextStyle::Button.resolve(ui.style());
-    let color = ui.visuals().text_color();
+    // The button's own colour (hovered, disabled, high contrast's highlight
+    // text) fills in the placeholder.
+    let _ = ui;
+    let color = egui::Color32::PLACEHOLDER;
     let mut job = egui::text::LayoutJob::default();
     let mut chars = text.chars().peekable();
     let mut underline_next = false;
@@ -1209,5 +1291,34 @@ mod tests {
             .find(|e| e.act == Some(Act::SelectAll))
             .expect("select all");
         assert!(select_all.enabled);
+    }
+
+    /// The entry text takes the button's state colour (hover, disabled, high
+    /// contrast's highlight text), mnemonic underline included.
+    #[test]
+    fn entry_labels_take_the_buttons_colour() {
+        let ctx = Context::default();
+        let mut job = None;
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            if let egui::WidgetText::LayoutJob(j) = label(ui, "Cu&t", Platform::Linux) {
+                job = Some(j);
+            }
+        });
+        out.textures_delta.clear();
+        let job = job.expect("a layout job");
+        assert_eq!(job.text, "Cut");
+        for section in &job.sections {
+            assert_eq!(section.format.color, egui::Color32::PLACEHOLDER);
+        }
+        let underlined: Vec<_> = job
+            .sections
+            .iter()
+            .filter(|s| s.format.underline.width > 0.0)
+            .collect();
+        assert_eq!(underlined.len(), 1);
+        assert_eq!(
+            underlined[0].format.underline.color,
+            egui::Color32::PLACEHOLDER
+        );
     }
 }

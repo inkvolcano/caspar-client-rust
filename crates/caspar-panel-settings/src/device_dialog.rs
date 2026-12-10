@@ -455,7 +455,7 @@ fn field(
         .scope(|ui| {
             red_border(ui, bad);
             ui.add(
-                egui::TextEdit::singleline(text)
+                caspar_common::text_field::TextField::singleline(text)
                     .hint_text(hint)
                     .password(password)
                     .desired_width(260.0),
@@ -537,7 +537,7 @@ impl DeviceDialog {
                     ui.label("Port");
                     ui.horizontal(|ui| {
                         ui.add(
-                            egui::TextEdit::singleline(&mut form.port)
+                            caspar_common::text_field::TextField::singleline(&mut form.port)
                                 .hint_text(DeviceForm::PORT_PLACEHOLDER)
                                 .desired_width(80.0),
                         );
@@ -577,8 +577,10 @@ impl DeviceDialog {
                     ui.label("Template path");
                     ui.horizontal(|ui| {
                         ui.add(
-                            egui::TextEdit::singleline(&mut form.template_path)
-                                .hint_text("Optional - path to template files"),
+                            caspar_common::text_field::TextField::singleline(
+                                &mut form.template_path,
+                            )
+                            .hint_text("Optional - path to template files"),
                         );
                         if ui
                             .button("...")
@@ -592,7 +594,7 @@ impl DeviceDialog {
                     ui.label("Media path");
                     ui.horizontal(|ui| {
                         ui.add(
-                            egui::TextEdit::singleline(&mut form.media_path)
+                            caspar_common::text_field::TextField::singleline(&mut form.media_path)
                                 .hint_text("Optional - path to media files"),
                         );
                         if ui
@@ -649,7 +651,7 @@ impl DeviceDialog {
                     ui.label("Server path");
                     ui.horizontal(|ui| {
                         ui.add(
-                            egui::TextEdit::singleline(&mut form.server_path)
+                            caspar_common::text_field::TextField::singleline(&mut form.server_path)
                                 .hint_text("Optional - casparcg.exe, or the folder holding it"),
                         );
                         if ui

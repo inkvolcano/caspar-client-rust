@@ -173,37 +173,130 @@ pub fn show_for<R>(
     if open {
         ctx.data_mut(|d| {
             d.insert_temp(id, at);
-            d.insert_temp(back, (focused, false));
+            d.insert_temp(back, Back::open(focused));
         });
         ctx.memory_mut(|m| m.surrender_focus(focused));
         Popup::open_id(ctx, id);
     }
-    // Focus goes back a frame after the menu closed, so that an entry that
-    // moved the focus on purpose keeps it.
-    if let Some((widget, true)) = ctx.data(|d| d.get_temp::<(Id, bool)>(back)) {
-        ctx.data_mut(|d| d.remove::<(Id, bool)>(back));
-        if ctx.memory(|m| m.focused().is_none()) {
-            ctx.memory_mut(|m| m.request_focus(widget));
-        }
-    }
+    give_focus_back(ctx, back);
     if !Popup::is_id_open(ctx, id) {
         return None;
     }
+    mark_open(ctx);
     let at = ctx.data(|d| d.get_temp::<Pos2>(id)).unwrap_or(at);
-    let shown = popup(ctx, id, focused, at, ui.layer_id()).show(add_contents);
+    let shown = popup(ctx, id, at, ui.layer_id()).show(add_contents);
     if !Popup::is_id_open(ctx, id) || shown.is_none() {
-        ctx.data_mut(|d| {
-            if let Some((widget, _)) = d.get_temp::<(Id, bool)>(back) {
-                d.insert_temp(back, (widget, true));
-            }
-        });
+        closed(ctx, back);
     }
     shown
+}
+
+/// The widget that had the keyboard before a keyboard menu took it, and
+/// what had it when the menu closed (Qt gives it back on `closePopup`).
+#[derive(Clone, Copy, Debug)]
+struct Back {
+    widget: Id,
+    /// Set once the menu closed: the focus at that moment (egui keeps it on
+    /// the entry that was run until its dead-man's switch clears it).
+    closed: Option<Option<Id>>,
+    frames: u8,
+}
+
+impl Back {
+    fn open(widget: Id) -> Self {
+        Self {
+            widget,
+            closed: None,
+            frames: 0,
+        }
+    }
+}
+
+/// Records that the menu whose focus-back record is `back` has closed.
+pub(crate) fn closed(ctx: &Context, back: Id) {
+    let focus = ctx.memory(|m| m.focused());
+    ctx.data_mut(|d| {
+        if let Some(mut b) = d.get_temp::<Back>(back) {
+            if b.closed.is_none() {
+                b.closed = Some(focus);
+                d.insert_temp(back, b);
+            }
+        }
+    });
+}
+
+/// Puts the keyboard back on the widget a closed menu took it from, unless
+/// the entry that ran gave it to another widget on purpose. Waits out the
+/// frames in which egui still has it on the menu's entry.
+pub(crate) fn give_focus_back(ctx: &Context, back: Id) {
+    let Some(mut b) = ctx.data(|d| d.get_temp::<Back>(back)) else {
+        return;
+    };
+    let Some(menu_focus) = b.closed else {
+        return;
+    };
+    let now = ctx.memory(|m| m.focused());
+    let free = now.is_none() || now == menu_focus && menu_focus != Some(b.widget);
+    if now == Some(b.widget) || !free || b.frames >= 3 {
+        ctx.data_mut(|d| d.remove::<Back>(back));
+        return;
+    }
+    if now.is_none() {
+        ctx.memory_mut(|m| m.request_focus(b.widget));
+        ctx.data_mut(|d| d.remove::<Back>(back));
+        return;
+    }
+    // Still on the entry that was run: egui clears it at the end of this
+    // frame; the widget gets it then.
+    ctx.memory_mut(|m| m.request_focus(b.widget));
+    b.frames += 1;
+    ctx.data_mut(|d| d.insert_temp(back, b));
+}
+
+/// A keyboard menu is up in this frame: Tab and Shift+Tab move in it.
+pub(crate) fn mark_open(ctx: &Context) {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data_mut(|d| d.insert_temp(open_marker_id(), pass));
+}
+
+fn open_marker_id() -> Id {
+    Id::NULL.with("caspar-context-key-open")
+}
+
+/// `QMenu::keyPressEvent`: in an open menu Tab is Down and Shift+Tab is Up
+/// (not on macOS), so the keyboard stays in the menu instead of moving to
+/// the window's next widget.
+pub fn tab_moves_in_menu(events: &mut [Event], platform: Platform) {
+    if platform == Platform::MacOs {
+        return;
+    }
+    for event in events {
+        if let Event::Key { key, modifiers, .. } = event {
+            if *key == Key::Tab && !modifiers.ctrl && !modifiers.alt && !modifiers.command {
+                *key = if modifiers.shift {
+                    Key::ArrowUp
+                } else {
+                    Key::ArrowDown
+                };
+                *modifiers = Modifiers::NONE;
+            }
+        }
+    }
 }
 
 /// Whether `owner`'s keyboard context menu is up.
 pub fn is_open(ctx: &Context, owner: Id) -> bool {
     Popup::is_id_open(ctx, menu_id(owner))
+}
+
+/// Whether `owner`'s keyboard context menu has the keyboard: it is up, or
+/// it closed and the focus is still on its way back to `owner`.
+pub fn holds_focus(ctx: &Context, owner: Id) -> bool {
+    let id = menu_id(owner);
+    Popup::is_id_open(ctx, id)
+        || ctx
+            .data(|d| d.get_temp::<Back>(id.with("focus-back")))
+            .is_some()
 }
 
 /// Where `owner`'s keyboard context menu is on screen (after its first,
@@ -217,20 +310,16 @@ fn menu_id(owner: Id) -> Id {
 }
 
 /// A menu popup at `at` as egui draws a context menu.
-pub(crate) fn popup<'a>(
-    ctx: &Context,
-    id: Id,
-    owner: Id,
-    at: Pos2,
-    layer: egui::LayerId,
-) -> Popup<'a> {
+///
+/// No anchor widget: egui's menus give the focus to their anchor on Left,
+/// while Qt's context menu keeps the keyboard (Left does nothing in it).
+pub(crate) fn popup<'a>(ctx: &Context, id: Id, at: Pos2, layer: egui::LayerId) -> Popup<'a> {
     Popup::new(id, ctx.clone(), PopupAnchor::Position(at), layer)
         .kind(PopupKind::Menu)
         .layout(Layout::top_down_justified(Align::Min))
         .style(menu_style)
         .gap(0.0)
         .align(RectAlign::BOTTOM_START)
-        .anchor_widget(owner)
         .open_memory(None)
 }
 
@@ -311,6 +400,13 @@ impl egui::Plugin for ContextMenus {
 
     fn input_hook(&mut self, ctx: &Context, input: &mut egui::RawInput) {
         translate_shift_f10(&mut input.events, platform(ctx), bound(ctx).shift_f10);
+        let pass = ctx.cumulative_pass_nr();
+        let menu_up = ctx
+            .data(|d| d.get_temp::<u64>(open_marker_id()))
+            .is_some_and(|at| at + 1 >= pass);
+        if menu_up {
+            tab_moves_in_menu(&mut input.events, platform(ctx));
+        }
         if let Ok(mut text) = self.text.lock() {
             text.input_hook(ctx, input);
         }
@@ -395,5 +491,29 @@ mod tests {
         assert_eq!(row_point(Some(row), None, view), egui::pos2(291.0, 57.0));
         assert_eq!(row_point(None, Some(row), view), egui::pos2(291.0, 57.0));
         assert_eq!(row_point(None, None, view), egui::pos2(299.0, 106.0));
+    }
+
+    /// `QMenu::keyPressEvent`: Tab is Down and Shift+Tab Up in an open menu
+    /// (not on macOS), so the keyboard does not leave it.
+    #[test]
+    fn tab_moves_in_an_open_menu() {
+        let shift = Modifiers::SHIFT;
+        let mut events = vec![
+            key(Key::Tab, Modifiers::NONE, true),
+            key(Key::Tab, shift, true),
+            key(Key::Tab, Modifiers::CTRL, true),
+        ];
+        tab_moves_in_menu(&mut events, Platform::Linux);
+        assert_eq!(
+            events,
+            [
+                key(Key::ArrowDown, Modifiers::NONE, true),
+                key(Key::ArrowUp, Modifiers::NONE, true),
+                key(Key::Tab, Modifiers::CTRL, true),
+            ]
+        );
+        let mut mac = vec![key(Key::Tab, Modifiers::NONE, true)];
+        tab_moves_in_menu(&mut mac, Platform::MacOs);
+        assert_eq!(mac, [key(Key::Tab, Modifiers::NONE, true)]);
     }
 }

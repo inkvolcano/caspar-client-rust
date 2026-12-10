@@ -49,12 +49,22 @@ are shown only when no enabled application shortcut has that key (Undo and
 Redo are window shortcuts in the client, so the Rust menu hides them when
 the window has them bound). Redo is Ctrl+Y on Windows, Ctrl+Shift+Z on X11.
 macOS shows no shortcuts in these menus. `QAbstractSpinBox` replaces Select
-All with "&Select All" (no shortcut) and adds —, &Step up, Step &down.
+All with its own "&Select All" (`setShortcut(QKeySequence::SelectAll)`, so
+QMenu shows Ctrl+A beside it; never disabled) and adds —, &Step up,
+Step &down, enabled as `stepEnabled` says.
 
-Rust: `caspar_common::text_menu` builds the same entries for every egui
-text field and spin box (`entries`), and turns the chosen entry into the
-keys the egui field takes (`events_for`), so undo and clipboard work through
-the field's own code. A right click opens the same menu at the pointer.
+While a field's own menu is up the field is still being edited: Qt's
+focus-out for a popup (`PopupFocusReason`) emits no `editingFinished` and
+keeps the selection, and the focus comes back to the field when the menu
+closes. In the open menu Tab is Down and Shift+Tab is Up, and Left does
+nothing (`QMenu::keyPressEvent`).
+
+Rust: every text field is `caspar_common::text_field::TextField` (Qt's
+editing engines), which draws Qt's menu on a right click and, from the Menu
+key, at the cursor; `TextFieldOutput::editing_finished` ignores the focus
+going to that menu. Spin boxes (egui `DragValue`s) get the spin box menu
+from `caspar_common::text_menu` (`text_menu::stepped` after each one), whose
+entries run as the keys the egui field takes.
 
 ## Every context menu of the C++ client
 

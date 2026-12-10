@@ -432,6 +432,11 @@ maps a C++ commit range to the Rust crates, files and oracles to update.
   clipboard events) with the focus in each panel, and fails on a row it
   does not press. `CasparApp::record_keys` lets a test see what the keys ran.
 
+- **Events, tab ids and the UI thread.** In the window, a match on an
+  event or effect enum names every variant (no `_ =>`), a row id kept past
+  one tab's call is a `TabItem`, and nothing waits on the UI thread. CI
+  checks all three: see [review checks](review-checks.md).
+
 ## Oracles
 
 An oracle is a small C++ program that compiles the original client's own
@@ -580,6 +585,7 @@ Three places, each with its own reader:
 | `docs/parity/server-errors.md` | What each client shows when a server answers a command or listing with 400-502, nothing, or a dropped connection, captured from both whole applications over AT-SPI (`oracle/server_errors`, item 359) |
 | `docs/parity/settings-window.md` | Every Settings field changed in the Rust window vs the C++ dialog: rows written, signals, effects (item 162), and who reads each setting (the five unread ones are now read) |
 | `docs/parity/tabs-window.md` | Rundown tabs, split view, the ≡ menu, clipboard, presets and cross-tab gateways of the C++ `RundownWidget`, checked in the Rust window (item 174); open gaps at the end |
+| `docs/parity/attention.md` | Every sound, flash, raise and activate of the C++ client and of Qt itself (message box and menu sounds on Windows, one-window dialogs, Readiness Show), and the Rust window at the same moments (item 428) |
 | `docs/parity/between-rundowns.md` | Rows dragged between rundowns, preset and Library drops, tab moves and which rundown Edit > Undo acts on, checked against the C++ client (item 201) |
 | `docs/parity/message-boxes.md` | Every QMessageBox and QInputDialog of the C++ client, its icon, buttons, default and Esc result, and the Rust counterpart on the shared helper (item 231); `tools/message-box-audit.py --check` keeps it complete |
 | `docs/parity/context-menus.md` | Every right-click menu of the C++ client (entries, order, separators, checkables, disabled states) next to the Rust one, and the C++ stale-index bug (item 232) |
