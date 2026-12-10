@@ -729,6 +729,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "caspar-cleartype"
+version = "2.3.1"
+dependencies = [
+ "eframe",
+]
+
+[[package]]
 name = "caspar-client"
 version = "2.3.1"
 dependencies = [
@@ -2242,8 +2249,6 @@ dependencies = [
 [[package]]
 name = "egui_glow"
 version = "0.38.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b9a5431dcfd4e6df7a1fe48c2f00ecb7b82c330eb13ce38f0acc1f00bf53b696"
 dependencies = [
  "bytemuck",
  "egui",
@@ -2361,8 +2366,6 @@ dependencies = [
 [[package]]
 name = "epaint"
 version = "0.38.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "21e2d10b3623c6d8f717d1aade61137eda2a4c40d99d4ddb06395712d3a560ac"
 dependencies = [
  "ahash",
  "bytemuck",

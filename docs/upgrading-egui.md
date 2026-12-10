@@ -42,6 +42,12 @@ What we already know is fragile, from the code as it is:
 - **Native windows.** caspar-preview's `webview` feature hands eframe's
   window to wry through `raw-window-handle`. A winit or raw-window-handle
   bump under eframe has to match what wry wants.
+- **Patched copies in `third_party/`.** `epaint` and `egui_glow` are used
+  from patched copies (`[patch.crates-io]`, ClearType: see
+  [cleartype.md](cleartype.md) and `third_party/README.md`). An upgrade has to
+  copy in the new releases and re-apply the marked hunks
+  (`tools/third-party-diff.sh` shows them); otherwise Cargo warns that the
+  patch was not used and Windows text goes back to grey.
 - **MSRV.** egui raises its `rust-version` often. If the new release needs a
   newer Rust than the workspace's `rust-version`, the `msrv` CI job fails:
   raise `rust-version` in the same PR (see [dependencies.md](dependencies.md)).

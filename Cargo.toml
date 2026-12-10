@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
-members = ["crates/*", "xtask", "tests/resilience", "tests/leaks", "tests/visual/inspector", "tests/visual/library", "tests/visual/media", "tests/visual/ops", "tests/visual/text", "tests/real_server"]
+exclude = ["third_party"]
+members = ["crates/*", "xtask", "tests/resilience", "tests/leaks", "tests/visual/inspector", "tests/visual/library", "tests/visual/media", "tests/visual/ops", "tests/visual/text", "tests/cleartype", "tests/real_server"]
 
 [workspace.package]
 edition = "2021"
@@ -65,3 +66,9 @@ panic = "unwind"
 
 [profile.release]
 panic = "unwind"
+
+# Patched copies of egui crates. Each one lists what changed and why in its
+# PATCHES.md; docs/egui-limits.md says which limit each patch closes.
+[patch.crates-io]
+epaint = { path = "third_party/epaint" }
+egui_glow = { path = "third_party/egui_glow" }

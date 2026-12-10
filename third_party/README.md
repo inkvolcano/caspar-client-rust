@@ -1,0 +1,28 @@
+# Patched third-party crates
+
+Copies of crates.io releases with small patches, used through
+`[patch.crates-io]` in the root `Cargo.toml`. Each patch closes a toolkit
+limit from `docs/egui-limits.md`; every changed place is marked
+`Patch (CasparCG client)` in the code.
+
+| Crate | Release | Patch | Why |
+|---|---|---|---|
+| `epaint` | 0.38.0 | `src/text/lcd.rs` (new), `text/mod.rs`, `text/font_face.rs`, `text/glyph_atlas.rs` | Sub-pixel (ClearType) glyphs in the font atlas: EL-12b, `docs/cleartype.md` |
+| `egui_glow` | 0.38.0 | `src/lcd.rs` (new), `lib.rs`, `painter.rs`, `shader/fragment.glsl` | Draws those glyphs with dual-source blending and Qt's gamma blend: EL-12b |
+
+The copies drop the crates' `Cargo.lock`, benches and examples (and their
+`[[bench]]` / `[[example]]` sections); nothing else differs from the release
+outside the files listed.
+
+## Rules
+
+- Keep a patch small and in its own marked hunks, so it can go upstream and so
+  a newer release can be taken by copying it in and re-applying the hunks.
+- `tools/third-party-diff.sh` downloads each release and prints the copy's
+  difference from it. Check it lists only the files above.
+- Upgrading egui: copy the new release of each crate here, re-apply the hunks
+  (the diff from the script), run `cargo test -p caspar-cleartype` under
+  `xvfb-run` and the egui_glow / epaint unit tests:
+  `cargo test --manifest-path third_party/egui_glow/Cargo.toml --lib --config 'patch.crates-io.epaint.path="<abs>/third_party/epaint"'`.
+- Another limit that needs a patch to one of these crates adds its hunks to the
+  same copy and a row to the table.
