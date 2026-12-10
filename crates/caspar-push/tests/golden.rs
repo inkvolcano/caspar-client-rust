@@ -3,10 +3,9 @@
 //! AssignmentsDialog.cpp against Qt 6 and runs them over `push.cases`. This test
 //! runs the same cases through the port and expects the same text.
 
-use caspar_push::deps::git_blob_sha;
+use caspar_common::git_blob_sha::git_blob_sha_of as git_blob_sha;
 use caspar_push::job::{human_bytes, is_protected};
 use caspar_push::qjson;
-use caspar_push::settings::ini;
 use caspar_push::target::PushTarget;
 
 fn show(text: &str) -> String {
@@ -134,8 +133,7 @@ fn the_port_says_what_the_original_says() {
             ),
             "blob" => say(line, "sha", &git_blob_sha(&unescape_bytes(a[1]))),
             "json" => {
-                let value: serde_json::Value =
-                    serde_json::from_slice(&unescape_bytes(after_second_bar(line))).unwrap();
+                let value = qjson::parse(&unescape_bytes(after_second_bar(line))).unwrap();
                 let text = if a[1] == "indented" {
                     qjson::indented(&value)
                 } else {
@@ -144,15 +142,20 @@ fn the_port_says_what_the_original_says() {
                 say(line, a[1], &text);
             }
             "ini" => {
-                let source = ini::escaped_string(&ini::variant_string(&unescape(a[1])));
-                let targets = ini::escaped_string(&ini::variant_bytes(&unescape_bytes(
-                    after_second_bar(line),
-                )));
-                say(
-                    line,
-                    "file",
-                    &ini::write_general("", &[("source", source), ("targets", targets)]),
-                );
+                // As the oracle does it: a QSettings INI file, written and read back.
+                let dir =
+                    std::env::temp_dir().join(format!("caspar-push-golden-{}", std::process::id()));
+                std::fs::create_dir_all(&dir).unwrap();
+                let path = dir.join("case.ini");
+                let _ = std::fs::remove_file(&path);
+                {
+                    let mut settings = caspar_settings::Settings::ini(&path).unwrap();
+                    settings.set_value("source", unescape(a[1]));
+                    settings.set_value("targets", unescape_bytes(after_second_bar(line)));
+                }
+                let written = std::fs::read(&path).unwrap();
+                let _ = std::fs::remove_dir_all(&dir);
+                say(line, "file", &String::from_utf8_lossy(&written));
             }
             other => panic!("unknown case kind {other}"),
         }

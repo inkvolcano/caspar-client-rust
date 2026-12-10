@@ -57,7 +57,7 @@ pub(crate) fn left_utf16(text: &str, n: usize) -> String {
 /// One API key's worth of reads over the last minute (`SheetsKeyUsage`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SheetsKeyUsage {
-    /// Digest of the key, or "sheet:<id>" when no project owns it.
+    /// Digest of the key, or `"sheet:<id>"` when no project owns it.
     pub key_id: String,
     /// Empty when the spreadsheet belongs to no discovered project.
     pub project: String,
@@ -150,7 +150,7 @@ fn count_in_window(map: &BTreeMap<String, Vec<i64>>, spreadsheet_id: &str, cutof
 }
 
 /// Which budget a spreadsheet draws on: its project's key fingerprint, or
-/// "sheet:<id>" when no project with a key owns it. Also the project's name.
+/// `"sheet:<id>"` when no project with a key owns it. Also the project's name.
 pub fn budget_group_for(
     registry: &SheetsProjectRegistry,
     spreadsheet_id: &str,
