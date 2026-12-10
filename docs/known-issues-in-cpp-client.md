@@ -1430,6 +1430,25 @@ Severity:
 - **Rust:** matches the C++ client (`dock::min_width` gives Audio Levels 200
   px). If the C++ client is fixed, give Audio Levels the page's width in
   `dock::min_width` too.
+## 99. Server Status: Download Server for another server raises the first one's window
+
+- **Severity:** Cosmetic (confusing; nothing is lost).
+- **Where:** `ServerDownloadDialog::openFor`
+  (`src/Widgets/ServerDownloadDialog.cpp`). One static `QPointer` holds the
+  window for every server; while it is open, asking for any server only
+  calls `show()`, `raise()` and `activateWindow()` on it.
+- **Effect:** with Server A's Download window open (perhaps mid-download),
+  Download CasparCG Server... on Server B brings back the window titled
+  "Download CasparCG Server - Server A" and opens nothing for B.
+  `ServerConfigDialog::openFor` does the same for Server Config, where it is
+  less surprising.
+- **Reproduce:** two servers in Server Status; ≡ > Download CasparCG
+  Server... on the first, then on the second.
+- **Fix in C++:** keep one window per server name (a `QHash<QString,
+  QPointer<ServerDownloadDialog>>`), or close the open one and open the one
+  asked for. A candidate for the C++ decisions list.
+- **Rust:** does the same as C++ (item 428, `Help::open_server_download`,
+  docs/parity/attention.md).
 
 ## Kept up to date
 

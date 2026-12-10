@@ -371,6 +371,7 @@ pub struct MessageBox {
     pub spec: MessageSpec,
     details_shown: bool,
     focused_once: bool,
+    sounded: bool,
 }
 
 impl MessageBox {
@@ -380,6 +381,7 @@ impl MessageBox {
             spec,
             details_shown: false,
             focused_once: false,
+            sounded: false,
         }
     }
 
@@ -393,11 +395,20 @@ impl MessageBox {
     /// does nothing in a box without an escape button, as in Qt, and a click
     /// outside the box does nothing either.
     pub fn show(&mut self, ctx: &Context, id: Id) -> Option<Answer> {
+        if !std::mem::replace(&mut self.sounded, true) {
+            // `QMessageBox::showEvent`: Qt plays the icon's system sound.
+            crate::attention::message_box_shown(ctx, self.spec.icon);
+        }
         let settled = self.spec.settle();
         let mut pressed = None;
         // A QMessageBox is modal but leaves the window behind it as it is:
-        // no darkened backdrop (item 391).
-        let modal = egui::Modal::new(id).backdrop_color(egui::Color32::TRANSPARENT);
+        // no darkened backdrop (item 391). `QAccessibleMessageBox` is an
+        // `AlertMessage`: screen readers announce the box as an alert, as
+        // they do the C++ client's (item 428).
+        let area = egui::Modal::default_area(id).role(egui::accesskit::Role::AlertDialog);
+        let modal = egui::Modal::new(id)
+            .area(area)
+            .backdrop_color(egui::Color32::TRANSPARENT);
         modal.show(ctx, |ui| {
             ui.set_max_width(520.0);
             ui.label(RichText::new(&self.spec.title).strong());
@@ -691,5 +702,57 @@ mod tests {
         frame(false);
         frame(false);
         assert!(!modal_box_open(&ctx));
+    }
+
+    #[test]
+    fn a_message_box_plays_its_sound_once_when_it_appears() {
+        use crate::attention::{take_sounds, SystemSound};
+        let ctx = Context::default();
+        ctx.enable_accesskit();
+        let frame = |name: &str, spec: fn() -> MessageSpec| {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                message_box(ui.ctx(), Id::NULL.with(name), spec);
+            });
+            out.textures_delta.clear();
+        };
+        let warning = || MessageSpec::warning("Not Started", "The scanner did not start.");
+        frame("warn-box", warning);
+        frame("warn-box", warning);
+        frame("warn-box", warning);
+        assert_eq!(take_sounds(&ctx), [SystemSound::Exclamation]);
+        let question =
+            || MessageSpec::question("Close", "Save changes?", &[StandardButton::Yes], None);
+        frame("question-box", question);
+        assert!(take_sounds(&ctx).is_empty(), "a question box is silent");
+    }
+
+    #[test]
+    fn a_message_box_is_an_alert_to_screen_readers() {
+        let ctx = Context::default();
+        ctx.enable_accesskit();
+        let id = Id::NULL.with("alert-box");
+        let roles = || {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                message_box(ui.ctx(), id, || MessageSpec::information("Saved", "Done."));
+            });
+            out.textures_delta.clear();
+            let update = out
+                .platform_output
+                .accesskit_update
+                .expect("accesskit is on");
+            update
+                .nodes
+                .iter()
+                .map(|(_, n)| n.role())
+                .collect::<Vec<_>>()
+        };
+        // The first pass lays the box out unseen.
+        roles();
+        let roles = roles();
+        assert!(
+            roles.contains(&egui::accesskit::Role::AlertDialog),
+            "{roles:?}"
+        );
+        assert!(!roles.contains(&egui::accesskit::Role::Dialog), "{roles:?}");
     }
 }

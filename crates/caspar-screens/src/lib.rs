@@ -34,6 +34,7 @@
 
 mod platform;
 mod rules;
+pub mod sound;
 
 pub use rules::{bring_back, constrain_to_screen, fit_inside, Constrained};
 
