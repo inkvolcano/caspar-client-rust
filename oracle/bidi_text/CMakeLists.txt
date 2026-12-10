@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.16)
+project(bidi_text_oracle CXX)
+set(CMAKE_CXX_STANDARD 17)
+find_package(Qt6 REQUIRED COMPONENTS Widgets Test)
+add_executable(bidi_text_oracle bidi_text_oracle.cpp)
+target_link_libraries(bidi_text_oracle Qt6::Widgets Qt6::Test)

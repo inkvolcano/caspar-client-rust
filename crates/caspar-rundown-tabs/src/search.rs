@@ -263,14 +263,8 @@ impl<C: RundownCommand> Workspace<C> {
                 };
                 let shown = LandedSelection::apply(&committed, item, toggle);
                 rundown.select(Some(item), &shown);
-                // scrollToItem: every collapsed parent opens.
-                let mut parent = rundown.tree().parent(item);
-                while let Some(group) = parent {
-                    if !rundown.tree().node(group).expanded {
-                        rundown.set_expanded(group, true);
-                    }
-                    parent = rundown.tree().parent(group);
-                }
+                // `scrollToItem` opens the collapsed groups above the row.
+                rundown.expand_parents(item);
                 self.search.landed = Some(LandedSelection {
                     tab,
                     committed,
