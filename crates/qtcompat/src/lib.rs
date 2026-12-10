@@ -22,6 +22,7 @@ use std::cmp::Ordering;
 pub mod case;
 pub mod color;
 pub mod dir;
+pub mod file;
 pub mod file_info;
 pub mod hash;
 pub mod io;

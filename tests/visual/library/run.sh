@@ -26,47 +26,51 @@ export FIXTURE="$HERE/fixture.sql"
 # Light is missing from the C++ build's resources; see cpp/harness.cpp.
 export STYLESHEETS="$CLIENT/src/Widgets/Stylesheets"
 
-# name:state per theme. Every state in Flat (the default theme); the start
-# state, Videos and the Action tiles in Curve and Light too.
-flat=(tools audio images templates videos data presets filter device selected action-empty action-tiles)
-other=(tools videos action-tiles)
-shots() { local theme=$1; shift; for s in "$@"; do printf '%s-%s:%s ' "$theme" "$s" "$s"; done; }
+# name:state. Every state in every theme (work item 379), at 100 % and 250 %
+# (SCALES="1 2.5"; a 250 % shot is named <Theme>-25-<state>). THEMES and
+# STATES narrow the run.
+states=(${STATES:-tools audio images templates videos data presets filter filter-none device selected action-empty action-tiles})
+themes=(${THEMES:-Flat Curve Light})
+scales=(${SCALES:-1 2.5})
+shots() { local tag=$1; shift; for s in "$@"; do printf '%s-%s:%s ' "$tag" "$s" "$s"; done; }
 
 display=:94
-Xvfb $display -screen 0 1280x1024x24 -nolisten tcp >/dev/null 2>&1 &
+Xvfb $display -screen 0 3200x2400x24 -nolisten tcp >/dev/null 2>&1 &
 xvfb=$!
 trap 'kill $xvfb 2>/dev/null || true' EXIT
 sleep 1
 export DISPLAY=$display
 unset WAYLAND_DISPLAY WAYLAND_SOCKET
-export WINIT_X11_SCALE_FACTOR=1 QT_SCALE_FACTOR=1 QT_QPA_PLATFORM=xcb
+export QT_QPA_PLATFORM=xcb
 
-render() { # side theme shots...
-    local side=$1 theme=$2; shift 2
-    local db="$WORK/$side-$theme.s3db"
+render() { # side theme scale shots...
+    local side=$1 theme=$2 scale=$3; shift 3
+    local db="$WORK/$side-$theme.s3db" tag=$theme
+    [ "$scale" = 1 ] || tag="$theme-${scale/./}"
+    export WINIT_X11_SCALE_FACTOR=$scale QT_SCALE_FACTOR=$scale
     rm -f "$db"
     # shellcheck disable=SC2046
     if [ "$side" = cpp ]; then
-        HOME="$WORK/home-cpp" "$harness" "$db" "$theme" "$OUT/cpp" $W $H $(shots "$theme" "$@")
+        HOME="$WORK/home-cpp" "$harness" "$db" "$theme" "$OUT/cpp" $W $H $(shots "$tag" "$@")
     else
-        HOME="$WORK/home-rust" "$ROOT/target/debug/caspar-visual-library" "$db" "$theme" "$WORK/rust" $W $H $(shots "$theme" "$@")
+        HOME="$WORK/home-rust" "$ROOT/target/debug/caspar-visual-library" "$db" "$theme" "$WORK/rust" $W $H $(shots "$tag" "$@")
     fi >/dev/null
 }
 
 if [ "${RUST_ONLY:-0}" != 1 ]; then
     harness=$("$HERE/cpp/build-cpp.sh" "$CLIENT" "$CBUILD")
     mkdir -p "$WORK/home-cpp"
-    render cpp Flat "${flat[@]}"
-    render cpp Curve "${other[@]}"
-    render cpp Light "${other[@]}"
+    for theme in "${themes[@]}"; do
+        for scale in "${scales[@]}"; do render cpp "$theme" "$scale" "${states[@]}"; done
+    done
     git -C "$CLIENT" rev-parse HEAD >"$OUT/cpp/ORIGINAL_COMMIT"
 fi
 
 (cd "$ROOT" && cargo build -q -p caspar-visual-library)
 mkdir -p "$WORK/home-rust"
-render rust Flat "${flat[@]}"
-render rust Curve "${other[@]}"
-render rust Light "${other[@]}"
+for theme in "${themes[@]}"; do
+    for scale in "${scales[@]}"; do render rust "$theme" "$scale" "${states[@]}"; done
+done
 
 "$HERE/compare.sh" "$OUT/cpp" "$WORK/rust" "$OUT/compare" >"$OUT/scores.txt"
 cat "$OUT/scores.txt"
