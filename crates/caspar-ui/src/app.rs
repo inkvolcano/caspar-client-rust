@@ -3817,11 +3817,11 @@ mod open_recent_tests {
     struct Answer(String);
 
     impl FileDialogs for Answer {
-        fn open(&mut self, _: &FileDialog) -> String {
-            self.0.clone()
+        fn open(&mut self, _: &FileDialog) -> std::task::Poll<String> {
+            std::task::Poll::Ready(self.0.clone())
         }
-        fn save(&mut self, _: &FileDialog) -> String {
-            self.0.clone()
+        fn save(&mut self, _: &FileDialog) -> std::task::Poll<String> {
+            std::task::Poll::Ready(self.0.clone())
         }
     }
 

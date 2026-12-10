@@ -55,11 +55,11 @@ fn read_gz(name: &str) -> String {
 struct SaveTo(String);
 
 impl FileDialogs for SaveTo {
-    fn open(&mut self, _: &FileDialog) -> String {
-        String::new()
+    fn open(&mut self, _: &FileDialog) -> std::task::Poll<String> {
+        std::task::Poll::Ready(String::new())
     }
-    fn save(&mut self, _: &FileDialog) -> String {
-        self.0.clone()
+    fn save(&mut self, _: &FileDialog) -> std::task::Poll<String> {
+        std::task::Poll::Ready(self.0.clone())
     }
 }
 
