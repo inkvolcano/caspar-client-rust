@@ -28,6 +28,18 @@ Ported from `src/Core` at inkvolcano/casparcg-client `073ece65`: `EventManager`,
 
 ## Behaviour
 
+- **`ClientCore` is `Main.cpp`'s start and stop** (`client.rs`): the database opened as
+  `loadDatabase` does (`--dbmemory`, `--sqlitepath`, `~/.CasparCG/Client/Database.s3db`, the
+  folder made if missing), then the event bus, library and device managers on a tokio runtime
+  of their own. `start()` is `LibraryManager::initialize` then `DeviceManager::initialize`;
+  `shutdown()` (or drop) disconnects every server. A database that cannot be opened is an error
+  the window shows; the original logs "Unable to open database" and carries on without one.
+- **Test Connection** (`connection_test.rs`) is `DeviceDialog::testConnection`: a new device per
+  press, the first `connectionStateChanged` decides, "Successfully connected to CasparCG server:
+  address:port" on success and nothing otherwise. A refused connection reports nothing, as the
+  original's socket does, and keeps retrying while the dialog holds the test; dropping it
+  disconnects (the original's device lived until the dialog closed).
+
 - **`OscDeviceManager` holds a real sender.** The original sets `oscSender` to a null
   pointer and never creates one; OSC Output items call `send` through null, which works only
   because `OscSender::send` touches no member.
