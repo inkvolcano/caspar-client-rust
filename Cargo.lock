@@ -775,13 +775,16 @@ dependencies = [
 name = "caspar-client"
 version = "0.1.0"
 dependencies = [
+ "caspar-common",
  "caspar-core",
  "caspar-log",
  "caspar-ui",
+ "caspar-updater",
  "embed-resource",
  "log",
  "objc2 0.6.5",
  "objc2-foundation 0.3.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -818,6 +821,7 @@ dependencies = [
  "caspar-db",
  "caspar-gpi",
  "caspar-osc",
+ "caspar-repository",
  "futures-util",
  "qtcompat",
  "rusqlite",
@@ -877,6 +881,23 @@ dependencies = [
  "criterion",
  "libloading",
  "log",
+ "qtcompat",
+]
+
+[[package]]
+name = "caspar-onair"
+version = "0.1.0"
+dependencies = [
+ "caspar-amcp",
+ "caspar-common",
+ "caspar-core",
+ "caspar-db",
+ "caspar-playout",
+ "caspar-rundown",
+ "chrono",
+ "tempfile",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -1057,9 +1078,24 @@ dependencies = [
 name = "caspar-rundown"
 version = "0.1.0"
 dependencies = [
+ "caspar-commands",
  "caspar-common",
  "qtcompat",
  "uuid",
+]
+
+[[package]]
+name = "caspar-rundown-io"
+version = "0.1.0"
+dependencies = [
+ "caspar-common",
+ "caspar-db",
+ "caspar-ops",
+ "chrono",
+ "log",
+ "md-5 0.10.6",
+ "qtcompat",
+ "tempfile",
 ]
 
 [[package]]
@@ -1071,7 +1107,6 @@ dependencies = [
  "core-foundation-sys",
  "plist",
  "qtcompat",
- "serde_json",
  "tempfile",
  "winreg 0.55.0",
 ]
@@ -1111,18 +1146,23 @@ dependencies = [
  "caspar-db",
  "caspar-gpi",
  "caspar-log",
+ "caspar-osc",
  "caspar-panel-inspector",
  "caspar-panel-library",
  "caspar-panel-ndi",
  "caspar-panel-rundown",
  "caspar-panel-settings",
  "caspar-panel-status",
+ "caspar-repository",
  "caspar-rundown",
+ "caspar-updater",
+ "caspar-web",
  "chrono",
  "eframe",
  "egui_dock",
  "egui_extras",
  "image",
+ "log",
  "qtcompat",
  "read-fonts",
  "rfd",
@@ -1134,6 +1174,8 @@ name = "caspar-updater"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "caspar-common",
+ "caspar-ops",
  "chrono",
  "eframe",
  "egui",

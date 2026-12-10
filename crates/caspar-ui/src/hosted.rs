@@ -18,7 +18,7 @@ use caspar_panel_library::{DbViewModel, LibraryPanel};
 use caspar_panel_rundown::RundownPanel;
 use caspar_panel_status::activity::{ActivityHost, ActivityPanel, ActivitySettings};
 use caspar_panel_status::clock::{ClockHost, ClockPanel, ClockSettings};
-use caspar_panel_status::deps::events::{ChannelActivity, Statusbar};
+use caspar_panel_status::deps::events::{ChannelActivity, DurationChanged, Statusbar};
 use caspar_panel_status::deps::process_control::{ProcessControl, Running};
 use caspar_panel_status::duration::Duration;
 use caspar_panel_status::http_log::{HttpLog, HttpLogHost, HttpLogPanel};
@@ -269,6 +269,9 @@ impl HostedPanels {
                     .http_log
                     .log
                     .playout_action(&time, &action, &label, &device, channel, videolayer),
+                E::DurationChanged { duration } => self
+                    .duration
+                    .duration_changed(DurationChanged { duration }, now_ms),
                 // Playout over a device waits for the commands port.
                 _ => {}
             }
@@ -281,7 +284,7 @@ impl HostedPanels {
     }
 }
 
-/// No server processes are started or stopped from here yet.
+/// No server processes: the examples' servers are not on this machine.
 pub struct NoProcesses;
 
 impl ProcessControl for NoProcesses {
@@ -325,6 +328,12 @@ pub struct ShellHost<'a> {
     pub servers: Vec<ServerInfo>,
     pub timed_locks: &'a mut TimedLocks,
     pub now: chrono::DateTime<chrono::Utc>,
+    /// The Help menu's server tools: the release watcher and the servers'
+    /// executables. `None` in tests.
+    pub help: Option<&'a crate::host::help::Help>,
+    /// Servers whose Download Server Build... was pressed this frame, for
+    /// the window to open (`Help::open_server_download`).
+    pub server_downloads: Vec<String>,
 }
 
 /// The server a lock on every server is kept under in `Shell::locked`.
@@ -515,9 +524,9 @@ impl ServerStatusHost for ShellHost<'_> {
         }
     }
     fn refresh_listing(&mut self, server: &str, command: &str) {
-        self.queue_status(format!(
-            "{command} on {server}: waits for the library refresh port"
-        ));
+        if let Some(services) = self.services {
+            crate::server_status_feed::refresh_listing(&services.core.devices, server, command);
+        }
     }
     fn preview_mode(&self) -> bool {
         self.shell.preview_mode
@@ -552,21 +561,29 @@ impl ServerStatusHost for ShellHost<'_> {
         Vec::new()
     }
     fn latest_stable_release(&self) -> Option<String> {
-        None
+        self.help?.latest_stable_release()
     }
-    fn is_newer_version(&self, _candidate: &str, _running: &str) -> bool {
-        false
+    fn is_newer_version(&self, candidate: &str, running: &str) -> bool {
+        caspar_common::server_releases::is_newer_version(candidate, running)
     }
-    fn server_executable(&self, _server: &str) -> Option<String> {
-        None
+    fn server_executable(&self, server: &str) -> Option<String> {
+        self.help?.server_executable(server)
     }
     fn process_control(&self) -> &dyn ProcessControl {
-        &NoProcesses
+        // Only the real client's servers are started and stopped; the mock
+        // servers of the examples are not on this machine.
+        if self.services.is_some() {
+            &crate::host::help::SystemProcesses
+        } else {
+            &NoProcesses
+        }
     }
     fn open_server_config(&mut self, server: &str) {
         self.queue_status(format!("Server configuration of {server}: not ported yet"));
     }
-    fn open_server_download(&mut self, _server: &str) {}
+    fn open_server_download(&mut self, server: &str) {
+        self.server_downloads.push(server.to_string());
+    }
 }
 
 impl ActivityHost for ShellHost<'_> {
@@ -643,6 +660,8 @@ mod tests {
             }],
             timed_locks: timed,
             now: chrono::Utc.timestamp_millis_opt(ms).unwrap(),
+            help: None,
+            server_downloads: Vec::new(),
         }
     }
 

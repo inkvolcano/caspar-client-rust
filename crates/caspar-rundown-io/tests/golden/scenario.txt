@@ -1,0 +1,945 @@
+# autosave settings
+> reset
+> directory
+directory: $T/home/.CasparCG/Client/AutoSave
+> enabled
+enabled: yes
+> minutes
+minutes: 3
+> config AutoSaveEnabled true
+> enabled
+enabled: yes
+> config AutoSaveEnabled false
+> enabled
+enabled: no
+> config AutoSaveEnabled False
+> enabled
+enabled: yes
+> config AutoSaveEnabled 0
+> enabled
+enabled: yes
+> config AutoSaveEnabled 
+> enabled
+enabled: yes
+> config AutoSaveMinutes 0
+> minutes
+minutes: 3
+> config AutoSaveMinutes 1
+> minutes
+minutes: 1
+> config AutoSaveMinutes 3
+> minutes
+minutes: 3
+> config AutoSaveMinutes 60
+> minutes
+minutes: 60
+> config AutoSaveMinutes 61
+> minutes
+minutes: 60
+> config AutoSaveMinutes -5
+> minutes
+minutes: 3
+> config AutoSaveMinutes abc
+> minutes
+minutes: 3
+> config AutoSaveMinutes 2.5
+> minutes
+minutes: 3
+> config AutoSaveMinutes  7 
+> minutes
+minutes: 7
+> config AutoSaveMinutes 007
+> minutes
+minutes: 7
+> config AutoSaveMinutes +4
+> minutes
+minutes: 4
+> config AutoSaveMinutes 1e1
+> minutes
+minutes: 3
+> config AutoSaveMinutes 99999999999
+> minutes
+minutes: 3
+> config AutoSaveMinutes 5
+> apply
+timer: start 300000
+> config AutoSaveEnabled false
+> mkdir $T/home/.CasparCG/Client/AutoSave
+> write $T/home/.CasparCG/Client/AutoSave/Left.xml <items/>
+> apply
+timer: stop
+> ls $T/home/.CasparCG/Client
+  AutoSave/
+# open
+> reset
+> wipe $T/home/.CasparCG
+> mkdir $T/shows
+> write $T/shows/Plain.xml <?xml version="1.0"?>\\n<items>\\n  <item>one</item>\\n</items>\\n
+> tab a 0 New Rundown
+> state a
+state: active=New Rundown hash= unsaved=no autoSaveHash= autoSavePath=
+> open a $T/shows/Plain.xml
+status: Opening rundown...
+paste: 58 chars, md5 052703d7b5e544186e80fdf69f387866
+recent+: $T/shows/Plain.xml
+status: 
+> state a
+state: active=$T/shows/Plain.xml hash=052703d7b5e544186e80fdf69f387866 unsaved=no autoSaveHash= autoSavePath=
+> write $T/shows/Windows.xml <?xml version="1.0"?>\\r\\n<items>\\r\\n  <item>one</item>\\r\\n</items>\\r\\n
+> tab b 0 New Rundown
+> open b $T/shows/Windows.xml
+status: Opening rundown...
+paste: 58 chars, md5 052703d7b5e544186e80fdf69f387866
+recent+: $T/shows/Windows.xml
+status: 
+> state b
+state: active=$T/shows/Windows.xml hash=052703d7b5e544186e80fdf69f387866 unsaved=no autoSaveHash= autoSavePath=
+> write $T/shows/LoneCr.xml <items>\\r<item>a\\r\\rb</item>\\n\\r</items>\\r
+> tab c 0 New Rundown
+> open c $T/shows/LoneCr.xml
+status: Opening rundown...
+paste: 31 chars, md5 864e79f61c52213b5a0f481f606cd671
+recent+: $T/shows/LoneCr.xml
+status: 
+> state c
+state: active=$T/shows/LoneCr.xml hash=864e79f61c52213b5a0f481f606cd671 unsaved=no autoSaveHash= autoSavePath=
+> write $T/shows/Bom.xml \\xef\\xbb\\xbf<items><item>bom</item></items>
+> tab d 0 New Rundown
+> open d $T/shows/Bom.xml
+status: Opening rundown...
+paste: 31 chars, md5 b57539cb1f3aca927f845e39e547c6fc
+recent+: $T/shows/Bom.xml
+status: 
+> state d
+state: active=$T/shows/Bom.xml hash=b57539cb1f3aca927f845e39e547c6fc unsaved=no autoSaveHash= autoSavePath=
+> write $T/shows/TwoBoms.xml \\xef\\xbb\\xbf\\xef\\xbb\\xbf<items><item>bom</item></items>
+> tab e 0 New Rundown
+> open e $T/shows/TwoBoms.xml
+status: Opening rundown...
+paste: 31 chars, md5 b57539cb1f3aca927f845e39e547c6fc
+recent+: $T/shows/TwoBoms.xml
+status: 
+> state e
+state: active=$T/shows/TwoBoms.xml hash=b57539cb1f3aca927f845e39e547c6fc unsaved=no autoSaveHash= autoSavePath=
+> write $T/shows/BadBytes.xml <items><item>caf\\xe9 \\xc3\\xa9 \\xf0\\x9f\\x8e\\xac \\xc3 \\xed\\xa0\\x80 \\xff</item></items>
+> tab f 0 New Rundown
+> open f $T/shows/BadBytes.xml
+status: Opening rundown...
+paste: 45 chars, md5 80b65f088a81c4a4101dc87b276f192b
+recent+: $T/shows/BadBytes.xml
+status: 
+> state f
+state: active=$T/shows/BadBytes.xml hash=80b65f088a81c4a4101dc87b276f192b unsaved=no autoSaveHash= autoSavePath=
+> write $T/shows/Empty.xml 
+> tab g 0 New Rundown
+> open g $T/shows/Empty.xml
+status: Opening rundown...
+paste: 0 chars, md5 d41d8cd98f00b204e9800998ecf8427e
+recent+: $T/shows/Empty.xml
+status: 
+> state g
+state: active=$T/shows/Empty.xml hash=d41d8cd98f00b204e9800998ecf8427e unsaved=no autoSaveHash= autoSavePath=
+> tab h 0 New Rundown
+> open h $T/shows/Missing.xml
+status: Opening rundown...
+status: 
+> state h
+state: active=New Rundown hash= unsaved=no autoSaveHash= autoSavePath=
+> write $T/shows/Bad.xml <items><item>BROKEN</items>
+> tab i 0 New Rundown
+> open i $T/shows/Bad.xml
+status: Opening rundown...
+paste: 27 chars, md5 52e3ca0f5085742c50a23211cfcc4e66
+status: Could not read Bad.xml
+warning: Could not open rundown | Bad.xml could not be read.\n\nbroken on line 1
+recent+: $T/shows/Bad.xml
+status: 
+> state i
+state: active=$T/shows/Bad.xml hash=52e3ca0f5085742c50a23211cfcc4e66 unsaved=no autoSaveHash= autoSavePath=
+> write $T/shows/Ünï\\scôdé\\s🎬.xml <items><item>é</item></items>
+> tab j 0 New Rundown
+> open j $T/shows/Ünï côdé 🎬.xml
+status: Opening rundown...
+paste: 29 chars, md5 98afd39d6eea9cf404bcbfc08fee0b19
+recent+: $T/shows/Ünï côdé 🎬.xml
+status: 
+> state j
+state: active=$T/shows/Ünï côdé 🎬.xml hash=98afd39d6eea9cf404bcbfc08fee0b19 unsaved=no autoSaveHash= autoSavePath=
+> open j $T/shows/Plain.xml
+status: Opening rundown...
+paste: 58 chars, md5 052703d7b5e544186e80fdf69f387866
+recent+: $T/shows/Plain.xml
+status: 
+> state j
+state: active=$T/shows/Plain.xml hash=052703d7b5e544186e80fdf69f387866 unsaved=no autoSaveHash= autoSavePath=
+> open j $T/shows
+status: Opening rundown...
+status: 
+> state j
+state: active=$T/shows/Plain.xml hash=052703d7b5e544186e80fdf69f387866 unsaved=no autoSaveHash= autoSavePath=
+> recent
+recent: $T/shows/Plain.xml | $T/shows/Ünï côdé 🎬.xml | $T/shows/Bad.xml | $T/shows/Empty.xml | $T/shows/BadBytes.xml | $T/shows/TwoBoms.xml | $T/shows/Bom.xml | $T/shows/LoneCr.xml | $T/shows/Windows.xml | $T/shows/Plain.xml
+# open event
+> reset
+> tab a 0 New Rundown
+> answer 
+> openevent
+open dialog: Open Rundown | $T/home | Rundown (*.xml) -> 
+> recent
+recent: 
+> mkdir $T/shows/deep/er
+> write $T/shows/deep/er/One.xml <items><item>1</item></items>
+> openevent $T/shows/deep/er/One.xml
+active: $T/shows/deep/er/One.xml
+status: Opening rundown...
+paste: 29 chars, md5 1d3a5b4e4c04b2d73e4edc16a54e7462
+recent+: $T/shows/deep/er/One.xml
+status: 
+new tab: o1
+> state o1
+state: active=$T/shows/deep/er/One.xml hash=1d3a5b4e4c04b2d73e4edc16a54e7462 unsaved=no autoSaveHash= autoSavePath=
+> answer $T/shows/Plain.xml
+> openevent
+open dialog: Open Rundown | $T/shows/deep/er | Rundown (*.xml) -> $T/shows/Plain.xml
+active: $T/shows/Plain.xml
+status: Opening rundown...
+paste: 58 chars, md5 052703d7b5e544186e80fdf69f387866
+recent+: $T/shows/Plain.xml
+status: 
+new tab: o2
+> state o2
+state: active=$T/shows/Plain.xml hash=052703d7b5e544186e80fdf69f387866 unsaved=no autoSaveHash= autoSavePath=
+> answer 
+> openevent
+open dialog: Open Rundown | $T/shows | Rundown (*.xml) -> 
+> openevent $T/shows/Missing.xml
+active: $T/shows/Missing.xml
+status: Opening rundown...
+status: 
+new tab: o3
+> state o3
+state: active=New Rundown hash= unsaved=no autoSaveHash= autoSavePath=
+> recent
+recent: $T/shows/Plain.xml | $T/shows/deep/er/One.xml
+# save
+> reset
+> tab a 0 New Rundown
+> save a
+> saveas a
+> state a
+state: active=New Rundown hash= unsaved=no autoSaveHash= autoSavePath=
+> content a <items><item>first</item></items>
+> state a
+state: active=New Rundown hash= unsaved=yes autoSaveHash= autoSavePath=
+> answer 
+> save a
+save dialog: Save Rundown | $T/home | Rundown (*.xml) -> 
+> state a
+state: active=New Rundown hash= unsaved=yes autoSaveHash= autoSavePath=
+> mkdir $T/shows/saved
+> answer $T/shows/saved/New
+> save a
+save dialog: Save Rundown | $T/home | Rundown (*.xml) -> $T/shows/saved/New
+status: Saving rundown...
+recent+: $T/shows/saved/New.xml
+active: $T/shows/saved/New.xml
+status: 
+> state a
+state: active=$T/shows/saved/New.xml hash=422c7c36dccdc52f8005be19a595366b unsaved=no autoSaveHash= autoSavePath=
+> ls $T/shows/saved
+  New.xml 33 bytes, md5 422c7c36dccdc52f8005be19a595366b
+> cat $T/shows/saved/New.xml
+cat: <items><item>first</item></items>
+> recent
+recent: $T/shows/saved/New.xml
+> save a
+status: Saving rundown...
+recent+: $T/shows/saved/New.xml
+active: $T/shows/saved/New.xml
+status: 
+> ls $T/shows/saved
+  New.xml 33 bytes, md5 422c7c36dccdc52f8005be19a595366b
+> content a <items><item>second</item></items>
+> state a
+state: active=$T/shows/saved/New.xml hash=422c7c36dccdc52f8005be19a595366b unsaved=yes autoSaveHash= autoSavePath=
+> save a
+status: Saving rundown...
+recent+: $T/shows/saved/New.xml
+active: $T/shows/saved/New.xml
+status: 
+> state a
+state: active=$T/shows/saved/New.xml hash=bb3615492fae0d320f2261ea228441a7 unsaved=no autoSaveHash= autoSavePath=
+> ls $T/shows/saved
+  New.xml 34 bytes, md5 bb3615492fae0d320f2261ea228441a7
+  New.xml versions/
+    New <STAMP>.xml 33 bytes, md5 422c7c36dccdc52f8005be19a595366b
+> answer $T/shows/saved/Upper.XML
+> saveas a
+save dialog: Save Rundown | $T/shows/saved | Rundown (*.xml) -> $T/shows/saved/Upper.XML
+status: Saving rundown...
+recent+: $T/shows/saved/Upper.XML
+active: $T/shows/saved/Upper.XML
+status: 
+> state a
+state: active=$T/shows/saved/Upper.XML hash=bb3615492fae0d320f2261ea228441a7 unsaved=no autoSaveHash= autoSavePath=
+> answer $T/shows/saved/dotted.name
+> saveas a
+save dialog: Save Rundown | $T/shows/saved | Rundown (*.xml) -> $T/shows/saved/dotted.name
+status: Saving rundown...
+recent+: $T/shows/saved/dotted.name.xml
+active: $T/shows/saved/dotted.name.xml
+status: 
+> state a
+state: active=$T/shows/saved/dotted.name.xml hash=bb3615492fae0d320f2261ea228441a7 unsaved=no autoSaveHash= autoSavePath=
+> answer $T/shows/saved/ends.xmlx
+> saveas a
+save dialog: Save Rundown | $T/shows/saved | Rundown (*.xml) -> $T/shows/saved/ends.xmlx
+status: Saving rundown...
+recent+: $T/shows/saved/ends.xmlx.xml
+active: $T/shows/saved/ends.xmlx.xml
+status: 
+> state a
+state: active=$T/shows/saved/ends.xmlx.xml hash=bb3615492fae0d320f2261ea228441a7 unsaved=no autoSaveHash= autoSavePath=
+> answer 
+> saveas a
+save dialog: Save Rundown | $T/shows/saved | Rundown (*.xml) -> 
+> state a
+state: active=$T/shows/saved/ends.xmlx.xml hash=bb3615492fae0d320f2261ea228441a7 unsaved=no autoSaveHash= autoSavePath=
+> save a
+status: Saving rundown...
+recent+: $T/shows/saved/ends.xmlx.xml
+active: $T/shows/saved/ends.xmlx.xml
+status: 
+> state a
+state: active=$T/shows/saved/ends.xmlx.xml hash=bb3615492fae0d320f2261ea228441a7 unsaved=no autoSaveHash= autoSavePath=
+> ls $T/shows/saved
+  New.xml 34 bytes, md5 bb3615492fae0d320f2261ea228441a7
+  New.xml versions/
+    New <STAMP>.xml 33 bytes, md5 422c7c36dccdc52f8005be19a595366b
+  Upper.XML 34 bytes, md5 bb3615492fae0d320f2261ea228441a7
+  dotted.name.xml 34 bytes, md5 bb3615492fae0d320f2261ea228441a7
+  ends.xmlx.xml 34 bytes, md5 bb3615492fae0d320f2261ea228441a7
+> recent
+recent: $T/shows/saved/ends.xmlx.xml | $T/shows/saved/ends.xmlx.xml | $T/shows/saved/dotted.name.xml | $T/shows/saved/Upper.XML | $T/shows/saved/New.xml | $T/shows/saved/New.xml | $T/shows/saved/New.xml
+> tab b 0 New Rundown
+> content b <items><item>b</item></items>
+> answer $T/shows/saved/B.xml
+> saveas b
+save dialog: Save Rundown | $T/home | Rundown (*.xml) -> $T/shows/saved/B.xml
+status: Saving rundown...
+recent+: $T/shows/saved/B.xml
+active: $T/shows/saved/B.xml
+status: 
+> tab c 0 New Rundown
+> open c relative/Show.xml
+status: Opening rundown...
+status: 
+> mkdir $T/relative
+> write $T/relative/Show.xml <items><item>r</item></items>
+> open c relative/Show.xml
+status: Opening rundown...
+paste: 29 chars, md5 ecfe672673c0beeb88767b4af0ba8725
+recent+: relative/Show.xml
+status: 
+> state c
+state: active=relative/Show.xml hash=ecfe672673c0beeb88767b4af0ba8725 unsaved=no autoSaveHash= autoSavePath=
+> answer 
+> saveas c
+save dialog: Save Rundown | $T/relative | Rundown (*.xml) -> 
+> content c <items><item>r2</item></items>
+> save c
+status: Saving rundown...
+recent+: relative/Show.xml
+active: relative/Show.xml
+status: 
+> state c
+state: active=relative/Show.xml hash=4fd86aab2533965b77d6530a399b94b5 unsaved=no autoSaveHash= autoSavePath=
+> ls $T/relative
+  Show.xml 30 bytes, md5 4fd86aab2533965b77d6530a399b94b5
+  Show.xml versions/
+    Show <STAMP>.xml 29 bytes, md5 ecfe672673c0beeb88767b4af0ba8725
+> tab d 0 New Rundown
+> content d <items><item>\\r\\n\\xff</item></items>\\r\\n
+> answer $T/shows/saved/Raw.xml
+> save d
+save dialog: Save Rundown | $T/home | Rundown (*.xml) -> $T/shows/saved/Raw.xml
+status: Saving rundown...
+recent+: $T/shows/saved/Raw.xml
+active: $T/shows/saved/Raw.xml
+status: 
+> cat $T/shows/saved/Raw.xml
+cat: <items><item>\\x0d\\x0a\\xff</item></items>\\x0d\\x0a
+> state d
+state: active=$T/shows/saved/Raw.xml hash=e660a226b6878106aba5df200829f808 unsaved=no autoSaveHash= autoSavePath=
+> tab e 0 New Rundown
+> open e $T/shows/saved/Raw.xml
+status: Opening rundown...
+paste: 31 chars, md5 df27654407bf96200afcb837a5b21dbe
+recent+: $T/shows/saved/Raw.xml
+status: 
+> state e
+state: active=$T/shows/saved/Raw.xml hash=df27654407bf96200afcb837a5b21dbe unsaved=no autoSaveHash= autoSavePath=
+# save that cannot be written
+> reset
+> tab a 0 New Rundown
+> content a <items><item>first</item></items>
+> answer $T/shows/nowhere/Lost.xml
+> save a
+save dialog: Save Rundown | $T/home | Rundown (*.xml) -> $T/shows/nowhere/Lost.xml
+status: Saving rundown...
+active: $T/shows/nowhere/Lost.xml
+status: 
+> state a
+state: active=$T/shows/nowhere/Lost.xml hash= unsaved=yes autoSaveHash= autoSavePath=
+> recent
+recent: 
+> write $T/unwritten/Mine.xml <items><item>mine</item></items>
+> tab b 0 Mine
+> open b $T/unwritten/Mine.xml
+status: Opening rundown...
+paste: 32 chars, md5 6b5087079f2c3e41a09c62a26233dbd2
+recent+: $T/unwritten/Mine.xml
+status: 
+> content b <items><item>changed</item></items>
+> answer $T/shows/nowhere/Other.xml
+> saveas b
+save dialog: Save Rundown | $T/unwritten | Rundown (*.xml) -> $T/shows/nowhere/Other.xml
+status: Saving rundown...
+active: $T/shows/nowhere/Other.xml
+status: 
+> state b
+state: active=$T/shows/nowhere/Other.xml hash=6b5087079f2c3e41a09c62a26233dbd2 unsaved=yes autoSaveHash= autoSavePath=
+> save b
+status: Saving rundown...
+active: $T/shows/nowhere/Other.xml
+status: 
+> state b
+state: active=$T/shows/nowhere/Other.xml hash=6b5087079f2c3e41a09c62a26233dbd2 unsaved=yes autoSaveHash= autoSavePath=
+> ls $T/unwritten
+  Mine.xml 32 bytes, md5 6b5087079f2c3e41a09c62a26233dbd2
+# versions kept
+> reset
+> mkdir $T/kept
+> config RundownVersionsKept 1
+> tab a 0 New Rundown
+> content a <items><item>1</item></items>
+> answer $T/kept/Show.xml
+> save a
+save dialog: Save Rundown | $T/home | Rundown (*.xml) -> $T/kept/Show.xml
+status: Saving rundown...
+recent+: $T/kept/Show.xml
+active: $T/kept/Show.xml
+status: 
+> content a <items><item>2</item></items>
+> save a
+status: Saving rundown...
+recent+: $T/kept/Show.xml
+active: $T/kept/Show.xml
+status: 
+> ls $T/kept
+  Show.xml 29 bytes, md5 8f17f08a67c4ac88985512e9d80fb78a
+  Show.xml versions/
+    Show <STAMP>.xml 29 bytes, md5 1d3a5b4e4c04b2d73e4edc16a54e7462
+> write $T/kept/Show.xml\\sversions/Show\\s2001-01-01\\s000000.xml old
+> write $T/kept/Show.xml\\sversions/Show\\s2001-01-01\\s000001.xml older
+> write $T/kept/Show.xml\\sversions/Notes.txt mine
+> write $T/kept/Show.xml\\sversions/Show\\s2001-01-01.xml not\\sone
+> content a <items><item>3</item></items>
+> save a
+status: Saving rundown...
+recent+: $T/kept/Show.xml
+active: $T/kept/Show.xml
+status: 
+> ls $T/kept
+  Show.xml 29 bytes, md5 9c4535241b6b3a4db80d5e2a615b7d79
+  Show.xml versions/
+    Notes.txt 4 bytes, md5 918b81db5e91d031548b963c93845e5b
+    Show 2001-01-01.xml 7 bytes, md5 2b08557146a149fb9a83561cae77aaa3
+    Show <STAMP>.xml 29 bytes, md5 8f17f08a67c4ac88985512e9d80fb78a
+# stems
+> stem 
+stem: Untitled
+> stem New Rundown
+stem: Untitled
+> stem C:/shows/Tonight.xml
+stem: Tonight
+> stem /shows/../../etc/passwd
+stem: passwd
+> stem /shows/a.b.c.xml
+stem: a_b_c
+> stem /shows/  spaced  .xml
+stem: spaced
+> stem /shows/...xml
+stem: __
+> stem /shows/.xml
+stem: Untitled
+> stem /shows/é🎬-_x y.xml
+stem: é__-_x y
+> stem C:\\\\shows\\\\Back.xml
+stem: C__shows_Back
+> stem http://example.com/rundowns/Show.xml
+stem: Show
+# autosave copy
+> reset
+> mkdir $T/auto
+> tab a 0 New Rundown
+> autosave a $T/auto
+written: no
+> content a <items><item>one</item></items>
+> autosave a $T/auto
+written: yes
+> state a
+state: active=New Rundown hash= unsaved=yes autoSaveHash=d7298e18edea9580430f9aa62bc419a3 autoSavePath=$T/auto/Untitled.xml
+> ls $T/auto
+  Untitled.xml 83 bytes, md5 f0bc336830e4fa9c886e3ae2385dc50e
+> cat $T/auto/Untitled.xml
+cat: <!-- casparcg-client autosave of: New%20Rundown -->\\x0a<items><item>one</item></items>
+> autosave a $T/auto
+written: no
+> content a <items><item>two</item></items>
+> autosave a $T/auto
+written: yes
+> ls $T/auto
+  Untitled.xml 83 bytes, md5 fa2112bcb65073827f50dda46d3b10ec
+> rm $T/auto/Untitled.xml
+> autosave a $T/auto
+written: yes
+> ls $T/auto
+  Untitled.xml 83 bytes, md5 fa2112bcb65073827f50dda46d3b10ec
+> autosave a $T/auto2/deeper
+written: yes
+> ls $T/auto2
+  deeper/
+    Untitled.xml 83 bytes, md5 fa2112bcb65073827f50dda46d3b10ec
+> state a
+state: active=New Rundown hash= unsaved=yes autoSaveHash=f2bbd076aa6673744eca1d3aee419fcd autoSavePath=$T/auto2/deeper/Untitled.xml
+> answer $T/shows/saved/Auto.xml
+> save a
+save dialog: Save Rundown | $T/home | Rundown (*.xml) -> $T/shows/saved/Auto.xml
+status: Saving rundown...
+recent+: $T/shows/saved/Auto.xml
+active: $T/shows/saved/Auto.xml
+status: 
+> autosave a $T/auto
+written: no
+> state a
+state: active=$T/shows/saved/Auto.xml hash=f2bbd076aa6673744eca1d3aee419fcd unsaved=no autoSaveHash=f2bbd076aa6673744eca1d3aee419fcd autoSavePath=$T/auto2/deeper/Untitled.xml
+> content a <items><item>three</item></items>
+> autosave a $T/auto
+written: yes
+> state a
+state: active=$T/shows/saved/Auto.xml hash=f2bbd076aa6673744eca1d3aee419fcd unsaved=yes autoSaveHash=238ede887e3e31707fc11b37eee25331 autoSavePath=$T/auto/Auto.xml
+> ls $T/auto
+  Auto.xml 101 bytes, md5 3a64efbd81edf1cc2ab39654c6327474
+  Untitled.xml 83 bytes, md5 fa2112bcb65073827f50dda46d3b10ec
+> cat $T/auto/Auto.xml
+cat: <!-- casparcg-client autosave of: $T%2Fshows%2Fsaved%2FAuto.xml -->\\x0a<items><item>three</item></items>
+> repository a 1
+> content a <items><item>four</item></items>
+> autosave a $T/auto
+written: no
+> state a
+state: active=$T/shows/saved/Auto.xml hash=f2bbd076aa6673744eca1d3aee419fcd unsaved=no autoSaveHash=238ede887e3e31707fc11b37eee25331 autoSavePath=$T/auto/Auto.xml
+> tab b 0 New Rundown
+> write $T/shows/We\\sird\\s--\\x3e\\sname%20.x.xml <items><item>w</item></items>
+> open b $T/shows/We ird --> name%20.x.xml
+status: Opening rundown...
+paste: 29 chars, md5 2790d30818eadbb8757718a7457fed45
+recent+: $T/shows/We ird --> name%20.x.xml
+status: 
+> content b <items><item>w2</item></items>
+> autosave b $T/auto
+written: yes
+> ls $T/auto
+  Auto.xml 101 bytes, md5 3a64efbd81edf1cc2ab39654c6327474
+  Untitled.xml 83 bytes, md5 fa2112bcb65073827f50dda46d3b10ec
+  We ird --_ name_20_x.xml 116 bytes, md5 039db39c3ad7c897d83e155cd800644e
+> cat $T/auto/We\\sird\\s--_\\sname_20_x.xml
+cat: <!-- casparcg-client autosave of: $T%2Fshows%2FWe%20ird%20--%3E%20name%2520.x.xml -->\\x0a<items><item>w2</item></items>
+> write $T/blocker file
+> autosave b $T/blocker/sub
+written: no
+> mkdir $T/auto3/We\\sird\\s--_\\sname_20_x.xml.part
+> autosave b $T/auto3
+written: no
+> ls $T/auto3
+  We ird --_ name_20_x.xml.part/
+> state b
+state: active=$T/shows/We ird --> name%20.x.xml hash=2790d30818eadbb8757718a7457fed45 unsaved=yes autoSaveHash=2345d669e05179846bf685041599b215 autoSavePath=$T/auto/We ird --_ name_20_x.xml
+> tab c 0 New Rundown
+> content c <items><item>c</item></items>
+> write $T/auto/Untitled.xml.part stale
+> autosave c $T/auto
+written: yes
+> ls $T/auto
+  Auto.xml 101 bytes, md5 3a64efbd81edf1cc2ab39654c6327474
+  Untitled.xml 81 bytes, md5 30567f70f5b8b38d5e4122a2c5c99bd4
+  We ird --_ name_20_x.xml 116 bytes, md5 039db39c3ad7c897d83e155cd800644e
+# pending
+> reset
+> wipe $T/home/.CasparCG
+> mkdir $T/home/.CasparCG/Client/AutoSave/dir.xml
+> pending
+> write $T/home/.CasparCG/Client/AutoSave/b.xml <!-- casparcg-client autosave of: C%3A%2Fshows%2FB.xml -->\\n<items/>
+> write $T/home/.CasparCG/Client/AutoSave/a.xml <!-- casparcg-client autosave of: New%20Rundown -->\\n<items/>
+> write $T/home/.CasparCG/Client/AutoSave/A.xml <!-- casparcg-client autosave of:  -->\\n<items/>
+> write $T/home/.CasparCG/Client/AutoSave/c.XML <!-- casparcg-client autosave of: %2Fshows%2Fa%20--%3E%0Ab.xml -->\\r\\n<items/>
+> write $T/home/.CasparCG/Client/AutoSave/d.xml.part <!-- casparcg-client autosave of: part -->\\n
+> write $T/home/.CasparCG/Client/AutoSave/e.txt <!-- casparcg-client autosave of: text -->\\n
+> write $T/home/.CasparCG/Client/AutoSave/.hidden.xml <!-- casparcg-client autosave of: hidden -->\\n
+> write $T/home/.CasparCG/Client/AutoSave/ä.xml <items/>
+> write $T/home/.CasparCG/Client/AutoSave/Z.xml <!-- casparcg-client autosave of: no end
+> write $T/home/.CasparCG/Client/AutoSave/10.xml <!-- casparcg-client autosave of: one --> two -->\\n
+> write $T/home/.CasparCG/Client/AutoSave/9.xml 
+> write $T/home/.CasparCG/Client/AutoSave/_.xml <!-- casparcg-client autosave of: %ff%zz%4 -->
+> write $T/home/.CasparCG/Client/AutoSave/xml nothing
+> write $T/home/.CasparCG/Client/AutoSave/x.xmlx nothing
+> write $T/home/.CasparCG/Client/AutoSave/a\\sb.xml  <!-- casparcg-client autosave of: late -->
+> writelong $T/home/.CasparCG/Client/AutoSave/long4057.xml 4057
+> writelong $T/home/.CasparCG/Client/AutoSave/long4058.xml 4058
+> writelong $T/home/.CasparCG/Client/AutoSave/long4059.xml 4059
+> writelong $T/home/.CasparCG/Client/AutoSave/long9000.xml 9000
+> pending
+pending: $T/home/.CasparCG/Client/AutoSave/10.xml original="one --> two"
+pending: $T/home/.CasparCG/Client/AutoSave/9.xml original=<null>
+pending: $T/home/.CasparCG/Client/AutoSave/A.xml original=""
+pending: $T/home/.CasparCG/Client/AutoSave/Z.xml original=<null>
+pending: $T/home/.CasparCG/Client/AutoSave/_.xml original="��%4"
+pending: $T/home/.CasparCG/Client/AutoSave/a b.xml original=<null>
+pending: $T/home/.CasparCG/Client/AutoSave/a.xml original="New Rundown"
+pending: $T/home/.CasparCG/Client/AutoSave/b.xml original="C:/shows/B.xml"
+pending: $T/home/.CasparCG/Client/AutoSave/c.XML original="/shows/a -->\nb.xml"
+pending: $T/home/.CasparCG/Client/AutoSave/long4057.xml original=<4057 chars>
+pending: $T/home/.CasparCG/Client/AutoSave/long4058.xml original=<null>
+pending: $T/home/.CasparCG/Client/AutoSave/long4059.xml original=<null>
+pending: $T/home/.CasparCG/Client/AutoSave/long9000.xml original=<null>
+pending: $T/home/.CasparCG/Client/AutoSave/ä.xml original=<null>
+> original $T/home/.CasparCG/Client/AutoSave/missing.xml
+original: <null>
+> original $T/home/.CasparCG/Client/AutoSave/dir.xml
+original: <null>
+> original $T/home/.CasparCG/Client/AutoSave/d.xml.part
+original: "part"
+> clear
+> ls $T/home/.CasparCG/Client/AutoSave
+  .hidden.xml 45 bytes, md5 156c96b32deb995f27ae227c0be9cd17
+  dir.xml/
+  e.txt 43 bytes, md5 d6c88a6fb4f9ffd0a399f8e2834887af
+  x.xmlx 7 bytes, md5 3e47b75000b0924b6c9ba5759a7cf15d
+  xml 7 bytes, md5 3e47b75000b0924b6c9ba5759a7cf15d
+# tick
+> reset
+> wipe $T/home/.CasparCG
+> config AutoSaveMinutes 2
+> tab clean 0 Clean
+> open clean $T/shows/Plain.xml
+status: Opening rundown...
+paste: 58 chars, md5 052703d7b5e544186e80fdf69f387866
+recent+: $T/shows/Plain.xml
+status: 
+> tab empty 0 New Rundown
+> tab dirty 0 Dirty
+> open dirty $T/shows/Plain.xml
+status: Opening rundown...
+paste: 58 chars, md5 052703d7b5e544186e80fdf69f387866
+recent+: $T/shows/Plain.xml
+status: 
+> content dirty <items><item>changed</item></items>
+> tab second 1 New Rundown
+> content second <items><item>untitled</item></items>
+> tab repo 1 Repo
+> content repo <items><item>repo</item></items>
+> repository repo 1
+> tick
+status: Auto-saved 2 rundowns
+> ls $T/home/.CasparCG/Client/AutoSave
+  Plain.xml 96 bytes, md5 e8d128ad28ca18d1f91bcd78ef16e652
+  Untitled.xml 88 bytes, md5 c34425636671fcc87673a87c3ebed96b
+> tick
+> content dirty <items><item>changed again</item></items>
+> tick
+status: Auto-saved 1 rundown
+> ls $T/home/.CasparCG/Client/AutoSave
+  Plain.xml 102 bytes, md5 6a262ef0011ec94bd1f7a3600e0ee975
+  Untitled.xml 88 bytes, md5 c34425636671fcc87673a87c3ebed96b
+> config AutoSaveEnabled false
+> content dirty <items><item>changed thrice</item></items>
+> tick
+> ls $T/home/.CasparCG/Client/AutoSave
+  Plain.xml 102 bytes, md5 6a262ef0011ec94bd1f7a3600e0ee975
+  Untitled.xml 88 bytes, md5 c34425636671fcc87673a87c3ebed96b
+> apply
+timer: stop
+> ls $T/home/.CasparCG/Client/AutoSave
+> config AutoSaveEnabled true
+> apply
+timer: start 120000
+# tick with two rundowns of one name
+> reset
+> wipe $T/home/.CasparCG
+> tab one 0 New Rundown
+> content one <items><item>one</item></items>
+> tab two 0 New Rundown
+> content two <items><item>two</item></items>
+> mkdir $T/other
+> write $T/other/Plain.xml <items><item>other</item></items>
+> tab three 0 Plain
+> open three $T/shows/Plain.xml
+status: Opening rundown...
+paste: 58 chars, md5 052703d7b5e544186e80fdf69f387866
+recent+: $T/shows/Plain.xml
+status: 
+> content three <items><item>three</item></items>
+> tab four 1 Plain
+> open four $T/other/Plain.xml
+status: Opening rundown...
+paste: 33 chars, md5 716677164bb92de143c016819d776253
+recent+: $T/other/Plain.xml
+status: 
+> content four <items><item>four</item></items>
+> tick
+status: Auto-saved 4 rundowns
+> ls $T/home/.CasparCG/Client/AutoSave
+  Plain.xml 93 bytes, md5 eeb80ec92e372c4904d5d1bc9a6131ea
+  Untitled.xml 83 bytes, md5 fa2112bcb65073827f50dda46d3b10ec
+> tick
+> ls $T/home/.CasparCG/Client/AutoSave
+  Plain.xml 93 bytes, md5 eeb80ec92e372c4904d5d1bc9a6131ea
+  Untitled.xml 83 bytes, md5 fa2112bcb65073827f50dda46d3b10ec
+# close tab
+> reset
+> tab clean 0 Clean
+> open clean $T/shows/Plain.xml
+status: Opening rundown...
+paste: 58 chars, md5 052703d7b5e544186e80fdf69f387866
+recent+: $T/shows/Plain.xml
+status: 
+> tab dirty 0 Dirty one
+> open dirty $T/shows/Plain.xml
+status: Opening rundown...
+paste: 58 chars, md5 052703d7b5e544186e80fdf69f387866
+recent+: $T/shows/Plain.xml
+status: 
+> content dirty <items><item>changed</item></items>
+> tab other 0 🔒 Locked
+> content other <items><item>x</item></items>
+> close 0 7
+> close 0 -1
+> answer Cancel
+> close 0 1
+box: Close Rundown | You have unsaved changes in your Dirty one rundown. Do you want to save before you close? | Yes / No / Cancel -> Cancel
+> answer No
+> close 0 1
+box: Close Rundown | You have unsaved changes in your Dirty one rundown. Do you want to save before you close? | Yes / No / Cancel -> No
+tab closed: dirty
+> answer Yes
+> answer $T/shows/saved/Closed.xml
+> close 0 1
+box: Close Rundown | You have unsaved changes in your 🔒 Locked rundown. Do you want to save before you close? | Yes / No / Cancel -> Yes
+save dialog: Save Rundown | $T/home | Rundown (*.xml) -> $T/shows/saved/Closed.xml
+status: Saving rundown...
+recent+: $T/shows/saved/Closed.xml
+active: $T/shows/saved/Closed.xml
+status: 
+tab closed: other
+> ls $T/shows/saved
+  Auto.xml 31 bytes, md5 f2bbd076aa6673744eca1d3aee419fcd
+  B.xml 29 bytes, md5 5d7ab64647551e317e1febcd3304c6da
+  Closed.xml 29 bytes, md5 3bbc4ac0a065a94da352d1804781bc18
+  New.xml 34 bytes, md5 bb3615492fae0d320f2261ea228441a7
+  New.xml versions/
+    New <STAMP>.xml 33 bytes, md5 422c7c36dccdc52f8005be19a595366b
+  Raw.xml 33 bytes, md5 e660a226b6878106aba5df200829f808
+  Upper.XML 34 bytes, md5 bb3615492fae0d320f2261ea228441a7
+  dotted.name.xml 34 bytes, md5 bb3615492fae0d320f2261ea228441a7
+  ends.xmlx.xml 34 bytes, md5 bb3615492fae0d320f2261ea228441a7
+> close 0 0
+tab closed: clean
+> close 0 0
+# quit
+> reset
+> wipe $T/home/.CasparCG
+> write $T/home/.CasparCG/Client/AutoSave/Old.xml <items/>
+> write $T/home/.CasparCG/Client/AutoSave/Old.xml.part <items/>
+> write $T/home/.CasparCG/Client/AutoSave/Keep.txt mine
+> tab clean 0 Clean
+> open clean $T/shows/Plain.xml
+status: Opening rundown...
+paste: 58 chars, md5 052703d7b5e544186e80fdf69f387866
+recent+: $T/shows/Plain.xml
+status: 
+> tab a 0 Alpha
+> open a $T/shows/saved/New.xml
+status: Opening rundown...
+paste: 34 chars, md5 bb3615492fae0d320f2261ea228441a7
+recent+: $T/shows/saved/New.xml
+status: 
+> content a <items><item>a changed</item></items>
+> tab b 0 New Rundown
+> content b <items><item>b</item></items>
+> tab c 1 Gamma
+> content c <items><item>c</item></items>
+> tab repo 1 Repo
+> content repo <items><item>repo</item></items>
+> repository repo 1
+> answer Yes
+> answer No
+> answer Cancel
+> quit
+box: Quit Application | You have unsaved changes in your Alpha rundown. Do you want to save it before you quit? | Yes / No / Cancel -> Yes
+status: Saving rundown...
+recent+: $T/shows/saved/New.xml
+active: $T/shows/saved/New.xml
+status: 
+box: Quit Application | You have unsaved changes in your New Rundown rundown. Do you want to save it before you quit? | Yes / No / Cancel -> No
+box: Quit Application | You have unsaved changes in your Gamma rundown. Do you want to save it before you quit? | Yes / No / Cancel -> Cancel
+quit: no
+> state a
+state: active=$T/shows/saved/New.xml hash=72553a3a5865a4596d15b9e87fc00c83 unsaved=no autoSaveHash= autoSavePath=
+> ls $T/home/.CasparCG/Client/AutoSave
+  Keep.txt 4 bytes, md5 918b81db5e91d031548b963c93845e5b
+  Old.xml 8 bytes, md5 270565388a401f9edcdca22809fec175
+  Old.xml.part 8 bytes, md5 270565388a401f9edcdca22809fec175
+> content a <items><item>a changed more</item></items>
+> answer No
+> answer Yes
+> answer $T/shows/saved/Quit B.xml
+> answer Yes
+> answer 
+> quit
+box: Quit Application | You have unsaved changes in your Alpha rundown. Do you want to save it before you quit? | Yes / No / Cancel -> No
+box: Quit Application | You have unsaved changes in your New Rundown rundown. Do you want to save it before you quit? | Yes / No / Cancel -> Yes
+save dialog: Save Rundown | $T/home | Rundown (*.xml) -> $T/shows/saved/Quit B.xml
+status: Saving rundown...
+recent+: $T/shows/saved/Quit B.xml
+active: $T/shows/saved/Quit B.xml
+status: 
+box: Quit Application | You have unsaved changes in your Gamma rundown. Do you want to save it before you quit? | Yes / No / Cancel -> Yes
+save dialog: Save Rundown | $T/home | Rundown (*.xml) -> 
+quit: yes
+> state a
+state: active=$T/shows/saved/New.xml hash=72553a3a5865a4596d15b9e87fc00c83 unsaved=yes autoSaveHash= autoSavePath=
+> state b
+state: active=$T/shows/saved/Quit B.xml hash=5d7ab64647551e317e1febcd3304c6da unsaved=no autoSaveHash= autoSavePath=
+> state c
+state: active=New Rundown hash= unsaved=yes autoSaveHash= autoSavePath=
+> ls $T/home/.CasparCG/Client/AutoSave
+  Keep.txt 4 bytes, md5 918b81db5e91d031548b963c93845e5b
+> quit
+box: Quit Application | You have unsaved changes in your Alpha rundown. Do you want to save it before you quit? | Yes / No / Cancel -> <none>
+quit: no
+# recovery
+> reset
+> wipe $T/home/.CasparCG
+> recover
+> mkdir $T/home/.CasparCG/Client/AutoSave
+> recover
+> write $T/home/.CasparCG/Client/AutoSave/Show.xml <!-- casparcg-client autosave of: %2Fvenue%2Fshows%2FShow.xml -->\\n<items><item>show</item></items>
+> write $T/home/.CasparCG/Client/AutoSave/Untitled.xml <!-- casparcg-client autosave of: New%20Rundown -->\\n<items><item>untitled</item></items>
+> write $T/home/.CasparCG/Client/AutoSave/Bare.name.xml <items><item>no marker</item></items>
+> write $T/home/.CasparCG/Client/AutoSave/Blank.xml <!-- casparcg-client autosave of:  -->\\r\\n<items>\\r\\n<item>crlf</item></items>
+> write $T/home/.CasparCG/Client/AutoSave/Half.xml.part <!-- casparcg-client autosave of: half -->\\n<items>
+> tab first 0 New Rundown
+> answer Not Now
+> recover
+box: Recover Rundowns | The client did not shut down cleanly. Unsaved changes were auto-saved for:\n\nBare.name (never saved)\nBlank (never saved)\nShow.xml\nNew Rundown\n\nNothing is written to the original files until you save. | Not Now keeps the copies and asks again at the next start. Delete removes them for good. | [Open] / Delete / Not Now -> Not Now
+> ls $T/home/.CasparCG/Client/AutoSave
+  Bare.name.xml 37 bytes, md5 d9442f2c3ec15496ed3c6d3fc9cf44bc
+  Blank.xml 74 bytes, md5 33b33cf21da6b3bdb3d8e2adc56d6e5e
+  Half.xml.part 50 bytes, md5 b18b2104c2402b09b215959974771e4e
+  Show.xml 98 bytes, md5 7ead898816e91615bcc2669b74ea84a3
+  Untitled.xml 88 bytes, md5 c34425636671fcc87673a87c3ebed96b
+> answer Escape
+> recover
+box: Recover Rundowns | The client did not shut down cleanly. Unsaved changes were auto-saved for:\n\nBare.name (never saved)\nBlank (never saved)\nShow.xml\nNew Rundown\n\nNothing is written to the original files until you save. | Not Now keeps the copies and asks again at the next start. Delete removes them for good. | [Open] / Delete / Not Now -> Escape
+> ls $T/home/.CasparCG/Client/AutoSave
+  Bare.name.xml 37 bytes, md5 d9442f2c3ec15496ed3c6d3fc9cf44bc
+  Blank.xml 74 bytes, md5 33b33cf21da6b3bdb3d8e2adc56d6e5e
+  Half.xml.part 50 bytes, md5 b18b2104c2402b09b215959974771e4e
+  Show.xml 98 bytes, md5 7ead898816e91615bcc2669b74ea84a3
+  Untitled.xml 88 bytes, md5 c34425636671fcc87673a87c3ebed96b
+> answer Open
+> recover
+box: Recover Rundowns | The client did not shut down cleanly. Unsaved changes were auto-saved for:\n\nBare.name (never saved)\nBlank (never saved)\nShow.xml\nNew Rundown\n\nNothing is written to the original files until you save. | Not Now keeps the copies and asks again at the next start. Delete removes them for good. | [Open] / Delete / Not Now -> Open
+new tab: r1
+status: Opening rundown...
+paste: 37 chars, md5 d9442f2c3ec15496ed3c6d3fc9cf44bc
+status: 
+active: New Rundown
+new tab: r2
+status: Opening rundown...
+paste: 33 chars, md5 2960340e2e8f2e238514be2d1983f500
+status: 
+active: New Rundown
+new tab: r3
+status: Opening rundown...
+paste: 32 chars, md5 d2f69bbda0f5976dd9812005ad097949
+status: 
+active: /venue/shows/Show.xml
+new tab: r4
+status: Opening rundown...
+paste: 36 chars, md5 bd086f67bbfe1ff4ac0e71f4b5c4506f
+status: 
+active: New Rundown
+> state r1
+state: active=New Rundown hash= unsaved=yes autoSaveHash= autoSavePath=
+> state r2
+state: active=New Rundown hash= unsaved=yes autoSaveHash= autoSavePath=
+> state r3
+state: active=/venue/shows/Show.xml hash= unsaved=yes autoSaveHash= autoSavePath=
+> state r4
+state: active=New Rundown hash= unsaved=yes autoSaveHash= autoSavePath=
+> recent
+recent: 
+> ls $T/home/.CasparCG/Client/AutoSave
+> recover
+> write $T/home/.CasparCG/Client/AutoSave/Show.xml <!-- casparcg-client autosave of: %2Fvenue%2Fshows%2FShow.xml -->\\n<items><item>show</item></items>
+> answer Delete
+> recover
+box: Recover Rundowns | The client did not shut down cleanly. Unsaved changes were auto-saved for:\n\nShow.xml\n\nNothing is written to the original files until you save. | Not Now keeps the copies and asks again at the next start. Delete removes them for good. | [Open] / Delete / Not Now -> Delete
+> ls $T/home/.CasparCG/Client/AutoSave
+> answer $T/shows/saved/Recovered.xml
+> save r2
+save dialog: Save Rundown | $T/home | Rundown (*.xml) -> $T/shows/saved/Recovered.xml
+status: Saving rundown...
+recent+: $T/shows/saved/Recovered.xml
+active: $T/shows/saved/Recovered.xml
+status: 
+> state r2
+state: active=$T/shows/saved/Recovered.xml hash=2960340e2e8f2e238514be2d1983f500 unsaved=no autoSaveHash= autoSavePath=
+> answer 
+> save r1
+save dialog: Save Rundown | $T/home | Rundown (*.xml) -> 
+> state r1
+state: active=New Rundown hash= unsaved=yes autoSaveHash= autoSavePath=
+# recovery of a copy that cannot be opened
+> reset
+> wipe $T/home/.CasparCG
+> write $T/home/.CasparCG/Client/AutoSave/Good.xml <!-- casparcg-client autosave of: %2Fvenue%2FGood.xml -->\\n<items><item>good</item></items>
+> write $T/home/.CasparCG/Client/AutoSave/Damaged.xml <!-- casparcg-client autosave of: %2Fvenue%2FDamaged.xml -->\\n<items><item>BROKEN
+> write $T/home/.CasparCG/Client/AutoSave/NoNewline.xml <!-- casparcg-client autosave of: %2Fvenue%2FOneLine.xml -->
+> write $T/home/.CasparCG/Client/AutoSave/Half.xml.part <items>
+> tab first 0 New Rundown
+> answer Open
+> recover
+box: Recover Rundowns | The client did not shut down cleanly. Unsaved changes were auto-saved for:\n\nDamaged.xml\nGood.xml\nOneLine.xml\n\nNothing is written to the original files until you save. | Not Now keeps the copies and asks again at the next start. Delete removes them for good. | [Open] / Delete / Not Now -> Open
+new tab: r1
+status: Opening rundown...
+paste: 19 chars, md5 2b5d7a6892524d75bc5f232fedae6824
+status: Could not read Damaged.xml.restoring
+warning: Could not open rundown | Damaged.xml.restoring could not be read.\n\nbroken on line 1
+status: 
+active: /venue/Damaged.xml
+new tab: r2
+status: Opening rundown...
+paste: 32 chars, md5 6adf3bfc3dad3332649d27fc679b0186
+status: 
+active: /venue/Good.xml
+new tab: r3
+> state r1
+state: active=/venue/Damaged.xml hash= unsaved=no autoSaveHash= autoSavePath=
+> state r2
+state: active=/venue/Good.xml hash= unsaved=yes autoSaveHash= autoSavePath=
+> state r3
+state: active=New Rundown hash= unsaved=no autoSaveHash= autoSavePath=
+> ls $T/home/.CasparCG/Client/AutoSave

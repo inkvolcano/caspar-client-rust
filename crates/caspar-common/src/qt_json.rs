@@ -540,62 +540,8 @@ fn mantissa_is_zero(number: &str) -> bool {
         .all(|b| !(b'1'..=b'9').contains(&b))
 }
 
-/// `QByteArray::number(d, 'g', QLocale::FloatingPointShortest)`: the shortest
-/// digits that read back as `d`, in fixed or exponent form, whichever Qt's
-/// length rule picks.
-pub fn number_shortest(d: f64) -> String {
-    if d == 0.0 {
-        return "0".to_string();
-    }
-    if d.is_nan() {
-        return "nan".to_string();
-    }
-    if d.is_infinite() {
-        return if d < 0.0 { "-inf" } else { "inf" }.to_string();
-    }
-    let sci = format!("{:e}", d.abs());
-    let (mantissa, exponent) = sci.split_once('e').expect("an exponent");
-    let digits: String = mantissa.chars().filter(|c| *c != '.').collect();
-    let decpt: i64 = exponent.parse::<i64>().expect("a number") + 1;
-    let count = digits.len() as i64;
-
-    // Qt's bias: exponent form adds a separator, a sign and two digits.
-    let mut bias: i64 = 4;
-    if count <= decpt && count > 1 {
-        bias += 1;
-    } else if count == 1 && decpt <= 0 {
-        bias -= 1;
-    }
-    let use_decimal = if decpt <= 0 {
-        1 - decpt <= bias
-    } else if decpt <= count {
-        0 <= bias
-    } else {
-        decpt <= count + bias
-    };
-
-    let sign = if d < 0.0 { "-" } else { "" };
-    if use_decimal {
-        if decpt <= 0 {
-            format!("{sign}0.{}{digits}", "0".repeat((-decpt) as usize))
-        } else if decpt >= count {
-            format!("{sign}{digits}{}", "0".repeat((decpt - count) as usize))
-        } else {
-            let (whole, fraction) = digits.split_at(decpt as usize);
-            format!("{sign}{whole}.{fraction}")
-        }
-    } else {
-        let exponent = decpt - 1;
-        let (first, rest) = digits.split_at(1);
-        let point = if rest.is_empty() {
-            String::new()
-        } else {
-            format!(".{rest}")
-        };
-        let esign = if exponent < 0 { '-' } else { '+' };
-        format!("{sign}{first}{point}e{esign}{:02}", exponent.abs())
-    }
-}
+/// `QByteArray::number(d, 'g', QLocale::FloatingPointShortest)`, from `qtcompat`.
+pub use qtcompat::fmt_shortest as number_shortest;
 
 fn escaped_string(text: &str, out: &mut String) {
     for c in text.chars() {

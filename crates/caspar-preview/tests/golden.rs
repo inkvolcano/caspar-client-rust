@@ -10,7 +10,7 @@ use caspar_preview::deps::{
     loudness_meter, ndi_input_rules, presenter_output_rules, reference_capture_rules as capture,
     reference_image, template_preview_data as template,
 };
-use caspar_preview::qt;
+use qtcompat::size as qt;
 use serde_json::Value;
 
 fn text(value: &Value) -> &str {

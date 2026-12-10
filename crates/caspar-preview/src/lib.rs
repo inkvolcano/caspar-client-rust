@@ -15,6 +15,5 @@ pub mod ndi;
 pub mod ndi_source_query;
 pub mod presenter_output;
 pub mod preview;
-pub mod qt;
 pub mod reference_capture;
 pub mod widgets;

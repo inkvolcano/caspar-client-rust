@@ -124,6 +124,10 @@ fn a_push_to_a_client() {
     let client_templates = sandbox.join("client");
     std::fs::create_dir_all(&client_templates).unwrap();
     let server = Server::start(client(client_templates.clone()));
+    assert!(
+        std::net::TcpStream::connect(("127.0.0.1", server.port)).is_ok(),
+        "a client is listening to be pushed to"
+    );
 
     // ---- what the dev machine holds ----
     let dev = sandbox.join("dev");
