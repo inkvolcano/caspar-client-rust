@@ -1030,24 +1030,27 @@ impl CasparApp {
         }
     }
 
-    fn execute(&mut self, ctx: &egui::Context, command: Command) {
+    /// Runs a menu command or a hotkey's command. False when nothing
+    /// handles it, which `sweep_tests` makes sure never happens; such a
+    /// command is said in the log, not on the operator's status bar.
+    fn execute(&mut self, ctx: &egui::Context, command: Command) -> bool {
         if command == Command::ExportAsRunLog {
             // `exportAsRunLog`: the folder as the writer uses it.
             let folder = caspar_ops::as_run_writer::folder(&self.shell.config);
             self.as_run_export.start(&folder);
-            return;
+            return true;
         }
         if self.preset_command(command) {
-            return;
+            return true;
         }
         if self.file_command(command) {
-            return;
+            return true;
         }
         let handled =
             self.repository
                 .run(command, &self.shell.config, self.hosted.rundown_vm_mut());
         if handled == Handled::Yes {
-            return;
+            return true;
         }
         match self.shell.run(command) {
             Effect::None => {
@@ -1062,13 +1065,13 @@ impl CasparApp {
                     &mut self.hosted,
                     self.services.as_ref(),
                 ) {
-                    return;
+                    return true;
                 }
                 if crate::host::sheets::run(command, &mut self.shell, &mut self.hosted) {
-                    return;
+                    return true;
                 }
                 if crate::host::help::run(command, &mut self.shell, &mut self.help, ctx) {
-                    return;
+                    return true;
                 }
                 if crate::host::ops::OpsHost::run(
                     command,
@@ -1077,15 +1080,14 @@ impl CasparApp {
                     self.services.as_ref(),
                     chrono::Local::now(),
                 ) {
-                    return;
+                    return true;
                 }
-                if let Some(&queued) = self.shell.queued.last() {
-                    if queued == command {
-                        self.shell.status.push(StatusMessage::timed(
-                            format!("{command:?}: waits for the part of the client that does it"),
-                            3000,
-                        ));
-                    }
+                // The shell queues what it does not run itself (the PVW and
+                // STEP toggles it does run); still queued, nothing ran it.
+                if self.shell.queued.last() == Some(&command) {
+                    self.shell.queued.pop();
+                    log::warn!("menu command {command:?} has no handler");
+                    return false;
                 }
             }
             Effect::Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
@@ -1109,6 +1111,7 @@ impl CasparApp {
             },
             Effect::ShowAbout => self.help.about = true,
         }
+        true
     }
 
     /// Every key through [`shortcuts::Keyboard`], in the order Qt runs it:
@@ -1205,7 +1208,9 @@ impl CasparApp {
                 shortcuts::Effect::Run {
                     action: Action::Command(command),
                     ..
-                } => self.execute(ctx, command),
+                } => {
+                    self.execute(ctx, command);
+                }
                 // `RundownWidget`'s tab cycling actions.
                 shortcuts::Effect::Run {
                     action: Action::NextRundownTab,
@@ -1224,10 +1229,7 @@ impl CasparApp {
                     m.request_focus(caspar_panel_rundown::panel::search_field_id())
                 }),
                 shortcuts::Effect::Run { action, .. } => {
-                    self.shell.status.push(StatusMessage::timed(
-                        format!("{action:?}: waits for the part of the client that does it"),
-                        3000,
-                    ))
+                    crate::host::commands::run_action(action, &mut self.hosted, ctx);
                 }
                 shortcuts::Effect::PreviewModifierHeld(held) => {
                     self.shell.preview_modifier_held = held
@@ -1246,17 +1248,27 @@ impl CasparApp {
 
     fn panic(&mut self) {
         let now = self.started.elapsed().as_millis() as u64;
-        let targets: Vec<PanicTarget> = self
-            .data
-            .servers
-            .iter()
-            .map(|s| PanicTarget {
-                name: s.name.to_string(),
-                connected: s.connected,
-                channels: s.channels,
+        // With a database the device manager holds the servers and the
+        // locks, and the CLEARs go to the servers.
+        let cleared = if let Some(services) = self.services.as_ref() {
+            crate::panic::panic_clear_all(&mut self.shell, now, &services.core)
+        } else {
+            let targets: Vec<PanicTarget> = self
+                .data
+                .servers
+                .iter()
+                .map(|s| PanicTarget {
+                    name: s.name.to_string(),
+                    connected: s.connected,
+                    channels: s.channels,
+                })
+                .collect();
+            let locked = self.shell.locked.clone();
+            self.shell.panic(now, &targets, &|server, channel| {
+                crate::shell::locked_in(&locked, server, channel)
             })
-            .collect();
-        for (server, channel) in self.shell.panic(now, &targets) {
+        };
+        for (server, channel) in cleared {
             self.data
                 .activity
                 .push(format!("CLEAR {channel} on {server}"));
@@ -2136,7 +2148,7 @@ impl CasparApp {
 }
 
 /// Every setting in the database, as the window reads them.
-fn settings_from(services: &Services) -> Config {
+pub(crate) fn settings_from(services: &Services) -> Config {
     services
         .core
         .database
@@ -2233,5 +2245,108 @@ mod window_prompt_tests {
         app.restart_cancelled();
         assert!(!app.restarting);
         assert_eq!(app.shell.status[0].text, NOT_RESTARTED);
+    }
+}
+
+#[cfg(test)]
+mod sweep_tests {
+    //! Item 200: every menu command and hotkey action, run as the window
+    //! runs it, reaches a handler.
+
+    use super::*;
+    use crate::shortcuts::hotkeys::ROWS;
+    use caspar_rundown_io::FileDialog;
+
+    /// File dialogs that are always cancelled, so no native dialog opens.
+    struct Cancelled;
+
+    impl FileDialogs for Cancelled {
+        fn open(&mut self, _: &FileDialog) -> String {
+            String::new()
+        }
+        fn save(&mut self, _: &FileDialog) -> String {
+            String::new()
+        }
+    }
+
+    fn app() -> (egui::Context, CasparApp) {
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut app = CasparApp::new(
+            &cc,
+            Options {
+                config: Some(Config::schema_defaults()),
+                demo: true,
+                ..Default::default()
+            },
+        );
+        app.dialogs = Box::new(Cancelled);
+        (ctx, app)
+    }
+
+    fn commands_in(entries: &[Entry], out: &mut Vec<Command>) {
+        for entry in entries {
+            match entry {
+                Entry::Action { command, .. } => out.push(*command),
+                Entry::Submenu { entries, .. } => commands_in(entries, out),
+                Entry::OpenRecent => out.extend([Command::OpenRecent(0), Command::ClearOpenRecent]),
+                Entry::Separator => {}
+            }
+        }
+    }
+
+    /// Every action a menu entry or a shortcut can run.
+    fn every_action() -> Vec<Action> {
+        let mut commands = Vec::new();
+        for menu in menu::menu_bar() {
+            commands_in(&menu.entries, &mut commands);
+        }
+        let mut actions: Vec<Action> = commands.into_iter().map(Action::Command).collect();
+        actions.extend(ROWS.iter().map(|row| row.action));
+        actions.extend(shortcuts::FIXED.iter().map(|(_, action, _)| *action));
+        actions.sort();
+        actions.dedup();
+        actions
+    }
+
+    #[test]
+    fn every_command_and_action_has_a_handler() {
+        let mut unhandled = Vec::new();
+        for action in every_action() {
+            let (ctx, mut app) = app();
+            match action {
+                // The panic key never reaches `execute` (`apply_key_effects`).
+                Action::Command(Command::PanicClearAll) => {}
+                Action::Command(command) => {
+                    if !app.execute(&ctx, command) {
+                        unhandled.push(action);
+                    }
+                }
+                // Run by `apply_key_effects` itself.
+                Action::NextRundownTab | Action::PreviousRundownTab | Action::ShowSearch => {}
+                other => {
+                    if !crate::host::commands::run_action(other, &mut app.hosted, &ctx) {
+                        unhandled.push(other);
+                    }
+                }
+            }
+        }
+        assert_eq!(unhandled, Vec::<Action>::new());
+    }
+
+    #[test]
+    fn view_split_entries_split_the_rundown() {
+        let (ctx, mut app) = app();
+        app.execute(&ctx, Command::SplitHorizontal);
+        assert_eq!(
+            caspar_panel_rundown::RundownViewModel::view(&app.hosted.rundown.model).split,
+            Some(caspar_panel_rundown::model::SplitOrientation::Horizontal)
+        );
+        let (ctx, mut app) = self::app();
+        app.execute(&ctx, Command::SplitVertical);
+        assert_eq!(
+            caspar_panel_rundown::RundownViewModel::view(&app.hosted.rundown.model).split,
+            Some(caspar_panel_rundown::model::SplitOrientation::Vertical)
+        );
     }
 }

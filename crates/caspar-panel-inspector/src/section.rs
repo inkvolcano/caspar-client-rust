@@ -404,6 +404,16 @@ pub fn check(ui: &mut egui::Ui, value: &mut bool, text: &str, enabled: bool) -> 
     response.changed()
 }
 
+/// Lays out `add` in the width left on the row after `room` points, so a
+/// full-width field leaves space for the buttons that follow it in a
+/// horizontal row. Filled to the end instead, the buttons are pushed past the
+/// panel's edge, out of reach, and the panel grows wider every frame.
+pub fn leaving<R>(ui: &mut egui::Ui, room: f32, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let width = (ui.available_width() - room).max(40.0);
+    ui.allocate_ui(egui::vec2(width, ui.spacing().interact_size.y), add)
+        .inner
+}
+
 /// A line edit; `warn` draws the firebrick border.
 pub fn line_edit(
     ui: &mut egui::Ui,

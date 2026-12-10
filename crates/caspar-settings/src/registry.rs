@@ -283,6 +283,8 @@ mod backend {
     }
 
     impl RegistrySettings {
+        /// The keys `QSettings(organization, application)` reads, in its
+        /// order; fails without an organization, as `QSettings` has no path then.
         pub fn open(organization: &str, application: &str) -> io::Result<Self> {
             let paths = search_paths(organization, application);
             if paths.is_empty() {

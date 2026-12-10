@@ -117,11 +117,9 @@ they are listed rather than fixed here.
    is 200 px, not 290: MainWindow.ui sets the promoted `widgetLibrary`'s
    200 px minimum after LibraryWidget.ui's own 290 px. Column edges now
    match the C++ pictures within 2 px.
-5. **Rundown > Allow Remote Triggering is not ticked after opening a rundown
-   that allows it** (the smoke rundown has `<allowremotetriggering>true`; the
-   C++ menu shows the tick). The menu follows the focused tab's switch, so the
-   tab is opened with the switch off: a rundown-opening fault, not a drawing
-   one.
+5. **Rundown > Allow Remote Triggering was not ticked after opening a rundown
+   that allows it.** Fixed: the tab's player took the rundown's effects first
+   and the window dropped this one (`hosted.rs` now hands it back).
 6. **Opening a rundown from the command line** gives the C++ client a "New
    Rundown" tab plus the file's tab; the Rust window shows only the file's.
    Tabs are item 174's re-audit.

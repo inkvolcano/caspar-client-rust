@@ -588,8 +588,18 @@ impl<K: Copy + Ord> Engine<K> {
         let Some(update) = osc.receive(message, &movie.command.video_name) else {
             return out;
         };
+        // `file/time` counts from the start of the file, not from the in
+        // point. `elapsed` is measured from `file/clip`'s in point; before
+        // the first `file/clip` of a run (or from a server that sends none)
+        // the in point is the item's Seek.
+        let played = if update.total_clip > 0.0 {
+            update.elapsed
+        } else {
+            let seek = f64::from(movie.command.seek) / update.frames_per_second;
+            (update.time - seek).max(0.0)
+        };
         let this_run = run.is_none_or(|run| {
-            crate::osc::from_this_run(update.elapsed, now_ms.saturating_sub(run.started_ms))
+            crate::osc::from_this_run(played, now_ms.saturating_sub(run.started_ms))
         });
         if !this_run {
             out.push(Output::MovieProgress { item: key, update });

@@ -116,7 +116,7 @@ Timeout and error columns are the C++ arguments (`on` = the time triggers' armed
 | `app.rs` startup | `Unable to open database: ...` (sticky, important) | C++ logs `qCritical` and goes on without saying so on screen; kept (an operator should see it) |
 | `host/rundown_file.rs` recovery | `N more recovered rundowns need a tab of their own: kept for the next start` (20 s, important) | the Rust window has one rundown tab for now; goes when tabs land (`caspar-rundown-tabs`) |
 | `host/repository.rs` | repository download that does not parse (5 s, important) | C++ only leaves the paste error in `lastParseError` and shows an empty rundown; kept as a visible warning |
-| `app.rs`, `hosted.rs`, `rundown_vm.rs`, `host/inspector.rs` | `<what>: waits for the part of the client that does it` (3 s) | stand-ins for wiring not done yet; each is a gap below. **Removed** in this pass: `Opening <path> needs the rundown file port; not opened.` (Rundown Versions' Open in a New Tab now opens the file) |
+| `hosted.rs`, `rundown_vm.rs`, `host/inspector.rs` | `<what>: waits for the part of the client that does it` (3 s) | stand-ins for wiring not done yet; each is a gap below. **Removed** in this pass: `Opening <path> needs the rundown file port; not opened.` (Rundown Versions' Open in a New Tab now opens the file) |
 
 ## Server Status panel
 
@@ -177,4 +177,4 @@ Left to other threads:
   ...`); their status messages, whose timeouts are fixed here, show once they run: PR #159.
 - Other `waits for ...` stand-ins still in the window: dragging between rundowns, dropping presets,
   stored data on a template row, rundown tab moves (`rundown_vm.rs`), Inspector Invoke/Update without a
-  playout taker (`host/inspector.rs`), menu commands and hotkey actions nothing handles (`app.rs`).
+  playout taker (`host/inspector.rs`). Menu commands and hotkey actions (`app.rs`): **removed** in item 200; every command and action has a handler, which `app::sweep_tests::every_command_and_action_has_a_handler` checks, and one added without a handler is a log warning, not a status line.
