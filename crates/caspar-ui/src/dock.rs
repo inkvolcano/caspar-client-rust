@@ -1270,43 +1270,106 @@ impl PanelDock {
         self.drag.is_some()
     }
 
-    fn column_min_width(&self, index: usize) -> f32 {
-        let min = |tab: &Tab| match tab {
+    /// A panel's minimum width ([`min_width`], the Clock wider when its two
+    /// cards sit side by side).
+    fn panel_min_width(&self, tab: &Tab) -> f32 {
+        match tab {
             Tab::Panel(id) if self.clock_side_by_side && id == "Clock" => {
                 CLOCK_SIDE_BY_SIDE_MIN_WIDTH.max(min_width(tab))
             }
             _ => min_width(tab),
-        };
-        let stack_min = |items: &[ColumnItem]| {
-            items
-                .iter()
-                .filter_map(|i| match i {
-                    ColumnItem::Panel(slot) => Some(min(&Tab::Panel(slot.id.clone()))),
-                    ColumnItem::Stretch => None,
-                })
-                .fold(0.0, f32::max)
-        };
+        }
+    }
+
+    /// A stack's minimum width: its widest panel's.
+    fn stack_min_width(&self, items: &[ColumnItem]) -> f32 {
+        items
+            .iter()
+            .filter_map(|i| match i {
+                ColumnItem::Panel(slot) => Some(self.panel_min_width(&Tab::Panel(slot.id.clone()))),
+                ColumnItem::Stretch => None,
+            })
+            .fold(0.0, f32::max)
+    }
+
+    /// The minimum width of each of the `count` sub-columns of a spanned
+    /// group. Each segment row is a `QSplitter` (`MainWindow::rebuildLayout`),
+    /// which never gives a child less than its minimum, so a sub-column is
+    /// at least its widest stack's minimum in any segment row. A span cell
+    /// is a `QGridLayout` cell across several grid columns: its minimum is
+    /// spread over them, the spacing between them counted.
+    fn segment_min_widths(&self, rows: &[CompoundRow], count: usize) -> Vec<f32> {
+        let mut mins = vec![0.0f32; count];
+        for row in rows {
+            match row {
+                CompoundRow::Segment { columns, .. } => {
+                    for (c, items) in columns.iter().enumerate().take(count) {
+                        mins[c] = mins[c].max(self.stack_min_width(items));
+                    }
+                }
+                CompoundRow::Span {
+                    panel: Some(slot),
+                    start,
+                    span,
+                    ..
+                } => {
+                    let span = (*span).max(1);
+                    let total = self.panel_min_width(&Tab::Panel(slot.id.clone()));
+                    let each = ((total - GRID_SPACING * (span - 1) as f32) / span as f32).max(0.0);
+                    for m in mins.iter_mut().skip(*start).take(span) {
+                        *m = m.max(each);
+                    }
+                }
+                _ => {}
+            }
+        }
+        mins
+    }
+
+    /// How many sub-columns spanned column `index` has.
+    fn segment_count(rows: &[CompoundRow]) -> usize {
+        rows.iter()
+            .find_map(|r| match r {
+                CompoundRow::Segment { columns, .. } => Some(columns.len()),
+                _ => None,
+            })
+            .unwrap_or(1)
+            .max(
+                rows.iter()
+                    .filter_map(|r| match r {
+                        CompoundRow::Span { start, span, .. } => Some(start + span),
+                        _ => None,
+                    })
+                    .max()
+                    .unwrap_or(1),
+            )
+    }
+
+    /// The sub-column minimums of column `index` (empty when it is not a
+    /// spanned group).
+    fn column_segment_mins(&self, index: usize) -> Vec<f32> {
         match &self.layout.columns[index].content {
-            ColumnContent::Main { simple_mode } => min(if *simple_mode {
+            ColumnContent::Compound { rows } => {
+                self.segment_min_widths(rows, Self::segment_count(rows))
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    fn column_min_width(&self, index: usize) -> f32 {
+        match &self.layout.columns[index].content {
+            ColumnContent::Main { simple_mode } => self.panel_min_width(if *simple_mode {
                 &Tab::SimpleMode
             } else {
                 &Tab::Rundown
             }),
             ColumnContent::Empty => 0.0,
-            ColumnContent::Side { items } => stack_min(items),
-            ColumnContent::Compound { rows } => rows
-                .iter()
-                .map(|row| match row {
-                    CompoundRow::Span {
-                        panel: Some(slot), ..
-                    } => min(&Tab::Panel(slot.id.clone())),
-                    CompoundRow::Segment { columns, .. } => {
-                        columns.iter().map(|c| stack_min(c)).sum::<f32>()
-                            + SPLITTER_HANDLE * columns.len().saturating_sub(1) as f32
-                    }
-                    _ => 0.0,
-                })
-                .fold(0.0, f32::max),
+            ColumnContent::Side { items } => self.stack_min_width(items),
+            ColumnContent::Compound { rows } => {
+                let mins = self.segment_min_widths(rows, Self::segment_count(rows));
+                mins.iter().sum::<f32>()
+                    + SPLITTER_HANDLE.max(GRID_SPACING) * mins.len().saturating_sub(1) as f32
+            }
         }
     }
 
@@ -1485,29 +1548,38 @@ impl PanelDock {
     }
 
     /// The sub-column widths of spanned column `index`, `count` of them in
-    /// `width` pixels.
+    /// `width` pixels: the stored shares (or even ones), then no sub-column
+    /// below its minimum ([`Self::segment_min_widths`]), as `QSplitter` keeps it.
     fn segment_widths(&self, index: usize, count: usize, width: f32) -> Vec<f32> {
         let handles = SPLITTER_HANDLE * count.saturating_sub(1) as f32;
         let room = (width - handles).max(0.0);
+        let mut out = None;
         if let Some(stored) = self.segments.get(&index) {
             if stored.len() == count {
                 let total: f32 = stored.iter().sum();
                 if total > 0.0 {
-                    let mut out: Vec<f32> =
+                    let mut widths: Vec<f32> =
                         stored.iter().map(|w| (w / total * room).floor()).collect();
-                    let used: f32 = out.iter().sum();
-                    if let Some(last) = out.last_mut() {
+                    let used: f32 = widths.iter().sum();
+                    if let Some(last) = widths.last_mut() {
                         *last += room - used;
                     }
-                    return out;
+                    out = Some(widths);
                 }
             }
         }
-        // Even shares; the last takes the rounding.
-        let share = (room / count.max(1) as f32).floor();
-        let mut out = vec![share; count];
-        if let Some(last) = out.last_mut() {
-            *last = room - share * (count - 1) as f32;
+        let mut out = out.unwrap_or_else(|| {
+            // Even shares; the last takes the rounding.
+            let share = (room / count.max(1) as f32).floor();
+            let mut widths = vec![share; count];
+            if let Some(last) = widths.last_mut() {
+                *last = room - share * (count.max(1) - 1) as f32;
+            }
+            widths
+        });
+        let mins = self.column_segment_mins(index);
+        if mins.len() == out.len() {
+            keep_minimums(&mut out, &mins);
         }
         out
     }
@@ -1546,8 +1618,18 @@ impl PanelDock {
             lefts.push(x);
             x += w + SPLITTER_HANDLE;
         }
-        // The grid's own columns are even (stretch 1 each, 4 px apart).
+        // The grid's own columns are even (stretch 1 each, 4 px apart), but a
+        // QGridLayout column is never narrower than its widest cell's minimum.
         let grid_share = (rect.width() - GRID_SPACING * (count - 1) as f32) / count as f32;
+        let mut grid = vec![grid_share; count];
+        let mins = self.segment_min_widths(rows, count);
+        keep_minimums(&mut grid, &mins);
+        let mut grid_lefts = Vec::with_capacity(count + 1);
+        let mut gx = rect.left();
+        for w in &grid {
+            grid_lefts.push(gx);
+            gx += w + GRID_SPACING;
+        }
         // Each row as one item of the grid's rows, chrome included.
         let mut items: Vec<BoxItem> = Vec::new();
         let mut boxes: Vec<Option<Vec<ColumnBoxes>>> = Vec::new();
@@ -1643,11 +1725,10 @@ impl PanelDock {
                     span,
                     ..
                 } => {
-                    let left =
-                        rect.left() + grid_share * *start as f32 + GRID_SPACING * *start as f32;
-                    let right = left
-                        + grid_share * *span as f32
-                        + GRID_SPACING * span.saturating_sub(1) as f32;
+                    let first = (*start).min(count - 1);
+                    let last = (start + span).saturating_sub(1).clamp(first, count - 1);
+                    let left = grid_lefts[first];
+                    let right = grid_lefts[last] + grid[last];
                     let handle = !slot.collapsed;
                     let panel_h = if handle { h - RESIZE_HANDLE } else { *h };
                     geometry.pieces.push(Piece::Panel {
@@ -1742,7 +1823,12 @@ impl PanelDock {
                     return;
                 }
                 let pair = widths[*left] + widths[right];
-                let new_left = (drag.start + delta).clamp(0.0, pair).round();
+                // QSplitter stops a handle where either child reaches its minimum.
+                let mins = self.column_segment_mins(*column);
+                let min_left = mins.get(*left).copied().unwrap_or(0.0);
+                let min_right = mins.get(right).copied().unwrap_or(0.0);
+                let high = (pair - min_right).max(min_left.min(pair));
+                let new_left = (drag.start + delta).clamp(min_left.min(high), high).round();
                 widths[*left] = new_left;
                 widths[right] = pair - new_left;
                 self.segments.insert(*column, widths);
@@ -1897,6 +1983,41 @@ impl PanelDock {
             _ => 1,
         };
         self.segment_widths(column, count, rect.width())
+    }
+}
+
+/// Raises every width below its minimum to it and takes the difference from
+/// the others, in proportion to what each has above its own minimum, as a
+/// `QSplitter` or `QGridLayout` short of room does. When the minimums do not
+/// fit, every width is its minimum and the row overflows, as in Qt.
+fn keep_minimums(widths: &mut [f32], mins: &[f32]) {
+    let deficit: f32 = widths.iter().zip(mins).map(|(w, m)| (m - w).max(0.0)).sum();
+    if deficit <= 0.0 {
+        return;
+    }
+    let slack: f32 = widths.iter().zip(mins).map(|(w, m)| (w - m).max(0.0)).sum();
+    if slack <= deficit {
+        widths.copy_from_slice(mins);
+        return;
+    }
+    let total: f32 = widths.iter().sum();
+    for (w, m) in widths.iter_mut().zip(mins) {
+        if *w < *m {
+            *w = *m;
+        } else {
+            *w -= ((*w - m) / slack * deficit).floor();
+        }
+    }
+    // Rounding: the widest above its minimum keeps the total.
+    let now: f32 = widths.iter().sum();
+    if let Some((i, _)) = widths
+        .iter()
+        .zip(mins)
+        .enumerate()
+        .map(|(i, (w, m))| (i, w - m))
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+    {
+        widths[i] += total - now;
     }
 }
 
@@ -2964,6 +3085,48 @@ mod tests {
                 ..
             }
         )));
+    }
+
+    /// A sub-column of a spanned group never goes below its panels' minimum
+    /// (each segment row is a QSplitter, which keeps children at their
+    /// minimumSizeHint), and a span cell's minimum is spread over the grid
+    /// columns it covers (deep review of #365). The Library's 200 px
+    /// minimum beside a Live panel in a 400 px group: even shares would give
+    /// each sub-column about 197 px.
+    #[test]
+    fn spanned_sub_columns_keep_their_panels_minimum_width() {
+        let d = dock(&[
+            ("LayoutColumnOrder", "panel1,panel2,mainwindow"),
+            ("LayoutPanel1", "Clock,Preview,Library"),
+            ("LayoutPanel2", "Live"),
+            ("PanelSpan_Preview", "1"),
+        ]);
+        let g = d.geometry(window(), Chrome::DEFAULT);
+        let library = rect(&g, "Library");
+        assert!(
+            library.width() >= min_width(&Tab::Panel("Library".into())),
+            "Library {}",
+            library.width()
+        );
+        // The group as a whole is at least both minimums and the handle.
+        assert!(g.columns[0].width() >= 200.0 + 200.0 + SPLITTER_HANDLE);
+        // A drag cannot squeeze a sub-column below its minimum.
+        let mins = d.column_segment_mins(0);
+        assert_eq!(mins.len(), 2);
+        assert!(mins.iter().all(|m| *m >= 200.0), "{mins:?}");
+    }
+
+    #[test]
+    fn keep_minimums_takes_the_difference_from_the_others() {
+        let mut w = [150.0, 300.0, 250.0];
+        keep_minimums(&mut w, &[200.0, 0.0, 0.0]);
+        assert_eq!(w[0], 200.0);
+        assert_eq!(w.iter().sum::<f32>(), 700.0);
+        assert!(w[1] < 300.0 && w[2] < 250.0, "{w:?}");
+        // No room: every width at its minimum (the row overflows, as in Qt).
+        let mut w = [100.0, 100.0];
+        keep_minimums(&mut w, &[150.0, 120.0]);
+        assert_eq!(w, [150.0, 120.0]);
     }
 
     /// A spanned panel between two segment rows: each row's splitter is a
