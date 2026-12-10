@@ -1302,6 +1302,42 @@ fn rundown_search_bar_matches_the_original() {
     }
 }
 
+/// Opening the split with text in the search bar searches again
+/// (`splitView` calls `searchTextChanged`), and that landing, like every
+/// other, ends with the focus in the search field.
+#[test]
+fn the_search_after_opening_the_split_focuses_the_field() {
+    let mut s = SearchWindow::open();
+    s.step("key Ctrl+F");
+    s.step("type ending");
+    assert_eq!(s.w.active_tab(), Some(s.b));
+    // A to the front, a row of it clicked: the tree has the focus.
+    let ws = s.w.app.hosted().rundown.model.workspace();
+    let index = ws
+        .pane_tabs(caspar_rundown_tabs::PaneId::Primary)
+        .iter()
+        .position(|t| *t == s.a)
+        .expect("A");
+    caspar_panel_rundown::RundownViewModel::apply(
+        &mut s.w.app.hosted().rundown.model,
+        caspar_panel_rundown::model::RundownAction::SelectTab { pane: 0, index },
+    );
+    s.w.frames(2);
+    s.step("click row One");
+    assert!(s.state().contains("focus=tree:A"), "{}", s.state());
+    s.w.press("Ctrl+\\");
+    s.w.frames(3);
+    let state = s.state();
+    assert!(
+        state.contains("current=Ending"),
+        "landed on Ending: {state}"
+    );
+    assert!(
+        state.contains("focus=field"),
+        "the field has the focus: {state}"
+    );
+}
+
 struct SearchWindow {
     w: Window,
     a: caspar_rundown_tabs::TabId,

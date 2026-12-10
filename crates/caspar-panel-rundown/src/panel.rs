@@ -410,6 +410,11 @@ fn search_bar(
                     .data_mut(|d| d.insert_temp(stable_id("rundown-search-buttons"), (prev, next)));
                 if let Some(hit) = reveal.filter(|hit| SearchState::shown_in(&view.panes, hit)) {
                     state.search.landed();
+                    // navigateToSearchResult ends every landing with
+                    // searchLineEdit->setFocus(): after typing, Return, an
+                    // arrow, and the search again when the split opens or
+                    // closes.
+                    response.request_focus();
                     actions.push(RundownAction::Reveal {
                         pane: hit.pane,
                         tab: hit.tab,
