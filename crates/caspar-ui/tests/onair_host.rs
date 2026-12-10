@@ -287,6 +287,53 @@ fn play_writes_to_the_server_and_the_duration_stops_later() {
     assert_eq!(onair.next_due(), None);
 }
 
+// difference: ui/file-dialogs-do-not-stop-playout
+#[test]
+fn a_file_dialog_left_open_does_not_move_a_timer() {
+    use caspar_ui::picker::{Picker, Request};
+    // A dialog the operator leaves up for longer than the item's Duration:
+    // the native dialog blocks a thread of its own, never the window's.
+    let mut picker = Picker::new(Box::new(|_: &Request| {
+        let (send, receive) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(1500));
+            let _ = send.send(None);
+        });
+        receive
+    }));
+    let servers = FakeServers::default();
+    let outside = outside(&servers, None);
+    let mut onair = host();
+    let (mut rundown, ids) = rundown(vec![still("LOGO", 500)]);
+    rundown.select(Some(ids[0]), &ids[..1]);
+    onair.execute(
+        &mut rundown,
+        &outside,
+        PlayoutType::Play,
+        ActionSource::KeyPress,
+        None,
+        false,
+    );
+    onair.frame(&mut rundown, &outside, Vec::new());
+    assert!(servers.take()[0].starts_with("PLAY 1-20"));
+    let request = Request::open_file("Open Rundown");
+    let mut stopped_at = None;
+    // Frames every 10 ms, each asking again for the dialog, as the window does.
+    for frame in 1..=100u64 {
+        let asked = std::time::Instant::now();
+        assert!(picker.ask(&request).is_pending());
+        assert!(asked.elapsed() < std::time::Duration::from_millis(50));
+        onair.advance(10);
+        onair.frame(&mut rundown, &outside, Vec::new());
+        if servers.take().iter().any(|c| c == "STOP 1-20") {
+            stopped_at = Some(frame * 10);
+            break;
+        }
+    }
+    assert!(picker.is_open(), "the dialog is still up");
+    assert_eq!(stopped_at, Some(500), "the Duration ran out on time");
+}
+
 #[test]
 fn effects_taken_by_someone_else_are_played() {
     let servers = FakeServers::default();
