@@ -49,6 +49,9 @@ struct ViewState {
     /// See [`RundownPanel::set_release_outline`].
     release_outline: Option<Color32>,
     double_tap: keys::DoubleTap,
+    /// The Custom Delay... dialog while it is open: the tab it was opened
+    /// on and the number in it.
+    auto_loop_dialog: Option<(TabId, i32)>,
 }
 
 /// How wide the outline over a row a held release hotkey will fire is
@@ -118,9 +121,58 @@ impl<M: RundownViewModel> RundownPanel<M> {
                 }
             }
         }
+        custom_delay_dialog(ui.ctx(), &mut state.auto_loop_dialog, &mut actions);
         for action in actions {
             model.apply(action);
         }
+    }
+}
+
+/// `autoLoopDelayCustomTriggered`'s `QInputDialog::getInt`: OK sets the
+/// number on the selected rows (as Every N seconds does), Cancel or Esc
+/// does nothing.
+fn custom_delay_dialog(
+    ctx: &egui::Context,
+    dialog: &mut Option<(TabId, i32)>,
+    actions: &mut Vec<RundownAction>,
+) {
+    use menus::custom_delay;
+    let Some((tab, value)) = dialog.as_mut() else {
+        return;
+    };
+    let (tab, mut done, mut ok) = (*tab, false, false);
+    let modal =
+        egui::Modal::new(egui::Id::unique("rundown_auto_loop_custom_delay")).show(ctx, |ui| {
+            ui.heading(custom_delay::TITLE);
+            ui.label(custom_delay::LABEL);
+            let field = ui.add(
+                egui::DragValue::new(value)
+                    .range(custom_delay::MIN..=custom_delay::MAX)
+                    .speed(1),
+            );
+            if field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                (done, ok) = (true, true);
+            }
+            ui.horizontal(|ui| {
+                if ui.button("OK").clicked() {
+                    (done, ok) = (true, true);
+                }
+                if ui.button("Cancel").clicked() {
+                    done = true;
+                }
+            });
+        });
+    if modal.should_close() {
+        done = true;
+    }
+    if done {
+        if ok {
+            actions.push(RundownAction::ContextMenu {
+                tab,
+                command: ContextCommand::SetAutoLoopDelay(*value),
+            });
+        }
+        *dialog = None;
     }
 }
 
@@ -1404,7 +1456,8 @@ fn row_ui(
     }
 
     let context_response = response.clone();
-    context_response.context_menu(|ui| context_menu(ui, tab, actions));
+    let dialog = &mut state.auto_loop_dialog;
+    context_response.context_menu(|ui| context_menu(ui, tab, actions, dialog));
 
     full
 }
@@ -1493,10 +1546,15 @@ fn decode_base64(text: &str) -> Option<Vec<u8>> {
 }
 
 /// The row context menu, with the enable rules for the tab's selection.
-fn context_menu(ui: &mut Ui, tab: &RundownTab, actions: &mut Vec<RundownAction>) {
-    // The model owns auto-loop settings; until it reports them the submenu
-    // starts from the defaults the original shows for a fresh item.
-    let s = menus::context_menu_state(tab, |_| None);
+fn context_menu(
+    ui: &mut Ui,
+    tab: &RundownTab,
+    actions: &mut Vec<RundownAction>,
+    auto_loop_dialog: &mut Option<(TabId, i32)>,
+) {
+    // The model reports the rows' auto-loop settings; a row it leaves out
+    // shows the defaults the original shows for a fresh item.
+    let s = menus::context_menu_state(tab, |id| tab.auto_loops.get(&id).cloned());
     let id = tab.id;
     let pick = |ui: &mut Ui,
                 actions: &mut Vec<RundownAction>,
@@ -1663,10 +1721,9 @@ fn context_menu(ui: &mut Ui, tab: &RundownTab, actions: &mut Vec<RundownAction>)
             }
             ui.separator();
             if ui.button("Custom Delay...").clicked() {
-                actions.push(RundownAction::ContextMenu {
-                    tab: tab.id,
-                    command: ContextCommand::CustomAutoLoopDelay,
-                });
+                // Seeded with the first selected row's delay, as the
+                // submenu's ticks are.
+                *auto_loop_dialog = Some((tab.id, menus::custom_delay::start(s.auto_loop_delay)));
                 ui.close();
             }
         });
