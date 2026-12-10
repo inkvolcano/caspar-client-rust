@@ -325,7 +325,10 @@ cargo doc --workspace --no-deps --open
 
 Versions shared by several crates live in `[workspace.dependencies]`; see
 [dependencies.md](dependencies.md) for the rules, the feature flags and how
-test-only code is kept out of release builds.
+test-only code is kept out of release builds, and for Dependabot and the
+MSRV (`rust-version`, checked by the `msrv` CI job). Upgrading egui or
+egui_dock is a port of its own: see [upgrading-egui.md](upgrading-egui.md),
+including how to check the panels visually.
 ## Releases
 
 Version numbers, the build number (which continues the C++ client's) and the
