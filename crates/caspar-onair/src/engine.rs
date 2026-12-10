@@ -133,6 +133,26 @@ impl<K: Copy + Ord> Engine<K> {
         out
     }
 
+    /// `executePlay` on the item's widget, called directly: what its play
+    /// timer runs, with no delay, no scheduler and nothing cancelled. The
+    /// Inspector's live preview of a mixer value does this
+    /// (`EventManager::preview`).
+    pub fn execute_play(
+        &mut self,
+        key: K,
+        device: &str,
+        fresh: PlayItem,
+        env: &dyn Env,
+        now_ms: u64,
+    ) -> Vec<Output<K>> {
+        self.set_item(key, device, fresh);
+        let mut out = Vec::new();
+        self.with_item(key, env, now_ms, &mut out, |item, ctx, outside| {
+            Some(item.fire(TimerKind::Play(SchedulerId::Main), ctx, outside))
+        });
+        out
+    }
+
     /// When the next timer is due.
     pub fn next_deadline(&self) -> Option<u64> {
         self.timers.next_deadline()

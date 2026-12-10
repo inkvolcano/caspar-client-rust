@@ -17,3 +17,4 @@ caspar-amcp = { path = "../caspar-amcp" }
 
 [dev-dependencies]
 tokio = { version = "1.54.1", features = ["sync", "time", "rt", "rt-multi-thread", "macros", "net", "io-util", "test-util"] }
+tempfile = "3"

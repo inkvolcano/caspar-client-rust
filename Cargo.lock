@@ -794,6 +794,7 @@ dependencies = [
  "caspar-playout",
  "caspar-rundown",
  "chrono",
+ "tempfile",
  "tokio",
  "tracing",
 ]
