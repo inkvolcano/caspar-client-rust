@@ -30,8 +30,9 @@ env:
   VERSION: ${{ inputs.version || 'v0.0.0-0' }}
   CARGO_TERM_COLOR: always
   # Where the build's Check for Updates looks (ClientRelease::allowedSources,
-  # fixed at compile time): the repository the release is published to.
-  CASPAR_UPDATE_SOURCE: ${{ vars.RELEASE_REPO || github.repository }}
+  # fixed at compile time): the repository the release is published to first,
+  # then both places releases go, so a build keeps updating if they move.
+  CASPAR_UPDATE_SOURCE: ${{ vars.RELEASE_REPO || github.repository }},inkvolcano/casparcg-builds,inkvolcano/caspar-client-rust
 
 jobs:
   linux:

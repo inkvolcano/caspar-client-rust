@@ -8,13 +8,13 @@
 #![deny(missing_docs)]
 
 pub mod animation;
-pub mod deps;
 pub mod format;
 pub mod keys;
 pub mod markers;
 pub mod menus;
 pub mod model;
 pub mod open_from_url;
+pub mod palette;
 pub mod panel;
 pub mod qt;
 pub mod rows;

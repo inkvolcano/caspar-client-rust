@@ -11,7 +11,7 @@
 //! the documented one-line form; `"sets": "COLUMN[:digit]"` names the member-row
 //! test for templates with variable-length sets.
 
-use crate::deps::template_scan;
+use caspar_common::template_scan;
 use regex::Regex;
 use std::path::Path;
 use std::sync::OnceLock;

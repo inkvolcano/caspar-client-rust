@@ -14,11 +14,11 @@ use std::time::Duration;
 
 use serde_json::{json, Map, Value};
 
-use crate::deps::server_releases::{json_bool, json_str};
-use crate::deps::template_rules;
 use crate::deps::{Settings, TemplateSource};
 use crate::http::{self, Http, Request};
+use crate::json::{json_bool, json_str};
 use crate::platform;
+use caspar_ops::template_installer as template_rules;
 
 /// A handful of small JSON calls and one blob per file: a stall this long is
 /// a fault, not a slow link.
@@ -375,7 +375,7 @@ impl RepoPublisher {
             if !template_rules::is_safe_segment(pack) {
                 continue;
             }
-            let local = template_rules::pack_digests(&root, pack);
+            let local = template_rules::pack_digests(&root, pack, true);
             if local.is_empty() {
                 continue;
             }

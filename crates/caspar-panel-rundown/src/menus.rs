@@ -286,7 +286,7 @@ pub fn context_menu_state(
 
     if selected.len() == 1 {
         if let Some(item) = current {
-            let name = crate::deps::palette::color_name(&item.color);
+            let name = crate::palette::color_name(&item.color);
             s.checked_color = (!name.is_empty()).then_some(name);
         }
     }
@@ -479,7 +479,7 @@ mod tests {
 
     #[test]
     fn colour_lookup_both_ways() {
-        use crate::deps::palette::{color_for_name, color_name};
+        use crate::palette::{color_for_name, color_name};
         assert_eq!(color_name("rgba(220, 50, 50, 128)"), "Bright Red");
         assert_eq!(color_name("Transparent"), "");
         assert_eq!(color_for_name("Charcoal"), "rgba(60, 60, 75, 160)");

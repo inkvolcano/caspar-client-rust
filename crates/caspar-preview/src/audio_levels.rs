@@ -2,9 +2,9 @@
 //! channel, each with eight meters and the channel's loudness readout.
 
 use crate::audio_meter::{self, AudioMeter};
-use crate::deps::{global, is_panel_collapsed, now_ms, set_panel_collapsed, Services};
 use crate::loudness_monitor::LoudnessMonitors;
 use crate::loudness_readout::{self, LoudnessReadout};
+use crate::services::{global, is_panel_collapsed, now_ms, set_panel_collapsed, Services};
 use crate::widgets;
 use egui::Ui;
 use std::sync::Arc;
@@ -29,7 +29,7 @@ pub struct Tab {
 
 /// The tab labels `rebuildTabs` makes: `"CH n"` with one server, `"<name> CHn"`
 /// with several, and one placeholder tab with none.
-pub fn tab_labels(models: &[crate::deps::DeviceModel]) -> Vec<(String, String, i32)> {
+pub fn tab_labels(models: &[crate::services::DeviceModel]) -> Vec<(String, String, i32)> {
     let multiple = models.len() > 1;
     let mut labels = Vec::new();
     for model in models {
@@ -202,8 +202,8 @@ impl AudioLevelsPanel {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::mock::Mocks;
-    use crate::deps::Settings;
+    use crate::services::mock::Mocks;
+    use crate::services::Settings;
 
     fn panel(mocks: &Mocks) -> AudioLevelsPanel {
         AudioLevelsPanel::new(

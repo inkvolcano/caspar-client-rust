@@ -382,22 +382,26 @@ mod tests {
 
     #[test]
     fn the_sizing_modes_are_the_ones_the_dialog_already_showed() {
-        for (id, mode) in [
-            ("AudioLevels", "fixed"),
-            ("Preview", "resizable"),
-            ("Library", "expanding"),
-            ("Inspector", "expanding"),
-            ("Activity", "expanding"),
-            ("ServerStatus", "fixed"),
-            ("TriggerBanks", "fixed"),
-            ("Live", "resizable"),
-            ("NDI", "resizable"),
-            ("Sheets", "resizable"),
-            ("SimpleInspector", "resizable"),
-            ("Clock", "fixed"),
-            ("StatusBar", "fixed"),
+        for (id, mode, what) in [
+            ("AudioLevels", "fixed", "Audio Levels is fixed"),
+            ("Preview", "resizable", "Preview is resizable"),
+            ("Library", "expanding", "Library expands"),
+            ("Inspector", "expanding", "Inspector expands"),
+            ("Activity", "expanding", "Activity expands"),
+            ("ServerStatus", "fixed", "Server Status is fixed"),
+            ("TriggerBanks", "fixed", "Trigger Banks is fixed"),
+            ("Live", "resizable", "Live is resizable"),
+            ("NDI", "resizable", "NDI is resizable"),
+            ("Sheets", "resizable", "Google Sheets is resizable"),
+            (
+                "SimpleInspector",
+                "resizable",
+                "Simple Inspector is resizable",
+            ),
+            ("Clock", "fixed", "Clock is fixed"),
+            ("StatusBar", "fixed", "the Status Bar is fixed"),
         ] {
-            assert_eq!(default_size_mode(id), mode, "{id} is {mode}");
+            assert_eq!(default_size_mode(id), mode, "{what}");
         }
     }
 

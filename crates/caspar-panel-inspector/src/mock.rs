@@ -10,7 +10,7 @@ use crate::deps::{
 use crate::section::Selection;
 
 #[derive(Default)]
-/// An [`InspectorHost`](crate::deps::InspectorHost) over plain data, for tests and the example.
+/// An [`InspectorHost`] over plain data, for tests and the example.
 pub struct MockHost {
     /// Items: kind and properties.
     pub items: HashMap<ItemId, (ItemKind, BTreeMap<String, Value>)>,

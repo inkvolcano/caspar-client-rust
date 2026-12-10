@@ -2,7 +2,7 @@
 //! a row that flashes white and settles to the channel's colour when the item
 //! plays, and the colours the original styles it with.
 
-use crate::deps::channel_color::ChannelColorSettings;
+use crate::palette::channel_color::ChannelColorSettings;
 use crate::qt::{parse_qcolor, Rgba};
 
 /// The flash runs 350 ms, its value falling linearly from 255 to 0.

@@ -27,7 +27,7 @@ pub struct TargetRow {
     pub send: bool,
     /// The name shown in the log.
     pub name: String,
-    /// What the operator typed: host[:port], a relay URL or a GitHub address.
+    /// What the operator typed: `host[:port]`, a relay URL or a GitHub address.
     pub address: String,
     /// The client's push token, or the relay's or GitHub's access token.
     pub token: String,

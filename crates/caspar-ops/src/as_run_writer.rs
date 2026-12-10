@@ -47,7 +47,7 @@ pub fn server_name_of(devices: &dyn Devices, address: &str, port: u16) -> String
     devices
         .models()
         .into_iter()
-        .find(|d| d.address == address && d.port == port)
+        .find(|d| d.address == address && d.port == i32::from(port))
         .map(|d| d.name)
         .unwrap_or_else(|| format!("{address}:{port}"))
 }

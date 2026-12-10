@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<items>
+	<allowremotetriggering>true</allowremotetriggering>
+	<item>
+		<type>STILL</type>
+		<label>Line one</label>
+		<name>LOGO</name>
+		<note>first
+second</note>
+	</item>
+</items>

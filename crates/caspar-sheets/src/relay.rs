@@ -13,9 +13,13 @@
 //! its signals become return values, and `progress` lines go to a broadcast
 //! channel ([`RelayClient::subscribe`]).
 
-use crate::deps::{self, check_in_target, Settings, TemplatePacks};
 use crate::qjson;
 use crate::resolver::percent_encode;
+use crate::settings::Settings;
+use crate::template_packs::{self, TemplatePacks};
+use caspar_common::check_in_target;
+use caspar_common::git_blob_sha::git_blob_sha_of as git_blob_sha;
+use caspar_ops::template_installer::{host_name as machine_host_name, pretty_product_name};
 use md5::Md5;
 use serde_json::{json, Map, Value};
 use sha1::{Digest, Sha1};
@@ -271,7 +275,7 @@ pub fn packs_for_machine(
 
 /// The packs `assignments` give this machine.
 pub fn assigned_packs(assignments: &Map<String, Value>) -> Vec<String> {
-    assigned_packs_for(assignments, &deps::machine_host_name())
+    assigned_packs_for(assignments, &machine_host_name())
 }
 
 /// The packs this machine follows: chosen locally or assigned.
@@ -279,12 +283,12 @@ pub fn packs_for_this_machine(
     settings: &dyn Settings,
     assignments: &Map<String, Value>,
 ) -> Vec<String> {
-    packs_for_machine(settings, assignments, &deps::machine_host_name())
+    packs_for_machine(settings, assignments, &machine_host_name())
 }
 
 /// Whether `assignments` names this machine.
 pub fn source_names_this_machine(assignments: &Map<String, Value>) -> bool {
-    source_names_machine(assignments, &deps::machine_host_name())
+    source_names_machine(assignments, &machine_host_name())
 }
 
 fn contains_case_insensitive(list: &[String], name: &str) -> bool {
@@ -303,7 +307,7 @@ pub fn pack_of_tree_path(path: &str) -> String {
         return String::new();
     }
     let pack = &path[..slash];
-    if pack.starts_with('.') || !deps::is_safe_segment(pack) {
+    if pack.starts_with('.') || !template_packs::is_safe_segment(pack) {
         return String::new();
     }
     pack.to_string()
@@ -426,7 +430,7 @@ impl RelayClient {
             progress: broadcast::channel(1024).0,
             version: Arc::new(Mutex::new((String::new(), String::new()))),
             timer: Arc::new(Mutex::new(None)),
-            host: Arc::new(deps::machine_host_name()),
+            host: Arc::new(machine_host_name()),
         }
     }
 
@@ -785,10 +789,10 @@ impl RelayClient {
                 let file = qjson::object(Some(entry));
                 let path = qjson::to_string(file.get("path")).replace('\\', "/");
                 let sha1 = qjson::to_string(file.get("sha1"));
-                if path.is_empty() || sha1.is_empty() || deps::is_protected(&path) {
+                if path.is_empty() || sha1.is_empty() || template_packs::is_protected(&path) {
                     continue;
                 }
-                if !deps::is_safe_relative_path(&path) {
+                if !template_packs::is_safe_relative_path(&path) {
                     self.say(&format!("  {name} / {path} refused: not a usable path"));
                     continue;
                 }
@@ -876,10 +880,10 @@ impl RelayClient {
                 .insert(pack.clone(), digest[..12].to_string());
 
             for (relative, sha) in entries {
-                if relative.is_empty() || sha.is_empty() || deps::is_protected(relative) {
+                if relative.is_empty() || sha.is_empty() || template_packs::is_protected(relative) {
                     continue;
                 }
-                if !deps::is_safe_relative_path(relative) {
+                if !template_packs::is_safe_relative_path(relative) {
                     self.say(&format!("  {pack} / {relative} refused: not a usable path"));
                     continue;
                 }
@@ -996,7 +1000,7 @@ impl RelayClient {
                 }
 
                 let actual = if github {
-                    deps::git_blob_sha(&reply.body)
+                    git_blob_sha(&reply.body)
                 } else {
                     hex::encode(Sha1::digest(&reply.body))
                 };
@@ -1076,7 +1080,7 @@ impl RelayClient {
             .collect();
         let mut body = Map::new();
         body.insert("host".into(), json!(*self.host));
-        body.insert("os".into(), json!(deps::pretty_product_name()));
+        body.insert("os".into(), json!(pretty_product_name()));
         body.insert("packs".into(), Value::Object(packs));
         let (version, build) = self.version.lock().unwrap().clone();
         if !version.is_empty() {

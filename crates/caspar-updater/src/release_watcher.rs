@@ -11,9 +11,9 @@ use std::time::Duration;
 
 use tokio::sync::watch;
 
-use crate::deps::server_releases;
 use crate::deps::Settings;
 use crate::http::{self, Http, Request};
+use caspar_common::server_releases;
 
 /// The first check runs this long after start.
 pub const FIRST_CHECK: Duration = Duration::from_secs(60);

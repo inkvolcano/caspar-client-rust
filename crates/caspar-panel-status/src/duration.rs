@@ -5,9 +5,9 @@ use egui::Color32;
 
 use caspar_common::timecode::{from_time_of_day, TimeOfDay};
 
-use crate::deps::events::DurationChanged;
 use crate::lcd;
 use crate::osc_time::zero_time;
+use caspar_core::events::DurationChangedEvent as DurationChanged;
 
 /// The countdown redraws this often.
 pub const UPDATE_MS: i64 = 50;

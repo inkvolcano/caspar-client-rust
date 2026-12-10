@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use chrono::NaiveDate;
 use egui::RichText;
 
-use crate::deps::log_lines::{self, Entry, Filter, Reader};
+use caspar_common::log_lines::{self, Entry, Filter, Reader};
 
 /// The newest this many matching entries are shown.
 pub const SHOWN: usize = 5000;
@@ -153,7 +153,7 @@ impl LogFile {
 
     /// The entry still being written, so following is not one behind.
     pub fn writing(&self) -> Option<Entry> {
-        self.reader.peek()
+        self.reader.peek().cloned()
     }
 }
 

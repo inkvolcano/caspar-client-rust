@@ -7,8 +7,8 @@
 //! page was last put on (remembered across restarts), never whatever the form
 //! happens to show, so it cannot clear something else on air.
 
-use crate::deps::presenter_output_rules as rules;
-use crate::deps::{Services, Settings};
+use crate::services::presenter_output_rules as rules;
+use crate::services::{Services, Settings};
 use egui::Ui;
 
 /// The dialog's title.
@@ -463,8 +463,8 @@ impl PresenterOutputDialog {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::mock::Mocks;
-    use crate::deps::RunSheetServer;
+    use crate::services::mock::Mocks;
+    use crate::services::RunSheetServer;
     use std::sync::atomic::Ordering;
 
     fn serving(mocks: &Mocks) {

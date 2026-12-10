@@ -5,7 +5,8 @@
 //! Sheets panel and the template data resolver both read from here, so a project
 //! is discovered once and described the same way everywhere.
 
-use crate::deps::{template_scan, Settings};
+use crate::settings::Settings;
+use caspar_common::template_scan;
 use regex::Regex;
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};

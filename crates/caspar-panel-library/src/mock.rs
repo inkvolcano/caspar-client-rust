@@ -15,7 +15,7 @@ use crate::events::LibraryEvent;
 use crate::panel::LibraryPanel;
 
 #[derive(Debug, Default, Clone)]
-/// A [`LibraryViewModel`](crate::deps::LibraryViewModel) over plain data, for tests and the example.
+/// A [`LibraryViewModel`] over plain data, for tests and the example.
 pub struct MockViewModel {
     /// Every library row, of any type, with `device_name` naming a device.
     pub library: Vec<LibraryModel>,

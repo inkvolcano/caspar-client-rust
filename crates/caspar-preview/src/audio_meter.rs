@@ -6,8 +6,8 @@
 //! advances the meter by the clock, so a meter shown again goes straight to
 //! where it would have fallen to.
 
-use crate::deps::meter_ballistics::Meter;
-use crate::deps::{
+use crate::services::meter_ballistics::Meter;
+use crate::services::{
     global, now_ms, LibraryItem, OscSubscription, OscValue, SelectedCommand, Services,
 };
 use crate::widgets::rgb;
@@ -371,8 +371,8 @@ impl AudioMeter {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::mock::Mocks;
-    use crate::deps::Settings;
+    use crate::services::mock::Mocks;
+    use crate::services::Settings;
 
     fn value_for(dbfs: f64) -> OscValue {
         OscValue::Int((10f64.powf(dbfs / 20.0) * f64::from(i32::MAX)) as i32)
@@ -469,7 +469,7 @@ mod tests {
         fn channel(&self) -> i32 {
             self.0
         }
-        fn template(&self) -> Option<crate::deps::TemplateData> {
+        fn template(&self) -> Option<crate::services::TemplateData> {
             None
         }
     }

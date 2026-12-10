@@ -6,8 +6,9 @@
 //! the file, and the file exactly as it will be written.
 //!
 //! The settings, their values and the checks are `ServerConfigSchema`, the
-//! file handling `ServerConfigXml` (both caspar-common, batch C); here they are
-//! reached through [`ServerConfigApi`]. Starting and stopping the server is
+//! file handling `ServerConfigXml` (both in caspar-common); here they are
+//! reached through [`ServerConfigApi`], which
+//! [`crate::rules::CommonServerConfig`] implements over them. Starting and stopping the server is
 //! [`ServerHost`] (`ServerProcessControl`, `ServerReleases::configBackupName`).
 //!
 //! Source: src/Widgets/ServerConfigDialog.{h,cpp}, ServerConfigFile.{h,cpp}.
@@ -31,51 +32,36 @@ impl Version {
     /// Every version, oldest first.
     pub const ALL: [Version; 3] = [Version::V24, Version::V25, Version::Master];
 
-    /// The name shown for this version.
+    /// `ServerConfigSchema::versionText`.
     pub fn text(self) -> &'static str {
-        match self {
-            Version::V24 => "2.4",
-            Version::V25 => "2.5",
-            Version::Master => "2.6 / master",
-        }
+        caspar_common::server_config_schema::version_text(self.to_common())
     }
 
     /// From what the server reports ("2.5.0 7a5e4e2 Stable") or a folder
     /// name. Newer than 2.5 reads what master reads; anything unrecognised is
     /// treated as the newest.
     pub fn from_text(text: &str) -> Version {
-        if text.to_lowercase().contains("master") {
-            return Version::Master;
+        Version::from_common(caspar_common::server_config_schema::version_from_text(text))
+    }
+
+    /// Converts from `caspar-common`'s version.
+    pub fn from_common(version: caspar_common::server_config_schema::Version) -> Version {
+        use caspar_common::server_config_schema::Version as C;
+        match version {
+            C::V24 => Version::V24,
+            C::V25 => Version::V25,
+            C::Master => Version::Master,
         }
-        let bytes = text.as_bytes();
-        let mut i = 0;
-        while i < bytes.len() {
-            if bytes[i].is_ascii_digit() {
-                let start = i;
-                while i < bytes.len() && bytes[i].is_ascii_digit() {
-                    i += 1;
-                }
-                if i + 1 < bytes.len() && bytes[i] == b'.' && bytes[i + 1].is_ascii_digit() {
-                    let major: i64 = text[start..i].parse().unwrap_or(0);
-                    let m_start = i + 1;
-                    let mut j = m_start;
-                    while j < bytes.len() && bytes[j].is_ascii_digit() {
-                        j += 1;
-                    }
-                    let minor: i64 = text[m_start..j].parse().unwrap_or(0);
-                    if major < 2 || (major == 2 && minor <= 4) {
-                        return Version::V24;
-                    }
-                    if major == 2 && minor == 5 {
-                        return Version::V25;
-                    }
-                    return Version::Master;
-                }
-            } else {
-                i += 1;
-            }
+    }
+
+    /// This version in `caspar-common`'s terms.
+    pub fn to_common(self) -> caspar_common::server_config_schema::Version {
+        use caspar_common::server_config_schema::Version as C;
+        match self {
+            Version::V24 => C::V24,
+            Version::V25 => C::V25,
+            Version::Master => C::Master,
         }
-        Version::Master
     }
 }
 
@@ -166,6 +152,10 @@ pub struct Document<N> {
     pub error_line: i32,
     /// The root element.
     pub root: Option<N>,
+    /// Comments before the root element, written back as read.
+    pub before: Vec<N>,
+    /// Comments after the root element.
+    pub after: Vec<N>,
 }
 
 impl<N> Default for Document<N> {
@@ -175,6 +165,8 @@ impl<N> Default for Document<N> {
             error: String::new(),
             error_line: 0,
             root: None,
+            before: Vec::new(),
+            after: Vec::new(),
         }
     }
 }
@@ -1891,6 +1883,8 @@ mod tests {
                     error: String::new(),
                     error_line: 0,
                     root: Some(root),
+                    before: Vec::new(),
+                    after: Vec::new(),
                 }
             }
             fn write(&self, _d: &Document<N>) -> String {

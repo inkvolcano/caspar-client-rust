@@ -418,15 +418,10 @@ pub fn install_status(result: &Result<(), InstallError>) -> u16 {
     }
 }
 
-/// This machine's name, `QSysInfo::machineHostName()`.
+/// This machine's name, `QSysInfo::machineHostName()`: `gethostname()` on
+/// Unix and the DNS host name on Windows, as Qt asks the system for it.
 pub fn host_name() -> String {
-    if let Ok(name) = std::env::var("COMPUTERNAME") {
-        return name;
-    }
-    fs::read_to_string("/proc/sys/kernel/hostname")
-        .or_else(|_| fs::read_to_string("/etc/hostname"))
-        .map(|s| s.trim().to_string())
-        .unwrap_or_default()
+    gethostname::gethostname().to_string_lossy().into_owned()
 }
 
 /// `QSysInfo::prettyProductName()`: on Linux the os-release PRETTY_NAME, as Qt

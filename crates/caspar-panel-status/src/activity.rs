@@ -10,9 +10,13 @@ use std::collections::BTreeMap;
 
 use egui::{Color32, RichText};
 
-use crate::deps::channel_badge;
-use crate::deps::events::{AutoLoopCountdown, ChannelActivity, PlaybackProgress};
 use crate::style::{self, rgba};
+use caspar_common::channel_badge;
+use caspar_common::global::channel_color;
+use caspar_core::events::{
+    AutoLoopCountdownEvent as AutoLoopCountdown, ChannelActivityEvent as ChannelActivity,
+    PlaybackProgressEvent as PlaybackProgress,
+};
 
 /// A finished item greys out over 20 s and fades away over the last 5.
 pub const FADE_OUT_MS: i64 = 25_000;
@@ -726,7 +730,21 @@ fn badge(ui: &mut egui::Ui, text: &str, fill: Color32, size: f32, height: f32, r
         });
 }
 
-/// The channel-layer badge, coloured as every other channel badge.
+/// `ChannelBadge::style`'s background: `QColor::fromHslF(..).name()` of the
+/// channel's hue at the configured saturation and lightness.
+pub fn badge_colour(channel: i32) -> Color32 {
+    let name = channel_badge::hsl_f_name(
+        channel_color::hue(channel) / 360.0,
+        channel_color::saturation(),
+        channel_color::lightness(),
+    );
+    let byte =
+        |at: usize| u8::from_str_radix(name.get(at..at + 2).unwrap_or("00"), 16).unwrap_or(0);
+    Color32::from_rgb(byte(1), byte(3), byte(5))
+}
+
+/// The channel-layer badge, coloured as every other channel badge. The text
+/// size is `ChannelBadge::style`'s: 14 px with big bold badges, else 10.
 pub fn layer_badge(
     ui: &mut egui::Ui,
     channel: i32,
@@ -734,15 +752,13 @@ pub fn layer_badge(
     size: egui::Vec2,
     big_bold: bool,
 ) {
-    let [r, g, b] = channel_badge::colour(channel);
     let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
-    ui.painter()
-        .rect_filled(rect, 3.0, Color32::from_rgb(r, g, b));
+    ui.painter().rect_filled(rect, 3.0, badge_colour(channel));
     ui.painter().text(
         rect.center(),
         egui::Align2::CENTER_CENTER,
         format!("{channel}-{videolayer}"),
-        egui::FontId::proportional(channel_badge::font_size(big_bold)),
+        egui::FontId::proportional(if big_bold { 14.0 } else { 10.0 }),
         Color32::WHITE,
     );
 }

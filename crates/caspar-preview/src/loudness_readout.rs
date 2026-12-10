@@ -4,10 +4,9 @@
 //! channel's NDI output) when the server declares one, and an estimate from
 //! the OSC peaks, marked with "~", when it does not.
 
-use crate::deps::loudness_meter as loudness;
-use crate::deps::{now_ms, Settings};
 use crate::loudness_monitor::{LoudnessMonitor, SharedMonitor};
-use crate::qt;
+use crate::services::loudness_meter as loudness;
+use crate::services::{now_ms, Settings};
 use crate::widgets::{rgb, rgba};
 use egui::{Color32, FontFamily, FontId, Sense, Ui, Vec2};
 use std::sync::Arc;
@@ -98,7 +97,7 @@ pub fn texts(monitor: &LoudnessMonitor, settings: &dyn Settings, now: i64) -> Te
         "{}\nS short-term (3 s), I integrated since the start, M momentary (400 ms). Target {} LUFS \
          (Settings > Loudness).\nDouble-click to start the integrated reading again.",
         monitor.source_text(),
-        qt::fmt_f(target, 1)
+        qtcompat::fmt_f(target, 1)
     );
     Texts {
         short,
@@ -190,9 +189,9 @@ impl LoudnessReadout {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::mock::Mocks;
-    use crate::deps::{NdiEvent, OscValue};
     use crate::loudness_monitor::LoudnessMonitors;
+    use crate::services::mock::Mocks;
+    use crate::services::{NdiEvent, OscValue};
 
     fn peaks_at(dbfs: f64) -> Vec<OscValue> {
         let value = (10f64.powf(dbfs / 20.0) * f64::from(i32::MAX)) as i32;

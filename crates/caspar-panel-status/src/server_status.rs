@@ -9,9 +9,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use egui::{Color32, RichText};
 
-use crate::deps::process_control::{availability_for, ProcessControl};
 use crate::style::{self, rgba};
 use caspar_common::standing_failures::{command_of, StandingFailures};
+use caspar_updater::process_control::{availability_for, Running};
 
 /// Standing refusals are asked about again this often.
 pub const RECHECK_MS: i64 = 30_000;
@@ -1025,6 +1025,35 @@ fn start_scanner_if_stopped(control: &dyn ProcessControl, scanner: &str) -> Opti
     })
 }
 
+/// The process functions the Server Status panel calls: `caspar_updater`'s
+/// `process_control` (`ServerProcessControl`), behind a trait so the panel
+/// can be tested with pretend processes. The shell's `SystemProcesses`
+/// (`caspar-ui`) is this machine.
+pub trait ProcessControl {
+    /// Whether servers can be stopped and started here.
+    fn supported(&self) -> bool;
+    /// The scanner executable beside a server.
+    fn scanner_path_for(&self, server_executable: &str) -> String;
+    /// Running processes with this file name.
+    fn running_named(&self, file_name: &str) -> Vec<Running>;
+    /// Ids of processes running this executable.
+    fn running_from(&self, executable: &str) -> Vec<u32>;
+    /// Whether two paths name the same file.
+    fn same_path(&self, left: &str, right: &str) -> bool;
+    /// Whether a file exists.
+    fn is_file(&self, path: &str) -> bool;
+    /// Whether a process is still running.
+    fn is_running(&self, pid: u32) -> bool;
+    /// Asks a process to stop; whether that was sent.
+    fn terminate(&self, pid: u32) -> bool;
+    /// Starts an executable on its own; whether it started.
+    fn start_detached(&self, executable: &str) -> bool;
+    /// `QDir::toNativeSeparators`.
+    fn native_separators(&self, path: &str) -> String {
+        caspar_updater::platform::to_native_separators(path)
+    }
+}
+
 /// What the Server Status panel asks of the rest of the client.
 pub trait ServerStatusHost {
     /// The time now, in milliseconds.
@@ -1680,7 +1709,6 @@ fn status_row(ui: &mut egui::Ui, row: &StatusRow) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::process_control::Running;
     use std::cell::RefCell;
 
     #[test]

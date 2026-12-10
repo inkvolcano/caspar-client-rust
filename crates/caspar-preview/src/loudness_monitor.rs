@@ -8,12 +8,12 @@
 //! peak levels the audio meters already read, always labelled as one. NDI is
 //! never started for a channel that does not declare it.
 
-use crate::deps::loudness_meter::{self as loudness, PeakEstimate};
-use crate::deps::reference_capture_rules;
-use crate::deps::{
+use crate::reference_capture;
+use crate::services::loudness_meter::{self as loudness, PeakEstimate};
+use crate::services::reference_capture_rules;
+use crate::services::{
     global, NdiBandwidth, NdiEvent, NdiReceiver, NdiReceiverOptions, OscSubscription, Services,
 };
-use crate::reference_capture;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
@@ -379,8 +379,8 @@ impl LoudnessMonitors {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::mock::Mocks;
-    use crate::deps::OscValue;
+    use crate::services::mock::Mocks;
+    use crate::services::OscValue;
 
     const FILTER: &str = "127.0.0.1/channel/2/mixer/audio/volume";
 

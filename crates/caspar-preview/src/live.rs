@@ -6,8 +6,8 @@
 //! handed the port to libVLC; here a [`MediaBackend`] plays it (FFmpeg, see
 //! the README).
 
-use crate::deps::{global, is_panel_collapsed, set_panel_collapsed, Services};
 use crate::media::{AudioTrack, MediaBackend, StreamOptions, StreamPlayer};
+use crate::services::{global, is_panel_collapsed, set_panel_collapsed, Services};
 use crate::widgets::{self, VideoSurface};
 use caspar_common::stream_command;
 use egui::{Sense, Ui, Vec2};
@@ -466,9 +466,9 @@ impl LivePanel {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::mock::Mocks;
-    use crate::deps::Settings;
     use crate::media::mock::MockMedia;
+    use crate::services::mock::Mocks;
+    use crate::services::Settings;
 
     const ADD_COMPACT: &str = "ADD 1 STREAM udp://<client_ip_address>:9250?pkt_size=1316 ";
     const REMOVE: &str = "REMOVE 1 STREAM udp://<client_ip_address>:9250?pkt_size=1316";

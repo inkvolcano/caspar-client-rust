@@ -87,9 +87,10 @@ jobs:
           path: src
       # Where the release goes. By default this repository; the C++ client
       # only ever reads inkvolcano/casparcg-builds, so C++ venues do not see it.
-      # The Rust builds are compiled with CASPAR_UPDATE_SOURCE set to the same
-      # repository (release-windows.yml, release-unix.yml), so a Rust client
-      # checks where its own releases go. To ship to C++ venues, set the
+      # The Rust builds are compiled to ask this repository first and then both
+      # inkvolcano/casparcg-builds and inkvolcano/caspar-client-rust
+      # (CASPAR_UPDATE_SOURCE in release-windows.yml, release-unix.yml), so a
+      # Rust client keeps finding updates whichever of the two they go to. To ship to C++ venues, set the
       # repository variable RELEASE_REPO to inkvolcano/casparcg-builds and the
       # secret RELEASE_TOKEN to a fine-grained token with contents:write on it
       # (the workflow's own token cannot write to another repository). The

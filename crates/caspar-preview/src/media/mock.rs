@@ -78,7 +78,7 @@ pub struct MockStreamState {
 }
 
 #[derive(Default, Clone)]
-/// A [`MediaBackend`](super::MediaBackend) that records what it is told.
+/// A [`MediaBackend`] that records what it is told.
 pub struct MockMedia {
     /// The file opened last.
     pub file: Arc<Mutex<MockFileState>>,
