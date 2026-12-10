@@ -151,6 +151,23 @@ impl CoreRundownVm {
     }
 
     /// The status bar messages since the last call.
+    /// The current item (the one the Preview and Inspector follow): its id,
+    /// its type, name and server (`LibraryModel`), and its command's channel.
+    pub fn current_item(&self) -> Option<(u64, (String, String, String), i32)> {
+        use caspar_rundown::RundownCommand;
+        let id = self.rundown.current()?;
+        let item = self.rundown.tree().item(id);
+        Some((
+            id.raw(),
+            (
+                item.type_name.clone(),
+                item.name.clone(),
+                item.device_name.clone(),
+            ),
+            item.command.channel(),
+        ))
+    }
+
     pub fn take_messages(&mut self) -> Vec<String> {
         std::mem::take(&mut self.messages)
     }

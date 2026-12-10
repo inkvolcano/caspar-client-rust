@@ -3,3 +3,4 @@
 //! and runs them on the hosted panels and the running client.
 
 pub mod commands;
+pub mod preview;

@@ -110,6 +110,8 @@ pub struct HostedPanels {
     /// The NDI panel (`caspar-panel-ndi`); NDI starts the first time it is
     /// drawn.
     pub ndi: caspar_panel_ndi::NdiPanelView,
+    /// Preview, Live and Audio Levels (`caspar-preview`).
+    pub media: crate::host::preview::MediaPanels,
     /// View > Compact View as last handed to the rundown.
     pub shell_compact: bool,
 }
@@ -183,6 +185,7 @@ impl HostedPanels {
             performance: PerformancePanel::new(collapsed(config, "Performance")),
             server_status,
             ndi: crate::ndi::panel(config, safe_start),
+            media: crate::host::preview::MediaPanels::new(config, services, safe_start),
             shell_compact: false,
         }
     }
@@ -219,6 +222,7 @@ impl HostedPanels {
         let time = clock_text(now);
         let mut status = Vec::new();
         self.library.pump(services);
+        self.media.pump(&self.rundown.model);
         let vm = self.rundown_vm_mut();
         let messages = vm.take_messages();
         let effects = vm.take_effects();
@@ -546,7 +550,10 @@ impl ServerStatusHost for ShellHost<'_> {
     }
     fn relay_check_now(&mut self) {}
     fn frozen_channels(&self) -> Vec<(String, i32)> {
-        Vec::new()
+        caspar_preview::frozen_outputs::FrozenOutputs::instance()
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .frozen_channels()
     }
     fn latest_stable_release(&self) -> Option<String> {
         None

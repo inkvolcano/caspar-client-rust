@@ -5,7 +5,7 @@
 //! `MainWindow::widgetById`. A placeholder is deliberately plain: enough to
 //! see the layout, the theme and the header colours working.
 
-use eframe::egui::{self, Align2, Color32, FontId, RichText, Sense, Ui, Vec2};
+use eframe::egui::{self, Color32, RichText, Ui, Vec2};
 
 use crate::color::Rgba;
 use crate::hosted::{HostedPanels, HttpLogHostOf, PerformanceHostOf, ShellHost};
@@ -144,8 +144,18 @@ fn placeholder_note(ui: &mut Ui, text: &str) {
 
 pub fn draw(kind: PanelKind, ui: &mut Ui, cx: &mut PanelContext<'_>) {
     match kind {
-        PanelKind::AudioLevels => audio_levels(ui, cx),
-        PanelKind::Preview | PanelKind::Live => video_box(ui, cx, kind),
+        PanelKind::AudioLevels | PanelKind::Preview | PanelKind::Live => {
+            if cx.hosted.media.ui(kind, ui) {
+                // PanelHelper::setPanelCollapsed: the layout follows.
+                let collapsed = cx.hosted.media.is_collapsed(kind);
+                caspar_panel_ndi::ConfigStore::set(
+                    &mut cx.host,
+                    &format!("PanelCollapsed_{}", kind.id()),
+                    if collapsed { "true" } else { "" },
+                );
+                cx.rebuild_layout = true;
+            }
+        }
         PanelKind::Ndi => {
             let requests = cx.hosted.ndi.ui(ui, &mut cx.host, None);
             cx.rebuild_layout |= requests.rebuild_layout;
@@ -194,53 +204,6 @@ fn duration_colours(config: &crate::config::Config) -> (Color32, Color32) {
         ),
         pick("ClockShadowColor", Color32::from_rgb(55, 55, 55)),
     )
-}
-
-fn audio_levels(ui: &mut Ui, cx: &PanelContext<'_>) {
-    let channels = 8;
-    let size = ui.available_size();
-    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
-    let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, 0.0, cx.palette.base.to_color32());
-    let w = rect.width() / channels as f32;
-    for i in 0..channels {
-        let phase = cx.time * 1.7 + f64::from(i) * 0.9;
-        let level = (0.55 + 0.35 * phase.sin() * (phase * 0.37).cos()) as f32;
-        let x = rect.left() + w * i as f32 + 2.0;
-        let bar = egui::Rect::from_min_max(
-            egui::pos2(x, rect.bottom() - rect.height() * level),
-            egui::pos2(x + w - 4.0, rect.bottom()),
-        );
-        let color = if level > 0.85 {
-            Color32::from_rgb(220, 50, 50)
-        } else if level > 0.7 {
-            Color32::from_rgb(220, 190, 40)
-        } else {
-            Color32::from_rgb(50, 170, 60)
-        };
-        painter.rect_filled(bar, 0.0, color);
-    }
-}
-
-fn video_box(ui: &mut Ui, cx: &PanelContext<'_>, kind: PanelKind) {
-    let avail = ui.available_size();
-    let mut size = Vec2::new(avail.x, avail.x * 9.0 / 16.0);
-    if size.y > avail.y {
-        size = Vec2::new(avail.y * 16.0 / 9.0, avail.y);
-    }
-    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
-    ui.painter().rect_filled(rect, 0.0, Color32::BLACK);
-    let label = match kind {
-        PanelKind::Preview => "Preview",
-        _ => "Studio A - channel 1",
-    };
-    ui.painter().text(
-        rect.center(),
-        Align2::CENTER_CENTER,
-        label,
-        FontId::proportional(12.0),
-        cx.palette.text_dim.to_color32(),
-    );
 }
 
 fn inspector(ui: &mut Ui, cx: &PanelContext<'_>) {

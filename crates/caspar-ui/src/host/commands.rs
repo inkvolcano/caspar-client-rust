@@ -284,6 +284,7 @@ mod tests {
         fn refresh_data(&self) {}
         fn refresh_thumbnail(&self) {}
         fn retrieve_thumbnail(&self, _: &str) {}
+        fn write(&self, _: &str) {}
         fn set_disable_commands(&self, disable: bool) {
             self.log
                 .lock()

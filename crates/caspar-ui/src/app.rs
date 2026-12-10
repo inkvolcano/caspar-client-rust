@@ -188,6 +188,11 @@ impl CasparApp {
                     &mut self.shell,
                     &mut self.hosted,
                     self.services.as_ref(),
+                ) || crate::host::preview::run(
+                    command,
+                    &mut self.shell,
+                    &mut self.hosted,
+                    self.services.as_ref(),
                 ) {
                     return;
                 }
@@ -715,6 +720,8 @@ impl TabViewer for Viewer<'_> {
 impl eframe::App for CasparApp {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        #[cfg(feature = "webview")]
+        self.hosted.media.attach_template_view(_frame);
         self.restyle(&ctx);
         ctx.send_viewport_cmd(egui::ViewportCommand::Title(self.shell.title()));
         self.handle_keys(&ctx);
@@ -799,6 +806,7 @@ impl eframe::App for CasparApp {
         crate::host::commands::sync_checks(&mut self.shell, &self.hosted);
         self.overlays(&ctx, central.response.rect);
         self.dialogs(&ctx);
+        self.hosted.media.windows(&ctx);
         // The meters and the clock move.
         ctx.request_repaint_after(Duration::from_millis(50));
     }
