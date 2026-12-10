@@ -59,7 +59,12 @@ impl Rgba {
 
     /// From `QColor::rgba()`'s `0xAARRGGBB`.
     pub const fn from_argb32(argb: u32) -> Self {
-        Self::new((argb >> 16) as u8, (argb >> 8) as u8, argb as u8, (argb >> 24) as u8)
+        Self::new(
+            (argb >> 16) as u8,
+            (argb >> 8) as u8,
+            argb as u8,
+            (argb >> 24) as u8,
+        )
     }
 
     /// `QColor::rgba()`: `0xAARRGGBB`.
@@ -101,8 +106,18 @@ pub fn from_string(text: &str) -> Option<Rgba> {
     if let Some(digits) = text.strip_prefix('#') {
         let d = digits.as_bytes();
         let (r, g, b, a) = match d.len() {
-            3 => (hex(&d[0..1])? * 0x1111, hex(&d[1..2])? * 0x1111, hex(&d[2..3])? * 0x1111, 0xFFFF),
-            6 => (hex(&d[0..2])? * 0x101, hex(&d[2..4])? * 0x101, hex(&d[4..6])? * 0x101, 0xFFFF),
+            3 => (
+                hex(&d[0..1])? * 0x1111,
+                hex(&d[1..2])? * 0x1111,
+                hex(&d[2..3])? * 0x1111,
+                0xFFFF,
+            ),
+            6 => (
+                hex(&d[0..2])? * 0x101,
+                hex(&d[2..4])? * 0x101,
+                hex(&d[4..6])? * 0x101,
+                0xFFFF,
+            ),
             8 => (
                 hex(&d[2..4])? * 0x101,
                 hex(&d[4..6])? * 0x101,
@@ -111,7 +126,12 @@ pub fn from_string(text: &str) -> Option<Rgba> {
             ),
             9 => {
                 let widen = |x: u32| (x << 4) | (x >> 8);
-                (widen(hex(&d[0..3])?), widen(hex(&d[3..6])?), widen(hex(&d[6..9])?), 0xFFFF)
+                (
+                    widen(hex(&d[0..3])?),
+                    widen(hex(&d[3..6])?),
+                    widen(hex(&d[6..9])?),
+                    0xFFFF,
+                )
             }
             12 => (hex(&d[0..4])?, hex(&d[4..8])?, hex(&d[8..12])?, 0xFFFF),
             _ => return None,

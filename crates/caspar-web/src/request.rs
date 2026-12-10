@@ -10,9 +10,9 @@ use std::sync::{Arc, OnceLock};
 
 use crate::client::{Client, Reply};
 use crate::http::Method;
+use crate::response_log::HttpResponseLog;
 use qtcompat::url::query::UrlQuery;
 use qtcompat::url::QUrl;
-use crate::response_log::HttpResponseLog;
 
 #[derive(Default)]
 pub struct HttpRequest {

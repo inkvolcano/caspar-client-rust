@@ -21,7 +21,6 @@ use tokio_tungstenite::tungstenite::Message;
 
 use crate::json::{from_json, JsonValue};
 use crate::listener::{ListenerHandle, OscEvent};
-use crate::qt;
 use crate::value::OscValue;
 
 /// `textMessageReceived`: the event a text frame stands for, if any.
@@ -39,7 +38,7 @@ pub fn parse_text_message(text: &str) -> Option<OscEvent> {
     };
 
     let path = match object.get("path") {
-        Some(JsonValue::String(units)) => qt::utf16_to_string(units),
+        Some(JsonValue::String(units)) => qtcompat::utf8::utf16_to_string(units),
         _ => String::new(),
     };
 
@@ -49,7 +48,9 @@ pub fn parse_text_message(text: &str) -> Option<OscEvent> {
             .filter_map(|value| match value {
                 JsonValue::Bool(b) => Some(OscValue::Bool(*b)),
                 JsonValue::Double(d) => Some(OscValue::Double(*d)),
-                JsonValue::String(units) => Some(OscValue::String(qt::utf16_to_string(units))),
+                JsonValue::String(units) => {
+                    Some(OscValue::String(qtcompat::utf8::utf16_to_string(units)))
+                }
                 _ => None,
             })
             .collect(),

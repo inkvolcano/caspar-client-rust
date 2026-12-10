@@ -166,7 +166,10 @@ mod tests {
     fn from_utf8_replaces_each_bad_byte() {
         assert_eq!(from_utf8(b"a\xe2\x82"), "a\u{FFFD}\u{FFFD}");
         assert_eq!(from_utf8(b"\xed\xa0\x80"), "\u{FFFD}\u{FFFD}\u{FFFD}");
-        assert_eq!(from_utf8(b"\xF0\x9F\x8Ex\xC3\xA9"), "\u{FFFD}\u{FFFD}\u{FFFD}x\u{e9}");
+        assert_eq!(
+            from_utf8(b"\xF0\x9F\x8Ex\xC3\xA9"),
+            "\u{FFFD}\u{FFFD}\u{FFFD}x\u{e9}"
+        );
         assert_eq!(from_utf8(b"\xef\xbb\xbfbom"), "bom");
         assert_eq!(from_utf8(b"a\xef\xbb\xbf"), "a\u{FEFF}");
     }

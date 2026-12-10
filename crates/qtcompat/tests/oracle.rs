@@ -77,7 +77,10 @@ fn qtcompat_matches_qt() {
             "from_utf8" => hex(utf8::from_utf8(&unhex(a)).as_bytes()),
             "decoder" => {
                 let mut decoder = utf8::Utf8Decoder::new();
-                let out: String = a.split('|').map(|piece| decoder.decode(&unhex(piece))).collect();
+                let out: String = a
+                    .split('|')
+                    .map(|piece| decoder.decode(&unhex(piece)))
+                    .collect();
                 hex(out.as_bytes())
             }
             "from_percent" => hex(&percent::from_percent_encoding(&unhex(a))),
@@ -119,6 +122,11 @@ fn qtcompat_matches_qt() {
         failures.is_empty(),
         "{} of {checked} differ:\n{}",
         failures.len(),
-        failures.iter().take(40).cloned().collect::<Vec<_>>().join("\n")
+        failures
+            .iter()
+            .take(40)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n")
     );
 }

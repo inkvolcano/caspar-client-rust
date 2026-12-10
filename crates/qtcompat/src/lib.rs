@@ -130,6 +130,11 @@ pub fn to_int(text: &str) -> Option<i32> {
     to_long_long(text).and_then(|v| i32::try_from(v).ok())
 }
 
+/// `QString::toInt()` with no `ok`: 0 for anything that is not a number.
+pub fn to_int_or_zero(text: &str) -> i32 {
+    to_int(text).unwrap_or(0)
+}
+
 /// `QString::toDouble(&ok)`.
 pub fn to_double(text: &str) -> Option<f64> {
     let trimmed = text.trim();

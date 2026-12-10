@@ -13,7 +13,10 @@ pub fn file_name(path: &str) -> &str {
         Some(at) => &path[at + 1..],
         None => {
             let bytes = path.as_bytes();
-            if cfg!(windows) && bytes.len() >= 2 && bytes[1] == b':' && bytes[0].is_ascii_alphabetic()
+            if cfg!(windows)
+                && bytes.len() >= 2
+                && bytes[1] == b':'
+                && bytes[0].is_ascii_alphabetic()
             {
                 &path[2..]
             } else {

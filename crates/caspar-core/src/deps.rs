@@ -377,12 +377,12 @@ impl LibraryModelRef {
 
     /// A copy of the model as it is now.
     pub fn get(&self) -> LibraryModel {
-        crate::qt::lock(&self.0).clone()
+        crate::sync::lock(&self.0).clone()
     }
 
     /// Change the model in place.
     pub fn update(&self, change: impl FnOnce(&mut LibraryModel)) {
-        change(&mut crate::qt::lock(&self.0));
+        change(&mut crate::sync::lock(&self.0));
     }
 }
 

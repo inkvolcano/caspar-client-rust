@@ -36,7 +36,7 @@ pub mod osc_device_manager;
 pub mod osc_websocket_manager;
 pub mod thumbnail_worker;
 
-mod qt;
+mod sync;
 
 pub use amcp_device::AmcpDevice;
 pub use bus::{Bus, Subscription};

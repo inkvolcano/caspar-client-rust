@@ -5,8 +5,8 @@
 pub mod idna;
 pub mod ip;
 pub mod query;
-pub mod recode;
 pub mod qurl;
+pub mod recode;
 
-pub use qurl::QUrl;
 pub use query::UrlQuery;
+pub use qurl::QUrl;

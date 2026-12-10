@@ -562,7 +562,7 @@ pub fn decompress(encoding: &str, data: &[u8]) -> Option<Vec<u8>> {
 
 /// `QString::fromUtf8` on the body.
 pub fn body_text(body: &[u8]) -> String {
-    String::from_utf8_lossy(body).into_owned()
+    qtcompat::from_utf8(body)
 }
 
 #[cfg(test)]
