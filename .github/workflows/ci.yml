@@ -27,7 +27,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace
+      # --no-fail-fast: one failing test binary must not hide the rest
+      # (Windows only ever got as far as caspar-commands before).
+      - run: cargo test --workspace --no-fail-fast
       # Item 132: rundowns, recovery, the database and the update scripts in
       # non-ASCII, long, UNC, OneDrive and read-only folders, run by name so
       # a failure here is easy to find (docs/windows-paths.md).
@@ -41,6 +43,25 @@ jobs:
         env:
           CASPAR_UPDATE_SOURCE: inkvolcano/casparcg-builds,example/second-source
         run: cargo test -p caspar-updater --test end_to_end --test client_update && cargo test -p caspar-common --lib client_release
+
+  # Code behind cfg(windows) compiled and linted from Linux, on every PR, in
+  # minutes: main broke on Windows twice (missing docs, unsafe in a crate that
+  # forbade it) while every Linux check was green and the Windows runner queue
+  # was hours long. Same lints as `test`, all features, mingw-w64 toolchain.
+  windows-cross:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-gnu
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: windows-cross
+      - name: mingw-w64, nasm and cmake for the C dependencies (sqlite, aws-lc)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 nasm cmake
+      - run: cargo clippy --locked --target x86_64-pc-windows-gnu --workspace --all-targets --all-features -- -D warnings
 
   # The workspace still builds on its declared MSRV (rust-version in the root
   # Cargo.toml). --locked: the MSRV is checked against the committed lockfile,
