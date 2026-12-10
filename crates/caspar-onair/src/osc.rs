@@ -106,6 +106,19 @@ impl MovieOsc {
     }
 }
 
+/// `/channel/N/framerate` as frames per second. A 2.x server sends
+/// `[numerator * field_count, denominator]` (`video_channel.cpp`): `[50, 1]`
+/// for 720p50 and 1080i50, but `[60000, 1001]` for 59.94. The original reads
+/// only the first value, so on a 59.94 channel it takes 60000 frames a
+/// second and "two frames before the end" shrinks to 33 µs. Here the second
+/// value divides when it is there and above zero; one value is taken as it is.
+pub fn frames_per_second(rate: f64, divisor: Option<f64>) -> f64 {
+    match divisor {
+        Some(divisor) if divisor > 0.0 => rate / divisor,
+        _ => rate,
+    }
+}
+
 /// The four OSC addresses a movie item listens to, in the order the widget
 /// subscribes: time, clip, frame rate, name. `ip_address` is the server's
 /// resolved address.
@@ -195,6 +208,16 @@ mod tests {
         assert_eq!((update.elapsed, update.remaining), (4.0, 1.0));
         let update = feed(&mut osc, 6.5).unwrap();
         assert_eq!(update.remaining, 0.5);
+    }
+
+    #[test]
+    fn the_frame_rate_is_the_servers_fraction() {
+        assert_eq!(frames_per_second(50.0, Some(1.0)), 50.0);
+        assert!((frames_per_second(60000.0, Some(1001.0)) - 59.94).abs() < 0.001);
+        assert!((frames_per_second(30000.0, Some(1001.0)) - 29.97).abs() < 0.001);
+        // One value, or a divisor that cannot divide: the value as it is.
+        assert_eq!(frames_per_second(25.0, None), 25.0);
+        assert_eq!(frames_per_second(25.0, Some(0.0)), 25.0);
     }
 
     #[test]

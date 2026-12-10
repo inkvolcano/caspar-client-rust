@@ -750,7 +750,10 @@ fn message(part: Part, arguments: &[OscValue]) -> Option<MovieOscMessage> {
             clip_in: at(0)?.to_double(),
             length: at(1)?.to_double(),
         },
-        Part::Fps => MovieOscMessage::FramesPerSecond(at(0)?.to_double()),
+        Part::Fps => MovieOscMessage::FramesPerSecond(caspar_onair::osc::frames_per_second(
+            at(0)?.to_double(),
+            at(1).map(|divisor| divisor.to_double()),
+        )),
         Part::Name => MovieOscMessage::Name(at(0)?.to_qstring()),
     })
 }
@@ -857,5 +860,24 @@ mod control_status_tests {
                 error: false,
             }
         );
+    }
+}
+
+#[cfg(test)]
+mod movie_osc_tests {
+    use super::*;
+
+    #[test]
+    fn the_frame_rate_divides_by_the_servers_denominator() {
+        let fps = |arguments: &[OscValue]| match message(Part::Fps, arguments) {
+            Some(MovieOscMessage::FramesPerSecond(fps)) => fps,
+            other => panic!("{other:?}"),
+        };
+        // 2.4 on 59.94: [60000, 1001], not 60000 frames a second.
+        let ntsc = fps(&[OscValue::Int(60000), OscValue::Int(1001)]);
+        assert!((ntsc - 59.94).abs() < 0.001, "{ntsc}");
+        assert_eq!(fps(&[OscValue::Int(50), OscValue::Int(1)]), 50.0);
+        assert_eq!(fps(&[OscValue::Int(25)]), 25.0);
+        assert_eq!(message(Part::Fps, &[]), None);
     }
 }
