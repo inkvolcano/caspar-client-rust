@@ -1,0 +1,193 @@
+# Template preview scenarios, run the same way by the Qt WebEngine harness
+# (oracle/template_view) and the Rust one (examples/template_parity.rs), and
+# by tests/template_view.rs for the scripts alone.
+#
+#   scenario NAME            starts a scenario
+#   template NAME            template file in templates/, without .html
+#   select library|rundown   a Library selection (the template's debugData,
+#                            1920x1080) or a rundown item with the fields below
+#   design WxH               the item's channel format (rundown only)
+#   json/uppercase/stored 0|1, newline 0|1|2   the item's data options
+#   field KEY VALUE          one field; VALUE takes \n \r \t \\ \uXXXX
+#   step ...                 play, next, update, stop (the template bar's
+#                            buttons), loaded (wait for the page), wait MS,
+#                            shot NAME, clear (select a still), open NAME
+#                            (select another template from the Library)
+#                            "loaded" again waits for the next load, such as
+#                            the page reloading itself
+#
+# The panel is 640x360. Steps before "loaded" are pressed while the page loads.
+
+scenario library-webcg
+template webcg-lower
+select library
+step play
+step next
+step loaded
+step wait 600
+step shot played
+step update
+step stop
+step wait 400
+step shot stopped
+
+scenario rundown-classic-json
+template classic
+select rundown
+design 1280x720
+json 1
+field f0 Anna Brandt
+field f1 Quote \" & <b>bold</b> \\ back
+step loaded
+step play
+step wait 800
+step shot played
+step next
+step next
+step wait 800
+step shot next2
+
+scenario rundown-classic-xml-br-upper
+template classic
+select rundown
+design 1920x1080
+json 0
+uppercase 1
+newline 2
+field f0 Zoë & Co\nline two
+field f1 a\r\nb\rc 'single' <tag>
+step play
+step loaded
+step wait 800
+step shot played
+
+scenario rundown-echo-xml-strip
+template echo
+select rundown
+design 1920x1080
+json 0
+newline 0
+field f0 one\ntwo\r\nthree\tfour
+field f1  sep  </script> é😀
+step loaded
+step update
+step wait 800
+step shot updated
+
+scenario rundown-echo-xml-keep
+template echo
+select rundown
+design 1920x1080
+json 0
+newline 1
+field f0 one\ntwo\r\nthree
+field f1 %1 %2 \u0000nul
+step loaded
+step update
+step play
+step wait 800
+step shot updated
+
+scenario rundown-echo-json-upper
+template echo
+select rundown
+design 1920x1080
+json 1
+uppercase 1
+newline 2
+field f0 straße   "q" \\
+field f1 line\nbreak
+step update
+step loaded
+step wait 800
+step shot updated
+
+scenario rundown-echo-stored
+template echo
+select rundown
+design 1920x1080
+stored 1
+field f0 <templateData><componentData id="f0"><data id="text" value="Stored &amp; typed"/></componentData></templateData>
+step loaded
+step play
+step update
+step wait 800
+step shot updated
+
+scenario library-echo-debugdata
+template echo
+select library
+step loaded
+step update
+step next
+step stop
+step wait 800
+step shot updated
+
+scenario library-static
+template static
+select library
+step play
+step loaded
+step next
+step update
+step stop
+step wait 800
+step shot static
+
+scenario library-grid
+template grid
+select library
+step loaded
+step wait 800
+step shot fit
+
+scenario rundown-grid-720
+template grid
+select rundown
+design 1280x720
+field f0 x
+step loaded
+step wait 800
+step shot fit
+
+scenario switch-while-loading
+template webcg-lower
+select library
+step play
+step clear
+step open echo
+step update
+step loaded
+step wait 800
+step shot switched
+
+scenario library-bom-latin1
+template bom
+select library
+step loaded
+step update
+step wait 800
+step shot updated
+
+scenario library-navigate
+template navigate
+select library
+step loaded
+step play
+step wait 800
+step next
+step stop
+step loaded
+step update
+step next
+step wait 800
+step shot after-reload
+
+scenario library-scroll-bars
+template scroll
+select library
+step loaded
+step next
+step wait 800
+step shot scrolled

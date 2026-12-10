@@ -131,6 +131,17 @@ fn tab_name(tab: &Tab) -> String {
     }
 }
 
+/// The same dock, to within a point: the Server Status sizes to what it
+/// drew, which can round one point apart from one start to the next.
+#[track_caller]
+fn assert_same(a: &Places, b: &Places) {
+    let same = a.len() == b.len()
+        && a.iter().zip(b).all(|((ia, ra), (ib, rb))| {
+            ia == ib && ra.iter().zip(rb).all(|(x, y)| (x - y).abs() <= 1)
+        });
+    assert!(same, "the dock differs:\n{a:?}\n{b:?}");
+}
+
 impl Window {
     fn app(&mut self) -> &mut CasparApp {
         self.harness.state_mut()
@@ -248,7 +259,7 @@ fn an_untouched_layout_comes_back_the_same() {
     let first = window.places();
     window.quit();
     let mut window = venue.open();
-    assert_eq!(window.places(), first);
+    assert_same(&window.places(), &first);
     window.quit();
     venue.keep("untouched");
 }
@@ -271,7 +282,7 @@ fn a_session_that_only_resizes_the_window_stores_nothing() {
     window.quit();
     assert_eq!(venue.all_config(), before);
     let mut window = venue.open();
-    assert_eq!(window.places(), first);
+    assert_same(&window.places(), &first);
     window.quit();
 }
 
@@ -289,7 +300,7 @@ fn panels_collapsed_from_their_menus_come_back_collapsed() {
     assert_eq!(venue.config("PanelCollapsed_Library"), "true");
     assert_eq!(venue.config("PanelCollapsed_Clock"), "true");
     let mut window = venue.open();
-    assert_eq!(window.places(), collapsed);
+    assert_same(&window.places(), &collapsed);
     // Expanded again: PanelHelper::setPanelCollapsed writes "" back.
     window.panel_menu("Library", "Expand");
     window.quit();
@@ -313,33 +324,30 @@ fn a_panel_dragged_taller_comes_back_at_that_height() {
     window.drag_bottom_edge("Preview", 60.0);
     let after = window.rect_of("Preview").height();
     assert!(after > before + 40.0, "Preview {before} -> {after}");
+    let dragged = window.places();
     window.quit();
+    // Stored as the C++ panel's height: the dock cell less its tab bar and
+    // margins (`dock::Chrome`), which is what PanelResizeHandle stores.
     let stored = venue.config("PreviewPanelHeight");
-    assert_eq!(stored, format!("{}", after.round() as i32));
-    // Built again from what was stored, as `rebuildLayout` builds it:
-    // `fitPanelHeight` shrinks the column's stored heights by its share of
-    // the screen (1080 here) when they add up to more than it has room for,
-    // the same in the C++ (tools/layout-carryover compares the two).
+    let height: f32 = stored.parse().expect("a height was stored");
+    assert!(
+        height < after && height > after - 40.0,
+        "stored {stored} for a {after} cell"
+    );
+    // Built again from what was stored, as `rebuildLayout` builds it: in a
+    // column that fits the screen (1080 here) `fitPanelHeight` leaves it as
+    // stored, so the dock comes back as it was left.
     let config: caspar_ui::config::Config = venue.all_config().into_iter().collect();
-    let layout = caspar_ui::layout::build(&config, &caspar_ui::panels::PanelsWith(&config), 1080);
+    let layout = caspar_ui::layout::build(&config, &caspar_ui::panels::Panels::new(&config), 1080);
     let slot = layout
         .slots()
         .into_iter()
         .find(|s| s.id == "Preview")
         .expect("Preview placed")
         .clone();
+    assert_eq!(slot.height.map(|h| h.to_string()), Some(stored));
     let mut window = venue.open();
-    let again = window.places();
-    window.quit();
-    let reopened = again.iter().find(|(id, _)| id == "Preview").unwrap().1[3];
-    let expected = slot.height.expect("a stored height is used");
-    assert!(
-        (reopened - expected).abs() <= 1,
-        "Preview reopened at {reopened}, the layout gives {expected} (stored {stored})"
-    );
-    // And it stays that way from one start to the next.
-    let mut window = venue.open();
-    assert_eq!(window.places(), again);
+    assert_same(&window.places(), &dragged);
     window.quit();
     venue.keep("dragged");
 }
@@ -355,7 +363,7 @@ fn simple_mode_comes_back_on() {
     window.quit();
     assert_eq!(venue.config("SimpleMode"), "true");
     let mut window = venue.open();
-    assert_eq!(window.places(), simple);
+    assert_same(&window.places(), &simple);
     window.command(Command::SimpleMode);
     window.quit();
     assert_eq!(venue.config("SimpleMode"), "false");
@@ -398,7 +406,7 @@ fn a_layout_preset_applied_in_settings_comes_back() {
         "panel1,panel2,mainwindow,panel3,panel4"
     );
     let mut window = venue.open();
-    assert_eq!(window.places(), four);
+    assert_same(&window.places(), &four);
     window.quit();
     venue.keep("four-columns");
 }

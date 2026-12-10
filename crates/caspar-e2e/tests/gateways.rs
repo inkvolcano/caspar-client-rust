@@ -368,6 +368,7 @@ fn an_autoplay_chain_goes_on_in_the_tab_that_has_the_exit() {
     )));
 }
 
+// difference: onair/row-flash
 #[test]
 fn an_autoplay_gateway_played_by_hand_only_moves_the_selection() {
     let first = [gateway(AUTOPLAY, "g1", None), still("Here", 0, false)];
@@ -418,6 +419,7 @@ fn a_command_gateway_hands_its_action_to_the_row_after_its_exit() {
     assert_eq!(window.current(0).as_deref(), Some("c1 entrance"));
 }
 
+// difference: onair/order-other-tab-s-commands
 #[test]
 fn a_command_gateway_relays_to_another_tab() {
     let first = [gateway(COMMAND, "c1", None)];
@@ -449,6 +451,48 @@ fn a_command_gateway_with_no_exit_anywhere_does_nothing() {
     window.press(0, 0, "c9 entrance", PlayoutType::Play);
     assert!(window.take_sent().is_empty());
     assert_eq!(window.front_tab(), Some(window.tabs[0]));
+}
+
+// difference: onair/endless-chains-cut
+// difference: rundown-tabs/cross-tab-gateway-loops-cut
+#[test]
+fn gateways_leading_into_each_others_tab_are_cut() {
+    let first = [group(
+        "Show",
+        true,
+        &[
+            still("Opener", 25, true),
+            gateway(AUTOPLAY, "g2", Some("Exit A")),
+            gateway(AUTOPLAY, "g1", None),
+        ],
+    )];
+    let second = [group(
+        "Loop",
+        false,
+        &[
+            gateway(AUTOPLAY, "g1", Some("Exit A")),
+            gateway(AUTOPLAY, "g2", None),
+        ],
+    )];
+    let mut window = Window::new(&first, &second);
+    window.press(0, 0, "Show", PlayoutType::Play);
+    // The chain bounces between the tabs with nothing to play; the window
+    // stops it instead of recursing until the stack runs out.
+    window.run_until(10_000);
+    assert_eq!(window.take_sent(), [(0, play("Opener"))]);
+
+    let first = [
+        gateway(COMMAND, "c2", Some("Exit A")),
+        gateway(COMMAND, "c1", None),
+    ];
+    let second = [
+        gateway(COMMAND, "c1", Some("Exit A")),
+        gateway(COMMAND, "c2", None),
+    ];
+    let mut window = Window::new(&first, &second);
+    window.press(0, 0, "c1 entrance", PlayoutType::Play);
+    window.run_until(1_000);
+    assert!(window.take_sent().is_empty());
 }
 
 // ---------------------------------------------------------------------------
@@ -518,6 +562,7 @@ fn the_return_button_works_inside_one_rundown_for_every_kind() {
     }
 }
 
+// difference: onair/row-flash
 #[test]
 fn a_gateway_inside_a_group_that_is_played_sends_nothing_for_itself() {
     let rows = [group(
@@ -631,6 +676,7 @@ fn server_row(name: &str, port: u16, shadow: &str) -> DeviceModel {
     )
 }
 
+// difference: onair/order-other-tab-s-commands
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_chain_crosses_tabs_on_the_server_and_its_shadow() {
     let main_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

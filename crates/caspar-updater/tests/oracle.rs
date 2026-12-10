@@ -231,3 +231,17 @@ fn the_golden_file_covers_every_case() {
         "regenerate with oracle/caspar-updater/build.sh"
     );
 }
+
+// difference: updater/non-ascii-digits-release-tags-separators
+#[test]
+fn only_ascii_digits_are_digits_in_a_tag() {
+    // U+0662 U+0665 U+0661: "251" in Arabic-Indic digits. As Qt's \d (and
+    // not the Rust regex default), they are not digits.
+    assert_eq!(sr::version_numbers("CasparCG 2.5.1"), Some((2, 5, 1)));
+    assert_eq!(
+        sr::version_numbers("CasparCG \u{662}.\u{665}.\u{661}"),
+        None
+    );
+    assert_eq!(sr::version_numbers("2.\u{665}.1"), None);
+    assert_eq!(sr::version_numbers("2.5.\u{661}"), Some((2, 5, 0)));
+}

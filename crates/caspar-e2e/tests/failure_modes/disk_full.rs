@@ -113,6 +113,7 @@ fn the_original_finds_out_about_a_full_disk_only_when_closing() {
     );
 }
 
+// difference: rundown-io/save-cannot-written-says-so
 #[test]
 fn a_save_on_a_full_disk_says_so_and_stays_unsaved() {
     const NAME: &str = "disk_full::a_save_on_a_full_disk_says_so_and_stays_unsaved";
@@ -156,6 +157,7 @@ fn a_save_on_a_full_disk_says_so_and_stays_unsaved() {
     );
 }
 
+// difference: rundown-io/auto-save-full-disk-keeps-last
 #[test]
 fn an_auto_save_on_a_full_disk_keeps_the_last_good_copy() {
     const NAME: &str = "disk_full::an_auto_save_on_a_full_disk_keeps_the_last_good_copy";

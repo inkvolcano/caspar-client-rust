@@ -502,6 +502,7 @@ pub fn write(document: &Document) -> String {
 mod tests {
     use super::*;
 
+    // difference: common/server-config-whitespace-values-survives-save
     /// Fuzz finding (server_config_xml): whitespace held in a value by a
     /// character reference must survive a save and a reload.
     #[test]
@@ -523,6 +524,7 @@ mod tests {
         assert_eq!(write(&parse(&written)), written);
     }
 
+    // difference: common/server-config-namespaces-survive-save
     /// Fuzz finding (server_config_xml): a config using a namespace prefix
     /// must still read after a save.
     #[test]

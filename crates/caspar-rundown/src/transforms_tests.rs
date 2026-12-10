@@ -94,6 +94,7 @@ fn absorb_leaves_rows_on_another_channel_or_layer() {
     assert_eq!(outline(&r), "G[a b m]");
 }
 
+// difference: rundown/absorb-extract-compare-copy-effective-channel
 #[test]
 fn absorb_compares_the_effective_channel_like_get_channel() {
     let mut r = rundown("G[a m]", &[("a", "OPACITY"), ("m", "MOVIE")]);
@@ -150,6 +151,7 @@ fn absorb_does_nothing_at_top_level_or_on_a_row_that_is_not_media() {
     assert_eq!(outline(&r), "a m G[b c]");
 }
 
+// difference: rundown/absorb-extract-transforms-undo-steps
 #[test]
 fn absorb_is_one_undo_step() {
     let mut r = rundown(
@@ -166,6 +168,9 @@ fn absorb_is_one_undo_step() {
 
 // ----- extract -----
 
+// difference: rundown/extracted-fill-keeps-mipmap
+// difference: rundown/extract-transforms-status-line-counts-commit
+// difference: rundown/rows-extract-makes-read-volume-saturation
 #[test]
 fn extract_puts_rows_above_the_item_last_first_with_a_commit() {
     let mut r = rundown("G[x m]", &[("m", "MOVIE")]);
@@ -220,6 +225,7 @@ fn extract_puts_rows_above_the_item_last_first_with_a_commit() {
     assert_eq!(r.current(), Some(id(&r, "m")));
 }
 
+// difference: rundown/absorb-extract-compare-copy-effective-channel
 #[test]
 fn extract_takes_the_effective_channel_as_the_new_rows_channel() {
     let mut r = rundown("G[m]", &[("m", "MOVIE")]);
@@ -232,6 +238,7 @@ fn extract_takes_the_effective_channel_as_the_new_rows_channel() {
     assert_eq!(r.tree().command(first).channel, 4);
 }
 
+// difference: rundown/extract-transforms-keeps-what-cannot-make
 #[test]
 fn extract_keeps_what_it_cannot_make_rows_of() {
     // The original cleared clip, crop and anchor (and perspective, levels,
@@ -250,6 +257,7 @@ fn extract_keeps_what_it_cannot_make_rows_of() {
     assert_eq!(cmd(&mut r, "m").transforms, vec![clip]);
 }
 
+// difference: rundown/extract-transforms-keeps-what-cannot-make
 #[test]
 fn extract_with_only_unextractable_transforms_changes_nothing_but_still_reports() {
     let mut r = rundown("G[m]", &[("m", "MOVIE")]);
@@ -279,6 +287,7 @@ fn extract_does_nothing_without_transforms_at_top_level_or_on_other_rows() {
     assert!(r.take_effects().is_empty());
 }
 
+// difference: rundown/absorb-extract-transforms-undo-steps
 #[test]
 fn extract_is_one_undo_step() {
     let mut r = rundown("G[m]", &[("m", "MOVIE")]);

@@ -231,6 +231,11 @@ impl<C: RundownCommand> Workspace<C> {
 
     // ----- reading -----
 
+    /// Whether [`Workspace::take_out`] has anything to give.
+    pub fn has_out(&self) -> bool {
+        !self.out.is_empty()
+    }
+
     /// Everything asked of the outside since the last call, oldest first.
     pub fn take_out(&mut self) -> Vec<Out> {
         std::mem::take(&mut self.out)
@@ -824,6 +829,13 @@ impl<C: RundownCommand> Workspace<C> {
             return;
         };
         self.remove_tab(pane, index);
+        // A pane is never left empty: the original closes the split instead
+        // of a pane's last tab (`closeRundown`, `tabCloseRequested`), and a
+        // close that reaches here some other way (a prompt answered for that
+        // tab) ends the split the same way.
+        if self.is_split() && self.bar(pane).map_or(0, TabBar::count) == 0 {
+            self.close_split_view();
+        }
         if let Some(mut closed) = self.tabs.remove(&tab) {
             // The rows go with the widget: their trigger banks are free again.
             closed.rundown.remove_all_items();

@@ -64,12 +64,13 @@ click, at a place that differs per client: focusing the rundown (an empty
 area below the rows) and the Inspector's Label field. They are in `PROFILES`
 at the top of `run.py`, relative to the main window at the default size.
 
-The Rust window's default layout gives each panel in the right column the
-same height (the C++ client sizes them to their contents), so the Inspector's
-Label field is below the fold. The Rust profile's `inspector_reveal` first
-drags the separator above the Inspector up; the Http Log stops at its smallest
-height, so the field always ends up at the same place. Check
-`target/acceptance/rust-inspector.png` if the layout changes.
+Both clients size the right column's panels the same way (a Qt box layout:
+fixed panels, size hints, the Activity and Inspector panels sharing the rest,
+the Server Status growing with its server rows), so the Inspector's Label
+field is on screen in both without moving anything. The Rust profile's Label
+point is lower than the C++ one by the dock's tab bar over each panel. Check
+`target/acceptance/rust-inspector.png` if the layout changes; the panel
+heights the C++ client uses come from `tools/layout-probe/`.
 
 ## Facts the C++ client showed
 

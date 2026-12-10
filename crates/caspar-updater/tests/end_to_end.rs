@@ -380,6 +380,7 @@ fn check_download_and_verify_over_http() {
     });
 }
 
+// difference: updater/update-sources-set-when-client-compiled
 fn the_sources_are_the_ones_compiled_in() {
     runtime().block_on(async {
         let server = ReleaseServer::start().await;
@@ -503,6 +504,7 @@ fn a_dropped_download_keeps_nothing() {
 /// A Rust build published under the C++ client's last number is "the one
 /// running now" to a venue on that C++ build: it is never offered. The first
 /// Rust release for C++ venues needs a higher DEV_BUILD_ID.
+// difference: updater/rust-build-published-under-c-client
 fn a_build_numbered_like_the_cpp_one_is_not_offered() {
     runtime().block_on(async {
         let server = ReleaseServer::start().await;
@@ -648,6 +650,7 @@ fn cpp_install_to_rust_and_back() {
     println!("  Install and Restart and Put Back run batch scripts: Windows only, skipped");
 }
 
+// difference: updater/installing-over-c-installation-leaves-c
 #[cfg(windows)]
 fn cpp_install_to_rust_and_back() {
     windows_case::run();
@@ -739,13 +742,70 @@ mod windows_case {
         let mut archive = zip::ZipArchive::new(std::io::Cursor::new(zip)).unwrap();
         for i in 0..archive.len() {
             let mut file = archive.by_index(i).unwrap();
-            if file.name().replace('\\', "/").ends_with(suffix) {
+            if file.name().unwrap().replace('\\', "/").ends_with(suffix) {
                 let mut out = Vec::new();
                 std::io::Read::read_to_end(&mut file, &mut out).unwrap();
                 return out;
             }
         }
         panic!("{suffix} is not in the package");
+    }
+
+    /// What an operator would see when Install and Restart does not finish:
+    /// the update window's state, what was unpacked and kept so far, and the
+    /// script's own words when it is run again with its output kept (its
+    /// `pause` lines read an empty stdin and go on).
+    fn explain_stuck_update(app: &Path, updates: &Path) {
+        println!("  --- the update did not finish; what is there ---");
+        let windows = Command::new("tasklist")
+            .args(["/v", "/fi", "IMAGENAME eq cmd.exe"])
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
+            .unwrap_or_default();
+        println!("  cmd.exe windows:\n{windows}");
+        println!("  casparcg-client.exe running: {}", image_running());
+        fn list(dir: &Path, depth: usize) {
+            let Ok(entries) = std::fs::read_dir(dir) else {
+                println!("  {} (cannot read)", dir.display());
+                return;
+            };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                let size = entry.metadata().map(|m| m.len()).unwrap_or(0);
+                println!("  {}{} ({size} bytes)", "  ".repeat(depth), path.display());
+                if path.is_dir() && depth < 2 {
+                    list(&path, depth + 1);
+                }
+            }
+        }
+        list(app, 0);
+        let script = updates.join("apply-update.cmd");
+        println!(
+            "  {}:\n{}",
+            script.display(),
+            String::from_utf8_lossy(&std::fs::read(&script).unwrap_or_default())
+        );
+        // Whatever still runs it would hold the files: end it first.
+        let _ = Command::new("taskkill")
+            .args(["/f", "/fi", "WINDOWTITLE eq CasparCG Client update*"])
+            .output();
+        match Command::new("cmd.exe")
+            .arg("/c")
+            .arg(&script)
+            .stdin(std::process::Stdio::null())
+            .output()
+        {
+            Ok(out) => println!(
+                "  run again: {}\n  stdout:\n{}\n  stderr:\n{}",
+                out.status,
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+            Err(error) => println!("  could not run it again: {error}"),
+        }
+        let _ = Command::new("taskkill")
+            .args(["/f", "/im", "casparcg-client.exe"])
+            .output();
     }
 
     pub fn run() {
@@ -870,16 +930,20 @@ mod windows_case {
         let new_exe = zip_entry(&package, "/casparcg-client.exe");
         if real.is_some() {
             // The real client is a window: seen started, then closed.
-            wait_for(
-                "the Rust client to be put in place",
-                Duration::from_secs(180),
-                || {
-                    std::fs::read(app.join("casparcg-client.exe"))
-                        .ok()
-                        .as_deref()
-                        == Some(new_exe.as_slice())
-                },
-            );
+            let in_place = || {
+                std::fs::read(app.join("casparcg-client.exe"))
+                    .ok()
+                    .as_deref()
+                    == Some(new_exe.as_slice())
+            };
+            let started = Instant::now();
+            while !in_place() {
+                if started.elapsed() > Duration::from_secs(180) {
+                    explain_stuck_update(&app, &staging(&env));
+                    panic!("timed out waiting for the Rust client to be put in place");
+                }
+                std::thread::sleep(Duration::from_millis(250));
+            }
             wait_for(
                 "the Rust client to start",
                 Duration::from_secs(60),

@@ -58,6 +58,15 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   that ambiguous. Changing it would change which of the two an operator gets. <!-- difference: ui/panic-double-esc-esc-does-nothing -->
 - In split view, holding Left or Right switches panes over and over (the
   double tap does not skip auto-repeat). <!-- difference: ui/split-view-holding-left-or-right -->
+
+## Inspector, fonts and Server Status in the window (`src/host/inspector.rs`, `src/theme.rs`)
+
+- **Stored data dropped on a template row is one undo step** ("Edit
+  <item>"); the C++ `InspectorUndo` only sees gestures in the Inspector, so
+  there the drop is not undoable. The Inspector's Invoke and Update play on
+  the rundown's current row (`HostedPanels::ops_playout`). A new target
+  changes the row's name and media property but not its duration or
+  thumbnail (the Library lookup the row widgets do). <!-- difference: ui/stored-data-drop-template-row-one-undo -->
 - **The rundown's own playout keys, reference images and drops from the
   Library** still say in the status bar that they wait for the part of the
   client that does them (`rundown_vm.rs`). Tabs, split view, the clipboard,
@@ -76,12 +85,15 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   as unset and are not kept. The same host runs every property once the rows
   hold caspar-commands' `Command` (`host/inspector.rs` implements `Inspected`
   for both). The Inspector's Invoke and Update play on the rundown's current
-  row (`HostedPanels::ops_playout`). Stored data dropped on a template row
-  becomes one undo step ("Edit <item>"); the C++ `InspectorUndo` only sees
-  gestures in the Inspector, so there the drop is not undoable. A new target changes the row's name and media property but
+  row (`HostedPanels::ops_playout`). A new target changes the row's name and media property but
   not yet its duration or thumbnail (the Library lookup the row widgets do).
   Without a running client there is no event bus, so a Library selection
   does not reach the Inspector in that mode. <!-- difference: ui/inspector-edits-what-basiccommand-carries -->
+- **Stored data added from the Library is one undo step of its own**
+  ("Edit <item>"), recorded at once: a double click, a drop on a template row,
+  or a drop on the Inspector's template data table. The C++ `InspectorUndo`
+  only sees presses and keys in the Inspector, so there the change joined the
+  field edit in progress, or was not undoable at all. <!-- difference: ui/stored-data-from-library-one-undo-step -->
 - **Inspector network answers.** The Media line, NDI LIST and the
   expected-row box answer on worker threads and the panel polls them each
   frame; the original's callbacks arrive on the GUI thread instead, with the
@@ -94,20 +106,16 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   shell bundles a FreeSerif symbol subset and Noto Emoji (see
   `assets/fonts/README`); `tests/glyphs.rs` fails if a panel draws a
   character no font has. <!-- difference: ui/symbols-emoji-come-from-bundled-fonts -->
-- **Server Status's process control, sheet cache, relay and release checks
-  are empty** in the shell host until those services are wired in, and its
-  per-server listing refresh says so in the status bar. Connect, Disconnect
-  and the channel locks belong to the device manager when a database is open
-  (the lock border is redrawn from it each frame); without one the window
-  keeps them. <!-- difference: ui/server-status-s-process-control-sheet -->
+- **Without a database the window keeps Server Status's Connect, Disconnect
+  and channel locks.** With one they belong to the device manager, as in the
+  original, and the lock border is redrawn from it each frame; the examples
+  have no device manager, so the shell holds them. <!-- difference: ui/server-status-s-process-control-sheet -->
 ## Settings and the running client (`src/services.rs`, `src/settings_host.rs`)
 
 - **Settings is caspar-panel-settings' dialog on the real database.** `DbBackend` is its
   `SettingsBackend` over `caspar_db::Database`; `CoreServices` its `SettingsServices`, real
   for the event bus (status bar, library refresh, auto refresh, OSC output, layout, units, undo
-  limit) and Test Connection. Services whose crates have not merged (relay, template push,
-  updater, GPI box, keep-awake) answer from the settings crate's recording stand-in until they
-  land. <!-- difference: ui/settings-caspar-panel-settings-dialog-real -->
+  limit), Test Connection, the relay, template push, the updater, the GPI box and keep-awake. <!-- difference: ui/settings-caspar-panel-settings-dialog-real -->
 - **Sheets, the web server and the live run sheet are `caspar-sheets`** (`src/settings_services/sheets.rs`).
   One `SheetsServices` (registry, resolver, cache server, live run sheet) is made by `Services`
   and shared with the Sheets panel, as the original's singletons are, so a key or `local` flag
@@ -119,9 +127,6 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   Countdowns start from every `Execute`/`ExecutePlay` the on-air player acts on
   (`caspar_onair::Playout::take_executed` -> `note_executed`); the item is looked up by id in the
   open tabs, the first tab holding it wins. <!-- difference: ui/live-run-sheet-reads-copy-open -->
-- **Layout presets are not written from Settings yet.** Their JSON comes with caspar-common
-  batch C; the dialog's stand-in rules would put another format into a real database, so
-  `DbBackend` refuses those three writes until then (reading works). <!-- difference: ui/layout-presets-not-written-from-settings -->
 - **The window follows the database after OK.** The configuration is reread, the appearance
   reloaded and the layout rebuilt, where the original reloads its style sheet and layout. <!-- difference: ui/window-follows-database-after-ok -->
 - **File and folder pickers are the platform's** (rfd), with the original's titles and Qt
@@ -139,8 +144,8 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   original's check only changes when that action itself is toggled, so it
   goes stale when the rundown's own dropdown locks the tab or another tab
   takes focus, and the next click then does nothing visible. <!-- difference: ui/rundown-lock-rundown-shows-focused-rundown -->
-- Refresh Library, Mark, Go to Top/Bottom and Lock Rundown run straight on
-  the hosted rundown instead of through `EventManager` events. The rundown
+- Mark, Go to Top/Bottom and Lock Rundown run straight on the hosted
+  rundown instead of through `EventManager` events. The rundown
   ends up the same; with no rundown open they do nothing where the original
   dereferences a null tab. <!-- difference: ui/refresh-library-mark-go-top-bottom -->
 - Edit > Undo/Redo, Rundown > Copy/Paste Item Properties and View > Compact
@@ -161,7 +166,7 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
 - **No `nativeEvent` resize zone.** On Windows the original answers
   `WM_NCHITTEST` itself so the top 6 px of the client area resize the window
   (Windows 11's border is 1 px). winit draws the system frame and its own
-  hit-testing, so the extra zone is not there. <!-- difference: ui/no-nativeevent-resize-zone -->
+  hit-testing, so the extra zone is not there. <!-- difference: ui/no-nativeevent-resize-zone (no test: Windows window-manager hit testing; nothing to call in a test) -->
 - **No `PanelResizeHandle`.** The original puts a drag handle under each
   fixed-height side panel. The dock's own splitters resize here, with
   `dock::enforce_min_widths` and the layout's panel heights. <!-- difference: ui/no-panelresizehandle -->
@@ -181,13 +186,13 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
 
 - **Light's open menu title is a darker blue.** Qt draws Fusion's highlight
   (#308cc6) under white text there, 3.6:1. It is darkened, keeping its hue,
-  until the text meets WCAG AA, as item 121 does for other text on colour.
+  until the text meets WCAG AA, as item 121 does for other text on colour. <!-- difference: ui/light-open-menu-title-darker-blue -->
 - **Light's menus are wide enough for their shortcuts.** The C++ menus cut
-  them off ("Shift" for `Shift+C`); egui sizes the menu to its entries.
+  them off ("Shift" for `Shift+C`); egui sizes the menu to its entries. <!-- difference: ui/light-menus-wide-enough-shortcuts (no test: egui sizes a popup to its entries; the window-chrome screenshots, which need the C++ app, show it) -->
 - **A panel listed in two layout columns** shows once, in the last column, as
   the original's reparenting leaves it; the layout model still lists it in
   both (`layout::build` matches the C++ data), and `dock::plan` drops the
-  earlier one.
+  earlier one. <!-- difference: ui/panel-listed-two-layout-columns -->
 
 ## Startup guard and OSC remote triggering (`src/startup.rs`, `src/remote.rs`)
 
@@ -197,7 +202,7 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   starting" question offers a safe start there. <!-- difference: ui/holding-shift-asks-safe-start-windows -->
 - **The safe start question is the platform's message box** (rfd). Where the native box cannot
   name its buttons (Windows without common controls v6) it shows OK and Cancel, and OK is the
-  safe start. <!-- difference: ui/safe-start-question-platform-s-message -->
+  safe start. <!-- difference: ui/safe-start-question-platform-s-message (no test: a native message box needs a desktop and a person to answer it) -->
 - **Another running client is recognised on Windows only**, as in the original: its process
   list comes from `ServerProcessControl::runningNamed`, which only Windows implements. <!-- difference: ui/another-running-client-recognised-windows-only -->
 - **One subscription per address, not per row.** Each C++ row widget subscribed its own
@@ -221,12 +226,22 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   shown on startup from here: `Help::whats_new_on_startup` is for the startup
   sequence to call. <!-- difference: ui/what-s-new-reads-change-list -->
 - **The bug report's about.txt reads the client's facts from Settings**
-  (preview, OGraf, relay, template push and master flags). The relay's last
-  poll says "never" until the relay runs in the shell, and the toolkit line
-  names egui instead of Qt. <!-- difference: ui/bug-report-s-about-txt-reads -->
+  (preview, OGraf, relay, template push and master flags), and the toolkit
+  line names egui instead of Qt. <!-- difference: ui/bug-report-s-about-txt-reads -->
 - **Server start and stop are offered only for the real client's servers.**
   Without a database (the examples), the Server Status panel gets no process
   control, so pretend servers never start anything on this machine. <!-- difference: ui/server-start-stop-offered-only-real -->
+
+## Rescan after a Library refresh (`src/host/rescan.rs`)
+
+- **An option the C++ client lacks, off by default.** With
+  `RescanAfterLibraryRefresh` on (Settings > General > Library), a Library
+  refresh also rediscovers the Sheets projects at once, and asks for a
+  missing-media sweep of every open rundown once the refreshed lists have
+  settled (`CoreRundownVm::check_missing_media_everywhere`, which
+  `host/missing_media.rs` sweeps on the next frame). Off, or with no row in the database, a refresh does what the C++ does:
+  re-reads the lists only. Template lists need nothing: they follow
+  `TemplateChangedEvent` as in the C++. <!-- difference: ui/rescan-after-library-refresh-option -->
 
 ## Drag and drop (`src/host/drag_drop.rs`)
 
@@ -305,12 +320,22 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
 - **An HTTP item's reply is logged with the URL as Qt's `QUrl::toString`
   writes it** (`caspar_web`), as the original logs it; a client without a
   database (the examples) has no network runtime and sends nothing. <!-- difference: ui/http-item-s-reply-logged-url -->
-- **The Shotbox plays movies and stills only**: it keeps a copy of the row's
-  basic fields (`caspar_ops::host::ItemData`), not the whole command, so other
-  types report that they wait. Transitions of a Shotbox copy are the defaults. <!-- difference: ui/shotbox-plays-movies-stills-only -->
+- **A Shotbox copy keeps the row, not a hidden rundown widget.** The
+  original keeps each copy as a hidden `RundownTreeWidget` and calls its
+  `executeCommand`; here the copy keeps the row's command and the on-air
+  engine plays it (`OnAirHost::execute_shot`), writing to the server what
+  the same row writes from a rundown, command for command. <!-- difference: ui/shotbox-copy-keeps-row -->
 - **One player per rundown tab**, as each `RundownTreeWidget` runs its own
   items' timers; a closed tab's timers stop with it. The Shotbox has a player
   of its own. <!-- difference: ui/one-player-per-rundown-tab -->
+- **A gateway into another tab plays there on the window's next pass.** The
+  original's cross-tab signals are direct connections, so the other tab
+  played inside the call that reached the gateway. Here the tab's player
+  hands the gateway to the tabs (`HostedPanels::played`), which execute it in
+  the other tab at the frame's pump, and that tab's own player plays it. The
+  commands go out in the same order. <!-- difference: ui/gateway-into-another-tab-next-pass -->
+- **Linked clones are synced in the frame after a change** (`CoreRundownVm::sync_clones`),
+  as the original queues the sync for the next pass of the event loop. <!-- difference: ui/linked-clones-synced-next-frame -->
 - **Simple Mode's invoke override is dropped**: the row's own invoke runs. <!-- difference: ui/simple-mode-s-invoke-override-dropped -->
 
 ## Accessibility (`src/a11y.rs`)

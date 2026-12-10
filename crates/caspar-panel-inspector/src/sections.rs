@@ -64,6 +64,8 @@ pub struct MetadataSection {
     note: String,
     fire_at: String,
     fire_at_invalid: bool,
+    /// The stored Fire at value last copied into `fire_at`.
+    fire_at_shown: Option<String>,
     reference: Option<String>,
     reference_texture: Option<egui::TextureHandle>,
     capturing: bool,
@@ -133,8 +135,14 @@ impl MetadataSection {
 
     fn show_note(&mut self, cx: &Ctx) {
         if let Some(item) = cx.alive(self.item) {
-            self.fire_at_invalid = false;
-            self.fire_at = cx.get(item, "fireAt").as_text();
+            // Reload Fire at only when the stored value changes (selection, undo), so a
+            // time being typed is not wiped by this per-frame refresh.
+            let fire_at = cx.get(item, "fireAt").as_text();
+            if self.fire_at_shown.as_deref() != Some(fire_at.as_str()) {
+                self.fire_at_invalid = false;
+                self.fire_at = fire_at.clone();
+                self.fire_at_shown = Some(fire_at);
+            }
             let note = cx.get(item, "note").as_text();
             // Set only when it differs, so typing is never interrupted by its own echo.
             if self.note != note {
@@ -184,6 +192,7 @@ impl Section for MetadataSection {
         self.item = Some(sel.item);
         self.reference = None;
         self.note.clear();
+        self.fire_at_shown = None;
         self.show_note(cx);
     }
 
@@ -1403,7 +1412,8 @@ impl Section for GroupSection {
                 if section::check(ui, &mut self.auto_loop, "", true) {
                     cx.set(item, "autoLoop", Value::Bool(self.auto_loop));
                 }
-                let rest = layout.field_w - ui.spacing().icon_width - ui.spacing().item_spacing.x;
+                // What the tick box really took (it is at least the field's height).
+                let rest = ui.available_width();
                 if section::field_of_width(ui, rest, |ui| section::spin(ui, &mut self.auto_loop_delay, 1, 3600, " sec", true)) {
                     cx.set(item, "autoLoopDelay", Value::Int(self.auto_loop_delay));
                 }
@@ -1599,6 +1609,38 @@ pub struct TableActions {
     pub step: Option<(usize, bool)>,
     /// (row, colour) chosen with a colour button.
     pub colour: Option<(usize, String)>,
+    /// The template table only: the name of Library stored data dropped on
+    /// it (`TemplateDataTreeBaseWidget::dropMimeData`,
+    /// `application/library-dataitem`).
+    pub library_data: Option<String>,
+}
+
+/// `TemplateDataTreeBaseWidget`: a Library stored-data drag over the table
+/// is accepted (`dragEnterEvent` takes every drag, the drop reads only
+/// `application/library-dataitem` here), and released on it gives the stored
+/// data's name, as `dropMimeData` reads it before firing
+/// `AddTemplateDataEvent(name, true)`. The table's own rows, dragged under
+/// `application/inspector-templatedataitem`, are not a Library drag.
+fn library_data_drop(ui: &egui::Ui, response: &egui::Response) -> Option<String> {
+    use caspar_panel_library::drag::{decode, Dropped, LibraryDrag, LIBRARY_DATA_ITEM_MIME};
+    let drag = egui::DragAndDrop::payload::<LibraryDrag>(ui.ctx())?;
+    if drag.mime != LIBRARY_DATA_ITEM_MIME || !ui.rect_contains_pointer(response.rect) {
+        return None;
+    }
+    if !ui.input(|i| i.pointer.any_released()) {
+        ui.painter().rect_stroke(
+            response.rect,
+            0.0,
+            ui.visuals().selection.stroke,
+            egui::StrokeKind::Inside,
+        );
+        return None;
+    }
+    egui::DragAndDrop::clear_payload(ui.ctx());
+    match decode(&drag)? {
+        Dropped::Data(name) => Some(name),
+        _ => None,
+    }
 }
 
 /// Draws a key/value table. `stepper`: the third column of the template table.
@@ -1693,6 +1735,9 @@ pub fn key_value_table(
                 });
         })
         .response;
+    if stepper {
+        actions.library_data = library_data_drop(ui, &response);
+    }
     if let Some(from) = response.dnd_release_payload::<usize>().filter(|_| !stepper) {
         if !actions.moved {
             table.drop_row(*from, None);
@@ -2166,10 +2211,17 @@ impl Section for NdiInputSection {
             }
         }
         let item = cx.alive(self.item);
-        egui::Grid::new("inspector-ndi").num_columns(3).show(ui, |ui| {
+        // Two columns, "frm" beside its spin box: a third column after the
+        // full-width combo boxes made the grid wider each frame.
+        egui::Grid::new("inspector-ndi").num_columns(2).show(ui, |ui| {
             ui.label("Source");
             ui.horizontal(|ui| {
-                let r = section::line_edit(ui, &mut self.source, true, None, "MACHINE (Source)").on_hover_text(
+                // Room is left for the list and Find buttons, so the row
+                // never pushes the grid wider than the panel.
+                let r = section::leaving(ui, 80.0, |ui| {
+                    section::line_edit(ui, &mut self.source, true, None, "MACHINE (Source)")
+                })
+                .on_hover_text(
                     "The NDI source to play, as the server lists it: MACHINE (Source).\nPick one the server found, or type a name for a source that is not up yet.",
                 );
                 // A typed name is taken when the field is left or Enter is pressed,
@@ -2193,7 +2245,6 @@ impl Section for NdiInputSection {
                     self.find_sources(cx);
                 }
             });
-            ui.label("");
             ui.end_row();
             ui.label("");
             ui.colored_label(egui::Color32::from_rgb(0x9a, 0x9a, 0x9a), &self.status);
@@ -2217,12 +2268,14 @@ impl Section for NdiInputSection {
             for (n, (label, prop, items, mut index)) in rows.into_iter().enumerate() {
                 if n == 1 {
                     ui.label("Duration");
-                    if section::spin(ui, &mut self.duration, 0, 999, "", true) {
-                        if let Some(item) = item {
-                            cx.set(item, "transitionDuration", Value::Int(self.duration));
+                    ui.horizontal(|ui| {
+                        if section::spin(ui, &mut self.duration, 0, 999, "", true) {
+                            if let Some(item) = item {
+                                cx.set(item, "transitionDuration", Value::Int(self.duration));
+                            }
                         }
-                    }
-                    ui.label("frm");
+                        ui.label("frm");
+                    });
                     ui.end_row();
                 }
                 ui.label(label);
@@ -2245,6 +2298,91 @@ impl Section for NdiInputSection {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Draws a template table at the top of a panel with the pointer at
+    /// `at`; `release` lets the mouse button go there.
+    fn table_frame(
+        ctx: &egui::Context,
+        table: &mut KeyValueTable,
+        stepper: bool,
+        at: egui::Pos2,
+        release: bool,
+    ) -> TableActions {
+        let mut events = vec![egui::Event::PointerMoved(at)];
+        if release {
+            events.push(egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: Default::default(),
+            });
+        }
+        let input = egui::RawInput {
+            events,
+            ..Default::default()
+        };
+        let mut actions = TableActions::default();
+        let mut output = ctx.run_ui(input, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
+                actions = key_value_table(ui, "t", table, stepper, 8);
+            });
+        });
+        output.textures_delta.clear();
+        actions
+    }
+
+    /// `TemplateDataTreeBaseWidget::dropMimeData` (item 215): Library
+    /// stored data released on the template table gives its name; Library
+    /// items, other tables and a release elsewhere give none.
+    #[test]
+    fn the_template_table_takes_library_stored_data() {
+        use caspar_panel_library::drag::{LibraryDrag, LIBRARY_DATA_ITEM_MIME, LIBRARY_ITEM_MIME};
+        let ctx = egui::Context::default();
+        let mut table = KeyValueTable::default();
+        let inside = egui::pos2(60.0, 20.0);
+        let outside = egui::pos2(60.0, 590.0);
+        let data = LibraryDrag {
+            mime: LIBRARY_DATA_ITEM_MIME,
+            data: "<treeWidgetData>,,scores".into(),
+        };
+
+        egui::DragAndDrop::set_payload(&ctx, data.clone());
+        table_frame(&ctx, &mut table, true, inside, false);
+        let hover = table_frame(&ctx, &mut table, true, inside, false);
+        assert_eq!(hover.library_data, None, "nothing until the release");
+        let none = table_frame(&ctx, &mut table, true, outside, true);
+        assert_eq!(none.library_data, None);
+
+        egui::DragAndDrop::set_payload(&ctx, data.clone());
+        table_frame(&ctx, &mut table, true, inside, false);
+        let dropped = table_frame(&ctx, &mut table, true, inside, true);
+        assert_eq!(dropped.library_data.as_deref(), Some("scores"));
+        assert!(
+            !egui::DragAndDrop::has_any_payload(&ctx),
+            "the drag ends here"
+        );
+
+        // Only the template table (the HTTP tables are not
+        // TemplateDataTreeBaseWidgets), and only stored data.
+        egui::DragAndDrop::set_payload(&ctx, data);
+        table_frame(&ctx, &mut table, false, inside, false);
+        assert_eq!(
+            table_frame(&ctx, &mut table, false, inside, true).library_data,
+            None
+        );
+        egui::DragAndDrop::set_payload(
+            &ctx,
+            LibraryDrag {
+                mime: LIBRARY_ITEM_MIME,
+                data: "<treeWidgetVideo>,,a,,1,,a,,a,,,,MOVIE,,0,,".into(),
+            },
+        );
+        table_frame(&ctx, &mut table, true, inside, false);
+        assert_eq!(
+            table_frame(&ctx, &mut table, true, inside, true).library_data,
+            None
+        );
+    }
 
     #[test]
     fn reference_file_dialog_texts() {
@@ -2356,5 +2494,70 @@ mod tests {
         assert_eq!(section.values[5].value, 12.346);
         section.set(5, 9999.0);
         assert_eq!(section.values[5].value, 720.0);
+    }
+
+    /// Drags the row keyed `from` onto the row keyed `onto` in a table drawn
+    /// by [`key_value_table`], and returns the keys in their order after it.
+    fn drag_in_table(stepper: bool, from: &str, onto: &str) -> Vec<String> {
+        let mut table = KeyValueTable {
+            rows: ["a", "b", "c"]
+                .iter()
+                .map(|k| KeyValue::new(*k, "v"))
+                .collect(),
+            current: None,
+        };
+        let ctx = egui::Context::default();
+        let mut at: std::collections::HashMap<String, egui::Pos2> = Default::default();
+        for frame in 0..10 {
+            let pointer = |key: &str| at.get(key).copied();
+            let events = match (frame, pointer(from), pointer(onto)) {
+                (2, Some(a), _) => vec![egui::Event::PointerMoved(a)],
+                (3, Some(a), _) => vec![egui::Event::PointerButton {
+                    pos: a,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+                (4..=6, Some(a), Some(b)) => {
+                    let t = (frame - 3) as f32 / 3.0;
+                    vec![egui::Event::PointerMoved(a + (b - a) * t)]
+                }
+                (7, _, Some(b)) => vec![egui::Event::PointerButton {
+                    pos: b,
+                    button: egui::PointerButton::Primary,
+                    pressed: false,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+                _ => vec![],
+            };
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                key_value_table(ui, "t", &mut table, stepper, 8);
+            });
+            output.textures_delta.clear();
+            if frame < 2 {
+                for c in &output.shapes {
+                    if let egui::Shape::Text(t) = &c.shape {
+                        at.insert(
+                            t.galley.text().to_string(),
+                            t.pos + t.galley.rect.center().to_vec2(),
+                        );
+                    }
+                }
+            }
+        }
+        table.rows.into_iter().map(|r| r.key).collect()
+    }
+
+    // difference: panel-inspector/template-table-does-not-reorder-drag
+    #[test]
+    fn the_template_table_does_not_reorder_by_drag_but_http_tables_do() {
+        // HTTP tables (no stepper column): the row moves after the target.
+        assert_eq!(drag_in_table(false, "a", "c"), ["b", "c", "a"]);
+        // The template table (with its stepper column) stays as it was.
+        assert_eq!(drag_in_table(true, "a", "c"), ["a", "b", "c"]);
     }
 }

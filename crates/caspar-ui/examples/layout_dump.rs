@@ -1,6 +1,7 @@
 //! The Rust half of tools/layout-carryover: the window on a database (one
 //! the C++ client may have written), drawn at MainWindow.ui's size, then
-//! where every panel is, in the C++ half's format:
+//! where every panel is, in the C++ half's format (heights as the C++
+//! panel's: the dock cell less its tab bar and margins):
 //!
 //! ```text
 //! column <index> <names>
@@ -15,7 +16,7 @@ use caspar_core::client::DatabaseSource;
 use caspar_ui::config::Config;
 use caspar_ui::dock::Tab;
 use caspar_ui::layout::{self, ColumnContent, ColumnItem, CompoundRow};
-use caspar_ui::panels::PanelsWith;
+use caspar_ui::panels::Panels;
 use caspar_ui::{CasparApp, Options};
 use eframe::egui::Vec2;
 use egui_kittest::Harness;
@@ -56,10 +57,11 @@ fn main() {
         });
     harness.run_steps(6);
     let places = harness.state_mut().panel_places();
+    let chrome = harness.state().dock_chrome();
     harness.state_mut().shut_down();
 
     // Which column each panel is in: the layout the window was built from.
-    let layout = layout::build(&config, &PanelsWith(&config), SCREEN_HEIGHT);
+    let layout = layout::build(&config, &Panels::new(&config), SCREEN_HEIGHT);
     let mut text = String::new();
     let mut column_of = BTreeMap::new();
     for (index, column) in layout.columns.iter().enumerate() {
@@ -103,6 +105,11 @@ fn main() {
         .map(|(_, r)| r.min)
         .fold(eframe::egui::pos2(f32::MAX, f32::MAX), |a, b| a.min(b));
     for (tab, rect) in places {
+        // The C++ panel's height: the cell less its tab bar and margins.
+        let over = match &tab {
+            Tab::Panel(id) => chrome.over(id),
+            _ => 0.0,
+        };
         let id = match tab {
             Tab::Panel(id) => id,
             Tab::Rundown => "<rundown>".into(),
@@ -118,7 +125,7 @@ fn main() {
             (rect.min.x - origin.x).round() as i32,
             (rect.min.y - origin.y).round() as i32,
             rect.width().round() as i32,
-            rect.height().round() as i32
+            (rect.height() - over).round() as i32
         );
     }
     std::fs::write(&out, text).expect("the dump written");

@@ -284,6 +284,24 @@ mod tests {
         parse(&args.iter().map(|s| s.to_string()).collect::<Vec<_>>())
     }
 
+    // difference: ui/holding-shift-asks-safe-start-windows
+    #[test]
+    fn shift_asks_for_a_safe_start_on_windows_only() {
+        // Nothing can hold Shift in CI; off Windows nothing is even asked.
+        if !cfg!(windows) {
+            assert!(!shift_held());
+        }
+    }
+
+    // difference: ui/another-running-client-recognised-windows-only
+    #[test]
+    fn another_running_client_is_recognised_on_windows_only() {
+        // This test's own process runs this executable: on Windows its id is
+        // found in the process list, elsewhere no list is read.
+        assert_eq!(client_alive(std::process::id()), cfg!(windows));
+        assert!(!client_alive(u32::MAX));
+    }
+
     #[test]
     fn no_arguments_is_a_normal_start() {
         assert_eq!(p(&[]), Parsed::Ok(CommandLineArgs::default()));

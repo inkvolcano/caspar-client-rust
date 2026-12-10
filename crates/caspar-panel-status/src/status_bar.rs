@@ -385,6 +385,7 @@ mod tests {
         assert_eq!(m.current(1_000_000).unwrap().message, "sticky");
     }
 
+    // difference: panel-status/status-bar-messages-read-rich-text
     #[test]
     fn the_line_reads_the_message_as_rich_text() {
         assert_eq!(shown_message("12:00:00", "Saved a&amp;b"), " Saved a&b");

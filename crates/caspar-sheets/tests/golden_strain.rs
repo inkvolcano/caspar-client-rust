@@ -34,6 +34,7 @@ pub fn scrub(text: &str) -> String {
     t
 }
 
+// difference: sheets/ordering-where-qt-left-hash
 #[test]
 fn strain_is_counted_and_reported_as_the_original_does() {
     replay_strain("strain");

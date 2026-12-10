@@ -124,37 +124,33 @@ impl PanelKind {
 }
 
 /// The layout's view of which panels exist.
-pub struct Panels;
+pub struct Panels {
+    /// The Clock's `panelFixedHeight`: `expandedHeight()` for its settings.
+    clock_height: i32,
+}
+
+impl Panels {
+    /// The panels as `config` sets them up.
+    pub fn new(config: &crate::config::Config) -> Self {
+        Self {
+            clock_height: crate::hosted::clock_settings(config).expanded_height(),
+        }
+    }
+}
 
 impl crate::layout::PanelSource for Panels {
     fn exists(&self, id: &str) -> bool {
         PanelKind::from_id(id).is_some()
     }
-}
 
-/// [`Panels`] with the heights panels give themselves from the settings
-/// (`panelFixedHeight`): the Clock's `expandedHeight`, which depends on its
-/// labels and a second stacked clock. Without it the Clock was laid out at
-/// the registry's default instead (58 px against the C++'s 93 by default).
-pub struct PanelsWith<'a>(pub &'a crate::config::Config);
-
-impl crate::layout::PanelSource for PanelsWith<'_> {
-    fn exists(&self, id: &str) -> bool {
-        PanelKind::from_id(id).is_some()
-    }
-
+    /// ClockWidget sets `panelFixedHeight` to its `expandedHeight()` (93 px
+    /// for two clocks side by side with labels), which wins over the
+    /// registry's 58.
     fn fixed_height(&self, id: &str) -> i32 {
-        match id {
-            "Clock" => caspar_panel_status::clock::ClockSettings::from_config(
-                self.0.get("ClockTimezone1"),
-                self.0.get("ClockTimezone2"),
-                self.0.get("ClockDualMode"),
-                self.0.get("ClockShowLabels"),
-                self.0.get("ClockStacked"),
-                [None; 3],
-            )
-            .expanded_height(),
-            _ => 0,
+        if id == "Clock" {
+            self.clock_height
+        } else {
+            0
         }
     }
 }

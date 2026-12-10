@@ -478,8 +478,14 @@ impl OutputSection {
                 cx.set(item, property, value.clone());
             }
         }
+        // `allCommands` holds the shown item too when it is selected; only a
+        // primary already written is skipped. (Skipping it always left Allow
+        // GPI and Allow Remote Triggering unset on a single selected item.)
         for other in self.all.clone() {
-            if Some(other) != primary && cx.host.kind(other).is_some() {
+            if include_primary && Some(other) == primary {
+                continue;
+            }
+            if cx.host.kind(other).is_some() {
                 cx.set(other, property, value.clone());
             }
         }
@@ -668,6 +674,14 @@ impl Section for OutputSection {
         self.allow_remote = false;
         self.remote_id.clear();
         self.bank.clear();
+    }
+
+    fn label_changed(&mut self, _cx: &mut Ctx, label: &str) {
+        // The C++ widgets share one LibraryModel, so a label typed in Metadata
+        // is what targetChanged compares against; keep this copy in step.
+        if let Some(model) = &mut self.model {
+            model.label = label.to_string();
+        }
     }
 
     fn device_changed(&mut self, cx: &mut Ctx, device: &str) {
@@ -945,5 +959,61 @@ mod tests {
         assert_eq!(target_kind("IMAGESCROLLER"), Some("STILL"));
         assert_eq!(target_kind("TEMPLATE"), Some("TEMPLATE"));
         assert_eq!(target_kind("GPIOUTPUT"), None);
+    }
+
+    // difference: panel-inspector/server-lists-come-from-host
+    #[test]
+    fn the_server_list_comes_from_the_host() {
+        let mut host = crate::mock::MockHost::new();
+        host.lists
+            .insert(ListKind::Device, vec!["Backup".into(), "Studio".into()]);
+        let id = host.add(ItemKind::Movie, "MOVIE", "clip", &[]);
+        let selection = host.select(id);
+        let mut section = OutputSection::new();
+        let mut out = Vec::new();
+        let mut cx = Ctx {
+            host: &mut host,
+            selection: Some(&selection),
+            out: &mut out,
+        };
+        section.rundown_item_selected(&mut cx);
+        assert_eq!(section.devices, ["Backup", "Studio"]);
+        assert_eq!(section.device_text(), "Studio");
+
+        // A server added or removed: the host's list again.
+        host.lists.insert(ListKind::Device, vec!["Studio".into()]);
+        let mut out = Vec::new();
+        let cx = Ctx {
+            host: &mut host,
+            selection: Some(&selection),
+            out: &mut out,
+        };
+        section.devices_changed(&cx);
+        assert_eq!(section.devices, ["Studio"]);
+        assert_eq!(section.device_index, 0);
+    }
+
+    // difference: panel-inspector/out-range-channel-lookups-guarded
+    #[test]
+    fn frames_on_a_channel_the_server_lacks_count_at_fifty() {
+        let mut host = crate::mock::MockHost::new();
+        let id = host.add(
+            ItemKind::Movie,
+            "MOVIE",
+            "clip",
+            &[("baseChannel", Value::Int(5))],
+        );
+        let selection = host.select(id);
+        let mut section = OutputSection::new();
+        let mut out = Vec::new();
+        let mut cx = Ctx {
+            host: &mut host,
+            selection: Some(&selection),
+            out: &mut out,
+        };
+        section.rundown_item_selected(&mut cx);
+        // Studio has two channels.
+        assert_eq!(section.channel, 5);
+        assert_eq!(section.current_fps(&cx), 50.0);
     }
 }

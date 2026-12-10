@@ -471,6 +471,7 @@ mod tests {
         assert!(meter.level() < -10.0);
     }
 
+    // difference: preview/osc-message-fewer-channels-than-meter
     #[test]
     fn a_short_message_is_skipped_rather_than_read_out_of_range() {
         let mocks = Mocks::default();
@@ -552,5 +553,26 @@ mod tests {
         assert!(meter.has_subscription());
         meter.empty_rundown();
         assert!(!meter.has_subscription());
+    }
+
+    // difference: preview/following-meter-no-command-does-not
+    #[test]
+    fn a_following_meter_with_no_command_does_not_subscribe_on_a_device_change() {
+        let mocks = Mocks::default();
+        mocks.devices.add("Main", 2, true);
+        mocks.devices.add("Backup", 2, true);
+        let mut meter = AudioMeter::new(mocks.services());
+        meter.configure_audio_meter(1);
+        let item = LibraryItem {
+            name: "AMB".into(),
+            kind: "MOVIE".into(),
+            device_name: "Main".into(),
+        };
+        meter.rundown_item_selected(Some(item), None);
+        meter.device_changed("Backup");
+        assert!(
+            !meter.has_subscription(),
+            "no command, no channel, nothing to follow"
+        );
     }
 }

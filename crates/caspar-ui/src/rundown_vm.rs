@@ -13,6 +13,7 @@
 
 use std::collections::HashMap;
 
+use caspar_commands::item_factory::{FactorySettings, LibraryItem};
 use caspar_commands::Command as Cmd;
 use caspar_common::drop_rules::Place as DropPlace;
 use caspar_core::events::Event;
@@ -23,6 +24,7 @@ use caspar_panel_rundown::model::{
     RundownAction, RundownItem, RundownTab, RundownView, SplitOrientation, TabId as ViewTab,
 };
 use caspar_panel_rundown::RundownViewModel;
+use caspar_panel_status::osc_time::OscTime;
 use caspar_rundown::{
     ActionSource, Effect, Host, Item, ItemId, PasteOptions, Place, PlayoutType, Rundown,
     RundownCommand, TriggerBanks,
@@ -66,6 +68,10 @@ pub enum FileRequest {
     },
 }
 
+/// A tab's rundown as [`CoreRundownVm::pump`] compares it from frame to
+/// frame: its tab, row count, current row, selection size and undo history.
+type Fingerprint = (TabId, usize, Option<ItemId>, usize, usize, usize);
+
 /// A playout action waiting for the on-air host: the tab, the row (`None`
 /// is the tab's current row), what to do and where it came from.
 pub type PlayoutRequest = (TabId, Option<ItemId>, PlayoutType, ActionSource);
@@ -79,24 +85,27 @@ pub fn new_item(type_name: &str, label: &str, name: &str, device: &str) -> Optio
     Some(item)
 }
 
-/// A new row for a Library item (`RundownItemFactory::createWidget`): the
-/// types the factory knows, with the Library's drop channel and layer
-/// (`LibraryWidget::dropChannel`). A gateway keeps its default channel and
+/// A new row for a Library item (`RundownItemFactory::createWidget`, then
+/// `insertRundownItem`'s drop channel and layer): see
+/// [`caspar_rundown::file::library_item`]. The five widgets that take the
+/// Library item's name into their command (audio, image scroller, movie,
+/// still, template) do so, a movie keeps its timecode and freezes on load
+/// when the settings say so, and a gateway keeps its default channel and
 /// layer, as in the original.
 pub fn library_row(
     model: &caspar_panel_library::LibraryModel,
+    factory: FactorySettings,
     channel: i32,
     videolayer: i32,
 ) -> Option<Item<Cmd>> {
-    if !caspar_commands::item_factory::knows(&model.r#type) {
-        return None;
-    }
-    let mut item = new_item(&model.r#type, &model.label, &model.name, &model.device_name)?;
-    if !item.kind().is_gateway() {
-        item.command.base_mut().set_channel(channel);
-        item.command.base_mut().set_videolayer(videolayer);
-    }
-    Some(item)
+    let item = LibraryItem {
+        item_type: model.r#type.clone(),
+        device_name: model.device_name.clone(),
+        label: model.label.clone(),
+        name: model.name.clone(),
+        timecode: model.timecode.clone(),
+    };
+    caspar_rundown::file::library_item(&item, factory, channel, videolayer)
 }
 
 fn group_command() -> Cmd {
@@ -152,6 +161,21 @@ impl SystemClipboard for ShellClipboard {
 /// The rundown panel's view model over the window's rundown tabs.
 pub struct CoreRundownVm {
     workspace: Workspace<Cmd>,
+    /// The window's clone groups (`CloneGroupRegistry`): linked clones
+    /// follow their source, also from one tab to another.
+    clones: caspar_rundown::CloneSync,
+    /// Whether anything was settled since the clone groups were last
+    /// synced: a frame in which nothing happened does not look at them.
+    clones_due: bool,
+    /// What the view was last built from, to catch a rundown changed
+    /// without a [`CoreRundownVm::settle`], and when it was built.
+    built_from: Vec<Fingerprint>,
+    built_at: Option<std::time::Instant>,
+    /// Counts the times the view was built.
+    revision: u64,
+    /// Whether the view shows a gateway entrance, whose exit can change
+    /// with the time of day alone.
+    timed_rows: bool,
     /// Rows the on-air engine dropped after an error, by tab, with the
     /// badge's hover text, until they are played again.
     stopped: HashMap<TabId, HashMap<ItemId, String>>,
@@ -162,6 +186,13 @@ pub struct CoreRundownVm {
     /// Movie rows whose clip is frozen on air, by tab
     /// (`RundownMovieWidget::frozen`).
     frozen: HashMap<TabId, std::collections::HashSet<ItemId>>,
+    /// Playing clips' time displays (`RundownMovieWidget::widgetOscTime`),
+    /// by tab and row, fed from the on-air engine's movie progress.
+    osc_times: HashMap<TabId, HashMap<ItemId, OscTime>>,
+    /// The exit each gateway entrance highlights and when that was worked
+    /// out: a time condition is checked again only every
+    /// `GatewayRecheckSeconds` (`conditionTimer`).
+    gateway_shown: std::cell::RefCell<HashMap<(TabId, ItemId), GatewayShown>>,
     /// The missing-media scan's warning per row (`MissingMediaScanner::mark`),
     /// by tab and row id, until the next scan of that tab.
     missing: HashMap<TabId, HashMap<u64, String>>,
@@ -170,6 +201,9 @@ pub struct CoreRundownVm {
     missing_checks: Vec<TabId>,
     /// Commands the rundown hands to the shell, oldest first.
     shell_commands: Vec<crate::menu::Command>,
+    /// Open Recent entries of the rundown's own menu, by path, for the
+    /// window's file host to open.
+    recent_opens: Vec<String>,
     fired: Vec<Event>,
     effects: Vec<(TabId, Effect)>,
     files: Vec<FileRequest>,
@@ -183,6 +217,8 @@ pub struct CoreRundownVm {
     /// The Library's channel and layer for dropped rows
     /// (`LibraryWidget::dropChannel`, `dropVideolayer`).
     library_drop: (i32, i32),
+    /// What new rows read from the settings (`UseFreezeOnLoad`).
+    factory: FactorySettings,
     /// `UndoHistoryLimit` for rundowns made from now on, and the tabs
     /// that have been given a limit.
     undo_limit: Option<usize>,
@@ -217,6 +253,11 @@ struct RowEnv<'a> {
     missing: Option<&'a HashMap<u64, String>>,
     channel_fps: &'a HashMap<String, Vec<f64>>,
     connections: &'a Connections,
+    tab: TabId,
+    osc: Option<&'a HashMap<ItemId, OscTime>>,
+    gateways: &'a std::cell::RefCell<HashMap<(TabId, ItemId), GatewayShown>>,
+    now: std::time::Instant,
+    recheck: std::time::Duration,
 }
 
 impl RowEnv<'_> {
@@ -246,6 +287,12 @@ impl CoreRundownVm {
         let workspace = Workspace::new(Box::new(CommandCodec), clipboard, TriggerBanks::default());
         let mut vm = CoreRundownVm {
             workspace,
+            clones: Default::default(),
+            clones_due: true,
+            built_from: Vec::new(),
+            built_at: None,
+            revision: 0,
+            timed_rows: false,
             stopped: HashMap::new(),
             settings: DisplaySettings::default(),
             view: RundownView {
@@ -258,9 +305,12 @@ impl CoreRundownVm {
             },
             messages: Vec::new(),
             frozen: HashMap::new(),
+            osc_times: HashMap::new(),
+            gateway_shown: Default::default(),
             missing: HashMap::new(),
             missing_checks: Vec::new(),
             shell_commands: Vec::new(),
+            recent_opens: Vec::new(),
             fired: Vec::new(),
             effects: Vec::new(),
             files: Vec::new(),
@@ -275,6 +325,7 @@ impl CoreRundownVm {
             channel_fps: HashMap::new(),
             connections: Connections::default(),
             library_drop: (1, 10),
+            factory: FactorySettings::default(),
             template_data: Vec::new(),
             undo_limit: None,
             undo_limited: Default::default(),
@@ -441,6 +492,14 @@ impl CoreRundownVm {
         r
     }
 
+    /// Changes one tab's rundown, in front or not; the view follows.
+    /// Panics if the tab is not open.
+    pub fn edit_tab<R>(&mut self, tab: TabId, f: impl FnOnce(&mut Rundown<Cmd>) -> R) -> R {
+        let r = f(&mut self.workspace.tab_mut(tab).expect("an open tab").rundown);
+        self.settle();
+        r
+    }
+
     /// `RundownTreeWidget::assignBank` (Settings > Hotkeys "Trigger Bank
     /// n", `fireAssignBankEvent`): only the active tab answers. Its current
     /// row takes bank `bank`, or gives it up when it holds it already; a row
@@ -544,6 +603,84 @@ impl CoreRundownVm {
         if changed {
             self.rebuild();
         }
+    }
+
+    /// A playing movie row's OSC set (`RundownMovieWidget::updateOscWidget`):
+    /// the time, in and out points and progress the row shows. Settings >
+    /// Count video progress down picks the time left over the time played;
+    /// Settings > Disable in and out points hides the two points.
+    pub fn movie_progress(
+        &mut self,
+        tab: TabId,
+        id: ItemId,
+        update: &caspar_onair::MovieOscUpdate,
+        now_ms: i64,
+    ) {
+        if !self.rundown_of(tab).is_some_and(|r| r.tree().contains(id)) {
+            return;
+        }
+        let settings = &self.settings;
+        let osc = self
+            .osc_times
+            .entry(tab)
+            .or_default()
+            .entry(id)
+            .or_insert_with(|| {
+                OscTime::new(
+                    settings.use_drop_frame_notation,
+                    settings.disable_in_and_out_points,
+                )
+            });
+        let window = caspar_common::clip_window::from(
+            update.time,
+            update.total_time,
+            update.clip,
+            update.total_clip,
+        );
+        osc.set_frames_per_second(update.frames_per_second);
+        osc.set_in_out_time(window.r#in, window.out);
+        osc.set_progress(update.time);
+        let shown = if settings.reverse_osc_time {
+            window.remaining
+        } else {
+            window.elapsed
+        };
+        osc.set_time(shown, now_ms);
+        self.rebuild();
+    }
+
+    /// `OscTimeWidget::checkState`: a display whose updates stopped half a
+    /// second ago goes away. Once a frame.
+    pub fn tick_osc_times(&mut self, now_ms: i64) {
+        if self.osc_times.is_empty() {
+            return;
+        }
+        let rows = self.workspace.tab_order();
+        let mut changed = false;
+        for (tab, times) in self.osc_times.iter_mut() {
+            let rundown = rows
+                .contains(tab)
+                .then(|| self.workspace.tab(*tab).map(|t| &t.rundown))
+                .flatten();
+            times.retain(|id, osc| {
+                osc.tick(now_ms);
+                let keep = osc.visible
+                    && osc.progress_visible
+                    && rundown.is_some_and(|r| r.tree().contains(*id));
+                changed |= !keep;
+                keep
+            });
+        }
+        self.osc_times.retain(|_, times| !times.is_empty());
+        if changed {
+            self.rebuild();
+        }
+    }
+
+    /// Whether a playing clip's time display is up (so the window keeps
+    /// ticking it).
+    pub fn has_osc_times(&self) -> bool {
+        !self.osc_times.is_empty()
     }
 
     /// `checkMissingMedia()`: scan `tab` on the next frame. A tab already
@@ -712,6 +849,19 @@ impl CoreRundownVm {
         }
     }
 
+    /// A number that changes whenever the rundowns may have: the count of
+    /// times the view was built. What follows the rows (remote trigger
+    /// subscriptions) need look at them again only when it moved.
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    /// What new rows read from the settings (`RundownWidgetHelper`'s config
+    /// cache, read again when Settings change).
+    pub fn set_factory_settings(&mut self, factory: FactorySettings) {
+        self.factory = factory;
+    }
+
     /// The Library panel's channel and layer selectors, which a dropped
     /// Library row takes.
     pub fn set_library_drop(&mut self, channel: i32, videolayer: i32) {
@@ -743,21 +893,44 @@ impl CoreRundownVm {
     /// entrance and first exit. A type the factory does not know adds
     /// nothing.
     pub fn add_library_item(&mut self, model: &caspar_panel_library::LibraryModel) {
-        let (channel, videolayer) = self.library_drop;
         for tab in self.workspace.active_tabs() {
-            let Some(item) = library_row(model, channel, videolayer) else {
+            if !self.insert_library_row(tab, model) {
                 return;
-            };
-            let Some(r) = self.rundown_of_mut(tab) else {
-                continue;
-            };
+            }
+        }
+        self.settle();
+    }
+
+    /// One `insertRundownItem` on `tab`: the row below the current one on
+    /// the Library's CH/L (a gateway type: its entrance and first exit).
+    /// False when the factory does not know the type.
+    fn insert_library_row(
+        &mut self,
+        tab: TabId,
+        model: &caspar_panel_library::LibraryModel,
+    ) -> bool {
+        let (channel, videolayer) = self.library_drop;
+        let Some(item) = library_row(model, self.factory, channel, videolayer) else {
+            return false;
+        };
+        if let Some(r) = self.rundown_of_mut(tab) {
             if item.kind().is_gateway() {
                 r.insert_gateway_pair(item, Place::AfterCurrent);
             } else {
                 r.insert_item(item, Place::AfterCurrent);
             }
         }
-        self.settle();
+        true
+    }
+
+    /// `checkMissingMedia` on every open rundown: asked for after a Library
+    /// refresh when `RescanAfterLibraryRefresh` is on
+    /// ([`crate::host::rescan`]). The missing-media host sweeps them on the
+    /// next frame, as when a rundown opens.
+    pub fn check_missing_media_everywhere(&mut self) {
+        for tab in self.workspace.tab_order() {
+            self.check_missing_media_later(tab);
+        }
     }
 
     /// `AddTemplateDataEvent`s from stored data dropped on a template row,
@@ -817,17 +990,77 @@ impl CoreRundownVm {
     }
 
     /// Once a frame, and after anything that executed rows: gateways that
-    /// lead to another tab are followed, and what the workspace asks of the
-    /// window is sorted into the queues.
+    /// lead to another tab are followed, linked clones take what their
+    /// source was given, and what the workspace asks of the window is sorted
+    /// into the queues.
+    ///
+    /// A frame in which nothing happened costs next to nothing: the clone
+    /// groups are looked at only after something was settled, and the view
+    /// is built again only when something came out, a rundown differs from
+    /// what the view was built from, or a gateway's time condition may have
+    /// come up (once a second).
     pub fn pump(&mut self, host: &dyn Host) {
         self.workspace.pump(host);
-        self.settle();
+        let changed = self.fingerprint() != self.built_from;
+        if self.clones_due || changed {
+            self.sync_clones();
+            self.settle_now();
+            return;
+        }
+        let timed = self.timed_rows
+            && self
+                .built_at
+                .is_none_or(|at| at.elapsed() >= std::time::Duration::from_secs(1));
+        if timed || self.workspace.has_out() {
+            self.settle_now();
+        }
+    }
+
+    /// One pass of the event loop for the linked clones of every open
+    /// rundown (`CloneGroupRegistry::syncFromSource`, queued by a changed
+    /// command): the siblings of a row that changed take its properties,
+    /// whichever tab they are in. [`CoreRundownVm::pump`] does this in the
+    /// frame after anything was settled.
+    pub fn sync_clones(&mut self) {
+        self.clones_due = false;
+        let mut clones = std::mem::take(&mut self.clones);
+        self.with_rundowns(|rundowns| clones.pump(rundowns));
+        for warning in clones.take_warnings() {
+            log::warn!("{warning}");
+        }
+        self.clones = clones;
+    }
+
+    /// What tells a rundown changed without looking at its rows.
+    fn fingerprint(&self) -> Vec<Fingerprint> {
+        self.workspace
+            .tab_order()
+            .into_iter()
+            .filter_map(|id| {
+                let rundown = &self.workspace.tab(id)?.rundown;
+                let undo = rundown.undo_stack();
+                Some((
+                    id,
+                    rundown.tree().len(),
+                    rundown.current(),
+                    rundown.selected().len(),
+                    undo.count(),
+                    undo.index(),
+                ))
+            })
+            .collect()
     }
 
     /// Takes what the rundowns and the workspace produced into the queues
     /// and rebuilds the view. Does not follow cross-tab gateways
-    /// ([`CoreRundownVm::pump`]).
+    /// ([`CoreRundownVm::pump`]). Call it after changing a rundown; the
+    /// next pump then also brings the linked clones up to date.
     pub fn settle(&mut self) {
+        self.clones_due = true;
+        self.settle_now();
+    }
+
+    fn settle_now(&mut self) {
         // A new tab's history takes the limit as its `RundownTreeBaseWidget`
         // constructor reads it.
         if let Some(limit) = self.undo_limit {
@@ -931,6 +1164,13 @@ impl CoreRundownVm {
     pub fn push_shell_command(&mut self, command: crate::menu::Command) {
         self.shell_commands.push(command);
     }
+
+    /// The paths chosen under Open Recent in the rundown's own menu, oldest
+    /// first, for the file host to open as File > Open Recent does.
+    pub fn take_recent_opens(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.recent_opens)
+    }
+
     /// How many times a row was selected from the panel, a click on the
     /// current row included: the Inspector sends the selection again on one
     /// (`RundownTreeWidget::itemClicked`).
@@ -1021,6 +1261,7 @@ impl CoreRundownVm {
         row.reference_image = c.base().reference_image().to_string();
         row.frozen = env.frozen.is_some_and(|f| f.contains(&id));
         row.missing_media = env.missing.and_then(|m| m.get(&id.raw())).cloned();
+        row.playback = env.osc.and_then(|o| o.get(&id)).and_then(playback_of);
         if !item.color.is_empty() {
             row.color = item.color.clone();
         }
@@ -1030,6 +1271,27 @@ impl CoreRundownVm {
             let now_ms = now.num_seconds_from_midnight() * 1000 + now.nanosecond() / 1_000_000;
             let (exits, selected_exit) =
                 rundown.gateway_exit_buttons(id, now_ms).unwrap_or_default();
+            // `rebuildExitButtons` runs again when the exits, the chosen
+            // exit or the condition switch change; a time condition alone
+            // is looked at again only when the re-check timer fires.
+            let selected_exit = if g.is_exit {
+                selected_exit
+            } else {
+                let signature = format!(
+                    "{}\u{1e}{}\u{1e}{}",
+                    exits.join("\u{1f}"),
+                    g.selected_exit_label,
+                    g.condition_enabled
+                );
+                shown_exit(
+                    &mut env.gateways.borrow_mut(),
+                    (env.tab, id),
+                    signature,
+                    selected_exit,
+                    env.now,
+                    env.recheck,
+                )
+            };
             // `setupGatewayBadge`'s colour per gateway type.
             let badge_color = match item.type_name.as_str() {
                 "AUTOPLAYGATEWAY" => "rgba(0, 150, 136, 220)",
@@ -1069,6 +1331,9 @@ impl CoreRundownVm {
         tab.compact_view = entry.compact_view();
         tab.allow_remote_triggering = rundown.allow_remote_triggering();
         tab.hard_out = self.hard_out_of(id).to_string();
+        let now = std::time::Instant::now();
+        let recheck =
+            std::time::Duration::from_secs(u64::from(self.settings.gateway_recheck_seconds));
         tab.items = rundown
             .tree()
             .top_level()
@@ -1080,6 +1345,11 @@ impl CoreRundownVm {
                     missing: self.missing.get(&id),
                     channel_fps: &self.channel_fps,
                     connections: &self.connections,
+                    tab: id,
+                    osc: self.osc_times.get(&id),
+                    gateways: &self.gateway_shown,
+                    now,
+                    recheck,
                 };
                 Self::row(rundown, row, &env)
             })
@@ -1142,6 +1412,15 @@ impl CoreRundownVm {
                 reload: menu.reload_rundown_enabled,
             },
         };
+        self.timed_rows = self
+            .view
+            .panes
+            .iter()
+            .flat_map(|pane| &pane.tabs)
+            .any(|tab| tab.walk().iter().any(|row| row.0.gateway.is_some()));
+        self.built_from = self.fingerprint();
+        self.built_at = Some(std::time::Instant::now());
+        self.revision += 1;
     }
 
     // ----- the panel's actions -----
@@ -1250,27 +1529,28 @@ impl CoreRundownVm {
                 return;
             }
             ContextCommand::SaveAsPreset => return self.workspace.save_as_preset(tab),
+            ContextCommand::AddItem(type_name) => {
+                // `EventManager::fireAddRudnownItemEvent`: a type it does not
+                // list adds nothing; the row gets that label and no name.
+                // Then `insertRundownItem`, as for a Library double click:
+                // the row takes the Library panel's CH/L.
+                let label = caspar_core::event_manager::NEW_ITEM_LABELS
+                    .iter()
+                    .find(|(known, _)| *known == type_name)
+                    .map(|(_, label)| *label);
+                if let Some(label) = label {
+                    let model =
+                        caspar_panel_library::LibraryModel::new(0, label, "", "", type_name, 0, "");
+                    self.insert_library_row(tab, &model);
+                }
+                return;
+            }
             _ => {}
         }
         let Some(r) = self.rundown_of_mut(tab) else {
             return;
         };
         match command {
-            ContextCommand::AddItem(type_name) => {
-                // `EventManager::fireAddRudnownItemEvent`: a type it does not
-                // list adds nothing; the row gets that label and no name.
-                let label = caspar_core::event_manager::NEW_ITEM_LABELS
-                    .iter()
-                    .find(|(known, _)| *known == type_name)
-                    .map(|(_, label)| *label);
-                if let Some(item) = label.and_then(|label| new_item(type_name, label, "", "")) {
-                    if item.command.gateway().is_some() {
-                        r.insert_gateway_pair(item, Place::AfterCurrent);
-                    } else {
-                        r.insert_item(item, Place::AfterCurrent);
-                    }
-                }
-            }
             ContextCommand::Ungroup => r.ungroup_items(),
             ContextCommand::MarkAsUsed => r.set_used(true),
             ContextCommand::MarkAsUnused => r.set_used(false),
@@ -1330,12 +1610,10 @@ impl CoreRundownVm {
             // file host runs them, with its prompts and dialogs.
             MenuCommand::New => self.shell_commands.push(Shell::NewRundown),
             MenuCommand::Open => self.shell_commands.push(Shell::OpenRundown),
-            MenuCommand::OpenRecent(path) => {
-                match self.view.recent.iter().position(|p| *p == path) {
-                    Some(index) => self.shell_commands.push(Shell::OpenRecent(index)),
-                    None => w.open_rundown(&path),
-                }
-            }
+            // By path: the File menu's list (which `Shell::OpenRecent`
+            // counts in) is read again only when that submenu opens, so an
+            // index into the list shown here could name another file.
+            MenuCommand::OpenRecent(path) => self.recent_opens.push(path),
             MenuCommand::ClearRecent => self.shell_commands.push(Shell::ClearOpenRecent),
             MenuCommand::Save => self.shell_commands.push(Shell::Save),
             MenuCommand::SaveAs => self.shell_commands.push(Shell::SaveAs),
@@ -1450,9 +1728,10 @@ impl CoreRundownVm {
             DragPayload::LibraryItem(data) => match drag_drop::read_library_item(&data) {
                 Some(LibraryDropped::Items(models)) => {
                     let (channel, videolayer) = self.library_drop;
+                    let factory = self.factory;
                     if let Some(r) = self.rundown_of_mut(target) {
                         drag_drop::drop_library_items(r, &models, anchor, place, |model| {
-                            library_row(model, channel, videolayer)
+                            library_row(model, factory, channel, videolayer)
                         });
                     }
                 }
@@ -1609,6 +1888,72 @@ impl RundownViewModel for CoreRundownVm {
         }
         self.settle();
     }
+}
+
+/// The exit a gateway entrance last highlighted.
+#[derive(Debug, Clone)]
+struct GatewayShown {
+    signature: String,
+    exit: String,
+    at: std::time::Instant,
+}
+
+/// The exit an entrance highlights now: `fresh` (worked out with the time
+/// of day) when what the buttons are built from changed or `recheck` has
+/// passed since the last look, else the one shown before
+/// (`RundownCommandGatewayWidget::rebuildExitButtons` and its
+/// `conditionTimer`).
+fn shown_exit(
+    shown: &mut HashMap<(TabId, ItemId), GatewayShown>,
+    key: (TabId, ItemId),
+    signature: String,
+    fresh: String,
+    now: std::time::Instant,
+    recheck: std::time::Duration,
+) -> String {
+    match shown.get_mut(&key) {
+        Some(last) if last.signature == signature && now.duration_since(last.at) < recheck => {
+            last.exit.clone()
+        }
+        _ => {
+            shown.insert(
+                key,
+                GatewayShown {
+                    signature,
+                    exit: fresh.clone(),
+                    at: now,
+                },
+            );
+            fresh
+        }
+    }
+}
+
+/// The row's time display, while the clip plays.
+fn playback_of(osc: &OscTime) -> Option<caspar_panel_rundown::model::Playback> {
+    // `reset` hides the whole widget (no start time is set here).
+    if !osc.visible || !osc.progress_visible {
+        return None;
+    }
+    let (in_text, out_text) = if osc.in_out_visible {
+        (osc.in_text.clone(), osc.out_text.clone())
+    } else {
+        (String::new(), String::new())
+    };
+    let range = f64::from(osc.progress.maximum - osc.progress.minimum);
+    Some(caspar_panel_rundown::model::Playback {
+        time_text: osc.time_text.clone(),
+        progress: osc.progress.fraction(),
+        paused: false,
+        looping: false,
+        length_seconds: if osc.fps() > 0.0 {
+            range / osc.fps()
+        } else {
+            0.0
+        },
+        in_text,
+        out_text,
+    })
 }
 
 #[cfg(test)]
@@ -1882,6 +2227,78 @@ mod tests {
         assert_eq!(stopped(&vm)[0].as_deref(), Some("Stopped after an error"));
         vm.clear_stopped(tab, a);
         assert_eq!(stopped(&vm), [None, None]);
+    }
+
+    // difference: ui/linked-clones-synced-next-frame
+    #[test]
+    fn a_linked_clone_in_another_tab_follows_its_source() {
+        let mut vm = vm_with(&["Intro", "Logo"]);
+        let first = view_tab(&vm);
+        let one = vm.active_tab().unwrap();
+        let logo = view_id(&vm, "Logo");
+        vm.handle_event(&Event::from(caspar_core::events::NewRundownEvent));
+        let two = vm.active_tab().unwrap();
+        // Ctrl+drag into the other tab leaves a linked clone there.
+        vm.apply(RundownAction::Drop {
+            tab: view_tab(&vm),
+            payload: DragPayload::RundownItems {
+                source: first,
+                items: vec![logo],
+                linked_clone: true,
+            },
+            anchor: None,
+            place: caspar_common::drop_rules::Place::End,
+        });
+        let config = crate::config::Config::schema_defaults();
+        let host = crate::rundown_host::IdleRundownHost { config: &config };
+        vm.pump(&host);
+        assert_eq!(labels_of(&vm, 0, 0), ["Intro", "Logo"]);
+        let clone = vm.rundown_of(two).unwrap().tree().top_level()[0];
+        let layer = |vm: &CoreRundownVm| {
+            RundownCommand::videolayer(vm.rundown_of(two).unwrap().tree().command(clone))
+        };
+        let before = layer(&vm);
+
+        // The source changes; the clone has it after the frame's pump.
+        let source = vm.rundown_of(one).unwrap().tree().top_level()[1];
+        vm.rundown_of_mut(one)
+            .unwrap()
+            .tree_mut()
+            .command_mut(source)
+            .base_mut()
+            .set_videolayer(before + 7);
+        vm.settle();
+        vm.pump(&host);
+        assert_eq!(layer(&vm), before + 7);
+    }
+
+    #[test]
+    fn a_frame_in_which_nothing_happened_builds_nothing() {
+        let mut vm = vm_with(&["Intro", "Logo"]);
+        let config = crate::config::Config::schema_defaults();
+        let host = crate::rundown_host::IdleRundownHost { config: &config };
+        vm.pump(&host);
+        let built = vm.built_at;
+        assert!(!vm.clones_due);
+        vm.pump(&host);
+        vm.pump(&host);
+        assert_eq!(vm.built_at, built, "the view was built again at rest");
+
+        // An edit is seen in the same call, and the clones in the next pump.
+        add(&mut vm, &["Jingle"]);
+        assert_ne!(vm.built_at, built);
+        assert!(vm.clones_due);
+        assert_eq!(labels_of(&vm, 0, 0), ["Intro", "Logo", "Jingle"]);
+        vm.pump(&host);
+        assert!(!vm.clones_due);
+
+        // A rundown changed behind the model's back is still noticed.
+        let built = vm.built_at;
+        let tab = vm.active_tab().unwrap();
+        vm.rundown_of_mut(tab).unwrap().remove_all_items();
+        vm.pump(&host);
+        assert_ne!(vm.built_at, built);
+        assert!(labels_of(&vm, 0, 0).is_empty());
     }
 
     #[test]
@@ -2388,6 +2805,36 @@ mod tests {
         assert_eq!(labels_of(&vm, 0, 0).len(), 4, "{:?}", labels_of(&vm, 0, 0));
     }
 
+    /// `insertRundownItem` behind the Add menu sets the Library panel's
+    /// channel/layer selectors on the new row (item 216), as a Library
+    /// double click does; a gateway pair keeps its defaults.
+    #[test]
+    fn the_add_menu_uses_the_librarys_channel_and_layer() {
+        let mut vm = vm_with(&["a"]);
+        vm.set_library_drop(3, 40);
+        select(&mut vm, "a");
+        let tab = view_tab(&vm);
+        vm.apply(RundownAction::ContextMenu {
+            tab,
+            command: ContextCommand::AddItem("BLENDMODE"),
+        });
+        assert_eq!(labels_of(&vm, 0, 0), ["a", "Blend Mode"]);
+        let r = vm.rundown();
+        let row = r.current().unwrap();
+        let base = r.tree().item(row).command.base();
+        assert_eq!((base.base_channel(), base.videolayer()), (3, 40));
+        assert_eq!(r.undo_stack().undo_text(), Some("Add Item"));
+
+        vm.apply(RundownAction::ContextMenu {
+            tab,
+            command: ContextCommand::AddItem("AUTOPLAYGATEWAY"),
+        });
+        let r = vm.rundown();
+        let exit = r.current().unwrap();
+        let base = r.tree().item(exit).command.base();
+        assert_ne!((base.base_channel(), base.videolayer()), (3, 40));
+    }
+
     #[test]
     fn save_as_preset_stores_the_selected_rows_and_a_preset_comes_back_as_rows() {
         let mut vm = vm_with(&["Intro", "Logo"]);
@@ -2442,6 +2889,37 @@ mod tests {
         assert_eq!(r.undo_stack().undo_text(), Some("Add Item"));
     }
 
+    /// `RundownItemFactory`: the movie widget puts the Library item's name
+    /// into its command, keeps its timecode and freezes on load when
+    /// `UseFreezeOnLoad` says so (oracle/clone_factory found the window's
+    /// rows without them).
+    #[test]
+    fn a_library_movie_takes_its_name_timecode_and_freeze_on_load() {
+        let mut vm = vm_with(&["a"]);
+        vm.set_factory_settings(FactorySettings {
+            use_freeze_on_load: true,
+        });
+        select(&mut vm, "a");
+        let model = caspar_panel_library::LibraryModel::new(
+            0,
+            "Clip",
+            "CLIP/AMB",
+            "Studio A",
+            "MOVIE",
+            0,
+            "00:00:10:00",
+        );
+        vm.add_library_item(&model);
+        let r = vm.rundown();
+        let row = r.tree().item(r.current().unwrap());
+        assert_eq!(row.timecode, "00:00:10:00");
+        let Cmd::Movie(movie) = &row.command else {
+            panic!("not a movie");
+        };
+        assert_eq!(movie.video_name(), "CLIP/AMB");
+        assert!(movie.freeze_on_load());
+    }
+
     #[test]
     fn a_library_gateway_adds_its_entrance_and_first_exit_and_unknown_types_nothing() {
         let mut vm = vm_with(&["a"]);
@@ -2464,6 +2942,7 @@ mod tests {
         assert!(vm.take_messages().is_empty(), "no longer a 'waits' message");
     }
 
+    // difference: ui/settings-start-fullscreen
     #[test]
     fn the_rundown_menus_file_entries_are_the_windows() {
         let mut vm = vm_with(&["Intro"]);
@@ -2475,10 +2954,6 @@ mod tests {
             (MenuCommand::Reload, crate::menu::Command::ReloadRundown),
             (MenuCommand::Close, crate::menu::Command::CloseRundown),
             (
-                MenuCommand::OpenRecent("/shows/b.xml".into()),
-                crate::menu::Command::OpenRecent(1),
-            ),
-            (
                 MenuCommand::ClearRecent,
                 crate::menu::Command::ClearOpenRecent,
             ),
@@ -2488,6 +2963,22 @@ mod tests {
         }
         assert!(vm.take_file_requests().is_empty());
         assert_eq!(vm.tab_ids().len(), 1);
+    }
+
+    /// Deep review of #148, finding 5: Open Recent in the rundown's own menu
+    /// hands the window the path itself, never an index into the File
+    /// menu's list (which may be an older or another list), whether or not
+    /// the path is in the list this menu showed.
+    #[test]
+    fn open_recent_in_the_rundown_menu_hands_over_the_path() {
+        let mut vm = CoreRundownVm::in_memory();
+        vm.set_recent(vec!["/shows/a.xml".into(), "/shows/b.xml".into()]);
+        menu(&mut vm, MenuCommand::OpenRecent("/shows/b.xml".into()));
+        menu(&mut vm, MenuCommand::OpenRecent("/elsewhere/c.xml".into()));
+        assert_eq!(vm.take_recent_opens(), ["/shows/b.xml", "/elsewhere/c.xml"]);
+        assert!(vm.take_recent_opens().is_empty());
+        assert!(vm.take_shell_commands().is_empty());
+        assert_eq!(vm.tab_ids().len(), 1, "the file host opens it");
     }
 
     fn bank_of(vm: &CoreRundownVm, tab: usize, label: &str) -> i32 {
@@ -2552,5 +3043,105 @@ mod tests {
         vm.request_playout((tab, None, PlayoutType::Play, ActionSource::KeyPress));
         assert_eq!(vm.take_playout().len(), 1);
         assert!(vm.take_playout().is_empty());
+    }
+
+    fn progress(time: f64) -> caspar_onair::MovieOscUpdate {
+        // In point 2 s, 20 s play (out at 22 s), 25 fps.
+        let window = caspar_common::clip_window::from(time, 60.0, 2.0, 20.0);
+        caspar_onair::MovieOscUpdate {
+            time,
+            total_time: 60.0,
+            clip: 2.0,
+            total_clip: 20.0,
+            frames_per_second: 25.0,
+            elapsed: window.elapsed,
+            remaining: window.remaining,
+            length: window.length,
+        }
+    }
+
+    fn playback(vm: &CoreRundownVm) -> Vec<Option<caspar_panel_rundown::model::Playback>> {
+        vm.view().panes[0].tabs[0]
+            .items
+            .iter()
+            .map(|row| row.playback.clone())
+            .collect()
+    }
+
+    #[test]
+    fn a_playing_clip_counts_down_unless_settings_say_up() {
+        let mut vm = vm_with(&["A", "B"]);
+        let tab = vm.active_tab().unwrap();
+        let ids = vm.rundown().tree().all();
+        // Settings > Count video progress down is on in a new database.
+        vm.movie_progress(tab, ids[1], &progress(7.0), 1_000);
+        let shown = playback(&vm);
+        assert_eq!(shown[0], None);
+        let b = shown[1].clone().expect("B plays");
+        assert_eq!(b.time_text, "00:00:15:00", "time left");
+        assert!((b.progress - 0.25).abs() < 0.01, "{}", b.progress);
+        assert_eq!(b.length_seconds, 20.0);
+        // ... and so is Disable in and out points.
+        assert_eq!((b.in_text.as_str(), b.out_text.as_str()), ("", ""));
+
+        let mut settings = vm.view().settings.clone();
+        settings.reverse_osc_time = false;
+        settings.disable_in_and_out_points = false;
+        vm.set_settings(settings);
+        // A display made before the change keeps its points setting, as
+        // the original's row reads it once; a new one takes the new value.
+        vm.movie_progress(tab, ids[0], &progress(7.0), 1_000);
+        let a = playback(&vm)[0].clone().expect("A plays");
+        assert_eq!(a.time_text, "00:00:05:00", "time played");
+        assert_eq!(a.in_text, "00:00:02:00");
+        assert_eq!(a.out_text, "00:00:22:00");
+    }
+
+    #[test]
+    fn a_clip_whose_updates_stop_loses_its_time_display() {
+        let mut vm = vm_with(&["A"]);
+        let tab = vm.active_tab().unwrap();
+        let id = vm.rundown().tree().all()[0];
+        vm.movie_progress(tab, id, &progress(3.0), 1_000);
+        vm.tick_osc_times(1_400);
+        assert!(playback(&vm)[0].is_some());
+        assert!(vm.has_osc_times());
+        // checkState, half a second after the first update, sees nothing new.
+        vm.tick_osc_times(1_500);
+        assert_eq!(playback(&vm)[0], None);
+        assert!(!vm.has_osc_times());
+    }
+
+    #[test]
+    fn a_gateway_condition_is_looked_at_again_only_after_the_recheck() {
+        use std::time::{Duration, Instant};
+        let mut shown = HashMap::new();
+        let vm = vm_with(&["Gateway"]);
+        let key = (vm.active_tab().unwrap(), vm.rundown().tree().all()[0]);
+        let t0 = Instant::now();
+        let recheck = Duration::from_secs(30);
+        let sig = || "Exit A\u{1f}Exit B\u{1e}Exit A\u{1e}true".to_string();
+        assert_eq!(
+            shown_exit(&mut shown, key, sig(), "Exit A".into(), t0, recheck),
+            "Exit A"
+        );
+        // The time condition now picks B, but the timer has not fired.
+        let later = t0 + Duration::from_secs(29);
+        assert_eq!(
+            shown_exit(&mut shown, key, sig(), "Exit B".into(), later, recheck),
+            "Exit A"
+        );
+        let due = t0 + Duration::from_secs(30);
+        assert_eq!(
+            shown_exit(&mut shown, key, sig(), "Exit B".into(), due, recheck),
+            "Exit B"
+        );
+        // A click on another exit rebuilds the buttons at once.
+        let clicked = "Exit A\u{1f}Exit B\u{1e}Exit B\u{1e}true".to_string();
+        let soon = due + Duration::from_secs(1);
+        assert_eq!(
+            shown_exit(&mut shown, key, clicked, "Exit A".into(), soon, recheck),
+            "Exit A"
+        );
     }
 }
