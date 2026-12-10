@@ -1250,6 +1250,74 @@ mod tests {
         assert!(shell.queued.is_empty());
     }
 
+    /// Item 233: Check Before Going Live runs the real missing-media scan
+    /// over the running client's database, as the C++ `MissingMediaScanner`
+    /// does, and says media was not checked only when the warning is off.
+    #[test]
+    fn readiness_checks_media_through_the_running_client() {
+        use caspar_db::models::{ConfigurationModel, DeviceModel};
+        let services =
+            Services::start(&caspar_core::client::DatabaseSource::Memory).expect("database");
+        // The server's media folder is on this machine and the clip is not in it.
+        let media = tempfile::tempdir().unwrap();
+        services
+            .core
+            .database
+            .insert_device(&DeviceModel {
+                name: "server".into(),
+                address: "127.0.0.1".into(),
+                media_path: media.path().to_string_lossy().into_owned(),
+                ..Default::default()
+            })
+            .unwrap();
+        let mut shell = Shell::new(Config::schema_defaults(), false);
+        let mut hosted = HostedPanels::new(&shell.config, Some(&services), false);
+        let mut vm = CoreRundownVm::in_memory();
+        vm.edit(|r| {
+            r.tree_mut().insert(
+                None,
+                0,
+                crate::rundown_vm::new_item("MOVIE", "Clip", "NOT_THERE", "server").unwrap(),
+            );
+        });
+        hosted.rundown.model = vm;
+        let mut check = |shell: &mut Shell, hosted: &mut HostedPanels| {
+            shell.run(Command::CheckBeforeGoingLive);
+            assert!(OpsHost::run(
+                Command::CheckBeforeGoingLive,
+                shell,
+                hosted,
+                Some(&services),
+                now()
+            ));
+            let model = &hosted.ops.readiness.as_ref().expect("window").model;
+            let media: Vec<_> = model
+                .rows()
+                .into_iter()
+                .filter(|r| r.what == "Media")
+                .map(|r| r.item)
+                .collect();
+            (media, model.summary())
+        };
+
+        let (media, summary) = check(&mut shell, &mut hosted);
+        assert_eq!(media, ["Clip"], "{summary}");
+        assert!(!summary.contains("were not checked"), "{summary}");
+
+        services
+            .core
+            .database
+            .update_configuration(&ConfigurationModel::new(0, "WarnMissingMedia", "false"));
+        let (media, summary) = check(&mut shell, &mut hosted);
+        assert!(media.is_empty(), "{media:?}");
+        assert!(
+            summary.ends_with(
+                "Media and templates were not checked: the missing-media check is off in Settings."
+            ),
+            "{summary}"
+        );
+    }
+
     #[test]
     fn rundown_versions_of_an_unsaved_rundown_says_why_not() {
         let (mut shell, mut hosted) = setup();
