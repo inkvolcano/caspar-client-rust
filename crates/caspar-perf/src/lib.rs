@@ -5,8 +5,17 @@
 //! Nothing here is random: every value comes from a fixed 64-bit LCG, so a
 //! fixture written by `perf-fixtures` on one machine is byte for byte the one
 //! the benches build in memory on another.
-#![forbid(unsafe_code)]
+#![deny(
+    unsafe_code,
+    unsafe_op_in_unsafe_fn,
+    clippy::undocumented_unsafe_blocks
+)]
 #![deny(missing_docs)]
+
+// The one place with unsafe code: see docs/unsafe.md.
+#[allow(unsafe_code)]
+pub mod counting_alloc;
+pub mod stress;
 
 /// Clips in the Library workloads (PERFORMANCE.md P4, P5: "10,000 clips").
 pub const LIBRARY_CLIPS: usize = 10_000;

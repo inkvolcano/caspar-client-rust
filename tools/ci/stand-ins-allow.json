@@ -1,0 +1,156 @@
+[
+  {
+    "path": "crates/caspar-ops/DIFFERENCES.md",
+    "text": "## Stand-ins",
+    "left": false,
+    "item": "310-312",
+    "reason": "Heading of the note that lists the ops stand-ins removed (items 77, 310-312)."
+  },
+  {
+    "path": "crates/caspar-panel-status/DIFFERENCES.md",
+    "text": "- **No stand-ins left.** Log lines, the channel badge colour, the",
+    "left": false,
+    "item": "83",
+    "reason": "Says the panel's stand-ins are gone."
+  },
+  {
+    "path": "crates/caspar-panel-status/tests/differences.rs",
+    "text": "/// stand-in removed by item 83): double-precision HSL at the defaults.",
+    "left": false,
+    "item": "83",
+    "reason": "Test comment about a removed stand-in."
+  },
+  {
+    "path": "crates/caspar-panel-settings/DIFFERENCES.md",
+    "text": "they are `LayoutPreset` simple-scope keys, as in the original. The stand-in",
+    "left": false,
+    "item": "202",
+    "reason": "History: the stand-in rules that missed these keys are gone."
+  },
+  {
+    "path": "crates/caspar-panel-settings/DIFFERENCES.md",
+    "text": "were a stand-in with another format. <!-- difference: panel-settings/saved-layouts-written-layoutpreset-s-json -->",
+    "left": false,
+    "item": "202",
+    "reason": "History: the old layout format is gone."
+  },
+  {
+    "path": "crates/caspar-sheets/DIFFERENCES.md",
+    "text": "takes the platform's separators as `QFileInfo` does (the stand-in took a",
+    "left": false,
+    "item": "202",
+    "reason": "History: the local complete_base_name is gone."
+  },
+  {
+    "path": "crates/caspar-rundown-io/DIFFERENCES.md",
+    "text": "Qt 6 (`qt6-base-dev`) with stand-ins for the widgets, dialogs, database and",
+    "left": false,
+    "item": "49",
+    "reason": "The C++ oracle's fakes, not client code."
+  },
+  {
+    "path": "crates/caspar-core/tests/common/mod.rs",
+    "text": "//! Stand-ins for the database and for a server, shared by the test files.",
+    "left": false,
+    "item": "test",
+    "reason": "Test fakes."
+  },
+  {
+    "path": "crates/caspar-e2e/tests/rundown_to_servers.rs",
+    "text": "// The rows hold the commands of Core/Commands, not a stand-in.",
+    "left": false,
+    "item": "test",
+    "reason": "Says the test uses the real commands."
+  },
+  {
+    "path": "crates/caspar-rundown-tabs/src/testkit.rs",
+    "text": "//! Helpers for this crate's tests: a line-based stand-in for rundown XML on",
+    "left": false,
+    "item": "test",
+    "reason": "Test-only codec (cfg(test))."
+  },
+  {
+    "path": "crates/caspar-rundown-tabs/src/testkit.rs",
+    "text": "//! The stand-in format is `items` on the first line, then optionally",
+    "left": false,
+    "item": "test",
+    "reason": "Test-only codec (cfg(test))."
+  },
+  {
+    "path": "crates/caspar-ui/src/host/drag_drop_tests.rs",
+    "text": "/// `rundown_vm::library_row` for the stand-in command.",
+    "left": false,
+    "item": "test",
+    "reason": "Drag-and-drop rules tested over caspar_rundown::BasicCommand."
+  },
+  {
+    "path": "crates/caspar-updater/tests/server_process.rs",
+    "text": "\"a stand-in server is in place\"",
+    "left": false,
+    "item": "test",
+    "reason": "Test fake server."
+  },
+  {
+    "path": "crates/caspar-ui/src/settings_host.rs",
+    "text": "// Never the recording stand-in's fixed token: whoever knows a token",
+    "left": false,
+    "item": "test",
+    "reason": "Refers to the test recorder's fixed token."
+  },
+  {
+    "path": "crates/caspar-sheets/src/resolver.rs",
+    "text": "// a stand-in for when it has not.",
+    "left": false,
+    "item": "-",
+    "reason": "Plain English: a play is counted in place of a template's own read report."
+  },
+  {
+    "path": "tests/visual/media/src/main.rs",
+    "text": "//! harness. Servers, thumbnails and OSC are the crate's in-memory stand-ins",
+    "left": false,
+    "item": "test",
+    "reason": "Visual-parity harness fakes."
+  },
+  {
+    "path": "crates/caspar-log/src/watchdog.rs",
+    "text": "//! and `ui`), and the soak test around its stand-in frame loop. A frame loop",
+    "left": false,
+    "item": "test",
+    "reason": "The soak test's simulated frame loop, not client code."
+  },
+  {
+    "path": "crates/caspar-soak/src/verdict.rs",
+    "text": "/// Frames the stand-in frame loop ran.",
+    "left": false,
+    "item": "test",
+    "reason": "The soak test's simulated frame loop, not client code."
+  },
+  {
+    "path": "crates/caspar-core/tests/bus_differential.rs",
+    "text": "// The servers and the stand-in for CasparDevice",
+    "left": false,
+    "item": "test",
+    "reason": "Test fakes."
+  },
+  {
+    "path": "crates/caspar-core/tests/bus_differential.rs",
+    "text": "//! Here the server connection is a stand-in for `CasparDevice` that behaves",
+    "left": false,
+    "item": "test",
+    "reason": "Test fakes."
+  },
+  {
+    "path": "crates/caspar-ui/src/window.rs",
+    "text": "// stand-in monitor.",
+    "left": false,
+    "item": "test",
+    "reason": "Test comment: the monitor egui reports with no screens."
+  },
+  {
+    "path": "tests/visual/media/src/main.rs",
+    "text": "/// The OSC stand-in, the meters' filter and the readings still to send.",
+    "left": false,
+    "item": "test",
+    "reason": "Visual-parity harness fakes."
+  }
+]

@@ -92,6 +92,9 @@ pub struct CloneSync {
     /// Signals taken from the rows since the last pump.
     signals: Vec<RowSignals>,
     warnings: Vec<String>,
+    /// Whether the last pump synced a group (rows read from XML are
+    /// rewritten with their signals blocked, so no signal tells).
+    synced: bool,
 }
 
 impl CloneSync {
@@ -108,6 +111,12 @@ impl CloneSync {
     /// The group ids, sorted as the original's `QMap` sorts them.
     pub fn group_ids(&self) -> impl Iterator<Item = &str> {
         self.registry.group_ids()
+    }
+
+    /// Whether the last [`CloneSync::pump`] synced a group, and so may have
+    /// changed rows in any rundown though it handed on no signals.
+    pub fn synced(&self) -> bool {
+        self.synced
     }
 
     /// What the original logs with `qWarning` when a sync fails, oldest first.
@@ -222,6 +231,7 @@ impl CloneSync {
         let mut queue = std::mem::take(&mut self.queue);
         queue.sort_by_key(|&(sequence, _)| sequence);
         let mut done = Vec::new();
+        self.synced = false;
         for (_, key) in queue {
             if done.contains(&key) {
                 continue;
@@ -234,6 +244,7 @@ impl CloneSync {
             if group_id.is_empty() {
                 continue;
             }
+            self.synced = true;
             if let Err(warning) = self.registry.sync_from_source(&mut rows, &group_id, key) {
                 self.warnings.push(warning);
             }

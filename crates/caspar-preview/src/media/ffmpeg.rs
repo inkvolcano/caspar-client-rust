@@ -12,6 +12,7 @@
 //! audio tracks and the decision whether to decode audio in the client's hands.
 
 use super::audio_out::{self, AudioSink};
+use super::picture::{self, ColourMatrix};
 use super::ts::ProgramScanner;
 use super::{
     pam, AudioDecode, AudioDecodeEvent, AudioTrack, FilePlayer, Frame, MediaBackend, MediaStatus,
@@ -25,17 +26,6 @@ use std::process::{ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
-
-/// A previewed clip is decoded no wider than this. The panel is a few hundred
-/// pixels wide; a UHD ProRes frame through a pipe at full size would be 33 MB
-/// a picture for nothing.
-const PREVIEW_MAX_WIDTH: u32 = 960;
-
-/// The filter that keeps a previewed clip at most [`PREVIEW_MAX_WIDTH`]
-/// wide, height to match (even), never scaled up.
-fn clip_scale_filter() -> String {
-    format!("scale='min({PREVIEW_MAX_WIDTH},iw)':-2:flags=fast_bilinear")
-}
 
 /// Where the two programs are.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -99,6 +89,50 @@ impl FfmpegBackend {
             });
         }
         Probe::from_json(&String::from_utf8_lossy(&output.stdout))
+    }
+}
+
+impl FfmpegBackend {
+    /// The decoder of a previewed clip's pictures from `from_ms` on: PAM
+    /// images on its standard output, at most 960 wide, converted with Qt's
+    /// colour matrix ([`Probe::clip_filter`]) and one every 1/frame rate
+    /// seconds (`-fps_mode cfr`), which is how the reader times them; a file
+    /// with gaps or uneven timestamps has its pictures held or skipped by
+    /// ffmpeg, as Qt shows the picture whose time it is.
+    pub fn clip_video_command(&self, path: &Path, probe: &Probe, from_ms: i64) -> Command {
+        let seconds = format!("{:.3}", from_ms.max(0) as f64 / 1000.0);
+        let mut c = command(&self.ffmpeg);
+        c.args([
+            "-hide_banner",
+            "-nostdin",
+            "-loglevel",
+            "error",
+            "-ss",
+            &seconds,
+        ])
+        .arg("-i")
+        .arg(path);
+        c.args(["-map", "0:v:0", "-an", "-sn"]);
+        c.args(["-vf", &probe.clip_filter()]);
+        c.args([
+            "-fps_mode",
+            "cfr",
+            "-r",
+            &format!("{:.6}", probe.pacing_rate()),
+        ]);
+        c.args([
+            "-f",
+            "image2pipe",
+            "-c:v",
+            "pam",
+            "-pix_fmt",
+            "rgba",
+            "pipe:1",
+        ]);
+        c.stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        c
     }
 }
 
@@ -183,6 +217,32 @@ pub struct Probe {
     pub audio: Option<AudioStream>,
     /// The container's own start time: the first timestamp is not always zero.
     pub start_ms: i64,
+    /// The picture's `color_space` tag, empty when it has none.
+    pub color_space: String,
+    /// The picture's `color_range` tag, empty when it has none.
+    pub color_range: String,
+    /// The picture's pixel format (`yuv420p`, `rgba`, ...).
+    pub pix_fmt: String,
+}
+
+impl Probe {
+    /// Pictures a second as the Preview panel shows them: the file's rate,
+    /// 25 when it does not say.
+    pub fn pacing_rate(&self) -> f64 {
+        if self.frame_rate > 0.0 {
+            self.frame_rate
+        } else {
+            25.0
+        }
+    }
+
+    /// The filter a clip's pictures go through for the Preview panel: Qt's
+    /// colour matrix and range for this picture ([`picture::clip_filter`]).
+    pub fn clip_filter(&self) -> String {
+        let matrix = (!picture::is_rgb(&self.pix_fmt, &self.color_space))
+            .then(|| ColourMatrix::of(&self.color_space, self.height));
+        picture::clip_filter(matrix, picture::ffmpeg_range(&self.color_range))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -227,6 +287,10 @@ impl Probe {
                     probe.has_video = true;
                     probe.width = stream["width"].as_u64().unwrap_or(0) as u32;
                     probe.height = stream["height"].as_u64().unwrap_or(0) as u32;
+                    let tag = |key: &str| stream[key].as_str().unwrap_or("").to_string();
+                    probe.color_space = tag("color_space");
+                    probe.color_range = tag("color_range");
+                    probe.pix_fmt = tag("pix_fmt");
                     probe.frame_rate = [&stream["avg_frame_rate"], &stream["r_frame_rate"]]
                         .iter()
                         .filter_map(|v| v.as_str().and_then(rational))
@@ -309,6 +373,12 @@ struct StreamShared {
     tracks: Mutex<Vec<AudioTrack>>,
     error: Mutex<Option<String>>,
     last_picture: Mutex<Option<Instant>>,
+    /// The height of the newest picture, 0 before the first.
+    picture_height: std::sync::atomic::AtomicU32,
+    /// Which video decoder's pictures are shown. A decoder started to put
+    /// the colour matrix right takes over with its first picture; until then
+    /// the one before it goes on showing the stream.
+    generation: std::sync::atomic::AtomicU32,
 }
 
 /// A stream played through `ffmpeg`.
@@ -328,6 +398,8 @@ impl FfmpegStreamPlayer {
             tracks: Mutex::new(Vec::new()),
             error: Mutex::new(None),
             last_picture: Mutex::new(None),
+            picture_height: std::sync::atomic::AtomicU32::new(0),
+            generation: std::sync::atomic::AtomicU32::new(0),
         });
 
         let for_thread = shared.clone();
@@ -492,6 +564,11 @@ fn receive(
     // What arrived before the program map did: the decoder gets it too.
     let mut held: Vec<Arc<[u8]>> = Vec::new();
     let mut video: Option<Fed> = None;
+    let mut matrix = picture::stream_matrix_guess(options.height_hint);
+    // A decoder started with the right matrix, not yet showing pictures.
+    let mut pending: Option<(Fed, u32, Instant)> = None;
+    let mut next_generation = 0u32;
+    let mut gave_up = false;
     let mut audio: Option<(Fed, i32)> = None;
     let mut buffer = vec![0u8; 65536];
 
@@ -534,25 +611,45 @@ fn receive(
                         .collect();
                     *shared.tracks.lock().unwrap() = tracks;
 
-                    let (fed, stdout) = Fed::start(stream_video_command(backend, options))
-                        .map_err(|e| {
-                            format!(
-                                "ffmpeg could not be started ({}): {e}",
-                                backend.ffmpeg.display()
-                            )
-                        })?;
-                    let for_reader = shared.clone();
-                    std::thread::Builder::new()
-                        .name("LiveStreamVideo".to_string())
-                        .spawn(move || read_stream_pictures(stdout, &for_reader))
-                        .map_err(|e| e.to_string())?;
+                    let fed = start_stream_video(backend, options, matrix, 0, shared)?;
                     for earlier in &held {
                         fed.send(earlier);
                     }
                     video = Some(fed);
                 }
-            } else if let Some(fed) = &video {
-                fed.send(&data);
+            } else {
+                // The first picture says how tall the stream is. A matrix
+                // guessed wrong is put right by a second decoder, which takes
+                // over with its first picture; the first one goes on showing
+                // the stream until then, because a stream whose key frames
+                // or parameter sets are rare (the "Original" preset: x264's
+                // 250-frame interval, headers sent once) may give the second
+                // one nothing to decode for a long time, or ever. libVLC
+                // chose inside its one decoder and never stopped.
+                if let Some((_, generation, since)) = &pending {
+                    if shared.generation.load(Ordering::Acquire) == *generation {
+                        video = pending.take().map(|(fed, _, _)| fed);
+                    } else if since.elapsed() > PENDING_DECODER_LIMIT {
+                        // Nothing decodable came: the picture stays as it is.
+                        pending = None;
+                        gave_up = true;
+                    }
+                } else if !gave_up {
+                    let height = shared.picture_height.load(Ordering::Relaxed);
+                    if height > 0 && ColourMatrix::of("", height) != matrix {
+                        matrix = ColourMatrix::of("", height);
+                        next_generation += 1;
+                        let fed =
+                            start_stream_video(backend, options, matrix, next_generation, shared)?;
+                        pending = Some((fed, next_generation, Instant::now()));
+                    }
+                }
+                if let Some(fed) = &video {
+                    fed.send(&data);
+                }
+                if let Some((fed, _, _)) = &pending {
+                    fed.send(&data);
+                }
             }
 
             if let Some((fed, _)) = &audio {
@@ -576,7 +673,11 @@ fn receive(
     Ok(())
 }
 
-fn stream_video_command(backend: &FfmpegBackend, options: &StreamOptions) -> Command {
+fn stream_video_command(
+    backend: &FfmpegBackend,
+    options: &StreamOptions,
+    matrix: ColourMatrix,
+) -> Command {
     let mut c = command(&backend.ffmpeg);
     c.args([
         "-hide_banner",
@@ -586,9 +687,13 @@ fn stream_video_command(backend: &FfmpegBackend, options: &StreamOptions) -> Com
     ]);
     // As little waiting as a decoder can do: this is a monitor, and a second
     // behind the output is a second too late to be one.
+    // No `-fflags nobuffer`: it throws away the packets read while the
+    // stream is being probed, which is the first key frame. With the
+    // built-in parameters the next one is a second later; with x264's
+    // default interval ("Original" preset) ten, and with parameter sets sent
+    // once, never. libVLC kept them. The probe is 32 KB, so keeping it costs
+    // no noticeable delay.
     c.args([
-        "-fflags",
-        "nobuffer",
         "-flags",
         "low_delay",
         "-probesize",
@@ -602,8 +707,12 @@ fn stream_video_command(backend: &FfmpegBackend, options: &StreamOptions) -> Com
         c.args(["-max_delay", &(cache_ms as i64 * 1000).to_string()]);
     }
     c.args(["-f", "mpegts", "-i", "pipe:0", "-map", "0:v:0"]);
-    // VLC ran with --deinterlace=-1 and yadif: only frames flagged interlaced.
-    c.args(["-vf", "yadif=deint=interlaced", "-fps_mode", "passthrough"]);
+    c.args([
+        "-vf",
+        &picture::stream_filter(matrix),
+        "-fps_mode",
+        "passthrough",
+    ]);
     c.args([
         "-f",
         "image2pipe",
@@ -619,18 +728,53 @@ fn stream_video_command(backend: &FfmpegBackend, options: &StreamOptions) -> Com
     c
 }
 
-fn read_stream_pictures(stdout: std::process::ChildStdout, shared: &StreamShared) {
+/// How long a decoder started to correct the colour matrix may take to show
+/// its first picture before it is given up and the stream stays as it is.
+const PENDING_DECODER_LIMIT: Duration = Duration::from_secs(30);
+
+fn start_stream_video(
+    backend: &FfmpegBackend,
+    options: &StreamOptions,
+    matrix: ColourMatrix,
+    generation: u32,
+    shared: &Arc<StreamShared>,
+) -> Result<Fed, String> {
+    let (fed, stdout) =
+        Fed::start(stream_video_command(backend, options, matrix)).map_err(|e| {
+            format!(
+                "ffmpeg could not be started ({}): {e}",
+                backend.ffmpeg.display()
+            )
+        })?;
+    let for_reader = shared.clone();
+    std::thread::Builder::new()
+        .name("LiveStreamVideo".to_string())
+        .spawn(move || read_stream_pictures(stdout, &for_reader, generation))
+        .map_err(|e| e.to_string())?;
+    Ok(fed)
+}
+
+fn read_stream_pictures(stdout: std::process::ChildStdout, shared: &StreamShared, generation: u32) {
     let mut reader = BufReader::with_capacity(1 << 20, stdout);
     while !shared.pictures.cancelled.load(Ordering::Relaxed) {
         match pam::read_frame(&mut reader) {
             Ok(Some(frame)) => {
+                // A newer decoder takes over with its first picture; an
+                // older one's pictures are no longer shown.
+                let current = shared.generation.fetch_max(generation, Ordering::AcqRel);
+                if generation < current {
+                    continue;
+                }
+                shared.picture_height.store(frame.height, Ordering::Relaxed);
                 shared.pictures.publish(frame);
                 *shared.last_picture.lock().unwrap() = Some(Instant::now());
             }
             _ => break,
         }
     }
-    shared.pictures.ended.store(true, Ordering::Relaxed);
+    if shared.generation.load(Ordering::Acquire) == generation {
+        shared.pictures.ended.store(true, Ordering::Relaxed);
+    }
 }
 
 fn start_stream_audio(
@@ -818,41 +962,13 @@ impl FfmpegFilePlayer {
         let pictures = Arc::new(Pictures::default());
         let mut video = None;
 
+        let rate = probe.pacing_rate();
         if probe.has_video {
-            let mut c = command(&self.backend.ffmpeg);
-            c.args([
-                "-hide_banner",
-                "-nostdin",
-                "-loglevel",
-                "error",
-                "-ss",
-                &seconds,
-            ])
-            .arg("-i")
-            .arg(&self.path);
-            c.args(["-map", "0:v:0", "-an", "-sn"]);
-            c.args(["-vf", &clip_scale_filter()]);
-            c.args([
-                "-f",
-                "image2pipe",
-                "-c:v",
-                "pam",
-                "-pix_fmt",
-                "rgba",
-                "pipe:1",
-            ]);
-            c.stdin(Stdio::null())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::null());
+            let c = self.backend.clip_video_command(&self.path, &probe, from_ms);
             match Process::spawn(c) {
                 Ok(mut process) => {
                     let stdout = process.child.take_stdout().expect("stdout was piped");
                     let (for_reader, clock) = (pictures.clone(), self.clock.clone());
-                    let rate = if probe.frame_rate > 0.0 {
-                        probe.frame_rate
-                    } else {
-                        25.0
-                    };
                     let _ = std::thread::Builder::new()
                         .name("PreviewVideo".to_string())
                         .spawn(move || {
@@ -1364,7 +1480,9 @@ mod tests {
                 network_cache_ms: cache.into(),
                 no_audio: false,
                 muted: false,
+                height_hint: 0,
             },
+            ColourMatrix::Bt709,
         ))
     }
 
@@ -1393,16 +1511,6 @@ mod tests {
         assert_eq!(after(&stream("2", ""), "-loglevel"), Some("info"));
         assert_eq!(after(&stream("1", ""), "-loglevel"), Some("error"));
         assert_eq!(after(&stream("0", ""), "-loglevel"), Some("fatal"));
-    }
-
-    // difference: preview/clips-decoded-most-960-pixels-wide
-    #[test]
-    fn clips_are_scaled_down_to_960_wide_at_most() {
-        assert_eq!(PREVIEW_MAX_WIDTH, 960);
-        assert_eq!(
-            clip_scale_filter(),
-            "scale='min(960,iw)':-2:flags=fast_bilinear"
-        );
     }
 
     // difference: preview/loglevel

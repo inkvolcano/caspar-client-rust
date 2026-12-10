@@ -19,6 +19,7 @@ on:
       - .github/workflows/symbols.yml
       - .github/workflows/release-unix.yml
       - .github/workflows/release-windows.yml
+      - packaging/reproducible-env.sh
   push:
     branches: [main]
     paths:
@@ -26,6 +27,7 @@ on:
       - xtask/**
       - packaging/symbols.sh
       - .github/workflows/symbols.yml
+      - packaging/reproducible-env.sh
   workflow_dispatch:
 
 env:
@@ -57,7 +59,16 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
+          # Pull requests restore the cache but never save one (docs/testing/ci-speed.md).
+          save-if: ${{ github.event_name != 'pull_request' }}
           key: symbols
+
+      # The release size settings (fat LTO, one codegen unit) from the one
+      # place the release jobs take them, so what is checked here is what
+      # ships (docs/binary-size.md).
+      - name: Release size settings
+        shell: bash
+        run: packaging/reproducible-env.sh | grep '^CARGO_PROFILE_RELEASE_' >> "$GITHUB_ENV"
 
       - name: Build (Linux, macOS)
         if: runner.os != 'Windows'

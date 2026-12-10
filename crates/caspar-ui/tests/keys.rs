@@ -22,6 +22,11 @@
 //! - [`every_row_of_shortcuts_md_is_pressed`] fails when `SHORTCUTS.md` has a
 //!   row this file does not press (or presses a row that is gone).
 
+#![allow(
+    clippy::disallowed_methods,
+    reason = "tests and examples may wait for threads, servers and clocks"
+)]
+
 use std::collections::BTreeSet;
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
@@ -33,6 +38,7 @@ use caspar_ui::shortcuts::field::{self, Focus};
 use caspar_ui::shortcuts::keys::{KeySequence, Mods};
 use caspar_ui::shortcuts::Action;
 use caspar_ui::KeyRecording;
+use eframe::egui::{Event, Key, Modifiers};
 
 use harness::Window;
 
@@ -305,6 +311,43 @@ fn play_now_has_no_key() {
     assert_eq!(w.ran(), [Action::Command(Command::PlayNow)]);
 }
 
+/// A plain-letter hotkey with the Library's tree focused runs the hotkey
+/// and does not also type ahead in the tree: Qt's shortcut map eats the
+/// press before the view's `keyboardSearch` sees it. eframe sends the key
+/// and then its text for one press.
+#[test]
+fn a_letter_hotkey_does_not_type_ahead_in_the_library() {
+    let mut w = Window::open(RUNDOWN, &[("HotkeyPlayNow", "A")]);
+    Place::LibraryTree.focus(&mut w);
+    w.frames(2);
+    let before = w.app.hosted().library.current_row();
+    assert!(before.is_some(), "the click made a row current");
+    w.app.record_keys(KeyRecording::RecordOnly);
+    let down = Event::Key {
+        key: Key::A,
+        physical_key: Some(Key::A),
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    };
+    w.frame_with(vec![down, Event::Text("a".into())]);
+    w.frames(2);
+    assert_eq!(w.ran(), [Action::Command(Command::PlayNow)]);
+    assert_eq!(
+        w.app.hosted().library.current_row(),
+        before,
+        "the hotkey's letter moved the Library's current row"
+    );
+    // Without the hotkey the tree types ahead (to Template).
+    w.frame_with(vec![Event::Text("t".into())]);
+    w.frames(2);
+    assert_ne!(
+        w.app.hosted().library.current_row(),
+        before,
+        "type-ahead works"
+    );
+}
+
 // ---------------------------------------------------------------------------
 // Every window shortcut, from every panel.
 
@@ -451,6 +494,165 @@ fn a_dialog_stops_the_window_shortcuts() {
     assert_eq!(w.ran(), [], "with Settings open");
 }
 
+/// Item 428: Show in Check Before Going Live selects the row and gives the
+/// keys back to the main window (`activateWindow()`), so F2 plays at once;
+/// while the check has the keys, F2 does nothing.
+#[test]
+fn readiness_show_gives_the_keys_back() {
+    // The server "fake" is known and its Library holds none of the rows'
+    // clips, so the check lists them as missing, each with its row.
+    let mut w = Window::open_with(RUNDOWN, &[], |db| {
+        db.insert_device(&caspar_db::DeviceModel::new(
+            0,
+            "fake",
+            "127.0.0.1",
+            1,
+            "",
+            "",
+            "",
+            "",
+            "No",
+            1,
+            "1080i5000",
+            0,
+            0,
+        ))
+        .expect("the server row");
+        db.update_library_media(
+            "127.0.0.1",
+            &[],
+            &[caspar_db::LibraryModel::new(
+                0, "OTHER", "OTHER", "fake", "MOVIE", 0, "",
+            )],
+        );
+    });
+    w.app.queue_command(Command::CheckBeforeGoingLive);
+    w.frames(3);
+    assert!(w.shows("Show"), "the check is open");
+    // The finding about "Two" (its server is not there), in the check's
+    // list: the window is painted last.
+    w.click_text("Two", |_| true);
+    w.app.record_keys(KeyRecording::RecordOnly);
+    w.press("F2");
+    assert_eq!(w.ran(), [], "the check has the keys");
+    w.click_text("Show", |_| true);
+    w.frames(2);
+    w.press("F2");
+    assert!(!w.ran().is_empty(), "after Show, F2 reaches the window");
+}
+
+/// Item 358: like Qt's menu bar, Alt on its own lights File, Down opens it
+/// with its first entry current and Return runs it; Esc backs out.
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn alt_opens_the_menu_bar_without_a_mouse() {
+    // An entry only the File menu paints.
+    const FILE_ENTRY: &str = "Open Rundown from repository...";
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.frames(3);
+    let tabs = w.app.hosted().rundown.model.tab_ids().len();
+    // Alt, Down, Esc, Esc: nothing ran, the menu is gone.
+    w.tap_alt();
+    w.key(Key::ArrowDown);
+    assert!(w.shows(FILE_ENTRY), "Alt, Down opened File");
+    w.key(Key::Escape);
+    w.key(Key::Escape);
+    assert!(!w.shows(FILE_ENTRY), "Esc, Esc closed it");
+    assert_eq!(w.app.hosted().rundown.model.tab_ids().len(), tabs);
+    // Alt, Down, Return: File > New Rundown.
+    w.tap_alt();
+    w.key(Key::ArrowDown);
+    w.key(Key::Enter);
+    w.frames(2);
+    assert!(!w.shows(FILE_ENTRY), "the menu closed");
+    assert_eq!(
+        w.app.hosted().rundown.model.tab_ids().len(),
+        tabs + 1,
+        "Return ran New Rundown"
+    );
+    // Alt, Right, Down: Edit is open, not File.
+    w.tap_alt();
+    w.key(Key::ArrowRight);
+    w.key(Key::ArrowDown);
+    assert!(!w.shows(FILE_ENTRY));
+    w.key(Key::Escape);
+    w.key(Key::Escape);
+}
+
+/// A letter with the bar highlighted (Alt tapped) leaves the bar and is not
+/// delivered (QMenuBar; the C++ titles have no mnemonics): its text does not
+/// type ahead in the Library tree the focus goes back to.
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn a_letter_after_alt_reaches_nothing() {
+    let mut w = Window::open(RUNDOWN, &[]);
+    Place::LibraryTree.focus(&mut w);
+    w.frames(2);
+    let before = w.app.hosted().library.current_row();
+    assert!(before.is_some(), "the click made a row current");
+    w.tap_alt();
+    w.frames(1);
+    let down = Event::Key {
+        key: Key::F,
+        physical_key: Some(Key::F),
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    };
+    w.frame_with(vec![down, Event::Text("f".into())]);
+    w.frames(2);
+    assert_eq!(
+        w.app.hosted().library.current_row(),
+        before,
+        "the letter typed ahead in the Library"
+    );
+    // The tree has the keys again: the next letter types ahead.
+    w.frame_with(vec![Event::Text("t".into())]);
+    w.frames(2);
+    assert_ne!(
+        w.app.hosted().library.current_row(),
+        before,
+        "focus came back"
+    );
+}
+
+/// F2 with the bar lit (Alt brushed by mistake) still plays: QMenuBar's
+/// ShortcutOverride takes only Esc, so the window shortcut fires.
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn a_hotkey_after_alt_still_runs() {
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.frames(3);
+    w.tap_alt();
+    w.frames(1);
+    assert_ne!(
+        w.app.menu_mode(),
+        caspar_ui::menu_keys::Mode::Off,
+        "Alt lit the bar"
+    );
+    w.app.record_keys(KeyRecording::RecordOnly);
+    w.press("F2");
+    assert_eq!(w.ran(), [Action::Command(Command::Play)]);
+    assert_eq!(w.app.menu_mode(), caspar_ui::menu_keys::Mode::Off);
+}
+
+/// Alt in Find and Replace (a window of its own in Qt) does not light the
+/// main window's menu bar.
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn alt_in_a_modeless_dialog_leaves_the_menu_bar_alone() {
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.frames(3);
+    w.press("Ctrl+Shift+F");
+    w.frames(3);
+    assert!(w.shows("Find and Replace"), "Ctrl+Shift+F opened it");
+    w.click_text("Find and Replace", |_| true);
+    w.frames(2);
+    w.tap_alt();
+    w.frames(1);
+    assert_eq!(w.app.menu_mode(), caspar_ui::menu_keys::Mode::Off);
+}
+
 // ---------------------------------------------------------------------------
 // What the keys do, run for real.
 
@@ -499,6 +701,9 @@ fn search_keys() {
         "Esc left the search field (focus on {:?})",
         w.ctx().memory(|m| m.focused())
     );
+    // `hideSearch`: the tree has the keys, not nothing.
+    let focused = format!("{:?}", w.ctx().memory(|m| m.focused()));
+    assert!(focused.contains("rundown-tree"), "Esc focused {focused}");
 }
 
 #[test]
@@ -737,6 +942,34 @@ fn playout_keys_reach_the_server() {
     }
 }
 
+/// Down and F2 in the same frame play the row Down moved to, as Qt (one key
+/// event at a time) does: the window used to run F2 before the tree had
+/// moved the row, and played the row above.
+#[test]
+fn down_then_f2_in_one_frame_plays_the_row_below() {
+    let (port, heard) = fake_server();
+    let mut w = Window::open_with_server(RUNDOWN, &[], port);
+    w.wait_connected(&heard);
+    w.click_text("Two", |r| r.min.x < 1100.0);
+    heard.lock().unwrap().clear();
+    let key = |key, pressed| eframe::egui::Event::Key {
+        key,
+        physical_key: Some(key),
+        pressed,
+        repeat: false,
+        modifiers: eframe::egui::Modifiers::NONE,
+    };
+    use eframe::egui::Key;
+    w.frame_with(vec![
+        key(Key::ArrowDown, true),
+        key(Key::ArrowDown, false),
+        key(Key::F2, true),
+        key(Key::F2, false),
+    ]);
+    let line = w.wait_for(&heard, |l| l.starts_with("PLAY"));
+    assert!(line.contains("GO1080P25"), "played {line}, not Three");
+}
+
 /// The panic double-Esc, off by default, and with it on: the original's
 /// search bar is never hidden and its Esc is a window shortcut, so in the
 /// main window Esc is both the search's and the panic's, which Qt calls
@@ -856,6 +1089,32 @@ fn inspector_data_table_keys() {
     assert!(w.shows("Edit Template Data"), "Shift+Return opened the row");
 }
 
+/// The data table keeps the keyboard as one widget, as the QTreeWidget does
+/// (its `eventFilter` sits on the tree): after a row goes, Del goes on
+/// removing rows, and the empty table takes the focus on a click, so Return
+/// adds a row (deep review on #263).
+#[test]
+fn inspector_data_table_keeps_the_keys_when_rows_go() {
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.click_text("Five", |r| r.min.x < 1100.0);
+    w.scroll(eframe::egui::pos2(1300.0, 1200.0), -200.0, 30);
+    let inspector = 1190.0;
+    w.click_text("f1", |r| r.min.x > inspector);
+    w.press("Del");
+    w.frames(1);
+    assert_eq!(w.count("f1", inspector), 0, "Del removed f1");
+    w.press("Del");
+    w.frames(1);
+    assert_eq!(w.count("f0", inspector), 0, "Del removed f0 too");
+    w.click_text("Value", |r| r.min.x > inspector);
+    w.press("Return");
+    w.frames(2);
+    assert!(
+        w.shows("New Template Data"),
+        "Return in the empty table added a row"
+    );
+}
+
 /// Qt's line and text edits do not edit on Ctrl+H, Ctrl+K or Ctrl+U on
 /// Windows or GNOME (checked on Qt 6.4: its key table and real widgets);
 /// egui's would (Backspace, delete to the end, delete to the start). With
@@ -958,12 +1217,169 @@ fn key_value_dialog_enter() {
     w.frames(1);
     assert!(w.shows("New Template Data"), "Return did not accept");
     assert!(w.shows("one\ntwo"), "Return was a new line");
-    w.press("Alt+O");
+    if caspar_common::button_box::MNEMONICS {
+        w.press("Alt+O");
+    } else {
+        // macOS: Qt has no button mnemonics there.
+        w.click_text("OK", |_| true);
+    }
     w.frames(3);
+    if cfg!(target_os = "macos") {
+        // No mnemonics on macOS: Alt+O does nothing, OK is clicked.
+        assert!(w.shows("New Template Data"), "Alt+O did nothing");
+        w.click_text("OK", |_| true);
+        w.frames(3);
+    }
     assert!(!w.shows("New Template Data"), "Alt+O accepted");
     // The Inspector draws the item again from the top.
     w.scroll(eframe::egui::pos2(1300.0, 1200.0), -200.0, 30);
     assert_eq!(w.count("f2x", 1190.0), 1, "the row was added");
+}
+
+// ---------------------------------------------------------------------------
+// & mnemonics (work item 422, oracle/mnemonics, docs/parity/mnemonics.md).
+
+/// Settings' `&OK` (Qt::NoFocus) and `&Delete Now!`: Alt+D deletes the
+/// thumbnails, Alt+O accepts the dialog. macOS has no mnemonics.
+#[test]
+fn settings_mnemonics() {
+    let mac = cfg!(target_os = "macos");
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.press("Ctrl+,");
+    w.frames(3);
+    assert!(w.shows("Delete Now!"), "the button is drawn without its &");
+    assert!(!w.shows("&Delete Now!"));
+    w.press("Alt+D");
+    w.frames(3);
+    let deleted = "Successfully deleted all thumbnails from the database.";
+    assert_eq!(w.shows(deleted), !mac, "Alt+D pressed Delete Now!");
+    if !mac {
+        w.press("Return");
+        w.frames(3);
+        assert!(!w.shows(deleted));
+    }
+    w.press("Alt+O");
+    w.frames(3);
+    assert_eq!(w.shows("Delete Now!"), mac, "Alt+O accepted Settings");
+}
+
+/// The menu bar titles have no `&` in the C++ client: Alt+F opens nothing
+/// and runs nothing (Qt: no shortcut is made).
+#[test]
+fn alt_letter_opens_no_menu() {
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.app.record_keys(KeyRecording::RecordOnly);
+    for keys in ["Alt+F", "Alt+E", "Alt+H"] {
+        w.press(keys);
+        w.frames(2);
+        assert!(!w.shows("Open Recent Rundown"), "{keys} opened File");
+        assert!(!w.shows("About"), "{keys} opened Help");
+    }
+    assert_eq!(w.ran(), [], "Alt+letter is no window shortcut");
+}
+
+/// A rundown named "A&B Show.xml": QTabBar shows "AB Show" with B
+/// underlined, and Alt+B selects the tab.
+#[test]
+fn rundown_tab_mnemonic_selects_the_tab() {
+    let mac = cfg!(target_os = "macos");
+    let mut w = Window::open_named(RUNDOWN, "A&B Show.xml");
+    assert!(w.shows("AB Show"), "the tab is drawn without its &");
+    let first = w.active_tab();
+    w.press("Ctrl+N");
+    w.frames(3);
+    let second = w.active_tab();
+    assert_ne!(first, second, "a new tab is in front");
+    w.press("Alt+B");
+    w.frames(3);
+    assert_eq!(
+        w.active_tab() == first,
+        !mac,
+        "Alt+B selected the A&B tab (not on macOS)"
+    );
+}
+
+/// A playout hotkey on a tab's mnemonic key (Play on "A", preview modifier
+/// Alt, so Alt+A is Play's preview twin; tab "Q&A Show"): Qt's shortcut map
+/// finds both, so the press is ambiguous and cycles. The hotkey was set at
+/// start, before the tab got its name, so it has the first turn and ignores
+/// it (an ambiguous `QAction` does nothing), then the tab is selected, then
+/// the hotkey again. The mnemonics oracle's `tabs hotkey-first` case is this.
+/// macOS has no mnemonics: Alt+A plays every time.
+#[test]
+fn hotkey_and_tab_mnemonic_on_one_key_take_turns() {
+    let mac = cfg!(target_os = "macos");
+    let mut w = Window::open_named_with(
+        RUNDOWN,
+        "Q&A Show.xml",
+        &[("HotkeyPlay", "A"), ("PreviewModifier", "Alt")],
+    );
+    let first = w.active_tab();
+    w.press("Ctrl+N");
+    w.frames(3);
+    let second = w.active_tab();
+    assert_ne!(first, second, "a new tab is in front");
+    w.app.record_keys(KeyRecording::RecordOnly);
+    let play = Action::Command(Command::Play);
+    w.press("Alt+A");
+    w.frames(3);
+    if mac {
+        assert_eq!(w.ran(), [play], "macOS: Alt+A is Play's preview twin");
+        return;
+    }
+    assert_eq!(
+        w.ran(),
+        [],
+        "the hotkey's turn: an ambiguous action does nothing"
+    );
+    assert_eq!(
+        w.active_tab(),
+        second,
+        "nothing selected on the first press"
+    );
+    w.press("Alt+A");
+    w.frames(3);
+    assert_eq!(w.ran(), []);
+    assert_eq!(w.active_tab(), first, "the second press selects Q&A Show");
+    w.press("Alt+A");
+    w.frames(3);
+    assert_eq!(w.ran(), [], "the third is the hotkey's turn again");
+    assert_eq!(w.active_tab(), first);
+}
+
+/// A dialog with the keyboard puts the main window's mnemonics out of
+/// context (Qt fires a `WindowShortcut` only in the active window), even
+/// when it has no `&` of its own: with Find and Replace active, Alt+A does
+/// not select the "Q&A Show" tab behind it. Back in the main window, the
+/// open but inactive dialog takes no Alt+letter, and the tab answers.
+#[test]
+fn a_dialog_with_the_keys_hides_the_tab_mnemonics() {
+    let mac = cfg!(target_os = "macos");
+    let mut w = Window::open_named(RUNDOWN, "Q&A Show.xml");
+    let first = w.active_tab();
+    w.press("Ctrl+N");
+    w.frames(3);
+    let second = w.active_tab();
+    assert_ne!(first, second, "a new tab is in front");
+    w.press("Ctrl+Shift+F");
+    w.frames(3);
+    assert!(
+        caspar_common::dialog::modeless_active(w.ctx()),
+        "Find and Replace has the keys"
+    );
+    w.press("Alt+A");
+    w.frames(3);
+    assert_eq!(w.active_tab(), second, "the tab behind the dialog stays");
+    w.click_text("Filter the Library", |_| true);
+    w.frames(3);
+    assert!(!caspar_common::dialog::modeless_active(w.ctx()));
+    w.press("Alt+A");
+    w.frames(3);
+    assert_eq!(
+        w.active_tab() == first,
+        !mac,
+        "the main window has the keys: Alt+A selects Q&A Show"
+    );
 }
 
 /// Open Rundown from repository: the listing from the repository, a row
@@ -1097,6 +1513,255 @@ fn fake_server() -> (u16, Arc<Mutex<Vec<String>>>) {
     (port, heard)
 }
 
+// ---------------------------------------------------------------------------
+// The rundown search bar against the original's.
+
+/// Tab A of the search cases (`tests/golden/rundown_search.cases`): the
+/// rows the oracle builds (oracle/rundown_search/search_oracle.cpp).
+const SEARCH_A: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<items>
+    <item><type>MOVIE</type><devicename>fake</devicename><label>One</label><name>AMB</name><channel>1</channel><videolayer>10</videolayer><delay>0</delay><duration>0</duration></item>
+    <item><type>MOVIE</type><devicename>fake</devicename><label>Two</label><name>CG1080I50</name><channel>1</channel><videolayer>10</videolayer><delay>0</delay><duration>0</duration></item>
+    <item><type>GROUP</type><label>Opening</label><expanded>false</expanded><items>
+        <item><type>MOVIE</type><devicename>fake</devicename><label>Intro</label><name>GO1080P25</name><channel>1</channel><videolayer>10</videolayer><delay>0</delay><duration>0</duration></item>
+        <item><type>MOVIE</type><devicename>fake</devicename><label>Café</label><name>cafe_loop</name><channel>1</channel><videolayer>10</videolayer><delay>0</delay><duration>0</duration></item>
+    </items></item>
+    <item><type>MOVIE</type><devicename>fake</devicename><label>Three</label><name>amb_loop</name><channel>1</channel><videolayer>10</videolayer><delay>0</delay><duration>0</duration></item>
+</items>
+"#;
+
+/// Tab B of the search cases.
+const SEARCH_B: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<items>
+    <item><type>MOVIE</type><devicename>fake</devicename><label>Ending</label><name>SPLIT</name><channel>1</channel><videolayer>10</videolayer><delay>0</delay><duration>0</duration></item>
+    <item><type>MOVIE</type><devicename>fake</devicename><label>STRASSE</label><name>straße_bg</name><channel>1</channel><videolayer>10</videolayer><delay>0</delay><duration>0</duration></item>
+</items>
+"#;
+
+/// Every step of `rundown_search.cases` in the real window, written as the
+/// oracle writes the original's search bar (`RundownWidget::setupSearchBar`
+/// and its slots, cut out of the C++ source and run on Qt): the field's
+/// text, the count label, where the keyboard focus is, the tab in front,
+/// its current and selected rows, and whether the group is open.
+#[test]
+fn rundown_search_bar_matches_the_original() {
+    let golden = include_str!("golden/rundown_search.golden");
+    let cases = include_str!("golden/rundown_search.cases");
+    let mut out = String::new();
+    let mut w: Option<SearchWindow> = None;
+    for line in cases.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if let Some(name) = line.strip_prefix("case ") {
+            drop(w.take());
+            let s = SearchWindow::open();
+            out.push_str(&format!("case {name}\n"));
+            w = Some(s);
+            let s = w.as_mut().expect("open");
+            let state = s.state();
+            out.push_str(&format!("  start: {state}\n"));
+            continue;
+        }
+        if line == "panic on" {
+            // The panic double-Esc is a setting read at start: the case
+            // starts again with it on.
+            drop(w.take());
+            w = Some(SearchWindow::open_with(&[("PanicDoubleEsc", "true")]));
+            let s = w.as_mut().expect("open");
+            s.panic = Some(0);
+            s.w.app.record_keys(KeyRecording::Record);
+            let state = s.state();
+            out.push_str(&format!("  {line}: {state}\n"));
+            continue;
+        }
+        let s = w.as_mut().expect("a case first");
+        s.step(line);
+        let state = s.state();
+        out.push_str(&format!("  {line}: {state}\n"));
+    }
+    drop(w);
+    if out != golden {
+        let diff: Vec<String> = golden
+            .lines()
+            .zip(out.lines())
+            .filter(|(a, b)| a != b)
+            .map(|(a, b)| format!("C++:  {a}\nRust: {b}"))
+            .collect();
+        panic!(
+            "the search bar differs from the original's:\n{}\n(full Rust output:\n{out})",
+            diff.join("\n")
+        );
+    }
+}
+
+struct SearchWindow {
+    w: Window,
+    a: caspar_rundown_tabs::TabId,
+    b: caspar_rundown_tabs::TabId,
+    other: Option<eframe::egui::Id>,
+    /// With the panic double-Esc on: how many times its Esc fired.
+    panic: Option<usize>,
+}
+
+impl SearchWindow {
+    fn open() -> Self {
+        Self::open_with(&[])
+    }
+
+    fn open_with(settings: &[(&str, &str)]) -> Self {
+        let mut w = Window::open(SEARCH_A, settings);
+        let a = w.active_tab().expect("tab A");
+        let path = std::env::temp_dir().join(format!("caspar-search-b-{}.xml", std::process::id()));
+        std::fs::write(&path, SEARCH_B).expect("tab B's file");
+        w.app
+            .hosted()
+            .rundown
+            .model
+            .open_rundown(&path.to_string_lossy().replace('\\', "/"));
+        w.frames(2);
+        let b = w.active_tab().expect("tab B");
+        assert_ne!(a, b, "B opened in a tab of its own");
+        let index = |w: &mut Window, tab| {
+            let ws = w.app.hosted().rundown.model.workspace();
+            ws.pane_tabs(caspar_rundown_tabs::PaneId::Primary)
+                .iter()
+                .position(|t| *t == tab)
+                .expect("in the pane")
+        };
+        let ia = index(&mut w, a);
+        caspar_panel_rundown::RundownViewModel::apply(
+            &mut w.app.hosted().rundown.model,
+            caspar_panel_rundown::model::RundownAction::SelectTab { pane: 0, index: ia },
+        );
+        w.frames(2);
+        w.select("One");
+        w.frames(1);
+        SearchWindow {
+            w,
+            a,
+            b,
+            other: None,
+            panic: None,
+        }
+    }
+
+    fn step(&mut self, step: &str) {
+        let w = &mut self.w;
+        if let Some(keys) = step.strip_prefix("key ") {
+            // egui has one Enter: the keypad's comes as the same key.
+            let keys = match keys {
+                "KP_Enter" => "Return",
+                k => k,
+            };
+            w.press(keys);
+        } else if let Some(text) = step.strip_prefix("type ") {
+            w.type_text(text);
+        } else if step == "click next" {
+            w.click_named("Find next");
+        } else if step == "click prev" {
+            w.click_named("Find previous");
+        } else if step == "click clear" {
+            let rect = w
+                .ctx()
+                .read_response(caspar_panel_rundown::panel::search_field_id())
+                .expect("the search field")
+                .rect;
+            // caspar_common::line_edit: the button sits inside the right
+            // margin of the field, right of the text.
+            let pad = w.ctx().global_style().spacing.button_padding.x;
+            let half = caspar_common::line_edit::CLEAR_BUTTON_WIDTH / 2.0;
+            w.click(eframe::egui::pos2(
+                rect.right() - pad - half,
+                rect.center().y,
+            ));
+        } else if step == "click field" {
+            w.click_text("Find in all rundowns...", |_| true);
+        } else if step == "click other" {
+            w.click_text("Filter the Library", |_| true);
+            self.other = w.ctx().memory(|m| m.focused());
+        } else if let Some(label) = step.strip_prefix("click row ") {
+            w.click_text(label, |r| r.min.x < 1100.0 && r.min.x > 280.0);
+        } else {
+            panic!("unknown step {step}");
+        }
+        w.frames(2);
+        if let Some(fired) = self.panic.as_mut() {
+            *fired += w
+                .ran()
+                .iter()
+                .filter(|a| **a == Action::Command(Command::PanicClearAll))
+                .count();
+        }
+    }
+
+    fn state(&mut self) -> String {
+        let (a, b, other) = (self.a, self.b, self.other);
+        let text = self.w.app.hosted().rundown.search_text().to_string();
+        let count = self.w.app.hosted().rundown.search_count_label();
+        let focused = self.w.ctx().memory(|m| m.focused());
+        let (prev, next) = caspar_panel_rundown::panel::search_button_ids(self.w.ctx())
+            .expect("the search bar is drawn");
+        let tree = |tab: caspar_rundown_tabs::TabId| {
+            caspar_panel_rundown::panel::tree_focus_id(caspar_panel_rundown::model::TabId(tab.0))
+        };
+        let focus = match focused {
+            None => "none".to_string(),
+            Some(id) if id == caspar_panel_rundown::panel::search_field_id() => "field".into(),
+            Some(id) if id == prev => "prev".into(),
+            Some(id) if id == next => "next".into(),
+            Some(id) if id == tree(a) => "tree:A".into(),
+            Some(id) if id == tree(b) => "tree:B".into(),
+            Some(id) if Some(id) == other => "other".into(),
+            Some(id) => format!("widget:{id:?}"),
+        };
+        let front = self.w.active_tab();
+        let tab = if front == Some(a) {
+            "A"
+        } else if front == Some(b) {
+            "B"
+        } else {
+            "?"
+        };
+        let model = &self.w.app.hosted().rundown.model;
+        let rundown = model.rundown();
+        let tree = rundown.tree();
+        let label = |id| tree.item(id).label.clone();
+        let current = rundown.current().map_or("-".to_string(), label);
+        let selected: Vec<String> = tree
+            .all()
+            .into_iter()
+            .filter(|id| rundown.selected().contains(id))
+            .map(label)
+            .collect();
+        let ra = model.rundown_of(a).expect("tab A");
+        let groups: Vec<String> = ra
+            .tree()
+            .top_level()
+            .iter()
+            .filter(|&&id| ra.tree().item(id).is_group())
+            .map(|&id| {
+                let open = if ra.tree().node(id).expanded {
+                    "+"
+                } else {
+                    "-"
+                };
+                format!("{}{open}", ra.tree().item(id).label)
+            })
+            .collect();
+        let mut line = format!(
+            "text=\"{text}\" count=\"{count}\" focus={focus} tab={tab} current={current} selected=[{}] groups=[{}]",
+            selected.join(","),
+            groups.join(",")
+        );
+        if let Some(fired) = self.panic {
+            line.push_str(&format!(" panic={fired}"));
+        }
+        line
+    }
+}
+
 mod harness {
     use std::path::PathBuf;
     use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
@@ -1115,6 +1780,11 @@ mod harness {
 
     pub const SIZE: Vec2 = Vec2::new(1460.0, 1300.0);
 
+    thread_local! {
+        /// The file name [`Window::open_named`] asks for.
+        static FILE_NAME: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+    }
+
     /// Ctrl as the platform has it: Command on macOS.
     pub fn ctrl() -> Modifiers {
         if cfg!(target_os = "macos") {
@@ -1128,11 +1798,11 @@ mod harness {
     struct Cancel;
 
     impl FileDialogs for Cancel {
-        fn open(&mut self, _: &FileDialog) -> String {
-            String::new()
+        fn open(&mut self, _: &FileDialog) -> std::task::Poll<String> {
+            std::task::Poll::Ready(String::new())
         }
-        fn save(&mut self, _: &FileDialog) -> String {
-            String::new()
+        fn save(&mut self, _: &FileDialog) -> std::task::Poll<String> {
+            std::task::Poll::Ready(String::new())
         }
     }
 
@@ -1144,6 +1814,8 @@ mod harness {
             let home = tempfile::tempdir().expect("a temporary home");
             std::env::set_var("HOME", home.path());
             std::env::set_var("USERPROFILE", home.path());
+            // Windows takes the home folder from the profile, not %USERPROFILE%.
+            std::env::set_var("CASPAR_TEST_HOME", home.path());
             for var in ["DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET"] {
                 std::env::remove_var(var);
             }
@@ -1175,6 +1847,17 @@ mod harness {
     impl Window {
         /// The window with `rundown` open and these settings.
         pub fn open(rundown: &str, settings: &[(&str, &str)]) -> Self {
+            Self::start(rundown, settings, None, |_| {})
+        }
+
+        /// [`Window::open`] with the rundown saved under this file name.
+        pub fn open_named(rundown: &str, file_name: &str) -> Self {
+            Self::open_named_with(rundown, file_name, &[])
+        }
+
+        /// [`Window::open_named`] with these settings.
+        pub fn open_named_with(rundown: &str, file_name: &str, settings: &[(&str, &str)]) -> Self {
+            FILE_NAME.with(|n| *n.borrow_mut() = Some(file_name.to_string()));
             Self::start(rundown, settings, None, |_| {})
         }
 
@@ -1234,7 +1917,10 @@ mod harness {
                 }
                 setup(&db);
             }
-            let path = home.join(format!("rundown-{n}.xml"));
+            let name = FILE_NAME
+                .with(|n| n.borrow_mut().take())
+                .unwrap_or_else(|| format!("rundown-{n}.xml"));
+            let path = home.join(name);
             std::fs::write(&path, rundown).expect("the rundown file");
             let ctx = Context::default();
             ctx.enable_accesskit();
@@ -1290,6 +1976,9 @@ mod harness {
             info.monitor_size = Some(Vec2::new(2560.0, 1440.0));
             info.inner_rect = Some(Rect::from_min_size(Pos2::ZERO, SIZE));
             info.focused = Some(true);
+            // eframe hands the raw input to the app before egui sees it
+            // (the Alt menu bar keys live there).
+            eframe::App::raw_input_hook(&mut self.app, &self.ctx, &mut input);
             let app = &mut self.app;
             let frame = &mut self.frame;
             let mut output = self.ctx.run_ui(input, |ui| {
@@ -1413,6 +2102,25 @@ mod harness {
                     self.frame_with(vec![event, Event::ModifiersChanged(self.held)]);
                 }
             }
+        }
+
+        /// Alt pressed and let go on its own, as eframe sends it.
+        pub fn tap_alt(&mut self) {
+            self.held = Modifiers::ALT;
+            let down = self.key_event(Key::AltLeft, true);
+            self.frame_with(vec![Event::ModifiersChanged(self.held), down]);
+            let up = self.key_event(Key::AltLeft, false);
+            self.held = Modifiers::NONE;
+            self.frame_with(vec![up, Event::ModifiersChanged(self.held)]);
+        }
+
+        /// A plain key pressed and let go.
+        pub fn key(&mut self, key: Key) {
+            let down = self.key_event(key, true);
+            self.frame_with(vec![down]);
+            let up = self.key_event(key, false);
+            self.frame_with(vec![up]);
+            self.frames(2);
         }
 
         /// Types `text` into whatever has the focus.

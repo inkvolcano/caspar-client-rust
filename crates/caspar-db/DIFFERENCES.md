@@ -30,6 +30,23 @@ Schema, change scripts and field-database compatibility are in `COMPATIBILITY.md
   existing database that never chose a unit now shows milliseconds where it
   showed frames; nothing changes on air. <!-- difference: db/missing-duration-unit-means-milliseconds -->
 
+- **A change the database file refused is shown, and a failed COMMIT is undone.**
+  When another client or program holds the file longer than the 5 s busy timeout (or the
+  file is read-only, full or damaged), the C++ client logs the failed statement and carries
+  on; a COMMIT that times out (another connection still reading) is not even logged, and
+  its transaction stays open: the change sits in the cache as if saved, and the open
+  transaction keeps SQLite's PENDING lock, so another client can neither write nor read the
+  file until this client's next write commits it (or loses it, at quit). The port logs the
+  same lines, also logs the failed COMMIT, rolls it back and reads the caches again, and
+  hands every such failure to the window (`Database::take_write_failures`), which puts it on
+  the status bar. A change script whose COMMIT is undone stops the upgrade there (the
+  original's open transaction was committed with the next script's, so its upgrade still
+  completed; carrying on here would stamp a later version over the undone script), and the
+  next start runs it again; a new database whose schema is undone, and a new device, fail
+  the same way (`tests/upgrade_next_to_a_reader.rs`). Shown by `oracle/two_clients_db`
+  (work item 291, `COMPATIBILITY.md`).
+  <!-- difference: db/failed-commit-rolled-back-shown -->
+
 ## Method parity
 
 Checked by `tools/method-parity-audit.py` (report: `docs/method-parity.md`). `DatabaseManager`

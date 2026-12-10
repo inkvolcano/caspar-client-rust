@@ -5,7 +5,7 @@
 use crate::basic::{make, BasicCommand};
 use crate::item::{types, GatewayProps};
 use crate::testkit::*;
-use crate::{ActionSource, Effect, Place, PlayoutType};
+use crate::{ActionSource, Effect, Place, PlayoutType, ScrollHint};
 use PlayoutType::*;
 
 fn host() -> TestHost {
@@ -138,7 +138,13 @@ fn return_on_an_exit_selects_the_entrance_or_asks_the_other_tabs() {
     r.focus_jump_to_entrance("1");
     let entrance = id(&r, "1>");
     assert_eq!(r.current(), Some(entrance));
-    assert_eq!(r.take_effects(), [Effect::ScrollTo { item: entrance }]);
+    assert_eq!(
+        r.take_effects(),
+        [Effect::ScrollTo {
+            item: entrance,
+            hint: ScrollHint::EnsureVisible
+        }]
+    );
 
     r.focus_jump_to_entrance("2");
     assert_eq!(r.current(), Some(entrance));
@@ -164,11 +170,37 @@ fn executing_a_focus_gateway_moves_the_selection_and_plays_nothing() {
     r.execute_command(&h, Play, ActionSource::KeyPress, Some(entrance), false);
     assert_eq!(r.current(), Some(exit));
     assert_eq!(r.selected(), [exit]);
-    assert_eq!(r.take_effects(), [Effect::ScrollTo { item: exit }]);
+    assert_eq!(
+        r.take_effects(),
+        [Effect::ScrollTo {
+            item: exit,
+            hint: ScrollHint::EnsureVisible
+        }]
+    );
 
     // And back from any exit.
     assert!(run(&mut r, &h, "1<B", Stop).is_empty());
     assert_eq!(r.current(), Some(entrance));
+}
+
+#[test]
+fn a_focus_jump_opens_the_collapsed_groups_above_the_partner() {
+    // `scrollToItem` expands every collapsed parent of the row it shows
+    // (QTreeView::scrollTo), so the jump changes the tree: here the inner
+    // group then plays as part of its parent's autoplay chain rather than as
+    // a batch. Found by the random shows of the timeline oracle (item 348).
+    let mut r = build("a:G[H(ag:1>) s] ag:1<A");
+    let h = host();
+    r.take_effects();
+    assert!(run(&mut r, &h, "1<A", Play).is_empty());
+    let entrance = id(&r, "1>");
+    assert_eq!(r.current(), Some(entrance));
+    assert_eq!(outline(&r), "G[H[1>] s] 1<A");
+
+    // An exit at the top level has nothing to open.
+    let mut r = build("O(ag:1>) ag:1<A");
+    run(&mut r, &h, "1>", Stop);
+    assert_eq!(outline(&r), "O(1>) 1<A");
 }
 
 #[test]
@@ -181,7 +213,13 @@ fn the_return_button_of_an_exit_goes_back_to_the_entrance() {
         r.take_effects();
         r.focus_jump_to_entrance("1");
         assert_eq!(r.current(), Some(entrance), "{kind}");
-        assert_eq!(r.take_effects(), [Effect::ScrollTo { item: entrance }]);
+        assert_eq!(
+            r.take_effects(),
+            [Effect::ScrollTo {
+                item: entrance,
+                hint: ScrollHint::EnsureVisible
+            }]
+        );
     }
 
     // No entrance here: another tab is asked, as the exit itself would.
@@ -268,6 +306,22 @@ fn a_command_gateway_hands_the_command_to_the_row_after_its_exit() {
     // Its exit jumps back.
     assert!(run(&mut r, &h, "1<A", Play).is_empty());
     assert_eq!(label(&r, r.current()), "1>");
+}
+
+#[test]
+fn a_command_gateway_relay_opens_the_collapsed_groups_above_the_row() {
+    // `setCurrentItem` on the shown tree scrolls to the row
+    // (`QAbstractItemView::currentChanged` -> `QTreeView::scrollTo`), which
+    // expands every collapsed parent: from here and from another tab.
+    let mut r = build("G(cg:1> cg:1<A b)");
+    let h = host();
+    assert_eq!(run(&mut r, &h, "1>", Play), ["b:Play"]);
+    assert_eq!(outline(&r), "G[1> 1<A b]");
+
+    let mut r = build("a O(cg:1<A b)");
+    assert!(r.relay_command_to_gateway_exit(&h, "1", Play, "Exit A"));
+    assert_eq!(label(&r, r.current()), "b");
+    assert_eq!(outline(&r), "a O[1<A b]");
 }
 
 #[test]
@@ -554,4 +608,28 @@ fn an_exit_needs_one_gateway_selected_and_a_gateway_command() {
     pick(&mut r, "1>");
     assert_eq!(r.add_gateway_exit(BasicCommand::default()), None);
     assert_eq!(outline(&r), "a 1> 1<A");
+}
+
+#[test]
+fn an_exit_seen_first_is_not_listed_as_the_entrance() {
+    let r = build("fg:5<A fg:5>");
+    assert_eq!(
+        r.gateway_entrances(types::FOCUSGATEWAY),
+        [("5".to_string(), "5>".to_string())]
+    );
+}
+
+#[test]
+fn a_lone_entrance_has_no_focus_partner_and_a_lone_exit_none_either() {
+    let r = build("fg:7> fg:8<A");
+    assert!(!r.has_focus_gateway_partner("7", false, ""));
+    assert!(!r.has_focus_gateway_partner("8", true, ""));
+}
+
+#[test]
+fn an_exit_added_from_an_exit_is_named_after_the_entrance() {
+    let mut r = build("fg:1> fg:1<A");
+    pick(&mut r, "1<A");
+    let exit = r.add_gateway_exit(gateway_command()).unwrap();
+    assert_eq!(r.tree().item(exit).label, "1>");
 }

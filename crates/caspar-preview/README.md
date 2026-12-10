@@ -63,12 +63,14 @@ Pictures come back as PAM images (`media/pam.rs`). The libVLC options map as:
 
 | libVLC                                   | FFmpeg                                              |
 |------------------------------------------|-----------------------------------------------------|
-| `--deinterlace=-1 --deinterlace-mode=yadif` | `-vf yadif=deint=interlaced`                     |
+| `--deinterlace=-1 --deinterlace-mode=yadif` | `-vf yadif=deint=interlaced,...`                 |
+| picture at its display aspect ratio      | narrower or shorter to square pixels (`setsar=1`)   |
+| BT.709 above 576 lines, BT.601 below (no tag) | `in_color_matrix` by height (`media/picture.rs`) |
 | `--network-caching=<NetworkCache>`       | `-max_delay <NetworkCache> ms`                      |
 | `--verbose=<LogLevel>`                   | `-loglevel fatal` (0), `error` (1), `info` (2)      |
 | `--no-audio` (`DisableAudioInStream`)    | no audio process is started                         |
 
-plus `-fflags nobuffer -flags low_delay -probesize 32768 -analyzeduration 0`
+plus `-flags low_delay -probesize 32768 -analyzeduration 0` (not `-fflags nobuffer`, which drops the first key frame while probing)
 so a stream already running is picked up at its next keyframe.
 
 Measured here (`tests/ffmpeg.rs`, x264 mpegts at 25 fps, software decode, in
@@ -81,8 +83,12 @@ to 8 s, which is why it kept libVLC), with 0.55 s latency at a 300 ms cache.
 
 `ffprobe -print_format json` says what the file is (duration, size, whether
 there is audio at all, which is what the original waits for before it dares
-start its audio decoder). Video is decoded scaled to at most 960 wide and
-paced by a wall clock; seeking restarts the process with `-ss`. The meters'
+start its audio decoder, and the picture's colour tags). Video is decoded
+scaled to at most 960 wide, converted with the colour matrix Qt 6.5's
+`QVideoFrame::toImage()` picks (`media/picture.rs`), made constant-rate
+(`-fps_mode cfr`) and paced by a wall clock; seeking restarts the process with
+`-ss`. How the pictures compare with the original's is in
+[docs/visual/video-drawing.md](../../docs/visual/video-drawing.md). The meters'
 audio is a second process writing float PCM, analysed into
 `AudioLevelTrack` exactly as the original does.
 

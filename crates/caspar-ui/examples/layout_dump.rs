@@ -44,7 +44,7 @@ fn main() {
     let mut harness = Harness::builder()
         .with_size(Vec2::new(1460.0, 950.0))
         .with_max_steps(8)
-        // egui_dock's splitters have no names (the accessibility audits own that).
+        // Accessibility has its own audits (the accessibility audits own that).
         .with_accessibility_check(false)
         .build_eframe(move |cc| {
             CasparApp::new(
@@ -114,7 +114,6 @@ fn main() {
             Tab::Panel(id) => id,
             Tab::Rundown => "<rundown>".into(),
             Tab::SimpleMode => "<simple-mode>".into(),
-            _ => continue,
         };
         let Some(column) = column_of.get(&id) else {
             continue;

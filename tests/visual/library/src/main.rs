@@ -14,10 +14,11 @@
 //! `action-empty`, `action-tiles` (the Action panel, empty / with the
 //! original's thirteen commented-out "123456789" tiles).
 //!
-//! The Library is drawn inside a one-tab `egui_dock` area with the shell's
-//! dock style, theme colours and tab-bar menu, as `hosted::Library` puts it
-//! in the window; the Action panel is drawn bare, as `HostedAction::below`
-//! does.
+//! The Library is drawn in the box the window's dock gives it
+//! (`caspar_ui::dock::PanelFrame` for a panel that draws its own tab widget:
+//! no dock tab, no margins) with the theme's colours, as `hosted::Library`
+//! puts it in the window; the Action panel is drawn bare, as
+//! `HostedAction::below` does.
 #![deny(missing_docs)]
 
 use std::path::PathBuf;
@@ -29,7 +30,6 @@ use caspar_panel_action::{ActionList, ActionPanel};
 use caspar_panel_library::{DbViewModel, LibraryPanel, Modifiers, Page};
 use caspar_ui::theme::{self, Theme};
 use eframe::egui;
-use egui_dock::{DockArea, DockState, TabViewer};
 
 struct Shot {
     name: String,
@@ -40,28 +40,10 @@ struct Viewer<'a> {
     library: &'a mut LibraryPanel<DbViewModel>,
 }
 
-impl TabViewer for Viewer<'_> {
-    type Tab = &'static str;
-
-    fn id(&mut self, tab: &mut Self::Tab) -> egui::Id {
-        egui::Id::unique(*tab)
-    }
-
-    fn title(&mut self, tab: &mut Self::Tab) -> egui::WidgetText {
-        (*tab).into()
-    }
-
-    fn ui(&mut self, ui: &mut egui::Ui, _tab: &mut Self::Tab) {
+impl Viewer<'_> {
+    fn ui(&mut self, ui: &mut egui::Ui) {
         // As `hosted::Library::ui` draws it in the window.
-        self.library.set_own_header(false);
         self.library.ui(ui);
-        caspar_ui::dock::tab_bar_corner(ui, ui.scope_id().with("library-menu"), |ui| {
-            self.library.menu_button(ui);
-        });
-    }
-
-    fn is_closeable(&self, _tab: &Self::Tab) -> bool {
-        false
     }
 }
 
@@ -69,7 +51,6 @@ struct App {
     theme: Theme,
     library: LibraryPanel<DbViewModel>,
     action: ActionPanel<ActionList>,
-    dock: DockState<&'static str>,
     shots: Vec<Shot>,
     out: PathBuf,
     next: usize,
@@ -125,8 +106,9 @@ impl App {
         }
         self.library.set_page(page(state));
         match state {
-            "filter" => {
-                self.library.set_filter_text("clip");
+            "filter" | "filter-none" => {
+                self.library
+                    .set_filter_text(if state == "filter" { "clip" } else { "zzz" });
                 self.library.filter_library();
             }
             "device" => {
@@ -174,18 +156,26 @@ impl eframe::App for App {
                 if is_action {
                     self.action.ui(ui);
                 } else {
-                    let style = palette.dock_style(ui.style());
+                    let style = palette.frame_style(ui.style());
                     let mut viewer = Viewer {
                         library: &mut self.library,
                     };
-                    DockArea::new(&mut self.dock)
-                        .style(style)
-                        .show_close_buttons(false)
-                        .show_add_buttons(false)
-                        .show_leaf_close_all_buttons(false)
-                        .show_leaf_collapse_buttons(false)
-                        .draggable_tabs(false)
-                        .show_inside(ui, &mut viewer);
+                    let rect = ui.max_rect();
+                    let library = caspar_ui::dock::Tab::Panel("Library".into());
+                    let frame = caspar_ui::dock::PanelFrame::new(
+                        rect,
+                        caspar_ui::dock::has_title_tab(&library),
+                        &style,
+                    );
+                    frame.paint(
+                        ui,
+                        egui::Id::unique("library-tab"),
+                        "Library",
+                        &style,
+                        style.tab,
+                    );
+                    let mut page = frame.page_ui(ui, egui::Id::unique("library"));
+                    viewer.ui(&mut page);
                 }
             });
 
@@ -276,7 +266,6 @@ fn main() -> eframe::Result {
                 theme,
                 library,
                 action,
-                dock: DockState::new(vec!["Library"]),
                 shots,
                 out,
                 next: 0,

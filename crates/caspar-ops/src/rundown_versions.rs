@@ -211,6 +211,10 @@ impl RundownVersions {
         else {
             return Ok(());
         };
+        // `if (!this->rundown) return;`: the window's own tab was closed.
+        if rundown.path() != self.rundown_path {
+            return Ok(());
+        }
         let data = fs::read(&chosen).map_err(|_| "That version could not be read.".to_string())?;
         keep_version(&self.rundown_path, &data, now, versions_kept(config));
         fs::write(&self.rundown_path, &data)
@@ -324,5 +328,26 @@ mod tests {
         assert_eq!(ev.last().unwrap(), &status("Version put back", 4000));
         assert_eq!(model.versions.len(), 2, "what was there is kept first");
         assert_eq!(fs::read(&model.versions[0].path).unwrap(), b"second");
+    }
+
+    /// The window's own tab is gone (the view now names another rundown):
+    /// Put Back does nothing, as the C++ returns when its QPointer is null.
+    #[test]
+    fn put_back_does_nothing_once_its_tab_is_gone() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Show.xml");
+        let p = path.to_str().unwrap().to_string();
+        let config = MemoryConfig::default();
+        fs::write(&path, b"first").unwrap();
+        keep_version(&p, b"second", t0(), 10);
+        fs::write(&path, b"second").unwrap();
+        let mut model = RundownVersions::open_for(&MockRundown::new(&p), &config).unwrap();
+        model.chosen = Some(0);
+        let mut other = MockRundown::new("/shows/Other.xml");
+        let mut ev = Vec::new();
+        model.put_back(&mut other, &config, t0(), &mut ev).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"second");
+        assert_eq!(other.reloads, 0);
+        assert!(ev.is_empty());
     }
 }
