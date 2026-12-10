@@ -95,10 +95,14 @@ they are listed rather than fixed here.
    caspar-preview and caspar-sheets, so it is best done in one pass rather
    than by each of items 181 to 187.
 2. ~~**Panels whose tabs are their content have an extra title tab.**~~
-   Done (borders pass, PR #342): Audio Levels, the rundown column and Simple
-   Mode have no title tab (`dock::has_title_tab`); the Settings > Appearance
-   header colours for them go to their own tab row. The Status Bar is a bare
-   row (item 229).
+   Done. Library and Audio Levels (item 418) draw their own tab widget and
+   the dock gives them a bare box (`dock::OWN_TAB_WIDGET`); the Appearance
+   header colours reach their bars through
+   `caspar_common::panel_tabs::with_header`. The rundown column and Simple
+   Mode have no title tab either (borders pass, PR #342:
+   `dock::has_title_tab`, `PanelFrame::untitled_page`). Live, Preview and NDI
+   draw their own bar (`dock::NO_TITLE_TAB`). The Status Bar is a bare row
+   (item 229).
 3. ~~**Curve and Light frame each panel.**~~ Done (item 225):
    `theme::PaneFrame` reads `QTabWidget::pane` and `QTabBar::tab` from the
    theme's sheet; Curve and Light now box each panel 1 px with 2 px corners
