@@ -23,9 +23,9 @@ use std::sync::Arc;
 
 use caspar_web::client::{Client, Reply};
 use caspar_web::http::Method;
-use caspar_web::qt::recode;
-use caspar_web::qt::url::QUrl;
 use md5::{Digest, Md5};
+use qtcompat::url::recode;
+use qtcompat::url::QUrl;
 use tokio::sync::oneshot;
 
 /// `windowTitle` in OpenRundownFromUrlDialog.ui.

@@ -6,7 +6,6 @@ license.workspace = true
 description = "Port of src/Repository: the rundown repository (RRUP) client"
 
 [dependencies]
-caspar-web = { path = "../caspar-web" }
 qtcompat = { path = "../qtcompat", features = ["url"] }
 log = "0.4"
 tokio = { version = "1", features = ["net", "io-util", "rt", "sync", "time", "macros"] }

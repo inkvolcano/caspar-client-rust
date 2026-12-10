@@ -173,7 +173,7 @@ impl NdiReceiver for Receiver {
 /// NDI hands over B, G, R, X; the screen wants R, G, B, A, opaque.
 fn bgra_to_frame(frame: caspar_ndi::VideoFrame) -> Frame {
     let mut rgba = frame.data;
-    for pixel in rgba.chunks_exact_mut(4) {
+    for pixel in rgba.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
         pixel[3] = 255;
     }

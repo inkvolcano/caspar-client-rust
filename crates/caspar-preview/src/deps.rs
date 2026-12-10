@@ -11,6 +11,7 @@
 //!   in-memory versions for the tests and the example.
 
 pub mod audio_level_track;
+#[allow(clippy::needless_range_loop)] // stand-in, replaced by caspar_common::loudness_meter
 pub mod loudness_meter;
 pub mod meter_ballistics;
 pub mod ndi_input_rules;

@@ -637,7 +637,9 @@ fn start_stream_audio(
                 carry.extend_from_slice(&bytes[..read]);
                 let whole = carry.len() / 2 * 2;
                 let samples: Vec<i16> = carry[..whole]
-                    .chunks_exact(2)
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
                     .map(|b| i16::from_le_bytes([b[0], b[1]]))
                     .collect();
                 carry.drain(..whole);
@@ -1074,7 +1076,9 @@ fn play_file_audio(
         carry.extend_from_slice(&bytes[..read]);
         let whole = carry.len() / 2 * 2;
         let samples: Vec<i16> = carry[..whole]
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|b| i16::from_le_bytes([b[0], b[1]]))
             .collect();
         carry.drain(..whole);
@@ -1203,7 +1207,9 @@ fn decode_levels(
         let whole = filled / frame_bytes * frame_bytes;
         if whole > 0 {
             let samples = bytes[..whole]
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
                 .collect();
             let start_ms =
