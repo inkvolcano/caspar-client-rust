@@ -114,7 +114,9 @@ impl Library {
         let core = &services.core;
         let devices = core.devices.clone();
         let mut panel = LibraryPanel::new(
-            DbViewModel::new(core.database.clone()).with_devices(move || devices.device_models()),
+            DbViewModel::new(core.database.clone())
+                .with_devices(move || devices.device_models())
+                .with_background_reads(caspar_core::wake::wake),
         );
         // The Device table as DeviceManager::initialize read it, so the
         // server filter lists what the original's deviceAdded calls did.
@@ -151,6 +153,21 @@ impl Library {
     }
 
     /// The name the Export Preset dialog suggests, or `None` when no preset
+    /// How many clips the media pages list (audio, stills, movies).
+    pub fn listed_clips(&self) -> usize {
+        use caspar_panel_library::Page;
+        let count = |tree: &dyn Fn(Page) -> usize| {
+            [Page::Audio, Page::Still, Page::Movie]
+                .into_iter()
+                .map(tree)
+                .sum()
+        };
+        match self {
+            Library::Mock(panel) => count(&|p| panel.tree(p).rows.len()),
+            Library::Db { panel, .. } => count(&|p| panel.tree(p).rows.len()),
+        }
+    }
+
     /// is selected (`exportPreset` returns).
     pub fn export_preset_name(&self) -> Option<String> {
         match self {
@@ -679,8 +696,14 @@ impl HostedPanels {
             }
         }
         let onair = self.onair.entry(tab).or_default();
-        let rundown = self.rundown.model.rundown_of_mut(tab)?;
-        let events = onair.frame(rundown, outside, effects);
+        onair.set_rows_generation(self.rundown.model.tab_rows_generation(tab));
+        let played = !effects.is_empty();
+        let events = self.rundown.model.play_on(
+            tab,
+            |rundown| onair.frame(rundown, outside, effects),
+            // A row changes only with something to show for it.
+            |events| played || !events.is_empty(),
+        )?;
         self.played(tab, events)
     }
 
@@ -816,8 +839,10 @@ impl HostedPanels {
         if !for_tabs.is_empty() {
             vm.workspace_mut().rundown_effects(tab, for_tabs);
         }
+        // Only the tabs a played row changed are built again
+        // (`CoreRundownVm::play_on`, `workspace_mut` for the cross-tab ones).
         if !quiet {
-            vm.settle();
+            vm.refresh();
         }
         crossing
     }
@@ -1242,6 +1267,7 @@ impl HostedPanels {
         let time = clock_text(now);
         let mut status = Vec::new();
         let requests = self.library.pump(services);
+        crate::frame_stats::mark("library-pump");
         let (channel, videolayer) = self.library.drop_target();
         self.rundown.model.set_library_drop(channel, videolayer);
         self.library_requests(requests);
@@ -1252,7 +1278,9 @@ impl HostedPanels {
         self.media.pump(&self.rundown.model);
         let messages = self.rundown.model.take_messages();
         let missing = self.missing_media.pump(&mut self.rundown.model, services);
+        crate::frame_stats::mark("rundown-pump");
         self.play(services);
+        crate::frame_stats::mark("play");
         for (tab, gone) in self.rundown.model.take_gone_frozen() {
             if let Ok(mut outputs) =
                 caspar_preview::frozen_outputs::FrozenOutputs::instance().lock()

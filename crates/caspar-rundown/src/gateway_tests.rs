@@ -184,6 +184,26 @@ fn executing_a_focus_gateway_moves_the_selection_and_plays_nothing() {
 }
 
 #[test]
+fn a_focus_jump_opens_the_collapsed_groups_above_the_partner() {
+    // `scrollToItem` expands every collapsed parent of the row it shows
+    // (QTreeView::scrollTo), so the jump changes the tree: here the inner
+    // group then plays as part of its parent's autoplay chain rather than as
+    // a batch. Found by the random shows of the timeline oracle (item 348).
+    let mut r = build("a:G[H(ag:1>) s] ag:1<A");
+    let h = host();
+    r.take_effects();
+    assert!(run(&mut r, &h, "1<A", Play).is_empty());
+    let entrance = id(&r, "1>");
+    assert_eq!(r.current(), Some(entrance));
+    assert_eq!(outline(&r), "G[H[1>] s] 1<A");
+
+    // An exit at the top level has nothing to open.
+    let mut r = build("O(ag:1>) ag:1<A");
+    run(&mut r, &h, "1>", Stop);
+    assert_eq!(outline(&r), "O(1>) 1<A");
+}
+
+#[test]
 fn the_return_button_of_an_exit_goes_back_to_the_entrance() {
     // handleFocusJumpToEntrance, for an exit of any of the three kinds.
     for kind in ["fg", "ag", "cg"] {
@@ -286,6 +306,22 @@ fn a_command_gateway_hands_the_command_to_the_row_after_its_exit() {
     // Its exit jumps back.
     assert!(run(&mut r, &h, "1<A", Play).is_empty());
     assert_eq!(label(&r, r.current()), "1>");
+}
+
+#[test]
+fn a_command_gateway_relay_opens_the_collapsed_groups_above_the_row() {
+    // `setCurrentItem` on the shown tree scrolls to the row
+    // (`QAbstractItemView::currentChanged` -> `QTreeView::scrollTo`), which
+    // expands every collapsed parent: from here and from another tab.
+    let mut r = build("G(cg:1> cg:1<A b)");
+    let h = host();
+    assert_eq!(run(&mut r, &h, "1>", Play), ["b:Play"]);
+    assert_eq!(outline(&r), "G[1> 1<A b]");
+
+    let mut r = build("a O(cg:1<A b)");
+    assert!(r.relay_command_to_gateway_exit(&h, "1", Play, "Exit A"));
+    assert_eq!(label(&r, r.current()), "b");
+    assert_eq!(outline(&r), "a O[1<A b]");
 }
 
 #[test]

@@ -5,7 +5,7 @@
 //! leads to by label, with an optional time condition choosing another.
 
 use crate::edit::Place;
-use crate::effect::{Effect, ScrollHint};
+use crate::effect::Effect;
 use crate::item::{types, Item, ItemKind, RundownCommand};
 use crate::playout::{ActionSource, PlayoutType};
 use crate::playout_engine::{AutoPlayQueue, Host};
@@ -164,10 +164,7 @@ impl<C: RundownCommand> Rundown<C> {
         match self.find_gateway_partner(gateway_id, !from_is_exit, exit_label) {
             Some(location) => {
                 self.set_current(Some(location.item));
-                self.effects.push(Effect::ScrollTo {
-                    item: location.item,
-                    hint: ScrollHint::EnsureVisible,
-                });
+                self.scroll_to(location.item);
                 true
             }
             None => false,
@@ -311,6 +308,10 @@ impl<C: RundownCommand> Rundown<C> {
                 return true;
             }
             self.set_current(Some(target));
+            // `setCurrentItem` on the shown tree scrolls to the row
+            // (`QAbstractItemView::currentChanged`), which opens the
+            // collapsed groups above it.
+            self.expand_parents(target);
             self.following_gateways.push(gateway);
             let result = self.execute_command_following(host, playout, source, Some(target), false);
             self.following_gateways.pop();
@@ -340,7 +341,10 @@ impl<C: RundownCommand> Rundown<C> {
         };
         match self.tree.child(location.container, location.index + 1) {
             Some(target) => {
+                // The tab was brought to the front first, so its tree is
+                // shown and `setCurrentItem` opens the groups above the row.
                 self.set_current(Some(target));
+                self.expand_parents(target);
                 self.execute_command(host, playout, ActionSource::KeyPress, Some(target), false)
             }
             None => false,

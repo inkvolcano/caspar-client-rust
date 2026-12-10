@@ -56,6 +56,34 @@ pub fn entry_in_checked_menu(ui: &mut Ui, enabled: bool, text: &str) -> Response
     check_entry(ui, enabled, false, text)
 }
 
+/// A context menu opened by the Menu key, as Qt opens one: a keyboard
+/// `QContextMenuEvent` on the focused widget shows the menu a right click
+/// would, beside the widget's `response` (the current row of a tree), with
+/// no entry highlighted; Down then highlights the first one. Draw the same
+/// entries as the right-click menu (`response.context_menu`). `open`: the
+/// Menu key was pressed this frame on this row. `focused` is the widget
+/// that has the keyboard (a tree whose rows are not Tab stops); it lets go,
+/// because egui's menus take the arrows only while nothing outside them has
+/// the focus. Found by the keyboard-only show (work item 358).
+pub fn key_context_menu<R>(
+    ui: &Ui,
+    response: &Response,
+    open: bool,
+    focused: egui::Id,
+    add_contents: impl FnOnce(&mut Ui) -> R,
+) -> Option<egui::InnerResponse<R>> {
+    let id = response.id.with("key-context-menu");
+    if open {
+        ui.ctx().memory_mut(|m| m.surrender_focus(focused));
+        egui::Popup::open_id(ui.ctx(), id);
+    }
+    egui::Popup::menu(response)
+        .id(id)
+        .open_memory(None)
+        .align(egui::RectAlign::BOTTOM_START)
+        .show(add_contents)
+}
+
 /// `ui.menu_button` with Qt's submenu timing: inside a menu, a submenu opens
 /// only after the pointer has rested on its entry for the style's
 /// `SH_Menu_SubMenuPopupDelay` (225 ms with Fusion on Linux, the system's

@@ -86,9 +86,27 @@ fn matches_utf16(text: &[u16], find: &[u16], options: &Options) -> Vec<usize> {
     found
 }
 
+/// Whether `find` is in `text` at all, whole words aside: nearly every row
+/// of a big show has no match, and this answers that without copying the
+/// text into folded UTF-16 (Find All over 20,000 rows spent most of its time
+/// there, item 289).
+fn may_match(text: &str, find: &str, options: &Options) -> bool {
+    if find.is_empty() {
+        return false;
+    }
+    if options.match_case {
+        text.contains(find)
+    } else {
+        qtcompat::string::contains_case_insensitive(text, find)
+    }
+}
+
 /// Where each match starts, left to right, never overlapping, in UTF-16 code
 /// units.
 pub fn matches(text: &str, find: &str, options: &Options) -> Vec<usize> {
+    if !may_match(text, find, options) {
+        return Vec::new();
+    }
     let text: Vec<u16> = text.encode_utf16().collect();
     let find: Vec<u16> = find.encode_utf16().collect();
     matches_utf16(&text, &find, options)
@@ -101,6 +119,9 @@ pub fn count(text: &str, find: &str, options: &Options) -> usize {
 
 /// The text with every match replaced, as typed.
 pub fn replaced(text: &str, find: &str, with: &str, options: &Options) -> String {
+    if !may_match(text, find, options) {
+        return text.to_string();
+    }
     let units: Vec<u16> = text.encode_utf16().collect();
     let find_units: Vec<u16> = find.encode_utf16().collect();
     let at = matches_utf16(&units, &find_units, options);

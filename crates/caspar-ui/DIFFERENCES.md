@@ -207,9 +207,6 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
   `WM_NCHITTEST` itself so the top 6 px of the client area resize the window
   (Windows 11's border is 1 px). winit draws the system frame and its own
   hit-testing, so the extra zone is not there. <!-- difference: ui/no-nativeevent-resize-zone (no test: Windows window-manager hit testing; nothing to call in a test) -->
-- **No `PanelResizeHandle`.** The original puts a drag handle under each
-  fixed-height side panel. The dock's own splitters resize here, with
-  `dock::enforce_min_widths` and the layout's panel heights. <!-- difference: ui/no-panelresizehandle -->
 - **No `WheelGuard`.** It stops a wheel over an unfocused spin box, combo box
   or slider from changing it and passes the wheel to the scroll area. egui's
   combo boxes, drag values and sliders take no wheel input, so the page
@@ -231,8 +228,8 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   them off ("Shift" for `Shift+C`); egui sizes the menu to its entries. <!-- difference: ui/light-menus-wide-enough-shortcuts (no test: egui sizes a popup to its entries; the window-chrome screenshots, which need the C++ app, show it) -->
 - **A panel listed in two layout columns** shows once, in the last column, as
   the original's reparenting leaves it; the layout model still lists it in
-  both (`layout::build` matches the C++ data), and `dock::plan` drops the
-  earlier one. <!-- difference: ui/panel-listed-two-layout-columns -->
+  both (`layout::build` matches the C++ data), and `dock::PanelDock::new`
+  drops the earlier one. <!-- difference: ui/panel-listed-two-layout-columns -->
 
 ## Startup guard and OSC remote triggering (`src/startup.rs`, `src/remote.rs`)
 
@@ -339,6 +336,22 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   the changes. Here the rundown stays open (and a New/Open waiting on it is
   dropped), or the quit stops as if Cancel was pressed; the warning about
   the failed save stays up, and the recovery copies are untouched. <!-- difference: ui/unsaved-yes-not-saved-stays-open -->
+- **Auto-save writes on another thread.** `autoSaveTick` serialised every
+  tab on the GUI thread each tick, to compare it with the last copy (430 ms
+  with nine 2,000-row tabs even when nothing changed, 500 ms writing them
+  all, in the C++ client). The window copies two tabs' rows a frame and
+  serialises, compares and writes them on an "auto-save" thread, never over
+  a crashed run's kept copies; the copies, the
+  status message and the rules for which tabs are written are the
+  original's. A tab closed while its copy is written leaves no copy behind.
+  <!-- difference: ui/auto-save-on-another-thread -->
+- **Recovery fills the empty start tab once the window is full.** The
+  original opened a new tab for every copy; with ten copies and the empty
+  tab every start opens, the tenth found no room, was read into the ninth
+  recovered tab instead, and then every copy was deleted, so one rundown
+  was lost. The window reads it into the empty, never-saved tab, and a copy
+  that still finds no tab is kept for the next start.
+  <!-- difference: ui/recovery-fills-the-empty-tab -->
 
 ## Menu enabling, Export As-Run Log, sheet cache and relay (`src/host/main_menu.rs`, `src/host/as_run_export.rs`, `src/host/sheets.rs`)
 
@@ -384,9 +397,10 @@ Remote Desktop session or a monitor coming and going:
   session) or while the window is minimized (Windows reports it at -32000,-32000). <!-- difference: ui/window-untouched-without-screens -->
 - **The Live window comes back from an unplugged monitor** too, to the middle of the primary
   screen, as the main window does. <!-- difference: ui/other-windows-brought-back -->
-- **Columns squeezed by a narrow window come back.** The column minimums (`dock::MinWidths`) remember
-  the width each column had before the window narrowed and give it back when the window widens, as
-  a QSplitter column with no stretch keeps its width. A column dragged meanwhile keeps where it was
+- **Columns squeezed by a narrow window come back.** A side column keeps its own width
+  (`dock::PanelDock::column_widths`): a window narrower than the columns squeezes them only for as
+  long as it is narrow, and they are as wide as before when it widens, as a QSplitter column with no
+  stretch keeps its width. A column dragged meanwhile keeps where it was
   dropped (within its minimum). <!-- difference: ui/columns-come-back-after-narrow-window -->
 - **A new window's frame is fitted inside the work area.** The window shrinks so that its frame
   (title bar and borders) fits, not only its inside, and a window that opens past the right or
@@ -414,11 +428,13 @@ Remote Desktop session or a monitor coming and going:
 - **A Shell Command item set to wait blocks the window** until its program
   ends or times out, as the original blocks its GUI thread on purpose. Item
   timers, GPI and OSC wait with it, as they did. <!-- difference: ui/shell-command-item-set-wait-blocks -->
-- **A Shell Command's output is what it wrote by the time it exits**, read
-  for up to 50 ms after the exit. Qt reads what is buffered at that moment.
-  A program it started that keeps the output pipe open (`cmd /c start ...`,
-  `sh -c "... &"`) holds neither the window nor the report. What that
-  program writes later is read and dropped, where Qt closes the pipe. <!-- difference: ui/shell-command-s-output-what-wrote -->
+- **A Shell Command's output is what it wrote by the time it exits.** When
+  the end is seen, what is waiting in the pipe is read at once and the pipe
+  is closed, as Qt's `_q_processDied` reads what is available before
+  `finished`. A program it started that keeps the output pipe open
+  (`cmd /c start ...`, `sh -c "... &"`) holds neither the window nor the
+  report, and gets a broken pipe at its next write. The reader thread lets
+  its end go within 50 ms (Qt closes it at once). <!-- difference: ui/shell-command-s-output-what-wrote -->
 - **The time triggers, watch folders and as-run log run on the clock while
   the window is hidden** (`OpsHost::background` from `App::logic`), and
   HTTP log lines are stamped when the reply arrives. <!-- difference: ui/time-triggers-watch-folders-run-log -->
@@ -490,6 +506,16 @@ the servers. What differs:
   close box. The C++ client has nothing like it; unset (always, outside the
   test) nothing changes. <!-- difference: ui/caspar-smoke-quit-file-closes-window -->
 
+## Visual sweep hook (`src/visual_areas.rs`)
+
+- **`CASPAR_VISUAL_AREAS` writes where the window's dialogs and menus are.**
+  Added for the visual sweep (`tests/visual/sweep`, item 372): Qt dialogs and
+  menus are windows of their own that the harness finds with xdotool; egui
+  draws them inside the one window. When the variable is set, the window
+  writes the rectangles of its visible egui areas to the file it names
+  whenever they change. The C++ client has nothing like it; unset (always,
+  outside the harness) nothing changes. <!-- difference: ui/caspar-visual-areas-writes-dialog-rects -->
+
 ## Watch folders (`src/host/triggers.rs`)
 
 - The poll timer and the one-turn delay before a listing is applied run on
@@ -508,6 +534,10 @@ the servers. What differs:
   startup line's two numbers to the file it names, for the CI performance
   gates (`crates/caspar-perf-gates`, item 189). The C++ client has nothing
   like it; unset, nothing is written. <!-- difference: ui/caspar-perf-first-frame-file -->
+- **`CASPAR_PERF_MILESTONES_FILE`** (with `CASPAR_PERF_LIBRARY_CLIPS`)
+  makes the window add `servers_connected <ms>` and `library_listed <ms>`
+  to the file it names, for the cold-start gate (items 287). Unset, nothing
+  is written. <!-- difference: ui/caspar-perf-milestones-file -->
 
 ## Nothing blocks the window's thread (item 268, `docs/ui-thread.md`)
 

@@ -77,6 +77,10 @@ struct ViewState {
     drags_inside: HashSet<TabId>,
     /// The panes a tab drag is over now (`QEvent::DragEnter` on a pane).
     tab_drags_over: HashSet<usize>,
+    /// The split as last drawn: its orientation and the first pane's share
+    /// of the room beside the handle (`QSplitter::sizes`), half when the
+    /// split opens, then where the handle was dragged.
+    split_share: Option<(SplitOrientation, f32)>,
 }
 
 /// A mouse press on a row (`QAbstractItemView::mousePressEvent`): the row it
@@ -126,6 +130,22 @@ impl<M: RundownViewModel> RundownPanel<M> {
         self.state.release_outline = colour;
     }
 
+    /// Whether the Custom Delay... box is up.
+    pub fn custom_delay_open(&self) -> bool {
+        self.state.auto_loop_dialog.is_some()
+    }
+
+    /// Opens the Custom Delay... box on `tab` at `seconds`, as its menu
+    /// entry does (for tests that need the box without the menu).
+    pub fn open_custom_delay(&mut self, tab: TabId, seconds: i32) {
+        self.state.auto_loop_dialog = Some((tab, seconds));
+    }
+
+    /// Takes the Custom Delay... box down as Cancel does.
+    pub fn close_custom_delay(&mut self) {
+        self.state.auto_loop_dialog = None;
+    }
+
     /// `RundownWidget::hideSearch` (Esc in the search field): the search is
     /// emptied and the focus goes back to the tree of the focused pane's
     /// current tab.
@@ -146,6 +166,16 @@ impl<M: RundownViewModel> RundownPanel<M> {
         &self.state.search.text
     }
 
+    /// The matches of the search field's text, in order.
+    pub fn search_hits(&self) -> &[crate::search::SearchHit] {
+        &self.state.search.hits
+    }
+
+    /// The label beside the search arrows: "2 of 5", "0 of 0" or nothing.
+    pub fn search_count_label(&self) -> String {
+        self.state.search.count_label()
+    }
+
     /// Draws the panel for one frame and passes what was done to the model.
     pub fn ui(&mut self, ui: &mut Ui) {
         let Self { model, state } = self;
@@ -159,24 +189,12 @@ impl<M: RundownViewModel> RundownPanel<M> {
             }
             search_bar(ui, view, state, &mut actions);
             match view.split {
-                None => pane_ui(ui, view, 0, state, &mut actions, now),
-                Some(SplitOrientation::Horizontal) => {
-                    ui.columns(view.panes.len().max(1), |columns| {
-                        for (index, column) in columns.iter_mut().enumerate() {
-                            pane_ui(column, view, index, state, &mut actions, now);
-                        }
-                    });
+                Some(orientation) if view.panes.len() > 1 => {
+                    split_ui(ui, view, orientation, state, &mut actions, now);
                 }
-                Some(SplitOrientation::Vertical) => {
-                    let total = ui.available_height();
-                    let count = view.panes.len().max(1) as f32;
-                    for index in 0..view.panes.len() {
-                        let size = vec2(ui.available_width(), total / count);
-                        ui.allocate_ui(size, |ui| {
-                            ui.set_min_height(size.y);
-                            pane_ui(ui, view, index, state, &mut actions, now);
-                        });
-                    }
+                _ => {
+                    state.split_share = None;
+                    pane_ui(ui, view, 0, state, &mut actions, now);
                 }
             }
         }
@@ -403,11 +421,172 @@ fn pane_ui(
 
     let tree_height = (ui.available_height() - TIMING_BAR_HEIGHT).max(0.0);
     let timing = timing::compute(tab, &view.settings);
-    ui.allocate_ui(vec2(ui.available_width(), tree_height), |ui| {
+    let tree = ui.allocate_ui(vec2(ui.available_width(), tree_height), |ui| {
         ui.set_min_height(tree_height);
         tree_ui(ui, view, tab, &timing, state, actions, focused, pane_index);
     });
+    if let Some(color) = tree_frame_color(tab) {
+        ui.painter().rect_stroke(
+            tree.response.rect.shrink(0.5),
+            0.0,
+            egui::Stroke::new(1.0, color),
+            egui::StrokeKind::Middle,
+        );
+    }
     timing_bar(ui, tab, &timing, state, actions, now);
+}
+
+/// The 1 px frame round the tree that `RundownTreeBaseWidget` sets in its
+/// style sheet: firebrick while the rundown has no rows
+/// (`checkEmptyRundown`, so an empty New Rundown and an emptied rundown are
+/// framed red), dark orange while repository changes wait to be applied
+/// (`checRepositoryChanges`, sic). `None`: no coloured frame.
+pub fn tree_frame_color(tab: &RundownTab) -> Option<Color32> {
+    if tab.repository_changes_pending {
+        // Qt's `darkorange`.
+        Some(Color32::from_rgb(255, 140, 0))
+    } else if tab.items.is_empty() {
+        // Qt's `firebrick`.
+        Some(Color32::from_rgb(178, 34, 34))
+    } else {
+        None
+    }
+}
+
+/// `QSplitter::handleWidth` of the rundown's split (Fusion's default): 5 px.
+pub const SPLIT_HANDLE: f32 = 5.0;
+
+/// Where the two panes and the handle of a split go in `rect`: `share` of
+/// the room beside the handle to the first pane, the rest to the second
+/// (`RundownWidget::toggleSplitView` opens it at half each). Side by side
+/// for [`SplitOrientation::Horizontal`] (`Qt::Horizontal`), one above the
+/// other for `Vertical`. Pixel edges are whole, as Qt's are.
+pub fn split_rects(rect: Rect, orientation: SplitOrientation, share: f32) -> [Rect; 3] {
+    let horizontal = orientation == SplitOrientation::Horizontal;
+    let (start, length) = if horizontal {
+        (rect.left(), rect.width())
+    } else {
+        (rect.top(), rect.height())
+    };
+    let room = (length - SPLIT_HANDLE).max(0.0);
+    let first = (room * share.clamp(0.0, 1.0)).round();
+    let a = start + first;
+    let b = a + SPLIT_HANDLE;
+    let end = start + length;
+    if horizontal {
+        [
+            Rect::from_x_y_ranges(start..=a, rect.y_range()),
+            Rect::from_x_y_ranges(a..=b, rect.y_range()),
+            Rect::from_x_y_ranges(b..=end, rect.y_range()),
+        ]
+    } else {
+        [
+            Rect::from_x_y_ranges(rect.x_range(), start..=a),
+            Rect::from_x_y_ranges(rect.x_range(), a..=b),
+            Rect::from_x_y_ranges(rect.x_range(), b..=end),
+        ]
+    }
+}
+
+/// The grip the three style sheets put on a splitter handle
+/// (`QSplitter::handle { image: url(SplitterHorizontal.png) }` and
+/// `SplitterVertical.png`): 64 one-pixel lines across the handle, centred,
+/// grey (100, 100, 100, 197) and black (0, 0, 0, 92) in turn, the last line
+/// of the horizontal one and the first of the vertical one black at 37.
+fn paint_split_grip(painter: &egui::Painter, handle: Rect, orientation: SplitOrientation) {
+    const LINES: usize = 64;
+    let grey = Color32::from_rgba_unmultiplied(100, 100, 100, 197);
+    let dark = Color32::from_rgba_unmultiplied(0, 0, 0, 92);
+    let faint = Color32::from_rgba_unmultiplied(0, 0, 0, 37);
+    let horizontal = orientation == SplitOrientation::Horizontal;
+    let (along_start, across) = if horizontal {
+        (
+            (handle.center().y - LINES as f32 / 2.0).round(),
+            handle.x_range(),
+        )
+    } else {
+        (
+            (handle.center().x - LINES as f32 / 2.0).round(),
+            handle.y_range(),
+        )
+    };
+    for i in 0..LINES {
+        let color = if horizontal {
+            match i {
+                63 => faint,
+                i if i % 2 == 0 => grey,
+                _ => dark,
+            }
+        } else {
+            match i {
+                0 => faint,
+                i if i % 2 == 1 => grey,
+                _ => dark,
+            }
+        };
+        let at = along_start + i as f32;
+        let line = if horizontal {
+            Rect::from_x_y_ranges(across, at..=at + 1.0)
+        } else {
+            Rect::from_x_y_ranges(at..=at + 1.0, across)
+        };
+        painter.rect_filled(line, 0.0, color);
+    }
+}
+
+/// The two panes of a split with the `QSplitter` handle between them: 5 px,
+/// the grip in its middle, dragged to share the room out again.
+fn split_ui(
+    ui: &mut Ui,
+    view: &RundownView,
+    orientation: SplitOrientation,
+    state: &mut ViewState,
+    actions: &mut Vec<RundownAction>,
+    now: i32,
+) {
+    let share = match state.split_share {
+        Some((o, share)) if o == orientation => share,
+        _ => 0.5,
+    };
+    let rect = ui.available_rect_before_wrap();
+    let [first, handle, second] = split_rects(rect, orientation, share);
+    let drag = ui.interact(
+        handle,
+        stable_id("rundown-split-handle"),
+        Sense::click_and_drag(),
+    );
+    let horizontal = orientation == SplitOrientation::Horizontal;
+    if drag.hovered() || drag.dragged() {
+        ui.ctx().set_cursor_icon(if horizontal {
+            egui::CursorIcon::ResizeHorizontal
+        } else {
+            egui::CursorIcon::ResizeVertical
+        });
+    }
+    let mut share = share;
+    if drag.dragged() {
+        if let Some(pointer) = drag.interact_pointer_pos() {
+            let (start, length, at) = if horizontal {
+                (rect.left(), rect.width(), pointer.x)
+            } else {
+                (rect.top(), rect.height(), pointer.y)
+            };
+            let room = (length - SPLIT_HANDLE).max(1.0);
+            share = ((at - start - SPLIT_HANDLE / 2.0) / room).clamp(0.0, 1.0);
+        }
+    }
+    state.split_share = Some((orientation, share));
+    paint_split_grip(ui.painter(), handle, orientation);
+    for (index, pane) in [first, second].into_iter().enumerate() {
+        let mut child = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(pane)
+                .layout(egui::Layout::top_down(egui::Align::Min)),
+        );
+        child.set_clip_rect(pane.intersect(ui.clip_rect()));
+        pane_ui(&mut child, view, index, state, actions, now);
+    }
+    ui.allocate_rect(rect, Sense::hover());
 }
 
 /// A rundown tab being dragged (`application/rundown-tab`, "pane:index").
@@ -2548,6 +2727,38 @@ fn row_scroll(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_split_opens_at_half_with_a_five_pixel_handle_like_the_cpp() {
+        use egui::{pos2, Rect};
+        // The C++ rundown at 1460x950: 975 px wide from x 209, split side by
+        // side into 485 + 5 + 485 (measured with tests/visual/layouts).
+        let rect = Rect::from_min_size(pos2(209.0, 75.0), egui::vec2(975.0, 871.0));
+        let [a, h, b] = super::split_rects(rect, super::SplitOrientation::Horizontal, 0.5);
+        assert_eq!((a.left(), a.width()), (209.0, 485.0));
+        assert_eq!((h.left(), h.width()), (694.0, 5.0));
+        assert_eq!((b.left(), b.right()), (699.0, 1184.0));
+        let [a, h, b] = super::split_rects(rect, super::SplitOrientation::Vertical, 0.5);
+        assert_eq!(a.height() + h.height() + b.height(), 871.0);
+        assert_eq!(h.height(), 5.0);
+    }
+
+    #[test]
+    fn an_empty_rundown_is_framed_firebrick_and_pending_changes_darkorange() {
+        use egui::Color32;
+        let mut tab = super::RundownTab::new(1, "New Rundown");
+        assert_eq!(
+            super::tree_frame_color(&tab),
+            Some(Color32::from_rgb(178, 34, 34))
+        );
+        tab.items.push(super::RundownItem::new(1, "MOVIE", "clip"));
+        assert_eq!(super::tree_frame_color(&tab), None);
+        tab.repository_changes_pending = true;
+        assert_eq!(
+            super::tree_frame_color(&tab),
+            Some(Color32::from_rgb(255, 140, 0))
+        );
+    }
+
     // difference: panel-rundown/preview-channel-badge-goes-back-soon
     #[test]
     fn the_preview_badge_follows_the_selection_each_frame() {
