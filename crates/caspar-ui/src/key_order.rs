@@ -251,15 +251,20 @@ mod tests {
         assert_eq!(first, [press(Key::ArrowDown)]);
         // Ctrl is up by the next frame; the Copy is still Ctrl+C.
         let second = frame(Vec::new(), Modifiers::NONE, &mut order);
+        // The Copy stays (a selected label copies from it) with its key
+        // after it, given once here and not again by `handle_keys`.
         assert_eq!(
             second,
-            [Event::Key {
-                key: Key::C,
-                physical_key: Some(Key::C),
-                pressed: true,
-                repeat: false,
-                modifiers: ctrl,
-            }]
+            [
+                Event::Copy,
+                Event::Key {
+                    key: Key::C,
+                    physical_key: Some(Key::C),
+                    pressed: true,
+                    repeat: false,
+                    modifiers: ctrl,
+                }
+            ]
         );
     }
 }
