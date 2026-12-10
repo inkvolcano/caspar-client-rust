@@ -75,9 +75,6 @@ Each of these is a section of `tests/scenario.txt` whose output is pinned in
 
 ## Stand-ins to remove at merge
 
-- `src/qt.rs`: `QIODevice::Text` reading, `QFileInfo::absolutePath`,
-  `QDir::entryList` with `*.suffix` filters, `QDir::toNativeSeparators`, MD5
-  hex and UTF-16 name order. They belong in `qtcompat`. <!-- difference: rundown-io/src-qt-rs-qiodevice-text-reading -->
 - `caspar_ops::rundown_versions::keep_version` is used as it is; its
   `versions_kept` takes caspar-ops' own `ConfigStore`, so the setting is read
   here through `Store`. <!-- difference: rundown-io/caspar-ops-rundown-versions-keep-version -->

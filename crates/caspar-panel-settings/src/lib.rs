@@ -12,12 +12,12 @@
 pub mod appearance;
 pub mod catalog;
 pub mod device_dialog;
+pub mod dialog_rules;
 pub mod host;
 pub mod info_dialogs;
 pub mod layout_editor;
 pub mod mock;
 pub mod modal;
-pub mod qt;
 pub mod rules;
 pub mod server_config;
 pub mod session;

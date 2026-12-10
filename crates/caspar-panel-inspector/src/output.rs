@@ -7,8 +7,9 @@ use caspar_common::qt_chrome::QtTip as _;
 use std::collections::HashMap;
 
 use crate::host::{InspectorEvent, ItemId, ItemKind, LibraryItem, ListKind, Value};
-use crate::qt::{bound, q_round};
 use crate::section::{self, Ctx, Section, DARKORANGE, FIREBRICK};
+use qtcompat::color::q_round;
+use qtcompat::q_bound as bound;
 
 /// The channel a new item plays on.
 pub const DEFAULT_CHANNEL: i32 = 1;

@@ -121,13 +121,10 @@ impl DeckLinkInputCommand {
     }
 
     pub(crate) fn write_own(&self, writer: &mut XmlWriter) {
-        writer.write_text_element("device", &qt::number_i32(self.device));
+        writer.write_text_element("device", &self.device.to_string());
         writer.write_text_element("format", &self.format);
         writer.write_text_element("transition", &self.transition);
-        writer.write_text_element(
-            "transitionDuration",
-            &qt::number_i32(self.transition_duration),
-        );
+        writer.write_text_element("transitionDuration", &self.transition_duration.to_string());
         writer.write_text_element("tween", &self.tween);
         writer.write_text_element("direction", &self.direction);
     }

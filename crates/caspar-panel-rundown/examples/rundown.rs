@@ -215,6 +215,7 @@ fn mock() -> Mock {
         length_seconds: 105.0,
         in_text: "00:00:00:00".into(),
         out_text: "00:01:45:00".into(),
+        ..Default::default()
     });
     playing.missing_media = Some("Interview is not in the Library of Server 1".into());
     playing.frozen = true;

@@ -11,7 +11,7 @@ use eframe::egui::Color32;
 
 use super::qss::{Fill, Stylesheet};
 use super::{Palette, Theme};
-use crate::color::Rgba;
+use crate::color::{Rgba, ToColor32 as _};
 
 fn rgba(c: Rgba) -> [u8; 4] {
     [c.r, c.g, c.b, c.a]
@@ -58,7 +58,7 @@ pub fn qt_box(sheet: &Stylesheet, selectors: &[&str]) -> QtBox {
             "background-color" | "background" => fill = super::qss::parse_fill(v),
             "border-style" => solid = v.trim() == "solid",
             "border-color" => {
-                if let Some(c) = crate::color::parse(v) {
+                if let Some(c) = qtcompat::color::from_style_sheet(v) {
                     b.border_color = rgba(c);
                 }
             }

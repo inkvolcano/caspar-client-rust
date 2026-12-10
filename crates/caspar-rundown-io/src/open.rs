@@ -4,7 +4,6 @@
 //! [`RundownFile::open`](crate::RundownFile::open).
 
 use crate::env::{FileDialog, Store, RUNDOWN_FILTER};
-use crate::qt;
 
 /// What an `OpenRundownEvent` needs next.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,7 +23,7 @@ pub fn open_request(event_path: &str, store: &dyn Store, home: &str) -> OpenRequ
     }
 
     let directory = match store.open_recent().first() {
-        Some(recent) => qt::absolute_path(recent),
+        Some(recent) => qtcompat::file_info::absolute_path(recent),
         None => home.to_string(),
     };
     OpenRequest::Ask(FileDialog {

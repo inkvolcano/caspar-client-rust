@@ -263,7 +263,7 @@ pub fn change_list(html: &str) -> ChangeList {
                  runs: &mut Vec<(String, Option<String>)>| {
         let taken = std::mem::replace(runs, vec![(String::new(), None)]);
         let whole: String = taken.iter().map(|(t, _)| t.as_str()).collect();
-        let line = crate::qt::simplified(&decode_entities(&whole));
+        let line = qtcompat::string::simplified(&decode_entities(&whole));
         if line.is_empty() {
             return;
         }
