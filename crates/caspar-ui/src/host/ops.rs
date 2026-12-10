@@ -373,6 +373,12 @@ impl OpsRundown for ShellRundown<'_> {
     fn path(&self) -> String {
         self.vm.path().to_string()
     }
+    /// `reloadRundown()` (Rundown Versions' Put Back): Rundown > Reload
+    /// Rundown, run by the shell.
+    fn reload(&mut self) {
+        self.vm
+            .push_shell_command(crate::menu::Command::ReloadRundown);
+    }
     fn is_locked(&self) -> bool {
         self.vm.rundown().is_locked()
     }
@@ -598,6 +604,21 @@ impl OpsHost {
         if let Ok(mut client) = self.media_info.lock() {
             client.forget();
         }
+    }
+
+    /// `fireOpenRundownEvent(path)` from the windows (Rundown Versions' Open
+    /// in a New Tab), oldest first, for the shell to open as Open Recent
+    /// does. The other events stay for [`OpsHost::pump`].
+    pub fn take_open_requests(&mut self) -> Vec<String> {
+        let mut paths = Vec::new();
+        self.events.retain(|event| match event {
+            OpsEvent::OpenRundown { path } => {
+                paths.push(path.clone());
+                false
+            }
+            _ => true,
+        });
+        paths
     }
 
     /// What the operations fired since the last call, for the playout wiring.
@@ -851,10 +872,9 @@ impl OpsHost {
                     }
                     shell.status.push(message);
                 }
-                OpsEvent::OpenRundown { path } => shell.status.push(StatusMessage::timed(
-                    format!("Opening {path} needs the rundown file port; not opened."),
-                    8000,
-                )),
+                // Taken by `take_open_requests` before the pump; one that
+                // is still here has nowhere to open.
+                OpsEvent::OpenRundown { .. } => {}
                 OpsEvent::ExecuteItem { kind, item } => {
                     if let Some(id) = find_id(&hosted.rundown.model, item) {
                         hosted.ops.playout.push(OpsPlayout::Item {
@@ -943,6 +963,36 @@ mod tests {
     fn menu(shell: &mut Shell, hosted: &mut HostedPanels, command: Command) -> bool {
         shell.run(command);
         OpsHost::run(command, shell, hosted, None, now())
+    }
+
+    #[test]
+    fn put_back_reloads_and_open_in_a_new_tab_goes_to_the_shell() {
+        let (_, mut hosted) = setup();
+        let mut playout = Vec::new();
+        let mut extras = Extras::new();
+        let vm = &mut hosted.rundown.model;
+        vm.take_shell_commands();
+        {
+            let mut rundown = ShellRundown::new(vm, &mut extras, &mut playout);
+            OpsRundown::reload(&mut rundown);
+        }
+        assert_eq!(vm.take_shell_commands(), vec![Command::ReloadRundown]);
+
+        hosted.ops.events.push(OpsEvent::OpenRundown {
+            path: "/shows/Show 2026-11-16 143205.xml".into(),
+        });
+        hosted
+            .ops
+            .events
+            .push(caspar_ops::deps::status("Version put back", 4000));
+        assert_eq!(
+            hosted.ops.take_open_requests(),
+            vec!["/shows/Show 2026-11-16 143205.xml".to_string()]
+        );
+        assert_eq!(
+            hosted.ops.events,
+            vec![caspar_ops::deps::status("Version put back", 4000)]
+        );
     }
 
     #[test]

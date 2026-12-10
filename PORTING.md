@@ -59,7 +59,7 @@ order the work happens in, and states the rules the port follows.
 | `MainWindow::constrainToScreen`, `QScreen` | - | `caspar-screens` | screens, work areas and scale factors from the OS (Windows, macOS, X11; none on Wayland); placement rules. Used by `caspar-ui::window::ScreenClamp` |
 | `Shell/` | 607 | `caspar-client` (bin) | application entry; window shell, layout, themes in `caspar-ui` |
 | `Widgets/Rundown` file handling (`openRundown`, `saveRundown`, auto-save, `checkForSaveBeforeQuit`), `MainWindow::offerAutoSaveRecovery` | - | `caspar-rundown-io` | open, save, save as, recent files, recovery copies in `~/.CasparCG/Client/AutoSave`, the recovery offer, unsaved-changes prompts as data. Oracle: `oracle/rundown_io/build.sh` |
-| `Shell/Main.cpp` messageHandler, crash dumps, `tools/read-crash-dump.ps1` | - | `caspar-log` | daily log file and retention, panic hook, Windows minidumps; `read-crash-dump` bin |
+| `Shell/Main.cpp` messageHandler, crash dumps, `tools/read-crash-dump.ps1` | - | `caspar-log` | daily log file and retention, panic hook, Windows minidumps; `read-crash-dump` bin, and `cargo xtask symbolicate` on every OS |
 | `Push/` | 2,355 | `caspar-push` (bin) | the push/assignments tool |
 | QSettings (Push), data folder, `Common/LayoutPreset` storage | - | `caspar-settings` | INI/registry/plist as Qt stores them, layout preset JSON |
 | (none: the crates joined) | - | `caspar-e2e` | tests only: a rundown file saved by the C++ client, opened and played on servers the test plays on sockets |

@@ -95,6 +95,8 @@ pub struct CasparApp {
     /// Menu entries switched on or off since the menus were built
     /// (`QAction::setEnabled`).
     menu_enabled: BTreeMap<Command, bool>,
+    /// The packaged-build smoke test's quit hook, when its variable is set.
+    smoke: Option<crate::smoke::Smoke>,
     /// Menu entries whose text changed since the menus were built
     /// (`QAction::setText`): Undo and Redo name their step.
     menu_labels: BTreeMap<Command, String>,
@@ -249,6 +251,7 @@ impl CasparApp {
             rundown_bus: None,
             rundown_echo: std::collections::VecDeque::new(),
             preset_name: None,
+            smoke: crate::smoke::Smoke::from_env(),
             menu_labels: BTreeMap::new(),
             guard: crate::panel_guard::PanelGuard::new(),
             selection_menu: Default::default(),
@@ -329,10 +332,16 @@ impl CasparApp {
                     .is_some_and(|tab| tab.is_repository_rundown());
                 if repository {
                     // A repository rundown is downloaded again
-                    // (`RundownWidget::reloadRundown`); the repository host
+                    // (`RundownWidget::reloadRundown`: the message, the
+                    // reload, then an empty message); the repository host
                     // reconnects the tab.
+                    self.shell
+                        .status
+                        .push(StatusMessage::new("Reloading rundown..."));
+                    let vm = self.hosted.rundown_vm_mut();
                     vm.workspace_mut().reload_current_rundown();
                     vm.settle();
+                    self.shell.status.push(StatusMessage::new(""));
                 } else {
                     self.with_files(|files, tabs, store, _| files.reload(tabs, store));
                 }
@@ -369,6 +378,25 @@ impl CasparApp {
         if let Some(next) = next {
             ctx.request_repaint_after(next.saturating_duration_since(Instant::now()));
         }
+    }
+
+    /// The smoke test's quit file has appeared: say what is open and close
+    /// the window the normal way ([`crate::smoke`]).
+    fn smoke_test(&mut self, ctx: &egui::Context) {
+        if !self.smoke.as_mut().is_some_and(|s| s.due(ctx)) {
+            return;
+        }
+        let report = crate::smoke::Report {
+            rundown: active_rundown_path(&mut self.hosted),
+            items: self.hosted.rundown_vm_mut().rundown().tree().len(),
+            servers: self
+                .server_infos()
+                .into_iter()
+                .map(|s| (s.name, s.connected, s.version))
+                .collect(),
+        };
+        log::info!("{}", report.line());
+        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
     }
 
     /// OSC remote triggering: the open rundown's control subscriptions follow
@@ -1504,6 +1532,7 @@ impl CasparApp {
         self.startup_timers(&ctx);
         self.rundown_files(&ctx);
         self.window_events(&ctx);
+        self.smoke_test(&ctx);
         self.repository_host();
         self.follow_menus();
 
@@ -1608,6 +1637,15 @@ impl CasparApp {
             self.services.as_ref(),
             local_now,
         );
+        // Rundown Versions: Put Back reloads the rundown and Open in a New Tab
+        // opens the version, both before the window's own status message
+        // ("Version put back") goes up in the pump below.
+        for command in self.hosted.rundown_vm_mut().take_shell_commands() {
+            self.execute(&ctx, command);
+        }
+        for path in self.hosted.ops.take_open_requests() {
+            self.with_files(|files, tabs, store, dialogs| files.open(tabs, store, dialogs, &path));
+        }
         if let Some(services) = &self.services {
             // Panel settings go to the database as the C++ panels write them.
             for (name, value) in &writes {

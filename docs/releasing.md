@@ -41,22 +41,49 @@ every release in its source. C++ and Rust builds are one sequence, so:
   C++ client publishes again after a Rust release, its `DEV_BUILD_ID` must
   go above the Rust one, or Rust venues are not offered it.
 
-`release.yml` guards this: before anything is built for a tag, it reads the
-releases of `inkvolcano/casparcg-builds`, the release repository and this
-repository, and refuses a tag at or below any build already there. Both
-update sources are asked and builds are told apart by tag, so a second build
-with the same number would hide one of them. A dispatch only warns. If a
-repository cannot be read (for example a private one without
-`RELEASE_TOKEN`), it warns and skips that repository.
+`release.yml` guards this with `packaging/check-build-number.sh`, before
+anything is built for a tag and again just before publishing (a C++ build may
+go out in between). It refuses a build at or below `LAST_CPP_BUILD`, and a
+tag whose build number or version is at or below any release already in
+`inkvolcano/casparcg-builds` (or this repository, which has had none since
+releases moved). Both clients read casparcg-builds and builds are told apart
+by tag, so a second build with the same number would hide one of them. If
+casparcg-builds cannot be read, a tag fails; a dispatch only warns.
+`packaging/test-check-build-number.sh` tests the script (CI job
+`release-scripts`).
+
+### Where releases go
+
+Every release is published to **`inkvolcano/casparcg-builds`**, the
+repository the C++ client's updater reads, so C++ venues are offered the
+first Rust build like any other build, and Rust builds update from the same
+place. It is fixed in `release.yml` (`RELEASE_REPO`) and is the only update
+source compiled into release builds (`CASPAR_UPDATE_SOURCE` in
+`release-windows.yml` and `release-unix.yml`, `KNOWN_SOURCES` in
+`caspar_common::client_release`); caspar-client-rust itself is not a source
+(docs/security.md).
+
+The workflow's own token cannot write to another repository, so publishing
+needs one repository secret, set once by nick:
+
+- **`RELEASE_TOKEN`**: a fine-grained personal access token, resource owner
+  `inkvolcano`, repository access *Only select repositories* =
+  `inkvolcano/casparcg-builds`, permission *Contents: Read and write*.
+  Settings > Secrets and variables > Actions > New repository secret in
+  caspar-client-rust. Without it a tag stops at `publish` with an error;
+  dispatches (dry runs) do not need it.
+
+`publish` creates the release and a tag of the same name on casparcg-builds'
+default branch (as `publish-build.ps1` did for C++ builds), refuses to
+overwrite an existing release of that name, and reads the assets back.
 
 ### Cutting a release
 
-1. Raise `DEV_BUILD_ID` in `shell.rs` to the next free number (and the
-   tests that spell the title, which fail until you do).
+1. Raise `DEV_BUILD_ID` in `shell.rs` above the latest build in
+   casparcg-builds (and the tests that spell the title, which fail until you
+   do).
 2. Merge, then tag `v2.3.1-<build>` on that commit. `release.yml` refuses a
    tag that does not match `shell.rs`.
-
-Where releases are published (`RELEASE_REPO`) is described in `release.yml`.
 
 ## Feature set
 
@@ -81,3 +108,10 @@ WebView2 runtime that Windows 10 and 11 carry; macOS uses WKWebView.
 
 Try a release build locally with
 `cargo build --release -p caspar-client --features release`.
+
+## Debug symbols
+
+Every release keeps its debug symbols as assets (`-symbols.zip` for Windows,
+`-<platform>-symbols.tar.xz` for macOS and Linux), so a crash report from a
+venue can be read back to function and line with `cargo xtask symbolicate`.
+The packages themselves carry none. See [crash-reports.md](crash-reports.md).

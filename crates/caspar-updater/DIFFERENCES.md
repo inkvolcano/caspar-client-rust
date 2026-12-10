@@ -39,6 +39,22 @@ different, and why.
   is the same behaviour as the original. It is listed because the Rust
   `regex` default would differ.
 
+- **Paths that mean something to cmd.exe are escaped, and non-ASCII paths
+  are readable** (`scripts::to_cmd_file`, `quoted`, `echoed`). `cmd.exe`
+  reads a batch file in the console's OEM code page, but the original wrote
+  the update and put-back scripts as UTF-8 and the restart script in the ANSI
+  code page, so an installation, download or profile under a non-ASCII name
+  (`C:\Users\Jürgen`) was not found. A script holding non-ASCII now starts
+  `chcp 65001 >nul` on its second line and is UTF-8. `%` in a path is doubled,
+  `& | < > ^` in the "run this file again" line are escaped with `^`, and when
+  the download's path holds `'` PowerShell reads it from `%ZIP%`/`%WORK%` via
+  `$env:` instead of a `'...'` literal. An installation at a drive root
+  (`D:\`) is written `D:\.`, so robocopy doesn't read `"D:\"` as an escaped
+  quote. Scripts for ordinary (ASCII, no `%`
+  or `'`) paths are still byte for byte the original's, which
+  `tests/golden/*.cmd` checks. Run for real on Windows by
+  `caspar-client/tests/windows_paths` (item 132, `docs/windows-paths.md`).
+
 ## Kept on purpose
 
 - `QFile::copy` semantics: a copy never overwrites an existing file. When the
@@ -56,10 +72,9 @@ different, and why.
 - **The update sources are set when the client is compiled**
   (`CASPAR_UPDATE_SOURCE`, comma-separated, the first is preferred). The
   original has `inkvolcano/casparcg-builds` written into
-  `ClientRelease::allowedSources()`. Unset, the port has both places releases
-  are published, `inkvolcano/casparcg-builds` then
-  `inkvolcano/caspar-client-rust`; the release workflows put the repository
-  they publish to first. It is still never a setting.
+  `ClientRelease::allowedSources()`. Unset, and in release builds, the port
+  has the same one repository, where both clients' releases are published.
+  It is still never a setting.
 - **Every compiled-in source is asked at each check**, the stored
   `UpdateSource` (when allowed) first, and their releases are merged: a tag
   published in two places is offered once, from the preferred source. A source

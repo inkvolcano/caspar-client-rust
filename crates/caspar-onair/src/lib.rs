@@ -27,6 +27,7 @@
 //! * [`onair`] - a [`Player`] on tokio's clock, writing to the real servers.
 //!
 //! See `DIFFERENCES.md` beside this crate's `Cargo.toml`.
+#![forbid(unsafe_code)]
 
 pub mod core;
 pub mod engine;

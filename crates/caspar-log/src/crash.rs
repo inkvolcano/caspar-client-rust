@@ -137,6 +137,11 @@ pub fn install_with(folder: Option<PathBuf>) {
             Seen::First => {
                 let backtrace = std::backtrace::Backtrace::force_capture().to_string();
                 let mut text = panic_text(thread.name(), location.clone(), &message, &backtrace);
+                // Where each frame was, as module+offset: a release build's
+                // backtrace names no file or line (its symbols are a release
+                // asset), and `cargo xtask symbolicate` reads these instead.
+                text.push('\n');
+                text.push_str(&crate::frames::block(&crate::frames::capture()));
                 if let Some(context) = &context {
                     text.push_str(&caught_note(context));
                 }
@@ -309,6 +314,7 @@ pub fn write_dump(folder: &Path, exception: Option<*const core::ffi::c_void>) ->
 }
 
 #[cfg(windows)]
+#[allow(unsafe_code)] // minidumps and the exception filter: see docs/unsafe.md
 mod windows {
     use std::ffi::c_void;
     use std::fs::{self, File};
@@ -339,7 +345,7 @@ mod windows {
             return false;
         };
         let info = exception.map(|pointers| MINIDUMP_EXCEPTION_INFORMATION {
-            // SAFETY: no preconditions.
+            // SAFETY: GetCurrentThreadId takes nothing and cannot fail.
             ThreadId: unsafe { GetCurrentThreadId() },
             ExceptionPointers: pointers as *mut EXCEPTION_POINTERS,
             ClientPointers: FALSE,
@@ -349,8 +355,12 @@ mod windows {
             | MiniDumpWithIndirectlyReferencedMemory
             | MiniDumpWithThreadInfo
             | MiniDumpWithUnloadedModules;
-        // SAFETY: the handles are this process's and an open, writable file;
-        // `info` outlives the call.
+        // SAFETY: GetCurrentProcess is a pseudo-handle that needs no closing;
+        // `file` is open for writing and outlives the call (dropped after
+        // it); `info`, when there is one, outlives the call and its
+        // `ExceptionPointers` came from Windows for the exception being
+        // handled on this thread (`ClientPointers: FALSE` says they are in
+        // this process). The two optional streams are null, which is allowed.
         let ok = unsafe {
             MiniDumpWriteDump(
                 GetCurrentProcess(),
@@ -372,22 +382,41 @@ mod windows {
     }
 
     unsafe extern "system" fn filter(pointers: *const EXCEPTION_POINTERS) -> i32 {
-        // SAFETY: Windows passes valid pointers for the exception being handled.
+        // SAFETY: Windows calls the filter with a pointer to the
+        // EXCEPTION_POINTERS of the exception being handled, valid for the
+        // whole call; `as_ref` copes with null for both levels.
         let code = unsafe { pointers.as_ref().and_then(|p| p.ExceptionRecord.as_ref()) }
             .map(|r| (r.ExceptionCode as u32, r.ExceptionAddress as usize));
         if let Some(Some(folder)) = super::FOLDER.get() {
             let written = super::write_dump(folder, Some(pointers as *const c_void));
             let place = match code {
-                Some((code, address)) => format!("exception 0x{code:08X} at 0x{address:x}"),
+                Some((code, address)) => match crate::frames::module_of(address) {
+                    Some(m) => format!(
+                        "exception 0x{code:08X} at 0x{address:x} ({}+0x{:x})",
+                        m.name,
+                        address - m.base
+                    ),
+                    None => format!("exception 0x{code:08X} at 0x{address:x}"),
+                },
                 None => "exception".to_string(),
             };
-            let line = match written {
+            let mut line = match written {
                 Some(path) => format!(
                     "Unhandled {place}; crash dump written to {}",
                     path.display()
                 ),
                 None => format!("Unhandled {place}"),
             };
+            // The faulting frame first, then this thread's stack, which
+            // still holds the frames below the fault. One past the fault,
+            // since symbolicate looks up the byte before each return address.
+            let mut addresses = Vec::new();
+            if let Some((_, address)) = code {
+                addresses.push(address + 1);
+            }
+            addresses.extend(crate::frames::capture());
+            line.push('\n');
+            line.push_str(&crate::frames::block(&addresses));
             logger::write(Level::Fatal, &line);
         }
         // EXCEPTION_CONTINUE_SEARCH: Windows Error Reporting goes on to
@@ -396,10 +425,32 @@ mod windows {
     }
 
     pub fn install_filter() {
-        // SAFETY: `filter` has the signature Windows expects and lives for
-        // the whole process.
+        // SAFETY: `filter` has the LPTOP_LEVEL_EXCEPTION_FILTER signature
+        // and, being a fn item, lives for the whole process. The previous
+        // filter it returns is not needed.
         unsafe {
             SetUnhandledExceptionFilter(Some(filter));
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn a_dump_without_an_exception_is_a_minidump() {
+            let dir = std::env::temp_dir().join(format!("caspar-dump-{}", std::process::id()));
+            let path = dir.join("test.dmp");
+            assert!(write(&path, None));
+            let bytes = fs::read(&path).unwrap();
+            assert_eq!(&bytes[..4], b"MDMP");
+            let _ = fs::remove_dir_all(&dir);
+        }
+
+        #[test]
+        fn the_filter_copes_with_null_and_lets_windows_go_on() {
+            // SAFETY: the filter is written to accept null (see above).
+            assert_eq!(unsafe { filter(std::ptr::null()) }, 0);
         }
     }
 }

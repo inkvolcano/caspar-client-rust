@@ -2,6 +2,7 @@
 name = "caspar-ops"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 publish = false
 description = "Show operations: simple mode, shotbox, trigger banks, time triggers, watch folders, find and replace, readiness, rundown versions, as-run log, media info, template installer"
@@ -34,6 +35,8 @@ windows-sys = { workspace = true, features = ["Win32_System_Power"] }
 [dev-dependencies]
 caspar-ops = { path = ".", features = ["mock"] }
 tempfile = { workspace = true }
+chrono-tz = { workspace = true }
+flate2 = { workspace = true }
 eframe = { workspace = true }
 
 [[example]]

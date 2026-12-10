@@ -1032,6 +1032,37 @@ fn row_ui(
             );
     }
 
+    // Dropped by the on-air engine after an error (no C++ counterpart: the
+    // original crashed). Next to FROZEN when both show.
+    if let Some(detail) = &item.stopped_after_error {
+        let font = FontId::proportional(9.0);
+        let measure = |text: &str| {
+            ui.fonts_mut(|f| {
+                f.layout_no_wrap(text.to_string(), font.clone(), Color32::WHITE)
+                    .size()
+                    .x
+            })
+        };
+        let left = BADGE_WIDTH
+            + 74.0
+            + if item.frozen {
+                measure("FROZEN") + 12.0
+            } else {
+                0.0
+            };
+        let r = Rect::from_min_size(at(left, 18.0), vec2(measure("STOPPED") + 8.0, 13.0));
+        painter.rect_filled(r, 3.0, Color32::from_rgb(230, 120, 20));
+        painter.text(
+            r.center(),
+            Align2::CENTER_CENTER,
+            "STOPPED",
+            font,
+            Color32::WHITE,
+        );
+        ui.interact(r, stable_id(("rundown-stopped", item.id.0)), Sense::hover())
+            .on_hover_text(detail.as_str());
+    }
+
     // A gateway's buttons under its label (`rebuildExitButtons`).
     let buttons = rows::exit_buttons(item);
     if !buttons.is_empty() {

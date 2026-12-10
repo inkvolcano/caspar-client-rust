@@ -157,6 +157,11 @@ pub struct RundownItem {
     /// A playing movie whose OSC time has not moved for a while
     /// (`caspar_common::frozen_rules`): the row shows a red FROZEN badge.
     pub frozen: bool,
+    /// The on-air engine dropped this item after an error in its timers:
+    /// what the row's STOPPED badge says on hover. It stays until the item
+    /// is played again, so a looping or auto-stepping item that stopped by
+    /// itself is noticed.
+    pub stopped_after_error: Option<String>,
     /// The server's preview channel (0: none). While the preview redirect is
     /// on ([`DisplaySettings::preview_redirect`]) a selected row's badge
     /// shows it instead of the row's own channel.
@@ -207,6 +212,7 @@ impl RundownItem {
             highlight: Highlight::None,
             missing_media: None,
             frozen: false,
+            stopped_after_error: None,
             preview_channel: 0,
             command_line: String::new(),
             play_count: 0,
