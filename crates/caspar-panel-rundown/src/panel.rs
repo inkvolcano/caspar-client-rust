@@ -1645,6 +1645,7 @@ fn tree_ui(
             content,
             viewport,
             offset,
+            row,
         );
         if let Some(offset) = input.offset {
             state.scroll_to.insert(tab.id, offset);

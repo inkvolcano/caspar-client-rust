@@ -423,8 +423,12 @@ use egui_kittest::Harness;
 struct Seen {
     /// Each area's inner rect and offset, in the order shown.
     areas: Vec<(Rect, f32)>,
-    /// The button that should keep the keyboard.
+    /// The field that should keep the keyboard.
     button: Option<egui::Id>,
+    /// The field lost focus in some frame (it would finish editing).
+    lost: bool,
+    /// The field's text.
+    text: String,
 }
 
 fn press(h: &Harness<'_, Seen>, pos: egui::Pos2, button: egui::PointerButton, pressed: bool) {
@@ -506,11 +510,17 @@ fn a_bar_moves_its_own_area_and_not_a_neighbour() {
 #[test]
 fn clicking_a_bar_leaves_the_keyboard_where_it_was() {
     let mut h = harness(|ui, seen| {
-        let b = ui.button("Keeps focus");
+        let mut text = std::mem::take(&mut seen.text);
+        let field = ui
+            .add(egui::TextEdit::singleline(&mut text))
+            .accessible_name("Hard out");
+        seen.text = text;
         if seen.button.is_none() {
-            b.request_focus();
+            field.request_focus();
         }
-        seen.button = Some(b.id);
+        // QLineEdit::editingFinished fires on focus out
+        seen.lost |= field.lost_focus();
+        seen.button = Some(field.id);
         list(ui, "list", seen);
     });
     let id = h.state().button.unwrap();
@@ -518,7 +528,13 @@ fn clicking_a_bar_leaves_the_keyboard_where_it_was() {
     let inner = h.state().areas[0].0;
     click(&mut h, on_bar(inner, 250.0));
     assert!(h.state().areas[0].1 > 0.0, "the bar paged");
-    assert_eq!(h.ctx.memory(|m| m.focused()), Some(id), "Qt::NoFocus");
+    assert!(!h.state().lost, "no focus out in any frame: Qt::NoFocus");
+    assert_eq!(h.ctx.memory(|m| m.focused()), Some(id));
+    assert_eq!(
+        h.ctx.options(|o| o.input_options.surrender_focus_on),
+        egui::SurrenderFocusOn::default(),
+        "egui's own rule is back after the click"
+    );
 }
 
 #[test]

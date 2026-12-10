@@ -276,21 +276,12 @@ struct Drag {
     next_repeat: f64,
 }
 
-/// The widget that had keyboard focus when a bar was pressed, and how many
-/// more frames to hand it back if egui's surrender-on-click took it away.
-#[derive(Clone, Copy, Debug)]
+/// egui's focus surrender rule as it was before a bar press turned it off,
+/// and how many more frames to keep it off.
+#[derive(Clone, Copy, Debug, Default)]
 struct KeepFocus {
-    id: Id,
+    saved: egui::SurrenderFocusOn,
     frames: u8,
-}
-
-impl Default for KeepFocus {
-    fn default() -> Self {
-        KeepFocus {
-            id: Id::NULL,
-            frames: 0,
-        }
-    }
 }
 
 /// A bar's painted mesh, built where the bar is and reused while nothing
@@ -355,6 +346,7 @@ pub fn paint_bars<R>(ui: &mut Ui, out: &mut egui::scroll_area::ScrollAreaOutput<
             content[d],
             inner.size()[d],
             offset[d],
+            LINE_STEP,
         ) {
             offset[d] = v;
         }
@@ -371,7 +363,8 @@ pub fn paint_bars<R>(ui: &mut Ui, out: &mut egui::scroll_area::ScrollAreaOutput<
 }
 
 /// One Qt scroll bar in `rect`, for a view `viewport` long onto `content`
-/// scrolled by `offset`: painted, and driven by the mouse as a `QScrollBar`
+/// scrolled by `offset`, whose single step (hidden arrows, Scroll up/down)
+/// is `line_step` (the view's `singleStep`): painted, and driven by the mouse as a `QScrollBar`
 /// is (lines, pages with repeat, handle and middle-button drags through the
 /// groove, the right-click menu). Returns the offset the user asked for this
 /// frame, if any. Never takes keyboard focus (`Qt::NoFocus`).
@@ -385,8 +378,10 @@ pub fn bar(
     content: f32,
     viewport: f32,
     offset: f32,
+    line_step: f32,
 ) -> Option<f32> {
     let d = if o == Orientation::Vertical { 1 } else { 0 };
+    let line = line_step.round().max(1.0) as i32;
     let max = (content - viewport).round().max(0.0) as i32;
     let page = viewport.round() as i32;
     let length = rect.size()[d].round() as i32;
@@ -395,9 +390,11 @@ pub fn bar(
     let (_, _, s0, _) = look.borders(o);
     // not focusable: a QScrollBar is Qt::NoFocus
     let response = ui.interact(rect, id, Sense::CLICK | Sense::DRAG);
-    keep_focus(ui, &response, id);
-    let mut new_value = interact(ui, &response, look, o, &g, rect, s0, max, page, value, id);
-    if let Some(v) = context_menu(&response, look, &g, max, page, value, rect, s0, d, id) {
+    keep_focus(ui, &response);
+    let mut new_value = interact(
+        ui, &response, look, o, &g, rect, s0, max, page, line, value, id,
+    );
+    if let Some(v) = context_menu(&response, look, &g, max, page, line, value, rect, s0, d, id) {
         new_value = Some(v);
     }
     let shown = new_value.unwrap_or(value).clamp(0, max);
@@ -410,33 +407,34 @@ pub fn bar(
 }
 
 /// egui hands focus away from the focused widget on any click elsewhere;
-/// Qt's bar is `Qt::NoFocus` and leaves it where it was. Remember the
-/// focused widget on a press and give it back until the click is over.
-fn keep_focus(ui: &Ui, response: &Response, id: Id) {
-    let key = id.with("keep_focus");
+/// Qt's bar is `Qt::NoFocus`: a click on it sends no FocusOut, so a line
+/// edit neither loses its cursor nor finishes editing. From the press on a
+/// bar until the frame after the release, egui's surrender is turned off
+/// (one key for every bar: only one can be pressed at a time).
+fn keep_focus(ui: &Ui, response: &Response) {
+    let key = Id::unique("caspar_common::qt_chrome::scroll::keep_focus");
+    let ctx = ui.ctx();
     let pressed = response.hovered() && ui.input(|i| i.pointer.any_pressed());
-    let focused = ui.ctx().memory(|m| m.focused());
-    let mut keep: Option<KeepFocus> = ui.ctx().data(|m| m.get_temp(key));
+    let mut keep: KeepFocus = ctx.data(|m| m.get_temp(key)).unwrap_or_default();
+    if pressed && keep.frames == 0 {
+        keep.saved = ctx.options(|o| o.input_options.surrender_focus_on);
+        ctx.options_mut(|o| o.input_options.surrender_focus_on = egui::SurrenderFocusOn::Never);
+    }
     if pressed {
-        keep = focused.map(|f| KeepFocus { id: f, frames: 2 });
+        keep.frames = 2;
     }
-    let Some(mut k) = keep else { return };
-    if focused.is_none() {
-        ui.ctx().memory_mut(|m| m.request_focus(k.id));
+    if keep.frames == 0 {
+        return;
     }
-    let down = ui.input(|i| i.pointer.any_down());
-    if !down {
-        k.frames = k.frames.saturating_sub(1);
+    if !ui.input(|i| i.pointer.any_down()) && !pressed {
+        keep.frames -= 1;
     }
-    ui.ctx().data_mut(|m| {
-        if k.frames == 0 {
-            m.remove_temp::<KeepFocus>(key);
-        } else {
-            m.insert_temp(key, k);
-        }
-    });
-    if k.frames > 0 {
-        ui.ctx().request_repaint();
+    if keep.frames == 0 {
+        ctx.options_mut(|o| o.input_options.surrender_focus_on = keep.saved);
+        ctx.data_mut(|m| m.remove_temp::<KeepFocus>(key));
+    } else {
+        ctx.data_mut(|m| m.insert_temp(key, keep));
+        ctx.request_repaint();
     }
 }
 
@@ -451,6 +449,7 @@ fn interact(
     s0: f32,
     max: i32,
     page: i32,
+    line: i32,
     value: i32,
     id: Id,
 ) -> Option<i32> {
@@ -469,7 +468,6 @@ fn interact(
         )
     });
     let mut new_value = None;
-    let line = LINE_STEP.round() as i32;
     let step = |part: Part, v: i32| -> i32 {
         match part {
             Part::SubLine => v - line,
@@ -618,6 +616,7 @@ fn context_menu(
     g: &BarGeometry,
     max: i32,
     page: i32,
+    line: i32,
     value: i32,
     bar: Rect,
     s0: f32,
@@ -637,7 +636,6 @@ fn context_menu(
     let vertical = d == 1;
     let mut chosen = None;
     response.context_menu(|ui| {
-        let line = LINE_STEP.round() as i32;
         if ui.button("Scroll here").clicked() {
             // pixelPosToRangeValue(pos): the handle's start goes to the
             // point, mapped over the groove.

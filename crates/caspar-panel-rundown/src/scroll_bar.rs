@@ -149,7 +149,10 @@ fn edge_icon(painter: &egui::Painter, rect: Rect, bottom: bool) {
 
 /// Draws the bar in `strip` and handles the mouse on it. `content`,
 /// `viewport` and `offset` are the tree's scroll area's, from the frame
-/// before.
+/// before; `row` is the height of its rows, which sets the bar's single
+/// step as the `ScrollPerPixel` tree sets it
+/// ([`caspar_common::wheel::qt_single_step`]).
+#[allow(clippy::too_many_arguments)]
 pub fn show(
     ui: &mut Ui,
     id: egui::Id,
@@ -158,6 +161,7 @@ pub fn show(
     content: f32,
     viewport: f32,
     offset: f32,
+    row: f32,
 ) -> ScrollBarInput {
     let mut input = ScrollBarInput::default();
     let painter = ui.painter_at(strip);
@@ -185,6 +189,7 @@ pub fn show(
         content,
         viewport,
         offset,
+        caspar_common::wheel::qt_single_step(viewport, row),
     );
 
     // The go-to buttons (`QToolButton`, `setAutoRaise(true)`, no focus).
