@@ -356,6 +356,9 @@ pub struct Verdict {
     pub head: Option<f64>,
     /// Why it failed, if it did.
     pub failure: Option<String>,
+    /// Extra allowed against main on top of the gate's margin and slack
+    /// ([`extra_allowance`]); 0 for most gates.
+    pub extra: f64,
 }
 
 impl Verdict {
@@ -419,6 +422,7 @@ pub fn judge_with(
         base,
         head,
         failure,
+        extra,
     }
 }
 
@@ -518,10 +522,17 @@ pub fn report(verdicts: &[Verdict], base: Option<&Results>, head: &Results) -> S
             v.base.map_or("-".into(), |b| format!("{} {unit}", fmt(b))),
             v.head
                 .map_or("not measured".into(), |h| format!("{} {unit}", fmt(h))),
-            v.base.map_or("-".into(), |b| format!(
-                "{} {unit}",
-                fmt(allowed(v.gate, b))
-            )),
+            v.base.map_or("-".into(), |b| {
+                let most = format!("{} {unit}", fmt(allowed(v.gate, b) + v.extra));
+                if v.extra > 0.0 {
+                    format!(
+                        "{most} (incl. {} {unit} wgpu allowance, item 247)",
+                        fmt(v.extra)
+                    )
+                } else {
+                    most
+                }
+            }),
             fmt(v.gate.budget),
         );
     }
