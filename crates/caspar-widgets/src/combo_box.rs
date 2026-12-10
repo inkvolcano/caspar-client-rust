@@ -318,6 +318,11 @@ pub fn editable_combo<R>(
                 .inner
         })
         .map(|r| r.inner);
+    if inner.is_some() {
+        // A QComboBox's list: screen readers hear a list box, not a menu.
+        ui.ctx()
+            .accesskit_node_builder(popup_id, |node| node.set_role(Role::ListBox));
+    }
     EditableCombo {
         edit,
         button,

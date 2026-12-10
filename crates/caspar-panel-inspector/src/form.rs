@@ -1345,7 +1345,15 @@ impl FormSection {
                 layout.wide(ui, |ui| {
                     let (slider_w, spin_w) = slider_split(ui, layout.field_w + layout.unit_span);
                     ui.spacing_mut().slider_width = slider_w;
-                    slider_moved = section::slider(ui, &mut st.int, st.min, st.max, true);
+                    // InspectorRotationWidget.ui: singleStep 100, pageStep 1000
+                    // (1 and 10 degrees).
+                    slider_moved = section::slider_with_steps(
+                        ui,
+                        &mut st.int,
+                        (st.min, st.max),
+                        (100, 1000),
+                        true,
+                    );
                     section::field_of_width(ui, spin_w, |ui| {
                         spin_moved =
                             section::double_spin(ui, &mut st.float, -360.0, 360.0, 2, 1.0, "");

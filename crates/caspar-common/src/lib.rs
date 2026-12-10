@@ -5,9 +5,19 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+/// The id every window of the client gives the desktop: the Wayland `app_id`
+/// (and the X11 `WM_CLASS` class), which the desktop matches with
+/// `casparcg-client.desktop` for the window's icon and name in the task bar.
+/// Qt sets the same id on Wayland: it falls back to the executable's name,
+/// `casparcg-client`, when no desktop file name is set (`Main.cpp` sets
+/// none).
+pub const DESKTOP_APP_ID: &str = "casparcg-client";
+
 #[cfg(feature = "egui")]
 pub mod accessible;
 pub mod as_run_log;
+#[cfg(feature = "egui")]
+pub mod attention;
 pub mod audio_level_track;
 pub mod auto_save_naming;
 pub mod bug_report_rules;
@@ -22,8 +32,12 @@ pub mod contrast;
 pub mod cursor;
 #[cfg(feature = "egui")]
 pub mod dialog;
+pub mod dialog_behaviour;
+pub mod drag_look;
 pub mod drop_rules;
 pub mod find_replace_rules;
+#[cfg(feature = "egui")]
+pub mod focus;
 pub mod frozen_rules;
 pub mod git_blob_sha;
 pub mod global;
@@ -47,9 +61,12 @@ pub mod media_listing;
 #[cfg(feature = "egui")]
 pub mod menu;
 pub mod meter_ballistics;
+pub mod mnemonic;
 pub mod ndi_input_rules;
 pub mod ograf_library;
 pub mod ograf_manifest;
+#[cfg(feature = "egui")]
+pub mod os_window;
 pub mod page_keys;
 pub mod panel_fit;
 pub mod panel_layout_menu;
@@ -79,11 +96,14 @@ pub mod template_preview_data;
 pub mod template_root;
 pub mod template_scan;
 #[cfg(feature = "egui")]
+pub mod text_field;
+#[cfg(feature = "egui")]
 pub mod text_fit;
 pub mod time_trigger_rules;
 pub mod timecode;
 pub mod undo_snapshot;
 pub mod watch_folder_rules;
+pub mod wheel;
 pub mod xml;
 
 mod xml_stream;

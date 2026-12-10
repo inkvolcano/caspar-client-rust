@@ -232,6 +232,48 @@ pub fn colors(ctx: &egui::Context) -> TabBarColors {
     ctx.data(|d| d.get_temp(colors_id())).unwrap_or_default()
 }
 
+/// Settings > Appearance header colours for the tab bar being drawn
+/// (`WidgetHeaderCSS::generate`: `QTabWidget::pane { border-top-color }`
+/// and `QTabBar::tab:selected { background-color; color }`). `None` keeps
+/// the theme's colour. A host sets them round a panel with [`with_header`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct HeaderColors {
+    /// The line under the bar.
+    pub line: Option<Color32>,
+    /// The selected tab's fill.
+    pub block: Option<Color32>,
+    /// The selected tab's text.
+    pub text: Option<Color32>,
+    /// `block` comes from the panel's own `#tabWidget… QTabBar::tab:selected`
+    /// rule, which beats a transparent tab rule of the panel's style sheet
+    /// ([`TabBar::plain_selected`]); the master colour does not.
+    pub own_block: bool,
+}
+
+fn header_id() -> egui::Id {
+    egui::Id::unique("caspar_common::panel_tabs::header")
+}
+
+/// Runs `add` with `header` as the colours of any [`TabBar`] it draws, then
+/// puts back what was set before.
+pub fn with_header<R>(ctx: &egui::Context, header: HeaderColors, add: impl FnOnce() -> R) -> R {
+    let previous = ctx.data(|d| d.get_temp::<HeaderColors>(header_id()));
+    ctx.data_mut(|d| d.insert_temp(header_id(), header));
+    let result = add();
+    ctx.data_mut(|d| match previous {
+        Some(h) => {
+            d.insert_temp(header_id(), h);
+        }
+        None => d.remove::<HeaderColors>(header_id()),
+    });
+    result
+}
+
+/// The header colours set by [`with_header`], if any.
+pub fn header(ctx: &egui::Context) -> HeaderColors {
+    ctx.data(|d| d.get_temp(header_id())).unwrap_or_default()
+}
+
 /// One panel's tab bar.
 pub struct TabBar<'a> {
     labels: &'a [String],
@@ -239,6 +281,9 @@ pub struct TabBar<'a> {
     highlight_selected: bool,
     height: f32,
     live_button: bool,
+    /// Rows over the tabs: 1 where the panel's layout leaves one (Live,
+    /// Preview, Audio Levels, NDI), 0 for a tab widget at its widget's top.
+    gap: f32,
 }
 
 /// What happened on the bar this frame.
@@ -264,6 +309,7 @@ impl<'a> TabBar<'a> {
             highlight_selected: true,
             height: 23.0,
             live_button: false,
+            gap: 1.0,
         }
     }
 
@@ -282,11 +328,48 @@ impl<'a> TabBar<'a> {
         self
     }
 
+    /// No free row over the tabs: the tab widget is at the very top of its
+    /// panel (`LibraryWidget`'s `tabWidgetLibrary`, in a layout without
+    /// margins), so the bar is a row shorter than the media panels'.
+    pub fn flush_top(mut self) -> Self {
+        self.gap = 0.0;
+        self
+    }
+
     /// The bar's height above the line, 23 by default. The NDI panel's tabs
     /// have no rule of their own and are one pixel shorter.
     pub fn height(mut self, height: f32) -> Self {
         self.height = height;
         self
+    }
+
+    /// How tall [`TabBar::show`] draws the bar in `ui`'s theme, the pane's
+    /// line included: for a panel that reserves the bar's room first and
+    /// draws it last (so its corner button is last in the Tab order, as the
+    /// constructor adds it).
+    pub fn total_height(&self, ui: &Ui) -> f32 {
+        let Some(boxed) = colors(ui.ctx()).boxed else {
+            return self.flat_height() + 1.0;
+        };
+        let overlap = self.height < 23.0;
+        let below_selected = if overlap {
+            boxed.below_selected
+        } else {
+            boxed.below_selected_own
+        };
+        let tab_h = boxed.head
+            + if self.labels.len() > 1 {
+                boxed.below.max(below_selected)
+            } else {
+                below_selected
+            };
+        self.gap + tab_h + if overlap { 0.0 } else { 1.0 }
+    }
+
+    /// Flat: the bar's height above the line, the free row over the tabs
+    /// included (the tabs fill the rest).
+    fn flat_height(&self) -> f32 {
+        self.height - 1.0 + self.gap
     }
 
     /// Draws the bar across the width of `ui`, the line under it, and the
@@ -303,8 +386,10 @@ impl<'a> TabBar<'a> {
         if let Some(boxed) = colors.boxed {
             return self.show_boxed(ui, &colors, &boxed, menu);
         }
+        let header = header(ui.ctx());
         let width = ui.available_width();
-        let (bar, _) = ui.allocate_exact_size(Vec2::new(width, self.height + 1.0), Sense::hover());
+        let height = self.flat_height();
+        let (bar, _) = ui.allocate_exact_size(Vec2::new(width, height + 1.0), Sense::hover());
         let painter = ui.painter_at(bar);
         painter.rect_filled(bar, 0.0, colors.window);
         // `QTabWidget::pane { border-top-color }`, under the tabs.
@@ -314,8 +399,17 @@ impl<'a> TabBar<'a> {
                 egui::pos2(bar.left(), line_y),
                 egui::pos2(bar.right(), line_y),
             ],
-            Stroke::new(1.0, colors.pane_line),
+            Stroke::new(1.0, header.line.unwrap_or(colors.pane_line)),
         );
+        let selected_text = header.text.unwrap_or(colors.selected_text);
+        // The selected tab's fill: the theme's (or the header colour) unless
+        // the panel's own rule makes its tabs transparent, which only the
+        // panel's own header colour beats.
+        let selected_fill = if self.highlight_selected {
+            Some(header.block.unwrap_or(colors.tab_selected))
+        } else {
+            header.block.filter(|_| header.own_block)
+        };
 
         let mut response = TabBarResponse::default();
         let font = egui::TextStyle::Body.resolve(ui.style());
@@ -344,7 +438,7 @@ impl<'a> TabBar<'a> {
             }
             let selected = index == self.current;
             let text_colour = if selected {
-                colors.selected_text
+                selected_text
             } else {
                 colors.text_dim
             };
@@ -353,7 +447,7 @@ impl<'a> TabBar<'a> {
                 .layout_no_wrap(label.clone(), font.clone(), text_colour);
             let tab = Rect::from_min_size(
                 egui::pos2(x, bar.top()),
-                Vec2::new(galley.size().x + 2.0 * TAB_PADDING, self.height),
+                Vec2::new(galley.size().x + 2.0 * TAB_PADDING, height),
             );
             let tab_response = ui.interact(
                 tab.intersect(tabs_clip),
@@ -363,8 +457,8 @@ impl<'a> TabBar<'a> {
             let label_for_info = label.clone();
             tab_response
                 .widget_info(|| WidgetInfo::selected(Role::Tab, true, selected, &label_for_info));
-            if selected && self.highlight_selected {
-                painter.rect_filled(tab, 0.0, colors.tab_selected);
+            if let Some(fill) = selected_fill.filter(|_| selected) {
+                painter.rect_filled(tab, 0.0, fill);
             }
             let colour = if !selected && tab_response.hovered() {
                 colors.selected_text
@@ -381,7 +475,7 @@ impl<'a> TabBar<'a> {
             }
             x = tab.right();
         }
-        scroll.buttons(ui, &colors, bar.left(), bar.top(), self.height - 1.0);
+        scroll.buttons(ui, &colors, bar.left(), bar.top(), height - 1.0);
 
         // The corner button: flush right, its bottom border on the line.
         let button = Rect::from_min_size(
@@ -451,7 +545,7 @@ impl TabBar<'_> {
             };
         // With its own rule (`top: 0px`) the pane's top border is a row of
         // its own under the tabs.
-        let mut total = 1.0 + tab_h + if overlap { 0.0 } else { 1.0 };
+        let mut total = self.gap + tab_h + if overlap { 0.0 } else { 1.0 };
         // A collapsed panel is one row shorter than the bar: Qt then keeps
         // the pane's line on the last row, under the selected tab.
         let squeezed = ui.available_height() < total && ui.available_height() >= total - 1.0;
@@ -465,16 +559,18 @@ impl TabBar<'_> {
         let line = Rect::from_min_size(
             egui::pos2(
                 bar.left(),
-                bar.top() + tab_h + if overlap { 0.0 } else { 1.0 }
+                bar.top() + self.gap + tab_h
+                    - if overlap { 1.0 } else { 0.0 }
                     - if squeezed { 1.0 } else { 0.0 },
             ),
             Vec2::new(bar.width(), 1.0),
         );
-        painter.rect_filled(line, 0.0, boxed.pane_border);
+        let header = header(ui.ctx());
+        painter.rect_filled(line, 0.0, header.line.unwrap_or(boxed.pane_border));
 
         let mut response = TabBarResponse::default();
         let font = egui::TextStyle::Body.resolve(ui.style());
-        let top = bar.top() + 1.0;
+        let top = bar.top() + self.gap;
         let galleys: Vec<_> = self
             .labels
             .iter()
@@ -523,9 +619,16 @@ impl TabBar<'_> {
                 .widget_info(|| WidgetInfo::selected(Role::Tab, true, selected, &label_for_info));
             let fill = if selected {
                 if self.highlight_selected && !overlap {
-                    Gradient::solid(boxed.own_selected)
+                    // The panel's own `:selected` rule: only its own header
+                    // colour beats it.
+                    match header.block.filter(|_| header.own_block) {
+                        Some(block) => Gradient::solid(block),
+                        None => Gradient::solid(boxed.own_selected),
+                    }
                 } else {
-                    boxed.selected
+                    // The theme's `QTabBar::tab:selected`; the header
+                    // colours come after it in the style sheet.
+                    header.block.map_or(boxed.selected, Gradient::solid)
                 }
             } else if tab_response.hovered() {
                 boxed.hover
@@ -551,7 +654,9 @@ impl TabBar<'_> {
             };
             let content_top = tab.top() + 1.0 + 2.0;
             let content_bottom = body.bottom() - below;
-            let text_colour = if selected || tab_response.hovered() {
+            let text_colour = if selected {
+                header.text.unwrap_or(colors.selected_text)
+            } else if tab_response.hovered() {
                 colors.selected_text
             } else {
                 colors.text_dim

@@ -407,8 +407,82 @@ impl Driver {
     }
 }
 
+/// The client's own logger (`messageHandler`), writing `Client_<day>.log`
+/// into `folder` and not to stderr, so the run writes the log a show would.
+/// Installed once per process; `None` when another logger was there first.
+///
+/// The folder stays after the run, so the log of a failed run can be read;
+/// the folders earlier runs left are removed here, so at most one is kept.
+fn install_log(folder: &Path) -> Option<&'static Path> {
+    static INSTALLED: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    INSTALLED
+        .get_or_init(|| {
+            remove_earlier_logs(folder);
+            let logger: &'static caspar_log::Logger = Box::leak(Box::new(caspar_log::Logger::new(
+                folder.to_path_buf(),
+                false,
+            )));
+            log::set_logger(logger).ok()?;
+            log::set_max_level(log::LevelFilter::Debug);
+            Some(folder.to_path_buf())
+        })
+        .as_deref()
+}
+
+/// The `caspar-soak-<pid>-logs` folders beside `folder` that are not it.
+fn remove_earlier_logs(folder: &Path) {
+    let (Some(parent), Some(own)) = (folder.parent(), folder.file_name()) else {
+        return;
+    };
+    let Ok(entries) = std::fs::read_dir(parent) else {
+        return;
+    };
+    for entry in entries.filter_map(Result::ok) {
+        let name = entry.file_name();
+        let text = name.to_string_lossy();
+        // Another soak still running writes its log every second.
+        if name != own
+            && text.starts_with("caspar-soak-")
+            && text.ends_with("-logs")
+            && !written_lately(&entry.path())
+        {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
+/// Whether a file in `folder` was written in the last ten minutes.
+fn written_lately(folder: &Path) -> bool {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return false;
+    };
+    entries
+        .filter_map(Result::ok)
+        .filter_map(|e| e.metadata().ok()?.modified().ok())
+        .any(|modified| {
+            modified
+                .elapsed()
+                .map_or(true, |age| age < Duration::from_secs(600))
+        })
+}
+
+/// Bytes in the files of `folder`.
+fn folder_bytes(folder: &Path) -> Option<u64> {
+    let entries = std::fs::read_dir(folder).ok()?;
+    Some(
+        entries
+            .filter_map(Result::ok)
+            .filter_map(|e| e.metadata().ok())
+            .filter(|m| m.is_file())
+            .map(|m| m.len())
+            .sum(),
+    )
+}
+
 /// Start everything, run for `config.duration`, stop everything, judge.
 pub fn run(config: &Config) -> Result<Report, String> {
+    let log_folder =
+        install_log(&std::env::temp_dir().join(format!("caspar-soak-{}-logs", std::process::id())));
     let osc_port = free_udp_port()?;
     let server = FakeServer::start(&config.server_program, osc_port)?;
 
@@ -693,6 +767,7 @@ pub fn run(config: &Config) -> Result<Report, String> {
             frames: counters.frames.load(Ordering::Relaxed),
             long_frames: counters.long_frames.load(Ordering::Relaxed),
             worst_frame_ms: counters.worst_frame_us.swap(0, Ordering::Relaxed) as f64 / 1000.0,
+            log_bytes: log_folder.and_then(folder_bytes),
         };
         if let Some(file) = csv.as_mut() {
             let _ = writeln!(file, "{}", sample.csv_row());
@@ -740,7 +815,7 @@ fn print_sample(s: &Sample) {
         |(a, b, c)| format!("{a:.2}/{b:.2}/{c:.2}"),
     );
     println!(
-        "{:>8.0}s rss {:>7} KiB  threads {:>3}  handles {:>4}  ping p50/p99/max {latency} ms  probes {}/{}  loops {}  osc {}  gpi {}  refreshes {}  amcp {}  long frames {}/{}",
+        "{:>8.0}s rss {:>7} KiB  threads {:>3}  handles {:>4}  ping p50/p99/max {latency} ms  probes {}/{}  loops {}  osc {}  gpi {}  refreshes {}  amcp {}  long frames {}/{}  log {} B",
         s.elapsed_s,
         opt(s.process.rss_kib),
         opt(s.process.threads),
@@ -754,6 +829,7 @@ fn print_sample(s: &Sample) {
         s.amcp_commands,
         s.long_frames,
         s.frames,
+        opt(s.log_bytes),
     );
 }
 
