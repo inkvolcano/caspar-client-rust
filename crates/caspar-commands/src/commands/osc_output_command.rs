@@ -124,7 +124,7 @@ impl OscOutputCommand {
         writer.write_text_element("path", &self.path);
         writer.write_text_element("message", &self.message);
         writer.write_text_element("osctype", &self.osc_type);
-        writer.write_text_element("triggeronnext", qt::bool_text(self.trigger_on_next));
-        writer.write_text_element("usebundle", qt::bool_text(self.use_bundle));
+        writer.write_text_element("triggeronnext", text::bool_text(self.trigger_on_next));
+        writer.write_text_element("usebundle", text::bool_text(self.use_bundle));
     }
 }

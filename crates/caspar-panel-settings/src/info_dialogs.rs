@@ -159,7 +159,7 @@ pub fn html_blocks(html: &str) -> Vec<Block> {
     let mut text = String::new();
     let mut rest = body;
     let flush = |blocks: &mut Vec<Block>, kind: Option<u8>, text: &mut String| {
-        let line = crate::qt::simplified(&decode_entities(text));
+        let line = qtcompat::string::simplified(&decode_entities(text));
         text.clear();
         if line.is_empty() {
             return;

@@ -12,6 +12,7 @@ use caspar_common::contrast::readable_text_egui;
 use egui::{pos2, vec2, Align2, Color32, FontId, Id, Pos2, Rect, Sense, Stroke, StrokeKind, Ui};
 
 use crate::animation::{active_color, autostep_color, Flash, AUTOPLAY_HIGHLIGHT};
+use crate::colours::parse_style_color;
 use crate::format::{self, GroupBadge, GroupTypeCounts};
 use crate::icons;
 use crate::keys::{self, Key, KeyCommand, Modifiers};
@@ -22,12 +23,12 @@ use crate::model::{
     RundownView, RundownViewModel, SplitOrientation, TabId,
 };
 use crate::palette::{COLORIZE_MENU, DEFAULT_GROUP_COLOR};
-use crate::qt::{parse_style_color, Rgba};
 use crate::rows::{self, StatusIcon, VisibleRow};
 use crate::search::SearchState;
 use crate::tabs::{self, CloseEffect};
 use crate::timing::{self, Timing};
 use caspar_common::drop_rules::{self, Place};
+use qtcompat::color::Rgba;
 
 /// The badge's old width in the forms; everything right of it moved by the
 /// difference when the badge grew.
@@ -1032,7 +1033,7 @@ fn blend(top: Color32, under: Color32) -> Color32 {
 }
 
 fn rgba(c: Rgba) -> Color32 {
-    crate::qt::to_egui(c)
+    crate::colours::to_egui(c)
 }
 
 #[allow(clippy::too_many_arguments)]

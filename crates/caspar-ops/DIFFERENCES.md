@@ -50,8 +50,6 @@ Still open:
   are hosted. <!-- difference: ops/missingmedia-sheets-off-shell-readiness-check -->
 - `ItemFactory` is `PlainFactory` in the shell; `caspar_commands::item_factory`
   should replace it. <!-- difference: ops/itemfactory-plainfactory-shell-caspar-commands-item -->
-- `src/rules/qt.rs` (mostly re-exports of qtcompat; `mid16`, `first_section`
-  and `last_part` are still local). <!-- difference: ops/src-rules-qt-rs-mostly-re -->
 - `as_run_writer::home()` uses `std::env::home_dir()`. Switch to
   `caspar_settings::paths` (the `QDir::homePath()` port) when it lands, so
   the AsRun, Logs and AutoSave folders resolve through one function. <!-- difference: ops/run-writer-home-uses-std-env -->

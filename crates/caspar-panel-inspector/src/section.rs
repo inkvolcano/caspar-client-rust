@@ -380,7 +380,7 @@ pub fn double_spin(
     );
     probe(ui, &response);
     if response.changed() {
-        *value = crate::qt::round_decimals(*value, decimals);
+        *value = crate::widget_values::round_decimals(*value, decimals);
     }
     response.changed()
 }

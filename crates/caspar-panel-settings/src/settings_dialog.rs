@@ -23,6 +23,7 @@ use crate::catalog::{self, IntRead, Kind, Read, Row, SECTIONS};
 use crate::device_dialog::{
     Closed, DeviceDialog, DeviceForm, ImportDeviceDialog, OscOutputDialog, OscOutputForm,
 };
+use crate::dialog_rules;
 use crate::host::{
     GpiPortModel, GpoPortModel, LayoutRules, PanelCatalog, PlayoutType, ServiceEvent,
     SettingsBackend, SettingsServices, SheetsProject, DEFAULT_STATUS_TIMEOUT_MS, SCOPE_PANEL,
@@ -30,8 +31,8 @@ use crate::host::{
 };
 use crate::layout_editor::{LayoutEditor, LayoutPresetBar};
 use crate::modal::{Answer, Buttons, Prompt};
-use crate::qt::{self, Argb};
 use crate::session::{self, PackItem, SearchHit, Session};
+use qtcompat::color::Rgba;
 
 /// The colour of a row whose setting differs from a new installation
 /// (`*[settingChanged="true"] { color: rgb(110, 170, 255); }`).
@@ -183,8 +184,8 @@ pub fn combo_index(items: &[(&str, &str)], stored: &str, default: Option<&str>) 
 }
 
 /// A colour row's colour.
-pub fn color_value(stored: &str, default: Argb) -> Argb {
-    qt::parse_hex_color(stored).unwrap_or(default)
+pub fn color_value(stored: &str, default: Rgba) -> Rgba {
+    dialog_rules::parse_hex_color(stored).unwrap_or(default)
 }
 
 /// A slider row's position: the stored value times the divisor, or the
@@ -207,7 +208,7 @@ pub fn slider_text(position: i32, divisor: f64) -> String {
 
 /// What a channel colour slider writes: `QString::number(v / divisor)`.
 pub fn slider_stored(position: i32, divisor: f64) -> String {
-    qt::number(position as f64 / divisor)
+    qtcompat::fmt_g(position as f64 / divisor)
 }
 
 /// What a setting drives besides the database, run after it is written
@@ -1404,7 +1405,7 @@ impl SettingsDialog {
             Kind::Color { alpha, default } => {
                 let color = color_value(&env.backend.config(row.id), default);
                 if let Some(chosen) = color_button(ui, color, alpha) {
-                    self.write(env, row.id, &chosen.name_argb());
+                    self.write(env, row.id, &chosen.name_hex_argb());
                 }
             }
             Kind::Slider {
@@ -1608,7 +1609,7 @@ impl SettingsDialog {
                                 ui.label(name);
                                 let color = color_value(&env.backend.config(key), def);
                                 if let Some(chosen) = color_button(ui, color, false) {
-                                    self.write(env, key, &chosen.name_argb());
+                                    self.write(env, key, &chosen.name_hex_argb());
                                 }
                             }
                         });
@@ -2601,7 +2602,7 @@ pub fn import_file_text(services: &mut dyn SettingsServices) -> Option<String> {
 }
 
 /// A colour swatch that opens a picker; `Some` when a colour was chosen.
-fn color_button(ui: &mut Ui, color: Argb, alpha: bool) -> Option<Argb> {
+fn color_button(ui: &mut Ui, color: Rgba, alpha: bool) -> Option<Rgba> {
     let mut rgba = Color32::from_rgba_unmultiplied(
         color.r,
         color.g,
@@ -2616,7 +2617,7 @@ fn color_button(ui: &mut Ui, color: Argb, alpha: bool) -> Option<Argb> {
     let response = egui::color_picker::color_edit_button_srgba(ui, &mut rgba, alpha_mode);
     if response.changed() {
         let [r, g, b, a] = rgba.to_srgba_unmultiplied();
-        Some(Argb::rgba(r, g, b, if alpha { a } else { 255 }))
+        Some(Rgba::new(r, g, b, if alpha { a } else { 255 }))
     } else {
         None
     }

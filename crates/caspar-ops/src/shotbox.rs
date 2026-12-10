@@ -376,12 +376,12 @@ impl Shotbox {
             }
             c.offered += 1;
             let library = LibraryEntry {
-                id: crate::rules::qt::to_int(f[2]),
+                id: qtcompat::to_int_or_zero(f[2]),
                 label: f[3].into(),
                 name: f[1].into(),
                 device_name: f[4].into(),
                 item_type: f[5].into(),
-                thumbnail_id: crate::rules::qt::to_int(f[6]),
+                thumbnail_id: qtcompat::to_int_or_zero(f[6]),
                 timecode: f[7].into(),
             };
             if !rules::accepts(&library.item_type) {

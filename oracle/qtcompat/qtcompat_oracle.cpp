@@ -6,6 +6,7 @@
 // Run by oracle/qtcompat/build.sh.
 
 #include <QtCore/QByteArray>
+#include <QtCore/QCryptographicHash>
 #include <QtCore/QDir>
 #include <QtCore/QFileInfo>
 #include <QtCore/QLocale>
@@ -233,5 +234,59 @@ int main()
                     line("scaled", QByteArray::number(w) + "," + QByteArray::number(h), QByteArray::number(tw) + "," + QByteArray::number(th),
                          QByteArray::number(r.width()) + "," + QByteArray::number(r.height()));
                 }
+    // The helpers folded in from crate-local qt.rs files (items 308, 309).
+    // Appended last so the random streams above are unchanged. Fixed
+    // corpora only, plus the texts above.
+    for (const QString &a : texts)
+    {
+        line("simplified", hex(a), "-", hex(a.simplified()));
+        line("upper", hex(a), "-", hex(a.toUpper()));
+        for (int n : {0, 1, 3, 5})
+            line("right_justified", hex(a), QByteArray::number(n), hex(a.rightJustified(n, QChar('0'))));
+        // mid() on whole characters: the Rust side cannot hold half a pair.
+        for (int pos : {0, 1, 2, 7})
+            for (int n : {-1, 0, 1, 2})
+            {
+                const bool cutsPair = (pos > 0 && pos < a.size() && a.at(pos).isLowSurrogate())
+                    || (n >= 0 && pos + n > 0 && pos + n < a.size() && a.at(pos + n).isLowSurrogate());
+                if (!cutsPair)
+                    line("mid", hex(a), QByteArray::number(pos) + "," + QByteArray::number(n), hex(a.mid(pos, n)));
+            }
+        for (const char *sep : {"::", ".", "/"})
+            line("section_first", hex(a), hex(QString::fromUtf8(sep)), hex(a.section(QString::fromUtf8(sep), 0, 0)));
+        line("section_last", hex(a), hex(QString("/")), hex(a.section(QChar('/'), -1)));
+    }
+    const QStringList sectioned = {"a::b::c", "::b", "abc", "a.b.c", ".x", "x.", "SEVILLE/l3rd", "/a/", "a//b"};
+    for (const QString &a : sectioned)
+    {
+        for (const char *sep : {"::", ".", "/"})
+            line("section_first", hex(a), hex(QString::fromUtf8(sep)), hex(a.section(QString::fromUtf8(sep), 0, 0)));
+        line("section_last", hex(a), hex(QString("/")), hex(a.section(QChar('/'), -1)));
+    }
+    const QStringList hexTexts = {
+        "", " F", "f", "FF", "0x1f", "0X1F", "-0x10", "+f", " ff ", "\t1a\n", "g", "0x", "-", "+", "0x-1",
+        "7fffffff", "80000000", "-80000000", "-80000001", "ffffffffffffffff", "7fffffffffffffff",
+        "-8000000000000000", QString::fromUtf8(" f"), "1 2", "0", "-0", "00ff", "x1", "1f\x01",
+    };
+    for (const QString &t : hexTexts)
+    {
+        bool ok = false;
+        const int v = t.toInt(&ok, 16);
+        bool okLong = false;
+        const qlonglong vl = t.toLongLong(&okLong, 16);
+        line("to_int16", hex(t), "-", (ok ? QByteArray::number(v) : QByteArray("none")) + "," + (okLong ? QByteArray::number(vl) : QByteArray("none")));
+    }
+    for (qlonglong v : {0LL, 1LL, 5LL, 15LL, 16LL, 255LL, 4096LL, -1LL, -5LL, -255LL, -4096LL, 2147483647LL, -2147483648LL})
+        for (int width : {0, 2, 4})
+            for (int base : {10, 16})
+                for (const char fill : {'0', ' '})
+                    line("arg_int", QByteArray::number(v), QByteArray::number(width) + "," + QByteArray::number(base) + "," + fill,
+                         hex(QString("%1").arg(v, width, base, QChar(fill))));
+    const QStringList absolutes = {"/shows/deep/../Show.xml", "/Show.xml", "/shows//er/./Show.xml", "/a/b/", "/", "/a/./b/../../c.xml", "/x",
+                                   "/a/b/..", "/a/b/.", "/a/b//", "/a/../b/", "/a/b/../", "//a", "/a//", "/.", "/..", "/a/b/./"};
+    for (const QString &p : absolutes)
+        line("absolute_path", hex(p), "-", hex(QFileInfo(p).absolutePath()));
+    for (const QByteArray &b : bytes)
+        line("md5", hex(b), "-", QCryptographicHash::hash(b, QCryptographicHash::Md5).toHex());
     return 0;
 }

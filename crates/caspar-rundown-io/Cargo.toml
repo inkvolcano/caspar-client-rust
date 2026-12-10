@@ -14,11 +14,6 @@ caspar-ops = { path = "../caspar-ops", default-features = false }
 qtcompat = { path = "../qtcompat" }
 chrono = { workspace = true }
 log = { workspace = true }
-md-5 = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
-
-# md-5 is imported as `md5`, which cargo-machete does not map back.
-[package.metadata.cargo-machete]
-ignored = ["md-5"]

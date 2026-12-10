@@ -1,8 +1,8 @@
-//! Qt behaviour the rundown view reproduces. `QColor`, `qRound` and the
-//! colour arithmetic come from `qtcompat`; what is left here is the rundown's
-//! own reading of style-sheet colours.
+//! How the rundown reads the colours it paints: a colour typed into Settings,
+//! a row's style-sheet colour, and the egui colour it becomes. `QColor` itself
+//! is `qtcompat::color`.
 
-pub use qtcompat::color::{from_hsl_f, q_round, q_round64, Rgba};
+use qtcompat::color::Rgba;
 
 /// The colour as egui paints it.
 pub fn to_egui(c: Rgba) -> egui::Color32 {

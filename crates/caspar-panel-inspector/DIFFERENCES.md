@@ -45,9 +45,6 @@ they copy.
   filter on the value box accepts on keypad Enter; egui reports one Enter for
   both keys, so Enter in the value box starts a new line, as Return did. OK
   (or Alt+O) accepts. <!-- difference: panel-inspector/keypad-enter-does-not-accept-key -->
-- **Named colours are a subset of Qt's** (`parse_qcolor`): `#RGB`, `#RRGGBB`,
-  `#AARRGGBB` and the common SVG names. A name Qt knows and the port does not
-  draws the "no colour" swatch. <!-- difference: panel-inspector/named-colours-subset-qt-s -->
 - **The invoke Function column is a text box with a dropdown arrow** listing
   the discovered functions; egui has no editable combo box. <!-- difference: panel-inspector/invoke-function-column-text-box-dropdown -->
 - **Simple Inspector values are edited inline in the Value column** and the key
