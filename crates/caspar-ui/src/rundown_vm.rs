@@ -130,6 +130,9 @@ impl SystemClipboard for ShellClipboard {
 /// The rundown panel's view model over the window's rundown tabs.
 pub struct CoreRundownVm {
     workspace: Workspace<Cmd>,
+    /// The window's clone groups (`CloneGroupRegistry`): linked clones
+    /// follow their source, also from one tab to another.
+    clones: caspar_rundown::CloneSync,
     /// Rows the on-air engine dropped after an error, by tab, with the
     /// badge's hover text, until they are played again.
     stopped: HashMap<TabId, HashMap<ItemId, String>>,
@@ -174,6 +177,7 @@ impl CoreRundownVm {
         let workspace = Workspace::new(Box::new(CommandCodec), clipboard, TriggerBanks::default());
         let mut vm = CoreRundownVm {
             workspace,
+            clones: Default::default(),
             stopped: HashMap::new(),
             settings: DisplaySettings::default(),
             view: RundownView {
@@ -533,7 +537,22 @@ impl CoreRundownVm {
     /// window is sorted into the queues.
     pub fn pump(&mut self, host: &dyn Host) {
         self.workspace.pump(host);
+        self.sync_clones();
         self.settle();
+    }
+
+    /// One pass of the event loop for the linked clones of every open
+    /// rundown (`CloneGroupRegistry::syncFromSource`, queued by a changed
+    /// command): the siblings of a row that changed take its properties,
+    /// whichever tab they are in. [`CoreRundownVm::pump`] does this once a
+    /// frame.
+    pub fn sync_clones(&mut self) {
+        let mut clones = std::mem::take(&mut self.clones);
+        self.with_rundowns(|rundowns| clones.pump(rundowns));
+        for warning in clones.take_warnings() {
+            log::warn!("{warning}");
+        }
+        self.clones = clones;
     }
 
     /// Takes what the rundowns and the workspace produced into the queues
@@ -1394,6 +1413,47 @@ mod tests {
         assert_eq!(stopped(&vm)[0].as_deref(), Some("Stopped after an error"));
         vm.clear_stopped(tab, a);
         assert_eq!(stopped(&vm), [None, None]);
+    }
+
+    #[test]
+    fn a_linked_clone_in_another_tab_follows_its_source() {
+        let mut vm = vm_with(&["Intro", "Logo"]);
+        let first = view_tab(&vm);
+        let one = vm.active_tab().unwrap();
+        let logo = view_id(&vm, "Logo");
+        vm.handle_event(&Event::from(caspar_core::events::NewRundownEvent));
+        let two = vm.active_tab().unwrap();
+        // Ctrl+drag into the other tab leaves a linked clone there.
+        vm.apply(RundownAction::Drop {
+            tab: view_tab(&vm),
+            payload: DragPayload::RundownItems {
+                source: first,
+                items: vec![logo],
+                linked_clone: true,
+            },
+            anchor: None,
+            place: caspar_common::drop_rules::Place::End,
+        });
+        let config = crate::config::Config::schema_defaults();
+        let host = crate::rundown_host::IdleRundownHost { config: &config };
+        vm.pump(&host);
+        assert_eq!(labels_of(&vm, 0, 0), ["Intro", "Logo"]);
+        let clone = vm.rundown_of(two).unwrap().tree().top_level()[0];
+        let layer = |vm: &CoreRundownVm| {
+            RundownCommand::videolayer(vm.rundown_of(two).unwrap().tree().command(clone))
+        };
+        let before = layer(&vm);
+
+        // The source changes; the clone has it after the frame's pump.
+        let source = vm.rundown_of(one).unwrap().tree().top_level()[1];
+        vm.rundown_of_mut(one)
+            .unwrap()
+            .tree_mut()
+            .command_mut(source)
+            .base_mut()
+            .set_videolayer(before + 7);
+        vm.pump(&host);
+        assert_eq!(layer(&vm), before + 7);
     }
 
     #[test]

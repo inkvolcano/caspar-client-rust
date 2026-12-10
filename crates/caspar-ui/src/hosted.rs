@@ -330,9 +330,7 @@ impl HostedPanels {
                 continue;
             };
             let events = onair.frame(rundown, outside, effects);
-            self.onair_events
-                .extend(events.into_iter().map(|e| (Some(tab), e)));
-            self.rundown.model.settle();
+            self.played(tab, events);
         }
         // The Shotbox's timers.
         if self.shots.due() {
@@ -390,8 +388,34 @@ impl HostedPanels {
         let events = self.rundown.model.edit(|rundown| {
             onair.execute(rundown, &outside, playout, source, item, preview_active)
         });
-        self.onair_events
-            .extend(events.into_iter().map(|e| (Some(tab), e)));
+        self.played(tab, events);
+    }
+
+    /// What a tab's player reported: a gateway that leads into another tab
+    /// (and the rundown's other words for the tabs) goes to the workspace,
+    /// which executes it there at its next pump (`RundownWidget`'s
+    /// `crossTabGateway*` slots), where that tab's own player plays it. The
+    /// rest waits for the panels.
+    fn played(&mut self, tab: TabId, events: Vec<caspar_onair::Event>) {
+        use caspar_rundown::Effect as E;
+        let mut for_tabs = Vec::new();
+        for event in events {
+            match event {
+                caspar_onair::Event::Rundown(
+                    effect @ (E::CrossTabGateway { .. }
+                    | E::CrossTabGatewayRelay { .. }
+                    | E::CrossTabFocusGateway { .. }
+                    | E::AllowRemoteTriggering { .. }
+                    | E::RepositoryRundown { .. }),
+                ) => for_tabs.push(effect),
+                event => self.onair_events.push((Some(tab), event)),
+            }
+        }
+        let vm = &mut self.rundown.model;
+        if !for_tabs.is_empty() {
+            vm.workspace_mut().rundown_effects(tab, for_tabs);
+        }
+        vm.settle();
     }
 
     /// What the Inspector, Simple Mode, time triggers and the Shotbox fired

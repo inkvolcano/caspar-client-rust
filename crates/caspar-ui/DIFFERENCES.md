@@ -295,6 +295,14 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
 - **One player per rundown tab**, as each `RundownTreeWidget` runs its own
   items' timers; a closed tab's timers stop with it. The Shotbox has a player
   of its own.
+- **A gateway into another tab plays there on the window's next pass.** The
+  original's cross-tab signals are direct connections, so the other tab
+  played inside the call that reached the gateway. Here the tab's player
+  hands the gateway to the tabs (`HostedPanels::played`), which execute it in
+  the other tab at the frame's pump, and that tab's own player plays it. The
+  commands go out in the same order.
+- **Linked clones are synced once a frame** (`CoreRundownVm::sync_clones`),
+  as the original queues the sync for the next pass of the event loop.
 - **Simple Mode's invoke override is dropped**: the row's own invoke runs.
 
 ## Quitting (`src/shutdown.rs`)
