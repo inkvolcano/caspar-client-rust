@@ -5,6 +5,7 @@ use caspar_common::button_box::{ButtonBoxSpec, ButtonRole, FixedRow, MessageSpec
 use caspar_common::dialog::{ButtonBox, MessageBox};
 use caspar_common::item_view;
 use caspar_common::os_window::OsWindow;
+use caspar_common::qt_chrome::QtScrollArea as _;
 use caspar_common::tool_tip::QtToolTip;
 use chrono::NaiveDateTime;
 use egui::{Color32, Context, RichText, Ui};
@@ -226,7 +227,7 @@ fn list_view(
         // Only the rows in view are laid out: Find All over a big show lists
         // a thousand rows and more, which cost every frame 20 ms while the
         // window was open (item 289).
-        .show_rows(&mut child, ROW_HEIGHT, rows.len(), |ui, in_view| {
+        .show_rows_qt(&mut child, ROW_HEIGHT, rows.len(), |ui, in_view| {
             // The top of the first row laid out: rows are ROW_HEIGHT apart.
             let first_top = ui.cursor().top();
             // A key that moved to a row not laid out this frame (End, Page

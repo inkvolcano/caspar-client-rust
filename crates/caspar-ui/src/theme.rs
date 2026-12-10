@@ -23,6 +23,7 @@
 //! belong to the shortcut table.
 
 pub mod channel;
+pub mod chrome;
 pub mod cleartype;
 pub mod contrast;
 pub mod high_contrast;
@@ -1250,6 +1251,7 @@ pub fn apply(ctx: &egui::Context, theme: Theme, font_px: f32) {
         crate::window_chrome::apply_style(style);
     });
     caspar_common::panel_tabs::set_colors(ctx, tab_bar_colors(theme));
+    caspar_common::qt_chrome::install(ctx, chrome::chrome(theme, &palette, font_px));
     caspar_common::dialog::set_push_button_metrics(ctx, push_button_metrics(theme, font_px));
     cleartype::apply(&palette);
     // Qt's timing: no fades, jumps into view, the OS cursor blink (item 388).

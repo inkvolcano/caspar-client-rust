@@ -2,6 +2,7 @@
 //! expected-result box, and the option rows the inspector mounts as a
 //! separate "Template Settings" section.
 
+use caspar_common::qt_chrome::QtScrollArea as _;
 use caspar_common::tool_tip::QtToolTip;
 use std::collections::HashMap;
 
@@ -653,7 +654,7 @@ impl TemplateSection {
                     egui::ScrollArea::vertical()
                         .id_salt("inspector-template-expected")
                         .max_height(18.0 * 18.0)
-                        .show(ui, |ui| {
+                        .show_qt(ui, |ui| {
                             egui::Grid::new("inspector-template-expected-grid")
                                 .num_columns(2)
                                 .striped(true)

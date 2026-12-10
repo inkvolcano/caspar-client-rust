@@ -4,6 +4,7 @@
 use crate::host::{InspectorEvent, ItemId, ItemKind, KeyValue, PlayoutType, Value};
 use crate::key_value_dialog::{DialogOutcome, KeyValueDialog};
 use crate::section::{self, Ctx, Section};
+use caspar_common::qt_chrome::QtScrollArea as _;
 use caspar_common::tool_tip::QtToolTip;
 
 /// `Panel::DEFAULT_SIMPLE_INSPECTOR_HEIGHT`.
@@ -242,7 +243,7 @@ impl Section for SimpleInspector {
         if self.template {
             egui::ScrollArea::vertical()
                 .id_salt("simple-inspector-data")
-                .show(ui, |ui| {
+                .show_qt(ui, |ui| {
                     egui::Grid::new("simple-inspector-data-grid")
                         .num_columns(2)
                         .striped(true)

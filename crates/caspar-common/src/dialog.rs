@@ -12,6 +12,7 @@ use crate::button_box::{
     StandardButton, HIDE_DETAILS, MAC_GAP, SHOW_DETAILS,
 };
 use crate::mnemonic::{Fire, Kind, Place};
+use crate::qt_chrome::QtScrollArea as _;
 use crate::tool_tip::QtToolTip;
 use egui::{Context, Id, Key, Modifiers, Sense, Ui, Vec2};
 
@@ -783,7 +784,7 @@ impl MessageBox {
                     let text = self.spec.detailed.as_str();
                     egui::ScrollArea::vertical()
                         .max_height(160.0)
-                        .show(ui, |ui| {
+                        .show_qt(ui, |ui| {
                             ui.add(
                                 crate::text_field::TextField::multiline_read_only(text)
                                     .desired_width(f32::INFINITY),

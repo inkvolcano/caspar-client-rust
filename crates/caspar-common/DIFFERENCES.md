@@ -133,6 +133,20 @@ element, checks repeated attributes after the whole tag, and words the `<`,
   the wait to a `child-reaper` thread; the program stays tracked, so the
   quit sequence still waits for it. <!-- difference: common/tracked-child-drop-waits-briefly -->
 
+## Scroll bars, rows and focus (`qt_chrome`, item 385)
+
+- **A rounded scroll bar handle's ends are antialiased by sampling**
+  (4 x 4 per pixel) where Qt computes exact coverage: the few pixels of
+  Curve's and Light's handle ends differ by a few levels. <!-- difference: common/qt-chrome-handle-end-antialiasing -->
+- **Keyboard focus shows egui's pressed look on buttons, check boxes and
+  combo boxes**, where Qt draws nothing. egui offers no hook; the Qt-style
+  controls (`caspar_widgets`, PR #272) will drop it. <!-- difference: common/qt-chrome-focus-pressed-look (no test: egui draws focus inside its own widgets) -->
+- **Template Push keeps egui's scroll bars.** The C++ Push tool sets no
+  style sheet, so its bars are the platform style's (Fusion on Linux, with
+  arrow buttons); the Rust tool installs no Qt chrome and `show_qt` falls
+  back to egui's own bars there rather than drawing the client's Flat bar
+  outside its lists. <!-- difference: common/qt-chrome-push-egui-bars (no test: a whole-window look, covered by the visual sweep) -->
+
 ## Where lists scroll to (item 424, `scroll_to.rs`)
 
 Checked by `oracle/scroll_to/build.sh` (Qt 6.4.2 item views and plain text

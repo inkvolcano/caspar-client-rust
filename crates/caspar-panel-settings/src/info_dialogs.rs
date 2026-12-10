@@ -4,6 +4,7 @@
 //! Source: src/Widgets/AboutDialog.{cpp,ui}, HelpDialog.{cpp,ui},
 //! WhatsNewDialog.cpp.
 
+use caspar_common::qt_chrome::QtScrollArea as _;
 use caspar_common::tool_tip::QtToolTip;
 use egui::{RichText, Ui};
 
@@ -392,7 +393,7 @@ pub fn help_ui(ui: &mut Ui) -> bool {
     egui::ScrollArea::vertical()
         .max_height((ui.available_height() - ok_row_height).max(60.0))
         .auto_shrink([false, false])
-        .show(ui, |ui| {
+        .show_qt(ui, |ui| {
             ui.add(
                 caspar_common::text_field::TextField::multiline_read_only(HELP_TEXT)
                     .desired_width(f32::INFINITY)

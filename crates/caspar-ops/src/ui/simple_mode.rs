@@ -1,6 +1,7 @@
 //! The Simple Mode view: the grid of keys and the bar under it (grid size,
 //! Move, Remove, hint). Arrow keys walk the cursor while the panel has focus.
 
+use caspar_common::qt_chrome::QtScrollArea as _;
 use caspar_common::tool_tip::QtToolTip;
 use egui::{
     Align2, Button, Color32, CornerRadius, DragValue, FontId, Key, Rect, RichText, Sense, Stroke,
@@ -92,7 +93,7 @@ impl SimpleModePanel {
         egui::ScrollArea::both()
             .auto_shrink([false, false])
             .max_height(viewport.1.max(0) as f32)
-            .show(ui, |ui| {
+            .show_qt(ui, |ui| {
                 if self.grid.no_rundown {
                     ui.centered_and_justified(|ui| ui.label("No rundown open."));
                     return;

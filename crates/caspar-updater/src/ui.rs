@@ -7,6 +7,7 @@
 //! Release notes are Markdown, read as the original's
 //! `QTextEdit::setMarkdown` reads them ([`caspar_common::markdown`]).
 
+use caspar_common::qt_chrome::QtScrollArea as _;
 use caspar_common::tool_tip::QtToolTip;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -277,7 +278,7 @@ impl UpdateDialog {
             let doc = self.notes_doc.get(notes);
             egui::ScrollArea::vertical()
                 .max_height(220.0)
-                .show(ui, |ui| caspar_common::markdown::show(ui, doc));
+                .show_qt(ui, |ui| caspar_common::markdown::show(ui, doc));
         }
 
         if self.updater.busy {
@@ -591,7 +592,7 @@ impl ServerDownloadDialog {
         let builds = egui::ScrollArea::vertical()
             .id_salt("server-builds")
             .max_height(260.0)
-            .show(ui, |ui| {
+            .show_qt(ui, |ui| {
                 egui::Grid::new("server-build-grid")
                     .num_columns(3)
                     .striped(true)
@@ -660,7 +661,7 @@ impl ServerDownloadDialog {
         let notes = egui::ScrollArea::vertical()
             .id_salt("server-notes")
             .max_height(160.0)
-            .show(ui, |ui| caspar_common::markdown::show(ui, doc));
+            .show_qt(ui, |ui| caspar_common::markdown::show(ui, doc));
         caspar_common::focus::tab_stop(
             ui,
             notes.inner_rect,

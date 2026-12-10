@@ -9,6 +9,7 @@
 #![forbid(unsafe_code)]
 
 use caspar_common::os_window::OsWindow;
+use caspar_common::qt_chrome::QtScrollArea as _;
 use caspar_common::tool_tip::QtToolTip;
 use caspar_push::assignments::AssignmentsDialog;
 use caspar_push::http::Network;
@@ -83,7 +84,7 @@ impl App {
                 egui::ScrollArea::vertical()
                     .id_salt("packs")
                     .auto_shrink([false, false])
-                    .show(ui, |ui| {
+                    .show_qt(ui, |ui| {
                         if let Some(problem) = &self.window.pack_problem {
                             // Say why the list is empty.
                             ui.add_enabled(false, egui::Label::new(problem.as_str()).wrap());
@@ -118,7 +119,7 @@ impl App {
                     .id_salt("targets")
                     .max_height(ui.available_height() - buttons_height)
                     .auto_shrink([false, false])
-                    .show(ui, |ui| {
+                    .show_qt(ui, |ui| {
                         let current = self.window.current_target;
                         let mut clicked = None;
                         for (index, row) in self.window.targets.iter_mut().enumerate() {
@@ -257,7 +258,7 @@ impl App {
         egui::ScrollArea::vertical()
             .id_salt("files")
             .auto_shrink([false, false])
-            .show_rows(ui, row_height, window.rows.len(), |ui, range| {
+            .show_rows_qt(ui, row_height, window.rows.len(), |ui, range| {
                 for index in range {
                     let job = &window.results[index];
                     let row = &mut window.rows[index];
@@ -296,7 +297,7 @@ impl App {
             .id_salt("log")
             .stick_to_bottom(true)
             .auto_shrink([false, false])
-            .show(ui, |ui| {
+            .show_qt(ui, |ui| {
                 // logView->setReadOnly(true): selectable and copyable.
                 let text = self.window.log_text();
                 ui.add_sized(
@@ -361,7 +362,7 @@ impl App {
                     .color(Color32::from_rgba_unmultiplied(150, 150, 150, 220)),
                 );
 
-                egui::ScrollArea::both().max_height(ui.available_height() - 40.0).auto_shrink([false, false]).show(
+                egui::ScrollArea::both().max_height(ui.available_height() - 40.0).auto_shrink([false, false]).show_qt(
                     ui,
                     |ui| {
                         egui::Grid::new("assignment_grid").striped(true).show(ui, |ui| {

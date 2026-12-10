@@ -81,6 +81,7 @@ pub mod panel_tabs;
 pub mod playout;
 pub mod presenter_output_rules;
 #[cfg(feature = "egui")]
+pub mod qt_chrome;
 pub mod qt_grid;
 pub mod qt_json;
 pub mod qt_table;

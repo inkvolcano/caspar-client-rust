@@ -18,6 +18,7 @@
 #![deny(clippy::wildcard_enum_match_arm)]
 
 use caspar_common::mnemonic;
+use caspar_common::qt_chrome::QtScrollArea as _;
 use caspar_common::tool_tip::QtToolTip;
 use std::collections::BTreeMap;
 use std::time::Instant;
@@ -1314,7 +1315,7 @@ impl SettingsDialog {
                                 ui.ctx(),
                                 caspar_common::wheel::per_item_factor(17.0),
                             ))
-                            .show(ui, |ui| {
+                            .show_qt(ui, |ui| {
                                 if !self.hits.is_empty() {
                                     let mut chosen = None;
                                     // Another `QListWidget`: three hits a notch.
@@ -1327,7 +1328,7 @@ impl SettingsDialog {
                                             ui.ctx(),
                                             caspar_common::wheel::per_item_factor(hit_row),
                                         ))
-                                        .show(ui, |ui| {
+                                        .show_qt(ui, |ui| {
                                             let list_id =
                                                 egui::Id::unique("settings-search-results");
                                             if std::mem::take(&mut self.lists_refilled.0) {
@@ -1439,7 +1440,7 @@ impl SettingsDialog {
                 ScrollArea::vertical()
                     .id_salt(("page", self.section, self.part))
                     .max_height((height - used).max(50.0))
-                    .show(ui, |ui| {
+                    .show_qt(ui, |ui| {
                         // Each page's grid: setContentsMargins(10, 10, 10, 10).
                         egui::Frame::new().inner_margin(10).show(ui, |ui| {
                             self.page_ui(ui, env);
@@ -2838,7 +2839,7 @@ impl SettingsDialog {
                     ScrollArea::vertical()
                         .id_salt("packs")
                         .max_height(120.0)
-                        .show(ui, |ui| {
+                        .show_qt(ui, |ui| {
                             let rows: Vec<egui::Response> = self
                                 .ok_fields
                                 .relay_packs

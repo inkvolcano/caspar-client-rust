@@ -2,6 +2,7 @@
 //! GPI and remote triggering of the selected item. It is the one section shown
 //! for every item, and the one whose edits go to every selected item at once.
 
+use caspar_common::qt_chrome::QtScrollArea as _;
 use caspar_common::tool_tip::QtToolTip;
 use std::collections::HashMap;
 
@@ -778,7 +779,7 @@ impl Section for OutputSection {
                         let menu = caspar_common::menu::menu_button(ui, "\u{25be}", |ui| {
                             egui::ScrollArea::vertical()
                                 .max_height(300.0)
-                                .show(ui, |ui| {
+                                .show_qt(ui, |ui| {
                                     for name in &targets {
                                         if ui
                                             .selectable_label(*name == self.target_text, name)

@@ -5,6 +5,7 @@
 
 use crate::actions_dialog::{parse_color, DialogResult, SheetsActionsDialog};
 use crate::panel::{SheetsActionDef, SheetsPanelModel, POLL_CHOICES};
+use caspar_common::qt_chrome::QtScrollArea as _;
 use caspar_common::tool_tip::QtToolTip;
 use egui::{Color32, RichText, Stroke};
 
@@ -240,7 +241,7 @@ impl SheetsPanel {
                 egui::ScrollArea::both()
                     .id_salt(("sheets-table", self.model.render_key()))
                     .auto_shrink([false, false])
-                    .show(ui, |ui| {
+                    .show_qt(ui, |ui| {
                         egui::Grid::new(("sheets-grid", self.model.render_key()))
                             .striped(true)
                             .num_columns(shown.len() + usize::from(has_row_buttons))
