@@ -15,6 +15,9 @@
 # THIRD_PARTY_NOTICES names the notices file (packaging/notices); without it the
 # script generates one, which needs cargo-about.
 set -euo pipefail
+# Directories the script creates go into the package as they are: never
+# group- or world-writable, whatever umask the caller (a container) has.
+umask 022
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"

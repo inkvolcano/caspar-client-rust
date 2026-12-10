@@ -118,7 +118,43 @@ and OpenGL libraries the window opens at run time, which no linker sees.
 
 It is built on Ubuntu 22.04 so it runs on 22.04 and later. The C++ client
 published one deb per Ubuntu release because it linked that release's Qt; the
-Rust binary links only libc, so one deb serves both.
+Rust binary links only system libraries that keep their names across releases
+(glibc, ALSA, WebKitGTK 4.1), so one deb serves all of them.
+
+### Where it runs
+
+`.github/workflows/linux-distros.yml` installs the packages in fresh
+containers and opens the window under Xvfb (`packaging/linux/distro-test.sh`,
+which also runs locally under Docker). It runs on pull requests that touch
+Linux packaging and weekly.
+
+| Package | Checked on |
+|---|---|
+| deb | Ubuntu 22.04, 24.04, 26.04; Debian 12, 13 |
+| AppImage | Fedora (latest); Ubuntu 22.04 (the glibc floor) |
+| AppImage refuses | AlmaLinux 9 (glibc 2.34), Ubuntu 20.04 (2.31) |
+
+The binary needs **glibc 2.35** or newer (`hypot`, versioned 2.35, is the
+newest symbol it uses), so RHEL 9 and its rebuilds, Debian 11 and Ubuntu 20.04
+are too old. The deb says so through `libc6 (>= 2.35)`; the AppImage's
+`AppRun` checks before starting and says which systems will run it.
+
+The AppImage carries only the client. On Fedora install what it uses first:
+
+```
+sudo dnf install webkit2gtk4.1 alsa-lib mesa-libEGL mesa-libGL mesa-dri-drivers libX11-xcb libXcursor libXrandr libXi libxkbcommon-x11
+```
+
+(`packaging/linux/appimage-runtime.txt` holds this list, and the test installs
+exactly it.)
+
+On every distribution, two things are not package dependencies:
+
+- NDI needs the NDI Runtime (`libndi.so.6`, from NDI Tools for Linux), found on
+  the loader path or in `NDI_RUNTIME_DIR_V6`. Without it the client starts
+  and the NDI panels say the runtime is missing, as on Windows.
+- Live video and preview use `ffmpeg` and `ffprobe`: the ones beside the
+  client, in `CASPARCG_FFMPEG` / `CASPARCG_FFPROBE`, or on the PATH.
 
 ## Shortcuts, icons, uninstall and file types
 
