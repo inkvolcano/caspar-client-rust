@@ -1975,6 +1975,10 @@ pub struct TabLook {
     /// The page's own background (`#tabServer { background-color }`);
     /// `None` for the frame style's.
     pub page: Option<Color32>,
+    /// The line the tab stands on, where Settings > Appearance gives one
+    /// (`QTabWidget::pane { border-top-color }` in `WidgetHeaderCSS`);
+    /// `None` for the theme's.
+    pub line: Option<Color32>,
 }
 
 /// How the panels' `QTabWidget` frames look: the tab bar, its one tab and
@@ -2026,6 +2030,7 @@ impl FrameStyle {
                 text: v.text_color(),
                 outline: v.widgets.noninteractive.bg_stroke.color,
                 page: None,
+                line: None,
             },
             font: egui::TextStyle::Button.resolve(style),
             line_under_tab: false,
@@ -2222,7 +2227,14 @@ impl PanelFrame {
                 egui::Stroke::new(2.0, look.fill),
             );
         }
-        let px = ui.ctx().pixels_per_point().recip();
+        // One device pixel in Flat; in Curve and Light the line is the
+        // pane box's top edge, as wide as its other edges (1 point: Qt
+        // scales `border-width: 1px` alike on every edge).
+        let width = if style.pane_frame.is_some() {
+            1.0
+        } else {
+            ui.ctx().pixels_per_point().recip()
+        };
         // Flat's line runs under the tab as well (it is the pane's top
         // edge); elsewhere the tab stands open into its page.
         let line_from = if style.line_under_tab {
@@ -2230,13 +2242,15 @@ impl PanelFrame {
         } else {
             tab.right()
         };
-        let line = style
-            .pane_frame
-            .map_or(style.bar_line, |pane| pane.border.to_color32());
+        let line = look.line.unwrap_or_else(|| {
+            style
+                .pane_frame
+                .map_or(style.bar_line, |pane| pane.border.to_color32())
+        });
         painter.hline(
             line_from..=self.bar.right(),
-            self.bar.bottom() - px,
-            egui::Stroke::new(px, line),
+            self.bar.bottom() - width / 2.0,
+            egui::Stroke::new(width, line),
         );
         let text_pos = tab.center() - galley.size() / 2.0;
         painter.galley(text_pos, galley, look.text);
@@ -3116,6 +3130,70 @@ mod tests {
             rect.shrink(SIMPLE_MODE_MARGIN)
         );
         assert!(has_title_tab(&Tab::Panel("Inspector".into())));
+    }
+
+    /// The horizontal lines a frame paints, with their colour and width.
+    fn frame_lines(
+        style: &FrameStyle,
+        look: TabLook,
+        pixels_per_point: f32,
+    ) -> Vec<(Color32, f32)> {
+        let ctx = egui::Context::default();
+        ctx.set_pixels_per_point(pixels_per_point);
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(300.0, 200.0))),
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| {
+            let r = Rect::from_min_size(pos2(10.0, 20.0), vec2(200.0, 100.0));
+            let f = PanelFrame::new(r, true, style);
+            f.paint(ui, egui::Id::unique("frame-lines"), "Clock", style, look);
+        });
+        output.textures_delta.clear();
+        output
+            .shapes
+            .iter()
+            .filter_map(|c| match &c.shape {
+                egui::Shape::LineSegment { points, stroke } if points[0].y == points[1].y => {
+                    Some((stroke.color, stroke.width))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_header_line_colour_is_the_line_under_the_tab_not_a_box() {
+        // WidgetHeaderCSS: `QTabWidget::pane { border-top-color }`.
+        let style = crate::theme::Theme::Flat
+            .palette()
+            .frame_style(&egui::Style::default());
+        let mut look = style.tab;
+        look.line = Some(Color32::RED);
+        let lines = frame_lines(&style, look, 1.0);
+        assert!(lines.iter().any(|(c, _)| *c == Color32::RED), "{lines:?}");
+        assert_eq!(look.outline, Color32::TRANSPARENT, "Flat tabs stay unboxed");
+    }
+
+    #[test]
+    fn a_curve_pane_top_edge_is_as_wide_as_its_sides_at_any_scale() {
+        let theme = crate::theme::Theme::Curve;
+        let style = theme
+            .palette()
+            .frame_style(&egui::Style::default())
+            .with_pane(crate::theme::PaneFrame::from_stylesheet(theme.stylesheet()));
+        let lines = frame_lines(&style, style.tab, 2.5);
+        let pane = style.pane_frame.unwrap().border.to_color32();
+        let top: Vec<f32> = lines
+            .iter()
+            .filter(|(c, _)| *c == pane)
+            .map(|(_, w)| *w)
+            .collect();
+        assert!(!top.is_empty(), "{lines:?}");
+        assert!(
+            top.iter().all(|w| *w == 1.0),
+            "1 point, as the box: {top:?}"
+        );
     }
 
     #[test]
