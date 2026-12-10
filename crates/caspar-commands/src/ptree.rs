@@ -390,7 +390,16 @@ struct Node {
 
 struct Parser {
     buf: Vec<u32>,
+    /// Elements open at the current position.
+    depth: usize,
 }
+
+/// How deep elements may nest. A rundown nests about ten levels; RapidXML has
+/// no limit and recurses once per level, so a few hundred kilobytes of nested
+/// tags overflowed the stack and aborted the client (the original crashes the
+/// same way). Deeper input is an error, which also keeps building the tree and
+/// dropping it bounded.
+pub const MAX_DEPTH: usize = 256;
 
 type Fail = (String, usize);
 
@@ -645,6 +654,16 @@ impl Parser {
     }
 
     fn parse_element(&mut self, text: &mut usize) -> Result<Node, Fail> {
+        if self.depth >= MAX_DEPTH {
+            return fail("elements nested too deeply", *text);
+        }
+        self.depth += 1;
+        let element = self.parse_element_at_depth(text);
+        self.depth -= 1;
+        element
+    }
+
+    fn parse_element_at_depth(&mut self, text: &mut usize) -> Result<Node, Fail> {
         let n = *text;
         *text = self.skip(*text, is_node_name);
         if *text == n {
@@ -893,7 +912,7 @@ pub fn read_xml(text: &str) -> Result<Ptree, PtreeError> {
     let mut buf: Vec<u32> = text.chars().map(|c| c as u32).collect();
     // The terminator, and room for the lookahead RapidXML does past it.
     buf.extend_from_slice(&[0; 9]);
-    let mut parser = Parser { buf };
+    let mut parser = Parser { buf, depth: 0 };
     match parser.parse_document() {
         Ok(nodes) => {
             let mut root = Ptree::new();
@@ -911,6 +930,23 @@ pub fn read_xml(text: &str) -> Result<Ptree, PtreeError> {
                 + 1;
             Err(PtreeError::Parse { message, line })
         }
+    }
+}
+
+#[cfg(test)]
+mod depth_tests {
+    use super::*;
+
+    // difference: commands/xml-nesting-limit
+    #[test]
+    fn deeply_nested_elements_are_an_error_not_a_stack_overflow() {
+        let nested =
+            |levels: usize| format!("{}{}", "<item>".repeat(levels), "</item>".repeat(levels));
+        assert!(read_xml(&nested(MAX_DEPTH)).is_ok());
+        let error = read_xml(&nested(MAX_DEPTH + 1)).unwrap_err();
+        assert!(error.to_string().contains("nested too deeply"), "{error}");
+        // Far past what overflowed an 8 MB stack before.
+        assert!(read_xml(&nested(100_000)).is_err());
     }
 }
 

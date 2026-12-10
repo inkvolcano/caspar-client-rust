@@ -10,6 +10,14 @@ Schema, change scripts and field-database compatibility are in `COMPATIBILITY.md
   limit. Qt's SQLite driver passes the path on as it is, so the C++ client
   should not be able to open such a database (not tried against its build). Checked
   by `caspar-client/tests/windows_paths` (item 132). <!-- difference: db/long-database-paths-open-windows -->
+- **A failed query while creating or upgrading the database does not end the
+  client.** The original calls `qFatal("Failed to execute sql query: %s, Error:
+  %s")` there (DatabaseManager.cpp:96, 104, 115, 132, 187, 198) and the process
+  aborts. The port writes the same text at error level (`[C]`), rolls the
+  failed script back, and `Database::initialize` returns the error, which the
+  window shows on its status bar (caspar-core's `open_database`). Kept for now
+  so a damaged or locked database cannot take a show off air; open with nick
+  (docs/decisions-for-nick.md). <!-- difference: db/failed-setup-query-is-not-fatal -->
 
 ## Method parity
 
@@ -28,7 +36,7 @@ counterpart, and why:
   path and leaves a path already in the list to the table's UNIQUE
   constraint, so every reopen of a recent rundown logs `[C] Failed to execute
   sql query: INSERT INTO OpenRecent ... UNIQUE constraint failed` (C++ known
-  issue 39). The port uses `INSERT OR IGNORE`: the list is the same (the path
+  issue 40). The port uses `INSERT OR IGNORE`: the list is the same (the path
   keeps its place), without the critical line venues report as a fault. <!-- difference: db/reopening-recent-rundown-logs-nothing -->
 
 ## Found by the differential test (item 169)
