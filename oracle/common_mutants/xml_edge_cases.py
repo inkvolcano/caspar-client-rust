@@ -22,6 +22,7 @@ cases = [
  "<?xml version='1.0' standalone='yes'?><a/>", "<?xml version='1.0' standalone='no'?><a/>", "<?xml version='1.0' standalone='maybe'?><a/>",
  "<a><!DOC", "<a><!DOCTYPEX", "<a><![CDATA", "<a><!x>", "<a><!", "<a><![CD", "<!DOCTYPE", "<!DOCTYPEa", "<!-",
  "<a>x", "<a>x&amp;", "<a>  ", "<a>x<",
+ "<a\x7f:b/>", "<a:b\x7f/>", "<a\u00d7:b/>", "<a:\u00d7b/>", "<\u00e9:b/>", "<a:\u00e9/>",
  "<_a/>", "<a _b='1'/>", "<a\t/>", "<a>\r\n</a>",
 ]
 with open(sys.argv[1] if len(sys.argv) > 1 else "cases.txt", "w") as f:

@@ -131,14 +131,45 @@ fn starts_scanned_name(c: Option<char>) -> bool {
     c.is_some_and(|c| describe_char(Some(c)) == "[a-zA-Z]")
 }
 
+/// `QXmlUtils::isNCName`'s letters: Qt's tokenizer takes any non-ASCII
+/// character into a name, but the check after it wants a letter (XML 1.0
+/// `Letter`), so `×` (U+00D7) is refused. Unicode letters stand in for
+/// XML 1.0's tables, which date from Unicode 2.0.
+fn is_nc_start(c: char) -> bool {
+    c == '_' || c.is_alphabetic()
+}
+
+/// `QXmlUtils::isNCName`'s other name characters: letters, digits,
+/// combining marks and extenders, `.`, `-` and `_`.
+fn is_nc_char(c: char) -> bool {
+    is_nc_start(c)
+        || c.is_numeric()
+        || matches!(
+            c,
+            '-' | '.'
+                | '\u{b7}'
+                | '\u{2d0}'
+                | '\u{2d1}'
+                | '\u{387}'
+                | '\u{640}'
+                | '\u{e46}'
+                | '\u{ec6}'
+                | '\u{3005}'
+        )
+        || ('\u{300}'..='\u{36f}').contains(&c)
+        || ('\u{3031}'..='\u{3035}').contains(&c)
+        || ('\u{309d}'..='\u{309e}').contains(&c)
+        || ('\u{30fc}'..='\u{30fe}').contains(&c)
+}
+
 /// `QXmlUtils::isNCName` for each part of a qualified name.
 fn is_valid_qualified_name(name: &str) -> bool {
     let valid = |part: &str| {
         let mut chars = part.chars();
         chars
             .next()
-            .is_some_and(|c| c != ':' && !is_invalid_char(c) && is_name_start(c))
-            && chars.all(|c| c != ':' && !is_invalid_char(c) && is_name_char(c))
+            .is_some_and(|c| !is_invalid_char(c) && is_name_start(c) && is_nc_start(c))
+            && chars.all(|c| !is_invalid_char(c) && is_name_char(c) && is_nc_char(c))
     };
     match name.split_once(':') {
         Some((prefix, local)) => valid(prefix) && valid(local),
