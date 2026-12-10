@@ -37,8 +37,8 @@ use caspar_core::events::Event;
 use caspar_core::{DeviceManagerEvent, Subscription};
 use caspar_ops::host::{
     CommandKind, ConfigStore, DeviceInfo, Devices, GroupData, ItemData, ItemId as OpsId,
-    LibraryEntry, OpsEvent, PlayoutType, Rundown as OpsRundown, SheetConnection,
-    Sheets, SheetsProject, SimpleModeProps, TemplateData, TriggerBankSource,
+    LibraryEntry, OpsEvent, PlayoutType, Rundown as OpsRundown, SheetConnection, Sheets,
+    SheetsProject, SimpleModeProps, TemplateData, TriggerBankSource,
 };
 use caspar_ops::media_info_client::MediaInfoClient;
 use caspar_ops::rundown_versions::{RundownVersions, NOT_SAVED};
