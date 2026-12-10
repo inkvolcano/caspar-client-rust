@@ -158,6 +158,7 @@ impl KeyValueDialog {
             window = window.current_pos(pos);
         }
         window.show(ctx, |ui| {
+            let mut value_focused = false;
             egui::Grid::new("key-value-grid")
                 .num_columns(2)
                 .show(ui, |ui| {
@@ -176,6 +177,7 @@ impl KeyValueDialog {
                         value.request_focus();
                         self.focus_value = false;
                     }
+                    value_focused = value.has_focus();
                     ui.end_row();
 
                     ui.label("Mode");
@@ -200,6 +202,11 @@ impl KeyValueDialog {
             // "&OK" after a spacer, focusable: as the first auto-default
             // button after the fields it is the default, so Enter in a field
             // presses it; Alt+O too, and Esc rejects.
+            // Enter in the value box is a new line (a QTextEdit eats
+            // Return), not the default button.
+            if value_focused {
+                ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+            }
             let row = caspar_common::button_box::FixedRow::new()
                 .stretch()
                 .button("&OK");
