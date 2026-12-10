@@ -306,11 +306,12 @@ fn every_crate_uses_qt_tooltips_and_scroll_bars() {
                 continue;
             }
             let text = std::fs::read_to_string(&path).unwrap();
+            // Split so tools/ci/tooltip-check.py does not read these as calls.
             for needle in [
-                ".on_hover_text(",
-                ".on_disabled_hover_text(",
-                ".on_hover_ui(",
-                ".on_disabled_hover_ui(",
+                concat!(".on_", "hover_text("),
+                concat!(".on_", "disabled_hover_text("),
+                concat!(".on_", "hover_ui("),
+                concat!(".on_", "disabled_hover_ui("),
             ] {
                 if text.contains(needle) {
                     bad.push(format!("{}: {needle}", path.display()));
