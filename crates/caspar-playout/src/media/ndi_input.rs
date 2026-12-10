@@ -110,10 +110,10 @@ impl NdiInput {
     pub fn execute_play(&mut self, ctx: &Context) -> Vec<Effect> {
         let c = &self.command;
         // No source and nothing loaded: nothing to play, and no state change.
-        if c.source.trim().is_empty() && !self.state.loaded {
+        if c.source.trim().is_empty() && !self.state.loaded_on(c.channel) {
             return Vec::new();
         }
-        let content = if self.state.loaded {
+        let content = if self.state.loaded_on(c.channel) {
             layer::play_loaded(c.channel, c.videolayer)
         } else {
             amcp::send_command(&self.ndi_command("PLAY"))
@@ -133,7 +133,7 @@ impl NdiInput {
             return Vec::new();
         }
         let out = ctx.send_each(vec![amcp::send_command(&self.ndi_command("LOADBG"))]);
-        self.state.loaded();
+        self.state.loaded(self.command.channel);
         out
     }
 
@@ -175,41 +175,9 @@ impl NdiInput {
     }
 }
 
-/// `NdiInputRules::quoted`: AMCP strings are quoted, with a quote or
-/// backslash inside escaped.
-///
-/// This and [`command`] duplicate the header-only rules owned by the common
-/// rules port; they move there at merge.
-pub fn quoted(source: &str) -> String {
-    format!("\"{}\"", source.replace('\\', "\\\\").replace('"', "\\\""))
-}
-
-/// `NdiInputRules::command`: verb is PLAY or LOADBG; the transition words
-/// are left out when the transition is empty.
-#[allow(clippy::too_many_arguments)]
-pub fn command(
-    verb: &str,
-    channel: i32,
-    videolayer: i32,
-    source: &str,
-    transition: &str,
-    duration: i32,
-    tween: &str,
-    direction: &str,
-    low_bandwidth: bool,
-) -> String {
-    let mut text = format!(
-        "{verb} {channel}-{videolayer} [NDI] {}",
-        quoted(source.trim())
-    );
-    if !transition.is_empty() {
-        text += &format!(" {transition} {duration} {tween} {direction}");
-    }
-    if low_bandwidth {
-        text += " LOW_BANDWIDTH";
-    }
-    text.trim().to_string()
-}
+/// `NdiInputRules::quoted` and `NdiInputRules::command`: the header-only
+/// rules, from the common rules port.
+pub use caspar_common::ndi_input_rules::{command, quoted};
 
 #[cfg(test)]
 mod tests {
@@ -253,7 +221,7 @@ mod tests {
         assert!(!n.state.playing);
         assert!(n.execute(PlayoutType::Load, &ctx(&t)).is_empty());
         assert!(!n.state.loaded);
-        n.state.loaded = true;
+        n.state.loaded(n.command.channel);
         assert_eq!(
             lines(&n.execute(PlayoutType::PlayNow, &ctx(&t)))[0],
             "main: PLAY 1-10"
@@ -261,7 +229,6 @@ mod tests {
     }
 
     /// The command checks of tools/test-ndiinput.cpp, same wording.
-    // difference: playout/ndiinputrules-command-quoted-duplicated-media-ndi
     #[test]
     fn test_ndiinput_commands() {
         let cases = [

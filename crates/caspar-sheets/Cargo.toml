@@ -16,12 +16,18 @@ egui = { workspace = true }
 flate2 = { workspace = true }
 hex = { workspace = true }
 image = { workspace = true }
+log = { workspace = true }
 md-5 = { workspace = true }
 percent-encoding = "2.3.2"
 qtcompat = { path = "../qtcompat", features = ["net"] }
+# Fonts for run sheet text Helvetica lacks (pdf_font); egui reads fonts with it too.
+read-fonts = "0.46"
+# Only for the reason phrase a server sent (net_error::reply_reason).
+hyper = { version = "1", default-features = false }
 regex = { workspace = true }
 reqwest = { workspace = true }
-serde_json = { workspace = true }
+# Only to read which TLS failure a reqwest error holds (net_error).
+rustls = { version = "0.23", default-features = false, features = ["std"] }
 sha1 = { workspace = true }
 sha2 = { workspace = true }
 tokio = { workspace = true, features = [
@@ -35,9 +41,11 @@ tokio = { workspace = true, features = [
 ] }
 
 [dev-dependencies]
+caspar-log = { path = "../caspar-log" }
 caspar-updater = { path = "../caspar-updater" }
 eframe = { workspace = true }
 tempfile = { workspace = true }
+serde_json = { workspace = true }
 
 # md-5 is imported as `md5`, which cargo-machete does not map back.
 [package.metadata.cargo-machete]

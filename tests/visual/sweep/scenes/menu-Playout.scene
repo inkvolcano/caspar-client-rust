@@ -1,0 +1,3 @@
+# The Playout menu opened by a click on its title.
+click menu.Playout
+shot window

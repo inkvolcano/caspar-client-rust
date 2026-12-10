@@ -36,7 +36,11 @@
 //!
 //! Everything else comes back as [`Event`]s for the panels.
 
-use std::collections::BTreeMap;
+// Item 321: a new variant of an event or effect enum must be handled or
+// named as ignored here, never fall into a `_` arm.
+#![deny(clippy::wildcard_enum_match_arm)]
+
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -61,6 +65,15 @@ pub trait Servers: Env {
     fn address_of(&self, _name: &str) -> Option<String> {
         None
     }
+
+    /// `CasparDevice::resolveIpAddress()` on the server of that name: the
+    /// address its OSC comes from. `None` when there is no such server, or
+    /// while its name is still being looked up: this is asked on the
+    /// window's thread every pass, so it must never wait for DNS.
+    fn osc_address_of(&self, name: &str) -> Option<String> {
+        self.address_of(name)
+            .map(|address| caspar_repository::resolve::resolve_ip_address(&address))
+    }
 }
 
 impl Servers for CoreEnv {
@@ -72,6 +85,14 @@ impl Servers for CoreEnv {
         self.devices
             .device_by_name(name)
             .map(|device| device.address())
+    }
+
+    /// The device's own cached resolver (`caspar_amcp::resolve`), asked
+    /// without waiting.
+    fn osc_address_of(&self, name: &str) -> Option<String> {
+        self.devices
+            .device_by_name(name)
+            .and_then(|device| device.try_resolve_ip_address())
     }
 }
 
@@ -218,6 +239,30 @@ pub enum ShotReport {
         /// What the server said.
         update: caspar_onair::osc::MovieOscUpdate,
     },
+    /// An audio copy's `fireProgressEvent`: its `PlaybackProgressEvent`.
+    AudioProgress {
+        /// `command.getChannel()`.
+        channel: i32,
+        /// `command.getVideolayer()`.
+        videolayer: i32,
+        /// The label, or the name when it has none.
+        shown: String,
+        /// What the server said.
+        update: caspar_onair::osc::MovieOscUpdate,
+    },
+    /// A File Recorder copy's `updateOscWidget`: its
+    /// `PlaybackProgressEvent` (layer 0).
+    RecorderProgress {
+        /// `command.getChannel()`.
+        channel: i32,
+        /// The label, or the file name when it has none.
+        shown: String,
+        /// What the server said.
+        update: caspar_onair::RecorderOscUpdate,
+    },
+    /// The hidden widget's `AutoLoopController` tick
+    /// (`AutoLoopCountdownEvent`), for the Activity panel.
+    AutoLoopCountdown(caspar_rundown::autoloop::AutoLoopCountdown),
     /// `setFrozen(on)`.
     Frozen {
         /// The copy's key, unique among the Shotbox's copies.
@@ -242,13 +287,45 @@ struct ShotInfo {
     videolayer: i32,
 }
 
-/// A Shotbox movie's OSC subscription: its server, base channel and layer.
+/// A Shotbox movie's, audio's or recorder's OSC subscription: its server,
+/// base channel and layer, and what it listens for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct ShotMovie {
     key: u64,
     device: String,
     channel: i32,
     videolayer: i32,
+    listens: Listens,
+}
+
+/// Which addresses a row listens on, by its type.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum Listens {
+    /// `RundownMovieWidget`: time, clip, frame rate, name and loop.
+    Movie,
+    /// `RundownAudioWidget`: the movie's five and paused.
+    Audio,
+    /// `RundownFileRecorderWidget`: frame, frame rate and path of the
+    /// consumer writing this file.
+    Recorder { output: String },
+}
+
+impl Listens {
+    /// What `item` listens for, if anything.
+    #[allow(
+        clippy::wildcard_enum_match_arm,
+        reason = "item types, not events: only movie, audio and recorder rows listen"
+    )]
+    fn of(item: &caspar_onair::PlayItem) -> Option<Listens> {
+        match item {
+            caspar_onair::PlayItem::Movie(_) => Some(Listens::Movie),
+            caspar_onair::PlayItem::Audio(_) => Some(Listens::Audio),
+            caspar_onair::PlayItem::FileRecorder(recorder) => Some(Listens::Recorder {
+                output: recorder.command.output.clone(),
+            }),
+            _ => None,
+        }
+    }
 }
 
 /// One rundown's items on air.
@@ -258,6 +335,8 @@ pub struct OnAirHost {
     /// Added to the clock by [`advance`](OnAirHost::advance).
     offset_ms: u64,
     movies: MovieOsc,
+    /// See [`OnAirHost::set_rows_generation`].
+    rows_generation: Option<u64>,
     /// The Shotbox's items: not rundown rows, so on an engine of their own,
     /// keyed by server, channel, layer and name.
     shots: caspar_onair::Engine<u64>,
@@ -293,6 +372,12 @@ pub struct OnAirHost {
     /// Programs a newer run of their item replaced: still reported when
     /// they end, as their `finished` handlers still run.
     orphans: Vec<(Owner, ShellProcess)>,
+    /// What programs that ended reported, found outside a frame by
+    /// [`poll_programs`](OnAirHost::poll_programs), for the next frame.
+    ended: Vec<Event>,
+    /// The rundown the rows belong to: another one (the tab's file was
+    /// opened again) has rows of its own, so the old rows' programs go.
+    rundown: Option<caspar_rundown::RundownId>,
 }
 
 impl Default for OnAirHost {
@@ -327,6 +412,7 @@ impl OnAirHost {
             started: Instant::now(),
             offset_ms: 0,
             movies: MovieOsc::new(registry),
+            rows_generation: None,
             shots: caspar_onair::Engine::new(),
             shot_keys: BTreeMap::new(),
             shot_requests: Vec::new(),
@@ -339,6 +425,8 @@ impl OnAirHost {
             http: BTreeMap::new(),
             shells: BTreeMap::new(),
             orphans: Vec::new(),
+            ended: Vec::new(),
+            rundown: None,
         }
     }
 
@@ -379,6 +467,7 @@ impl OnAirHost {
     ) -> Vec<Event> {
         self.drop_programs_of_gone_rows(rundown);
         let now = self.now_ms();
+        self.playout.set_preview_redirect(outside.preview_redirect);
         let events = self.playout.execute(
             rundown,
             outside.host.as_ref(),
@@ -403,6 +492,7 @@ impl OnAirHost {
         effects: Vec<Effect>,
     ) -> Vec<Event> {
         let now = self.now_ms();
+        self.playout.set_preview_redirect(outside.preview_redirect);
         let (host, env) = (outside.host.as_ref(), outside.servers.as_ref());
         if !effects.is_empty() {
             self.movies_synced = None;
@@ -414,18 +504,32 @@ impl OnAirHost {
         // Qt delivers posted events before timers: otherwise every playing
         // clip's frozen check would find its time standing still.
         let mut shot_outputs = Vec::new();
+        let mut rows = Vec::new();
         for (owner, message) in self.movies.take() {
-            match owner {
-                Owner::Row(item) => events.extend(
-                    self.playout
-                        .movie_osc(rundown, host, env, now, item, message),
-                ),
-                Owner::Shot(key) => {
+            match (owner, message) {
+                // A row's copy is brought up to date once a pass, below.
+                (Owner::Row(item), Heard::Layer(message)) => rows.push((item, message)),
+                (Owner::Row(item), Heard::Recorder(message)) => {
+                    events.extend(self.playout.recorder_osc(rundown, item, message))
+                }
+                (Owner::Shot(key), Heard::Layer(message)) => {
                     shot_outputs.extend(self.shots.movie_osc(key, message, env, now))
+                }
+                (Owner::Shot(key), Heard::Recorder(message)) => {
+                    shot_outputs.extend(self.shots.recorder_osc(key, message))
                 }
             }
         }
+        events.extend(self.playout.movie_osc_all(
+            rundown,
+            host,
+            env,
+            now,
+            self.rows_generation,
+            rows,
+        ));
         events.extend(self.playout.poll(rundown, host, env, now));
+        events.append(&mut self.ended);
         events.extend(self.finished_programs());
         shot_outputs.extend(self.shots.poll(env, now));
         let mut events = self.finish(rundown, outside, events);
@@ -434,10 +538,19 @@ impl OnAirHost {
             .movies_synced
             .is_none_or(|at| at.elapsed() >= MOVIE_RESYNC);
         if stale {
-            self.movies.sync(rundown, outside, &self.shot_movies);
+            self.movies
+                .sync(rundown, outside, &self.shot_movies, self.rows_generation);
             self.movies_synced = Some(Instant::now());
         }
         events
+    }
+
+    /// The rundown's [`CoreRundownVm::tab_rows_generation`](crate::rundown_vm::CoreRundownVm::tab_rows_generation)
+    /// before a [`frame`](Self::frame): the same number as last time means
+    /// the movie rows have not changed. Not set, every resync walks the rows.
+    /// `None` while the tab has edits its rows were not built from yet.
+    pub fn set_rows_generation(&mut self, generation: Option<u64>) {
+        self.rows_generation = generation;
     }
 
     /// Whether [`frame`](Self::frame) has work now with no effects given:
@@ -445,11 +558,21 @@ impl OnAirHost {
     pub fn due(&self) -> bool {
         self.next_deadline().is_some_and(|due| due <= self.now_ms())
             || self.movies.waiting()
-            || !self.shells.is_empty()
-            || !self.orphans.is_empty()
+            || !self.ended.is_empty()
             || self
                 .movies_synced
                 .is_none_or(|at| at.elapsed() >= MOVIE_RESYNC)
+    }
+
+    /// Looks whether a program a Shell Command started has ended, without
+    /// touching the rundown; what it reported waits for the next
+    /// [`frame`](Self::frame), which [`due`](Self::due) then asks for.
+    pub fn poll_programs(&mut self) {
+        if self.shells.is_empty() && self.orphans.is_empty() {
+            return;
+        }
+        let ended = self.finished_programs();
+        self.ended.extend(ended);
     }
 
     /// How long until the next timer of any item, to ask for a repaint then.
@@ -536,11 +659,14 @@ impl OnAirHost {
         rows: impl IntoIterator<Item = &'a caspar_commands::rundown_xml::ItemData>,
     ) {
         let mut movies = Vec::new();
+        let mut present = std::collections::BTreeSet::new();
         for row in rows {
+            present.insert(self.shot_key(row));
             let item = caspar_rundown::ItemData::from(row.clone()).item;
-            let Some(play @ caspar_onair::PlayItem::Movie(_)) =
-                <caspar_commands::Command as PlayoutSource>::play_item(&item)
-            else {
+            let Some(play) = <caspar_commands::Command as PlayoutSource>::play_item(&item) else {
+                continue;
+            };
+            let Some(listens) = Listens::of(&play) else {
                 continue;
             };
             let key = self.shot_key(row);
@@ -553,8 +679,13 @@ impl OnAirHost {
                 device: row.device_name.clone(),
                 channel: base.base_channel(),
                 videolayer: base.videolayer(),
+                listens,
             });
         }
+        // A deleted cell's hidden widget is destroyed with it, timers and
+        // auto-loop included (`clearDelayedCommands`): its slot goes, so a
+        // waiting STOP or the next loop PLAY never fires. Nothing is sent.
+        self.shots.retain(|key| present.contains(&key));
         if movies != self.shot_movies {
             for old in &self.shot_movies {
                 if !movies.iter().any(|movie| movie.key == old.key) {
@@ -597,6 +728,33 @@ impl OnAirHost {
         self.shot_outputs(outside, outputs)
     }
 
+    /// `EventManager::channelCleared` as the Shotbox's hidden widgets hear
+    /// it, fired by a rundown.
+    pub fn shot_channel_cleared(
+        &mut self,
+        outside: &Outside,
+        device: &str,
+        channel: i32,
+        videolayer: i32,
+    ) -> Vec<Event> {
+        let outputs = self.shots.channel_cleared(device, channel, videolayer);
+        self.shot_outputs(outside, outputs)
+    }
+
+    /// `EventManager::channelCleared` as this rundown's widgets hear it,
+    /// fired by another rundown or the Shotbox.
+    pub fn channel_cleared<C: PlayoutSource>(
+        &mut self,
+        rundown: &mut Rundown<C>,
+        outside: &Outside,
+        device: &str,
+        channel: i32,
+        videolayer: i32,
+    ) -> Vec<Event> {
+        let events = self.playout.channel_cleared(device, channel, videolayer);
+        self.finish(rundown, outside, events)
+    }
+
     /// `EventManager::stopAllAutoLoops` as this rundown's widgets hear it.
     pub fn stop_all_auto_loops<C: PlayoutSource>(
         &mut self,
@@ -605,6 +763,43 @@ impl OnAirHost {
     ) -> Vec<Event> {
         let events = self.playout.stop_all_auto_loops();
         self.finish(rundown, outside, events)
+    }
+
+    /// Keeps a report for the window. The reports wait until the window
+    /// next draws, and the on-air work also runs while it is minimized, so
+    /// a movie, audio or recorder progress report, or a countdown, replaces
+    /// the waiting one of its kind for the same layer (a recorder's: the
+    /// same channel): the Activity panel shows only the latest state of each, and
+    /// the queue stays one report per layer however long the window is
+    /// away. (The C++ widgets fire straight into the panel; nothing waits.)
+    fn push_shot_report(&mut self, report: ShotReport) {
+        let layer = |r: &ShotReport| match r {
+            ShotReport::Progress {
+                channel,
+                videolayer,
+                ..
+            } => Some((0, *channel, *videolayer)),
+            ShotReport::AudioProgress {
+                channel,
+                videolayer,
+                ..
+            } => Some((1, *channel, *videolayer)),
+            // A recorder reports for its whole channel (layer 0).
+            ShotReport::RecorderProgress { channel, .. } => Some((2, *channel, 0)),
+            ShotReport::AutoLoopCountdown(c) => Some((3, c.channel, c.videolayer)),
+            ShotReport::Frozen { .. } => None,
+        };
+        if let Some(key) = layer(&report) {
+            if let Some(waiting) = self
+                .shot_reports
+                .iter_mut()
+                .find(|waiting| layer(waiting) == Some(key))
+            {
+                *waiting = report;
+                return;
+            }
+        }
+        self.shot_reports.push(report);
     }
 
     /// Writes a Shotbox item's commands, does what its control effects ask
@@ -625,9 +820,19 @@ impl OnAirHost {
                     ControlEffect::ExecutePlayoutCommand(_)
                     | ControlEffect::RundownGoTo { .. }
                     | ControlEffect::StopAllAutoLoops => self.shot_requests.push(effect),
-                    effect => {
+                    effect @ ControlEffect::GpoTrigger { .. }
+                    | effect @ ControlEffect::Osc(_)
+                    | effect @ ControlEffect::HttpGet { .. }
+                    | effect @ ControlEffect::HttpPost { .. }
+                    | effect @ ControlEffect::ShellRun(_)
+                    | effect @ ControlEffect::ShellKill
+                    | effect @ ControlEffect::Statusbar(_)
+                    | effect @ ControlEffect::LogResponse { .. } => {
                         events.extend(self.local_control(Owner::Shot(item), outside, &effect))
                     }
+                    // Ignored: the engine turns it into
+                    // `Output::ChannelCleared` (below).
+                    ControlEffect::ChannelCleared { .. } => {}
                 },
                 Output::TimerFailed { message, .. } => {
                     events.push(Event::Fault {
@@ -635,11 +840,49 @@ impl OnAirHost {
                         message,
                     });
                 }
+                Output::AutoLoopCountdown(countdown) => {
+                    self.push_shot_report(ShotReport::AutoLoopCountdown(countdown));
+                }
                 Output::MovieProgress { item, update } => {
                     if let Some(info) = self.shot_info.get(&item) {
-                        self.shot_reports.push(ShotReport::Progress {
+                        self.push_shot_report(ShotReport::Progress {
                             channel: info.channel,
                             videolayer: info.videolayer,
+                            shown: info.shown.clone(),
+                            update,
+                        });
+                    }
+                }
+                // A Shotbox Clear Output's `fireChannelClearedEvent`: the
+                // copies' own loops stopped; the rundowns hear it too.
+                Output::ChannelCleared {
+                    device,
+                    channel,
+                    videolayer,
+                } => events.push(Event::Rundown(Effect::ChannelCleared {
+                    device,
+                    channel,
+                    videolayer,
+                })),
+                // `fireDurationChangedEvent` goes through the EventManager,
+                // so a Shotbox copy's group reaches the Duration panel too.
+                Output::DurationChanged { duration } => {
+                    events.push(Event::Rundown(Effect::DurationChanged { duration }))
+                }
+                Output::AudioProgress { item, update, .. } => {
+                    if let Some(info) = self.shot_info.get(&item) {
+                        self.push_shot_report(ShotReport::AudioProgress {
+                            channel: info.channel,
+                            videolayer: info.videolayer,
+                            shown: info.shown.clone(),
+                            update,
+                        });
+                    }
+                }
+                Output::RecorderProgress { item, update } => {
+                    if let Some(info) = self.shot_info.get(&item) {
+                        self.push_shot_report(ShotReport::RecorderProgress {
+                            channel: info.channel,
                             shown: info.shown.clone(),
                             update,
                         });
@@ -664,7 +907,13 @@ impl OnAirHost {
                         on,
                     });
                 }
-                _ => {}
+                // Ignored: the row's own displays and the autoplay hand-over
+                // belong to a rundown the copy is not in.
+                Output::AutoPlay { .. }
+                | Output::GroupPlay { .. }
+                | Output::MarkUsed { .. }
+                | Output::Progress { .. }
+                | Output::Recording { .. } => {}
             }
         }
         events
@@ -708,7 +957,8 @@ impl OnAirHost {
                         }
                     }
                 }
-                _ => {}
+                // Passed on to the window as they are.
+                Event::Rundown(_) | Event::Item(_) | Event::Fault { .. } => {}
             }
             out.push(event);
         }
@@ -755,12 +1005,28 @@ impl OnAirHost {
                 // F10, F11, F12).
                 Control::PassOnThen(events)
             }
-            effect => Control::Done(self.local_control(Owner::Row(item), outside, effect)),
+            effect @ ControlEffect::GpoTrigger { .. }
+            | effect @ ControlEffect::Osc(_)
+            | effect @ ControlEffect::HttpGet { .. }
+            | effect @ ControlEffect::HttpPost { .. }
+            | effect @ ControlEffect::ShellRun(_)
+            | effect @ ControlEffect::ShellKill
+            | effect @ ControlEffect::Statusbar(_)
+            | effect @ ControlEffect::LogResponse { .. } => {
+                Control::Done(self.local_control(Owner::Row(item), outside, effect))
+            }
+            // The engine turns it into `Output::ChannelCleared`; it never
+            // comes out as a control effect.
+            ControlEffect::ChannelCleared { .. } => Control::Done(Vec::new()),
         }
     }
 
     /// The control effects that need no rundown: GPO, OSC, HTTP, programs,
     /// status lines and the HTTP log, for a row or a Shotbox copy.
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a Shell Command row with Wait for finish blocks the window on purpose, as the original blocks its GUI thread; without it the program runs on and is polled"
+    )]
     fn local_control(
         &mut self,
         owner: Owner,
@@ -786,14 +1052,33 @@ impl OnAirHost {
                 };
                 // Resolving the address can block on DNS, so the sending
                 // happens on a thread of its own, in the order decided.
-                osc_output(OscOut {
+                let queued = osc_output(OscOut {
                     address: send.address.clone(),
                     port: send.port,
                     path: send.path.clone(),
                     value,
                     use_bundle: send.use_bundle,
                 });
-                Vec::new()
+                match queued {
+                    Ok(()) => Vec::new(),
+                    // The original sends from the item itself, so every cue
+                    // is tried; here the operator is told this one was not.
+                    Err(error) => {
+                        log::error!(
+                            "OSC Output to {}:{} not sent: {error}",
+                            send.address,
+                            send.port
+                        );
+                        vec![Event::Rundown(Effect::Statusbar {
+                            message: format!(
+                                "OSC Output to {}:{} not sent: {error}",
+                                send.address, send.port
+                            ),
+                            timeout_ms: 3000,
+                            error: true,
+                        })]
+                    }
+                }
             }
             ControlEffect::Statusbar(message) => vec![Event::Rundown(control_status(message))],
             // request.sendGet(url, httpData) / sendPost: the reply goes to
@@ -811,9 +1096,10 @@ impl OnAirHost {
                 let _inside = runtime.enter();
                 // The reply is logged by the request itself; its handle is
                 // not needed.
-                drop(match effect {
-                    ControlEffect::HttpGet { .. } => request.send_get(url, &query),
-                    _ => request.send_post(url, &query),
+                drop(if matches!(effect, ControlEffect::HttpGet { .. }) {
+                    request.send_get(url, &query)
+                } else {
+                    request.send_post(url, &query)
                 });
                 Vec::new()
             }
@@ -834,23 +1120,17 @@ impl OnAirHost {
                 self.owner_events(owner, effects)
             }
             // executeStop on an item whose program is still going kills it.
+            // Its status line is the item's own Statusbar effect, right
+            // after this one. A program already seen to end (its output
+            // still being read) is not killed: its `finished` handler is
+            // reported when the output is in.
             ControlEffect::ShellKill => {
-                let Some((command_line, process)) = self.shells.get_mut(&owner) else {
-                    return Vec::new();
-                };
-                // Already ended: its `finished` handler runs, nothing is
-                // killed.
-                if let Some(effects) = process.try_finish() {
-                    self.shells.remove(&owner);
-                    self.set_shell_running(owner, false);
-                    return self.owner_events(owner, effects);
+                if let Some((_, process)) = self.shells.get_mut(&owner) {
+                    if !process.has_ended() {
+                        process.kill();
+                    }
                 }
-                process.kill();
-                vec![Event::Rundown(Effect::Statusbar {
-                    message: format!("Shell: killed \"{command_line}\""),
-                    timeout_ms: 0,
-                    error: false,
-                })]
+                Vec::new()
             }
             // HttpResponseLog::getInstance().logResponse(...): the HTTP log
             // panel shows it.
@@ -868,6 +1148,9 @@ impl OnAirHost {
             ControlEffect::StopAllAutoLoops
             | ControlEffect::RundownGoTo { .. }
             | ControlEffect::ExecutePlayoutCommand(_) => Vec::new(),
+            // The engine turns it into `Output::ChannelCleared`; it never
+            // comes out as a control effect.
+            ControlEffect::ChannelCleared { .. } => Vec::new(),
         }
     }
 
@@ -878,8 +1161,15 @@ impl OnAirHost {
     /// handlers never run. Kept, they would run on with no row left whose
     /// Stop reaches them.
     fn drop_programs_of_gone_rows<C: PlayoutSource>(&mut self, rundown: &Rundown<C>) {
-        let gone =
-            |owner: &Owner| matches!(owner, Owner::Row(item) if !rundown.tree().contains(*item));
+        // Another rundown in the tab (its file opened again) numbers its
+        // rows afresh: none of the old rows' programs are its rows'.
+        let same = self
+            .rundown
+            .replace(rundown.id())
+            .is_none_or(|old| old == rundown.id());
+        let gone = |owner: &Owner| matches!(owner, Owner::Row(item) if !same || !rundown.tree().contains(*item));
+        // Its HTTP client goes with the widget too.
+        self.http.retain(|owner, _| !gone(owner));
         let dropped: Vec<Owner> = self.shells.keys().copied().filter(gone).collect();
         for owner in dropped {
             self.shells.remove(&owner);
@@ -918,16 +1208,25 @@ impl OnAirHost {
     /// found.
     fn finished_programs(&mut self) -> Vec<Event> {
         let mut finished = Vec::new();
+        let mut stopped = Vec::new();
         let ended: Vec<Owner> = self
             .shells
             .iter_mut()
             .filter_map(|(&owner, (_, process))| {
+                // Seen to end: no longer running for Stop
+                // (`state() == NotRunning`), even while its output is read.
+                if process.has_ended() {
+                    stopped.push(owner);
+                }
                 process.try_finish().map(|effects| {
                     finished.push((owner, effects));
                     owner
                 })
             })
             .collect();
+        for owner in stopped {
+            self.set_shell_running(owner, false);
+        }
         for owner in ended {
             self.shells.remove(&owner);
             self.set_shell_running(owner, false);
@@ -959,13 +1258,13 @@ struct OscOut {
 
 /// Sends `message` on the OSC Output thread, started on first use: one
 /// thread for every item, so messages leave in the order they were decided
-/// and a slow DNS lookup never holds up the window.
-fn osc_output(message: OscOut) {
-    use std::sync::mpsc::{channel, Sender};
-    use std::sync::OnceLock;
-    static QUEUE: OnceLock<Mutex<Sender<OscOut>>> = OnceLock::new();
-    let queue = QUEUE.get_or_init(|| {
-        let (sender, receiver) = channel::<OscOut>();
+/// and a slow DNS lookup never holds up the window. `Err` says why the
+/// message could not be queued (the thread could not start); the next
+/// message tries to start it again.
+fn osc_output(message: OscOut) -> Result<(), String> {
+    use std::sync::mpsc::Sender;
+    static QUEUE: Mutex<Option<Sender<OscOut>>> = Mutex::new(None);
+    queue_osc_output(&QUEUE, message, |receiver| {
         std::thread::Builder::new()
             .name("osc-output".into())
             .spawn(move || {
@@ -981,10 +1280,75 @@ fn osc_output(message: OscOut) {
                     }
                 }
             })
-            .expect("start the OSC Output thread");
-        Mutex::new(sender)
-    });
-    let _ = lock(queue).send(message);
+            .map(drop)
+    })
+}
+
+/// The queueing of [`osc_output`], with the thread start passed in. A start
+/// that failed is not kept, and a queue whose thread is gone is replaced, so
+/// a moment without threads costs only the messages sent during it.
+fn queue_osc_output<T>(
+    queue: &Mutex<Option<std::sync::mpsc::Sender<T>>>,
+    message: T,
+    start: impl Fn(std::sync::mpsc::Receiver<T>) -> std::io::Result<()>,
+) -> Result<(), String> {
+    let mut queue = lock(queue);
+    let mut message = message;
+    // Twice at most: the first send can find the old thread gone.
+    for _ in 0..2 {
+        if queue.is_none() {
+            let (sender, receiver) = std::sync::mpsc::channel();
+            start(receiver).map_err(|error| error.to_string())?;
+            *queue = Some(sender);
+        }
+        let Some(sender) = queue.as_ref() else {
+            break;
+        };
+        match sender.send(message) {
+            Ok(()) => return Ok(()),
+            Err(std::sync::mpsc::SendError(back)) => {
+                message = back;
+                *queue = None;
+            }
+        }
+    }
+    Err("the OSC Output thread stopped".to_string())
+}
+
+#[cfg(test)]
+mod osc_output_tests {
+    use super::*;
+    use std::cell::Cell;
+    use std::sync::mpsc::{Receiver, Sender};
+
+    #[test]
+    fn a_thread_that_could_not_start_is_tried_again_with_the_next_message() {
+        let queue: Mutex<Option<Sender<i32>>> = Mutex::new(None);
+        let kept: Mutex<Option<Receiver<i32>>> = Mutex::new(None);
+        let fail = Cell::new(true);
+        let start = |receiver: Receiver<i32>| {
+            if fail.get() {
+                return Err(std::io::Error::other("no threads"));
+            }
+            *lock(&kept) = Some(receiver);
+            Ok(())
+        };
+        let error = queue_osc_output(&queue, 1, start).unwrap_err();
+        assert!(error.contains("no threads"), "{error}");
+        assert!(lock(&queue).is_none(), "a failed start is not kept");
+
+        fail.set(false);
+        queue_osc_output(&queue, 2, start).unwrap();
+        queue_osc_output(&queue, 3, start).unwrap();
+        let received: Vec<i32> = lock(&kept).as_ref().unwrap().try_iter().collect();
+        assert_eq!(received, [2, 3]);
+
+        // The thread ended: the next message starts a new one.
+        *lock(&kept) = None;
+        queue_osc_output(&queue, 4, start).unwrap();
+        let received: Vec<i32> = lock(&kept).as_ref().unwrap().try_iter().collect();
+        assert_eq!(received, [4]);
+    }
 }
 
 /// An item's own effects (the shell process's ends) as the events the
@@ -996,7 +1360,20 @@ fn playout_events(item: ItemId, effects: Vec<caspar_playout::Effect>) -> Vec<Eve
             caspar_playout::Effect::Control(effect) => {
                 Some(Event::Item(Output::Control { item, effect }))
             }
-            _ => None,
+            // Ignored: a program's end reports only control effects (its
+            // status line and HTTP log entry); the item's timers and sends
+            // are the engine's, which made them already.
+            caspar_playout::Effect::Send(_)
+            | caspar_playout::Effect::Cancel(_)
+            | caspar_playout::Effect::SchedulePlayAndStop { .. }
+            | caspar_playout::Effect::ScheduleUpdate { .. }
+            | caspar_playout::Effect::AutoLoopRestart { .. }
+            | caspar_playout::Effect::AutoLoopStop
+            | caspar_playout::Effect::FireAutoPlay
+            | caspar_playout::Effect::MarkUsed
+            | caspar_playout::Effect::StartProgress { .. }
+            | caspar_playout::Effect::StopProgress
+            | caspar_playout::Effect::DurationChanged { .. } => None,
         })
         .collect()
 }
@@ -1015,24 +1392,75 @@ struct MovieOsc {
     registry: Arc<OscSubscriptionRegistry>,
     /// Address -> the subscription and the rows listening on it.
     subscriptions: BTreeMap<String, (OscSubscription, Listeners)>,
-    queue: Arc<Mutex<Vec<(Owner, MovieOscMessage)>>>,
+    queue: Arc<Mutex<Vec<(Owner, Heard)>>>,
+    /// The listening rows (row, server, channel, layer, what it hears) as
+    /// of a
+    /// [`CoreRundownVm::tab_rows_generation`](crate::rundown_vm::CoreRundownVm::tab_rows_generation),
+    /// so the twice-a-second resync does not walk every row of a large
+    /// rundown when none changed.
+    rows: Option<(u64, Vec<ListeningRow>)>,
+    /// What the subscriptions were last made from: the rows' generation,
+    /// the Shotbox movies and each server's address. A resync that finds
+    /// the same leaves them as they are (making every address again cost
+    /// thousands of allocations twice a second with a large show).
+    made_from: Option<(u64, Vec<ShotMovie>, Addresses)>,
 }
+
+/// One message a row heard: on its layer (a movie's or an audio row's), or
+/// on its file consumer (a recorder's).
+#[derive(Debug, Clone, PartialEq)]
+enum Heard {
+    Layer(MovieOscMessage),
+    Recorder(caspar_onair::RecorderOscMessage),
+}
+
+/// Each server's name and address, as the subscriptions were made with.
+type Addresses = Vec<(String, Option<String>)>;
+
+/// A listening row's row, server, channel, layer and what it hears.
+type ListeningRow = (ItemId, String, i32, i32, Listens);
+
+/// The addresses one kind of row listens on, and which part each is.
+type Paths = Vec<(String, Part)>;
 
 /// The rows (and Shotbox copies) listening on one address.
 type Listeners = Arc<Mutex<Vec<Owner>>>;
 
-/// Which of the four addresses: the order of `osc::filters`.
-#[derive(Clone, Copy)]
+/// Which address: the four of `osc::filters`, in their order,
+/// `osc::loop_filter`, `osc::paused_filter` (audio rows), and the three of
+/// `osc::recorder_filters`.
+#[derive(Clone, Copy, Debug)]
 enum Part {
     Time,
     Clip,
     Fps,
     Name,
+    Loop,
+    Paused,
+    RecorderFrame,
+    RecorderFps,
+    RecorderPath,
 }
 
 /// The message a widget's slot reads from the arguments, `None` when there
 /// are too few (the original would assert in `QList::at`).
-fn message(part: Part, arguments: &[OscValue]) -> Option<MovieOscMessage> {
+fn message(part: Part, arguments: &[OscValue]) -> Option<Heard> {
+    use caspar_onair::RecorderOscMessage as R;
+    let at = |i: usize| arguments.get(i);
+    Some(Heard::Recorder(match part {
+        // `fileModel.setTime(arguments.at(0).toInt())`.
+        Part::RecorderFrame => R::Frame(at(0)?.to_int()),
+        // `toDouble()` of the first value: the consumer sends one.
+        Part::RecorderFps => R::FramesPerSecond(at(0)?.to_double()),
+        Part::RecorderPath => R::Path(at(0)?.to_qstring()),
+        layer @ (Part::Time | Part::Clip | Part::Fps | Part::Name | Part::Loop | Part::Paused) => {
+            return layer_message(layer, arguments).map(Heard::Layer)
+        }
+    }))
+}
+
+/// A layer message (movie and audio rows).
+fn layer_message(part: Part, arguments: &[OscValue]) -> Option<MovieOscMessage> {
     let at = |i: usize| arguments.get(i);
     Some(match part {
         Part::Time => MovieOscMessage::Time {
@@ -1048,6 +1476,9 @@ fn message(part: Part, arguments: &[OscValue]) -> Option<MovieOscMessage> {
             at(1).map(|divisor| divisor.to_double()),
         )),
         Part::Name => MovieOscMessage::Name(at(0)?.to_qstring()),
+        Part::Loop => MovieOscMessage::Loop(at(0)?.to_bool()),
+        Part::Paused => MovieOscMessage::Paused(at(0)?.to_bool()),
+        Part::RecorderFrame | Part::RecorderFps | Part::RecorderPath => return None,
     })
 }
 
@@ -1063,6 +1494,8 @@ impl MovieOsc {
             registry,
             subscriptions: BTreeMap::new(),
             queue: Arc::default(),
+            rows: None,
+            made_from: None,
         }
     }
 
@@ -1070,7 +1503,7 @@ impl MovieOsc {
         !lock(&self.queue).is_empty()
     }
 
-    fn take(&mut self) -> Vec<(Owner, MovieOscMessage)> {
+    fn take(&mut self) -> Vec<(Owner, Heard)> {
         std::mem::take(&mut *lock(&self.queue))
     }
 
@@ -1081,44 +1514,132 @@ impl MovieOsc {
     /// Follows the rows: every movie row whose server the device manager
     /// has (`getDeviceByName(...) == NULL` subscribes nothing) listens on
     /// its four addresses, with the server's resolved address. So does
-    /// every Shotbox movie in `shots`.
+    /// every Shotbox movie in `shots`. Each also listens on its layer's
+    /// `foreground/loop` (`loopSubscription`).
     fn sync<C: PlayoutSource>(
         &mut self,
         rundown: &Rundown<C>,
         outside: &Outside,
         shots: &[ShotMovie],
+        generation: Option<u64>,
     ) {
-        let mut wanted: BTreeMap<String, (Part, Vec<Owner>)> = BTreeMap::new();
-        let mut listen = |owner: Owner, device: &str, channel: i32, videolayer: i32| {
-            let Some(address) = outside.servers.address_of(device) else {
-                return;
-            };
-            let ip = caspar_repository::resolve::resolve_ip_address(&address);
-            let filters = caspar_onair::osc::filters(&ip, channel, videolayer);
-            for (path, part) in
-                filters
-                    .into_iter()
-                    .zip([Part::Time, Part::Clip, Part::Fps, Part::Name])
-            {
-                wanted
-                    .entry(path)
-                    .or_insert((part, Vec::new()))
-                    .1
-                    .push(owner);
+        // The movie rows are walked again only when the tab's rows changed.
+        let known = matches!(
+            (&self.rows, generation),
+            (Some((at, _)), Some(now)) if *at == now && now != u64::MAX
+        );
+        if !known {
+            let tree = rundown.tree();
+            let rows = tree
+                .all()
+                .into_iter()
+                .filter_map(|id| {
+                    let item = tree.item(id);
+                    let listens = C::play_item(item).as_ref().and_then(Listens::of)?;
+                    Some((
+                        id,
+                        item.device_name.clone(),
+                        item.command.channel(),
+                        item.command.videolayer(),
+                        listens,
+                    ))
+                })
+                .collect();
+            // Without a generation the rows are walked again next time.
+            self.rows = Some((generation.unwrap_or(u64::MAX), rows));
+        }
+        // The servers the rows and Shotbox movies play on, and where each is.
+        let mut addresses: Addresses = Vec::new();
+        let devices = self
+            .rows
+            .iter()
+            .flat_map(|(_, rows)| rows.iter().map(|row| row.1.as_str()))
+            .chain(shots.iter().map(|shot| shot.device.as_str()));
+        for device in devices {
+            if !addresses.iter().any(|(name, _)| name == device) {
+                addresses.push((device.to_string(), outside.servers.address_of(device)));
             }
-        };
-        let tree = rundown.tree();
-        for id in tree.all() {
-            let item = tree.item(id);
-            let Some(caspar_onair::PlayItem::Movie(_)) = C::play_item(item) else {
-                continue;
+        }
+        let at = self.rows.as_ref().map_or(u64::MAX, |(at, _)| *at);
+        if at != u64::MAX
+            && self
+                .made_from
+                .as_ref()
+                .is_some_and(|(made_at, made_shots, made_addresses)| {
+                    *made_at == at && made_shots == shots && *made_addresses == addresses
+                })
+        {
+            return;
+        }
+        self.made_from = Some((at, shots.to_vec(), addresses));
+        let mut wanted: BTreeMap<String, (Part, Vec<Owner>)> = BTreeMap::new();
+        let mut ips: HashMap<String, Option<String>> = HashMap::new();
+        // Many rows share a server, channel, layer and kind: their addresses
+        // are made once a sync.
+        let mut made: HashMap<(String, i32, i32, Listens), Paths> = HashMap::new();
+        let mut listen =
+            |owner: Owner, device: &str, channel: i32, videolayer: i32, listens: &Listens| {
+                let key = (device.to_string(), channel, videolayer, listens.clone());
+                if let Some(paths) = made.get(&key) {
+                    for (path, part) in paths {
+                        match wanted.get_mut(path) {
+                            Some((_, owners)) => owners.push(owner),
+                            None => {
+                                wanted.insert(path.clone(), (*part, vec![owner]));
+                            }
+                        }
+                    }
+                    return;
+                }
+                // Each server is asked once a sync, and many rows share a
+                // server. A name still being looked up subscribes once it
+                // resolved (a later sync); the lookup never holds up the
+                // window.
+                let ip = ips
+                    .entry(device.to_string())
+                    .or_insert_with(|| outside.servers.osc_address_of(device));
+                let Some(ip) = ip.clone() else {
+                    return;
+                };
+                let paths: Vec<(String, Part)> = match listens {
+                    Listens::Movie | Listens::Audio => {
+                        let mut paths: Vec<(String, Part)> =
+                            caspar_onair::osc::filters(&ip, channel, videolayer)
+                                .into_iter()
+                                .zip([Part::Time, Part::Clip, Part::Fps, Part::Name])
+                                .collect();
+                        if *listens == Listens::Audio {
+                            paths.push((
+                                caspar_onair::osc::paused_filter(&ip, channel, videolayer),
+                                Part::Paused,
+                            ));
+                        }
+                        paths.push((
+                            caspar_onair::osc::loop_filter(&ip, channel, videolayer),
+                            Part::Loop,
+                        ));
+                        paths
+                    }
+                    Listens::Recorder { output } => {
+                        caspar_onair::osc::recorder_filters(&ip, channel, output)
+                            .into_iter()
+                            .zip([Part::RecorderFrame, Part::RecorderFps, Part::RecorderPath])
+                            .collect()
+                    }
+                };
+                for (path, part) in &paths {
+                    wanted
+                        .entry(path.clone())
+                        .or_insert((*part, Vec::new()))
+                        .1
+                        .push(owner);
+                }
+                made.insert(key, paths);
             };
-            listen(
-                Owner::Row(id),
-                &item.device_name,
-                item.command.channel(),
-                item.command.videolayer(),
-            );
+        for (id, device, channel, videolayer, listens) in
+            self.rows.iter().flat_map(|(_, rows)| rows)
+        {
+            listen(Owner::Row(*id), device, *channel, *videolayer, listens);
         }
         for shot in shots {
             listen(
@@ -1126,6 +1647,7 @@ impl MovieOsc {
                 &shot.device,
                 shot.channel,
                 shot.videolayer,
+                &shot.listens,
             );
         }
         self.subscriptions
@@ -1187,7 +1709,7 @@ mod movie_osc_tests {
 
     #[test]
     fn the_frame_rate_divides_by_the_servers_denominator() {
-        let fps = |arguments: &[OscValue]| match message(Part::Fps, arguments) {
+        let fps = |arguments: &[OscValue]| match layer_message(Part::Fps, arguments) {
             Some(MovieOscMessage::FramesPerSecond(fps)) => fps,
             other => panic!("{other:?}"),
         };
@@ -1196,6 +1718,42 @@ mod movie_osc_tests {
         assert!((ntsc - 59.94).abs() < 0.001, "{ntsc}");
         assert_eq!(fps(&[OscValue::Int(50), OscValue::Int(1)]), 50.0);
         assert_eq!(fps(&[OscValue::Int(25)]), 25.0);
-        assert_eq!(message(Part::Fps, &[]), None);
+        assert_eq!(layer_message(Part::Fps, &[]), None);
+    }
+
+    #[test]
+    fn the_loop_flag_is_read_as_a_qvariant_bool() {
+        assert_eq!(
+            layer_message(Part::Loop, &[OscValue::Bool(true)]),
+            Some(MovieOscMessage::Loop(true))
+        );
+        assert_eq!(
+            layer_message(Part::Loop, &[OscValue::Int(0)]),
+            Some(MovieOscMessage::Loop(false))
+        );
+        assert_eq!(layer_message(Part::Loop, &[]), None);
+    }
+
+    #[test]
+    fn audio_rows_hear_paused_and_recorders_their_frame_rate_and_path() {
+        use caspar_onair::RecorderOscMessage as R;
+        assert_eq!(
+            message(Part::Paused, &[OscValue::Bool(true)]),
+            Some(Heard::Layer(MovieOscMessage::Paused(true)))
+        );
+        // `toInt()`: a double frame count rounds.
+        assert_eq!(
+            message(Part::RecorderFrame, &[OscValue::Double(249.6)]),
+            Some(Heard::Recorder(R::Frame(250)))
+        );
+        assert_eq!(
+            message(Part::RecorderFps, &[OscValue::Int(50)]),
+            Some(Heard::Recorder(R::FramesPerSecond(50.0)))
+        );
+        assert_eq!(
+            message(Part::RecorderPath, &[OscValue::String("Out.mxf".into())]),
+            Some(Heard::Recorder(R::Path("Out.mxf".into())))
+        );
+        assert_eq!(message(Part::RecorderFrame, &[]), None);
     }
 }

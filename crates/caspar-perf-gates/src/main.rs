@@ -4,7 +4,7 @@
 //! perf-gates run --out head.json [--client target/release/caspar-client]
 //!                [--label head] [--commit abc1234] [--rounds 5]
 //!                [--quick-rounds 15] [--osc-seconds 10] [--idle-seconds 30]
-//!                [--only rundown,library,osc,startup,idle]
+//!                [--only rundown,library,osc,startup,idle,coldstart,size]
 //! perf-gates compare --head head.json [--head head2.json]
 //!                    [--base base.json ...] [--summary report.md]
 //!                    [--failed-workloads failed.txt]
@@ -12,9 +12,11 @@
 //!                    [--render HISTORY.md] [--last 60]
 //!                    [--baseline nightly --baseline-out base.json]
 //! perf-gates osc-sender --port N --frames N
+//! perf-gates alloc-window [--sample N]
 //! ```
 //!
 //! `compare` exits with 1 when a gate fails, 2 on a usage or input error.
+#![deny(missing_docs)]
 #![forbid(unsafe_code)]
 
 use std::collections::BTreeMap;
@@ -25,9 +27,25 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use caspar_perf_gates::gates::{compare, failed_workloads, report};
 use caspar_perf_gates::history;
 use caspar_perf_gates::results::Results;
-use caspar_perf_gates::work::{library, osc, rundown, window};
+use caspar_perf_gates::work::{alloc, library, osc, rundown, size, window};
 
-const WORKLOADS: &[&str] = &["rundown", "library", "osc", "startup", "idle"];
+/// Counts allocations per thread for the `alloc` workload
+/// (`caspar_perf::counting_alloc`); costs two thread-local adds per
+/// allocation in the other workloads.
+#[global_allocator]
+static ALLOCATOR: caspar_perf::counting_alloc::CountingAlloc =
+    caspar_perf::counting_alloc::CountingAlloc;
+
+const WORKLOADS: &[&str] = &[
+    "rundown",
+    "library",
+    "osc",
+    "startup",
+    "idle",
+    "coldstart",
+    "alloc",
+    "size",
+];
 
 /// `--name value` options; a name may repeat.
 struct Options(BTreeMap<String, Vec<String>>);
@@ -65,7 +83,7 @@ impl Options {
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some((command, rest)) = args.split_first() else {
-        eprintln!("usage: perf-gates run|compare|history|osc-sender [options] (see docs/performance-gates.md)");
+        eprintln!("usage: perf-gates run|compare|history|osc-sender|alloc-window [options] (see docs/performance-gates.md)");
         return ExitCode::from(2);
     };
     let options = match Options::parse(rest) {
@@ -80,6 +98,10 @@ fn main() -> ExitCode {
         "compare" => compare_command(&options),
         "history" => history_command(&options).map(|()| true),
         "osc-sender" => osc_sender(&options).map(|()| true),
+        "alloc-window" => options
+            .number("sample", 0)
+            .and_then(alloc::child_main)
+            .map(|()| true),
         other => Err(format!("unknown command {other:?}")),
     };
     match outcome {
@@ -162,7 +184,30 @@ fn run(options: &Options) -> Result<(), String> {
             results.add("osc_50hz_cpu_ms_per_s", [o.cpu_ms_per_s]);
         }
     }
-    let window = wanted("startup") || wanted("idle");
+    if wanted("size") {
+        if client.exists() {
+            eprintln!("perf-gates: measuring {} stripped", client.display());
+            results.add("client_binary_mib", size::run(&client, dir)?);
+        } else {
+            eprintln!("perf-gates: size skipped, {} not found", client.display());
+        }
+    }
+    if wanted("alloc") {
+        let program = std::env::current_exe().map_err(|e| e.to_string())?;
+        let alloc_rounds = options.number("alloc-rounds", 2)? as usize;
+        eprintln!("perf-gates: allocations per frame, idle/scroll/OSC x{alloc_rounds}");
+        let outcomes = alloc::run(&program, alloc_rounds)?;
+        for o in &outcomes {
+            eprintln!("perf-gates: {}", o.line());
+        }
+        results.add("frame_allocs_idle", outcomes.iter().map(|o| o.idle.allocs));
+        results.add(
+            "frame_allocs_scroll",
+            outcomes.iter().map(|o| o.scroll.allocs),
+        );
+        results.add("frame_allocs_osc", outcomes.iter().map(|o| o.osc.allocs));
+    }
+    let window = wanted("startup") || wanted("idle") || wanted("coldstart");
     if window && !window::display_available() {
         eprintln!("perf-gates: startup and idle skipped, no display (run under xvfb-run)");
     } else if window && !client.exists() {
@@ -178,6 +223,29 @@ fn run(options: &Options) -> Result<(), String> {
             results.add("startup_first_frame_ms", plain);
             results.add("startup_rundown_2000_ms", with_rundown);
         }
+        if wanted("coldstart") {
+            use caspar_perf_gates::work::fake_amcp::FakeAmcp;
+            let servers = (0..caspar_perf::stress::SERVERS)
+                .map(|server| {
+                    let address = caspar_perf::stress::server_address(server);
+                    FakeAmcp::listing_on(&address, caspar_perf::stress::cls_reply(server))
+                        .map(|s| (address, s.port))
+                })
+                .collect::<Result<Vec<(String, u16)>, _>>()
+                .map_err(|e| e.to_string())?;
+            eprintln!(
+                "perf-gates: cold start of the stress show ({} servers, {} clips) x{rounds}",
+                servers.len(),
+                caspar_perf::stress::LIBRARY_CLIPS
+            );
+            let starts = window::cold_start(&client, dir, &servers, rounds)?;
+            results.add(
+                "coldstart_first_frame_ms",
+                starts.iter().map(|s| s.first_frame_ms),
+            );
+            results.add("coldstart_servers_ms", starts.iter().map(|s| s.servers_ms));
+            results.add("coldstart_library_ms", starts.iter().map(|s| s.library_ms));
+        }
         if wanted("idle") {
             if caspar_perf_gates::procstat::read(None).is_none() {
                 eprintln!("perf-gates: idle skipped, it needs /proc (Linux)");
@@ -190,6 +258,7 @@ fn run(options: &Options) -> Result<(), String> {
                 results.add("idle_cpu_percent", [idle.cpu_percent]);
                 results.add("idle_rss_mb", [idle.rss_mb]);
                 results.add("idle_rss_growth_mb", [idle.rss_growth_mb]);
+                results.add("idle_long_frames", [idle.long_frames]);
             }
         }
     }

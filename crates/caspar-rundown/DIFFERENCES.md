@@ -55,6 +55,28 @@ port's tests state the behaviour chosen here.
   so Ctrl+Z after Absorb undid whatever came before it and the absorbed rows
   were gone for good. <!-- difference: rundown/absorb-extract-transforms-undo-steps -->
 
+- **A command gateway that leads back to itself stops.** When the row after
+  the exit is the entrance itself, or another command gateway whose exit
+  leads back, `RundownTreeWidget::executeCommand` calls itself on that row
+  (RundownTreeWidget.cpp:3148-3153, no guard) until the stack overflows and
+  the client crashes mid-show. The port stops at the second visit and says
+  `Gateway "<row label>" leads back to itself; stopped` in the status bar
+  (`a_command_gateway_that_leads_back_to_itself_stops_instead_of_overflowing_the_stack`). <!-- difference: rundown/command-gateway-leads-back-stops -->
+- **Autoplay gateways that lead round in a circle do not freeze the window.**
+  The original steps over an entrance whose exit is above it only when nothing
+  playable lies between them. With two entrances jumping over the playable rows
+  between them in turn, the hand-over loops for ever on the UI thread. The port
+  steps over an entrance met a second time in one hand-over, so the chain goes
+  on with the row after it (`entrances_that_lead_round_in_a_circle_do_not_freeze_the_hand_over`). <!-- difference: rundown/autoplay-gateway-circle-skipped -->
+
+- **An auto-play chain started on preview stays on preview.** With the
+  preview redirect (PVW) the original sets the channel override on the
+  chain's first row only, so the rows it hands over to play on program while
+  Stop stops them on preview (C++ known issue 73, on air). The queue
+  remembers the redirect (`AutoPlayQueue::preview`) and every row it hands
+  over to, or starts a loop with, plays on the preview channel; a chain
+  started on program clears an override left from an earlier preview. <!-- difference: rundown/pvw-auto-play-chain-stays-on-preview -->
+
 ## Kept on purpose
 
 Odd, but something may rely on it; each has a test or a comment at the code.

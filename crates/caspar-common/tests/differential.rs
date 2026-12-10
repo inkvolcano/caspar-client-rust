@@ -227,7 +227,6 @@ fn set_aside(golden: &str) -> (String, Vec<(&'static str, String)>) {
             "asrun.csvLine" if refused.contains(fields[3]) => {
                 Some("csvLine after a refused fromCommand")
             }
-            "timing.formatLength" if fields[1] == "inf" => Some("qRound64(inf)"),
             _ => None,
         };
         match reason {
@@ -241,27 +240,16 @@ fn set_aside(golden: &str) -> (String, Vec<(&'static str, String)>) {
     (kept, aside)
 }
 
-// difference: common/format-length-infinite
 // difference: common/as-run-line-refused-command-not-compared
 #[test]
 fn random_batch_a_answers_are_the_originals() {
     let (kept, aside) = set_aside(&gunzip("rules.txt.gz"));
-    for (reason, line) in &aside {
-        if *reason == "qRound64(inf)" {
-            // DIFFERENCES.md, "An infinite length": qRound64(inf) is undefined
-            // behaviour in C++; x86 builds of the original show 0:00.
-            assert!(line.ends_with("=>\t0:00"), "{line}");
-            assert_ne!(
-                caspar_common::rundown_timing::format_length(f64::INFINITY),
-                "0:00"
-            );
-        }
-    }
     assert!(aside.len() < 400, "set aside {} lines", aside.len());
     rules::replay(&kept, 9000);
 }
 
 // difference: common/server-config-error-wording
+// difference: common/presets-releases-read-qt-json
 #[test]
 fn random_batch_b_and_c_answers_are_the_originals() {
     let mut parsed = HashMap::new();
@@ -317,7 +305,7 @@ fn random_batch_b_and_c_answers_are_the_originals() {
     }
     // A ratchet: lower it when the reader learns more of Qt's wording.
     assert!(
-        wording.len() <= 47,
+        wording.len() <= 38,
         "more refusals worded differently than before"
     );
     assert!(counts.len() >= 35, "the golden file is missing kinds");

@@ -20,12 +20,15 @@
 use std::path::{Path, PathBuf};
 
 use caspar_common::as_run_log;
-use eframe::egui::{self, Align2};
+use eframe::egui;
 
 use crate::shell::StatusMessage;
 
 /// The title of every box.
 pub const TITLE: &str = "Export As-Run Log";
+
+/// The save dialog's filter (`QFileDialog::getSaveFileName`).
+pub const FILTER: &str = "CSV files (*.csv)";
 
 /// The information box when there is nothing to export.
 pub const NOTHING_YET: &str =
@@ -154,7 +157,7 @@ impl AsRunExport {
     /// Draws the box that is up. Returns the day once the list box is
     /// accepted; the caller then asks for the file ([`AsRunExport::save`]).
     pub fn ui(&mut self, ctx: &egui::Context) -> Option<String> {
-        let mut close = false;
+        let close;
         let mut accepted = false;
         match &mut self.state {
             State::Closed => return None,
@@ -178,28 +181,28 @@ impl AsRunExport {
                 .is_some();
             }
             State::Picking { days, chosen } => {
-                let mut open = true;
-                boxed(ctx).open(&mut open).show(ctx, |ui| {
-                    ui.label("Day to export:");
-                    egui::ComboBox::from_id_salt("as-run-day")
-                        .selected_text(days.get(*chosen).cloned().unwrap_or_default())
-                        .show_ui(ui, |ui| {
-                            for (i, day) in days.iter().enumerate() {
-                                ui.selectable_value(chosen, i, day);
-                            }
-                        });
-                    ui.add_space(6.0);
-                    // QInputDialog::getItem: OK | Cancel in the platform's
-                    // order; the combo box has focus, Enter is OK, Esc cancels.
-                    use caspar_common::button_box::{ButtonBoxSpec, StandardButton};
-                    let spec = ButtonBoxSpec::new(&[StandardButton::Ok, StandardButton::Cancel]);
-                    let r = caspar_common::dialog::ButtonBox::new(&spec)
-                        .field_first(true)
-                        .show(ui);
-                    accepted = r.accepted;
-                    close = r.rejected;
-                });
-                close |= !open;
+                // QInputDialog::getItem: the combo box has focus, Enter is OK,
+                // Esc cancels.
+                let answer = caspar_common::dialog::input_box(
+                    ctx,
+                    egui::Id::unique("as-run-export-day"),
+                    TITLE,
+                    "Day to export:",
+                    |ui| {
+                        let width = ui.available_width();
+                        egui::ComboBox::from_id_salt("as-run-day")
+                            .width(width)
+                            .selected_text(days.get(*chosen).cloned().unwrap_or_default())
+                            .show_ui(ui, |ui| {
+                                for (i, day) in days.iter().enumerate() {
+                                    ui.selectable_value(chosen, i, day);
+                                }
+                            })
+                            .response
+                    },
+                );
+                accepted = answer == Some(true);
+                close = answer == Some(false);
             }
         }
         if accepted {
@@ -210,13 +213,6 @@ impl AsRunExport {
         }
         None
     }
-}
-
-fn boxed(_ctx: &egui::Context) -> egui::Window<'static> {
-    egui::Window::new(TITLE)
-        .collapsible(false)
-        .resizable(false)
-        .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
 }
 
 #[cfg(test)]
@@ -247,7 +243,6 @@ mod tests {
         assert!(days(&dir.path().join("missing")).is_empty());
     }
 
-    // difference: ui/export-run-log-boxes-egui-windows
     #[test]
     fn nothing_to_export_says_so_and_asks_nothing_more() {
         let dir = folder_with(&["notes.csv"]);
@@ -258,7 +253,6 @@ mod tests {
         assert_eq!(export.accept(), None);
     }
 
-    // difference: ui/export-run-log-boxes-egui-windows
     #[test]
     fn the_newest_day_is_chosen_and_copied_to_the_file_picked() {
         let dir = folder_with(&["AsRun_2026-12-09.csv", "AsRun_2026-12-10.csv"]);

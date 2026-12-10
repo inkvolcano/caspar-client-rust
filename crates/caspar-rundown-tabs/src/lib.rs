@@ -26,6 +26,7 @@
 //! in and goes out through [`XmlCodec`]. See `DIFFERENCES.md` beside this
 //! crate's `Cargo.toml` for what is deliberately not as the original, and
 //! for what is left to the file layer and the shell.
+#![deny(missing_docs)]
 #![forbid(unsafe_code)]
 
 pub mod clipboard;
@@ -45,7 +46,7 @@ pub use clipboard::SystemClipboard;
 pub use codec::{Document, XmlCodec};
 pub use command_codec::CommandCodec;
 pub use presets::PresetStore;
-pub use search::SearchResult;
+pub use search::{SearchResult, SelectionCommand};
 pub use tab::{Tab, TabId};
 pub use workspace::{ArrowKey, MenuState, Orientation, Out, PaneId, Workspace, LOCK_PREFIX};
 

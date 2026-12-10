@@ -1,0 +1,11 @@
+config|OgrafEnabled|false
+config|LibrarySortBy|Largest
+server|23|S_1|127.0.0.3|Yes
+item|4703|zOpenerẞ|23|4|17|01:23:13:09|3000|20251200120000
+preset|48|é|<items><item/></items>
+step|filter|Open
+step|sort|longest
+step|sort|longest
+step|sort|newest
+step|filter|zOp
+step|server|0

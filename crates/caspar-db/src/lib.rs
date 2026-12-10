@@ -15,7 +15,7 @@ pub mod playout;
 pub mod scripts;
 mod value;
 
-pub use manager::{Database, SqlError, Stage};
+pub use manager::{Database, SqlError, Stage, WriteFailure, BUSY_TIMEOUT};
 pub use models::*;
 pub use playout::PlayoutType;
 pub use scripts::DATABASE_VERSION;

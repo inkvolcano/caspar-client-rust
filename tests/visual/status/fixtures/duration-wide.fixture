@@ -1,0 +1,6 @@
+# Duration: a 640 px wide panel, wider than the 451 px frame: the block is centred.
+panel | Duration
+size | 640 | 190
+now | 2026-12-10T12:34:56Z
+config | UseDropFrameNotation | true
+duration | 83000

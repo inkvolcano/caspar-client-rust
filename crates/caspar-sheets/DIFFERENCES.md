@@ -37,12 +37,20 @@ installed, and are skipped when it is not.
   - a lone surrogate (`"\ud800"`) reads as U+FFFD, as everywhere in the
     port: a Rust string cannot hold one. <!-- difference: sheets/reading-json -->
 
-- **Error texts from the network.** Where the original showed
-  `QNetworkReply::errorString()` (DNS failure, refused connection, TLS),
-  the port shows reqwest's error text. HTTP errors keep the original's
-  `HTTP <status>: <Google's message>` form. When Google sends no message,
-  the fallback text names the URL with the API key redacted; Qt's own
-  text showed the key. <!-- difference: sheets/error-texts-from-network -->
+- **Error texts from the network** read as `QNetworkReply::errorString()`
+  words them (`net_error`, checked against Qt 6.4: "Connection refused",
+  "Host x not found", "Connection closed", "Operation canceled", "SSL
+  handshake failed: ..." with Qt's certificate texts). An HTTP error reads
+  "Error transferring <url> - server replied: <reason>" with the reason
+  phrase the server sent (`net_error::reply_reason`). Three differences
+  remain: the URL of a Sheets API or resolver error has the API key
+  redacted, where Qt's text showed the key; the port talks HTTP/1.1, where
+  Qt 6's QNetworkAccessManager uses HTTP/2 with servers that offer it
+  (Google, GitHub), whose replies carry no reason phrase, so the C++ text
+  ended at "server replied: " where the port names the reason; and a TLS
+  failure that is not about the certificate gives rustls' reason after
+  "SSL handshake failed: Error during SSL handshake:", where Qt gave
+  OpenSSL's. <!-- difference: sheets/error-texts-from-network -->
 - **Ordering where Qt left it to a hash.** The resolver's per-spreadsheet
   read stamps and external reports were `QHash`es, which Qt iterates in no
   fixed order. Where that order reaches output (the strain report, quota
@@ -50,10 +58,25 @@ installed, and are skipped when it is not.
   The strain report's JSON keys were sorted by Qt anyway, so no golden file
   depends on this. <!-- difference: sheets/ordering-where-qt-left-hash -->
 - **Cache server limits.** The original buffered a request of any announced
-  `Content-Length` and waited for it forever. The port drops a request that
-  announces more than 256 MiB, and a connection that sends nothing for 60
-  seconds, without an answer (as the original does for a header block over
-  64 KB). The server listens on every network, so this is cheap hardening. <!-- difference: sheets/cache-server-limits -->
+  `Content-Length`, waited for it forever, took any number of connections
+  and searched the whole buffer again after every read (a large body in
+  small pieces took time in the square of its size). The port (item 371)
+  drops, without an answer as the original does for a header block over
+  64 KB: a request announcing more than 256 MiB; a connection that sends
+  nothing for 60 seconds; headers not complete within 30 seconds (a client
+  sending a byte now and then); a body slower than 60 seconds plus one
+  second per 16 KiB; requests taking more than 1 GiB of memory across all
+  connections (buffer capacity counted, and a body is never held twice). It serves at most 512 connections at once, 64 from one address,
+  and closes more as they arrive. An answer the client does not take within
+  60 seconds is abandoned. A failed accept (out of file handles) waits
+  100 ms instead of spinning. The server listens on every network, so this
+  is cheap hardening. <!-- difference: sheets/cache-server-limits -->
+- **Strain counts are bounded.** Anything on the network can report reads
+  of any spreadsheet id (`/strain?tick=1&count=1000`). The original kept
+  every id it was ever told about and every read of the last minute. The
+  port counts at most 1,024 spreadsheets (ids with no read in the last
+  minute go first, then the one read longest ago) and 100,000 reads of one
+  spreadsheet per minute. Nothing real comes near either. <!-- difference: sheets/strain-counts-bounded -->
 - **Bypass from a web page needs the token, and guesses are throttled.**
   The original let any request from loopback flip `/bypass?on=`, and checked
   the template push token from other addresses with no limit on tries. A
@@ -65,7 +88,8 @@ installed, and are skipped when it is not.
   five-tries lockout as `/templates`, so it is no quicker way to guess the
   token. A typed URL, curl or a tool on this machine still needs no token,
   and the lockout never applies to it: a page's wrong guesses from loopback
-  lock out pages, not the operator.
+  lock out pages, not the operator. The right token on `/bypass` clears the
+  address's count of wrong ones, as it does on `/templates`.
   See docs/security.md. <!-- difference: sheets/bypass-from-web-page-needs-token -->
 - **CORS preflights allow `X-Template-Token`.** Every answer's
   `Access-Control-Allow-Headers` ends `, X-Template-Token`; the original's
@@ -89,9 +113,13 @@ installed, and are skipped when it is not.
   2 cm frame margin `QTextDocument::print` adds, page numbers bottom right,
   columns at the original's percentages and widened to their longest word as
   Qt's table layout does. It is not the same bytes as QPdfWriter's output.
-  Text outside Windows-1252 (for example CJK labels) shows as `?`, because
-  the core fonts are not embedded; reference pictures are drawn (scaled to
-  160 x 90, transparency on white). <!-- difference: sheets/run-sheet-pdf -->
+  Text outside Windows-1252 (Greek, Cyrillic, CJK) is drawn, as Qt draws
+  it, with a system font that has it, embedded as a subset
+  (`src/pdf_font.rs`): the first TrueType face found, trying the platform's
+  usual CJK fonts first, where Qt asks fontconfig or the platform. Such
+  text is not made bold or italic, and a character whose only system font
+  has CFF outlines (`.otf`) still prints as `?`. Reference pictures are
+  drawn (scaled to 160 x 90, transparency on white). <!-- difference: sheets/run-sheet-pdf -->
 - **The live run sheet** knows items by an id the UI gives them (the
   original used the command's address, and forgot it when the command was
   destroyed: call `LiveRunSheet::forget`). The rundowns and loudness
@@ -119,11 +147,6 @@ installed, and are skipped when it is not.
 - `complete_base_name` is `qtcompat::file_info::complete_base_name`, which
   takes the platform's separators as `QFileInfo` does (the stand-in took a
   backslash as one everywhere). <!-- difference: sheets/complete-base-name-qtcompat-file-info -->
-- `src/qjson.rs`: this crate's Qt JSON writer, from before
-  `caspar_common::qt_json` merged. Reading already goes through the common
-  parser; the writer is still this crate's (the common one writes only
-  compact text). Both are checked against Qt; keep `tests/golden_json.rs` as
-  the check if they are joined. <!-- difference: sheets/src-qjson-rs-crate-s-qt -->
 - The `SheetsHost` trait is implemented by the window
   (`caspar-ui/src/host/sheets.rs`): `CG ADD/UPDATE/STOP` through the device
   manager, channel activity and as-run lines to the Activity and HTTP Log

@@ -56,6 +56,26 @@ Each of these is a section of `tests/scenario.txt` whose output is pinned in
   ("Damaged.xml.restoring could not be read."). The port loads the bytes
   directly and names the copy ("Damaged.xml"). <!-- difference: rundown-io/message-damaged-recovery-copy-names-copy -->
 
+- **Two clients on one home keep their own recovery copies.** Nothing stops a
+  second client (C++ or Rust) from starting, and both use the one AutoSave
+  folder. In the original a clean quit (or Delete in the recovery prompt, or
+  turning auto-save off) of one client removes every copy, the other's live
+  ones too; two rundowns of one name in the two clients overwrite each
+  other's copy; and a client started while another runs offers that
+  client's live copies as a crash's and removes them after Open. The port
+  keeps a `Session` per running client (`src/session.rs`): a hidden
+  `.session-<id>.lock` it holds locked and a `.session-<id>.copies` list.
+  Copies another running client lists are never offered, removed or
+  written over, a copy no running Rust client lists (a C++ client's, or a
+  crash's not yet recovered) is never written over, and when a client ends
+  without a clean quit its lock goes and its copies are offered at the next
+  start; another client's clean quit or auto-save keeps them until Open or
+  Delete in that offer deals with them. A copy someone else removed or wrote
+  since is no longer counted as this client's.
+  The C++ client does not see these files and behaves as it always did, so
+  next to a C++ client only the Rust side is protected. Section "two clients
+  on one home" of `tests/scenario.txt`, `tests/two_clients.rs` (work item 292). <!-- difference: rundown-io/two-clients-keep-their-copies -->
+
 ## Kept, though odd
 
 - A recovered rundown that never had a file is listed as "New Rundown" in the
@@ -64,18 +84,17 @@ Each of these is a section of `tests/scenario.txt` whose output is pinned in
 - A recovery copy stays in the folder after its rundown is saved, until the
   client quits cleanly. After a crash it is offered although nothing was lost. <!-- difference: rundown-io/recovery-copy-stays-folder-after-rundown -->
 - Yes in the quit prompt for a rundown without a file opens the Save dialog;
-  cancelling that dialog still quits. <!-- difference: rundown-io/yes-quit-prompt-rundown-without-file -->
+  cancelling that dialog still quits as far as `QuitCheck` goes (`next`
+  after `Save` carries on). The window does not call `next` then: it stops
+  quitting instead (caspar-ui `ui/unsaved-yes-not-saved-stays-open`). <!-- difference: rundown-io/yes-quit-prompt-rundown-without-file -->
 - Save removes the file before writing the new one (not atomic). The version
   kept just before is the way back. <!-- difference: rundown-io/save-removes-file-before-writing-new -->
 - Opening a file drops every carriage return (Qt's text mode), also lone ones
   inside values; saving writes exactly the serialised bytes. <!-- difference: rundown-io/opening-file-drops-every-carriage-return -->
 - Opening a file that cannot be read does nothing and says nothing. <!-- difference: rundown-io/opening-file-cannot-read-does-nothing -->
 
-## Stand-ins to remove at merge
+## Left to caspar-ops
 
-- `src/qt.rs`: `QIODevice::Text` reading, `QFileInfo::absolutePath`,
-  `QDir::entryList` with `*.suffix` filters, `QDir::toNativeSeparators`, MD5
-  hex and UTF-16 name order. They belong in `qtcompat`. <!-- difference: rundown-io/src-qt-rs-qiodevice-text-reading -->
 - `caspar_ops::rundown_versions::keep_version` is used as it is; its
   `versions_kept` takes caspar-ops' own `ConfigStore`, so the setting is read
   here through `Store`. <!-- difference: rundown-io/caspar-ops-rundown-versions-keep-version -->

@@ -51,6 +51,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 
 import fake_caspar  # noqa: E402
+import home_diff  # noqa: E402
 
 TITLE = 'CasparCG Client'
 OSC_CONTROL_PORT = 3250
@@ -69,9 +70,12 @@ WIRED_BY = {
 
 # Where to click, relative to the main window, for the steps the keyboard
 # can't reach. None: this client has no such place yet; the step says so.
+# Template Push's Identify button on screen (the window opens centred on the 1600x1000 screen).
+PUSH_IDENTIFY = {'cpp': (896, 474), 'rust': (932, 390)}
+
 PROFILES = {
     'cpp': {'rundown_empty': (700, 760), 'inspector_label': (1345, 835)},
-    'rust': {'rundown_empty': (840, 760), 'inspector_label': (1350, 806)},
+    'rust': {'rundown_empty': (840, 760), 'inspector_label': (1350, 898)},
 }
 
 
@@ -101,7 +105,8 @@ def read_script(path):
                 raise SystemExit('%s:%d: an action before the first step' % (path, number))
             elif word == 'expect':
                 steps[-1].expect.append(rest)
-            elif word in ('select', 'key', 'gpi', 'osc', 'inspector-label', 'wait', 'save', 'quit'):
+            elif word in ('select', 'key', 'gpi', 'osc', 'inspector-label', 'wait', 'save', 'quit',
+                          'fault', 'press', 'menu'):
                 steps[-1].actions.append((word, rest))
             else:
                 raise SystemExit('%s:%d: unknown action %r' % (path, number, word))
@@ -170,12 +175,12 @@ def x(*args, check=False):
     return subprocess.run(['xdotool', *args], capture_output=True, text=True, check=check).stdout.strip()
 
 
-def main_window(timeout=40.0):
+def main_window(timeout=40.0, title=TITLE):
     end = time.monotonic() + timeout
     while time.monotonic() < end:
-        for wid in x('search', '--onlyvisible', '--name', TITLE).split():
+        for wid in x('search', '--onlyvisible', '--name', title).split():
             name = x('getwindowname', wid)
-            if name.startswith(TITLE):
+            if name.startswith(title):
                 return wid
         time.sleep(0.25)
     return None
@@ -226,12 +231,15 @@ class Session:
         self.notes = {}
         self.window = None
         self.process = None
+        # --surfaces: the status bar, title and tabs (surfaces.py), sampled.
+        self.surfaces = None
+        self.sampler = None
 
     def note(self, step, text):
         self.notes.setdefault(step, []).append(text)
 
     def start(self, args):
-        env = dict(os.environ, HOME=self.home, XDG_CONFIG_HOME=os.path.join(self.home, '.config'))
+        env = client_env(self.home)
         log = open(os.path.join(self.out, '%s-client.log' % self.phase), 'w')
         self.process = subprocess.Popen([self.binary, *args], env=env, stdout=log, stderr=subprocess.STDOUT,
                                         start_new_session=True)
@@ -303,6 +311,27 @@ class Session:
                 self.note(step, 'Ctrl+S did not write %s' % os.path.basename(self.rundown))
         elif word == 'quit':
             self.quit(step)
+        elif word == 'fault':
+            command, code = rest.split()
+            if code == 'off':
+                self.server.faults.pop(command.upper(), None)
+            else:
+                self.server.faults[command.upper()] = int(code)
+        elif word in ('press', 'menu'):
+            if self.surfaces is None:
+                self.note(step, '%s needs --surfaces (AT-SPI)' % word)
+                return
+            if word == 'press':
+                nth, words = 1, rest.split()
+                if words[0].isdigit():
+                    nth, words = int(words[0]), words[1:]
+                done = self.surfaces.press(words[0], ' '.join(words[1:]), nth)
+            else:
+                title, entry = rest.split(' ', 1)
+                done = self.surfaces.menu(title, entry)
+            if not done:
+                self.note(step, 'nothing to %s: %s' % (word, rest))
+            time.sleep(0.3)
 
     def quit(self, step):
         subprocess.run(['wmctrl', '-i', '-c', self.window], capture_output=True)
@@ -318,7 +347,7 @@ class Session:
         subprocess.run(['import', '-window', 'root', os.path.join(self.out, '%s-%s.png' % (self.phase, name))],
                        capture_output=True)
 
-    def run(self, steps, args):
+    def run(self, steps, args, surfaces=False):
         self.server.record({'phase': self.phase, 'event': 'launch'})
         # The first step's AMCP includes what the client sends on connecting.
         if steps:
@@ -326,9 +355,16 @@ class Session:
         if not self.start(args):
             self.note('open', 'no main window within 40 s')
             return
+        if surfaces and steps:
+            import surfaces as surfaces_module
+            self.surfaces = surfaces_module.Surfaces(self.process.pid, self.window, self.kind)
+            self.sampler = surfaces_module.Sampler(self.surfaces, self.home)
+            self.sampler.step(steps[0].id)
         for index, step in enumerate(steps):
             if index:
                 self.server.record({'step': step.id})
+                if self.sampler:
+                    self.sampler.step(step.id)
             for word, rest in step.actions:
                 if self.process.poll() is not None and word != 'quit':
                     self.note(step.id, 'the client had exited')
@@ -337,10 +373,17 @@ class Session:
             if step.id != 'quit':
                 if not any(word == 'wait' for word, _ in step.actions):
                     time.sleep(SETTLE_MS / 1000.0)
+                if self.sampler:
+                    self.sampler.end_of_step()
                 self.screenshot(step.id)
+        if self.sampler:
+            self.sampler.stop()
         if self.process.poll() is None:
             self.quit('quit')
         self.server.record({'step': '<end>'})
+        if self.sampler:
+            with open(os.path.join(self.out, '%s-surfaces.txt' % self.phase), 'w', encoding='utf-8') as f:
+                f.write(self.sampler.text())
 
 
 def file_state(path):
@@ -357,6 +400,45 @@ def sha(path):
             return hashlib.sha256(f.read()).hexdigest()[:12]
     except FileNotFoundError:
         return None
+
+
+def client_env(home):
+    """The environment a client runs in: its home, and its temp and runtime folders inside that home
+    so that the home diff (item 415) sees every temp file it leaves."""
+    tmp, runtime = os.path.join(home, '.tmp'), os.path.join(home, '.runtime')
+    for path in (tmp, runtime):
+        os.makedirs(path, mode=0o700, exist_ok=True)
+    return dict(os.environ, HOME=home, XDG_CONFIG_HOME=os.path.join(home, '.config'), TMPDIR=tmp,
+                XDG_RUNTIME_DIR=runtime)
+
+
+def template_push(binary, kind, home, out):
+    """Start Template Push on home, press Identify (which saves its settings, as Compare and
+    Assignments do: closing doesn't), and close it. Item 415 then diffs the settings it left."""
+    if not binary or not os.path.exists(binary):
+        return 'no Template Push binary at %s' % binary
+    log = open(os.path.join(out, '%s-push.log' % kind), 'w')
+    process = subprocess.Popen([binary], env=client_env(home), stdout=log, stderr=subprocess.STDOUT,
+                               start_new_session=True)
+    window = main_window(title='CasparCG Template Push')
+    if window is None:
+        os.killpg(process.pid, signal.SIGKILL)
+        process.wait()
+        return 'no Template Push window within 40 s'
+    time.sleep(1.0)
+    x('windowactivate', '--sync', window)
+    x('mousemove', *map(str, PUSH_IDENTIFY[kind]))
+    x('click', '1')
+    time.sleep(2.0)
+    subprocess.run(['import', '-window', 'root', os.path.join(out, '%s-push.png' % kind)], capture_output=True)
+    subprocess.run(['wmctrl', '-i', '-c', window], capture_output=True)
+    try:
+        process.wait(15)
+    except subprocess.TimeoutExpired:
+        os.killpg(process.pid, signal.SIGKILL)
+        process.wait()
+        return 'Template Push did not close within 15 s; killed'
+    return None
 
 
 # --------------------------------------------------------------------------
@@ -409,12 +491,31 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--cpp', required=True, help='the C++ casparcg-client binary')
     parser.add_argument('--rust', required=True, help='the Rust caspar-client binary')
+    parser.add_argument('--push-cpp', help='the C++ Template Push binary (default: next to --cpp\'s build)')
+    parser.add_argument('--push-rust', help='the Rust caspar-push binary (default: next to --rust)')
     parser.add_argument('--script', default=os.path.join(HERE, 'show-day.txt'))
     parser.add_argument('--out', default=os.path.join(ROOT, 'target', 'acceptance'))
-    parser.add_argument('--report', default=os.path.join(ROOT, 'docs', 'acceptance.md'))
+    parser.add_argument('--report', default=None,
+                        help='default docs/acceptance.md for show-day.txt, <out>/acceptance.md for other scripts')
     parser.add_argument('--display', default=':93')
+    parser.add_argument('--phases', default='cpp,rust,putback',
+                        help='which show-day phases run after night (comma separated)')
+    parser.add_argument('--surfaces', action='store_true',
+                        help='record the status bar, window title and tabs at every step over AT-SPI '
+                             '(surfaces.py; run under dbus-run-session -- with_atspi.sh, with python3.12)')
+    parser.add_argument('--surfaces-report', default=os.path.join(ROOT, 'docs', 'parity', 'status-show.md'))
     args = parser.parse_args()
+    args.phases = [p for p in args.phases.split(',') if p]
+    if args.report is None:
+        default_script = os.path.abspath(args.script) == os.path.join(HERE, 'show-day.txt')
+        args.report = os.path.join(ROOT, 'docs', 'acceptance.md') if default_script \
+            else os.path.join(args.out, 'acceptance.md')
 
+    if not args.push_cpp:
+        build = os.path.dirname(os.path.dirname(os.path.abspath(args.cpp)))
+        args.push_cpp = os.path.join(build, 'Push', 'CasparCG Template Push')
+    if not args.push_rust:
+        args.push_rust = os.path.join(os.path.dirname(os.path.abspath(args.rust)), 'caspar-push')
     steps = read_script(args.script)
     if os.path.exists(args.out):
         shutil.rmtree(args.out)
@@ -440,6 +541,18 @@ def main():
         xvfb.terminate()
     write_report(args, steps, results)
     print('report: %s' % os.path.relpath(args.report, os.getcwd()))
+    if args.surfaces and 'rows' in results:
+        import surfaces as surfaces_module
+        same = surfaces_module.write_report(args, steps, results['out'])
+        print('surfaces: %s' % os.path.relpath(args.surfaces_report, os.getcwd()))
+        results['pass'] = results.get('pass') and same
+    # Item 414: each phase's Client_<date>.log against the C++ client's.
+    import logdiff
+    phases = [p for p in ('cpp', 'rust', 'putback') if os.path.exists(os.path.join(args.out, '%s-amcp.jsonl' % p))]
+    if len(phases) > 1:
+        log_report = os.path.join(os.path.dirname(os.path.abspath(args.report)), 'acceptance-log.md')
+        logdiff.run(args.out, phases, log_report)
+        print('log report: %s' % os.path.relpath(log_report, os.getcwd()))
     return 0 if results.get('pass') else 1
 
 
@@ -485,21 +598,32 @@ def run_phases(args, steps, server, box):
     # The show day: C++ for reference, Rust over the same install, then back.
     sources = {'cpp': 'night', 'rust': 'night', 'putback': 'rust'}
     kinds = {'cpp': ('cpp', args.cpp), 'rust': ('rust', args.rust), 'putback': ('cpp', args.cpp)}
-    for phase in ('cpp', 'rust', 'putback'):
+    for phase in [p for p in ('cpp', 'rust', 'putback') if p in args.phases]:
         shutil.copytree(homes[sources[phase]], homes[phase], symlinks=True)
         home = homes[phase]
         configure(os.path.join(home, rel_db), box.path)
+        results['home_before_' + phase] = home_diff.snapshot(home)
         log = os.path.join(out, '%s-amcp.jsonl' % phase)
         switch_log(server, log)
         kind, binary = kinds[phase]
         path = os.path.join(home, rel_rundown)
         session = Session(phase, kind, binary, home, path, server, box, out)
-        session.run(steps, ['-r', path])
+        session.run(steps, ['-r', path], surfaces=args.surfaces)
         results['notes'][phase] = session.notes
         results[phase] = by_step(log)
         results['files'][phase] = sha(path)
         shutil.copy(path, os.path.join(out, '%s-rundown.xml' % phase))
         results['db_' + phase] = database_facts(os.path.join(home, rel_db))
+        if phase in ('cpp', 'rust'):
+            problem = template_push(args.push_cpp if phase == 'cpp' else args.push_rust, kind, home, out)
+            if problem:
+                session.note('quit', problem)
+        results['home_after_' + phase] = home_diff.snapshot(home)
+    # Everything written to disk (item 415): the C++ and Rust homes after the same show and quit.
+    results['home_diff'] = home_diff.compare(results['home_after_cpp'], results['home_after_rust'],
+                                             results['home_before_cpp'])
+    results['home_written'] = (home_diff.written(results['home_before_cpp'], results['home_after_cpp']),
+                               home_diff.written(results['home_before_rust'], results['home_after_rust']))
     results['gpo_wire'] = list(box.wire)
     judge(results, steps)
     return results
@@ -511,28 +635,42 @@ def judge(results, steps):
     for step in steps:
         ref = results['cpp'].get(step.id, [])
         missing = [e for e in step.expect if e not in ref]
-        rust_state, rust_diff = compare(ref, results['rust'].get(step.id, []))
-        back_state, back_diff = compare(ref, results['putback'].get(step.id, []))
+        # A phase left out by --phases is not judged.
+        rust_state, rust_diff = compare(ref, results['rust'].get(step.id, [])) if 'rust' in results \
+            else ('same', [])
+        back_state, back_diff = compare(ref, results['putback'].get(step.id, [])) if 'putback' in results \
+            else ('same', [])
         rows.append({'step': step, 'missing': missing, 'rust': (rust_state, rust_diff),
                      'putback': (back_state, back_diff), 'ref': ref})
         passed &= not missing and rust_state == 'same' and back_state == 'same'
     results['rows'] = rows
     files = results['files']
-    results['file_checks'] = [
-        ('The C++ client wrote last night\'s rundown', results.get('night_rewritten', False)),
-        ('Rust saved the same bytes as C++ after the same show day', files.get('rust') == files.get('cpp')),
-        ('Put Back C++ saved the same bytes as C++', files.get('putback') == files.get('cpp')),
-        ('Rust left the database schema as C++ had it', results['db_rust']['schema'] == results['db_night']['schema']),
-        ('Rust kept the servers', results['db_rust']['devices'] == results['db_night']['devices']),
-        ('Put Back C++ opened the database Rust left (schema unchanged)',
-         results['db_putback']['schema'] == results['db_night']['schema']),
-    ]
+    results['file_checks'] = [('The C++ client wrote last night\'s rundown', results.get('night_rewritten', False))]
+    if 'rust' in results:
+        results['file_checks'] += [
+            ('Rust saved the same bytes as C++ after the same show day', files.get('rust') == files.get('cpp')),
+            ('Rust left the database schema as C++ had it',
+             results['db_rust']['schema'] == results['db_night']['schema']),
+            ('Rust kept the servers', results['db_rust']['devices'] == results['db_night']['devices']),
+        ]
+    if 'putback' in results:
+        results['file_checks'] += [
+            ('Put Back C++ saved the same bytes as C++', files.get('putback') == files.get('cpp')),
+            ('Put Back C++ opened the database Rust left (schema unchanged)',
+             results['db_putback']['schema'] == results['db_night']['schema']),
+        ]
+    # The Inspector edit is a step of show-day.txt only.
+    edited = any(word == 'inspector-label' for step in steps for word, _ in step.actions)
     for phase, label in (('cpp', 'C++'), ('rust', 'Rust'), ('putback', 'Put Back C++')):
+        if phase not in results or not edited:
+            continue
         saved = os.path.join(results['out'], '%s-rundown.xml' % phase)
         with open(saved, encoding='utf-8', errors='replace') as f:
             results['file_checks'].append(('%s saved the Inspector edit' % label, INSPECTOR_EDIT in f.read()))
+    results['file_checks'].append(('The Rust home after the show equals the C++ home (item 415)',
+                                   not any(not f['excused'] for f in results.get('home_diff', []))))
     passed &= all(ok for _, ok in results['file_checks'])
-    night, rust = results['db_night']['config'], results['db_rust']['config']
+    night, rust = results['db_night']['config'], results.get('db_rust', results['db_night'])['config']
     results['config_changes'] = sorted(
         (name, night.get(name), rust.get(name)) for name in set(night) | set(rust)
         if night.get(name) != rust.get(name) and name not in ('GpiSerialPort',))
@@ -611,6 +749,14 @@ def write_report(args, steps, results):
                 notes += ['- %s, `%s`: %s' % (phase, step, t) for t in texts]
         elif phase_notes:
             notes += ['- %s: %s' % (phase, t) for t in phase_notes]
+    if 'home_diff' in results:
+        lines += ['', '## Everything written to disk', '',
+                  'The whole home folder of each client after the show day and the quit, compared by',
+                  '[`home_diff.py`](../tools/acceptance/home_diff.py): database schema and rows, auto-save and',
+                  'recovery files, as-run logs, settings, logs, file names and permissions. Clock values and the home',
+                  'path are masked. Kept differences are listed in',
+                  '[`home-differences.txt`](../tools/acceptance/home-differences.txt).', '']
+        lines += home_diff.report(results['home_diff'], *results['home_written'])
     if notes:
         lines += ['', '## Harness notes', ''] + notes
     lines += ['', '## Differences', '']

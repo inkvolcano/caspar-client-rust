@@ -57,8 +57,13 @@ fn texts_at(pixels_per_point: f32) -> BTreeMap<String, Vec<(Rect, bool)>> {
 /// hide it at another, as rows drift by up to [`DRIFT`] points.
 const EDGE: f32 = DRIFT + 1.0;
 
-/// The most a text may move between scales (see the test).
-const DRIFT: f32 = 5.0;
+/// The most a text may move between scales (see the test). The panels that
+/// size to what they drew (Server Status, Activity) are a few points taller
+/// at 150 %, each of their text rows rounded up to whole device pixels, and
+/// as in Qt's box layout they keep that height (their minimum is what they
+/// drew), so the panels under them move down by the sum: 5 points for the
+/// Trigger Banks under a two-server Server Status.
+const DRIFT: f32 = 6.0;
 
 /// Whether a text is well inside its clip ([`EDGE`]): every place it was
 /// drawn.
@@ -150,10 +155,9 @@ fn the_window_lays_out_the_same_at_100_150_and_200_percent() {
             worst.0
         );
         // Every row snaps to whole device pixels on its own, so the further
-        // down a panel a text sits, the more it can drift. The column also
-        // sizes the Server Status to what it drew (as Qt follows its size
-        // hint), a few points more at 150%, and the panels under it move
-        // with it: up to 4.7 points for the Inspector's Label at 150%.
+        // down a panel a text sits, the more it can drift. The Server Status
+        // and Activity panels are sized to what they drew, so the panels
+        // under them move with their rounding too.
         assert!(
             worst.0 <= DRIFT,
             "{scale}: {:?} moved {} points",
