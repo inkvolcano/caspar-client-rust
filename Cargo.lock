@@ -857,6 +857,7 @@ dependencies = [
  "caspar-panel-rundown",
  "caspar-panel-settings",
  "caspar-panel-status",
+ "caspar-perf",
  "caspar-playout",
  "caspar-preview",
  "caspar-repository",

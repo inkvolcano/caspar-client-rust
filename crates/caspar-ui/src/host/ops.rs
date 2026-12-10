@@ -683,6 +683,12 @@ impl OpsHost {
         services: Option<&Services>,
         now: NaiveDateTime,
     ) {
+        // A view of the rundown copies every row: only make it for a window
+        // that is open, not on every frame (a 2,000-row rundown took a
+        // millisecond a frame here).
+        if self.find.is_none() && self.readiness.is_none() && self.versions.is_none() {
+            return;
+        }
         let mut config = config;
         let mut rundown = ShellRundown::new(vm, &mut self.extras, &mut self.playout);
         if let Some(window) = self.find.as_mut() {

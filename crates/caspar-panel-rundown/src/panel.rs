@@ -46,6 +46,9 @@ struct ViewState {
     hard_out_text: HashMap<TabId, String>,
     flashes: HashMap<ItemId, Flash>,
     play_counts: HashMap<ItemId, u64>,
+    /// Each tab's current row as last drawn, to scroll to it when it moves
+    /// (`QAbstractItemView::currentChanged` scrolls to the new current item).
+    last_current: HashMap<TabId, Option<ItemId>>,
 }
 
 /// The rundown panel over a model.
@@ -563,13 +566,38 @@ fn tree_ui(
     let mut drop_line: Option<f32> = None;
     let mut last_row_bottom: Option<f32> = None;
 
+    // A current row that moved (arrow keys, Next, a search hit) is scrolled
+    // into view; the first sight of a tab only records it.
+    let follow_current = match state.last_current.insert(tab.id, tab.current) {
+        Some(previous) if previous != tab.current => tab.current,
+        _ => None,
+    };
+
     egui::ScrollArea::vertical()
         .id_salt(("rundown-scroll", tab.id.0))
         .auto_shrink([false, false])
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             let rows = rows::visible_rows(tab);
+            // Only the rows on screen are laid out and painted; the others
+            // only take their height (a 2,000-row rundown spent most of
+            // every frame on rows nobody could see).
+            let compact = tab.compact_view;
+            let width = ui.available_width();
+            let time = ui.input(|i| i.time);
             for (index, row) in rows.iter().enumerate() {
+                let height = rows::row_height(row.item, compact);
+                let slot = Rect::from_min_size(ui.cursor().min, vec2(width, height));
+                if follow_current == Some(row.item.id) {
+                    // At once, as QAbstractItemView::scrollTo does.
+                    ui.scroll_to_rect_animation(slot, None, egui::style::ScrollAnimation::none());
+                }
+                if !ui.is_rect_visible(slot) {
+                    note_play_count(state, row.item, time);
+                    ui.allocate_space(vec2(width, height));
+                    last_row_bottom = Some(slot.bottom());
+                    continue;
+                }
                 let rect = row_ui(
                     ui,
                     RowContext {
@@ -656,6 +684,20 @@ fn rgba(c: Rgba) -> Color32 {
     crate::qt::to_egui(c)
 }
 
+/// Flash on each execution of an active item, on screen or not.
+fn note_play_count(state: &mut ViewState, item: &RundownItem, time: f64) {
+    let previous = state.play_counts.insert(item.id, item.play_count);
+    if previous.is_some_and(|p| p != item.play_count) && item.active {
+        state.flashes.insert(
+            item.id,
+            Flash {
+                started: time,
+                channel: item.channel,
+            },
+        );
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn row_ui(
     ui: &mut Ui,
@@ -685,17 +727,7 @@ fn row_ui(
     let at = |x: f32, y: f32| rect.min + vec2(x, y);
     let painter = ui.painter_at(full);
 
-    // Flash on each execution of an active item.
-    let previous = state.play_counts.insert(item.id, item.play_count);
-    if previous.is_some_and(|p| p != item.play_count) && item.active {
-        state.flashes.insert(
-            item.id,
-            Flash {
-                started: ui.input(|i| i.time),
-                channel: item.channel,
-            },
-        );
-    }
+    note_play_count(state, item, ui.input(|i| i.time));
 
     let selected = tab.selected.contains(&item.id);
     let disabled_opacity = if item.disabled { 0.55 } else { 1.0 };
@@ -1603,6 +1635,90 @@ mod tests {
         let down = search_frame(&ctx, &mut state, vec![tab_key()]).expect("▼ focused");
         assert!(down.left() >= up.right(), "{down:?} after {up:?}");
         assert_eq!(down.size(), vec2(28.0, 20.0));
+    }
+
+    /// One frame of a tab's tree in a 600x400 window; the labels painted.
+    fn tree_frame(ctx: &egui::Context, tab: &RundownTab, state: &mut ViewState) -> Vec<String> {
+        let view = RundownView {
+            panes: Vec::new(),
+            split: None,
+            focused_pane: 0,
+            settings: DisplaySettings::default(),
+            recent: Vec::new(),
+        };
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                vec2(600.0, 400.0),
+            )),
+            ..Default::default()
+        };
+        let timing = Timing::default();
+        let mut output = ctx.run_ui(input, |ui| {
+            let mut actions = Vec::new();
+            tree_ui(ui, &view, tab, &timing, state, &mut actions, true, 0);
+        });
+        output.textures_delta.clear();
+        output
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) => Some(text.galley.text().to_string()),
+                _ => None,
+            })
+            .filter(|text| text.starts_with("row "))
+            .collect()
+    }
+
+    fn long_tab(rows: u64) -> RundownTab {
+        let mut tab = RundownTab::new(1, "");
+        tab.items = (0..rows)
+            .map(|i| RundownItem::new(i + 1, "MOVIE", &format!("row {i}")))
+            .collect();
+        tab.current = Some(ItemId(1));
+        tab
+    }
+
+    #[test]
+    fn only_the_rows_on_screen_are_drawn() {
+        let ctx = egui::Context::default();
+        let mut state = ViewState::default();
+        let tab = long_tab(2_000);
+        let mut drawn = Vec::new();
+        for _ in 0..3 {
+            drawn = tree_frame(&ctx, &tab, &mut state);
+        }
+        assert!(drawn.contains(&"row 0".to_string()), "{drawn:?}");
+        assert!(
+            (5..40).contains(&drawn.len()),
+            "{} rows drawn: {drawn:?}",
+            drawn.len()
+        );
+    }
+
+    #[test]
+    fn the_current_row_is_scrolled_into_view_when_it_moves() {
+        // QTreeWidget::setCurrentItem scrolls to the item (autoScroll), so a
+        // Down arrow past the bottom of the window follows the selection.
+        let ctx = egui::Context::default();
+        let mut state = ViewState::default();
+        let mut tab = long_tab(2_000);
+        tree_frame(&ctx, &tab, &mut state);
+        tab.current = Some(ItemId(1_501));
+        let mut drawn = Vec::new();
+        for _ in 0..3 {
+            drawn = tree_frame(&ctx, &tab, &mut state);
+        }
+        assert!(drawn.contains(&"row 1500".to_string()), "{drawn:?}");
+        assert!(!drawn.contains(&"row 0".to_string()), "{drawn:?}");
+        // Scrolling away by hand stays put: only a move of the current row
+        // scrolls.
+        let ctx2 = egui::Context::default();
+        let mut state2 = ViewState::default();
+        let mut tab2 = long_tab(2_000);
+        tab2.current = Some(ItemId(1_501));
+        let first = tree_frame(&ctx2, &tab2, &mut state2);
+        assert!(first.contains(&"row 0".to_string()), "{first:?}");
     }
 
     fn tab() -> RundownTab {

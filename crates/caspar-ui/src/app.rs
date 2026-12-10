@@ -226,6 +226,12 @@ impl CasparApp {
     }
 
     /// The running client, when the window was started with a database.
+    /// The hosted panels, for harnesses that drive the window from outside
+    /// (`examples/stress_show.rs`).
+    pub fn hosted_mut(&mut self) -> &mut HostedPanels {
+        &mut self.hosted
+    }
+
     pub fn services(&self) -> Option<&Services> {
         self.services.as_ref()
     }

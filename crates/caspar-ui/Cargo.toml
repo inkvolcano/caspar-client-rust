@@ -56,6 +56,8 @@ tokio = { workspace = true, features = ["rt", "rt-multi-thread", "sync", "time",
 # tests/panel_panic_during_autoplay.rs
 caspar-onair = { path = "../caspar-onair" }
 caspar-playout = { path = "../caspar-playout" }
+# examples/stress_show.rs
+caspar-perf = { path = "../caspar-perf" }
 
 # Only an example names it; in the library it turns on the PNG/JPEG/BMP/GIF
 # decoders behind egui_extras' image loaders.

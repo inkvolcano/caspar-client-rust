@@ -6,6 +6,8 @@
 //! fixture written by `perf-fixtures` on one machine is byte for byte the one
 //! the benches build in memory on another.
 
+pub mod stress;
+
 /// Clips in the Library workloads (PERFORMANCE.md P4, P5: "10,000 clips").
 pub const LIBRARY_CLIPS: usize = 10_000;
 
