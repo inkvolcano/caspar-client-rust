@@ -192,6 +192,29 @@ struct FieldState {
 
 type Shared = Arc<Mutex<FieldState>>;
 
+/// Every field's state, with the pass it was last drawn in. A field that is
+/// no longer drawn (its dialog closed, its panel gone) is forgotten a few
+/// passes later, as Qt deletes a closed dialog's widgets; reopened, it starts
+/// fresh, as a new dialog's fields do.
+#[derive(Clone, Default)]
+struct Registry {
+    fields: std::collections::HashMap<Id, (Shared, u64)>,
+    pruned_at: u64,
+}
+
+impl Registry {
+    /// Passes a field may go undrawn before it is forgotten.
+    const KEEP: u64 = 4;
+
+    fn prune(&mut self, pass: u64) {
+        if pass > self.pruned_at {
+            self.pruned_at = pass;
+            self.fields
+                .retain(|_, (_, seen)| *seen + Self::KEEP >= pass);
+        }
+    }
+}
+
 /// What [`TextField::show`] reports.
 pub struct TextFieldOutput {
     /// The field's response; `changed()` is true when the user edited the
@@ -461,21 +484,27 @@ impl<'t> TextField<'t> {
         let ctx = ui.ctx().clone();
         let scheme = key_scheme(&ctx);
         let multiline = self.multiline;
+        let pass = ctx.cumulative_pass_nr();
         let shared: Shared = ctx.data_mut(|d| {
-            d.get_temp_mut_or_insert_with(id, || {
+            let registry =
+                d.get_temp_mut_or_default::<Registry>(Id::NULL.with("caspar_text_fields"));
+            registry.prune(pass);
+            let entry = registry.fields.entry(id).or_insert_with(|| {
                 let engine = if multiline {
                     Engine::Text(TextControl::new(self.text.as_str()))
                 } else {
                     Engine::Line(LineControl::new(self.text.as_str()))
                 };
-                Arc::new(Mutex::new(FieldState {
+                let state = Arc::new(Mutex::new(FieldState {
                     engine,
                     known: self.text.as_str().to_string(),
                     max_length: None,
                     validator: None,
-                }))
-            })
-            .clone()
+                }));
+                (state, pass)
+            });
+            entry.1 = pass;
+            entry.0.clone()
         });
         let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
         let st = &mut *st;
