@@ -1,0 +1,91 @@
+== key F2
+PLAY 1-10 "CG1080I50" CUT 0 Linear RIGHT
+== wait 2500
+== key Home
+== key Down
+== key F2
+== key Down
+== key F3
+LOADBG 1-12 "AMB" MIX 10 Linear RIGHT
+== key F1
+STOP 1-12
+== key Home
+== key Down
+== key Down
+== key Down
+== key Down
+== key Down
+== key F2
+PLAY 1-14 "AMB" MIX 10 Linear RIGHT
+== key F3
+LOADBG 1-14 "AMB" MIX 10 Linear RIGHT
+== key F5
+== key F1
+STOP 1-14
+== key Home
+== key Down
+== key Down
+== key Down
+== key Down
+== key Down
+== key Down
+== key Down
+== key Down
+== key Down
+== key F2
+== key Down
+== key F2
+PLAY 1-16 "CG1080I50" CUT 0 Linear RIGHT
+== key F1
+STOP 1-16
+== key Down
+== key F2
+PLAY 1-20 "CG1080I50" CUT 0 Linear RIGHT
+PLAY 1-21 "CG1080I50" CUT 0 Linear RIGHT
+PLAY 1-22 "AMB" MIX 10 Linear RIGHT
+== wait 2500
+== key F1
+STOP 1-20
+STOP 1-21
+STOP 1-22
+== key Down
+== key F3
+LOADBG 1-30 "CG1080I50" CUT 0 Linear RIGHT
+CG 1-31 ADD 1 CASPAR_TEXT "0" "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Guest\"/></componentData></templateData>"
+LOADBG 1-32 "AMB" MIX 10 Linear RIGHT
+== key F2
+PLAY 1-30
+CG 1-31 PLAY 1
+PLAY 1-32
+== key F5
+CG 1-31 NEXT 1
+== key F6
+CG 1-31 UPDATE 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Guest\"/></componentData></templateData>"
+PLAY 1-32 "AMB" MIX 10 Linear RIGHT
+== key F7
+CG 1-31 INVOKE 1 "leftTab"
+== key F4
+PAUSE 1-30
+PAUSE 1-32
+== key F4
+PLAY 1-30
+RESUME 1-32
+== key F1
+STOP 1-30
+CG 1-31 STOP 1
+STOP 1-32
+== key F11
+CLEAR 1-30
+CLEAR 1-31
+CLEAR 1-32
+== key F10
+CLEAR 1-30
+CG 1-31 REMOVE 1
+CLEAR 1-32
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+CLEAR 1
+MIXER 1 CLEAR
+CLEAR 1
+MIXER 1 CLEAR

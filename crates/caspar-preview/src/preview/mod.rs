@@ -1022,6 +1022,7 @@ impl PreviewPanel {
         TabBar::new(&["Preview".to_string()], 0)
             .plain_selected()
             .show(ui, |ui| {
+                caspar_common::panel_layout_menu::ui::entries(ui, "Preview");
                 toggle = widgets::expand_collapse_entry(ui, collapsed);
             });
         if toggle {

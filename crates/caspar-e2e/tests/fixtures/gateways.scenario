@@ -1,0 +1,62 @@
+# The gateway and group show (work item 221): what capture.py plays against
+# the C++ client with SHOW=gateways and caspar-e2e's onair_smoke.rs plays
+# against the Rust one. Steps as in smoke.scenario, plus:
+#   wait <ms>   nothing for that long, while timers run
+# The rundown opens with its first row selected. Groups are collapsed, so
+# Down moves from group to group.
+
+# Autoplay chain: Opener (50 frames, AutoPlay) hands over to the autoplay
+# gateway, which carries the chain past Skipped to the row after its exit.
+key F2
+wait 2500
+# The autoplay gateway played by hand moves the selection to its exit.
+key Home
+key Down
+key F2
+key Down
+key F3
+key F1
+# Command gateway: Play, Load, Stop and Next go to the row after its exit.
+key Home
+key Down
+key Down
+key Down
+key Down
+key Down
+key F2
+key F3
+key F5
+key F1
+# Focus gateway: the selection moves to the exit, Play then plays Landed.
+key Home
+key Down
+key Down
+key Down
+key Down
+key Down
+key Down
+key Down
+key Down
+key Down
+key F2
+key Down
+key F2
+key F1
+# Chain: an AutoPlay group whose first row hands over to a gateway inside it.
+key Down
+key F2
+wait 2500
+key F1
+# Plain group: every playout key on a group.
+key Down
+key F3
+key F2
+key F5
+key F6
+key F7
+key F4
+key F4
+key F1
+key F11
+key F10
+key F12

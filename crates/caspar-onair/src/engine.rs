@@ -92,6 +92,15 @@ pub enum Output<K> {
     /// executed), and the rest of the rundown's timers carry on. The panic
     /// is in the client log. The original would have crashed.
     TimerFailed { item: K, message: String },
+    /// `EventManager::fireChannelClearedEvent` from a Clear Output item:
+    /// this engine's own Auto-Loops there are stopped already; the caller
+    /// passes it to the other rundowns, the Shotbox and the Activity panel.
+    /// `device` is the item's server.
+    ChannelCleared {
+        device: String,
+        channel: i32,
+        videolayer: i32,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -169,6 +178,11 @@ impl<K: Copy + Ord> Engine<K> {
     /// The item as it stands, if it has been executed or set.
     pub fn item(&self, key: K) -> Option<&PlayItem> {
         self.slots.get(&key).map(|slot| &slot.item)
+    }
+
+    /// The server the item plays on, if it has been executed or set.
+    pub fn device(&self, key: K) -> Option<&str> {
+        self.slots.get(&key).map(|slot| slot.device.as_str())
     }
 
     pub fn contains(&self, key: K) -> bool {
@@ -551,6 +565,56 @@ impl<K: Copy + Ord> Engine<K> {
         out
     }
 
+    /// The movie rows that are playing (`RundownMovieWidget::playing`) and
+    /// the Loop each was last told: what [`Engine::loop_changed`] compares
+    /// the rows' commands with.
+    pub fn playing_movie_loops(&self) -> Vec<(K, bool)> {
+        self.slots
+            .iter()
+            .filter_map(|(key, slot)| match &slot.item {
+                PlayItem::Movie(movie) if movie.state.playing => {
+                    Some((*key, movie.command.looping))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// `loopChanged` on a movie row (`RundownMovieWidget::loopChanged`): the
+    /// row's Loop was switched (Inspector, Paste Item Properties, a linked
+    /// clone's sync), and while the clip plays `CALL <channel>-<layer> LOOP`
+    /// tells the server at once, so a clip whose loop is turned off runs out.
+    /// `fresh` is the row as its command says now, Loop included.
+    pub fn loop_changed(
+        &mut self,
+        key: K,
+        fresh: PlayItem,
+        env: &dyn Env,
+        now_ms: u64,
+    ) -> Vec<Output<K>> {
+        let PlayItem::Movie(new) = &fresh else {
+            return Vec::new();
+        };
+        let looping = new.command.looping;
+        let mut out = Vec::new();
+        self.with_item(key, env, now_ms, &mut out, |item, ctx, _| match item {
+            PlayItem::Movie(movie) if movie.command.looping != looping => {
+                // The rest of the command as it is now (the CALL names the
+                // row's channel and layer as they are), the Loop as it was,
+                // so that set_looping sees the change.
+                let was = movie.command.looping;
+                item.adopt(fresh);
+                let PlayItem::Movie(movie) = item else {
+                    return None;
+                };
+                movie.command.looping = was;
+                Some(movie.set_looping(looping, ctx))
+            }
+            _ => None,
+        });
+        out
+    }
+
     /// `autoLoopDelayChanged`: the item's `AutoLoopController` takes the new
     /// delay (`setDelaySeconds`, at least 1). A countdown already running
     /// keeps its count; the next restart uses the new delay.
@@ -573,6 +637,42 @@ impl<K: Copy + Ord> Engine<K> {
             PlayItem::Group(group) => Some(group.disabled_changed(disabled)),
             _ => None,
         });
+        out
+    }
+
+    /// `setRundownDisabled(disabled)` on a row's widget (its command's
+    /// `disabledChanged`): a disabled movie, still, template or group stops
+    /// its Auto-Loop. A group also takes the flag for its loop's gate.
+    pub fn disabled_changed(
+        &mut self,
+        key: K,
+        disabled: bool,
+        env: &dyn Env,
+        now_ms: u64,
+    ) -> Vec<Output<K>> {
+        let is_group = matches!(
+            self.slots.get(&key),
+            Some(Slot {
+                item: PlayItem::Group(_),
+                ..
+            })
+        );
+        if is_group {
+            return self.group_disabled(key, disabled, env, now_ms);
+        }
+        let mut out = Vec::new();
+        if disabled {
+            self.stop_auto_loop(key, &mut out);
+        }
+        out
+    }
+
+    /// `autoLoopController.stop()` on one item, as a disabled group's
+    /// cascade does to its rows (`setRundownDisabled(true)`) without
+    /// touching their own flag.
+    pub fn stop_item_auto_loop(&mut self, key: K) -> Vec<Output<K>> {
+        let mut out = Vec::new();
+        self.stop_auto_loop(key, &mut out);
         out
     }
 
@@ -904,6 +1004,22 @@ impl<K: Copy + Ord> Engine<K> {
                 out.push(Output::Control {
                     item: key,
                     effect: ControlEffect::StopAllAutoLoops,
+                });
+            }
+            Effect::Control(ControlEffect::ChannelCleared {
+                channel,
+                videolayer,
+            }) => {
+                // Every item of every rundown hears it; this engine's own
+                // stop here, the output reaches the rest.
+                let Some(device) = self.slots.get(&key).map(|slot| slot.device.clone()) else {
+                    return;
+                };
+                out.extend(self.channel_cleared(&device, channel, videolayer));
+                out.push(Output::ChannelCleared {
+                    device,
+                    channel,
+                    videolayer,
                 });
             }
             Effect::Control(effect) => out.push(Output::Control { item: key, effect }),

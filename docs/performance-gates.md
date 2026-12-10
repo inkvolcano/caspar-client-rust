@@ -27,6 +27,7 @@ drift shows too.
 | `idle_cpu_percent` | The window with the 2,000-item rundown, left alone: CPU over the idle period | 75 % | no C++ figure; see "Idle CPU" below |
 | `idle_rss_mb` | Its resident memory at the end | 400 MB | about 2x the port today |
 | `idle_rss_growth_mb` | Its memory growth over the idle period | 16 MB | no leaks (PERFORMANCE.md); same budget for the hour-long nightly run |
+| `idle_long_frames` | Frames over 50 ms the window's frame watchdog wrote in the idle period | 3 | nothing may block the window's thread (item 268, [ui-thread.md](ui-thread.md)); a busy runner may preempt the odd frame |
 | `frame_allocs_idle` | Heap allocations per frame: the real window (headless) with the 2,000-item rundown and three servers, left alone | 6,000 | about 1.3x the port's 4,600; see "Allocations per frame" below |
 | `frame_allocs_scroll` | The same while the mouse wheel scrolls the rundown | 6,500 | about 1.3x the port's 5,000 |
 | `frame_allocs_osc` | The same with 36 clips playing and their OSC at 50 Hz | 9,000 | about 1.3x the port's 7,100 |

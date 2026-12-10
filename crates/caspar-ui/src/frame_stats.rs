@@ -10,12 +10,18 @@
 //! tessellation and painting, without the wait for vsync), and what asked for
 //! this frame (egui's repaint causes, `file:line` joined by `;`, or `input`),
 //! and each panel drawn with its time in µs (`name=µs` joined by `,`).
+//!
+//! The same marks feed the frame watchdog ([`caspar_log::watchdog`]): in debug
+//! builds, or when `CASPARCG_FRAME_WATCHDOG` asks for it, any frame over 50 ms
+//! is logged with the part of the frame (and the panel) that ran long, and a
+//! frame still running after a second is logged while it runs.
 
 use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
+use caspar_log::watchdog::FrameWatchdog;
 use eframe::egui;
 
 static PROCESS_START: OnceLock<Instant> = OnceLock::new();
@@ -32,6 +38,62 @@ thread_local! {
 }
 
 thread_local! {
+    /// The window's frame watchdog, when it is on (made at the first frame).
+    static WATCHDOG: std::cell::RefCell<Option<Option<FrameWatchdog>>> = const { std::cell::RefCell::new(None) };
+}
+
+fn with_watchdog<R>(f: impl FnOnce(&mut FrameWatchdog) -> R) -> Option<R> {
+    WATCHDOG.with(|w| {
+        let mut w = w.borrow_mut();
+        w.get_or_insert_with(|| FrameWatchdog::from_env("window"))
+            .as_mut()
+            .map(f)
+    })
+}
+
+fn watching() -> bool {
+    with_watchdog(|_| ()).is_some()
+}
+
+/// The window's frame begins, for the watchdog: first thing in
+/// `CasparApp::logic`. A frame whose `ui` never came (eframe runs `logic`
+/// alone while the window is minimized or hidden) is ended at its last mark
+/// first, so each pass is timed on its own.
+pub fn watchdog_begin_pass() {
+    with_watchdog(FrameWatchdog::begin_new_frame);
+}
+
+/// The window's `logic` pass has returned: until `ui` goes on with the
+/// frame (it does not while the window is hidden), the watchdog does not
+/// count the wait as a stall.
+pub fn watchdog_pause() {
+    with_watchdog(FrameWatchdog::pause);
+}
+
+/// The window's frame begins if `logic` did not begin it: first thing in
+/// `CasparApp::ui`. Does nothing when a frame is already running.
+pub fn watchdog_begin() {
+    with_watchdog(FrameWatchdog::begin_frame);
+}
+
+/// The window's frame has ended, for the watchdog: last thing in
+/// `CasparApp::ui`.
+pub fn watchdog_end() {
+    with_watchdog(FrameWatchdog::end_frame);
+}
+
+/// The window's watchdog figures so far, when it is on.
+pub fn watchdog_totals() -> Option<caspar_log::watchdog::Totals> {
+    with_watchdog(|w| w.totals())
+}
+
+/// For the watchdog only: the part of the frame since the last mark was
+/// `name` (used before [`FrameStats::begin`], in `CasparApp::logic`).
+pub fn section(name: &str) {
+    with_watchdog(|w| w.section(name));
+}
+
+thread_local! {
     static LAST_MARK: std::cell::Cell<Option<Instant>> = const { std::cell::Cell::new(None) };
 }
 
@@ -39,6 +101,7 @@ thread_local! {
 /// [`FrameStats::begin`]) is put down as `@name`. Does nothing when the record
 /// is off.
 pub fn mark(name: &str) {
+    section(name);
     if !recording() {
         return;
     }
@@ -59,7 +122,7 @@ impl PanelTimer {
     /// Starts timing `panel`; the time is put down when this is dropped.
     pub fn start(panel: &str) -> Self {
         Self {
-            started: recording().then(|| (panel.to_string(), Instant::now())),
+            started: (recording() || watching()).then(|| (panel.to_string(), Instant::now())),
         }
     }
 }
@@ -67,8 +130,11 @@ impl PanelTimer {
 impl Drop for PanelTimer {
     fn drop(&mut self) {
         if let Some((panel, began)) = self.started.take() {
-            let took = began.elapsed().as_micros();
-            PANELS.with(|p| p.borrow_mut().push((panel, took)));
+            let took = began.elapsed();
+            with_watchdog(|w| w.detail(&panel, took));
+            if recording() {
+                PANELS.with(|p| p.borrow_mut().push((panel, took.as_micros())));
+            }
         }
     }
 }

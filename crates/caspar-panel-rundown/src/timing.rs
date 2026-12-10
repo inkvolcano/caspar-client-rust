@@ -131,6 +131,34 @@ fn walk(
 /// `recompute`: the leaves, the total and what is left from the current row:
 /// from the first leaf that is it, is inside it, or holds it.
 pub fn compute(tab: &RundownTab, settings: &DisplaySettings) -> Timing {
+    let clock = std::time::Instant::now();
+    let timing = compute_untimed(tab, settings);
+    let took = clock.elapsed().as_millis();
+    if took >= 30 && slow_line_due() {
+        log::debug!(
+            "Rundown timing took {took} ms for {} items",
+            timing.leaves.len()
+        );
+    }
+    timing
+}
+
+/// The original recomputes when the rundown changes; the bar here is
+/// computed every frame it is drawn, so a slow rundown is written at most
+/// once a second rather than on every frame.
+fn slow_line_due() -> bool {
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+    static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    let due = last.is_none_or(|at| at.elapsed() >= Duration::from_secs(1));
+    if due {
+        *last = Some(Instant::now());
+    }
+    due
+}
+
+fn compute_untimed(tab: &RundownTab, settings: &DisplaySettings) -> Timing {
     let mut timing = Timing::default();
     compute_into(tab, settings, &mut timing);
     timing

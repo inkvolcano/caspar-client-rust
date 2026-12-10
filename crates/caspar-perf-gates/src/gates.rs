@@ -199,6 +199,18 @@ pub const GATES: &[Gate] = &[
         source: "an idle client must not grow (PERFORMANCE.md: no leaks); the 1-hour nightly run uses the same budget",
     },
     Gate {
+        metric: "idle_long_frames",
+        workload: "idle",
+        stat: Stat::Median,
+        what: "Idle window: frames over 50 ms (frame watchdog) in the idle period",
+        unit: "frames",
+        better: Better::Lower,
+        margin: 0.0,
+        slack: 2.0,
+        budget: 3.0,
+        source: "item 268: nothing may block the window's thread; a busy runner may preempt the odd frame, so a few are allowed",
+    },
+    Gate {
         metric: "frame_allocs_idle",
         workload: "alloc",
         stat: Stat::Median,
