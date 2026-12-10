@@ -1054,6 +1054,7 @@ dependencies = [
  "caspar-common",
  "caspar-db",
  "caspar-log",
+ "caspar-ops",
  "caspar-sheets",
  "chrono",
  "chrono-tz",
@@ -1188,6 +1189,7 @@ dependencies = [
  "caspar-playout",
  "caspar-rundown",
  "rusqlite",
+ "socket2",
  "tempfile",
  "tokio",
 ]
@@ -1209,12 +1211,14 @@ dependencies = [
 name = "caspar-rundown-io"
 version = "2.3.1"
 dependencies = [
+ "caspar-commands",
  "caspar-common",
  "caspar-core",
  "caspar-db",
  "caspar-ops",
  "caspar-settings",
  "chrono",
+ "flate2",
  "log",
  "qtcompat",
  "tempfile",
@@ -1360,6 +1364,7 @@ dependencies = [
  "qtcompat",
  "raw-window-handle",
  "read-fonts",
+ "regex",
  "reqwest",
  "rfd",
  "rusqlite",
@@ -1444,6 +1449,7 @@ version = "2.3.1"
 dependencies = [
  "caspar-common",
  "caspar-core",
+ "caspar-ops",
  "caspar-rundown-tabs",
  "caspar-settings",
  "caspar-ui",
@@ -4885,10 +4891,12 @@ dependencies = [
  "flate2",
  "idna",
  "idna_adapter",
+ "if-addrs",
  "libc",
  "md-5",
  "socket2",
  "tokio",
+ "winreg 0.55.0",
 ]
 
 [[package]]

@@ -3,7 +3,7 @@
 //!
 //!     cargo run -p caspar-panel-action --example action
 
-use caspar_panel_action::{ActionList, ActionPanel, AddActionItemEvent, Theme};
+use caspar_panel_action::{ActionList, ActionPanel, Theme};
 use eframe::egui;
 
 struct App {
@@ -27,8 +27,7 @@ impl eframe::App for App {
                 ui.separator();
                 if ui.button("Post AddActionItemEvent").clicked() {
                     self.next += 1;
-                    let event = AddActionItemEvent::new(&format!("Action {}", self.next));
-                    self.panel.model.handle(&event);
+                    self.panel.model.add_item(&format!("Action {}", self.next));
                 }
                 ui.separator();
                 ui.label(&self.last);

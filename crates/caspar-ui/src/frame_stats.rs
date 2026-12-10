@@ -160,24 +160,27 @@ pub fn startup_line(total: Duration, window: Duration) -> String {
     )
 }
 
-/// The startup line once, on the first frame, and the per-frame record when
-/// asked for.
+/// The per-frame record when asked for. The startup line is written by the
+/// window once it is built ([`startup_line`]), as `Main.cpp` writes it after
+/// `window.show()`, not on the first frame.
 pub struct FrameStats {
-    window_built: Duration,
-    logged_startup: bool,
     out: Option<BufWriter<File>>,
     last_flush: Instant,
 }
 
+impl Default for FrameStats {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl FrameStats {
-    /// `window_built` is how long building the window took.
-    pub fn new(window_built: Duration) -> Self {
+    /// Records to `CASPARCG_FRAME_STATS` when it is set.
+    pub fn new() -> Self {
         let out = std::env::var_os("CASPARCG_FRAME_STATS")
             .and_then(|path| File::create(path).ok())
             .map(BufWriter::new);
         Self {
-            window_built,
-            logged_startup: false,
             out,
             last_flush: Instant::now(),
         }
@@ -194,10 +197,6 @@ impl FrameStats {
     /// `previous_cpu` eframe's figure for the frame before.
     pub fn frame(&mut self, ctx: &egui::Context, began: Instant, previous_cpu: Option<f32>) {
         let start_offset = since_process_start().saturating_sub(began.elapsed());
-        if !self.logged_startup {
-            self.logged_startup = true;
-            log::debug!("{}", startup_line(start_offset, self.window_built));
-        }
         let Some(out) = self.out.as_mut() else {
             return;
         };

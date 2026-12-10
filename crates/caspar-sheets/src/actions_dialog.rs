@@ -318,7 +318,10 @@ Data format: key=value,key2={COLUMN} \u{2014} sent to the template as componentD
             return;
         };
         let window = OsWindow::new("Edit Action")
-            .default_size([320.0, 150.0])
+            // As high as its rows and buttons (a QDialog at its size hint).
+            .default_size([420.0, 260.0])
+            .min_size([420.0, 0.0])
+            .fit_content(true)
             .resizable(false)
             .modal(true)
             .show(ctx, |ui| {

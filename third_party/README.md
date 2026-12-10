@@ -11,6 +11,8 @@ limit from `docs/egui-limits.md`; every changed place is marked
 | `egui_glow` | 0.38.0 | `src/lcd.rs` (new), `lib.rs`, `painter.rs`, `shader/fragment.glsl` | Draws those glyphs with dual-source blending and Qt's gamma blend: EL-12b |
 | `epaint` | 0.38.0 | `Cargo.toml` (`unicode-bidi`), `text/text_layout.rs`, `text/text_layout_types.rs`, `text/galley_cache.rs`, `text/mod.rs`, `shapes/text_shape.rs` | Unicode bidi: right-to-left runs shaped right to left and reordered per row, Qt's cursor positions, grapheme cursor steps: EL-13, `docs/bidi-text.md` |
 | `egui` | 0.38.0 | `lib.rs`, `text_selection/visuals.rs`, `widgets/text_edit/builder.rs`, `widgets/text_edit/text_buffer.rs` | Selection in mixed-direction rows, right-to-left fields lined up on the right like `QLineEdit`, Delete removes a whole grapheme: EL-13 |
+| `epaint` | 0.38.0 | `text/font_tweak.rs`, `text/family.rs` | Colour emoji where Qt draws them on Linux: `FontTweak::skip_in_fallback`, emoji sequences to the face that has all of them (item 421, `docs/emoji.md`) |
+| `egui` | 0.38.0 | `style/text_style.rs` | The font tweak editor ignores the field above (item 421) |
 | `eframe` | 0.38.0 | `src/native/viewport_owner.rs` (new, `eframe::viewport_owner`), `native/mod.rs`, `lib.rs` (also re-exports `winit`), `native/glow_integration.rs`, `native/wgpu_integration.rs` | A viewport can name its owner window (set at creation on Windows) and its live winit window can be looked up, for dialogs owned by their window and blocked like Qt's `exec()`: EL-2, `crates/caspar-ui/src/native_dialogs.rs`; tested by `crates/caspar-ui/tests/native_dialog_window.rs` |
 
 The copies drop the crates' `Cargo.lock`, benches and examples (and their
