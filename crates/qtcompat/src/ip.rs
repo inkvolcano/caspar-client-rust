@@ -4,6 +4,8 @@
 /// `QIPAddressUtils::IPv6Address`: sixteen bytes, network order.
 pub type Ipv6Address = [u8; 16];
 
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+
 fn is_ascii_space(c: u8) -> bool {
     matches!(c, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r')
 }
@@ -314,24 +316,84 @@ pub fn simplified(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// Whether `QHostAddress(text).isNull()` is false: the text parses as an IPv6
-/// address (when it has a ':'; a `%scope` suffix is allowed) or as an IPv4
-/// address.
-pub fn is_host_address(text: &str) -> bool {
-    let a = simplified(text);
-    if a.is_empty() {
-        return false;
+/// A parsed `QHostAddress`: an IPv4 or IPv6 address, and for IPv6 the scope
+/// id (`fe80::1%eth0`) as Qt keeps it, a name or a number.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct HostAddress {
+    ip: IpAddr,
+    scope_id: String,
+}
+
+impl HostAddress {
+    /// `QHostAddress(text)`: `None` where Qt's address would be null.
+    ///
+    /// The text is `simplified()` first, so padding is ignored. Text with a
+    /// ':' is tried as IPv6, with anything after the last '%' as the scope
+    /// id; then as IPv4 in every `inet_aton` form Qt takes (`127.1`,
+    /// `0x7f.0.0.1`, `010.0.0.1`, `2130706433`).
+    pub fn parse(text: &str) -> Option<Self> {
+        let a = simplified(text);
+        if a.is_empty() {
+            return None;
+        }
+        if a.contains(':') {
+            let (address, scope_id) = match a.rfind('%') {
+                Some(p) => (&a[..p], &a[p + 1..]),
+                None => (&a[..], ""),
+            };
+            if let Some(octets) = parse_ip6(address) {
+                return Some(Self {
+                    ip: IpAddr::V6(Ipv6Addr::from(octets)),
+                    scope_id: scope_id.to_string(),
+                });
+            }
+        }
+        parse_ip4(&a).map(|v4| Self {
+            ip: IpAddr::V4(Ipv4Addr::from(v4)),
+            scope_id: String::new(),
+        })
     }
-    if a.contains(':') {
-        let without_scope = match a.rfind('%') {
-            Some(p) => &a[..p],
-            None => &a[..],
-        };
-        if parse_ip6(without_scope).is_some() {
-            return true;
+
+    /// The address without its scope.
+    pub fn ip(&self) -> IpAddr {
+        self.ip
+    }
+
+    /// `scopeId()`: empty for IPv4 and for IPv6 written without one.
+    pub fn scope_id(&self) -> &str {
+        &self.scope_id
+    }
+}
+
+impl From<IpAddr> for HostAddress {
+    fn from(ip: IpAddr) -> Self {
+        Self {
+            ip,
+            scope_id: String::new(),
         }
     }
-    parse_ip4(&a).is_some()
+}
+
+/// `QHostAddress::toString()`: dotted decimal, or Qt's IPv6 form with
+/// `%scope` appended when there is one.
+impl std::fmt::Display for HostAddress {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.ip {
+            IpAddr::V4(v4) => f.write_str(&ip4_to_string(u32::from(v4))),
+            IpAddr::V6(v6) => {
+                f.write_str(&ip6_to_string(&v6.octets()))?;
+                if !self.scope_id.is_empty() {
+                    write!(f, "%{}", self.scope_id)?;
+                }
+                Ok(())
+            }
+        }
+    }
+}
+
+/// Whether `QHostAddress(text).isNull()` is false.
+pub fn is_host_address(text: &str) -> bool {
+    HostAddress::parse(text).is_some()
 }
 
 #[cfg(test)]
@@ -365,5 +427,24 @@ mod tests {
         let a = parse_ip6("2001:DB8:0:0:1:0:0:1").unwrap();
         assert_eq!(ip6_to_string(&a), "2001:db8::1:0:0:1");
         assert_eq!(parse_ip6("1:2"), None);
+    }
+
+    #[test]
+    fn host_address_takes_what_qhostaddress_takes() {
+        let p = |t: &str| HostAddress::parse(t).map(|a| a.to_string());
+        assert_eq!(p("127.1").as_deref(), Some("127.0.0.1"));
+        assert_eq!(p("  10.0.0.1 ").as_deref(), Some("10.0.0.1"));
+        assert_eq!(p("2130706433").as_deref(), Some("127.0.0.1"));
+        assert_eq!(p("fe80::1%eth0").as_deref(), Some("fe80::1%eth0"));
+        assert_eq!(p("FE80::1%3").as_deref(), Some("fe80::1%3"));
+        assert_eq!(p("::ffff:1.2.3.4").as_deref(), Some("::ffff:1.2.3.4"));
+        let a = HostAddress::parse("fe80::1%eth0").unwrap();
+        assert_eq!(a.scope_id(), "eth0");
+        assert_eq!(a.ip(), "fe80::1".parse::<IpAddr>().unwrap());
+        assert_eq!(p(""), None);
+        assert_eq!(p("   "), None);
+        assert_eq!(p("example.com"), None);
+        assert_eq!(p("1.2.3.4%eth0"), None);
+        assert_eq!(p("1.2.3.256"), None);
     }
 }

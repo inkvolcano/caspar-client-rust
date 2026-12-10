@@ -206,6 +206,10 @@ pub trait CasparDevice: Send + Sync {
     /// what `caspar-playout` computed through this.
     fn write(&self, command: &str);
 
+    /// `setDisableCommands`: while set, nothing is written to the server
+    /// (Other > Disable Commands).
+    fn set_disable_commands(&self, disable: bool);
+
     /// The device's signals from now on.
     fn subscribe(&self) -> Subscription<DeviceEvent>;
 }

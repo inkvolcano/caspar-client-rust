@@ -245,6 +245,9 @@ pub struct FormatInfo {
 /// to the host, so the host must not feed these back in.
 #[derive(Clone, Debug, PartialEq)]
 pub enum InspectorEvent {
+    /// `firePreviewEvent`: a mixer value changed. The host hands it to the
+    /// active rundown's `caspar_rundown::Rundown::preview_event`, whose
+    /// selected mixer rows then play (`Effect::ExecutePlay`).
     Preview,
     DeviceChanged(String),
     ChannelChanged(i32),
@@ -440,9 +443,9 @@ pub trait InspectorHost {
     fn reference_tooltip(&self, _picture: &str) -> String {
         String::new()
     }
-    /// Asks for a picture file and reads it (`QFileDialog` + `ReferenceImage::fromFile`).
-    /// `Err` carries the warning the C++ shows.
-    fn choose_reference(&mut self) -> Option<Result<String, String>> {
+    /// `QFileDialog::getOpenFileName` with this caption, start folder and Qt
+    /// filter (`"Pictures (*.png *.jpg)"`): `None` when cancelled.
+    fn choose_file(&mut self, _title: &str, _start: &str, _filter: &str) -> Option<String> {
         None
     }
     /// `ReferenceCapture::capture`; polled until ready: picture, problem, how.

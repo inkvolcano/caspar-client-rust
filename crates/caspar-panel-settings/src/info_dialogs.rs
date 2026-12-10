@@ -58,6 +58,9 @@ impl BuildInfo {
 pub const LICENSE_URL: &str = "https://raw.githubusercontent.com/CasparCG/Client/main/LICENSE";
 pub const WEBSITE_URL: &str = "http://casparcg.com/";
 
+/// The About window's title, for the host's window (`AboutDialog.ui`).
+pub const ABOUT_TITLE: &str = "About";
+
 /// Returns true when OK is pressed.
 pub fn about_ui(ui: &mut Ui, info: &BuildInfo) -> bool {
     let lines = info.lines();
@@ -230,6 +233,9 @@ pub struct WhatsNewDialog {
 }
 
 impl WhatsNewDialog {
+    /// The window title, for the host's window.
+    pub const TITLE: &'static str = "What's New";
+
     /// `html` is CHANGES.html, or `None` when it could not be read.
     pub fn new(backend: &dyn SettingsBackend, html: Option<&str>) -> Self {
         let blocks = match html {
@@ -375,6 +381,9 @@ pub fn limit_utf16(text: &str, max: usize) -> String {
 }
 
 impl SimpleIconDialog {
+    /// The window title, for the host's window.
+    pub const TITLE: &'static str = "Select Icon";
+
     pub fn new(current_icon: &str) -> Self {
         SimpleIconDialog {
             current: current_icon.to_string(),
