@@ -481,11 +481,7 @@ impl OnAirHost {
                 Control::PassOnThen(events)
             }
             ControlEffect::Statusbar(message) => {
-                Control::Done(vec![Event::Rundown(Effect::Statusbar {
-                    message: message.clone(),
-                    timeout_ms: 0,
-                    error: false,
-                })])
+                Control::Done(vec![Event::Rundown(control_status(message))])
             }
             ControlEffect::HttpGet { .. }
             | ControlEffect::HttpPost { .. }
@@ -661,5 +657,32 @@ impl MovieOsc {
                 });
             self.subscriptions.insert(path, (subscription, listeners));
         }
+    }
+}
+
+/// A control item's `StatusbarEvent(text)` (the Shell Command item's): the
+/// three-second default, not an error.
+fn control_status(message: &str) -> Effect {
+    Effect::Statusbar {
+        message: message.to_string(),
+        timeout_ms: 3000,
+        error: false,
+    }
+}
+
+#[cfg(test)]
+mod control_status_tests {
+    use super::*;
+
+    #[test]
+    fn a_shell_command_message_goes_after_three_seconds() {
+        assert_eq!(
+            control_status("Shell: \"x\" exited 0"),
+            Effect::Statusbar {
+                message: "Shell: \"x\" exited 0".into(),
+                timeout_ms: 3000,
+                error: false,
+            }
+        );
     }
 }

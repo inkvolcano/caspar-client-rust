@@ -306,11 +306,14 @@ impl CasparApp {
                     // A repository rundown is downloaded again.
                     let vm = self.hosted.rundown_vm_mut();
                     let url = vm.path().to_string();
+                    // `RundownWidget::reloadRundown`: the message, the reload,
+                    // then an empty message.
                     self.shell
                         .status
-                        .push(StatusMessage::timed("Reloading rundown...", 4000));
+                        .push(StatusMessage::new("Reloading rundown..."));
                     let opened = self.repository.open(&url, self.hosted.rundown_vm_mut());
                     self.shell.status.extend(opened);
+                    self.shell.status.push(StatusMessage::new(""));
                 } else {
                     self.with_files(|files, tabs, store, _| files.reload(tabs, store));
                 }
@@ -1347,6 +1350,15 @@ impl CasparApp {
             self.services.as_ref(),
             local_now.naive_local(),
         );
+        // Rundown Versions: Put Back reloads the rundown and Open in a New Tab
+        // opens the version, both before the window's own status message
+        // ("Version put back") goes up in the pump below.
+        for command in self.hosted.rundown_vm_mut().take_shell_commands() {
+            self.execute(&ctx, command);
+        }
+        for path in self.hosted.ops.take_open_requests() {
+            self.with_files(|files, tabs, store, dialogs| files.open(tabs, store, dialogs, &path));
+        }
         if let Some(services) = &self.services {
             // Panel settings go to the database as the C++ panels write them.
             for (name, value) in &writes {
