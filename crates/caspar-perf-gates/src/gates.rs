@@ -290,9 +290,12 @@ pub const GATES: &[Gate] = &[
         unit: "MiB",
         better: Better::Lower,
         margin: 0.05,
-        slack: 0.5,
-        budget: 50.0,
-        source: "no C++ figure for the binary alone (docs/binary-size.md); the shipped Linux build is 39 MiB, 46 MiB without LTO: room for what is still to come, not for a second TLS stack or a GPU backend",
+        // ONE-TIME: 6.0 for PR #257 only (item 247, the wgpu fallback, about
+        // +4.3 MiB; accepted by nick 2026-12-10). Back to 0.5 once #257 is
+        // on main, so later pull requests are measured against the new size.
+        slack: 6.0,
+        budget: 56.0,
+        source: "no C++ figure for the binary alone (docs/binary-size.md); the shipped Linux build is 39 MiB, 46 MiB without LTO, plus about 4.3 MiB for the wgpu fallback over Remote Desktop and in VMs (item 247, accepted): room for what is still to come, not for a second TLS stack or another GPU backend",
     },
 ];
 

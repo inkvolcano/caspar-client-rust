@@ -114,7 +114,12 @@ gates `startup` workload, interleaved runs: 319-335 ms against 320-323 ms,
 
 * The perf gates (docs/performance-gates.md) have a `size` workload and a
   `client_binary_mib` gate: the client binary stripped as the packages strip
-  it, at most 50 MiB, and no more than 5 % + 0.5 MiB over main's. On pull
+  it, at most 56 MiB, and no more than 5 % + 0.5 MiB over main's. The
+  ceiling was 50 MiB until item 247 (PR #257) added wgpu as the fallback
+  renderer where OpenGL cannot draw (Remote Desktop, VMs): about +4.3 MiB,
+  measured on Template Push with fat LTO (11.6 → 15.9 MiB), accepted by the
+  owner. That PR ran with a one-time 6 MiB slack, put back to 0.5 MiB after
+  it merged. On pull
   requests it measures the plain `--release` build `perf.yml` makes.
 * `size.yml` measures the shipped configuration on all three systems on pull
   requests that change dependencies or the build profile, weekly, and by
