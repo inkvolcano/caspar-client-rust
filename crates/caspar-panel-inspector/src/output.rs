@@ -2,6 +2,8 @@
 //! GPI and remote triggering of the selected item. It is the one section shown
 //! for every item, and the one whose edits go to every selected item at once.
 
+use caspar_common::qt_chrome::QtScrollArea as _;
+use caspar_common::qt_chrome::QtTip as _;
 use std::collections::HashMap;
 
 use crate::host::{InspectorEvent, ItemId, ItemKind, LibraryItem, ListKind, Value};
@@ -904,7 +906,7 @@ impl Section for OutputSection {
             ui.horizontal(|ui| {
                 layout
                     .label(ui, "\u{21e5}", self.remote_id_enabled)
-                    .on_hover_text("UID");
+                    .qt_tip("UID");
                 let response = layout
                     .wide(ui, |ui| {
                         section::line_edit(
@@ -915,7 +917,7 @@ impl Section for OutputSection {
                             "",
                         )
                     })
-                    .on_hover_text(REMOTE_TRIGGER_TOOLTIP);
+                    .qt_tip(REMOTE_TRIGGER_TOOLTIP);
                 if response.changed() {
                     if let Some(item) = cx.alive(self.item) {
                         cx.set(item, "remoteTriggerId", Value::Text(self.remote_id.clone()));

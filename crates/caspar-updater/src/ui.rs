@@ -7,6 +7,8 @@
 //! Release notes are Markdown in the original (QTextEdit::setMarkdown); here
 //! they are shown as text until a Markdown view lands in caspar-ui.
 
+use caspar_common::qt_chrome::QtScrollArea as _;
+use caspar_common::qt_chrome::QtTip as _;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -206,7 +208,7 @@ impl UpdateDialog {
             ui.end_row();
             ui.label("Source:");
             ui.label(self.updater.shown_source())
-                .on_hover_text(ClientUpdater::source_tooltip());
+                .qt_tip(ClientUpdater::source_tooltip());
             ui.end_row();
             ui.label("Build:");
             let selected = self
@@ -227,7 +229,7 @@ impl UpdateDialog {
                         }
                     })
                     .response
-                    .on_hover_text("Every published build. Choose an older one to roll back to it:\nit is downloaded, verified and installed the same way.");
+                    .qt_tip("Every published build. Choose an older one to roll back to it:\nit is downloaded, verified and installed the same way.");
             });
             if let Some(i) = choice {
                 self.updater.choose(i);
@@ -241,7 +243,7 @@ impl UpdateDialog {
         if let Some(notes) = &self.updater.notes {
             egui::ScrollArea::vertical()
                 .max_height(220.0)
-                .show(ui, |ui| {
+                .show_qt(ui, |ui| {
                     ui.label(notes);
                 });
         }
@@ -503,7 +505,7 @@ impl ServerDownloadDialog {
         egui::ScrollArea::vertical()
             .id_salt("server-builds")
             .max_height(260.0)
-            .show(ui, |ui| {
+            .show_qt(ui, |ui| {
                 egui::Grid::new("server-build-grid")
                     .num_columns(3)
                     .striped(true)
@@ -563,7 +565,7 @@ impl ServerDownloadDialog {
         egui::ScrollArea::vertical()
             .id_salt("server-notes")
             .max_height(160.0)
-            .show(ui, |ui| {
+            .show_qt(ui, |ui| {
                 ui.label(&self.notes);
             });
 
@@ -571,7 +573,7 @@ impl ServerDownloadDialog {
             ui.horizontal(|ui| {
                 ui.label("Install into");
                 ui.text_edit_singleline(&mut self.download.parent_folder)
-                    .on_hover_text("Each build gets a new folder of its own inside this one. Nothing in it is replaced.");
+                    .qt_tip("Each build gets a new folder of its own inside this one. Nothing in it is replaced.");
             });
             let has_config = self.download.has_config();
             let tooltip = self.download.keep_config_tooltip();
@@ -579,10 +581,10 @@ impl ServerDownloadDialog {
                 has_config,
                 egui::Checkbox::new(&mut self.download.keep_config, "Keep this server's casparcg.config (a dated backup is written beside it first)"),
             )
-            .on_hover_text(tooltip);
+            .qt_tip(tooltip);
             let point = format!("Point '{}' at the new folder when it is installed", self.download.device_name);
             ui.checkbox(&mut self.download.point_server, point)
-                .on_hover_text("Changes the server folder in Settings \u{2192} Servers. The running server is not stopped: that is asked separately.");
+                .qt_tip("Changes the server folder in Settings \u{2192} Servers. The running server is not stopped: that is asked separately.");
         });
 
         if busy {

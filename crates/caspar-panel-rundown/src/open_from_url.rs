@@ -19,6 +19,7 @@
 //! - Enter, the OK button and a double-click accept even with no row selected;
 //!   the path is then empty and the host opens nothing.
 
+use caspar_common::qt_chrome::QtScrollArea as _;
 use std::sync::Arc;
 
 use caspar_web::client::{Client, Reply};
@@ -362,7 +363,7 @@ impl OpenRundownFromUrlDialog {
                 let scrolled = egui::ScrollArea::vertical()
                     .max_height(list_height - 30.0)
                     .auto_shrink([false, false])
-                    .show(ui, |ui| {
+                    .show_qt(ui, |ui| {
                         ui.spacing_mut().item_spacing.y = 0.0;
                         for i in 0..self.rows.len() {
                             let selected = self.selected == Some(i);

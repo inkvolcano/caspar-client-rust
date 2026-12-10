@@ -2,6 +2,8 @@
 //! expected-result box, and the option rows the inspector mounts as a
 //! separate "Template Settings" section.
 
+use caspar_common::qt_chrome::QtScrollArea as _;
+use caspar_common::qt_chrome::QtTip as _;
 use std::collections::HashMap;
 
 use crate::host::{
@@ -604,12 +606,12 @@ impl TemplateSection {
         let mut refresh = false;
         ui.horizontal(|ui| {
             ui.label(small(&self.expected.heading, Tone::Blue.colour(ui)).strong())
-                .on_hover_text(&self.expected.heading_tooltip);
+                .qt_tip(&self.expected.heading_tooltip);
             ui.label(small(&status, status_tone.colour(ui)));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 refresh = ui
                     .button(small("Refresh", egui::Color32::WHITE))
-                    .on_hover_text("Read the tab again now")
+                    .qt_tip("Read the tab again now")
                     .clicked();
                 if self.expected.has_origin {
                     let (text, tone) = template_logic::freshness(&self.expected.origin);
@@ -625,7 +627,7 @@ impl TemplateSection {
                     } else {
                         "Read from the sheet just now".to_string()
                     };
-                    ui.label(small(&text, colour)).on_hover_text(tooltip);
+                    ui.label(small(&text, colour)).qt_tip(tooltip);
                 }
             });
         });
@@ -635,7 +637,7 @@ impl TemplateSection {
                     egui::ScrollArea::vertical()
                         .id_salt("inspector-template-expected")
                         .max_height(18.0 * 18.0)
-                        .show(ui, |ui| {
+                        .show_qt(ui, |ui| {
                             egui::Grid::new("inspector-template-expected-grid")
                                 .num_columns(2)
                                 .striped(true)
@@ -933,7 +935,7 @@ impl Section for TemplateSection {
         ui.horizontal(|ui| {
             let update = egui::Button::new(egui::RichText::new("Update").size(10.0).strong().color(egui::Color32::WHITE))
                 .fill(egui::Color32::from_rgba_unmultiplied(50, 80, 120, 220));
-            let response = ui.add(update).on_hover_text("Send the template data below to the on-air template");
+            let response = ui.add(update).qt_tip("Send the template data below to the on-air template");
             crate::undo::probe(ui, &response);
             if response.clicked() && cx.alive(self.item).is_some() {
                 self.update_models(cx);
@@ -943,10 +945,10 @@ impl Section for TemplateSection {
                 ui.add_space(6.0);
                 let import_tip = "When checked, import both keys and values. When unchecked, import only field names with empty values.";
                 section::check(ui, &mut self.import_values, "+ values", true);
-                ui.label("").on_hover_text(import_tip);
+                ui.label("").qt_tip(import_tip);
                 let import = ui
                     .button("Import Fields")
-                    .on_hover_text("Import field names (and optionally values) from window.debugData in the HTML template");
+                    .qt_tip("Import field names (and optionally values) from window.debugData in the HTML template");
                 crate::undo::probe(ui, &import);
                 if import.clicked() {
                     self.load_debug_data(cx);

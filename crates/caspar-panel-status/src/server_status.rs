@@ -5,6 +5,7 @@
 //! [`ServerStatusModel`] holds the panel's own state and every text and rule;
 //! [`ServerStatusPanel`] draws it over a [`ServerStatusHost`].
 
+use caspar_common::qt_chrome::QtTip as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 use egui::{Color32, RichText};
@@ -1357,7 +1358,7 @@ impl ServerStatusPanel {
                     );
                 })
                 .response
-                .on_hover_text(tooltip);
+                .qt_tip(tooltip);
         }
 
         if let Some(row) = relay_row(&host.relay_status()) {
@@ -1412,13 +1413,13 @@ impl ServerStatusPanel {
                                         }
                                     }
                                     MenuItem::EditConfig => {
-                                        if ui.button("Edit Server Config...").on_hover_text("Every setting in this server's casparcg.config.").clicked() {
+                                        if ui.button("Edit Server Config...").qt_tip("Every setting in this server's casparcg.config.").clicked() {
                                             host.open_server_config(&server.name);
                                         }
                                     }
                                     MenuItem::Download { enabled } => {
                                         let response = ui.add_enabled(enabled, egui::Button::new("Download Server Build..."));
-                                        let response = if enabled { response } else { response.on_disabled_hover_text("Installing a server build is only done on Windows.") };
+                                        let response = if enabled { response } else { response.qt_tip("Installing a server build is only done on Windows.") };
                                         if response.clicked() {
                                             host.open_server_download(&server.name);
                                         }
@@ -1428,7 +1429,7 @@ impl ServerStatusPanel {
                         })
                         .0;
                     crate::icons::paint(ui.painter(), response.rect.shrink(5.0), crate::icons::Icon::Menu, text_colour);
-                    response.accessible_name(tooltip.clone()).on_hover_text(tooltip);
+                    response.accessible_name(tooltip.clone()).qt_tip(tooltip);
                 });
 
                 if self.model.settings.disconnect_mode != "hidden" {
@@ -1452,8 +1453,8 @@ impl ServerStatusPanel {
                 }
 
                 let media = if server.connected && self.model.media_received(&server.name) { style::GREEN } else { style::RED };
-                style::dot(ui, media).on_hover_text("Media Data");
-                style::dot(ui, if server.connected { style::GREEN } else { style::RED }).on_hover_text("AMCP Connection");
+                style::dot(ui, media).qt_tip("Media Data");
+                style::dot(ui, if server.connected { style::GREEN } else { style::RED }).qt_tip("AMCP Connection");
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     ui.add(egui::Label::new(RichText::new(&server.name).size(10.0).color(style::ROW_TEXT)).truncate());
                 });
@@ -1516,7 +1517,7 @@ impl ServerStatusPanel {
                                 &format!("{name} channel {ch}"),
                             );
                             if let Some(tip) = tooltip {
-                                response = response.on_hover_text(tip);
+                                response = response.qt_tip(tip);
                             }
                             if response.clicked() {
                                 host.toggle_channel_lock(name, ch);
@@ -1739,7 +1740,7 @@ fn status_row(ui: &mut egui::Ui, row: &StatusRow) -> bool {
         });
     })
     .response
-    .on_hover_text(&row.tooltip);
+    .qt_tip(&row.tooltip);
     clicked
 }
 

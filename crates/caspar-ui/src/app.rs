@@ -1,6 +1,7 @@
 //! The window: menu bar, docked panels, overlays (`MainWindow`).
 
 use crate::color::ToColor32;
+use caspar_common::qt_chrome::QtTip as _;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Color32, FontId, LayerId, Order, Stroke, StrokeKind, Ui};
@@ -1741,7 +1742,7 @@ impl CasparApp {
                         chrome.paint_indicator(ui, response.rect, checked, enabled);
                     }
                     if let Some(tip) = tooltip {
-                        response = response.on_hover_text(*tip).on_disabled_hover_text(*tip);
+                        response = response.qt_tip(*tip);
                     }
                     if response.clicked() {
                         fired.push(*command);

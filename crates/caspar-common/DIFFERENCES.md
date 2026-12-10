@@ -127,3 +127,19 @@ element, checks repeated attributes after the whole tag, and words the `<`,
   `TrackedChild` kills it, waits `DROP_WAIT` (20 ms), and leaves the rest of
   the wait to a `child-reaper` thread; the program stays tracked, so the
   quit sequence still waits for it. <!-- difference: common/tracked-child-drop-waits-briefly -->
+
+## Scroll bars, tooltips, rows and focus (`qt_chrome`, item 385)
+
+- **Tooltip text is egui's.** The tip label's frame, fill, margins, font
+  size, line height and place are Qt's; the glyphs are egui's, whose
+  fractional advances make a tip up to a pixel wider or narrower than Qt's
+  (`docs/visual/qt-chrome.md`). <!-- difference: common/qt-chrome-tooltip-glyph-width -->
+- **A rounded scroll bar handle's ends are antialiased by sampling**
+  (4 x 4 per pixel) where Qt computes exact coverage: the few pixels of
+  Curve's and Light's handle ends differ by a few levels. <!-- difference: common/qt-chrome-handle-end-antialiasing -->
+- **Keyboard focus shows egui's pressed look on buttons, check boxes and
+  combo boxes**, where Qt draws nothing. egui offers no hook; the Qt-style
+  controls (`caspar_widgets`, PR #272) will drop it. <!-- difference: common/qt-chrome-focus-pressed-look (no test: egui draws focus inside its own widgets) -->
+- **Rich-text tooltips are not word-wrapped by `QLabel`'s heuristic**: the
+  `<img>` tips (reference pictures, hover notes) are laid out by their own
+  contents inside Qt's frame. <!-- difference: common/qt-chrome-rich-tip-wrap (no test: only picture tips are rich in the client) -->

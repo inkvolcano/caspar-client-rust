@@ -3,6 +3,7 @@
 //! template, channel and layer, data and action.
 
 use crate::panel::{SheetsActionDef, SheetsTabActions};
+use caspar_common::qt_chrome::QtScrollArea as _;
 use egui::{Color32, RichText};
 
 /// The editor's form for one definition (`editDefinition`).
@@ -237,7 +238,7 @@ impl SheetsActionsDialog {
         egui::ScrollArea::vertical()
             .max_height(300.0)
             .auto_shrink([false, false])
-            .show(ui, |ui| {
+            .show_qt(ui, |ui| {
                 egui::Grid::new("sheets-actions-list")
                     .striped(true)
                     .num_columns(6)

@@ -3,6 +3,8 @@
 
 use caspar_common::button_box::{ButtonBoxSpec, ButtonRole, FixedRow, MessageSpec, StandardButton};
 use caspar_common::dialog::{ButtonBox, MessageBox};
+use caspar_common::qt_chrome::QtScrollArea as _;
+use caspar_common::qt_chrome::QtTip as _;
 use chrono::NaiveDateTime;
 use egui::{Color32, Context, RichText, Ui};
 
@@ -185,7 +187,7 @@ fn list_view(
     egui::ScrollArea::vertical()
         .auto_shrink([false, false])
         .max_height(body.height())
-        .show(&mut child, |ui| {
+        .show_qt(&mut child, |ui| {
             // Rows touch, as a QTreeWidget's do.
             ui.spacing_mut().item_spacing.y = 0.0;
             for (r, cells) in rows.iter().enumerate() {
@@ -194,7 +196,7 @@ fn list_view(
                     egui::Sense::click(),
                 );
                 let response = match tips.get(r) {
-                    Some(tip) if !tip.is_empty() => response.on_hover_text(*tip),
+                    Some(tip) if !tip.is_empty() => response.qt_tip(*tip),
                     _ => response,
                 };
                 if selected == Some(r) {

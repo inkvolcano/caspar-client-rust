@@ -8,6 +8,8 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 #![forbid(unsafe_code)]
 
+use caspar_common::qt_chrome::QtScrollArea as _;
+use caspar_common::qt_chrome::QtTip as _;
 use caspar_push::assignments::AssignmentsDialog;
 use caspar_push::http::Network;
 use caspar_push::job::human_bytes;
@@ -51,7 +53,7 @@ impl App {
             let edit = egui::TextEdit::singleline(&mut self.window.source)
                 .hint_text(if cfg!(windows) { r"C:\CasparCG\templates" } else { "/srv/casparcg/templates" })
                 .desired_width(ui.available_width() - browse_width);
-            let response = ui.add(edit).on_hover_text(
+            let response = ui.add(edit).qt_tip(
                 "The folder that HOLDS the packs, not a pack itself.\n\
                  Each subfolder is one pack: point this at ...\\templates, not at ...\\templates\\SEVILLE.",
             );
@@ -81,14 +83,14 @@ impl App {
                 egui::ScrollArea::vertical()
                     .id_salt("packs")
                     .auto_shrink([false, false])
-                    .show(ui, |ui| {
+                    .show_qt(ui, |ui| {
                         if let Some(problem) = &self.window.pack_problem {
                             // Say why the list is empty.
                             ui.add_enabled(false, egui::Label::new(problem.as_str()).wrap());
                         }
                         for pack in &mut self.window.packs {
                             ui.checkbox(&mut pack.ticked, pack.name.as_str())
-                                .on_hover_text("Ticked packs are compared.");
+                                .qt_tip("Ticked packs are compared.");
                         }
                     });
             });
@@ -102,7 +104,7 @@ impl App {
                 ui.set_min_size(size);
                 ui.set_max_size(size);
                 ui.label(RichText::new("Clients").strong())
-                    .on_hover_text(TARGETS_TOOLTIP);
+                    .qt_tip(TARGETS_TOOLTIP);
                 let height = 20.0;
                 let widths = [40.0, 110.0, 200.0];
                 ui.horizontal(|ui| {
@@ -116,7 +118,7 @@ impl App {
                     .id_salt("targets")
                     .max_height(ui.available_height() - buttons_height)
                     .auto_shrink([false, false])
-                    .show(ui, |ui| {
+                    .show_qt(ui, |ui| {
                         let current = self.window.current_target;
                         let mut clicked = None;
                         for (index, row) in self.window.targets.iter_mut().enumerate() {
@@ -135,7 +137,7 @@ impl App {
                                         [widths[2], height],
                                         egui::TextEdit::singleline(&mut row.address),
                                     )
-                                    .on_hover_text(TARGETS_TOOLTIP);
+                                    .qt_tip(TARGETS_TOOLTIP);
                                 let token = ui.add_sized(
                                     [ui.available_width(), height],
                                     egui::TextEdit::singleline(&mut row.token).background_color(
@@ -177,21 +179,21 @@ impl App {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui
                     .add_enabled(!busy, egui::Button::new("Push ticked"))
-                    .on_hover_text("Send the ticked files, and only those.")
+                    .qt_tip("Send the ticked files, and only those.")
                     .clicked()
                 {
                     self.window.start_push();
                 }
                 if ui
                     .add_enabled(!busy, egui::Button::new("Compare"))
-                    .on_hover_text("Ask each client what it has and list what differs. Writes nothing.")
+                    .qt_tip("Ask each client what it has and list what differs. Writes nothing.")
                     .clicked()
                 {
                     self.window.start_compare();
                 }
                 if ui
                     .add_enabled(!busy, egui::Button::new("Assignments..."))
-                    .on_hover_text(
+                    .qt_tip(
                         "Which machine takes which packs, decided here instead of on every machine.\n\
                          Tick one relay or one repository first. A client pushed to directly has no\n\
                          assignments: it gets what you send it.",
@@ -202,7 +204,7 @@ impl App {
                 }
                 if ui
                     .add_enabled(self.window.can_clear(), egui::Button::new("Clear"))
-                    .on_hover_text(
+                    .qt_tip(
                         "Take ticked \"only there\" files off a RELAY. Clients are never touched:\n\
                          removing a template from a machine that may be on air is not a decision\n\
                          to make from another network.",
@@ -213,7 +215,7 @@ impl App {
                 }
                 if ui
                     .add_enabled(!busy, egui::Button::new("Identify"))
-                    .on_hover_text("Ask each ticked client who it is, and check the token. Writes nothing.")
+                    .qt_tip("Ask each ticked client who it is, and check the token. Writes nothing.")
                     .clicked()
                 {
                     self.window.identify_targets();
@@ -250,7 +252,7 @@ impl App {
         egui::ScrollArea::vertical()
             .id_salt("files")
             .auto_shrink([false, false])
-            .show_rows(ui, row_height, window.rows.len(), |ui, range| {
+            .show_rows_qt(ui, row_height, window.rows.len(), |ui, range| {
                 for index in range {
                     let job = &window.results[index];
                     let row = &mut window.rows[index];
@@ -289,7 +291,7 @@ impl App {
             .id_salt("log")
             .stick_to_bottom(true)
             .auto_shrink([false, false])
-            .show(ui, |ui| {
+            .show_qt(ui, |ui| {
                 let mut text = self.window.log_text();
                 ui.add_sized(
                     ui.available_size(),
@@ -355,7 +357,7 @@ impl App {
                     .color(Color32::from_rgba_unmultiplied(150, 150, 150, 220)),
                 );
 
-                egui::ScrollArea::both().max_height(ui.available_height() - 40.0).auto_shrink([false, false]).show(
+                egui::ScrollArea::both().max_height(ui.available_height() - 40.0).auto_shrink([false, false]).show_qt(
                     ui,
                     |ui| {
                         egui::Grid::new("assignment_grid").striped(true).show(ui, |ui| {
@@ -374,7 +376,7 @@ impl App {
                                 }
                                 let mut name = ui.selectable_label(current == Some(index), text);
                                 if !row.tooltip.is_empty() {
-                                    name = name.on_hover_text(row.tooltip.as_str());
+                                    name = name.qt_tip(row.tooltip.as_str());
                                 }
                                 if name.clicked() {
                                     selected = Some(index);
@@ -404,21 +406,21 @@ impl App {
                         }
                         if ui
                             .add_enabled(dialog.can_save(), egui::Button::new("Save"))
-                            .on_hover_text("Write this back. Nothing is written until you press it.")
+                            .qt_tip("Write this back. Nothing is written until you press it.")
                             .clicked()
                         {
                             dialog.save();
                         }
                         if ui
                             .add_enabled(!dialog.busy, egui::Button::new("Reload"))
-                            .on_hover_text("Throw away what is on screen and ask the source again.")
+                            .qt_tip("Throw away what is on screen and ask the source again.")
                             .clicked()
                         {
                             dialog.load();
                         }
                         if ui
                             .add_enabled(!dialog.busy, egui::Button::new("Remove"))
-                            .on_hover_text(
+                            .qt_tip(
                                 "Take the selected machine off the list. It then follows the * row, or its own\n\
                                  local setting if there is no * row. It does not stop that machine updating.",
                             )
@@ -428,7 +430,7 @@ impl App {
                         }
                         if ui
                             .add_enabled(!dialog.busy, egui::Button::new("Add machine..."))
-                            .on_hover_text(
+                            .qt_tip(
                                 "For a machine that has not checked in yet, or one you are setting up before\n\
                                  it exists. The name is its machine name, exactly as Windows reports it.",
                             )

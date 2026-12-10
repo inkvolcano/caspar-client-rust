@@ -13,6 +13,8 @@
 //! Settings again on that section. [`restart_question`] is the question asked
 //! at the end.
 
+use caspar_common::qt_chrome::QtScrollArea as _;
+use caspar_common::qt_chrome::QtTip as _;
 use std::collections::BTreeMap;
 use std::time::Instant;
 
@@ -947,8 +949,7 @@ impl SettingsDialog {
                     question.is_some(),
                     egui::Button::new("Reset Section to Defaults..."),
                 )
-                .on_hover_text("Puts the settings in the section on screen back to how a new installation has them.")
-                .on_disabled_hover_text("Puts the settings in the section on screen back to how a new installation has them.");
+                .qt_tip("Puts the settings in the section on screen back to how a new installation has them.");
                 if reset.clicked() {
                     if let Some(q) = question {
                         self.prompt = Some((
@@ -979,7 +980,7 @@ impl SettingsDialog {
                 ScrollArea::vertical()
                     .id_salt("sections")
                     .max_height(height)
-                    .show(ui, |ui| {
+                    .show_qt(ui, |ui| {
                         let mut text = self.search.clone();
                         if ui
                             .add(egui::TextEdit::singleline(&mut text).hint_text("Search settings"))
@@ -993,12 +994,11 @@ impl SettingsDialog {
                             ScrollArea::vertical()
                                 .id_salt("hits")
                                 .max_height(height / 2.0)
-                                .show(ui, |ui| {
+                                .show_qt(ui, |ui| {
                                     let mut rows = Vec::with_capacity(self.hits.len());
                                     for hit in &self.hits {
-                                        let row = ui
-                                            .selectable_label(false, &hit.line)
-                                            .on_hover_text(&hit.line);
+                                        let row =
+                                            ui.selectable_label(false, &hit.line).qt_tip(&hit.line);
                                         if row.clicked() {
                                             chosen = Some(hit.clone());
                                         }
@@ -1074,7 +1074,7 @@ impl SettingsDialog {
                 ScrollArea::vertical()
                     .id_salt(("page", self.section, self.part))
                     .max_height((height - used).max(50.0))
-                    .show(ui, |ui| {
+                    .show_qt(ui, |ui| {
                         self.page_ui(ui, env);
                     });
             });
@@ -1305,7 +1305,7 @@ impl SettingsDialog {
                     })
                     .inner;
                 if !tip.is_empty() {
-                    response.on_hover_text(tip);
+                    response.qt_tip(tip);
                 }
             }
         }
@@ -1348,7 +1348,7 @@ impl SettingsDialog {
                     self.write(env, row.id, if checked { on } else { off });
                 }
                 if !tip.is_empty() {
-                    response.on_hover_text(&tip).on_disabled_hover_text(&tip);
+                    response.qt_tip(&tip);
                 }
             }
             Kind::Int {
@@ -1389,7 +1389,7 @@ impl SettingsDialog {
                     self.write(env, row.id, &value.to_string());
                 }
                 if !catalog::tip(row).is_empty() {
-                    response.on_hover_text(catalog::tip(row));
+                    response.qt_tip(catalog::tip(row));
                 }
             }
             Kind::Double {
@@ -1415,7 +1415,7 @@ impl SettingsDialog {
                     }
                 }
                 if !catalog::tip(row).is_empty() {
-                    response.on_hover_text(catalog::tip(row));
+                    response.qt_tip(catalog::tip(row));
                 }
             }
             Kind::Text { placeholder } => {
@@ -1453,7 +1453,7 @@ impl SettingsDialog {
                     self.texts.insert(row.id.to_string(), value);
                 }
                 if !catalog::tip(row).is_empty() {
-                    response.on_hover_text(catalog::tip(row));
+                    response.qt_tip(catalog::tip(row));
                 }
             }
             Kind::Combo(items) => {
@@ -1539,7 +1539,7 @@ impl SettingsDialog {
                 let mut on = env.services.keep_awake_enabled();
                 let (text, tip) = self.styled(env, row, row.label.to_string());
                 if caspar_widgets::checkbox(ui, &mut on, text)
-                    .on_hover_text(tip)
+                    .qt_tip(tip)
                     .changed()
                 {
                     env.services.set_keep_awake(on);
@@ -1553,7 +1553,7 @@ impl SettingsDialog {
                 );
                 let (text, _) = self.styled(env, row, row.label.to_string());
                 if caspar_widgets::checkbox(ui, &mut on, text)
-                    .on_hover_text(tip)
+                    .qt_tip(tip)
                     .changed()
                 {
                     env.services.set_live_run_sheet(on);
@@ -1566,7 +1566,7 @@ impl SettingsDialog {
                 let mut on = env.services.server_release_notice_enabled();
                 if ui
                     .add(caspar_widgets::CheckBox::new(&mut on, row.label))
-                    .on_hover_text(catalog::tip(row))
+                    .qt_tip(catalog::tip(row))
                     .changed()
                 {
                     env.services.set_server_release_notice(on);
@@ -1714,7 +1714,7 @@ impl SettingsDialog {
                         for (index, (name, parameters, note)) in presets.iter().enumerate() {
                             if ui
                                 .selectable_label(index == self.stream_preset, name)
-                                .on_hover_text(note)
+                                .qt_tip(note)
                                 .clicked()
                             {
                                 self.stream_preset = index;
@@ -1885,7 +1885,7 @@ impl SettingsDialog {
             if response.changed() {
                 env.backend.set_config("PanicDoubleEscMs", &ms.to_string());
             }
-            response.on_hover_text(catalog::row("PanicDoubleEscMs").tip);
+            response.qt_tip(catalog::row("PanicDoubleEscMs").tip);
         });
         ui.label(RichText::new(catalog::row("h.panichelp").label).color(HELP_COLOR));
     }
@@ -1895,56 +1895,58 @@ impl SettingsDialog {
         let devices = env.backend.devices();
         let mut open = None;
         let mut device_rows = Vec::with_capacity(devices.len());
-        ScrollArea::horizontal().id_salt("devices").show(ui, |ui| {
-            egui::Grid::new("device list")
-                .striped(true)
-                .num_columns(DEVICE_COLUMNS.len() + 1)
-                .show(ui, |ui| {
-                    // Column 1 of the original's tree: no header text, 25 px,
-                    // `ServerSmall.png` on every row.
-                    ui.label("");
-                    for column in DEVICE_COLUMNS {
-                        ui.label(RichText::new(*column).strong());
-                    }
-                    ui.end_row();
-                    for d in &devices {
-                        crate::device_dialog::server_icon(ui);
-                        let selected = self.device_selected == Some(d.id);
-                        let response = ui.selectable_label(selected, &d.name);
-                        if response.clicked() {
-                            self.device_selected = Some(d.id);
+        ScrollArea::horizontal()
+            .id_salt("devices")
+            .show_qt(ui, |ui| {
+                egui::Grid::new("device list")
+                    .striped(true)
+                    .num_columns(DEVICE_COLUMNS.len() + 1)
+                    .show(ui, |ui| {
+                        // Column 1 of the original's tree: no header text, 25 px,
+                        // `ServerSmall.png` on every row.
+                        ui.label("");
+                        for column in DEVICE_COLUMNS {
+                            ui.label(RichText::new(*column).strong());
                         }
-                        device_rows.push(response.clone());
-                        if response.double_clicked() {
-                            open = Some(d.clone());
-                        }
-                        ui.label(&d.address);
-                        ui.label(d.port.to_string());
-                        ui.label(&d.description);
-                        ui.label(&d.username);
-                        ui.label("*".repeat(d.password.chars().count()));
-                        ui.label(&d.version);
-                        ui.label(&d.shadow);
-                        ui.label(if d.channels > 0 {
-                            d.channels.to_string()
-                        } else {
-                            String::new()
-                        });
-                        ui.label(&d.channel_formats);
-                        ui.label(if d.preview_channel > 0 {
-                            d.preview_channel.to_string()
-                        } else {
-                            String::new()
-                        });
-                        ui.label(if d.locked_channel > 0 {
-                            d.locked_channel.to_string()
-                        } else {
-                            String::new()
-                        });
                         ui.end_row();
-                    }
-                });
-        });
+                        for d in &devices {
+                            crate::device_dialog::server_icon(ui);
+                            let selected = self.device_selected == Some(d.id);
+                            let response = ui.selectable_label(selected, &d.name);
+                            if response.clicked() {
+                                self.device_selected = Some(d.id);
+                            }
+                            device_rows.push(response.clone());
+                            if response.double_clicked() {
+                                open = Some(d.clone());
+                            }
+                            ui.label(&d.address);
+                            ui.label(d.port.to_string());
+                            ui.label(&d.description);
+                            ui.label(&d.username);
+                            ui.label("*".repeat(d.password.chars().count()));
+                            ui.label(&d.version);
+                            ui.label(&d.shadow);
+                            ui.label(if d.channels > 0 {
+                                d.channels.to_string()
+                            } else {
+                                String::new()
+                            });
+                            ui.label(&d.channel_formats);
+                            ui.label(if d.preview_channel > 0 {
+                                d.preview_channel.to_string()
+                            } else {
+                                String::new()
+                            });
+                            ui.label(if d.locked_channel > 0 {
+                                d.locked_channel.to_string()
+                            } else {
+                                String::new()
+                            });
+                            ui.end_row();
+                        }
+                    });
+            });
         // A QTreeWidget: Page Up/Down move the selection by its height.
         let viewport = ui.clip_rect().height();
         if let Some((i, _)) =
@@ -2185,7 +2187,7 @@ impl SettingsDialog {
         let mut legacy = env.backend.config("ShowLegacyPanels") == "true";
         if ui
             .add(caspar_widgets::CheckBox::new(&mut legacy, row.label))
-            .on_hover_text(catalog::tip(row))
+            .qt_tip(catalog::tip(row))
             .changed()
         {
             env.backend
@@ -2210,7 +2212,7 @@ impl SettingsDialog {
                 let mut on = self.ok_fields.check.get(key).copied().unwrap_or(true);
                 let mut response = caspar_widgets::checkbox(ui, &mut on, row.label);
                 if !catalog::tip(row).is_empty() {
-                    response = response.on_hover_text(catalog::tip(row));
+                    response = response.qt_tip(catalog::tip(row));
                 }
                 if response.changed() {
                     self.ok_fields.check.insert(key, on);
@@ -2229,7 +2231,7 @@ impl SettingsDialog {
         );
         if let Some(row) = row {
             if !catalog::tip(row).is_empty() {
-                response = response.on_hover_text(catalog::tip(row));
+                response = response.qt_tip(catalog::tip(row));
             }
         }
         let _ = response;
@@ -2258,7 +2260,7 @@ impl SettingsDialog {
         let on = self.ok_fields.check.entry(key).or_insert(false);
         let response = caspar_widgets::checkbox(ui, on, row.label);
         if !catalog::tip(row).is_empty() {
-            response.on_hover_text(catalog::tip(row));
+            response.qt_tip(catalog::tip(row));
         }
     }
 
@@ -2314,8 +2316,7 @@ impl SettingsDialog {
             let tip = "Deletes the cached sheet files. Nothing is lost that a read will not fetch again \u{2014}\nthe next request for each tab goes to the sheet and warms it back up.";
             clear = ui
                 .add_enabled(enabled, egui::Button::new(button_text))
-                .on_hover_text(tip)
-                .on_disabled_hover_text(tip)
+                .qt_tip(tip)
                 .clicked();
         });
         if clear {
@@ -2356,12 +2357,12 @@ impl SettingsDialog {
             }
             for (i, (project, key, local, found)) in self.sheet_projects.iter_mut().enumerate() {
                 ui.horizontal(|ui| {
-                    ui.label(&project.name).on_hover_text(&project.folder);
+                    ui.label(&project.name).qt_tip(&project.folder);
                     let key_tip = format!(
                         "The API key in {}/project.js. Written as you type, so a half-typed key is a half-typed key on disk. Templates pick it up the next time they load.",
                         project.folder
                     );
-                    if ui.add(egui::TextEdit::singleline(key).hint_text("Google API key")).on_hover_text(key_tip).changed() {
+                    if ui.add(egui::TextEdit::singleline(key).hint_text("Google API key")).qt_tip(key_tip).changed() {
                         writes.push((i, Some(key.trim().to_string()), None));
                     }
                     let tip = if *found {
@@ -2376,7 +2377,7 @@ impl SettingsDialog {
                         )
                     };
                     let mut on = *local;
-                    if ui.add_enabled(*found, caspar_widgets::CheckBox::new(&mut on, "Use cache")).on_hover_text(tip).changed() {
+                    if ui.add_enabled(*found, caspar_widgets::CheckBox::new(&mut on, "Use cache")).qt_tip(tip).changed() {
                         writes.push((i, None, Some(on)));
                     }
                 });
@@ -2495,7 +2496,7 @@ impl SettingsDialog {
                     ScrollArea::vertical()
                         .id_salt("packs")
                         .max_height(120.0)
-                        .show(ui, |ui| {
+                        .show_qt(ui, |ui| {
                             let rows: Vec<egui::Response> = self
                                 .ok_fields
                                 .relay_packs
@@ -2511,7 +2512,7 @@ impl SettingsDialog {
                         });
                     get_packs = ui
                         .button("Get packs")
-                        .on_hover_text("Ask the source which packs it has. Installs nothing.")
+                        .qt_tip("Ask the source which packs it has. Installs nothing.")
                         .clicked();
                 });
                 ui.end_row();
@@ -2523,11 +2524,11 @@ impl SettingsDialog {
             ui.horizontal(|ui| {
                 test = ui
                     .button("Test")
-                    .on_hover_text("Reach the source and say what it is. Writes nothing.")
+                    .qt_tip("Reach the source and say what it is. Writes nothing.")
                     .clicked();
                 check_now = ui
                     .button("Check now")
-                    .on_hover_text("Check now and install anything that differs.")
+                    .qt_tip("Check now and install anything that differs.")
                     .clicked();
             });
             ui.label(RichText::new(catalog::row("x.private").label).strong());
@@ -2572,8 +2573,7 @@ impl SettingsDialog {
                 "Read the repository, show what differs, ask for a commit message, then send.";
             push = ui
                 .add_enabled(master, egui::Button::new("Push my changes..."))
-                .on_hover_text(push_tip)
-                .on_disabled_hover_text(push_tip)
+                .qt_tip(push_tip)
                 .clicked();
             ui.label(RichText::new(catalog::row("x.masterhelp").label).color(HELP_COLOR));
             ui.label(&self.push_status);
@@ -2608,10 +2608,10 @@ impl SettingsDialog {
                 ui.horizontal(|ui| {
                     let value = self.ok_fields.int.entry("RelayCheckInHeartbeat").or_insert(0);
                     ui.add(heartbeat_spin(value))
-                        .on_hover_text(catalog::row("RelayCheckInHeartbeat").tip);
+                        .qt_tip(catalog::row("RelayCheckInHeartbeat").tip);
                     test_check_in = ui
                         .button("Test")
-                        .on_hover_text("Reach the address above with the token above and say what answered.\nWrites nothing, and tells you if the token is the wrong one of the two.")
+                        .qt_tip("Reach the address above with the token above and say what answered.\nWrites nothing, and tells you if the token is the wrong one of the two.")
                         .clicked();
                 });
                 ui.end_row();
@@ -2658,7 +2658,7 @@ impl SettingsDialog {
             });
             check_updates = ui
                 .button("Check for Updates...")
-                .on_hover_text("The same as Help -> Check for Updates.")
+                .qt_tip("The same as Help -> Check for Updates.")
                 .clicked();
             ui.label(RichText::new(catalog::row("x.updatehelp").label).color(HELP_COLOR));
         });
