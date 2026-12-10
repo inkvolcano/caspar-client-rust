@@ -345,6 +345,16 @@ impl HostedSheets {
         self.services.server.stop();
     }
 
+    /// The cache server as the Presenter View dialog reaches it: whether it
+    /// runs, and Serve starting it (the same server Settings restarts).
+    pub fn run_sheet_link(&self) -> crate::host::preview::RunSheetLink {
+        let (running, starter) = (self.services.server.clone(), self.services.clone());
+        crate::host::preview::RunSheetLink {
+            is_running: Box::new(move || running.is_running()),
+            start: Box::new(move || starter.start_web_server()),
+        }
+    }
+
     /// The port the cache server listens on, 0 when it does not run.
     pub fn cache_port(&self) -> u16 {
         self.services.listening_port()
@@ -947,5 +957,47 @@ mod tests {
         assert!(usage.is_empty());
         assert_eq!(limit, 60);
         assert_eq!(sheets.cache_port(), 0);
+    }
+
+    #[test]
+    fn the_presenter_view_reaches_the_cache_server() {
+        // A free port: 0 would mean the default, 3000.
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let cache_dir = tempfile::tempdir().unwrap();
+        let settings = Arc::new(
+            caspar_sheets::MemorySettings::new()
+                .with("SheetsHostCachePort", &port.to_string())
+                .with("WebServerAddress", "127.0.0.1")
+                .with("SheetsCacheDirectory", &cache_dir.path().to_string_lossy()),
+        );
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .unwrap();
+        let sheets = HostedSheets::with(
+            SheetsServices::new(settings.clone(), Some(runtime.handle().clone())),
+            Arc::new(Recorder(Mutex::new(Vec::new()))),
+            Arc::default(),
+        );
+        let link = sheets.run_sheet_link();
+        // Nothing is switched on: Serve starts nothing.
+        (link.start)();
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        assert!(!(link.is_running)());
+        // Presenter View: LiveRunSheet on, then Serve.
+        caspar_sheets::live_run_sheet::set_enabled(&*settings, true);
+        (link.start)();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !(link.is_running)() && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!((link.is_running)());
+        assert_eq!(sheets.cache_port(), port);
+        sheets.stop_cache_server();
     }
 }
