@@ -1167,6 +1167,12 @@ impl FormSection {
     }
 
     fn load_unscaled(&mut self, cx: &Ctx, item: ItemId) {
+        // The C++ sets every slider from the command on each load
+        // (InspectorChromaWidget::rundownItemSelected): a chroma slider left
+        // apart from its value follows it again.
+        for st in &mut self.state {
+            st.detached = None;
+        }
         for i in 0..self.spec.rows.len() {
             if !matches!(self.spec.rows[i], Row::Scaled { .. }) {
                 self.load_row(cx, item, i);
@@ -1474,6 +1480,9 @@ impl Section for FormSection {
             self.load_lists(cx);
         }
         self.item = None;
+        for st in &mut self.state {
+            st.detached = None;
+        }
         let Some(sel) = cx.selection.cloned() else {
             return;
         };

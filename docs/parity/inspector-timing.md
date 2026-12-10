@@ -49,22 +49,35 @@ except one listed in `inspector_timing.known` with its reason.
 Undo: one step per field gesture, whatever the number of keystrokes
 (`InspectorUndo`; random sequences are checked by item 349).
 
-On air: no Inspector edit sends anything to a server by itself. The rundown
-widgets listen to the command's setters only to redraw their rows, except
-the movie's Loop tick, which sends `CALL <ch>-<layer> LOOP 0|1` while the clip
-plays (`RundownMovieWidget::loopChanged`). Template data, opacity, volume and
-the rest reach the server on the next Play, Update (F6) or Invoke. As the
-setters are called at the same moments in both clients (above), the server
-sees the same thing; what each setter does on air is checked by the
-edit-while-on-air matrix (`crates/caspar-onair/tests/timeline_oracle/edits.rs`,
-item 324).
+On the wire: every change of a mixer field (opacity, volume, brightness,
+levels, crop, rotation, ...) fires `PreviewEvent`, and the selected row's
+`preview()` runs `executePlay()`, which sends that row's `MIXER` command to
+its server and every shadow server at once, on air or not
+(`InspectorVolumeWidget::sliderVolumeChanged`,
+`RundownVolumeWidget::preview`). So each keystroke that writes a number, each
+slider page, repeat, drag move or key is a command on the wire in the
+original. The Rust client does the same through `Rundown::preview_event`
+(`Effect::ExecutePlay`). Other fields (template data, labels, paths) reach
+the server on the next Play, Update (F6) or Invoke; the movie's Loop tick
+sends `CALL <ch>-<layer> LOOP 0|1` while the clip plays
+(`RundownMovieWidget::loopChanged`). The timing oracle compares the saved
+rundown only, not the commands; as a preview goes out on every change in
+both clients, the steps above are also when the commands go out. What each
+change does on air is checked by the edit-while-on-air matrix
+(`crates/caspar-onair/tests/timeline_oracle/edits.rs`, item 324).
 
 ## What the Rust client changed for it
 
 - The Inspector's sliders are `caspar_widgets::Slider`, a port of `QSlider`'s
   mouse, key and wheel handling (egui's slider jumped to the press and wrote
-  on it). The rotation slider has the .ui file's steps (100, 1000).
+  on it). The rotation slider has the .ui file's steps (100, 1000). A held
+  groove pages every 50 ms after 500 ms (a frame is asked for each repeat),
+  and a tap whose press and release come in one frame still pages once.
 - The chroma key's sliders write only from a drag; otherwise the slider shows
-  where it was moved until the spin box changes, as in the original.
+  where it was moved until the spin box changes or a row is selected or
+  reloaded, as in the original.
+
+The oracle has no case for a held groove (its slider click is a single
+click); the repeat timing is checked by `caspar-widgets` unit tests.
 
 Everything typed already landed at the same keystroke as in the original.

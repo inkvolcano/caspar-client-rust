@@ -35,6 +35,8 @@ struct Grab {
     page: Option<(i32, f64)>,
     /// Wheel eighths of a degree not turned into a step yet.
     wheel: f64,
+    /// The press under way was handled (so its release is no click to handle).
+    pressed: bool,
 }
 
 /// A horizontal `QSlider` over `min..=max` (integers, as Qt's are).
@@ -142,22 +144,41 @@ impl<'a> Slider<'a> {
             let now = ui.input(|i| i.time);
             let handle = geometry.handle_rect(v, min, max);
             // ---- the press ----
-            if response.is_pointer_button_down_on() && ui.input(|i| i.pointer.primary_pressed()) {
+            let press_now =
+                response.is_pointer_button_down_on() && ui.input(|i| i.pointer.primary_pressed());
+            // A press released in the same frame (a tap, a slow frame) never
+            // shows as down on the widget: it is still a press to Qt.
+            let tapped = !press_now && !grab.pressed && response.clicked();
+            if press_now || tapped {
                 response.request_focus();
-                if let Some(at) = ui.input(|i| i.pointer.press_origin()) {
+                if let Some(at) =
+                    ui.input(|i| i.pointer.press_origin().or(i.pointer.interact_pos()))
+                {
                     if handle.contains(at) {
-                        grab.handle = Some((at.x - handle.left(), at.x));
+                        if press_now {
+                            grab.handle = Some((at.x - handle.left(), at.x));
+                        }
                     } else {
                         let wanted = geometry.value_at(at.x - handle.width() / 2.0, min, max);
                         let direction = (wanted - v).signum();
                         if direction != 0 {
                             v = step(v, direction * page_step, min, max);
-                            grab.page = Some((direction, now + REPEAT_FIRST));
+                            if press_now {
+                                grab.page = Some((direction, now + REPEAT_FIRST));
+                                ui.ctx()
+                                    .request_repaint_after(std::time::Duration::from_secs_f64(
+                                        REPEAT_FIRST,
+                                    ));
+                            }
                         }
                     }
                 }
+                grab.pressed = press_now;
             }
             let down = ui.input(|i| i.pointer.primary_down());
+            if !down && !press_now {
+                grab.pressed = false;
+            }
             // ---- dragging the handle ----
             if let Some((offset, last)) = grab.handle {
                 // Only a move of the pointer moves the handle (a mouse move event).
@@ -183,6 +204,9 @@ impl<'a> Slider<'a> {
                 } else if now >= next {
                     v = step(v, direction * page_step, min, max);
                     grab.page = Some((direction, now + REPEAT_NEXT));
+                    // Qt's timer pages every 50 ms whether anything repaints or not.
+                    ui.ctx()
+                        .request_repaint_after(std::time::Duration::from_secs_f64(REPEAT_NEXT));
                 } else {
                     ui.ctx()
                         .request_repaint_after(std::time::Duration::from_secs_f64(next - now));
@@ -472,6 +496,42 @@ mod tests {
         let (changed, moved, _) = frame(&ctx, vec![egui::Event::PointerMoved(to)], 3.2, &mut v);
         assert_eq!((v, changed, moved), (60, true, true));
         frame(&ctx, vec![press(to, false)], 3.3, &mut v);
+    }
+
+    #[test]
+    fn a_tap_on_the_groove_pages_once_and_a_held_groove_asks_for_frames() {
+        let ctx = egui::Context::default();
+        let mut v = 20;
+        let (_, _, rect) = frame(&ctx, vec![], 0.0, &mut v);
+        let g = Geometry::new(rect);
+        let at = Pos2::new(g.handle_rect(20, 0, 100).right() + 40.0, rect.center().y);
+        frame(&ctx, vec![egui::Event::PointerMoved(at)], 0.1, &mut v);
+        // Press and release in one frame.
+        let (changed, _, _) = frame(&ctx, vec![press(at, true), press(at, false)], 0.2, &mut v);
+        assert_eq!((v, changed), (30, true));
+        frame(&ctx, vec![], 1.5, &mut v);
+        assert_eq!(v, 30);
+        // Held: each repeat asks for the next frame 50 ms on.
+        let at = Pos2::new(g.handle_rect(30, 0, 100).right() + 40.0, rect.center().y);
+        frame(&ctx, vec![egui::Event::PointerMoved(at)], 1.9, &mut v);
+        frame(&ctx, vec![press(at, true)], 2.0, &mut v);
+        assert_eq!(v, 40);
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(400.0, 100.0))),
+                time: Some(2.6),
+                ..Default::default()
+            },
+            |ui| {
+                ui.spacing_mut().slider_width = 220.0;
+                let _ = Slider::new(&mut v, 0, 100).show(ui);
+            },
+        );
+        output.textures_delta.clear();
+        assert_eq!(v, 50);
+        let delay = output.viewport_output[&egui::ViewportId::ROOT].repaint_delay;
+        assert!(delay <= std::time::Duration::from_millis(50), "{delay:?}");
+        frame(&ctx, vec![press(at, false)], 2.7, &mut v);
     }
 
     #[test]
