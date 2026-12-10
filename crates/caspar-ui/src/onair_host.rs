@@ -1282,7 +1282,7 @@ struct MovieOsc {
     /// the Shotbox movies and each server's address. A resync that finds
     /// the same leaves them as they are (making every address again cost
     /// thousands of allocations twice a second with a large show).
-    made_from: Option<(u64, Vec<ShotMovie>, Vec<(String, Option<String>)>)>,
+    made_from: Option<(u64, Vec<ShotMovie>, Addresses)>,
 }
 
 /// One message a row heard: on its layer (a movie's or an audio row's), or
@@ -1292,6 +1292,9 @@ enum Heard {
     Layer(MovieOscMessage),
     Recorder(caspar_onair::RecorderOscMessage),
 }
+
+/// Each server's name and address, as the subscriptions were made with.
+type Addresses = Vec<(String, Option<String>)>;
 
 /// A listening row's row, server, channel, layer and what it hears.
 type ListeningRow = (ItemId, String, i32, i32, Listens);
@@ -1423,7 +1426,7 @@ impl MovieOsc {
             self.rows = Some((generation.unwrap_or(u64::MAX), rows));
         }
         // The servers the rows and Shotbox movies play on, and where each is.
-        let mut addresses: Vec<(String, Option<String>)> = Vec::new();
+        let mut addresses: Addresses = Vec::new();
         let devices = self
             .rows
             .iter()
