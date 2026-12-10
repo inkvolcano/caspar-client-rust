@@ -16,7 +16,7 @@ fn base_name(path: &str) -> &str {
     name.split('.').next().unwrap_or(name)
 }
 
-/// `MainWindow::activeRundownChanged`: "<title> - <path>", or the bare title
+/// `MainWindow::activeRundownChanged`: "`<title> - <path>`", or the bare title
 /// while the active rundown is the default one.
 pub fn title_with_rundown(application_title: &str, rundown_path: &str) -> String {
     if base_name(rundown_path) == DEFAULT_RUNDOWN_NAME {
