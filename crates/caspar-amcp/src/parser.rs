@@ -259,12 +259,19 @@ impl LineDecoder {
     pub fn push(&mut self, bytes: &[u8]) -> Vec<String> {
         self.decoder.decode_into(bytes, &mut self.fragments);
 
+        // Lines are cut from a moving offset and the consumed front removed
+        // once per read. Removing each line from the front as the original
+        // does is cheap on a QString (Qt 6 moves its start pointer) but moves
+        // the rest of the buffer on a String: a 40,000-line reply arriving in
+        // one read took 1.5 s that way against 10 ms in the original
+        // (docs/performance.md).
         let mut lines = Vec::new();
-        while let Some(position) = self.fragments.find("\r\n") {
-            let line = self.fragments[..position].to_string();
-            self.fragments.drain(..position + 2);
-            lines.push(line);
+        let mut start = 0;
+        while let Some(position) = self.fragments[start..].find("\r\n") {
+            lines.push(self.fragments[start..start + position].to_string());
+            start += position + 2;
         }
+        self.fragments.drain(..start);
         lines
     }
 }

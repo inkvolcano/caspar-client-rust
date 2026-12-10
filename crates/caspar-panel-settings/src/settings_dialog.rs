@@ -161,10 +161,29 @@ pub fn slider_stored(position: i32, divisor: f64) -> String {
     qt::number(position as f64 / divisor)
 }
 
-/// A key sequence in `QKeySequence::toString()` (portable) form.
+/// A key sequence in `QKeySequence::toString()` (portable) form, for the
+/// platform this runs on.
 pub fn key_sequence_text(modifiers: egui::Modifiers, key: egui::Key) -> String {
+    key_sequence_text_for(modifiers, key, cfg!(target_os = "macos"))
+}
+
+/// Stand-in for `caspar_ui::shortcuts::keys` (PR #38, checked against Qt
+/// byte for byte): swap to that once it sits in a crate panels may use.
+///
+/// Qt writes `Meta+Ctrl+Alt+Shift+Key`. On macOS Qt's `Ctrl` is the Command
+/// key and its `Meta` is the physical Control key, so the same keypress stores
+/// the same text in both clients.
+pub fn key_sequence_text_for(modifiers: egui::Modifiers, key: egui::Key, mac: bool) -> String {
+    let (ctrl, meta) = if mac {
+        (modifiers.mac_cmd, modifiers.ctrl)
+    } else {
+        (modifiers.ctrl, modifiers.mac_cmd)
+    };
     let mut text = String::new();
-    if modifiers.ctrl || (modifiers.command && !modifiers.mac_cmd) {
+    if meta {
+        text.push_str("Meta+");
+    }
+    if ctrl {
         text.push_str("Ctrl+");
     }
     if modifiers.alt {
@@ -172,9 +191,6 @@ pub fn key_sequence_text(modifiers: egui::Modifiers, key: egui::Key) -> String {
     }
     if modifiers.shift {
         text.push_str("Shift+");
-    }
-    if modifiers.mac_cmd {
-        text.push_str("Meta+");
     }
     text.push_str(&qt_key_name(key));
     text
@@ -2484,6 +2500,37 @@ mod tests {
         );
         assert_eq!(key_sequence_text(Modifiers::CTRL, Key::Num1), "Ctrl+1");
         assert_eq!(key_sequence_text(Modifiers::ALT, Key::Delete), "Alt+Del");
+        // QKeySequence(Ctrl|Alt|Shift|Meta|Key_A).toString() == "Meta+Ctrl+Alt+Shift+A"
+        let all = Modifiers {
+            alt: true,
+            ctrl: true,
+            shift: true,
+            mac_cmd: true,
+            command: true,
+        };
+        assert_eq!(
+            key_sequence_text_for(all, Key::A, false),
+            "Meta+Ctrl+Alt+Shift+A"
+        );
+        assert_eq!(
+            key_sequence_text_for(all, Key::A, true),
+            "Meta+Ctrl+Alt+Shift+A"
+        );
+        // On a Mac, Command+S is Qt's Ctrl+S and Control+S is Qt's Meta+S.
+        let cmd = Modifiers {
+            mac_cmd: true,
+            command: true,
+            ..Modifiers::NONE
+        };
+        assert_eq!(key_sequence_text_for(cmd, Key::S, true), "Ctrl+S");
+        assert_eq!(
+            key_sequence_text_for(Modifiers::CTRL, Key::S, true),
+            "Meta+S"
+        );
+        assert_eq!(
+            key_sequence_text_for(Modifiers::CTRL, Key::F1, false),
+            "Ctrl+F1"
+        );
     }
 
     #[test]

@@ -19,7 +19,11 @@ Where the port does not do exactly what `SettingsDialog`, `DeviceDialog`,
   original's.
 - **Hotkeys are captured on a button** ("Press a key...") instead of
   `QKeySequenceEdit`. The stored text is `QKeySequence::toString()` form
-  (`Ctrl+Alt+Shift+Meta+Key`). Esc keeps the old value, Backspace clears it.
+  (`Meta+Ctrl+Alt+Shift+Key`; on macOS Command is `Ctrl` and Control is
+  `Meta`, as in Qt). Esc keeps the old value, Backspace clears it.
+- **Keypad Enter cannot be captured.** Qt tells `Return` from keypad `Enter`;
+  egui has one Enter key, captured as `Return`. A keypad-Enter hotkey saved by
+  the C++ client is kept and shown, but cannot be typed again here.
 - **The OSC input ports, Stream port and Repository port** write their default
   when left empty, as the original's slots do, on losing focus rather than on
   `editingFinished`.

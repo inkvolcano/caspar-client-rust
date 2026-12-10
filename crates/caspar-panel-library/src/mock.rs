@@ -51,7 +51,7 @@ impl MockViewModel {
         let mut rows: Vec<(usize, LibraryModel)> = self
             .library
             .iter()
-            .filter(|m| kinds.contains(&m.kind.as_str()))
+            .filter(|m| kinds.contains(&m.r#type.as_str()))
             .filter(|m| filter.is_empty() || m.name.to_ascii_lowercase().contains(&needle))
             .filter_map(|m| {
                 let device = self.devices.iter().position(|d| d.name == m.device_name)?;
