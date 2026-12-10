@@ -466,6 +466,25 @@ impl CasparApp {
         self.notices = later;
     }
 
+    /// Runs `command` in the next frame, as if it were picked from the menu
+    /// (once the window has been up half a second, like
+    /// [`Options::start_commands`]). For tests that drive the window
+    /// (tests/leaks).
+    pub fn queue_command(&mut self, command: Command) {
+        self.start_commands.push(command);
+    }
+
+    /// Answers File > Open and Save As with `dialogs` instead of the
+    /// operating system's dialogs. For tests that drive the window.
+    pub fn set_file_dialogs(&mut self, dialogs: Box<dyn FileDialogs>) {
+        self.dialogs = dialogs;
+    }
+
+    /// The panels the window hosts, for tests that check what a command did.
+    pub fn hosted(&mut self) -> &mut HostedPanels {
+        &mut self.hosted
+    }
+
     /// The running client, when the window was started with a database.
     pub fn services(&self) -> Option<&Services> {
         self.services.as_ref()

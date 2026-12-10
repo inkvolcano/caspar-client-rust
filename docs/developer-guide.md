@@ -204,6 +204,8 @@ which are regenerated and win where this table disagrees.
 | `caspar-docs` | Changelog check and the `release-notes` binary (`tools/check-changelog.py`, `tools/release-notes.py`). |
 | `caspar-e2e` | End-to-end tests across the crates, against fake servers and the on-air smoke show. |
 | `caspar-soak` | Hours of a looping rundown; run nightly (`.github/workflows/soak.yml`). |
+| `caspar-resilience` (`tests/resilience`) | A fake server that drops, stalls and refuses, and the client's connections against it. |
+| `caspar-leaks` (`tests/leaks`) | Opens and closes rundowns, tabs, dialogs, the Live stream and server connections 1,000 times each; memory, threads, descriptors, child processes and egui textures must come back (CI job `leaks`). |
 
 `oracle/` is not a crate: it is C++ that compiles the original. See
 [Oracles](#oracles).

@@ -1,0 +1,471 @@
+//! Memory and handle growth tests.
+//!
+//! Each test opens and closes one kind of thing a thousand times (rundowns,
+//! tabs, dialogs, preview streams, server connections) and checks that the
+//! process comes back to where it was: the live heap, resident memory,
+//! threads, file descriptors, child processes and egui textures.
+//!
+//! [`cycle`] runs the scenario: a warm-up (caches, fonts, lazily built
+//! tables, the first allocation of every pool), a baseline, the cycles with
+//! a reading every tenth of the way, then a final reading once the process
+//! has settled. A metric that ends above its [`Limits`] fails the test, and
+//! so does one that is still climbing over the second half of the run.
+//!
+//! The live heap is exact: every test binary that links this crate runs on
+//! a counting allocator ([`stats_alloc`]), so a leak of one small string per
+//! cycle (a kilobyte or so over the run) is seen. The other readings come
+//! from `/proc/self` and are Linux only; elsewhere they are skipped.
+
+#![forbid(unsafe_code)]
+#![deny(missing_docs)]
+
+use std::alloc::System;
+use std::fmt;
+use std::time::{Duration, Instant};
+
+use stats_alloc::{StatsAlloc, INSTRUMENTED_SYSTEM};
+
+pub mod window;
+
+#[global_allocator]
+static GLOBAL: &StatsAlloc<System> = &INSTRUMENTED_SYSTEM;
+
+/// How many times each scenario opens and closes its thing: 1,000 in a
+/// release build (the `leaks` CI job), 10 in a debug build so that
+/// `cargo test --workspace` stays quick (the window draws about ten times
+/// slower unoptimized). `LEAKS_CYCLES` overrides both.
+pub fn cycles() -> usize {
+    std::env::var("LEAKS_CYCLES")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(if cfg!(debug_assertions) { 10 } else { 1000 })
+}
+
+/// Bytes the program holds on the heap right now.
+pub fn live_heap_bytes() -> i64 {
+    let stats = GLOBAL.stats();
+    // A reallocation is counted in both already, by how much it grew or shrank.
+    stats.bytes_allocated as i64 - stats.bytes_deallocated as i64
+}
+
+/// One reading of the process.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Reading {
+    /// Live heap, bytes.
+    pub heap: i64,
+    /// Resident set size, KiB.
+    pub rss_kib: Option<i64>,
+    /// Threads.
+    pub threads: Option<i64>,
+    /// Open file descriptors.
+    pub fds: Option<i64>,
+    /// Child processes, zombies included (a child nobody waited for).
+    pub children: Option<i64>,
+    /// Textures the renderer would hold, for scenarios that draw.
+    pub textures: Option<i64>,
+}
+
+impl Reading {
+    /// The process as it is now; `textures` from the scenario.
+    pub fn now(textures: Option<usize>) -> Self {
+        let (rss_kib, threads) = proc_status();
+        Reading {
+            heap: live_heap_bytes(),
+            rss_kib,
+            threads,
+            fds: open_fds(),
+            children: child_processes(),
+            textures: textures.map(|t| t as i64),
+        }
+    }
+
+    /// Each metric's name and value, `None` where it was not read.
+    fn metrics(&self) -> [(&'static str, Option<i64>); 6] {
+        [
+            ("heap bytes", Some(self.heap)),
+            ("RSS KiB", self.rss_kib),
+            ("threads", self.threads),
+            ("fds", self.fds),
+            ("children", self.children),
+            ("textures", self.textures),
+        ]
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn proc_status() -> (Option<i64>, Option<i64>) {
+    let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+    let field = |name: &str| {
+        status.lines().find_map(|line| {
+            let rest = line.strip_prefix(name)?.strip_prefix(':')?;
+            rest.split_whitespace().next()?.parse().ok()
+        })
+    };
+    (field("VmRSS"), field("Threads"))
+}
+
+#[cfg(not(target_os = "linux"))]
+fn proc_status() -> (Option<i64>, Option<i64>) {
+    (None, None)
+}
+
+#[cfg(target_os = "linux")]
+fn open_fds() -> Option<i64> {
+    // The directory handle read_dir holds is counted every time alike.
+    std::fs::read_dir("/proc/self/fd")
+        .ok()
+        .map(|entries| entries.count() as i64)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn open_fds() -> Option<i64> {
+    None
+}
+
+/// Processes whose parent is this one, read from `/proc/<pid>/stat`.
+#[cfg(target_os = "linux")]
+fn child_processes() -> Option<i64> {
+    let me = std::process::id().to_string();
+    let entries = std::fs::read_dir("/proc").ok()?;
+    let mut count = 0;
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else { continue };
+        if !name.bytes().all(|b| b.is_ascii_digit()) {
+            continue;
+        }
+        let Ok(stat) = std::fs::read_to_string(entry.path().join("stat")) else {
+            continue;
+        };
+        // "pid (comm) state ppid ...": comm may hold spaces and brackets.
+        let Some(after) = stat.rfind(')').map(|i| &stat[i + 1..]) else {
+            continue;
+        };
+        if after.split_whitespace().nth(1) == Some(me.as_str()) {
+            count += 1;
+        }
+    }
+    Some(count)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn child_processes() -> Option<i64> {
+    None
+}
+
+/// How far each metric may end above the baseline. Growth over the second
+/// half of the run may be at most half of it (a slow leak that fits the
+/// limit over 1,000 cycles still shows as a steady climb).
+#[derive(Debug, Clone, Copy)]
+pub struct Limits {
+    /// Live heap, bytes.
+    pub heap: i64,
+    /// Resident memory, KiB. glibc keeps freed pages, so this is loose: the
+    /// heap limit is the exact one.
+    pub rss_kib: i64,
+    /// Threads.
+    pub threads: i64,
+    /// File descriptors.
+    pub fds: i64,
+    /// Child processes.
+    pub children: i64,
+    /// egui textures.
+    pub textures: i64,
+}
+
+impl Default for Limits {
+    /// Nothing that is opened and closed may stay: no thread, descriptor,
+    /// child or texture, and less than 64 KiB of heap (64 bytes a cycle).
+    fn default() -> Self {
+        Limits {
+            heap: 64 * 1024,
+            rss_kib: 8 * 1024,
+            threads: 0,
+            fds: 0,
+            children: 0,
+            textures: 0,
+        }
+    }
+}
+
+impl Limits {
+    fn of(&self, metric: &str) -> i64 {
+        match metric {
+            "heap bytes" => self.heap,
+            "RSS KiB" => self.rss_kib,
+            "threads" => self.threads,
+            "fds" => self.fds,
+            "children" => self.children,
+            _ => self.textures,
+        }
+    }
+}
+
+/// What a run read.
+#[derive(Debug, Clone)]
+pub struct Report {
+    /// The scenario.
+    pub name: String,
+    /// Cycles run after the warm-up.
+    pub cycles: usize,
+    /// After the warm-up.
+    pub baseline: Reading,
+    /// Every tenth of the way: (cycles done, reading).
+    pub checkpoints: Vec<(usize, Reading)>,
+    /// After the last cycle, settled.
+    pub last: Reading,
+    /// The limits it was held to.
+    pub limits: Limits,
+    /// How long the cycles took.
+    pub took: Duration,
+}
+
+impl Report {
+    /// The reading half way through.
+    fn middle(&self) -> Reading {
+        let half = self.cycles / 2;
+        self.checkpoints
+            .iter()
+            .find(|(done, _)| *done >= half)
+            .map(|(_, r)| *r)
+            .unwrap_or(self.baseline)
+    }
+
+    /// What is wrong, one line each; empty when the run passed.
+    pub fn failures(&self) -> Vec<String> {
+        failures(&self.baseline, &self.middle(), &self.last, &self.limits)
+    }
+}
+
+fn failures(baseline: &Reading, middle: &Reading, last: &Reading, limits: &Limits) -> Vec<String> {
+    let mut out = Vec::new();
+    for (((metric, base), (_, mid)), (_, end)) in baseline
+        .metrics()
+        .into_iter()
+        .zip(middle.metrics())
+        .zip(last.metrics())
+    {
+        let (Some(base), Some(end)) = (base, end) else {
+            continue;
+        };
+        let limit = limits.of(metric);
+        let grew = end - base;
+        if grew > limit {
+            out.push(format!(
+                "{metric}: {base} -> {end} (+{grew}, limit +{limit})"
+            ));
+        } else if let Some(mid) = mid {
+            // A strictly zero limit is already the trend check.
+            let late = end - mid;
+            if limit > 0 && late > limit / 2 {
+                out.push(format!(
+                    "{metric}: still climbing, +{late} over the second half (limit +{})",
+                    limit / 2
+                ));
+            }
+        }
+    }
+    out
+}
+
+impl fmt::Display for Report {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        writeln!(
+            f,
+            "## {}: {} cycles in {:.1} s",
+            self.name,
+            self.cycles,
+            self.took.as_secs_f64()
+        )?;
+        writeln!(f)?;
+        let names: Vec<&str> = self
+            .baseline
+            .metrics()
+            .iter()
+            .filter(|(_, v)| v.is_some())
+            .map(|(n, _)| *n)
+            .collect();
+        writeln!(f, "| cycles | {} |", names.join(" | "))?;
+        writeln!(f, "|---|{}", "---|".repeat(names.len()))?;
+        let row = |f: &mut fmt::Formatter<'_>, label: String, r: &Reading| {
+            let cells: Vec<String> = r
+                .metrics()
+                .iter()
+                .filter(|(n, _)| names.contains(n))
+                .map(|(_, v)| v.map_or("-".to_string(), |v| v.to_string()))
+                .collect();
+            writeln!(f, "| {label} | {} |", cells.join(" | "))
+        };
+        row(f, "baseline".to_string(), &self.baseline)?;
+        for (done, reading) in &self.checkpoints {
+            row(f, done.to_string(), reading)?;
+        }
+        row(f, "settled".to_string(), &self.last)?;
+        Ok(())
+    }
+}
+
+/// A scenario: how to open and close its thing once, and how to let the
+/// process settle (draw a few frames, wait for threads to end) and say how
+/// many textures it holds.
+pub trait Scenario {
+    /// Open and close the thing once. `n` counts from 0.
+    fn cycle(&mut self, n: usize);
+    /// Let what was closed finish going away. Returns the textures held,
+    /// for scenarios that draw.
+    fn settle(&mut self) -> Option<usize> {
+        None
+    }
+}
+
+/// How many cycles warm up before the baseline is read, at most: a run of
+/// fewer than 1,000 cycles warms up for a twentieth of them (at least 3).
+pub const WARM_UP: usize = 50;
+
+/// The warm-up for a run of `cycles`.
+pub fn warm_up(cycles: usize) -> usize {
+    (cycles / 20).clamp(3, WARM_UP)
+}
+
+/// How long [`cycle`] waits, at most, for threads, descriptors and children
+/// to go after the last cycle (sockets closing, tasks ending, children
+/// reaped).
+pub const SETTLE_FOR: Duration = Duration::from_secs(10);
+
+/// Runs `scenario` [`warm_up`] times, reads the baseline, runs it
+/// `cycles` times and reads again, printing the table and writing it to
+/// `target/leaks/<name>.md`. Panics with what grew if anything did.
+pub fn cycle(name: &str, cycles: usize, limits: Limits, scenario: &mut dyn Scenario) -> Report {
+    let warm_up = warm_up(cycles);
+    for n in 0..warm_up {
+        scenario.cycle(n);
+    }
+    let every = (cycles / 10).max(1);
+    // Made before the baseline, so its own growth is not counted.
+    let mut checkpoints = Vec::with_capacity(cycles / every + 1);
+    let baseline = settled(scenario, None, &limits);
+    let started = Instant::now();
+    for n in 0..cycles {
+        scenario.cycle(warm_up + n);
+        if (n + 1).is_multiple_of(every) {
+            let textures = scenario.settle();
+            checkpoints.push((n + 1, Reading::now(textures)));
+        }
+    }
+    let took = started.elapsed();
+    let last = settled(scenario, Some(&baseline), &limits);
+    let report = Report {
+        name: name.to_string(),
+        cycles,
+        baseline,
+        checkpoints,
+        last,
+        limits,
+        took,
+    };
+    eprintln!("{report}");
+    write_report(&report);
+    let failures = report.failures();
+    assert!(
+        failures.is_empty(),
+        "{name} grew over {cycles} cycles:\n  {}\n\n{report}",
+        failures.join("\n  ")
+    );
+    report
+}
+
+/// A reading once the process has settled: without a baseline, once two
+/// readings in a row agree on threads, descriptors and children; with one,
+/// as soon as everything is within the limits, or after [`SETTLE_FOR`].
+fn settled(scenario: &mut dyn Scenario, baseline: Option<&Reading>, limits: &Limits) -> Reading {
+    let started = Instant::now();
+    let mut last = Reading::now(scenario.settle());
+    loop {
+        std::thread::sleep(Duration::from_millis(50));
+        let now = Reading::now(scenario.settle());
+        let done = match baseline {
+            Some(base) => failures(base, &now, &now, limits).is_empty(),
+            None => {
+                (now.threads, now.fds, now.children, now.textures)
+                    == (last.threads, last.fds, last.children, last.textures)
+            }
+        };
+        if done || started.elapsed() > SETTLE_FOR {
+            return now;
+        }
+        last = now;
+    }
+}
+
+fn write_report(report: &Report) {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/leaks");
+    if std::fs::create_dir_all(&dir).is_ok() {
+        let _ = std::fs::write(dir.join(format!("{}.md", report.name)), report.to_string());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn reading(heap: i64, threads: i64) -> Reading {
+        Reading {
+            heap,
+            rss_kib: Some(1000),
+            threads: Some(threads),
+            fds: Some(10),
+            children: Some(0),
+            textures: None,
+        }
+    }
+
+    #[test]
+    fn growth_past_a_limit_fails() {
+        let limits = Limits::default();
+        let base = reading(1_000_000, 4);
+        assert!(failures(&base, &base, &reading(1_010_000, 4), &limits).is_empty());
+        let f = failures(&base, &base, &reading(1_100_000, 5), &limits);
+        assert_eq!(f.len(), 2, "{f:?}");
+        assert!(f[0].starts_with("heap bytes: 1000000 -> 1100000"));
+        assert!(f[1].starts_with("threads: 4 -> 5"));
+    }
+
+    #[test]
+    fn a_steady_climb_inside_the_limit_fails() {
+        let limits = Limits::default();
+        let base = reading(1_000_000, 4);
+        let mid = reading(1_010_000, 4);
+        let f = failures(&base, &mid, &reading(1_050_000, 4), &limits);
+        assert_eq!(f.len(), 1, "{f:?}");
+        assert!(f[0].contains("still climbing"));
+    }
+
+    #[test]
+    fn shrinking_is_fine() {
+        let base = reading(1_000_000, 6);
+        assert!(failures(&base, &base, &reading(10, 2), &Limits::default()).is_empty());
+    }
+
+    #[test]
+    fn the_counting_allocator_sees_a_leak() {
+        let before = live_heap_bytes();
+        let kept: Vec<Vec<u8>> = (0..100).map(|_| vec![0u8; 1000]).collect();
+        let during = live_heap_bytes();
+        drop(kept);
+        let after = live_heap_bytes();
+        assert!(during - before >= 100_000, "{before} {during}");
+        assert!(after - before < 1000, "{before} {after}");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_child_nobody_waits_for_is_counted() {
+        let before = child_processes().unwrap();
+        let mut child = std::process::Command::new("true").spawn().unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+        // A zombie until waited for.
+        assert_eq!(child_processes().unwrap(), before + 1);
+        child.wait().unwrap();
+        assert_eq!(child_processes().unwrap(), before);
+    }
+}

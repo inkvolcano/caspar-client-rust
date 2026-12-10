@@ -89,3 +89,31 @@ jobs:
       - run: cargo miri setup
       - run: cargo miri test -p caspar-ndi --lib --test fake_runtime
       - run: cargo miri test -p caspar-log --lib line::
+
+  # Memory and handle growth (tests/leaks): rundowns, tabs, every dialog, the
+  # Live stream on real ffmpeg and server reconnects, each opened and closed
+  # 1,000 times; the heap, RSS, threads, descriptors, child processes and
+  # egui textures must come back to where they were. Release build: the
+  # window draws about ten times slower unoptimized (a debug build, as in
+  # `test` above, runs 20 cycles of each).
+  leaks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: leaks
+      - name: ffmpeg for the Live stream scenario
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: cargo test --release --locked -p caspar-leaks -- --test-threads=1 --nocapture
+      - name: Job summary
+        if: always()
+        run: cat target/leaks/*.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: leaks-${{ github.run_id }}
+          path: target/leaks/
+          if-no-files-found: ignore
