@@ -22,9 +22,14 @@
 //! * The control items' GPO pulses (GPI Output) go to the GPI box, their OSC
 //!   messages are sent (OSC Output), HTTP GET and POST requests are sent
 //!   (`caspar_web::HttpRequest`, replies to `HttpResponseLog`), Shell Command
-//!   programs run (`caspar_playout::control::shell_command`), "Stop all auto-loops", "Go to top/bottom"
-//!   and the Playout Command item's key press act on the rundown (the key
-//!   is passed on as well, for the Duration panel).
+//!   programs run (`caspar_playout::control::shell_command`), "Go to
+//!   top/bottom" and the Playout Command item's key press act on the
+//!   rundown (the key is passed on as well, for the Duration panel), and
+//!   "Stop all auto-loops" is handed to the window, which stops them in
+//!   every tab and the Shotbox ([`OnAirHost::take_stop_all`]).
+//! * The Shotbox's copies play on an engine of their own
+//!   ([`OnAirHost::execute_shot`]); their movies listen to OSC too and
+//!   report progress and freezes ([`OnAirHost::take_shot_reports`]).
 //! * A movie row listens to its server's OSC for its channel and layer
 //!   ([`caspar_onair::osc::filters`]), which is how a movie with AutoPlay
 //!   hands over to the next row.
@@ -197,6 +202,55 @@ enum Owner {
     Shot(u64),
 }
 
+/// What a Shotbox copy's movie reported that the window shows: its hidden
+/// widget's `PlaybackProgressEvent` (the Activity panel) and `setFrozen`
+/// (`FrozenOutputs` and the status line).
+#[derive(Debug, Clone, PartialEq)]
+pub enum ShotReport {
+    /// `firePlaybackProgressEvent` from `updateOscWidget`.
+    Progress {
+        /// `command.getChannel()`.
+        channel: i32,
+        /// `command.getVideolayer()`.
+        videolayer: i32,
+        /// The label, or the name when it has none.
+        shown: String,
+        /// What the server said.
+        update: caspar_onair::osc::MovieOscUpdate,
+    },
+    /// `setFrozen(on)`.
+    Frozen {
+        /// The copy's key, unique among the Shotbox's copies.
+        key: u64,
+        /// The label, or the name when it has none.
+        shown: String,
+        /// `model.getDeviceName()`.
+        device: String,
+        /// `command.getChannel()`.
+        channel: i32,
+        /// Frozen, or moving again.
+        on: bool,
+    },
+}
+
+/// What the window shows of a Shotbox copy: its label and where it plays.
+#[derive(Debug, Clone)]
+struct ShotInfo {
+    shown: String,
+    /// `command.getChannel()`, the preview override included.
+    channel: i32,
+    videolayer: i32,
+}
+
+/// A Shotbox movie's OSC subscription: its server, base channel and layer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ShotMovie {
+    key: u64,
+    device: String,
+    channel: i32,
+    videolayer: i32,
+}
+
 /// One rundown's items on air.
 pub struct OnAirHost {
     playout: Playout,
@@ -213,6 +267,21 @@ pub struct OnAirHost {
     /// are `EventManager` signals every rundown hears. The window takes
     /// them with [`take_shot_requests`](OnAirHost::take_shot_requests).
     shot_requests: Vec<ControlEffect>,
+    /// The Shotbox's copies as the window shows them, by key.
+    shot_info: BTreeMap<u64, ShotInfo>,
+    /// The Shotbox's movies, which listen to their servers' OSC from the
+    /// moment they are in the Shotbox, as the hidden widgets do.
+    shot_movies: Vec<ShotMovie>,
+    /// What the Shotbox's movies reported, for
+    /// [`take_shot_reports`](OnAirHost::take_shot_reports).
+    shot_reports: Vec<ShotReport>,
+    /// Shotbox movies no longer in the Shotbox, for
+    /// [`take_gone_shots`](OnAirHost::take_gone_shots).
+    shots_gone: Vec<u64>,
+    /// A Stop Auto-Loops row of this rundown fired
+    /// `EventManager::stopAllAutoLoops`, which every rundown and the
+    /// Shotbox hear: see [`take_stop_all`](OnAirHost::take_stop_all).
+    stop_all: bool,
     /// When the movie subscriptions were last brought up to date.
     movies_synced: Option<Instant>,
     /// Each HTTP item's `HttpRequest`: made on first use and kept, so its
@@ -261,6 +330,11 @@ impl OnAirHost {
             shots: caspar_onair::Engine::new(),
             shot_keys: BTreeMap::new(),
             shot_requests: Vec::new(),
+            shot_info: BTreeMap::new(),
+            shot_movies: Vec::new(),
+            shot_reports: Vec::new(),
+            shots_gone: Vec::new(),
+            stop_all: false,
             movies_synced: None,
             http: BTreeMap::new(),
             shells: BTreeMap::new(),
@@ -303,6 +377,7 @@ impl OnAirHost {
         item: Option<ItemId>,
         preview_active: bool,
     ) -> Vec<Event> {
+        self.drop_programs_of_gone_rows(rundown);
         let now = self.now_ms();
         let events = self.playout.execute(
             rundown,
@@ -333,22 +408,33 @@ impl OnAirHost {
             self.movies_synced = None;
         }
         let mut events = self.playout.settle(rundown, host, env, now, effects);
-        events.extend(self.playout.poll(rundown, host, env, now));
-        for (item, message) in self.movies.take() {
-            events.extend(
-                self.playout
-                    .movie_osc(rundown, host, env, now, item, message),
-            );
+        self.drop_programs_of_gone_rows(rundown);
+        // What the servers said while the window was held up (a file
+        // dialog, a program waited for) is heard before the timers run, as
+        // Qt delivers posted events before timers: otherwise every playing
+        // clip's frozen check would find its time standing still.
+        let mut shot_outputs = Vec::new();
+        for (owner, message) in self.movies.take() {
+            match owner {
+                Owner::Row(item) => events.extend(
+                    self.playout
+                        .movie_osc(rundown, host, env, now, item, message),
+                ),
+                Owner::Shot(key) => {
+                    shot_outputs.extend(self.shots.movie_osc(key, message, env, now))
+                }
+            }
         }
+        events.extend(self.playout.poll(rundown, host, env, now));
         events.extend(self.finished_programs());
-        let shot_outputs = self.shots.poll(env, now);
+        shot_outputs.extend(self.shots.poll(env, now));
         let mut events = self.finish(rundown, outside, events);
         events.extend(self.shot_outputs(outside, shot_outputs));
         let stale = self
             .movies_synced
             .is_none_or(|at| at.elapsed() >= MOVIE_RESYNC);
         if stale {
-            self.movies.sync(rundown, outside);
+            self.movies.sync(rundown, outside, &self.shot_movies);
             self.movies_synced = Some(Instant::now());
         }
         events
@@ -398,15 +484,7 @@ impl OnAirHost {
         let Some(play) = <caspar_commands::Command as PlayoutSource>::play_item(&item) else {
             return Vec::new();
         };
-        let identity = (
-            row.item_type.clone(),
-            row.device_name.clone(),
-            row.command.base().base_channel(),
-            row.command.base().videolayer(),
-            row.name.clone(),
-        );
-        let next = self.shot_keys.len() as u64;
-        let key = *self.shot_keys.entry(identity).or_insert(next);
+        let key = self.shot_key(row);
         let now = self.now_ms();
         let outputs = self.shots.execute(
             key,
@@ -417,6 +495,93 @@ impl OnAirHost {
             now,
         );
         self.shot_outputs(outside, outputs)
+    }
+
+    /// The engine's key for a copy, and what the window shows of it as it
+    /// is now.
+    fn shot_key(&mut self, row: &caspar_commands::rundown_xml::ItemData) -> u64 {
+        let base = row.command.base();
+        let identity = (
+            row.item_type.clone(),
+            row.device_name.clone(),
+            base.base_channel(),
+            base.videolayer(),
+            row.name.clone(),
+        );
+        let next = self.shot_keys.len() as u64;
+        let key = *self.shot_keys.entry(identity).or_insert(next);
+        let shown = if row.label.is_empty() {
+            row.name.clone()
+        } else {
+            row.label.clone()
+        };
+        self.shot_info.insert(
+            key,
+            ShotInfo {
+                shown,
+                channel: base.channel(),
+                videolayer: base.videolayer(),
+            },
+        );
+        key
+    }
+
+    /// The Shotbox's copies as they are now. Each movie listens to its
+    /// server's OSC for its channel and layer, as the hidden widget's
+    /// `configureOscSubscriptions` has it from its constructor: its
+    /// progress goes to the Activity panel and its freeze is reported,
+    /// whether the Shotbox or a rundown played the clip there.
+    pub fn sync_shots<'a>(
+        &mut self,
+        rows: impl IntoIterator<Item = &'a caspar_commands::rundown_xml::ItemData>,
+    ) {
+        let mut movies = Vec::new();
+        for row in rows {
+            let item = caspar_rundown::ItemData::from(row.clone()).item;
+            let Some(play @ caspar_onair::PlayItem::Movie(_)) =
+                <caspar_commands::Command as PlayoutSource>::play_item(&item)
+            else {
+                continue;
+            };
+            let key = self.shot_key(row);
+            if self.shots.item(key).is_none() {
+                self.shots.set_item(key, &row.device_name, play);
+            }
+            let base = row.command.base();
+            movies.push(ShotMovie {
+                key,
+                device: row.device_name.clone(),
+                channel: base.base_channel(),
+                videolayer: base.videolayer(),
+            });
+        }
+        if movies != self.shot_movies {
+            for old in &self.shot_movies {
+                if !movies.iter().any(|movie| movie.key == old.key) {
+                    self.shots_gone.push(old.key);
+                }
+            }
+            self.shot_movies = movies;
+            self.movies_synced = None;
+        }
+    }
+
+    /// The Shotbox movies that left the Shotbox since the last call: as
+    /// their widgets were destroyed, `FrozenOutputs` forgets them.
+    pub fn take_gone_shots(&mut self) -> Vec<u64> {
+        std::mem::take(&mut self.shots_gone)
+    }
+
+    /// What the Shotbox's movies reported since the last call, in order.
+    pub fn take_shot_reports(&mut self) -> Vec<ShotReport> {
+        std::mem::take(&mut self.shot_reports)
+    }
+
+    /// Whether a Stop Auto-Loops row of this rundown fired since the last
+    /// call. The window then stops the auto-loops of every rundown and of
+    /// the Shotbox, as every widget hears `stopAllAutoLoops`.
+    pub fn take_stop_all(&mut self) -> bool {
+        std::mem::take(&mut self.stop_all)
     }
 
     /// What the Shotbox's items asked of the rundowns since the last call,
@@ -442,8 +607,10 @@ impl OnAirHost {
         self.finish(rundown, outside, events)
     }
 
-    /// Writes a Shotbox item's commands and does what its control effects
-    /// ask. The row's own displays (progress, used mark, autoplay hand-over)
+    /// Writes a Shotbox item's commands, does what its control effects ask
+    /// and keeps a movie's progress and freeze for the window
+    /// ([`take_shot_reports`](Self::take_shot_reports)). The rest of the
+    /// row's own displays (progress bar, used mark, autoplay hand-over)
     /// belong to a rundown the copy is not in, so nothing hears them, as
     /// nothing hears the hidden widget's.
     fn shot_outputs(&mut self, outside: &Outside, outputs: Vec<Output<u64>>) -> Vec<Event> {
@@ -466,6 +633,35 @@ impl OnAirHost {
                     events.push(Event::Fault {
                         item: None,
                         message,
+                    });
+                }
+                Output::MovieProgress { item, update } => {
+                    if let Some(info) = self.shot_info.get(&item) {
+                        self.shot_reports.push(ShotReport::Progress {
+                            channel: info.channel,
+                            videolayer: info.videolayer,
+                            shown: info.shown.clone(),
+                            update,
+                        });
+                    }
+                }
+                Output::Frozen {
+                    item,
+                    device,
+                    channel,
+                    on,
+                } => {
+                    let shown = self
+                        .shot_info
+                        .get(&item)
+                        .map(|info| info.shown.clone())
+                        .unwrap_or_default();
+                    self.shot_reports.push(ShotReport::Frozen {
+                        key: item,
+                        shown,
+                        device,
+                        channel,
+                        on,
                     });
                 }
                 _ => {}
@@ -529,7 +725,12 @@ impl OnAirHost {
         let now = self.now_ms();
         let (host, env) = (outside.host.as_ref(), outside.servers.as_ref());
         match effect {
-            ControlEffect::StopAllAutoLoops => Control::Done(self.playout.stop_all_auto_loops()),
+            // fireStopAllAutoLoopsEvent: every rundown's widgets and the
+            // Shotbox's hear it, so the window stops them all.
+            ControlEffect::StopAllAutoLoops => {
+                self.stop_all = true;
+                Control::Done(Vec::new())
+            }
             ControlEffect::RundownGoTo { bottom } => {
                 rundown.select_edge_item(*bottom);
                 Control::Done(Vec::new())
@@ -670,6 +871,23 @@ impl OnAirHost {
         }
     }
 
+    /// A row that is gone (deleted, or rebuilt by Undo, Redo or Reload
+    /// Rundown, which make every row new) takes its programs with it: the
+    /// widget's `QProcess` children are destroyed with it, killed with
+    /// Qt's "Destroyed while process" warning, and their `finished`
+    /// handlers never run. Kept, they would run on with no row left whose
+    /// Stop reaches them.
+    fn drop_programs_of_gone_rows<C: PlayoutSource>(&mut self, rundown: &Rundown<C>) {
+        let gone =
+            |owner: &Owner| matches!(owner, Owner::Row(item) if !rundown.tree().contains(*item));
+        let dropped: Vec<Owner> = self.shells.keys().copied().filter(gone).collect();
+        for owner in dropped {
+            self.shells.remove(&owner);
+            self.set_shell_running(owner, false);
+        }
+        self.orphans.retain(|(owner, _)| !gone(owner));
+    }
+
     fn set_shell_running(&mut self, owner: Owner, running: bool) {
         match owner {
             Owner::Row(item) => self.playout.set_shell_running(item, running),
@@ -797,11 +1015,11 @@ struct MovieOsc {
     registry: Arc<OscSubscriptionRegistry>,
     /// Address -> the subscription and the rows listening on it.
     subscriptions: BTreeMap<String, (OscSubscription, Listeners)>,
-    queue: Arc<Mutex<Vec<(ItemId, MovieOscMessage)>>>,
+    queue: Arc<Mutex<Vec<(Owner, MovieOscMessage)>>>,
 }
 
-/// The rows listening on one address.
-type Listeners = Arc<Mutex<Vec<ItemId>>>;
+/// The rows (and Shotbox copies) listening on one address.
+type Listeners = Arc<Mutex<Vec<Owner>>>;
 
 /// Which of the four addresses: the order of `osc::filters`.
 #[derive(Clone, Copy)]
@@ -852,7 +1070,7 @@ impl MovieOsc {
         !lock(&self.queue).is_empty()
     }
 
-    fn take(&mut self) -> Vec<(ItemId, MovieOscMessage)> {
+    fn take(&mut self) -> Vec<(Owner, MovieOscMessage)> {
         std::mem::take(&mut *lock(&self.queue))
     }
 
@@ -862,28 +1080,53 @@ impl MovieOsc {
 
     /// Follows the rows: every movie row whose server the device manager
     /// has (`getDeviceByName(...) == NULL` subscribes nothing) listens on
-    /// its four addresses, with the server's resolved address.
-    fn sync<C: PlayoutSource>(&mut self, rundown: &Rundown<C>, outside: &Outside) {
-        let mut wanted: BTreeMap<String, (Part, Vec<ItemId>)> = BTreeMap::new();
+    /// its four addresses, with the server's resolved address. So does
+    /// every Shotbox movie in `shots`.
+    fn sync<C: PlayoutSource>(
+        &mut self,
+        rundown: &Rundown<C>,
+        outside: &Outside,
+        shots: &[ShotMovie],
+    ) {
+        let mut wanted: BTreeMap<String, (Part, Vec<Owner>)> = BTreeMap::new();
+        let mut listen = |owner: Owner, device: &str, channel: i32, videolayer: i32| {
+            let Some(address) = outside.servers.address_of(device) else {
+                return;
+            };
+            let ip = caspar_repository::resolve::resolve_ip_address(&address);
+            let filters = caspar_onair::osc::filters(&ip, channel, videolayer);
+            for (path, part) in
+                filters
+                    .into_iter()
+                    .zip([Part::Time, Part::Clip, Part::Fps, Part::Name])
+            {
+                wanted
+                    .entry(path)
+                    .or_insert((part, Vec::new()))
+                    .1
+                    .push(owner);
+            }
+        };
         let tree = rundown.tree();
         for id in tree.all() {
             let item = tree.item(id);
             let Some(caspar_onair::PlayItem::Movie(_)) = C::play_item(item) else {
                 continue;
             };
-            let Some(address) = outside.servers.address_of(&item.device_name) else {
-                continue;
-            };
-            let ip = caspar_repository::resolve::resolve_ip_address(&address);
-            let filters =
-                caspar_onair::osc::filters(&ip, item.command.channel(), item.command.videolayer());
-            for (path, part) in
-                filters
-                    .into_iter()
-                    .zip([Part::Time, Part::Clip, Part::Fps, Part::Name])
-            {
-                wanted.entry(path).or_insert((part, Vec::new())).1.push(id);
-            }
+            listen(
+                Owner::Row(id),
+                &item.device_name,
+                item.command.channel(),
+                item.command.videolayer(),
+            );
+        }
+        for shot in shots {
+            listen(
+                Owner::Shot(shot.key),
+                &shot.device,
+                shot.channel,
+                shot.videolayer,
+            );
         }
         self.subscriptions
             .retain(|path, _| wanted.contains_key(path));

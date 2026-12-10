@@ -148,7 +148,7 @@ frame is drawing), then goes out from the next one.
 ### The budget and the gate
 
 [`tools/latency/budget.json`](../tools/latency/budget.json), checked by
-`.github/workflows/latency.yml` on every PR and push to main:
+`.github/workflows/latency.yml`:
 
 | | p50 | p95 |
 |---|---:|---:|
@@ -158,12 +158,15 @@ frame is drawing), then goes out from the next one.
 The 95th percentiles are well under the C++ client's (452 and 385 ms). The
 medians are not: the C++ client's idle path (10 ms for F2, 1.5 ms for OSC)
 is faster than one egui frame under a software renderer, so they are set
-from the Rust figures with room for a slower CI runner instead. A PR or push that comes out over budget is
-measured once more (`--retries 1`) and fails only if that run is over too, so
-a busy shared runner does not turn the check red; the limits themselves never
-loosen. Every night (and by hand, with `with_cpp`) the workflow also builds
-the C++ client and measures both in the same run, strictly (no retry); the
-Rust 95th percentiles must then not be above the C++ ones.
+from the Rust figures with room for a slower CI runner instead.
+
+Every PR and push to main is held to the median budgets only, and a run
+over budget is measured once more (`--retries 1`) before the job fails: the
+tail on a shared runner with a software renderer moves with the neighbours,
+the median much less. Every night (and by hand, with `with_cpp`) the
+workflow builds the C++ client and measures both in the same run, strictly
+(no retry): Rust is then held to the p95 budgets too, and its 95th
+percentiles must not be above the C++ ones.
 
 ```
 sudo apt install xvfb openbox xdotool python3-xlib imagemagick sqlite3 libxkbcommon-x11-0
@@ -190,12 +193,10 @@ frame did work in proportion to the rundown, and a play waited for a frame:
 * The rundown panel drew all 2,000 rows every frame: it now draws the rows
   in view (and 200 px around), as a `QTreeWidget` paints only what is on
   screen.
-* The rundown view model was rebuilt from every row several times a frame:
-  it is now built when the panel asks after a change (`CoreRundownVm::view`),
-  and the per-frame pump rebuilds it only when the rundowns produced
-  something or the second changed. The repository host settled the rundowns
-  every frame whether a repository was connected or not; it now does only
-  when a change came in.
+* The rundown view model was rebuilt from every row several times a frame
+  (fixed on main at the same time with a fingerprint of each rundown in
+  `CoreRundownVm::pump`, which this PR's first version did with a lazy
+  view), and the repository host settled the rundowns every frame.
 * The Find and Replace, Readiness and Versions windows read the whole rundown
   every frame even when none was open; they now read it only while one is.
 
@@ -319,12 +320,20 @@ original logs the same line but `PERFORMANCE.md` has no figure for it.
   replaced by the rundown tabs workspace before this merged; the scenario
   measures 0.25 s to first frame on it.
 
-### Still to do
+* **The rundown tabs cost ~7 ms a frame at 2,000 rows, at rest** (2.7 ms in
+  `@pre`, 4.3 ms in `@hosted-pump`). The repository host settled the tabs on
+  every frame, also with no repository rundown open, and every settle built
+  the Rundown panel's view again (1.0 ms) and, since linked clones are synced
+  across tabs, walked every row for the clone groups (0.8 ms); the remote
+  trigger subscriptions walked every row as well (0.5 ms). The view is now
+  built only when something was settled, came out of the workspace or a
+  rundown differs from what it was built from; the clone groups are synced in
+  the frame after a change; the repository host settles when a repository
+  said something; the trigger subscriptions follow the view's revision.
+  `@pre` 0.05 ms, `@hosted-pump` 0.04 ms; `loaded` window time 25.0 -> 19.1 ms
+  a frame (median), the rest being the Rundown panel drawing every row.
 
-* **The tabs workspace costs ~5 ms a frame at 2,000 rows**, at rest: about
-  2.4 ms before the menu bar (`@pre`) and 2.5 ms in the hosted panels' pump
-  (`@hosted-pump`), both new with the workspace. Worth a look with the frame
-  record (`--causes`) by whoever owns the workspace.
+### Still to do
 
 * **The rundown draws every row.** With 2,000 rows the Rundown panel takes
   ~11 ms of the 15 ms window time in `loaded`, because rows off screen are

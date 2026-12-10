@@ -50,6 +50,10 @@ class Budget(unittest.TestCase):
         self.assertEqual(len(failures), 1)
         self.assertIn("key p95", failures[0])
 
+    def test_a_pr_run_is_held_to_the_medians_only(self):
+        self.assertEqual(run.check({"rust": client((10, 70), (10, 20))}, self.budget, ("p50",)), [])
+        self.assertEqual(len(run.check({"rust": client((40, 50), (10, 20))}, self.budget, ("p50",))), 1)
+
     def test_slower_than_cpp_in_the_same_run_fails(self):
         results = {"cpp": client((5, 15), (1, 300)), "rust": client((20, 30), (10, 20))}
         failures = run.check(results, self.budget)

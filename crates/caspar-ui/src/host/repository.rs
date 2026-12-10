@@ -118,6 +118,8 @@ pub struct RepositorySource {
     link: RepositoryLink,
     download: Option<oneshot::Receiver<RemoteRundown>>,
     hex_hash: Option<String>,
+    /// Whether the link reported anything since the host last asked.
+    touched: bool,
 }
 
 impl RepositorySource {
@@ -145,6 +147,7 @@ impl RepositorySource {
             link,
             download: Some(rx),
             hex_hash: None,
+            touched: false,
         }
     }
 
@@ -202,27 +205,14 @@ impl RepositorySource {
     /// Every change the repository pushed since the last call
     /// (`repositoryChanged`), and whether the connection came or went.
     pub fn pump_changes<C: StoryItems>(&mut self, rundown: &mut Rundown<C>) -> Vec<Notice> {
-        let update = self.link.pump();
-        self.apply_update(rundown, &update)
-    }
-
-    /// [`pump_changes`](Self::pump_changes) in two steps, so the caller
-    /// touches the rundown only when there is something for it.
-    fn take_update(&mut self) -> caspar_core::repository::LinkUpdate {
-        self.link.pump()
-    }
-
-    fn apply_update<C: StoryItems>(
-        &self,
-        rundown: &mut Rundown<C>,
-        update: &caspar_core::repository::LinkUpdate,
-    ) -> Vec<Notice> {
         let mut notices = Vec::new();
+        let update = self.link.pump();
         if update.connection_changed {
             notices.push(Notice::Connection {
                 connected: self.link.is_connected(),
             });
         }
+        self.touched |= update.connection_changed || !update.changes.is_empty();
         for change in &update.changes {
             // addRepositoryChange, then applyRepositoryChanges at once.
             rundown.add_repository_change(change_rows(change));
@@ -485,20 +475,15 @@ impl RepositoryHost {
                 );
             }
         }
-        // Only a rundown that has changes is touched, and the view built
-        // again: doing it every frame walked every row of a 2,000-item
-        // rundown each time (work item 190).
         let mut changed = false;
         for (&tab, source) in self.sources.iter_mut() {
-            let update = source.take_update();
-            if update.changes.is_empty() {
-                continue;
-            }
             if let Some(rundown) = vm.rundown_of_mut(tab) {
-                source.apply_update(rundown, &update);
-                changed = true;
+                source.pump_changes(rundown);
+                changed |= std::mem::take(&mut source.touched);
             }
         }
+        // Only when a repository said something: settling builds the
+        // panel's view again, which a frame at rest must not pay for.
         if changed {
             vm.settle();
         }

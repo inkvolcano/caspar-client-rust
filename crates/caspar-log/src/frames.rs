@@ -254,6 +254,7 @@ mod tests {
         capture()
     }
 
+    // difference: log/panic-s-report-ends-frames-module
     #[test]
     fn frames_are_in_this_executable() {
         let frames = here();
@@ -266,6 +267,7 @@ mod tests {
         assert!(inside >= 2, "{inside} of {} frames in {me:?}", frames.len());
     }
 
+    // difference: log/panic-s-report-ends-frames-module
     #[test]
     fn block_shape() {
         let me = this_module().unwrap();

@@ -354,9 +354,9 @@ def measure(kind, binary, server, out, samples, rundown, refresh, attempt=1):
 # --------------------------------------------------------------------------
 # Budget
 
-def check(results, budget):
-    """Failures, as text: Rust over the budget, or slower than C++ measured
-    in the same run by more than the margin."""
+def check(results, budget, figures=('p50', 'p95')):
+    """Failures, as text: Rust over the budget in `figures`, or slower than C++
+    measured in the same run by more than the margin."""
     failures = []
     rust = results.get('rust')
     if rust is None:
@@ -368,7 +368,7 @@ def check(results, budget):
             continue
         if rust['missed'][which]:
             failures.append('rust %s: %d presses sent nothing within 2 s' % (which, rust['missed'][which]))
-        for stat in ('p50', 'p95'):
+        for stat in figures:
             limit = budget['budget_ms'][which][stat]
             if stats[stat] > limit:
                 failures.append('rust %s %s %.2f ms is over the budget of %.2f ms' % (which, stat, stats[stat], limit))
@@ -415,6 +415,8 @@ def main():
     parser.add_argument('--samples', type=int, default=60, help='per kind (key, osc)')
     parser.add_argument('--out', default=os.path.join(ROOT, 'target', 'latency'))
     parser.add_argument('--check', metavar='BUDGET_JSON', help='fail when over this budget')
+    parser.add_argument('--stats', type=lambda t: tuple(t.split(',')), default=('p50', 'p95'),
+                        help='with --check: which budget figures to hold the Rust client to (p50,p95)')
     parser.add_argument('--retries', type=int, default=0,
                         help='with --check: measure the Rust client again up to this many times when it is over '
                              'the budget, and fail only if the last measurement is over too')
@@ -454,7 +456,7 @@ def main():
         for kind, binary in clients:
             results[kind] = measure(kind, binary, server, args.out, args.samples, rundown, args.refresh)
             show(kind, results[kind])
-        failures = check(results, budget) if budget else []
+        failures = check(results, budget, args.stats) if budget else []
         # A busy shared runner can push one run over the budget with no code
         # change: measure the Rust client again, and fail only if that run
         # is over too. The check never loosens; only the measurement repeats.
@@ -466,7 +468,7 @@ def main():
             results['rust'] = measure('rust', binary, server, args.out, args.samples, rundown, args.refresh, attempt)
             results['rust']['attempt'] = attempt
             show('rust', results['rust'])
-            failures = check(results, budget)
+            failures = check(results, budget, args.stats)
     finally:
         server.shutdown()
         wm.terminate()

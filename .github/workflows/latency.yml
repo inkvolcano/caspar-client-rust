@@ -3,13 +3,13 @@
 # The real Rust client window under Xvfb, a 2,000-item rundown, the Library
 # refreshing every second from a 10,000-clip fake server: F2 and an OSC remote
 # trigger to the first AMCP byte on the server socket. Every PR and push to
-# main is gated on tools/latency/budget.json (at most the C++ client's own
-# figure, measured with the same harness); a run over budget is measured once
-# more before the job fails, so one noisy runner does not turn it red.
+# main is gated on the median budgets in tools/latency/budget.json; a run over
+# budget is measured once more before the job fails, so one noisy runner does
+# not turn it red.
 #
 # Every night, and by hand, the C++ client is built from the original and
-# measured in the same run on the same runner, and Rust must not be slower
-# than it by more than the budget's same-run margin.
+# measured in the same run on the same runner: Rust is then held to the p95
+# budgets as well, and must not be slower than C++ at p95.
 
 name: Latency
 
@@ -81,13 +81,14 @@ jobs:
         run: |
           clients=(--client rust=target/release/caspar-client)
           if [ -n "${CPP_CLIENT:-}" ]; then clients=(--client cpp="$CPP_CLIENT" "${clients[@]}"); fi
-          # A PR or push measures Rust again once before failing (a noisy
-          # shared runner can push one run over); the nightly C++ comparison
-          # is strict.
-          retries=1
-          if [ -n "${CPP_CLIENT:-}" ]; then retries=0; fi
+          # A PR or push is held to the medians only, and measures Rust once
+          # more before failing: a noisy shared runner moves the tail. The
+          # nightly run (with the C++ client) checks the p95 budgets and the
+          # same-run C++ comparison too, strictly.
+          stats=p50 retries=1
+          if [ -n "${CPP_CLIENT:-}" ]; then stats=p50,p95 retries=0; fi
           python3 tools/latency/run.py "${clients[@]}" --out "$RUNNER_TEMP/latency" \
-            --check tools/latency/budget.json --retries "$retries"
+            --check tools/latency/budget.json --stats "$stats" --retries "$retries"
 
       - name: Job summary
         if: always()
