@@ -222,3 +222,22 @@ fn escape_cancels_a_drag() {
     );
     assert!(!events.iter().any(|e| matches!(e, TargetEvent::Drop { .. })));
 }
+
+#[test]
+fn a_window_on_top_is_not_its_own() {
+    let _one = POINTER.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(s) = screen() else { return };
+    // Ours at 1600..1800; the other program's window is mapped later, so
+    // it lies on top of ours from 1700.
+    let ours = s.window(1600);
+    let dnd = attach(ours);
+    let _other = s.window(1700);
+    std::thread::sleep(Duration::from_millis(100));
+    s.pointer(1650, 50);
+    assert_eq!(dnd.pointer_over_own_window(), Some(true));
+    // Inside our rect, but the other window covers the spot.
+    s.pointer(1750, 50);
+    assert_eq!(dnd.pointer_over_own_window(), Some(false));
+    s.pointer(10, 1000);
+    assert_eq!(dnd.pointer_over_own_window(), Some(false));
+}
