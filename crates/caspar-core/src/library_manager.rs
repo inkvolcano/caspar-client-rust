@@ -42,6 +42,17 @@ pub struct Services {
 struct Watched {
     device: Weak<dyn CasparDevice>,
     signals: Subscription<DeviceEvent>,
+    /// Whether the last connection signal dealt with said the server is up.
+    ///
+    /// The original's slots and its socket share the GUI thread, so
+    /// `isConnected()` never says "up" before `connectionStateChanged` has
+    /// been dealt with. Here the connection runs on its own task and the
+    /// state changes as soon as the socket is up, while the signal waits in
+    /// the queue. A refresh that looked only at the state then asked for
+    /// everything, and the signal asked again: the handshake went out twice
+    /// (venue acceptance run, item 108). A refresh asks only servers whose
+    /// "up" signal has been dealt with, as in the original.
+    signalled_up: bool,
 }
 
 /// The original's repeating `QTimer refreshTimer`.
@@ -85,8 +96,8 @@ impl RefreshTimer {
 /// One thing for the manager to deal with.
 enum Input {
     Added(Watched),
-    Device(usize, DeviceEvent),
-    DeviceGone(usize),
+    Device(Weak<dyn CasparDevice>, DeviceEvent),
+    DeviceGone(Weak<dyn CasparDevice>),
     Event(Event),
     Manager(DeviceManagerEvent),
 }
@@ -104,6 +115,15 @@ pub struct LibraryManager {
     /// done.
     single_shots: Vec<Instant>,
     thumbnail_workers: Vec<ThumbnailWorker>,
+    /// What [`run`](Self::run) woke up for, dealt with by the next pump in
+    /// its turn.
+    woken_by: Option<Input>,
+}
+
+impl Input {
+    fn is_from_server(&self) -> bool {
+        matches!(self, Input::Device(..) | Input::DeviceGone(_))
+    }
 }
 
 impl LibraryManager {
@@ -125,6 +145,8 @@ impl LibraryManager {
             let _ = sender.send(Watched {
                 device: Arc::downgrade(device),
                 signals: device.subscribe(),
+                // Told to connect only after this hook, so not up yet.
+                signalled_up: false,
             });
         });
 
@@ -137,6 +159,7 @@ impl LibraryManager {
             refresh_timer: RefreshTimer::default(),
             single_shots: Vec::new(),
             thumbnail_workers: Vec::new(),
+            woken_by: None,
         }
     }
 
@@ -172,12 +195,12 @@ impl LibraryManager {
             self.pump();
 
             let deadline = self.next_deadline();
-            let input = std::future::poll_fn(|cx| self.poll_input(cx));
+            let input = std::future::poll_fn(|cx| self.poll_input(cx, true));
             match deadline {
                 Some(deadline) => {
                     tokio::select! {
                         biased;
-                        input = input => self.handle(input),
+                        input = input => self.woken_by = Some(input),
                         _ = tokio::time::sleep_until(deadline) => {
                             // An interval of 0 is always due. Let everything
                             // else on this thread have its turn.
@@ -185,22 +208,25 @@ impl LibraryManager {
                         }
                     }
                 }
-                None => {
-                    let input = input.await;
-                    self.handle(input);
-                }
+                None => self.woken_by = Some(input.await),
             }
         }
     }
 
-    /// Deal with everything that is waiting, then with every timer that is
-    /// due, then with whatever that brought in. Returns whether there was
-    /// anything to do. Call it again by [`next_deadline`](Self::next_deadline)
-    /// at the latest.
+    /// Deal with the client's own events, then with every timer that is
+    /// due, then with what servers said and whatever else came in. Returns
+    /// whether there was anything to do. Call it again by
+    /// [`next_deadline`](Self::next_deadline) at the latest.
+    ///
+    /// Servers come last because their sockets run on their own tasks: what a
+    /// server said may have arrived before the refresh the client asked for
+    /// earlier. In the original the socket is read on the GUI thread, behind
+    /// the refresh already queued there (`LibraryManager::initialize`'s
+    /// `singleShot(0)` runs before any server can be up).
     pub fn pump(&mut self) -> bool {
-        let mut worked = self.drain_inputs();
+        let mut worked = self.drain_inputs(false);
         worked |= self.fire_due_timers();
-        worked |= self.drain_inputs();
+        worked |= self.drain_inputs(true);
         worked
     }
 
@@ -218,10 +244,10 @@ impl LibraryManager {
             .min()
     }
 
-    fn drain_inputs(&mut self) -> bool {
+    fn drain_inputs(&mut self, from_servers: bool) -> bool {
         let mut cx = Context::from_waker(Waker::noop());
         let mut worked = false;
-        while let Poll::Ready(input) = self.poll_input(&mut cx) {
+        while let Poll::Ready(input) = self.poll_input(&mut cx, from_servers) {
             self.handle(input);
             worked = true;
         }
@@ -229,17 +255,17 @@ impl LibraryManager {
     }
 
     /// New servers first, so they are listened to before anything else is
-    /// looked at; then what servers said; then the client's own events.
-    fn poll_input(&mut self, cx: &mut Context<'_>) -> Poll<Input> {
+    /// looked at; then the client's own events; then, if `from_servers`,
+    /// what servers said.
+    fn poll_input(&mut self, cx: &mut Context<'_>, from_servers: bool) -> Poll<Input> {
+        if let Some(input) = self.woken_by.take() {
+            if from_servers || !input.is_from_server() {
+                return Poll::Ready(input);
+            }
+            self.woken_by = Some(input);
+        }
         if let Poll::Ready(Some(watched)) = self.added.poll_recv(cx) {
             return Poll::Ready(Input::Added(watched));
-        }
-        for (index, watched) in self.watched.iter_mut().enumerate() {
-            match watched.signals.poll_recv(cx) {
-                Poll::Ready(Some(event)) => return Poll::Ready(Input::Device(index, event)),
-                Poll::Ready(None) => return Poll::Ready(Input::DeviceGone(index)),
-                Poll::Pending => {}
-            }
         }
         if let Poll::Ready(Some(event)) = self.events.poll_recv(cx) {
             return Poll::Ready(Input::Event(event));
@@ -247,18 +273,52 @@ impl LibraryManager {
         if let Poll::Ready(Some(event)) = self.manager_events.poll_recv(cx) {
             return Poll::Ready(Input::Manager(event));
         }
+        if !from_servers {
+            return Poll::Pending;
+        }
+        for watched in self.watched.iter_mut() {
+            match watched.signals.poll_recv(cx) {
+                Poll::Ready(Some(event)) => {
+                    return Poll::Ready(Input::Device(watched.device.clone(), event))
+                }
+                Poll::Ready(None) => return Poll::Ready(Input::DeviceGone(watched.device.clone())),
+                Poll::Pending => {}
+            }
+        }
         Poll::Pending
+    }
+
+    /// Where a server is in the list of those listened to, if it still is.
+    fn watched_index(&self, device: &Weak<dyn CasparDevice>) -> Option<usize> {
+        self.watched
+            .iter()
+            .position(|watched| Weak::ptr_eq(&watched.device, device))
     }
 
     fn handle(&mut self, input: Input) {
         match input {
             Input::Added(watched) => self.watched.push(watched),
-            Input::Device(index, event) => match self.watched[index].device.upgrade() {
-                Some(device) => self.device_event(&device, &event),
-                // The server was removed: its connections went with it.
-                None => drop(self.watched.remove(index)),
-            },
-            Input::DeviceGone(index) => drop(self.watched.remove(index)),
+            Input::Device(server, event) => {
+                // No longer listened to: the server was removed.
+                let Some(index) = self.watched_index(&server) else {
+                    return;
+                };
+                match server.upgrade() {
+                    Some(device) => {
+                        if let DeviceEvent::ConnectionStateChanged { connected } = event {
+                            self.watched[index].signalled_up = connected;
+                        }
+                        self.device_event(&device, &event);
+                    }
+                    // The server was removed: its connections went with it.
+                    None => drop(self.watched.remove(index)),
+                }
+            }
+            Input::DeviceGone(server) => {
+                if let Some(index) = self.watched_index(&server) {
+                    drop(self.watched.remove(index));
+                }
+            }
             Input::Event(Event::RefreshLibrary(event)) => self.refresh_library(&event),
             Input::Event(Event::AutoRefreshLibrary(event)) => self.auto_refresh_library(&event),
             Input::Event(_) => {}
@@ -338,6 +398,10 @@ impl LibraryManager {
         self.thumbnail_workers.clear();
 
         self.services.devices.refresh();
+        // Servers that refresh just added: listened to from here on.
+        while let Ok(watched) = self.added.try_recv() {
+            self.watched.push(watched);
+        }
 
         if self.services.devices.device_count() == 0 {
             return;
@@ -354,7 +418,7 @@ impl LibraryManager {
             }
 
             if let Some(device) = self.services.devices.device_by_name(&model.name) {
-                if device.is_connected() {
+                if device.is_connected() && self.signalled_up(&device) {
                     refresh_everything(device.as_ref());
                 }
             }
@@ -371,6 +435,16 @@ impl LibraryManager {
         );
     }
 
+    /// Whether the library has dealt with the server's "up" signal. A server
+    /// the library does not listen to has no signal waiting, so its state is
+    /// taken as it is.
+    fn signalled_up(&self, device: &SharedDevice) -> bool {
+        self.watched
+            .iter()
+            .find(|watched| std::ptr::addr_eq(watched.device.as_ptr(), Arc::as_ptr(device)))
+            .is_none_or(|watched| watched.signalled_up)
+    }
+
     /// A server was removed: every tree of the Library is rebuilt.
     pub fn device_removed(&mut self) {
         self.services.events.fire(MediaChangedEvent::default());
@@ -383,7 +457,12 @@ impl LibraryManager {
         match event {
             DeviceEvent::VersionChanged(version) => self.version_changed(version, device),
             DeviceEvent::InfoChanged(info) => self.info_changed(info, device),
-            DeviceEvent::ConnectionStateChanged { .. } => self.connection_state_changed(device),
+            // A "down" signal for a server that is already up again leaves it
+            // to the "up" signal behind it, so that is asked once.
+            DeviceEvent::ConnectionStateChanged { connected: true } => {
+                self.connection_state_changed(device)
+            }
+            DeviceEvent::ConnectionStateChanged { connected: false } => {}
             DeviceEvent::MediaChanged(items) => self.media_changed(items, device),
             DeviceEvent::TemplateChanged(items) => self.template_changed(items, device),
             DeviceEvent::DataChanged(items) => self.data_changed(items, device),
