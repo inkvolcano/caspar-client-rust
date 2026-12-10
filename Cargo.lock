@@ -786,6 +786,7 @@ version = "2.3.1"
 dependencies = [
  "caspar-commands",
  "caspar-common",
+ "flate2",
  "qtcompat",
  "uuid",
 ]
