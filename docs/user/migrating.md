@@ -86,8 +86,15 @@ the client it belongs to, for anyone who needs the detail.
   instead of typing into a box. Esc keeps the old key, Backspace clears it.
 - On Windows, Alt+Backspace (undo) in a text field goes to the client's
   shortcuts instead of the field.
-- **Safe start:** holding Shift at start asks for a safe start on Windows only.
-  On macOS and Linux the "did not finish starting" question still offers one.
+- **Safe start:** holding Shift at start asks for a safe start on Windows,
+  macOS and Linux on X11, as before. Under Wayland the key cannot be read (Qt
+  could not read it there either); the "did not finish starting" question
+  still offers one.
+- **Command line:** the client's own options (`-f`, `-m`, `-r`, `-t`, their
+  long forms, `--help`, `--version`) work as before, with the same help text
+  and exit codes. Qt's own options (`-style`, `-platform`, `-reverse`,
+  `-stylesheet`, ...) are still accepted, so start scripts keep working, but
+  do nothing.
 
 ### Panels and dialogs
 

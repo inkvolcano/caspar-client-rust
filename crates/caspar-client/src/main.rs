@@ -24,104 +24,21 @@ use caspar_common::startup_guard::Last;
 use caspar_core::client::{client_directory, database_location, home_dir, DatabaseSource};
 use caspar_ui::shell::{version, APPLICATION_NAME};
 use caspar_ui::startup::{self, StartupGuard};
+use command_line::{parse, CommandLineArgs, Parsed};
 
-/// `CommandLineArgs`.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-struct CommandLineArgs {
-    rundown: Option<String>,
-    sqlitepath: Option<String>,
-    dbmemory: bool,
-    fullscreen: bool,
-}
+mod command_line;
 
-#[derive(Debug, PartialEq, Eq)]
-enum Parsed {
-    Ok(CommandLineArgs),
-    Error(String),
-    Version,
-    Help,
-}
-
+/// `application.applicationVersion()`: "2.3.1.<git hash>", the hash from
+/// `GIT_VERSION` at build time, else `git rev-parse --short=10 HEAD`, else
+/// "N/A", as `src/CMakeLists.txt` fills `BUILD_VERSION`.
 fn application_version() -> String {
     format!(
-        "{}.{}.{}",
+        "{}.{}.{}.{}",
         version::MAJOR,
         version::MINOR,
-        version::REVISION
+        version::REVISION,
+        env!("CASPAR_GIT_VERSION")
     )
-}
-
-/// The options of `parseCommandLine`, in its order and wording.
-const HELP: &str = "Options:
-  -?, -h, --help               Displays help on commandline options.
-  --help-all                   Displays help including Qt specific options.
-  -v, --version                Displays version information.
-  -f, --fullscreen             Start application in fullscreen.
-  -m, --dbmemory               Use SQLite in memory database.
-  -r, --rundown <rundown>      The rundown path.
-  -t, --sqlitepath <sqlitepath>  The SQLite database path.
-";
-
-/// `parseCommandLine`, with `QCommandLineParser`'s rules: short options take
-/// their value from the next argument or glued on (`-rfile`), long ones from
-/// the next argument or after `=`; an unknown option is an error.
-fn parse(args: &[String]) -> Parsed {
-    let mut out = CommandLineArgs::default();
-    let mut help = false;
-    let mut version = false;
-    let mut i = 0;
-    while i < args.len() {
-        let arg = &args[i];
-        i += 1;
-        let (name, inline): (&str, Option<String>) = if let Some(long) = arg.strip_prefix("--") {
-            match long.split_once('=') {
-                Some((n, v)) => (n, Some(v.to_string())),
-                None => (long, None),
-            }
-        } else if let Some(short) = arg.strip_prefix('-') {
-            if short.is_empty() {
-                continue;
-            }
-            let (head, rest) = short.split_at(short.chars().next().map_or(0, char::len_utf8));
-            (head, (!rest.is_empty()).then(|| rest.to_string()))
-        } else {
-            // Positional arguments are not declared; Qt ignores them.
-            continue;
-        };
-        let mut value = || -> Result<String, String> {
-            if let Some(v) = inline.clone() {
-                return Ok(v);
-            }
-            if i < args.len() {
-                i += 1;
-                return Ok(args[i - 1].clone());
-            }
-            Err(format!("Missing value after '{arg}'."))
-        };
-        match name {
-            "f" | "fullscreen" => out.fullscreen = true,
-            "m" | "dbmemory" => out.dbmemory = true,
-            "r" | "rundown" => match value() {
-                Ok(v) => out.rundown = Some(v),
-                Err(e) => return Parsed::Error(e),
-            },
-            "t" | "sqlitepath" => match value() {
-                Ok(v) => out.sqlitepath = Some(v),
-                Err(e) => return Parsed::Error(e),
-            },
-            "h" | "?" | "help" | "help-all" => help = true,
-            "v" | "version" => version = true,
-            other => return Parsed::Error(format!("Unknown option '{other}'.")),
-        }
-    }
-    // Qt checks version before help.
-    if version {
-        Parsed::Version
-    } else if help {
-        Parsed::Help
-    } else {
-        Parsed::Ok(out)
-    }
 }
 
 /// `loadDatabase`: in memory with `--dbmemory`, else `--sqlitepath`, else
@@ -150,7 +67,9 @@ fn client_alive(pid: u32) -> bool {
 }
 
 /// `QGuiApplication::queryKeyboardModifiers().testFlag(Qt::ShiftModifier)`
-/// before any window exists. Only Windows can say; elsewhere it is false.
+/// before any window exists: the keyboard as the platform plugin reads it
+/// (Windows `GetAsyncKeyState`, Cocoa's modifier flags, xcb's
+/// `QueryPointer` mask). Wayland cannot say, and Qt says no there too.
 fn shift_held() -> bool {
     #[cfg(windows)]
     {
@@ -158,9 +77,31 @@ fn shift_held() -> bool {
         // SAFETY: GetAsyncKeyState takes a virtual key code and reads state.
         (unsafe { GetAsyncKeyState(i32::from(VK_SHIFT)) } as u16 & 0x8000) != 0
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
     {
-        false
+        #[link(name = "CoreGraphics", kind = "framework")]
+        extern "C" {
+            fn CGEventSourceFlagsState(state_id: i32) -> u64;
+        }
+        const COMBINED_SESSION_STATE: i32 = 0;
+        const MASK_SHIFT: u64 = 0x0002_0000;
+        // SAFETY: a pure query of the current modifier state.
+        (unsafe { CGEventSourceFlagsState(COMBINED_SESSION_STATE) } & MASK_SHIFT) != 0
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        use x11rb::connection::Connection;
+        use x11rb::protocol::xproto::{ConnectionExt, KeyButMask};
+        let Ok((conn, screen)) = x11rb::connect(None) else {
+            return false;
+        };
+        let Some(root) = conn.setup().roots.get(screen).map(|s| s.root) else {
+            return false;
+        };
+        conn.query_pointer(root)
+            .ok()
+            .and_then(|cookie| cookie.reply().ok())
+            .is_some_and(|reply| reply.mask.contains(KeyButMask::SHIFT))
     }
 }
 
@@ -186,20 +127,21 @@ fn startup_check(home: &std::path::Path) -> (StartupGuard, bool, Last) {
     (guard, safe, last)
 }
 
-fn show_help(program: &str) {
-    println!("Usage: {program} [options]\n\n{HELP}");
-}
-
 fn main() -> ExitCode {
     // `AppNap appNap;` on Q_OS_MAC: held until main returns.
     #[cfg(target_os = "macos")]
     let _app_nap = app_nap::AppNap::new();
 
-    let args: Vec<String> = std::env::args().collect();
-    let program = args
+    // QString::fromLocal8Bit of argv; what QApplication takes for itself
+    // is gone before the parser sees it.
+    let raw: Vec<String> = std::env::args_os()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
+    let program = raw
         .first()
         .cloned()
         .unwrap_or_else(|| "caspar-client".into());
+    let args = command_line::strip_qt_arguments(raw.get(1..).unwrap_or(&[]));
     // qInstallMessageHandler(messageHandler): the daily log file, and the
     // panic hook and crash dumps (caspar-log).
     caspar_log::init(&home_dir());
@@ -207,25 +149,28 @@ fn main() -> ExitCode {
 
     log::debug!("Starting {APPLICATION_NAME} {}", application_version());
 
-    let args = match parse(&args[1..]) {
+    // Help, version and a bad command line all end the client with 0, as
+    // `parser.showHelp()` / `showVersion()` exit(0).
+    let args = match parse(&args) {
         Parsed::Ok(args) => args,
         Parsed::Error(error) => {
             log::error!("Unable to parse command line: {error}");
-            show_help(&program);
+            command_line::show_message(&command_line::help_text(&program), true);
             return ExitCode::SUCCESS;
         }
         Parsed::Version => {
-            println!("{APPLICATION_NAME} {}", application_version());
+            command_line::show_message(&command_line::version_text(&application_version()), true);
             return ExitCode::SUCCESS;
         }
         Parsed::Help => {
-            show_help(&program);
+            command_line::show_message(&command_line::help_text(&program), true);
             return ExitCode::SUCCESS;
         }
     };
 
     let home = home_dir();
     let (guard, safe_start, last) = startup_check(&home);
+    let started_at = std::time::Instant::now();
 
     let database = database_source(&args, home);
 
@@ -238,6 +183,7 @@ fn main() -> ExitCode {
         database: Some(database),
         startup: Some(guard.clone()),
         did_not_close: last == Last::DidNotClose,
+        started_at: Some(started_at),
     };
     match caspar_ui::run(options) {
         Ok(()) => {
@@ -258,43 +204,6 @@ mod tests {
 
     fn p(args: &[&str]) -> Parsed {
         parse(&args.iter().map(|s| s.to_string()).collect::<Vec<_>>())
-    }
-
-    #[test]
-    fn no_arguments_is_a_normal_start() {
-        assert_eq!(p(&[]), Parsed::Ok(CommandLineArgs::default()));
-    }
-
-    #[test]
-    fn short_and_long_forms() {
-        let expected = CommandLineArgs {
-            rundown: Some("show.xml".into()),
-            sqlitepath: Some("/tmp/db.s3db".into()),
-            dbmemory: true,
-            fullscreen: true,
-        };
-        assert_eq!(
-            p(&["-f", "-m", "-r", "show.xml", "-t", "/tmp/db.s3db"]),
-            Parsed::Ok(expected.clone())
-        );
-        assert_eq!(
-            p(&[
-                "--fullscreen",
-                "--dbmemory",
-                "--rundown=show.xml",
-                "--sqlitepath",
-                "/tmp/db.s3db"
-            ]),
-            Parsed::Ok(expected)
-        );
-    }
-
-    #[test]
-    fn glued_short_value() {
-        let Parsed::Ok(args) = p(&["-rshow.xml"]) else {
-            panic!()
-        };
-        assert_eq!(args.rundown.as_deref(), Some("show.xml"));
     }
 
     #[test]
@@ -319,11 +228,7 @@ mod tests {
     }
 
     #[test]
-    fn help_version_and_errors() {
-        assert_eq!(p(&["--help"]), Parsed::Help);
-        assert_eq!(p(&["-?"]), Parsed::Help);
-        assert_eq!(p(&["-v", "-h"]), Parsed::Version);
-        assert!(matches!(p(&["--nope"]), Parsed::Error(_)));
-        assert!(matches!(p(&["-r"]), Parsed::Error(_)));
+    fn version_has_four_parts() {
+        assert_eq!(application_version().split('.').count(), 4);
     }
 }

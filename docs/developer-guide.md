@@ -100,7 +100,7 @@ merge wave and wins where the two disagree.
 | `caspar-ndi` | `Ndi/`, `lib/ndi` | main | Runtime-loaded SDK; audio playback behind the `playback` feature (needs `libasound2-dev` on Linux). |
 | `caspar-playout` | what `Widgets/Rundown/Rundown*Widget.cpp` send | main | `media` (item 13) and `control` (item 14). Pure: returns `Effect`s. |
 | `caspar-ui` | `Shell/`, `MainWindow`, stylesheets, `AppearanceSettings` | main | egui shell, docking layout, theme. Panels are placeholders until wired (item 29). |
-| `caspar-client` | `Shell/Main.cpp` | main | The binary. Command line, window, fullscreen. |
+| `caspar-client` | `Shell/Main.cpp` | main | The binary. Command line (QCommandLineParser port), startup guard, window, fullscreen. |
 | `caspar-osc` | `Osc/`, `lib/oscpack` | PR | OSC 1.0 codec, UDP and WebSocket listeners. |
 | `caspar-web`, `caspar-repository` | `Web/`, `Repository/` | in progress | HTTP actions; rundown repository and RRUP device. |
 | `caspar-commands` | `Core/Commands` | in progress | 45 command types and their XML. |

@@ -41,6 +41,9 @@ pub struct Options {
     /// The last session did not close normally (`StartupGuard::DidNotClose`):
     /// said on the status bar.
     pub did_not_close: bool,
+    /// When `main` began its clock (`startClock`, after the startup guard):
+    /// the start time is logged once the window is built.
+    pub started_at: Option<Instant>,
 }
 
 pub struct CasparApp {
@@ -98,6 +101,8 @@ impl CasparApp {
                 Err(error) => database_error = Some(error),
             }
         }
+        // windowClock: the window's own construction, after the database.
+        let window_clock = Instant::now();
         let config = options.config.unwrap_or_else(|| {
             opened
                 .as_ref()
@@ -131,6 +136,20 @@ impl CasparApp {
                 .status
                 .push(StatusMessage::new(format!("Unable to open database: {error}")).important());
         }
+        // loadConfiguration: the command line, then Settings > General >
+        // Start in fullscreen.
+        let fullscreen = options.fullscreen || shell.config.get("StartFullscreen") == "true";
+        if fullscreen && !options.fullscreen {
+            cc.egui_ctx
+                .send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
+        }
+        if let Some(started_at) = options.started_at {
+            log::debug!(
+                "Starting the client took {} ms, of which the window took {} ms",
+                started_at.elapsed().as_millis(),
+                window_clock.elapsed().as_millis()
+            );
+        }
         if let Some(rundown) = options.rundown {
             shell.status.push(StatusMessage::timed(
                 format!("Opening {rundown} needs the rundown port; not opened."),
@@ -153,7 +172,7 @@ impl CasparApp {
             help,
             show_settings: false,
             styled: None,
-            fullscreen: options.fullscreen,
+            fullscreen,
             repository: match opened.as_ref().and_then(|s| s.core.handle()) {
                 Some(handle) => RepositoryHost::on_runtime(handle),
                 None => RepositoryHost::new(),
