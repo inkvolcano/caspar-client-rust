@@ -319,7 +319,7 @@ pub use caspar_db::models::FormatModel as FormatInfo;
 
 /// `FormatModel::getFramesPerSecond().toDouble()`: 0 when it is not a number.
 pub fn format_fps(format: &FormatInfo) -> f64 {
-    qtcompat::to_double(&format.frames_per_second).unwrap_or(0.0)
+    qtcompat::to_double_or_zero(&format.frames_per_second)
 }
 
 /// Things the Inspector tells the rest of the client (`EventManager::fire...`).

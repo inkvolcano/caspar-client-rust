@@ -125,19 +125,13 @@ fn parse_ip4_internal(s: &[u8], accept_leading_zero: bool) -> Option<u32> {
 }
 
 /// `checkedToAscii`: Qt copies into a NUL-terminated buffer and rejects
-/// anything at or above 0x7f. An embedded NUL ends the text early.
+/// anything at or above 0x7f, after an embedded NUL too ("0\0\u{20ac}" is not
+/// an address). The parsers then stop at the first NUL, so "0\0x" is 0.0.0.0.
 fn to_ascii(text: &str) -> Option<Vec<u8>> {
-    let mut out = Vec::with_capacity(text.len());
-    for c in text.chars() {
-        if c as u32 >= 0x7f {
-            return None;
-        }
-        if c == '\0' {
-            break;
-        }
-        out.push(c as u8);
+    if text.chars().any(|c| c as u32 >= 0x7f) {
+        return None;
     }
-    Some(out)
+    Some(text.split('\0').next().unwrap_or("").as_bytes().to_vec())
 }
 
 /// `QIPAddressUtils::parseIp4` (accepts inet_aton forms such as `127.1`,

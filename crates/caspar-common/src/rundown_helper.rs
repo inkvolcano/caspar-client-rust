@@ -178,7 +178,7 @@ pub fn format_duration(value: i32, duration_unit: &str, duration_format: &str, f
 
 /// `QString::toDouble()` without `ok`: 0 when the text is not a number.
 fn to_double_or_zero(text: &str) -> f64 {
-    qtcompat::to_double(text).unwrap_or(0.0)
+    qtcompat::to_double_or_zero(text)
 }
 
 /// `timecodeToSeconds(timecode)`: hours, minutes and seconds of
