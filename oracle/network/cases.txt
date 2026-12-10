@@ -1,7 +1,7 @@
 # name	server	url ({port} is the server's port)
 # Servers: none (nothing listening), close, reset, not-http, short-body,
 # redirect (TLS, good certificate: /nN redirects N more times, /n0 answers, /insecure
-# redirects to http, /no-location is a 302 without Location), plain-http (answers any request with HTTP 400),
+# redirects to http, /no-location is a 302 without Location, /ftp redirects to ftp), plain-http (answers any request with HTTP 400),
 # tls:<certificate> (TLS, answers 200 "ok").
 refused	none	http://127.0.0.1:{port}/
 closed	close	http://127.0.0.1:{port}/
@@ -12,6 +12,7 @@ redirects_50	redirect	https://localhost:{port}/n50
 redirects_51	redirect	https://localhost:{port}/n51
 insecure_redirect	redirect	https://localhost:{port}/insecure
 redirect_no_location	redirect	https://localhost:{port}/no-location
+redirect_to_ftp	redirect	https://localhost:{port}/ftp
 tls_good	tls:good	https://localhost:{port}/
 tls_self_signed	tls:self-signed	https://localhost:{port}/
 tls_self_signed_by_address	tls:self-signed	https://127.0.0.1:{port}/

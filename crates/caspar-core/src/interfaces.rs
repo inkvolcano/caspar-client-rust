@@ -92,6 +92,12 @@ pub trait Store: Send + Sync {
 
     /// `DatabaseManager::getThumbnailByDeviceAddress`.
     fn get_thumbnail_by_device_address(&self, address: &str) -> Vec<ThumbnailModel>;
+    /// The same rows without their pictures (`data` empty): what the library
+    /// compares a `THUMBNAIL LIST` with. A store that cannot leave the
+    /// pictures out returns them all.
+    fn get_thumbnail_keys_by_device_address(&self, address: &str) -> Vec<ThumbnailModel> {
+        self.get_thumbnail_by_device_address(address)
+    }
     /// `DatabaseManager::updateThumbnail`.
     fn update_thumbnail(&self, model: &ThumbnailModel);
 }
@@ -180,6 +186,10 @@ impl Store for caspar_db::Database {
         caspar_db::Database::get_thumbnail_by_device_address(self, address)
     }
 
+    fn get_thumbnail_keys_by_device_address(&self, address: &str) -> Vec<ThumbnailModel> {
+        caspar_db::Database::get_thumbnail_keys_by_device_address(self, address)
+    }
+
     fn update_thumbnail(&self, model: &ThumbnailModel) {
         caspar_db::Database::update_thumbnail(self, model);
     }
@@ -214,10 +224,22 @@ pub trait CasparDevice: Send + Sync {
         self.address()
     }
 
+    /// [`resolve_ip_address`](Self::resolve_ip_address) without waiting:
+    /// `None` while a lookup is still under way (it goes on in the
+    /// background; ask again later). For the window's thread.
+    fn try_resolve_ip_address(&self) -> Option<String> {
+        Some(self.resolve_ip_address())
+    }
+
     /// `CasparDevice::connectDevice`: opens the connection.
     fn connect_device(&self);
     /// `CasparDevice::disconnectDevice`: closes the connection.
     fn disconnect_device(&self);
+    /// [`disconnect_device`](Self::disconnect_device) for good, on quit: the
+    /// connection's task ends once it has closed.
+    fn close_device(&self) {
+        self.disconnect_device();
+    }
 
     /// `VERSION SERVER`.
     fn refresh_server_version(&self);

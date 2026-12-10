@@ -25,7 +25,14 @@ idna_adapter = { version = "1.2", features = ["compiled_data"], optional = true 
 rustls = { workspace = true, optional = true }
 rustls-platform-verifier = { workspace = true, optional = true }
 socket2 = { workspace = true, optional = true }
+unicode-segmentation = { workspace = true }
 tokio = { workspace = true, features = ["net"], optional = true }
+
+[target.'cfg(windows)'.dependencies]
+# The Internet Options proxy (proxy.rs), as caspar-settings reads the registry.
+winreg = "0.55"
+# Interface addresses for the `<local>` proxy bypass (QNetworkInterface).
+if-addrs = "0.16"
 
 [target.'cfg(unix)'.dependencies]
 libc = { workspace = true, optional = true }
@@ -35,6 +42,7 @@ tokio = { workspace = true, features = ["net", "rt", "macros"] }
 flate2 = { workspace = true }
 criterion = { workspace = true }
 caspar-perf = { path = "../caspar-perf" }
+regex = { workspace = true }
 
 [[bench]]
 name = "qtcompat"

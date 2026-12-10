@@ -3,6 +3,7 @@ closed	Connection closed	0
 insecure_redirect	Insecure redirect	302
 not_http	Connection closed	0
 redirect_no_location	Unknown protocol specified	302
+redirect_to_ftp	Unknown protocol specified	302
 redirects_50	ok	200
 redirects_51	Too many redirects	302
 refused	Connection refused	0

@@ -37,6 +37,7 @@ the record; this list wins where they differ.
 | Q11 | **Keep Rust; fix C++.** | C++ `RundownMovieWidget`/`RundownAudioWidget` frame rate. |
 | Q12 | **Fix in both.** | Missing `DurationUnit` reads as Milliseconds; new databases get the row; one line in the release notes. |
 | Q13 | **Keep running.** | None. |
+| Known issue 72 (FROZEN at clip end, item 412) | **Fix in both** (16:17 UTC). | None in Rust (`onair/finished-clip-is-not-frozen`); both judge the end at the clip's out point (`ClipWindow` from `file/time` + `file/clip`), so trimmed clips too; C++ `RundownMovieWidget` keeps `lastTotal` for `checkFrozen` (`oracle/decided_fixes/apply.py`). |
 | On-air edits (PR #299 rows) | **Keep Rust.** | None. |
 | Part 2 | **Keep all.** | None. |
 
@@ -78,7 +79,7 @@ unless marked otherwise.
 | Curve/Light buttons and tabs | gradient | one flat colour (the gradient's middle) | egui widgets take one fill | Keep |
 | Unknown or empty `Theme` | unstyled Qt | Flat | there is no unstyled look | Keep |
 | Item icons, menu symbols | pictures | drawn glyphs (▶ ⏸ ■ ≡ 🔒 ⏱ ⚡) | same meaning, scale with font | Keep |
-| Dialogs | separate system windows | windows inside the client with egui title bar | egui viewports | Keep |
+| Dialogs | separate system windows | separate system windows (since item 381) | matched | Done |
 | Spin boxes, check boxes, combos | Qt arrows and chevrons | egui drag values (type, drag, arrows), egui ticks and ▼ | toolkit | Keep |
 | Dock tabs | 22-24 px tab, ≡ in the tab bar corner, no body margin | 21 px filled tab, 6 px body margin, a panel title row with ≡ under the tab | egui_dock; the doubled title is being removed (item 208) | Keep (title row: fix) |
 | Text | FreeType hinting | egui rasteriser, a pixel or two off | toolkit | Keep |
@@ -109,7 +110,7 @@ unless marked otherwise.
 | Rundown badges | gateway badge overwritten; group/separator badges change later | badge as first set up, kept | C++ signal order | Keep |
 | Performance (CPU, memory) | Windows only | all OSes | new | Keep |
 | Unknown clock time zone | blank | UTC | readable | Keep |
-| Help windows | modal | not modal (hotkeys still stand aside) | egui | Keep |
+| Help windows | modal | modal (since item 381) | matched | Done |
 | Moving/grouping rows | drops disabled, clone link, note, story id, bank | keeps everything | C++ bug | Keep |
 | Absorb/Extract Transforms | no undo, loses some properties | undoable, keeps them | C++ bug | Keep |
 | Row of unknown type in a file | client closes | row left out | robustness | Keep |

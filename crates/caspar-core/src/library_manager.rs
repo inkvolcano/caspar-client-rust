@@ -575,6 +575,14 @@ impl LibraryManager {
                     }
                 }
             }
+            // `CasparDevice::readMessage`'s log line. The original writes it
+            // on the GUI thread just before the slots above run for the same
+            // reply; written here, in the same order as those slots, the log
+            // shows each reply followed by what the Library made of it, as
+            // the original's does. Every server is watched here.
+            DeviceEvent::Received(line) => {
+                caspar_amcp::notify::log_received(&device.address(), device.port(), line)
+            }
             // Signals the library has no slot for.
             DeviceEvent::InfoSystemChanged(_)
             | DeviceEvent::ResponseChanged(_)
@@ -820,7 +828,11 @@ impl LibraryManager {
     ) {
         let address = device.address();
         let database = &self.services.database;
-        let thumbnail_models = database.get_thumbnail_by_device_address(&address);
+        // difference: core/thumbnail-list-compared-without-pictures
+        // Only name, timestamp and size are compared. The original reads every
+        // stored picture of the server for that, on every THUMBNAIL LIST
+        // answer: with 50,000 clips, gigabytes each refresh.
+        let thumbnail_models = database.get_thumbnail_keys_by_device_address(&address);
 
         // Find thumbnail items to process: one whose name, timestamp and size
         // are not all stored already. A set of the three joined by a
@@ -855,6 +867,20 @@ impl LibraryManager {
         let store_thumbnails_in_database =
             database.get_configuration_by_name("StoreThumbnailsInDatabase") == "true";
         if store_thumbnails_in_database {
+            // difference: core/one-thumbnail-worker-per-server
+            // A second list from a server whose worker is still fetching (its
+            // connection came back up between refreshes) goes into that
+            // worker rather than a second one. Two workers on one server ask
+            // for the same thumbnails twice, and both take each answer as
+            // theirs, storing one picture under two names.
+            if let Some(worker) = self
+                .thumbnail_workers
+                .iter_mut()
+                .find(|worker| worker.address() == address)
+            {
+                worker.merge(process_models);
+                return;
+            }
             let mut thumbnail_worker = ThumbnailWorker::new(process_models);
             thumbnail_worker.start();
 

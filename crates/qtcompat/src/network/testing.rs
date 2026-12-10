@@ -99,8 +99,7 @@ fn server_config(name: &str) -> Arc<rustls::ServerConfig> {
             .collect::<Result<_, _>>()
             .unwrap();
     let key = PrivateKeyDer::from_pem_file(dir.join(format!("{key}.key"))).unwrap();
-    #[allow(deprecated)]
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     Arc::new(
         rustls::ServerConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()
@@ -152,6 +151,13 @@ fn handle(kind: &str, mut stream: TcpStream) {
             );
         } else if kind == "redirect" && path == "/no-location" {
             answer(&mut tls, "302 Found", "", b"");
+        } else if kind == "redirect" && path == "/ftp" {
+            answer(
+                &mut tls,
+                "302 Found",
+                "Location: ftp://localhost/x\r\n",
+                b"",
+            );
         } else if let Some(n) = path
             .strip_prefix("/n")
             .and_then(|n| n.parse::<u32>().ok())

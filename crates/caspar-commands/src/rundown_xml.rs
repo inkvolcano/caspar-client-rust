@@ -304,3 +304,23 @@ pub fn copy_items(items: &[ItemData]) -> String {
         .with_auto_formatting(xml_formatting::NUMBER_OF_SPACES as usize);
     write_document(writer, |_| {}, items)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_rundown_wide_remote_triggering_flag_is_read_only_when_written() {
+        let read =
+            |head: &str| read_items(&format!("<items>{head}</items>")).allow_remote_triggering;
+        assert_eq!(read(""), None);
+        assert_eq!(
+            read("<allowremotetriggering>true</allowremotetriggering>"),
+            Some(true)
+        );
+        assert_eq!(
+            read("<allowremotetriggering>false</allowremotetriggering>"),
+            Some(false)
+        );
+    }
+}

@@ -1,7 +1,7 @@
 //! `MainWindow::constrainToScreen`, and bringing back a window whose screen
 //! is gone.
 
-use crate::{Point, Rect, Screens, Size};
+use crate::{Point, Rect, Screen, Screens, Size, Units};
 
 /// What [`constrain_to_screen`] does to a window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,6 +82,87 @@ pub fn fit_inside(frame: Rect, available: Rect) -> Option<Point> {
         fit(frame.y, frame.height, available.y, available.height),
     );
     (to != frame.top_left()).then_some(to)
+}
+
+/// Where Qt opens a new top-level window that has no position of its own
+/// (`QPlatformWindow::initialGeometry`, which the Windows and macOS plugins
+/// call when they create the window; X11 leaves it to the window manager).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Opening {
+    /// Where the top-left corner of the window's inside goes (desktop
+    /// units).
+    pub inside: Point,
+    /// Whether it was centred in the work area. A window of at least 8/9 of
+    /// the work area across or down is not: it keeps the position it was
+    /// given, 0,0 in device-independent pixels, mapped to the screen's
+    /// pixels. On Windows a window whose inside lands on 0,0 has its frame
+    /// there instead (`QWindowCreationContext` takes 0,0 to mean "default"
+    /// and does not move the frame out by its borders).
+    pub centred: bool,
+}
+
+/// `qRound`: halves go up (-2.5 is -2), unlike `f64::round`.
+fn q_round(d: f64) -> i32 {
+    (d + 0.5).floor() as i32
+}
+
+/// The screen Qt opens a new window on (`effectiveScreen` in
+/// qplatformwindow.cpp): the primary one, unless there are several and the
+/// mouse pointer is on another, which is then the one.
+pub fn opening_screen(screens: &Screens, cursor: Option<Point>) -> Option<&Screen> {
+    let primary = screens.primary()?;
+    if screens.screens.len() > 1 {
+        if let Some(on) = cursor.and_then(|c| screens.screen_at(c)) {
+            return Some(on);
+        }
+    }
+    Some(primary)
+}
+
+/// `QPlatformWindow::initialGeometry` for a top-level window whose inside is
+/// `size` device-independent pixels (egui points) and whose position is
+/// automatic, as the C++ main window is (MainWindow.ui only sets a size).
+/// `cursor` is the mouse pointer in desktop units, when known. `None` when
+/// there are no screens.
+///
+/// Qt works in device-independent pixels and maps them to the screen's
+/// pixels around its top-left corner (`QHighDpi::toNativePixels`), which is
+/// what this does with the screen's scale on Windows; macOS is in points
+/// already.
+pub fn opening(size: Size, screens: &Screens, cursor: Option<Point>) -> Option<Opening> {
+    let screen = opening_screen(screens, cursor)?;
+    let factor = match screens.units {
+        Units::Physical => screen.scale.unwrap_or(1.0),
+        Units::Logical => 1.0,
+    };
+    let origin = screen.geometry.top_left();
+    // QHighDpi::scale: device-independent and native pixels share the
+    // screen's top-left corner; the scaled offset from it is rounded with
+    // qRound (`QPoint * qreal`), then the corner added back.
+    let to_dip = |native: i32, origin: i32| q_round(f64::from(native - origin) / factor) + origin;
+    let to_native = |dip: i32, origin: i32| q_round(f64::from(dip - origin) * factor) + origin;
+    let a = screen.available;
+    let available = Rect::new(
+        to_dip(a.x, origin.x),
+        to_dip(a.y, origin.y),
+        q_round(f64::from(a.width) / factor),
+        q_round(f64::from(a.height) / factor),
+    );
+    let centred = size.height < available.height * 8 / 9 && size.width < available.width * 8 / 9;
+    let (left, top) = if centred {
+        // QRect::moveCenter: x1 = cx - (x2 - x1) / 2.
+        let center = available.center();
+        (
+            center.x - (size.width - 1) / 2,
+            center.y - (size.height - 1) / 2,
+        )
+    } else {
+        (0, 0)
+    };
+    Some(Opening {
+        inside: Point::new(to_native(left, origin.x), to_native(top, origin.y)),
+        centred,
+    })
 }
 
 #[cfg(test)]
@@ -229,5 +310,90 @@ mod tests {
             fit_inside(Rect::new(5000, 100, 1460, 950), right),
             Some(Point::new(4300, 90))
         );
+    }
+    /// `initialGeometry` on Windows desks (physical pixels): Qt centres
+    /// MainWindow.ui's 1460x950 only where it is under 8/9 of the work area.
+    /// tests/opening_oracle.rs checks many more against Qt itself.
+    #[test]
+    fn opening_centres_only_a_window_well_inside_the_work_area() {
+        let size = Size::new(1460, 950);
+        let one = |w, h, avail_h, scale| Screens {
+            screens: vec![{
+                let mut s = Screen::whole("one", Rect::new(0, 0, w, h), scale, true);
+                s.available = Rect::new(0, 0, w, avail_h);
+                s
+            }],
+            units: Units::Physical,
+        };
+        let at = |x, y, centred| {
+            Some(Opening {
+                inside: Point::new(x, y),
+                centred,
+            })
+        };
+        // 1920x1080 at 100% with a 40 px task bar: 950 is not under 924.
+        assert_eq!(
+            opening(size, &one(1920, 1080, 1040, 1.0), None),
+            at(0, 0, false)
+        );
+        // 2560x1440 at 100%: centred in 2560x1400.
+        assert_eq!(
+            opening(size, &one(2560, 1440, 1400, 1.0), None),
+            at(550, 225, true)
+        );
+        // 3840x2160 at 150%: 2560x1413 dip, centred there, back to pixels.
+        assert_eq!(
+            opening(size, &one(3840, 2160, 2120, 1.5), None),
+            at(825, 348, true)
+        );
+        // 2560x1440 at 125%: 2048x1120 dip.
+        assert_eq!(
+            opening(size, &one(2560, 1440, 1400, 1.25), None),
+            at(368, 106, true)
+        );
+        let none = Screens {
+            screens: vec![],
+            units: Units::Physical,
+        };
+        assert_eq!(opening(size, &none, None), None);
+    }
+
+    #[test]
+    fn q_round_takes_halves_up() {
+        assert_eq!(
+            (q_round(2.5), q_round(-2.5), q_round(-2.6), q_round(0.49)),
+            (3, -2, -3, 0)
+        );
+    }
+
+    #[test]
+    fn opening_uses_the_screen_under_the_pointer_when_there_are_several() {
+        let mut screens = laptop_and_monitor();
+        let size = Size::new(1460, 950);
+        let primary = opening_screen(&screens, None).map(|s| s.name.clone());
+        assert_eq!(
+            primary.as_deref(),
+            screens.primary().map(|s| s.name.as_str())
+        );
+        let other = screens
+            .screens
+            .iter()
+            .find(|s| !s.primary)
+            .cloned()
+            .unwrap();
+        let inside = Point::new(other.geometry.x + 10, other.geometry.y + 10);
+        assert_eq!(opening_screen(&screens, Some(inside)), Some(&other));
+        // Off every screen: the primary.
+        assert_eq!(
+            opening_screen(&screens, Some(Point::new(-99_999, 0))).map(|s| &s.name),
+            screens.primary().map(|s| &s.name)
+        );
+        // One screen: the pointer does not matter.
+        screens.screens.retain(|s| s.primary);
+        assert_eq!(
+            opening_screen(&screens, Some(inside)).map(|s| s.primary),
+            Some(true)
+        );
+        assert!(opening(size, &screens, Some(inside)).is_some());
     }
 }

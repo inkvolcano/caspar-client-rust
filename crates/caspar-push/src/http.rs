@@ -214,6 +214,14 @@ impl Http for Network {
             // NoLessSafeRedirectPolicy), keeping the headers set.
             let from = qtcompat::url::QUrl::parse(&current.url);
             let to = from.resolved(&qtcompat::url::QUrl::parse(&location));
+            // parseRedirectResponse: only an http or https target is followed.
+            if !matches!(to.scheme(), "http" | "https") {
+                reply.status = status;
+                reply.reason = response.status_text().to_string();
+                reply.transport_error =
+                    Some(qtcompat::network::UNKNOWN_PROTOCOL_SPECIFIED.to_string());
+                return reply;
+            }
             if let Some(refused) =
                 qtcompat::network::redirect_refused(followed, from.scheme(), to.scheme())
             {
@@ -310,6 +318,86 @@ mod tests {
             qtcompat::network::error_string(&std::io::Error::from(std::io::ErrorKind::TimedOut))
                 .as_deref(),
             Some("Operation canceled")
+        );
+    }
+
+    #[test]
+    fn io_errors_are_worded_as_qt_words_them() {
+        let word =
+            |kind| qtcompat::network::error_string(&std::io::Error::from(kind)).unwrap_or_default();
+        assert_eq!(word(std::io::ErrorKind::WouldBlock), "Operation canceled");
+        assert_eq!(
+            word(std::io::ErrorKind::ConnectionRefused),
+            "Connection refused"
+        );
+        assert_eq!(
+            word(std::io::ErrorKind::ConnectionReset),
+            "Connection closed"
+        );
+        assert_eq!(
+            qtcompat::network::error_string(&std::io::Error::other("odd")),
+            None
+        );
+        let reply = Network::new().send(Request::new("GET", "ftp://127.0.0.1/x"));
+        assert_eq!(reply.error_string(), "Protocol \"ftp\" is unknown");
+        assert_eq!(reply.url, "ftp://127.0.0.1/x");
+    }
+
+    /// One request read off a socket: its head, lowercased.
+    fn request_head(send: impl FnOnce(String) + Send + 'static) -> String {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!(
+            "http://127.0.0.1:{}/x",
+            listener.local_addr().unwrap().port()
+        );
+        let client = std::thread::spawn(move || send(url));
+        let (mut socket, _) = listener.accept().unwrap();
+        let mut head = Vec::new();
+        let mut byte = [0u8; 1];
+        while !head.ends_with(b"\r\n\r\n") && socket.read(&mut byte).unwrap() == 1 {
+            head.push(byte[0]);
+        }
+        socket
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+            .unwrap();
+        client.join().unwrap();
+        String::from_utf8(head).unwrap().to_ascii_lowercase()
+    }
+
+    #[test]
+    fn a_post_without_a_type_gets_qt_s_default() {
+        let head = request_head(|url| {
+            let request = Request {
+                body: Some(b"a=1".to_vec()),
+                ..Request::new("POST", url.clone())
+            };
+            let reply = Network::new().send(request);
+            assert_eq!(reply.url, url);
+            assert_eq!(reply.body, b"ok");
+        });
+        assert!(
+            head.contains("content-type: application/x-www-form-urlencoded"),
+            "{head}"
+        );
+        assert!(head.contains("user-agent: mozilla/5.0"), "{head}");
+        let head = request_head(|url| {
+            Network::new().send(Request::new("GET", url));
+        });
+        assert!(!head.contains("content-type"), "{head}");
+        let head = request_head(|url| {
+            let mut request = Request::new("POST", url);
+            request.header("Content-Type", "text/plain");
+            request.header("User-Agent", "Push");
+            Network::new().send(request);
+        });
+        assert!(
+            head.contains("content-type: text/plain") && !head.contains("x-www-form"),
+            "{head}"
+        );
+        assert!(
+            head.contains("user-agent: push") && !head.contains("mozilla"),
+            "{head}"
         );
     }
 }

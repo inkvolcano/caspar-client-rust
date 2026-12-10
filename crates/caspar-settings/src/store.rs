@@ -354,8 +354,13 @@ impl Backend for IniSettings {
         self.parse_all_sections();
         let merged = self.merged();
         let bytes = ini::write(&merged, self.eol);
-        // QSaveFile: write beside, then rename over.
-        let tmp = self.path.with_extension("rstmp");
+        // QSaveFile: write beside, then rename over. The scratch name is this
+        // process's own, so two clients (or two Template Push windows) saving
+        // at once never write into one scratch file and rename half of each
+        // other's over the settings (work item 292).
+        let tmp = self
+            .path
+            .with_extension(format!("rstmp{}", std::process::id()));
         std::fs::write(&tmp, &bytes)?;
         std::fs::rename(&tmp, &self.path)?;
         self.original = merged;

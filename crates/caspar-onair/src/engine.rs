@@ -86,6 +86,12 @@ pub enum Output<K> {
     },
     /// `AutoLoopCountdownEvent` for the Activity panel.
     AutoLoopCountdown(AutoLoopCountdown),
+    /// `DurationChangedEvent` for the Duration (iNews) panel, in
+    /// milliseconds; 0 resets it. A group sends it on Play, Stop and clears.
+    DurationChanged {
+        /// Duration, in milliseconds.
+        duration: i32,
+    },
     /// The still's progress bar: started for so many milliseconds, or
     /// stopped.
     Progress {
@@ -258,6 +264,8 @@ pub struct Engine<K> {
     slots: BTreeMap<K, Slot>,
     timers: TimerQueue<K>,
     shell_running: BTreeSet<K>,
+    /// Off only in the timeline oracle: see [`Engine::without_earlier_run_guard`].
+    earlier_run_guard: bool,
 }
 
 impl<K> Default for Engine<K> {
@@ -266,6 +274,7 @@ impl<K> Default for Engine<K> {
             slots: BTreeMap::new(),
             timers: TimerQueue::default(),
             shell_running: BTreeSet::new(),
+            earlier_run_guard: true,
         }
     }
 }
@@ -274,6 +283,16 @@ impl<K: Copy + Ord> Engine<K> {
     /// An engine with no items and no timers.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Acts on every complete OSC set as the original does, including sets
+    /// of an earlier run of the same file (issue #194). For the timeline
+    /// oracle only: a case that parts from the original must match it
+    /// exactly with the guard off, so that only that deliberate difference
+    /// is excused.
+    #[doc(hidden)]
+    pub fn without_earlier_run_guard(&mut self) {
+        self.earlier_run_guard = false;
     }
 
     /// The item as it stands, if it has been executed or set.
@@ -482,18 +501,27 @@ impl<K: Copy + Ord> Engine<K> {
             item: PlayItem::Movie(movie),
             device,
             frozen: watch,
+            osc,
             ..
         }) = self.slots.get_mut(&key)
         else {
             return;
         };
+        // A clip holds its last frame at its out point, which is the file's
+        // end only when it has no Length: the end rule is judged against the
+        // out point that `file/clip` gives (decided fix for C++ known issue
+        // 72, trimmed clips too).
+        let (clip_in, clip_length) = osc.clip();
+        let out_point =
+            caspar_common::clip_window::from(watch.last_time, watch.total, clip_in, clip_length)
+                .out;
         // The rules take 0 as "never moved"; the engine's clock starts at 0,
         // so both times are counted from 1.
         let now = caspar_common::frozen_rules::is_frozen(
             now_ms as i64 + 1,
             watch.last_change.map_or(0, |at| at as i64 + 1),
             watch.last_time,
-            watch.total,
+            out_point,
             movie.state.playing,
             movie.state.paused,
             env.settings().frozen_after_ms,
@@ -642,25 +670,13 @@ impl<K: Copy + Ord> Engine<K> {
         now_ms: u64,
     ) -> Vec<Output<K>> {
         let mut out = Vec::new();
-        self.with_item(key, env, now_ms, &mut out, |item, ctx, _| match item {
+        self.with_item(key, env, now_ms, &mut out, |item, _, _| match item {
             PlayItem::Movie(movie) => Some(movie.set_auto_loop(auto_loop)),
             PlayItem::Still(still) => Some(still.set_auto_loop(auto_loop)),
             PlayItem::Template(template) => Some(template.set_auto_loop(auto_loop)),
-            PlayItem::Group(group) => {
-                group.auto_loop = auto_loop;
-                if auto_loop {
-                    // The same arming as a Play, without the used mark.
-                    Some(
-                        group
-                            .execute(PlayoutType::Play, ctx)
-                            .into_iter()
-                            .filter(|effect| matches!(effect, Effect::AutoLoopRestart { .. }))
-                            .collect(),
-                    )
-                } else {
-                    Some(vec![Effect::AutoLoopStop])
-                }
-            }
+            // autoLoopChanged: the countdown restarts even on a disabled
+            // group; its firePlay gate stops it.
+            PlayItem::Group(group) => Some(group.auto_loop_changed(auto_loop)),
             _ => None,
         });
         out
@@ -713,11 +729,16 @@ impl<K: Copy + Ord> Engine<K> {
         out
     }
 
-    /// The row's clip as its command names it now (the Inspector's Target),
-    /// which its OSC is matched with (`nameSubscriptionReceived` compares
-    /// with `model.getName()`). Only the name: the rest of the engine's copy
-    /// is refreshed where the row is acted on.
-    pub fn set_movie_name(&mut self, key: K, name: &str) {
+    /// The row's clip and Loop as its command has them now (the Inspector's
+    /// Target and Loop box). The clip is what its OSC is matched with
+    /// (`nameSubscriptionReceived` compares with `model.getName()`); the
+    /// Loop is what is noted as told when OSC turns the row playing, so
+    /// that a Loop switched while the row was idle sends nothing later (the
+    /// widget sends `CALL ... LOOP` only from the setter, and only while it
+    /// plays). Call it after the player's Loop check, which sends a switch
+    /// made while the row plays. The rest of the engine's copy is refreshed
+    /// where the row is acted on.
+    pub fn set_movie_name_and_loop(&mut self, key: K, name: &str, looping: bool) {
         if let Some(Slot {
             item: PlayItem::Movie(movie),
             ..
@@ -726,6 +747,7 @@ impl<K: Copy + Ord> Engine<K> {
             if movie.command.video_name != name {
                 movie.command.video_name = name.to_string();
             }
+            movie.command.looping = looping;
         }
     }
 
@@ -901,6 +923,7 @@ impl<K: Copy + Ord> Engine<K> {
         }
         let Some(Slot {
             item: PlayItem::Movie(movie),
+            device,
             osc,
             run,
             foreign_time,
@@ -920,10 +943,29 @@ impl<K: Copy + Ord> Engine<K> {
         // A negative Seek from a hand-edited rundown is taken as 0: the
         // server cannot start before the first frame, and a negative in
         // point would make every set look older than the run.
+        //
+        // Seek counts frames of the channel's format (25 a second on
+        // 1080i50), but OSC `framerate` is the field rate on an interlaced
+        // channel (50), so the channel's frame rate from its format is
+        // used (`Env::seek_fps`; 30000/1001 on 1080i5994, whose Format
+        // row says 59.94), and the OSC rate only when the format gives none.
         let played = if update.total_clip > 0.0 {
             update.elapsed
         } else {
-            crate::osc::played_from_seek(update.time, movie.sent_seek, update.frames_per_second)
+            let format_fps = env
+                .seek_fps(device)
+                .and_then(|rates| {
+                    let index = usize::try_from(movie.command.channel)
+                        .ok()?
+                        .checked_sub(1)?;
+                    rates.get(index).copied()
+                })
+                .filter(|fps| *fps > 0.0);
+            crate::osc::played_from_seek(
+                update.time,
+                movie.sent_seek,
+                format_fps.unwrap_or(update.frames_per_second),
+            )
         };
         // A set whose time came while the layer named another file (the
         // clip before this one, until this file's name arrives in the same
@@ -931,7 +973,8 @@ impl<K: Copy + Ord> Engine<K> {
         // it as this file's start, and so does the port, so that a clip that
         // follows a longer one on its layer reports its start in the same
         // batch as in the original.
-        let this_run = *foreign_time
+        let this_run = !self.earlier_run_guard
+            || *foreign_time
             || run.is_none_or(|run| {
                 crate::osc::from_this_run(played, now_ms.saturating_sub(run.started_ms))
             });
@@ -1155,6 +1198,7 @@ impl<K: Copy + Ord> Engine<K> {
                 item: key,
                 duration_ms: None,
             }),
+            Effect::DurationChanged { duration } => out.push(Output::DurationChanged { duration }),
             Effect::Control(ControlEffect::StopAllAutoLoops) => {
                 // The event reaches every item of every rundown; this
                 // engine's own are stopped here, and the output lets the

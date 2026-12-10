@@ -19,19 +19,19 @@ Totals: 168 deliberate, 34 egui limit, 14 open PR, 9 fixable, 7 other item (232 
 - `ops/channel-badge-colours`: stale (badges read the configured channel colours; `channel_colours_follow_the_golden_angle` checks it).
 - `ops/i-o-error-texts`: installer write errors now read as `QSaveFile`/`qt_error_string` word them ("Filename refers to a directory", "Existing file X is not writable", no " (os error N)"), checked with a Qt 6.4 `QSaveFile` run as a user; test `io_errors_read_as_qt_words_them`.
 
-## Fixable, left for the main thread
+## Fixable: all fixed by the follow-up PR (thread "Fix the fixable UI differences")
 
-| Entry | Estimate and what to do |
+| Entry | What was done |
 | --- | --- |
-| `ops/keepawake` | pretty_product_name (as-run header) is an approximation on Windows and macOS: port QSysInfo::prettyProductName's registry and SystemVersion.plist reads, about 1.5 h; KeepAwake itself matches |
-| `panel-action/up-down-move-tile-row-above` | port QListView::moveCursor's rectangle hit test for uneven tiles; about 1 h, low value (the C++ never shows the panel) |
-| `panel-rundown/playing-clip-s-time-display` | PR #261 merges the duplicate; left: before a clip plays the row shows no start time where the C++ shows the Library timecode, about 1 h (after PR #302, which changes the same display) |
-| `panel-rundown/tab-close-buttons` | draw the × inside the tab at its right edge, as QTabBar does; about 1 h |
-| `sheets/error-texts-from-network` | use caspar-web's Qt QNetworkReply error strings instead of reqwest's (the key stays redacted); about 3 h |
-| `sheets/run-sheet-pdf` | own PDF writer, deliberate; left: text outside Windows-1252 (CJK) prints as ? because no font is embedded, about 4 h to embed a subset font |
-| `ui/standard-key-bindings-qt-s-generic` | Windows' and macOS' Qt standard keys (Alt+Backspace undo, Alt+Shift+Backspace redo; macOS Cmd/Option word moves) from Qt's per-platform key-binding table, checked by the shortcuts oracle on the Windows and macOS CI runners; about 2 h |
-| `ui/stored-data-drop-template-row-one-undo` | the undo step is deliberate; the tail (a new target does not refresh the row's duration and thumbnail from the Library, as the row widgets do) is fixable, about 1.5 h |
-| `ui/holding-shift-asks-safe-start-windows` | read Shift without a window: XQueryKeymap on X11 and NSEvent.modifierFlags on macOS (Wayland stays a limit, as caspar-client says); about 2 h |
+| `ops/keepawake` | `caspar_ops::sysinfo` ports Qt 6.4 `QSysInfo::prettyProductName` (Windows RtlGetVersion + DisplayVersion/ReleaseId, macOS NSProcessInfo, Linux os-release/lsb-release chain); entry rewritten |
+| `panel-action/up-down-move-tile-row-above` | Up/Down port `QIconModeViewBase`'s rectangle hit test; the Qt oracle now prints where Up and Down go from every tile; entry removed |
+| `panel-rundown/playing-clip-s-time-display` | a movie row shows its Library timecode before it plays; entry rewritten |
+| `panel-rundown/tab-close-buttons` | the × is drawn inside the tab at its right edge; entry removed |
+| `sheets/error-texts-from-network` | `net_error::reply_error_string` gives QNetworkReply's words (checked against a Qt QNAM probe); entry rewritten (key stays redacted, rustls TLS reasons) |
+| `sheets/run-sheet-pdf` | text outside Windows-1252 is drawn with an embedded subset of a system TrueType font (`pdf_font`); entry rewritten |
+| `ui/standard-key-bindings-qt-s-generic` | Qt 6.4's per-platform key-binding table with Windows, macOS and X11 schemes; the shortcuts oracle checks Windows (offscreen) and X11 (xcb); entry removed |
+| `ui/stored-data-drop-template-row-one-undo` | the tail was stale (duration already refreshes; the C++ shows no thumbnail there); entry trimmed |
+| `ui/holding-shift-asks-safe-start-windows` | stale on X11: a test holds Shift through XTEST and the client reads it; entry removed (Wayland stays in caspar-client) |
 
 The egui limits with a way out are listed under each crate below (editable combo box, QColorDialog port, QTextBrowser layout).
 
@@ -318,6 +318,5 @@ The egui limits with a way out are listed under each crate below (editable combo
 | `ui/item-120` | deliberate | accessibility added (item 120); the C++ followed nothing |
 | `ui/preview-s-decoders-programs-they-killed` | deliberate | C++ bug fixed (stale check, null tab, silent failure, reversed order, lost clone link, one-screen cap, stranded window, second close box, orphaned decoders) |
 | `ui/gpi-box-closes-when-worker-s` | deliberate | how the port is wired; same result for the operator |
-| `ui/time-took-logged` | deliberate | test hooks, inert unless their variable is set |
 | `ui/caspar-smoke-quit-file-closes-window` | deliberate | test hooks, inert unless their variable is set |
 | `ui/caspar-perf-first-frame-file` | deliberate | test hooks, inert unless their variable is set |

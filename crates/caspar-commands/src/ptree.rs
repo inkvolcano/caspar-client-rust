@@ -546,16 +546,9 @@ impl Parser {
         let t = *text;
         if self.is(t, '?') {
             *text += 1;
-            let t = *text;
-            let lower = |c: u32| char::from_u32(c).map(|c| c.to_ascii_lowercase());
-            if lower(self.at(t)) == Some('x')
-                && lower(self.at(t + 1)) == Some('m')
-                && lower(self.at(t + 2)) == Some('l')
-                && is_whitespace(self.at(t + 3))
-            {
-                *text += 4;
-            }
             // Declarations and processing instructions are skipped alike.
+            // (RapidXML first steps over a "xml " that opens a declaration;
+            // the search for "?>" below passes it the same way.)
             while !(self.is(*text, '?') && self.is(*text + 1, '>')) {
                 if self.at(*text) == 0 {
                     return fail("unexpected end of data", *text);
@@ -953,6 +946,91 @@ mod depth_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn put_replaces_the_first_child_of_that_key_or_adds_one() {
+        let mut pt = Ptree::new();
+        pt.put("a", "1");
+        pt.put("b", "2");
+        pt.put("a", "3");
+        pt.put("c", "4");
+        let pairs: Vec<(&str, &str)> = pt
+            .children
+            .iter()
+            .map(|(k, c)| (k.as_str(), c.data.as_str()))
+            .collect();
+        assert_eq!(pairs, [("a", "3"), ("b", "2"), ("c", "4")]);
+    }
+
+    #[test]
+    fn character_references_in_hex_and_decimal() {
+        // A reference becomes its UTF-8 bytes, one character each, as
+        // RapidXML's insert_coded_character writes them into a char buffer.
+        let text = |xml: &str| read_xml(xml).unwrap().get_child("r").unwrap().data.clone();
+        let bytes = |s: &str| s.bytes().map(char::from).collect::<String>();
+        assert_eq!(
+            text("<r>&#xe9;&#xE9;&#233;</r>"),
+            bytes("\u{e9}\u{e9}\u{e9}")
+        );
+        assert_eq!(text("<r>&#x41;&#x7f;&#x80;</r>"), bytes("A\u{7f}\u{80}"));
+        assert_eq!(
+            text("<r>&#x7ff;&#x800;&#xffff;&#x10000;</r>"),
+            bytes("\u{7ff}\u{800}\u{ffff}\u{10000}")
+        );
+        assert_eq!(
+            text("<r>&#xaf;&#xFa;&#xbc;</r>"),
+            bytes("\u{af}\u{fa}\u{bc}")
+        );
+    }
+
+    #[test]
+    fn only_the_five_named_entities_are_expanded() {
+        let text = |xml: &str| read_xml(xml).unwrap().get_child("r").unwrap().data.clone();
+        assert_eq!(text("<r>&amp;&apos;&quot;&gt;&lt;</r>"), "&'\"><");
+        assert_eq!(
+            text("<r>&amx;&apx;&qux;&gx;&lx;&zz;</r>"),
+            "&amx;&apx;&qux;&gx;&lx;&zz;"
+        );
+        let pt = read_xml("<?xml version=\"1.0\"?><?pi x?><r a=\"&lt;&gx;\">x</r>").unwrap();
+        assert_eq!(pt.get_child("r").unwrap().data, "x");
+    }
+
+    #[test]
+    fn comments_cdata_doctype_and_attributes_are_read_through() {
+        let pt = read_xml(
+            "<!DOCTYPE r [ <!ELEMENT r ANY> [nested] ]>\
+             <r a = \"1\" b='2'><!-- a - b -- c --><k>v</k><![CDATA[x]y]]z]]></r>",
+        )
+        .unwrap();
+        let r = pt.get_child("r").unwrap();
+        assert_eq!(r.get_child("k").unwrap().data, "v");
+        assert_eq!(r.data, "x]y]]z");
+        let attributes = r.get_child("<xmlattr>").unwrap();
+        assert_eq!(attributes.get_child("a").unwrap().data, "1");
+        assert_eq!(attributes.get_child("b").unwrap().data, "2");
+        for broken in [
+            "<!DOCTYPE r [ <!ELEMENT r ANY>",
+            "<!DOCTYPE r",
+            "<r><!-- never closed</r>",
+            "<r><![CDATA[never closed</r>",
+            "<r a=1>t</r>",
+        ] {
+            assert!(read_xml(broken).is_err(), "{broken}");
+        }
+    }
+
+    #[test]
+    fn only_the_real_end_marks_end_a_comment_cdata_doctype_or_instruction() {
+        let pt = read_xml(
+            "<?pi a>b?><!DOCTYPE r [ [x] <!ELEMENT r ANY> ]>\
+             <r><!-- a-x> --><![CDATA[a]x>b]]></r>",
+        )
+        .unwrap();
+        assert_eq!(pt.get_child("r").unwrap().data, "a]x>b");
+        assert_eq!(pt.count("r"), 1);
+        let r = pt.get_child("r").unwrap();
+        assert_eq!(r.get_child("<xmlcomment>").unwrap().data, " a-x> ");
+    }
 
     #[test]
     fn text_next_to_elements_keeps_its_spaces() {

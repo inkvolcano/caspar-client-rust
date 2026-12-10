@@ -234,14 +234,13 @@ mod tls {
     /// A configuration whose trust store is empty: every certificate is
     /// refused with the reason OpenSSL gives for an unknown issuer.
     pub fn untrusting_config() -> rustls::ClientConfig {
-        #[allow(deprecated)]
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
         let inner = Arc::new(TrustsNothing {
             algorithms: provider.signature_verification_algorithms,
         });
         rustls::ClientConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()
-            .expect("ring supports the default protocol versions")
+            .expect("aws-lc-rs supports the default protocol versions")
             .dangerous()
             .with_custom_certificate_verifier(Arc::new(QtVerifier::new(inner)))
             .with_no_client_auth()
@@ -294,10 +293,9 @@ mod tls {
     pub fn client_config_with_roots(
         extra: Vec<CertificateDer<'static>>,
     ) -> Result<rustls::ClientConfig, rustls::Error> {
-        // ring, as caspar-web uses, so the Push tool builds without aws-lc's
-        // C toolchain. Qt 6.4 offers no post-quantum key exchange either.
-        #[allow(deprecated)]
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        // aws-lc-rs, the provider reqwest and caspar-web build in, so the
+        // client carries one crypto provider.
+        let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
         let inner = if extra.is_empty() {
             rustls_platform_verifier::Verifier::new(provider.clone())?
         } else {

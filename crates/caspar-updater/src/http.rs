@@ -169,6 +169,20 @@ pub async fn fetch(http: &dyn Http, request: Request) -> Reply {
     }
 }
 
+/// Qt 6's system proxy for each request (`qtcompat::proxy`), in place of
+/// reqwest's own reading of the environment: the original's
+/// `QNetworkAccessManager` asked the system, and on Linux libproxy reads the
+/// variables differently from reqwest (an `https` URL falls back to
+/// `http_proxy`, `no_proxy` entries are not trimmed). SOCKS proxies are
+/// not used here (reqwest is built without SOCKS).
+pub fn qt_system_proxy() -> reqwest::Proxy {
+    reqwest::Proxy::custom(|url| {
+        qtcompat::proxy::system_proxy_for_url(url.as_str())
+            .filter(|p| p.kind == qtcompat::proxy::ProxyKind::Http)
+            .map(|p| p.url())
+    })
+}
+
 /// The real network, through reqwest.
 #[derive(Clone)]
 pub struct ReqwestHttp {
@@ -193,12 +207,19 @@ impl ReqwestHttp {
     pub fn with_tls(tls: qtcompat::network::ClientConfig) -> Self {
         ReqwestHttp {
             // reqwest sets no User-Agent of its own; every request here names one.
-            client: reqwest::Client::builder()
+            client: qnam_sockets(reqwest::Client::builder())
+                .proxy(qt_system_proxy())
                 .tls_backend_preconfigured(tls)
                 .redirect(reqwest::redirect::Policy::custom(|attempt| {
                     // previous() holds the first URL and every redirect so far.
                     let followed = attempt.previous().len() - 1;
                     let from = attempt.previous().last().map(|u| u.scheme().to_string());
+                    // parseRedirectResponse: only an http or https target is followed.
+                    if !matches!(attempt.url().scheme(), "http" | "https") {
+                        return attempt.error(RedirectRefused(
+                            qtcompat::network::UNKNOWN_PROTOCOL_SPECIFIED,
+                        ));
+                    }
                     match qtcompat::network::redirect_refused(
                         followed,
                         from.as_deref().unwrap_or(""),
@@ -241,12 +262,10 @@ impl Http for ReqwestHttp {
             }
             let response = builder.send().await.map_err(describe_error)?;
             let status = response.status();
-            // A redirect without a Location:
-            // Qt fails it rather than handing the 3xx back.
-            let location = response.headers().get(reqwest::header::LOCATION);
-            if qtcompat::network::is_redirect_status(status.as_u16())
-                && location.is_none_or(|l| l.is_empty())
-            {
+            // A redirect that comes back unfollowed had no Location reqwest
+            // could resolve: Qt fails it rather than handing the 3xx back.
+            // (reqwest never follows 305; Qt does, so that one is left.)
+            if qtcompat::network::is_redirect_status(status.as_u16()) && status.as_u16() != 305 {
                 return Err(qtcompat::network::UNKNOWN_PROTOCOL_SPECIFIED.to_string());
             }
             Ok(Response {
@@ -262,6 +281,28 @@ impl Http for ReqwestHttp {
         })
     }
 }
+
+/// The socket options `QNetworkAccessManager` gives its connections, in
+/// place of reqwest's own: `QHttpNetworkConnectionChannel::_q_connected`
+/// switches keepalive on with the system's timings (first probe after two
+/// hours on Linux, macOS and Windows) and leaves Nagle on (its
+/// `LowDelayOption` line is commented out). reqwest sets `TCP_NODELAY`,
+/// probes after 15 s and drops the connection after 30 s unacknowledged.
+pub fn qnam_sockets(builder: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
+    let builder = builder
+        .tcp_nodelay(false)
+        .tcp_keepalive(Duration::from_secs(QNAM_KEEPALIVE_IDLE_SECS))
+        .tcp_keepalive_interval(None)
+        .tcp_keepalive_retries(None);
+    // reqwest has (and sets) the user timeout only on these systems.
+    #[cfg(any(target_os = "android", target_os = "fuchsia", target_os = "linux"))]
+    let builder = builder.tcp_user_timeout(None);
+    builder
+}
+
+/// The keepalive idle time the systems Qt runs on start with (two hours).
+/// reqwest cannot switch keepalive on without naming one.
+pub const QNAM_KEEPALIVE_IDLE_SECS: u64 = 7200;
 
 /// Qt's wording for the transport failures an operator actually meets.
 fn describe_error(error: reqwest::Error) -> String {

@@ -168,6 +168,9 @@ fn markers_and_exit_code_of_a_normal_session() {
     );
     assert!(log.contains(&version), "{log}");
     assert!(log.contains("Using SQLite in memory database"), "{log}");
+    // One database, as Main.cpp's loadDatabase opens: no throwaway one for
+    // services that get the client's own later (item 415).
+    assert_eq!(log.matches("Using SQLite").count(), 1, "{log}");
     assert!(log.contains("Starting the client took "), "{log}");
     assert!(!log.contains("did not close normally"), "{log}");
     let _ = std::fs::remove_dir_all(&home);

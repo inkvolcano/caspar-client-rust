@@ -22,7 +22,6 @@ caspar-common = { path = "../caspar-common", features = ["egui"] }
 caspar-settings = { path = "../caspar-settings" }
 qtcompat = { path = "../qtcompat", features = ["tls", "url"] }
 rfd = { workspace = true }
-sha1_smol = { workspace = true }
 ureq = "2"
 
 [dev-dependencies]

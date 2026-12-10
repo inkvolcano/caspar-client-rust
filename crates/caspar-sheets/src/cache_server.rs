@@ -27,11 +27,15 @@ use crate::template_packs::TemplatePacks;
 use caspar_common::qt_json::{self, Json};
 use chrono::{DateTime, Utc};
 use regex::Regex;
+use std::collections::HashMap;
 use std::net::IpAddr;
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
+use tokio::time::Instant;
 
 /// The live run sheet as the server needs it (`LiveRunSheet`).
 pub trait RunSheetPages: Send + Sync {
@@ -262,23 +266,53 @@ fn after_colon(line: &[u8]) -> &[u8] {
 /// oversized header block is.
 pub const MAX_BODY: i64 = 256 * 1024 * 1024;
 /// How long a connection may send nothing before it is dropped.
-pub const IDLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+pub const IDLE_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// `readFromSocket`: headers to the blank line, then the body the length announced.
+///
+/// This reads `buffer` as one piece. The server reads a connection with
+/// [`RequestReader`], which answers what this answers on the first prefix
+/// that is not [`Parsed::Incomplete`] (the original ran `readFromSocket` on
+/// every `readyRead`, so that is what it did too).
 pub fn parse_request(buffer: &[u8]) -> Parsed {
-    let Some(header_end) = buffer.windows(4).position(|w| w == b"\r\n\r\n") else {
-        return if buffer.len() > 64 * 1024 {
+    let Some(header_end) = find_header_end(buffer, 0) else {
+        return if buffer.len() > MAX_HEADER {
             Parsed::Abort
         } else {
             Parsed::Incomplete
         };
     };
+    match parse_head(&buffer[..header_end]) {
+        Head::Malformed => Parsed::Malformed,
+        Head::TooLarge => Parsed::Abort,
+        Head::Ready(request, content_length) => {
+            take_body(request, &buffer[header_end + 4..], content_length)
+        }
+    }
+}
 
-    let head = &buffer[..header_end];
+/// The largest header block, without its blank line, that is waited for.
+pub const MAX_HEADER: usize = 64 * 1024;
+
+fn find_header_end(buffer: &[u8], from: usize) -> Option<usize> {
+    buffer[from..]
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .map(|at| at + from)
+}
+
+enum Head {
+    Malformed,
+    TooLarge,
+    Ready(Request, usize),
+}
+
+/// The request line and headers (the bytes before the blank line).
+fn parse_head(head: &[u8]) -> Head {
     let lines: Vec<&[u8]> = head.split(|b| *b == b'\n').collect();
     let request_line: Vec<&[u8]> = trimmed(lines[0]).split(|b| *b == b' ').collect();
     if request_line.len() < 2 {
-        return Parsed::Malformed;
+        return Head::Malformed;
     }
 
     let latin1 = |b: &[u8]| -> String { b.iter().map(|c| *c as char).collect() };
@@ -308,15 +342,101 @@ pub fn parse_request(buffer: &[u8]) -> Parsed {
     }
 
     if content_length > MAX_BODY {
-        return Parsed::Abort;
+        return Head::TooLarge;
     }
-    let body = &buffer[header_end + 4..];
-    if (body.len() as i64) < content_length {
+    Head::Ready(request, content_length.max(0) as usize)
+}
+
+fn take_body(mut request: Request, body: &[u8], content_length: usize) -> Parsed {
+    if body.len() < content_length {
         return Parsed::Incomplete;
     }
-    let take = content_length.max(0) as usize;
-    request.body = body[..take.min(body.len())].to_vec();
+    request.body = body[..content_length].to_vec();
     Parsed::Complete(request)
+}
+
+/// One connection's request, read as it arrives.
+///
+/// [`parse_request`] on the whole buffer after every read looks for the end
+/// of the headers from the start each time, and a large body sent in small
+/// pieces then costs time in the square of its size. This looks only at the
+/// new bytes, and once the headers are read only counts the body.
+#[derive(Debug, Default)]
+pub struct RequestReader {
+    buffer: Vec<u8>,
+    /// Where the next search for the blank line starts.
+    scanned: usize,
+    /// The request and the whole length it needs, once the headers are read.
+    head: Option<(Request, usize, usize)>,
+}
+
+impl RequestReader {
+    /// A reader that has seen nothing.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// How many bytes it holds.
+    pub fn buffered(&self) -> usize {
+        self.buffer.len()
+    }
+
+    /// How much memory its buffer takes, which can be up to twice what it
+    /// holds while it grows.
+    pub fn allocated(&self) -> usize {
+        self.buffer.capacity()
+    }
+
+    /// Whether the header block has been read.
+    pub fn has_head(&self) -> bool {
+        self.head.is_some()
+    }
+
+    /// The bytes the request still needs, once the headers are read.
+    pub fn body_remaining(&self) -> Option<usize> {
+        self.head
+            .as_ref()
+            .map(|(_, _, total)| total.saturating_sub(self.buffer.len()))
+    }
+
+    /// Takes in what one read returned. The answer is final once it is not
+    /// [`Parsed::Incomplete`].
+    pub fn push(&mut self, bytes: &[u8]) -> Parsed {
+        self.buffer.extend_from_slice(bytes);
+        if self.head.is_none() {
+            let from = self.scanned.saturating_sub(3);
+            let Some(header_end) = find_header_end(&self.buffer, from) else {
+                self.scanned = self.buffer.len();
+                return if self.buffer.len() > MAX_HEADER {
+                    Parsed::Abort
+                } else {
+                    Parsed::Incomplete
+                };
+            };
+            match parse_head(&self.buffer[..header_end]) {
+                Head::Malformed => return Parsed::Malformed,
+                Head::TooLarge => return Parsed::Abort,
+                Head::Ready(request, content_length) => {
+                    self.head = Some((request, header_end + 4, header_end + 4 + content_length));
+                }
+            }
+        }
+        match self.head.take() {
+            Some((mut request, body_start, total)) if self.buffer.len() >= total => {
+                // The body takes the buffer over rather than being copied out
+                // of it, so a large upload is never held twice.
+                let mut body = std::mem::take(&mut self.buffer);
+                body.truncate(total);
+                body.drain(..body_start);
+                request.body = body;
+                Parsed::Complete(request)
+            }
+            head => {
+                self.head = head;
+                Parsed::Incomplete
+            }
+        }
+    }
 }
 
 /// An answer, written the way the original writes it.
@@ -698,6 +818,125 @@ fn templates(
     Response::json(status, qt_json::to_compact(&failure))
 }
 
+/// What clients may hold of the server, one at a time and all together.
+///
+/// The original had none of these: a client could hold a connection open
+/// for ever by sending a byte now and then, any number of clients could, and
+/// each could make it buffer whatever it announced (DIFFERENCES.md). A
+/// request that breaks a limit is dropped without an answer, as an oversized
+/// header block always was.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ServerLimits {
+    /// The request line and headers must all arrive within this.
+    pub header_timeout: Duration,
+    /// A connection that sends nothing for this long is dropped.
+    pub idle_timeout: Duration,
+    /// Once the headers are in, the body may take this long...
+    pub body_grace: Duration,
+    /// ...plus one second for every this many bytes it announced.
+    pub min_body_rate: u64,
+    /// Connections served at once; more are closed as they arrive.
+    pub max_connections: usize,
+    /// Connections served at once from one address.
+    pub max_connections_per_peer: usize,
+    /// Memory the requests of all connections may take together.
+    pub max_buffered: usize,
+    /// An answer must be taken by the client within this.
+    pub write_timeout: Duration,
+}
+
+impl Default for ServerLimits {
+    fn default() -> Self {
+        Self {
+            header_timeout: Duration::from_secs(30),
+            idle_timeout: IDLE_TIMEOUT,
+            body_grace: Duration::from_secs(60),
+            min_body_rate: 16 * 1024,
+            max_connections: 512,
+            max_connections_per_peer: 64,
+            max_buffered: 1024 * 1024 * 1024,
+            write_timeout: IDLE_TIMEOUT,
+        }
+    }
+}
+
+/// How long the accept loop waits after the system refused a connection
+/// (out of file handles, say) before it tries again, rather than spinning.
+pub const ACCEPT_BACKOFF: Duration = Duration::from_millis(100);
+
+/// The connections being served, and the request bytes they hold.
+#[derive(Debug, Default)]
+struct Occupancy {
+    peers: Mutex<HashMap<IpAddr, usize>>,
+    buffered: AtomicUsize,
+}
+
+/// One admitted connection; gives its place back when dropped.
+struct Slot {
+    occupancy: Arc<Occupancy>,
+    peer: IpAddr,
+    held: usize,
+}
+
+/// localhost seen through a dual-stack socket is still localhost.
+fn canonical(peer: IpAddr) -> IpAddr {
+    match peer {
+        IpAddr::V6(v6) => v6.to_ipv4_mapped().map_or(peer, IpAddr::V4),
+        v4 => v4,
+    }
+}
+
+impl Occupancy {
+    fn admit(self: &Arc<Self>, peer: IpAddr, limits: &ServerLimits) -> Option<Slot> {
+        let peer = canonical(peer);
+        let mut peers = self.peers.lock().unwrap_or_else(|e| e.into_inner());
+        let total: usize = peers.values().sum();
+        let from_peer = peers.get(&peer).copied().unwrap_or(0);
+        if total >= limits.max_connections || from_peer >= limits.max_connections_per_peer {
+            return None;
+        }
+        *peers.entry(peer).or_default() += 1;
+        Some(Slot {
+            occupancy: self.clone(),
+            peer,
+            held: 0,
+        })
+    }
+}
+
+impl Slot {
+    /// Counts `bytes` more against every connection's total; false when
+    /// that would pass `limit`.
+    fn hold(&mut self, bytes: usize, limit: usize) -> bool {
+        let before = self.occupancy.buffered.fetch_add(bytes, Ordering::SeqCst);
+        if before.saturating_add(bytes) > limit {
+            self.occupancy.buffered.fetch_sub(bytes, Ordering::SeqCst);
+            return false;
+        }
+        self.held += bytes;
+        true
+    }
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        self.occupancy
+            .buffered
+            .fetch_sub(self.held, Ordering::SeqCst);
+        let mut peers = self
+            .occupancy
+            .peers
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if let Some(count) = peers.get_mut(&self.peer) {
+            *count -= 1;
+            if *count == 0 {
+                peers.remove(&self.peer);
+            }
+        }
+    }
+}
+
 /// The server: started when any of the cache, template push or the live run
 /// sheet is on, since all three ride on this one socket.
 pub struct SheetCacheServer {
@@ -741,6 +980,15 @@ impl SheetCacheServer {
     /// Starts when wanted; safe to call again. Listens on Settings > Web server
     /// listens on (WebServerAddress), every network when that is empty.
     pub async fn start(&self, ctx: CacheContext) -> std::io::Result<()> {
+        self.start_with_limits(ctx, ServerLimits::default()).await
+    }
+
+    /// [`start`](Self::start) with other limits (tests use short ones).
+    pub async fn start_with_limits(
+        &self,
+        ctx: CacheContext,
+        limits: ServerLimits,
+    ) -> std::io::Result<()> {
         if self.is_running() {
             return Ok(());
         }
@@ -769,13 +1017,36 @@ impl SheetCacheServer {
         };
         *self.port.lock().unwrap() = listener.local_addr()?.port();
 
+        let limits = Arc::new(limits);
+        let occupancy = Arc::new(Occupancy::default());
         let task = tokio::spawn(async move {
+            let mut refused_since_last_log = false;
             loop {
-                let Ok((socket, peer)) = listener.accept().await else {
+                let (socket, peer) = match listener.accept().await {
+                    Ok(accepted) => accepted,
+                    // EMFILE and the like come back at once: without a
+                    // pause this loop would spin a core until a handle frees.
+                    Err(error) => {
+                        log::warn!("Sheet cache server cannot accept a connection: {error}");
+                        tokio::time::sleep(ACCEPT_BACKOFF).await;
+                        continue;
+                    }
+                };
+                let Some(slot) = occupancy.admit(peer.ip(), &limits) else {
+                    if !refused_since_last_log {
+                        log::warn!(
+                            "Sheet cache server is full; closing new connections from {}",
+                            peer.ip()
+                        );
+                        refused_since_last_log = true;
+                    }
+                    drop(socket);
                     continue;
                 };
+                refused_since_last_log = false;
                 let ctx = ctx.clone();
-                tokio::spawn(async move { serve(socket, peer.ip(), ctx).await });
+                let limits = limits.clone();
+                tokio::spawn(async move { serve(socket, peer.ip(), ctx, &limits, slot).await });
             }
         });
         *self.task.lock().unwrap() = Some(task);
@@ -790,32 +1061,63 @@ impl SheetCacheServer {
     }
 }
 
-async fn serve(mut socket: TcpStream, peer: IpAddr, ctx: CacheContext) {
-    let mut buffer = Vec::new();
+async fn serve(
+    mut socket: TcpStream,
+    peer: IpAddr,
+    ctx: CacheContext,
+    limits: &ServerLimits,
+    mut slot: Slot,
+) {
+    let mut reader = RequestReader::new();
     let mut chunk = [0u8; 16 * 1024];
-    loop {
-        let n = match tokio::time::timeout(IDLE_TIMEOUT, socket.read(&mut chunk)).await {
+    let mut deadline = Instant::now() + limits.header_timeout;
+    let response = loop {
+        let now = Instant::now();
+        if now >= deadline {
+            return;
+        }
+        let wait = limits.idle_timeout.min(deadline - now);
+        let n = match tokio::time::timeout(wait, socket.read(&mut chunk)).await {
             Ok(Ok(0)) | Ok(Err(_)) | Err(_) => return,
             Ok(Ok(n)) => n,
         };
-        buffer.extend_from_slice(&chunk[..n]);
-        let response = match parse_request(&buffer) {
-            Parsed::Incomplete => continue,
+        let had_head = reader.has_head();
+        let before = reader.allocated();
+        let parsed = reader.push(&chunk[..n]);
+        // Count what the buffer takes, not just what it holds: a growing Vec
+        // can take twice its length.
+        let grown = reader.allocated().saturating_sub(before);
+        if !slot.hold(grown, limits.max_buffered) {
+            log::warn!("Sheet cache server dropped a request from {peer}: too much buffered");
+            return;
+        }
+        match parsed {
+            Parsed::Incomplete => {
+                if !had_head && reader.has_head() {
+                    let remaining = reader.body_remaining().unwrap_or(0) as u64;
+                    deadline = Instant::now()
+                        + limits.body_grace
+                        + Duration::from_secs(remaining / limits.min_body_rate.max(1));
+                }
+            }
             Parsed::Abort => return,
-            Parsed::Malformed => Response::json(400, r#"{"error":"Malformed request"}"#),
+            Parsed::Malformed => break Response::json(400, r#"{"error":"Malformed request"}"#),
             Parsed::Complete(request) => {
                 let ctx = ctx.clone();
                 // File and lock work: off the reactor.
-                tokio::task::spawn_blocking(move || handle(&ctx, &request, peer))
+                break tokio::task::spawn_blocking(move || handle(&ctx, &request, peer))
                     .await
-                    .unwrap_or_else(|_| Response::json(500, r#"{"error":"Internal error"}"#))
+                    .unwrap_or_else(|_| Response::json(500, r#"{"error":"Internal error"}"#));
             }
-        };
+        }
+    };
+    drop(reader);
+    let _ = tokio::time::timeout(limits.write_timeout, async {
         let _ = socket.write_all(&response.to_bytes()).await;
         let _ = socket.flush().await;
         let _ = socket.shutdown().await;
-        return;
-    }
+    })
+    .await;
 }
 
 /// `QDir(base).filePath(name)` for callers outside this module.

@@ -47,11 +47,16 @@ pub mod version {
     }
 }
 
+/// Put after the version in the window title so the Rust client can be told
+/// from the C++ one at a glance, now that the two look the same.
+pub const RUST_TITLE_MARK: &str = " - RUST";
+
 /// The window title's first part (`MainWindow.ui` `windowTitle`).
 pub const APPLICATION_NAME: &str = "CasparCG Client";
 
-/// `MainWindow` constructor: "CasparCG Client v2.3.1 build 322", and
-/// " - SAFE START" after it in a safe start.
+/// `MainWindow` constructor: "CasparCG Client v2.3.1 build 322", then
+/// [`RUST_TITLE_MARK`] (not in the C++), and " - SAFE START" after it in a
+/// safe start.
 pub fn window_title(safe_start: bool) -> String {
     let mut title = format!(
         "{APPLICATION_NAME} v{}.{}.{} build {}",
@@ -60,6 +65,7 @@ pub fn window_title(safe_start: bool) -> String {
         version::REVISION,
         version::DEV_BUILD_ID
     );
+    title.push_str(RUST_TITLE_MARK);
     if safe_start {
         title.push_str(" - SAFE START");
     }
@@ -227,14 +233,21 @@ impl Shell {
         window_title(self.safe_start)
     }
 
-    /// `AppearanceSettings::load` again, and the theme and font size, after
-    /// Settings changed them.
+    /// `AppearanceSettings::load` again, and the font size, after Settings
+    /// changed them. The theme is not: the C++ client loads its style sheet
+    /// once, at start (`Theme` is one of SettingsDialog's restart keys, and
+    /// OK offers to restart), so a changed theme shows after a restart.
     pub fn reload_appearance(&mut self) {
         self.appearance = Appearance::load(&self.config);
-        self.theme = Theme::from_config(self.config.get("Theme"));
         self.font_px = theme::font_size(self.config.get("FontSize"));
         let v = self.config.get("ShowPreviewBorder");
         self.show_preview_border = v.is_empty() || v == "true";
+    }
+
+    /// The configured theme, now. Only the window without a database (the
+    /// example's own small Settings) switches theme while running.
+    pub fn switch_theme(&mut self) {
+        self.theme = Theme::from_config(self.config.get("Theme"));
     }
 
     /// `shouldPreviewRedirect()` (and the Shotbox's `previewRequested()`):
@@ -413,12 +426,16 @@ mod tests {
         Shell::new(Config::schema_defaults(), false)
     }
 
+    // difference: ui/title-says-rust
     #[test]
     fn title_carries_version_and_build() {
-        assert_eq!(window_title(false), "CasparCG Client v2.3.1 build 322");
+        assert_eq!(
+            window_title(false),
+            "CasparCG Client v2.3.1 build 322 - RUST"
+        );
         assert_eq!(
             window_title(true),
-            "CasparCG Client v2.3.1 build 322 - SAFE START"
+            "CasparCG Client v2.3.1 build 322 - RUST - SAFE START"
         );
     }
 
@@ -531,16 +548,20 @@ mod tests {
 
     // difference: ui/window-follows-database-after-ok
     #[test]
-    fn reload_appearance_takes_theme_font_and_border_from_the_configuration() {
+    fn reload_appearance_takes_font_and_border_from_the_configuration() {
         let mut s = shell();
         assert_eq!(s.theme, Theme::Flat);
         s.config.set("Theme", "Light");
         s.config.set("FontSize", "16");
         s.config.set("ShowPreviewBorder", "false");
         s.reload_appearance();
-        assert_eq!(s.theme, Theme::Light);
         assert_eq!(s.font_px, 16.0);
         assert!(!s.show_preview_border);
+        // The theme is read when the client starts (SettingsDialog's
+        // restartKeys).
+        assert_eq!(s.theme, Theme::Flat);
+        s.switch_theme();
+        assert_eq!(s.theme, Theme::Light);
     }
 
     #[test]

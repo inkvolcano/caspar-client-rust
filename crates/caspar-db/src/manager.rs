@@ -6,10 +6,14 @@
 //! settings read that fails must not take it down. Only [`Database::initialize`]
 //! reports failure, where the C++ called `qFatal`.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fmt;
+use std::ops::{Deref, DerefMut};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
+use std::time::Duration;
 
 use rusqlite::types::{ToSql, ValueRef};
 use rusqlite::{Connection, Row};
@@ -89,6 +93,85 @@ impl std::error::Error for SqlError {}
 
 /// SQLite's message alone, as `sqlite3_errmsg` gave it to Qt (rusqlite adds
 /// the statement and offset to a syntax error; Qt did not).
+/// [`sqlite_message`], noting a write that did not reach the file because of
+/// the file itself (locked, read-only, full, damaged) for the window.
+fn sqlite_message_noting(error: &rusqlite::Error, query: &str) -> String {
+    let message = sqlite_message(error);
+    if is_storage_failure(error) && !is_read(query) {
+        note_failure(WriteFailure {
+            query: query.to_string(),
+            error: message.clone(),
+        });
+    }
+    message
+}
+
+/// A statement that only reads.
+fn is_read(query: &str) -> bool {
+    let head = query.trim_start().get(..6).unwrap_or("");
+    head.eq_ignore_ascii_case("SELECT") || head.eq_ignore_ascii_case("PRAGMA")
+}
+
+/// Failures of the file rather than of the statement: what another client
+/// or program holding the database, permissions or the disk cause.
+fn is_storage_failure(error: &rusqlite::Error) -> bool {
+    use rusqlite::ErrorCode::*;
+    matches!(
+        error.sqlite_error_code(),
+        Some(
+            DatabaseBusy
+                | DatabaseLocked
+                | ReadOnly
+                | SystemIoFailure
+                | DiskFull
+                | CannotOpen
+                | DatabaseCorrupt
+                | NotADatabase
+                | FileLockingProtocolFailed
+        )
+    )
+}
+
+/// A change that did not reach the database file, for the window to show.
+/// The C++ client logged these (or, for a failed COMMIT, nothing) and carried
+/// on as if the change was saved.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WriteFailure {
+    /// The statement, or `COMMIT`.
+    pub query: String,
+    /// SQLite's message, such as "database is locked".
+    pub error: String,
+}
+
+impl WriteFailure {
+    /// What the window says about it.
+    pub fn message(&self) -> String {
+        format!(
+            "A change was not saved to the database ({}). Another program, such as a second client, may be using it.",
+            self.error
+        )
+    }
+}
+
+/// Failures noted on this thread while it holds a database's lock, moved to
+/// the database when the lock is let go.
+#[derive(Default)]
+struct Pending {
+    failures: Vec<WriteFailure>,
+    rolled_back: bool,
+}
+
+thread_local! {
+    static PENDING: RefCell<Pending> = RefCell::new(Pending::default());
+}
+
+fn note_failure(failure: WriteFailure) {
+    PENDING.with(|pending| pending.borrow_mut().failures.push(failure));
+}
+
+/// The most failures kept until the window takes them.
+const MAX_FAILURES: usize = 32;
+
 fn sqlite_message(error: &rusqlite::Error) -> String {
     match error {
         rusqlite::Error::SqliteFailure(_, Some(message)) => message.clone(),
@@ -108,7 +191,7 @@ fn exec(conn: &Connection, query: &str, params: Params<'_>) -> Result<usize, Sql
     let query = query.trim();
     let fail = |error: rusqlite::Error, stage| SqlError {
         query: query.to_string(),
-        message: sqlite_message(&error),
+        message: sqlite_message_noting(&error, query),
         stage,
     };
     let mut statement = conn
@@ -218,10 +301,44 @@ fn transaction(conn: &Connection) {
     }
 }
 
+/// `QSqlDatabase::commit()`, except when it fails.
+///
+/// The C++ client ignores a failed COMMIT. SQLite then keeps the transaction
+/// open, holding the file's PENDING lock, so another client on the same
+/// database can neither write nor even read it until this client's next
+/// write commits (oracle/two_clients_db, work item 291), and the change is
+/// lost if the client quits first. Here the transaction is rolled back, the
+/// failure is reported to the window ([`Database::take_write_failures`]) and
+/// the caches are read again, so the window shows what the file holds.
 fn commit(conn: &Connection) {
-    if let Err(e) = conn.execute_batch("COMMIT") {
-        log::warn!("COMMIT failed: {e}");
+    let _ = try_commit(conn);
+}
+
+/// [`commit`], saying whether it committed. For the writes whose callers
+/// must not carry on as if it had: the schema, each change script (a later
+/// script would otherwise stamp a version past the one that was undone) and
+/// a new device.
+fn try_commit(conn: &Connection) -> Result<(), SqlError> {
+    let Err(e) = conn.execute_batch("COMMIT") else {
+        return Ok(());
+    };
+    log::error!(
+        "Failed to commit a change to the database, Error: {}",
+        sqlite_message(&e)
+    );
+    note_failure(WriteFailure {
+        query: "COMMIT".to_string(),
+        error: sqlite_message(&e),
+    });
+    if !conn.is_autocommit() {
+        rollback(conn);
     }
+    PENDING.with(|pending| pending.borrow_mut().rolled_back = true);
+    Err(SqlError {
+        query: "COMMIT".to_string(),
+        message: sqlite_message(&e),
+        stage: Stage::Step,
+    })
 }
 
 fn rollback(conn: &Connection) {
@@ -345,6 +462,56 @@ struct Inner {
 /// instance: whoever opens it shares it (it is `Sync`).
 pub struct Database {
     inner: Mutex<Inner>,
+    /// Writes that did not reach the file, until the window takes them.
+    failures: Mutex<Vec<WriteFailure>>,
+    failed: AtomicBool,
+}
+
+/// How long a statement waits for another connection holding the file: Qt's
+/// `QSQLITE_BUSY_TIMEOUT` default, which rusqlite also sets.
+pub const BUSY_TIMEOUT: Duration = Duration::from_millis(5000);
+
+/// The lock on a database's connection. Letting it go hands what failed
+/// meanwhile to the database.
+struct Locked<'a> {
+    guard: MutexGuard<'a, Inner>,
+    database: &'a Database,
+}
+
+impl Deref for Locked<'_> {
+    type Target = Inner;
+    fn deref(&self) -> &Inner {
+        &self.guard
+    }
+}
+
+impl DerefMut for Locked<'_> {
+    fn deref_mut(&mut self) -> &mut Inner {
+        &mut self.guard
+    }
+}
+
+impl Drop for Locked<'_> {
+    fn drop(&mut self) {
+        let pending = PENDING.with(|pending| std::mem::take(&mut *pending.borrow_mut()));
+        if pending.rolled_back {
+            // The caches may hold the change that was rolled back.
+            self.guard.clear_caches();
+        }
+        if !pending.failures.is_empty() {
+            let mut failures = self
+                .database
+                .failures
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            for failure in pending.failures {
+                if failures.len() < MAX_FAILURES {
+                    failures.push(failure);
+                }
+            }
+            self.database.failed.store(true, Ordering::Release);
+        }
+    }
 }
 
 impl Database {
@@ -354,10 +521,13 @@ impl Database {
     /// share, say) is handed to SQLite in its `\\?\` form, which SQLite
     /// passes to Windows unchanged and which has no length limit. The C++
     /// client's Qt SQLite driver could not open such a database at all.
+    ///
+    /// Another client on the same file is waited for up to 5 s, as Qt's SQLite
+    /// driver waits (`QSQLITE_BUSY_TIMEOUT`, 5000 ms by default).
     pub fn open(path: impl AsRef<Path>) -> rusqlite::Result<Self> {
-        Ok(Self::from_connection(Connection::open(sqlite_path(
-            path.as_ref(),
-        ))?))
+        let conn = Connection::open(sqlite_path(path.as_ref()))?;
+        conn.busy_timeout(BUSY_TIMEOUT)?;
+        Ok(Self::from_connection(conn))
     }
 
     /// Wraps a connection that is already open, such as an in-memory one.
@@ -370,13 +540,30 @@ impl Database {
                 devices_by_name: HashMap::new(),
                 formats_by_name: HashMap::new(),
             }),
+            failures: Mutex::new(Vec::new()),
+            failed: AtomicBool::new(false),
         }
     }
 
-    fn lock(&self) -> MutexGuard<'_, Inner> {
+    fn lock(&self) -> Locked<'_> {
         // A panic elsewhere while holding the lock leaves nothing half-written
         // that SQLite has not already rolled back, so carry on.
-        self.inner.lock().unwrap_or_else(|e| e.into_inner())
+        Locked {
+            guard: self.inner.lock().unwrap_or_else(|e| e.into_inner()),
+            database: self,
+        }
+    }
+
+    /// Writes that did not reach the file since the last call: the database
+    /// was locked by another client or program for longer than the busy
+    /// timeout, read-only, full or damaged. The window shows them (work item
+    /// 291); the C++ client only logged them. Cheap when there are none, so
+    /// the window can ask every frame.
+    pub fn take_write_failures(&self) -> Vec<WriteFailure> {
+        if !self.failed.swap(false, Ordering::AcqRel) {
+            return Vec::new();
+        }
+        std::mem::take(&mut *self.failures.lock().unwrap_or_else(|e| e.into_inner()))
     }
 
     /// Runs `f` with the connection, for things this API does not cover (and
@@ -385,12 +572,28 @@ impl Database {
         f(&self.lock().conn)
     }
 
+    /// A second connection to the same database file, read only, for reads
+    /// that run on another thread (the Library's lists of tens of thousands
+    /// of clips) without holding this connection's lock: the window keeps
+    /// using this one meanwhile. `None` for a database that is not a file
+    /// (`--dbmemory`) or a file that cannot be opened again.
+    pub fn reader(&self) -> Option<Database> {
+        let path = self.lock().conn.path().map(str::to_string)?;
+        if path.is_empty() {
+            return None;
+        }
+        Connection::open_with_flags(
+            path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )
+        .ok()
+        .map(Self::from_connection)
+    }
+
     /// Gives the connection back.
     pub fn into_connection(self) -> Connection {
-        self.inner
-            .into_inner()
-            .unwrap_or_else(|e| e.into_inner())
-            .conn
+        let Database { inner, .. } = self;
+        inner.into_inner().unwrap_or_else(|e| e.into_inner()).conn
     }
 
     /// `initialize()`: builds a new database, or brings an existing one up to
@@ -952,10 +1155,7 @@ impl Database {
             ],
         );
         match result {
-            Ok(_) => {
-                commit(conn);
-                Ok(())
-            }
+            Ok(_) => try_commit(conn).map_err(|error| error.text()),
             Err(error) => {
                 rollback(conn);
                 Err(error.text())
@@ -1360,6 +1560,28 @@ impl Database {
         )
     }
 
+    /// [`get_thumbnail_by_device_address`](Self::get_thumbnail_by_device_address)
+    /// without the pictures: `data` is left empty. What `LibraryManager`
+    /// needs to tell new thumbnails from stored ones (name, timestamp,
+    /// size). The original loads every stored picture for that, which with
+    /// 50,000 clips is gigabytes read on every `THUMBNAIL LIST` answer.
+    pub fn get_thumbnail_keys_by_device_address(&self, address: &str) -> Vec<ThumbnailModel> {
+        let inner = self.lock();
+        select(
+            &inner.conn,
+            "SELECT t.Id, t.Timestamp, t.Size, l.Name, d.Address FROM Thumbnail t, Library l, Device d WHERE d.Address = :Address AND l.DeviceId = d.Id AND l.ThumbnailId = t.Id",
+            &[(":Address", &address)],
+            |row| ThumbnailModel {
+                id: int(row, 0),
+                data: String::new(),
+                timestamp: text(row, 1),
+                size: text(row, 2),
+                name: text(row, 3),
+                address: text(row, 4),
+            },
+        )
+    }
+
     /// `getThumbnailByNameAndDeviceName`.
     pub fn get_thumbnail_by_name_and_device_name(
         &self,
@@ -1522,8 +1744,8 @@ impl Inner {
         )
         .map_err(fatal)?;
 
-        commit(conn);
-        Ok(())
+        // A schema that was rolled back is no database at all.
+        try_commit(conn).inspect_err(failed_setup_query)
     }
 
     /// `upgradeDatabase()`: each change script after the recorded version, in
@@ -1586,7 +1808,16 @@ impl Inner {
                     return Err(error);
                 }
 
-                commit(conn);
+                // A script that was rolled back stops the upgrade: the next
+                // one would stamp a version past it, and it would never run
+                // again. The original's failed COMMIT left the transaction
+                // open for the next script's to commit, so its upgrades
+                // completed; stopping here keeps that (the next start runs
+                // the script again).
+                if let Err(error) = try_commit(conn) {
+                    failed_setup_query(&error);
+                    return Err(error);
+                }
                 log::debug!("Successfully updated to ChangeScript-{number}");
             }
             version += 1;

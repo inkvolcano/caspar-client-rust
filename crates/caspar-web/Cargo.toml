@@ -11,11 +11,12 @@ description = "Port of src/Web: HTTP GET/POST rundown actions and the HTTP respo
 base64 = { workspace = true }
 flate2 = { workspace = true }
 qtcompat = { path = "../qtcompat", features = ["url"] }
+socket2 = { workspace = true }
 log = { workspace = true }
 rustls = { workspace = true }
 rustls-native-certs = "0.8"
 tokio = { workspace = true, features = ["net", "io-util", "rt", "sync", "time", "macros"] }
-tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs", "tls12", "logging"] }
 
 # The system locale comes from sys-locale on macOS and Windows; other Unixes read LANG like Qt.
 [target.'cfg(any(target_os = "macos", not(unix)))'.dependencies]

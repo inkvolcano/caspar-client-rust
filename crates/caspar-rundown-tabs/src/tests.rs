@@ -1324,6 +1324,79 @@ fn find_in_all_rundowns() {
     assert_eq!(w.search_count_label(), "");
 }
 
+/// `setCurrentItem` with Ctrl or Shift held selects as Qt's selection
+/// model does (the C++ steps are in caspar-ui/tests/golden/rundown_search.golden).
+#[test]
+fn landing_with_ctrl_or_shift_held_selects_as_qt_does() {
+    use crate::SelectionCommand::{ClearAndSelect, SelectCurrent, Toggle};
+    let (mut w, _, tabs) = with_tabs(1);
+    let ids = fill(&mut w, tabs[0], &["One", "Two", "Three"]);
+    let (one, three) = (ids[0], ids[2]);
+    let selected = |w: &W| w.tab(tabs[0]).unwrap().rundown.selected().to_vec();
+    let current = |w: &W| w.tab(tabs[0]).unwrap().rundown.current();
+
+    w.reveal_with(Primary, tabs[0], one, ClearAndSelect);
+    assert_eq!(selected(&w), [one]);
+    // Ctrl: Three joins, then One flips off while it becomes current.
+    w.reveal_with(Primary, tabs[0], three, Toggle);
+    assert_eq!(selected(&w), [one, three]);
+    w.reveal_with(Primary, tabs[0], one, Toggle);
+    assert_eq!(selected(&w), [three]);
+    assert_eq!(current(&w), Some(one));
+    // Shift replaces that last flip: One is back, Three stays.
+    w.reveal_with(Primary, tabs[0], three, SelectCurrent);
+    assert_eq!(selected(&w), [one, three]);
+    // After a plain landing Shift replaces it outright.
+    w.reveal_with(Primary, tabs[0], one, ClearAndSelect);
+    w.reveal_with(Primary, tabs[0], three, SelectCurrent);
+    assert_eq!(selected(&w), [three]);
+}
+
+// difference: rundown-tabs/search-shift-after-other-selection
+#[test]
+fn shift_landing_after_a_selection_made_elsewhere_keeps_it() {
+    use crate::SelectionCommand::SelectCurrent;
+    let (mut w, _, tabs) = with_tabs(1);
+    let ids = fill(&mut w, tabs[0], &["One", "Two", "Three"]);
+    // A plain click (ClearAndSelect) is replaced, as in Qt.
+    w.tab_mut(tabs[0])
+        .unwrap()
+        .rundown
+        .select(Some(ids[0]), &[ids[0]]);
+    w.reveal_with(Primary, tabs[0], ids[2], SelectCurrent);
+    assert_eq!(w.tab(tabs[0]).unwrap().rundown.selected(), [ids[2]]);
+    // Rows picked some other way are kept.
+    w.tab_mut(tabs[0])
+        .unwrap()
+        .rundown
+        .select(Some(ids[1]), &[ids[0], ids[1]]);
+    w.reveal_with(Primary, tabs[0], ids[2], SelectCurrent);
+    assert_eq!(w.tab(tabs[0]).unwrap().rundown.selected(), ids);
+}
+
+/// `scrollToItem` opens every collapsed group around the row it scrolls to.
+#[test]
+fn landing_inside_a_collapsed_group_opens_it() {
+    let (mut w, _, tabs) = with_tabs(1);
+    let g = append(&mut w, tabs[0], make::group("Outer"));
+    let h = w
+        .tab_mut(tabs[0])
+        .unwrap()
+        .rundown
+        .tree_mut()
+        .append(Some(g), make::group("Inner"));
+    let row = w
+        .tab_mut(tabs[0])
+        .unwrap()
+        .rundown
+        .tree_mut()
+        .append(Some(h), make::movie("Deep"));
+    w.search_text_changed("deep");
+    let tree = w.tab(tabs[0]).unwrap().rundown.tree();
+    assert!(tree.node(g).expanded && tree.node(h).expanded);
+    assert_eq!(w.tab(tabs[0]).unwrap().rundown.current(), Some(row));
+}
+
 #[test]
 fn closing_the_split_searches_again_and_escape_clears() {
     let (mut w, _, tabs) = with_tabs(2);

@@ -1391,6 +1391,13 @@ fn first_difference(case: &Case, expected: &str, actual: &str) -> Option<String>
     Some(report)
 }
 
+/// Cases where the original started a second thumbnail worker for a server
+/// whose first one was still fetching. Here the newer list joins the running
+/// worker, so the retrieves and the worker count part from the C++ transcript
+/// from that list on.
+// difference: core/one-thumbnail-worker-per-server
+const SECOND_THUMBNAIL_WORKER: &[&str] = &["350-15", "350-104", "350-188"];
+
 // difference: core/kept-channel-formats-null-when-no-channels
 #[test]
 fn cases_match_the_original() {
@@ -1404,7 +1411,16 @@ fn cases_match_the_original() {
         let expected = transcripts
             .get(&case.name)
             .unwrap_or_else(|| panic!("no C++ transcript for {}", case.name));
-        if let Some(report) = first_difference(case, expected, &run_case(case)) {
+        let differs = first_difference(case, expected, &run_case(case));
+        if SECOND_THUMBNAIL_WORKER.contains(&case.name.as_str()) {
+            assert!(
+                differs.is_some(),
+                "{} now matches: take it off SECOND_THUMBNAIL_WORKER",
+                case.name
+            );
+            continue;
+        }
+        if let Some(report) = differs {
             failures.push(report);
         }
     }
