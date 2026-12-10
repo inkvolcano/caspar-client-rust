@@ -6,6 +6,7 @@ use egui::{
     StrokeKind, Ui, UiBuilder, Vec2,
 };
 
+use super::simple_icon::{IconChoice, SimpleIconDialog};
 use super::{
     active_color, badge_text, bold_family, channel_color, chip, parse_color, rgba, EguiMeasure,
 };
@@ -39,7 +40,7 @@ pub struct SimpleModePanel {
     /// `computeControlsHeight` asked for. `None` (Curve) keeps that height.
     pub button_height: Option<f32>,
     last_viewport: (i32, i32),
-    icon_edit: Option<(ItemId, String)>,
+    icon_edit: Option<(ItemId, SimpleIconDialog)>,
 }
 
 /// What a press on the grid asks for, acted on after drawing.
@@ -645,7 +646,7 @@ impl SimpleModePanel {
                         .item(item)
                         .map(|d| d.simple.icon.clone())
                         .unwrap_or_default();
-                    self.icon_edit = Some((item, icon));
+                    self.icon_edit = Some((item, SimpleIconDialog::new(&icon)));
                 }
                 Act::Dropdown(item, i) => self.grid.choose_dropdown(item, i, r),
                 Act::TakeOut(row) => {
@@ -658,40 +659,30 @@ impl SimpleModePanel {
         }
     }
 
-    /// Set Icon...: a text glyph, so it travels in the XML (SimpleIconDialog,
-    /// item 19, is the full picker).
+    /// Set Icon...: `SimpleIconDialog` over the key's icon. The icon is a
+    /// text glyph, so it travels in the rundown XML.
     fn icon_dialog(&mut self, ui: &mut Ui, cx: &mut SimpleModeContext<'_>) {
-        let Some((item, mut icon)) = self.icon_edit.take() else {
+        let Some((item, mut dialog)) = self.icon_edit.take() else {
             return;
         };
         let mut done = None;
-        egui::Modal::new(egui::Id::unique("simple-icon")).show(ui.ctx(), |ui| {
-            ui.heading("Button Icon");
-            ui.text_edit_singleline(&mut icon);
-            // SimpleIconDialog's QDialogButtonBox(Ok | Cancel): the field has
-            // focus, Enter presses OK, Esc cancels.
-            let spec = caspar_common::button_box::ButtonBoxSpec::new(&[
-                caspar_common::button_box::StandardButton::Ok,
-                caspar_common::button_box::StandardButton::Cancel,
-            ]);
-            let r = caspar_common::dialog::ButtonBox::new(&spec)
-                .field_first(true)
-                .show(ui);
-            if r.accepted {
-                done = Some(true);
-            } else if r.rejected {
-                done = Some(false);
-            }
+        let modal = egui::Modal::new(egui::Id::unique("simple-icon")).show(ui.ctx(), |ui| {
+            ui.heading(SimpleIconDialog::TITLE);
+            done = dialog.ui(ui);
         });
+        // Esc or a click outside is the dialog's reject().
+        if done.is_none() && modal.should_close() {
+            done = Some(IconChoice::Cancelled);
+        }
         match done {
-            Some(true) => {
+            Some(IconChoice::Chosen(icon)) => {
                 if let Some(r) = rd(&mut cx.rundown) {
                     self.grid.set_icon(item, &icon, r);
                 }
                 self.dirty = true;
             }
-            Some(false) => {}
-            None => self.icon_edit = Some((item, icon)),
+            Some(IconChoice::Cancelled) => {}
+            None => self.icon_edit = Some((item, dialog)),
         }
     }
 }

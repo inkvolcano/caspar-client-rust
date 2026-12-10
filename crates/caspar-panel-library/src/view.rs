@@ -13,7 +13,7 @@ use caspar_common::text_fit;
 use crate::style::{MEDIA_ROW_HEIGHT, TOOLBOX_TAB_HEIGHT, TOOL_ROW_HEIGHT};
 
 use crate::drag::LibraryDrag;
-use crate::panel::{LibraryPanel, MenuAction, MenuEntry, Modifiers};
+use crate::panel::{LibraryPanel, MenuAction, MenuEntry, Modifiers, ScrollHint};
 use crate::rows::{col, Page};
 use crate::view_model::LibraryViewModel;
 
@@ -369,13 +369,22 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             ));
         // `scrollTo(current, EnsureVisible)` after a keyboard move: the least
         // scrolling that shows the whole row.
-        if let Some((_, to)) = self.reveal.take_if(|(p, _)| *p == page) {
-            let (viewport, offset) = self.tree_views[page.index()];
-            let top = to as f32 * height;
-            if top < offset {
-                area = area.vertical_scroll_offset(top);
-            } else if top + height > offset + viewport {
-                area = area.vertical_scroll_offset(top + height - viewport);
+        if let Some((_, row, hint)) = self.reveal.take_if(|(p, _, _)| *p == page) {
+            if let Some(to) = visible.iter().position(|&r| r == row) {
+                let (viewport, offset) = self.tree_views[page.index()];
+                let top = to as f32 * height;
+                match hint {
+                    ScrollHint::PositionAtTop => {
+                        area = area.vertical_scroll_offset(top);
+                    }
+                    ScrollHint::EnsureVisible if top < offset => {
+                        area = area.vertical_scroll_offset(top);
+                    }
+                    ScrollHint::EnsureVisible if top + height > offset + viewport => {
+                        area = area.vertical_scroll_offset(top + height - viewport);
+                    }
+                    ScrollHint::EnsureVisible => {}
+                }
             }
         }
         let scrolled = area.show_rows(ui, height, visible.len(), |ui, range| {
@@ -723,7 +732,7 @@ pub const LAYER_SPIN_SIZE: Vec2 = Vec2::new(50.0, 22.0);
 
 /// The fixed sizes above, grown when the font size setting needs more room
 /// (`caspar_common::text_fit`); at the 12 px default they are the original's.
-fn row_height(ui: &Ui, page: Page) -> f32 {
+pub(crate) fn row_height(ui: &Ui, page: Page) -> f32 {
     if page == Page::Tools {
         text_fit::height(ui, TOOL_ROW_HEIGHT, 0.0)
     } else {

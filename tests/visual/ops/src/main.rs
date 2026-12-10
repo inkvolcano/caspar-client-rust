@@ -32,7 +32,6 @@ use caspar_ui::host::rundown_file::{NativeDialogs, RundownFiles};
 use caspar_ui::host::workspace_files::{TabFiles, WorkspaceTabs};
 use caspar_ui::hosted::{HostedPanels, ShellHost, TimedLocks};
 use caspar_ui::menu::Command;
-use caspar_ui::mock::MockData;
 use caspar_ui::panels::{self, PanelContext, PanelKind};
 use caspar_ui::services::Services;
 use caspar_ui::shell::Shell;
@@ -73,8 +72,6 @@ struct Harness {
     hosted: HostedPanels,
     services: Services,
     timed_locks: TimedLocks,
-    data: MockData,
-    selected: Option<usize>,
     tab: Tab,
     frame: u32,
     asked: bool,
@@ -196,10 +193,8 @@ impl Harness {
                 };
                 let mut viewer = Viewer {
                     cx: PanelContext {
-                        data: &self.data,
                         palette: &palette,
                         time: 0.0,
-                        selected: &mut self.selected,
                         hosted: &mut self.hosted,
                         host,
                         rebuild_layout: false,
@@ -252,11 +247,7 @@ impl Harness {
         window.model.find = self.find.clone();
         window.model.settings_changed();
         let mut playout = Vec::new();
-        let mut rundown = ShellRundown::new(
-            &mut hosted.rundown.model,
-            &mut hosted.ops.extras,
-            &mut playout,
-        );
+        let mut rundown = ShellRundown::new(&mut hosted.rundown.model, &mut playout);
         window.model.find_all(&[&mut rundown], Some(0));
     }
 }
@@ -348,8 +339,6 @@ fn main() {
         hosted,
         services,
         timed_locks: TimedLocks::new(),
-        data: MockData::new(),
-        selected: None,
         tab,
         frame: 0,
         asked: false,

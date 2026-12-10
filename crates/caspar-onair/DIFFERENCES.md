@@ -33,6 +33,10 @@ timers. See `src/lib.rs` for how the pieces map.
   modal dialog delays a scheduled play. Here the timers of a rundown are
   served by a tokio task and are not held up by drawing. The order of
   commands is unchanged: they are decided and written under one lock. <!-- difference: onair/rundown-plays-own-task-not-window -->
+- **The frozen-clip alarm ignores wall clock changes.** The original's
+  `RundownMovieWidget::checkFrozen` compares wall clock times, so setting the
+  clock back while a clip plays hid its alarm (known issue 79). The engine
+  measures both times on its monotonic clock. See docs/clocks.md. <!-- difference: onair/frozen-alarm-monotonic (no test: the engine has no wall clock to move) -->
 
 - **A panic in the engine does not stop the rundown.** In the original a
   crash in an item's timer slot ends the client. Here each timer runs under
@@ -211,12 +215,6 @@ What this crate hands on, and where it is done now.
   window's `HostedPanels` (`caspar-ui/src/hosted.rs`) hands to the panels. <!-- difference: onair/events-panels -->
 - **Cross-tab autoplay and gateways**: `Player` and `Playout` pass
   `Effect::CrossTabGateway*` on untouched. `gateway::TabsPlayout` (item 139)
-  answers them with one `Playout` per tab of a
-  `caspar_rundown_tabs::Workspace` (used by `caspar-e2e`'s gateway tests).
-  The window does the same without it: each tab has its own `OnAirHost`,
-  and `HostedPanels::played` hands the cross-tab effects to the window's
-  `Workspace`, which executes them in the other tab at its next pump, where
-  that tab's own player plays them. <!-- difference: onair/cross-tab-autoplay-gateways -->
   is the layer that answers them: one `Playout` per tab of a
   `caspar_rundown_tabs::Workspace`, which finds the other tab; what that
   tab then plays goes through its own `Playout`. The window (caspar-ui)

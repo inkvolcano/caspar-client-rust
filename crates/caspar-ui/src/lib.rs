@@ -4,8 +4,8 @@
 //!
 //! Everything that decides something (layout, header colours, themes, menus,
 //! the panic double-Esc) is a plain module with tests; [`app`] only draws
-//! what they decide. The panels are placeholders fed by [`mock`] until the
-//! core crates land.
+//! what they decide. The panels show the running client's own data
+//! ([`hosted`]), from the database and the servers.
 // `deny`, not `forbid`: the Windows high-contrast query (theme::high_contrast,
 // two user32 calls) is the one module allowed unsafe code. See docs/unsafe.md.
 #![deny(
@@ -34,11 +34,12 @@ pub mod key_order;
 pub mod layout;
 pub mod menu;
 pub mod menu_keys;
-pub mod mock;
+pub mod native_cursor;
 pub mod native_menu;
 pub mod ndi;
 pub mod onair_host;
 pub mod os_clipboard;
+pub mod os_dnd;
 pub mod panel_guard;
 pub mod panel_menu;
 pub mod panels;
@@ -47,6 +48,8 @@ pub mod perf;
 pub mod pointer;
 pub mod remote;
 pub mod repaint;
+#[cfg(test)]
+mod row_text_oracle;
 pub mod rundown_host;
 pub mod rundown_vm;
 pub mod server_status_feed;
@@ -61,6 +64,7 @@ pub mod startup;
 pub mod theme;
 pub mod visual_areas;
 pub mod window;
+pub mod window_chrome;
 
 pub use app::{run, CasparApp, KeyRecording, Options};
 

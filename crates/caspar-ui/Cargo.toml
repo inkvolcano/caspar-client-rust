@@ -15,7 +15,7 @@ default = []
 playback = ["caspar-panel-ndi/playback"]
 # Render HTML templates and OGraf graphics in the Preview panel (system web
 # view; Linux needs libwebkit2gtk-4.1-dev and X11).
-webview = ["caspar-preview/webview", "dep:raw-window-handle"]
+webview = ["caspar-preview/webview"]
 # Play the Live stream's and a previewed clip's sound (Linux needs
 # libasound2-dev).
 audio-out = ["caspar-preview/audio-out"]
@@ -23,6 +23,7 @@ audio-out = ["caspar-preview/audio-out"]
 [dependencies]
 caspar-common = { path = "../caspar-common", features = ["egui"] }
 caspar-screens = { path = "../caspar-screens" }
+caspar-dnd = { path = "../caspar-dnd" }
 caspar-amcp = { path = "../caspar-amcp" }
 caspar-panel-action = { path = "../caspar-panel-action" }
 caspar-sheets = { path = "../caspar-sheets" }
@@ -64,7 +65,8 @@ log = { workspace = true }
 chrono = { workspace = true }
 # mock: the shell runs the media panels on in-memory services without a database.
 caspar-preview = { path = "../caspar-preview", features = ["mock"] }
-raw-window-handle = { workspace = true, optional = true }
+# The window handle: Windows cursor subclass, X11 WM_CLASS (native_cursor.rs).
+raw-window-handle = { workspace = true }
 caspar-updater = { path = "../caspar-updater", features = ["ui"] }
 if-addrs = "0.16"
 
@@ -74,7 +76,13 @@ muda = { workspace = true }
 # NSEvent.doubleClickInterval, as Qt's Cocoa theme reads it (item 282).
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSEvent"] }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+# native_cursor.rs: Qt's WM_CLASS and the theme's "dnd-move" cursor.
+x11rb = { version = "0.13", default-features = false, features = ["cursor"] }
+
 [dev-dependencies]
+# src/row_text_oracle.rs reads patterns in tests/golden/row_text.known.
+regex = { workspace = true }
 tempfile = { workspace = true }
 # tests/settings_misc.rs checks Generate makes a v4 UUID.
 uuid = { workspace = true }
