@@ -351,6 +351,13 @@ impl CoreRundownVm {
             .collect()
     }
 
+    /// The current row's command, for panels that read more than the row.
+    pub fn current_command(&self) -> Option<&Cmd> {
+        let rundown = self.rundown();
+        let id = rundown.current()?;
+        Some(&rundown.tree().item(id).command)
+    }
+
     /// The current item of the active rundown (the one the Preview and
     /// Inspector follow): its id, its type, name and server
     /// (`LibraryModel`), and its command's channel.
@@ -969,8 +976,18 @@ impl CoreRundownVm {
         };
         match command {
             ContextCommand::AddItem(type_name) => {
-                if let Some(item) = new_item(type_name, type_name, "", "") {
-                    r.insert_item(item, Place::AfterCurrent);
+                // `EventManager::fireAddRudnownItemEvent`: a type it does not
+                // list adds nothing; the row gets that label and no name.
+                let label = caspar_core::event_manager::NEW_ITEM_LABELS
+                    .iter()
+                    .find(|(known, _)| *known == type_name)
+                    .map(|(_, label)| *label);
+                if let Some(item) = label.and_then(|label| new_item(type_name, label, "", "")) {
+                    if item.command.gateway().is_some() {
+                        r.insert_gateway_pair(item, Place::AfterCurrent);
+                    } else {
+                        r.insert_item(item, Place::AfterCurrent);
+                    }
                 }
             }
             ContextCommand::Ungroup => r.ungroup_items(),
@@ -1540,6 +1557,26 @@ mod tests {
         fn insert_preset(&mut self, name: &str, value: &str) {
             self.0.push((name.to_string(), value.to_string()));
         }
+    }
+
+    #[test]
+    fn tools_add_uses_the_original_labels_and_pairs_gateways() {
+        let mut vm = vm_with(&[]);
+        let tab = view_tab(&vm);
+        for kind in ["SEPARATOR", "BLENDMODE", "NOSUCHTYPE"] {
+            vm.apply(RundownAction::ContextMenu {
+                tab,
+                command: ContextCommand::AddItem(kind),
+            });
+        }
+        // The original's separator has an empty label; an unknown type
+        // adds nothing.
+        assert_eq!(labels_of(&vm, 0, 0), ["", "Blend Mode"]);
+        vm.apply(RundownAction::ContextMenu {
+            tab,
+            command: ContextCommand::AddItem("AUTOPLAYGATEWAY"),
+        });
+        assert_eq!(labels_of(&vm, 0, 0).len(), 4, "{:?}", labels_of(&vm, 0, 0));
     }
 
     #[test]

@@ -558,10 +558,17 @@ impl HostedPanels {
                     );
                 }
                 OpsPlayout::Invoke { item, function } => {
-                    // setPendingInvokeOverride is the template command's;
-                    // the rundown's stand-in command has none, so the
-                    // row's own invoke runs.
-                    log::debug!("Simple Mode invoke {function}: the row's own invoke runs");
+                    // `setPendingInvokeOverride(function)` on the template
+                    // row, then Invoke; playing it takes the override.
+                    self.rundown.model.edit(|r| {
+                        if r.tree().contains(item) {
+                            if let caspar_commands::Command::Template(t) =
+                                r.tree_mut().command_mut(item)
+                            {
+                                t.set_pending_invoke_override(&function);
+                            }
+                        }
+                    });
                     self.execute_playout(
                         services,
                         caspar_rundown::PlayoutType::Invoke,
