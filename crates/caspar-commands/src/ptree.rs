@@ -856,6 +856,27 @@ mod tests {
     }
 
     #[test]
+    fn character_references_in_hex_and_decimal() {
+        // A reference becomes its UTF-8 bytes, one character each, as
+        // RapidXML's insert_coded_character writes them into a char buffer.
+        let text = |xml: &str| read_xml(xml).unwrap().get_child("r").unwrap().data.clone();
+        let bytes = |s: &str| s.bytes().map(char::from).collect::<String>();
+        assert_eq!(
+            text("<r>&#xe9;&#xE9;&#233;</r>"),
+            bytes("\u{e9}\u{e9}\u{e9}")
+        );
+        assert_eq!(text("<r>&#x41;&#x7f;&#x80;</r>"), bytes("A\u{7f}\u{80}"));
+        assert_eq!(
+            text("<r>&#x7ff;&#x800;&#xffff;&#x10000;</r>"),
+            bytes("\u{7ff}\u{800}\u{ffff}\u{10000}")
+        );
+        assert_eq!(
+            text("<r>&#xaf;&#xFa;&#xbc;</r>"),
+            bytes("\u{af}\u{fa}\u{bc}")
+        );
+    }
+
+    #[test]
     fn text_next_to_elements_keeps_its_spaces() {
         let pt = read_xml("<r>  a <k>v</k> b  </r>").unwrap();
         assert_eq!(pt.get_child("r").unwrap().data, "  a  b  ");

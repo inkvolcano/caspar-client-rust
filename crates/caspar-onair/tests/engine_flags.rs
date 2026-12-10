@@ -114,3 +114,52 @@ fn window_events_name_only_their_commands() {
         [("main", "PLAY 1-10 \"AMB\""), ("backup", "STOP 1-10")]
     );
 }
+
+#[test]
+fn a_group_auto_loop_plays_again_only_while_on_and_enabled() {
+    use caspar_onair::GroupItem;
+    use caspar_playout::Effect;
+    let fired = |disabled: bool, auto_loop: bool| {
+        GroupItem {
+            disabled,
+            auto_loop,
+            ..GroupItem::default()
+        }
+        .auto_loop_fired()
+    };
+    assert_ne!(fired(false, true), [Effect::AutoLoopStop]);
+    assert_eq!(fired(true, true), [Effect::AutoLoopStop]);
+    assert_eq!(fired(false, false), [Effect::AutoLoopStop]);
+    assert_eq!(fired(true, false), [Effect::AutoLoopStop]);
+}
+
+#[test]
+fn every_loopable_item_names_its_layer_and_a_group_matches_without_device() {
+    use caspar_onair::item::LoopTarget;
+    use caspar_onair::GroupItem;
+    let mut movie = Movie::default();
+    (movie.command.channel, movie.command.videolayer) = (2, 11);
+    let mut still = Still::default();
+    (still.command.channel, still.command.videolayer) = (3, 12);
+    let mut template = Template::default();
+    (template.command.channel, template.command.videolayer) = (4, 13);
+    let group = GroupItem {
+        channel: 5,
+        videolayer: 14,
+        ..GroupItem::default()
+    };
+    let target = |channel, videolayer, group| {
+        Some(LoopTarget {
+            channel,
+            videolayer,
+            group,
+        })
+    };
+    assert_eq!(PlayItem::Movie(movie).loop_target(), target(2, 11, false));
+    assert_eq!(PlayItem::Still(still).loop_target(), target(3, 12, false));
+    assert_eq!(
+        PlayItem::Template(template).loop_target(),
+        target(4, 13, false)
+    );
+    assert_eq!(PlayItem::Group(group).loop_target(), target(5, 14, true));
+}
