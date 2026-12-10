@@ -66,6 +66,11 @@ struct ViewState {
     double_tap: keys::DoubleTap,
     /// The current row last drawn, by tab: a new one is scrolled into view.
     last_current: HashMap<TabId, Option<ItemId>>,
+    /// The last mouse press on a row, waiting for Qt's delayed scroll.
+    pressed: Option<Pressed>,
+    /// The last [`ScrollRequest::serial`](crate::model::ScrollRequest) each
+    /// tab's tree acted on.
+    scroll_serials: HashMap<TabId, u64>,
     /// The Custom Delay... dialog while it is open: the tab it was opened
     /// on and the number in it.
     auto_loop_dialog: Option<(TabId, i32)>,
@@ -117,6 +122,19 @@ struct ScrollGeometry {
     viewport: Rect,
     content_height: f32,
     offset: f32,
+}
+
+/// A mouse press on a row (`QAbstractItemView::mousePressEvent`): the row it
+/// makes current is not scrolled to then, but [`delayed_auto_scroll_ms`]
+/// later, if it is still current and no key was pressed in between.
+///
+/// [`delayed_auto_scroll_ms`]: caspar_common::scroll_to::delayed_auto_scroll_ms
+#[derive(Debug, Clone, Copy)]
+struct Pressed {
+    tab: TabId,
+    item: ItemId,
+    /// `egui::InputState::time` of the press.
+    at: f64,
 }
 
 /// What the trees remember of the mouse between frames.
@@ -223,6 +241,12 @@ impl<M: RundownViewModel> RundownPanel<M> {
             if view.split.is_some() && view.panes.len() > 1 {
                 double_tap(ui, view, state, &mut actions);
             }
+            // RundownWidget.ui's `verticalLayout`: spacing 0, top margin 1;
+            // the search bar, the tab row, its line and the first row follow
+            // each other with no gap (item 406: the first row at the C++
+            // client's pixel).
+            ui.spacing_mut().item_spacing.y = 0.0;
+            ui.add_space(SEARCH_BAR_TOP_MARGIN);
             search_bar(ui, view, state, &mut actions);
             match view.split {
                 Some(orientation) if view.panes.len() > 1 => {
@@ -354,90 +378,97 @@ fn search_bar(
         .ctx()
         .data_mut(|d| d.remove_temp::<()>(select_all_key()))
         .is_some();
-    // setupSearchBar: margins 4,2,4,2, spacing 4; field (stretch 1), ▲, ▼,
-    // count label, added left to right so Tab goes field → ▲ → ▼.
-    egui::Frame::NONE
-        .inner_margin(egui::Margin::symmetric(4, 2))
-        .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.set_height(22.0);
-                ui.spacing_mut().item_spacing.x = 4.0;
-                let mut reveal = None;
-                let fixed = 28.0 + 28.0 + 70.0 + 3.0 * 4.0;
-                let width = (ui.available_width() - fixed).max(40.0);
-                let edit = caspar_common::line_edit::line_edit_with_clear(
-                    ui,
-                    &mut state.search.text,
-                    |edit| {
-                        edit.id(field_id)
-                            .select_all(select_all)
-                            .hint_text("Find in all rundowns...")
-                            .desired_width(width)
-                            .configure(|e| e.min_size(vec2(0.0, 20.0)))
-                    },
-                );
-                let response = &edit.response;
-                // The placeholder is the field's only text (Qt reads it too).
-                response.ctx.accesskit_node_builder(response.id, |node| {
-                    node.set_label("Find in all rundowns");
-                });
-                if edit.changed() {
-                    reveal = state.search.update(&view.panes);
-                } else if let Some(first) = state.search.panes_changed(&view.panes) {
-                    reveal = first;
+    // setupSearchBar: a fixed 26 px row, margins 4,2,4,2, spacing 4; field
+    // (stretch 1), ▲, ▼, count label, added left to right so Tab goes
+    // field → ▲ → ▼. Measured on the C++ client, the field's 22 px frame
+    // sits 3 px under the row's top and 1 px over its bottom (item 406).
+    let (bar, _) = ui.allocate_exact_size(
+        vec2(ui.available_width(), SEARCH_BAR_HEIGHT),
+        Sense::hover(),
+    );
+    let inside = Rect::from_min_max(bar.min + vec2(4.0, 3.0), bar.max - vec2(4.0, 1.0));
+    // A child that does not move the panel's cursor: the row is exactly
+    // 26 px whatever the field's own height comes out at.
+    let mut row = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(inside)
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    let ui = &mut row;
+    ui.spacing_mut().item_spacing.x = 4.0;
+    let mut reveal = None;
+    let fixed = 28.0 + 28.0 + 70.0 + 3.0 * 4.0;
+    let width = (ui.available_width() - fixed).max(40.0);
+    let edit = caspar_common::line_edit::line_edit_with_clear(ui, &mut state.search.text, |edit| {
+        edit.id(field_id)
+            .select_all(select_all)
+            .hint_text("Find in all rundowns...")
+            .desired_width(width)
+            .configure(|e| e.min_size(vec2(0.0, 20.0)))
+    });
+    let response = &edit.response;
+    // The placeholder is the field's only text (Qt reads it too).
+    response.ctx.accesskit_node_builder(response.id, |node| {
+        node.set_label("Find in all rundowns");
+    });
+    if edit.changed() {
+        reveal = state.search.update(&view.panes);
+    } else if let Some(first) = state.search.panes_changed(&view.panes) {
+        reveal = first;
+    }
+    if response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+        state.search.clear();
+        response.surrender_focus();
+    }
+    // returnPressed (the field keeps the focus, as in Qt).
+    if edit.return_pressed {
+        reveal = state.search.next();
+    }
+    // QPushButtons: a click (or Space on the focused button)
+    // takes the focus, then landing on a match gives it back to
+    // the field (navigateToSearchResult's setFocus). With no
+    // match the button keeps it.
+    let mut pressed =
+        |button: egui::Response, step: fn(&mut SearchState) -> Option<crate::search::SearchHit>| {
+            if button.clicked() {
+                let hit = step(&mut state.search);
+                if hit.is_some() {
+                    response.request_focus();
+                    reveal = hit;
+                } else {
+                    button.request_focus();
                 }
-                if response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                    state.search.clear();
-                    response.surrender_focus();
-                }
-                // returnPressed (the field keeps the focus, as in Qt).
-                if edit.return_pressed {
-                    reveal = state.search.next();
-                }
-                // QPushButtons: a click (or Space on the focused button)
-                // takes the focus, then landing on a match gives it back to
-                // the field (navigateToSearchResult's setFocus). With no
-                // match the button keeps it.
-                let mut pressed = |button: egui::Response,
-                                   step: fn(
-                    &mut SearchState,
-                )
-                    -> Option<crate::search::SearchHit>| {
-                    if button.clicked() {
-                        let hit = step(&mut state.search);
-                        if hit.is_some() {
-                            response.request_focus();
-                            reveal = hit;
-                        } else {
-                            button.request_focus();
-                        }
-                    }
-                    button.id
-                };
-                let prev = pressed(
-                    ui.add_sized([28.0, 20.0], egui::Button::new("\u{25b2}"))
-                        .accessible_name("Find previous"),
-                    SearchState::prev,
-                );
-                let next = pressed(
-                    ui.add_sized([28.0, 20.0], egui::Button::new("\u{25bc}"))
-                        .accessible_name("Find next"),
-                    SearchState::next,
-                );
-                ui.ctx()
-                    .data_mut(|d| d.insert_temp(stable_id("rundown-search-buttons"), (prev, next)));
-                ui.add_sized([70.0, 20.0], egui::Label::new(state.search.count_label()));
-                if let Some(hit) = reveal {
-                    actions.push(RundownAction::Reveal {
-                        pane: hit.pane,
-                        tab: hit.tab,
-                        item: hit.item,
-                        select: RevealSelect::from_modifiers(ui.input(|i| i.modifiers)),
-                    });
-                }
-            });
+            }
+            button.id
+        };
+    let prev = pressed(
+        ui.add_sized([28.0, 20.0], egui::Button::new("\u{25b2}"))
+            .accessible_name("Find previous"),
+        SearchState::prev,
+    );
+    let next = pressed(
+        ui.add_sized([28.0, 20.0], egui::Button::new("\u{25bc}"))
+            .accessible_name("Find next"),
+        SearchState::next,
+    );
+    ui.ctx()
+        .data_mut(|d| d.insert_temp(stable_id("rundown-search-buttons"), (prev, next)));
+    ui.add_sized([70.0, 20.0], egui::Label::new(state.search.count_label()));
+    if let Some(hit) = reveal {
+        actions.push(RundownAction::Reveal {
+            pane: hit.pane,
+            tab: hit.tab,
+            item: hit.item,
+            select: RevealSelect::from_modifiers(ui.input(|i| i.modifiers)),
         });
+    }
 }
+
+/// `setupSearchBar`'s row: `setFixedHeight(26)`.
+const SEARCH_BAR_HEIGHT: f32 = 26.0;
+
+/// `RundownWidget.ui`'s `verticalLayout` top margin, over the search bar.
+const SEARCH_BAR_TOP_MARGIN: f32 = 1.0;
 
 fn pane_ui(
     ui: &mut Ui,
@@ -870,14 +901,47 @@ fn tab_bar(
         .map(|d| d.index);
     // What the dragged tab painted, for its picture (see below).
     let mut picture: Option<(TabId, (usize, usize), Rect)> = None;
+    // The row is as tall as the theme's style sheets make the rundown's
+    // QTabBar (Flat 22 px on Linux, Curve and Light 27), over the tree's
+    // 1 px top border: the first row starts where the C++ client's does
+    // (item 406).
+    let metrics = view.settings.tab_row;
+    let (row, _) = ui.allocate_exact_size(
+        vec2(ui.available_width(), metrics.height + 1.0),
+        Sense::hover(),
+    );
     let header = header_colors(ui.ctx());
-    let bar = ui.horizontal(|ui| {
-        if let Some(block) = header.block {
-            ui.visuals_mut().selection.bg_fill = block;
-        }
-        if let Some(text) = header.text {
-            ui.visuals_mut().selection.stroke.color = text;
-        }
+    let theme = caspar_common::panel_tabs::colors(ui.ctx());
+    // `#treeWidgetRundown { border-top-color }`: the Appearance header line,
+    // else the theme's pane line.
+    ui.painter().hline(
+        row.x_range(),
+        row.bottom() - 0.5,
+        egui::Stroke::new(
+            1.0,
+            header
+                .line
+                .unwrap_or(theme.boxed.map_or(theme.pane_line, |b| b.pane_border)),
+        ),
+    );
+    let mut tabs_ui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(Rect::from_min_size(
+                row.min,
+                vec2(row.width(), metrics.height),
+            ))
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    // `#tabWidgetRundown QTabBar::tab:selected { background-color; color }`
+    // from Settings > Appearance: the selected tab's fill and title only
+    // (hovered tabs keep the theme's colours).
+    if let Some(block) = header.block {
+        tabs_ui.visuals_mut().selection.bg_fill = block;
+    }
+    if let Some(text) = header.text {
+        tabs_ui.visuals_mut().selection.stroke.color = text;
+    }
+    let bar = tabs_ui.horizontal_centered(|ui| {
         for (index, tab) in pane.tabs.iter().enumerate() {
             let painted_from = drag_look::mark(ui.ctx(), ui.layer_id());
             let title = format::tab_title(&tab.path, tab.locked);
@@ -1612,23 +1676,15 @@ fn tree_ui(
     // The drag's auto-scroll, or where the scroll bar was dragged.
     let scroll_to = scroll_to.or(state.scroll_to.remove(&tab.id));
     let mut list_ui = ui.new_child(egui::UiBuilder::new().max_rect(list_rect));
-    // The tree keeps its current row in view (`scrollTo`, ensure visible)
-    // when the current row changes, in the same paint as the new selection:
-    // egui's scroll_to_rect lands a frame later, so for one frame the
-    // selection had gone off the bottom before the list followed (item 388).
-    // A tab seen for the first time keeps the frame-later scroll below.
-    let before = state.last_current.insert(tab.id, tab.current);
-    let current_moved = before != Some(tab.current);
+    // Where `QTreeView::scrollTo` moves the tree (item 424), worked out
+    // before the rows are drawn so it shows in the same paint as the new
+    // current row: a new current row, the delayed scroll after a press and
+    // the rundown's own `scrollToItem` requests. Worked out every frame, as
+    // it keeps track of the current row; the drag's auto-scroll and the
+    // scroll bar come first.
     let scroll_salt = egui::IdSalt::new(("rundown-scroll", tab.id.0));
-    let scroll_to = scroll_to.or_else(|| {
-        if !current_moved || before.is_none() {
-            return None;
-        }
-        // Where the list was last frame (the area's state is stored under
-        // an id hashed from the salt more than once: read our own copy).
-        let offset = state.scroll_geometry.get(&tab.id).map_or(0.0, |g| g.offset);
-        ensure_visible(tab, offset, list_rect.height())
-    });
+    let target = scroll_target(&list_ui, tab, state, has_focus, scroll_salt);
+    let scroll_to = scroll_to.or(target);
     let scrolled = with_offset(
         egui::ScrollArea::vertical()
             .id_salt(scroll_salt)
@@ -1661,10 +1717,6 @@ fn tree_ui(
                 state.play_counts.insert(key, row.item.play_count);
                 state.flashes.remove(&key);
                 last_row_bottom = Some(rect.bottom());
-                if current_moved && tab.current == Some(row.item.id) {
-                    // At once, as QAbstractItemView::scrollTo does.
-                    ui.scroll_to_rect_animation(rect, None, egui::style::ScrollAnimation::none());
-                }
                 continue;
             }
             let (rect, hovered) = row_ui(
@@ -1690,16 +1742,11 @@ fn tree_ui(
                 rect: rect.intersect(ui.clip_rect()),
                 hovered,
             });
-            // A drawn row may still be in the margin below or above the
-            // view, or only partly in it.
-            if current_moved && tab.current == Some(row.item.id) {
-                ui.scroll_to_rect_animation(rect, None, egui::style::ScrollAnimation::none());
-            }
         }
 
-        // The space under the last row: past the end of the rundown.
-        // Nothing more once the rows fill the view: the original's
-        // scroll range ends at the last row.
+        // The space under the last row: past the end of the rundown. Only
+        // what is left of the view, as a QTreeView scrolls no further than
+        // its last row (`scroll_to`'s maximum is the rows' height).
         let rest = ui.available_size().max(vec2(0.0, 0.0));
         // Not a Tab stop: the tree is (as one QTreeWidget).
         let (rect, response) = ui.allocate_exact_size(rest, Sense::CLICK);
@@ -2923,6 +2970,23 @@ fn mouse(
                     && (p - pos).length() <= distance
             });
             state.mouse.last_press = Some((time, button, pos, tab.id, double));
+            // A press on a row starts Qt's delayed scroll to it
+            // (`delayedAutoScroll`). The second press of a double click on
+            // the same row is `mouseDoubleClickEvent`, which clears
+            // `pressedIndex`, so the delayed scroll then does nothing; a
+            // press under the rows leaves no pressed row either.
+            let same = state
+                .pressed
+                .is_some_and(|p| p.tab == tab.id && Some(p.item) == hit.item);
+            state.pressed = match hit.item {
+                Some(_) if double && same => None,
+                Some(item) => Some(Pressed {
+                    tab: tab.id,
+                    item,
+                    at: time,
+                }),
+                None => None,
+            };
             state.mouse.held.insert(which, tab.id);
             state.mouse.dragging = false;
             ui.memory_mut(|m| m.request_focus(tree_id));
@@ -3525,23 +3589,107 @@ pub fn search_bar_shown(ctx: &egui::Context) -> bool {
 /// The offset that brings the current row into a view `view_height` tall,
 /// scrolled to `offset`, moving as little as `QAbstractItemView::scrollTo`
 /// (EnsureVisible) does; `None` when it is in view already.
-fn ensure_visible(tab: &RundownTab, offset: f32, view_height: f32) -> Option<f32> {
-    let current = tab.current?;
-    let mut top = 0.0;
-    for row in rows::visible_rows(tab) {
-        let height = rows::row_height(row.item, tab.compact_view);
-        if row.item.id == current {
-            return if top < offset {
-                Some(top)
-            } else if top + height > offset + view_height {
-                Some(top + height - view_height)
-            } else {
-                None
-            };
+/// Where the tree scrolls this frame, as the C++ tree does (work item 424,
+/// `caspar_common::scroll_to`): `scrollTo(current, EnsureVisible)` when the
+/// current row changed (on a tab coming into view too, as Qt scrolls a
+/// hidden view when it is shown), but not straight after a mouse press,
+/// which scrolls [`delayed_auto_scroll_ms`] later instead; then the
+/// rundown's own `scrollToItem` with its hint. Worked out before the
+/// scroll area is drawn, so the rows land in the same paint as the new
+/// selection (egui's `scroll_to_rect` acts a frame late, item 388).
+///
+/// [`delayed_auto_scroll_ms`]: caspar_common::scroll_to::delayed_auto_scroll_ms
+fn scroll_target(
+    ui: &Ui,
+    tab: &RundownTab,
+    state: &mut ViewState,
+    has_focus: bool,
+    salt: egui::IdSalt,
+) -> Option<f32> {
+    use caspar_common::scroll_to::{delayed_auto_scroll_ms, ScrollHint};
+    let now = ui.input(|i| i.time);
+    let mut offset = caspar_common::scroll_to::area_offset(ui, salt);
+    let viewport = ui.available_height();
+    let mut target = None;
+    let mut scroll = |item: ItemId, hint: ScrollHint, offset: &mut f32| {
+        if let Some(y) = row_scroll(tab, item, *offset, viewport, hint) {
+            *offset = y;
+            target = Some(y);
         }
-        top += height;
+    };
+
+    // A `scrollToItem` that waited while the tree was not drawn, with the
+    // current row moved on since: Qt scrolled to it at once, then to the
+    // new current row (`currentChanged`, or on show), so it goes first.
+    let new_request = tab
+        .scroll_request
+        .filter(|r| state.scroll_serials.insert(tab.id, r.serial) != Some(r.serial));
+    let (early, late) = match new_request {
+        Some(r) if r.current != tab.current => (Some(r), None),
+        other => (None, other),
+    };
+    if let Some(request) = early {
+        scroll(request.item, request.hint, &mut offset);
     }
-    None
+
+    let current_moved = state.last_current.insert(tab.id, tab.current) != Some(tab.current);
+    if let Some(current) = tab.current.filter(|_| current_moved || early.is_some()) {
+        // A press set the current row with auto-scroll off.
+        let by_press = state
+            .pressed
+            .is_some_and(|p| p.tab == tab.id && p.item == current);
+        if !by_press {
+            scroll(current, ScrollHint::EnsureVisible, &mut offset);
+        }
+    }
+
+    // Any key to the tree stops the delayed scroll.
+    let pressed = state.pressed.filter(|p| p.tab == tab.id);
+    if pressed.is_some() && has_focus && ui.input(|i| i.events.iter().any(is_key_press)) {
+        state.pressed = None;
+    }
+
+    if let Some(p) = state.pressed.filter(|p| p.tab == tab.id) {
+        let due = p.at + delayed_auto_scroll_ms() as f64 / 1000.0;
+        if now >= due {
+            state.pressed = None;
+            if tab.current == Some(p.item) {
+                scroll(p.item, ScrollHint::EnsureVisible, &mut offset);
+            }
+        } else {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_secs_f64(due - now));
+        }
+    }
+
+    if let Some(request) = late {
+        scroll(request.item, request.hint, &mut offset);
+    }
+    target
+}
+
+fn is_key_press(event: &egui::Event) -> bool {
+    matches!(event, egui::Event::Key { pressed: true, .. })
+}
+
+/// `QTreeView::scrollTo(item, hint)` over the tab's shown rows: the offset
+/// to scroll to, or `None` when the view stays (or the row is not shown).
+fn row_scroll(
+    tab: &RundownTab,
+    item: ItemId,
+    offset: f32,
+    viewport: f32,
+    hint: caspar_common::scroll_to::ScrollHint,
+) -> Option<f32> {
+    let rows = rows::visible_rows(tab);
+    let heights: Vec<f32> = rows
+        .iter()
+        .map(|row| rows::row_height(row.item, tab.compact_view))
+        .collect();
+    let at = rows.iter().position(|row| row.item.id == item)?;
+    let top: f32 = heights[..at].iter().sum();
+    let total: f32 = heights.iter().sum();
+    caspar_common::scroll_to::tree_offset(top, heights[at], offset, viewport, total, hint)
 }
 
 #[cfg(test)]
@@ -4094,14 +4242,16 @@ mod tests {
         }
         assert!(drawn.contains(&"row 1500".to_string()), "{drawn:?}");
         assert!(!drawn.contains(&"row 0".to_string()), "{drawn:?}");
-        // Scrolling away by hand stays put: only a move of the current row
-        // scrolls.
+        // A tab drawn for the first time shows its current row in its first
+        // paint: Qt scrolls a view to its current row when it is shown
+        // (`shouldScrollToCurrentOnShow`, item 424).
         let ctx2 = egui::Context::default();
         let mut state2 = ViewState::default();
         let mut tab2 = long_tab(2_000);
         tab2.current = Some(ItemId(1_501));
         let first = tree_frame(&ctx2, &tab2, &mut state2);
-        assert!(first.contains(&"row 0".to_string()), "{first:?}");
+        assert!(first.contains(&"row 1500".to_string()), "{first:?}");
+        assert!(!first.contains(&"row 0".to_string()), "{first:?}");
     }
 
     // Qt: scrollTo(EnsureVisible) leaves a row that is in view where it is.
@@ -4164,23 +4314,273 @@ mod tests {
         tab
     }
 
-    // Qt: QAbstractItemView::scrollTo, item 388
+    // Qt: QTreeView::scrollTo, items 388 and 424
     #[test]
-    fn the_current_row_comes_into_view_in_the_same_frame_moving_least() {
+    fn the_current_row_comes_into_view_like_qt_moving_least() {
+        use caspar_common::scroll_to::ScrollHint::*;
         let mut t = RundownTab::new(1, "");
         t.items = (0..20).map(|i| RundownItem::new(i, "MOVIE", "m")).collect();
         let h = rows::row_height(&t.items[0], false);
         let view = h * 5.0;
-        t.current = Some(ItemId(2));
-        assert_eq!(ensure_visible(&t, 0.0, view), None);
-        // Just past the bottom: scrolls one row, the row at the bottom.
-        t.current = Some(ItemId(5));
-        assert_eq!(ensure_visible(&t, 0.0, view), Some(h));
+        assert_eq!(row_scroll(&t, ItemId(2), 0.0, view, EnsureVisible), None);
+        // Just past the bottom: scrolls one row less a pixel, as Qt's
+        // `QRect::bottom()` is a pixel inside the row.
+        assert_eq!(
+            row_scroll(&t, ItemId(5), 0.0, view, EnsureVisible),
+            Some(h - 1.0)
+        );
         // Above the top: the row at the top.
-        t.current = Some(ItemId(1));
-        assert_eq!(ensure_visible(&t, 3.0 * h, view), Some(h));
-        t.current = None;
-        assert_eq!(ensure_visible(&t, 0.0, view), None);
+        assert_eq!(
+            row_scroll(&t, ItemId(1), 3.0 * h, view, EnsureVisible),
+            Some(h)
+        );
+        // The hints of `selectEdgeItem`.
+        assert_eq!(
+            row_scroll(&t, ItemId(19), 0.0, view, PositionAtBottom),
+            Some(15.0 * h - 1.0)
+        );
+        assert_eq!(
+            row_scroll(&t, ItemId(0), 7.0 * h, view, PositionAtTop),
+            Some(0.0)
+        );
+        // A row that is not shown does not move the view.
+        assert_eq!(row_scroll(&t, ItemId(99), 0.0, view, EnsureVisible), None);
+    }
+
+    /// [`scroll_target`] in one frame at `time` seconds, with `events`.
+    fn scroll_frame(
+        ctx: &egui::Context,
+        tab: &RundownTab,
+        state: &mut ViewState,
+        time: f64,
+        events: Vec<egui::Event>,
+        has_focus: bool,
+    ) -> (Option<f32>, f32) {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                vec2(400.0, 300.0),
+            )),
+            time: Some(time),
+            events,
+            ..Default::default()
+        };
+        let mut out = (None, 0.0);
+        let mut output = ctx.run_ui(input, |ui| {
+            let salt = egui::IdSalt::new(("scroll-test", tab.id.0));
+            out = (
+                scroll_target(ui, tab, state, has_focus, salt),
+                ui.available_height(),
+            );
+            // The tree's scroll area, so the next frame starts from where
+            // this one left it, as in the panel.
+            let content: f32 = rows::visible_rows(tab)
+                .iter()
+                .map(|row| rows::row_height(row.item, tab.compact_view))
+                .sum();
+            let mut area = egui::ScrollArea::vertical()
+                .id_salt(salt)
+                .auto_shrink([false, false]);
+            if let Some(y) = out.0 {
+                area = area.vertical_scroll_offset(y);
+            }
+            area.show(ui, |ui| {
+                ui.allocate_space(vec2(100.0, content));
+            });
+        });
+        output.textures_delta.clear();
+        out
+    }
+
+    /// The tree works from where its scroll area really stands: after a
+    /// scroll down, a new current row already in view does not move it.
+    #[test]
+    fn a_row_in_view_after_scrolling_down_does_not_move_the_tree() {
+        use crate::model::ScrollRequest;
+        use caspar_common::scroll_to::ScrollHint;
+        let mut tab = RundownTab::new(1, "");
+        tab.items = (0..60).map(|i| RundownItem::new(i, "MOVIE", "m")).collect();
+        tab.current = Some(ItemId(20));
+        let ctx = egui::Context::default();
+        let mut state = ViewState::default();
+        tab.scroll_request = Some(ScrollRequest {
+            serial: 1,
+            item: ItemId(20),
+            hint: ScrollHint::PositionAtTop,
+            current: Some(ItemId(20)),
+        });
+        let (top, _) = scroll_frame(&ctx, &tab, &mut state, 0.0, Vec::new(), true);
+        assert!(top.is_some_and(|y| y > 0.0));
+        scroll_frame(&ctx, &tab, &mut state, 0.1, Vec::new(), true);
+        tab.current = Some(ItemId(21));
+        assert_eq!(
+            scroll_frame(&ctx, &tab, &mut state, 0.2, Vec::new(), true).0,
+            None,
+            "row 21 is in view"
+        );
+        tab.current = Some(ItemId(0));
+        assert_eq!(
+            scroll_frame(&ctx, &tab, &mut state, 0.3, Vec::new(), true).0,
+            Some(0.0),
+            "row 0 comes back into view"
+        );
+    }
+
+    // Qt: QAbstractItemView::mousePressEvent/delayedAutoScroll, item 424
+    #[test]
+    fn a_pressed_row_scrolls_into_view_only_after_qts_delay() {
+        use caspar_common::scroll_to::{delayed_auto_scroll_ms, ScrollHint};
+        let delay = delayed_auto_scroll_ms() as f64 / 1000.0;
+        let mut tab = RundownTab::new(1, "");
+        tab.items = (0..30).map(|i| RundownItem::new(i, "MOVIE", "m")).collect();
+        tab.current = Some(ItemId(0));
+        let ctx = egui::Context::default();
+        let mut state = ViewState::default();
+        let (first, viewport) = scroll_frame(&ctx, &tab, &mut state, 0.0, Vec::new(), true);
+        assert_eq!(first, None);
+        let h = rows::row_height(&tab.items[0], false);
+        // The row cut by the bottom edge.
+        let cut = ItemId((viewport / h).floor() as u64);
+        let expected = row_scroll(&tab, cut, 0.0, viewport, ScrollHint::EnsureVisible);
+        assert!(expected.is_some());
+
+        // Pressed: current at once, but no scroll until the delay is over.
+        state.pressed = Some(Pressed {
+            tab: tab.id,
+            item: cut,
+            at: 1.0,
+        });
+        tab.current = Some(cut);
+        assert_eq!(
+            scroll_frame(&ctx, &tab, &mut state, 1.05, Vec::new(), true).0,
+            None
+        );
+        assert_eq!(
+            scroll_frame(&ctx, &tab, &mut state, 1.0 + delay - 0.01, Vec::new(), true).0,
+            None
+        );
+        assert_eq!(
+            scroll_frame(&ctx, &tab, &mut state, 1.0 + delay, Vec::new(), true).0,
+            expected
+        );
+        assert!(state.pressed.is_none());
+
+        // A key press in between stops it.
+        let mut state = ViewState::default();
+        tab.current = Some(ItemId(0));
+        scroll_frame(&ctx, &tab, &mut state, 2.0, Vec::new(), true);
+        state.pressed = Some(Pressed {
+            tab: tab.id,
+            item: cut,
+            at: 2.0,
+        });
+        tab.current = Some(cut);
+        assert_eq!(
+            scroll_frame(
+                &ctx,
+                &tab,
+                &mut state,
+                2.1,
+                vec![key(egui::Key::Space)],
+                true
+            )
+            .0,
+            None
+        );
+        assert_eq!(
+            scroll_frame(&ctx, &tab, &mut state, 2.0 + delay, Vec::new(), true).0,
+            None
+        );
+
+        // Moved some other way (keys, the rundown): at once.
+        let mut state = ViewState::default();
+        tab.current = Some(ItemId(0));
+        scroll_frame(&ctx, &tab, &mut state, 3.0, Vec::new(), true);
+        tab.current = Some(cut);
+        assert_eq!(
+            scroll_frame(&ctx, &tab, &mut state, 3.01, Vec::new(), true).0,
+            expected
+        );
+    }
+
+    // Qt: QTreeWidget::scrollToItem from the rundown, item 424
+    #[test]
+    fn the_rundowns_scroll_requests_act_once_each_with_their_hint() {
+        use crate::model::ScrollRequest;
+        use caspar_common::scroll_to::ScrollHint;
+        let mut tab = RundownTab::new(1, "");
+        tab.items = (0..30).map(|i| RundownItem::new(i, "MOVIE", "m")).collect();
+        tab.current = Some(ItemId(29));
+        let ctx = egui::Context::default();
+        let mut state = ViewState::default();
+        let (_, viewport) = scroll_frame(&ctx, &tab, &mut state, 0.0, Vec::new(), true);
+        // Back to the top, by a request for row 0.
+        tab.scroll_request = Some(ScrollRequest {
+            serial: 1,
+            item: ItemId(0),
+            hint: ScrollHint::PositionAtTop,
+            current: Some(ItemId(29)),
+        });
+        assert_eq!(
+            scroll_frame(&ctx, &tab, &mut state, 0.05, Vec::new(), true).0,
+            Some(0.0)
+        );
+        // The current row is scrolled to even when already current.
+        tab.scroll_request = Some(ScrollRequest {
+            serial: 3,
+            item: ItemId(29),
+            hint: ScrollHint::PositionAtBottom,
+            current: Some(ItemId(29)),
+        });
+        let expected = row_scroll(
+            &tab,
+            ItemId(29),
+            0.0,
+            viewport,
+            ScrollHint::PositionAtBottom,
+        );
+        assert!(expected.is_some());
+        assert_eq!(
+            scroll_frame(&ctx, &tab, &mut state, 0.1, Vec::new(), true).0,
+            expected
+        );
+        // Seen: not again.
+        assert_eq!(
+            scroll_frame(&ctx, &tab, &mut state, 0.2, Vec::new(), true).0,
+            None
+        );
+
+        // Asked while the tree was not drawn, and the current row moved on
+        // after it (a gateway jump to row 2, then autostep to row 27): the
+        // request first, then the current row, which ends in view as in Qt.
+        let at_bottom = expected.unwrap();
+        tab.scroll_request = Some(ScrollRequest {
+            serial: 2,
+            item: ItemId(2),
+            hint: ScrollHint::EnsureVisible,
+            current: Some(ItemId(2)),
+        });
+        tab.current = Some(ItemId(27));
+        let jumped = row_scroll(
+            &tab,
+            ItemId(2),
+            at_bottom,
+            viewport,
+            ScrollHint::EnsureVisible,
+        )
+        .expect("row 2 is out of view");
+        let expected = row_scroll(
+            &tab,
+            ItemId(27),
+            jumped,
+            viewport,
+            ScrollHint::EnsureVisible,
+        );
+        assert!(expected.is_some());
+        assert_eq!(
+            scroll_frame(&ctx, &tab, &mut state, 0.3, Vec::new(), true).0,
+            expected
+        );
     }
 
     #[test]
@@ -4682,6 +5082,45 @@ mod tree_keys {
         assert_eq!(selected(&end), [ItemId(3)], "End: the last row");
     }
 
+    // Qt: QTreeView::mouseDoubleClickEvent clears pressedIndex, item 424
+    #[test]
+    fn a_double_click_cancels_the_delayed_scroll_a_click_starts() {
+        let mut tab = RundownTab::new(1, "");
+        tab.items = vec![
+            RundownItem::new(1, "MOVIE", "a"),
+            RundownItem::new(2, "MOVIE", "b"),
+        ];
+        let ctx = egui::Context::default();
+        let mut state = ViewState::default();
+        frame(&ctx, &tab, &mut state, Vec::new());
+        let row = pos2(200.0, 20.0);
+        let button = |pressed| egui::Event::PointerButton {
+            pos: row,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(&ctx, &tab, &mut state, vec![egui::Event::PointerMoved(row)]);
+        frame(&ctx, &tab, &mut state, vec![button(true)]);
+        frame(&ctx, &tab, &mut state, vec![button(false)]);
+        assert!(
+            matches!(
+                state.pressed,
+                Some(Pressed {
+                    item: ItemId(1),
+                    ..
+                })
+            ),
+            "a click starts it"
+        );
+        frame(&ctx, &tab, &mut state, vec![button(true)]);
+        frame(&ctx, &tab, &mut state, vec![button(false)]);
+        assert!(state.pressed.is_none(), "the double click's press stops it");
+        // A third press is an ordinary press again.
+        frame(&ctx, &tab, &mut state, vec![button(true)]);
+        assert!(state.pressed.is_some());
+    }
+
     #[test]
     fn the_tree_keeps_the_keys_after_esc() {
         let mut tab = RundownTab::new(1, "");
@@ -5056,6 +5495,64 @@ mod tree_keys {
                 _ => None,
             })
             .collect()
+    }
+
+    /// Where the line under the rundown tabs (the tree's top border) is
+    /// drawn with the theme's `tab_row`.
+    fn tab_row_line(tab_row: crate::palette::TabRowMetrics) -> f32 {
+        let view = RundownView {
+            panes: vec![Pane {
+                tabs: vec![RundownTab::new(1, "/shows/a.xml")],
+                current: 0,
+            }],
+            split: None,
+            focused_pane: 0,
+            settings: DisplaySettings {
+                tab_row,
+                ..DisplaySettings::default()
+            },
+            recent: Vec::new(),
+            menu: Default::default(),
+        };
+        let mut panel = RundownPanel::new(OneTab(view));
+        let ctx = egui::Context::default();
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, vec2(1600.0, 400.0))),
+            ..Default::default()
+        };
+        let mut top = 0.0;
+        let mut output = ctx.run_ui(input, |ui| {
+            top = ui.max_rect().top();
+            panel.ui(ui)
+        });
+        output.textures_delta.clear();
+        output
+            .shapes
+            .iter()
+            .find_map(|c| match &c.shape {
+                egui::Shape::LineSegment { points, .. }
+                    if points[0].y == points[1].y && points[1].x - points[0].x > 1000.0 =>
+                {
+                    Some(points[0].y - top)
+                }
+                _ => None,
+            })
+            .expect("the line under the tabs")
+    }
+
+    /// Item 406: RundownWidget's 1 px top margin, the 26 px search bar, the
+    /// theme's tab row, then the tree's 1 px top border, where the C++
+    /// client draws them (the sweep measures the first row at the same
+    /// pixel in Flat, Curve and Light).
+    #[test]
+    fn the_tab_row_is_the_themes_height_under_the_search_bar() {
+        let flat = crate::palette::TabRowMetrics::default();
+        assert_eq!(tab_row_line(flat), 1.0 + 26.0 + 22.0 + 0.5);
+        let curve = crate::palette::TabRowMetrics {
+            height: 27.0,
+            ..flat
+        };
+        assert_eq!(tab_row_line(curve), 1.0 + 26.0 + 27.0 + 0.5);
     }
 
     /// `TimeTriggers::tick`'s `labelFireAt` on the row's second line.

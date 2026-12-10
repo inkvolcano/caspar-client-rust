@@ -209,7 +209,11 @@ class Run:
         self.server.stdout.readline()
         self.env = dict(os.environ, DISPLAY=display, HOME=self.home, QT_QPA_PLATFORM="xcb", LANG="C.UTF-8", LC_ALL="C.UTF-8",
                         TZ="UTC", QT_AUTO_SCREEN_SCALE_FACTOR="0", QT_SCALE_FACTOR=fmt(scale),
-                        QT_ENABLE_HIGHDPI_SCALING="1", WINIT_X11_SCALE_FACTOR=fmt(scale))
+                        QT_ENABLE_HIGHDPI_SCALING="1",
+                        # The Rust client reads QT_SCALE_FACTOR as Qt does
+                        # (d7f67236): winit's own factor on top would scale
+                        # it twice.
+                        WINIT_X11_SCALE_FACTOR="1")
         self.env.pop("QT_SCREEN_SCALE_FACTORS", None)
         self.first_start()
 
