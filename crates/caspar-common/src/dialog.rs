@@ -11,9 +11,7 @@ use crate::button_box::{
     BoxButton, ButtonBoxSpec, ButtonRole, FixedRow, Icon, Keys, MessageSpec, Settled, Slot,
     StandardButton, HIDE_DETAILS, MAC_GAP, SHOW_DETAILS,
 };
-use egui::{
-    Align, Color32, Context, Id, Key, Layout, Modifiers, RichText, Sense, Stroke, Ui, Vec2,
-};
+use egui::{Align, Color32, Context, Id, Key, Layout, Modifiers, Sense, Stroke, Ui, Vec2};
 
 /// Draws a button row laid out as `slots` (see [`crate::button_box::arrange`]):
 /// what comes before the stretch from the left, what follows it against the
@@ -151,7 +149,9 @@ pub fn dialog_keys(
 /// `QShortcutMap` does not fire an `ApplicationShortcut` while a modal dialog
 /// blocks the window, so the box gets Esc as its escape button.
 pub fn modal_box_open(ctx: &Context) -> bool {
-    ctx.memory(|m| m.top_modal_layer()).is_some()
+    // A message box is a modal window of its own (`os_window`), which marks
+    // itself as `exec()`ed.
+    ctx.memory(|m| m.top_modal_layer()).is_some() || exec_open(ctx)
 }
 
 /// Whether a modeless dialog window has the keyboard, as an activated Qt
@@ -377,70 +377,82 @@ impl MessageBox {
     pub fn show(&mut self, ctx: &Context, id: Id) -> Option<Answer> {
         let settled = self.spec.settle();
         let mut pressed = None;
-        egui::Modal::new(id).show(ctx, |ui| {
-            ui.set_max_width(520.0);
-            ui.label(RichText::new(&self.spec.title).strong());
-            ui.add_space(6.0);
-            ui.horizontal_top(|ui| {
-                if self.spec.icon != Icon::None {
-                    draw_icon(ui, self.spec.icon);
-                    ui.add_space(8.0);
-                }
-                ui.vertical(|ui| {
-                    ui.add(egui::Label::new(&self.spec.text).wrap());
-                    if !self.spec.informative.is_empty() {
-                        ui.add_space(6.0);
-                        ui.add(egui::Label::new(&self.spec.informative).wrap());
+        // QMessageBox: a window of its own, as big as its text, application
+        // modal; the title bar's close is the escape button (none: it stays).
+        let window = crate::os_window::OsWindow::new(self.spec.title.as_str())
+            .id(id)
+            .default_size([360.0, 120.0])
+            .resizable(false)
+            .fit_content(true)
+            .modal(true)
+            .keep_on_close(true)
+            .show(ctx, |ui| {
+                ui.set_max_width(520.0);
+                ui.horizontal_top(|ui| {
+                    if self.spec.icon != Icon::None {
+                        draw_icon(ui, self.spec.icon);
+                        ui.add_space(8.0);
                     }
+                    ui.vertical(|ui| {
+                        ui.add(egui::Label::new(&self.spec.text).wrap());
+                        if !self.spec.informative.is_empty() {
+                            ui.add_space(6.0);
+                            ui.add(egui::Label::new(&self.spec.informative).wrap());
+                        }
+                    });
                 });
-            });
-            ui.add_space(10.0);
-            let mut buttons = settled.buttons.clone();
-            if let Some(d) = settled.details {
-                buttons[d].text = if self.details_shown {
-                    HIDE_DETAILS
-                } else {
-                    SHOW_DETAILS
+                ui.add_space(10.0);
+                let mut buttons = settled.buttons.clone();
+                if let Some(d) = settled.details {
+                    buttons[d].text = if self.details_shown {
+                        HIDE_DETAILS
+                    } else {
+                        SHOW_DETAILS
+                    }
+                    .into();
                 }
-                .into();
-            }
-            let enabled = |_: usize| true;
-            let row = button_row(ui, &buttons, &settled.slots, settled.keys.default, &enabled);
-            if !self.focused_once {
-                self.focused_once = true;
-                if let Some(f) = settled.keys.focus {
-                    row.focus(ui, f);
+                let enabled = |_: usize| true;
+                let row = button_row(ui, &buttons, &settled.slots, settled.keys.default, &enabled);
+                if !self.focused_once {
+                    self.focused_once = true;
+                    if let Some(f) = settled.keys.focus {
+                        row.focus(ui, f);
+                    }
                 }
-            }
-            let mut hit = row.clicked;
-            if hit.is_none() {
-                if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-                    hit = settled.escape;
-                } else if row.focused.is_none() {
-                    if let Some(d) = settled.keys.enter {
-                        if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
-                            hit = Some(d);
+                let mut hit = row.clicked;
+                if hit.is_none() {
+                    if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+                        hit = settled.escape;
+                    } else if row.focused.is_none() {
+                        if let Some(d) = settled.keys.enter {
+                            if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
+                                hit = Some(d);
+                            }
                         }
                     }
                 }
-            }
-            if let Some(i) = hit {
-                if Some(i) == settled.details {
-                    self.details_shown = !self.details_shown;
-                } else {
-                    pressed = Some(i);
+                if let Some(i) = hit {
+                    if Some(i) == settled.details {
+                        self.details_shown = !self.details_shown;
+                    } else {
+                        pressed = Some(i);
+                    }
                 }
-            }
-            if self.details_shown {
-                ui.add_space(6.0);
-                let mut text = self.spec.detailed.as_str();
-                egui::ScrollArea::vertical()
-                    .max_height(160.0)
-                    .show(ui, |ui| {
-                        ui.add(egui::TextEdit::multiline(&mut text).desired_width(f32::INFINITY));
-                    });
-            }
-        });
+                if self.details_shown {
+                    ui.add_space(6.0);
+                    let mut text = self.spec.detailed.as_str();
+                    egui::ScrollArea::vertical()
+                        .max_height(160.0)
+                        .show(ui, |ui| {
+                            ui.add(
+                                egui::TextEdit::multiline(&mut text).desired_width(f32::INFINITY),
+                            );
+                        });
+                }
+            });
+        if window.close_requested && pressed.is_none() {
+            pressed = settled.escape.filter(|e| Some(*e) != settled.details);
+        }
         let i = pressed?;
         let b = &settled.buttons[i];
         // The automatically added OK is not in spec.buttons; it is index 0.

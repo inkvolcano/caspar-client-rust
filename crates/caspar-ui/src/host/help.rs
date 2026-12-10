@@ -23,6 +23,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use caspar_common::os_window::OsWindow;
 use caspar_db::Database;
 use caspar_panel_settings::host::SettingsBackend;
 use caspar_panel_settings::info_dialogs::{self, BuildInfo, WhatsNewDialog};
@@ -296,34 +297,34 @@ impl Help {
         if self.view_help {
             let mut open = true;
             let mut ok = false;
-            egui::Window::new("Help")
-                .collapsible(false)
-                .default_size([560.0, 520.0])
-                .open(&mut open)
+            let r = OsWindow::new("Help")
+                .default_size([540.0, 460.0])
+                .modal(true)
                 .show(ctx, |ui| ok = info_dialogs::help_ui(ui));
+            open &= !r.close_requested;
             self.view_help = open && !ok;
         }
         if self.about {
             let mut open = true;
             let mut ok = false;
             let info = about_info();
-            egui::Window::new("About CasparCG Client")
-                .collapsible(false)
+            let r = OsWindow::new(info_dialogs::ABOUT_TITLE)
+                .default_size([541.0, 278.0])
                 .resizable(false)
-                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-                .open(&mut open)
+                .modal(true)
                 .show(ctx, |ui| ok = info_dialogs::about_ui(ui, &info));
+            open &= !r.close_requested;
             self.about = open && !ok;
         }
         if let Some(dialog) = self.whats_new.as_mut() {
             let mut open = true;
             let mut ok = false;
             let backend = self.backend.as_mut();
-            egui::Window::new("What's New")
-                .collapsible(false)
-                .default_size([640.0, 560.0])
-                .open(&mut open)
+            let r = OsWindow::new("What's New")
+                .default_size([700.0, 740.0])
+                .modal(true)
                 .show(ctx, |ui| ok = dialog.ui(ui, backend));
+            open &= !r.close_requested;
             // The title bar's close is Qt's reject: the tick is not saved.
             if !open || ok {
                 self.whats_new = None;
@@ -331,13 +332,16 @@ impl Help {
         }
         if let Some(dialog) = self.update.as_mut() {
             let mut action = Action::None;
-            // No title-bar close: the dialog's own Close (or dropping it)
-            // stops a download in progress, as closing the C++ dialog
-            // aborts its reply.
-            egui::Window::new(UpdateDialog::title())
-                .collapsible(false)
-                .default_width(620.0)
+            let r = OsWindow::new(UpdateDialog::title())
+                .default_size([600.0, 420.0])
+                .min_size([600.0, 300.0])
+                .modal(true)
                 .show(ctx, |ui| action = dialog.ui(ui));
+            // The title bar's close is the dialog's reject, as its Close:
+            // dropping the dialog stops a download in progress.
+            if r.close_requested && action == Action::None {
+                action = Action::Close;
+            }
             match action {
                 Action::None => {}
                 Action::Close => self.update = None,
@@ -351,9 +355,11 @@ impl Help {
         }
         if let Some(dialog) = self.bug_report.as_mut() {
             let mut action = Action::None;
-            egui::Window::new("Bug Report")
-                .collapsible(false)
+            OsWindow::new("Bug Report")
+                .default_size([520.0, 300.0])
                 .resizable(false)
+                .modal(true)
+                .keep_on_close(true)
                 .show(ctx, |ui| action = dialog.ui(ui));
             if action == Action::Close {
                 self.bug_report = None;
@@ -362,14 +368,18 @@ impl Help {
         let mut closed = Vec::new();
         for (index, dialog) in self.server_downloads.iter_mut().enumerate() {
             let mut action = Action::None;
-            egui::Window::new(dialog.title())
+            let close = OsWindow::new(dialog.title())
                 .id(egui::Id::unique((
                     "server-download",
                     dialog.download.device_name.as_str(),
                 )))
-                .collapsible(false)
-                .default_width(680.0)
-                .show(ctx, |ui| action = dialog.ui(ui));
+                .default_size([760.0, 640.0])
+                .keep_on_close(true)
+                .show(ctx, |ui| action = dialog.ui(ui))
+                .close_requested;
+            if close && action == Action::None {
+                action = dialog.reject();
+            }
             match action {
                 Action::None => {}
                 Action::Close => closed.push(index),

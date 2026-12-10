@@ -6,7 +6,8 @@
 
 use caspar_common::button_box::{ButtonBoxSpec, Icon, MessageSpec, StandardButton};
 use caspar_common::dialog::{ButtonBox, MessageBox};
-use egui::{Context, Id, Modal, RichText};
+use caspar_common::os_window::OsWindow;
+use egui::{Context, Id};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 /// Which buttons a prompt shows.
@@ -211,23 +212,29 @@ fn input_dialog(
     text: &mut String,
 ) -> Option<Answer> {
     let mut answer = None;
-    Modal::new(id).show(ctx, |ui| {
-        ui.set_max_width(460.0);
-        ui.label(RichText::new(title).strong());
-        ui.add_space(6.0);
-        ui.label(label);
-        let edit = ui.text_edit_singleline(text);
-        if ui.memory(|m| m.focused().is_none()) {
-            edit.request_focus();
-        }
-        ui.add_space(8.0);
-        let spec = ButtonBoxSpec::new(&[StandardButton::Ok, StandardButton::Cancel]);
-        let response = ButtonBox::new(&spec).field_first(true).show(ui);
-        if response.rejected {
-            answer = Some(Answer::Cancel);
-        } else if response.accepted {
-            answer = Some(Answer::Text(text.clone()));
-        }
-    });
+    let window = OsWindow::new(title)
+        .id(id)
+        .default_size(caspar_common::os_window::INPUT_DIALOG_SIZE)
+        .fit_content(true)
+        .resizable(false)
+        .modal(true)
+        .show(ctx, |ui| {
+            ui.label(label);
+            let edit = ui.text_edit_singleline(text);
+            if ui.memory(|m| m.focused().is_none()) {
+                edit.request_focus();
+            }
+            ui.add_space(8.0);
+            let spec = ButtonBoxSpec::new(&[StandardButton::Ok, StandardButton::Cancel]);
+            let response = ButtonBox::new(&spec).field_first(true).show(ui);
+            if response.rejected {
+                answer = Some(Answer::Cancel);
+            } else if response.accepted {
+                answer = Some(Answer::Text(text.clone()));
+            }
+        });
+    if window.close_requested && answer.is_none() {
+        answer = Some(Answer::Cancel);
+    }
     answer
 }

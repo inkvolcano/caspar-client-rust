@@ -392,6 +392,29 @@ impl ServerDownloadDialog {
         dialog
     }
 
+    /// `ServerDownloadDialog::reject` (Close, Esc or the title bar's close):
+    /// asks before stopping a download, refuses while unpacking, otherwise
+    /// closes.
+    pub fn reject(&mut self) -> Action {
+        let busy = self.download.busy;
+        self.reject_while(busy)
+    }
+
+    fn reject_while(&mut self, busy: bool) -> Action {
+        if self.cancel.is_some() {
+            self.ask_stop = true;
+            Action::None
+        } else if busy {
+            self.download.said = Said {
+                text: "Unpacking - this window closes once it is done.".into(),
+                problem: false,
+            };
+            Action::None
+        } else {
+            Action::Close
+        }
+    }
+
     /// The window title.
     pub fn title(&self) -> String {
         self.download.title()
@@ -625,16 +648,7 @@ impl ServerDownloadDialog {
             _ => {}
         }
         if close {
-            if self.cancel.is_some() {
-                self.ask_stop = true;
-            } else if busy {
-                self.download.said = Said {
-                    text: "Unpacking - this window closes once it is done.".into(),
-                    problem: false,
-                };
-            } else {
-                action = Action::Close;
-            }
+            action = self.reject_while(busy);
         }
 
         if let Some(text) = self.ask_install.clone() {

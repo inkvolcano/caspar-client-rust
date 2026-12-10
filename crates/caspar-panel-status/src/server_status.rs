@@ -1637,26 +1637,37 @@ impl ServerStatusPanel {
                 channel,
                 mut minutes,
             } => {
-                let modal = egui::Modal::new(ui.scope_id().with("timed-lock")).show(&ctx, |ui| {
-                    ui.heading("Timed Channel Lock");
-                    ui.label(format!("Lock Ch{channel} for how many minutes?"));
-                    ui.add(egui::DragValue::new(&mut minutes).range(1..=120));
-                    // QInputDialog::getInt: OK | Cancel in the platform's
-                    // order, the spin box has focus, Enter is OK, Esc Cancel.
-                    use caspar_common::button_box::{ButtonBoxSpec, StandardButton};
-                    let spec = ButtonBoxSpec::new(&[StandardButton::Ok, StandardButton::Cancel]);
-                    let r = caspar_common::dialog::ButtonBox::new(&spec)
-                        .field_first(true)
-                        .show(ui);
-                    if r.accepted {
-                        Some(true)
-                    } else if r.rejected {
-                        Some(false)
-                    } else {
-                        None
-                    }
-                });
-                match modal.inner {
+                let modal = caspar_common::os_window::OsWindow::new("Timed Channel Lock")
+                    .id(ui.scope_id().with("timed-lock"))
+                    .default_size(caspar_common::os_window::INPUT_DIALOG_SIZE)
+                    .fit_content(true)
+                    .resizable(false)
+                    .modal(true)
+                    .show(&ctx, |ui| {
+                        ui.label(format!("Lock Ch{channel} for how many minutes?"));
+                        ui.add(egui::DragValue::new(&mut minutes).range(1..=120));
+                        // QInputDialog::getInt: OK | Cancel in the platform's
+                        // order, the spin box has focus, Enter is OK, Esc Cancel.
+                        use caspar_common::button_box::{ButtonBoxSpec, StandardButton};
+                        let spec =
+                            ButtonBoxSpec::new(&[StandardButton::Ok, StandardButton::Cancel]);
+                        let r = caspar_common::dialog::ButtonBox::new(&spec)
+                            .field_first(true)
+                            .show(ui);
+                        if r.accepted {
+                            Some(true)
+                        } else if r.rejected {
+                            Some(false)
+                        } else {
+                            None
+                        }
+                    });
+                let answer = if modal.close_requested {
+                    modal.inner.or(Some(false))
+                } else {
+                    modal.inner
+                };
+                match answer {
                     Some(true) => {
                         self.dialog = None;
                         host.set_timed_channel_lock(&server, channel, minutes * 60);

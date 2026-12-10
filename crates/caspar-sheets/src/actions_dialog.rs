@@ -3,6 +3,7 @@
 //! template, channel and layer, data and action.
 
 use crate::panel::{SheetsActionDef, SheetsTabActions};
+use caspar_common::os_window::OsWindow;
 use egui::{Color32, RichText};
 
 /// The editor's form for one definition (`editDefinition`).
@@ -213,13 +214,13 @@ impl SheetsActionsDialog {
     pub fn show(&mut self, ctx: &egui::Context) -> Option<DialogResult> {
         let mut result = None;
         let mut open = true;
-        egui::Window::new(self.title())
-            .open(&mut open)
+        let window = OsWindow::new(self.title())
             .default_size([620.0, 420.0])
-            .collapsible(false)
+            .modal(true)
             .show(ctx, |ui| {
                 result = self.ui(ui);
             });
+        open &= !window.close_requested;
         if !open {
             result = Some(DialogResult::Cancelled);
         }
@@ -314,9 +315,10 @@ Data format: key=value,key2={COLUMN} \u{2014} sent to the template as componentD
         let Some(form) = self.form.as_mut() else {
             return;
         };
-        egui::Window::new("Edit Action")
-            .collapsible(false)
+        let window = OsWindow::new("Edit Action")
+            .default_size([320.0, 150.0])
             .resizable(false)
+            .modal(true)
             .show(ctx, |ui| {
                 egui::Grid::new("sheets-action-form")
                     .num_columns(2)
@@ -420,6 +422,7 @@ Data format: key=value,key2={COLUMN} \u{2014} sent to the template as componentD
                 accept |= r.accepted;
                 cancel |= r.rejected;
             });
+        cancel |= window.close_requested;
         if accept {
             self.accept_form();
         } else if cancel {

@@ -20,7 +20,7 @@
 use std::path::{Path, PathBuf};
 
 use caspar_common::as_run_log;
-use eframe::egui::{self, Align2};
+use eframe::egui;
 
 use crate::shell::StatusMessage;
 
@@ -181,8 +181,7 @@ impl AsRunExport {
                 .is_some();
             }
             State::Picking { days, chosen } => {
-                let mut open = true;
-                boxed(ctx).open(&mut open).show(ctx, |ui| {
+                let r = input_dialog().show(ctx, |ui| {
                     ui.label("Day to export:");
                     egui::ComboBox::from_id_salt("as-run-day")
                         .selected_text(days.get(*chosen).cloned().unwrap_or_default())
@@ -202,7 +201,7 @@ impl AsRunExport {
                     accepted = r.accepted;
                     close = r.rejected;
                 });
-                close |= !open;
+                close |= r.close_requested;
             }
         }
         if accepted {
@@ -215,11 +214,14 @@ impl AsRunExport {
     }
 }
 
-fn boxed(_ctx: &egui::Context) -> egui::Window<'static> {
-    egui::Window::new(TITLE)
-        .collapsible(false)
+/// `QInputDialog::getItem(this, "Export As-Run Log", ...)`: its own window,
+/// modal.
+fn input_dialog() -> caspar_common::os_window::OsWindow {
+    caspar_common::os_window::OsWindow::new(TITLE)
+        .default_size(caspar_common::os_window::INPUT_DIALOG_SIZE)
+        .fit_content(true)
         .resizable(false)
-        .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
+        .modal(true)
 }
 
 #[cfg(test)]

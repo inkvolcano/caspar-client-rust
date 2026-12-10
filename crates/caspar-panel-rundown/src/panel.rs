@@ -169,9 +169,13 @@ fn custom_delay_dialog(
         return;
     };
     let (tab, mut done, mut ok) = (*tab, false, false);
-    let modal =
-        egui::Modal::new(egui::Id::unique("rundown_auto_loop_custom_delay")).show(ctx, |ui| {
-            ui.heading(custom_delay::TITLE);
+    let window = caspar_common::os_window::OsWindow::new(custom_delay::TITLE)
+        .id(egui::Id::unique("rundown_auto_loop_custom_delay"))
+        .default_size(caspar_common::os_window::INPUT_DIALOG_SIZE)
+        .fit_content(true)
+        .resizable(false)
+        .modal(true)
+        .show(ctx, |ui| {
             ui.label(custom_delay::LABEL);
             let field = ui.add(
                 egui::DragValue::new(value)
@@ -192,7 +196,7 @@ fn custom_delay_dialog(
                 done = true;
             }
         });
-    let _ = modal;
+    done |= window.close_requested;
     if done {
         if ok {
             actions.push(RundownAction::ContextMenu {

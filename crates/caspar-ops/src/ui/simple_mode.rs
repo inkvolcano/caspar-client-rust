@@ -657,24 +657,31 @@ impl SimpleModePanel {
             return;
         };
         let mut done = None;
-        egui::Modal::new(egui::Id::unique("simple-icon")).show(ui.ctx(), |ui| {
-            ui.heading("Button Icon");
-            ui.text_edit_singleline(&mut icon);
-            // SimpleIconDialog's QDialogButtonBox(Ok | Cancel): the field has
-            // focus, Enter presses OK, Esc cancels.
-            let spec = caspar_common::button_box::ButtonBoxSpec::new(&[
-                caspar_common::button_box::StandardButton::Ok,
-                caspar_common::button_box::StandardButton::Cancel,
-            ]);
-            let r = caspar_common::dialog::ButtonBox::new(&spec)
-                .field_first(true)
-                .show(ui);
-            if r.accepted {
-                done = Some(true);
-            } else if r.rejected {
-                done = Some(false);
-            }
-        });
+        // SimpleIconDialog: "Select Icon", `exec()`ed.
+        let window = caspar_common::os_window::OsWindow::new("Select Icon")
+            .id(egui::Id::unique("simple-icon"))
+            .default_size([300.0, 120.0])
+            .modal(true)
+            .show(ui.ctx(), |ui| {
+                ui.text_edit_singleline(&mut icon);
+                // SimpleIconDialog's QDialogButtonBox(Ok | Cancel): the field has
+                // focus, Enter presses OK, Esc cancels.
+                let spec = caspar_common::button_box::ButtonBoxSpec::new(&[
+                    caspar_common::button_box::StandardButton::Ok,
+                    caspar_common::button_box::StandardButton::Cancel,
+                ]);
+                let r = caspar_common::dialog::ButtonBox::new(&spec)
+                    .field_first(true)
+                    .show(ui);
+                if r.accepted {
+                    done = Some(true);
+                } else if r.rejected {
+                    done = Some(false);
+                }
+            });
+        if window.close_requested && done.is_none() {
+            done = Some(false);
+        }
         match done {
             Some(true) => {
                 if let Some(r) = rd(&mut cx.rundown) {

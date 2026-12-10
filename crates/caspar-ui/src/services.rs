@@ -7,6 +7,7 @@
 //! data). Panels read the servers from here: [`Services::servers`],
 //! [`Services::connect`] and [`Services::disconnect`].
 
+use caspar_common::os_window::OsWindow;
 use caspar_core::client::{home_dir, open_database_in, DatabaseSource};
 use caspar_core::events::Event;
 use caspar_core::{ClientCore, ServerState, Subscription};
@@ -293,14 +294,16 @@ impl Services {
         };
         let mut open = true;
         let mut outcome = Outcome::Open;
-        egui::Window::new("Settings")
-            .collapsible(false)
-            // The original's `resize(1000, 740)`.
+        let r = OsWindow::new("Settings")
+            // The original's `resize(1000, 740)` and `setMinimumSize(500, 400)`;
+            // `exec()`ed.
             .default_size([1000.0, 740.0])
-            .open(&mut open)
+            .min_size([500.0, 400.0])
+            .modal(true)
             .show(ctx, |ui| {
                 outcome = dialog.ui(ui, &mut env);
             });
+        open &= !r.close_requested;
         if self.settings_services.testing() {
             ctx.request_repaint_after(std::time::Duration::from_millis(50));
         }

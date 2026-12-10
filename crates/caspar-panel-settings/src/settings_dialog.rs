@@ -16,6 +16,7 @@
 use std::collections::BTreeMap;
 use std::time::Instant;
 
+use caspar_common::os_window::OsWindow;
 use egui::{Color32, ComboBox, DragValue, RichText, ScrollArea, Ui};
 
 use crate::appearance::ChannelColor;
@@ -1061,12 +1062,15 @@ impl SettingsDialog {
             Child::Device(dialog, id) => {
                 let mut open = true;
                 let mut closed = None;
-                egui::Window::new(dialog.form.title())
-                    .collapsible(false)
-                    .open(&mut open)
+                // DeviceDialog.ui: fixed 472x370, `exec()`ed.
+                let r = OsWindow::new(dialog.form.title())
+                    .default_size([472.0, 370.0])
+                    .resizable(false)
+                    .modal(true)
                     .show(ui.ctx(), |ui| {
                         closed = dialog.ui(ui, env.backend, env.services);
                     });
+                open &= !r.close_requested;
                 if closed == Some(Closed::Accepted) {
                     match id {
                         None => {
@@ -1099,12 +1103,15 @@ impl SettingsDialog {
             Child::Osc(dialog, id) => {
                 let mut open = true;
                 let mut closed = None;
-                egui::Window::new(dialog.form.title())
-                    .collapsible(false)
-                    .open(&mut open)
+                // OscOutputDialog.ui: fixed 450x147, `exec()`ed.
+                let r = OsWindow::new(dialog.form.title())
+                    .default_size([450.0, 147.0])
+                    .resizable(false)
+                    .modal(true)
                     .show(ui.ctx(), |ui| {
                         closed = dialog.ui(ui, env.backend);
                     });
+                open &= !r.close_requested;
                 if closed == Some(Closed::Accepted) {
                     match id {
                         None => env.backend.insert_osc_output(&dialog.form.model(0)),
@@ -1117,12 +1124,14 @@ impl SettingsDialog {
             Child::Import(dialog) => {
                 let mut open = true;
                 let mut closed = None;
-                egui::Window::new("Import CasparCG Servers")
-                    .collapsible(false)
-                    .open(&mut open)
+                // ImportDeviceDialog.ui: 680x520, `exec()`ed.
+                let r = OsWindow::new("Import CasparCG Servers")
+                    .default_size([680.0, 520.0])
+                    .modal(true)
                     .show(ui.ctx(), |ui| {
                         closed = dialog.ui(ui);
                     });
+                open &= !r.close_requested;
                 if closed == Some(Closed::Accepted) {
                     for model in dialog.chosen() {
                         env.backend

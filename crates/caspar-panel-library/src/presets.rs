@@ -3,6 +3,7 @@
 //!
 //! The file dialogs are the shell's: it asks for a path and hands it here.
 
+use caspar_common::os_window::OsWindow;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -103,10 +104,11 @@ impl PresetDialog {
         }
 
         let mut result = None;
-        egui::Window::new("Save Preset")
-            .collapsible(false)
+        // PresetDialog.ui: fixed 290x98, `exec()`ed.
+        let window = OsWindow::new("Save Preset")
+            .default_size([290.0, 98.0])
             .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .modal(true)
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     ui.label("Name");
@@ -135,6 +137,9 @@ impl PresetDialog {
                     result = Some(self.reject());
                 }
             });
+        if window.close_requested && result.is_none() {
+            result = Some(self.reject());
+        }
         result
     }
 }

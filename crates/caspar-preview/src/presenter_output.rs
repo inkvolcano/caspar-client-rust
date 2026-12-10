@@ -9,12 +9,15 @@
 
 use crate::services::presenter_output_rules as rules;
 use crate::services::{Services, Settings};
+use caspar_common::os_window::OsWindow;
 use egui::Ui;
 
 /// The dialog's title.
 pub const TITLE: &str = "Presenter View On A Channel";
 /// The dialog's width.
 pub const WIDTH: f32 = 560.0;
+/// The height Qt's `resize(560, 0)` settles at (the layout's size hint).
+pub const HEIGHT: f32 = 330.0;
 /// Qt's dialog margins and the spacing between its rows.
 const MARGIN: f32 = 11.0;
 const SPACING: f32 = 6.0;
@@ -384,16 +387,17 @@ impl PresenterOutputDialog {
     /// Show the dialog as a window. False once it has been closed.
     pub fn show(&mut self, ctx: &egui::Context) -> bool {
         let mut open = self.open;
-        egui::Window::new(TITLE)
-            .open(&mut open)
-            .collapsible(false)
+        let window = OsWindow::new(TITLE)
+            .default_size([WIDTH, HEIGHT])
             .resizable(false)
-            .frame(Self::frame(&ctx.global_style()))
-            .default_width(WIDTH)
+            .margin(0)
             .show(ctx, |ui| {
-                ui.set_width(WIDTH - 2.0 * MARGIN);
-                self.ui(ui);
+                Self::frame(&ctx.global_style()).show(ui, |ui| {
+                    ui.set_width(WIDTH - 2.0 * MARGIN);
+                    self.ui(ui);
+                });
             });
+        open &= !window.close_requested;
         self.open &= open;
         self.open
     }

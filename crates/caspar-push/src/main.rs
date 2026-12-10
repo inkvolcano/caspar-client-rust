@@ -8,6 +8,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 #![forbid(unsafe_code)]
 
+use caspar_common::os_window::OsWindow;
 use caspar_push::assignments::AssignmentsDialog;
 use caspar_push::http::Network;
 use caspar_push::job::human_bytes;
@@ -340,11 +341,10 @@ impl App {
 
         let mut close = false;
         let mut open = true;
-        egui::Window::new(dialog.title.clone())
+        let window = OsWindow::new(dialog.title.clone())
             .id(egui::Id::unique("assignments"))
             .default_size([760.0, 460.0])
-            .collapsible(false)
-            .open(&mut open)
+            .modal(true)
             .show(ctx, |ui| {
                 ui.label(
                     RichText::new(
@@ -439,30 +439,39 @@ impl App {
                     });
                 });
             });
+        open &= !window.close_requested;
 
         // The machine name, asked as QInputDialog asked it.
         if let Some(name) = self.machine_name.as_mut() {
             let mut done = None;
-            egui::Modal::new(egui::Id::unique("add_machine")).show(ctx, |ui| {
-                ui.heading("Add machine");
-                ui.label("Machine name, exactly as that computer reports it:");
-                let edit = ui.text_edit_singleline(name);
-                if ui.memory(|m| m.focused().is_none()) {
-                    edit.request_focus();
-                }
-                // QInputDialog::getText: OK | Cancel in the platform's order,
-                // Enter is OK, Esc cancels.
-                use caspar_common::button_box::{ButtonBoxSpec, StandardButton};
-                let spec = ButtonBoxSpec::new(&[StandardButton::Ok, StandardButton::Cancel]);
-                let r = caspar_common::dialog::ButtonBox::new(&spec)
-                    .field_first(true)
-                    .show(ui);
-                if r.accepted {
-                    done = Some(true);
-                } else if r.rejected {
-                    done = Some(false);
-                }
-            });
+            let window = OsWindow::new("Add machine")
+                .id(egui::Id::unique("add_machine"))
+                .default_size([340.0, 110.0])
+                .fit_content(true)
+                .resizable(false)
+                .modal(true)
+                .show(ctx, |ui| {
+                    ui.label("Machine name, exactly as that computer reports it:");
+                    let edit = ui.text_edit_singleline(name);
+                    if ui.memory(|m| m.focused().is_none()) {
+                        edit.request_focus();
+                    }
+                    // QInputDialog::getText: OK | Cancel in the platform's order,
+                    // Enter is OK, Esc cancels.
+                    use caspar_common::button_box::{ButtonBoxSpec, StandardButton};
+                    let spec = ButtonBoxSpec::new(&[StandardButton::Ok, StandardButton::Cancel]);
+                    let r = caspar_common::dialog::ButtonBox::new(&spec)
+                        .field_first(true)
+                        .show(ui);
+                    if r.accepted {
+                        done = Some(true);
+                    } else if r.rejected {
+                        done = Some(false);
+                    }
+                });
+            if window.close_requested && done.is_none() {
+                done = Some(false);
+            }
             match done {
                 Some(true) => {
                     let typed = name.clone();

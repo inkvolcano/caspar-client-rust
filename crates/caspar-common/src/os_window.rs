@@ -1,0 +1,416 @@
+//! A dialog in its own system window, as every Qt dialog of the C++ client
+//! is: the operating system's title bar and frame, its own entry in the
+//! window list, movable off the main window, and the dialog's background
+//! from the stylesheet with nothing of egui's window chrome around it.
+//!
+//! [`OsWindow`] shows the dialog as an immediate egui viewport. Where egui
+//! cannot open a second native window (`Context::embed_viewports`, as in
+//! `egui_kittest` tests or a backend without viewports) it draws the same
+//! dialog as an `egui::Window` with the id an `egui::Window` of that title
+//! has always had, so tests that look windows up by id keep working.
+//!
+//! What Qt does and this follows:
+//! - a new dialog opens centred over the window that opened it
+//!   (`QDialog::adjustPosition`), at its `.ui` size; a fixed-size dialog
+//!   (`setFixedSize`, `QLayout::SetFixedSize`) cannot be resized;
+//! - the title bar's close button is the dialog's reject: the caller sees
+//!   [`OsWindowResponse::close_requested`] and decides; a dialog that must
+//!   not close that way (a download running) keeps its window by not
+//!   closing (the request is cancelled for it);
+//! - a modal dialog (`exec()`) blocks the window behind it: clicks there do
+//!   nothing but bring the dialog to the front, and that window's shortcuts
+//!   stand aside ([`crate::dialog::exec_open`]).
+
+use egui::{Context, Id, Pos2, Rect, Ui, Vec2, ViewportBuilder, ViewportClass, ViewportId};
+
+/// The size Qt gives a `QInputDialog` with one short field (label, field,
+/// OK and Cancel), in points.
+pub const INPUT_DIALOG_SIZE: Vec2 = Vec2::new(260.0, 110.0);
+
+/// The margin Qt's style gives a top-level window's layout
+/// (`PM_DefaultTopLevelMargin`, 11 px), which the client's dialogs keep.
+pub const TOP_LEVEL_MARGIN: i8 = 11;
+
+/// The widest a [`OsWindow::fit_content`] window lays its contents out.
+pub const FIT_MAX_WIDTH: f32 = 1000.0;
+
+/// One dialog window; build it every pass the dialog is open.
+#[must_use = "call show()"]
+pub struct OsWindow {
+    title: String,
+    id: Option<Id>,
+    size: Option<Vec2>,
+    min_size: Option<Vec2>,
+    resizable: bool,
+    modal: bool,
+    keep_on_close: bool,
+    at: Option<Pos2>,
+    margin: i8,
+    fit: bool,
+}
+
+/// What [`OsWindow::show`] gives back.
+pub struct OsWindowResponse<R> {
+    /// What the dialog's contents returned.
+    pub inner: R,
+    /// The title bar's close button (or Alt+F4, or the window list's close)
+    /// was pressed this pass: Qt's `reject()` / `closeEvent`.
+    pub close_requested: bool,
+    /// The dialog is in a system window of its own (false when embedded).
+    pub native: bool,
+}
+
+impl OsWindow {
+    /// A dialog with this window title. The title also identifies the
+    /// window, as `egui::Window::new(title)` does; use [`Self::id`] when two
+    /// can be open with the same title.
+    pub fn new(title: impl Into<String>) -> Self {
+        OsWindow {
+            title: title.into(),
+            id: None,
+            size: None,
+            min_size: None,
+            resizable: true,
+            modal: false,
+            keep_on_close: false,
+            at: None,
+            margin: TOP_LEVEL_MARGIN,
+            fit: false,
+        }
+    }
+
+    /// Identifies the window by `id` instead of its title.
+    pub fn id(mut self, id: Id) -> Self {
+        self.id = Some(id);
+        self
+    }
+
+    /// The size the dialog opens at (its `.ui` geometry or `resize()`), in
+    /// points.
+    pub fn default_size(mut self, size: impl Into<Vec2>) -> Self {
+        self.size = Some(size.into());
+        self
+    }
+
+    /// The smallest size the window can be made.
+    pub fn min_size(mut self, size: impl Into<Vec2>) -> Self {
+        self.min_size = Some(size.into());
+        self
+    }
+
+    /// Whether the frame can be dragged to another size (`false` for a
+    /// `setFixedSize` dialog or a message box).
+    pub fn resizable(mut self, resizable: bool) -> Self {
+        self.resizable = resizable;
+        self
+    }
+
+    /// The original `exec()`s it: the window behind is blocked while it is
+    /// open.
+    pub fn modal(mut self, modal: bool) -> Self {
+        self.modal = modal;
+        self
+    }
+
+    /// The title bar's close button does not close the window by itself: the
+    /// caller still sees `close_requested`, but the window stays unless the
+    /// caller stops showing it (a running download, `closeEvent` ignored).
+    pub fn keep_on_close(mut self, keep: bool) -> Self {
+        self.keep_on_close = keep;
+        self
+    }
+
+    /// Opens with its top-left corner at `at` in the opening window's
+    /// content (points), instead of centred: a dialog placed beside what it
+    /// edits (`DialogPosition`).
+    pub fn at(mut self, at: Option<Pos2>) -> Self {
+        self.at = at;
+        self
+    }
+
+    /// The margin around the contents (default [`TOP_LEVEL_MARGIN`]); 0 for a
+    /// dialog that draws its own frame.
+    pub fn margin(mut self, margin: i8) -> Self {
+        self.margin = margin;
+        self
+    }
+
+    /// The window takes the size of what it shows, as a Qt dialog with a
+    /// `SetFixedSize`/size-hint layout does (`QMessageBox`, `QInputDialog`):
+    /// [`Self::default_size`] is only the first guess.
+    pub fn fit_content(mut self, fit: bool) -> Self {
+        self.fit = fit;
+        self
+    }
+
+    fn egui_id(&self) -> Id {
+        // `egui::Window::new(title)`'s own id.
+        self.id
+            .unwrap_or_else(|| Id::unique(Some(self.title.as_str())))
+    }
+
+    /// The viewport id of the dialog's system window.
+    pub fn viewport_id(&self) -> ViewportId {
+        viewport_id(self.egui_id())
+    }
+
+    /// Shows the dialog this pass and draws its contents with `add_contents`.
+    pub fn show<R>(
+        self,
+        ctx: &Context,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> OsWindowResponse<R> {
+        let id = self.egui_id();
+        if self.modal {
+            crate::dialog::mark_exec(ctx);
+        }
+        if ctx.embed_viewports() {
+            return self.show_embedded(ctx, id, add_contents);
+        }
+        let viewport = viewport_id(id);
+        let fitted_key = id.with("os-window-fitted");
+        let fitted = if self.fit {
+            ctx.data(|d| d.get_temp::<Vec2>(fitted_key))
+        } else {
+            None
+        };
+        let size = fitted.or(self.size).unwrap_or(Vec2::new(400.0, 300.0));
+        // Centred over the window that opened it, once: after that the
+        // operator may move it, and the builder must stay the same for egui
+        // not to move it back.
+        let position_key = id.with("os-window-position");
+        let position = match ctx.data(|d| d.get_temp::<Pos2>(position_key)) {
+            Some(position) => position,
+            None => {
+                let position = match (self.at, ctx.input(|i| i.viewport().inner_rect)) {
+                    (Some(at), Some(inner)) => inner.min + at.to_vec2(),
+                    _ => centred(ctx.input(|i| i.viewport().outer_rect), size),
+                };
+                ctx.data_mut(|d| d.insert_temp(position_key, position));
+                position
+            }
+        };
+        let mut builder = ViewportBuilder::default()
+            .with_title(self.title.clone())
+            .with_inner_size(size)
+            .with_position(position)
+            .with_resizable(self.resizable)
+            .with_minimize_button(false)
+            .with_maximize_button(self.resizable);
+        if let Some(min) = self.min_size {
+            builder = builder.with_min_inner_size(min);
+        } else if !self.resizable && !self.fit {
+            builder = builder.with_min_inner_size(size).with_max_inner_size(size);
+        }
+        let keep_on_close = self.keep_on_close;
+        let margin = self.margin;
+        let fit = self.fit;
+        let mut add_contents = Some(add_contents);
+        let (inner, close_requested, native) =
+            ctx.show_viewport_immediate(viewport, builder, |ui, class| {
+                let close = ui.input(|i| i.viewport().close_requested());
+                if close && keep_on_close {
+                    ui.ctx()
+                        .send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                }
+                let native = class != ViewportClass::EmbeddedWindow;
+                let inner = egui::CentralPanel::default()
+                    .frame(
+                        egui::Frame::new()
+                            .fill(ui.visuals().window_fill)
+                            .inner_margin(egui::Margin::same(margin)),
+                    )
+                    .show(ui, |ui| {
+                        let add = add_contents.take().expect("drawn once a pass");
+                        if !fit {
+                            let inner = add(ui);
+                            return (inner, ui.min_rect().size());
+                        }
+                        // Lay out at the contents' own size, not the
+                        // window's, so the window can grow or shrink to it.
+                        let room = Rect::from_min_size(
+                            ui.min_rect().min,
+                            Vec2::new(FIT_MAX_WIDTH, f32::INFINITY),
+                        );
+                        let mut child = ui.new_child(
+                            egui::UiBuilder::new()
+                                .max_rect(room)
+                                .layout(egui::Layout::top_down(egui::Align::Min)),
+                        );
+                        let inner = add(&mut child);
+                        (inner, child.min_rect().size())
+                    })
+                    .inner;
+                let (inner, used) = inner;
+                if fit {
+                    let want = (used + Vec2::splat(2.0 * f32::from(margin))).round();
+                    if (want - size).abs().max_elem() >= 1.0 {
+                        // Centred again at the size it settles at.
+                        ui.ctx().data_mut(|d| {
+                            d.insert_temp(fitted_key, want);
+                            d.remove::<Pos2>(position_key);
+                        });
+                        ui.ctx().request_repaint();
+                    }
+                }
+                (inner, close, native)
+            });
+        if self.modal && native {
+            block_parent(ctx, id, viewport);
+        }
+        if close_requested && !keep_on_close {
+            forget(ctx, id);
+        }
+        OsWindowResponse {
+            inner,
+            close_requested,
+            native,
+        }
+    }
+
+    fn show_embedded<R>(
+        self,
+        ctx: &Context,
+        id: Id,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> OsWindowResponse<R> {
+        if self.fit && self.modal {
+            // A message box or input box: a modal over the window, its title
+            // in bold at the top, no close button (the box answers Esc).
+            let title = self.title;
+            let inner = egui::Modal::new(id)
+                .show(ctx, |ui| {
+                    ui.label(egui::RichText::new(title).strong());
+                    ui.add_space(6.0);
+                    add_contents(ui)
+                })
+                .inner;
+            return OsWindowResponse {
+                inner,
+                close_requested: false,
+                native: false,
+            };
+        }
+        let mut open = true;
+        let mut window = egui::Window::new(self.title.as_str())
+            .id(id)
+            .collapsible(false)
+            .resizable(self.resizable)
+            .open(&mut open);
+        if let Some(size) = self.size {
+            window = window.default_size(size);
+        }
+        if let Some(min) = self.min_size {
+            window = window.min_size(min);
+        }
+        if let Some(at) = self.at {
+            window = window.current_pos(at);
+        }
+        let inner = window.show(ctx, add_contents).and_then(|r| r.inner);
+        OsWindowResponse {
+            inner: inner.expect("an open window draws its contents"),
+            close_requested: !open,
+            native: false,
+        }
+    }
+}
+
+/// The viewport id of the dialog window identified by `id`.
+pub fn viewport_id(id: Id) -> ViewportId {
+    ViewportId::from_hash_of(("caspar-os-window", id))
+}
+
+/// Forgets where a dialog was, so it opens centred again next time (Qt
+/// creates a new dialog each time). Called when the dialog closes.
+pub fn forget(ctx: &Context, id: Id) {
+    ctx.data_mut(|d| {
+        d.remove::<Pos2>(id.with("os-window-position"));
+        d.remove::<Vec2>(id.with("os-window-fitted"));
+    });
+}
+
+/// Where a window of `size` sits centred over `parent` (the outer rect of
+/// the window that opens it); the top-left of the screen when that is not
+/// known.
+pub fn centred(parent: Option<Rect>, size: Vec2) -> Pos2 {
+    match parent {
+        Some(parent) => {
+            let at = parent.center() - size / 2.0;
+            Pos2::new(
+                at.x.max(parent.min.x).round(),
+                at.y.max(parent.min.y).round(),
+            )
+        }
+        None => Pos2::new(100.0, 100.0),
+    }
+}
+
+/// While a modal dialog is open, the window behind it takes no clicks: a
+/// click there raises the dialog, as Qt's application-modal block does.
+fn block_parent(ctx: &Context, id: Id, viewport: ViewportId) {
+    let screen = ctx.content_rect();
+    let clicked = egui::Area::new(id.with("os-window-block"))
+        .order(egui::Order::Foreground)
+        .fixed_pos(screen.min)
+        .show(ctx, |ui| {
+            let (_, response) =
+                ui.allocate_exact_size(screen.size(), egui::Sense::click_and_drag());
+            response.clicked() || response.drag_started()
+        })
+        .inner;
+    if clicked {
+        ctx.send_viewport_cmd_to(viewport, egui::ViewportCommand::Focus);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_dialog_opens_centred_over_its_window() {
+        let parent = Rect::from_min_size(Pos2::new(100.0, 50.0), Vec2::new(1200.0, 800.0));
+        assert_eq!(
+            centred(Some(parent), Vec2::new(400.0, 200.0)),
+            Pos2::new(500.0, 350.0)
+        );
+        // Bigger than the window: its top-left corner, as Qt keeps the
+        // title bar reachable.
+        assert_eq!(
+            centred(Some(parent), Vec2::new(1400.0, 900.0)),
+            Pos2::new(100.0, 50.0)
+        );
+    }
+
+    #[test]
+    fn embedded_it_is_the_window_it_always_was() {
+        let ctx = Context::default();
+        let mut close = None;
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let r = OsWindow::new("About CasparCG Client").show(ui.ctx(), |ui| {
+                ui.label("text");
+                7
+            });
+            assert_eq!(r.inner, 7);
+            assert!(!r.native);
+            close = Some(r.close_requested);
+        });
+        out.textures_delta.clear();
+        assert_eq!(close, Some(false));
+        assert!(ctx
+            .memory(|m| m.area_rect(Id::unique(Some("About CasparCG Client"))))
+            .is_some());
+    }
+
+    #[test]
+    fn a_modal_dialog_makes_the_window_behind_stand_aside() {
+        let ctx = Context::default();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let _ = OsWindow::new("Auto-Loop Delay")
+                .modal(true)
+                .show(ui.ctx(), |_| {});
+        });
+        out.textures_delta.clear();
+        assert!(crate::dialog::exec_open(&ctx));
+    }
+}

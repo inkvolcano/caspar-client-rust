@@ -44,6 +44,8 @@ pub mod meter_ballistics;
 pub mod ndi_input_rules;
 pub mod ograf_library;
 pub mod ograf_manifest;
+#[cfg(feature = "egui")]
+pub mod os_window;
 pub mod panel_fit;
 pub mod panel_layout_menu;
 pub mod panel_placement;
