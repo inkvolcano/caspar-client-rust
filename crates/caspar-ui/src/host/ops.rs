@@ -680,6 +680,20 @@ impl Target<'_> {
 }
 
 impl<'a> ShellRundown<'a> {
+    /// Check Before Going Live's Show (`ReadinessDialog::showSelected`):
+    /// `setCurrentItem(item)` and `scrollToItem(item)` on the rundown tree,
+    /// which opens collapsed groups around the row and scrolls to it even
+    /// when it was current already (item 424).
+    pub fn show_row(&mut self, item: OpsId) {
+        OpsRundown::set_current(self, Some(item));
+        if self.gone() {
+            return;
+        }
+        if let Some(id) = self.id(item) {
+            self.target.edit(|r| r.scroll_to(id));
+        }
+    }
+
     /// The active rundown over the view model.
     pub fn new(vm: &'a mut CoreRundownVm, playout: &'a mut Vec<OpsPlayout>) -> Self {
         let tab = shown_tab(vm);
@@ -856,10 +870,14 @@ impl OpsRundown for ShellRundown<'_> {
     /// `reloadRundown()` (Rundown Versions' Put Back): Rundown > Reload
     /// Rundown, run by the shell.
     fn reload(&mut self) {
-        // Rundown > Reload acts on the tab in front: only for a view of it.
+        // The tab in front is Rundown > Reload Rundown's (which also
+        // downloads a repository rundown again); another tab is read again
+        // on its own, as the C++ reloads the dialog's own tab.
         if let Target::Vm { vm, tab } = &mut self.target {
             if vm.active_tab() == Some(*tab) {
                 vm.push_shell_command(crate::menu::Command::ReloadRundown);
+            } else if vm.workspace().tab(*tab).is_some() {
+                vm.push_tab_reload(*tab);
             }
         }
     }
@@ -1217,6 +1235,10 @@ pub struct OpsHost {
     readiness_focus: Option<Option<egui::Id>>,
     /// Rundown versions, while open.
     pub versions: Option<RundownVersionsWindow>,
+    /// The tab Rundown Versions was opened for (the C++ dialog's
+    /// `QPointer<RundownTreeWidget>`): Put Back writes and reloads that one,
+    /// whichever tab is in front.
+    pub versions_tab: Option<TabId>,
     /// Time triggers.
     pub time_triggers: TimeTriggers,
     /// The Sheets the readiness check reads; set once the Sheets host is up.
@@ -1322,6 +1344,7 @@ impl OpsHost {
             readiness: None,
             readiness_focus: None,
             versions: None,
+            versions_tab: None,
             time_triggers: TimeTriggers::new(),
             sheets_link: None,
             sheet_reads: Vec::new(),
@@ -1532,9 +1555,13 @@ impl OpsHost {
                 }
             }
             Command::RundownVersions => {
-                let rundown = ShellRundown::new(vm, &mut ops.playout);
+                let tab = shown_tab(vm);
+                let rundown = ShellRundown::for_tab(vm, tab, &mut ops.playout);
                 match RundownVersions::open_for(&rundown, &shell.config) {
-                    Some(model) => ops.versions = Some(RundownVersionsWindow::new(model)),
+                    Some(model) => {
+                        ops.versions = Some(RundownVersionsWindow::new(model));
+                        ops.versions_tab = Some(tab);
+                    }
                     // `QMessageBox::information(parent, "Rundown Versions", ...)`.
                     None => shell
                         .notices
@@ -1733,7 +1760,7 @@ impl OpsHost {
         if let Some(window) = self.readiness.as_mut() {
             let mut again = false;
             if let Some(item) = window.show(ctx, Some(&rundown), &mut again) {
-                rundown.set_current(Some(item));
+                rundown.show_row(item);
                 self.simple.grid.item_selected(Some(item));
                 // `ReadinessDialog::showSelected`: `tree->window()->activateWindow()`,
                 // so the keys go to the rundown, not the check (item 428).
@@ -1765,7 +1792,10 @@ impl OpsHost {
                 self.readiness_focus = None;
             }
         }
+        drop(rundown);
         if let Some(window) = self.versions.as_mut() {
+            let tab = self.versions_tab.unwrap_or_else(|| shown_tab(vm));
+            let mut rundown = ShellRundown::for_tab(vm, tab, &mut self.playout);
             if let Some(folder) = window.show(
                 ctx,
                 &mut rundown,
@@ -1780,10 +1810,10 @@ impl OpsHost {
             }
             if !window.open {
                 self.versions = None;
+                self.versions_tab = None;
             }
         }
         let _ = &mut config;
-        drop(rundown);
         if activate_main {
             // The check stops holding the keys: F2 and the other window
             // shortcuts work at once, as after Qt's activateWindow().
@@ -2277,6 +2307,28 @@ mod tests {
         );
     }
 
+    /// Put Back for the tab Rundown Versions was opened for reloads that
+    /// tab even when another one is in front (the C++ dialog's own
+    /// RundownTreeWidget), not the front tab.
+    #[test]
+    fn put_back_reloads_the_versions_tab_not_the_front_one() {
+        let (_, mut hosted) = setup();
+        let mut playout = Vec::new();
+        let vm = &mut hosted.rundown.model;
+        let first = vm.active_tab().expect("a tab");
+        vm.workspace_mut().open_rundown("/shows/Other.xml");
+        vm.settle();
+        assert_ne!(vm.active_tab(), Some(first), "the new tab is in front");
+        vm.take_shell_commands();
+        vm.take_tab_reloads();
+        {
+            let mut rundown = ShellRundown::for_tab(vm, first, &mut playout);
+            OpsRundown::reload(&mut rundown);
+        }
+        assert!(vm.take_shell_commands().is_empty());
+        assert_eq!(vm.take_tab_reloads(), vec![first]);
+    }
+
     #[test]
     fn the_rundown_reads_through_to_caspar_ops() {
         let (_, mut hosted) = setup();
@@ -2295,6 +2347,45 @@ mod tests {
         assert!(group.is_group());
         assert_eq!(rundown.children(Some(top[1].raw())).len(), 2);
         assert_eq!(rundown.path(), crate::rundown_vm::NEW_RUNDOWN);
+    }
+
+    /// `ReadinessDialog::showSelected` ends in `scrollToItem(item)` on the
+    /// rundown tree: a row in a collapsed group opens the group, and the
+    /// tree is asked to scroll even when the row was current already.
+    #[test]
+    fn readiness_show_opens_the_group_and_scrolls_to_the_row() {
+        let (_, mut hosted) = setup();
+        let mut playout = Vec::new();
+        let vm = &mut hosted.rundown.model;
+        let tree = vm.rundown().tree();
+        let group = tree
+            .all()
+            .into_iter()
+            .find(|&id| tree.is_group(id) && !tree.children(Some(id)).is_empty())
+            .expect("the demo rundown has a group with rows");
+        let row = tree.children(Some(group))[0];
+        vm.edit(|r| r.set_expanded(group, false));
+        vm.take_effects();
+        for _ in 0..2 {
+            {
+                let mut rundown = ShellRundown::new(vm, &mut playout);
+                rundown.show_row(row.raw());
+            }
+            assert!(vm.rundown().tree().node(group).expanded);
+            assert_eq!(vm.rundown().current(), Some(row));
+            let scrolls: Vec<_> = vm
+                .take_effects()
+                .into_iter()
+                .filter(|(_, e)| matches!(e, caspar_rundown::Effect::ScrollTo { .. }))
+                .collect();
+            assert!(
+                matches!(
+                    scrolls.as_slice(),
+                    [(_, caspar_rundown::Effect::ScrollTo { item, hint: caspar_rundown::ScrollHint::EnsureVisible })] if *item == row
+                ),
+                "{scrolls:?}"
+            );
+        }
     }
 
     #[test]

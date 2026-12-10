@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::banks::{RundownId, TriggerBanks};
-use crate::effect::Effect;
+use crate::effect::{Effect, ScrollHint};
 use crate::item::{ItemData, RundownCommand};
 use crate::playout_engine::AutoPlayQueue;
 use crate::repository::RepositoryChange;
@@ -276,8 +276,17 @@ impl<C: RundownCommand> Rundown<C> {
         if !self.tree.contains(item) {
             return;
         }
+        self.scroll_to_with(item, ScrollHint::EnsureVisible);
+    }
+
+    /// `QTreeWidget::scrollToItem(item, hint)`: as [`Self::scroll_to`], with
+    /// the hint the tree places the row by.
+    pub fn scroll_to_with(&mut self, item: ItemId, hint: ScrollHint) {
+        if !self.tree.contains(item) {
+            return;
+        }
         self.expand_parents(item);
-        self.effects.push(Effect::ScrollTo { item });
+        self.effects.push(Effect::ScrollTo { item, hint });
     }
 
     /// The part of `QTreeView::scrollTo` that changes the rundown: every
@@ -485,7 +494,14 @@ impl<C: RundownCommand> Rundown<C> {
                 previous,
             });
         }
-        self.scroll_to(target);
+        self.scroll_to_with(
+            target,
+            if bottom {
+                ScrollHint::PositionAtBottom
+            } else {
+                ScrollHint::PositionAtTop
+            },
+        );
     }
 
     // ----- disabled -----
