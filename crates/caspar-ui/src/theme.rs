@@ -417,11 +417,7 @@ impl Palette {
         dock.tab_bar.bg_fill = c(self.window);
         dock.tab_bar.hline_color = c(self.pane_line);
         dock.tab_bar.corner_radius = CornerRadius::ZERO;
-        // 21 px at the default 12 px font, as the original's tab bar; taller
-        // with a larger font so the titles are not cut (Open Sans' line
-        // height is 1.36 em).
-        let body = TextStyle::Body.resolve(style).size;
-        dock.tab_bar.height = (body * 1.37 + 5.0).round().max(21.0);
+        dock.tab_bar.height = tab_bar_height(style);
         dock.separator.width = 4.0;
         dock.separator.color_idle = c(self.window);
         dock.separator.color_hovered = c(self.border);
@@ -451,6 +447,14 @@ impl Palette {
         dock.overlay.selection_color = c(self.selection);
         dock
     }
+}
+
+/// The dock tab bar's height: 21 px at the default 12 px font, as the
+/// original's tab bar; taller with a larger font so the titles are not cut
+/// (Open Sans' line height is 1.36 em).
+pub fn tab_bar_height(style: &egui::Style) -> f32 {
+    let body = TextStyle::Body.resolve(style).size;
+    (body * 1.37 + 5.0).round().max(21.0)
 }
 
 /// Paints a stylesheet brush over `rect`: solid, or the real linear gradient

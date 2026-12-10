@@ -787,6 +787,24 @@ Severity:
 - **Rust:** divides (`caspar_onair::osc::frames_per_second`, caspar-onair
   `DIFFERENCES.md`).
 
+## 54. Light theme: the stylesheets are not in the build
+
+- **Where:** `src/Widgets/CMakeLists.txt` adds `Stylesheets/Curve/*` and
+  `Stylesheets/Flat/*` to the widgets resources but not `Stylesheets/Light/*`
+  (`Widgets.qrc`, which the CMake build does not use, lists all three).
+- **Effect:** with Theme = Light, `loadStyleSheets` finds no Light files and
+  applies only the `QWidget { font-size }` line: the client is drawn in plain
+  Fusion, not the Light theme.
+- **Reproduce:** `tests/visual/library/cpp/harness.cpp` with
+  `HARNESS_DEBUG=1` and theme Light prints a 29-character stylesheet (Flat:
+  36,458).
+- **Fix in C++:** add the three `Stylesheets/Light/*.css` files to the
+  resource list in `Widgets/CMakeLists.txt`.
+- **Rust:** the stylesheets are embedded for all three themes, so Light looks
+  as its stylesheets say. Even with the files in, Light draws the Library's
+  Tools category labels white on white (`docs/visual/library.md`). Found by
+  the visual parity run (item 183).
+
 ## Kept up to date
 
 Add a note here whenever a crate's deliberate differences (in its
