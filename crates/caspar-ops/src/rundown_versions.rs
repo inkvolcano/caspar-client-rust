@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 use chrono::NaiveDateTime;
 
 use crate::host::{status, ConfigStore, OpsEvent, Rundown, DEFAULT_RUNDOWN_NAME};
-use crate::rules::qt::to_int;
 use caspar_common::rundown_versions as rules;
+use qtcompat::to_int_or_zero as to_int;
 
 /// Settings > Rundown versions kept (build 314), 10 unless set.
 pub fn versions_kept(config: &dyn ConfigStore) -> usize {

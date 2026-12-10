@@ -89,8 +89,8 @@ impl ChromaCommand {
 
     pub(crate) fn write_own(&self, writer: &mut XmlWriter) {
         writer.write_text_element("key", &self.key);
-        writer.write_text_element("spread", &qt::number_f32(self.spread));
-        writer.write_text_element("spill", &qt::number_f32(self.spill));
-        writer.write_text_element("threshold", &qt::number_f32(self.threshold));
+        writer.write_text_element("spread", &qtcompat::fmt_g(f64::from(self.spread)));
+        writer.write_text_element("spill", &qtcompat::fmt_g(f64::from(self.spill)));
+        writer.write_text_element("threshold", &qtcompat::fmt_g(f64::from(self.threshold)));
     }
 }

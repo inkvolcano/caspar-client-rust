@@ -67,12 +67,15 @@ fn the_status_follows_a_drop_and_the_client_reconnects_five_seconds_later_and_re
     core.start();
 
     // Connected, asked for everything, and the status shows it.
+    let mut connected_at = None;
     for expected in GREETING {
         let line = network
             .block_on(server.next_line(Duration::from_secs(5)))
             .expect("the greeting");
         assert_eq!((line.connection, line.text.as_str()), (1, expected));
+        connected_at.get_or_insert(line.at);
     }
+    let connected_at = connected_at.unwrap();
     wait_until(
         "the status to show the server",
         Duration::from_secs(5),
@@ -100,14 +103,17 @@ fn the_status_follows_a_drop_and_the_client_reconnects_five_seconds_later_and_re
     }
 
     // Back after the original's five seconds, not sooner, and it reloads
-    // everything as on the first connection.
+    // everything as on the first connection. The five seconds are the one
+    // reconnect timer started with the attempt that connected (the drop
+    // comes well within them), so they count from the connection.
     wait_until("the reconnect", Duration::from_secs(8), || {
         quick("servers()", || core.servers())[0].connected
     });
-    let took = dropped.elapsed();
+    let took = connected_at.elapsed();
     assert!(
         took >= Duration::from_millis(4900) && took <= Duration::from_millis(6500),
-        "reconnected {took:?} after the drop"
+        "reconnected {took:?} after connecting ({:?} after the drop)",
+        dropped.elapsed()
     );
     for expected in GREETING {
         let line = network

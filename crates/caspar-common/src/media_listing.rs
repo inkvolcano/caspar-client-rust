@@ -218,7 +218,16 @@ pub fn ms_from_timecode(timecode: &str) -> i64 {
     if hours < 0 || minutes < 0 || seconds < 0 {
         return UNKNOWN;
     }
-    ((hours * 60 + minutes) * 60 + seconds) * 1000
+    // Wrapping, as the original's qint64 arithmetic does on every platform
+    // it builds for: a stored timecode such as "9223372036854775807:0:0:0"
+    // panicked a debug build here (found by the Library differential test,
+    // work item 366).
+    hours
+        .wrapping_mul(60)
+        .wrapping_add(minutes)
+        .wrapping_mul(60)
+        .wrapping_add(seconds)
+        .wrapping_mul(1000)
 }
 
 // ------------------------------------------------------------------ sorting --
