@@ -22,14 +22,13 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use caspar_commands::Command;
 use caspar_core::repository::RepositoryLink;
 use caspar_panel_rundown::open_from_url::{
     self, DialogResult, OpenRundownFromUrlDialog, RemoteRundown,
 };
-use caspar_commands::Command;
 use caspar_rundown::{
-    ItemData, PasteOptions, Place, RepositoryChange, RepositoryChangeKind, Rundown,
-    RundownCommand,
+    ItemData, PasteOptions, Place, RepositoryChange, RepositoryChangeKind, Rundown, RundownCommand,
 };
 use caspar_rundown_tabs::TabId;
 use caspar_web::client::Client;
@@ -388,7 +387,7 @@ impl RepositoryHost {
                 // The workspace asks for the dialog (it does not when the
                 // tab limit is reached).
                 vm.apply(RundownAction::Rundown(Menu::OpenFromRepository));
-                self.pump(vm, config);
+                let _ = self.pump(vm, config);
                 Handled::Yes
             }
             MenuCommand::InsertRepositoryChanges => {
@@ -432,7 +431,8 @@ impl RepositoryHost {
     /// Once a frame: the dialog's listing, the tabs that ask for a
     /// repository rundown, the downloads and every repository's changes.
     /// What the rundowns do with them comes out as their effects.
-    pub fn pump(&mut self, vm: &mut CoreRundownVm, config: &Config) {
+    pub fn pump(&mut self, vm: &mut CoreRundownVm, config: &Config) -> Vec<StatusMessage> {
+        let mut messages = Vec::new();
         if vm.take_url_dialog() {
             self.open_dialog(config.get("RundownRepository"));
         }
@@ -454,6 +454,18 @@ impl RepositoryHost {
         }
         for (tab, data) in loaded {
             vm.finish_open_from_url(tab, &data);
+            // The original leaves an empty tab without a word when what
+            // came is not a rundown; say so (DIFFERENCES.md).
+            let unreadable = vm
+                .workspace()
+                .tab(tab)
+                .is_some_and(|t| t.is_empty() && !t.last_parse_error().is_empty());
+            if let (true, Some(source)) = (unreadable, self.sources.get(&tab)) {
+                messages.push(
+                    StatusMessage::timed(format!("{} is not rundown data", source.url()), 5000)
+                        .important(),
+                );
+            }
         }
         for (&tab, source) in self.sources.iter_mut() {
             if let Some(rundown) = vm.rundown_of_mut(tab) {
@@ -461,6 +473,7 @@ impl RepositoryHost {
             }
         }
         vm.settle();
+        messages
     }
 
     /// Draws the dialog while it is up. Accepting with a row opens it.
@@ -482,7 +495,7 @@ impl RepositoryHost {
             return;
         };
         vm.open_from_url_accepted(&dialog.path());
-        self.pump(vm, config);
+        let _ = self.pump(vm, config);
     }
 
     /// The dialog, while it is up.

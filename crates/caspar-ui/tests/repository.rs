@@ -5,12 +5,12 @@
 use std::sync::mpsc as std_mpsc;
 use std::time::{Duration, Instant};
 
+use caspar_panel_rundown::{RundownAction, RundownViewModel};
 use caspar_rundown::RundownCommand;
+use caspar_rundown_tabs::TabId;
 use caspar_ui::config::Config;
 use caspar_ui::host::repository::{menu_state, Handled, RepositoryHost};
 use caspar_ui::menu::Command;
-use caspar_panel_rundown::{RundownAction, RundownViewModel};
-use caspar_rundown_tabs::TabId;
 use caspar_ui::rundown_vm::CoreRundownVm;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
@@ -87,7 +87,7 @@ fn until(
 ) {
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
-        host.pump(vm, config);
+        let _ = host.pump(vm, config);
         if done(host, vm) {
             return;
         }
@@ -260,7 +260,7 @@ fn open_from_repository_then_apply_and_insert_changes() {
 
     // The tab closes: its connection goes with it, and the menus go back.
     vm.finish_close(news);
-    host.pump(&mut vm, &config);
+    let _ = host.pump(&mut vm, &config);
     assert_eq!(host.source_count(), 0);
     assert_eq!(host.take_menu_state(&vm), Some(menu_state(false)));
     rt.shutdown_background();

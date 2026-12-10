@@ -10,9 +10,9 @@ use std::collections::BTreeMap;
 use crate::appearance::HeaderOwner;
 use crate::config::Config;
 use crate::dock::{self, Tab};
-use crate::host::workspace_files::{TabFiles, WorkspaceTabs};
 use crate::host::repository::{Handled, RepositoryHost};
 use crate::host::rundown_file::{FileDialogs, NativeDialogs, NoStore, RundownFiles};
+use crate::host::workspace_files::{TabFiles, WorkspaceTabs};
 use crate::hosted::{HostedPanels, ShellHost, TimedLocks};
 use crate::layout;
 use crate::menu::{self, Command, Entry, Menu};
@@ -309,7 +309,11 @@ impl CasparApp {
         let vm = self.hosted.rundown_vm_mut();
         let remote = services.remote_triggers();
         // Every open rundown listens, in front or not.
-        remote.sync(vm.tab_ids().into_iter().filter_map(|tab| vm.rundown_of(tab)));
+        remote.sync(
+            vm.tab_ids()
+                .into_iter()
+                .filter_map(|tab| vm.rundown_of(tab)),
+        );
         let received = remote.take();
         if received.is_empty() {
             return;
@@ -337,8 +341,8 @@ impl CasparApp {
     /// the bus reaches the tabs, gateways that lead to another tab are
     /// followed, and what the tabs fired or asked for goes where it belongs.
     fn rundown_tabs(&mut self) {
-        use caspar_core::events::Event;
         use crate::rundown_vm::FileRequest;
+        use caspar_core::events::Event;
 
         // The bus, as RundownWidget's slots hear it. The entries about a
         // rundown's file are the file host's, with its prompts.
@@ -446,6 +450,23 @@ impl CasparApp {
 
         if self.hosted.rundown.model.take_preset_dialog().is_some() {
             self.preset_name = Some(String::new());
+        }
+
+        // At `Rundown::MAX_NUMBER_OF_RUNDONWS` tabs New, Open and Open from
+        // repository go off (`NewRundownMenuEvent` and its siblings).
+        let menu = self.hosted.rundown.model.workspace().menu();
+        for (command, enabled) in [
+            (Command::NewRundown, menu.new_rundown_enabled),
+            (Command::OpenRundown, menu.open_rundown_enabled),
+            (
+                Command::OpenRundownFromRepository,
+                menu.open_rundown_from_url_enabled,
+            ),
+        ] {
+            if self.menu_enabled.get(&command).copied().unwrap_or(true) != enabled {
+                self.menu_enabled.insert(command, enabled);
+                self.keyboard.set_enabled(Action::Command(command), enabled);
+            }
         }
     }
 
@@ -572,12 +593,11 @@ impl CasparApp {
     /// The repository rundowns' downloads and changes, and the menu entries
     /// a repository rundown switches (`MainWindow::repositoryRundown`).
     fn repository_host(&mut self) {
-        self.repository
-            .pump(self.hosted.rundown_vm_mut(), &self.shell.config);
-        if let Some(states) = self
+        let messages = self
             .repository
-            .take_menu_state(&self.hosted.rundown.model)
-        {
+            .pump(self.hosted.rundown_vm_mut(), &self.shell.config);
+        self.shell.status.extend(messages);
+        if let Some(states) = self.repository.take_menu_state(&self.hosted.rundown.model) {
             for (command, enabled) in states {
                 self.menu_enabled.insert(command, enabled);
                 self.keyboard.set_enabled(Action::Command(command), enabled);

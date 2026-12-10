@@ -30,6 +30,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 
+use caspar_commands::Command as RowCommand;
 use caspar_core::events::ChannelActivityEvent as ChannelActivity;
 use caspar_core::events::Event;
 use caspar_core::{DeviceManagerEvent, Subscription};
@@ -48,7 +49,6 @@ use caspar_ops::ui::shotbox::{ShotboxContext, ShotboxPanel};
 use caspar_ops::ui::simple_mode::{SimpleModeContext, SimpleModePanel};
 use caspar_ops::ui::trigger_banks::TriggerBanksPanel;
 use caspar_ops::{as_run_writer::AsRunWriter, keep_awake, safe_start};
-use caspar_commands::Command as RowCommand;
 use caspar_rundown::{ItemId, RundownCommand};
 use chrono::{NaiveDateTime, Timelike};
 use eframe::egui;

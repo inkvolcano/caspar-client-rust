@@ -257,6 +257,7 @@ pub fn rundown(ui: &mut Ui, cx: &mut PanelContext<'_>, compact: bool) {
         cx.hosted.rundown_vm_mut().set_compact_view(compact);
     }
     let hosted = &mut *cx.hosted;
+    hosted.rundown.set_release_outline(cx.release_outline);
     hosted.action.below(ui, |ui| hosted.rundown.ui(ui));
 }
 

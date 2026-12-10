@@ -314,7 +314,10 @@ impl CoreRundownVm {
     pub fn path(&self) -> String {
         self.active_tab()
             .and_then(|t| self.workspace.tab(t))
-            .map_or_else(|| NEW_RUNDOWN.to_string(), |t| t.active_rundown().to_string())
+            .map_or_else(
+                || NEW_RUNDOWN.to_string(),
+                |t| t.active_rundown().to_string(),
+            )
     }
 
     /// The active tab's title (file name, lock and remote marks included).
@@ -1140,7 +1143,11 @@ mod tests {
         let vm = CoreRundownVm::demo_in_memory();
         let tab = &vm.view().panes[0].tabs[0];
         let rows = tab.walk();
-        let titles = rows.iter().find(|(i, _)| i.label == "Opening titles").unwrap().0;
+        let titles = rows
+            .iter()
+            .find(|(i, _)| i.label == "Opening titles")
+            .unwrap()
+            .0;
         assert_eq!((titles.channel, titles.videolayer), (1, 10));
         assert_eq!(titles.color, "rgba(70, 150, 210, 112)");
         assert_eq!(titles.device, "Studio A");
@@ -1164,7 +1171,7 @@ mod tests {
         // the tab; here the event does.
         menu(&mut vm, MenuCommand::New);
         assert_eq!(vm.take_shell_commands(), [crate::menu::Command::NewRundown]);
-        vm.handle_event(&Event::from(caspar_core::events::NewRundownEvent::default()));
+        vm.handle_event(&Event::from(caspar_core::events::NewRundownEvent));
         assert_eq!(vm.view().panes[0].tabs.len(), 2);
         assert_eq!(vm.view().panes[0].current, 1);
         assert!(labels_of(&vm, 0, 1).is_empty());
@@ -1183,7 +1190,7 @@ mod tests {
     #[test]
     fn split_view_shows_two_panes_and_the_focused_one_is_active() {
         let mut vm = vm_with(&["Intro"]);
-        vm.handle_event(&Event::from(caspar_core::events::NewRundownEvent::default()));
+        vm.handle_event(&Event::from(caspar_core::events::NewRundownEvent));
         add(&mut vm, &["Weather"]);
         menu(&mut vm, MenuCommand::SplitHorizontal);
         let view = vm.view();
@@ -1219,7 +1226,7 @@ mod tests {
         let mut vm = vm_with(&["Intro", "Logo", "Jingle"]);
         let first = view_tab(&vm);
         let logo = view_id(&vm, "Logo");
-        vm.handle_event(&Event::from(caspar_core::events::NewRundownEvent::default()));
+        vm.handle_event(&Event::from(caspar_core::events::NewRundownEvent));
         add(&mut vm, &["Weather"]);
         let second = view_tab(&vm);
         let weather = view_id(&vm, "Weather");
@@ -1241,7 +1248,7 @@ mod tests {
     #[test]
     fn a_tabs_close_button_asks_the_file_host_first() {
         let mut vm = vm_with(&["Intro"]);
-        vm.handle_event(&Event::from(caspar_core::events::NewRundownEvent::default()));
+        vm.handle_event(&Event::from(caspar_core::events::NewRundownEvent));
         let second = vm.active_tab().unwrap();
         vm.take_file_requests();
         vm.apply(RundownAction::CloseTab { pane: 0, index: 1 });
@@ -1308,7 +1315,10 @@ mod tests {
                 MenuCommand::OpenRecent("/shows/b.xml".into()),
                 crate::menu::Command::OpenRecent(1),
             ),
-            (MenuCommand::ClearRecent, crate::menu::Command::ClearOpenRecent),
+            (
+                MenuCommand::ClearRecent,
+                crate::menu::Command::ClearOpenRecent,
+            ),
         ] {
             menu(&mut vm, entry);
             assert_eq!(vm.take_shell_commands(), [command]);
@@ -1322,11 +1332,16 @@ mod tests {
         let mut vm = vm_with(&["Intro"]);
         menu(&mut vm, MenuCommand::Lock(true));
         menu(&mut vm, MenuCommand::CompactView(true));
-        vm.handle_event(&Event::from(caspar_core::events::NewRundownEvent::default()));
+        vm.handle_event(&Event::from(caspar_core::events::NewRundownEvent));
         let tabs = &vm.view().panes[0].tabs;
         assert!(tabs[0].locked && tabs[0].compact_view);
         assert!(!tabs[1].locked);
-        assert!(vm.workspace().tab(vm.tab_ids()[0]).unwrap().text().starts_with('\u{1f512}'));
+        assert!(vm
+            .workspace()
+            .tab(vm.tab_ids()[0])
+            .unwrap()
+            .text()
+            .starts_with('\u{1f512}'));
     }
 
     #[test]

@@ -71,7 +71,7 @@ mod tests {
         tab.paste(SAVED).unwrap();
         // The document's remote triggering switch reaches the rundown when
         // the workspace next looks at what its rundowns did.
-        workspace.pump(&crate::testkit::TestHost::default());
+        workspace.pump(&crate::testkit::TestHost);
         let tab = workspace.tab_mut(id).unwrap();
         assert_eq!(tab.top_level_count(), 2);
         assert_eq!(tab.hard_out, "21:00:00");
@@ -92,7 +92,7 @@ mod tests {
         );
         let other = again.active_tab().unwrap();
         again.tab_mut(other).unwrap().paste(&saved).unwrap();
-        again.pump(&crate::testkit::TestHost::default());
+        again.pump(&crate::testkit::TestHost);
         let resaved = FileTab::serialise(again.tab(other).unwrap());
         assert_eq!(String::from_utf8(resaved).unwrap(), saved);
     }

@@ -95,11 +95,8 @@ mod tests {
     fn what_save_writes_is_the_formats_own_bytes() {
         let rows = CommandCodec.read(TWO).unwrap().items;
         let saved = CommandCodec.write_rundown(&rows, true, "12:00:00");
-        let expected = rundown_xml::serialise_rundown(
-            &rundown_xml::read_items(TWO).items,
-            true,
-            "12:00:00",
-        );
+        let expected =
+            rundown_xml::serialise_rundown(&rundown_xml::read_items(TWO).items, true, "12:00:00");
         assert_eq!(saved, expected);
     }
 }

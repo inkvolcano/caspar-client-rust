@@ -46,6 +46,18 @@ struct ViewState {
     hard_out_text: HashMap<TabId, String>,
     flashes: HashMap<ItemId, Flash>,
     play_counts: HashMap<ItemId, u64>,
+    /// See [`RundownPanel::set_release_outline`].
+    release_outline: Option<Color32>,
+}
+
+/// How wide the outline over a row a held release hotkey will fire is
+/// (`border: 3px solid` in `MainWindow::updateReleaseHint`).
+pub const RELEASE_OUTLINE_WIDTH: f32 = 3.0;
+
+/// Whether a row carries the release outline: the selected rows of the
+/// rundown in front, while a release hotkey is held.
+pub fn has_release_outline(outline: Option<Color32>, selected: bool, focused: bool) -> bool {
+    outline.is_some() && selected && focused
 }
 
 /// The rundown panel over a model.
@@ -60,6 +72,14 @@ impl<M: RundownViewModel> RundownPanel<M> {
             model,
             state: ViewState::default(),
         }
+    }
+
+    /// While a release hotkey is held (`MainWindow::updateReleaseHint`): the
+    /// colour of the outline over each row it will fire, which are the
+    /// selected rows of the rundown in front. `None` takes the outlines
+    /// away (`clearReleaseHint`).
+    pub fn set_release_outline(&mut self, colour: Option<Color32>) {
+        self.state.release_outline = colour;
     }
 
     pub fn ui(&mut self, ui: &mut Ui) {
@@ -1038,6 +1058,19 @@ fn row_ui(
         }
     }
 
+    // The outline of a held release hotkey lies over everything in the row.
+    if let Some(colour) = state
+        .release_outline
+        .filter(|_| has_release_outline(state.release_outline, selected, focused))
+    {
+        painter.rect_stroke(
+            full,
+            0.0,
+            Stroke::new(RELEASE_OUTLINE_WIDTH, colour),
+            StrokeKind::Inside,
+        );
+    }
+
     // Interaction.
     let mods = ui.input(|i| i.modifiers);
     let ctrl = mods.command || mods.ctrl;
@@ -1541,6 +1574,18 @@ fn type_glyph(item_type: &str) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_release_outline_is_on_the_selected_rows_of_the_rundown_in_front() {
+        let red = Some(egui::Color32::from_rgb(230, 70, 55));
+        assert!(super::has_release_outline(red, true, true));
+        // Not on rows that will not fire, nor in a pane that is not in front.
+        assert!(!super::has_release_outline(red, false, true));
+        assert!(!super::has_release_outline(red, true, false));
+        // And only while the key is held.
+        assert!(!super::has_release_outline(None, true, true));
+        assert_eq!(super::RELEASE_OUTLINE_WIDTH, 3.0);
+    }
+
     use super::*;
     use crate::model::Group;
 

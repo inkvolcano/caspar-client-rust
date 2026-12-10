@@ -64,8 +64,11 @@ impl RundownTabs for WorkspaceTabs<'_> {
     }
 
     fn files(&mut self) -> Vec<(&mut RundownFile, &dyn Tab)> {
-        let mut by_tab: HashMap<TabId, &mut RundownFile> =
-            self.files.iter_mut().map(|(id, file)| (*id, file)).collect();
+        let mut by_tab: HashMap<TabId, &mut RundownFile> = self
+            .files
+            .iter_mut()
+            .map(|(id, file)| (*id, file))
+            .collect();
         let workspace = self.vm.workspace();
         workspace
             .tab_order()
@@ -190,7 +193,11 @@ mod tests {
         assert_eq!(vm.view().panes[0].tabs[1].path, path);
 
         // Save As to another file: the tab follows the new name.
-        let copy = dir.path().join("Late.xml").to_string_lossy().replace('\\', "/");
+        let copy = dir
+            .path()
+            .join("Late.xml")
+            .to_string_lossy()
+            .replace('\\', "/");
         {
             let mut tabs = WorkspaceTabs::new(&mut state, &mut vm);
             host.save(&mut tabs, &NoStore, &mut Answers(vec![copy.clone()]), true);

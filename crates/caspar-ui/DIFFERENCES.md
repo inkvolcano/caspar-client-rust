@@ -46,12 +46,12 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   that ambiguous. Changing it would change which of the two an operator gets.
 - In split view, holding Left or Right switches panes over and over (the
   double tap does not skip auto-repeat).
-- **The hosted rundown runs on `caspar_rundown::BasicCommand`** until the
-  real command types (caspar-commands) are joined on. Row colours, which the
-  original keeps on each command, are kept beside the rundown by item
-  (`rundown_vm.rs`). One rundown tab only for now; tabs, split view, file
-  I/O, reference images and drops from the Library say in the status bar
-  that they wait for their port instead of doing nothing.
+- **The rundown's own playout keys, reference images and drops from the
+  Library** still say in the status bar that they wait for the part of the
+  client that does them (`rundown_vm.rs`). Tabs, split view, the clipboard,
+  presets and files are hosted: the model holds a
+  `caspar_rundown_tabs::Workspace` of rundowns whose rows are
+  `caspar_commands::Command`.
 - **Symbols and emoji come from bundled fonts.** egui 0.38 no longer ships an
   emoji font, and the panels draw type icons and menu marks as text, so the
   shell bundles a FreeSerif symbol subset and Noto Emoji (see
@@ -81,18 +81,6 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
 
 ## Repository rundowns (`src/host/repository.rs`)
 
-- **A repository rundown opens into the rundown tab.** The original adds a
-  new tab for it. The hosted rundown has one tab until rundown tabs are
-  ported, so the tab is emptied and takes the URL as its path; the host keeps
-  one `RepositorySource` for it. With tabs, keep one source per tab.
-- **Rows carry the shared command fields only.** Until the rundown runs on
-  `caspar_commands::Command`, the rundown and the stories are read with
-  `caspar_commands::rundown_xml::read_items` into `BasicCommand` (channel,
-  layer, duration, GPI, disabled, clone group, trigger bank, story id, note).
-  Swap `StoryItems` for the real command type when the rundown takes it.
-- **The rundown limit is not checked.** `RundownWidget` turns New/Open/Open
-  from repository off at `Rundown::MAX_NUMBER_OF_RUNDONWS` tabs; that belongs
-  with the tabs.
 - **A rundown that is not rundown data says so in the status bar.** The
   original's `pasteXml` returns false and the URL open ignores it, leaving an
   empty tab without a word.
@@ -161,15 +149,3 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   (`--example shell` without a database) never writes to or offers from
   `~/.CasparCG/Client/AutoSave`, so a demo cannot disturb a real session's
   recovery copies.
-- **One rundown tab, until the tab port lands.** File > New Rundown and
-  Open Rundown... reuse the one tab: an empty, never saved tab is reused at
-  once; anything else is closed first with the Close Rundown prompt, as a
-  closing tab is. Recover Rundowns opens the first copy and keeps the others
-  on disk (said on the status bar) for the next start. Close Rundown does
-  nothing with one tab, as in the original.
-- **Rows keep what they were read as.** Until the rows hold the real
-  commands, each row read from a file is written back from what was read,
-  with the shell's edits (label, colour, channel, layer and the other common
-  properties) laid over it, so a file the original saved reads back as saved
-  (checked against every clean rundown in caspar-commands' golden file). A
-  row added or duplicated in the shell is written with its type's defaults.
