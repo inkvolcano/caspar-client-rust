@@ -631,6 +631,7 @@ Severity:
 - **Fix in C++:** order by file time, or write the UTC offset into the name.
 - **Rust:** the same as the C++ client (names are read back by other
   installations).
+
 ## 37. Database: reopening a recent rundown logs a critical error
 
 - **Where:** `DatabaseManager::insertOpenRecent` runs a plain
