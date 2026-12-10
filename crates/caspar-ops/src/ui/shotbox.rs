@@ -88,7 +88,7 @@ impl ShotboxPanel {
         ui.horizontal(|ui| {
             ui.label(RichText::new("Shotbox").strong());
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.menu_button("\u{2261}", |ui| {
+                caspar_common::menu::menu_button(ui, "\u{2261}", |ui| {
                     caspar_common::panel_layout_menu::ui::entries(ui, "Shotbox");
                     if ui.button("Clear Shotbox...").clicked() {
                         self.confirm_clear = self.shotbox.clear_question().is_some();
@@ -236,9 +236,10 @@ impl ShotboxPanel {
                     Sense::click_and_drag(),
                 )
                 // `HoverNote::attach(row.frame, ..., hint)`: the note above the hint.
-                .qt_tooltip_ui(|ui| {
-                    caspar_common::tool_tip::note_hover(ui, &row.data.note, ROW_HINT)
-                });
+                .qt_tooltip_ui(
+                    &caspar_common::reference_image::hover_with_hint("", &row.data.note, ROW_HINT),
+                    |ui| caspar_common::tool_tip::note_hover(ui, &row.data.note, ROW_HINT),
+                );
             // `QApplication::startDragDistance()`, and the row's own picture
             // (`frame->grab()`) at Qt's default hot spot: its top left 10 px
             // right of and below the cursor.

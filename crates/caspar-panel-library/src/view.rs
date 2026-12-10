@@ -179,7 +179,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
     /// plain button, for a host that draws the panel's title itself (see
     /// [`LibraryPanel::set_own_header`]).
     pub fn menu_button(&mut self, ui: &mut Ui) -> egui::Response {
-        ui.menu_button("\u{2261}", |ui| self.menu_entries(ui))
+        caspar_common::menu::menu_button(ui, "\u{2261}", |ui| self.menu_entries(ui))
             .response
             .accessible_name("Menu")
     }

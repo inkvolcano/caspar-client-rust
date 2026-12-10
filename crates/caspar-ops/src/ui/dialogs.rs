@@ -66,8 +66,9 @@ fn text_width(ui: &Ui, text: &str) -> f32 {
 enum Tip<'a> {
     /// Plain text.
     Plain(&'a str),
-    /// Rich text, as the text it shows.
-    Rich(String),
+    /// Rich text: the text it shows, and the HTML the C++ sets (whose
+    /// length sets how long the tip stays up).
+    Rich(String, &'a str),
 }
 
 fn list_view(
@@ -264,7 +265,7 @@ fn list_view(
                             let hover = ui.interact(cell, id, egui::Sense::hover());
                             match tip {
                                 Tip::Plain(text) => hover.qt_tooltip(*text),
-                                Tip::Rich(text) => hover.qt_tooltip_rich(text),
+                                Tip::Rich(text, html) => hover.qt_tooltip_rich(text, html),
                             };
                         }
                     }
@@ -311,7 +312,7 @@ fn list_view(
 /// entities and all.
 fn qt_tip(text: &str) -> Tip<'_> {
     if caspar_common::tool_tip::might_be_rich_text(text) {
-        Tip::Rich(rich_shown(text))
+        Tip::Rich(rich_shown(text), text)
     } else {
         Tip::Plain(text)
     }

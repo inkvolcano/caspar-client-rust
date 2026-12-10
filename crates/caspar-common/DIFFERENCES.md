@@ -133,6 +133,14 @@ element, checks repeated attributes after the whole tag, and words the `<`,
   the wait to a `child-reaper` thread; the program stays tracked, so the
   quit sequence still waits for it. <!-- difference: common/tracked-child-drop-waits-briefly -->
 
+## Wayland window frame (`src/wayland_frame.rs`; item 390)
+
+- **A right click on the drawn title bar opens no window menu.** Qt's
+  bradient frame asks the compositor for its window menu
+  (`xdg_toplevel.show_window_menu`); egui has no viewport command for it,
+  so the click does nothing. Moving, resizing and the three buttons behave
+  as Qt's. <!-- difference: common/right-click-drawn-title-bar-opens -->
+
 ## Mnemonics (`mnemonic`, item 422)
 
 Checked by `oracle/mnemonics/build.sh` (Qt 6.4.2, mnemonics on and off);

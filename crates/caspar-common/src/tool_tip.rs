@@ -14,9 +14,13 @@
 //!   pointer came to rest, and stays put while the pointer moves inside the
 //!   widget. Near the window's right or bottom edge it flips to the
 //!   pointer's left or above it, as `QTipLabel::placeTip` does.
-//! * When it comes and goes (700 ms rest, 2 s awake, 10 s expiry) is
-//!   item 388's `qt_timing`, which gates every tooltip layer in the window;
-//!   this module only decides what is shown, where, and how.
+//! * When it comes and goes (700 ms rest, 20 ms while awake for 2 s, an
+//!   expiry of 10 s plus 40 ms per character over 100, 300 ms lingering
+//!   after the pointer leaves) is the window's gate, `caspar_ui::qt_timing`
+//!   over `caspar_common::qt_timing::TooltipClock`. This module gives the
+//!   gate each tip's C++ text length ([`tip_chars`]) and places the tip
+//!   where the pointer was when the gate showed it ([`set_gate`]). Without a
+//!   gate it waits Qt's wake-up delay itself.
 //! * Plain text is not wrapped (only at `\n`), unlike egui's 500 px wrap.
 //! * It is drawn by the platform style, not the client's stylesheet, which
 //!   sets only its font size (11 px; 12 px for Curve on Linux and Flat on
@@ -163,11 +167,15 @@ pub trait QtToolTip: Sized {
     /// A rich-text tooltip (`Qt::mightBeRichText`), given as the text it
     /// shows (`<br/>` as `\n`, entities decoded): Qt wraps it at the width
     /// `QTextDocument::adjustSize` picks ([`rich_text_width`]).
-    fn qt_tooltip_rich(self, text: &str) -> Self;
+    /// `qt_text` is the string the C++ passes to `setToolTip` (the HTML):
+    /// its length sets how long the tip stays up.
+    fn qt_tooltip_rich(self, text: &str, qt_text: &str) -> Self;
 
     /// A tooltip with its own contents (rich text, pictures), placed and
-    /// painted like [`QtToolTip::qt_tooltip`].
-    fn qt_tooltip_ui(self, add_contents: impl FnOnce(&mut Ui)) -> Self;
+    /// painted like [`QtToolTip::qt_tooltip`]. `qt_text` is the string the
+    /// C++ passes to `setToolTip` (its HTML): its length sets how long the
+    /// tip stays up (`QTipLabel::restartExpireTimer`).
+    fn qt_tooltip_ui(self, qt_text: &str, add_contents: impl FnOnce(&mut Ui)) -> Self;
 }
 
 impl QtToolTip for Response {
@@ -179,7 +187,7 @@ impl QtToolTip for Response {
             return self;
         }
         describe(&self, &plain);
-        show(&self, |ui| {
+        show(&self, utf16_len(&plain), |ui| {
             // Plain text is laid out on one line per `\n`, as wide as it
             // is; Qt wraps it only when it is wider than the screen.
             let [l, r, _, _] = look(ui.ctx()).padding;
@@ -190,12 +198,12 @@ impl QtToolTip for Response {
         self
     }
 
-    fn qt_tooltip_rich(self, text: &str) -> Self {
+    fn qt_tooltip_rich(self, text: &str, qt_text: &str) -> Self {
         if text.is_empty() {
             return self;
         }
         describe(&self, text);
-        show(&self, |ui| {
+        show(&self, utf16_len(qt_text), |ui| {
             let font = egui::TextStyle::Body.resolve(ui.style());
             let width = rich_text_width(ui.ctx(), text, &font);
             ui.set_max_width(width);
@@ -204,8 +212,8 @@ impl QtToolTip for Response {
         self
     }
 
-    fn qt_tooltip_ui(self, add_contents: impl FnOnce(&mut Ui)) -> Self {
-        show(&self, add_contents);
+    fn qt_tooltip_ui(self, qt_text: &str, add_contents: impl FnOnce(&mut Ui)) -> Self {
+        show(&self, utf16_len(qt_text), add_contents);
         self
     }
 }
@@ -283,7 +291,43 @@ fn describe(response: &Response, text: &str) {
     }
 }
 
-fn show(response: &Response, add_contents: impl FnOnce(&mut Ui)) {
+fn utf16_len(text: &str) -> usize {
+    text.encode_utf16().count()
+}
+
+/// What the window's tooltip gate (`caspar_ui::qt_timing`, Qt's tooltip
+/// timers) told this context at the end of the last pass.
+#[derive(Clone, Copy, Debug, Default)]
+struct Gate {
+    /// The tooltip layer Qt shows now, if any.
+    revealed: Option<Id>,
+}
+
+fn gate_id() -> Id {
+    Id::unique("caspar_common::tool_tip::gate")
+}
+
+fn chars_id(layer: Id) -> Id {
+    Id::unique("caspar_common::tool_tip::chars").with(layer)
+}
+
+/// Called by the window's tooltip gate at the end of every pass with the
+/// tooltip layer it shows (`None` while Qt would show none). With a gate,
+/// the gate decides when a tip comes and goes and this module places it
+/// where the pointer was when it came; without one (bare contexts in tests)
+/// this module waits Qt's wake-up delay itself.
+pub fn set_gate(ctx: &Context, revealed: Option<Id>) {
+    ctx.data_mut(|d| d.insert_temp(gate_id(), Gate { revealed }));
+}
+
+/// The length in UTF-16 units of the text the C++ sets on the tooltip in
+/// layer `layer` this pass, for its expiry
+/// (`10 s + 40 ms per character over 100`).
+pub fn tip_chars(ctx: &Context, layer: Id) -> Option<usize> {
+    ctx.data(|d| d.get_temp(chars_id(layer)))
+}
+
+fn show(response: &Response, chars: usize, add_contents: impl FnOnce(&mut Ui)) {
     let ctx = &response.ctx;
     let id = response.id.with("qt_tooltip");
     let state: Option<TipState> = ctx.data(|d| d.get_temp(id));
@@ -307,29 +351,54 @@ fn show(response: &Response, add_contents: impl FnOnce(&mut Ui)) {
         }
         return;
     }
-    // The wake-up timer: the tip shows, where the pointer is, once it has
-    // rested 700 ms (20 ms while tooltips are awake). Until then it follows
-    // the pointer, so a brief pause on the way does not pin it.
-    let (now, still_for) = ctx.input(|i| (i.time, i.pointer.time_since_last_movement()));
-    let awake = ctx
-        .data(|d| d.get_temp::<f64>(last_shown_id()))
-        .is_some_and(|t| now - t <= FALL_ASLEEP_S);
-    let delay = if awake { REST_S } else { WAKE_UP_S };
-    let tip = match state {
-        Some(tip) if tip.rested => tip,
-        _ => TipState {
-            at: pointer,
-            rested: still_for >= delay,
-        },
+    let layer = Tooltip::tooltip_id(response.id, 0);
+    let gate: Option<Gate> = ctx.data(|d| d.get_temp(gate_id()));
+    let tip = if let Some(gate) = gate {
+        // The gate reveals the tip at the end of a pass; it was drawn at the
+        // pointer of that pass, and stays there while it is shown. While it
+        // is hidden (not yet, or after a click) it follows the pointer.
+        match state {
+            Some(tip) if gate.revealed == Some(layer) => TipState {
+                at: tip.at,
+                rested: true,
+            },
+            _ => TipState {
+                at: pointer,
+                rested: false,
+            },
+        }
+    } else {
+        // No gate: the wake-up timer here. The tip shows, where the pointer
+        // is, once it has rested 700 ms (20 ms while tooltips are awake).
+        // Until then it follows the pointer, so a brief pause on the way
+        // does not pin it.
+        let (now, still_for) = ctx.input(|i| (i.time, i.pointer.time_since_last_movement()));
+        let awake = ctx
+            .data(|d| d.get_temp::<f64>(last_shown_id()))
+            .is_some_and(|t| now - t <= FALL_ASLEEP_S);
+        let delay = if awake { REST_S } else { WAKE_UP_S };
+        let tip = match state {
+            Some(tip) if tip.rested => tip,
+            _ => TipState {
+                at: pointer,
+                rested: still_for >= delay,
+            },
+        };
+        if !tip.rested {
+            ctx.request_repaint_after_secs((delay - still_for).max(0.0));
+            ctx.data_mut(|d| d.insert_temp(id, tip));
+            return;
+        }
+        if !state.is_some_and(|s| s.rested) {
+            // toolTipFallAsleep starts when the tip is shown.
+            ctx.data_mut(|d| d.insert_temp(last_shown_id(), now));
+        }
+        tip
     };
     if state != Some(tip) {
         ctx.data_mut(|d| d.insert_temp(id, tip));
     }
-    if !tip.rested {
-        ctx.request_repaint_after_secs((delay - still_for).max(0.0));
-        return;
-    }
-    ctx.data_mut(|d| d.insert_temp(last_shown_id(), now));
+    ctx.data_mut(|d| d.insert_temp(chars_id(layer), chars));
 
     let look = look(ctx);
     let pos = place(ctx, response.id, tip.at);

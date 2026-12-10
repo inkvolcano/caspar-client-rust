@@ -73,7 +73,8 @@ pub fn attach(
         };
     }
 
-    response.qt_tooltip_ui(|ui| {
+    let qt_text = caspar_common::reference_image::hover_with_hint(image, note, hint);
+    response.qt_tooltip_ui(&qt_text, |ui| {
         ui.set_max_width(384.0);
         if let (true, Some(texture)) = (has_picture, picture) {
             ui.add(egui::Image::new((texture, egui::vec2(320.0, 180.0))).max_width(384.0));

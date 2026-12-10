@@ -338,7 +338,7 @@ impl SimpleModePanel {
                     acts.push(Act::Select(item));
                 }
                 response.context_menu(|ui| {
-                    ui.menu_button("Label Size", |ui| {
+                    caspar_common::menu::menu_button(ui, "Label Size", |ui| {
                         for (name, value) in LABEL_SIZES {
                             if caspar_common::menu::check_entry(
                                 ui,
@@ -353,8 +353,8 @@ impl SimpleModePanel {
                             }
                         }
                     });
-                    ui.menu_button("Button Size", |ui| {
-                        ui.menu_button("Width", |ui| {
+                    caspar_common::menu::menu_button(ui, "Button Size", |ui| {
+                        caspar_common::menu::menu_button(ui, "Width", |ui| {
                             for (name, value) in WIDTHS {
                                 if caspar_common::menu::check_entry(
                                     ui,
@@ -369,7 +369,7 @@ impl SimpleModePanel {
                                 }
                             }
                         });
-                        ui.menu_button("Height", |ui| {
+                        caspar_common::menu::menu_button(ui, "Height", |ui| {
                             for (name, value) in HEIGHTS {
                                 if caspar_common::menu::check_entry(
                                     ui,
@@ -545,8 +545,10 @@ impl SimpleModePanel {
                 });
                 if !d.note.trim().is_empty() {
                     // `HoverNote::attach(cell, command, QString())`.
-                    response
-                        .qt_tooltip_ui(|ui| caspar_common::tool_tip::note_hover(ui, &d.note, ""));
+                    response.qt_tooltip_ui(
+                        &caspar_common::reference_image::hover_with_hint("", &d.note, ""),
+                        |ui| caspar_common::tool_tip::note_hover(ui, &d.note, ""),
+                    );
                 }
             }
         }

@@ -728,6 +728,7 @@ impl Palette {
                     c(self.border)
                 },
                 page: None,
+                line: None,
             },
             font: TextStyle::Button.resolve(style),
             line_under_tab: self.flat_tabs,
@@ -1134,6 +1135,7 @@ fn add_qt_monospace(fonts: &mut FontDefinitions) {
 /// switching between light and dark mode does not swap in egui's other
 /// built-in style: like the Qt client, the stylesheet decides.
 pub fn apply(ctx: &egui::Context, theme: Theme, font_px: f32) {
+    crate::qt_file_dialog::set_look(theme.name(), font_px);
     let palette = theme.effective_palette();
     let pref = if palette.dark {
         egui::ThemePreference::Dark
@@ -1166,6 +1168,8 @@ pub fn apply(ctx: &egui::Context, theme: Theme, font_px: f32) {
     caspar_common::panel_tabs::set_colors(ctx, tab_bar_colors(theme));
     caspar_common::dialog::set_push_button_metrics(ctx, push_button_metrics(theme, font_px));
     cleartype::apply(&palette);
+    // Qt's timing: no fades, jumps into view, the OS cursor blink (item 388).
+    crate::qt_timing::apply_style(ctx, crate::qt_timing::OsTiming::read());
     // Tooltips are the platform style's in every theme, at the stylesheets'
     // `QToolTip` size, which outranks `QWidget { font-size }` from FontSize
     // (oracle/tooltips/qt_tooltips.cpp).
@@ -1188,10 +1192,14 @@ pub fn qt_line_height(font_px: f32) -> f32 {
     (font_px * 1.3618).ceil()
 }
 
+/// What Qt adds round a dialog button box button's text inside its
+/// style-sheet box.
+const BOX_BUTTON_TEXT_MARGIN: f32 = 20.0;
+
 /// How the theme's `QPushButton` rule sizes a push button (item 408): the
 /// content box (`min-width`, `min-height`/`max-height`, else the text's own
 /// size) plus padding and the 1 px border. Measured from the C++ dialogs:
-/// Flat 77 x 23 at least, Curve text + 22 x 26, message box buttons at least
+/// Flat 77 x 23 at least, Curve 26 high, box buttons text + 42 past min-width, message box buttons at least
 /// `QMessageBox QPushButton { min-width }` + 22.
 pub fn push_button_metrics(theme: Theme, font_px: f32) -> caspar_common::dialog::PushButtonMetrics {
     let sheet = theme.stylesheet();
@@ -1211,6 +1219,11 @@ pub fn push_button_metrics(theme: Theme, font_px: f32) -> caspar_common::dialog:
     let box_min_width = px("QMessageBox QPushButton", "min-width").map_or(0.0, |w| w + extra_width);
     caspar_common::dialog::PushButtonMetrics {
         extra_width,
+        // A QDialogButtonBox button's contents are its text plus 20 px past
+        // min-width (measured from the C++ dialogs with Qt's Linux button
+        // icons off: Check Now 106, Cancel 80, Discard 84; a plain
+        // QPushButton such as the Log viewer's Open Folder is text + 22).
+        box_text_margin: BOX_BUTTON_TEXT_MARGIN,
         min_width,
         box_min_width,
         height,
