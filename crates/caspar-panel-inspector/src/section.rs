@@ -3,6 +3,7 @@
 
 use crate::host::{InspectorEvent, InspectorHost, ItemId, ItemKind, LibraryItem, Value};
 use crate::undo::probe;
+use caspar_common::tool_tip::QtToolTip;
 
 /// The rundown selection the Inspector shows (`RundownItemSelectedEvent`).
 #[derive(Clone, Debug, PartialEq)]
@@ -349,6 +350,30 @@ pub fn combo_keys(ui: &egui::Ui, button: &egui::Response, count: usize, index: i
     (next != index).then_some(next)
 }
 
+/// The field's context menu (Menu key, right click while it is being
+/// typed in) has `QAbstractSpinBox`'s Step up and Step down, enabled as
+/// `stepEnabled` says; one chosen steps the value by one (work item 423).
+fn step_from_menu(
+    ui: &egui::Ui,
+    response: &egui::Response,
+    value: &mut i32,
+    min: i32,
+    max: i32,
+) -> bool {
+    match caspar_common::text_menu::spin(ui.ctx(), response.id, *value < max, *value > min) {
+        Some(up) => {
+            let next = if up {
+                value.saturating_add(1)
+            } else {
+                value.saturating_sub(1)
+            };
+            *value = next.clamp(min, max);
+            true
+        }
+        None => false,
+    }
+}
+
 /// A spin box. Returns true when the value changed.
 pub fn spin(
     ui: &mut egui::Ui,
@@ -365,7 +390,7 @@ pub fn spin(
             .suffix(suffix.to_string()),
     );
     probe(ui, &response);
-    response.changed()
+    response.changed() | step_from_menu(ui, &response, value, min, max)
 }
 
 /// A spin box with an accessible name, for one with no label of its own
@@ -382,7 +407,7 @@ pub fn spin_named(
         .add_enabled(enabled, egui::DragValue::new(value).range(min..=max))
         .accessible_name(name);
     probe(ui, &response);
-    response.changed()
+    response.changed() | step_from_menu(ui, &response, value, min, max)
 }
 
 /// A spin box with a `setPrefix` text before the number.
@@ -401,7 +426,7 @@ pub fn spin_prefixed(
             .prefix(prefix.to_string()),
     );
     probe(ui, &response);
-    response.changed()
+    response.changed() | step_from_menu(ui, &response, value, min, max)
 }
 
 /// A double spin box with Qt's rounding to `decimals`.
@@ -421,6 +446,8 @@ pub fn double_spin(
             .fixed_decimals(decimals)
             .suffix(suffix.to_string()),
     );
+    // `QDoubleSpinBox`'s menu steps by `singleStep` too (work item 423).
+    let response = caspar_common::text_menu::stepped(response, value, min..=max, step);
     probe(ui, &response);
     if response.changed() {
         *value = crate::widget_values::round_decimals(*value, decimals);
@@ -495,8 +522,7 @@ pub fn button(ui: &mut egui::Ui, text: &str, enabled: bool) -> bool {
 pub fn button_tip(ui: &mut egui::Ui, text: &str, tip: &str, enabled: bool) -> bool {
     let response = ui
         .add_enabled(enabled, egui::Button::new(text))
-        .on_hover_text(tip)
-        .on_disabled_hover_text(tip);
+        .qt_tooltip(tip);
     probe(ui, &response);
     response.clicked()
 }

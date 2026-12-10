@@ -65,12 +65,12 @@ shown, a frame or two before it was on screen.
 |---|---|---|---|
 | First tooltip | 700 ms after the last pointer move (`SH_ToolTip_WakeUpDelay`) | 500 ms still, then a 200 ms fade | 700 ms, no fade |
 | Next tooltip | 20 ms if a tip was shown less than 2 s ago (`toolTipFallAsleep`, `SH_ToolTip_FallAsleepDelay`), else 700 ms | at once if any tip was on screen 0.2 s ago, plus fade | Qt's rule |
-| Tooltip expiry | `10000 + 40 * max(0, chars - 100)` ms after the tip first showed (moving on the same widget does not restart it, `tipChanged` is false); back after a move once gone | never | 10 s (see DIFFERENCES) |
+| Tooltip expiry | `10000 + 40 * max(0, chars - 100)` ms after the tip first showed (moving on the same widget does not restart it, `tipChanged` is false); back after a move once gone | never | the same: `caspar_common::tool_tip` gives the gate each tip's C++ text length (item 402) |
 | Click, wheel, focus change | hide the tip, timers asleep; no tip while a button is held | hide on click | Qt's rule (only a real drag is let be, for its payload) |
 | Dialogs in their own OS window | the same timers | the same egui rules | the same gate, one per window (an egui plugin) |
 | Key press | stops the timers, tip stays (macOS: hides) | nothing | Qt's rule |
 | Inactive window | no tooltips | tooltips | none |
-| Leaving the widget | tip lingers 300 ms (`QTipLabel::hideTip`) | gone at once | gone at once (DIFFERENCES: `ui/tooltip-hides-at-once-on-leave`) |
+| Leaving the widget | tip lingers 300 ms (`QTipLabel::hideTip`) | gone at once | the same: the gate keeps drawing what the tip last showed for 300 ms (item 402) |
 | Submenu | opens after `SH_Menu_SubMenuPopupDelay`: Fusion 225 ms, Windows `SPI_GETMENUSHOWDELAY` (400 default), macOS 100 | first hovered frame + 200 ms fade | the same delay (`caspar_common::menu::menu_button`), no fade |
 | Submenu to submenu | the open submenu stays up until the next one's delay is over and replaces it | swap in one frame | Qt's rule |
 | Menus, popups, combo lists, windows | appear at once (Fusion, no `UiEffects`) | 200 ms fade (`Style::animation_time`) | at once |

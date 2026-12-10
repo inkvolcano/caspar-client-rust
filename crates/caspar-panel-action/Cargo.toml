@@ -9,6 +9,7 @@ publish = false
 repository.workspace = true
 
 [dependencies]
+caspar-common = { path = "../caspar-common", features = ["egui"] }
 egui = { workspace = true }
 
 [dev-dependencies]
