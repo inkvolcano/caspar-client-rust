@@ -1,0 +1,37 @@
+# Releases of the client whose new databases are rebuilt by oracle/db/build.sh.
+# For each DATABASE_VERSION, the last commit of the original's history that
+# carried it, how its createDatabase() treated Schema.sql, and the statement it
+# ran on Linux after the schema (- for none).
+#
+# version  commit                                    strip AUTO_INCREMENT  Linux extra
+208  c362d6e342c5030404fa27bcd19637035df2979b  0  INSERT INTO Configuration (Name, Value) VALUES('FontSize', '12')
+209  3c85c1cc07b3aa978e04f8224aa64e0fd35a7bb2  1  INSERT INTO Configuration (Name, Value) VALUES('FontSize', '12')
+210  116bab4bd47c72339af14c9067971debe6da14f9  1  INSERT INTO Configuration (Name, Value) VALUES('FontSize', '12')
+211  f7b8f6e7f13ac88645e88729f16da0b9557799b3  1  INSERT INTO Configuration (Name, Value) VALUES('FontSize', '12')
+212  555b014c719447d515311a0f55683208e43be64a  1  INSERT INTO Configuration (Name, Value) VALUES('FontSize', '12')
+213  ccba473cb53179d5e1775074472941ecf18eab80  1  -
+214  abf8936c0bfae362cea9bab5ce7c4cbd2ae7d3f0  1  -
+215  a2e24d2092f1a19c4bb70a41b2bbbf7820ee9b4a  0  -
+216  c79c5ff89222b4eab7f4bd5d6871fd2a697eb58e  0  -
+217  8d29b4f62be78cb5ac670a1c98a21f21fb0ef207  0  -
+240  34a82d7e52f1657b3def75871345ed8f342885b0  0  -
+241  29c3001965908e36f87b0e3fd536d57aab2c7323  0  -
+243  ef56c16506479bf26ac971eaf200f838f98a8bff  0  -
+244  a0b00c0fe6fe47fa380959acc232494af76464a9  0  -
+245  005c5b4fc448699f3b8c960a94efd8678896ba2c  0  -
+246  49b573c74b99bbdf87f3df46e6c90e2f7e20e610  0  -
+247  548f337f9d6c225fb337127280ac65247fb8b5ee  0  -
+248  64af0875dc7e719122cef3a5c76559afc5daf1b9  0  -
+249  2581dc467c2a808665430be69f062e4c0524fac6  0  -
+250  df55be488200844ab1982a629de8a1bdd5de46d2  0  -
+251  4387d8037758c49891cb831168d0cfb20e2a876c  0  -
+252  0cb6e01200854baac23e244cb87642188eb6dcf9  0  -
+253  2b17b4e19f9bb7fa8e499730e394c28558aa7c6e  0  -
+254  e01eb2ac06fae44e5c1454dcf5dc2bfa582afca8  0  -
+256  bd6550b4b86c6368e79fce45a780b6936f1921a2  0  -
+257  405581608ddbf9f29cd2bda225cf97bc4cdc4384  0  -
+258  9aaf2d6529b9a0772ac51ff965c620219ca062a4  0  -
+259  e38ce80b272361931585ce95e33f633d90820f7b  0  -
+260  97ab1d48b04aa9071697966d31d11f80f9f831d6  0  -
+261  8c19eb1a37269c0eb190c6b1fd6afc0e4e3f07a3  0  -
+262  d7ff01342ec3fd13a1976fadcd4625125f26f1b1  0  -

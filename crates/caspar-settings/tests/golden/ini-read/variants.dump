@@ -1,0 +1,10 @@
+status 0
+list-mixed	list[5]:(string:true;string:1.5;bytes:7a;invalid;string:@a)
+list-nested	list[1]:(list[2]:(string:\u{e9};int:-1))
+list-one-bytes	list[1]:(bytes:7a0079)
+list-one-int	list[1]:(int:42)
+list-one-null-string	list[1]:(string:)
+list-one-string	list[1]:(string:x)
+map	map[6]:(a=int:1;b=string:s;c=bool:true;d=double:2.5;e=stringlist[2]:p|q;f=longlong:1099511627776)
+map-empty	map[0]:()
+groups
