@@ -149,7 +149,58 @@ fn a_second_settings_sees_what_the_file_says() {
     assert_eq!(b.value("n").unwrap().to_int(), Some(42));
 }
 
-// difference: settings/qdir-homepath-windows
+/// `QDir::homePath()` on Windows takes the profile folder Windows reports
+/// first, and each fallback only when its folder exists, as Qt does.
+#[test]
+fn windows_home_follows_qt_order_and_skips_missing_folders() {
+    use caspar_settings::paths::windows_home;
+    let env = |pairs: &'static [(&'static str, &'static str)]| {
+        move |name: &str| {
+            pairs
+                .iter()
+                .find(|(k, _)| *k == name)
+                .map(|(_, v)| v.to_string())
+        }
+    };
+    let existing: &[&str] = &[r"C:\Users\Ann", r"D:\Home", r"E:\h"];
+    let exists = |p: &str| existing.contains(&p);
+    let all = env(&[
+        ("USERPROFILE", r"D:\Home"),
+        ("HOMEDRIVE", "E:"),
+        ("HOMEPATH", r"\h"),
+        ("HOME", r"C:\Users\Ann"),
+        ("SystemDrive", "F:"),
+    ]);
+
+    // The profile folder wins over a %USERPROFILE% that was changed.
+    assert_eq!(
+        windows_home(Some(r"C:\Users\Ann".into()), all, exists),
+        "C:/Users/Ann"
+    );
+    // A profile folder that is not there falls back to %USERPROFILE%.
+    assert_eq!(
+        windows_home(Some(r"C:\Gone".into()), all, exists),
+        "D:/Home"
+    );
+    // A %USERPROFILE% that is not there falls back to HOMEDRIVE + HOMEPATH.
+    let moved = env(&[
+        ("USERPROFILE", r"Z:\nowhere"),
+        ("HOMEDRIVE", "E:"),
+        ("HOMEPATH", r"\h"),
+    ]);
+    assert_eq!(windows_home(None, moved, exists), "E:/h");
+    // Then %HOME%, then the system drive's root, "c:/" when that is unset.
+    assert_eq!(
+        windows_home(None, env(&[("HOME", r"D:\Home")]), exists),
+        "D:/Home"
+    );
+    assert_eq!(
+        windows_home(None, env(&[("SystemDrive", "F:")]), exists),
+        "F:/"
+    );
+    assert_eq!(windows_home(None, env(&[]), exists), "c:/");
+}
+
 #[cfg(windows)]
 #[test]
 fn home_is_the_user_profile_variable() {

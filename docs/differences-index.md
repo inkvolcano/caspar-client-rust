@@ -11,7 +11,7 @@ Entries under headings that describe no behaviour (method-parity member
 lists, stand-ins, work left to other layers, oracle notes) need no test
 and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
-524 entries: 446 of 462 behaviour entries have a test, 17 cannot be tested in CI, 45 are not behaviour.
+523 entries: 445 of 461 behaviour entries have a test, 17 cannot be tested in CI, 45 are not behaviour.
 
 ## caspar-amcp
 
@@ -531,7 +531,6 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `settings/one-process-one-file-two-qsettings` [One process, one file, two `QSettings`.](../crates/caspar-settings/DIFFERENCES.md#L85) | [`a_second_settings_sees_what_the_file_says`](../crates/caspar-settings/tests/differences.rs#L139) |
 | `settings/datetime-types-crate-does-not-decode` [`@DateTime(...)` and types this crate does not decode.](../crates/caspar-settings/DIFFERENCES.md#L92) | [`payloads_this_crate_does_not_decode_are_written_back_unchanged`](../crates/caspar-settings/tests/differences.rs#L93) |
 | `settings/null-byte-arrays-inside-variant` [Null byte arrays inside `@Variant(...)`.](../crates/caspar-settings/DIFFERENCES.md#L99) | [`an_empty_byte_array_streams_with_length_zero`](../crates/caspar-settings/tests/differences.rs#L79) |
-| `settings/qdir-homepath-windows` [`QDir::homePath()` on Windows](../crates/caspar-settings/DIFFERENCES.md#L102) | [`home_is_the_user_profile_variable`](../crates/caspar-settings/tests/differences.rs#L152) |
 
 ## caspar-sheets
 
