@@ -57,6 +57,7 @@ order the work happens in, and states the rules the port follows.
 | `Widgets/Inspector` | 11,103 | `caspar-ui` | |
 | `Widgets/Library`, other panels and dialogs | ~50,000 | `caspar-ui` | egui_dock panels |
 | `MainWindow::constrainToScreen`, `QScreen` | - | `caspar-screens` | screens, work areas and scale factors from the OS (Windows, macOS, X11; none on Wayland); placement rules. Used by `caspar-ui::window::ScreenClamp` |
+| (none: Qt Widgets paint in software) | - | `caspar-renderer` | opens eframe windows with OpenGL, or with wgpu down to a software adapter (WARP, lavapipe) over Remote Desktop, in VMs and on basic drivers; `CASPARCG_RENDERER`. See docs/software-rendering.md |
 | `Shell/` | 607 | `caspar-client` (bin) | application entry; window shell, layout, themes in `caspar-ui` |
 | `Widgets/Rundown` file handling (`openRundown`, `saveRundown`, auto-save, `checkForSaveBeforeQuit`), `MainWindow::offerAutoSaveRecovery` | - | `caspar-rundown-io` | open, save, save as, recent files, recovery copies in `~/.CasparCG/Client/AutoSave`, the recovery offer, unsaved-changes prompts as data. Oracle: `oracle/rundown_io/build.sh` |
 | `Shell/Main.cpp` messageHandler, crash dumps, `tools/read-crash-dump.ps1` | - | `caspar-log` | daily log file and retention, panic hook, Windows minidumps; `read-crash-dump` bin, and `cargo xtask symbolicate` on every OS |

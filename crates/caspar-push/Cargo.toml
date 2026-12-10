@@ -19,6 +19,7 @@ base64 = { workspace = true }
 chrono = { workspace = true }
 eframe = { workspace = true }
 caspar-common = { path = "../caspar-common" }
+caspar-renderer = { path = "../caspar-renderer" }
 caspar-settings = { path = "../caspar-settings" }
 qtcompat = { path = "../qtcompat" }
 rfd = { workspace = true }

@@ -26,6 +26,7 @@ caspar-screens = { path = "../caspar-screens" }
 caspar-amcp = { path = "../caspar-amcp" }
 caspar-panel-action = { path = "../caspar-panel-action" }
 caspar-sheets = { path = "../caspar-sheets" }
+caspar-renderer = { path = "../caspar-renderer" }
 # AccessKit: screen readers (item 120, docs/accessibility.md).
 eframe = { workspace = true, features = ["accesskit"] }
 egui_dock = { workspace = true }

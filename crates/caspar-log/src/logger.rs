@@ -89,6 +89,24 @@ impl Logger {
     }
 }
 
+impl Logger {
+    /// The level a message is written at. eframe logs why a window could not
+    /// open as an error, but caspar-renderer then opens it with wgpu (and
+    /// logs an error of its own if that fails too, as `main` does for any
+    /// other end of the window): written as a warning so a fallback that
+    /// worked leaves no error in the log.
+    pub fn level_of(target: &str, level: log::Level, message: &str) -> log::Level {
+        if level == log::Level::Error
+            && target.starts_with("eframe")
+            && message.starts_with("Exiting because of error")
+        {
+            log::Level::Warn
+        } else {
+            level
+        }
+    }
+}
+
 impl log::Log for Logger {
     fn enabled(&self, metadata: &log::Metadata) -> bool {
         Logger::wants(metadata.target(), metadata.level())
@@ -98,8 +116,11 @@ impl log::Log for Logger {
         if !self.enabled(record.metadata()) {
             return;
         }
-        if let Some(level) = Level::from_log(record.level()) {
-            self.write(level, &record.args().to_string());
+        let message = record.args().to_string();
+        if let Some(level) =
+            Level::from_log(Logger::level_of(record.target(), record.level(), &message))
+        {
+            self.write(level, &message);
         }
     }
 
@@ -172,6 +193,19 @@ mod tests {
         assert!(Logger::wants("qtcompat", log::Level::Debug));
         assert!(!Logger::wants("caspar_amcp", log::Level::Trace));
         assert!(!Logger::wants("wgpu_core::device", log::Level::Info));
+        let gl_failed = "Exiting because of error: OpenGL error: egui_glow requires opengl 2.0+. ";
+        assert_eq!(
+            Logger::level_of("eframe::native::run", log::Level::Error, gl_failed),
+            log::Level::Warn
+        );
+        assert_eq!(
+            Logger::level_of("eframe::native::run", log::Level::Error, "Other"),
+            log::Level::Error
+        );
+        assert_eq!(
+            Logger::level_of("caspar_ui", log::Level::Error, gl_failed),
+            log::Level::Error
+        );
         assert!(Logger::wants("wgpu_core::device", log::Level::Warn));
         assert!(Logger::wants("reqwest", log::Level::Error));
         assert!(!Logger::wants("tracing::span", log::Level::Trace));

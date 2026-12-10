@@ -1,0 +1,379 @@
+//! Opens the client's eframe windows on whatever graphics the machine has.
+//!
+//! The C++ client draws with Qt Widgets, which paint in software and need no
+//! OpenGL. egui draws with a GPU API, and eframe's default, glow, needs
+//! OpenGL 2 or newer. Machines where the C++ client runs fine do not always
+//! have that:
+//!
+//! | Where | OpenGL there | What draws the window here |
+//! |---|---|---|
+//! | Windows over Remote Desktop, Windows Basic Display Adapter, VMs without a 3D driver | Microsoft's GDI OpenGL 1.1 | wgpu on Direct3D 12, the GPU if one is reachable, else WARP (Windows' own software rasteriser) |
+//! | Linux without a GPU driver (VMs, servers, Xvfb) | Mesa llvmpipe (software) | glow on llvmpipe; where even that is missing, wgpu on Vulkan (lavapipe, the GPU) |
+//! | Old GPUs with only OpenGL 1.x | none usable | wgpu on Vulkan or Direct3D 12 if the driver has it, else the software adapter |
+//!
+//! [`run`] tries glow first, so a machine that opened the window before
+//! draws it exactly as before (and the pictures the visual parity tests
+//! compare stay the same). When glow fails before the application is
+//! created (no OpenGL 2 context, no usable driver, or a driver panic), it
+//! writes one warning and opens the window again with wgpu, which picks the
+//! best adapter it finds and takes a software one only when nothing else
+//! can present to the window ([`adapter_rank`]). The adapter it picks is
+//! logged.
+//!
+//! `CASPARCG_RENDERER=opengl|wgpu|auto` ([`ENV`]) forces one renderer, for
+//! support and for the CI job that proves the fallback works
+//! (`.github/workflows/software-rendering.yml`). wgpu's own `WGPU_BACKEND`
+//! and `WGPU_POWER_PREF` still narrow what wgpu looks at.
+#![forbid(unsafe_code)]
+#![deny(missing_docs)]
+
+use std::cell::RefCell;
+use std::fmt;
+use std::panic::{self, AssertUnwindSafe};
+use std::rc::Rc;
+use std::sync::Arc;
+
+use eframe::egui_wgpu::{WgpuConfiguration, WgpuSetup};
+use eframe::wgpu;
+
+/// The environment variable that forces a renderer: `opengl`, `wgpu` or
+/// `auto` (the default), case ignored.
+pub const ENV: &str = "CASPARCG_RENDERER";
+
+/// Which renderers [`run`] may use.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Choice {
+    /// OpenGL (glow) first, wgpu if OpenGL cannot be used.
+    #[default]
+    Auto,
+    /// OpenGL only, as every build before the fallback.
+    OpenGl,
+    /// wgpu only, down to a software adapter.
+    Wgpu,
+}
+
+impl Choice {
+    /// Reads a value of [`ENV`]; `None` for anything else.
+    pub fn parse(value: &str) -> Option<Choice> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "" | "auto" => Some(Choice::Auto),
+            "opengl" | "gl" | "glow" => Some(Choice::OpenGl),
+            "wgpu" | "software" => Some(Choice::Wgpu),
+            _ => None,
+        }
+    }
+
+    /// The choice [`ENV`] makes; [`Choice::Auto`] (with a warning) for a
+    /// value [`Choice::parse`] does not know.
+    pub fn from_env() -> Choice {
+        match std::env::var(ENV) {
+            Ok(value) => Choice::parse(&value).unwrap_or_else(|| {
+                log::warn!("{ENV}={value} is not opengl, wgpu or auto: using auto");
+                Choice::Auto
+            }),
+            Err(_) => Choice::Auto,
+        }
+    }
+}
+
+/// Where the adapter stands in wgpu's pick: lower is better. Real GPUs
+/// first, then virtual ones (a VM's paravirtual GPU), then anything
+/// unknown, and software rasterisers (WARP, lavapipe, llvmpipe,
+/// SwiftShader) last. Within one kind the native API comes before Vulkan,
+/// and OpenGL last: OpenGL is what just failed.
+pub fn adapter_rank(info: &wgpu::AdapterInfo) -> (u8, u8) {
+    let kind = match info.device_type {
+        wgpu::DeviceType::DiscreteGpu => 0,
+        wgpu::DeviceType::IntegratedGpu => 1,
+        wgpu::DeviceType::VirtualGpu => 2,
+        wgpu::DeviceType::Other => 3,
+        wgpu::DeviceType::Cpu => 4,
+    };
+    let api = match info.backend {
+        wgpu::Backend::Metal | wgpu::Backend::Dx12 => 0,
+        wgpu::Backend::Vulkan => 1,
+        wgpu::Backend::Gl => 3,
+        _ => 2,
+    };
+    (kind, api)
+}
+
+/// The index of the adapter to use out of `infos` (the ones that can
+/// present to the window), by [`adapter_rank`]; the first of equals.
+pub fn pick(infos: &[wgpu::AdapterInfo]) -> Option<usize> {
+    infos
+        .iter()
+        .enumerate()
+        .min_by_key(|(index, info)| (adapter_rank(info), *index))
+        .map(|(index, _)| index)
+}
+
+/// One adapter as the log line names it.
+pub fn describe(info: &wgpu::AdapterInfo) -> String {
+    let mut text = format!("{} ({:?}, {:?}", info.name, info.backend, info.device_type);
+    if !info.driver.is_empty() {
+        text.push_str(", ");
+        text.push_str(&info.driver);
+        if !info.driver_info.is_empty() {
+            text.push(' ');
+            text.push_str(&info.driver_info);
+        }
+    }
+    text.push(')');
+    text
+}
+
+/// eframe's wgpu settings with the adapter picked by [`pick`] and logged.
+pub fn wgpu_configuration() -> WgpuConfiguration {
+    let mut configuration = WgpuConfiguration::default();
+    if let WgpuSetup::CreateNew(create_new) = &mut configuration.wgpu_setup {
+        create_new.native_adapter_selector = Some(Arc::new(|adapters, surface| {
+            let usable: Vec<&wgpu::Adapter> = adapters
+                .iter()
+                .filter(|adapter| surface.is_none_or(|s| adapter.is_surface_supported(s)))
+                .collect();
+            let infos: Vec<wgpu::AdapterInfo> = usable.iter().map(|a| a.get_info()).collect();
+            let Some(index) = pick(&infos) else {
+                let all: Vec<String> = adapters.iter().map(|a| describe(&a.get_info())).collect();
+                return Err(if all.is_empty() {
+                    "no graphics adapter, not even a software one".to_owned()
+                } else {
+                    format!("no adapter can draw to the window: {}", all.join("; "))
+                });
+            };
+            let info = &infos[index];
+            if info.device_type == wgpu::DeviceType::Cpu {
+                log::warn!(
+                    "No graphics card can draw the window: drawing in software on {}, which uses more CPU",
+                    describe(info)
+                );
+            } else {
+                log::info!("Drawing with wgpu on {}", describe(info));
+            }
+            Ok(usable[index].clone())
+        }));
+    }
+    configuration
+}
+
+/// Why [`run`] could not open the window.
+#[derive(Debug)]
+pub enum Error {
+    /// The one renderer tried (or the second, after a fallback) failed.
+    Eframe(eframe::Error),
+    /// OpenGL failed before the application was created, and wgpu after.
+    Both {
+        /// Why OpenGL could not be used.
+        opengl: String,
+        /// Why wgpu could not be used.
+        wgpu: eframe::Error,
+    },
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::Eframe(error) => write!(f, "{error}"),
+            Error::Both { opengl, wgpu } => write!(
+                f,
+                "the window could not be opened: OpenGL: {opengl}; wgpu: {wgpu}"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+impl From<eframe::Error> for Error {
+    fn from(error: eframe::Error) -> Self {
+        Error::Eframe(error)
+    }
+}
+
+/// What a failed OpenGL attempt said, for the fallback's log line.
+fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
+    payload
+        .downcast_ref::<&str>()
+        .map(|s| (*s).to_owned())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "a panic".to_owned())
+}
+
+/// The application's constructor, kept until a renderer gets that far.
+type Create<S> = Box<dyn FnOnce(&eframe::CreationContext<'_>, S) -> Box<dyn eframe::App>>;
+
+/// Opens the window with `create` and runs it until it closes, like
+/// [`eframe::run_native`], on the renderer [`Choice::from_env`] allows:
+/// OpenGL first, wgpu when OpenGL fails before `create` was called.
+///
+/// `state` is handed to `create` once, on whichever renderer gets that far.
+pub fn run<S: 'static>(
+    app_name: &str,
+    native: eframe::NativeOptions,
+    state: S,
+    create: impl FnOnce(&eframe::CreationContext<'_>, S) -> Box<dyn eframe::App> + 'static,
+) -> Result<(), Error> {
+    run_with(Choice::from_env(), app_name, native, state, create)
+}
+
+/// [`run`] with the choice given instead of read from [`ENV`].
+pub fn run_with<S: 'static>(
+    choice: Choice,
+    app_name: &str,
+    mut native: eframe::NativeOptions,
+    state: S,
+    create: impl FnOnce(&eframe::CreationContext<'_>, S) -> Box<dyn eframe::App> + 'static,
+) -> Result<(), Error> {
+    // The window must give control back when it closes for a second
+    // attempt to reuse winit's event loop (eframe keeps it per thread).
+    native.run_and_return = true;
+    native.wgpu_options = wgpu_configuration();
+
+    let create: Create<S> = Box::new(create);
+    let pending = Rc::new(RefCell::new(Some((state, create))));
+    let creator = |renderer: &'static str| -> eframe::AppCreator<'static> {
+        let pending = Rc::clone(&pending);
+        Box::new(move |cc| {
+            let (state, create) = pending
+                .borrow_mut()
+                .take()
+                .ok_or("the application was already created")?;
+            log::info!("Drawing the window with {renderer}");
+            Ok(create(cc, state))
+        })
+    };
+
+    if choice != Choice::Wgpu {
+        native.renderer = eframe::Renderer::Glow;
+        let attempt = panic::catch_unwind(AssertUnwindSafe(|| {
+            eframe::run_native(app_name, native.clone(), creator("OpenGL (glow)"))
+        }));
+        let started = pending.borrow().is_none();
+        let failure = match attempt {
+            Ok(Ok(())) => return Ok(()),
+            Ok(Err(error)) if started || choice == Choice::OpenGl => return Err(error.into()),
+            Ok(Err(error)) => error.to_string(),
+            Err(payload) if started || choice == Choice::OpenGl => panic::resume_unwind(payload),
+            Err(payload) => panic_text(payload.as_ref()),
+        };
+        log::warn!("OpenGL cannot draw the window ({failure}): falling back to wgpu");
+        native.renderer = eframe::Renderer::Wgpu;
+        return eframe::run_native(app_name, native, creator("wgpu")).map_err(|wgpu| Error::Both {
+            opengl: failure,
+            wgpu,
+        });
+    }
+
+    native.renderer = eframe::Renderer::Wgpu;
+    Ok(eframe::run_native(app_name, native, creator("wgpu"))?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn info(
+        name: &str,
+        device_type: wgpu::DeviceType,
+        backend: wgpu::Backend,
+    ) -> wgpu::AdapterInfo {
+        wgpu::AdapterInfo {
+            name: name.to_owned(),
+            ..wgpu::AdapterInfo::new(device_type, backend)
+        }
+    }
+
+    #[test]
+    fn env_values() {
+        assert_eq!(Choice::parse("auto"), Some(Choice::Auto));
+        assert_eq!(Choice::parse(""), Some(Choice::Auto));
+        assert_eq!(Choice::parse("OpenGL"), Some(Choice::OpenGl));
+        assert_eq!(Choice::parse(" wgpu "), Some(Choice::Wgpu));
+        assert_eq!(Choice::parse("software"), Some(Choice::Wgpu));
+        assert_eq!(Choice::parse("vulkan"), None);
+    }
+
+    #[test]
+    fn rdp_without_gpu_takes_warp() {
+        // Remote Desktop on a machine without a GPU: DXGI lists only WARP.
+        let infos = [info(
+            "Microsoft Basic Render Driver",
+            wgpu::DeviceType::Cpu,
+            wgpu::Backend::Dx12,
+        )];
+        assert_eq!(pick(&infos), Some(0));
+    }
+
+    #[test]
+    fn a_gpu_wins_over_software() {
+        let infos = [
+            info(
+                "Microsoft Basic Render Driver",
+                wgpu::DeviceType::Cpu,
+                wgpu::Backend::Dx12,
+            ),
+            info("llvmpipe", wgpu::DeviceType::Cpu, wgpu::Backend::Vulkan),
+            info(
+                "VMware SVGA 3D",
+                wgpu::DeviceType::VirtualGpu,
+                wgpu::Backend::Dx12,
+            ),
+        ];
+        assert_eq!(pick(&infos), Some(2));
+        let infos = [
+            info(
+                "Intel UHD",
+                wgpu::DeviceType::IntegratedGpu,
+                wgpu::Backend::Vulkan,
+            ),
+            info(
+                "NVIDIA RTX",
+                wgpu::DeviceType::DiscreteGpu,
+                wgpu::Backend::Gl,
+            ),
+        ];
+        assert_eq!(pick(&infos), Some(1));
+    }
+
+    #[test]
+    fn native_api_before_vulkan_before_gl() {
+        let infos = [
+            info("GPU", wgpu::DeviceType::DiscreteGpu, wgpu::Backend::Gl),
+            info("GPU", wgpu::DeviceType::DiscreteGpu, wgpu::Backend::Vulkan),
+            info("GPU", wgpu::DeviceType::DiscreteGpu, wgpu::Backend::Dx12),
+        ];
+        assert_eq!(pick(&infos), Some(2));
+        let infos = [
+            info("llvmpipe", wgpu::DeviceType::Cpu, wgpu::Backend::Gl),
+            info("lavapipe", wgpu::DeviceType::Cpu, wgpu::Backend::Vulkan),
+        ];
+        assert_eq!(pick(&infos), Some(1));
+    }
+
+    #[test]
+    fn nothing_to_pick() {
+        assert_eq!(pick(&[]), None);
+    }
+
+    #[test]
+    fn log_line_names_the_driver() {
+        let mut lavapipe = info(
+            "llvmpipe (LLVM 19.1.1, 256 bits)",
+            wgpu::DeviceType::Cpu,
+            wgpu::Backend::Vulkan,
+        );
+        lavapipe.driver = "llvmpipe".to_owned();
+        lavapipe.driver_info = "Mesa 25.0.7".to_owned();
+        assert_eq!(
+            describe(&lavapipe),
+            "llvmpipe (LLVM 19.1.1, 256 bits) (Vulkan, Cpu, llvmpipe Mesa 25.0.7)"
+        );
+    }
+
+    #[test]
+    fn panics_are_named() {
+        assert_eq!(panic_text(&"no GL"), "no GL");
+        assert_eq!(panic_text(&String::from("gone")), "gone");
+        assert_eq!(panic_text(&5_u8), "a panic");
+    }
+}

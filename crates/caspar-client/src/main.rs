@@ -270,6 +270,9 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(error) => {
+            // In the log too: a Windows GUI program has no console to show
+            // stderr in.
+            log::error!("{error}");
             eprintln!("{error}");
             ExitCode::FAILURE
         }

@@ -31,6 +31,7 @@ const STABLE: &[&str] = &[
     "caspar-playout",
     "caspar-preview",
     "caspar-push",
+    "caspar-renderer",
     "caspar-repository",
     "caspar-rundown",
     "caspar-screens",

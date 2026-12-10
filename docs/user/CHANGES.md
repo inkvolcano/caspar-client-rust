@@ -24,6 +24,7 @@ The client has been rewritten in Rust. It is the same client: the same panels, r
 ### Windows
 - Runs on Windows 10 and Windows 11, and on Windows 11 on ARM (the x64 build runs there under Windows' own emulation)
 - HTML template previews use the Microsoft Edge WebView2 Runtime, which Windows 11 and an up-to-date Windows 10 already have. Without it the Preview panel says what to install, and everything else works as normal
+- Opens over Remote Desktop, in virtual machines and with the basic display driver, as the previous client did: where the graphics card's OpenGL cannot be used, the client draws through Direct3D or Vulkan instead, in software if no graphics card is available, and notes it in the log
 ### Works with screen readers
 - Narrator, VoiceOver and Orca can read the window: every button, field and list says what it is, including the icon buttons (the ≡ menus, Find previous/next, the lock buttons) and the rundown's rows (label, type, server, channel, layer, on air)
 - Settings fields are read out with the label beside them

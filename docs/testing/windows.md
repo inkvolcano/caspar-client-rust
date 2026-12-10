@@ -166,6 +166,10 @@ on-air state and countdown show, and a row with a delay or duration fires on tim
 - [ ] Windows scaling at 150% and 200% (Settings > Display). **Look for:** text sharp, nothing cut off
       in the rundown, Inspector and Settings dialog; moving the window between monitors with
       different scaling redraws it at the right size.
+- [ ] Over Remote Desktop, and on a VM or PC with only the Microsoft Basic Display Adapter: start the
+      client. **Look for:** the window opens and works as on the console; today's log says
+      `OpenGL cannot draw the window ... falling back to wgpu` and which adapter drew it (see
+      docs/software-rendering.md).
 - [ ] Help > Bug Report > Collect a Bug Report. **Look for:** a zip with `about.txt` (Windows version
       line correct) and the day's log.
 

@@ -153,6 +153,7 @@ which are regenerated and win where this table disagrees.
 | `caspar-log` | `messageHandler` in `Shell/Main.cpp`, the log files | Also `crash::catch`, used by the window and the panel guard. |
 | `caspar-settings` | `QSettings` INI, `LayoutPreset`, Push settings | Reads and writes the C++ client's settings files unchanged. |
 | `caspar-screens` | screen geometry rules | Which screen a window may open on. |
+| `caspar-renderer` | none (Qt Widgets need no GPU) | Opens eframe windows: OpenGL first, wgpu down to a software adapter when OpenGL fails. See [software-rendering.md](software-rendering.md). |
 
 **Protocols and storage** (sans-IO core plus a thin driver)
 

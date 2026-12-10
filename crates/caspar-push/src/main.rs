@@ -552,16 +552,13 @@ impl eframe::App for App {
     }
 }
 
-fn main() -> eframe::Result {
+fn main() -> Result<(), caspar_renderer::Error> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("CasparCG Template Push")
             .with_inner_size([1000.0, 700.0]),
         ..Default::default()
     };
-    eframe::run_native(
-        "TemplatePush",
-        options,
-        Box::new(|_| Ok(Box::new(App::new()))),
-    )
+    // OpenGL, or wgpu down to a software adapter over Remote Desktop and in VMs.
+    caspar_renderer::run("TemplatePush", options, (), |_, ()| Box::new(App::new()))
 }

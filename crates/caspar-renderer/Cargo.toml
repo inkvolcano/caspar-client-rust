@@ -1,0 +1,12 @@
+[package]
+name = "caspar-renderer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Opens an eframe window with OpenGL, or with wgpu (down to a software adapter) where OpenGL cannot be used"
+
+[dependencies]
+eframe = { workspace = true }
+log = { workspace = true }

@@ -18,7 +18,16 @@ and adds only the features it needs on top of the workspace's. Rules:
 - The workspace entry turns default features off wherever our crates turned
   them off (`chrono`, `criterion`, `eframe`, `futures-util`, `image`,
   `reqwest`, `tokio`, `tokio-tungstenite`), so members can only add features.
-  `eframe` stays `default_fonts, glow, wayland, x11`: `deny.toml` bans wgpu.
+  `eframe` is `default_fonts, glow, wgpu, wayland, x11`: glow draws the
+  window, wgpu is the fallback where OpenGL cannot (`caspar-renderer`,
+  docs/software-rendering.md).
+- `gpu-allocator` (under wgpu's Direct3D 12 backend) accepts `windows`
+  0.53 to 0.62, and Cargo resolves it to 0.54 because cpal 0.15 needs that;
+  wgpu-hal passes it 0.62 types and the Windows build fails (as in PR #25).
+  `Cargo.lock` therefore names `windows 0.62.2` under `gpu-allocator`, edited
+  by hand. A `cargo update` that puts 0.54 back breaks the Windows build;
+  restore the line (`cargo check -p caspar-renderer --target
+  x86_64-pc-windows-msvc` shows it from Linux).
 - `caspar-preview` keeps its own `egui = { version = "0.38", default-features
   = false }` line because inherited dependencies cannot turn defaults off. The
   version must move with the workspace one.
