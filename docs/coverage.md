@@ -16,14 +16,7 @@ None.
 
 ## Integration: ported but not reachable in the client
 
-- Play: caspar-ui does not depend on caspar-onair, so Play/Stop/Load and the other playout commands, their hotkeys, GPI and OSC triggers do not reach a server from the window (wave 8 #100).
-- Files: caspar-rundown-io (open, save, recent, auto-save, crash recovery) is not hosted; unsaved-changes prompts (issue #49) (wave 8 #101).
-- Inspector (caspar-panel-inspector) is not hosted; its deps.rs stands in for caspar-commands, caspar-core and caspar-db (wave 8 #102).
-- caspar-preview (Live, Preview, audio meters, loudness, presenter output, frozen outputs) is not hosted (wave 8 #103).
-- Show operations (caspar-ops), Sheets/Action and rundown tabs/clipboard/presets are in open PRs #100, #103 and #102.
-- Server configuration dialog: hosted.rs shows 'not ported yet' (wave 8 #104).
-- MediaInfoClient: the shell does not construct one, and nothing calls caspar_ops::MediaInfoClient::forget on RefreshLibrary as MediaInfoClient.cpp:36 does.
-- Stand-ins still in merged crates: deps.rs in caspar-panel-inspector, caspar-preview, caspar-sheets, caspar-ops (part 1 for panels is PR #105).
+None. Every ported crate is reachable from the window; remaining parity work is in docs/parity/ and docs/visual/.
 
 ## By work item
 
@@ -70,7 +63,7 @@ Merged: 206,790 lines (99.5%). In open PRs: 0 lines (0.0%). These are source lin
 ## Per-item notes
 
 - **10** (caspar-rundown (rundown logic without widgets)): Emits Effect::Execute; turning that into what each item type sends is items 13/14, wired up by item 28. Cross-tab gateways are answered by whoever holds all tabs (see ANALYSIS.md).
-- **11** (caspar-ui + caspar-client (shell, MainWindow, styles, assets)): Hosts Settings, NDI, Library, rundown and status panels (#67) and the Rundown/Library menu commands (#81); App Nap (src/Shell/Mac) is in caspar-client since #78. Other panels: see 'Integration'.
+- **11** (caspar-ui + caspar-client (shell, MainWindow, styles, assets)): The shell hosts every panel and service crate; App Nap (src/Shell/Mac) is in caspar-client since #78.
 - **6** (caspar-web + caspar-repository): caspar-web: cookies, Digest/NTLM/Negotiate auth and file:/data:/qrc: URLs are not ported (DIFFERENCES.md).
 
 ## Not ported on purpose
