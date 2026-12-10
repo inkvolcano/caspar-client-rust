@@ -257,6 +257,7 @@ pub fn tick_detached(
             Vec::new()
         }
         fn insert_open_recent(&self, _: &str) {}
+        fn delete_open_recent(&self) {}
     }
     #[derive(Default)]
     struct Said(Vec<String>);
