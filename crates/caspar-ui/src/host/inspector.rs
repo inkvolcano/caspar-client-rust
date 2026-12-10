@@ -601,6 +601,10 @@ pub struct InspectorLinks {
     /// `MediaInfoClient::getInstance()`: the one the Ops host forgets on a
     /// Library refresh.
     pub media_info: Option<Arc<Mutex<MediaInfoClient>>>,
+    /// The window's Tokio runtime (the core's), which scanner fetches run
+    /// on. Without one (examples, tests) a fetch gets a small runtime on a
+    /// thread of its own.
+    pub runtime: Option<tokio::runtime::Handle>,
     /// What the Preview panels run on: servers' `casparcg.config`, NDI and
     /// the settings a reference capture reads.
     pub preview: Option<PreviewServices>,
@@ -619,10 +623,30 @@ pub struct SheetsLink {
 }
 
 type SheetAnswer = Result<(Vec<SheetRow>, SheetRowsOrigin), String>;
-/// A scanner reply: status and body, or `None` when nothing answered.
-type ScannerReply = Option<(u16, Vec<u8>)>;
+/// A scanner reply: status and body, or `Err` when nothing answered.
+type ScannerReply = Result<(u16, Vec<u8>), ()>;
 /// Sources, problem.
 type NdiAnswer = (Vec<String>, String);
+
+/// Runs a scanner fetch off the frame: on the window's runtime, or on a
+/// thread with a runtime of its own when the window has none.
+fn spawn_fetch(
+    runtime: Option<&tokio::runtime::Handle>,
+    task: impl std::future::Future<Output = ()> + Send + 'static,
+) {
+    if let Some(runtime) = runtime {
+        runtime.spawn(task);
+        return;
+    }
+    std::thread::spawn(move || {
+        if let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+        {
+            runtime.block_on(task);
+        }
+    });
+}
 
 /// Answers being worked on: each is polled by the panel until it is ready.
 #[derive(Default)]
@@ -1203,13 +1227,15 @@ impl InspectorHost for Bridge<'_, '_> {
             .or_insert_with(|| {
                 let (send, answer) = mpsc::channel();
                 let fetch = request.clone();
-                std::thread::spawn(move || {
-                    let _ = send.send(media_info_client::fetch(&fetch));
-                });
+                let network = lock(&client).network();
+                let task = async move {
+                    let _ = send.send(media_info_client::fetch(&network, &fetch).await);
+                };
+                spawn_fetch(self.kept.links.runtime.as_ref(), task);
                 (request.clone(), answer)
             });
         let result = match answer.try_recv() {
-            Ok(result) => result.ok_or(()),
+            Ok(result) => result,
             Err(mpsc::TryRecvError::Empty) => return Pending::Waiting,
             Err(mpsc::TryRecvError::Disconnected) => Err(()),
         };
@@ -2275,6 +2301,52 @@ mod tests {
             }))
         );
         assert!(kept.waits.media.is_empty());
+    }
+
+    #[test]
+    fn a_silent_scanner_never_holds_up_the_frame() {
+        // Accepts and never answers: the fetch is handed off at once, on the
+        // window's runtime or on a thread of its own, and ends in Qt's 3 s.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let held = std::thread::spawn(move || {
+            let mut sockets = Vec::new();
+            for _ in 0..2 {
+                sockets.push(listener.accept().unwrap().0);
+            }
+            std::thread::sleep(std::time::Duration::from_secs(5));
+        });
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .unwrap();
+        let client = MediaInfoClient::new();
+        let request = FetchRequest {
+            key: "k".into(),
+            host: "127.0.0.1".into(),
+            port,
+            path: "/media/info/AMB".into(),
+            still: false,
+        };
+        let mut answers = Vec::new();
+        for handle in [Some(runtime.handle()), None] {
+            let (send, answer) = mpsc::channel();
+            let network = client.network();
+            let fetch = request.clone();
+            let started = std::time::Instant::now();
+            spawn_fetch(handle, async move {
+                let _ = send.send(media_info_client::fetch(&network, &fetch).await);
+            });
+            assert!(started.elapsed() < std::time::Duration::from_millis(50));
+            assert!(answer.try_recv().is_err(), "nothing yet");
+            answers.push(answer);
+        }
+        for answer in answers {
+            let result = answer.recv_timeout(std::time::Duration::from_secs(5));
+            assert_eq!(result, Ok(Err(())), "gave up after the transfer timeout");
+        }
+        drop(held);
     }
 
     #[test]

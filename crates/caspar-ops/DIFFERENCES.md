@@ -55,8 +55,19 @@ Still open:
 - `as_run_writer::home()` uses `std::env::home_dir()`. Switch to
   `caspar_settings::paths` (the `QDir::homePath()` port) when it lands, so
   the AsRun, Logs and AutoSave folders resolve through one function. <!-- difference: ops/run-writer-home-uses-std-env -->
-- `media_info_client::fetch` is a blocking std HTTP GET; swap for the shared
-  HTTP client once caspar-web is wired in. <!-- difference: ops/media-info-client-fetch-blocking-std -->
+
+## Done by item 306
+
+- **Media info goes through caspar-web.** `media_info_client::fetch` was a
+  blocking std HTTP GET on a thread per request. It is now async on
+  `caspar_web::Client`, the `QNetworkAccessManager` port, run on the core's
+  Tokio runtime: the request bytes Qt sends (Keep-Alive, `gzip, deflate`,
+  Accept-Language, `Mozilla/5.0`), kept-alive connections and Qt's six
+  channels per host, redirects and gzip/deflate answers, and
+  `setTransferTimeout(3000)` (a scanner that accepts and never answers ends
+  after 3 s with "did not answer"; one that sent its head keeps the status,
+  so the line says "no details"). A cancelled or timed-out fetch frees its
+  channel. `tests/media_info_fetch.rs` runs it against fake scanners. <!-- difference: ops/media-info-fetch-shared-http-client -->
 
 ## In the shell (item 77)
 
