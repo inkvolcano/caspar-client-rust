@@ -16,6 +16,7 @@
 //!   item runs on: delay and duration, the Auto-Loop countdown, and when a
 //!   playing movie or still lets the next item start.
 //! * [`transforms`] is Absorb Transforms and Extract Transforms.
+//! * [`clone_sync`] keeps linked clones in step across every open rundown.
 //! * [`timing`] and [`group_info`] are what the timing bar and a group's row
 //!   show.
 //!
@@ -27,6 +28,7 @@ pub mod autoloop;
 pub mod banks;
 pub mod basic;
 pub mod clipboard;
+pub mod clone_sync;
 pub mod edit;
 pub mod effect;
 pub mod gateway;
@@ -48,6 +50,7 @@ pub mod undo;
 pub use banks::{RundownId, TriggerBanks};
 pub use basic::BasicCommand;
 pub use clipboard::{Clipboard, PasteOptions};
+pub use clone_sync::{CloneCommand, CloneSync};
 pub use edit::Place;
 pub use effect::Effect;
 pub use item::{GatewayProps, Item, ItemData, ItemKind, RundownCommand};

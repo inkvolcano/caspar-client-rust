@@ -63,9 +63,11 @@ no widget, device or event bus under it.
   `autoloop` with its timers and OSC, and calls `Rundown::auto_play_item` when
   an item reports.
 - **Rundown XML**, and with it the system clipboard format and file open/save.
-- `CloneGroupRegistry` (syncing edits between linked clones, dissolving a
-  group left with one member) and `TriggerBankRegistry` as a singleton. The
-  rundown only keeps clone group ids on commands and a `TriggerBanks` table.
+- `TriggerBankRegistry` as a singleton. The rundown keeps a `TriggerBanks`
+  table. (`CloneGroupRegistry` across all open rundowns, syncing edits between
+  linked clones and dissolving a group left with one member, is
+  `clone_sync.rs`: the host calls `CloneSync::pump` once a frame with every
+  open rundown.)
 - Cross-tab work: `Effect::CrossTabGateway`, `CrossTabGatewayRelay` and
   `CrossTabFocusGateway` are to be answered by whoever holds all tabs, by
   calling `start_auto_play_from_gateway_exit`,
