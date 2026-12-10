@@ -2718,7 +2718,11 @@ impl eframe::App for Starting {
         if options.fullscreen {
             ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
         }
-        self.app = Some(Box::new(CasparApp::with_context(&ctx, self.gl.as_deref(), options)));
+        self.app = Some(Box::new(CasparApp::with_context(
+            &ctx,
+            self.gl.as_deref(),
+            options,
+        )));
         ctx.request_repaint();
     }
 
