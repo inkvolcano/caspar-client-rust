@@ -570,7 +570,7 @@ impl ServerDownloadDialog {
         ui.add_enabled_ui(!busy, |ui| {
             ui.horizontal(|ui| {
                 ui.label("Install into");
-                ui.text_edit_singleline(&mut self.download.parent_folder)
+                ui.add(caspar_common::text_field::TextField::singleline(&mut self.download.parent_folder))
                     .on_hover_text("Each build gets a new folder of its own inside this one. Nothing in it is replaced.");
             });
             let has_config = self.download.has_config();

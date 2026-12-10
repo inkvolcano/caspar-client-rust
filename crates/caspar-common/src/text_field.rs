@@ -178,7 +178,7 @@ impl TextFieldOutput {
 /// The builder. `TextField::singleline(&mut text)` is a `QLineEdit`,
 /// `TextField::multiline(&mut text)` a `QPlainTextEdit`.
 pub struct TextField<'t> {
-    text: &'t mut String,
+    text: Buffer<'t>,
     multiline: bool,
     id: Option<Id>,
     id_salt: Option<egui::IdSalt>,
@@ -201,8 +201,28 @@ pub struct TextField<'t> {
 /// (`QLineEdit::setClearButtonEnabled`).
 pub const CLEAR_BUTTON_WIDTH: f32 = 18.0;
 
+enum Buffer<'t> {
+    Owned(&'t mut String),
+    Borrowed(&'t str),
+}
+
+impl Buffer<'_> {
+    fn as_str(&self) -> &str {
+        match self {
+            Buffer::Owned(s) => s,
+            Buffer::Borrowed(s) => s,
+        }
+    }
+
+    fn set(&mut self, text: String) {
+        if let Buffer::Owned(s) = self {
+            **s = text;
+        }
+    }
+}
+
 impl<'t> TextField<'t> {
-    fn new(text: &'t mut String, multiline: bool) -> Self {
+    fn new(text: Buffer<'t>, multiline: bool) -> Self {
         TextField {
             text,
             multiline,
@@ -225,12 +245,27 @@ impl<'t> TextField<'t> {
 
     /// A one-line field (`QLineEdit`).
     pub fn singleline(text: &'t mut String) -> Self {
-        Self::new(text, false)
+        Self::new(Buffer::Owned(text), false)
     }
 
     /// A multi-line plain text field (`QPlainTextEdit`).
     pub fn multiline(text: &'t mut String) -> Self {
-        Self::new(text, true)
+        Self::new(Buffer::Owned(text), true)
+    }
+
+    /// A read-only one-line field showing `text` (selectable, copyable).
+    pub fn singleline_read_only(text: &'t str) -> Self {
+        let mut f = Self::new(Buffer::Borrowed(text), false);
+        f.read_only = true;
+        f
+    }
+
+    /// A read-only multi-line field showing `text` (`QPlainTextEdit` with
+    /// `setReadOnly(true)`: selectable by mouse, copyable).
+    pub fn multiline_read_only(text: &'t str) -> Self {
+        let mut f = Self::new(Buffer::Borrowed(text), true);
+        f.read_only = true;
+        f
     }
 
     /// The widget's id (keeps the field's undo history across frames).
@@ -313,14 +348,61 @@ impl<'t> TextField<'t> {
         self
     }
 
-    /// Any other `TextEdit` setting (font, margin, frame, background).
+    /// Any other `TextEdit` setting (margin, alignment); several calls add up.
     pub fn configure(mut self, f: impl FnOnce(TextEdit<'_>) -> TextEdit<'_> + 't) -> Self {
-        self.configure = Some(Box::new(f));
+        let before = self.configure.take();
+        self.configure = Some(Box::new(move |e| {
+            let e = match before {
+                Some(b) => b(e),
+                None => e,
+            };
+            f(e)
+        }));
         self
     }
 
+    /// The font.
+    pub fn font(self, font: impl Into<egui::FontSelection>) -> Self {
+        let font = font.into();
+        self.configure(move |e| e.font(font))
+    }
+
+    /// Monospace, as a code view.
+    pub fn code_editor(self) -> Self {
+        self.configure(|e| e.code_editor())
+    }
+
+    /// The field's background colour.
+    pub fn background_color(self, colour: egui::Color32) -> Self {
+        self.configure(move |e| e.background_color(colour))
+    }
+
+    /// The field's text colour.
+    pub fn text_color(self, colour: egui::Color32) -> Self {
+        self.configure(move |e| e.text_color(colour))
+    }
+
+    /// The field's smallest size.
+    pub fn min_size(self, size: egui::Vec2) -> Self {
+        self.configure(move |e| e.min_size(size))
+    }
+
+    /// The field's frame.
+    pub fn frame(self, frame: egui::Frame) -> Self {
+        self.configure(move |e| e.frame(frame))
+    }
+
+    /// The margin inside the frame.
+    pub fn margin(self, margin: impl Into<egui::Margin>) -> Self {
+        let margin = margin.into();
+        self.configure(move |e| e.margin(margin))
+    }
+
     /// Adds the field.
-    pub fn show(self, ui: &mut Ui) -> TextFieldOutput {
+    pub fn show(mut self, ui: &mut Ui) -> TextFieldOutput {
+        if matches!(self.text, Buffer::Borrowed(_)) {
+            self.read_only = true;
+        }
         let id = match (self.id, self.id_salt) {
             (Some(id), _) => id,
             (None, Some(salt)) => ui.make_persistent_id(salt),
@@ -332,13 +414,13 @@ impl<'t> TextField<'t> {
         let shared: Shared = ctx.data_mut(|d| {
             d.get_temp_mut_or_insert_with(id, || {
                 let engine = if multiline {
-                    Engine::Text(TextControl::new(self.text))
+                    Engine::Text(TextControl::new(self.text.as_str()))
                 } else {
-                    Engine::Line(LineControl::new(self.text))
+                    Engine::Line(LineControl::new(self.text.as_str()))
                 };
                 Arc::new(Mutex::new(FieldState {
                     engine,
-                    known: self.text.clone(),
+                    known: self.text.as_str().to_string(),
                     max_length: None,
                     validator: None,
                 }))
@@ -377,10 +459,10 @@ impl<'t> TextField<'t> {
         }
 
         // The caller replaced the text: Qt's setText/setPlainText.
-        if *self.text != st.known {
+        if self.text.as_str() != st.known {
             match &mut st.engine {
-                Engine::Line(c) => c.set_text(self.text),
-                Engine::Text(c) => c.set_text(self.text),
+                Engine::Line(c) => c.set_text(self.text.as_str()),
+                Engine::Text(c) => c.set_text(self.text.as_str()),
             }
             st.known = st.engine.text();
         }
@@ -470,8 +552,8 @@ impl<'t> TextField<'t> {
 
         // Hand egui the engine's text and selection.
         if edited {
-            *self.text = st.engine.text();
-            st.known = self.text.clone();
+            self.text.set(st.engine.text());
+            st.known = self.text.as_str().to_string();
         }
         let (anchor, cursor) = st.engine.range();
         let mut egui_state = TextEdit::load_state(&ctx, id).unwrap_or_default();
@@ -482,17 +564,18 @@ impl<'t> TextField<'t> {
 
         let margin = ui.spacing().button_padding;
         let tab_inserts = multiline && editable && !self.tab_changes_focus;
-        let mut ro_text: &str = &self.text.clone();
-        let mut edit = if multiline {
-            if editable {
-                TextEdit::multiline(&mut *self.text)
-            } else {
-                TextEdit::multiline(&mut ro_text)
-            }
-        } else if editable {
-            TextEdit::singleline(&mut *self.text)
-        } else {
-            TextEdit::singleline(&mut ro_text)
+        // A read-only field gets an immutable buffer, so egui cannot change
+        // it either (IME, a screen reader).
+        let (mut owned, mut borrowed): (Option<&mut String>, &str) = match &mut self.text {
+            Buffer::Owned(s) if editable => (Some(&mut **s), ""),
+            Buffer::Owned(s) => (None, s.as_str()),
+            Buffer::Borrowed(s) => (None, *s),
+        };
+        let mut edit = match (&mut owned, multiline) {
+            (Some(s), true) => TextEdit::multiline(&mut **s),
+            (Some(s), false) => TextEdit::singleline(&mut **s),
+            (None, true) => TextEdit::multiline(&mut borrowed),
+            (None, false) => TextEdit::singleline(&mut borrowed),
         };
         edit = edit
             .id(id)
@@ -529,7 +612,11 @@ impl<'t> TextField<'t> {
         if let Some(f) = self.configure {
             edit = f(edit);
         }
-        let output = ui.add_enabled_ui(self.enabled, |ui| edit.show(ui)).inner;
+        let output = if self.enabled {
+            edit.show(ui)
+        } else {
+            ui.add_enabled_ui(false, |ui| edit.show(ui)).inner
+        };
         if let Some(rest) = after {
             ui.input_mut(|i| i.events = rest);
         }
@@ -538,9 +625,8 @@ impl<'t> TextField<'t> {
         let galley_pos = output.galley_pos;
 
         // egui changed the text itself (IME, a screen reader): through the engine.
-        let shown: &str = if editable { self.text } else { ro_text };
-        if editable && shown != st.known {
-            let new = shown.to_string();
+        if editable && self.text.as_str() != st.known {
+            let new = self.text.as_str().to_string();
             st.engine.absorb(&new);
             edited = true;
         }
@@ -622,7 +708,7 @@ impl<'t> TextField<'t> {
 
         // The clear button.
         let mut cleared = false;
-        if self.clear_button && editable && !self.text.is_empty() {
+        if self.clear_button && editable && !self.text.as_str().is_empty() {
             let rect = response.rect;
             let button = egui::Rect::from_center_size(
                 egui::pos2(rect.right() - margin.x - CLEAR_BUTTON_WIDTH / 2.0, rect.center().y),
@@ -647,12 +733,9 @@ impl<'t> TextField<'t> {
         }
 
         if edited {
-            *self.text = st.engine.text();
-            st.known = self.text.clone();
+            self.text.set(st.engine.text());
+            st.known = self.text.as_str().to_string();
             response.mark_changed();
-        } else if response.changed() {
-            // egui reported a change we already undid (a refused edit).
-            *self.text = st.known.clone();
         }
         let (anchor, cursor) = st.engine.range();
         let mut egui_state = TextEdit::load_state(&ctx, id).unwrap_or_default();
@@ -661,8 +744,31 @@ impl<'t> TextField<'t> {
             .set_char_range(Some(CCursorRange::two(CCursor::new(anchor), CCursor::new(cursor))));
         egui_state.store(&ctx, id);
 
+        if return_pressed {
+            let pass = ctx.cumulative_pass_nr();
+            ctx.data_mut(|d| d.insert_temp(response.id.with("caspar_returned"), ReturnedOn(pass)));
+        }
         TextFieldOutput { response, return_pressed, cleared }
     }
+}
+
+#[derive(Clone, Copy)]
+struct ReturnedOn(u64);
+
+/// Qt's `editingFinished` for a field added with `ui.add(TextField::..)`:
+/// Return was pressed in it this frame (with acceptable text) or the focus
+/// left it. Same as [`TextFieldOutput::editing_finished`].
+pub fn editing_finished(response: &Response) -> bool {
+    response.lost_focus() || returned(response)
+}
+
+/// Return or Enter was pressed in the field this frame (`returnPressed`).
+pub fn returned(response: &Response) -> bool {
+    let pass = response.ctx.cumulative_pass_nr();
+    response
+        .ctx
+        .data(|d| d.get_temp::<ReturnedOn>(response.id.with("caspar_returned")))
+        .is_some_and(|r| r.0 == pass)
 }
 
 impl egui::Widget for TextField<'_> {

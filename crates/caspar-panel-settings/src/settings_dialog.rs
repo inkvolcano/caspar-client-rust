@@ -975,7 +975,12 @@ impl SettingsDialog {
                     .show(ui, |ui| {
                         let mut text = self.search.clone();
                         if ui
-                            .add(egui::TextEdit::singleline(&mut text).hint_text("Search settings"))
+                            .add(
+                                // settingsSearch->setClearButtonEnabled(true)
+                                caspar_common::text_field::TextField::singleline(&mut text)
+                                    .hint_text("Search settings")
+                                    .clear_button(true),
+                            )
                             .accessible_name("Search settings")
                             .changed()
                         {
@@ -1376,7 +1381,7 @@ impl SettingsDialog {
                 let placeholder = text_placeholder(env.services, row.id, placeholder);
                 let mut text = self.texts.get(row.id).cloned().unwrap_or_default();
                 let response = ui.add(
-                    egui::TextEdit::singleline(&mut text)
+                    caspar_common::text_field::TextField::singleline(&mut text)
                         .hint_text(placeholder)
                         .desired_width(320.0),
                 );
@@ -1388,7 +1393,7 @@ impl SettingsDialog {
                         self.ok_fields.text.insert("StreamParameters", text.clone());
                     }
                 }
-                if response.lost_focus() && row.id != "StreamParameters" {
+                if caspar_common::text_field::editing_finished(&response) && row.id != "StreamParameters" {
                     let value = if matches!(
                         row.id,
                         "OscMonitorPort"
@@ -2135,7 +2140,7 @@ impl SettingsDialog {
         let row = catalog::ROWS.iter().find(|r| r.id == key);
         let text = self.ok_fields.text.entry(key).or_default();
         let mut response = ui.add(
-            egui::TextEdit::singleline(text)
+            caspar_common::text_field::TextField::singleline(text)
                 .hint_text(placeholder)
                 .desired_width(340.0),
         );
@@ -2273,7 +2278,7 @@ impl SettingsDialog {
                         "The API key in {}/project.js. Written as you type, so a half-typed key is a half-typed key on disk. Templates pick it up the next time they load.",
                         project.folder
                     );
-                    if ui.add(egui::TextEdit::singleline(key).hint_text("Google API key")).on_hover_text(key_tip).changed() {
+                    if ui.add(caspar_common::text_field::TextField::singleline(key).hint_text("Google API key")).on_hover_text(key_tip).changed() {
                         writes.push((i, Some(key.trim().to_string()), None));
                     }
                     let tip = if *found {

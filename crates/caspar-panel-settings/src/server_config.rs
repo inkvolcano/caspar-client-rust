@@ -1544,9 +1544,8 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                 .id_salt("source")
                 .max_height(160.0)
                 .show(ui, |ui| {
-                    let mut text = self.source.as_str();
                     ui.add(
-                        egui::TextEdit::multiline(&mut text)
+                        caspar_common::text_field::TextField::multiline_read_only(&self.source)
                             .code_editor()
                             .desired_width(f32::INFINITY),
                     );
@@ -1681,7 +1680,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                                 let mut value = text.clone();
                                 if ui
                                     .add(
-                                        egui::TextEdit::singleline(&mut value)
+                                        caspar_common::text_field::TextField::singleline(&mut value)
                                             .hint_text(placeholder)
                                             .desired_width(260.0),
                                     )

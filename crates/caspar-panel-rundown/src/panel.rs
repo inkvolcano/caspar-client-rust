@@ -271,7 +271,7 @@ fn search_bar(
                         edit.id(field_id)
                             .hint_text("Find in all rundowns...")
                             .desired_width(width)
-                            .min_size(vec2(0.0, 20.0))
+                            .configure(|e| e.min_size(vec2(0.0, 20.0)))
                     },
                 );
                 let response = &edit.response;
@@ -288,9 +288,9 @@ fn search_bar(
                     state.search.clear();
                     response.surrender_focus();
                 }
-                if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                // returnPressed (the field keeps the focus, as in Qt).
+                if edit.return_pressed {
                     reveal = state.search.next();
-                    response.request_focus();
                 }
                 if ui
                     .add_sized([28.0, 20.0], egui::Button::new("\u{25b2}"))
@@ -2244,24 +2244,37 @@ fn timing_bar(
         if !editing {
             buffer.clone_from(&tab.hard_out);
         }
-        let before = buffer.clone();
-        let response = ui.add(
-            egui::TextEdit::singleline(buffer)
-                .id(edit_id)
-                // In the bar's own font: the hint otherwise takes the body
-                // font and, at a large font size, is cut off by the bar.
-                .hint_text(egui::RichText::new("none").font(font.clone()))
-                .desired_width(72.0)
-                .font(font.clone()),
-        );
-        let response = response.accessible_name("Hard out").on_hover_text(
+        // QRegularExpressionValidator: a keystroke that would leave text the
+        // pattern cannot match is refused as it is typed.
+        static VALIDATOR: std::sync::OnceLock<caspar_common::text_field::ValidatorFn> =
+            std::sync::OnceLock::new();
+        let validator = VALIDATOR
+            .get_or_init(|| {
+                std::sync::Arc::new(|t: &str| {
+                    if timing::hard_out_input_allowed(t) {
+                        caspar_common::text_field::FieldValidity::Acceptable
+                    } else {
+                        caspar_common::text_field::FieldValidity::Invalid
+                    }
+                })
+            })
+            .clone();
+        let edit_font = font.clone();
+        let output = caspar_common::text_field::TextField::singleline(buffer)
+            .id(edit_id)
+            // In the bar's own font: the hint otherwise takes the body
+            // font and, at a large font size, is cut off by the bar.
+            .hint_text(egui::RichText::new("none").font(font.clone()))
+            .desired_width(72.0)
+            .validator(validator)
+            .configure(move |e| e.font(edit_font))
+            .show(ui);
+        let finished = output.editing_finished();
+        output.response.accessible_name("Hard out").on_hover_text(
             "The time this rundown must be off air, such as 21:00 or 21:00:00.\n\
              Saved with the rundown. Clear it to turn back-timing off.",
         );
-        if response.changed() && !timing::hard_out_input_allowed(buffer) {
-            *buffer = before;
-        }
-        if response.lost_focus() {
+        if finished {
             let edited = timing::edited_hard_out(buffer, &tab.hard_out);
             if edited != tab.hard_out {
                 actions.push(RundownAction::SetHardOut {

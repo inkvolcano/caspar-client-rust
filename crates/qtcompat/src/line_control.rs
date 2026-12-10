@@ -220,7 +220,7 @@ impl LineControl {
         self.echo = mode;
     }
 
-    /// `maxLength` (Qt's default is 32767).
+    /// `maxLength` in UTF-16 units (Qt's default is 32767).
     pub fn max_length(&self) -> usize {
         self.max_length as usize
     }
@@ -277,8 +277,15 @@ impl LineControl {
     fn internal_set_text(&mut self, txt: &str, pos: i32) {
         self.internal_deselect();
         let old = self.text.clone();
-        let mut chars: Vec<char> = txt.chars().collect();
-        chars.truncate(self.max_length.max(0) as usize);
+        let mut units = 0;
+        let max = self.max_length.max(0);
+        let chars: Vec<char> = txt
+            .chars()
+            .take_while(|c| {
+                units += c.len_utf16() as i32;
+                units <= max
+            })
+            .collect();
         self.text = chars;
         self.history.clear();
         self.modified_state = 0;
@@ -330,9 +337,18 @@ impl LineControl {
                 self.sel_end,
             ));
         }
-        let remaining = self.max_length - self.text.len() as i32;
+        // maxLength counts UTF-16 units, as QString::size does; a character
+        // outside the BMP that would only half fit is left out.
+        let remaining = self.max_length - utf16_len(&self.text) as i32;
         if remaining != 0 {
-            let take = (remaining.max(0) as usize).min(s.len());
+            let mut units = 0;
+            let take = s
+                .iter()
+                .take_while(|c| {
+                    units += c.len_utf16() as i32;
+                    units <= remaining
+                })
+                .count();
             let at = self.cursor as usize;
             self.text.splice(at..at, s[..take].iter().copied());
             for &c in &s[..take] {
@@ -878,6 +894,10 @@ impl LineControl {
         out.accepted = !unknown;
         out
     }
+}
+
+fn utf16_len(text: &[char]) -> usize {
+    text.iter().map(|c| c.len_utf16()).sum()
 }
 
 /// `QInputControl::isAcceptableInput` for a key press. `text_edit` is

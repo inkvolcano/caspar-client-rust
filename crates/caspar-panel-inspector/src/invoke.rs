@@ -304,7 +304,7 @@ impl Section for InvokeSection {
                 let mut row_rect = handle.rect;
                 ui.horizontal(|ui| {
                     let row = &mut self.rows.rows[i];
-                    let edit = ui.add(egui::TextEdit::singleline(&mut row.function).desired_width(110.0));
+                    let edit = ui.add(caspar_common::text_field::TextField::singleline(&mut row.function).desired_width(110.0));
                     crate::undo::probe(ui, &edit);
                     changed |= edit.changed();
                     if !self.discovered.is_empty() {
@@ -323,7 +323,7 @@ impl Section for InvokeSection {
                     row_rect = row_rect.union(ui.min_rect());
                 });
                 let label = ui
-                    .add(egui::TextEdit::singleline(&mut self.rows.rows[i].label).hint_text("Label").desired_width(110.0))
+                    .add(caspar_common::text_field::TextField::singleline(&mut self.rows.rows[i].label).hint_text("Label").desired_width(110.0))
                     .on_hover_text("Operator label shown on Simple Mode buttons (invokes without a label are hidden there)");
                 crate::undo::probe(ui, &label);
                 changed |= label.changed();

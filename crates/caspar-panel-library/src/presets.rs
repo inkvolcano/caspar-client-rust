@@ -111,7 +111,7 @@ impl PresetDialog {
                 ui.horizontal(|ui| {
                     ui.label("Name");
                     let response =
-                        ui.add(egui::TextEdit::singleline(&mut self.name).desired_width(220.0));
+                        ui.add(caspar_common::text_field::TextField::singleline(&mut self.name).desired_width(220.0));
                     if self.name.is_empty() {
                         ui.painter().rect_stroke(
                             response.rect,

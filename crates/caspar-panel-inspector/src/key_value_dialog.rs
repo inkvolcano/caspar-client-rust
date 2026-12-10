@@ -165,14 +165,14 @@ impl KeyValueDialog {
                 .num_columns(2)
                 .show(ui, |ui| {
                     ui.label("Key");
-                    ui.text_edit_singleline(&mut self.key);
+                    ui.add(caspar_common::text_field::TextField::singleline(&mut self.key));
                     ui.end_row();
 
                     ui.label("Value");
                     // The .ui sets tabChangesFocus on this field.
                     let value = ui.add(
-                        egui::TextEdit::multiline(&mut self.value)
-                            .lock_focus(false)
+                        caspar_common::text_field::TextField::multiline(&mut self.value)
+                            .tab_changes_focus(true)
                             .desired_rows(3),
                     );
                     if self.focus_value {
@@ -195,7 +195,7 @@ impl KeyValueDialog {
                     if self.cycle_values_visible() {
                         ui.label("Values");
                         ui.add(
-                            egui::TextEdit::singleline(&mut self.cycle_values)
+                            caspar_common::text_field::TextField::singleline(&mut self.cycle_values)
                                 .hint_text("option1|option2|option3"),
                         );
                         ui.end_row();

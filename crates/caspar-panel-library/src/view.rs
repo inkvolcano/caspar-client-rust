@@ -488,10 +488,12 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             // clearButtonEnabled: the clear button sits inside the field. It
             // only empties the box; as in the original, the lists change
             // when Enter is pressed.
-            let response =
+            let edit =
                 caspar_common::line_edit::line_edit_with_clear(ui, &mut self.filter, |edit| {
                     edit.hint_text("Filter the Library").desired_width(width)
-                })
+                });
+            let filter_returned = edit.return_pressed;
+            let response = edit
                 .response
                 // The placeholder is the field's only text (Qt reads it too).
                 .accessible_name("Filter the Library");
@@ -506,7 +508,8 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             if response.has_focus() || response.gained_focus() {
                 self.focus = None;
             }
-            if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+            // returnPressed: the field keeps the focus, as a QLineEdit does.
+            if filter_returned {
                 self.filter_library();
             }
             if self.page != Page::Tools {

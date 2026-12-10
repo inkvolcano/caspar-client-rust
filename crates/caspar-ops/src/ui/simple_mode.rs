@@ -659,7 +659,12 @@ impl SimpleModePanel {
         let mut done = None;
         egui::Modal::new(egui::Id::unique("simple-icon")).show(ui.ctx(), |ui| {
             ui.heading("Button Icon");
-            ui.text_edit_singleline(&mut icon);
+            // lineEditCustom: setMaxLength(4), "text or emoji".
+            ui.add(
+                caspar_common::text_field::TextField::singleline(&mut icon)
+                    .max_length(4)
+                    .hint_text("text or emoji"),
+            );
             // SimpleIconDialog's QDialogButtonBox(Ok | Cancel): the field has
             // focus, Enter presses OK, Esc cancels.
             let spec = caspar_common::button_box::ButtonBoxSpec::new(&[

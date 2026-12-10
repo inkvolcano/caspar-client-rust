@@ -433,11 +433,11 @@ impl MessageBox {
             }
             if self.details_shown {
                 ui.add_space(6.0);
-                let mut text = self.spec.detailed.as_str();
+                let text = self.spec.detailed.as_str();
                 egui::ScrollArea::vertical()
                     .max_height(160.0)
                     .show(ui, |ui| {
-                        ui.add(egui::TextEdit::multiline(&mut text).desired_width(f32::INFINITY));
+                        ui.add(crate::text_field::TextField::multiline_read_only(text).desired_width(f32::INFINITY));
                     });
             }
         });

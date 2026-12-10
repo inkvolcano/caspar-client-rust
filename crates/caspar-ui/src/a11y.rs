@@ -498,7 +498,7 @@ mod tests {
         let mut text = String::new();
         let tree = frame(&ctx, |ui| {
             let label = ui.label("Filter");
-            ui.text_edit_singleline(&mut text).labelled_by(label.id);
+            ui.add(caspar_common::text_field::TextField::singleline(&mut text)).labelled_by(label.id);
         });
         assert_eq!(audit(&tree), vec![]);
     }

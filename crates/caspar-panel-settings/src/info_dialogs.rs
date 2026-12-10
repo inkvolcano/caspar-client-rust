@@ -127,9 +127,8 @@ pub fn help_ui(ui: &mut Ui) -> bool {
     egui::ScrollArea::vertical()
         .max_height(480.0)
         .show(ui, |ui| {
-            let mut text = HELP_TEXT;
             ui.add(
-                egui::TextEdit::multiline(&mut text)
+                caspar_common::text_field::TextField::multiline_read_only(HELP_TEXT)
                     .desired_width(f32::INFINITY)
                     .font(egui::TextStyle::Monospace),
             );
@@ -757,12 +756,12 @@ impl SimpleIconDialog {
             });
         ui.horizontal(|ui| {
             ui.label("Custom:");
-            if ui
-                .add(egui::TextEdit::singleline(&mut self.custom).hint_text("text or emoji"))
-                .changed()
-            {
-                self.custom = limit_utf16(&self.custom, CUSTOM_MAX_LENGTH);
-            }
+            // setMaxLength(4): typing past it is refused, a paste is cut.
+            ui.add(
+                caspar_common::text_field::TextField::singleline(&mut self.custom)
+                    .hint_text("text or emoji")
+                    .max_length(CUSTOM_MAX_LENGTH),
+            );
             if ui.button("No Icon").clicked() {
                 self.custom.clear();
                 choice = Some(IconChoice::Chosen(String::new()));
