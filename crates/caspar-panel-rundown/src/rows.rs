@@ -138,17 +138,17 @@ pub fn bottom_columns(item: &RundownItem, settings: &DisplaySettings) -> Vec<Opt
     }
 }
 
-/// The duration column: a clip's own length (the length that plays, once the
-/// server reports it), anything else its Duration setting.
+/// The duration column: a movie's own length (the length that plays, once
+/// the server reports it), anything else its Duration setting. An audio row
+/// shows its Duration too (`RundownAudioWidget::updateDurationLabel`), not
+/// the clip's length, which only the timing bar counts.
 pub fn duration_text(item: &RundownItem, settings: &DisplaySettings) -> String {
-    if item.item_type == "MOVIE" || item.item_type == "AUDIO" {
+    if item.item_type == "MOVIE" {
         if let Some(playback) = &item.playback {
-            if item.item_type == "MOVIE" {
-                return format::duration_label(format::format_seconds(
-                    playback.length_seconds,
-                    &settings.duration_format,
-                ));
-            }
+            return format::duration_label(format::format_seconds(
+                playback.length_seconds,
+                &settings.duration_format,
+            ));
         }
         let timecode = item.clip.as_ref().map_or("", |c| c.timecode.as_str());
         return format::clip_duration_label(timecode, &settings.duration_format);
@@ -472,7 +472,40 @@ pub use caspar_common::reference_image::is_image_file;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Gateway, Group};
+    use crate::model::{ClipTiming, Gateway, Group};
+
+    /// `RundownAudioWidget::updateDurationLabel`: an audio row shows its
+    /// Duration setting, not the clip's length (which only the timing bar
+    /// counts); a movie row shows the clip's length.
+    #[test]
+    fn audio_rows_show_their_duration_movie_rows_their_clip() {
+        let settings = DisplaySettings::default();
+        let clip = ClipTiming {
+            timecode: "00:00:12:00".into(),
+            ..ClipTiming::default()
+        };
+        let mut audio = RundownItem::new(1, "AUDIO", "a");
+        audio.clip = Some(clip.clone());
+        assert_eq!(duration_text(&audio, &settings), "\u{23f1} -");
+        audio.duration = 1500;
+        assert_eq!(
+            duration_text(&audio, &settings),
+            format::format_duration(
+                1500,
+                &settings.duration_unit,
+                &settings.duration_format,
+                audio.fps
+            )
+        );
+        let mut movie = RundownItem::new(2, "MOVIE", "m");
+        movie.duration = 1500;
+        movie.clip = Some(clip);
+        assert_eq!(
+            duration_text(&movie, &settings),
+            format::clip_duration_label("00:00:12:00", &settings.duration_format)
+        );
+        assert_ne!(duration_text(&movie, &settings), "\u{23f1} -");
+    }
 
     #[test]
     fn columns_line_up_across_types() {

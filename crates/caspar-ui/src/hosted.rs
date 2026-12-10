@@ -79,6 +79,9 @@ pub enum LibraryRequest {
     },
     /// `LibraryFilterChangedEvent`.
     FilterChanged(String),
+    /// `LibraryItemSelectedEvent`, from the mock Library only: with a
+    /// running client the Inspector hears it on the bus.
+    Selected(caspar_db::LibraryModel),
 }
 
 impl LibraryRequest {
@@ -97,6 +100,9 @@ impl LibraryRequest {
     }
 
     fn from_panel(event: &caspar_panel_library::LibraryEvent) -> Option<Self> {
+        if let caspar_panel_library::LibraryEvent::LibraryItemSelected(model) = event {
+            return Some(LibraryRequest::Selected(model.clone()));
+        }
         Self::from_event(&caspar_panel_library::bridge::to_core(event.clone()))
     }
 }
@@ -629,6 +635,7 @@ impl HostedPanels {
                 LibraryRequest::FilterChanged(filter) => {
                     self.inspector.library_filter_changed(filter)
                 }
+                LibraryRequest::Selected(model) => self.inspector.library_selected(model),
             }
         }
         for value in self.rundown.model.take_template_data() {
@@ -1784,6 +1791,44 @@ mod tests {
         panel.double_click(Page::Preset, 0);
         panels.pump(chrono::Local::now(), None);
         assert_eq!(labels(&panels), ["Video", "logo"]);
+    }
+
+    /// Without a database there is no bus: a Library click goes to the
+    /// Inspector directly. With one, the Inspector hears it on the bus, so
+    /// the Library's own requests never carry it.
+    #[test]
+    fn a_library_selection_reaches_the_inspector_without_a_database() {
+        use caspar_panel_library::{LibraryEvent, LibraryModel};
+        let model = LibraryModel {
+            name: "AMB".into(),
+            r#type: "MOVIE".into(),
+            ..LibraryModel::default()
+        };
+        assert_eq!(
+            LibraryRequest::from_panel(&LibraryEvent::LibraryItemSelected(model.clone())),
+            Some(LibraryRequest::Selected(model.clone()))
+        );
+        assert_eq!(
+            LibraryRequest::from_event(&caspar_panel_library::bridge::to_core(
+                LibraryEvent::LibraryItemSelected(model)
+            )),
+            None
+        );
+
+        let mut panels = HostedPanels::new(&Config::schema_defaults(), None, false);
+        let Library::Mock(panel) = &mut panels.library else {
+            panic!("no database: the mock Library")
+        };
+        panel.load_library();
+        MockViewModel::deliver(panel);
+        // Tools > Video, a row that selects an item.
+        let page = caspar_panel_library::Page::Tools;
+        let video = (0..panel.tree(page).rows.len())
+            .find(|&r| panel.tree(page).rows[r].text(0) == "Video")
+            .expect("Video tool");
+        panel.click(page, video, Default::default());
+        panels.pump(chrono::Local::now(), None);
+        assert_eq!(panels.inspector.library_selections_waiting(), 1);
     }
 
     /// With a database, rows and presets reach the tabs through the window's

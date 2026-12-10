@@ -107,6 +107,9 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   or a drop on the Inspector's template data table. The C++ `InspectorUndo`
   only sees presses and keys in the Inspector, so there the change joined the
   field edit in progress, or was not undoable at all. <!-- difference: ui/stored-data-from-library-one-undo-step -->
+  row (`HostedPanels::ops_playout`). Stored data dropped on a template row
+  becomes one undo step ("Edit <item>"); the C++ `InspectorUndo` only sees
+  gestures in the Inspector, so there the drop is not undoable. <!-- difference: ui/inspector-edits-what-basiccommand-carries -->
 - **Inspector network answers.** The Media line, NDI LIST and the
   expected-row box answer on worker threads and the panel polls them each
   frame; the original's callbacks arrive on the GUI thread instead, with the

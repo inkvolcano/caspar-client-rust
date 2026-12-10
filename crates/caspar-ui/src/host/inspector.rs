@@ -263,6 +263,10 @@ pub struct InspectorHosting {
     generation: u64,
     /// The Library's selections, from the bus (with a running client).
     library: Option<Subscription<Event>>,
+    /// The Library's selections handed over directly, without a running
+    /// client (examples, a safe start without servers), where there is no
+    /// bus to hear them on.
+    library_direct: Vec<LibraryItem>,
     /// Template data and filter changes from the Library and the rundown,
     /// for the next frame the Inspector is drawn.
     from_library: Vec<FromLibrary>,
@@ -285,6 +289,20 @@ impl InspectorHosting {
     pub fn add_template_data(&mut self, value: String, stored_data: bool) {
         self.from_library
             .push(FromLibrary::TemplateData(value, stored_data));
+    }
+
+    /// `LibraryItemSelectedEvent` without a running client: the C++
+    /// `EventManager` always exists, so a Library click reaches the
+    /// Inspector whether or not servers are set up. With a running client
+    /// the selection comes from the bus instead.
+    pub fn library_selected(&mut self, model: LibraryItem) {
+        self.library_direct.push(model);
+    }
+
+    /// Library selections handed over without a bus, not yet drawn.
+    #[cfg(test)]
+    pub(crate) fn library_selections_waiting(&self) -> usize {
+        self.library_direct.len()
     }
 
     /// `LibraryFilterChangedEvent`: Enter in the Library's filter box.
@@ -444,6 +462,9 @@ impl InspectorHosting {
     /// `libraryItemSelected`: the Inspector shows the Library row, and
     /// `InspectorUndo` records the gesture in progress first.
     fn library_selections(&mut self, undo: &mut InspectorUndo, bridge: &mut Bridge<'_, '_>) {
+        for library in std::mem::take(&mut self.library_direct) {
+            self.library_item_selected(undo, bridge, &library);
+        }
         if self.library.is_none() {
             self.library = bridge.services().map(|services| {
                 services
@@ -929,6 +950,21 @@ impl<'a, 'b> Bridge<'a, 'b> {
         self.services().map(|s| s.core.database.as_ref())
     }
 
+    /// The Library's timecode for `name` on the server called `device`
+    /// (`getLibraryByNameAndDeviceId(name, getDeviceByName(device).getId())`,
+    /// first match); empty when there is none or no database is open.
+    fn library_timecode(&self, device: &str, name: &str) -> String {
+        let Some(db) = self.db() else {
+            return String::new();
+        };
+        let device = db.get_device_by_name(device);
+        db.get_library_by_name_and_device_id(name, device.id)
+            .into_iter()
+            .next()
+            .map(|m| m.timecode)
+            .unwrap_or_default()
+    }
+
     fn status(&mut self, text: String, timeout_ms: i32) {
         self.shell
             .shell
@@ -1061,9 +1097,20 @@ impl InspectorHost for Bridge<'_, '_> {
             }
             InspectorEvent::TargetChanged(target) => {
                 let rows = self.selected_rows();
+                // A movie row's length is the new clip's, from the Library
+                // of its server (`RundownMovieWidget::targetChanged`, C++
+                // build 321): empty when the server has no such clip.
+                let timecodes: Vec<Option<String>> = rows
+                    .iter()
+                    .map(|&id| {
+                        let item = self.vm.rundown().tree().item(id);
+                        (item.type_name == "MOVIE")
+                            .then(|| self.library_timecode(&item.device_name, &target))
+                    })
+                    .collect();
                 self.begin_change();
                 self.vm.edit(|r| {
-                    for id in rows {
+                    for (id, timecode) in rows.into_iter().zip(timecodes) {
                         let item = &mut r.tree_mut().node_mut(id).item;
                         if !takes_target(&item.type_name) {
                             continue;
@@ -1071,6 +1118,9 @@ impl InspectorHost for Bridge<'_, '_> {
                         item.name = target.clone();
                         if let Some(property) = target_property(&item.type_name) {
                             item.command.set(property, &Value::Text(target.clone()));
+                        }
+                        if let Some(timecode) = timecode {
+                            item.timecode = timecode;
                         }
                     }
                 });
@@ -1984,6 +2034,104 @@ mod tests {
         assert_eq!(tree.item(ids[1]).name, "Brighter");
     }
 
+    /// `RundownMovieWidget::targetChanged` (C++ build 321): the row's length
+    /// is the new clip's from its server's Library, and empty when that
+    /// server has no such clip. A still keeps its (empty) timecode; neither
+    /// row draws a thumbnail (the C++ label is hidden and never shown).
+    #[test]
+    fn a_new_target_takes_the_clip_length_from_the_library() {
+        let services =
+            crate::services::Services::start(&caspar_core::client::DatabaseSource::Memory)
+                .expect("database");
+        let db = &services.core.database;
+        for (name, address) in [("Studio A", "127.0.0.1"), ("Studio B", "127.0.0.2")] {
+            db.insert_device(&caspar_db::DeviceModel {
+                name: name.into(),
+                address: address.into(),
+                port: 5250,
+                shadow: "No".into(),
+                channels: 2,
+                ..Default::default()
+            })
+            .expect("device");
+        }
+        let clip = |name: &str, kind: &str, timecode: &str| caspar_db::LibraryModel {
+            name: name.into(),
+            label: name.into(),
+            r#type: kind.into(),
+            timecode: timecode.into(),
+            size: -1,
+            ..Default::default()
+        };
+        db.update_library_media(
+            "127.0.0.1",
+            &[],
+            &[
+                clip("AMB", "MOVIE", "00:00:12:10"),
+                clip("LOGO", "STILL", ""),
+            ],
+        );
+        db.update_library_media("127.0.0.2", &[], &[clip("AMB", "MOVIE", "00:01:00:00")]);
+
+        let (mut vm, ids) = rundown();
+        vm.edit(|r| {
+            r.tree_mut().node_mut(ids[0]).item.timecode = "00:00:05:00".into();
+            r.select(Some(ids[0]), &[ids[0], ids[2]]);
+        });
+        let mut shell = Shell::new(Config::schema_defaults(), false);
+        let mut timed = TimedLocks::new();
+        let mut h = host(&mut shell, &mut timed);
+        h.services = Some(&services);
+        let mut kept = Kept::default();
+        let mut bridge = Bridge::new(&mut vm, &mut h, &mut kept, None);
+        bridge.emit(InspectorEvent::TargetChanged("AMB".into()));
+        assert_eq!(vm.rundown().tree().item(ids[0]).timecode, "00:00:12:10");
+        assert_eq!(vm.rundown().tree().item(ids[2]).timecode, "");
+        assert_eq!(vm.rundown().tree().item(ids[2]).name, "AMB");
+
+        // The lookup is on the row's own server.
+        vm.edit(|r| r.tree_mut().node_mut(ids[0]).item.device_name = "Studio B".into());
+        let mut bridge = Bridge::new(&mut vm, &mut h, &mut kept, None);
+        bridge.emit(InspectorEvent::TargetChanged("AMB".into()));
+        assert_eq!(vm.rundown().tree().item(ids[0]).timecode, "00:01:00:00");
+
+        // A clip the server does not have: no length, not the old one.
+        let mut bridge = Bridge::new(&mut vm, &mut h, &mut kept, None);
+        bridge.emit(InspectorEvent::TargetChanged("NOT-THERE".into()));
+        assert_eq!(vm.rundown().tree().item(ids[0]).timecode, "");
+
+        // The duration column reads it.
+        vm.edit(|r| r.tree_mut().node_mut(ids[0]).item.device_name = "Studio A".into());
+        let mut bridge = Bridge::new(&mut vm, &mut h, &mut kept, None);
+        bridge.emit(InspectorEvent::TargetChanged("AMB".into()));
+        let tab = vm.active_tab().expect("a tab");
+        let rows = vm.tab_rows(tab);
+        let row = rows
+            .iter()
+            .find(|r| r.id == caspar_panel_rundown::model::ItemId(ids[0].raw()))
+            .expect("row");
+        assert_eq!(
+            row.clip.as_ref().map(|c| c.timecode.as_str()),
+            Some("00:00:12:10")
+        );
+    }
+
+    /// Without a database (examples, a safe start) the Library has no
+    /// clips, so a new target leaves a movie row without a length, as the
+    /// C++ does with an empty Library.
+    #[test]
+    fn a_new_target_without_a_database_has_no_length() {
+        let (mut vm, ids) = rundown();
+        vm.edit(|r| r.tree_mut().node_mut(ids[0]).item.timecode = "00:00:05:00".into());
+        let mut shell = Shell::new(Config::schema_defaults(), false);
+        let mut timed = TimedLocks::new();
+        let mut h = host(&mut shell, &mut timed);
+        let mut kept = Kept::default();
+        let mut bridge = Bridge::new(&mut vm, &mut h, &mut kept, None);
+        bridge.emit(InspectorEvent::TargetChanged("AMB".into()));
+        assert_eq!(vm.rundown().tree().item(ids[0]).timecode, "");
+    }
+
     #[test]
     fn preview_plays_the_selected_mixer_rows_and_playout_is_queued() {
         let (mut vm, ids) = rundown();
@@ -2179,6 +2327,37 @@ mod tests {
         // Nothing clicked, nothing sent.
         frame(&mut vm, &mut hosting, 20_000);
         assert_eq!(hosting.sent.at_ms, 10_700);
+    }
+
+    /// Without a running client there is no bus, but a Library click still
+    /// takes the Inspector, as the C++ `EventManager` always delivers it.
+    #[test]
+    fn a_library_row_takes_the_inspector_without_a_running_client() {
+        let (mut vm, _ids) = rundown();
+        let mut shell = Shell::new(Config::schema_defaults(), false);
+        let mut timed = TimedLocks::new();
+        let mut hosting = InspectorHosting::new();
+        let ctx = egui::Context::default();
+        run(&ctx, |ui| {
+            let mut h = host_at(&mut shell, &mut timed, 10_000);
+            hosting.ui(ui, &mut vm, &mut h);
+        });
+        assert!(hosting.panel.selection().is_some(), "the rundown row");
+        let generation = hosting.generation;
+        hosting.library_selected(LibraryItem {
+            name: "AMB".into(),
+            r#type: "MOVIE".into(),
+            device_name: "Studio A".into(),
+            ..LibraryItem::default()
+        });
+        run(&ctx, |ui| {
+            let mut h = host_at(&mut shell, &mut timed, 20_000);
+            assert!(h.services.is_none());
+            hosting.ui(ui, &mut vm, &mut h);
+        });
+        assert!(hosting.panel.selection().is_none(), "the library view");
+        assert_eq!(hosting.generation, generation + 1);
+        assert!(hosting.library_direct.is_empty());
     }
 
     #[test]
