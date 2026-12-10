@@ -1029,4 +1029,38 @@ mod pool_tests {
         }
         assert_eq!(accepted.load(Ordering::SeqCst), 0);
     }
+
+    /// `HttpRequest::with_client` really uses the client it is given: its
+    /// Accept-Language goes on the wire.
+    #[tokio::test]
+    async fn a_given_client_s_accept_language_is_sent() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let seen = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut request = Vec::new();
+            let mut buf = [0u8; 4096];
+            while !request.windows(4).any(|w| w == b"\r\n\r\n") {
+                let n = socket.read(&mut buf).await.unwrap();
+                request.extend_from_slice(&buf[..n]);
+            }
+            let _ = socket
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+                .await;
+            String::from_utf8_lossy(&request).into_owned()
+        });
+        let request = crate::HttpRequest::with_client(Client::with_accept_language("zz-QQ".into()));
+        let reply = request
+            .send_get(
+                &format!("http://127.0.0.1:{port}/x"),
+                &crate::UrlQuery::new(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(reply.status, 200);
+        assert!(seen
+            .await
+            .unwrap()
+            .contains("\r\nAccept-Language: zz-QQ\r\n"));
+    }
 }

@@ -73,3 +73,54 @@ crates/caspar-settings/src/paths.rs: replace > with < in home_path
 crates/caspar-settings/src/paths.rs: replace > with >= in home_path
 crates/caspar-settings/src/paths.rs: delete ! in user_config_dir
 crates/caspar-settings/src/paths.rs: replace match guard !x.is_empty() && cfg!(target_os = "macos") with false in user_config_dir
+
+# ---- qtcompat ----
+# Zero returns early, so `< 0.0` and `<= 0.0` pick the same sign; exponent 0
+# never takes the exponent form (precision is at least 1, and the shortest
+# form writes 1 <= |d| < 10 plainly).
+crates/qtcompat/src/lib.rs: replace < with <= in fmt_g_precision
+crates/qtcompat/src/lib.rs: replace < with <= in fmt_shortest
+# Trailing zeros only: the digits left are never all zeros, and dropping fewer
+# of them (or none: {:.800e} always ends in zeros) changes no rounding.
+crates/qtcompat/src/lib.rs: replace > with >= in fmt_g_precision
+crates/qtcompat/src/lib.rs: replace > with == in exact_decimal
+crates/qtcompat/src/lib.rs: replace > with < in exact_decimal
+crates/qtcompat/src/lib.rs: replace == with != in exact_decimal
+crates/qtcompat/src/lib.rs: replace > with >= in exact_decimal
+# digit - b'0' and digit + b'0' have the same parity (b'0' is 48).
+crates/qtcompat/src/lib.rs: replace - with + in shortest_tie_to_even
+
+# ---- caspar-web ----
+# The 120 s idle-connection expiry: a test would wait two minutes.
+crates/caspar-web/src/client.rs: replace == with != in Client::acquire
+crates/caspar-web/src/client.rs: replace -= with += in Client::release
+# A pass with d == end reads an empty key and stops: same options.
+crates/caspar-web/src/client.rs: replace < with <= in challenge_realm
+# Qt's authenticationRequired and channel bookkeeping branches. authorization()
+# already copies a URL's credentials into the channel's authenticator, so
+# neither the 800-scenario authentication run nor the 49 hand-written
+# sequences (both checked against Qt) reach a state where these change a
+# request. Kept as Qt has them.
+crates/caspar-web/src/client.rs: delete ! in Client::authentication_required
+crates/caspar-web/src/client.rs: replace || with && in Client::authentication_required
+crates/caspar-web/src/client.rs: replace != with == in Client::authentication_required
+crates/caspar-web/src/client.rs: replace == with != in Client::handle_challenge
+crates/caspar-web/src/client.rs: replace != with == in Client::handle_challenge
+crates/caspar-web/src/client.rs: delete ! in Client::send_once
+# A write that fails and a flush that fails come together on a dead socket.
+crates/caspar-web/src/client.rs: replace || with && in Client::exchange
+# Only one retry can happen (the retry's connection is new, not reused).
+crates/caspar-web/src/client.rs: replace < with <= in Client::send_once
+# https to https redirects: the tests have no TLS server.
+crates/caspar-web/src/client.rs: replace == with != in Client::execute
+# Testing every character instead of only bad ones still escapes only bad ones.
+crates/caspar-web/src/http.rs: replace == with != in host_header
+# "C", "POSIX" and "" have no likely territory either, so they still give "C".
+crates/caspar-web/src/http.rs: replace || with && in qlocale_name
+# Windows and macOS only.
+crates/caspar-web/src/http.rs: replace system_locale_name -> String with String::new()
+crates/caspar-web/src/http.rs: replace system_locale_name -> String with "xyzzy".into()
+# Waiting for a third byte only delays the step: the last chunk always follows.
+crates/caspar-web/src/http.rs: replace < with <= in ResponseParser::feed_chunked
+# (b0 << 8) | b1 and (b0 << 8) ^ b1 are the same number.
+crates/caspar-web/src/http.rs: replace | with ^ in decompress
