@@ -1,0 +1,1594 @@
+//! The egui panel: search bar, one or two panes of rundown tabs, each with its
+//! tree of rows and its timing bar.
+//!
+//! Geometry follows the original's forms: a 55 px channel badge, the label at
+//! x 99 on the first line, five fixed columns from x 99 on the second, status
+//! icons floating at the right and an 8 px active strip at the edge.
+
+use std::collections::HashMap;
+
+use egui::{pos2, vec2, Align2, Color32, FontId, Id, Pos2, Rect, Sense, Stroke, StrokeKind, Ui};
+
+use crate::animation::{active_color, autostep_color, Flash, AUTOPLAY_HIGHLIGHT};
+use crate::deps::drop_rules::{self, Place};
+use crate::deps::palette::{COLORIZE_MENU, DEFAULT_GROUP_COLOR};
+use crate::format::{self, GroupBadge, GroupTypeCounts};
+use crate::keys::{self, Key, KeyCommand, Modifiers};
+use crate::markers::{self, BADGE_WIDTH};
+use crate::menus::{self, ContextCommand, RundownCommand};
+use crate::model::{
+    DisplaySettings, DragPayload, Highlight, ItemId, Pane, RundownAction, RundownItem, RundownTab,
+    RundownView, RundownViewModel, SplitOrientation, TabId,
+};
+use crate::qt::{parse_style_color, Rgba};
+use crate::rows::{self, StatusIcon, VisibleRow};
+use crate::search::SearchState;
+use crate::tabs::{self, CloseEffect};
+use crate::timing::{self, Timing};
+
+/// The badge's old width in the forms; everything right of it moved by the
+/// difference when the badge grew.
+const BADGE_SHIFT: f32 = BADGE_WIDTH - 18.0;
+const LABEL_X: f32 = 62.0 + BADGE_SHIFT;
+const ICON_X: f32 = 22.0 + BADGE_SHIFT;
+const BOTTOM_Y: f32 = 19.0;
+const ACTIVE_STRIP: f32 = 8.0;
+const INDENTATION: f32 = 20.0;
+const TIMING_BAR_HEIGHT: f32 = 24.0;
+const DROP_LINE: Color32 = Color32::from_rgb(45, 140, 255);
+const TEXT: Color32 = Color32::from_rgb(220, 220, 220);
+const DIM_TEXT: Color32 = Color32::from_rgba_premultiplied(180, 180, 180, 200);
+
+/// Per-panel state that is the view's own: what is typed, what is flashing.
+#[derive(Default)]
+struct ViewState {
+    search: SearchState,
+    hard_out_text: HashMap<TabId, String>,
+    flashes: HashMap<ItemId, Flash>,
+    play_counts: HashMap<ItemId, u64>,
+}
+
+/// The rundown panel over a model.
+pub struct RundownPanel<M: RundownViewModel> {
+    pub model: M,
+    state: ViewState,
+}
+
+impl<M: RundownViewModel> RundownPanel<M> {
+    pub fn new(model: M) -> Self {
+        Self {
+            model,
+            state: ViewState::default(),
+        }
+    }
+
+    pub fn ui(&mut self, ui: &mut Ui) {
+        let Self { model, state } = self;
+        let mut actions = Vec::new();
+        {
+            let view = model.view();
+            let now = model.now_seconds();
+            search_bar(ui, view, state, &mut actions);
+            match view.split {
+                None => pane_ui(ui, view, 0, state, &mut actions, now),
+                Some(SplitOrientation::Horizontal) => {
+                    ui.columns(view.panes.len().max(1), |columns| {
+                        for (index, column) in columns.iter_mut().enumerate() {
+                            pane_ui(column, view, index, state, &mut actions, now);
+                        }
+                    });
+                }
+                Some(SplitOrientation::Vertical) => {
+                    let total = ui.available_height();
+                    let count = view.panes.len().max(1) as f32;
+                    for index in 0..view.panes.len() {
+                        let size = vec2(ui.available_width(), total / count);
+                        ui.allocate_ui(size, |ui| {
+                            ui.set_min_height(size.y);
+                            pane_ui(ui, view, index, state, &mut actions, now);
+                        });
+                    }
+                }
+            }
+        }
+        for action in actions {
+            model.apply(action);
+        }
+    }
+}
+
+fn search_bar(
+    ui: &mut Ui,
+    view: &RundownView,
+    state: &mut ViewState,
+    actions: &mut Vec<RundownAction>,
+) {
+    let field_id = stable_id("rundown-search");
+    if ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::F)) {
+        ui.memory_mut(|m| m.request_focus(field_id));
+    }
+    ui.horizontal(|ui| {
+        ui.set_height(26.0);
+        let mut reveal = None;
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.add_sized([70.0, 20.0], egui::Label::new(state.search.count_label()));
+            if ui
+                .add_sized([28.0, 20.0], egui::Button::new("\u{25bc}"))
+                .clicked()
+            {
+                reveal = state.search.next();
+            }
+            if ui
+                .add_sized([28.0, 20.0], egui::Button::new("\u{25b2}"))
+                .clicked()
+            {
+                reveal = state.search.prev();
+            }
+            let edit = egui::TextEdit::singleline(&mut state.search.text)
+                .id(field_id)
+                .hint_text("Find in all rundowns...")
+                .desired_width(ui.available_width());
+            let response = ui.add(edit);
+            if response.changed() {
+                reveal = state.search.update(&view.panes);
+            }
+            if response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                state.search.clear();
+                response.surrender_focus();
+            }
+            if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                reveal = state.search.next();
+                response.request_focus();
+            }
+        });
+        if let Some(hit) = reveal {
+            actions.push(RundownAction::Reveal {
+                pane: hit.pane,
+                tab_index: hit.tab_index,
+                item: hit.item,
+            });
+        }
+    });
+}
+
+fn pane_ui(
+    ui: &mut Ui,
+    view: &RundownView,
+    pane_index: usize,
+    state: &mut ViewState,
+    actions: &mut Vec<RundownAction>,
+    now: i32,
+) {
+    let Some(pane) = view.panes.get(pane_index) else {
+        return;
+    };
+    let total_tabs: usize = view.panes.iter().map(|p| p.tabs.len()).sum();
+    tab_bar(ui, view, pane, pane_index, total_tabs, actions);
+
+    let Some(tab) = pane.tabs.get(pane.current) else {
+        return;
+    };
+    let focused = view.focused_pane == pane_index;
+
+    let tree_height = (ui.available_height() - TIMING_BAR_HEIGHT).max(0.0);
+    let timing = timing::compute(tab, &view.settings);
+    ui.allocate_ui(vec2(ui.available_width(), tree_height), |ui| {
+        ui.set_min_height(tree_height);
+        tree_ui(ui, view, tab, &timing, state, actions, focused, pane_index);
+    });
+    timing_bar(ui, tab, &timing, state, actions, now);
+}
+
+fn tab_bar(
+    ui: &mut Ui,
+    view: &RundownView,
+    pane: &Pane,
+    pane_index: usize,
+    total_tabs: usize,
+    actions: &mut Vec<RundownAction>,
+) {
+    let split = view.split.is_some();
+    ui.horizontal(|ui| {
+        for (index, tab) in pane.tabs.iter().enumerate() {
+            let title = format::tab_title(&tab.path, tab.locked);
+            let response = ui
+                .selectable_label(index == pane.current, title)
+                .on_hover_text(&tab.path);
+            if response.clicked() {
+                if view.focused_pane != pane_index {
+                    actions.push(RundownAction::FocusPane(pane_index));
+                }
+                actions.push(RundownAction::SelectTab {
+                    pane: pane_index,
+                    index,
+                });
+            }
+            let menu = tabs::tab_menu(index, pane.tabs.len(), split);
+            if menu != tabs::TabMenu::default() {
+                response.context_menu(|ui| {
+                    if menu.move_left && ui.button("Move Left").clicked() {
+                        actions.push(RundownAction::MoveTab {
+                            pane: pane_index,
+                            from: index,
+                            to: index - 1,
+                        });
+                        ui.close();
+                    }
+                    if menu.move_right && ui.button("Move Right").clicked() {
+                        actions.push(RundownAction::MoveTab {
+                            pane: pane_index,
+                            from: index,
+                            to: index + 1,
+                        });
+                        ui.close();
+                    }
+                    if menu.move_to_other_pane {
+                        if menu.move_left || menu.move_right {
+                            ui.separator();
+                        }
+                        if ui.button("Move to Other Pane").clicked() {
+                            actions.push(RundownAction::MoveTabToOtherPane {
+                                pane: pane_index,
+                                index,
+                            });
+                            ui.close();
+                        }
+                    }
+                });
+            }
+            if ui.small_button("\u{00d7}").clicked() {
+                match tabs::close_effect(split, pane.tabs.len(), total_tabs) {
+                    CloseEffect::CloseSplit => {
+                        actions.push(RundownAction::Rundown(RundownCommand::CloseSplit))
+                    }
+                    CloseEffect::Nothing => {}
+                    CloseEffect::CloseTab => actions.push(RundownAction::CloseTab {
+                        pane: pane_index,
+                        index,
+                    }),
+                }
+            }
+        }
+
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.menu_button("\u{2261}", |ui| {
+                if view.focused_pane != pane_index {
+                    actions.push(RundownAction::FocusPane(pane_index));
+                }
+                dropdown_menu(ui, view, pane, actions);
+            });
+            if let Some(tab) = pane.tabs.get(pane.current) {
+                if ui
+                    .small_button("\u{2913}")
+                    .on_hover_text("Go to the bottom: select the last item (Ctrl+End)")
+                    .clicked()
+                {
+                    actions.push(RundownAction::GoToEdge {
+                        tab: tab.id,
+                        bottom: true,
+                    });
+                }
+                if ui
+                    .small_button("\u{2912}")
+                    .on_hover_text("Go to the top: select the first item (Ctrl+Home)")
+                    .clicked()
+                {
+                    actions.push(RundownAction::GoToEdge {
+                        tab: tab.id,
+                        bottom: false,
+                    });
+                }
+            }
+        });
+    });
+}
+
+/// The panel's ≡ menu, `RundownWidget::setupMenus`.
+fn dropdown_menu(ui: &mut Ui, view: &RundownView, pane: &Pane, actions: &mut Vec<RundownAction>) {
+    let tab = pane.tabs.get(pane.current);
+    pick_rundown(ui, actions, true, "New Rundown", RundownCommand::New);
+    pick_rundown(ui, actions, true, "Open Rundown...", RundownCommand::Open);
+    pick_rundown(
+        ui,
+        actions,
+        true,
+        "Open Rundown from repository...",
+        RundownCommand::OpenFromRepository,
+    );
+    ui.separator();
+    ui.menu_button("Open Recent Rundown", |ui| {
+        for path in &view.recent {
+            pick_rundown(
+                ui,
+                actions,
+                true,
+                path,
+                RundownCommand::OpenRecent(path.clone()),
+            );
+        }
+        if !view.recent.is_empty() {
+            ui.separator();
+            pick_rundown(ui, actions, true, "Clear Menu", RundownCommand::ClearRecent);
+        }
+    });
+    ui.separator();
+    pick_rundown(ui, actions, true, "Save", RundownCommand::Save);
+    pick_rundown(ui, actions, true, "Save As...", RundownCommand::SaveAs);
+    ui.separator();
+    ui.menu_button("Mark Item", |ui| {
+        pick_rundown(ui, actions, true, "As Used", RundownCommand::MarkAsUsed);
+        pick_rundown(ui, actions, true, "As Unused", RundownCommand::MarkAsUnused);
+        pick_rundown(
+            ui,
+            actions,
+            true,
+            "All as Used",
+            RundownCommand::MarkAllAsUsed,
+        );
+        pick_rundown(
+            ui,
+            actions,
+            true,
+            "All as Unused",
+            RundownCommand::MarkAllAsUnused,
+        );
+    });
+    ui.separator();
+    pick_rundown(
+        ui,
+        actions,
+        true,
+        "Copy Item Properties",
+        RundownCommand::CopyItemProperties,
+    );
+    pick_rundown(
+        ui,
+        actions,
+        true,
+        "Paste Item Properties",
+        RundownCommand::PasteItemProperties,
+    );
+    pick_rundown(
+        ui,
+        actions,
+        true,
+        "Paste Item Properties (No Data)",
+        RundownCommand::PasteItemPropertiesNoData,
+    );
+    ui.separator();
+    let compact = tab.is_some_and(|t| t.compact_view);
+    let remote = tab.is_some_and(|t| t.allow_remote_triggering);
+    let locked = tab.is_some_and(|t| t.locked);
+    if ui.selectable_label(compact, "Compact View").clicked() {
+        actions.push(RundownAction::Rundown(RundownCommand::CompactView(
+            !compact,
+        )));
+        ui.close();
+    }
+    if ui
+        .selectable_label(remote, "Allow Remote Triggering")
+        .clicked()
+    {
+        actions.push(RundownAction::Rundown(
+            RundownCommand::AllowRemoteTriggering(!remote),
+        ));
+        ui.close();
+    }
+    if ui.selectable_label(locked, "Lock Rundown").clicked() {
+        actions.push(RundownAction::Rundown(RundownCommand::Lock(!locked)));
+        ui.close();
+    }
+    ui.separator();
+    pick_rundown(
+        ui,
+        actions,
+        tab.is_some_and(|t| t.repository_changes_pending),
+        "Insert Repository Changes",
+        RundownCommand::InsertRepositoryChanges,
+    );
+    ui.separator();
+    pick_rundown(ui, actions, true, "Reload Rundown", RundownCommand::Reload);
+    ui.separator();
+    pick_rundown(ui, actions, true, "Close Rundown", RundownCommand::Close);
+    ui.separator();
+    if view.split.is_none() {
+        pick_rundown(
+            ui,
+            actions,
+            true,
+            "Split Horizontal",
+            RundownCommand::SplitHorizontal,
+        );
+        pick_rundown(
+            ui,
+            actions,
+            true,
+            "Split Vertical",
+            RundownCommand::SplitVertical,
+        );
+    } else {
+        pick_rundown(ui, actions, true, "Close Split", RundownCommand::CloseSplit);
+    }
+}
+
+fn pick_rundown(
+    ui: &mut Ui,
+    actions: &mut Vec<RundownAction>,
+    enabled: bool,
+    text: &str,
+    command: RundownCommand,
+) {
+    if ui.add_enabled(enabled, egui::Button::new(text)).clicked() {
+        actions.push(RundownAction::Rundown(command));
+        ui.close();
+    }
+}
+
+/// An id that is the same every frame, for focus and memory.
+fn stable_id(salt: impl std::hash::Hash + std::fmt::Debug) -> Id {
+    Id::NULL.with(salt)
+}
+
+/// Where a drop lands, after the original's one correction: an empty group
+/// dragged onto itself is a move after itself, or the move's delete would
+/// take the group with everything just pasted into it (`aimAtDropSpot`).
+pub fn resolve_drop(
+    tab: &RundownTab,
+    row: Option<(&RundownItem, Place)>,
+    payload: &DragPayload,
+) -> (Option<ItemId>, Place) {
+    let Some((item, mut place)) = row else {
+        return (None, Place::End);
+    };
+    if place == Place::IntoEmpty {
+        if let DragPayload::RundownItems { source, items, .. } = payload {
+            if *source == tab.id && items.contains(&item.id) {
+                place = Place::After;
+            }
+        }
+    }
+    let anchor = if place == Place::Into {
+        item.children().first().map_or(item.id, |c| c.id)
+    } else {
+        item.id
+    };
+    (Some(anchor), place)
+}
+
+/// egui's keys as the rundown tree's.
+fn tree_key(key: egui::Key) -> Option<Key> {
+    Some(match key {
+        egui::Key::Insert => Key::Insert,
+        egui::Key::Delete => Key::Delete,
+        egui::Key::C => Key::C,
+        egui::Key::D => Key::D,
+        egui::Key::G => Key::G,
+        egui::Key::U => Key::U,
+        egui::Key::V => Key::V,
+        egui::Key::X => Key::X,
+        egui::Key::ArrowUp => Key::Up,
+        egui::Key::ArrowDown => Key::Down,
+        egui::Key::ArrowLeft => Key::Left,
+        egui::Key::ArrowRight => Key::Right,
+        egui::Key::Home => Key::Home,
+        egui::Key::End => Key::End,
+        _ => return None,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn tree_ui(
+    ui: &mut Ui,
+    view: &RundownView,
+    tab: &RundownTab,
+    timing: &Timing,
+    state: &mut ViewState,
+    actions: &mut Vec<RundownAction>,
+    focused: bool,
+    pane_index: usize,
+) {
+    let tree_id = stable_id(("rundown-tree", tab.id.0));
+    let settings = &view.settings;
+    let has_focus = ui.memory(|m| m.has_focus(tree_id));
+
+    if has_focus {
+        let events = ui.input(|i| i.events.clone());
+        for event in events {
+            if let egui::Event::Key {
+                key,
+                pressed: true,
+                modifiers,
+                ..
+            } = event
+            {
+                let Some(key) = tree_key(key) else { continue };
+                let m = Modifiers {
+                    ctrl: modifiers.command || modifiers.ctrl,
+                    shift: modifiers.shift,
+                    alt: modifiers.alt,
+                    keypad: false,
+                };
+                if let Some(command) = keys::key_command(tab.locked, key, m) {
+                    actions.push(RundownAction::Key {
+                        tab: tab.id,
+                        command,
+                    });
+                    // Left and Right also move the selection, as the tree's
+                    // own handling runs after.
+                    if !matches!(command, KeyCommand::Collapse | KeyCommand::Expand) {
+                        continue;
+                    }
+                }
+                if keys::is_navigation(key, m) {
+                    if let Some(next) = rows::neighbour(tab, key == Key::Down) {
+                        actions.push(RundownAction::Select {
+                            tab: tab.id,
+                            item: next,
+                            toggle: false,
+                            extend: m.shift,
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    // A picture file from outside, over the rundown.
+    let hovered_image = ui.input(|i| {
+        (i.raw.hovered_files.len() == 1)
+            .then(|| i.raw.hovered_files[0].path.clone())
+            .flatten()
+            .map(|p| p.to_string_lossy().to_string())
+            .filter(|p| rows::is_image_file(p))
+    });
+    let dropped_image = ui.input(|i| {
+        (i.raw.dropped_files.len() == 1)
+            .then(|| i.raw.dropped_files[0].path().to_string_lossy().to_string())
+            .filter(|p| rows::is_image_file(p))
+    });
+
+    let mut drop_line: Option<f32> = None;
+    let mut last_row_bottom: Option<f32> = None;
+
+    egui::ScrollArea::vertical()
+        .id_salt(("rundown-scroll", tab.id.0))
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            let rows = rows::visible_rows(tab);
+            for (index, row) in rows.iter().enumerate() {
+                let rect = row_ui(
+                    ui,
+                    RowContext {
+                        tab,
+                        settings,
+                        timing,
+                        row,
+                        index,
+                        tree_id,
+                        focused,
+                    },
+                    state,
+                    actions,
+                    &mut drop_line,
+                    hovered_image.as_deref(),
+                    dropped_image.as_deref(),
+                );
+                last_row_bottom = Some(rect.bottom());
+            }
+
+            // The space under the last row: past the end of the rundown.
+            let rest = ui.available_size().max(vec2(0.0, 40.0));
+            let (rect, response) = ui.allocate_exact_size(rest, Sense::click());
+            if response.clicked() {
+                ui.memory_mut(|m| m.request_focus(tree_id));
+            }
+            if let Some(payload) = response.dnd_hover_payload::<DragPayload>() {
+                if accepts(tab, &payload) {
+                    drop_line = Some(last_row_bottom.unwrap_or(rect.top()));
+                }
+            }
+            if let Some(payload) = response.dnd_release_payload::<DragPayload>() {
+                if accepts(tab, &payload) {
+                    actions.push(RundownAction::Drop {
+                        tab: tab.id,
+                        payload: (*payload).clone(),
+                        anchor: None,
+                        place: Place::End,
+                    });
+                }
+            }
+
+            if let Some(y) = drop_line {
+                let width = ui.clip_rect().width();
+                let left = ui.clip_rect().left();
+                ui.painter().rect_filled(
+                    Rect::from_min_size(pos2(left, y), vec2(width, 2.0)),
+                    0.0,
+                    DROP_LINE,
+                );
+            }
+        });
+
+    if pane_index == view.focused_pane && !state.flashes.is_empty() {
+        ui.ctx().request_repaint();
+    }
+}
+
+fn accepts(tab: &RundownTab, payload: &DragPayload) -> bool {
+    let (library, rundown) = match payload {
+        DragPayload::LibraryItem(_) => (true, false),
+        DragPayload::RundownItems { .. } => (false, true),
+        DragPayload::ImageFile(_) => (false, false),
+    };
+    drop_rules::accepts(tab.locked, library, rundown)
+}
+
+struct RowContext<'a> {
+    tab: &'a RundownTab,
+    settings: &'a DisplaySettings,
+    timing: &'a Timing,
+    row: &'a VisibleRow<'a>,
+    index: usize,
+    tree_id: Id,
+    focused: bool,
+}
+
+/// A colour faded by the row's opacity effects.
+fn faded(color: Color32, opacity: f32) -> Color32 {
+    color.gamma_multiply(opacity)
+}
+
+fn rgba(c: Rgba) -> Color32 {
+    c.to_egui()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn row_ui(
+    ui: &mut Ui,
+    cx: RowContext<'_>,
+    state: &mut ViewState,
+    actions: &mut Vec<RundownAction>,
+    drop_line: &mut Option<f32>,
+    hovered_image: Option<&str>,
+    dropped_image: Option<&str>,
+) -> Rect {
+    let RowContext {
+        tab,
+        settings,
+        timing,
+        row,
+        index,
+        tree_id,
+        focused,
+    } = cx;
+    let item = row.item;
+    let compact = tab.compact_view;
+    let height = rows::row_height(item, compact);
+    let width = ui.available_width();
+    let (full, response) = ui.allocate_exact_size(vec2(width, height), Sense::click_and_drag());
+    let indent = row.depth as f32 * INDENTATION;
+    let rect = Rect::from_min_max(pos2(full.left() + indent, full.top()), full.max);
+    let at = |x: f32, y: f32| rect.min + vec2(x, y);
+    let painter = ui.painter_at(full);
+
+    // Flash on each execution of an active item.
+    let previous = state.play_counts.insert(item.id, item.play_count);
+    if previous.is_some_and(|p| p != item.play_count) && item.active {
+        state.flashes.insert(
+            item.id,
+            Flash {
+                started: ui.input(|i| i.time),
+                channel: item.channel,
+            },
+        );
+    }
+
+    let selected = tab.selected.contains(&item.id);
+    let disabled_opacity = if item.disabled { 0.55 } else { 1.0 };
+    let frame_opacity = disabled_opacity * if item.used { 0.25 } else { 1.0 };
+
+    // Backgrounds: alternating rows, the selection, the row's own colour,
+    // and the autoplay or autostep highlight over the whole row.
+    if index % 2 == 1 {
+        painter.rect_filled(full, 0.0, ui.visuals().faint_bg_color);
+    }
+    painter.rect_filled(
+        rect,
+        0.0,
+        faded(rgba(parse_style_color(&item.color)), frame_opacity),
+    );
+    match item.highlight {
+        Highlight::None => {}
+        Highlight::AutoPlay => {
+            painter.rect_filled(rect, 0.0, rgba(AUTOPLAY_HIGHLIGHT));
+        }
+        Highlight::Autostep => {
+            painter.rect_filled(
+                rect,
+                0.0,
+                rgba(autostep_color(&settings.autostep_highlight)),
+            );
+        }
+    }
+    if selected {
+        let fill = ui
+            .visuals()
+            .selection
+            .bg_fill
+            .gamma_multiply(if focused { 0.45 } else { 0.25 });
+        painter.rect_filled(full, 0.0, fill);
+    }
+
+    // The channel badge.
+    let badge_rect = Rect::from_min_size(rect.min, vec2(BADGE_WIDTH, height));
+    let colors = &settings.channel_colors;
+    let (badge_fill, badge_text, badge_size) = if let Some(gateway) = &item.gateway {
+        (
+            rgba(parse_style_color(&gateway.badge_color)),
+            format::gateway_badge_text(gateway.is_exit),
+            12.0,
+        )
+    } else if let Some(group) = &item.group {
+        let badge = GroupBadge::from_channels(group.children.iter().map(|c| c.channel));
+        let fill = match badge {
+            GroupBadge::Empty => rgba(colors.channel_color(0)),
+            GroupBadge::Channel(c) => rgba(colors.channel_color(c)),
+            GroupBadge::Mixed => Color32::from_rgb(0x44, 0x44, 0x44),
+        };
+        (fill, badge.text(), badge.font_size())
+    } else {
+        (
+            rgba(colors.channel_color(item.channel)),
+            format::badge_text(
+                item.channel,
+                if rows::form(&item.item_type).videolayer {
+                    item.videolayer
+                } else {
+                    0
+                },
+            ),
+            12.0,
+        )
+    };
+    painter.rect_filled(badge_rect, 0.0, faded(badge_fill, frame_opacity));
+    painter.rect_stroke(
+        badge_rect,
+        0.0,
+        Stroke::new(2.0, Color32::from_rgb(0x1a, 0x1a, 0x1a)),
+        StrokeKind::Inside,
+    );
+    painter.text(
+        badge_rect.center(),
+        Align2::CENTER_CENTER,
+        badge_text,
+        FontId::proportional(badge_size),
+        faded(Color32::WHITE, frame_opacity),
+    );
+
+    // The group stripe: down the left of a row inside a group, along the
+    // bottom of an open group's own row.
+    let group_color = faded(rgba(parse_style_color(DEFAULT_GROUP_COLOR)), frame_opacity);
+    if row.parent.is_some() {
+        painter.rect_filled(
+            Rect::from_min_size(at(0.0, 0.0), vec2(6.0, height)),
+            0.0,
+            group_color,
+        );
+    }
+    if item.is_expanded() {
+        painter.rect_filled(
+            Rect::from_min_size(at(17.0, height - 2.0), vec2(54.0, 2.0)),
+            0.0,
+            group_color,
+        );
+    }
+
+    // The type icon, with the loop overlay on it.
+    let icon_size = if compact { 16.0 } else { 32.0 };
+    let icon_rect = Rect::from_min_size(at(ICON_X, 2.0), vec2(icon_size, icon_size));
+    painter.rect_filled(icon_rect, 4.0, faded(Color32::from_gray(60), frame_opacity));
+    painter.text(
+        icon_rect.center(),
+        Align2::CENTER_CENTER,
+        type_glyph(&item.item_type),
+        FontId::proportional(icon_size * 0.55),
+        faded(TEXT, frame_opacity),
+    );
+    if rows::form(&item.item_type).loop_overlay && item.looping {
+        painter.text(
+            icon_rect.right_bottom(),
+            Align2::RIGHT_BOTTOM,
+            "\u{1f501}",
+            FontId::proportional(icon_size * 0.4),
+            faded(TEXT, frame_opacity),
+        );
+    }
+
+    // The label, italic and grey when disabled.
+    let label_color = if item.disabled {
+        Color32::from_rgba_unmultiplied(140, 140, 140, 200)
+    } else {
+        TEXT
+    };
+    let mut label_job = egui::text::LayoutJob::single_section(
+        rows::label_text(item),
+        egui::TextFormat {
+            font_id: FontId::proportional(13.0),
+            color: faded(label_color, frame_opacity),
+            italics: item.disabled,
+            ..Default::default()
+        },
+    );
+    label_job.wrap.max_rows = 1;
+    label_job.wrap.max_width = (rect.width() - LABEL_X - ACTIVE_STRIP).max(10.0);
+    let galley = ui.fonts_mut(|f| f.layout_job(label_job));
+    painter.galley(at(LABEL_X, 2.0), galley, TEXT);
+
+    // The second line: the fixed columns, or for a group its type list,
+    // length and notes.
+    let small = FontId::proportional(11.0);
+    if !compact {
+        let columns = rows::bottom_columns(item, settings);
+        let available = (rect.width() - LABEL_X).max(0.0);
+        let gap = 8.0;
+        let count = columns.len().max(1) as f32;
+        let column_width = ((available - gap * (count - 1.0)) / count).max(55.0);
+        for (i, text) in columns.iter().enumerate() {
+            if let Some(text) = text {
+                painter.text(
+                    at(LABEL_X + i as f32 * (column_width + gap), BOTTOM_Y + 8.0),
+                    Align2::LEFT_CENTER,
+                    text,
+                    small.clone(),
+                    faded(DIM_TEXT, frame_opacity),
+                );
+            }
+        }
+    }
+    if let Some(group) = &item.group {
+        let mut counts = GroupTypeCounts::default();
+        for child in &group.children {
+            counts.add(&child.item_type);
+        }
+        for (line, text) in counts.lines().iter().enumerate() {
+            painter.text(
+                at(80.0 + BADGE_SHIFT, BOTTOM_Y + line as f32 * 16.0),
+                Align2::LEFT_TOP,
+                text,
+                small.clone(),
+                faded(DIM_TEXT, frame_opacity),
+            );
+        }
+        let computed = timing.group_lengths.get(&item.id).copied().unwrap_or(0.0);
+        let length = format::group_length_text(computed, item.duration);
+        if !length.is_empty() {
+            painter.text(
+                at(320.0 + BADGE_SHIFT + 70.0 + 8.0, BOTTOM_Y),
+                Align2::LEFT_TOP,
+                length,
+                small.clone(),
+                faded(DIM_TEXT, frame_opacity),
+            );
+        }
+        if !group.notes.is_empty() {
+            painter.text(
+                at(470.0 + BADGE_SHIFT, 1.0),
+                Align2::LEFT_TOP,
+                &group.notes,
+                small.clone(),
+                faded(DIM_TEXT, frame_opacity),
+            );
+        }
+    }
+
+    // The bank and clone badges at the badge's right edge.
+    if let Some(bank) = format::bank_badge(item.trigger_bank) {
+        let r = Rect::from_min_size(at(BADGE_WIDTH, 2.0), vec2(24.0, 14.0));
+        painter.rect_filled(
+            r,
+            3.0,
+            faded(
+                Color32::from_rgba_unmultiplied(255, 165, 0, 200),
+                frame_opacity,
+            ),
+        );
+        painter.text(
+            r.center(),
+            Align2::CENTER_CENTER,
+            bank,
+            FontId::proportional(10.0),
+            Color32::WHITE,
+        );
+    }
+    if !item.clone_group_id.is_empty() {
+        let r = Rect::from_min_size(at(BADGE_WIDTH, 18.0), vec2(14.0, 14.0));
+        painter.rect_filled(
+            r,
+            3.0,
+            faded(
+                Color32::from_rgba_unmultiplied(100, 180, 255, 200),
+                frame_opacity,
+            ),
+        );
+        painter.text(
+            r.center(),
+            Align2::CENTER_CENTER,
+            "\u{1f517}",
+            FontId::proportional(10.0),
+            Color32::WHITE,
+        );
+    }
+
+    // The marks, each with its own tooltip.
+    for (n, mark) in markers::marks(item).into_iter().enumerate() {
+        let r = Rect::from_min_size(at(mark.x, markers::MARKER_Y), vec2(mark.width, 14.0));
+        painter.rect_filled(r, 3.0, Color32::from_black_alpha(90));
+        painter.text(
+            r.center(),
+            Align2::CENTER_CENTER,
+            mark.glyph,
+            FontId::proportional(10.0),
+            rgba(mark.color),
+        );
+        let mark_response =
+            ui.interact(r, stable_id(("rundown-mark", item.id.0, n)), Sense::hover());
+        if mark.glyph == "\u{1f5bc}" {
+            mark_response.on_hover_ui(|ui| reference_image_tooltip(ui, item));
+        } else if !mark.tooltip.is_empty() {
+            mark_response.on_hover_text(mark.tooltip);
+        }
+    }
+
+    // The status icons, right-aligned, then the active strip at the edge.
+    let strip = Rect::from_min_max(pos2(rect.right() - ACTIVE_STRIP, rect.top()), rect.max);
+    let now = ui.input(|i| i.time);
+    let strip_color = match state.flashes.get(&item.id).copied() {
+        Some(flash) => match flash.color_at(now, colors) {
+            Some(c) => Some(rgba(c)),
+            None => {
+                state.flashes.remove(&item.id);
+                item.active.then(|| {
+                    rgba(active_color(
+                        item.channel,
+                        &settings.active_indicator,
+                        colors,
+                    ))
+                })
+            }
+        },
+        None => item.active.then(|| {
+            rgba(active_color(
+                item.channel,
+                &settings.active_indicator,
+                colors,
+            ))
+        }),
+    };
+    if let Some(color) = strip_color {
+        painter.rect_filled(strip, 0.0, color);
+    }
+
+    let mut x = strip.left();
+    let icon = if compact { 16.0 } else { 32.0 };
+    for status in rows::status_icons(item).into_iter().rev() {
+        let w = if status == StatusIcon::OscTime {
+            220.0
+        } else {
+            icon
+        };
+        x -= w;
+        let r = Rect::from_min_size(pos2(x, rect.top() + 2.0), vec2(w, icon.min(height - 4.0)));
+        match status {
+            StatusIcon::OscTime => osc_time(&painter, r, item),
+            StatusIcon::Gpi { connected } => {
+                let color = if connected {
+                    Color32::from_rgb(102, 187, 106)
+                } else {
+                    Color32::from_rgb(239, 83, 80)
+                };
+                painter.text(
+                    r.center(),
+                    Align2::CENTER_CENTER,
+                    "GPI",
+                    FontId::proportional(icon * 0.33),
+                    color,
+                );
+            }
+            StatusIcon::AutoPlay => {
+                painter.text(
+                    r.center(),
+                    Align2::CENTER_CENTER,
+                    "\u{23ed}",
+                    FontId::proportional(icon * 0.5),
+                    TEXT,
+                );
+            }
+            StatusIcon::Loop => {
+                painter.text(
+                    r.center(),
+                    Align2::CENTER_CENTER,
+                    "\u{1f501}",
+                    FontId::proportional(icon * 0.5),
+                    TEXT,
+                );
+            }
+            StatusIcon::Disconnected => {
+                painter.text(
+                    r.center(),
+                    Align2::CENTER_CENTER,
+                    "\u{26a1}",
+                    FontId::proportional(icon * 0.5),
+                    Color32::from_rgb(239, 83, 80),
+                );
+            }
+        }
+    }
+
+    // Interaction.
+    let mods = ui.input(|i| i.modifiers);
+    let ctrl = mods.command || mods.ctrl;
+    if response.clicked() || response.secondary_clicked() {
+        ui.memory_mut(|m| m.request_focus(tree_id));
+        if !(response.secondary_clicked() && selected) {
+            actions.push(RundownAction::Select {
+                tab: tab.id,
+                item: item.id,
+                toggle: ctrl && response.clicked(),
+                extend: mods.shift && response.clicked(),
+            });
+        }
+    }
+    // A double click opens or closes a group and does nothing else
+    // (`itemDoubleClicked`); playing is the shell's keys' and buttons' job.
+    if let Some(group) = &item.group {
+        if response.double_clicked() {
+            actions.push(RundownAction::SetExpanded {
+                tab: tab.id,
+                item: item.id,
+                expanded: !group.expanded,
+            });
+        }
+    }
+    if response.drag_started() {
+        let items = if selected {
+            tab.selected.clone()
+        } else {
+            vec![item.id]
+        };
+        response.dnd_set_drag_payload(DragPayload::RundownItems {
+            source: tab.id,
+            items,
+            linked_clone: ctrl,
+        });
+    }
+    let row_place = |pointer: Pos2| {
+        let open_group = item.is_group() && item.is_expanded() && !item.children().is_empty();
+        let empty_group = item.is_group() && item.children().is_empty();
+        drop_rules::place_for(
+            true,
+            pointer.y.round() as i32,
+            rect.top().round() as i32,
+            height as i32,
+            open_group,
+            empty_group,
+        )
+    };
+    if let Some(payload) = response.dnd_hover_payload::<DragPayload>() {
+        if accepts(tab, &payload) {
+            if let Some(pointer) = ui.input(|i| i.pointer.hover_pos()) {
+                let place = row_place(pointer);
+                *drop_line = Some(drop_rules::indicator_y(
+                    place,
+                    rect.top() as i32,
+                    rect.bottom() as i32 - 1,
+                ) as f32);
+            }
+        }
+    }
+    if let Some(payload) = response.dnd_release_payload::<DragPayload>() {
+        if accepts(tab, &payload) {
+            if let Some(pointer) = ui.input(|i| i.pointer.interact_pos()) {
+                let (anchor, place) = resolve_drop(tab, Some((item, row_place(pointer))), &payload);
+                actions.push(RundownAction::Drop {
+                    tab: tab.id,
+                    payload: (*payload).clone(),
+                    anchor,
+                    place,
+                });
+            }
+        }
+    }
+
+    // A picture from outside goes on the row under the cursor, not between
+    // rows: the row is outlined instead of a line drawn.
+    let pointer_here = ui
+        .input(|i| i.pointer.hover_pos())
+        .is_some_and(|p| full.contains(p));
+    if pointer_here && !tab.locked {
+        if hovered_image.is_some() {
+            painter.rect_stroke(full, 0.0, Stroke::new(2.0, DROP_LINE), StrokeKind::Inside);
+        }
+        if let Some(path) = dropped_image {
+            actions.push(RundownAction::SetReferenceImage {
+                tab: tab.id,
+                item: item.id,
+                path: path.to_string(),
+            });
+        }
+    }
+
+    // Hovering a row with a reference image or a note shows it.
+    if !item.reference_image.is_empty() || !item.note.trim().is_empty() {
+        response
+            .clone()
+            .on_hover_ui(|ui| reference_image_tooltip(ui, item));
+    }
+
+    let context_response = response.clone();
+    context_response.context_menu(|ui| context_menu(ui, tab, actions));
+
+    full
+}
+
+/// `OscTimeWidget`, as much of it as a row needs until item 18 ports it.
+fn osc_time(painter: &egui::Painter, r: Rect, item: &RundownItem) {
+    let Some(playback) = &item.playback else {
+        return;
+    };
+    let color = if playback.paused {
+        Color32::from_rgb(255, 190, 60)
+    } else {
+        TEXT
+    };
+    painter.text(
+        pos2(r.right() - 4.0, r.top() + 2.0),
+        Align2::RIGHT_TOP,
+        &playback.time_text,
+        FontId::monospace(14.0),
+        color,
+    );
+    let bar = Rect::from_min_size(
+        pos2(r.left() + 4.0, r.bottom() - 5.0),
+        vec2(r.width() - 8.0, 3.0),
+    );
+    painter.rect_filled(bar, 1.0, Color32::from_gray(70));
+    let done = Rect::from_min_size(
+        bar.min,
+        vec2(bar.width() * playback.progress.clamp(0.0, 1.0), 3.0),
+    );
+    painter.rect_filled(done, 1.0, color);
+    if playback.looping {
+        painter.text(
+            pos2(r.left() + 4.0, r.top() + 2.0),
+            Align2::LEFT_TOP,
+            "\u{1f501}",
+            FontId::proportional(11.0),
+            TEXT,
+        );
+    }
+}
+
+fn reference_image_tooltip(ui: &mut Ui, item: &RundownItem) {
+    if let Some((mime, bytes)) = decode_data_uri(&item.reference_image) {
+        let uri = format!("bytes://rundown-reference-{}.{}", item.id.0, mime);
+        ui.add(egui::Image::from_bytes(uri, bytes).max_size(vec2(320.0, 240.0)));
+    }
+    let note = item.note.trim();
+    if !note.is_empty() {
+        ui.label(note);
+    }
+}
+
+/// A `data:image/...;base64,` URI as (extension, bytes).
+pub fn decode_data_uri(uri: &str) -> Option<(String, Vec<u8>)> {
+    let rest = uri.strip_prefix("data:")?;
+    let (header, data) = rest.split_once(',')?;
+    let mime = header.strip_suffix(";base64")?;
+    let extension = mime.strip_prefix("image/").unwrap_or("png").to_string();
+    Some((extension, decode_base64(data)?))
+}
+
+fn decode_base64(text: &str) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(text.len() * 3 / 4);
+    let mut buffer = 0u32;
+    let mut bits = 0;
+    for c in text.bytes() {
+        let value = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            b'=' | b' ' | b'\n' | b'\r' => continue,
+            _ => return None,
+        } as u32;
+        buffer = (buffer << 6) | value;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((buffer >> bits) as u8);
+            buffer &= (1 << bits) - 1;
+        }
+    }
+    Some(out)
+}
+
+/// The row context menu, with the enable rules for the tab's selection.
+fn context_menu(ui: &mut Ui, tab: &RundownTab, actions: &mut Vec<RundownAction>) {
+    // The model owns auto-loop settings; until it reports them the submenu
+    // starts from the defaults the original shows for a fresh item.
+    let s = menus::context_menu_state(tab, |_| None);
+    let id = tab.id;
+    let pick = |ui: &mut Ui,
+                actions: &mut Vec<RundownAction>,
+                enabled: bool,
+                text: &str,
+                command: ContextCommand| {
+        if ui.add_enabled(enabled, egui::Button::new(text)).clicked() {
+            actions.push(RundownAction::ContextMenu { tab: id, command });
+            ui.close();
+        }
+    };
+
+    ui.add_enabled_ui(s.tools, |ui| {
+        ui.menu_button("Tools", |ui| {
+            for (title, entries) in [
+                ("Library", menus::TOOLS_LIBRARY),
+                ("Mixer", menus::TOOLS_MIXER),
+                ("Other", menus::TOOLS_OTHER),
+            ] {
+                ui.menu_button(title, |ui| {
+                    for (label, item_type) in entries {
+                        pick(ui, actions, true, label, ContextCommand::AddItem(item_type));
+                    }
+                });
+            }
+        });
+    });
+    ui.separator();
+    pick(ui, actions, s.group, "Group", ContextCommand::Group);
+    pick(ui, actions, s.ungroup, "Ungroup", ContextCommand::Ungroup);
+    ui.separator();
+    ui.add_enabled_ui(s.mark, |ui| {
+        ui.menu_button("Mark Item", |ui| {
+            pick(ui, actions, true, "As Used", ContextCommand::MarkAsUsed);
+            pick(ui, actions, true, "As Unused", ContextCommand::MarkAsUnused);
+            pick(
+                ui,
+                actions,
+                true,
+                "All as Used",
+                ContextCommand::MarkAllAsUsed,
+            );
+            pick(
+                ui,
+                actions,
+                true,
+                "All as Unused",
+                ContextCommand::MarkAllAsUnused,
+            );
+        });
+    });
+    ui.separator();
+    pick(
+        ui,
+        actions,
+        s.copy_properties,
+        "Copy Properties",
+        ContextCommand::CopyProperties,
+    );
+    pick(
+        ui,
+        actions,
+        s.paste_properties,
+        "Paste Properties",
+        ContextCommand::PasteProperties,
+    );
+    pick(
+        ui,
+        actions,
+        s.paste_properties_no_data,
+        "Paste Properties (No Data)",
+        ContextCommand::PastePropertiesNoData,
+    );
+    if s.clone_entries_visible {
+        ui.separator();
+        pick(
+            ui,
+            actions,
+            s.create_linked_clone,
+            "Create Linked Clone",
+            ContextCommand::CreateLinkedClone,
+        );
+        pick(
+            ui,
+            actions,
+            s.unlink_clone,
+            "Unlink Clone",
+            ContextCommand::UnlinkClone,
+        );
+    }
+    ui.separator();
+    pick(
+        ui,
+        actions,
+        true,
+        "Absorb Transforms",
+        ContextCommand::AbsorbTransforms,
+    );
+    pick(
+        ui,
+        actions,
+        true,
+        "Extract Transforms",
+        ContextCommand::ExtractTransforms,
+    );
+    if s.add_gateway_exit_visible {
+        ui.separator();
+        pick(
+            ui,
+            actions,
+            true,
+            "Add Gateway Exit",
+            ContextCommand::AddGatewayExit,
+        );
+    }
+    ui.separator();
+    ui.add_enabled_ui(s.colorize, |ui| {
+        ui.menu_button("Colorize Item", |ui| {
+            for entry in COLORIZE_MENU {
+                match entry {
+                    None => {
+                        ui.separator();
+                    }
+                    Some((name, color)) => {
+                        let checked = s.checked_color == Some(*name);
+                        if ui.selectable_label(checked, *name).clicked() {
+                            actions.push(RundownAction::ContextMenu {
+                                tab: tab.id,
+                                command: ContextCommand::Colorize(color),
+                            });
+                            ui.close();
+                        }
+                    }
+                }
+            }
+        });
+    });
+    ui.separator();
+    if s.auto_loop_visible {
+        ui.menu_button("Auto-Loop", |ui| {
+            if ui
+                .selectable_label(s.auto_loop_enabled, "Enable Auto-Loop")
+                .clicked()
+            {
+                actions.push(RundownAction::ContextMenu {
+                    tab: tab.id,
+                    command: ContextCommand::SetAutoLoop(!s.auto_loop_enabled),
+                });
+                ui.close();
+            }
+            ui.separator();
+            for seconds in [5, 10, 30, 60] {
+                let text = format!("Every {seconds} seconds");
+                if ui
+                    .selectable_label(s.auto_loop_delay == seconds, text)
+                    .clicked()
+                {
+                    actions.push(RundownAction::ContextMenu {
+                        tab: tab.id,
+                        command: ContextCommand::SetAutoLoopDelay(seconds),
+                    });
+                    ui.close();
+                }
+            }
+            ui.separator();
+            if ui.button("Custom Delay...").clicked() {
+                actions.push(RundownAction::ContextMenu {
+                    tab: tab.id,
+                    command: ContextCommand::CustomAutoLoopDelay,
+                });
+                ui.close();
+            }
+        });
+        ui.separator();
+    }
+    pick(
+        ui,
+        actions,
+        s.save_as_preset,
+        "Save as Preset...",
+        ContextCommand::SaveAsPreset,
+    );
+    ui.separator();
+    pick(ui, actions, s.remove, "Remove", ContextCommand::Remove);
+}
+
+/// The bar under the rundown.
+fn timing_bar(
+    ui: &mut Ui,
+    tab: &RundownTab,
+    timing: &Timing,
+    state: &mut ViewState,
+    actions: &mut Vec<RundownAction>,
+    now: i32,
+) {
+    let (rect, _) = ui.allocate_exact_size(
+        vec2(ui.available_width(), TIMING_BAR_HEIGHT),
+        Sense::hover(),
+    );
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 0.0, Color32::from_rgba_unmultiplied(30, 30, 30, 200));
+    painter.hline(
+        rect.x_range(),
+        rect.top(),
+        Stroke::new(1.0, Color32::from_rgba_unmultiplied(70, 70, 70, 200)),
+    );
+
+    let label_color = Color32::from_rgba_unmultiplied(200, 200, 200, 220);
+    let font = FontId::proportional(11.0);
+    let mut child = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect.shrink2(vec2(8.0, 2.0)))
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    let ui = &mut child;
+    ui.spacing_mut().item_spacing.x = 14.0;
+    let text = |s: String| egui::RichText::new(s).font(font.clone()).color(label_color);
+
+    ui.label(text(format::total_label(timing.total_seconds))).on_hover_text(
+        "The whole rundown: clip lengths, Duration settings, and a group's own Duration where one is typed.\n\
+         Disabled items count nothing.",
+    );
+    ui.label(text(format::from_selected_label(timing.remaining_seconds)))
+        .on_hover_text("From the selected item to the end of the rundown.");
+
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        let over = timing::hard_out_over(&tab.hard_out, now, timing.remaining_seconds);
+        if let Some(over) = over {
+            let verdict = format::over_under(over);
+            ui.label(
+                egui::RichText::new(verdict.text)
+                    .font(font.clone())
+                    .strong()
+                    .color(rgba(verdict.color)),
+            );
+            ui.label(text(format::ends_label(now, timing.remaining_seconds)))
+                .on_hover_text("When the rundown ends if it starts from the selected item now.");
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_secs(1));
+        }
+
+        let edit_id = stable_id(("rundown-hard-out", tab.id.0));
+        let editing = ui.memory(|m| m.has_focus(edit_id));
+        let buffer = state
+            .hard_out_text
+            .entry(tab.id)
+            .or_insert_with(|| tab.hard_out.clone());
+        if !editing {
+            buffer.clone_from(&tab.hard_out);
+        }
+        let before = buffer.clone();
+        let response = ui.add(
+            egui::TextEdit::singleline(buffer)
+                .id(edit_id)
+                .hint_text("none")
+                .desired_width(72.0)
+                .font(font.clone()),
+        );
+        let response = response.on_hover_text(
+            "The time this rundown must be off air, such as 21:00 or 21:00:00.\n\
+             Saved with the rundown. Clear it to turn back-timing off.",
+        );
+        if response.changed() && !timing::hard_out_input_allowed(buffer) {
+            *buffer = before;
+        }
+        if response.lost_focus() {
+            let edited = timing::edited_hard_out(buffer, &tab.hard_out);
+            if edited != tab.hard_out {
+                actions.push(RundownAction::SetHardOut {
+                    tab: tab.id,
+                    hard_out: edited.clone(),
+                });
+            }
+            *buffer = edited;
+        }
+        ui.label(text("Hard out".to_string()));
+    });
+}
+
+/// The type icons, until the original's images come across with the shell's
+/// resources.
+fn type_glyph(item_type: &str) -> &'static str {
+    match item_type {
+        "MOVIE" => "\u{25b6}",
+        "STILL" => "\u{1f5bc}",
+        "AUDIO" => "\u{266a}",
+        "TEMPLATE" => "T",
+        "GROUP" => "\u{25a4}",
+        "IMAGESCROLLER" => "\u{21c5}",
+        "SEPARATOR" => "\u{2014}",
+        "HTML" => "</>",
+        "DECKLINKINPUT" | "NDIINPUT" => "\u{2399}",
+        "SOLIDCOLOR" | "FADETOBLACK" => "\u{25a0}",
+        "CLEAROUTPUT" | "STOPAUTOLOOPS" => "\u{2716}",
+        "GPIOUTPUT" => "GPO",
+        "OSCOUTPUT" => "OSC",
+        "HTTPGET" | "HTTPPOST" => "HTTP",
+        "CUSTOMCOMMAND" | "SHELLCOMMAND" | "PLAYOUTCOMMAND" => ">_",
+        "FILERECORDER" => "\u{23fa}",
+        "PRINT" => "\u{1f4f7}",
+        "AUTOPLAYGATEWAY" | "FOCUSGATEWAY" | "COMMANDGATEWAY" => "\u{279c}",
+        "ROUTECHANNEL" | "ROUTEVIDEOLAYER" => "\u{21c4}",
+        "VOLUME" => "\u{1f50a}",
+        _ => "\u{2699}",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::Group;
+
+    fn tab() -> RundownTab {
+        let mut tab = RundownTab::new(1, "");
+        let mut empty = RundownItem::new(10, "GROUP", "g");
+        empty.group = Some(Group::default());
+        let mut full = RundownItem::new(20, "GROUP", "h");
+        full.group = Some(Group {
+            expanded: true,
+            notes: String::new(),
+            children: vec![RundownItem::new(21, "MOVIE", "m")],
+        });
+        tab.items = vec![empty, full];
+        tab
+    }
+
+    #[test]
+    fn an_empty_group_dropped_on_itself_lands_after_itself() {
+        let t = tab();
+        let own = DragPayload::RundownItems {
+            source: t.id,
+            items: vec![ItemId(10)],
+            linked_clone: false,
+        };
+        assert_eq!(
+            resolve_drop(&t, Some((&t.items[0], Place::IntoEmpty)), &own),
+            (Some(ItemId(10)), Place::After)
+        );
+        let other = DragPayload::LibraryItem("x".into());
+        assert_eq!(
+            resolve_drop(&t, Some((&t.items[0], Place::IntoEmpty)), &other),
+            (Some(ItemId(10)), Place::IntoEmpty)
+        );
+    }
+
+    #[test]
+    fn into_an_open_group_anchors_on_its_first_row() {
+        let t = tab();
+        let other = DragPayload::LibraryItem("x".into());
+        assert_eq!(
+            resolve_drop(&t, Some((&t.items[1], Place::Into)), &other),
+            (Some(ItemId(21)), Place::Into)
+        );
+        assert_eq!(resolve_drop(&t, None, &other), (None, Place::End));
+    }
+
+    #[test]
+    fn a_locked_rundown_refuses_drops() {
+        let mut t = tab();
+        let payload = DragPayload::LibraryItem("x".into());
+        assert!(accepts(&t, &payload));
+        t.locked = true;
+        assert!(!accepts(&t, &payload));
+    }
+
+    #[test]
+    fn data_uris() {
+        let (ext, bytes) = decode_data_uri("data:image/png;base64,aGVsbG8=").unwrap();
+        assert_eq!(ext, "png");
+        assert_eq!(bytes, b"hello");
+        assert!(decode_data_uri("http://x").is_none());
+    }
+}

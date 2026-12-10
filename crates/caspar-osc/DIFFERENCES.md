@@ -1,0 +1,30 @@
+# caspar-osc: deliberate differences from the original
+
+- **A bundle element size of `0xFFFFFFFC` hung the OSC thread.** oscpack's
+  `ReceivedBundle::Init` computes `p += 4 + elementSize` in 32 bits, which wraps
+  to `p += 0`, so the receive thread spun for ever on one core with all OSC
+  input dead. One UDP datagram from anything on the network did it (the
+  oracle records it as `HANG`). The port drops that datagram like any other
+  element that runs past the end ("packet too short for bundle element").
+- **A message too long for `OscSender`'s 256 byte buffer ended the client.**
+  oscpack threw `OutOfBufferMemoryException` out of `send`, uncaught. The port
+  returns `SendError::Encode` at exactly the same lengths and sends nothing.
+- **A host name that did not resolve was sent to 0.0.0.0.** `gethostbyname`
+  failing left the address 0, which reaches this machine on Linux. The port
+  returns `SendError::Resolve`.
+- **The control listener's 400 ms batch timer is not ported.** Since upstream
+  #195 control messages are dispatched at once and nothing fills that batch.
+- **Subscription handlers run on a snapshot of the subscribers**, after the
+  registry's lock is released, so a handler may subscribe or unsubscribe. A
+  subscription dropped by an earlier handler in the same dispatch is not
+  called. In the original either invalidated the iterator `dispatch` was
+  using (a use-after-free for the dropped one).
+- **A monitor batch interval of 0 (or less) is 1 ms.** `OscRefreshRate` is
+  `toInt()` of a setting; Qt's `singleShot(0)` flushed on every event-loop
+  pass, and tokio's interval cannot be zero.
+
+Kept on purpose, though odd: a blob whose declared size runs past the end of
+its message is accepted (oscpack builds the exception and never throws it);
+only the last byte of each four is checked for a string's terminating NUL;
+a bundle stops at its first bad element after the messages before it were
+delivered; `/controller...` counts as `/control`.
