@@ -1433,7 +1433,7 @@ impl InspectorHost for Bridge<'_, '_> {
     }
 
     fn choose_file(&mut self, title: &str, start: &str, filter: &str) -> Option<String> {
-        let mut dialog = rfd::FileDialog::new().set_title(title);
+        let mut dialog = crate::file_dialog::FileDialog::new().set_title(title);
         if !start.is_empty() {
             dialog = dialog.set_directory(start);
         }

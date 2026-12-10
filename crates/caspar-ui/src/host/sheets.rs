@@ -542,7 +542,7 @@ impl SheetStatus {
 /// it ran. Export Run Sheet asks for the file with the system dialog.
 pub fn run(command: Command, shell: &mut Shell, hosted: &mut HostedPanels) -> bool {
     run_with(command, shell, hosted, |suggested| {
-        let mut dialog = rfd::FileDialog::new().set_title(EXPORT_TITLE);
+        let mut dialog = crate::file_dialog::FileDialog::new().set_title(EXPORT_TITLE);
         for (name, extensions) in crate::settings_host::qt_filters(EXPORT_FILTER) {
             dialog = dialog.add_filter(name, &extensions);
         }

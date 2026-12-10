@@ -785,6 +785,7 @@ dependencies = [
  "regex",
  "serde_json",
  "sha1_smol",
+ "wayland-client",
 ]
 
 [[package]]
@@ -1352,6 +1353,7 @@ dependencies = [
  "flate2",
  "fontique",
  "futures-util",
+ "gtk",
  "hex",
  "if-addrs",
  "image",

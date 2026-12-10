@@ -11,7 +11,7 @@ Entries under headings that describe no behaviour (method-parity member
 lists, stand-ins, work left to other layers, oracle notes) need no test
 and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
-551 entries: 479 of 492 behaviour entries have a test, 19 cannot be tested in CI, 40 are not behaviour.
+554 entries: 482 of 495 behaviour entries have a test, 19 cannot be tested in CI, 40 are not behaviour.
 
 ## caspar-amcp
 
@@ -86,6 +86,7 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `common/server-config-error-wording` [Server config error wording](../crates/caspar-common/DIFFERENCES.md#L109) | [`random_batch_b_and_c_answers_are_the_originals`](../crates/caspar-common/tests/differential.rs#L251) |
 | `common/as-run-line-refused-command-not-compared` [The as-run line after a refused command](../crates/caspar-common/DIFFERENCES.md#L117) | [`random_batch_a_answers_are_the_originals`](../crates/caspar-common/tests/differential.rs#L243) |
 | `common/tracked-child-drop-waits-briefly` [Letting go of a running program waits 20 ms at most.](../crates/caspar-common/DIFFERENCES.md#L124) | [`drop_and_kill_all_leave_nothing_running`](../crates/caspar-common/src/child_process.rs#L275) |
+| `common/right-click-drawn-title-bar-opens` [A right click on the drawn title bar opens no window menu.](../crates/caspar-common/DIFFERENCES.md#L133) | [`right_click_on_title_does_nothing`](../crates/caspar-common/src/wayland_frame.rs#L525) |
 
 ## caspar-core
 
@@ -600,7 +601,7 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `ui/sheets-web-server-live-run-sheet` [Sheets, the web server and the live run sheet are `caspar-sheets`](../crates/caspar-ui/DIFFERENCES.md#L153) | [`projects_keys_and_flags_are_shared_with_the_panel`](../crates/caspar-ui/src/settings_services/sheets.rs#L254)<br>[`ok_starts_moves_and_stops_the_cache_server`](../crates/caspar-ui/tests/settings_sheets.rs#L89) |
 | `ui/live-run-sheet-reads-copy-open` [The live run sheet reads a copy of the open rundowns](../crates/caspar-ui/DIFFERENCES.md#L158) | [`the_page_lists_the_open_rundowns_and_follows_the_playing_item`](../crates/caspar-ui/src/host/live_run_sheet.rs#L271)<br>[`play_in_the_window_puts_the_row_on_air_on_the_page`](../crates/caspar-ui/src/host/live_run_sheet.rs#L394) |
 | `ui/audio-clip-time-lasts-between-sets` [An audio row's clip time on the live run sheet lasts between OSC sets.](../crates/caspar-ui/DIFFERENCES.md#L164) | [`an_audio_row_has_a_clip_time_only_while_it_plays_and_is_heard`](../crates/caspar-ui/src/rundown_vm.rs#L3881) |
-| `ui/window-follows-database-after-ok` [The window follows the database after OK.](../crates/caspar-ui/DIFFERENCES.md#L170) | [`reload_appearance_takes_theme_font_and_border_from_the_configuration`](../crates/caspar-ui/src/shell.rs#L532)<br>[`settings_take_effect_in_the_window_while_the_dialog_is_open`](../crates/caspar-ui/tests/settings_appearance.rs#L99) |
+| `ui/window-follows-database-after-ok` [The window follows the database after OK.](../crates/caspar-ui/DIFFERENCES.md#L170) | [`reload_appearance_takes_theme_font_and_border_from_the_configuration`](../crates/caspar-ui/src/shell.rs#L548)<br>[`settings_take_effect_in_the_window_while_the_dialog_is_open`](../crates/caspar-ui/tests/settings_appearance.rs#L99) |
 | `ui/file-folder-pickers-platform-s` [File and folder pickers are the platform's](../crates/caspar-ui/DIFFERENCES.md#L172) | [`qt_filters_become_name_and_extensions`](../crates/caspar-ui/src/host/server_config.rs#L546)<br>[`qt_filters_become_name_and_extensions`](../crates/caspar-ui/src/settings_host.rs#L734) |
 | `ui/rundown-not-rundown-data-says-so` [A rundown that is not rundown data says so in the status bar.](../crates/caspar-ui/DIFFERENCES.md#L177) | [`a_repository_rundown_that_is_not_rundown_data_says_so`](../crates/caspar-ui/tests/repository.rs#L269) |
 | `ui/rundown-lock-rundown-shows-focused-rundown` [Rundown > Lock Rundown shows the focused rundown's lock every frame.](../crates/caspar-ui/DIFFERENCES.md#L183) | [`lock_rundown_locks_the_focused_tab_and_the_check_follows_the_tab`](../crates/caspar-ui/src/host/commands.rs#L560) |
@@ -608,7 +609,7 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `ui/edit-undo-redo-rundown-copy-paste` [Edit > Undo/Redo, Rundown > Copy/Paste Item Properties and View > Compact View (work item 94) also run on t...](../crates/caspar-ui/DIFFERENCES.md#L191) | [`undo_and_redo_walk_the_active_rundowns_stack`](../crates/caspar-ui/src/host/commands.rs#L474)<br>[`copy_and_paste_item_properties_go_to_the_rundown`](../crates/caspar-ui/src/host/commands.rs#L489)<br>[`compact_view_follows_the_menu_and_the_rundowns_own_dropdown`](../crates/caspar-ui/src/host/commands.rs#L498)<br>[`the_menu_follows_the_stack`](../crates/caspar-ui/src/host/undo.rs#L326)<br>[`opening_the_edit_menu_records_the_edit_in_progress`](../crates/caspar-ui/src/host/undo.rs#L478) |
 | `ui/no-nativeevent-resize-zone` [No `nativeEvent` resize zone.](../crates/caspar-ui/DIFFERENCES.md#L206) | no test: Windows window-manager hit testing; nothing to call in a test |
 | `ui/no-wheelguard` [No `WheelGuard`.](../crates/caspar-ui/DIFFERENCES.md#L210) | [`a_wheel_over_a_slider_drag_value_or_combo_box_scrolls_the_page`](../crates/caspar-ui/tests/wheel_guard.rs#L47) |
-| `ui/settings-start-fullscreen` [Settings > Start in fullscreen](../crates/caspar-ui/DIFFERENCES.md#L214) | [`settings_start_in_fullscreen_is_honoured_besides_dash_f`](../crates/caspar-ui/src/app.rs#L2730)<br>[`the_rundown_menus_file_entries_are_the_windows`](../crates/caspar-ui/src/rundown_vm.rs#L3682) |
+| `ui/settings-start-fullscreen` [Settings > Start in fullscreen](../crates/caspar-ui/DIFFERENCES.md#L214) | [`settings_start_in_fullscreen_is_honoured_besides_dash_f`](../crates/caspar-ui/src/app.rs#L2763)<br>[`the_rundown_menus_file_entries_are_the_windows`](../crates/caspar-ui/src/rundown_vm.rs#L3682) |
 | `ui/light-open-menu-title-darker-blue` [Light's open menu title is a darker blue.](../crates/caspar-ui/DIFFERENCES.md#L224) | [`every_theme_keeps_menu_text_readable`](../crates/caspar-ui/src/theme/menu_chrome.rs#L348)<br>[`lights_open_title_is_fusions_blue_darkened_to_aa`](../crates/caspar-ui/src/theme/menu_chrome.rs#L368) |
 | `ui/light-menus-wide-enough-shortcuts` [Light's menus are wide enough for their shortcuts.](../crates/caspar-ui/DIFFERENCES.md#L227) | no test: egui sizes a popup to its entries; the window-chrome screenshots, which need the C++ app, show it |
 | `ui/panel-listed-two-layout-columns` [A panel listed in two layout columns](../crates/caspar-ui/DIFFERENCES.md#L229) | [`a_panel_in_two_columns_shows_once_in_the_last`](../crates/caspar-ui/src/dock.rs#L2067) |
@@ -634,7 +635,7 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `ui/auto-save-on-another-thread` [Auto-save writes on another thread.](../crates/caspar-ui/DIFFERENCES.md#L339) | [`the_timer_writes_recovery_copies_on_another_thread`](../crates/caspar-ui/src/host/rundown_file.rs#L1694) |
 | `ui/recovery-fills-the-empty-tab` [Recovery fills the empty start tab once the window is full.](../crates/caspar-ui/DIFFERENCES.md#L348) | [`a_full_window_reads_the_last_copy_into_the_empty_start_tab`](../crates/caspar-ui/src/host/rundown_file.rs#L1844) |
 | `ui/save-preset-also-follows-rundown-front` [Save as Preset also follows the rundown in front's state.](../crates/caspar-ui/DIFFERENCES.md#L358) | [`save_as_preset_follows_the_selection_and_fires_only_on_change`](../crates/caspar-ui/src/host/main_menu.rs#L178) |
-| `ui/sheet-cache-bypass-greyed-from-setting` [Sheet Cache Bypass is greyed from the setting every frame](../crates/caspar-ui/DIFFERENCES.md#L363) | [`sheet_cache_bypass_is_greyed_from_the_setting_every_frame`](../crates/caspar-ui/src/app.rs#L2705)<br>[`bypass_follows_the_menu_and_the_menu_follows_the_setting`](../crates/caspar-ui/src/host/sheets.rs#L714) |
+| `ui/sheet-cache-bypass-greyed-from-setting` [Sheet Cache Bypass is greyed from the setting every frame](../crates/caspar-ui/DIFFERENCES.md#L363) | [`sheet_cache_bypass_is_greyed_from_the_setting_every_frame`](../crates/caspar-ui/src/app.rs#L2738)<br>[`bypass_follows_the_menu_and_the_menu_follows_the_setting`](../crates/caspar-ui/src/host/sheets.rs#L714) |
 | `ui/export-run-log-boxes-egui-windows` [The Export As-Run Log boxes are egui windows](../crates/caspar-ui/DIFFERENCES.md#L365) | [`nothing_to_export_says_so_and_asks_nothing_more`](../crates/caspar-ui/src/host/as_run_export.rs#L263)<br>[`the_newest_day_is_chosen_and_copied_to_the_file_picked`](../crates/caspar-ui/src/host/as_run_export.rs#L274) |
 | `ui/cache-row-s-port-configured-one` [The cache row's port is the configured one](../crates/caspar-ui/DIFFERENCES.md#L368) | [`the_cache_rows_port_is_the_configured_one_while_another_program_holds_it`](../crates/caspar-ui/src/host/sheets.rs#L984) |
 | `ui/window-constrained-again-when-changes-screen` [The window is constrained again when it changes screen or scale.](../crates/caspar-ui/DIFFERENCES.md#L372) | [`moving_to_a_screen_at_another_scale_takes_that_screens_cap`](../crates/caspar-ui/src/window.rs#L637) |
@@ -669,6 +670,8 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `ui/missing-media-scan-off-window-thread` [The missing-media scan looks at the folders off the window's thread](../crates/caspar-ui/DIFFERENCES.md#L543) | [`the_window_scans_off_its_thread_and_applies_the_marks_when_done`](../crates/caspar-ui/src/host/missing_media.rs#L429) |
 | `ui/as-run-log-written-off-window-thread` [The as-run log is written off the window's thread](../crates/caspar-ui/DIFFERENCES.md#L551) | [`the_thread_writes_what_the_writer_writes`](../crates/caspar-ops/src/as_run_writer.rs#L374) |
 | `ui/frame-watchdog` [`CASPARCG_FRAME_WATCHDOG`](../crates/caspar-ui/DIFFERENCES.md#L556) | [`the_environment_turns_it_on_and_off`](../crates/caspar-log/src/watchdog.rs#L602) |
+| `ui/x11-wm-class-has-no-instance` [The X11 WM_CLASS has no instance name.](../crates/caspar-ui/DIFFERENCES.md#L564) | [`window_is_named_like_the_cpp_executable`](../crates/caspar-ui/src/shell.rs#L418) |
+| `ui/file-dialogs-desktops-without-qt-6` [**File dialogs on desktops without a Qt 6 platform theme are the portal's.** On Plasma 5 (Kubuntu 24.04) Qt...](../crates/caspar-ui/DIFFERENCES.md#L572) | [`plasma_gets_the_portal_not_a_qt_widget_dialog`](../crates/caspar-ui/src/file_dialog.rs#L317) |
 
 ## caspar-updater
 

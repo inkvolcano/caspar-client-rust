@@ -97,7 +97,7 @@ pub trait FileDialogs {
 pub struct NativeDialogs;
 
 impl NativeDialogs {
-    fn dialog(dialog: &FileDialog) -> rfd::FileDialog {
+    fn dialog(dialog: &FileDialog) -> crate::file_dialog::FileDialog {
         // "Rundown (*.xml)"
         let (name, patterns) = dialog
             .filter
@@ -108,7 +108,7 @@ impl NativeDialogs {
             .split_whitespace()
             .map(|p| p.trim_start_matches("*."))
             .collect();
-        let native = rfd::FileDialog::new()
+        let native = crate::file_dialog::FileDialog::new()
             .set_title(dialog.title)
             .add_filter(name, &extensions);
         // Qt takes a file name in place of the folder as the name the save

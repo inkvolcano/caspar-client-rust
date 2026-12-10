@@ -57,6 +57,8 @@ tokio = { version = "1.54.1", default-features = false }
 tokio-tungstenite = { version = "0.24", default-features = false, features = ["handshake"] }
 tracing = "0.1.44"
 uuid = { version = "1", default-features = false, features = ["std", "v4"] }
+# winit already links it; caspar-ui asks the compositor for its globals.
+wayland-client = "0.31"
 windows-sys = "0.61"
 
 # Panics unwind in every profile, never abort: the window catches a panic in

@@ -187,7 +187,7 @@ pub fn qt_filters(filter: &str) -> Vec<(String, Vec<String>)> {
 
 impl Pickers for NativePickers {
     fn open_file(&mut self, start_folder: &str, title: &str, filter: &str) -> Option<String> {
-        let mut dialog = rfd::FileDialog::new()
+        let mut dialog = crate::file_dialog::FileDialog::new()
             .set_title(title)
             .set_directory(start_folder);
         for (name, extensions) in qt_filters(filter) {
@@ -196,7 +196,7 @@ impl Pickers for NativePickers {
         dialog.pick_file().map(|p| p.display().to_string())
     }
     fn folder(&mut self, start: &str, title: &str) -> Option<String> {
-        rfd::FileDialog::new()
+        crate::file_dialog::FileDialog::new()
             .set_title(title)
             .set_directory(start)
             .pick_folder()

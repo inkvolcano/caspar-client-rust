@@ -128,6 +128,8 @@ pub struct CasparApp {
     milestones: crate::perf::Milestones,
     /// The title last given to the window.
     window_title: Option<String>,
+    /// Qt's Wayland frame, drawn here where the compositor draws none.
+    wayland_frame: caspar_common::wayland_frame::Frame,
     /// Asks for a frame when the core has something for the window.
     waker: crate::repaint::RepaintWaker,
     /// The packaged-build smoke test's quit hook, when its variable is set.
@@ -397,6 +399,7 @@ impl CasparApp {
             first_frame: crate::perf::FirstFrame::from_env(building.elapsed()),
             milestones: crate::perf::Milestones::from_env(),
             window_title: None,
+            wayland_frame: Default::default(),
             waker,
             files,
             tab_files: TabFiles::new(),
@@ -1937,8 +1940,8 @@ impl CasparApp {
         if let Some(day) = self.as_run_export.ui(ctx) {
             let home = std::path::PathBuf::from(caspar_settings::paths::home_path());
             let saved = self.as_run_export.save(&day, &home, |suggested| {
-                let mut dialog =
-                    rfd::FileDialog::new().set_title(crate::host::as_run_export::TITLE);
+                let mut dialog = crate::file_dialog::FileDialog::new()
+                    .set_title(crate::host::as_run_export::TITLE);
                 for (name, extensions) in
                     crate::settings_host::qt_filters(crate::host::as_run_export::FILTER)
                 {
@@ -2183,6 +2186,18 @@ impl Viewer<'_> {
 }
 
 impl eframe::App for CasparApp {
+    fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
+        if caspar_common::wayland_frame::drawn() {
+            // Transparent around the frame's rounded corners; the frame
+            // paints everything else.
+            [0.0; 4]
+        } else {
+            // eframe's default.
+            let _ = visuals;
+            egui::Color32::from_rgba_unmultiplied(12, 12, 12, 180).to_normalized_gamma_f32()
+        }
+    }
+
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         self.menu_raw_input(ctx, raw_input);
     }
@@ -2348,6 +2363,10 @@ impl CasparApp {
         self.follow_menus();
         crate::frame_stats::mark("pre");
 
+        if caspar_common::wayland_frame::drawn() {
+            let title = self.window_title.clone().unwrap_or_default();
+            self.wayland_frame.show(ui, &title);
+        }
         let chrome = MenuChrome::of(self.shell.theme, &self.shell.theme.effective_palette());
         let fired = egui::Panel::top("menu-bar")
             .frame(chrome.bar_frame())
@@ -2616,13 +2635,27 @@ pub(crate) fn settings_from(services: &Services) -> Config {
 /// Opens the window and runs until it closes (`main` after the splash).
 pub fn run(options: Options) -> eframe::Result {
     let zoom = qt_scale_factor(std::env::var_os("QT_SCALE_FACTOR").as_deref());
+    // On a Wayland desktop without server-side frames (GNOME) the window
+    // draws Qt's own frame around the contents (caspar_common::wayland_frame).
+    let own_frame = caspar_common::wayland_frame::decide();
+    let inner = if own_frame {
+        caspar_common::wayland_frame::outer_size(crate::window::DEFAULT_SIZE * zoom)
+    } else {
+        crate::window::DEFAULT_SIZE * zoom
+    };
     let viewport = egui::ViewportBuilder::default()
         .with_title(crate::shell::window_title(options.safe_start))
+        // The name the C++ client's window has: Qt's Wayland app_id and X11
+        // WM_CLASS are the executable's name, which desktops match to
+        // casparcg-client.desktop for the dock/taskbar icon.
+        .with_app_id(crate::shell::DESKTOP_APP_ID)
+        .with_decorations(!own_frame)
+        .with_transparent(own_frame)
         // MainWindow.ui's size; no minimum beyond the layout's (#50).
-        .with_inner_size(crate::window::DEFAULT_SIZE * zoom)
+        .with_inner_size(inner)
         .with_fullscreen(options.fullscreen)
         .with_icon(
-            eframe::icon_data::from_png_bytes(include_bytes!("../assets/CasparCG.png"))
+            eframe::icon_data::from_png_bytes(caspar_common::wayland_frame::WINDOW_ICON)
                 .unwrap_or_default(),
         );
     let native = eframe::NativeOptions {

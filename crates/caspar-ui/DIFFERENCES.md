@@ -558,3 +558,21 @@ the servers. What differs:
   ran long, and a frame still running after a second is logged while it
   runs (`caspar_log::watchdog`). The C++ client has nothing like it; in a
   release build without the variables nothing changes. <!-- difference: ui/frame-watchdog -->
+
+## Linux desktops (`src/file_dialog.rs`, `app::run`; item 390)
+
+- **The X11 WM_CLASS has no instance name.** Qt sets
+  `WM_CLASS = "casparcg-client", "CasparCG Client"` (the executable's name,
+  then the application name). eframe passes the app id to winit as the
+  class with an empty instance, so the Rust window has `"", "casparcg-client"`.
+  The class is the name desktops match to `casparcg-client.desktop`, so task
+  bars show and group the window the same; on Wayland the app_id is the
+  C++ one exactly. Closing it needs an eframe hook for winit's
+  `with_name(general, instance)`. <!-- difference: ui/x11-wm-class-has-no-instance -->
+- **File dialogs on desktops without a Qt 6 platform theme are the
+  portal's.** On Plasma 5 (Kubuntu 24.04) Qt 6 finds no KDE theme and the
+  C++ client shows Qt's own widget `QFileDialog`; the Rust client shows the
+  desktop portal's dialog (KDE's file dialog), as Qt 6 does on Plasma 6.
+  On GNOME both show GTK 3's chooser (`gtk-dialogs` feature, on in
+  releases; plain builds use the portal everywhere). Porting `QFileDialog`
+  itself is follow-up work (docs/visual/linux-desktops.md). <!-- difference: ui/file-dialogs-desktops-without-qt-6 -->

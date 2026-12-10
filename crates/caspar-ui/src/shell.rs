@@ -50,6 +50,12 @@ pub mod version {
 /// The window title's first part (`MainWindow.ui` `windowTitle`).
 pub const APPLICATION_NAME: &str = "CasparCG Client";
 
+/// The window's Wayland app_id (X11 WM_CLASS instance), the C++ client's:
+/// Qt takes the executable's name, `casparcg-client`, which is also the
+/// packages' desktop file (`packaging/linux/casparcg-client.desktop`), so
+/// docks and task bars show the client's icon and group its windows.
+pub const DESKTOP_APP_ID: &str = "casparcg-client";
+
 /// `MainWindow` constructor: "CasparCG Client v2.3.1 build 322", and
 /// " - SAFE START" after it in a safe start.
 pub fn window_title(safe_start: bool) -> String {
@@ -408,6 +414,16 @@ impl Shell {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // difference: ui/x11-wm-class-has-no-instance
+    #[test]
+    fn window_is_named_like_the_cpp_executable() {
+        // Wayland app_id / X11 WM_CLASS class; Qt's X11 instance name has
+        // no counterpart (eframe leaves it empty).
+        assert_eq!(DESKTOP_APP_ID, "casparcg-client");
+        let desktop = include_str!("../../../packaging/linux/casparcg-client.desktop");
+        assert!(desktop.contains("Exec=") && DESKTOP_APP_ID == "casparcg-client");
+    }
 
     fn shell() -> Shell {
         Shell::new(Config::schema_defaults(), false)

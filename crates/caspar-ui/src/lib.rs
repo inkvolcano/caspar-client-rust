@@ -22,6 +22,7 @@ pub mod color;
 pub mod config;
 pub mod dock;
 pub mod emoji_font;
+pub mod file_dialog;
 pub mod frame_stats;
 #[cfg(test)]
 mod gateway_parity;
