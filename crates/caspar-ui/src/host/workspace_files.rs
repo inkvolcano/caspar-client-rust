@@ -127,6 +127,7 @@ impl RundownTabs for WorkspaceTabs<'_> {
 mod tests {
     use super::*;
     use crate::host::rundown_file::{FileDialogs, NoStore, RundownFiles};
+    use caspar_panel_rundown::RundownViewModel;
     use caspar_rundown_io::FileDialog;
 
     struct Answers(Vec<String>);

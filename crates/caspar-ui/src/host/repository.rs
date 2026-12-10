@@ -392,9 +392,15 @@ impl RepositoryHost {
                 Handled::Yes
             }
             MenuCommand::InsertRepositoryChanges => {
-                // `insertRepositoryChanges` reaches the active rundown; one
-                // that is not from the repository has nothing waiting.
-                vm.apply(RundownAction::Rundown(Menu::InsertRepositoryChanges));
+                // `insertRepositoryChanges` reaches only the active rundown,
+                // and only a repository rundown has changes waiting (the
+                // menu entry is off otherwise).
+                let repository = vm
+                    .active_tab()
+                    .is_some_and(|tab| self.sources.contains_key(&tab));
+                if repository {
+                    vm.apply(RundownAction::Rundown(Menu::InsertRepositoryChanges));
+                }
                 Handled::Yes
             }
             _ => Handled::No,
@@ -512,7 +518,7 @@ mod tests {
                    </item></items>";
         let read = Command::read_story(xml).unwrap();
         assert_eq!(read.items.len(), 1);
-        assert_eq!(read.items[0].item.command.story_id, "s1");
+        assert_eq!(read.items[0].item.command.story_id(), "s1");
         assert!(read.items[0].item.is_group());
         assert_eq!(read.items[0].children.len(), 1);
         assert_eq!(read.items[0].children[0].item.label, "clip");
@@ -529,16 +535,19 @@ mod tests {
     #[test]
     fn insert_without_a_repository_rundown_does_nothing() {
         let mut host = RepositoryHost::new();
-        let mut tab = OneTab::default();
+        let mut vm = CoreRundownVm::demo_in_memory();
+        let before = vm.rundown().tree().snapshot();
+        vm.take_effects();
         let config = Config::new();
         assert_eq!(
-            host.run(Command::InsertRepositoryChanges, &config, &mut tab),
+            host.run(MenuCommand::InsertRepositoryChanges, &config, &mut vm),
             Handled::Yes
         );
-        assert!(tab.rundown.take_effects().is_empty());
-        assert_eq!(tab.state, None);
-        assert_eq!(host.run(Command::Play, &config, &mut tab), Handled::No);
-        assert_eq!(host.take_menu_state(), Some(menu_state(false)));
-        assert_eq!(host.take_menu_state(), None);
+        assert!(vm.take_effects().is_empty());
+        assert_eq!(vm.rundown().tree().snapshot(), before);
+        assert_eq!(host.run(MenuCommand::Play, &config, &mut vm), Handled::No);
+        assert_eq!(host.take_menu_state(&vm), Some(menu_state(false)));
+        assert_eq!(host.take_menu_state(&vm), None);
+        assert_eq!(host.source_count(), 0);
     }
 }

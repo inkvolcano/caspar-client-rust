@@ -1016,3 +1016,335 @@ impl RundownViewModel for CoreRundownVm {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rundown_host::IdleRundownHost;
+    use caspar_rundown_tabs::PresetStore;
+
+    fn vm_with(labels: &[&str]) -> CoreRundownVm {
+        let mut vm = CoreRundownVm::in_memory();
+        add(&mut vm, labels);
+        vm
+    }
+
+    fn add(vm: &mut CoreRundownVm, labels: &[&str]) {
+        vm.edit(|r| {
+            for label in labels {
+                let item = new_item("MOVIE", label, label, "Studio").unwrap();
+                r.insert_item(item, Place::AfterCurrent);
+            }
+        });
+    }
+
+    fn labels_of(vm: &CoreRundownVm, pane: usize, tab: usize) -> Vec<String> {
+        vm.view().panes[pane].tabs[tab]
+            .walk()
+            .into_iter()
+            .map(|(i, _)| i.label.clone())
+            .collect()
+    }
+
+    fn view_tab(vm: &CoreRundownVm) -> ViewTab {
+        ViewTab(vm.active_tab().unwrap().0)
+    }
+
+    fn view_id(vm: &CoreRundownVm, label: &str) -> ViewId {
+        // In the tab in front.
+        let active = view_tab(vm);
+        let view = vm.view();
+        view.panes
+            .iter()
+            .flat_map(|p| p.tabs.iter())
+            .filter(|t| t.id == active)
+            .flat_map(|t| t.walk())
+            .find(|(i, _)| i.label == label)
+            .map(|(i, _)| i.id)
+            .unwrap_or_else(|| panic!("no row {label}"))
+    }
+
+    fn select(vm: &mut CoreRundownVm, label: &str) {
+        let (tab, item) = (view_tab(vm), view_id(vm, label));
+        vm.apply(RundownAction::Select {
+            tab,
+            item,
+            toggle: false,
+            extend: false,
+        });
+    }
+
+    fn key(vm: &mut CoreRundownVm, command: KeyCommand) {
+        let tab = view_tab(vm);
+        vm.apply(RundownAction::Key { tab, command });
+    }
+
+    fn menu(vm: &mut CoreRundownVm, command: MenuCommand) {
+        vm.apply(RundownAction::Rundown(command));
+    }
+
+    fn release_banner(vm: &CoreRundownVm) -> String {
+        crate::shortcuts::release_hint("Play", &vm.release_items(), false, "F2", "Shift")
+    }
+
+    #[test]
+    fn the_release_banner_names_every_selected_row() {
+        let mut vm = vm_with(&["Intro", "Lower third", "Logo", "Jingle"]);
+        let all = vm.rundown().tree().all();
+        vm.edit(|r| r.select(None, &[]));
+        assert!(vm.release_items().is_empty());
+        assert_eq!(
+            release_banner(&vm),
+            "Play to PROGRAM - let go of F2 to send, Esc cancels, hold Shift for preview"
+        );
+        vm.edit(|r| r.select(Some(all[0]), &all[..1]));
+        assert_eq!(vm.release_items(), ["Intro"]);
+        vm.edit(|r| r.select(Some(all[1]), &all[1..3]));
+        assert_eq!(vm.release_items(), ["Lower third", "Logo"]);
+        assert_eq!(
+            release_banner(&vm),
+            "Play 'Lower third' and 1 more to PROGRAM - let go of F2 to send, Esc cancels, hold Shift for preview"
+        );
+    }
+
+    #[test]
+    fn the_release_banner_falls_back_to_the_name() {
+        let mut vm = CoreRundownVm::in_memory();
+        vm.edit(|r| {
+            for (label, name) in [("", "AMB"), ("Titles", "TITLES_FILE"), ("", "")] {
+                let item = new_item("MOVIE", label, name, "Studio").unwrap();
+                r.insert_item(item, Place::AfterCurrent);
+            }
+            let all = r.tree().all();
+            r.select(Some(all[0]), &all);
+        });
+        let mut items = vm.release_items();
+        items.sort();
+        assert_eq!(items, ["", "AMB", "Titles"]);
+    }
+
+    #[test]
+    fn a_new_window_has_one_empty_rundown_in_front() {
+        let vm = CoreRundownVm::in_memory();
+        let view = vm.view();
+        assert_eq!(view.panes.len(), 1);
+        assert_eq!(view.split, None);
+        assert_eq!(view.panes[0].tabs.len(), 1);
+        assert_eq!(view.panes[0].tabs[0].path, NEW_RUNDOWN);
+        assert!(view.panes[0].tabs[0].items.is_empty());
+        assert_eq!(vm.title(), NEW_RUNDOWN);
+        assert_eq!(vm.path(), NEW_RUNDOWN);
+    }
+
+    #[test]
+    fn rows_show_what_their_commands_hold() {
+        let vm = CoreRundownVm::demo_in_memory();
+        let tab = &vm.view().panes[0].tabs[0];
+        let rows = tab.walk();
+        let titles = rows.iter().find(|(i, _)| i.label == "Opening titles").unwrap().0;
+        assert_eq!((titles.channel, titles.videolayer), (1, 10));
+        assert_eq!(titles.color, "rgba(70, 150, 210, 112)");
+        assert_eq!(titles.device, "Studio A");
+        let jingle = rows.iter().find(|(i, _)| i.label == "Jingle").unwrap().0;
+        assert_eq!((jingle.channel, jingle.videolayer), (2, 10));
+        // The separator starts with its type's colour.
+        let rule = rows.iter().find(|(i, _)| i.label == "— Break —").unwrap().0;
+        assert_eq!(rule.color, "rgba(150, 25, 25, 160)");
+        // The template and the still are in a group.
+        let group = tab.items.iter().find(|i| i.group.is_some()).unwrap();
+        assert_eq!(group.group.as_ref().unwrap().children.len(), 2);
+    }
+
+    #[test]
+    fn copy_in_one_tab_pastes_in_another_through_the_clipboard() {
+        let mut vm = vm_with(&["Intro", "Logo"]);
+        select(&mut vm, "Logo");
+        key(&mut vm, KeyCommand::Copy);
+
+        // A second rundown: File > New Rundown is the window's, which makes
+        // the tab; here the event does.
+        menu(&mut vm, MenuCommand::New);
+        assert_eq!(vm.take_shell_commands(), [crate::menu::Command::NewRundown]);
+        vm.handle_event(&Event::from(caspar_core::events::NewRundownEvent::default()));
+        assert_eq!(vm.view().panes[0].tabs.len(), 2);
+        assert_eq!(vm.view().panes[0].current, 1);
+        assert!(labels_of(&vm, 0, 1).is_empty());
+
+        key(&mut vm, KeyCommand::Paste);
+        assert_eq!(labels_of(&vm, 0, 1), ["Logo"]);
+        assert_eq!(labels_of(&vm, 0, 0), ["Intro", "Logo"]);
+
+        // Cut takes the row out of its own tab only.
+        select(&mut vm, "Logo");
+        key(&mut vm, KeyCommand::Cut);
+        assert!(labels_of(&vm, 0, 1).is_empty());
+        assert_eq!(labels_of(&vm, 0, 0), ["Intro", "Logo"]);
+    }
+
+    #[test]
+    fn split_view_shows_two_panes_and_the_focused_one_is_active() {
+        let mut vm = vm_with(&["Intro"]);
+        vm.handle_event(&Event::from(caspar_core::events::NewRundownEvent::default()));
+        add(&mut vm, &["Weather"]);
+        menu(&mut vm, MenuCommand::SplitHorizontal);
+        let view = vm.view();
+        assert_eq!(view.split, Some(SplitOrientation::Horizontal));
+        assert_eq!(view.panes.len(), 2);
+        let all: usize = view.panes.iter().map(|p| p.tabs.len()).sum();
+        assert_eq!(all, 2, "the split moves a tab, it does not add one");
+
+        // Focus follows the pane the operator works in.
+        vm.apply(RundownAction::FocusPane(1));
+        assert_eq!(vm.view().focused_pane, 1);
+        let active = vm.active_tab().unwrap();
+        assert_eq!(
+            vm.workspace().pane_tabs(PaneId::Secondary).first(),
+            Some(&active)
+        );
+        vm.apply(RundownAction::FocusPane(0));
+        assert_eq!(vm.view().focused_pane, 0);
+
+        // Closing the split brings every tab back to one pane, one active.
+        vm.apply(RundownAction::FocusPane(1));
+        menu(&mut vm, MenuCommand::CloseSplit);
+        let view = vm.view();
+        assert_eq!(view.split, None);
+        assert_eq!(view.panes.len(), 1);
+        assert_eq!(view.panes[0].tabs.len(), 2);
+        let active: Vec<_> = vm.workspace().tabs().filter(|t| t.is_active()).collect();
+        assert_eq!(active.len(), 1);
+    }
+
+    #[test]
+    fn rows_dragged_to_another_tab_move_there() {
+        let mut vm = vm_with(&["Intro", "Logo", "Jingle"]);
+        let first = view_tab(&vm);
+        let logo = view_id(&vm, "Logo");
+        vm.handle_event(&Event::from(caspar_core::events::NewRundownEvent::default()));
+        add(&mut vm, &["Weather"]);
+        let second = view_tab(&vm);
+        let weather = view_id(&vm, "Weather");
+
+        vm.apply(RundownAction::Drop {
+            tab: second,
+            payload: DragPayload::RundownItems {
+                source: first,
+                items: vec![logo],
+                linked_clone: false,
+            },
+            anchor: Some(weather),
+            place: caspar_common::drop_rules::Place::After,
+        });
+        assert_eq!(labels_of(&vm, 0, 0), ["Intro", "Jingle"]);
+        assert_eq!(labels_of(&vm, 0, 1), ["Weather", "Logo"]);
+    }
+
+    #[test]
+    fn a_tabs_close_button_asks_the_file_host_first() {
+        let mut vm = vm_with(&["Intro"]);
+        vm.handle_event(&Event::from(caspar_core::events::NewRundownEvent::default()));
+        let second = vm.active_tab().unwrap();
+        vm.take_file_requests();
+        vm.apply(RundownAction::CloseTab { pane: 0, index: 1 });
+        assert_eq!(
+            vm.take_file_requests(),
+            [FileRequest::Close { tab: second }]
+        );
+        assert_eq!(vm.tab_ids().len(), 2, "nothing closes before the answer");
+        vm.finish_close(second);
+        assert_eq!(vm.tab_ids().len(), 1);
+        assert_eq!(vm.take_closed(), [second]);
+        assert_eq!(labels_of(&vm, 0, 0), ["Intro"]);
+    }
+
+    #[derive(Default)]
+    struct Presets(Vec<(String, String)>);
+
+    impl PresetStore for Presets {
+        fn insert_preset(&mut self, name: &str, value: &str) {
+            self.0.push((name.to_string(), value.to_string()));
+        }
+    }
+
+    #[test]
+    fn save_as_preset_stores_the_selected_rows_and_a_preset_comes_back_as_rows() {
+        let mut vm = vm_with(&["Intro", "Logo"]);
+        select(&mut vm, "Logo");
+        let tab = view_tab(&vm);
+        vm.apply(RundownAction::ContextMenu {
+            tab,
+            command: ContextCommand::SaveAsPreset,
+        });
+        assert_eq!(vm.take_preset_dialog(), vm.active_tab());
+        let mut presets = Presets::default();
+        vm.take_fired();
+        vm.finish_save_as_preset("Bug", &mut presets);
+        assert_eq!(presets.0.len(), 1);
+        assert_eq!(presets.0[0].0, "Bug");
+        assert!(presets.0[0].1.contains("<label>Logo</label>"));
+        assert!(vm
+            .take_fired()
+            .iter()
+            .any(|e| matches!(e, Event::PresetChanged(_))));
+
+        // The Library adds a preset to the rundown in front.
+        select(&mut vm, "Intro");
+        vm.handle_event(&Event::from(caspar_core::events::AddPresetItemEvent::new(
+            &presets.0[0].1,
+        )));
+        assert_eq!(labels_of(&vm, 0, 0), ["Intro", "Logo", "Logo"]);
+    }
+
+    #[test]
+    fn the_rundown_menus_file_entries_are_the_windows() {
+        let mut vm = vm_with(&["Intro"]);
+        vm.set_recent(vec!["/shows/a.xml".into(), "/shows/b.xml".into()]);
+        for (entry, command) in [
+            (MenuCommand::Open, crate::menu::Command::OpenRundown),
+            (MenuCommand::Save, crate::menu::Command::Save),
+            (MenuCommand::SaveAs, crate::menu::Command::SaveAs),
+            (MenuCommand::Reload, crate::menu::Command::ReloadRundown),
+            (MenuCommand::Close, crate::menu::Command::CloseRundown),
+            (
+                MenuCommand::OpenRecent("/shows/b.xml".into()),
+                crate::menu::Command::OpenRecent(1),
+            ),
+            (MenuCommand::ClearRecent, crate::menu::Command::ClearOpenRecent),
+        ] {
+            menu(&mut vm, entry);
+            assert_eq!(vm.take_shell_commands(), [command]);
+        }
+        assert!(vm.take_file_requests().is_empty());
+        assert_eq!(vm.tab_ids().len(), 1);
+    }
+
+    #[test]
+    fn lock_and_compact_view_belong_to_the_tab() {
+        let mut vm = vm_with(&["Intro"]);
+        menu(&mut vm, MenuCommand::Lock(true));
+        menu(&mut vm, MenuCommand::CompactView(true));
+        vm.handle_event(&Event::from(caspar_core::events::NewRundownEvent::default()));
+        let tabs = &vm.view().panes[0].tabs;
+        assert!(tabs[0].locked && tabs[0].compact_view);
+        assert!(!tabs[1].locked);
+        assert!(vm.workspace().tab(vm.tab_ids()[0]).unwrap().text().starts_with('\u{1f512}'));
+    }
+
+    #[test]
+    fn effects_come_out_with_their_tab_and_can_be_handed_back() {
+        let mut vm = vm_with(&["Intro"]);
+        let config = crate::config::Config::schema_defaults();
+        vm.pump(&IdleRundownHost { config: &config });
+        vm.take_effects();
+        let tab = vm.active_tab().unwrap();
+        let hello = Effect::Statusbar {
+            message: "hello".to_string(),
+            timeout_ms: 3000,
+            error: false,
+        };
+        vm.push_effects(tab, vec![hello.clone()]);
+        assert_eq!(vm.take_effects(), [(tab, hello)]);
+        vm.request_playout((tab, None, PlayoutType::Play, ActionSource::KeyPress));
+        assert_eq!(vm.take_playout().len(), 1);
+        assert!(vm.take_playout().is_empty());
+    }
+}

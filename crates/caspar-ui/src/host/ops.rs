@@ -949,7 +949,7 @@ mod tests {
         assert!(extras.get(&first.raw()).unwrap().simple.show);
         let item = &vm.rundown().tree().node(first).item;
         assert_eq!(item.label, "Titles");
-        assert_eq!(item.command.note, "check");
+        assert_eq!(item.command.base().note(), "check");
         assert_eq!(vm.rundown().undo_stack().count(), steps + 1);
     }
 
