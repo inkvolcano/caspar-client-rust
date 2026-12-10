@@ -1,0 +1,48 @@
+# Test coverage of every crate, measured with cargo-llvm-cov (source-based,
+# LLVM instrumentation). The per-crate table goes to the job summary; the HTML
+# report and lcov file are uploaded as an artifact.
+
+name: Coverage
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+      - uses: taiki-e/install-action@cargo-llvm-cov
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Run the tests instrumented
+        run: cargo llvm-cov --workspace --no-report
+
+      - name: Reports
+        run: |
+          cargo llvm-cov report --json --summary-only --output-path coverage.json
+          cargo llvm-cov report --lcov --output-path lcov.info
+          cargo llvm-cov report --html --output-dir coverage-html
+          python3 tools/llvm-cov-by-crate.py coverage.json > coverage.md
+          {
+            echo "## Test coverage by crate"
+            echo
+            cat coverage.md
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: |
+            coverage.md
+            lcov.info
+            coverage-html/
