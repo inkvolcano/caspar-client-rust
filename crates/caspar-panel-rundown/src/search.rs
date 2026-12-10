@@ -66,11 +66,15 @@ pub struct SearchState {
     pub hits: Vec<SearchHit>,
     /// The match landed on.
     pub current: Option<usize>,
+    /// How many panes there were at the last search: opening or closing
+    /// the split searches again (`splitView`, `closeSplitView`).
+    pub panes: usize,
 }
 
 impl SearchState {
     /// The text changed: search again and land on the first hit.
     pub fn update(&mut self, panes: &[Pane]) -> Option<SearchHit> {
+        self.panes = panes.len();
         self.hits = find(panes, &self.text);
         self.current = if self.hits.is_empty() { None } else { Some(0) };
         self.current.map(|i| self.hits[i])
@@ -96,6 +100,16 @@ impl SearchState {
         let i = self.current.map_or(n - 1, |c| (c + n - 1) % n);
         self.current = Some(i);
         Some(self.hits[i])
+    }
+
+    /// The split opened or closed since the last search while the field
+    /// holds text: search again, as the original's `splitView` and
+    /// `closeSplitView` do, and land on the first hit. `None` otherwise.
+    pub fn panes_changed(&mut self, panes: &[Pane]) -> Option<Option<SearchHit>> {
+        if self.text.is_empty() || self.panes == panes.len() {
+            return None;
+        }
+        Some(self.update(panes))
     }
 
     /// Escape: empty the field and forget the hits.

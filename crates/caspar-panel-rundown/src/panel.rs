@@ -276,6 +276,8 @@ fn search_bar(
                 });
                 if edit.changed() {
                     reveal = state.search.update(&view.panes);
+                } else if let Some(first) = state.search.panes_changed(&view.panes) {
+                    reveal = first;
                 }
                 if response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                     state.search.clear();

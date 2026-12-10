@@ -585,6 +585,11 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
             });
             match step {
                 QuitStep::Ask(key, _) => {
+                    // A warning a save just raised waits behind the prompt
+                    // rather than being replaced by it.
+                    if let Some(Dialog::Warning { title, text }) = self.dialog.take() {
+                        self.warnings.push_front((title, text));
+                    }
                     let text = tabs.tab_text(&key).unwrap_or_default();
                     self.dialog = Some(Dialog::Quit(
                         key,
@@ -604,6 +609,9 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
                 QuitStep::Quit => {
                     self.quit = None;
                     self.quitting = true;
+                    // A recovery offer dropped for the quit must not come
+                    // back over the closing window (Enter there is Open).
+                    self.recovery_at = None;
                     // Nothing more to recover once quitting was agreed to.
                     self.timer = AutoSaveTimer::new();
                     return Outcome { close_window: true };
@@ -755,7 +763,7 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
         now: Instant,
     ) -> Option<Instant> {
         if let Some(at) = self.recovery_at {
-            if now >= at && self.dialog.is_none() {
+            if now >= at && self.dialog.is_none() && !self.quitting {
                 self.recovery_at = None;
                 if let Some(offer) = RecoveryOffer::pending(&self.home) {
                     self.dialog = Some(Dialog::Recovery(offer));
@@ -777,9 +785,13 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
             }
             self.apply(events, tabs);
         }
+        // Only what is still to come: a deadline that passed while a box is
+        // up (the tick and the offer wait for it) would ask for a repaint
+        // every frame. Answering the box repaints anyway.
         [self.recovery_at, self.timer.next()]
             .into_iter()
             .flatten()
+            .filter(|at| *at > now)
             .min()
     }
 
@@ -1253,6 +1265,44 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_box_left_open_past_the_auto_save_time_does_not_spin_repaints() {
+        let mut s = setup(true, true);
+        s.store.0.insert("AutoSaveMinutes", "1");
+        s.files.apply_settings(&s.store, s.now);
+        s.files.new_rundown(&mut s.tabs, &s.store);
+        s.tabs.edit(2, ROWS);
+        s.files.close_rundown(&mut s.tabs, &s.store);
+        assert_eq!(s.prompt_tab(), Some(("close", 2)));
+
+        let later = s.now + Duration::from_secs(90);
+        let next = s.files.frame(&mut s.tabs, &s.store, later);
+        assert!(next.is_none_or(|at| at > later), "{next:?} is in the past");
+    }
+
+    #[test]
+    fn a_warning_on_screen_survives_the_quit_prompts() {
+        let mut s = setup(true, false);
+        s.files.new_rundown(&mut s.tabs, &s.store);
+        s.tabs.edit(1, ROWS);
+        s.tabs.edit(2, ROWS);
+        // A warning is up (a failed save) when the window is closed.
+        s.answers.paths.push_back(s.path("no such folder/Show.xml"));
+        s.files.save(&mut s.tabs, &s.store, &mut s.answers, false);
+        assert!(matches!(s.files.dialog(), Some(Dialog::Warning { .. })));
+
+        assert!(!s.close_requested());
+        assert_eq!(s.prompt_tab(), Some(("quit", 1)));
+        s.answers.paths.push_back(s.path("One.xml"));
+        s.answer(Reply::Prompt(Answer::Yes));
+        assert_eq!(s.prompt_tab(), Some(("quit", 2)));
+        s.answer(Reply::Prompt(Answer::Cancel));
+        assert!(
+            matches!(s.files.dialog(), Some(Dialog::Warning { .. })),
+            "the warning comes back once the quit is cancelled"
+        );
+    }
+
     // difference: ui/auto-save-recovery-offer-need-database
     #[test]
     fn quitting_without_a_database_leaves_the_auto_save_folder_alone() {
@@ -1286,6 +1336,9 @@ mod tests {
             s.answer(Reply::Prompt(Answer::No)),
             Outcome { close_window: true }
         );
+        // The offer dropped for the quit stays down while the window closes.
+        s.files.frame(&mut s.tabs, &s.store, Instant::now());
+        assert_eq!(s.files.dialog(), None);
         assert!(std::path::Path::new(&a).exists());
         assert!(std::path::Path::new(&b).exists());
 
