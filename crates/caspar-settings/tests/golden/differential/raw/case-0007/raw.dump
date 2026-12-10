@@ -1,0 +1,6 @@
+"q"Generalgroup/k=string:
+Key \u{fffd}=string:@
+\u{fffd}=string:\u{3d}
+groups:"q"Generalgroup
+keys:Key \u{fffd}|\u{fffd}
+status:ok

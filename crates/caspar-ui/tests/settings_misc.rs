@@ -167,8 +167,8 @@ fn the_gpi_tab_without_a_box_writes_the_ports_and_nothing_else() {
     assert_eq!(rig.backend.gpi_ports()[0].action, PlayoutType::Next);
     assert!(!rig.backend.gpi_ports()[0].rising_edge);
     assert_eq!(rig.backend.gpo_ports()[1].pulse_length_millis, 120);
-    // No box: no bindings queued for one, and nothing left to a stand-in.
+    // No box: no bindings queued for one, and reinitialising does nothing.
     assert!(rig.services.gpi_bindings.is_empty());
     rig.services.reinitialize_gpi();
-    assert!(rig.services.pending.calls.is_empty());
+    assert!(rig.services.poll().is_empty());
 }

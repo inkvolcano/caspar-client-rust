@@ -234,7 +234,11 @@ impl PreviewContent {
     /// Draw into everything `ui` has left. True when it was double-clicked.
     pub fn ui(&mut self, ui: &mut Ui) -> bool {
         let size = ui.available_size().max(Vec2::splat(1.0));
-        let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
+        // Not a Tab stop, as the original's picture was not.
+        let (rect, response) = ui.allocate_exact_size(size, Sense::CLICK | Sense::DRAG);
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::accesskit::Role::Image, true, "Preview picture")
+        });
 
         let double_clicked = response.double_clicked();
         if double_clicked {

@@ -8,7 +8,7 @@
 //! `http` writes and reads HTTP/1.1 exactly as Qt does, and `client` adds
 //! the connection handling. `oracle/web_url_oracle.cpp` and
 //! `oracle/web_http_oracle.cpp` check the result against Qt itself.
-
+#![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
 pub mod client;

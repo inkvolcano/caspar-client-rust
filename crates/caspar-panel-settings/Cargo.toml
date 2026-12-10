@@ -2,6 +2,7 @@
 name = "caspar-panel-settings"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 publish = false
 description = "Settings and configuration dialogs of the CasparCG client, as egui views"
@@ -10,7 +11,7 @@ description = "Settings and configuration dialogs of the CasparCG client, as egu
 chrono = { workspace = true }
 chrono-tz = { workspace = true }
 egui = { workspace = true }
-caspar-common = { path = "../caspar-common" }
+caspar-common = { path = "../caspar-common", features = ["egui"] }
 caspar-db = { path = "../caspar-db" }
 qtcompat = { path = "../qtcompat" }
 roxmltree = { workspace = true }

@@ -10,23 +10,23 @@
 //!                                 LibraryManager <── RefreshLibraryEvent
 //! ```
 //!
-//! The rundown thread stands in for the window's frame loop: it drains the
-//! OSC its items subscribed to, the GPI box's pulses and the library's
-//! events, tells the rundown what happened, and turns what the rundown asks
-//! for ([`Effect::Execute`]) into AMCP. That last step is a small stand-in
-//! for the item widgets: `PLAY` for a movie played directly or a still,
-//! `LOADBG ... AUTO` for a movie that follows one still running, and a timer
-//! for a still's duration. A movie reports when OSC shows it running, and
-//! again near its end when the rundown asked for that.
+//! The rundown plays on the client's own on-air engine
+//! ([`caspar_onair::OnAir`]) over `Rundown<Command>`, opened from rundown
+//! XML: the engine decides every AMCP line, owns the delay, duration and
+//! AutoPlay timers, and writes to the server through `CoreEnv`. The
+//! `soak-rundown` thread stands in for the window's frame loop: once per
+//! frame it hands the movie rows the OSC their widgets subscribe to
+//! ([`caspar_onair::osc::filters`]), passes GPI pulses on as the rundown
+//! widget does, and drains what the engine reports.
 
-use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, ChildStdin, Command as Process, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use caspar_commands::Command;
 use caspar_core::deps::{CasparDevice, DeviceEvent, SharedDevice, Store};
 use caspar_core::events::{Event, RefreshLibraryEvent};
 use caspar_core::library_manager::Services;
@@ -36,10 +36,13 @@ use caspar_core::{
     OscDeviceManager, OscWebSocketManager,
 };
 use caspar_db::{ConfigurationModel, DeviceModel};
+use caspar_onair::osc::filters;
+use caspar_onair::{CoreEnv, CoreHost, Event as OnAirEvent, MovieOscMessage, OnAir, OnAirEvents};
 use caspar_osc::{OscSubscription, OscSubscriptionRegistry, OscValue};
-use caspar_rundown::basic::{make, BasicCommand};
 use caspar_rundown::item::ItemKind;
-use caspar_rundown::{ActionSource, Effect, Host, ItemData, ItemId, PlayoutType, Rundown};
+use caspar_rundown::{
+    ActionSource, CommandRundown, ItemId, PlayoutType, RundownCommand, TriggerBanks,
+};
 
 use crate::gpi_box::GpiBox;
 use crate::metrics::{percentiles, read_process};
@@ -110,7 +113,7 @@ struct FakeServer {
 
 impl FakeServer {
     fn start(program: &Path, osc_port: u16) -> Result<Self, String> {
-        let mut child = Command::new(program)
+        let mut child = Process::new(program)
             .args(["fake-server", "--osc-port", &osc_port.to_string()])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -162,279 +165,185 @@ fn set(database: &caspar_db::Database, name: &str, value: &str) {
     database.update_configuration(&ConfigurationModel::new(0, name, value));
 }
 
-/// The rundown: two groups on AutoPlay and Loop, one with a collapsed group
-/// inside played as a batch, and a still the GPI box fires.
-pub fn soak_rundown() -> (Rundown<BasicCommand>, Vec<ItemId>, ItemId) {
-    let on = |mut item: caspar_rundown::Item<BasicCommand>, channel: i32, layer: i32| {
-        item.command.channel = channel;
-        item.command.videolayer = layer;
-        ItemData::leaf(item)
+/// The soak rundown as the client writes it to a file: two groups on
+/// AutoPlay and Loop on two channels (movies, stills, a collapsed group
+/// played as a batch) and a still the GPI box fires. Delays and durations
+/// are in frames, as the client stores them.
+pub fn soak_rundown_xml() -> String {
+    fn leaf(kind: &str, label: &str, name: &str, at: (i32, i32), extra: &str) -> String {
+        format!(
+            "<item><type>{kind}</type><devicename>srv</devicename><label>{label}</label>\
+             <name>{name}</name><channel>{}</channel><videolayer>{}</videolayer>\
+             <delay>0</delay>{extra}</item>",
+            at.0, at.1
+        )
+    }
+    let movie = |label: &str, name: &str, at| {
+        leaf(
+            "MOVIE",
+            label,
+            name,
+            at,
+            "<duration>0</duration><autoplay>true</autoplay>",
+        )
     };
-    let looping = |label: &str| {
-        let mut group = make::group(label);
-        group.command.auto_play = true;
-        group.command.group_loop = true;
-        group
+    let still = |label: &str, name: &str, at, frames: i32| {
+        leaf(
+            "STILL",
+            label,
+            name,
+            at,
+            &format!("<duration>{frames}</duration><autoplay>true</autoplay>"),
+        )
     };
-    let named = |mut item: caspar_rundown::Item<BasicCommand>, name: &str| {
-        item.name = name.to_string();
-        item
+    let group = |label: &str, looping: bool, expanded: bool, rows: Vec<String>| {
+        format!(
+            "<item><type>GROUP</type><label>{label}</label><expanded>{expanded}</expanded>\
+             <autoplay>{looping}</autoplay><loop>{looping}</loop><items>{}</items></item>",
+            rows.concat()
+        )
     };
-
-    let show = ItemData::group(
-        looping("Show"),
+    let show = group(
+        "Show",
+        true,
         true,
         vec![
-            on(named(make::auto_movie("Opener"), "SOAK/OPENER"), 1, 10),
-            on(named(make::auto_movie("Package"), "SOAK/PACKAGE"), 1, 10),
-            on(named(make::still("Slate", 700, true), "SOAK/SLATE"), 1, 10),
-            on(named(make::auto_movie("Closer"), "SOAK/CLOSER"), 1, 10),
+            movie("Opener", "SOAK/OPENER", (1, 10)),
+            movie("Package", "SOAK/PACKAGE", (1, 10)),
+            still("Slate", "SOAK/SLATE", (1, 10), 18),
+            movie("Closer", "SOAK/CLOSER", (1, 10)),
         ],
     );
-    let graphics = ItemData::group(
-        make::group("Graphics"),
+    let graphics = group(
+        "Graphics",
+        false,
         false,
         vec![
-            on(named(make::still("Lower", 400, true), "SOAK/LOWER"), 2, 21),
-            on(named(make::still("Bug", 400, true), "SOAK/BUG"), 2, 22),
+            still("Lower", "SOAK/LOWER", (2, 21), 10),
+            still("Bug", "SOAK/BUG", (2, 22), 10),
         ],
     );
-    let filler = ItemData::group(
-        looping("Filler"),
+    let filler = group(
+        "Filler",
+        true,
         true,
         vec![
-            on(named(make::auto_movie("Loop"), "SOAK/LOOP"), 2, 20),
+            movie("Loop", "SOAK/LOOP", (2, 20)),
             graphics,
-            on(named(make::auto_movie("Sting"), "SOAK/STING"), 2, 20),
-            on(named(make::auto_movie("Bumper"), "SOAK/BUMPER"), 2, 20),
+            movie("Sting", "SOAK/STING", (2, 20)),
+            movie("Bumper", "SOAK/BUMPER", (2, 20)),
         ],
     );
-    let mut gpi = named(make::still("GPI still", 0, false), "SOAK/GPI");
-    gpi.command.allow_gpi = true;
-    let gpi = on(gpi, 1, 30);
+    let gpi = leaf(
+        "STILL",
+        "GPI still",
+        "SOAK/GPI",
+        (1, 30),
+        "<duration>0</duration><allowgpi>true</allowgpi><autoplay>false</autoplay>",
+    );
+    format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<items>{show}{filler}{gpi}</items>\n")
+}
 
-    let mut rundown = Rundown::new(caspar_rundown::TriggerBanks::new());
-    for (at, row) in [show, filler, gpi].iter().enumerate() {
-        rundown.tree_mut().insert_data(None, at, row, 2);
-    }
+/// The soak rundown opened: the rundown, its two looping groups and the
+/// GPI still.
+pub fn soak_rundown() -> Result<(CommandRundown, Vec<ItemId>, ItemId), String> {
+    let mut rundown = CommandRundown::new(TriggerBanks::default());
+    rundown.open_xml(&soak_rundown_xml())?;
+    rundown.take_effects();
     let top = rundown.tree().top_level().to_vec();
-    (rundown, vec![top[0], top[1]], top[2])
+    if top.len() != 3 {
+        return Err(format!("the soak rundown has {} top rows", top.len()));
+    }
+    Ok((rundown, vec![top[0], top[1]], top[2]))
 }
 
-/// [`Host`] over the running managers, as `caspar_ui::rundown_host` is.
-struct SoakHost {
-    devices: DeviceManager,
-    events: Arc<EventManager>,
+/// Every movie row with its channel and layer, groups included.
+fn movies(rundown: &CommandRundown) -> Vec<(ItemId, i32, i32)> {
+    rundown
+        .tree()
+        .all()
+        .into_iter()
+        .filter(|&id| rundown.tree().item(id).kind() == ItemKind::Movie)
+        .map(|id| {
+            let command = rundown.tree().command(id);
+            (id, command.channel(), command.videolayer())
+        })
+        .collect()
 }
 
-impl Host for SoakHost {
-    fn preview_channel(&self, device: &str) -> i32 {
-        self.devices
-            .device_model_by_name(device)
-            .map_or(0, |model| model.preview_channel)
-    }
-    fn is_channel_locked(&self, device: &str, channel: i32) -> bool {
-        self.devices.is_channel_locked(device, channel)
-    }
-    fn in_library(&self, _device: &str, _name: &str) -> bool {
-        true
-    }
-    fn is_caspar_device(&self, device: &str) -> bool {
-        self.devices.device_model_by_name(device).is_some()
-    }
-    fn show_last_action(&self) -> bool {
-        false
-    }
-    fn active_indicator_per_channel(&self) -> bool {
-        true
-    }
-    fn autostep_mode(&self) -> bool {
-        self.events.autostep_mode()
-    }
-    fn time_of_day_ms(&self) -> u32 {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default();
-        (now.as_millis() % 86_400_000) as u32
-    }
-}
-
-/// What OSC said about one layer.
-enum OscNote {
-    Name {
-        layer: (i32, i32),
-        name: String,
-    },
-    Time {
-        layer: (i32, i32),
-        elapsed: f32,
-        total: f32,
-    },
-}
-
-#[derive(Default, Clone)]
-struct LayerSeen {
-    name: String,
-    elapsed: f32,
-    total: f32,
-}
-
-impl LayerSeen {
-    fn running(&self, name: &str) -> bool {
-        self.name.eq_ignore_ascii_case(name) && self.total > 0.0 && self.elapsed < self.total
+/// One OSC message as a movie row reads it: the four filters of
+/// `caspar_onair::osc::filters`, in that order.
+fn movie_message(filter: usize, arguments: &[OscValue]) -> Option<MovieOscMessage> {
+    let number = |value: &OscValue| match value {
+        OscValue::Int(v) => Some(f64::from(*v)),
+        OscValue::LongLong(v) => Some(*v as f64),
+        OscValue::Float(v) => Some(f64::from(*v)),
+        OscValue::Double(v) => Some(*v),
+        _ => None,
+    };
+    let pair = || Some((number(arguments.first()?)?, number(arguments.get(1)?)?));
+    match filter {
+        0 => pair().map(|(time, total)| MovieOscMessage::Time { time, total }),
+        1 => pair().map(|(clip_in, length)| MovieOscMessage::Clip { clip_in, length }),
+        // `[rate, 1]` from a 2.x server, or one number.
+        2 => match arguments {
+            [rate, divisor, ..] => Some(MovieOscMessage::FramesPerSecond(
+                number(rate)? / number(divisor)?.max(1.0),
+            )),
+            [rate] => number(rate).map(MovieOscMessage::FramesPerSecond),
+            [] => None,
+        },
+        _ => match arguments.first()? {
+            OscValue::String(name) => Some(MovieOscMessage::Name(name.clone())),
+            _ => None,
+        },
     }
 }
 
-/// A movie the rundown is waiting to hear from, with the subscriptions its
-/// widget would hold.
-struct Tracked {
-    layer: (i32, i32),
-    name: String,
-    started: bool,
-    want_end: bool,
-    _subscriptions: [OscSubscription; 2],
-}
-
-/// The window's frame loop, without the window.
+/// The window's frame loop, without the window: OSC for the movie rows,
+/// GPI pulses and what the rundown reports, handed on once per frame.
 struct Driver {
-    rundown: Rundown<BasicCommand>,
-    host: SoakHost,
-    device: Arc<AmcpDevice>,
-    registry: Arc<OscSubscriptionRegistry>,
+    on_air: OnAir<Command>,
+    reports: OnAirEvents,
+    osc: mpsc::Receiver<(ItemId, MovieOscMessage)>,
+    /// What each movie row's widget subscribes to for as long as it exists.
+    _subscriptions: Vec<OscSubscription>,
     counters: Arc<Counters>,
-    notes_tx: mpsc::Sender<OscNote>,
-    notes: mpsc::Receiver<OscNote>,
-    seen: BTreeMap<(i32, i32), LayerSeen>,
-    tracked: BTreeMap<ItemId, Tracked>,
-    stills_due: Vec<(Instant, ItemId)>,
-    /// The first playable row of each looping group: playing it is a loop.
-    loop_starts: Vec<ItemId>,
-}
-
-/// The paths a movie widget subscribes to for its layer, as
-/// `Osc::VIDEOLAYER_NAME_FILTER` and `VIDEOLAYER_TIME_FILTER` give them.
-fn layer_path(address: &str, (channel, layer): (i32, i32), what: &str) -> String {
-    format!("{address}/channel/{channel}/stage/layer/{layer}/foreground/file/{what}")
+    /// The first clip of each looping group: sending it is a loop.
+    loop_starts: Vec<String>,
 }
 
 impl Driver {
-    fn item_layer(&self, id: ItemId) -> (i32, i32) {
-        use caspar_rundown::RundownCommand;
-        let command = self.rundown.tree().command(id);
-        (command.channel(), command.videolayer())
-    }
-
-    fn track(&mut self, id: ItemId, layer: (i32, i32), name: &str) {
-        let counters = Arc::clone(&self.counters);
-        let tx = self.notes_tx.clone();
-        let names = OscSubscription::new(
-            &self.registry,
-            &layer_path("127.0.0.1", layer, "name"),
-            move |_, arguments| {
-                counters.osc_messages.fetch_add(1, Ordering::Relaxed);
-                if let Some(OscValue::String(name)) = arguments.first() {
-                    let _ = tx.send(OscNote::Name {
-                        layer,
-                        name: name.clone(),
-                    });
-                }
-            },
-        );
-        let counters = Arc::clone(&self.counters);
-        let tx = self.notes_tx.clone();
-        let times = OscSubscription::new(
-            &self.registry,
-            &layer_path("127.0.0.1", layer, "time"),
-            move |_, arguments| {
-                counters.osc_messages.fetch_add(1, Ordering::Relaxed);
-                if let [OscValue::Float(elapsed), OscValue::Float(total), ..] = arguments {
-                    let _ = tx.send(OscNote::Time {
-                        layer,
-                        elapsed: *elapsed,
-                        total: *total,
-                    });
-                }
-            },
-        );
-        self.tracked.insert(
-            id,
-            Tracked {
-                layer,
-                name: name.to_string(),
-                started: false,
-                want_end: false,
-                _subscriptions: [names, times],
-            },
-        );
-    }
-
-    fn write(&self, command: String) {
-        self.device.connection().write(command);
-    }
-
-    /// Carry out what the rundown asked for.
-    fn apply_effects(&mut self) {
-        loop {
-            let effects = self.rundown.take_effects();
-            if effects.is_empty() {
-                return;
-            }
-            for effect in effects {
-                match effect {
-                    Effect::Execute { item, playout } => self.execute(item, playout),
-                    Effect::RequestEndOfClip { item } => {
-                        if let Some(tracked) = self.tracked.get_mut(&item) {
-                            tracked.want_end = true;
-                        }
+    fn new(
+        rundown: CommandRundown,
+        env: CoreEnv,
+        host: CoreHost,
+        registry: &Arc<OscSubscriptionRegistry>,
+        counters: Arc<Counters>,
+        loop_starts: Vec<String>,
+    ) -> Self {
+        let (tx, osc) = mpsc::channel();
+        let mut subscriptions = Vec::new();
+        for (item, channel, layer) in movies(&rundown) {
+            for (filter, path) in filters("127.0.0.1", channel, layer).iter().enumerate() {
+                let tx = tx.clone();
+                let counters = Arc::clone(&counters);
+                subscriptions.push(OscSubscription::new(registry, path, move |_, arguments| {
+                    counters.osc_messages.fetch_add(1, Ordering::Relaxed);
+                    if let Some(message) = movie_message(filter, arguments) {
+                        let _ = tx.send((item, message));
                     }
-                    _ => {}
-                }
+                }));
             }
         }
-    }
-
-    fn execute(&mut self, id: ItemId, playout: PlayoutType) {
-        if !self.rundown.tree().contains(id) || self.rundown.tree().is_group(id) {
-            return;
-        }
-        if self.loop_starts.contains(&id) {
-            self.counters.loops.fetch_add(1, Ordering::Relaxed);
-        }
-        let item = self.rundown.tree().item(id).clone();
-        let layer = self.item_layer(id);
-        let target = format!("{}-{}", layer.0, layer.1);
-        match (item.kind(), playout) {
-            (ItemKind::Movie, PlayoutType::Play | PlayoutType::Next) => {
-                // Loaded behind a movie still running on the layer, it takes
-                // over when that one ends; otherwise it plays now.
-                let behind = playout == PlayoutType::Play
-                    && self.tracked.values().any(|t| {
-                        t.layer == layer
-                            && t.started
-                            && self.seen.get(&layer).is_some_and(|s| s.running(&t.name))
-                    });
-                if behind {
-                    self.write(format!("LOADBG {target} \"{}\" AUTO", item.name));
-                } else {
-                    self.write(format!("PLAY {target} \"{}\"", item.name));
-                    self.seen.insert(layer, LayerSeen::default());
-                }
-                self.track(id, layer, &item.name);
-            }
-            (ItemKind::Still, PlayoutType::Play | PlayoutType::Next) => {
-                self.write(format!("PLAY {target} \"{}\"", item.name));
-                self.seen.insert(layer, LayerSeen::default());
-                let duration = self.rundown.tree().command(id).duration;
-                if duration > 0 {
-                    self.stills_due
-                        .push((Instant::now() + Duration::from_millis(duration as u64), id));
-                }
-            }
-            (_, PlayoutType::Stop) => self.write(format!("STOP {target}")),
-            (_, PlayoutType::Clear | PlayoutType::ClearVideoLayer) => {
-                self.write(format!("CLEAR {target}"))
-            }
-            _ => {}
+        let (on_air, reports) = OnAir::spawn(rundown, Arc::new(env), Arc::new(host));
+        Driver {
+            on_air,
+            reports,
+            osc,
+            _subscriptions: subscriptions,
+            counters,
+            loop_starts,
         }
     }
 
@@ -444,97 +353,30 @@ impl Driver {
         gpi: &mut GpiRuntime,
         media_changed: &mut caspar_core::Subscription<Event>,
     ) {
-        // OSC the items subscribed to.
-        let mut touched = Vec::new();
-        while let Ok(note) = self.notes.try_recv() {
-            match note {
-                OscNote::Name { layer, name } => {
-                    let seen = self.seen.entry(layer).or_default();
-                    if !seen.name.eq_ignore_ascii_case(&name) {
-                        *seen = LayerSeen {
-                            name,
-                            ..LayerSeen::default()
-                        };
-                    }
-                    touched.push(layer);
-                }
-                OscNote::Time {
-                    layer,
-                    elapsed,
-                    total,
-                } => {
-                    let seen = self.seen.entry(layer).or_default();
-                    seen.elapsed = elapsed;
-                    seen.total = total;
-                    touched.push(layer);
-                }
-            }
-        }
-        touched.sort();
-        touched.dedup();
-        let end_margin = 2.0 / crate::fake_server::FPS;
-        let mut reports = Vec::new();
-        let mut gone = Vec::new();
-        for (&id, tracked) in self.tracked.iter_mut() {
-            if !touched.contains(&tracked.layer) {
-                continue;
-            }
-            let seen = &self.seen[&tracked.layer];
-            let on_air = seen.name.eq_ignore_ascii_case(&tracked.name);
-            if !tracked.started {
-                if on_air {
-                    tracked.started = true;
-                    reports.push(id);
-                }
-            } else if !on_air {
-                gone.push(id);
-            } else if tracked.want_end
-                && seen.total > 0.0
-                && seen.elapsed >= seen.total - end_margin
-            {
-                tracked.want_end = false;
-                reports.push(id);
-            }
-        }
-        for id in gone {
-            self.tracked.remove(&id);
-        }
-        for id in reports {
-            self.rundown.auto_play_item(&self.host, id);
-            self.apply_effects();
+        while let Ok((item, message)) = self.osc.try_recv() {
+            self.on_air.movie_osc(item, message);
         }
 
-        // Stills whose time is up.
-        let now = Instant::now();
-        let due: Vec<ItemId> = self
-            .stills_due
-            .iter()
-            .filter(|(at, _)| *at <= now)
-            .map(|&(_, id)| id)
-            .collect();
-        self.stills_due.retain(|(at, _)| *at > now);
-        for id in due {
-            self.rundown.auto_play_item(&self.host, id);
-            self.apply_effects();
-        }
-
-        // The GPI box.
         for update in gpi.pump() {
             if let GpiUpdate::Pulse { playout, .. } = update {
                 self.counters.gpi_pulses.fetch_add(1, Ordering::Relaxed);
-                let current = self.rundown.current();
-                self.rundown.execute_command(
-                    &self.host,
-                    playout,
-                    ActionSource::GpiPulse,
-                    current,
-                    false,
-                );
-                self.apply_effects();
+                self.on_air
+                    .execute(playout, ActionSource::GpiPulse, None, false);
             }
         }
 
-        // The library.
+        while let Ok(report) = self.reports.try_recv() {
+            if let OnAirEvent::Send { command, .. } = report {
+                if self
+                    .loop_starts
+                    .iter()
+                    .any(|clip| command.contains(clip.as_str()))
+                {
+                    self.counters.loops.fetch_add(1, Ordering::Relaxed);
+                }
+            }
+        }
+
         let refreshed = media_changed.drain().len() as u64;
         self.counters
             .library_refreshes
@@ -693,52 +535,49 @@ pub fn run(config: &Config) -> Result<Report, String> {
     };
 
     // The frame loop.
+    let (rundown, groups, gpi_item) = soak_rundown()?;
+    let mut env = CoreEnv::new(Arc::clone(&database), devices.clone());
+    let gpi_handle = gpi.handle();
+    env.gpi_connected = Arc::new(move || gpi_handle.is_connected());
+    let host = CoreHost::new(env.clone(), Arc::clone(&events));
+    let mut driver = {
+        let _guard = runtime.enter();
+        let loop_starts = groups
+            .iter()
+            .filter_map(|&group| {
+                let first = *rundown.tree().children(Some(group)).first()?;
+                Some(format!("\"{}\"", rundown.tree().item(first).name))
+            })
+            .collect();
+        Driver::new(
+            rundown,
+            env,
+            host,
+            &registry,
+            Arc::clone(&counters),
+            loop_starts,
+        )
+    };
+    // The GPI still is the current row: a pulse fires it.
+    driver
+        .on_air
+        .edit(|rundown| rundown.set_current(Some(gpi_item)));
+    for group in groups {
+        driver.on_air.execute(
+            PlayoutType::Play,
+            ActionSource::KeyPress,
+            Some(group),
+            false,
+        );
+    }
     let driver_thread = {
-        let devices = devices.clone();
         let events = Arc::clone(&events);
-        let device = Arc::clone(&device);
-        let registry = Arc::clone(&registry);
-        let counters = Arc::clone(&counters);
         let stop = Arc::clone(&stop);
         let gpi_box = gpi_box.clone();
         let (gpi_every, refresh_every) = (config.gpi_every, config.refresh_every);
         std::thread::Builder::new()
             .name("soak-rundown".into())
             .spawn(move || {
-                let (rundown, groups, gpi_item) = soak_rundown();
-                let (notes_tx, notes) = mpsc::channel();
-                let loop_starts = groups
-                    .iter()
-                    .filter_map(|&g| rundown.tree().children(Some(g)).first().copied())
-                    .collect();
-                let mut driver = Driver {
-                    rundown,
-                    host: SoakHost {
-                        devices,
-                        events: Arc::clone(&events),
-                    },
-                    device,
-                    registry,
-                    counters,
-                    notes_tx,
-                    notes,
-                    seen: BTreeMap::new(),
-                    tracked: BTreeMap::new(),
-                    stills_due: Vec::new(),
-                    loop_starts,
-                };
-                // The GPI still is the current row: a pulse fires it.
-                driver.rundown.set_current(Some(gpi_item));
-                for group in groups {
-                    driver.rundown.execute_command(
-                        &driver.host,
-                        PlayoutType::Play,
-                        ActionSource::KeyPress,
-                        Some(group),
-                        false,
-                    );
-                    driver.apply_effects();
-                }
                 let frame = Duration::from_micros(16_667);
                 let (mut next_gpi, mut next_refresh) =
                     (Instant::now() + gpi_every, Instant::now() + refresh_every);
@@ -758,6 +597,9 @@ pub fn run(config: &Config) -> Result<Report, String> {
                     driver.frame(&mut gpi, &mut media_changed);
                     std::thread::sleep(frame);
                 }
+                // The rundown's timers stop with it, on the runtime it
+                // was started on.
+                drop(driver);
             })
             .map_err(|e| e.to_string())?
     };
@@ -881,14 +723,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_rundown_has_two_looping_groups_and_a_gpi_still() {
-        let (rundown, groups, gpi) = soak_rundown();
+    fn the_rundown_opens_into_real_commands() {
+        let (rundown, groups, gpi) = soak_rundown().unwrap();
         assert_eq!(groups.len(), 2);
         for group in groups {
-            assert!(rundown.tree().command(group).auto_play);
-            assert!(rundown.tree().command(group).group_loop);
+            assert!(rundown.tree().command(group).auto_play());
+            assert!(rundown.tree().command(group).group_loop());
         }
-        assert!(rundown.tree().command(gpi).allow_gpi);
+        assert!(rundown.tree().command(gpi).allow_gpi());
+        assert_eq!(movies(&rundown).len(), 6);
         // Every clip it plays is one the fake server knows.
         for id in rundown.tree().all() {
             let item = rundown.tree().item(id);
@@ -906,5 +749,26 @@ mod tests {
                 _ => {}
             }
         }
+    }
+
+    #[test]
+    fn osc_values_become_movie_messages() {
+        use OscValue::*;
+        assert_eq!(
+            movie_message(0, &[Float(1.5), Float(4.0)]),
+            Some(MovieOscMessage::Time {
+                time: 1.5,
+                total: 4.0
+            })
+        );
+        assert_eq!(
+            movie_message(2, &[Int(50), Int(2)]),
+            Some(MovieOscMessage::FramesPerSecond(25.0))
+        );
+        assert_eq!(
+            movie_message(3, &[String("SOAK/LOOP".into())]),
+            Some(MovieOscMessage::Name("SOAK/LOOP".into()))
+        );
+        assert_eq!(movie_message(1, &[Float(0.0)]), None);
     }
 }

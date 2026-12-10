@@ -783,7 +783,7 @@ impl<'a, 'b> Bridge<'a, 'b> {
         rows
     }
 
-    fn edit_selected(&mut self, f: impl Fn(&mut caspar_rundown::Item<BasicCommand>)) {
+    fn edit_selected(&mut self, f: impl Fn(&mut caspar_rundown::Item<Command>)) {
         let rows = self.selected_rows();
         if rows.is_empty() {
             return;
@@ -889,7 +889,18 @@ impl InspectorHost for Bridge<'_, '_> {
         };
         self.begin_change();
         self.vm.edit(|r| {
-            r.tree_mut().command_mut(id).set(property, &value);
+            // The Auto-Loop box and delay: the row's widget hears
+            // `autoLoopChanged`/`autoLoopDelayChanged` and starts, stops or
+            // retimes its loop, so the on-air layer is told through the
+            // rundown's effects.
+            let told = match property {
+                "autoLoop" => r.set_item_auto_loop(id, value.as_bool()),
+                "autoLoopDelay" => r.set_item_auto_loop_delay(id, value.as_int()),
+                _ => false,
+            };
+            if !told {
+                r.tree_mut().command_mut(id).set(property, &value);
+            }
         });
     }
 
@@ -1355,7 +1366,7 @@ mod tests {
     use crate::hosted::TimedLocks;
     use crate::shell::Shell;
     use caspar_panel_status::server_status::ServerInfo;
-    use caspar_rundown::{Effect, Item, Place};
+    use caspar_rundown::{Effect, Place};
     use chrono::TimeZone;
 
     fn host<'a>(shell: &'a mut Shell, timed: &'a mut TimedLocks) -> ShellHost<'a> {
@@ -1395,7 +1406,7 @@ mod tests {
                 .iter()
                 .map(|(kind, label)| {
                     r.insert_item(
-                        Item::new(kind, label, label, "Studio A", BasicCommand::default()),
+                        crate::rundown_vm::new_item(kind, label, label, "Studio A").unwrap(),
                         Place::AfterCurrent,
                     )
                 })
@@ -1451,12 +1462,44 @@ mod tests {
         let r = vm.rundown();
         assert_eq!(r.undo_stack().count(), steps + 1);
         assert_eq!(r.undo_stack().undo_text(), Some("Edit Opening titles"));
-        assert_eq!(r.tree().command(ids[0]).videolayer, 20);
+        assert_eq!(r.tree().command(ids[0]).base().videolayer(), 20);
         vm.edit(|r| r.undo());
         let r = vm.rundown();
         let movie = r.tree().top_level()[0];
-        assert_eq!(r.tree().command(movie).channel, 1);
-        assert_eq!(r.tree().command(movie).videolayer, 10);
+        assert_eq!(r.tree().command(movie).base().channel(), 1);
+        assert_eq!(r.tree().command(movie).base().videolayer(), 10);
+    }
+
+    /// The Auto-Loop box and delay reach the row's loop on air: they come
+    /// out as the rundown's auto-loop effects, as the context menu's do.
+    #[test]
+    fn the_auto_loop_box_and_delay_tell_the_on_air_layer() {
+        let (mut vm, ids) = rundown();
+        vm.take_effects();
+        let mut shell = Shell::new(Config::schema_defaults(), false);
+        let mut timed = TimedLocks::new();
+        let mut h = host(&mut shell, &mut timed);
+        let mut kept = Kept::default();
+        let mut bridge = Bridge::new(&mut vm, &mut h, &mut kept, None);
+        InspectorHost::set(&mut bridge, ids[2].raw(), "autoLoopDelay", Value::Int(9));
+        InspectorHost::set(&mut bridge, ids[2].raw(), "autoLoop", Value::Bool(true));
+        assert_eq!(
+            InspectorHost::get(&bridge, ids[2].raw(), "autoLoop"),
+            Value::Bool(true)
+        );
+        let effects: Vec<Effect> = vm.take_effects().into_iter().map(|(_, e)| e).collect();
+        assert!(effects.contains(&Effect::AutoLoopDelayChanged {
+            item: ids[2],
+            seconds: 9
+        }));
+        assert!(effects.contains(&Effect::AutoLoopChanged {
+            item: ids[2],
+            auto_loop: true
+        }));
+        assert_eq!(
+            vm.rundown().tree().command(ids[2]).auto_loop(),
+            Some((true, 9))
+        );
     }
 
     #[test]
@@ -1516,10 +1559,8 @@ mod tests {
         bridge.emit(InspectorEvent::Preview);
         bridge.emit(InspectorEvent::ExecutePlayout(PlayoutType::Invoke));
         bridge.emit(InspectorEvent::Statusbar("Saved".into(), 0));
-        assert_eq!(
-            vm.take_effects(),
-            vec![Effect::ExecutePlay { item: ids[1] }]
-        );
+        let effects: Vec<Effect> = vm.take_effects().into_iter().map(|(_, e)| e).collect();
+        assert_eq!(effects, vec![Effect::ExecutePlay { item: ids[1] }]);
         assert_eq!(kept.playout, vec![PlayoutType::Invoke]);
         assert_eq!(shell.status.last().map(|m| m.text.as_str()), Some("Saved"));
     }
@@ -1603,7 +1644,7 @@ mod tests {
         use caspar_panel_rundown::model::{ItemId as ViewId, RundownAction};
         use caspar_panel_rundown::RundownViewModel;
         vm.apply(RundownAction::Select {
-            tab: crate::rundown_vm::TAB,
+            tab: caspar_panel_rundown::model::TabId(vm.active_tab().expect("a tab").0),
             item: ViewId(id.raw()),
             toggle: false,
             extend: false,

@@ -1,0 +1,6 @@
+caf\u{e9}/=invalid
+caf\u{e9}/General%General%General=size:5,6
+caf\u{e9}/group/k%u20ackey=string:
+groups:caf\u{e9}
+keys:
+status:format

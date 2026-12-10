@@ -26,9 +26,12 @@
 //! in and goes out through [`XmlCodec`]. See `DIFFERENCES.md` beside this
 //! crate's `Cargo.toml` for what is deliberately not as the original, and
 //! for what is left to the file layer and the shell.
+#![forbid(unsafe_code)]
 
 pub mod clipboard;
 pub mod codec;
+pub mod command_codec;
+mod file_tab;
 pub mod gateways;
 #[cfg(feature = "open-from-url")]
 pub mod open_from_url;
@@ -40,6 +43,7 @@ pub mod workspace;
 
 pub use clipboard::SystemClipboard;
 pub use codec::{Document, XmlCodec};
+pub use command_codec::CommandCodec;
 pub use presets::PresetStore;
 pub use search::SearchResult;
 pub use tab::{Tab, TabId};

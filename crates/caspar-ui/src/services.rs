@@ -20,6 +20,7 @@ use crate::remote::RemoteTriggers;
 use crate::server_status_feed::ServerStatusFeed;
 use crate::settings_host::{CoreServices, DbBackend};
 use crate::settings_services::appearance::AppearanceChanges;
+use crate::settings_services::relay::RelayService;
 use crate::settings_services::sheets::SheetsServices;
 use crate::settings_services::templates::TemplateServices;
 use caspar_core::GpiUpdate;
@@ -85,16 +86,15 @@ impl Services {
         });
         let backend = DbBackend::new(core.database.clone());
         let mut settings_services = CoreServices::new(core.events.clone(), core.handle());
+        settings_services.relay = RelayService::new(core.database.clone(), core.handle());
         // One sheet cache, project registry and live run sheet for Settings
         // and the Sheets panel, as the original's singletons are.
-        settings_services.sheets = Some(SheetsServices::new(core.database.clone(), core.handle()));
+        settings_services.sheets = SheetsServices::new(core.database.clone(), core.handle());
         settings_services.updates =
             crate::settings_services::updates::UpdateServices::on_database(core.database.clone());
         settings_services.misc =
             crate::settings_services::misc::MiscServices::for_database(core.database.clone());
-        if let Some(sheets) = &settings_services.sheets {
-            settings_services.misc.projects = sheets.registry.clone();
-        }
+        settings_services.misc.projects = settings_services.sheets.registry.clone();
         // The panel is built before any server connects, so it hears every
         // server's first signals.
         let server_status = ServerStatusFeed::new(&core.devices);
@@ -120,6 +120,12 @@ impl Services {
             gpi_updates: Vec::new(),
             server_status,
         })
+    }
+
+    /// The relay client the Settings dialog drives; the Sheets host polls
+    /// with the same one.
+    pub fn relay(&self) -> &RelayService {
+        &self.settings_services.relay
     }
 
     /// The servers that have a connection, in the order Settings lists them.
@@ -218,7 +224,7 @@ impl Services {
     /// The sheet cache, projects and live run sheet the Settings dialog
     /// acts on; the Sheets panel is built over the same ones.
     pub fn sheets(&self) -> Option<&SheetsServices> {
-        self.settings_services.sheets.as_ref()
+        Some(&self.settings_services.sheets)
     }
 
     /// Settings > `section` ("" for the first).

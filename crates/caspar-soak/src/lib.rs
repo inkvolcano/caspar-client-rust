@@ -2,6 +2,7 @@
 //! fake CasparCG server, OSC at 50 Hz, GPI toggles and Library refreshes,
 //! while memory, threads, handles and AMCP latency are sampled and checked
 //! for growth. See `README.md` beside this crate's `Cargo.toml`.
+#![forbid(unsafe_code)]
 
 pub mod args;
 pub mod fake_server;

@@ -1,0 +1,11 @@
+caf\u{e9}/%/\u{3d}=string:@Invalid\u{28}\u{29}un closed\u{a}[[double]]\u{a}
+caf\u{e9}/Key=string:
+caf\u{e9}/b%General\u{1}F3AC=stringlist[2]:a|b@@lit\u{7}\u{8}\u{c}\u{b}\u{d}
+caf\u{e9}/caf\u{e9}=stringlist[3]:\u{3d}a|b|c@Rect\u{28}1 2\u{29}
+caf\u{e9}/x yKey%ZZ=string:
+caf\u{e9}/\u{e9}%4[x]=string:\u{3d}@ByteArray\u{28}\u{29}
+caf\u{e9}/\u{e9}A=string:
+\u{fffd}\u{e9}%u20ac=string:spaced plain
+groups:caf\u{e9}
+keys:\u{fffd}\u{e9}%u20ac
+status:format

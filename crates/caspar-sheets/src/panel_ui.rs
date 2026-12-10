@@ -97,7 +97,9 @@ impl SheetsPanel {
                 self.model.toggle_collapsed();
                 ui.close();
             }
-        });
+        })
+        .response
+        .accessible_name("Menu");
     }
 
     fn toolbar(&mut self, ui: &mut egui::Ui) {
@@ -116,7 +118,10 @@ impl SheetsPanel {
                             picked = Some(i);
                         }
                     }
-                });
+                })
+                .response
+                .on_hover_text("Project (folder with project.js in a device template path)")
+                .accessible_name("Project (folder with project.js in a device template path)");
             if let Some(i) = picked {
                 self.model.select_project(i);
             }
@@ -134,12 +139,19 @@ impl SheetsPanel {
                             picked = Some(i);
                         }
                     }
-                });
+                })
+                .response
+                .on_hover_text("Sheet tab")
+                .accessible_name("Sheet tab");
             if let Some(i) = picked {
                 self.model.select_tab(i);
             }
 
-            if ui.button("Refresh").clicked() {
+            if ui
+                .button("Refresh")
+                .on_hover_text("Refresh sheet data")
+                .clicked()
+            {
                 self.model.refresh();
             }
 
@@ -161,7 +173,10 @@ impl SheetsPanel {
                             poll = Some(seconds);
                         }
                     }
-                });
+                })
+                .response
+                .on_hover_text("Auto-refresh interval")
+                .accessible_name("Auto-refresh interval");
             if let Some(seconds) = poll {
                 self.model.set_poll_seconds(seconds);
             }
