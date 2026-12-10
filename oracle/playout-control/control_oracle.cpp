@@ -16,7 +16,7 @@
 // QString conversions the OSC output item applies to its message.
 //
 // Private members are opened up with the preprocessor so the device can be
-// marked connected without a socket, as in amcp_oracle.cpp.
+// marked connected without a socket, as in oracle/amcp_oracle.cpp.
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QFile>

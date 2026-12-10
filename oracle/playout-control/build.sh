@@ -2,16 +2,16 @@
 # Build control_oracle from a checkout of the original C++ client and
 # regenerate the mixer/control items' golden file.
 #
-#   oracle/build_control.sh /path/to/casparcg-client
+#   oracle/playout-control/build.sh /path/to/casparcg-client
 #
-# Same requirements as build.sh (Qt 6 headers, moc, Core5Compat).
+# Needs Qt 6 development headers, moc and Core5Compat.
 set -euo pipefail
 
-CLIENT="${1:?usage: oracle/build_control.sh /path/to/casparcg-client}"
+CLIENT="${1:?usage: oracle/playout-control/build.sh /path/to/casparcg-client}"
 SRC="$(cd "$CLIENT/src" && pwd)"
 HERE="$(cd "$(dirname "$0")" && pwd)"
-ROOT="$(cd "$HERE/.." && pwd)"
-OUT="$HERE/build"
+ROOT="$(cd "$HERE/../.." && pwd)"
+OUT="$ROOT/oracle/build/playout-control"
 mkdir -p "$OUT"
 
 QTINC="$(pkg-config --variable=includedir Qt6Core 2>/dev/null || echo /usr/include/x86_64-linux-gnu/qt6)"

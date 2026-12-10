@@ -103,7 +103,10 @@ fn mixer_lines(item: &dyn Item) -> Vec<String> {
             "ClearVideoLayer",
             &item.run(PlayoutType::ClearVideoLayer, &ctx(&own)),
         ),
-        line("ClearChannel", &item.run(PlayoutType::ClearChannel, &ctx(&own))),
+        line(
+            "ClearChannel",
+            &item.run(PlayoutType::ClearChannel, &ctx(&own)),
+        ),
     ]
 }
 
