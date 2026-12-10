@@ -19,9 +19,9 @@ MediaInfoClient and TemplateInstaller (work item 22).
   `std::io::Error`, not `QFile::errorString()`, so the wording differs. <!-- difference: ops/i-o-error-texts -->
 - **Time trigger badges and watch-folder "gone" state** are keyed by
   (rundown index, item id) instead of by widget pointer. <!-- difference: ops/time-trigger-badges-watch-folder-gone -->
-- **Simple mode icon picker** is a text field. The original's
-  `SimpleIconDialog` is ported (`caspar_panel_settings::info_dialogs`, item
-  19), but Simple Mode's Set Icon... does not open it yet. <!-- difference: ops/simple-mode-icon-picker -->
+- **Simple mode icon picker** (`ui::simple_icon`, the original's
+  `SimpleIconDialog`) is an egui modal: Esc or a click outside cancels it, as
+  the dialog's reject does. caspar-panel-settings re-exports it. <!-- difference: ops/simple-mode-icon-picker -->
 - **Channel badge colours** use the default HSL parameters; the configurable
   ones belong to caspar-common batch C. <!-- difference: ops/channel-badge-colours -->
 - **KeepAwake** calls `SetThreadExecutionState` on Windows and does nothing
@@ -37,21 +37,18 @@ colours come from the configurable `caspar_common::global::channel_color`
 through `channel_badge::hsl_f_name` (Qt's rounding). Since the window's
 rundown holds `caspar_commands::Command`, `ItemData` is read from the row's
 command and written back to it (`caspar-ui/src/host/ops.rs`), the Shotbox
-builds its copies with `CommandFactory`, and `MissingMedia` is the
-rundown's own scan (`ReadinessScan`). The `Rundown`,
+builds its copies with `CommandFactory`, `MissingMedia` is the
+rundown's own scan (`ReadinessScan`), `Sheets` is the Sheets panel's
+resolver and project registry (`ShellSheets`), and the as-run folder's home
+is `caspar_settings::paths::home_path` (`QDir::homePath()`). The `Rundown`,
 `Devices`, `TriggerBankSource`, `MissingMedia` and `Sheets` traits stay as
 the narrow views these features need; caspar-ui implements them in
 `host/ops.rs`.
 
 Still open:
 
-- `Sheets` is off in the shell (`NoSheets`: the readiness check skips the
-  sheet rows) until Sheets is hosted for caspar-ops. <!-- difference: ops/missingmedia-sheets-off-shell-readiness-check -->
 - `src/rules/qt.rs` (mostly re-exports of qtcompat; `mid16`, `first_section`
   and `last_part` are still local). <!-- difference: ops/src-rules-qt-rs-mostly-re -->
-- `as_run_writer::home()` uses `std::env::home_dir()`. Switch to
-  `caspar_settings::paths::home_path` (the `QDir::homePath()` port, now on
-  main) so the AsRun, Logs and AutoSave folders resolve through one function. <!-- difference: ops/run-writer-home-uses-std-env -->
 - `media_info_client::fetch` is a blocking std HTTP GET. caspar-web now
   runs in the window (the HTTP items use it); this fetch has not moved to it. <!-- difference: ops/media-info-client-fetch-blocking-std -->
 
@@ -65,8 +62,11 @@ Still open:
 - `MediaInfoClient::forget` runs on every `RefreshLibraryEvent` on the bus,
   as `MediaInfoClient.cpp` connects it; `AutoRefreshLibraryEvent` does not
   clear it, as in the original. <!-- difference: ops/mediainfoclient-forget-runs-every-refreshlibraryevent-bus -->
-- Watch folders are not polled yet: they need the media listing (`CLS`)
-  per server delivered to `WatchFolders::apply`. <!-- difference: ops/watch-folders-not-polled-yet-they -->
+- Watch folders are polled by the window (`OpsHost::watch_folders`): the
+  timer and the Inspector's switch ask each watched, connected server for
+  `CLS`, and every listing from such a server is looked at on the next frame
+  in every open tab. Each tab keeps its own "gone" memory, where the original
+  keys it by group pointer; the effect is the same. <!-- difference: ops/watch-folders-not-polled-yet-they -->
 
 ## Daylight saving (item 146)
 

@@ -424,6 +424,7 @@ impl HostedPanels {
             sheets: Some(hosted.sheets.inspector_link()),
         };
         hosted.inspector.link(links);
+        hosted.ops.sheets_link = Some(hosted.sheets.ops_link());
         // Presenter View's Serve starts the Sheets cache server, which
         // serves the live run sheet.
         if let Some(run_sheet) = &hosted.media.run_sheet {

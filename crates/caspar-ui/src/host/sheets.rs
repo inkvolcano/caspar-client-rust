@@ -322,6 +322,15 @@ impl HostedSheets {
         }
     }
 
+    /// The resolver, runtime and settings Check Before Going Live reads
+    /// sheets through.
+    pub fn ops_link(&self) -> crate::host::ops::OpsSheetsLink {
+        crate::host::ops::OpsSheetsLink {
+            link: self.inspector_link(),
+            settings: self.settings.clone(),
+        }
+    }
+
     /// The Sheets projects the resolver reads (`SheetsProjectRegistry::getInstance()`),
     /// the same registry Settings writes to.
     pub fn projects(

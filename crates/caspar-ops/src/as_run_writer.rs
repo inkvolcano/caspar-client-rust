@@ -27,8 +27,9 @@ pub fn folder(config: &dyn ConfigStore) -> PathBuf {
     home().join(".CasparCG/Client/AsRun")
 }
 
+/// `QDir::homePath()` (`caspar_settings::paths::home_path`).
 pub(crate) fn home() -> PathBuf {
-    std::env::home_dir().unwrap_or_default()
+    PathBuf::from(caspar_settings::paths::home_path())
 }
 
 /// Settings > As-run days kept (build 314), 30 unless set.

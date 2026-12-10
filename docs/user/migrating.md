@@ -228,7 +228,7 @@ the window. Until each is, do not use the Rust client for a show that needs it.
 - ~~**Inspector.** Item properties cannot be edited in the window yet. (Item 102.)~~ Joined.
 - ~~**Live, Preview, audio meters and loudness.** (Item 103.)~~ Joined.
 - ~~**Server configuration** from Server Status says "not ported yet". (Item 104.)~~ Joined.
-- **Watch folders** are not polled.
+- ~~**Watch folders** are not polled.~~ Joined.
 - **Stored data dragged onto the Inspector's template data** is not taken
   yet; double click it in the Library, or drop it on the selected template
   row in the rundown, instead.

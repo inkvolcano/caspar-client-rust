@@ -13,6 +13,7 @@ chrono-tz = { workspace = true }
 egui = { workspace = true }
 caspar-common = { path = "../caspar-common", features = ["egui"] }
 caspar-db = { path = "../caspar-db" }
+caspar-ops = { path = "../caspar-ops" }
 caspar-sheets = { path = "../caspar-sheets" }
 qtcompat = { path = "../qtcompat" }
 roxmltree = { workspace = true }

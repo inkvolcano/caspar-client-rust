@@ -926,6 +926,7 @@ dependencies = [
  "caspar-common",
  "caspar-db",
  "caspar-ops",
+ "caspar-settings",
  "chrono",
  "chrono-tz",
  "eframe",
@@ -1025,6 +1026,7 @@ version = "2.3.1"
 dependencies = [
  "caspar-common",
  "caspar-db",
+ "caspar-ops",
  "caspar-sheets",
  "chrono",
  "chrono-tz",
