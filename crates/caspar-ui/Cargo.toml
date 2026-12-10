@@ -18,7 +18,6 @@ caspar-panel-settings = { path = "../caspar-panel-settings" }
 tokio = { version = "1.54.1", features = ["rt"] }
 rfd = "0.18"
 caspar-gpi = { path = "../caspar-gpi" }
-caspar-common = { path = "../caspar-common" }
 caspar-rundown = { path = "../caspar-rundown" }
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 
