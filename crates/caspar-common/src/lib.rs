@@ -81,6 +81,8 @@ pub mod template_preview_data;
 pub mod template_root;
 pub mod template_scan;
 #[cfg(feature = "egui")]
+pub mod text_field;
+#[cfg(feature = "egui")]
 pub mod text_fit;
 pub mod time_trigger_rules;
 pub mod timecode;

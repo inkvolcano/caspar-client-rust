@@ -371,9 +371,11 @@ impl Section for MetadataSection {
                     layout.label(ui, "Notes", true).on_hover_text("A note for whoever runs this rundown, shown when you hover the row.");
                 });
                 self.show_note(cx);
+                // textNote->setTabChangesFocus(true): Tab leaves the note.
                 let response = ui.add(
-                    egui::TextEdit::multiline(&mut self.note)
+                    caspar_common::text_field::TextField::multiline(&mut self.note)
                         .hint_text("A note for the operator, e.g. wait for the applause")
+                        .tab_changes_focus(true)
                         .desired_rows(3)
                         .desired_width(layout.field_w - 8.0),
                 );
@@ -387,7 +389,7 @@ impl Section for MetadataSection {
                 let warn = self.fire_at_invalid.then_some(egui::Color32::from_rgb(220, 60, 60));
                 let tip = if self.fire_at_invalid { "Not a time of day - write it as hh:mm:ss or hh:mm, e.g. 19:59:50." } else { FIRE_AT_TOOLTIP };
                 let response = layout.field(ui, |ui| section::line_edit(ui, &mut self.fire_at, true, warn, "hh:mm:ss - plays at that time while time triggers are armed")).on_hover_text(tip);
-                if response.lost_focus() {
+                if caspar_common::text_field::editing_finished(&response) {
                     self.save_fire_at(cx);
                 }
                 ui.end_row();
@@ -1098,7 +1100,7 @@ impl Section for GatewaySection {
                     ui.end_row();
                     ui.label("Exit Label:");
                     let r = section::line_edit(ui, &mut self.exit_label, true, None, "");
-                    if r.lost_focus() {
+                    if caspar_common::text_field::editing_finished(&r) {
                         cx.set(item, "exitLabel", Value::Text(self.exit_label.clone()));
                     }
                     ui.end_row();
@@ -1399,7 +1401,11 @@ impl Section for GroupSection {
         );
         egui::Grid::new("inspector-group").num_columns(2).show(ui, |ui| {
             layout.label(ui, "Notes", true);
-            let r = ui.add(egui::TextEdit::multiline(&mut self.notes).desired_rows(3).desired_width(layout.field_w - 8.0));
+            let r = ui.add(
+                caspar_common::text_field::TextField::multiline(&mut self.notes)
+                    .desired_rows(3)
+                    .desired_width(layout.field_w - 8.0),
+            );
             crate::undo::probe(ui, &r);
             if r.changed() {
                 cx.set(item, "notes", Value::Text(self.notes.clone()));
@@ -1453,7 +1459,7 @@ impl Section for GroupSection {
                 let edit_w = layout.field_w - 22.0 - ui.spacing().item_spacing.x;
                 let r = section::field_of_width(ui, edit_w, |ui| section::line_edit(ui, &mut self.folder, on, None, ""))
                     .on_hover_text("A folder inside the server's media folder, e.g. INCOMING. Its subfolders count too.");
-                if r.lost_focus() {
+                if caspar_common::text_field::editing_finished(&r) {
                     changed = true;
                 }
                 let folders = self.folders.clone();
@@ -2264,7 +2270,7 @@ impl Section for NdiInputSection {
                 );
                 // A typed name is taken when the field is left or Enter is pressed,
                 // not on every key, so the row is not renamed letter by letter.
-                if r.lost_focus() {
+                if caspar_common::text_field::editing_finished(&r) {
                     self.source_edited(cx);
                 }
                 let sources = self.sources.clone();

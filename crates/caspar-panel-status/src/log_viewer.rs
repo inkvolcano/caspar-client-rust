@@ -319,7 +319,7 @@ impl LogViewer {
                     ui.add_space(12.0);
                     if ui
                         .add(
-                            egui::TextEdit::singleline(&mut self.search)
+                            caspar_common::text_field::TextField::singleline(&mut self.search)
                                 .hint_text("Search")
                                 .desired_width(ui.available_width() - 80.0),
                         )

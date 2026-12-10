@@ -308,18 +308,10 @@ fn search_bar(
         show_search(ui.ctx());
     }
     // showSearch's selectAll: the next key typed replaces the text.
-    if ui
+    let select_all = ui
         .ctx()
         .data_mut(|d| d.remove_temp::<()>(select_all_key()))
-        .is_some()
-    {
-        let mut edit = egui::text_edit::TextEditState::load(ui.ctx(), field_id).unwrap_or_default();
-        edit.cursor
-            .set_char_range(Some(egui::text_selection::CCursorRange::select_all_str(
-                &state.search.text,
-            )));
-        edit.store(ui.ctx(), field_id);
-    }
+        .is_some();
     // setupSearchBar: margins 4,2,4,2, spacing 4; field (stretch 1), ▲, ▼,
     // count label, added left to right so Tab goes field → ▲ → ▼.
     egui::Frame::NONE
@@ -336,9 +328,10 @@ fn search_bar(
                     &mut state.search.text,
                     |edit| {
                         edit.id(field_id)
+                            .select_all(select_all)
                             .hint_text("Find in all rundowns...")
                             .desired_width(width)
-                            .min_size(vec2(0.0, 20.0))
+                            .configure(|e| e.min_size(vec2(0.0, 20.0)))
                     },
                 );
                 let response = &edit.response;
@@ -355,24 +348,9 @@ fn search_bar(
                     state.search.clear();
                     response.surrender_focus();
                 }
-                // returnPressed: Return or the keypad's Enter, whatever
-                // modifiers are held (QLineEdit does not look at them; egui
-                // ends the edit on a plain or shifted Enter only).
-                let enter = ui.input(|i| {
-                    i.events.iter().any(|e| {
-                        matches!(
-                            e,
-                            egui::Event::Key {
-                                key: egui::Key::Enter,
-                                pressed: true,
-                                ..
-                            }
-                        )
-                    })
-                });
-                if enter && (response.has_focus() || response.lost_focus()) {
+                // returnPressed (the field keeps the focus, as in Qt).
+                if edit.return_pressed {
                     reveal = state.search.next();
-                    response.request_focus();
                 }
                 // QPushButtons: a click (or Space on the focused button)
                 // takes the focus, then landing on a match gives it back to
@@ -2721,24 +2699,37 @@ fn timing_bar(
         if !editing {
             buffer.clone_from(&tab.hard_out);
         }
-        let before = buffer.clone();
-        let response = ui.add(
-            egui::TextEdit::singleline(buffer)
-                .id(edit_id)
-                // In the bar's own font: the hint otherwise takes the body
-                // font and, at a large font size, is cut off by the bar.
-                .hint_text(egui::RichText::new("none").font(font.clone()))
-                .desired_width(72.0)
-                .font(font.clone()),
-        );
-        let response = response.accessible_name("Hard out").on_hover_text(
+        // QRegularExpressionValidator: a keystroke that would leave text the
+        // pattern cannot match is refused as it is typed.
+        static VALIDATOR: std::sync::OnceLock<caspar_common::text_field::ValidatorFn> =
+            std::sync::OnceLock::new();
+        let validator = VALIDATOR
+            .get_or_init(|| {
+                std::sync::Arc::new(|t: &str| {
+                    if timing::hard_out_input_allowed(t) {
+                        caspar_common::text_field::FieldValidity::Acceptable
+                    } else {
+                        caspar_common::text_field::FieldValidity::Invalid
+                    }
+                })
+            })
+            .clone();
+        let edit_font = font.clone();
+        let output = caspar_common::text_field::TextField::singleline(buffer)
+            .id(edit_id)
+            // In the bar's own font: the hint otherwise takes the body
+            // font and, at a large font size, is cut off by the bar.
+            .hint_text(egui::RichText::new("none").font(font.clone()))
+            .desired_width(72.0)
+            .validator(validator)
+            .configure(move |e| e.font(edit_font))
+            .show(ui);
+        let finished = output.editing_finished();
+        output.response.accessible_name("Hard out").on_hover_text(
             "The time this rundown must be off air, such as 21:00 or 21:00:00.\n\
              Saved with the rundown. Clear it to turn back-timing off.",
         );
-        if response.changed() && !timing::hard_out_input_allowed(buffer) {
-            *buffer = before;
-        }
-        if response.lost_focus() {
+        if finished {
             let edited = timing::edited_hard_out(buffer, &tab.hard_out);
             if edited != tab.hard_out {
                 actions.push(RundownAction::SetHardOut {

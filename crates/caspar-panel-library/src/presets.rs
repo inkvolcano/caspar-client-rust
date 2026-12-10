@@ -117,8 +117,10 @@ impl PresetDialog {
                         ui.add(egui::Image::new((texture.id(), size)).fit_to_exact_size(size));
                     }
                     ui.label("Name");
-                    let response =
-                        ui.add(egui::TextEdit::singleline(&mut self.name).desired_width(220.0));
+                    let response = ui.add(
+                        caspar_common::text_field::TextField::singleline(&mut self.name)
+                            .desired_width(220.0),
+                    );
                     if self.name.is_empty() {
                         ui.painter().rect_stroke(
                             response.rect,
