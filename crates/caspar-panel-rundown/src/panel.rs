@@ -19,7 +19,7 @@ use crate::markers::{self, BADGE_WIDTH};
 use crate::menus::{self, ContextCommand, RundownCommand};
 use crate::model::{
     DisplaySettings, DragPayload, Highlight, ItemId, Pane, RundownAction, RundownItem, RundownTab,
-    RundownView, RundownViewModel, SplitOrientation, TabId,
+    RundownView, RundownViewModel, SplitOrientation, TabId, TabRow,
 };
 use crate::palette::{COLORIZE_MENU, DEFAULT_GROUP_COLOR};
 use crate::qt::{parse_style_color, Rgba};
@@ -45,8 +45,16 @@ const DROP_LINE: Color32 = Color32::from_rgb(45, 140, 255);
 struct ViewState {
     search: SearchState,
     hard_out_text: HashMap<TabId, String>,
-    flashes: HashMap<ItemId, Flash>,
-    play_counts: HashMap<ItemId, u64>,
+    /// Rows flashing, by tab and row: row numbers repeat in every tab.
+    flashes: HashMap<TabRow, Flash>,
+    /// The play count each row had when last drawn, by tab and row.
+    play_counts: HashMap<TabRow, u64>,
+    /// The tab each pane drew last frame: a tab coming into view starts
+    /// from what its rows are now, as a hidden `RundownTreeWidget` ran its
+    /// own flashes out of sight.
+    shown: HashMap<usize, TabId>,
+    /// The open tabs, to forget the rows of a closed one.
+    open_tabs: Vec<TabId>,
     /// See [`RundownPanel::set_release_outline`].
     release_outline: Option<Color32>,
     double_tap: keys::DoubleTap,
@@ -123,6 +131,7 @@ impl<M: RundownViewModel> RundownPanel<M> {
         {
             let view = model.view();
             let now = model.now_seconds();
+            forget_closed_tabs(view, state);
             if view.split.is_some() && view.panes.len() > 1 {
                 double_tap(ui, view, state, &mut actions);
             }
@@ -794,6 +803,7 @@ fn tree_ui(
 ) {
     let tree_id = stable_id(("rundown-tree", tab.id.0));
     let settings = &view.settings;
+    tab_shown(tab, pane_index, state);
     // The tree's single Tab stop: rows are not Tab stops of their own (a
     // QTreeWidget is one), so Tab passes the rundown in one press and the
     // arrow keys move the selection while it has focus. Registered every
@@ -927,8 +937,9 @@ fn tree_ui(
                         ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
                     // What drawing the row keeps up to date: a play seen
                     // off screen does not flash later.
-                    state.play_counts.insert(row.item.id, row.item.play_count);
-                    state.flashes.remove(&row.item.id);
+                    let key = TabRow::new(tab.id, row.item.id);
+                    state.play_counts.insert(key, row.item.play_count);
+                    state.flashes.remove(&key);
                     last_row_bottom = Some(rect.bottom());
                     if current_moved && tab.current == Some(row.item.id) {
                         ui.scroll_to_rect(rect, None);
@@ -992,7 +1003,7 @@ fn tree_ui(
             }
         });
 
-    if pane_index == view.focused_pane && !state.flashes.is_empty() {
+    if pane_index == view.focused_pane && state.flashes.keys().any(|k| k.tab == tab.id) {
         ui.ctx().request_repaint();
     }
 }
@@ -1062,6 +1073,41 @@ fn pane_name(pane: usize) -> &'static str {
     } else {
         "tabWidgetRundown"
     }
+}
+
+/// A tab coming into view in a pane (a tab switch, a split, a tab dragged
+/// over): its rows start from their play counts as they are now, and none of
+/// its flashes from before carry on. Each C++ `RundownTreeWidget` keeps its
+/// own animations and runs them while hidden, so a row played out of sight
+/// does not flash when its tab comes back, and a row of another tab with the
+/// same number never flashes for it.
+fn tab_shown(tab: &RundownTab, pane_index: usize, state: &mut ViewState) {
+    if state.shown.insert(pane_index, tab.id) == Some(tab.id) {
+        return;
+    }
+    state.flashes.retain(|key, _| key.tab != tab.id);
+    for (item, _) in tab.walk() {
+        state
+            .play_counts
+            .insert(TabRow::new(tab.id, item.id), item.play_count);
+    }
+}
+
+/// Drops what the panel kept about the rows of tabs that were closed (and
+/// which tab a pane showed, for a pane that is gone). Runs the sweep only
+/// when the set of open tabs changed.
+fn forget_closed_tabs(view: &RundownView, state: &mut ViewState) {
+    let open = view.panes.iter().flat_map(|p| p.tabs.iter().map(|t| t.id));
+    if open.clone().eq(state.open_tabs.iter().copied()) {
+        return;
+    }
+    state.open_tabs = open.collect();
+    let tabs = &state.open_tabs;
+    state.flashes.retain(|key, _| tabs.contains(&key.tab));
+    state.play_counts.retain(|key, _| tabs.contains(&key.tab));
+    state
+        .shown
+        .retain(|pane, tab| *pane < view.panes.len() && tabs.contains(tab));
 }
 
 /// The drag over this response, ours or the Library's (`Response::dnd_hover_payload`
@@ -1176,10 +1222,11 @@ fn row_ui(
     let painter = ui.painter_at(full);
 
     // Flash on each execution of an active item.
-    let previous = state.play_counts.insert(item.id, item.play_count);
+    let key = TabRow::new(tab.id, item.id);
+    let previous = state.play_counts.insert(key, item.play_count);
     if previous.is_some_and(|p| p != item.play_count) && item.active {
         state.flashes.insert(
-            item.id,
+            key,
             Flash {
                 started: ui.input(|i| i.time),
                 channel: item.channel,
@@ -1650,11 +1697,11 @@ fn row_ui(
     // The status icons, right-aligned, then the active strip at the edge.
     let strip = Rect::from_min_max(pos2(rect.right() - ACTIVE_STRIP, rect.top()), rect.max);
     let now = ui.input(|i| i.time);
-    let strip_color = match state.flashes.get(&item.id).copied() {
+    let strip_color = match state.flashes.get(&key).copied() {
         Some(flash) => match flash.color_at(now, colors) {
             Some(c) => Some(rgba(c)),
             None => {
-                state.flashes.remove(&item.id);
+                state.flashes.remove(&key);
                 item.active.then(|| {
                     rgba(active_color(
                         item.channel,
@@ -2935,5 +2982,142 @@ mod tree_keys {
                 .collect();
         }
         assert_eq!(sizes, [11.0]);
+    }
+}
+
+#[cfg(test)]
+mod tab_rows {
+    //! Work item 337: what the panel keeps about a row is the row's in its
+    //! own tab, as each C++ `RundownTreeWidget` keeps its own.
+    use super::*;
+    use crate::model::{RundownItem, RundownTab};
+
+    /// Three movies; row 2 is on air and has played `plays` times.
+    fn tab(id: u64, plays: u64) -> RundownTab {
+        let mut tab = RundownTab::new(id, "");
+        tab.items = (1..=3)
+            .map(|n| RundownItem::new(n, "MOVIE", &format!("row {n}")))
+            .collect();
+        tab.items[1].active = true;
+        tab.items[1].play_count = plays;
+        tab
+    }
+
+    /// One frame of `tab` in pane 0 at `time` seconds; every filled
+    /// rectangle drawn, with its colour.
+    fn frame(
+        ctx: &egui::Context,
+        tab: &RundownTab,
+        state: &mut ViewState,
+        time: f64,
+    ) -> Vec<(Rect, Color32)> {
+        let view = RundownView {
+            panes: Vec::new(),
+            split: None,
+            focused_pane: 0,
+            settings: DisplaySettings::default(),
+            recent: Vec::new(),
+            menu: Default::default(),
+        };
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(600.0, 400.0))),
+            time: Some(time),
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| {
+            tree_ui(
+                ui,
+                &view,
+                tab,
+                &Timing::default(),
+                state,
+                &mut Vec::new(),
+                true,
+                0,
+            );
+        });
+        output.textures_delta.clear();
+        let mut fills = Vec::new();
+        for clipped in output.shapes {
+            if let egui::Shape::Rect(r) = clipped.shape {
+                fills.push((r.rect, r.fill));
+            }
+        }
+        fills
+    }
+
+    fn flashing(state: &ViewState, tab: u64) -> bool {
+        state.flashes.keys().any(|k| k.tab == TabId(tab))
+    }
+
+    #[test]
+    fn a_flash_in_one_tab_is_not_drawn_on_another_tabs_row() {
+        let ctx = egui::Context::default();
+        let mut state = ViewState::default();
+        let mut a = tab(1, 1);
+        frame(&ctx, &a, &mut state, 0.0);
+        // Row 2 of tab A plays again: it flashes.
+        a.items[1].play_count = 2;
+        frame(&ctx, &a, &mut state, 1.0);
+        assert!(flashing(&state, 1));
+
+        // Tab B in front, 50 ms later (A's flash would still be running).
+        // Its row 2 is on air too, with another play count: no flash.
+        let b = tab(2, 7);
+        let drawn = frame(&ctx, &b, &mut state, 1.05);
+        assert!(!flashing(&state, 2));
+        // The same picture as a panel that never saw tab A.
+        let fresh_ctx = egui::Context::default();
+        let mut fresh = ViewState::default();
+        frame(&fresh_ctx, &b, &mut fresh, 1.0);
+        assert_eq!(drawn, frame(&fresh_ctx, &b, &mut fresh, 1.05));
+        // And on the next frames.
+        assert!(!flashing(&state, 2));
+        assert_eq!(
+            frame(&ctx, &b, &mut state, 1.1),
+            frame(&fresh_ctx, &b, &mut fresh, 1.1)
+        );
+    }
+
+    #[test]
+    fn a_row_played_out_of_sight_does_not_flash_when_its_tab_comes_back() {
+        let ctx = egui::Context::default();
+        let mut state = ViewState::default();
+        let mut a = tab(1, 1);
+        let b = tab(2, 1);
+        frame(&ctx, &a, &mut state, 0.0);
+        frame(&ctx, &b, &mut state, 1.0);
+        // Played by a hotkey while B is in front: the C++ widget flashed
+        // out of sight.
+        a.items[1].play_count = 2;
+        frame(&ctx, &b, &mut state, 2.0);
+        frame(&ctx, &a, &mut state, 3.0);
+        assert!(!flashing(&state, 1));
+        // Played again with A in front: that one flashes.
+        a.items[1].play_count = 3;
+        frame(&ctx, &a, &mut state, 4.0);
+        assert!(flashing(&state, 1));
+    }
+
+    #[test]
+    fn a_closed_tabs_rows_are_forgotten() {
+        let mut state = ViewState::default();
+        let one = tab(1, 1);
+        let two = tab(2, 1);
+        let view = |tabs: Vec<RundownTab>| RundownView {
+            panes: vec![Pane { tabs, current: 0 }],
+            split: None,
+            focused_pane: 0,
+            settings: DisplaySettings::default(),
+            recent: Vec::new(),
+            menu: Default::default(),
+        };
+        forget_closed_tabs(&view(vec![one.clone(), two.clone()]), &mut state);
+        tab_shown(&one, 0, &mut state);
+        tab_shown(&two, 0, &mut state);
+        assert_eq!(state.play_counts.len(), 6);
+        forget_closed_tabs(&view(vec![two]), &mut state);
+        assert!(state.play_counts.keys().all(|k| k.tab == TabId(2)));
+        assert_eq!(state.play_counts.len(), 3);
     }
 }
