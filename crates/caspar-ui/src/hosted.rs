@@ -643,6 +643,37 @@ impl HostedPanels {
         }
     }
 
+    /// Puts what playout reported in the queue the panels read at the next
+    /// frame. The players also run while the window is minimized (`play`
+    /// from `App::logic`), when nothing reads the queue, so a report that
+    /// only says where something is now (a movie's, audio row's or File
+    /// Recorder's progress, an Auto-Loop countdown) takes the place of the
+    /// waiting one for the same row (a countdown: the same channel and
+    /// layer, as the Activity panel keys it) instead of queueing behind it.
+    /// It goes to the end, so it still comes after whatever was queued in
+    /// between. A long minimized show then keeps one per row, not one per
+    /// OSC frame. (The C++ widgets fire straight into the panels; nothing
+    /// waits.) The Shotbox's reports are bounded the same way
+    /// (`OnAirHost::push_shot_report`).
+    fn queue_onair_events(
+        &mut self,
+        tab: Option<TabId>,
+        events: impl IntoIterator<Item = caspar_onair::Event>,
+    ) {
+        for event in events {
+            if let Some(key) = latest_only(&event) {
+                if let Some(waiting) = self
+                    .onair_events
+                    .iter()
+                    .rposition(|(t, e)| *t == tab && latest_only(e).as_ref() == Some(&key))
+                {
+                    self.onair_events.remove(waiting);
+                }
+            }
+            self.onair_events.push((tab, event));
+        }
+    }
+
     /// Whether [`play`](Self::play) left on-air events the panels have not
     /// seen yet.
     pub fn has_onair_events(&self) -> bool {
@@ -699,8 +730,7 @@ impl HostedPanels {
             let outside = outside.get_or_insert_with(|| outside_for(&hook, services, redirect));
             let events = self.shots.frame(&mut self.no_rundown, outside, Vec::new());
             self.note_clears(None, &events);
-            self.onair_events
-                .extend(events.into_iter().map(|e| (None, e)));
+            self.queue_onair_events(None, events);
             self.clear_if_asked(services);
             self.shot_requests(services);
         }
@@ -945,7 +975,7 @@ impl HostedPanels {
     fn played(&mut self, tab: TabId, events: Vec<caspar_onair::Event>) -> Option<String> {
         use caspar_rundown::Effect as E;
         let mut for_tabs = Vec::new();
-        let before = self.onair_events.len();
+        let mut kept = Vec::new();
         self.note_clears(Some(tab), &events);
         for event in events {
             match event {
@@ -959,9 +989,7 @@ impl HostedPanels {
                 event @ caspar_onair::Event::Send { .. }
                 | event @ caspar_onair::Event::Rundown(_)
                 | event @ caspar_onair::Event::Item(_)
-                | event @ caspar_onair::Event::Fault { .. } => {
-                    self.onair_events.push((Some(tab), event))
-                }
+                | event @ caspar_onair::Event::Fault { .. } => kept.push(event),
             }
         }
         // A pass with nothing to report (the movie subscriptions being
@@ -971,12 +999,13 @@ impl HostedPanels {
         // the whole view for them, at OSC's rate, was most of what a frame
         // allocated.
         let quiet = for_tabs.is_empty()
-            && self.onair_events[before..].iter().all(|(_, event)| {
+            && kept.iter().all(|event| {
                 matches!(
                     event,
                     caspar_onair::Event::Item(caspar_onair::Output::MovieProgress { .. })
                 )
             });
+        self.queue_onair_events(Some(tab), kept);
         let crossing = for_tabs.iter().rev().find_map(|effect| match effect {
             E::CrossTabGateway { gateway_id, .. }
             | E::CrossTabGatewayRelay { gateway_id, .. }
@@ -1101,8 +1130,7 @@ impl HostedPanels {
                         outside_for(&self.outside_override, services, self.preview_redirect);
                     let events = self.shots.execute_shot(&row, kind, &outside);
                     self.note_clears(None, &events);
-                    self.onair_events
-                        .extend(events.into_iter().map(|e| (None, e)));
+                    self.queue_onair_events(None, events);
                     self.clear_if_asked(services);
                     self.shot_requests(services);
                 }
@@ -1170,12 +1198,10 @@ impl HostedPanels {
                 continue;
             };
             let events = onair.stop_all_auto_loops(rundown, &outside);
-            self.onair_events
-                .extend(events.into_iter().map(|e| (Some(tab), e)));
+            self.queue_onair_events(Some(tab), events);
         }
         let events = self.shots.stop_shot_auto_loops(&outside);
-        self.onair_events
-            .extend(events.into_iter().map(|e| (None, e)));
+        self.queue_onair_events(None, events);
     }
 
     /// `EventManager::setAutostepMode(on)`, from the STEP button, its menu
@@ -1246,15 +1272,13 @@ impl HostedPanels {
                 continue;
             };
             let events = onair.channel_cleared(rundown, &outside, device, channel, videolayer);
-            self.onair_events
-                .extend(events.into_iter().map(|e| (Some(tab), e)));
+            self.queue_onair_events(Some(tab), events);
         }
         if origin.is_some() {
             let events = self
                 .shots
                 .shot_channel_cleared(&outside, device, channel, videolayer);
-            self.onair_events
-                .extend(events.into_iter().map(|e| (None, e)));
+            self.queue_onair_events(None, events);
         }
     }
 
@@ -2276,6 +2300,32 @@ fn recorder_progress_event(
     }
 }
 
+/// What an on-air report that only says where something is now is about:
+/// a newer one of the same key replaces it in the queue
+/// ([`HostedPanels::queue_onair_events`]). `None` for every other event,
+/// which all wait in order.
+#[derive(Debug, PartialEq)]
+enum Latest {
+    Movie(caspar_rundown::ItemId),
+    Audio(caspar_rundown::ItemId),
+    Recorder(caspar_rundown::ItemId),
+    Countdown { channel: i32, videolayer: i32 },
+}
+
+fn latest_only(event: &caspar_onair::Event) -> Option<Latest> {
+    use caspar_onair::{Event, Output};
+    match event {
+        Event::Item(Output::MovieProgress { item, .. }) => Some(Latest::Movie(*item)),
+        Event::Item(Output::AudioProgress { item, .. }) => Some(Latest::Audio(*item)),
+        Event::Item(Output::RecorderProgress { item, .. }) => Some(Latest::Recorder(*item)),
+        Event::Item(Output::AutoLoopCountdown(c)) => Some(Latest::Countdown {
+            channel: c.channel,
+            videolayer: c.videolayer,
+        }),
+        Event::Send { .. } | Event::Rundown(_) | Event::Item(_) | Event::Fault { .. } => None,
+    }
+}
+
 /// `AutoLoopController`'s `AutoLoopCountdownEvent`, from a rundown row or
 /// a Shotbox copy alike.
 fn auto_loop_countdown_event(
@@ -3117,6 +3167,116 @@ mod stop_all_tests {
         pump(&mut hosted);
         let rec_row = row(&hosted, rec).playback.expect("still shown");
         assert!(!rec_row.recording, "white again once stopped");
+    }
+
+    /// The players run while the window is minimized and nothing reads
+    /// what they report. A movie's, an audio row's and a File Recorder's
+    /// progress, one per OSC set, used to queue without end until the
+    /// window came back; now the newest of each row waits, and the panels
+    /// get it once the window draws.
+    #[test]
+    fn progress_waiting_while_minimized_keeps_only_the_latest_per_row() {
+        use caspar_osc::OscValue;
+        let config = Config::schema_defaults();
+        let mut hosted = crate::hosted::HostedPanels::new(&config, None, false);
+        let mut vm = CoreRundownVm::default();
+        // Channel 2, so no other test's OSC (the registry is the client's)
+        // reaches these rows.
+        let (clip, bed, rec) = vm.edit(|r| {
+            let mut clip = crate::rundown_vm::new_item("MOVIE", "", "AMB", "Studio A").unwrap();
+            clip.command.set_media_name("AMB");
+            clip.command.base_mut().set_channel(2);
+            clip.command.base_mut().set_videolayer(60);
+            let clip = r.insert_item(clip, Place::AfterCurrent);
+            let mut bed = crate::rundown_vm::new_item("AUDIO", "", "BED", "Studio A").unwrap();
+            bed.command.set_media_name("BED");
+            bed.command.base_mut().set_channel(2);
+            bed.command.base_mut().set_videolayer(50);
+            let bed = r.insert_item(bed, Place::AfterCurrent);
+            let mut rec = crate::rundown_vm::new_item("FILERECORDER", "", "", "Studio A").unwrap();
+            rec.command.base_mut().set_channel(2);
+            let rec = r.insert_item(rec, Place::AfterCurrent);
+            (clip, bed, rec)
+        });
+        let _ = vm.take_effects();
+        let output = match caspar_onair::PlayoutSource::play_item(vm.rundown().tree().item(rec)) {
+            Some(caspar_onair::PlayItem::FileRecorder(r)) => r.command.output,
+            other => panic!("{other:?}"),
+        };
+        hosted.rundown.model = vm;
+        let recorder = Recorder::default();
+        let make = recorder.clone();
+        hosted.outside_override = Some(Arc::new(move || crate::onair_host::Outside {
+            servers: Box::new(make.clone()),
+            host: Box::new(crate::onair_host::Offline),
+            gpo: None,
+            preview_redirect: false,
+            runtime: None,
+        }));
+        for (id, action) in [
+            (clip, PlayoutType::PlayNow),
+            (bed, PlayoutType::Play),
+            (rec, PlayoutType::PlayNow),
+        ] {
+            hosted.execute_playout(None, action, ActionSource::KeyPress, Some(id), false);
+            hosted.pump(chrono::Local::now(), None);
+        }
+
+        // Minimized: only `play` runs, for 500 OSC frames.
+        let registry = caspar_core::ClientCore::osc_registry();
+        let ip = "127.0.0.77";
+        let movie = caspar_onair::osc::filters(ip, 2, 60);
+        let audio = caspar_onair::osc::filters(ip, 2, 50);
+        let rec_paths = caspar_onair::osc::recorder_filters(ip, 2, &output);
+        for frame in 1..=500 {
+            let time = 0.02 * f64::from(frame);
+            for (paths, name) in [(&movie, "AMB.mov"), (&audio, "BED.wav")] {
+                registry.dispatch(&paths[2], &[OscValue::Int(25), OscValue::Int(1)]);
+                registry.dispatch(&paths[0], &[OscValue::Double(time), OscValue::Double(30.0)]);
+                registry.dispatch(&paths[3], &[OscValue::String(name.into())]);
+            }
+            registry.dispatch(&rec_paths[1], &[OscValue::Double(25.0)]);
+            registry.dispatch(&rec_paths[0], &[OscValue::Int(frame)]);
+            registry.dispatch(&rec_paths[2], &[OscValue::String(output.clone())]);
+            hosted.play(None);
+        }
+        let mut movie_times = Vec::new();
+        let mut audio_times = Vec::new();
+        let mut recorder_frames = Vec::new();
+        for (_, event) in &hosted.onair_events {
+            match event {
+                Event::Item(Output::MovieProgress { item, update }) if *item == clip => {
+                    movie_times.push(update.time)
+                }
+                Event::Item(Output::AudioProgress { item, update, .. }) if *item == bed => {
+                    audio_times.push(update.time)
+                }
+                Event::Item(Output::RecorderProgress { item, update }) if *item == rec => {
+                    recorder_frames.push(update.frames)
+                }
+                Event::Send { .. } | Event::Rundown(_) | Event::Item(_) | Event::Fault { .. } => {}
+            }
+        }
+        assert_eq!(movie_times, [10.0]);
+        assert_eq!(audio_times, [10.0]);
+        assert_eq!(recorder_frames, [500]);
+        assert!(
+            hosted.onair_events.len() < 50,
+            "{} events waiting",
+            hosted.onair_events.len()
+        );
+
+        // Back on screen: the panels take the latest.
+        hosted.pump(chrono::Local::now(), None);
+        assert!(hosted.onair_events.is_empty());
+        let recording = hosted
+            .activity
+            .model
+            .entry("2:0")
+            .expect("the recorder in the Activity panel");
+        assert_eq!(recording.item_type, "RECORDER");
+        assert!(hosted.activity.model.entry("2:60").is_some());
+        assert!(hosted.activity.model.entry("2:50").is_some());
     }
 
     /// Two tabs with a looping still on channel 1 each, and the recorder
