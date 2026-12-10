@@ -15,8 +15,8 @@ use caspar_panel_library::deps::LibraryModel;
 use caspar_panel_library::drag;
 use caspar_panel_library::ograf::rules;
 use caspar_panel_library::presets;
-use caspar_panel_library::qt::contains_case_insensitive;
 use caspar_panel_library::rows::{apply_sort, drop_frame_timecode, to_int, Row};
+use qtcompat::string::contains_case_insensitive;
 
 fn golden_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden")
@@ -131,7 +131,7 @@ fn run(line: &str, dir: &std::path::Path) -> String {
                     let f: Vec<&str> = r.split(';').collect();
                     LibraryModel {
                         size: qtcompat::to_long_long(f[1]).unwrap_or(0),
-                        timestamp: f[2].to_string(),
+                        timestamp: Some(f[2].to_string()),
                         ..LibraryModel::new(0, f[0], f[0], "", "MOVIE", 0, f[3])
                     }
                 })

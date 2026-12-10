@@ -1,0 +1,60 @@
+//! The rundown without its widgets.
+//!
+//! `src/Widgets/Rundown` of the C++ client is where the rundown's rules live,
+//! woven into `QTreeWidget` code: which rows may be grouped and how deep, what
+//! a paste may land in, what undo restores, which item autoplay starts next
+//! and when, where a gateway leads. This crate is those rules on a plain
+//! tree, with every call the original made on a device or an event bus turned
+//! into an [`Effect`] the caller receives.
+//!
+//! * [`Rundown`] is one open rundown: [`tree`], selection, lock, [`undo`]
+//!   history and playout state.
+//! * [`edit`], [`clipboard`], [`gateway`], [`repository`] and
+//!   [`playout_engine`] hold its operations.
+//! * [`scheduler`], [`autoloop`] and [`item_state`] are the timing pieces an
+//!   item runs on: delay and duration, the Auto-Loop countdown, and when a
+//!   playing movie or still lets the next item start.
+//! * [`timing`] and [`group_info`] are what the timing bar and a group's row
+//!   show.
+//!
+//! The command type is a parameter ([`RundownCommand`]). `ANALYSIS.md` beside
+//! this crate's `Cargo.toml` maps the C++ sources to these modules and lists
+//! what is left for the layers above.
+
+pub mod autoloop;
+pub mod banks;
+pub mod basic;
+pub mod clipboard;
+pub mod edit;
+pub mod effect;
+pub mod gateway;
+pub mod group_info;
+pub mod item;
+pub mod item_state;
+pub mod playout;
+pub mod playout_engine;
+pub mod remote;
+pub mod repository;
+pub mod rundown;
+pub mod scheduler;
+pub mod timing;
+pub mod tree;
+pub mod undo;
+
+pub use banks::{RundownId, TriggerBanks};
+pub use basic::BasicCommand;
+pub use clipboard::{Clipboard, PasteOptions};
+pub use edit::Place;
+pub use effect::Effect;
+pub use item::{GatewayProps, Item, ItemData, ItemKind, RundownCommand};
+pub use playout::{ActionSource, PlayoutType, PlayoutTypeExt};
+pub use playout_engine::{AutoPlayQueue, Host};
+pub use remote::RundownControl;
+pub use repository::{RepositoryChange, RepositoryChangeKind};
+pub use rundown::{Rundown, Snapshot};
+pub use tree::{ItemId, Tree};
+
+#[cfg(test)]
+mod rundown_tests;
+#[cfg(test)]
+pub(crate) mod testkit;

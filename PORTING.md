@@ -33,7 +33,7 @@ order the work happens in, and states the rules the port follows.
 
 | C++ (`src/`) | Lines | Rust crate | Notes |
 |---|---:|---|---|
-| Qt formatting used on the wire | - | `qtcompat` | `%g`, CRC-16, UTF-16 compare, `toLongLong` |
+| Qt behaviour the port depends on | - | `qtcompat` | `%g`, CRC-16, `toLongLong`; `qchar` (Qt's own class and case-fold tables), `string` (UTF-16 length/left/compare, case-insensitive search by folding), `utf8` (`fromUtf8`, streaming `QStringDecoder`), `file_info`, `percent`, `color` (`QColor(QString)`, `fromHslF`, `qRound`), `url` feature (`QUrl`, `QUrlQuery`, IDNA). Oracle: `oracle/qtcompat/build.sh` |
 | `Common/` (57 files, the testable "rules") | 9,544 | `caspar-common` | header-only rules, one module each |
 | `Caspar/` AmcpDevice, CasparDevice, Models | 1,575 | `caspar-amcp` | sans-IO parser + tokio connection |
 | `Osc/` + `lib/oscpack` | 604 + vendored | `caspar-osc` | OSC 1.0 codec, UDP + WebSocket listeners |
@@ -48,7 +48,9 @@ order the work happens in, and states the rules the port follows.
 | `Widgets/Inspector` | 11,103 | `caspar-ui` | |
 | `Widgets/Library`, other panels and dialogs | ~50,000 | `caspar-ui` | egui_dock panels |
 | `Shell/` | 607 | `caspar-client` (bin) | application entry; window shell, layout, themes in `caspar-ui` |
+| `Shell/Main.cpp` messageHandler, crash dumps, `tools/read-crash-dump.ps1` | - | `caspar-log` | daily log file and retention, panic hook, Windows minidumps; `read-crash-dump` bin |
 | `Push/` | 2,355 | `caspar-push` (bin) | the push/assignments tool |
+| QSettings (Push), data folder, `Common/LayoutPreset` storage | - | `caspar-settings` | INI/registry/plist as Qt stores them, layout preset JSON |
 | `Tests/`, `tools/test-*` | 1,647 + ~60 suites | tests in each crate + `oracle/` | |
 
 ## Order of work
@@ -163,7 +165,13 @@ colliding:
 - **Shared code goes through its owner.** `qtcompat` (Qt formatting and parsing
   behaviour) and `caspar-common` (ports of `src/Common`) are shared. If you need
   something added there, put it in your own crate's `src/qt.rs` for now and say
-  so in your PR; it gets moved when merged.
+  so in your PR; it gets moved when merged. Look in `qtcompat` first: it
+  already has `QChar` classes and case folding, UTF-16 `left`/`size`,
+  case-insensitive `contains`/`startsWith`/`endsWith`/`compare` (Qt folds,
+  it does not lower-case), `fromUtf8` and the streaming decoder, `QFileInfo`
+  names, `cleanPath`, percent encoding, `QColor(QString)`/`fromHslF` and
+  `QUrl`. Use them rather than `to_lowercase`, `from_utf8_lossy` or `trim`
+  where Qt's answer matters.
 - **Port the tests with the code.** Every check in the matching
   `tools/test-*.cpp` and `src/Tests/*Test.cpp` becomes a Rust test with the
   same wording. Name the source file at the top of each test module.
@@ -182,5 +190,7 @@ colliding:
 - **Branches and PRs.** Branch `port/<crate>` from `main`, open a PR against
   `main`. Rebase on `main` before asking for review; if `Cargo.lock` conflicts,
   take `main`'s and run `cargo build` to regenerate it.
-- **Before pushing:** `cargo fmt --all`, `cargo clippy --workspace --all-targets`,
-  `cargo test --workspace`.
+- **Before pushing:** `cargo fmt --all`, then `cargo xtask check` (format, clippy,
+  every `.rs` file reached by a `mod`, the panel registry consumers, and
+  `cargo test --workspace`, with one summary; `--fast` skips clippy and doc tests,
+  `--oracle <checkout>` also rebuilds the oracle and flags any golden file that moved).

@@ -28,7 +28,6 @@ use tokio::sync::mpsc::UnboundedSender;
 use tokio::task::JoinHandle;
 
 use crate::packet::{process_packet, Argument, MalformedPacket, ReceivedMessage};
-use crate::qt;
 use crate::value::OscValue;
 
 /// One OSC event: the path the registry dispatches on, and its arguments.
@@ -82,14 +81,14 @@ pub fn listened_message(message: &ReceivedMessage<'_>, from: Ipv4Addr) -> Listen
             Argument::Int64(h) => Some(OscValue::LongLong(h)),
             Argument::Float(f) => Some(OscValue::Float(f)),
             Argument::Double(d) => Some(OscValue::Double(d)),
-            Argument::String(s) => Some(OscValue::String(qt::from_utf8(s))),
+            Argument::String(s) => Some(OscValue::String(qtcompat::utf8::from_utf8(s))),
             _ => None,
         })
         .collect();
 
     // QString("%1").arg(pattern) and QString("%1%2").arg(address).arg(pattern):
     // the address never holds a '%', so the chained arg() is a concatenation.
-    let message_text = qt::from_utf8(message.address_pattern);
+    let message_text = qtcompat::utf8::from_utf8(message.address_pattern);
     let path = format!("{}{}", address_as_string(from), message_text);
     ListenedMessage {
         message: message_text,

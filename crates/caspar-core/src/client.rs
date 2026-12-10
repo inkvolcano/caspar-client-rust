@@ -1,0 +1,274 @@
+//! The managers put together the way `src/Shell/Main.cpp` starts them, for a
+//! window (or a test) to hold: the database, the event bus, the servers and
+//! the library, on a tokio runtime of their own.
+//!
+//! `Main.cpp` calls `DatabaseManager::initialize`, then `EventManager`, then
+//! builds the window, then `LibraryManager::initialize` and
+//! `DeviceManager::initialize`; on the way out it uninitializes them. Here
+//! [`ClientCore::open`] is everything before the window and
+//! [`ClientCore::start`] everything after it, and dropping the core (or
+//! [`ClientCore::shutdown`]) is the way out.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use tokio::runtime::Runtime;
+
+use crate::amcp_device::AmcpDevice;
+use crate::bus::Subscription;
+use crate::deps::{DeviceModel, SharedDevice, Store};
+use crate::device_manager::DeviceManager;
+use crate::event_manager::EventManager;
+use crate::events::{Event, StatusbarEvent};
+use crate::library_manager::{LibraryManager, Services};
+
+/// `loadDatabase`: `~/.CasparCG/Client`, made if it is not there.
+pub fn client_directory(home: &Path) -> PathBuf {
+    home.join(".CasparCG").join("Client")
+}
+
+/// `loadDatabase`: `--sqlitepath` when given, else `Database.s3db` in the
+/// client directory.
+pub fn database_location(home: &Path, sqlitepath: Option<&str>) -> PathBuf {
+    match sqlitepath {
+        Some(path) if !path.is_empty() => PathBuf::from(path),
+        _ => client_directory(home).join("Database.s3db"),
+    }
+}
+
+/// Where the database is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DatabaseSource {
+    /// `--dbmemory`.
+    Memory,
+    File(PathBuf),
+}
+
+/// Opens and initializes the database, as `loadDatabase` and
+/// `DatabaseManager::initialize` do. The directory of a file is made first.
+pub fn open_database(source: &DatabaseSource) -> Result<caspar_db::Database, String> {
+    let database = match source {
+        DatabaseSource::Memory => {
+            tracing::debug!("Using SQLite in memory database");
+            caspar_db::Database::from_connection(
+                rusqlite::Connection::open_in_memory().map_err(|e| e.to_string())?,
+            )
+        }
+        DatabaseSource::File(path) => {
+            tracing::debug!("Using SQLite database");
+            if let Some(parent) = path.parent() {
+                if !parent.as_os_str().is_empty() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+            }
+            caspar_db::Database::open(path).map_err(|e| {
+                tracing::error!("Unable to open database");
+                e.to_string()
+            })?
+        }
+    };
+    database.initialize().map_err(|e| format!("{e:?}"))?;
+    Ok(database)
+}
+
+/// One server as the Server Status panel shows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServerState {
+    pub name: String,
+    pub address: String,
+    pub port: i32,
+    /// Channels the server last reported (the `Device` table's), 0 before it has.
+    pub channels: i32,
+    pub connected: bool,
+    /// The version it last reported, empty before it has.
+    pub version: String,
+    pub shadow: bool,
+}
+
+/// The database, the event bus, the servers and the library, running.
+pub struct ClientCore {
+    runtime: Option<Runtime>,
+    pub database: Arc<caspar_db::Database>,
+    pub events: Arc<EventManager>,
+    pub devices: DeviceManager,
+    library: Option<LibraryManager>,
+    library_task: Option<tokio::task::JoinHandle<()>>,
+    started: bool,
+}
+
+impl ClientCore {
+    /// The managers over an initialized database. Nothing connects until
+    /// [`start`](Self::start).
+    pub fn open(database: caspar_db::Database) -> std::io::Result<Self> {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .thread_name("caspar-core")
+            .enable_all()
+            .build()?;
+        let database = Arc::new(database);
+        let store: Arc<dyn Store> = database.clone();
+        let events = Arc::new(EventManager::new());
+        events.initialize();
+
+        // A server is spawned on whatever runtime is current when the device
+        // manager makes it, so the factory enters this one.
+        let handle = runtime.handle().clone();
+        let devices = DeviceManager::new(store.clone(), move |address: &str, port: i32| {
+            let _guard = handle.enter();
+            AmcpDevice::spawn(address, port) as SharedDevice
+        });
+
+        // Built before the device manager starts, as the original does, so it
+        // hears every server added.
+        let library = {
+            let _guard = runtime.enter();
+            LibraryManager::new(Services {
+                events: events.clone(),
+                devices: devices.clone(),
+                database: store,
+            })
+        };
+
+        Ok(Self {
+            runtime: Some(runtime),
+            database,
+            events,
+            devices,
+            library: Some(library),
+            library_task: None,
+            started: false,
+        })
+    }
+
+    /// `LibraryManager::initialize` then `DeviceManager::initialize`: connect
+    /// to every server Settings lists and refresh the library. Once only.
+    pub fn start(&mut self) {
+        if self.started {
+            return;
+        }
+        self.started = true;
+        let Some(runtime) = self.runtime.as_ref() else {
+            return;
+        };
+        if let Some(library) = self.library.take() {
+            library.initialize();
+            self.library_task = Some(runtime.spawn(library.run()));
+        }
+        let _guard = runtime.enter();
+        self.devices.initialize();
+    }
+
+    /// The runtime the servers run on, for work that has to run beside them.
+    pub fn handle(&self) -> Option<tokio::runtime::Handle> {
+        self.runtime.as_ref().map(|r| r.handle().clone())
+    }
+
+    /// Every event fired from now on.
+    pub fn subscribe(&self) -> Subscription<Event> {
+        self.events.subscribe()
+    }
+
+    /// Only the status bar's messages, from now on.
+    pub fn subscribe_statusbar(&self) -> Subscription<Event> {
+        self.events
+            .subscribe_where(|event| matches!(event, Event::Statusbar(_)))
+    }
+
+    /// `fireStatusbarEvent`.
+    pub fn status(&self, event: StatusbarEvent) {
+        self.events.fire(event);
+    }
+
+    /// The servers that have a connection, in the order Settings lists them,
+    /// with what they last reported.
+    pub fn servers(&self) -> Vec<ServerState> {
+        server_states(&*self.database, &self.devices)
+    }
+
+    /// The Server Status connect button.
+    pub fn connect(&self, name: &str) {
+        if let Some(device) = self.devices.device_by_name(name) {
+            let _guard = self.runtime.as_ref().map(|r| r.enter());
+            device.connect_device();
+        }
+    }
+
+    /// The Server Status disconnect button.
+    pub fn disconnect(&self, name: &str) {
+        if let Some(device) = self.devices.device_by_name(name) {
+            let _guard = self.runtime.as_ref().map(|r| r.enter());
+            device.disconnect_device();
+        }
+    }
+
+    /// The device manager's `refresh`: follow Settings now rather than with
+    /// the next library refresh.
+    pub fn refresh_devices(&self) {
+        let _guard = self.runtime.as_ref().map(|r| r.enter());
+        self.devices.refresh();
+    }
+
+    /// `main` after `application.exec()`: disconnect from every server and
+    /// stop the library.
+    pub fn shutdown(&mut self) {
+        self.events.uninitialize();
+        if let Some(runtime) = self.runtime.take() {
+            {
+                let _guard = runtime.enter();
+                self.devices.uninitialize();
+            }
+            if let Some(task) = self.library_task.take() {
+                task.abort();
+            }
+            runtime.shutdown_timeout(std::time::Duration::from_millis(500));
+        }
+    }
+}
+
+impl Drop for ClientCore {
+    fn drop(&mut self) {
+        self.shutdown();
+    }
+}
+
+/// [`ClientCore::servers`] for any store and device manager.
+pub fn server_states(store: &dyn Store, devices: &DeviceManager) -> Vec<ServerState> {
+    store
+        .get_devices()
+        .into_iter()
+        .filter_map(|model: DeviceModel| {
+            let device = devices.device_by_name(&model.name)?;
+            Some(ServerState {
+                connected: device.is_connected(),
+                shadow: model.shadow == "Yes",
+                name: model.name,
+                address: model.address,
+                port: model.port,
+                channels: model.channels,
+                version: model.version,
+            })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_database_is_where_load_database_puts_it() {
+        let home = Path::new("/home/op");
+        assert_eq!(
+            database_location(home, None),
+            PathBuf::from("/home/op/.CasparCG/Client/Database.s3db")
+        );
+        assert_eq!(
+            database_location(home, Some("")),
+            PathBuf::from("/home/op/.CasparCG/Client/Database.s3db")
+        );
+        assert_eq!(
+            database_location(home, Some("/tmp/x.s3db")),
+            PathBuf::from("/tmp/x.s3db")
+        );
+    }
+}

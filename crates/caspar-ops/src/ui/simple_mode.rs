@@ -1,0 +1,607 @@
+//! The Simple Mode view: the grid of keys and the bar under it (grid size,
+//! Move, Remove, hint). Arrow keys walk the cursor while the panel has focus.
+
+use egui::{
+    Align2, Button, Color32, CornerRadius, DragValue, FontId, Key, Rect, RichText, Sense, Stroke,
+    StrokeKind, Ui, UiBuilder, Vec2,
+};
+
+use super::{active_color, badge_text, channel_color, parse_color, rgba, EguiMeasure};
+use crate::deps::{ConfigStore, ItemId, OpsEvent, PlayoutType, Rundown};
+use crate::simple_mode::{
+    collect_invoke_buttons, grid_size, set_grid_size, CellKind, SimpleMode, BADGE_HEIGHT,
+    CELL_MARGIN, CELL_SPACING, GRID_SPACING, HEIGHTS, LABEL_SIZES, NO_ITEMS_HINT, TALLY_HEIGHT,
+    WIDTHS,
+};
+
+pub struct SimpleModeContext<'a> {
+    /// The active rundown, if one is open.
+    pub rundown: Option<&'a mut dyn Rundown>,
+    pub config: &'a mut dyn ConfigStore,
+    pub events: &'a mut Vec<OpsEvent>,
+}
+
+#[derive(Default)]
+pub struct SimpleModePanel {
+    pub grid: SimpleMode,
+    /// Set when the rundown changed under the grid: rebuild before drawing.
+    pub dirty: bool,
+    last_viewport: (i32, i32),
+    icon_edit: Option<(ItemId, String)>,
+}
+
+/// What a press on the grid asks for, acted on after drawing.
+enum Act {
+    Select(ItemId),
+    Empty(i32),
+    Shotbox(ItemId),
+    Fire(ItemId, PlayoutType),
+    Invoke(usize, usize),
+    Remove(ItemId),
+    LabelSize(ItemId, i32),
+    Width(ItemId, i32),
+    Height(ItemId, i32),
+    Icon(ItemId),
+    Dropdown(ItemId, i32),
+    TakeOut(ItemId),
+}
+
+impl SimpleModePanel {
+    pub fn new() -> Self {
+        Self {
+            dirty: true,
+            ..Default::default()
+        }
+    }
+
+    pub fn ui(&mut self, ui: &mut Ui, cx: &mut SimpleModeContext<'_>) {
+        let bar_height = 30.0;
+        let viewport = (
+            ui.available_width() as i32,
+            (ui.available_height() - bar_height) as i32,
+        );
+        let resized = (viewport.0 - self.last_viewport.0).abs() > 2
+            || (viewport.1 - self.last_viewport.1).abs() > 2;
+        if self.dirty || resized {
+            let measure = EguiMeasure(ui.ctx());
+            self.grid
+                .refresh(rd(&mut cx.rundown), cx.config, viewport, &measure);
+            self.last_viewport = viewport;
+            self.dirty = false;
+        }
+
+        let mut acts = Vec::new();
+        egui::ScrollArea::both()
+            .max_height(viewport.1.max(0) as f32)
+            .show(ui, |ui| {
+                if self.grid.no_rundown {
+                    ui.centered_and_justified(|ui| ui.label("No rundown open."));
+                    return;
+                }
+                let Some(rundown) = cx.rundown.as_deref() else {
+                    return;
+                };
+                let g = &self.grid;
+                let step = (g.cell_size + GRID_SPACING) as f32;
+                let size = Vec2::new(
+                    step * g.columns as f32 - GRID_SPACING as f32,
+                    step * g.rendered_rows as f32 - GRID_SPACING as f32,
+                );
+                let (area, _) = ui.allocate_exact_size(size, Sense::hover());
+                for (index, cell) in g.cells.iter().enumerate() {
+                    let min =
+                        area.min + Vec2::new(cell.column as f32 * step, cell.row as f32 * step);
+                    let rect = Rect::from_min_size(
+                        min,
+                        Vec2::new(
+                            cell.span_cols as f32 * step - GRID_SPACING as f32,
+                            cell.span_rows as f32 * step - GRID_SPACING as f32,
+                        ),
+                    );
+                    self.cell_ui(ui, rect, index, rundown, &mut acts);
+                }
+                if g.slot_entries.is_empty() {
+                    ui.label(
+                        RichText::new(NO_ITEMS_HINT)
+                            .size(12.0)
+                            .color(rgba(150, 150, 150, 200)),
+                    );
+                }
+            });
+        self.bar_ui(ui, cx, &mut acts);
+
+        if ui.ui_contains_pointer() || ui.memory(|m| m.focused().is_none()) {
+            let keys = ui.input(|i| {
+                [
+                    (Key::ArrowLeft, -1, 0),
+                    (Key::ArrowRight, 1, 0),
+                    (Key::ArrowUp, 0, -1),
+                    (Key::ArrowDown, 0, 1),
+                ]
+                .into_iter()
+                .filter(|(k, _, _)| i.key_pressed(*k))
+                .map(|(_, dx, dy)| (dx, dy))
+                .collect::<Vec<_>>()
+            });
+            if let Some(r) = rd(&mut cx.rundown) {
+                for (dx, dy) in keys {
+                    self.grid.navigate_cursor(dx, dy, r);
+                }
+            }
+        }
+        self.act(acts, cx);
+        self.icon_dialog(ui, cx);
+    }
+
+    fn cell_ui(&self, ui: &mut Ui, rect: Rect, index: usize, r: &dyn Rundown, acts: &mut Vec<Act>) {
+        let g = &self.grid;
+        let cell = &g.cells[index];
+        let painter = ui.painter_at(rect);
+        let response = ui.interact(
+            rect,
+            ui.scope_id().with(("simple-cell", cell.slot)),
+            Sense::click(),
+        );
+        let Some(item) = cell.item else {
+            // An empty slot: its number, and a target while Move is armed.
+            let cursor = cell.slot == g.cursor_slot;
+            let (fill, stroke) = if g.move_mode {
+                (
+                    rgba(45, 60, 80, 140),
+                    Stroke::new(
+                        2.0,
+                        if cursor {
+                            rgba(150, 200, 250, 240)
+                        } else {
+                            rgba(100, 160, 220, 220)
+                        },
+                    ),
+                )
+            } else if cursor {
+                (
+                    rgba(55, 55, 55, 160),
+                    Stroke::new(2.0, rgba(200, 200, 200, 220)),
+                )
+            } else {
+                (
+                    rgba(35, 35, 35, 120),
+                    Stroke::new(1.0, rgba(80, 80, 80, 160)),
+                )
+            };
+            painter.rect(
+                rect,
+                CornerRadius::same(6),
+                fill,
+                stroke,
+                StrokeKind::Inside,
+            );
+            painter.text(
+                rect.center(),
+                Align2::CENTER_CENTER,
+                (cell.slot + 1).to_string(),
+                FontId::proportional(16.0),
+                rgba(90, 90, 90, 140),
+            );
+            if response.clicked() {
+                acts.push(Act::Empty(cell.slot));
+            }
+            return;
+        };
+        let Some(d) = r.item(item) else { return };
+        let selected = g.selected == Some(item);
+        let fill = parse_color(&d.color).unwrap_or(rgba(50, 50, 50, 235));
+        let stroke = if selected {
+            Stroke::new(3.0, Color32::from_rgb(0x50, 0xc8, 0x78))
+        } else {
+            Stroke::new(1.0, rgba(95, 95, 95, 220))
+        };
+        let label = SimpleMode::key_label(r, item);
+
+        match &cell.kind {
+            CellKind::Separator => {
+                if selected {
+                    painter.rect_stroke(rect, CornerRadius::same(8), stroke, StrokeKind::Inside);
+                }
+                let size = if d.simple.label_size > 0 {
+                    d.simple.label_size
+                } else {
+                    12
+                };
+                let text = crate::rules::qt::trimmed(&d.label).to_string();
+                if !text.is_empty() {
+                    painter.text(
+                        rect.center(),
+                        Align2::CENTER_CENTER,
+                        text,
+                        FontId::proportional(size as f32),
+                        rgba(210, 210, 210, 210),
+                    );
+                }
+                if response.clicked() {
+                    acts.push(Act::Select(item));
+                }
+                response.context_menu(|ui| {
+                    if ui.button("Remove from Grid").clicked() {
+                        acts.push(Act::Remove(item));
+                        ui.close();
+                    }
+                });
+            }
+            CellKind::Shotbox { rows } => {
+                painter.rect(
+                    rect,
+                    CornerRadius::same(8),
+                    fill,
+                    stroke,
+                    StrokeKind::Inside,
+                );
+                if response.clicked() {
+                    acts.push(Act::Shotbox(item));
+                }
+                response.context_menu(|ui| {
+                    if ui.button("Remove from Grid").clicked() {
+                        acts.push(Act::Remove(item));
+                        ui.close();
+                    }
+                });
+                let inner = rect.shrink2(Vec2::new(5.0, 4.0));
+                ui.scope_builder(UiBuilder::new().max_rect(inner), |ui| {
+                    ui.spacing_mut().item_spacing = Vec2::splat(3.0);
+                    ui.label(RichText::new(&label).size(11.0).strong().color(rgba(210, 210, 210, 200)));
+                    if rows.is_empty() {
+                        ui.label(RichText::new("Move items in with the Move button").size(10.0).color(rgba(130, 130, 130, 170)));
+                    }
+                    for &row in rows {
+                        let Some(rd) = r.item(row) else { continue };
+                        let row_response = ui
+                            .horizontal(|ui| {
+                                ui.set_height(crate::simple_mode::SHOTBOX_ROW_HEIGHT as f32 - 8.0);
+                                ui.label(RichText::new(SimpleMode::key_label(r, row)).size(11.0).color(rgba(235, 235, 235, 230)));
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    let mut control = |ui: &mut Ui, glyph: &str, colour: Color32, kind: PlayoutType| {
+                                        if ui.add_sized(Vec2::new(24.0, 22.0), Button::new(RichText::new(glyph).size(10.0).color(Color32::WHITE)).fill(colour)).clicked() {
+                                            acts.push(Act::Fire(row, kind));
+                                        }
+                                    };
+                                    if rd.simple.next_button {
+                                        control(ui, "\u{23ED}", rgba(70, 70, 70, 220), PlayoutType::Next);
+                                    }
+                                    if g.show_preview_controls {
+                                        control(ui, "PVW", rgba(45, 75, 120, 220), PlayoutType::Preview);
+                                    }
+                                    if g.show_play_stop {
+                                        control(ui, "\u{25A0}", rgba(120, 45, 45, 220), PlayoutType::Stop);
+                                        control(ui, "\u{25B6}", rgba(40, 110, 60, 220), PlayoutType::Play);
+                                    }
+                                });
+                            })
+                            .response;
+                        row_response.context_menu(|ui| {
+                            if ui.button("Take out of Shotbox").clicked() {
+                                acts.push(Act::TakeOut(row));
+                                ui.close();
+                            }
+                        });
+                    }
+                });
+            }
+            CellKind::Key | CellKind::Empty => {
+                painter.rect(
+                    rect,
+                    CornerRadius::same(8),
+                    fill,
+                    stroke,
+                    StrokeKind::Inside,
+                );
+                if response.clicked() {
+                    acts.push(Act::Select(item));
+                }
+                response.context_menu(|ui| {
+                    ui.menu_button("Label Size", |ui| {
+                        for (name, value) in LABEL_SIZES {
+                            if ui.radio(d.simple.label_size == value, name).clicked() {
+                                acts.push(Act::LabelSize(item, value));
+                                ui.close();
+                            }
+                        }
+                    });
+                    ui.menu_button("Button Size", |ui| {
+                        ui.menu_button("Width", |ui| {
+                            for (name, value) in WIDTHS {
+                                if ui.radio(d.simple.width.max(1) == value, name).clicked() {
+                                    acts.push(Act::Width(item, value));
+                                    ui.close();
+                                }
+                            }
+                        });
+                        ui.menu_button("Height", |ui| {
+                            for (name, value) in HEIGHTS {
+                                if ui.radio(d.simple.height == value, name).clicked() {
+                                    acts.push(Act::Height(item, value));
+                                    ui.close();
+                                }
+                            }
+                        });
+                    });
+                    if ui.button("Set Icon...").clicked() {
+                        acts.push(Act::Icon(item));
+                        ui.close();
+                    }
+                    ui.separator();
+                    if ui.button("Remove from Grid").clicked() {
+                        acts.push(Act::Remove(item));
+                        ui.close();
+                    }
+                });
+                // Tally strip along the top edge: lit while this is the last
+                // thing fired on its channel.
+                let inner = rect.shrink(CELL_MARGIN as f32);
+                let tally =
+                    Rect::from_min_size(inner.min, Vec2::new(inner.width(), TALLY_HEIGHT as f32));
+                if g.is_lit(item, d.base_channel) {
+                    painter.rect_filled(tally, CornerRadius::same(2), active_color(d.base_channel));
+                }
+                let body = Rect::from_min_max(
+                    inner.min + Vec2::new(0.0, TALLY_HEIGHT as f32 + CELL_SPACING as f32),
+                    inner.max,
+                );
+                ui.scope_builder(UiBuilder::new().max_rect(body), |ui| {
+                    ui.spacing_mut().item_spacing = Vec2::splat(CELL_SPACING as f32);
+                    let controls = g.controls_height(r, item);
+                    if controls > 0 {
+                        ui.horizontal(|ui| {
+                            let mut list: Vec<(&str, Color32, PlayoutType)> = Vec::new();
+                            if g.show_play_stop {
+                                list.push(("\u{25B6}", rgba(40, 100, 40, 230), PlayoutType::Play));
+                                list.push(("\u{25A0}", rgba(120, 40, 40, 230), PlayoutType::Stop));
+                            }
+                            if g.show_preview_controls {
+                                list.push(("PVW", rgba(125, 95, 35, 230), PlayoutType::Preview));
+                            }
+                            if d.simple.next_button {
+                                list.push(("\u{23ED}", rgba(45, 75, 110, 230), PlayoutType::Next));
+                            }
+                            let n = list.len() as f32;
+                            let w = (body.width() - CELL_SPACING as f32 * (n - 1.0)) / n;
+                            let glyph = (controls * 2 / 5).clamp(16, 40) as f32;
+                            for (text, colour, kind) in list {
+                                let size = if text == "PVW" {
+                                    (controls / 4).clamp(9, 18) as f32
+                                } else {
+                                    glyph
+                                };
+                                if ui
+                                    .add_sized(
+                                        Vec2::new(w, controls as f32),
+                                        Button::new(
+                                            RichText::new(text)
+                                                .size(size)
+                                                .strong()
+                                                .color(Color32::WHITE),
+                                        )
+                                        .fill(colour),
+                                    )
+                                    .clicked()
+                                {
+                                    acts.push(Act::Fire(item, kind));
+                                }
+                            }
+                        });
+                    }
+                    ui.add_sized(
+                        Vec2::new(body.width(), BADGE_HEIGHT as f32),
+                        Button::new(
+                            RichText::new(badge_text(d.base_channel, d.videolayer))
+                                .size(10.0)
+                                .strong()
+                                .color(Color32::WHITE),
+                        )
+                        .fill(channel_color(d.base_channel))
+                        .sense(Sense::hover()),
+                    );
+                    ui.vertical_centered(|ui| {
+                        if !d.simple.icon.is_empty() {
+                            ui.label(RichText::new(&d.simple.icon).size(26.0));
+                        }
+                        let size = if d.simple.label_size > 0 {
+                            d.simple.label_size
+                        } else {
+                            13
+                        };
+                        ui.label(
+                            RichText::new(&label)
+                                .size(size as f32)
+                                .strong()
+                                .color(Color32::WHITE),
+                        );
+                        if SimpleMode::is_dropdown(r, item) {
+                            let (choices, chosen) = SimpleMode::dropdown_choices(r, item);
+                            ui.label(
+                                RichText::new(&choices[chosen])
+                                    .size(11.0)
+                                    .color(rgba(190, 200, 225, 230)),
+                            );
+                            let mut index = chosen;
+                            egui::ComboBox::from_id_salt(("dropdown", item))
+                                .width(body.width())
+                                .show_index(ui, &mut index, choices.len(), |i| choices[i].clone())
+                                .on_hover_text("Choose which item in this group Play/F2 fires");
+                            if index != chosen {
+                                acts.push(Act::Dropdown(item, index as i32));
+                            }
+                        }
+                    });
+                    for (i, invoke) in collect_invoke_buttons(r, item).iter().enumerate() {
+                        if ui
+                            .add_sized(
+                                Vec2::new(body.width(), 22.0),
+                                Button::new(
+                                    RichText::new(&invoke.label)
+                                        .size(11.0)
+                                        .color(Color32::WHITE),
+                                )
+                                .fill(rgba(55, 55, 75, 230)),
+                            )
+                            .clicked()
+                        {
+                            acts.push(Act::Invoke(index, i));
+                        }
+                    }
+                });
+                if !d.note.is_empty() {
+                    response.on_hover_text(&d.note);
+                }
+            }
+        }
+    }
+
+    fn bar_ui(&mut self, ui: &mut Ui, cx: &mut SimpleModeContext<'_>, acts: &mut Vec<Act>) {
+        ui.horizontal(|ui| {
+            let (mut columns, mut rows) = grid_size(cx.config);
+            ui.label(
+                RichText::new("Grid:")
+                    .size(11.0)
+                    .color(rgba(170, 170, 170, 200)),
+            );
+            let c = ui
+                .add(DragValue::new(&mut columns).range(1..=12))
+                .on_hover_text("Columns");
+            ui.label(
+                RichText::new("\u{d7}")
+                    .size(11.0)
+                    .color(rgba(170, 170, 170, 200)),
+            );
+            let r = ui
+                .add(DragValue::new(&mut rows).range(1..=12))
+                .on_hover_text("Rows");
+            if c.changed() || r.changed() {
+                set_grid_size(cx.config, columns, rows);
+                self.dirty = true;
+            }
+            ui.add_space(12.0);
+            let has = self.grid.has_selection();
+            let mut moving = self.grid.move_mode;
+            if ui
+                .add_enabled(has, egui::Button::selectable(moving, "Move"))
+                .on_hover_text("Move the selected button: press, then click a free slot")
+                .clicked()
+            {
+                moving = !moving;
+                self.grid.set_move_mode(moving);
+            }
+            ui.add_space(12.0);
+            if ui
+                .add_enabled(has, Button::new("Remove").fill(rgba(110, 45, 45, 220)))
+                .on_hover_text(
+                    "Remove the selected button from the grid (the rundown item itself is kept)",
+                )
+                .clicked()
+            {
+                if let Some(item) = self.grid.selected {
+                    acts.push(Act::Remove(item));
+                }
+            }
+            ui.label(
+                RichText::new(self.grid.hint())
+                    .size(10.0)
+                    .color(rgba(130, 130, 130, 180)),
+            );
+        });
+    }
+
+    fn act(&mut self, acts: Vec<Act>, cx: &mut SimpleModeContext<'_>) {
+        let Some(r) = rd(&mut cx.rundown) else { return };
+        for a in acts {
+            match a {
+                Act::Select(item) => {
+                    r.set_current(Some(item));
+                    self.grid.item_selected(Some(item));
+                }
+                Act::Empty(slot) => self.dirty |= self.grid.empty_slot_pressed(slot, r),
+                Act::Shotbox(item) => {
+                    if self.grid.shotbox_pressed(item, r) {
+                        self.dirty = true;
+                    } else {
+                        self.grid.item_selected(Some(item));
+                    }
+                }
+                Act::Fire(item, kind) => self.grid.fire(item, kind, cx.events),
+                Act::Invoke(cell, i) => {
+                    if let Some(item) = self.grid.cells.get(cell).and_then(|c| c.item) {
+                        if let Some(invoke) = collect_invoke_buttons(r, item).get(i) {
+                            self.grid.fire_invoke(invoke, cx.events);
+                        }
+                    }
+                }
+                Act::Remove(item) => {
+                    self.grid.remove_from_grid(item, r);
+                    self.dirty = true;
+                }
+                Act::LabelSize(item, v) => {
+                    self.grid.set_label_size(item, v, r);
+                    self.dirty = true;
+                }
+                Act::Width(item, v) => {
+                    self.grid.set_width(item, v, r);
+                    self.dirty = true;
+                }
+                Act::Height(item, v) => {
+                    self.grid.set_height(item, v, r);
+                    self.dirty = true;
+                }
+                Act::Icon(item) => {
+                    let icon = r
+                        .item(item)
+                        .map(|d| d.simple.icon.clone())
+                        .unwrap_or_default();
+                    self.icon_edit = Some((item, icon));
+                }
+                Act::Dropdown(item, i) => self.grid.choose_dropdown(item, i, r),
+                Act::TakeOut(row) => {
+                    r.set_current(Some(row));
+                    r.move_current_out_of_group();
+                    self.grid.structure_changed();
+                    self.dirty = true;
+                }
+            }
+        }
+    }
+
+    /// Set Icon...: a text glyph, so it travels in the XML (SimpleIconDialog,
+    /// item 19, is the full picker).
+    fn icon_dialog(&mut self, ui: &mut Ui, cx: &mut SimpleModeContext<'_>) {
+        let Some((item, mut icon)) = self.icon_edit.take() else {
+            return;
+        };
+        let mut done = None;
+        egui::Modal::new(egui::Id::unique("simple-icon")).show(ui.ctx(), |ui| {
+            ui.heading("Button Icon");
+            ui.text_edit_singleline(&mut icon);
+            ui.horizontal(|ui| {
+                if ui.button("OK").clicked() {
+                    done = Some(true);
+                }
+                if ui.button("Cancel").clicked() {
+                    done = Some(false);
+                }
+            });
+        });
+        match done {
+            Some(true) => {
+                if let Some(r) = rd(&mut cx.rundown) {
+                    self.grid.set_icon(item, &icon, r);
+                }
+                self.dirty = true;
+            }
+            Some(false) => {}
+            None => self.icon_edit = Some((item, icon)),
+        }
+    }
+}
+
+fn rd<'s>(o: &'s mut Option<&mut dyn Rundown>) -> Option<&'s mut dyn Rundown> {
+    match o {
+        Some(r) => Some(&mut **r),
+        None => None,
+    }
+}

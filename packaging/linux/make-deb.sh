@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Package a built client as a .deb laid out like the C++ client's CPack deb,
+# so installing it upgrades a C++ installation in place (same package name,
+# same paths):
+#
+#   /usr/bin/casparcg-client
+#   /usr/share/applications/casparcg-client.desktop
+#   /usr/share/icons/casparcg-client/CasparCG.png
+#
+#   packaging/linux/make-deb.sh <version> <binary> [out-dir]
+#
+# Writes <out-dir>/casparcg-client-v<version>-linux-amd64.deb (out-dir defaults
+# to target/package). DEB_MAINTAINER overrides the Maintainer field.
+set -euo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$HERE/../.." && pwd)"
+# shellcheck source=../version.sh
+. "$HERE/../version.sh"
+
+parse_version "${1:?usage: make-deb.sh <version> <binary> [out-dir]}"
+BINARY="${2:?binary missing}"
+OUT="${3:-$ROOT/target/package}"
+[ -f "$BINARY" ] || { echo "no binary at $BINARY" >&2; exit 1; }
+
+ARCH="$(dpkg --print-architecture)"
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+PKG="$WORK/pkg"
+
+install -D -m 755 "$BINARY" "$PKG/usr/bin/casparcg-client"
+strip --strip-unneeded "$PKG/usr/bin/casparcg-client"
+install -D -m 644 "$HERE/casparcg-client.desktop" "$PKG/usr/share/applications/casparcg-client.desktop"
+install -D -m 644 "$HERE/CasparCG.png" "$PKG/usr/share/icons/casparcg-client/CasparCG.png"
+install -D -m 644 /dev/stdin "$PKG/usr/share/doc/casparcg-client/copyright" <<COPYRIGHT
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: caspar-client-rust
+Source: https://github.com/inkvolcano/caspar-client-rust
+
+Files: *
+License: GPL-3
+ On Debian systems the full text of the GNU General Public License version 3
+ is in /usr/share/common-licenses/GPL-3.
+COPYRIGHT
+
+# Libraries the binary links against, as dpkg-shlibdeps finds them, plus the
+# ones winit and glow open at run time (dlopen), which no linker sees: X11 and
+# its extensions, xkbcommon and OpenGL. Without them the deb installs and the
+# window never opens.
+mkdir -p "$WORK/shlibs/debian"
+printf 'Source: casparcg-client\n\nPackage: casparcg-client\nArchitecture: any\n' > "$WORK/shlibs/debian/control"
+LINKED="$(cd "$WORK/shlibs" && dpkg-shlibdeps -O "$PKG/usr/bin/casparcg-client" | sed -n 's/^shlibs:Depends=//p')"
+RUNTIME="libgl1, libegl1, libx11-6, libx11-xcb1, libxcursor1, libxrandr2, libxi6, libxkbcommon0, libxkbcommon-x11-0"
+DEPENDS="${LINKED:+$LINKED, }$RUNTIME"
+
+mkdir -p "$PKG/DEBIAN"
+sed -e "s/@VERSION@/$VERSION/" \
+    -e "s/@ARCH@/$ARCH/" \
+    -e "s/@MAINTAINER@/${DEB_MAINTAINER:-inkvolcano <38575210+inkvolcano@users.noreply.github.com>}/" \
+    -e "s/@INSTALLED_SIZE@/$(du -sk --exclude=DEBIAN "$PKG" | cut -f1)/" \
+    -e "s/@DEPENDS@/$DEPENDS/" \
+    "$HERE/control.in" > "$PKG/DEBIAN/control"
+
+mkdir -p "$OUT"
+DEB="$OUT/casparcg-client-v$VERSION-linux-$ARCH.deb"
+dpkg-deb --root-owner-group --build "$PKG" "$DEB" >/dev/null
+dpkg-deb --info "$DEB"
+dpkg-deb --contents "$DEB"
+echo "$DEB"

@@ -4,7 +4,8 @@
 use std::sync::{Arc, Mutex};
 
 use crate::deps::{osc_defaults, OscControlListener, OscFactory, OscMonitorListener, Store};
-use crate::qt::{lock, to_int};
+use crate::sync::lock;
+use qtcompat::to_int_or_zero as to_int;
 
 struct Parts<F: OscFactory> {
     sender: Arc<F::Sender>,

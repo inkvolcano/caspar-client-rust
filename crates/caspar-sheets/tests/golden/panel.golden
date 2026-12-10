@@ -1,0 +1,16 @@
+case xml|name=Ana,number=7
+  <templateData><componentData id=\\"name\\"><data id=\\"text\\" value=\\"Ana\\"/></componentData><componentData id=\\"number\\"><data id=\\"text\\" value=\\"7\\"/></componentData></templateData>
+case xml|name = Ana B. , card=yellow,,=skip,novalue,eq=a=b
+  <templateData><componentData id=\\"name\\"><data id=\\"text\\" value=\\"Ana B.\\"/></componentData><componentData id=\\"card\\"><data id=\\"text\\" value=\\"yellow\\"/></componentData><componentData id=\\"eq\\"><data id=\\"text\\" value=\\"a=b\\"/></componentData></templateData>
+case xml|quote="x" & <y> 'z',path=C:\\dir\\file
+  <templateData><componentData id=\\"quote\\"><data id=\\"text\\" value=\\"&quot;x&quot; &amp; &lt;y&gt; &apos;z&apos;\\"/></componentData><componentData id=\\"path\\"><data id=\\"text\\" value=\\"C:\\\\dir\\\\file\\"/></componentData></templateData>
+case xml|
+  <templateData></templateData>
+case xml|unicode=caf\xc3\xa9 \xe2\x80\x93 ok
+  <templateData><componentData id=\\"unicode\\"><data id=\\"text\\" value=\\"caf\xc3\xa9 \xe2\x80\x93 ok\\"/></componentData></templateData>
+case ext|{"tabs":{"LINEUP":{"rowButtons":[{"label":"{NAME}","color":"#ff0000","template":"SEVILLE/card","channel":2,"layer":30,"data":"name={NAME}","action":"toggle"}],"standalone":[{"label":"Clear"}]},"EMPTY":{"rowButtons":[],"standalone":[]},"B":{"standalone":[{"label":"x","channel":"3","layer":1.5,"action":5}]}}}
+  {\n    "tabs": {\n        "B": {\n            "rowButtons": [\n            ],\n            "standalone": [\n                {\n                    "action": "play",\n                    "channel": 1,\n                    "color": "",\n                    "data": "",\n                    "label": "x",\n                    "layer": 20,\n                    "template": ""\n                }\n            ]\n        },\n        "LINEUP": {\n            "rowButtons": [\n                {\n                    "action": "toggle",\n                    "channel": 2,\n                    "color": "#ff0000",\n                    "data": "name={NAME}",\n                    "label": "{NAME}",\n                    "layer": 30,\n                    "template": "SEVILLE/card"\n                }\n            ],\n            "standalone": [\n                {\n                    "action": "play",\n                    "channel": 1,\n                    "color": "",\n                    "data": "",\n                    "label": "Clear",\n                    "layer": 20,\n                    "template": ""\n                }\n            ]\n        }\n    },\n    "version": 1\n}\n
+case ext|{}
+  {\n    "tabs": {\n    },\n    "version": 1\n}\n
+case ext|{"tabs":{"\xc3\x9cn\xc3\xaf":{"rowButtons":[{"label":"a\\nb\\t\\"c\\""}]}}}
+  {\n    "tabs": {\n        "\xc3\x9cn\xc3\xaf": {\n            "rowButtons": [\n                {\n                    "action": "play",\n                    "channel": 1,\n                    "color": "",\n                    "data": "",\n                    "label": "a\\nb\\t\\"c\\"",\n                    "layer": 20,\n                    "template": ""\n                }\n            ],\n            "standalone": [\n            ]\n        }\n    },\n    "version": 1\n}\n

@@ -16,31 +16,57 @@
 /// `AmcpDevice::AmcpDeviceCommand`: which command a reply answers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AmcpCommand {
+    /// No known command: a header the client does not recognise.
     None,
+    /// Not a reply: the connection came up or went down.
     ConnectionState,
+    /// `LOAD`.
     Load,
+    /// `LOADBG`.
     LoadBg,
+    /// `PLAY`.
     Play,
+    /// `STOP`.
     Stop,
+    /// `CG`.
     Cg,
+    /// `CLS`.
     Cls,
+    /// `CINF`.
     Cinf,
+    /// `VERSION`.
     Version,
+    /// `TLS`.
     Tls,
+    /// `INFO`.
     Info,
+    /// `INFO SYSTEM`.
     InfoSystem,
+    /// `DATA LIST`.
     DataList,
+    /// `DATA RETRIEVE`.
     DataRetrieve,
+    /// `CLEAR`.
     Clear,
+    /// `SET`.
     Set,
+    /// `MIXER`.
     Mixer,
+    /// `CALL`.
     Call,
+    /// `REMOVE`.
     Remove,
+    /// `ADD`.
     Add,
+    /// `SWAP`.
     Swap,
+    /// `STATUS`.
     Status,
+    /// `ERROR`.
     Error,
+    /// `THUMBNAIL LIST`.
     ThumbnailList,
+    /// `THUMBNAIL RETRIEVE`.
     ThumbnailRetrieve,
 }
 
@@ -81,8 +107,11 @@ impl AmcpCommand {
 /// including the header.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reply {
+    /// The header's code: `200`, `201`, `400`, `404`...
     pub code: i32,
+    /// The command the header names.
     pub command: AmcpCommand,
+    /// Every line of the reply, the header first, without `\r\n`.
     pub lines: Vec<String>,
 }
 
@@ -116,6 +145,7 @@ impl Default for ReplyParser {
 }
 
 impl ReplyParser {
+    /// A parser waiting for a header.
     pub fn new() -> Self {
         Self::default()
     }
@@ -220,6 +250,7 @@ pub struct LineDecoder {
 }
 
 impl LineDecoder {
+    /// A decoder at the start of a connection: nothing held, BOM not yet seen.
     pub fn new() -> Self {
         Self::default()
     }
@@ -228,139 +259,26 @@ impl LineDecoder {
     pub fn push(&mut self, bytes: &[u8]) -> Vec<String> {
         self.decoder.decode_into(bytes, &mut self.fragments);
 
+        // Lines are cut from a moving offset and the consumed front removed
+        // once per read. Removing each line from the front as the original
+        // does is cheap on a QString (Qt 6 moves its start pointer) but moves
+        // the rest of the buffer on a String: a 40,000-line reply arriving in
+        // one read took 1.5 s that way against 10 ms in the original
+        // (docs/performance.md).
         let mut lines = Vec::new();
-        while let Some(position) = self.fragments.find("\r\n") {
-            let line = self.fragments[..position].to_string();
-            self.fragments.drain(..position + 2);
-            lines.push(line);
+        let mut start = 0;
+        while let Some(position) = self.fragments[start..].find("\r\n") {
+            lines.push(self.fragments[start..start + position].to_string());
+            start += position + 2;
         }
+        self.fragments.drain(..start);
         lines
     }
 }
 
 /// The stateful UTF-8 `QTextDecoder` the original reads through, quirks
-/// included, as measured against Qt 6.4:
-///
-/// * a byte that does not start or continue a valid character becomes one
-///   U+FFFD, and decoding restarts at the next byte - so `E2 82 41` is two
-///   replacements and an `A`, not one;
-/// * a sequence cut off by the end of a read is held for the next, provided
-///   every byte so far is a continuation byte (its validity is only judged
-///   once it is complete);
-/// * a held sequence that the next read does not complete validly becomes one
-///   U+FFFD, and the first byte of that read is lost - decoding resumes at its
-///   second byte, whatever went wrong;
-/// * a byte order mark is dropped only as the very first character.
-#[derive(Debug, Default, Clone)]
-pub struct QtUtf8Decoder {
-    held: Vec<u8>,
-    header_done: bool,
-}
-
-fn sequence_length(lead: u8) -> Option<usize> {
-    match lead {
-        0xC2..=0xDF => Some(2),
-        0xE0..=0xEF => Some(3),
-        0xF0..=0xF4 => Some(4),
-        _ => None,
-    }
-}
-
-fn is_continuation(byte: u8) -> bool {
-    (0x80..=0xBF).contains(&byte)
-}
-
-impl QtUtf8Decoder {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    pub fn decode(&mut self, bytes: &[u8]) -> String {
-        let mut out = String::new();
-        self.decode_into(bytes, &mut out);
-        out
-    }
-
-    fn emit(&mut self, c: char, out: &mut String) {
-        if !self.header_done {
-            self.header_done = true;
-            if c == '\u{FEFF}' {
-                return;
-            }
-        }
-        out.push(c);
-    }
-
-    pub fn decode_into(&mut self, bytes: &[u8], out: &mut String) {
-        let mut i = 0;
-
-        if !self.held.is_empty() {
-            let needed = sequence_length(self.held[0]).expect("only a valid lead is held");
-            let mut sequence = std::mem::take(&mut self.held);
-            let mut failed = false;
-            while sequence.len() < needed && i < bytes.len() {
-                if !is_continuation(bytes[i]) {
-                    failed = true;
-                    break;
-                }
-                sequence.push(bytes[i]);
-                i += 1;
-            }
-            if !failed && sequence.len() < needed {
-                self.held = sequence;
-                return;
-            }
-            match (!failed)
-                .then(|| std::str::from_utf8(&sequence).ok())
-                .flatten()
-            {
-                Some(text) => {
-                    let c = text.chars().next().expect("one character");
-                    self.emit(c, out);
-                }
-                None => {
-                    self.emit('\u{FFFD}', out);
-                    i = 1.min(bytes.len());
-                }
-            }
-        }
-
-        while i < bytes.len() {
-            let byte = bytes[i];
-            if byte < 0x80 {
-                self.emit(byte as char, out);
-                i += 1;
-                continue;
-            }
-            let Some(needed) = sequence_length(byte) else {
-                self.emit('\u{FFFD}', out);
-                i += 1;
-                continue;
-            };
-            let available = bytes.len() - i;
-            if available < needed {
-                if bytes[i + 1..].iter().all(|b| is_continuation(*b)) {
-                    self.held = bytes[i..].to_vec();
-                    return;
-                }
-                self.emit('\u{FFFD}', out);
-                i += 1;
-                continue;
-            }
-            match std::str::from_utf8(&bytes[i..i + needed]) {
-                Ok(text) => {
-                    let c = text.chars().next().expect("one character");
-                    self.emit(c, out);
-                    i += needed;
-                }
-                Err(_) => {
-                    self.emit('\u{FFFD}', out);
-                    i += 1;
-                }
-            }
-        }
-    }
-}
+/// included (see [`qtcompat::Utf8Decoder`]).
+pub use qtcompat::Utf8Decoder as QtUtf8Decoder;
 
 #[cfg(test)]
 mod tests {

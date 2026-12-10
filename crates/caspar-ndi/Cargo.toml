@@ -17,3 +17,11 @@ playback = ["dep:cpal"]
 libloading = "0.8"
 log = "0.4"
 cpal = { version = "0.15", optional = true }
+
+[dev-dependencies]
+criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
+caspar-perf = { path = "../caspar-perf" }
+
+[[bench]]
+name = "scale"
+harness = false

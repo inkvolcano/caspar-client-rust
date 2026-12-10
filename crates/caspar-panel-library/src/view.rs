@@ -36,12 +36,33 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
     pub fn ui(&mut self, ui: &mut Ui) {
         self.load_once();
 
-        self.header_ui(ui);
         if self.collapsed {
+            self.header_ui(ui);
             return;
         }
 
-        self.channel_row_ui(ui);
+        // Keyboard order follows LibraryWidget.ui's <tabstops> (Tools tree,
+        // filter, then the other trees), then the device filter, then what
+        // the constructor adds in its order: the CH and L spin boxes and the
+        // ≡ menu button. The sort combo is Qt::NoFocus. egui tabs in the
+        // order widgets register, so the header's and the channel row's
+        // space is reserved here and they are drawn last.
+        let header = ui
+            .allocate_exact_size(
+                Vec2::new(ui.available_width(), HEADER_ROW_HEIGHT),
+                Sense::hover(),
+            )
+            .0;
+        ui.separator();
+        let channel_row = ui
+            .allocate_exact_size(
+                Vec2::new(ui.available_width(), CHANNEL_ROW_HEIGHT),
+                Sense::hover(),
+            )
+            .0;
+        if self.page == Page::Tools {
+            self.tree_stop(ui, Page::Tools);
+        }
 
         // The filter row sits at the bottom; the tool box takes what is left.
         let filter_row_height = HEADER_HEIGHT + ui.spacing().item_spacing.y * 2.0;
@@ -51,10 +72,54 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         });
 
         self.filter_row_ui(ui);
+        ui.scope_builder(egui::UiBuilder::new().max_rect(channel_row), |ui| {
+            self.channel_row_ui(ui);
+        });
+        ui.scope_builder(egui::UiBuilder::new().max_rect(header), |ui| {
+            self.header_row_ui(ui);
+        });
         self.keyboard(ui);
     }
 
+    /// The open tree's single keyboard stop. Rows are not Tab stops of their
+    /// own (a QTreeWidget is one), so the tree registers one focusable widget
+    /// over its last drawn area.
+    fn tree_stop(&mut self, ui: &mut Ui, page: Page) {
+        let id = tree_focus_id(page);
+        let rect = ui.ctx().read_response(id).map_or(Rect::NOTHING, |r| r.rect);
+        let rect = if rect.is_positive() {
+            rect
+        } else {
+            self.tree_rect
+        };
+        let response = ui.interact(rect, id, Sense::FOCUSABLE);
+        if response.gained_focus() {
+            self.focus = Some(page);
+        }
+        if response.lost_focus() {
+            self.focus = None;
+        }
+        if response.has_focus() {
+            ui.memory_mut(|m| {
+                m.set_focus_lock_filter(
+                    id,
+                    egui::EventFilter {
+                        horizontal_arrows: true,
+                        vertical_arrows: true,
+                        tab: false,
+                        escape: false,
+                    },
+                )
+            });
+        }
+    }
+
     fn header_ui(&mut self, ui: &mut Ui) {
+        self.header_row_ui(ui);
+        ui.separator();
+    }
+
+    fn header_row_ui(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
             ui.strong("Library");
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -67,32 +132,42 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                 });
             });
         });
-        ui.separator();
     }
 
     fn channel_row_ui(&mut self, ui: &mut Ui) {
-        ui.horizontal(|ui| {
-            ui.label(
-                egui::RichText::new("Default")
-                    .color(DEFAULT_LABEL)
-                    .size(11.0),
-            );
-            ui.label("CH");
-            let mut channel = self.drop_channel;
-            if ui
-                .add(egui::DragValue::new(&mut channel).range(1..=99))
-                .changed()
-            {
-                self.set_drop_channel(channel);
-            }
-            ui.label("L");
-            let mut layer = self.drop_videolayer;
-            if ui
-                .add(egui::DragValue::new(&mut layer).range(1..=999))
-                .changed()
-            {
-                self.set_drop_videolayer(layer);
-            }
+        // channelRow: margins 2, spacing 4; spin boxes fixed at 45x22 and
+        // 50x22 (LibraryWidget.cpp).
+        egui::Frame::NONE.inner_margin(2).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                ui.label(
+                    egui::RichText::new("Default")
+                        .color(DEFAULT_LABEL)
+                        .size(11.0),
+                );
+                ui.label("CH");
+                let mut channel = self.drop_channel;
+                if ui
+                    .add_sized(
+                        CHANNEL_SPIN_SIZE,
+                        egui::DragValue::new(&mut channel).range(1..=99),
+                    )
+                    .changed()
+                {
+                    self.set_drop_channel(channel);
+                }
+                ui.label("L");
+                let mut layer = self.drop_videolayer;
+                if ui
+                    .add_sized(
+                        LAYER_SPIN_SIZE,
+                        egui::DragValue::new(&mut layer).range(1..=999),
+                    )
+                    .changed()
+                {
+                    self.set_drop_videolayer(layer);
+                }
+            })
         });
     }
 
@@ -105,7 +180,8 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             let open = self.page == page;
             let (rect, response) = ui.allocate_exact_size(
                 Vec2::new(ui.available_width(), HEADER_HEIGHT),
-                Sense::click(),
+                // QToolBoxButton is Qt::NoFocus: not a Tab stop.
+                Sense::CLICK,
             );
             let visuals = ui.style().interact_selectable(&response, open);
             ui.painter().rect_filled(rect, 2.0, visuals.weak_bg_fill);
@@ -121,10 +197,11 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             }
 
             if open {
-                ui.allocate_ui(Vec2::new(ui.available_width(), content_height), |ui| {
+                let inner = ui.allocate_ui(Vec2::new(ui.available_width(), content_height), |ui| {
                     ui.set_min_height(content_height);
                     self.tree_ui(ui, page);
                 });
+                self.tree_rect = inner.response.rect;
             }
         }
     }
@@ -189,6 +266,9 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                 }
             });
 
+        if clicked.is_some() || double_clicked.is_some() || secondary.is_some() {
+            ui.memory_mut(|m| m.request_focus(tree_focus_id(page)));
+        }
         if let Some((row, modifiers)) = clicked {
             self.click(page, row, modifiers);
         }
@@ -239,8 +319,9 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             0.0
         };
 
+        // Rows are not Tab stops; the tree is one (see `tree_stop`).
         let sense = if enabled {
-            Sense::click_and_drag()
+            Sense::CLICK | Sense::DRAG
         } else {
             Sense::hover()
         };
@@ -334,13 +415,16 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
 
     fn filter_row_ui(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
-            let reserved = DEVICE_FILTER_WIDTH + 130.0 + 24.0 + ui.spacing().item_spacing.x * 3.0;
+            let reserved = DEVICE_FILTER_WIDTH + 130.0 + ui.spacing().item_spacing.x * 2.0;
             let width = (ui.available_width() - reserved).max(60.0);
-            let response = ui.add(
-                egui::TextEdit::singleline(&mut self.filter)
-                    .hint_text("Filter the Library")
-                    .desired_width(width),
-            );
+            // clearButtonEnabled: the clear button sits inside the field. It
+            // only empties the box; as in the original, the lists change
+            // when Enter is pressed.
+            let response =
+                caspar_common::line_edit::line_edit_with_clear(ui, &mut self.filter, |edit| {
+                    edit.hint_text("Filter the Library").desired_width(width)
+                })
+                .response;
             if self.filter_highlighted {
                 ui.painter().rect_stroke(
                     response.rect,
@@ -355,20 +439,23 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                 self.filter_library();
             }
-            // The clear button only empties the box; as in the original, the
-            // lists change when Enter is pressed.
-            if ui
-                .add_enabled(
-                    !self.filter.is_empty(),
-                    egui::Button::new("\u{2715}").small(),
-                )
-                .clicked()
-            {
-                self.filter.clear();
+            if self.page != Page::Tools {
+                self.tree_stop(ui, self.page);
             }
 
             let mut sort = self.sort_by;
-            egui::ComboBox::from_id_salt("caspar-library-sort")
+            // comboBoxSort->setFocusPolicy(Qt::NoFocus): when Tab lands on
+            // the combo, pass it on before the combo registers this frame.
+            if let Some(id) = self.sort_combo_id {
+                let via = ui.memory(|m| m.has_focus(id).then(|| m.focused_via()).flatten());
+                if let Some(
+                    direction @ (egui::FocusDirection::Next | egui::FocusDirection::Previous),
+                ) = via
+                {
+                    ui.memory_mut(|m| m.move_focus(direction));
+                }
+            }
+            let sort_response = egui::ComboBox::from_id_salt("caspar-library-sort")
                 .width(130.0)
                 .selected_text(sort.label())
                 .show_ui(ui, |ui| {
@@ -378,6 +465,12 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                 })
                 .response
                 .on_hover_text(SORT_TOOLTIP);
+            // comboBoxSort->setFocusPolicy(Qt::NoFocus): Tab passes over it.
+            self.sort_combo_id = Some(sort_response.id);
+            if sort_response.has_focus() {
+                // Pass the focus on next frame.
+                ui.ctx().request_repaint();
+            }
             if sort != self.sort_by {
                 self.set_sort(sort);
             }
@@ -417,7 +510,12 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
 
     fn keyboard(&mut self, ui: &mut Ui) {
         let Some(page) = self.focus else { return };
-        if page != self.page || ui.ctx().memory(|m| m.focused().is_some()) {
+        let tree = tree_focus_id(page);
+        if page != self.page
+            || ui
+                .ctx()
+                .memory(|m| m.focused().is_some_and(|id| id != tree))
+        {
             return;
         }
         let (up, down, delete) = ui.input(|i| {
@@ -436,5 +534,97 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         if delete {
             self.delete_key(page);
         }
+    }
+}
+
+/// Height of the header row: the 22x22 ≡ button.
+const HEADER_ROW_HEIGHT: f32 = 22.0;
+/// Height of the CH/L row: 22 px spin boxes plus the row's 2 px margins.
+const CHANNEL_ROW_HEIGHT: f32 = 26.0;
+/// `spinCh->setFixedSize(45, 22)`.
+pub const CHANNEL_SPIN_SIZE: Vec2 = Vec2::new(45.0, 22.0);
+/// `spinLayer->setFixedSize(50, 22)`.
+pub const LAYER_SPIN_SIZE: Vec2 = Vec2::new(50.0, 22.0);
+
+/// The keyboard stop of `page`'s tree.
+pub(crate) fn tree_focus_id(page: Page) -> egui::Id {
+    egui::Id::NULL.with(("caspar-library-tree", page.tree_name()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mock::MockViewModel;
+
+    fn frame(
+        ctx: &egui::Context,
+        panel: &mut LibraryPanel<MockViewModel>,
+        events: Vec<egui::Event>,
+    ) -> Option<(egui::Id, Rect)> {
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(
+                egui::Pos2::ZERO,
+                Vec2::new(400.0, 700.0),
+            )),
+            events,
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| panel.ui(ui));
+        output.textures_delta.clear();
+        // The repaint egui asks for when focus is passed on.
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| panel.ui(ui));
+        output.textures_delta.clear();
+        let focused = ctx.memory(|m| m.focused())?;
+        Some((focused, ctx.read_response(focused)?.rect))
+    }
+
+    fn tab() -> egui::Event {
+        egui::Event::Key {
+            key: egui::Key::Tab,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    #[test]
+    fn tab_starts_at_the_tools_tree_then_the_filter_then_the_spin_boxes_last() {
+        let ctx = egui::Context::default();
+        let mut panel = LibraryPanel::new(MockViewModel::new());
+        frame(&ctx, &mut panel, Vec::new());
+        frame(&ctx, &mut panel, Vec::new());
+
+        // From nothing focused, Tab lands on the Tools tree, not on the
+        // channel spin box at the top or a tool box header.
+        let (first, _) = frame(&ctx, &mut panel, vec![tab()]).expect("focus");
+        assert_eq!(first, tree_focus_id(Page::Tools));
+        assert_eq!(panel.focus, Some(Page::Tools));
+
+        // Then the filter, at the bottom.
+        let (_, filter) = frame(&ctx, &mut panel, vec![tab()]).expect("focus");
+        assert!(filter.top() > 500.0, "{filter:?}");
+        assert_eq!(panel.focus, None);
+
+        // Keep tabbing: the 45x22 and 50x22 spin boxes, then the ≡ button,
+        // come last; the sort combo is skipped.
+        let mut sizes = Vec::new();
+        for _ in 0..8 {
+            let Some((id, rect)) = frame(&ctx, &mut panel, vec![tab()]) else {
+                break;
+            };
+            if id == tree_focus_id(Page::Tools) {
+                break;
+            }
+            sizes.push(rect.size());
+        }
+        let n = sizes.len();
+        assert!(n >= 3, "{sizes:?}");
+        assert_eq!(sizes[n - 3], CHANNEL_SPIN_SIZE);
+        assert_eq!(sizes[n - 2], LAYER_SPIN_SIZE);
+        assert!(
+            !sizes.iter().any(|s| s.x >= 130.0),
+            "sort combo in {sizes:?}"
+        );
     }
 }

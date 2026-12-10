@@ -20,7 +20,7 @@ use std::io::Cursor;
 use base64::Engine;
 use image::{DynamicImage, ImageFormat, ImageReader};
 
-use crate::qt_extra::trimmed;
+use qtcompat::string::trimmed;
 
 pub const MAX_SIDE: u32 = 480;
 

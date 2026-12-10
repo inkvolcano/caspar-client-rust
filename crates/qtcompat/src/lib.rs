@@ -10,7 +10,22 @@
 //! Every function in this crate is checked against the real Qt by the oracle in
 //! `oracle/`, which compiles the original C++ and prints what it produces.
 
+#![deny(missing_docs)]
+
 use std::cmp::Ordering;
+
+pub mod color;
+pub mod file_info;
+pub mod percent;
+pub mod qchar;
+mod qchar_tables;
+pub mod string;
+#[cfg(feature = "url")]
+pub mod url;
+pub mod utf8;
+
+pub use string::Utf16Key;
+pub use utf8::{from_utf8, Utf8Decoder};
 
 /// `QString::arg(double)` with its defaults: `%g` with six significant digits.
 ///
@@ -97,25 +112,9 @@ pub fn compare_utf16(left: &str, right: &str) -> Ordering {
 }
 
 /// `QString::compare(a, b, Qt::CaseInsensitive)`: code units compared after
-/// folding each one's case.
+/// case folding with Qt's own tables (see [`string::compare_case_insensitive`]).
 pub fn compare_case_insensitive(left: &str, right: &str) -> Ordering {
-    let fold = |unit: u16| -> u32 {
-        // Qt folds per UTF-16 unit with its own tables; for every character it
-        // can fold that is the simple lowercase mapping.
-        match char::from_u32(unit as u32) {
-            Some(c) => {
-                let mut lower = c.to_lowercase();
-                match (lower.next(), lower.next()) {
-                    (Some(l), None) => l as u32,
-                    _ => c as u32,
-                }
-            }
-            None => unit as u32,
-        }
-    };
-    left.encode_utf16()
-        .map(fold)
-        .cmp(right.encode_utf16().map(fold))
+    string::compare_case_insensitive(left, right)
 }
 
 /// `QString::toLongLong(&ok)` in base 10: surrounding whitespace allowed, a
@@ -131,6 +130,11 @@ pub fn to_long_long(text: &str) -> Option<i64> {
 /// `QString::toInt(&ok)` in base 10.
 pub fn to_int(text: &str) -> Option<i32> {
     to_long_long(text).and_then(|v| i32::try_from(v).ok())
+}
+
+/// `QString::toInt()` with no `ok`: 0 for anything that is not a number.
+pub fn to_int_or_zero(text: &str) -> i32 {
+    to_int(text).unwrap_or(0)
 }
 
 /// `QString::toDouble(&ok)`.
@@ -198,6 +202,47 @@ mod tests {
         assert_eq!(checksum(b"123456789"), 36974);
         assert_eq!(checksum(b""), 0);
         assert_eq!(checksum(b"test.mov"), 37730);
+    }
+
+    #[test]
+    fn case_insensitive_ascii_fast_path_agrees_with_the_full_comparison() {
+        let words = [
+            "",
+            "a",
+            "A",
+            "ab",
+            "aB",
+            "Ab",
+            "abc",
+            "Café",
+            "CAFÉ",
+            "cafe",
+            "café x",
+            "Über",
+            "über",
+            "uber",
+            "テロップ",
+            "テロップ 2",
+            "\u{212A}elvin",
+            "kelvin",
+            "KELVIN",
+            "z",
+            "Z~",
+            "z_",
+            "[",
+            "`",
+            "\u{1F3AC} clip",
+            "\u{FF41}",
+        ];
+        for l in words {
+            for r in words {
+                assert_eq!(
+                    compare_case_insensitive(l, r),
+                    crate::qchar::folded(l).cmp(&crate::qchar::folded(r)),
+                    "{l:?} vs {r:?}"
+                );
+            }
+        }
     }
 
     #[test]

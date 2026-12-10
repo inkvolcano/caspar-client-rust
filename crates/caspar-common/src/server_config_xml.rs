@@ -1,0 +1,453 @@
+//! `Common/ServerConfigXml.h`: `casparcg.config` as a tree the config editor
+//! can change and write back without losing anything it does not understand.
+//!
+//! The server ignores unknown elements, so a config often carries settings of
+//! a newer server, notes, whole commented-out channels. All of it is kept:
+//! elements, attributes and comments in their order, including the comments
+//! before and after `<configuration>`. Only whitespace is not: the file is
+//! written back with four-space indents.
+//!
+//! The tree is shared and mutable with parent links, as the original's
+//! `shared_ptr<Node>` with a raw parent pointer is: [`NodePtr`] is an
+//! `Rc<RefCell<Node>>` and the parent a `Weak`. Functions that accept a null
+//! `NodePtr` in the original take an `Option<&NodePtr>` here.
+
+use crate::xml_stream::{Reader, Token};
+use std::cell::RefCell;
+use std::rc::{Rc, Weak};
+
+pub type NodePtr = Rc<RefCell<Node>>;
+
+/// `ServerConfigXml::Node`.
+#[derive(Debug, Default)]
+pub struct Node {
+    pub comment: bool,
+    /// Element name; empty for a comment.
+    pub name: String,
+    /// In file order.
+    pub attributes: Vec<(String, String)>,
+    /// A leaf's text, or the comment's.
+    pub text: String,
+    /// Elements and comments, in file order.
+    pub children: Vec<NodePtr>,
+    pub parent: Weak<RefCell<Node>>,
+}
+
+/// `ServerConfigXml::Document`.
+#[derive(Debug, Default)]
+pub struct Document {
+    pub ok: bool,
+    pub error: String,
+    pub error_line: usize,
+    /// Comments before the root element.
+    pub before: Vec<NodePtr>,
+    pub root: Option<NodePtr>,
+    /// Comments after it.
+    pub after: Vec<NodePtr>,
+}
+
+/// `ServerConfigXml::makeElement`.
+pub fn make_element(name: &str, text: &str) -> NodePtr {
+    Rc::new(RefCell::new(Node {
+        name: name.to_string(),
+        text: text.to_string(),
+        ..Node::default()
+    }))
+}
+
+fn make_comment(text: &str) -> NodePtr {
+    Rc::new(RefCell::new(Node {
+        comment: true,
+        text: text.to_string(),
+        ..Node::default()
+    }))
+}
+
+/// `ServerConfigXml::appendChild`.
+pub fn append_child(parent: &NodePtr, child: &NodePtr) {
+    child.borrow_mut().parent = Rc::downgrade(parent);
+    parent.borrow_mut().children.push(child.clone());
+}
+
+/// `ServerConfigXml::elements`: elements only, of one name unless `name` is
+/// empty, in order.
+pub fn elements(node: Option<&NodePtr>, name: &str) -> Vec<NodePtr> {
+    let Some(node) = node else {
+        return Vec::new();
+    };
+    node.borrow()
+        .children
+        .iter()
+        .filter(|c| {
+            let c = c.borrow();
+            !c.comment && (name.is_empty() || c.name == name)
+        })
+        .cloned()
+        .collect()
+}
+
+/// `ServerConfigXml::child`: the first element of that name, as the server's
+/// `get()` finds it.
+pub fn child(node: Option<&NodePtr>, name: &str) -> Option<NodePtr> {
+    node?
+        .borrow()
+        .children
+        .iter()
+        .find(|c| {
+            let c = c.borrow();
+            !c.comment && c.name == name
+        })
+        .cloned()
+}
+
+/// `ServerConfigXml::find`: `a/b/c` from `node`; `None` when any step is
+/// missing. An empty path is the node.
+pub fn find(node: Option<&NodePtr>, path: &str) -> Option<NodePtr> {
+    let mut current = node?.clone();
+    for step in path.split('/').filter(|s| !s.is_empty()) {
+        current = child(Some(&current), step)?;
+    }
+    Some(current)
+}
+
+/// `ServerConfigXml::ensure`: [`find`], creating every missing step.
+pub fn ensure(node: &NodePtr, path: &str) -> NodePtr {
+    let mut current = node.clone();
+    for step in path.split('/').filter(|s| !s.is_empty()) {
+        let next = match child(Some(&current), step) {
+            Some(next) => next,
+            None => {
+                let next = make_element(step, "");
+                append_child(&current, &next);
+                next
+            }
+        };
+        current = next;
+    }
+    current
+}
+
+fn attribute_index(node: &Node, name: &str) -> Option<usize> {
+    node.attributes.iter().position(|(n, _)| n == name)
+}
+
+pub fn has_attribute(node: Option<&NodePtr>, name: &str) -> bool {
+    node.is_some_and(|n| attribute_index(&n.borrow(), name).is_some())
+}
+
+/// The attribute's value; empty when it or the node is not there.
+pub fn attribute(node: Option<&NodePtr>, name: &str) -> String {
+    let Some(node) = node else {
+        return String::new();
+    };
+    let node = node.borrow();
+    attribute_index(&node, name).map_or_else(String::new, |i| node.attributes[i].1.clone())
+}
+
+pub fn set_attribute(node: &NodePtr, name: &str, value: &str) {
+    let mut node = node.borrow_mut();
+    match attribute_index(&node, name) {
+        Some(i) => node.attributes[i].1 = value.to_string(),
+        None => node.attributes.push((name.to_string(), value.to_string())),
+    }
+}
+
+pub fn remove_attribute(node: &NodePtr, name: &str) {
+    let mut node = node.borrow_mut();
+    if let Some(i) = attribute_index(&node, name) {
+        node.attributes.remove(i);
+    }
+}
+
+pub fn is_empty_element(node: &NodePtr) -> bool {
+    let node = node.borrow();
+    node.children.is_empty() && node.attributes.is_empty() && node.text.trim().is_empty()
+}
+
+fn remove_from(parent: &NodePtr, node: &Node) {
+    let mut parent = parent.borrow_mut();
+    if let Some(i) = parent
+        .children
+        .iter()
+        .position(|c| std::ptr::eq(c.as_ptr(), node))
+    {
+        parent.children.remove(i);
+    }
+}
+
+/// `ServerConfigXml::remove`: takes a node out of its parent.
+pub fn remove(node: &NodePtr) {
+    let Some(parent) = node.borrow().parent.upgrade() else {
+        return;
+    };
+    remove_from(&parent, &node.borrow());
+    node.borrow_mut().parent = Weak::new();
+}
+
+/// `ServerConfigXml::move`: moves an element among the elements of its parent
+/// by `delta` places, carrying it past comments. Whether it moved.
+pub fn move_element(node: &NodePtr, delta: i32) -> bool {
+    let Some(parent) = node.borrow().parent.upgrade() else {
+        return false;
+    };
+    if delta == 0 {
+        return false;
+    }
+    let mut parent = parent.borrow_mut();
+    let mut element_slots = Vec::new();
+    let mut at = None;
+    for (i, c) in parent.children.iter().enumerate() {
+        if c.borrow().comment {
+            continue;
+        }
+        if Rc::ptr_eq(c, node) {
+            at = Some(element_slots.len());
+        }
+        element_slots.push(i);
+    }
+    let Some(at) = at else {
+        return false;
+    };
+    let target = at as i64 + delta as i64;
+    if target < 0 || target >= element_slots.len() as i64 {
+        return false;
+    }
+    let from = element_slots[at];
+    let to = element_slots[target as usize];
+    // QList::move(from, to).
+    let item = parent.children.remove(from);
+    parent.children.insert(to, item);
+    true
+}
+
+/// `ServerConfigXml::value` with `present`: a value by path from an owner
+/// element, `None` when it is not there.
+///
+/// `a/b` is the text of element b, `a/@x` attribute x of element a, `@x` an
+/// attribute of the owner, `.` its own text. Texts are trimmed.
+pub fn lookup(owner: Option<&NodePtr>, path: &str) -> Option<String> {
+    let owner = owner?;
+    if path == "." {
+        return Some(owner.borrow().text.trim().to_string());
+    }
+    if let Some(at) = path.rfind('@') {
+        let element = find(Some(owner), &path[..at]);
+        let name = &path[at + 1..];
+        if !has_attribute(element.as_ref(), name) {
+            return None;
+        }
+        return Some(attribute(element.as_ref(), name));
+    }
+    let element = find(Some(owner), path)?;
+    let text = element.borrow().text.trim().to_string();
+    Some(text)
+}
+
+/// `ServerConfigXml::value`: [`lookup`], empty when it is not there.
+pub fn value(owner: Option<&NodePtr>, path: &str) -> String {
+    lookup(owner, path).unwrap_or_default()
+}
+
+/// `ServerConfigXml::setValue`: sets a value by the same paths.
+///
+/// An empty value removes the element or attribute (the server reads an empty
+/// element as an empty string rather than its default) and then the groups it
+/// leaves empty, up to the owner. `keep_groups` leaves those groups alone: an
+/// empty `<vanc/>` still turns VANC on.
+pub fn set_value(owner: &NodePtr, path: &str, text: &str, keep_groups: bool) {
+    let value = text.trim();
+
+    if path == "." {
+        owner.borrow_mut().text = value.to_string();
+        return;
+    }
+
+    let leaf: NodePtr;
+    if let Some(at) = path.rfind('@') {
+        let element_path = &path[..at];
+        let name = &path[at + 1..];
+        if value.is_empty() {
+            let Some(found) = find(Some(owner), element_path) else {
+                return;
+            };
+            remove_attribute(&found, name);
+            leaf = found;
+        } else {
+            set_attribute(&ensure(owner, element_path), name, value);
+            return;
+        }
+    } else if !value.is_empty() {
+        ensure(owner, path).borrow_mut().text = value.to_string();
+        return;
+    } else {
+        let Some(found) = find(Some(owner), path) else {
+            return;
+        };
+        let has_parent = found.borrow().parent.upgrade().is_some();
+        if has_parent && !Rc::ptr_eq(&found, owner) {
+            found.borrow_mut().text.clear();
+            let bare = {
+                let f = found.borrow();
+                f.children.is_empty() && f.attributes.is_empty()
+            };
+            if bare {
+                let mut parent = found.borrow().parent.upgrade();
+                remove(&found);
+                // Walk up through groups left empty.
+                while let Some(p) = parent.clone() {
+                    let up = p.borrow().parent.upgrade();
+                    let empty = {
+                        let n = p.borrow();
+                        n.children.is_empty() && n.attributes.is_empty() && n.text.trim().is_empty()
+                    };
+                    if keep_groups || Rc::ptr_eq(&p, owner) || !empty || up.is_none() {
+                        break;
+                    }
+                    let up = up.unwrap();
+                    remove_from(&up, &p.borrow());
+                    parent = Some(up);
+                }
+            }
+        }
+        return;
+    }
+
+    // An attribute was removed: drop its element if that left it empty and it
+    // is not the owner.
+    if !keep_groups && !Rc::ptr_eq(&leaf, owner) && is_empty_element(&leaf) {
+        remove(&leaf);
+    }
+}
+
+/// `ServerConfigXml::parse`.
+pub fn parse(xml: &str) -> Document {
+    let mut document = Document::default();
+    let mut reader = Reader::new(xml);
+    let mut stack: Vec<NodePtr> = Vec::new();
+
+    loop {
+        let token = match reader.next_token() {
+            Ok(Some(token)) => token,
+            Ok(None) => break,
+            Err(error) => {
+                document.error = error.message;
+                document.error_line = error.line;
+                return document;
+            }
+        };
+        match token {
+            Token::StartElement {
+                name, attributes, ..
+            } => {
+                let node = make_element(&name, "");
+                node.borrow_mut().attributes = attributes;
+                match stack.last() {
+                    None => {
+                        // Unreachable with Qt's reader, which reports a second
+                        // root as extra content first; kept as the original has it.
+                        if document.root.is_some() {
+                            document.error = "More than one root element.".into();
+                            return document;
+                        }
+                        document.root = Some(node.clone());
+                    }
+                    Some(parent) => append_child(parent, &node),
+                }
+                stack.push(node);
+            }
+            Token::EndElement => {
+                if let Some(node) = stack.pop() {
+                    let trimmed = node.borrow().text.trim().to_string();
+                    node.borrow_mut().text = trimmed;
+                }
+            }
+            Token::Characters { text, whitespace } => {
+                if let Some(node) = stack.last() {
+                    if !whitespace {
+                        node.borrow_mut().text.push_str(&text);
+                    }
+                }
+            }
+            Token::Comment(text) => {
+                let node = make_comment(&text);
+                match stack.last() {
+                    Some(parent) => append_child(parent, &node),
+                    None if document.root.is_none() => document.before.push(node),
+                    None => document.after.push(node),
+                }
+            }
+        }
+    }
+
+    if document.root.is_none() {
+        document.error = "The file holds no XML element.".into();
+        return document;
+    }
+    document.ok = true;
+    document
+}
+
+/// `ServerConfigXml::escapeText`.
+pub fn escape_text(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}
+
+/// `ServerConfigXml::escapeAttribute`.
+pub fn escape_attribute(text: &str) -> String {
+    escape_text(text).replace('"', "&quot;")
+}
+
+fn write_node(out: &mut String, node: &NodePtr, depth: usize) {
+    let indent = " ".repeat(depth * 4);
+    let node = node.borrow();
+
+    if node.comment {
+        out.push_str(&format!("{indent}<!--{}-->\n", node.text));
+        return;
+    }
+
+    let mut open = format!("<{}", node.name);
+    for (name, value) in &node.attributes {
+        open.push_str(&format!(" {}=\"{}\"", name, escape_attribute(value)));
+    }
+
+    if node.children.is_empty() {
+        if node.text.is_empty() {
+            out.push_str(&format!("{indent}{open} />\n"));
+        } else {
+            out.push_str(&format!(
+                "{indent}{open}>{}</{}>\n",
+                escape_text(&node.text),
+                node.name
+            ));
+        }
+        return;
+    }
+
+    out.push_str(&format!("{indent}{open}>\n"));
+    if !node.text.is_empty() {
+        out.push_str(&format!("{indent}    {}\n", escape_text(&node.text)));
+    }
+    for child in &node.children {
+        write_node(out, child, depth + 1);
+    }
+    out.push_str(&format!("{indent}</{}>\n", node.name));
+}
+
+/// `ServerConfigXml::write`.
+pub fn write(document: &Document) -> String {
+    let mut out = String::from("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n");
+    for node in &document.before {
+        write_node(&mut out, node, 0);
+    }
+    if let Some(root) = &document.root {
+        write_node(&mut out, root, 0);
+    }
+    for node in &document.after {
+        out.push('\n');
+        write_node(&mut out, node, 0);
+    }
+    out
+}

@@ -6,9 +6,9 @@
 
 use std::io::Read;
 
-use crate::qt::idna::to_ace;
-use crate::qt::ip::is_host_address;
-use crate::qt::url::QUrl;
+use qtcompat::url::idna::to_ace;
+use qtcompat::url::ip::is_host_address;
+use qtcompat::url::QUrl;
 
 /// What a Windows or macOS build of the client (official Qt 6.5 binaries,
 /// zlib only) advertises. Linux distribution builds of Qt with brotli/zstd
@@ -559,9 +559,12 @@ pub fn decompress(encoding: &str, data: &[u8]) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// `QString::fromUtf8` on the body.
+/// `QString::fromUtf8` on the body: a byte-order mark at the start is
+/// dropped, and every byte of a broken sequence becomes its own U+FFFD (Rust's
+/// lossy decoding gives one U+FFFD per broken sequence). Checked against Qt by
+/// oracle/open_from_url.
 pub fn body_text(body: &[u8]) -> String {
-    String::from_utf8_lossy(body).into_owned()
+    qtcompat::from_utf8(body)
 }
 
 #[cfg(test)]
@@ -572,7 +575,7 @@ mod tests {
     fn get_request_bytes_match_qt() {
         // captured from the C++ client (Qt 6) by the oracle server
         let mut url = QUrl::parse("http://127.0.0.1:18080/a b/ä");
-        let mut q = crate::qt::query::UrlQuery::new();
+        let mut q = qtcompat::url::query::UrlQuery::new();
         q.add_query_item("name", "Hello World");
         q.add_query_item("ü", "x+y");
         url.set_url_query(&q);
