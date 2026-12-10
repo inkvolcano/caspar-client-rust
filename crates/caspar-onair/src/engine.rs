@@ -43,6 +43,15 @@ pub enum Output<K> {
     Progress { item: K, duration_ms: Option<i32> },
     /// A movie reported its position (`PlaybackProgressEvent`).
     MovieProgress { item: K, update: MovieOscUpdate },
+    /// `RundownMovieWidget::setFrozen`: the clip's time stood still while
+    /// it played (`on`), or moved again or stopped (`!on`). `device` and
+    /// `channel` are the item's server and effective channel.
+    Frozen {
+        item: K,
+        device: String,
+        channel: i32,
+        on: bool,
+    },
     /// What a control item asks for besides AMCP: GPO, OSC, HTTP, a
     /// program, a key press.
     Control { item: K, effect: ControlEffect },
@@ -60,6 +69,7 @@ struct Slot {
     device: String,
     auto_loop: AutoLoop,
     osc: MovieOsc,
+    frozen: FrozenWatch,
     /// A movie's current run: its `Movie::runs` count and when it started.
     run: Option<MovieRun>,
 }
@@ -70,6 +80,33 @@ struct Slot {
 struct MovieRun {
     count: u64,
     started_ms: u64,
+}
+
+/// `RundownMovieWidget`'s `lastTime`, `lastTimeChange` and `frozen`.
+#[derive(Debug, Clone, PartialEq)]
+struct FrozenWatch {
+    last_time: f64,
+    /// When the time last moved; `None` before any OSC time arrived.
+    last_change: Option<u64>,
+    /// `fileModel.getTotalTime()` as last reported.
+    total: f64,
+    frozen: bool,
+    /// What the layer's last name message said: `Some(true)` while it
+    /// plays this item's file. Times count only then, so another file on
+    /// the same layer neither freezes nor thaws this row.
+    own_file: Option<bool>,
+}
+
+impl Default for FrozenWatch {
+    fn default() -> Self {
+        FrozenWatch {
+            last_time: -1.0,
+            last_change: None,
+            total: 0.0,
+            frozen: false,
+            own_file: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -124,6 +161,7 @@ impl<K: Copy + Ord> Engine<K> {
                         auto_loop: AutoLoop::new(),
                         osc: MovieOsc::default(),
                         run: None,
+                        frozen: FrozenWatch::default(),
                     },
                 );
             }
@@ -212,6 +250,7 @@ impl<K: Copy + Ord> Engine<K> {
                     TimerKind::AutoLoopTick => {
                         self.auto_loop_tick(fired.item, fired.due_ms, env, now_ms, &mut out)
                     }
+                    TimerKind::FrozenCheck => self.check_frozen(fired.item, env, now_ms, &mut out),
                     kind => {
                         self.with_item(fired.item, env, now_ms, &mut out, |item, ctx, outside| {
                             Some(item.fire(kind, ctx, outside))
@@ -232,6 +271,44 @@ impl<K: Copy + Ord> Engine<K> {
             }
         }
         out
+    }
+
+    /// `RundownMovieWidget::checkFrozen`: frozen when the time has stood
+    /// still for the alarm time while playing; looked at again every second
+    /// while frozen, so a stop or a pause clears it.
+    fn check_frozen(&mut self, key: K, env: &dyn Env, now_ms: u64, out: &mut Vec<Output<K>>) {
+        let Some(Slot {
+            item: PlayItem::Movie(movie),
+            device,
+            frozen: watch,
+            ..
+        }) = self.slots.get_mut(&key)
+        else {
+            return;
+        };
+        // The rules take 0 as "never moved"; the engine's clock starts at 0,
+        // so both times are counted from 1.
+        let now = caspar_common::frozen_rules::is_frozen(
+            now_ms as i64 + 1,
+            watch.last_change.map_or(0, |at| at as i64 + 1),
+            watch.last_time,
+            watch.total,
+            movie.state.playing,
+            movie.state.paused,
+            env.settings().frozen_after_ms,
+        );
+        if now != watch.frozen {
+            watch.frozen = now;
+            out.push(Output::Frozen {
+                item: key,
+                device: device.clone(),
+                channel: movie.command.channel,
+                on: now,
+            });
+        }
+        if watch.frozen {
+            self.timers.start(key, TimerKind::FrozenCheck, now_ms, 1000);
+        }
     }
 
     fn auto_loop_tick(
@@ -428,6 +505,9 @@ impl<K: Copy + Ord> Engine<K> {
     /// complete this is `updateOscWidget`: the movie reports that it has
     /// started, and later that it is about to end, to the autoplay chain.
     ///
+    /// A time that moved clears a frozen clip and looks again after the
+    /// alarm time (`timeSubscriptionReceived`).
+    ///
     /// A set that says the clip has played longer than it has been since
     /// the item's PLAY went out is of an earlier run of the same file
     /// (`osc::from_this_run`): it still shows as progress, as in the
@@ -436,9 +516,66 @@ impl<K: Copy + Ord> Engine<K> {
         &mut self,
         key: K,
         message: crate::osc::MovieOscMessage,
+        env: &dyn Env,
         now_ms: u64,
     ) -> Vec<Output<K>> {
         let mut out = Vec::new();
+        let Some(Slot {
+            item: PlayItem::Movie(movie),
+            device,
+            frozen: watch,
+            ..
+        }) = self.slots.get_mut(&key)
+        else {
+            return out;
+        };
+        // `timeSubscriptionReceived`: the time message on its own, counted
+        // while the layer names this item's file (`osc::names_file`).
+        if let crate::osc::MovieOscMessage::Name(name) = &message {
+            let own = crate::osc::names_file(name, &movie.command.video_name);
+            watch.own_file = Some(own);
+            if !own {
+                // Another file took the layer: this clip is not on air there
+                // to freeze.
+                self.timers.stop(key, TimerKind::FrozenCheck);
+                watch.last_change = None;
+                watch.last_time = -1.0;
+                if watch.frozen {
+                    watch.frozen = false;
+                    out.push(Output::Frozen {
+                        item: key,
+                        device: device.clone(),
+                        channel: movie.command.channel,
+                        on: false,
+                    });
+                }
+            }
+        }
+        if let (crate::osc::MovieOscMessage::Time { time, total }, Some(true)) =
+            (&message, watch.own_file)
+        {
+            let (time, total) = (*time, *total);
+            watch.total = total;
+            if time != watch.last_time {
+                watch.last_time = time;
+                watch.last_change = Some(now_ms);
+                if watch.frozen {
+                    watch.frozen = false;
+                    out.push(Output::Frozen {
+                        item: key,
+                        device: device.clone(),
+                        channel: movie.command.channel,
+                        on: false,
+                    });
+                }
+                self.timers.start(
+                    key,
+                    TimerKind::FrozenCheck,
+                    now_ms,
+                    env.settings().frozen_after_ms,
+                );
+            }
+        }
         let Some(Slot {
             item: PlayItem::Movie(movie),
             osc,

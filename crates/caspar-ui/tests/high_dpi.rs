@@ -58,8 +58,10 @@ fn collect(shape: &Shape, clip: Rect, texts: &mut BTreeMap<String, Vec<Rect>>) {
         Shape::Text(t) => {
             let text = t.galley.text().trim().to_string();
             let rect = t.galley.rect.translate(t.pos.to_vec2());
-            // Only what is actually visible.
-            if !text.is_empty() && clip.intersects(rect) {
+            // Only what is actually visible: the middle of the text inside
+            // its clip, so a line cut by the window's edge does not count at
+            // one scale and not the other for a fraction of a point.
+            if !text.is_empty() && clip.contains(rect.center()) {
                 texts.entry(text).or_default().push(rect);
             }
         }
