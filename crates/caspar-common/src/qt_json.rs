@@ -489,11 +489,13 @@ impl Parser<'_> {
 
     fn parse_string(&mut self) -> Parsed<String> {
         let mut units: Vec<u16> = Vec::new();
+        let mut any_escape = false;
         while let Some(c) = self.peek() {
             if c == b'"' {
                 break;
             }
             let ch = if c == b'\\' {
+                any_escape = true;
                 self.escape().ok_or(ParseError::IllegalEscapeSequence)?
             } else {
                 self.utf8_char().ok_or(ParseError::IllegalUtf8String)?
@@ -511,6 +513,12 @@ impl Parser<'_> {
         self.at += 1;
         if self.at >= self.json.len() {
             return Err(ParseError::UnterminatedString);
+        }
+        // A string with no escapes takes Qt's fast path, QString::fromUtf8,
+        // which drops one byte order mark at its start (found by the random
+        // sheets cases, item 176). With an escape anywhere it is kept.
+        if !any_escape && units.first() == Some(&0xFEFF) {
+            units.remove(0);
         }
         Ok(String::from_utf16_lossy(&units))
     }
@@ -715,6 +723,15 @@ mod tests {
             ("[null]", "[null]"),
             ("{\"a\":nul}", "illegal value"),
             ("\u{feff}[1]", "[1]"),
+            // A byte order mark starting a string with no escapes is dropped
+            // (once); with an escape anywhere in the string it stays.
+            ("[\"\u{feff}a\"]", "[\"a\"]"),
+            ("[\"\u{feff}\u{feff}c\"]", "[\"\u{feff}c\"]"),
+            ("[\"\u{feff}\"]", "[\"\"]"),
+            ("[\"x\u{feff}y\"]", "[\"x\u{feff}y\"]"),
+            ("[\"\u{feff}a\\n\"]", "[\"\u{feff}a\\n\"]"),
+            ("[\"\\ufeffb\"]", "[\"\u{feff}b\"]"),
+            ("{\"\u{feff}k\":1}", "{\"k\":1}"),
             ("[-]", "illegal number"),
             ("[1 2]", "missing value separator"),
             ("[1,]", "object is missing after a comma"),
