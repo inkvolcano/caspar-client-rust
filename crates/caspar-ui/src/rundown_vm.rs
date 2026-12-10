@@ -127,6 +127,24 @@ impl SystemClipboard for ShellClipboard {
     }
 }
 
+/// What of a rundown's rows the on-air engine can change, hashed
+/// ([`CoreRundownVm::play_on`]).
+fn row_flags(rundown: &Rundown<Cmd>) -> u64 {
+    // Runs for every tab each frame a movie row hears OSC: a plain fold,
+    // not SipHash.
+    let tree = rundown.tree();
+    let mut hash: u64 = tree.len() as u64;
+    let mut stack: Vec<ItemId> = tree.top_level().to_vec();
+    while let Some(id) = stack.pop() {
+        let node = tree.node(id);
+        let flags =
+            u64::from(node.active) | u64::from(node.used) << 1 | u64::from(node.expanded) << 2;
+        hash = (hash.rotate_left(7) ^ (id.raw() << 3 | flags)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        stack.extend_from_slice(node.children());
+    }
+    hash
+}
+
 /// The rundown panel's view model over the window's rundown tabs.
 pub struct CoreRundownVm {
     workspace: Workspace<Cmd>,
@@ -165,6 +183,22 @@ pub struct CoreRundownVm {
     /// Stored data dropped on a selected template row
     /// (`RundownTemplateWidget::dropEvent`), for the Inspector.
     template_data: Vec<String>,
+    /// Tabs whose rows changed since the view was built. Only these are
+    /// built again: a large show's other tabs keep their rows, so a frame
+    /// does not rebuild 20,000 rows (docs/performance-stress.md).
+    stale: std::collections::HashSet<TabId>,
+    /// Every tab's rows changed (or may have).
+    stale_all: bool,
+    /// Tabs with gateway rows, whose exit buttons follow the clock, and
+    /// when their rows were last built for that.
+    gateway_tabs: std::collections::HashSet<TabId>,
+    gateways_built: Option<std::time::Instant>,
+    /// Counts the times any tab's rows were built again or a tab closed.
+    rows_generation: u64,
+    /// The same, per tab.
+    tab_generations: HashMap<TabId, u64>,
+    /// [`row_flags`] of each tab's rundown when its rows were built.
+    flags: HashMap<TabId, u64>,
 }
 
 impl Default for CoreRundownVm {
@@ -207,6 +241,13 @@ impl CoreRundownVm {
             template_data: Vec::new(),
             undo_limit: None,
             undo_limited: Default::default(),
+            stale: Default::default(),
+            stale_all: true,
+            gateway_tabs: Default::default(),
+            gateways_built: None,
+            rows_generation: 0,
+            tab_generations: HashMap::new(),
+            flags: HashMap::new(),
         };
         vm.settle();
         vm
@@ -267,12 +308,26 @@ impl CoreRundownVm {
     /// The workspace itself. Call [`CoreRundownVm::settle`] afterwards so
     /// the view and the queues follow.
     pub fn workspace_mut(&mut self) -> &mut Workspace<Cmd> {
+        self.stale_all = true;
         &mut self.workspace
     }
 
     /// The current tab of the focused pane.
     pub fn active_tab(&self) -> Option<TabId> {
         self.workspace.active_tab()
+    }
+
+    /// Changes whenever any tab's rows may have changed (or a tab opened or
+    /// closed); the same number means every rundown is as it was. For work
+    /// that walks every row, such as the remote-trigger subscriptions.
+    pub fn rows_generation(&self) -> u64 {
+        self.rows_generation
+    }
+
+    /// [`CoreRundownVm::rows_generation`] for one tab: changes whenever that
+    /// tab's rows may have changed.
+    pub fn tab_rows_generation(&self, tab: TabId) -> u64 {
+        self.tab_generations.get(&tab).copied().unwrap_or(0)
     }
 
     /// Every open tab, the primary pane's first.
@@ -285,14 +340,42 @@ impl CoreRundownVm {
         self.workspace.tab(tab).map(|t| &t.rundown)
     }
 
-    /// One tab's rundown. Call [`CoreRundownVm::settle`] after changing it.
+    /// One tab's rundown. Call [`CoreRundownVm::settle`] (or the cheaper
+    /// [`CoreRundownVm::refresh`]) after changing it.
     pub fn rundown_of_mut(&mut self, tab: TabId) -> Option<&mut Rundown<Cmd>> {
+        self.stale.insert(tab);
         self.workspace.tab_mut(tab).map(|t| &mut t.rundown)
+    }
+
+    /// One tab's rundown for the on-air engine, which runs every frame
+    /// while a movie row hears OSC and mostly changes nothing the rows show.
+    /// When `maybe_changed` says the run did something (it played, marked a
+    /// row used, ...), the tab's rows are built again if a row's active,
+    /// used or expanded flag (or the row count) is not as it was when they
+    /// were built. Effects it leaves on the rundown are seen by
+    /// [`CoreRundownVm::pump`].
+    pub fn play_on<R>(
+        &mut self,
+        tab: TabId,
+        f: impl FnOnce(&mut Rundown<Cmd>) -> R,
+        maybe_changed: impl FnOnce(&R) -> bool,
+    ) -> Option<R> {
+        let entry = self.workspace.tab_mut(tab)?;
+        let result = f(&mut entry.rundown);
+        let known = self.stale_all || self.stale.contains(&tab);
+        if !known
+            && maybe_changed(&result)
+            && self.flags.get(&tab) != Some(&row_flags(&entry.rundown))
+        {
+            self.stale.insert(tab);
+        }
+        Some(result)
     }
 
     /// Every open rundown at once, in tab order (remote triggers, clone
     /// groups). Call [`CoreRundownVm::settle`] after changing them.
     pub fn with_rundowns<R>(&mut self, f: impl FnOnce(&mut [&mut Rundown<Cmd>]) -> R) -> R {
+        self.stale_all = true;
         let order = self.workspace.tab_order();
         let mut tabs: Vec<(usize, &mut Rundown<Cmd>)> = self
             .workspace
@@ -329,7 +412,8 @@ impl CoreRundownVm {
             .or_else(|| self.workspace.tab_order().first().copied())
             .expect("a rundown tab");
         let r = f(&mut self.workspace.tab_mut(tab).expect("the tab").rundown);
-        self.settle();
+        self.stale.insert(tab);
+        self.refresh();
         r
     }
 
@@ -401,6 +485,7 @@ impl CoreRundownVm {
     pub fn mark_stopped(&mut self, tab: TabId, id: ItemId, text: String) {
         if self.rundown_of(tab).is_some_and(|r| r.tree().contains(id)) {
             self.stopped.entry(tab).or_default().insert(id, text);
+            self.stale.insert(tab);
             self.rebuild();
         }
     }
@@ -414,6 +499,7 @@ impl CoreRundownVm {
             self.frozen.get_mut(&tab).is_some_and(|f| f.remove(&id))
         };
         if changed {
+            self.stale.insert(tab);
             self.rebuild();
         }
     }
@@ -460,6 +546,7 @@ impl CoreRundownVm {
             stopped.remove(&row);
         }
         if stopped.len() != before {
+            self.stale.insert(tab);
             self.rebuild();
         }
     }
@@ -484,6 +571,7 @@ impl CoreRundownVm {
                 node.item.color = color.to_string();
             }
         }
+        self.stale.insert(tab);
         self.rebuild();
     }
 
@@ -620,14 +708,41 @@ impl CoreRundownVm {
     /// lead to another tab are followed, and what the workspace asks of the
     /// window is sorted into the queues.
     pub fn pump(&mut self, host: &dyn Host) {
+        // A tab with effects waiting may change as they are answered; a
+        // gateway to another tab may change that tab too.
+        for tab in self.workspace.tabs() {
+            let effects = tab.rundown.pending_effects();
+            if effects.is_empty() {
+                continue;
+            }
+            self.stale.insert(tab.id());
+            if effects.iter().any(|e| {
+                matches!(
+                    e,
+                    Effect::CrossTabGateway { .. }
+                        | Effect::CrossTabGatewayRelay { .. }
+                        | Effect::CrossTabFocusGateway { .. }
+                )
+            }) {
+                self.stale_all = true;
+            }
+        }
         self.workspace.pump(host);
-        self.settle();
+        self.refresh();
     }
 
     /// Takes what the rundowns and the workspace produced into the queues
     /// and rebuilds the view. Does not follow cross-tab gateways
     /// ([`CoreRundownVm::pump`]).
     pub fn settle(&mut self) {
+        self.stale_all = true;
+        self.refresh();
+    }
+
+    /// [`CoreRundownVm::settle`] after changes made only through
+    /// [`CoreRundownVm::rundown_of_mut`] (or the panel's actions): builds
+    /// the rows of just the tabs that were touched.
+    pub fn refresh(&mut self) {
         // A new tab's history takes the limit as its `RundownTreeBaseWidget`
         // constructor reads it.
         if let Some(limit) = self.undo_limit {
@@ -666,7 +781,10 @@ impl CoreRundownVm {
                 Out::Closed { tab } => self.closed.push(tab),
                 Out::ShowPresetDialog { tab } => self.preset_dialog = Some(tab),
                 Out::FocusTree { tab } => self.focus = Some(tab),
-                Out::Rundown { tab, effect } => self.effects.push((tab, effect)),
+                Out::Rundown { tab, effect } => {
+                    self.stale.insert(tab);
+                    self.effects.push((tab, effect))
+                }
             }
         }
         self.rebuild();
@@ -837,7 +955,11 @@ impl CoreRundownVm {
         row
     }
 
-    fn view_tab(&self, id: TabId) -> Option<RundownTab> {
+    fn view_tab(
+        &self,
+        id: TabId,
+        built: &mut HashMap<u64, Vec<RundownItem>>,
+    ) -> Option<RundownTab> {
         let entry = self.workspace.tab(id)?;
         let rundown = &entry.rundown;
         let mut tab = RundownTab::new(id.0, entry.active_rundown());
@@ -847,12 +969,15 @@ impl CoreRundownVm {
         tab.compact_view = entry.compact_view();
         tab.allow_remote_triggering = rundown.allow_remote_triggering();
         tab.hard_out = self.hard_out_of(id).to_string();
-        tab.items = rundown
-            .tree()
-            .top_level()
-            .iter()
-            .map(|&row| Self::row(rundown, row, self.stopped.get(&id), self.frozen.get(&id)))
-            .collect();
+        tab.items = match built.remove(&id.0) {
+            Some(items) => items,
+            None => rundown
+                .tree()
+                .top_level()
+                .iter()
+                .map(|&row| Self::row(rundown, row, self.stopped.get(&id), self.frozen.get(&id)))
+                .collect(),
+        };
         tab.current = rundown.current().map(|row| ViewId(row.raw()));
         tab.selected = rundown
             .selected()
@@ -871,26 +996,83 @@ impl CoreRundownVm {
         Some(tab)
     }
 
-    fn view_pane(&self, pane: PaneId) -> Pane {
+    fn view_pane(&self, pane: PaneId, built: &mut HashMap<u64, Vec<RundownItem>>) -> Pane {
         Pane {
             tabs: self
                 .workspace
                 .pane_tabs(pane)
                 .iter()
-                .filter_map(|&id| self.view_tab(id))
+                .filter_map(|&id| self.view_tab(id, built))
                 .collect(),
             current: self.workspace.current_index(pane).unwrap_or(0),
         }
     }
 
     fn rebuild(&mut self) {
-        let mut panes = vec![self.view_pane(PaneId::Primary)];
+        // The rows of the tabs nothing touched are kept: building every
+        // row of every tab each frame cost a 10-tab show 250 ms a frame.
+        let mut built: HashMap<u64, Vec<RundownItem>> = HashMap::new();
+        let gateways_due = self
+            .gateways_built
+            .is_none_or(|at| at.elapsed() >= std::time::Duration::from_secs(1));
+        if !self.stale_all {
+            for pane in &mut self.view.panes {
+                for tab in &mut pane.tabs {
+                    let id = TabId(tab.id.0);
+                    let stale = self.stale.contains(&id)
+                        || (gateways_due && self.gateway_tabs.contains(&id));
+                    if !stale {
+                        built.insert(tab.id.0, std::mem::take(&mut tab.items));
+                    }
+                }
+            }
+        }
+        self.stale.clear();
+        self.stale_all = false;
+        if gateways_due {
+            self.gateways_built = Some(std::time::Instant::now());
+        }
+        let kept: std::collections::HashSet<u64> = built.keys().copied().collect();
+        let mut panes = vec![self.view_pane(PaneId::Primary, &mut built)];
         let split = self.workspace.split().map(|o| match o {
             Orientation::Horizontal => SplitOrientation::Horizontal,
             Orientation::Vertical => SplitOrientation::Vertical,
         });
         if split.is_some() {
-            panes.push(self.view_pane(PaneId::Secondary));
+            panes.push(self.view_pane(PaneId::Secondary, &mut built));
+        }
+        // Gateway exit buttons follow the clock: those tabs are built again
+        // once a second.
+        fn has_gateway(items: &[RundownItem]) -> bool {
+            items.iter().any(|row| {
+                row.gateway.is_some()
+                    || row.group.as_ref().is_some_and(|g| has_gateway(&g.children))
+            })
+        }
+        let mut changed = !built.is_empty(); // rows of closed tabs left over
+        let mut gateway_tabs = std::collections::HashSet::new();
+        for tab in panes.iter().flat_map(|p| p.tabs.iter()) {
+            let id = TabId(tab.id.0);
+            let fresh = !kept.contains(&tab.id.0);
+            changed |= fresh;
+            if fresh {
+                *self.tab_generations.entry(id).or_default() += 1;
+                if let Some(entry) = self.workspace.tab(id) {
+                    self.flags.insert(id, row_flags(&entry.rundown));
+                }
+            }
+            if (fresh && has_gateway(&tab.items)) || (!fresh && self.gateway_tabs.contains(&id)) {
+                gateway_tabs.insert(id);
+            }
+        }
+        self.gateway_tabs = gateway_tabs;
+        if !built.is_empty() {
+            let open = self.workspace.tab_order();
+            self.tab_generations.retain(|tab, _| open.contains(tab));
+            self.flags.retain(|tab, _| open.contains(tab));
+        }
+        if changed {
+            self.rows_generation += 1;
         }
         let recent = std::mem::take(&mut self.view.recent);
         self.view = RundownView {
@@ -905,7 +1087,8 @@ impl CoreRundownVm {
     // ----- the panel's actions -----
 
     fn select(&mut self, tab: TabId, item: ItemId, toggle: bool, extend: bool) {
-        let Some(rundown) = self.rundown_of_mut(tab) else {
+        // Not `rundown_of_mut`: the selection is not in the rows.
+        let Some(rundown) = self.workspace.tab_mut(tab).map(|t| &mut t.rundown) else {
             return;
         };
         let mut selected = rundown.selected().to_vec();
@@ -1269,6 +1452,41 @@ impl RundownViewModel for CoreRundownVm {
     }
 
     fn apply(&mut self, action: RundownAction) {
+        // What the panel shows is what its actions change; a selection
+        // changes no row.
+        let selection_only = matches!(
+            action,
+            RundownAction::Select { .. }
+                | RundownAction::GoToEdge { .. }
+                | RundownAction::SelectTab { .. }
+                | RundownAction::FocusPane(_)
+                | RundownAction::AddTemplateData { .. }
+                | RundownAction::MoveTab { .. }
+                | RundownAction::MoveTabToOtherPane { .. }
+        );
+        // Rows dragged from another tab leave it.
+        if let RundownAction::Drop {
+            payload: DragPayload::RundownItems { source, .. },
+            ..
+        } = &action
+        {
+            self.stale.insert(TabId(source.0));
+        }
+        // The rundown menu reaches any tab.
+        if matches!(action, RundownAction::Rundown(_)) {
+            self.stale_all = true;
+        }
+        if !selection_only {
+            for pane in [PaneId::Primary, PaneId::Secondary] {
+                if let Some(&tab) = self
+                    .workspace
+                    .current_index(pane)
+                    .and_then(|i| self.workspace.pane_tabs(pane).get(i))
+                {
+                    self.stale.insert(tab);
+                }
+            }
+        }
         match action {
             RundownAction::Select {
                 tab,
@@ -1296,7 +1514,7 @@ impl RundownViewModel for CoreRundownVm {
             }
             RundownAction::Key { tab, command } => self.key(self.tab_of(tab), command),
             RundownAction::GoToEdge { tab, bottom } => {
-                if let Some(r) = self.rundown_of_mut(TabId(tab.0)) {
+                if let Some(r) = self.workspace.tab_mut(TabId(tab.0)).map(|t| &mut t.rundown) {
                     r.select_edge_item(bottom);
                 }
             }
@@ -1362,7 +1580,7 @@ impl RundownViewModel for CoreRundownVm {
                 self.workspace.move_tab_to_other_pane(pane_of(pane), index)
             }
         }
-        self.settle();
+        self.refresh();
     }
 }
 
@@ -1671,6 +1889,39 @@ mod tests {
         assert_eq!(view.panes[0].tabs.len(), 2);
         let active: Vec<_> = vm.workspace().tabs().filter(|t| t.is_active()).collect();
         assert_eq!(active.len(), 1);
+    }
+
+    #[test]
+    fn a_frame_builds_only_the_rows_of_tabs_that_changed() {
+        let config = crate::config::Config::schema_defaults();
+        let mut vm = vm_with(&["Intro", "Logo"]);
+        let first = vm.active_tab().unwrap();
+        vm.handle_event(&Event::from(caspar_core::events::NewRundownEvent));
+        add(&mut vm, &["Weather"]);
+        let rows_of = |vm: &CoreRundownVm, tab: usize| vm.view().panes[0].tabs[tab].items.as_ptr();
+        let (hidden, shown) = (rows_of(&vm, 0), rows_of(&vm, 1));
+
+        // Frames and selections leave every tab's rows as they were built.
+        vm.pump(&IdleRundownHost { config: &config });
+        let weather = view_id(&vm, "Weather");
+        vm.apply(RundownAction::Select {
+            tab: view_tab(&vm),
+            item: weather,
+            toggle: false,
+            extend: false,
+        });
+        vm.pump(&IdleRundownHost { config: &config });
+        assert_eq!(rows_of(&vm, 0), hidden);
+        assert_eq!(rows_of(&vm, 1), shown);
+        assert_eq!(vm.view().panes[0].tabs[1].current, Some(weather));
+
+        // A tab changed from outside is built again, the other is not.
+        let rundown = vm.rundown_of_mut(first).unwrap();
+        let intro = rundown.tree().top_level()[0];
+        rundown.tree_mut().node_mut(intro).item.label = "Opening".into();
+        vm.refresh();
+        assert_eq!(labels_of(&vm, 0, 0), ["Opening", "Logo"]);
+        assert_eq!(rows_of(&vm, 1), shown);
     }
 
     #[test]

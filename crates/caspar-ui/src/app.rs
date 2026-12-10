@@ -115,6 +115,11 @@ pub struct CasparApp {
     /// Events the rundown tabs fired themselves and will hear back on the
     /// bus; they have acted on them already.
     rundown_echo: std::collections::VecDeque<caspar_core::events::Event>,
+    /// The rundown rows the remote-trigger subscriptions were last made
+    /// for ([`CoreRundownVm::rows_generation`](crate::rundown_vm::CoreRundownVm::rows_generation)):
+    /// walking every row of every tab each frame cost a large show
+    /// milliseconds a frame.
+    remote_synced: Option<u64>,
     /// Save as Preset...: the name being typed, while the dialog is up.
     preset_name: Option<String>,
     dialogs: Box<dyn FileDialogs>,
@@ -282,6 +287,7 @@ impl CasparApp {
             tab_files: TabFiles::new(),
             rundown_bus: None,
             rundown_echo: std::collections::VecDeque::new(),
+            remote_synced: None,
             preset_name: None,
             smoke: crate::smoke::Smoke::from_env(),
             menu_labels: BTreeMap::new(),
@@ -530,11 +536,14 @@ impl CasparApp {
         let vm = self.hosted.rundown_vm_mut();
         let remote = services.remote_triggers();
         // Every open rundown listens, in front or not.
-        remote.sync(
-            vm.tab_ids()
-                .into_iter()
-                .filter_map(|tab| vm.rundown_of(tab)),
-        );
+        if self.remote_synced != Some(vm.rows_generation()) {
+            self.remote_synced = Some(vm.rows_generation());
+            remote.sync(
+                vm.tab_ids()
+                    .into_iter()
+                    .filter_map(|tab| vm.rundown_of(tab)),
+            );
+        }
         let received = remote.take();
         if received.is_empty() {
             return;
@@ -825,6 +834,13 @@ impl CasparApp {
             ctx.request_repaint_after(next - up);
         }
         self.notices = later;
+    }
+
+    /// File > Open with `path` chosen in the dialog (or Open Recent's
+    /// entry), for harnesses that drive the window from outside
+    /// (`examples/stress_show.rs`).
+    pub fn open_rundown_file(&mut self, path: &str) {
+        self.with_files(|files, tabs, store, dialogs| files.open(tabs, store, dialogs, path));
     }
 
     /// The hosted panels, for harnesses that drive the window from outside

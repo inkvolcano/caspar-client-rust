@@ -42,8 +42,6 @@ use std::time::{Duration, Instant};
 use caspar_core::client::{open_database, DatabaseSource};
 use caspar_db::DeviceModel;
 use caspar_perf::stress;
-use caspar_rundown::{BasicCommand, Item, Rundown};
-use caspar_ui::rundown_vm::CoreRundownVm;
 use caspar_ui::{CasparApp, Options};
 use eframe::egui;
 
@@ -109,14 +107,17 @@ fn main() {
         return;
     }
 
-    let built = Instant::now();
-    let tabs: Vec<CoreRundownVm> = (0..stress::TABS).map(build_tab).collect();
-    eprintln!(
-        "built {} rundowns of {} items in {} ms",
-        tabs.len(),
-        stress::ITEMS_PER_TAB,
-        built.elapsed().as_millis()
-    );
+    // The rundowns are files, opened as File > Open opens them, like the C++
+    // client in tools/perf/stress-compare.py.
+    let files = std::env::temp_dir().join(format!("caspar-stress-{}", std::process::id()));
+    std::fs::create_dir_all(&files).expect("rundown dir");
+    let paths: Vec<String> = (0..stress::TABS)
+        .map(|tab| {
+            let path = files.join(format!("tab-{tab}.xml"));
+            std::fs::write(&path, stress::rundown_xml(tab)).expect("rundown file");
+            path.display().to_string()
+        })
+        .collect();
 
     let report = Arc::new(Mutex::new(String::new()));
     let report_out = report.clone();
@@ -128,23 +129,21 @@ fn main() {
         "CasparCG Client (stress)",
         native,
         Box::new(move |cc| {
-            let mut app = CasparApp::new(
+            let app = CasparApp::new(
                 cc,
                 Options {
                     database: Some(DatabaseSource::File(db_path.clone())),
                     ..Default::default()
                 },
             );
-            let mut tabs = tabs;
-            let first = tabs.remove(0);
-            app.hosted_mut().rundown.model = first;
+            let opener = Opener::new(paths);
             if hold {
                 // `--hold`: the show and nothing else, for an outside probe
                 // (tools/perf/stress-compare.py) to drive with real X input.
-                // The other tabs stay loaded, as open tabs are.
-                return Ok(Box::new(Held(app, tabs)));
+                return Ok(Box::new(Held(app, opener)));
             }
-            let mut stress = Stress::new(app, tabs, seconds, report_out, &cc.egui_ctx);
+            let mut stress = Stress::new(app, seconds, report_out, &cc.egui_ctx);
+            stress.opener = opener;
             stress.out = out.clone();
             stress.budget = budget;
             Ok(Box::new(stress))
@@ -194,35 +193,83 @@ fn prepare_database(path: &std::path::Path) -> u16 {
         .unwrap_or(6250)
 }
 
-fn build_tab(tab: usize) -> CoreRundownVm {
-    let mut rundown = Rundown::<BasicCommand>::default();
-    let mut parents: Vec<caspar_rundown::ItemId> = Vec::new();
-    for row in stress::rundown_rows(tab) {
-        parents.truncate(row.depth);
-        let command = BasicCommand {
-            channel: row.channel,
-            videolayer: row.videolayer,
-            duration: row.duration,
-            clone_group_id: row.clone_group.clone(),
-            ..BasicCommand::default()
-        };
-        let item = Item::new(row.kind, &row.label, &row.name, &row.device, command);
-        let id = rundown.tree_mut().append(parents.last().copied(), item);
-        if row.is_group() {
-            rundown.tree_mut().node_mut(id).expanded = true;
-            parents.push(id);
-        }
-    }
-    let first = rundown.tree().top_level()[0];
-    rundown.select(Some(first), &[first]);
-    CoreRundownVm::new(rundown)
+/// Opens the rundown files one a frame, as File > Open does with the file
+/// chosen (the tab named after the file), and says how long until every
+/// tab held its rows.
+struct Opener {
+    pending: VecDeque<String>,
+    started: Instant,
+    took: Option<std::time::Duration>,
+    /// The empty tab the window starts with is closed once the first file
+    /// is open: the window holds ten tabs at most, as the C++ client does.
+    empty_closed: bool,
 }
 
-/// The window with the other tabs kept alive beside it.
-struct Held(CasparApp, #[allow(dead_code)] Vec<CoreRundownVm>);
+impl Opener {
+    fn new(paths: Vec<String>) -> Self {
+        Opener {
+            pending: paths.into(),
+            started: Instant::now(),
+            took: None,
+            empty_closed: false,
+        }
+    }
+
+    /// Before each frame.
+    fn step(&mut self, app: &mut CasparApp, ctx: &egui::Context) {
+        use caspar_panel_rundown::RundownViewModel;
+        if self.took.is_some() {
+            return;
+        }
+        if !self.empty_closed && self.pending.len() + 1 == stress::TABS {
+            let model = &mut app.hosted_mut().rundown.model;
+            if model.tab_ids().len() < 2 {
+                ctx.request_repaint();
+                return;
+            }
+            model.apply(caspar_panel_rundown::model::RundownAction::CloseTab { pane: 0, index: 0 });
+            self.empty_closed = true;
+            ctx.request_repaint();
+            return;
+        }
+        if let Some(path) = self.pending.pop_front() {
+            app.open_rundown_file(&path);
+            ctx.request_repaint();
+            return;
+        }
+        let model = &mut app.hosted_mut().rundown.model;
+        let full = model
+            .tab_ids()
+            .into_iter()
+            .filter(|&tab| {
+                model
+                    .rundown_of(tab)
+                    .is_some_and(|r| r.tree().len() >= stress::ITEMS_PER_TAB)
+            })
+            .count();
+        if full < stress::TABS {
+            ctx.request_repaint();
+            return;
+        }
+        let took = self.started.elapsed();
+        self.took = Some(took);
+        eprintln!(
+            "opened {} rundowns of {} items in {} ms",
+            stress::TABS,
+            stress::ITEMS_PER_TAB,
+            took.as_millis()
+        );
+        // The first file's tab, as the operator would start.
+        model.apply(caspar_panel_rundown::model::RundownAction::SelectTab { pane: 0, index: 0 });
+    }
+}
+
+/// The window and nothing else.
+struct Held(CasparApp, Opener);
 
 impl eframe::App for Held {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        self.1.step(&mut self.0, ui.ctx());
         self.0.ui(ui, frame);
     }
 }
@@ -348,7 +395,8 @@ struct Measured {
 
 struct Stress {
     app: CasparApp,
-    other_tabs: VecDeque<CoreRundownVm>,
+    /// Opens the rundown files.
+    opener: Opener,
     seconds: f64,
     report: Arc<Mutex<String>>,
     phase: Phase,
@@ -373,16 +421,10 @@ struct Stress {
 }
 
 impl Stress {
-    fn new(
-        app: CasparApp,
-        tabs: Vec<CoreRundownVm>,
-        seconds: f64,
-        report: Arc<Mutex<String>>,
-        _ctx: &egui::Context,
-    ) -> Self {
+    fn new(app: CasparApp, seconds: f64, report: Arc<Mutex<String>>, _ctx: &egui::Context) -> Self {
         Stress {
             app,
-            other_tabs: tabs.into(),
+            opener: Opener::new(Vec::new()),
             seconds,
             report,
             phase: Phase::Library,
@@ -533,9 +575,9 @@ impl Stress {
         let done = match self.phase {
             Phase::Library => {
                 let clips = self.library_clips();
-                if clips >= stress::LIBRARY_CLIPS {
+                if clips >= stress::LIBRARY_CLIPS && self.opener.took.is_some() {
                     self.measured.note = format!(
-                        "all {clips} clips listed {:.1} s after start",
+                        "all {clips} clips listed and the rundowns open {:.1} s after start",
                         self.started.elapsed().as_secs_f64()
                     );
                     true
@@ -557,9 +599,9 @@ impl Stress {
         self.phase = self.phase.next();
         self.phase_started = Instant::now();
         if self.phase == Phase::Keys {
-            ctx.memory_mut(|m| {
-                m.request_focus(egui::Id::NULL.with(("rundown-tree", caspar_ui::rundown_vm::TAB.0)))
-            });
+            if let Some(tab) = self.app.hosted_mut().rundown.model.active_tab() {
+                ctx.memory_mut(|m| m.request_focus(egui::Id::NULL.with(("rundown-tree", tab.0))));
+            }
         }
         if let Some(every) = self.phase.input_every() {
             self.start_pacer(ctx, every);
@@ -611,11 +653,15 @@ impl Stress {
                 }
             }
             Phase::Tabs => {
-                if let Some(next) = self.other_tabs.pop_front() {
-                    let hosted = self.app.hosted_mut();
-                    let shown = std::mem::replace(&mut hosted.rundown.model, next);
-                    self.other_tabs.push_back(shown);
-                }
+                // A click on the next tab, as the panel hands it on.
+                use caspar_panel_rundown::RundownViewModel;
+                let model = &mut self.app.hosted_mut().rundown.model;
+                let pane = &model.view().panes[0];
+                let next = (pane.current + 1) % pane.tabs.len();
+                model.apply(caspar_panel_rundown::model::RundownAction::SelectTab {
+                    pane: 0,
+                    index: next,
+                });
             }
             Phase::Collapse => {
                 self.collapsed = !self.collapsed;
@@ -646,6 +692,11 @@ impl Stress {
             stress::OSC_RATE_HZ,
             stress::osc_messages_per_second(),
         ));
+        text.push_str(&format!(
+            "Opening the {} rundown files into tabs (one a frame, as File > Open does) took {} ms.\n\n",
+            stress::TABS,
+            self.opener.took.unwrap_or_default().as_millis()
+        ));
         text.push_str("| Phase | Time | Frames/s | Window ui ms (med / p95 / max) | Frame CPU ms (med / p95) | Input latency ms (med / p95 / max) | CPU | RSS | Note |\n");
         text.push_str("|---|---:|---:|---:|---:|---:|---:|---:|---|\n");
         for row in &self.rows {
@@ -670,6 +721,7 @@ impl eframe::App for Stress {
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        self.opener.step(&mut self.app, &ctx);
         let start = Instant::now();
         self.app.ui(ui, frame);
         let ui_time = start.elapsed();

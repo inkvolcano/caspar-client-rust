@@ -637,11 +637,14 @@ fn tree_ui(
     // drops the focus of an id no widget used this frame, so it is
     // registered every frame, and the arrows stay with it rather than move
     // the focus to the next widget.
-    ui.interact(
+    // One widget only: a second `interact` with the same id (the Tab
+    // stop below used to be one) made a real arrow key do nothing.
+    let stop = ui.interact(
         ui.available_rect_before_wrap(),
         tree_id,
         Sense::focusable_noninteractive(),
     );
+    stop.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Tree, true, "Rundown"));
     ui.memory_mut(|m| {
         m.set_focus_lock_filter(
             tree_id,
@@ -741,7 +744,7 @@ fn tree_ui(
         _ => None,
     };
 
-    let scroll = egui::ScrollArea::vertical()
+    egui::ScrollArea::vertical()
         .id_salt(("rundown-scroll", tab.id.0))
         .auto_shrink([false, false])
         .show(ui, |ui| {
@@ -820,24 +823,9 @@ fn tree_ui(
             }
         });
 
-    // The tree's single Tab stop: rows are not Tab stops of their own (a
-    // QTreeWidget is one), so Tab passes the rundown in one press and the
-    // arrow keys move the selection while it has focus.
-    let stop = ui.interact(scroll.inner_rect, tree_id, Sense::FOCUSABLE);
-    stop.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Tree, true, "Rundown"));
-    if stop.has_focus() {
-        ui.memory_mut(|m| {
-            m.set_focus_lock_filter(
-                tree_id,
-                egui::EventFilter {
-                    horizontal_arrows: true,
-                    vertical_arrows: true,
-                    tab: false,
-                    escape: false,
-                },
-            )
-        });
-    }
+    // The tree is the single Tab stop registered above: rows are not Tab
+    // stops of their own (a QTreeWidget is one), so Tab passes the rundown
+    // in one press and the arrow keys move the selection while it has focus.
 
     if pane_index == view.focused_pane && !state.flashes.is_empty() {
         ui.ctx().request_repaint();

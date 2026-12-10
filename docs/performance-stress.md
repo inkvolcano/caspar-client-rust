@@ -51,80 +51,102 @@ C++ at `073ece65` built Release with g++ 13.
 
 ### The two clients, measured from outside
 
-| Client | CPU, OSC only | CPU, arrow keys | Memory | Arrow key to pixels (median / p95 / max) | Keys over 1 s | Tabs | Opening one 2,000-item rundown |
+| Client | CPU, OSC only | CPU, arrow keys | Memory | Arrow key to pixels (median / p95 / max) | Keys over 1 s | Tabs | Opening a 2,000-item rundown |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| C++ | 103 % | 107 % | 11,681 MB | 216 / 359 / 422 ms | 14 of 60 | 9 (its limit, beside the empty tab) | 17 s for the first, 41 s median over nine |
-| Rust | 263 % | 243 % | 273 MB | 97 / 124 / 132 ms | 0 of 60 | 10 | 40 ms for all ten (from the same rows, not from the file: the window does not open files yet) |
+| C++ | 103 % | 107 % | 11,681 MB | 216 / 359 / 422 ms | 14 of 60 | 9 files beside the empty tab (its limit is ten tabs) | 17 s for the first, 41 s median over nine |
+| Rust | 109 % | 139 % | 308 MB | 78 / 106 / 135 ms | 0 of 60 | 10 files (the empty tab closed first, same limit) | 1.9 s for all ten, one a frame through File > Open |
 
 * **Memory** is the largest difference: the original builds a widget per
   row, about 1.27 GB per 2,000-item rundown, so nine tabs take 11.7 GB. The
-  Rust window holds all ten, the Library and the OSC state in 273 MB.
+  Rust window holds all ten, the Library and the OSC state in about 310 MB.
 * **The C++ client is saturated**: one core flat out on the OSC stream alone
   (its UI thread), so an arrow key waits a fifth of a second and one in four
   waits more than a second.
-* **The Rust CPU figure is mostly software rendering.** The window repaints
-  continuously on `main` today (about 65 frames a second even with OSC off;
-  the "Cut idle CPU and frame time" work, item 119, removes that), and each
-  frame is rasterised on the CPU by llvmpipe at 1460x950. On a machine with a
-  GPU that work leaves the CPU. The same is why the outside key-to-pixels
-  time (97 ms, which includes Mesa drawing the frame and the X server taking
-  it) is four times the window's own latency below.
+* **Most of the Rust CPU figure is software rendering**: each frame is
+  rasterised on the CPU by llvmpipe at 1460x950 (on a machine with a GPU
+  that work leaves the CPU), and the OSC listeners decode 56,000 messages a
+  second on their own threads. The same rendering is most of the outside
+  key-to-pixels time (it includes Mesa drawing the frame and the X server
+  taking it); the window's own latency is below.
 
-### The Rust window from inside, before and after this work
+### The Rust window from inside
 
-Per phase, 8 s each; window ui time per frame is `CasparApp::ui` (layout and
-all panels), input latency is from an input arriving to the end of the frame
-that handled it.
+Per phase, 8 s each, all ten tabs open from their files; window ui time per
+frame is `CasparApp::ui` (layout and all panels), input latency is from an
+input arriving to the end of the frame that handled it. "Before" is the
+window as it was on `main` when this work started; "after" is this branch.
 
-| Phase | Window ui ms, before (med / p95) | After (med / p95) | Input latency ms, before (med / p95) | After (med / p95) |
-|---|---:|---:|---:|---:|
-| OSC only | 12.3 / 15.9 | 2.2 / 3.8 | - | - |
-| Down arrow every 120 ms | 12.2 / 15.0 (keys did nothing, see below) | 3.2 / 18.8 | 26.6 / 36.2 | 25.4 / 37.1 |
-| Library filter (Enter) every 400 ms | 12.0 / 45.3 | 2.4 / 7.2 | 84.4 / 101.7 | 74.7 / 101.3 |
-| Another 2,000-item rundown shown every 400 ms | 12.5 / 22.9 | 2.5 / 4.5 | 34.8 / 50.1 | 13.1 / 26.5 |
-| Groups collapsed and expanded every 200 ms | 12.2 / 15.4 | 2.2 / 3.6 | 28.4 / 40.6 | 11.9 / 17.5 |
+| Phase | Window ui ms, before (med / p95) | After (med / p95) | Input latency ms, before (med / p95) | After (med / p95) | Budget (ui p95 / latency p95) |
+|---|---:|---:|---:|---:|---:|
+| OSC only | 245 / 314 | 3.8 / 7.1 | - | - | 16.7 / - |
+| Down arrow every 120 ms | 334 / 403 (the row moved 21 times for 64 keys) | 3.5 / 17.2 | 532 / 728 | 15.0 / 29.0 | 33.3 / 50 |
+| Library filter (Enter) every 400 ms | 429 / 518 | 6.8 / 143 | 661 / 895 | 77 / 111 | 250 / 250 |
+| Next rundown tab every 400 ms | 283 / 341 | 2.5 / 9.1 | 453 / 551 | 9.2 / 21.7 | 33.3 / 50 |
+| Groups collapsed and expanded every 200 ms | 283 / 335 | 3.4 / 18.2 | 452 / 618 | 15.8 / 32.1 | 33.3 / 50 |
 
-All 50,000 clips are listed under a second after the window opens; memory
-stays at 255-280 MB throughout.
+All 50,000 clips are listed, and the ten rundowns open, under two seconds
+after the window opens; memory stays at 300-340 MB throughout.
 
 ## What the stress found, and this PR fixed
 
+* **Every row of every tab was rebuilt for the panel on every frame.** The
+  rundown view model (`caspar-ui` `CoreRundownVm`) turned all 20,000 rows
+  into view rows each frame, because the window's per-frame pump settled the
+  workspace unconditionally: 250 ms a frame with ten tabs. The view model now
+  keeps each tab's rows until something touches that tab (its rundown
+  borrowed mutably, a panel action on it, an effect it raised, a cross-tab
+  gateway, the rundown menu); a selection changes no row and rebuilds
+  nothing. Tabs with gateway rows are rebuilt once a second for the clock
+  in their exit buttons.
+* **The on-air engine ran on every tab every frame** while OSC was coming
+  in for its movie rows, and each run marked the tab changed. It now goes
+  through `CoreRundownVm::play_on`, which rebuilds a tab only when the run
+  played something and a row's active, used or expanded flag differs from
+  when its rows were built.
+* **Twice a second, each tab's movie OSC subscriptions walked every row**
+  and resolved the server address once per movie row (a DNS lookup on the
+  UI thread when the server is a name). They now reuse the movie rows until
+  the tab's rows change, and resolve each server and build each address set
+  once per resync.
+* **The remote-trigger subscriptions walked every row of every tab every
+  frame.** They are now made again only when some tab's rows changed
+  (`CoreRundownVm::rows_generation`).
 * **The rundown drew every row on every frame.** All 2,000 rows were laid
-  out, their text shaped and painted (then clipped) each frame: 70 % of the
-  window's time. Rows off screen now only take their height
-  (`caspar-panel-rundown` `tree_ui`): 12 ms to 2 ms a frame.
-* **The arrow keys did nothing in the rundown** with a real keyboard. A click
-  gave the tree the focus, but nothing registered the tree as a focus widget,
-  so egui dropped the focus at the end of the frame; and once kept, egui's own
-  arrow-key navigation moved it to the next widget on the first Down. The
-  tree is now a focusable widget with a focus-lock filter for the arrows, as
-  the Library's lists are. Found by the outside probe; the in-window driver
-  now checks that the current row really moves.
+  out, their text shaped and painted (then clipped) each frame. Rows off
+  screen now only take their height (`caspar-panel-rundown` `tree_ui`).
+* **The arrow keys did nothing in the rundown** with a real keyboard. The
+  tree registered its focus id with two widgets (the focus keeper and the
+  accessibility Tab stop); with both, a real Down arrow never reached the
+  tree. It is one widget now. Found by the outside probe; the in-window
+  driver also checks that the current row really moves.
 * **The current row was not followed.** Moving it past the bottom of the
   window (arrow keys, Next, a search hit) left it off screen; the panel now
   scrolls to it at once when it changes, as `QTreeWidget` does
   (`QAbstractItemView::scrollTo` on `currentChanged`).
 * **The timing bar was quadratic.** `timing::compute` runs every frame and
-  walked the whole tree once per item before the current one: with the
-  current row far down a 2,000-row rundown, milliseconds a frame. It now
-  walks it once.
+  walked the whole tree once per item before the current one. It now walks
+  it once.
 * **The shell copied the whole rundown into `caspar-ops` every frame** for
   the Find, Readiness and Versions dialogs, open or not. Only when one is
-  open now (item 119 found and fixed the same; whichever merges second keeps
-  one copy).
+  open now (item 119 found and fixed the same).
 
 ## Not fixed here (follow-ups)
 
+* **Filtering the Library** takes 140 ms at p95 with 50,000 clips (inside
+  its 250 ms budget, and the C++ client's own filter is slower), mostly
+  rebuilding the Library tree.
 * **Selecting a group reads the whole Library from the database.** The
   Inspector's `GroupSection::fill_folders` asks the host for the library's
   names (`watch_library_names` -> `Database::get_library_by_device_id`) on
-  every selection; with 50,000 clips that is most of the ~15 ms extra a
-  frame that handles an arrow key costs. Cache it until the Library changes
+  every selection; with 50,000 clips that is most of the extra a frame that
+  handles an arrow key costs. Cache it until the Library changes
   (`caspar-panel-inspector` / `caspar-ui::host::inspector`).
+* **A tab opened by an `OpenRundownEvent` with a path** (Open Recent from
+  the rundown's own menu, `FileRequest::Open` in `CasparApp::rundown_tabs`)
+  is read into the tab without the path being made the tab's own, so it
+  stays "New Rundown". File > Open and the main Open Recent go through the
+  file host and are named.
 * **CJK labels draw as boxes** in the rundown (`テロップ` in the stress
   show): the bundled fonts have no CJK glyphs, Qt falls back to the system's.
-* **The window repaints continuously** (item 119).
-* **Rundown tabs** are not in the window yet, so the nine other rundowns are
-  held in memory and swapped in to time a tab switch.
 * **Thumbnails** are not part of the show: the fake servers list none. A
   real server with 50,000 clips would have the client fetch each one.

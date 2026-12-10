@@ -476,7 +476,8 @@ impl RepositoryHost {
                 source.pump_changes(rundown);
             }
         }
-        vm.settle();
+        // Only the repository tabs were touched.
+        vm.refresh();
         messages
     }
 

@@ -31,7 +31,7 @@
 //!
 //! Everything else comes back as [`Event`]s for the panels.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -196,6 +196,8 @@ pub struct OnAirHost {
     /// Added to the clock by [`advance`](OnAirHost::advance).
     offset_ms: u64,
     movies: MovieOsc,
+    /// See [`OnAirHost::set_rows_generation`].
+    rows_generation: Option<u64>,
     /// The Shotbox's items: not rundown rows, so on an engine of their own,
     /// keyed by server, channel, layer and name.
     shots: caspar_onair::Engine<u64>,
@@ -245,6 +247,7 @@ impl OnAirHost {
             started: Instant::now(),
             offset_ms: 0,
             movies: MovieOsc::new(registry),
+            rows_generation: None,
             shots: caspar_onair::Engine::new(),
             shot_keys: BTreeMap::new(),
             movies_synced: None,
@@ -333,10 +336,17 @@ impl OnAirHost {
             .movies_synced
             .is_none_or(|at| at.elapsed() >= MOVIE_RESYNC);
         if stale {
-            self.movies.sync(rundown, outside);
+            self.movies.sync(rundown, outside, self.rows_generation);
             self.movies_synced = Some(Instant::now());
         }
         events
+    }
+
+    /// The rundown's [`CoreRundownVm::rows_generation`](crate::rundown_vm::CoreRundownVm::rows_generation)
+    /// before a [`frame`](Self::frame): the same number as last time means
+    /// the movie rows have not changed. Not set, every resync walks the rows.
+    pub fn set_rows_generation(&mut self, generation: u64) {
+        self.rows_generation = Some(generation);
     }
 
     /// Whether [`frame`](Self::frame) has work now with no effects given:
@@ -723,7 +733,15 @@ struct MovieOsc {
     /// Address -> the subscription and the rows listening on it.
     subscriptions: BTreeMap<String, (OscSubscription, Listeners)>,
     queue: Arc<Mutex<Vec<(ItemId, MovieOscMessage)>>>,
+    /// The movie rows (row, server, channel, layer) as of a
+    /// [`CoreRundownVm::rows_generation`](crate::rundown_vm::CoreRundownVm::rows_generation),
+    /// so the twice-a-second resync does not walk every row of a large
+    /// rundown when none changed.
+    rows: Option<(u64, Vec<MovieRow>)>,
 }
+
+/// A movie row's row, server, channel and layer.
+type MovieRow = (ItemId, String, i32, i32);
 
 /// The rows listening on one address.
 type Listeners = Arc<Mutex<Vec<ItemId>>>;
@@ -767,6 +785,7 @@ impl MovieOsc {
             registry,
             subscriptions: BTreeMap::new(),
             queue: Arc::default(),
+            rows: None,
         }
     }
 
@@ -785,26 +804,71 @@ impl MovieOsc {
     /// Follows the rows: every movie row whose server the device manager
     /// has (`getDeviceByName(...) == NULL` subscribes nothing) listens on
     /// its four addresses, with the server's resolved address.
-    fn sync<C: PlayoutSource>(&mut self, rundown: &Rundown<C>, outside: &Outside) {
+    fn sync<C: PlayoutSource>(
+        &mut self,
+        rundown: &Rundown<C>,
+        outside: &Outside,
+        generation: Option<u64>,
+    ) {
+        let known = matches!((&self.rows, generation), (Some((at, _)), Some(now)) if *at == now && now != u64::MAX);
+        if !known {
+            let tree = rundown.tree();
+            let rows = tree
+                .all()
+                .into_iter()
+                .filter_map(|id| {
+                    let item = tree.item(id);
+                    let Some(caspar_onair::PlayItem::Movie(_)) = C::play_item(item) else {
+                        return None;
+                    };
+                    Some((
+                        id,
+                        item.device_name.clone(),
+                        item.command.channel(),
+                        item.command.videolayer(),
+                    ))
+                })
+                .collect();
+            // Without a generation the rows are walked again next time.
+            self.rows = Some((generation.unwrap_or(u64::MAX), rows));
+        }
+        let rows = self
+            .rows
+            .as_ref()
+            .map(|(_, rows)| rows.as_slice())
+            .unwrap_or(&[]);
         let mut wanted: BTreeMap<String, (Part, Vec<ItemId>)> = BTreeMap::new();
-        let tree = rundown.tree();
-        for id in tree.all() {
-            let item = tree.item(id);
-            let Some(caspar_onair::PlayItem::Movie(_)) = C::play_item(item) else {
+        // Each server once a sync: the address may be a name to look up.
+        // Many rows share a server, channel and layer.
+        let mut ips: HashMap<&str, Option<String>> = HashMap::new();
+        let mut paths: HashMap<(&str, i32, i32), Option<Vec<String>>> = HashMap::new();
+        for (id, device, channel, videolayer) in rows {
+            let id = *id;
+            let filters = paths
+                .entry((device.as_str(), *channel, *videolayer))
+                .or_insert_with(|| {
+                    let ip = ips.entry(device.as_str()).or_insert_with(|| {
+                        outside
+                            .servers
+                            .address_of(device)
+                            .map(|address| caspar_repository::resolve::resolve_ip_address(&address))
+                    });
+                    ip.as_ref()
+                        .map(|ip| caspar_onair::osc::filters(ip, *channel, *videolayer).to_vec())
+                });
+            let Some(filters) = filters else {
                 continue;
             };
-            let Some(address) = outside.servers.address_of(&item.device_name) else {
-                continue;
-            };
-            let ip = caspar_repository::resolve::resolve_ip_address(&address);
-            let filters =
-                caspar_onair::osc::filters(&ip, item.command.channel(), item.command.videolayer());
-            for (path, part) in
-                filters
-                    .into_iter()
-                    .zip([Part::Time, Part::Clip, Part::Fps, Part::Name])
+            for (path, part) in filters
+                .iter()
+                .zip([Part::Time, Part::Clip, Part::Fps, Part::Name])
             {
-                wanted.entry(path).or_insert((part, Vec::new())).1.push(id);
+                match wanted.get_mut(path) {
+                    Some((_, rows)) => rows.push(id),
+                    None => {
+                        wanted.insert(path.clone(), (part, vec![id]));
+                    }
+                }
             }
         }
         self.subscriptions

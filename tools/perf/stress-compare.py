@@ -348,7 +348,7 @@ def main():
                    help="stop opening tabs past this (the machine's memory)")
     args = p.parse_args()
     # Where the first rundown row is in each window (from the screenshots).
-    args.row_y = {"cpp": 120, "rust": 140}
+    args.row_y = {"cpp": 120, "rust": 300}
     args.rust = os.path.abspath(args.rust)
     args.cpp = os.path.abspath(args.cpp)
 

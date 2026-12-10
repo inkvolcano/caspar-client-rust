@@ -424,6 +424,7 @@ impl HostedPanels {
         for tab in tabs {
             let effects = effects.remove(&tab).unwrap_or_default();
             let onair = self.onair.entry(tab).or_default();
+            onair.set_rows_generation(self.rundown.model.tab_rows_generation(tab));
             if effects.is_empty() && !onair.due() {
                 continue;
             }
@@ -432,19 +433,24 @@ impl HostedPanels {
                 outside.preview_redirect = self.preview_redirect;
                 outside
             });
+            let played = !effects.is_empty();
             // A row played again loses its STOPPED badge.
             for effect in &effects {
                 if let caspar_rundown::Effect::Execute { item, .. } = effect {
                     self.rundown.model.clear_stopped(tab, *item);
                 }
             }
-            let Some(rundown) = self.rundown.model.rundown_of_mut(tab) else {
+            let Some(events) = self.rundown.model.play_on(
+                tab,
+                |rundown| onair.frame(rundown, outside, effects),
+                // A row changes only with something to show for it.
+                |events| played || !events.is_empty(),
+            ) else {
                 continue;
             };
-            let events = onair.frame(rundown, outside, effects);
             self.onair_events
                 .extend(events.into_iter().map(|e| (Some(tab), e)));
-            self.rundown.model.settle();
+            self.rundown.model.refresh();
         }
         // The Shotbox's timers.
         if self.shots.due() {
