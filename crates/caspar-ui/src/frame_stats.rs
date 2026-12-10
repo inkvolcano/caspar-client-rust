@@ -2,7 +2,8 @@
 //! (`Main.cpp`, PERFORMANCE.md P22b) and, for the shell scenarios in
 //! `tools/perf/shell-scenario.py`, a per-frame record.
 //!
-//! The record is off unless `CASPARCG_FRAME_STATS` names a file. Each frame
+//! The record is off unless `CASPARCG_FRAME_STATS` names a file (emptied at
+//! the start, then appended to, so a reader may cut it back). Each frame
 //! then appends one line, `<ms since start> <ui µs> <previous frame µs>
 //! <causes>`: when the frame began, how long the window's own
 //! [`eframe::App::ui`] took, eframe's CPU time for the frame before (ui,
@@ -177,8 +178,17 @@ impl Default for FrameStats {
 impl FrameStats {
     /// Records to `CASPARCG_FRAME_STATS` when it is set.
     pub fn new() -> Self {
+        // Appended to, from empty: a reader (the window soak) may read the
+        // lines and cut the file back to nothing while the window runs.
         let out = std::env::var_os("CASPARCG_FRAME_STATS")
-            .and_then(|path| File::create(path).ok())
+            .and_then(|path| {
+                let _ = std::fs::remove_file(&path);
+                std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(path)
+                    .ok()
+            })
             .map(BufWriter::new);
         Self {
             out,
@@ -233,6 +243,10 @@ impl FrameStats {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "tests may wait for threads, servers and clocks"
+)]
 mod tests {
     use super::*;
 

@@ -3,6 +3,11 @@
 //! publisher read, and Push my changes... reaches GitHub (caspar-updater's
 //! mock of it) through the shell's services.
 
+#![allow(
+    clippy::disallowed_methods,
+    reason = "tests and examples may wait for threads, servers and clocks"
+)]
+
 #[path = "../../caspar-updater/tests/common/mock_github.rs"]
 mod mock_github;
 

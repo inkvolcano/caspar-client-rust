@@ -1,0 +1,89 @@
+# The window on a Linux desktop as people meet it (work items 356 and 357):
+#
+# - wayland: the client as a native Wayland client on a headless sway with
+#   XWayland off: window, app_id, typing, key repeat, the clipboard both ways,
+#   an input method (fcitx5 Pinyin) and 150 % fractional scaling
+#   (tools/wayland/run.sh, docs/parity/wayland.md), and drag and drop
+#   between two windows, out of a window and back, Library to rundown and a
+#   picture from a stand-in file manager (tools/wayland/dnd.py, item 419).
+# - orca: what the Orca screen reader says for the window title, the File
+#   menu, the rundown rows, the Inspector fields, the Settings dialog and the
+#   status bar under Xvfb; fails on a control read out as a bare role or a
+#   scene where nothing is read (tools/a11y/orca/run.sh, docs/accessibility.md).
+#
+# The C++ columns of the reports need the C++ client; run the scripts by hand
+# with its binary for those.
+name: linux-desktop
+
+on:
+  pull_request:
+    paths:
+      - crates/caspar-ui/**
+      - crates/caspar-common/**
+      - crates/caspar-dnd/**
+      - crates/caspar-panel-*/**
+      - crates/caspar-preview/src/live.rs
+      - tools/wayland/**
+      - tools/a11y/orca/**
+      - Cargo.toml
+      - Cargo.lock
+      - .github/workflows/linux-desktop.yml
+  schedule:
+    - cron: "41 3 * * 2"
+  workflow_dispatch:
+
+# A newer push to the same pull request cancels the run it replaces; runs on
+# main, schedules and dispatches are never cancelled (docs/testing/flakes.md).
+concurrency:
+  group: linux-desktop-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  wayland-and-orca:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: linux-desktop
+      - name: Install libraries and desktop tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends \
+            pkg-config libasound2-dev libwebkit2gtk-4.1-dev libgtk-3-dev \
+            libx11-dev libxcursor-dev libxrandr-dev libxi-dev \
+            libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev \
+            libgl1-mesa-dev libegl1-mesa-dev libgl1-mesa-dri \
+            sway wtype wl-clipboard grim fcitx5 fcitx5-pinyin \
+            xvfb openbox xdotool dbus dbus-x11 at-spi2-core python3-pyatspi \
+            python3-gi gir1.2-gtk-3.0 \
+            orca speech-dispatcher espeak-ng sqlite3
+      - name: Build
+        run: cargo build --locked -p caspar-client
+      - name: Native Wayland
+        run: tools/wayland/run.sh "" target/wayland
+      - name: Orca
+        run: tools/a11y/orca/run.sh "" target/orca
+      - name: Job summary
+        if: always()
+        run: |
+          {
+            echo "## Native Wayland (sway, no XWayland)"
+            cat target/wayland/report.md 2>/dev/null || echo "(no report)"
+            echo
+            echo "## Orca read-out"
+            cat target/orca/report.md 2>/dev/null || echo "(no report)"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-desktop
+          path: |
+            target/wayland
+            target/orca
+          retention-days: 14

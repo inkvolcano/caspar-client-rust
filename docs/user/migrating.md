@@ -92,6 +92,11 @@ the client it belongs to, for anyone who needs the detail.
   shown as written.
 - Release notes in Check for Updates are plain text rather than formatted
   Markdown. What's New shows headings, paragraphs and lists only.
+- **Changing the channel colours** in Settings recolours every row at once.
+  The C++ client recoloured only new rows; rows already in a rundown kept
+  their colour until it was opened again. A changed **theme** still shows
+  after a restart, as before; font size and header colours change at once,
+  as before.
 
 ### Keyboard
 
@@ -144,6 +149,13 @@ the client it belongs to, for anyone who needs the detail.
 - **Unknown clock time zones** show UTC instead of nothing.
 - **Open Rundown from URL:** Page Up and Page Down move 20 rows.
 - **NDI** works on macOS and Linux when the NDI Runtime is installed.
+- **Help > Show Log** shows accented and non-Latin names whole while it
+  follows today's log; the C++ viewer could show them as `�` marks.
+- **Library thumbnails** are fetched once per server even when its connection
+  drops and comes back during a refresh; the C++ client could ask twice and
+  store one picture under two clip names. Comparing a server's thumbnail list
+  no longer reads every stored picture, which with tens of thousands of clips
+  took gigabytes of memory at each refresh.
 
 ### Rundown editing
 
@@ -327,26 +339,22 @@ Joined to the window since the first version of this list, and tested there:
 - ~~**Server Status** process control and release checks.~~
 - ~~**Layout presets** saved from Settings.~~
 - ~~GPI box and keep-awake from Settings.~~
+- ~~**Watch folders** are polled.~~
 
 Still open:
 
-- ~~**Playing from the rundown.** Play, Stop, Load, Pause, Next, Update, Invoke,
-  Preview, Clear, Play Now and Panic, with their hotkeys, GPI and OSC triggers.
-  Rows fired by Simple Mode, the Shotbox and time triggers are logged but not
-  sent. (Work item 100.)~~ Joined.
-- ~~**File menu.** New, Open, Open Recent, Save, Save As, Reload and Close,
-  auto-save and the crash recovery prompt.~~ Joined.
-- ~~**Rundown tabs and split view.** Several rundowns in tabs, the split
-  view, copy and paste between rundowns, presets and gateways.~~ Joined.
-  Each tab plays its own items, as in the C++ client.
-- ~~**Inspector.** Item properties cannot be edited in the window yet. (Item 102.)~~ Joined.
-- ~~**Live, Preview, audio meters and loudness.** (Item 103.)~~ Joined.
-- ~~**Server configuration** from Server Status says "not ported yet". (Item 104.)~~ Joined.
-- ~~**Watch folders** are not polled.~~ Joined.
 - **Stored data dragged onto the Inspector's template data** is not taken
   yet; double click it in the Library, or drop it on the selected template
   row in the rundown, instead.
 - **Install and Put Back on macOS and Linux** are by hand, as above.
+- **Dragging rows between two client windows** (the C++ client and this
+  one, or two of either) works on Windows and on Linux under X11 and
+  Wayland, not yet on macOS. Rows dropped into the C++ client also make it
+  delete the rows that were selected in the rundown they land in (a C++ bug,
+  KI 100 in [known-issues-in-cpp-client.md](../known-issues-in-cpp-client.md));
+  one Ctrl+Z there undoes the whole drop. Under Wayland rows dropped into the
+  C++ client do not land at all, from this client or from another C++ one
+  (the same bug); Library entries do.
 - **Durations on a new database.** Until a duration unit is chosen once (in
   Settings or the Inspector), a row shows its Duration in frames but plays it
   in milliseconds, as the C++ client does (KI 59). Whether to change this is
