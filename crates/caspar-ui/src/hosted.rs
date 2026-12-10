@@ -2443,6 +2443,36 @@ mod tests {
         }
     }
 
+    #[test]
+    fn the_lock_grid_sets_the_panels_minimum_width_until_collapsed() {
+        // Flat's 77 px buttons, two channels: margins + name column + 2 x 79.
+        let mut config = Config::schema_defaults();
+        config.set("Theme", "Flat");
+        config.set("ShowChannelLocks", "true");
+        let mut s = Shell::new(config.clone(), false);
+        let mut timed = TimedLocks::new();
+        let mut panel = ServerStatusPanel::new(ServerStatusSettings::from_config(
+            "true", "true", "true", "true", "direct",
+        ));
+        panel.lock_sizes = lock_sizes(&config);
+        let ctx = eframe::egui::Context::default();
+        let frame = |panel: &mut ServerStatusPanel, s: &mut Shell, timed: &mut TimedLocks| {
+            let mut out = ctx.run_ui(eframe::egui::RawInput::default(), |ui| {
+                let mut h = host(s, timed, 1_000);
+                panel.ui(ui, &mut h);
+            });
+            out.textures_delta.clear();
+        };
+        frame(&mut panel, &mut s, &mut timed);
+        let open = panel.min_width();
+        assert!(open > 10.0 + 2.0 * 79.0, "{open}");
+        assert!(open < 10.0 + 60.0 + 2.0 * 79.0, "{open}");
+        // Collapse hides the grid: it no longer holds the column wide.
+        panel.model.collapsed = true;
+        frame(&mut panel, &mut s, &mut timed);
+        assert_eq!(panel.min_width(), 0.0);
+    }
+
     // difference: ui/server-start-stop-offered-only-real
     #[test]
     fn without_a_database_no_server_is_started_or_stopped() {

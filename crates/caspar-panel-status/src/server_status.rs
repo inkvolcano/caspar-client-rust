@@ -1383,6 +1383,9 @@ impl ServerStatusPanel {
             }
         });
 
+        // Collapse hides the grid's parent: it no longer counts toward the
+        // panel's minimum width (content() sets it again when drawn).
+        self.grid_min_width = 0.0;
         if !self.model.collapsed {
             self.content(ui, host, &servers, now);
         }
@@ -1421,7 +1424,6 @@ impl ServerStatusPanel {
             }
         }
 
-        self.grid_min_width = 0.0;
         if settings.show_channel_locks {
             // Its own scope: the grid sets its spacing for itself only.
             ui.scope(|ui| self.lock_grid(ui, host, servers, now));
