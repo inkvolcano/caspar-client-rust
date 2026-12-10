@@ -41,3 +41,9 @@ LC_ALL=C.UTF-8 "$build/oracle" "$build/work" "$tests/scenario.txt" > "$tests/gol
 git -C "$client" rev-parse HEAD > "$tests/golden/ORIGINAL_COMMIT" 2>/dev/null || true
 pkg-config --modversion Qt6Core > "$tests/golden/QT_VERSION"
 echo "wrote $tests/golden/scenario.txt"
+
+# The names per operating system (names_oracle.cpp, item 221).
+g++ -std=c++17 -fPIC -O1 -w $(pkg-config --cflags Qt6Core) -I"$client/src/Common" \
+    "$here/names_oracle.cpp" $(pkg-config --libs Qt6Core) -o "$build/names_oracle"
+LC_ALL=C.UTF-8 "$build/names_oracle" "$tests/names.txt" > "$tests/golden/names.txt"
+echo "wrote $tests/golden/names.txt"

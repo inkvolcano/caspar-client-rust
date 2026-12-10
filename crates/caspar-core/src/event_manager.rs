@@ -125,7 +125,8 @@ impl EventManager {
     ///
     /// The original times the listeners of a rundown selection and logs a slow
     /// one. Listeners here run on their own time, so there is nothing for the
-    /// sender to measure.
+    /// sender to measure; the window times the Inspector's reading of a new
+    /// selection instead (`caspar-ui` `host::inspector`), with the same line.
     pub fn fire(&self, event: impl Into<Event>) {
         let event = event.into();
         if matches!(

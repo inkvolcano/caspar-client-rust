@@ -20,6 +20,7 @@ pub mod rescan;
 pub mod rundown_file;
 pub mod server_config;
 pub mod sheets;
+pub mod triggers;
 pub mod undo;
 pub mod workspace_files;
 

@@ -320,6 +320,8 @@ mod native {
     }
 
     impl PreferencesSettings {
+        /// Opens the domains `QSettings(organization, application)` reads:
+        /// the application's, then the organisation's suite.
         pub fn open(organization: &str, application: &str) -> Self {
             let (app, suite) = domains(organization, application);
             let mut ids = Vec::new();

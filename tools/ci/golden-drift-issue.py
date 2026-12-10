@@ -29,6 +29,7 @@ import argparse
 import difflib
 import gzip
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -229,6 +230,11 @@ def report(repo: Path, client: Path | None, drift: Drift, args: argparse.Namespa
         out += [f"- `{name}`: see `oracle-logs/{name}.log` in the run's artifact" for name in drift.failed]
         out += ["", "A failed oracle usually means the C++ it compiles was renamed, moved or changed signature.", ""]
 
+    # Shorter than the diffs and says where to start, so it goes first.
+    where = where_to_look(repo, client, olds, head)
+    if where:
+        out += [where, ""]
+
     files = [(p, "changed") for p in drift.changed] + [(p, "new") for p in drift.added] + [(p, "deleted") for p in drift.deleted]
     if files:
         diffs = {p: file_diff(repo, p) if kind != "deleted" else ("(deleted)", 0, 0) for p, kind in files}
@@ -248,6 +254,25 @@ def report(repo: Path, client: Path | None, drift: Drift, args: argparse.Namespa
                 break
             out += block
     return "\n".join(out)
+
+
+def where_to_look(repo: Path, client: Path | None, olds: list[str], head: str) -> str:
+    """The "Where to look" section from tools/cpp-diff-to-rust.py: which crates,
+    oracles and DIFFERENCES.md files the C++ change since the pin touches. Left
+    out when the tool is not there or cannot map the range; it never fails the
+    report. Not part of the fingerprint, which hashes only golden files."""
+    tool = repo / "tools" / "cpp-diff-to-rust.py"
+    pins = [o for o in olds if o != head]
+    if client is None or not pins or not tool.exists():
+        return ""
+    try:
+        spec = importlib.util.spec_from_file_location("cpp_diff_to_rust", tool)
+        mapper = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = mapper  # its dataclasses look their module up
+        spec.loader.exec_module(mapper)
+        return mapper.drift_section(client, pins[0], head, budget=BODY_LIMIT // 3)
+    except Exception as err:  # noqa: BLE001 - the issue matters more than the map
+        return f"_Could not map the C++ change to Rust files ({type(err).__name__}: {err})._"
 
 
 def gh(*args: str, payload: dict | None = None) -> object:
