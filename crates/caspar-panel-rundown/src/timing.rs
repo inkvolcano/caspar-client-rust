@@ -208,7 +208,11 @@ mod tests {
             seek_frames: 50,
             length_frames: 0,
         });
-        assert_eq!(item_seconds(&audio, &settings()), 10.0, "audio ignores Seek");
+        assert_eq!(
+            item_seconds(&audio, &settings()),
+            10.0,
+            "audio ignores Seek"
+        );
     }
 
     #[test]
@@ -239,7 +243,11 @@ mod tests {
             t.leaves.iter().map(|l| l.item.0).collect::<Vec<_>>(),
             [1, 10]
         );
-        assert_eq!(t.group_lengths[&ItemId(10)], 10.0, "the row still shows the sum");
+        assert_eq!(
+            t.group_lengths[&ItemId(10)],
+            10.0,
+            "the row still shows the sum"
+        );
     }
 
     #[test]
@@ -256,8 +264,14 @@ mod tests {
     #[test]
     fn from_selected_starts_at_the_selected_leaf() {
         let items = || vec![timed(1, 1000), timed(2, 2000), timed(3, 4000)];
-        assert_eq!(compute(&tab(items(), Some(2)), &settings()).remaining_seconds, 6.0);
-        assert_eq!(compute(&tab(items(), None), &settings()).remaining_seconds, 7.0);
+        assert_eq!(
+            compute(&tab(items(), Some(2)), &settings()).remaining_seconds,
+            6.0
+        );
+        assert_eq!(
+            compute(&tab(items(), None), &settings()).remaining_seconds,
+            7.0
+        );
     }
 
     #[test]

@@ -34,6 +34,54 @@ fn q_round_f32(d: f32) -> i32 {
     }
 }
 
+/// `QString::arg(double, 0, 'f', decimals)` as Qt writes it: the exact value
+/// rounded half away from zero. `qtcompat::fmt_f` uses Rust's formatting,
+/// which rounds a tie to even, so 0.25 at one decimal is "0.2" there and
+/// "0.3" in Qt (the oracle caught it). Belongs in `qtcompat`.
+pub fn fmt_f(value: f64, decimals: usize) -> String {
+    if !value.is_finite() {
+        return qtcompat::fmt_f(value, decimals);
+    }
+    // Enough digits to see past any tie a double can hold at these widths.
+    let exact = format!("{:.*}", decimals + 40, value.abs());
+    let (whole, fraction) = exact.split_once('.').unwrap_or((&exact, ""));
+    let mut digits: Vec<u8> = whole
+        .bytes()
+        .chain(fraction.bytes().take(decimals))
+        .map(|b| b - b'0')
+        .collect();
+    if fraction
+        .as_bytes()
+        .get(decimals)
+        .is_some_and(|d| *d >= b'5')
+    {
+        let mut i = digits.len();
+        loop {
+            if i == 0 {
+                digits.insert(0, 1);
+                break;
+            }
+            i -= 1;
+            if digits[i] == 9 {
+                digits[i] = 0;
+            } else {
+                digits[i] += 1;
+                break;
+            }
+        }
+    }
+    let split = digits.len() - decimals;
+    let mut text: String = digits[..split].iter().map(|d| (b'0' + d) as char).collect();
+    if decimals > 0 {
+        text.push('.');
+        text.extend(digits[split..].iter().map(|d| (b'0' + d) as char));
+    }
+    if value.is_sign_negative() && text.bytes().any(|b| b.is_ascii_digit() && b != b'0') {
+        text.insert(0, '-');
+    }
+    text
+}
+
 /// An 8-bit colour with alpha, as `QColor::red()` and friends report it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Rgba {
@@ -125,8 +173,7 @@ pub fn from_hsl_f(h: f64, s: f64, l: f64) -> Rgba {
             } else if temp3[i] * 2.0f32 < 1.0f32 {
                 temp2 * u16::MAX as f32
             } else if temp3[i] * 3.0f32 < 2.0f32 {
-                (temp1 + (temp2 - temp1) * (2.0f32 / 3.0f32 - temp3[i]) * 6.0f32)
-                    * u16::MAX as f32
+                (temp1 + (temp2 - temp1) * (2.0f32 / 3.0f32 - temp3[i]) * 6.0f32) * u16::MAX as f32
             } else {
                 temp1 * u16::MAX as f32
             };
@@ -224,6 +271,16 @@ mod tests {
     }
 
     #[test]
+    fn fixed_rounds_ties_away_from_zero() {
+        assert_eq!(fmt_f(0.25, 1), "0.3");
+        assert_eq!(fmt_f(0.24, 1), "0.2");
+        assert_eq!(fmt_f(0.95, 1), "0.9", "0.95 is a hair under in binary");
+        assert_eq!(fmt_f(9.96, 1), "10.0");
+        assert_eq!(fmt_f(-0.25, 1), "-0.3");
+        assert_eq!(fmt_f(2.0, 0), "2");
+    }
+
+    #[test]
     fn hsl_primaries() {
         assert_eq!(from_hsl_f(0.0, 1.0, 0.5).name(), "#ff0000");
         assert_eq!(from_hsl_f(1.0 / 3.0, 1.0, 0.5).name(), "#00ff00");
@@ -242,10 +299,7 @@ mod tests {
             parse_style_color("#444444"),
             Rgba::new(0x44, 0x44, 0x44, 255)
         );
-        assert_eq!(
-            parse_qcolor("#80ff0000"),
-            Some(Rgba::new(255, 0, 0, 0x80))
-        );
+        assert_eq!(parse_qcolor("#80ff0000"), Some(Rgba::new(255, 0, 0, 0x80)));
         assert_eq!(parse_qcolor("not a colour"), None);
     }
 }

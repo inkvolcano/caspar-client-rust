@@ -210,7 +210,12 @@ pub struct VisibleRow<'a> {
 
 /// The rows a closed group hides are not drawn.
 pub fn visible_rows(tab: &RundownTab) -> Vec<VisibleRow<'_>> {
-    fn go<'a>(items: &'a [RundownItem], depth: usize, parent: Option<ItemId>, out: &mut Vec<VisibleRow<'a>>) {
+    fn go<'a>(
+        items: &'a [RundownItem],
+        depth: usize,
+        parent: Option<ItemId>,
+        out: &mut Vec<VisibleRow<'a>>,
+    ) {
         for item in items {
             out.push(VisibleRow {
                 item,
@@ -248,14 +253,25 @@ pub fn neighbour(tab: &RundownTab, below: bool) -> Option<ItemId> {
         } else {
             let parent = *tab.ancestors(current).last()?;
             let (parent_item, _) = tab.find(parent)?;
-            parent_item.children().iter().position(|i| i.id == current)?
+            parent_item
+                .children()
+                .iter()
+                .position(|i| i.id == current)?
         };
-        let target = if below { row.checked_add(1)? } else { row.checked_sub(1)? };
+        let target = if below {
+            row.checked_add(1)?
+        } else {
+            row.checked_sub(1)?
+        };
         return tab.items.get(target).map(|i| i.id);
     }
     let rows = visible_rows(tab);
     let at = rows.iter().position(|r| r.item.id == current)?;
-    let target = if below { at.checked_add(1)? } else { at.checked_sub(1)? };
+    let target = if below {
+        at.checked_add(1)?
+    } else {
+        at.checked_sub(1)?
+    };
     rows.get(target).map(|r| r.item.id)
 }
 
@@ -309,12 +325,20 @@ mod tests {
         let mut gpo = RundownItem::new(2, "GPIOUTPUT", "g");
         gpo.gpi_output_port = Some(1);
         let cols = bottom_columns(&gpo, &settings);
-        assert_eq!(cols[0].as_deref(), Some("🔌 2"), "the port takes the first free column");
+        assert_eq!(
+            cols[0].as_deref(),
+            Some("🔌 2"),
+            "the port takes the first free column"
+        );
         assert_eq!(cols[1], None);
         assert_eq!(cols[2].as_deref(), Some("⏳ 0"));
 
         let group = RundownItem::new(3, "GROUP", "g");
-        assert_eq!(bottom_columns(&group, &settings), vec![Some(String::new())], "one label, no columns");
+        assert_eq!(
+            bottom_columns(&group, &settings),
+            vec![Some(String::new())],
+            "one label, no columns"
+        );
     }
 
     #[test]
@@ -355,9 +379,16 @@ mod tests {
         g.group = Some(Group {
             expanded: true,
             notes: String::new(),
-            children: vec![RundownItem::new(11, "STILL", "a"), RundownItem::new(12, "STILL", "b")],
+            children: vec![
+                RundownItem::new(11, "STILL", "a"),
+                RundownItem::new(12, "STILL", "b"),
+            ],
         });
-        tab.items = vec![RundownItem::new(1, "MOVIE", "m"), g, RundownItem::new(2, "MOVIE", "n")];
+        tab.items = vec![
+            RundownItem::new(1, "MOVIE", "m"),
+            g,
+            RundownItem::new(2, "MOVIE", "n"),
+        ];
         tab
     }
 
@@ -372,10 +403,18 @@ mod tests {
     #[test]
     fn up_and_down() {
         let mut t = tab();
-        assert_eq!(neighbour(&t, true), Some(ItemId(2)), "nothing selected: Down picks the last");
+        assert_eq!(
+            neighbour(&t, true),
+            Some(ItemId(2)),
+            "nothing selected: Down picks the last"
+        );
         assert_eq!(neighbour(&t, false), Some(ItemId(1)));
         t.current = Some(ItemId(10));
-        assert_eq!(neighbour(&t, true), Some(ItemId(2)), "a group steps over its rows");
+        assert_eq!(
+            neighbour(&t, true),
+            Some(ItemId(2)),
+            "a group steps over its rows"
+        );
         t.current = Some(ItemId(1));
         assert_eq!(neighbour(&t, true), Some(ItemId(10)));
         t.current = Some(ItemId(12));

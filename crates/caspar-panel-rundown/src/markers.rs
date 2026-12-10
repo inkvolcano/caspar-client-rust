@@ -125,7 +125,11 @@ struct Paths {
 
 /// `MissingMediaScanner::scan`: the Library read once, each device's folders
 /// once, every row down through the groups, children before their group.
-pub fn scan(items: &[RundownItem], rules: &dyn MediaCheckRules, sources: &dyn MediaSources) -> ScanResult {
+pub fn scan(
+    items: &[RundownItem],
+    rules: &dyn MediaCheckRules,
+    sources: &dyn MediaSources,
+) -> ScanResult {
     let mut result = ScanResult::default();
     let enabled = sources.enabled();
     let mut library_keys = HashSet::new();
@@ -138,6 +142,7 @@ pub fn scan(items: &[RundownItem], rules: &dyn MediaCheckRules, sources: &dyn Me
     }
     let mut device_paths: HashMap<String, Paths> = HashMap::new();
 
+    #[allow(clippy::too_many_arguments)]
     fn visit(
         item: &RundownItem,
         enabled: bool,
@@ -184,7 +189,11 @@ pub fn scan(items: &[RundownItem], rules: &dyn MediaCheckRules, sources: &dyn Me
 
         let use_template_path = rules.type_uses_template_path(item_type);
         let mut evidence = Evidence {
-            in_library: library_keys.contains(&format!("{}|{}", name.to_lowercase(), device.to_lowercase())),
+            in_library: library_keys.contains(&format!(
+                "{}|{}",
+                name.to_lowercase(),
+                device.to_lowercase()
+            )),
             library_usable: devices_with_library.contains(&device.to_lowercase()),
             path_usable: if use_template_path {
                 paths.template_usable
@@ -200,7 +209,9 @@ pub fn scan(items: &[RundownItem], rules: &dyn MediaCheckRules, sources: &dyn Me
         };
         evidence.on_disk = evidence.path_usable
             && rules.disk_decides(&evidence)
-            && exists_under(folder, name, &rules.extensions_for(item_type), |p| sources.exists(p));
+            && exists_under(folder, name, &rules.extensions_for(item_type), |p| {
+                sources.exists(p)
+            });
 
         match rules.verdict_for(item_type, name, &evidence) {
             Verdict::NotApplicable => {}
@@ -236,7 +247,12 @@ pub fn scan(items: &[RundownItem], rules: &dyn MediaCheckRules, sources: &dyn Me
 
 /// `existsUnder`: the name as given, then with each extension the server
 /// would accept. A name may not climb out of the folder.
-pub fn exists_under(folder: &str, name: &str, extensions: &[String], exists: impl Fn(&str) -> bool) -> bool {
+pub fn exists_under(
+    folder: &str,
+    name: &str,
+    extensions: &[String],
+    exists: impl Fn(&str) -> bool,
+) -> bool {
     if folder.is_empty() || name.is_empty() {
         return false;
     }
@@ -345,7 +361,10 @@ mod tests {
         group.group = Some(Group {
             expanded: true,
             notes: String::new(),
-            children: vec![movie(11, "gone", "Server"), movie(12, "clips/intro", "Server")],
+            children: vec![
+                movie(11, "gone", "Server"),
+                movie(12, "clips/intro", "Server"),
+            ],
         });
         let mut items = vec![
             movie(1, "amb", "Server"),
@@ -358,14 +377,24 @@ mod tests {
             library_reads: Cell::new(0),
         };
         let result = scan(&items, &Rules, &sources);
-        assert_eq!(sources.library_reads.get(), 1, "the Library is read once a sweep");
+        assert_eq!(
+            sources.library_reads.get(),
+            1,
+            "the Library is read once a sweep"
+        );
         assert_eq!(result.checked, 4);
         assert_eq!(result.missing, 1);
         assert_eq!(result.unknown, 1, "a device with nothing to go on");
-        assert_eq!(result.missing_rows, vec![(ItemId(11), "gone is not there".to_string())]);
+        assert_eq!(
+            result.missing_rows,
+            vec![(ItemId(11), "gone is not there".to_string())]
+        );
 
         apply_scan(&mut items, &result);
-        assert_eq!(items[1].children()[0].missing_media.as_deref(), Some("gone is not there"));
+        assert_eq!(
+            items[1].children()[0].missing_media.as_deref(),
+            Some("gone is not there")
+        );
         assert_eq!(items[0].missing_media, None);
     }
 
@@ -389,7 +418,8 @@ mod tests {
         assert!(!exists_under("/media", "C:x", &[], all));
         assert!(!exists_under("", "clip", &[], all));
         assert!(exists_under("/media", "sub\\clip", &[], |p| p == "/media/sub/clip"));
-        assert!(exists_under("/media/", "clip", &[".mp4".into()], |p| p == "/media/clip.mp4"));
+        assert!(exists_under("/media/", "clip", &[".mp4".into()], |p| p
+            == "/media/clip.mp4"));
     }
 
     #[test]
@@ -400,8 +430,14 @@ mod tests {
         item.reference_image = "data:image/png;base64,AA".into();
         item.note = " cue on applause ".into();
         let m = marks(&item);
-        assert_eq!(m.iter().map(|m| m.x).collect::<Vec<_>>(), [57.0, 75.0, 93.0, 111.0]);
-        assert_eq!(m[1].tooltip, "This item has a button on the Simple Mode grid");
+        assert_eq!(
+            m.iter().map(|m| m.x).collect::<Vec<_>>(),
+            [57.0, 75.0, 93.0, 111.0]
+        );
+        assert_eq!(
+            m[1].tooltip,
+            "This item has a button on the Simple Mode grid"
+        );
         assert_eq!(m[3].tooltip, "cue on applause");
         assert!(marks(&RundownItem::new(2, "MOVIE", "m")).is_empty());
     }

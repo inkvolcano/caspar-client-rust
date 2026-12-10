@@ -160,11 +160,7 @@ pub fn context_menu_state(
         remove: true,
     };
 
-    let selected: Vec<_> = tab
-        .selected
-        .iter()
-        .filter_map(|id| tab.find(*id))
-        .collect();
+    let selected: Vec<_> = tab.selected.iter().filter_map(|id| tab.find(*id)).collect();
 
     let (mut is_group, mut is_top_item, mut is_group_item) = (false, false, false);
     let (mut has_depth2, mut has_group_at_depth1, mut mixed_depth) = (false, false, false);
@@ -199,8 +195,8 @@ pub fn context_menu_state(
         s.group = false;
     }
 
-    let can_ungroup =
-        (is_group && !is_top_item && !is_group_item) || (is_group_item && !is_top_item && !is_group);
+    let can_ungroup = (is_group && !is_top_item && !is_group_item)
+        || (is_group_item && !is_top_item && !is_group);
     if !can_ungroup {
         s.ungroup = false;
     }
@@ -233,7 +229,10 @@ pub fn context_menu_state(
     }
 
     // The single-selection rules read the current item, as the original does.
-    let current = tab.current.and_then(|id| tab.find(id)).map(|(item, _)| item);
+    let current = tab
+        .current
+        .and_then(|id| tab.find(id))
+        .map(|(item, _)| item);
     if selected.len() == 1 {
         if let Some(item) = current {
             if item.is_group() {
@@ -338,7 +337,10 @@ mod tests {
         let mut tab = RundownTab::new(1, "");
         tab.items = vec![
             item(1, "MOVIE"),
-            group(10, vec![item(11, "STILL"), group(12, vec![item(13, "TEMPLATE")])]),
+            group(
+                10,
+                vec![item(11, "STILL"), group(12, vec![item(13, "TEMPLATE")])],
+            ),
             item(2, "AUTOPLAYGATEWAY"),
         ];
         tab.selected = selected.iter().map(|i| ItemId(*i)).collect();

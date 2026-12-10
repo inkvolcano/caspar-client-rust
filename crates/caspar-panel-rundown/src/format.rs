@@ -37,7 +37,7 @@ pub fn human_readable_duration(seconds: f64) -> String {
         return String::new();
     }
     if seconds < 1.0 {
-        return format!("{}s", qtcompat::fmt_f(seconds, 1));
+        return format!("{}s", crate::qt::fmt_f(seconds, 1));
     }
     let total = seconds as i32;
     let hours = total / 3600;
@@ -189,11 +189,11 @@ pub fn group_length_text(computed_seconds: f64, duration_ms: i32) -> String {
 ///
 /// `QTime::fromString("00:00:00.00")` parses and the drop-frame form gives
 /// "Duration: 00:00:01.50" for 1500 ms. `"00:00:00:00"` does not parse, so
-/// without drop-frame notation the original's time is invalid and
-/// `Timecode::fromTime` prints its fields as -1.
+/// without drop-frame notation the original's time is invalid and the label
+/// reads "Duration: :00" whatever the duration (checked by the oracle).
 pub fn group_duration_text(duration_ms: i32, use_drop_frame_notation: bool) -> String {
     if !use_drop_frame_notation {
-        return "Duration: -1:-1:-1:-01".to_string();
+        return "Duration: :00".to_string();
     }
     let ms = duration_ms.rem_euclid(86_400_000) as u32;
     let time = TimeOfDay {
@@ -245,8 +245,8 @@ impl GroupTypeCounts {
 /// `updateGroupInfo`'s row height: room for every type line, never less than
 /// an item row.
 pub fn group_row_height(type_lines: usize, compact_view: bool) -> f32 {
-    let needed = (crate::deps::palette::DEFAULT_ITEM_HEIGHT as i32)
-        .max(19 + type_lines as i32 * 16 + 6);
+    let needed =
+        (crate::deps::palette::DEFAULT_ITEM_HEIGHT as i32).max(19 + type_lines as i32 * 16 + 6);
     if compact_view {
         (crate::deps::palette::COMPACT_ITEM_HEIGHT as i32).max(needed) as f32
     } else {
@@ -393,7 +393,11 @@ mod tests {
     fn delays_and_durations() {
         assert_eq!(format_delay(0, MILLISECONDS, "", 25.0), "⏳ 0");
         assert_eq!(format_delay(2000, MILLISECONDS, "", 25.0), "⏳ 2s");
-        assert_eq!(format_delay(100, "Frames", "", 0.0), "⏳ 2s", "50 fps assumed");
+        assert_eq!(
+            format_delay(100, "Frames", "", 0.0),
+            "⏳ 2s",
+            "50 fps assumed"
+        );
         assert_eq!(format_delay(100, "Frames", "Timecode", 25.0), "⏳ 00:00:04");
         assert_eq!(format_duration(-1, MILLISECONDS, "", 25.0), "⏱ -");
         assert_eq!(format_duration(90_000, MILLISECONDS, "", 25.0), "⏱ 1m30s");
@@ -429,10 +433,17 @@ mod tests {
         for t in ["STILL", "STILL", "MOVIE", "AUDIO", "AUDIO", "SEPARATOR"] {
             counts.add(t);
         }
-        assert_eq!(counts.lines(), ["2 Images", "1 Video", "2 Audio", "1 Other"]);
+        assert_eq!(
+            counts.lines(),
+            ["2 Images", "1 Video", "2 Audio", "1 Other"]
+        );
         assert_eq!(group_row_height(0, false), 36.0);
         assert_eq!(group_row_height(4, false), 89.0);
-        assert_eq!(group_row_height(0, true), 36.0, "a group never shrinks below an item");
+        assert_eq!(
+            group_row_height(0, true),
+            36.0,
+            "a group never shrinks below an item"
+        );
 
         assert_eq!(GroupBadge::from_channels([]), GroupBadge::Empty);
         assert_eq!(GroupBadge::from_channels([2, 2]), GroupBadge::Channel(2));

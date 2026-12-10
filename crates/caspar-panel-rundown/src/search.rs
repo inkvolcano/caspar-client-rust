@@ -21,9 +21,17 @@ pub fn find(panes: &[Pane], text: &str) -> Vec<SearchHit> {
     }
     let needle = text.to_lowercase();
 
-    fn collect(items: &[RundownItem], needle: &str, pane: usize, tab_index: usize, out: &mut Vec<SearchHit>) {
+    fn collect(
+        items: &[RundownItem],
+        needle: &str,
+        pane: usize,
+        tab_index: usize,
+        out: &mut Vec<SearchHit>,
+    ) {
         for item in items {
-            if item.label.to_lowercase().contains(needle) || item.name.to_lowercase().contains(needle) {
+            if item.label.to_lowercase().contains(needle)
+                || item.name.to_lowercase().contains(needle)
+            {
                 out.push(SearchHit {
                     pane,
                     tab_index,
@@ -58,6 +66,7 @@ impl SearchState {
         self.current.map(|i| self.hits[i])
     }
 
+    #[allow(clippy::should_implement_trait)]
     pub fn next(&mut self) -> Option<SearchHit> {
         if self.hits.is_empty() {
             return None;

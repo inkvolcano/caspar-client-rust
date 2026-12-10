@@ -1,0 +1,48 @@
+202 PLAY OK\r\n
+  [202 PLAY OK] 32 30 32 20 50 4c 41 59 20 4f 4b
+202 PLAY|OK\r\n201 INFO|\r|\n
+  [202 PLAYOK] 32 30 32 20 50 4c 41 59 4f 4b
+  [201 INFO] 32 30 31 20 49 4e 46 4f
+a\nb\r\n
+  [a\nb] 61 a 62
+"\xC3\xBCn\xC3\xAF"\r\n
+  ["ünï"] 22 fc 6e ef 22
+"\xC3|\xBCn\xC3\xAF"\r\n
+  ["ünï"] 22 fc 6e ef 22
+\xEF\xBB\xBF202 PLAY OK\r\n
+  [202 PLAY OK] 32 30 32 20 50 4c 41 59 20 4f 4b
+A|\xEF\xBB\xBFB\r\n
+  [A﻿B] 41 feff 42
+\xEF|\xBB|\xBF202 PLAY OK\r\n
+  [202 PLAY OK] 32 30 32 20 50 4c 41 59 20 4f 4b
+\xE2\x82A\r\n
+  [��A] fffd fffd 41
+\xE2\x82|A\r\n
+  [�] fffd
+\xE2\x82|AB\r\n
+  [�B] fffd 42
+\xE2|\x82A\r\n
+  [�A] fffd 41
+\xE2|\xE2\x82\xAC\r\n
+  [���] fffd fffd fffd
+\xF0\x9F|\x98AB\r\n
+  [�AB] fffd 41 42
+\xE2\x82|\x80\x80B\r\n
+  [₀�B] 2080 fffd 42
+\xED|\xA0\x80A\r\n
+  [��A] fffd fffd 41
+\xED\xA0|\x80A\r\n
+  [�A] fffd 41
+\xC0|\x80A\r\n
+  [��A] fffd fffd 41
+\xE2A\r\n
+  [�A] fffd 41
+\xF0\x9F\x98|\x80\r\n
+  [😀] d83d de00
+\xFF\xFE\x80\r\n
+  [���] fffd fffd fffd
+"\xF0\x9F\x98\x80"  MOVIE  1 20240101120000 25 1/25\r\n
+  ["😀"  MOVIE  1 20240101120000 25 1/25] 22 d83d de00 22 20 20 4d 4f 56 49 45 20 20 31 20 32 30 32 34 30 31 30 31 31 32 30 30 30 30 20 32 35 20 31 2f 32 35
+\xEF\xBB|A\r\n
+  [�] fffd
+x\xE2|\r\n

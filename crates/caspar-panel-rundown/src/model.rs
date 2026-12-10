@@ -337,11 +337,19 @@ pub enum RundownAction {
         toggle: bool,
         extend: bool,
     },
-    /// A double click, which the original treats as Play.
-    Activate { tab: TabId, item: ItemId },
-    SetExpanded { tab: TabId, item: ItemId, expanded: bool },
-    Key { tab: TabId, command: crate::keys::KeyCommand },
-    GoToEdge { tab: TabId, bottom: bool },
+    SetExpanded {
+        tab: TabId,
+        item: ItemId,
+        expanded: bool,
+    },
+    Key {
+        tab: TabId,
+        command: crate::keys::KeyCommand,
+    },
+    GoToEdge {
+        tab: TabId,
+        bottom: bool,
+    },
 
     // Drag and drop.
     Drop {
@@ -352,24 +360,51 @@ pub enum RundownAction {
         anchor: Option<ItemId>,
         place: Place,
     },
-    SetReferenceImage { tab: TabId, item: ItemId, path: String },
+    SetReferenceImage {
+        tab: TabId,
+        item: ItemId,
+        path: String,
+    },
 
     // The row's context menu.
-    ContextMenu { tab: TabId, command: crate::menus::ContextCommand },
+    ContextMenu {
+        tab: TabId,
+        command: crate::menus::ContextCommand,
+    },
 
     // The rundown dropdown menu and the tab bar.
     Rundown(crate::menus::RundownCommand),
-    SelectTab { pane: usize, index: usize },
-    CloseTab { pane: usize, index: usize },
-    MoveTab { pane: usize, from: usize, to: usize },
-    MoveTabToOtherPane { pane: usize, index: usize },
+    SelectTab {
+        pane: usize,
+        index: usize,
+    },
+    CloseTab {
+        pane: usize,
+        index: usize,
+    },
+    MoveTab {
+        pane: usize,
+        from: usize,
+        to: usize,
+    },
+    MoveTabToOtherPane {
+        pane: usize,
+        index: usize,
+    },
     FocusPane(usize),
 
     // The timing bar.
-    SetHardOut { tab: TabId, hard_out: String },
+    SetHardOut {
+        tab: TabId,
+        hard_out: String,
+    },
 
     // Search lands on a row in some tab.
-    Reveal { pane: usize, tab_index: usize, item: ItemId },
+    Reveal {
+        pane: usize,
+        tab_index: usize,
+        item: ItemId,
+    },
 }
 
 /// The model behind the panel.

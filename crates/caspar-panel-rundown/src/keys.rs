@@ -134,10 +134,7 @@ mod tests {
         alt: false,
         keypad: false,
     };
-    const CTRL: Modifiers = Modifiers {
-        ctrl: true,
-        ..NONE
-    };
+    const CTRL: Modifiers = Modifiers { ctrl: true, ..NONE };
     const CTRL_SHIFT: Modifiers = Modifiers {
         ctrl: true,
         shift: true,
@@ -151,19 +148,44 @@ mod tests {
 
     #[test]
     fn unlocked_editing_keys() {
-        assert_eq!(key_command(false, Key::Delete, NONE), Some(KeyCommand::Remove));
-        assert_eq!(key_command(false, Key::D, CTRL_SHIFT), Some(KeyCommand::Duplicate));
-        assert_eq!(key_command(false, Key::D, CTRL), Some(KeyCommand::ToggleDisable));
-        assert_eq!(key_command(false, Key::V, CTRL_SHIFT), Some(KeyCommand::PasteAsLinkedClones));
+        assert_eq!(
+            key_command(false, Key::Delete, NONE),
+            Some(KeyCommand::Remove)
+        );
+        assert_eq!(
+            key_command(false, Key::D, CTRL_SHIFT),
+            Some(KeyCommand::Duplicate)
+        );
+        assert_eq!(
+            key_command(false, Key::D, CTRL),
+            Some(KeyCommand::ToggleDisable)
+        );
+        assert_eq!(
+            key_command(false, Key::V, CTRL_SHIFT),
+            Some(KeyCommand::PasteAsLinkedClones)
+        );
         assert_eq!(key_command(false, Key::V, CTRL), Some(KeyCommand::Paste));
         assert_eq!(key_command(false, Key::X, CTRL), Some(KeyCommand::Cut));
         assert_eq!(key_command(false, Key::G, CTRL), Some(KeyCommand::Group));
         assert_eq!(key_command(false, Key::U, CTRL), Some(KeyCommand::Ungroup));
-        assert_eq!(key_command(false, Key::Up, CTRL_KEYPAD), Some(KeyCommand::MoveUp));
-        assert_eq!(key_command(false, Key::Right, CTRL), Some(KeyCommand::MoveIntoGroup));
-        assert_eq!(key_command(false, Key::Left, NONE), Some(KeyCommand::Collapse));
+        assert_eq!(
+            key_command(false, Key::Up, CTRL_KEYPAD),
+            Some(KeyCommand::MoveUp)
+        );
+        assert_eq!(
+            key_command(false, Key::Right, CTRL),
+            Some(KeyCommand::MoveIntoGroup)
+        );
+        assert_eq!(
+            key_command(false, Key::Left, NONE),
+            Some(KeyCommand::Collapse)
+        );
         assert_eq!(key_command(false, Key::Up, NONE), None);
-        assert_eq!(key_command(false, Key::G, CTRL_SHIFT), None, "exact modifiers");
+        assert_eq!(
+            key_command(false, Key::G, CTRL_SHIFT),
+            None,
+            "exact modifiers"
+        );
     }
 
     #[test]
@@ -172,8 +194,17 @@ mod tests {
         assert_eq!(key_command(true, Key::V, CTRL), None);
         assert_eq!(key_command(true, Key::Up, CTRL), None);
         assert_eq!(key_command(true, Key::C, CTRL), Some(KeyCommand::Copy));
-        assert_eq!(key_command(true, Key::Insert, NONE), Some(KeyCommand::ApplyRepositoryChanges));
-        assert_eq!(key_command(true, Key::Right, CTRL), Some(KeyCommand::Expand));
-        assert_eq!(key_command(true, Key::End, CTRL), Some(KeyCommand::GoToBottom));
+        assert_eq!(
+            key_command(true, Key::Insert, NONE),
+            Some(KeyCommand::ApplyRepositoryChanges)
+        );
+        assert_eq!(
+            key_command(true, Key::Right, CTRL),
+            Some(KeyCommand::Expand)
+        );
+        assert_eq!(
+            key_command(true, Key::End, CTRL),
+            Some(KeyCommand::GoToBottom)
+        );
     }
 }
