@@ -36,6 +36,41 @@ use crate::session::{self, PackItem, SearchHit, Session};
 /// (`*[settingChanged="true"] { color: rgb(110, 170, 255); }`).
 pub const CHANGED_COLOR: Color32 = Color32::from_rgb(110, 170, 255);
 const HELP_COLOR: Color32 = Color32::from_rgb(150, 150, 150);
+/// The line under a group's title (`addSection`).
+const SECTION_LINE_COLOR: Color32 = Color32::from_rgb(70, 115, 195);
+/// The family the shell registers Open Sans Bold under (`caspar_ui::theme::BOLD`).
+const BOLD_FAMILY: &str = "OpenSans-Bold";
+
+/// `addSection`'s title and line, outside a rows grid: some space first
+/// (`space`), the title in bold, and the blue line across the page.
+fn group_heading(ui: &mut Ui, title: &str, space: bool) {
+    if space {
+        ui.add_space(12.0);
+    }
+    ui.label(
+        RichText::new(title)
+            .font(bold_font(ui))
+            .color(Color32::from_rgb(200, 200, 200)),
+    );
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(0.0, 7.0), egui::Sense::hover());
+    ui.painter().hline(
+        rect.left()..=ui.clip_rect().right() - 8.0,
+        rect.center().y,
+        egui::Stroke::new(1.0, SECTION_LINE_COLOR),
+    );
+}
+
+/// Bold body text: Open Sans Bold where the shell's fonts are loaded, else
+/// the body font (tests and the examples run on egui's own fonts).
+fn bold_font(ui: &Ui) -> egui::FontId {
+    let size = egui::TextStyle::Body.resolve(ui.style()).size;
+    let family = egui::FontFamily::Name(BOLD_FAMILY.into());
+    if ui.fonts(|f| f.families().contains(&family)) {
+        egui::FontId::new(size, family)
+    } else {
+        egui::TextStyle::Body.resolve(ui.style())
+    }
+}
 
 /// The line under the pages.
 pub const INFO_LINE: &str = "* takes effect when the client starts again; OK offers to restart it. Blue: changed from \
@@ -46,16 +81,16 @@ pub const INFO_LINE: &str = "* takes effect when the client starts again; OK off
 pub const GPI_ACTIONS: &[&str] = &[
     "Stop",
     "Play",
-    "PlayNow",
-    "Pause/Resume",
+    "Play Now",
+    "Pause / Resume",
     "Load",
     "Next",
     "Update",
     "Invoke",
     "Preview",
     "Clear",
-    "ClearVideoLayer",
-    "ClearChannel",
+    "Clear Video Layer",
+    "Clear Channel",
 ];
 /// GPI edge combo entries.
 pub const EDGES: &[&str] = &["Rising Edge", "Falling Edge"];
@@ -886,11 +921,16 @@ impl SettingsDialog {
         }
         ui.separator();
 
-        let bottom = 24.0;
+        // What follows the page: a separator and the info line. Reserving
+        // less than they take made the window a few pixels taller every frame.
+        let bottom = ui.spacing().item_spacing.y * 2.0
+            + 6.0
+            + ui.text_style_height(&egui::TextStyle::Small)
+            + 1.0;
         let height = (ui.available_height() - bottom).max(100.0);
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
-                ui.set_width(170.0);
+                ui.set_width(190.0);
                 // The section list scrolls too: eleven sections and the search
                 // box are taller than a short window.
                 ScrollArea::vertical()
@@ -929,8 +969,12 @@ impl SettingsDialog {
                             ui.add_enabled(false, egui::Label::new("Nothing matches"));
                             ui.separator();
                         }
+                        // A QListWidget's rows: full width, no gap between them.
+                        ui.spacing_mut().item_spacing.y = 0.0;
                         for (i, (name, _)) in SECTIONS.iter().enumerate() {
-                            if ui.selectable_label(self.section == i, *name).clicked() {
+                            let item = egui::Button::selectable(self.section == i, *name)
+                                .min_size(egui::vec2(ui.available_width(), 17.0));
+                            if ui.add(item).clicked() {
                                 self.section = i;
                                 self.part = 0;
                                 self.found = None;
@@ -1080,6 +1124,10 @@ impl SettingsDialog {
             .num_columns(2)
             .spacing([12.0, 6.0])
             .show(ui, |ui| {
+                // The original's combo boxes are 135 px or wider; egui's
+                // shrink to their text.
+                ui.spacing_mut().combo_width = 135.0;
+                let mut first = true;
                 for row in rows {
                     let disabled = part == "Preview"
                         && legacy
@@ -1093,6 +1141,34 @@ impl SettingsDialog {
                         )
                         || row.id == "PreviewTemplates"
                             && !env.services.template_rendering_available();
+                    if row.kind == Kind::Group {
+                        // `addSection`: 12 px of space before all but the
+                        // first, the title in bold, and a blue line under it
+                        // across the page.
+                        if !first {
+                            ui.allocate_exact_size(egui::vec2(0.0, 6.0), egui::Sense::hover());
+                            ui.end_row();
+                        }
+                        ui.label(
+                            RichText::new(row.label)
+                                .font(bold_font(ui))
+                                .color(Color32::from_rgb(200, 200, 200)),
+                        );
+                        ui.label("");
+                        ui.end_row();
+                        let (rect, _) =
+                            ui.allocate_exact_size(egui::vec2(0.0, 1.0), egui::Sense::hover());
+                        ui.painter().hline(
+                            rect.left()..=ui.clip_rect().right() - 8.0,
+                            rect.center().y,
+                            egui::Stroke::new(1.0, SECTION_LINE_COLOR),
+                        );
+                        ui.label("");
+                        ui.end_row();
+                        first = false;
+                        continue;
+                    }
+                    first = false;
                     ui.add_enabled_ui(!disabled, |ui| self.row_label(ui, env, row));
                     ui.add_enabled_ui(!disabled, |ui| self.row_editor(ui, env, row));
                     ui.end_row();
@@ -1132,10 +1208,11 @@ impl SettingsDialog {
 
     fn row_label(&mut self, ui: &mut Ui, env: &mut Env, row: &'static Row) {
         match row.kind {
-            Kind::Group => {
-                ui.label(RichText::new(row.label).strong());
-            }
-            Kind::Check { .. } => {
+            // Drawn by `rows_ui` across the page.
+            Kind::Group => {}
+            // A note: its text is in the editor column only (it was drawn in
+            // both, which also made the dialog wider than its page).
+            Kind::Check { .. } | Kind::Label => {
                 ui.label("");
             }
             Kind::Custom
@@ -1148,7 +1225,12 @@ impl SettingsDialog {
                 if let Some(own) = catalog::label_tip(row.id) {
                     tip = tip.replacen(&catalog::tip(row), own, 1);
                 }
-                let response = ui.label(text);
+                // `addLabel`: right-aligned against the editors.
+                let response = ui
+                    .with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(text)
+                    })
+                    .inner;
                 if !tip.is_empty() {
                     response.on_hover_text(tip);
                 }
@@ -1312,6 +1394,13 @@ impl SettingsDialog {
             } => {
                 let mut position = self.sliders.get(row.id).copied().unwrap_or(min);
                 ui.horizontal(|ui| {
+                    // The original's slider: about 180 px, a grey groove that
+                    // is filled blue up to the handle. In the themes the
+                    // groove was the window's own colour, so only the handle
+                    // showed.
+                    ui.spacing_mut().slider_width = 180.0;
+                    ui.visuals_mut().slider_trailing_fill = true;
+                    ui.visuals_mut().widgets.inactive.bg_fill = Color32::from_gray(90);
                     if ui
                         .add(egui::Slider::new(&mut position, min..=max).show_value(false))
                         .changed()
@@ -1809,9 +1898,19 @@ impl SettingsDialog {
     }
 
     fn gpi_ui(&mut self, ui: &mut Ui, env: &mut Env) {
-        ui.label(RichText::new("GPI Input").strong());
+        group_heading(ui, "GPI Device", false);
+        egui::Grid::new("gpi device").num_columns(2).show(ui, |ui| {
+            for id in ["GpiSerialPort", "GpiBaudRate"] {
+                let row = catalog::row(id);
+                self.row_label(ui, env, row);
+                self.row_editor(ui, env, row);
+                ui.end_row();
+            }
+        });
+        group_heading(ui, "GPI Input", true);
         egui::Grid::new("gpi inputs").num_columns(3).show(ui, |ui| {
-            for i in 0..self.gpi.len() {
+            // The original's page has eight inputs (comboBoxAction1-8).
+            for i in 0..self.gpi.len().min(8) {
                 ui.label(format!("GPI Input {}:", i + 1));
                 let port = self.gpi[i];
                 let mut edge = if port.rising_edge { 0 } else { 1 };
@@ -1819,13 +1918,6 @@ impl SettingsDialog {
                     .iter()
                     .position(|p| *p == port.action)
                     .unwrap_or(0);
-                ComboBox::from_id_salt(("gpi edge", i))
-                    .selected_text(EDGES[edge])
-                    .show_ui(ui, |ui| {
-                        for (n, e) in EDGES.iter().enumerate() {
-                            ui.selectable_value(&mut edge, n, *e);
-                        }
-                    });
                 ComboBox::from_id_salt(("gpi action", i))
                     .selected_text(GPI_ACTIONS[action])
                     .show_ui(ui, |ui| {
@@ -1833,12 +1925,18 @@ impl SettingsDialog {
                             ui.selectable_value(&mut action, n, *a);
                         }
                     });
+                ComboBox::from_id_salt(("gpi edge", i))
+                    .selected_text(EDGES[edge])
+                    .show_ui(ui, |ui| {
+                        for (n, e) in EDGES.iter().enumerate() {
+                            ui.selectable_value(&mut edge, n, *e);
+                        }
+                    });
                 self.set_gpi(env, i, edge == 0, PlayoutType::ALL[action]);
                 ui.end_row();
             }
         });
-        ui.add_space(8.0);
-        ui.label(RichText::new("GPI Output").strong());
+        group_heading(ui, "GPI Output", true);
         egui::Grid::new("gpo outputs")
             .num_columns(3)
             .show(ui, |ui| {
@@ -1863,16 +1961,6 @@ impl SettingsDialog {
                     ui.end_row();
                 }
             });
-        ui.add_space(8.0);
-        ui.label(RichText::new("GPI Device").strong());
-        egui::Grid::new("gpi device").num_columns(2).show(ui, |ui| {
-            for id in ["GpiSerialPort", "GpiBaudRate"] {
-                let row = catalog::row(id);
-                self.row_label(ui, env, row);
-                self.row_editor(ui, env, row);
-                ui.end_row();
-            }
-        });
     }
 
     fn layout_ui(&mut self, ui: &mut Ui, env: &mut Env) {

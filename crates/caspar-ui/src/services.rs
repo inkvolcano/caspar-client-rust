@@ -243,6 +243,23 @@ impl Services {
         self.settings_services.appearance.take()
     }
 
+    /// The open Settings dialog and what it draws with, for tools that drive
+    /// it or draw its child dialogs on their own (`tests/visual/settings`
+    /// picks sections and parts, and draws the server and OSC output
+    /// dialogs, over the real database and services).
+    pub fn with_settings<R>(
+        &mut self,
+        f: impl FnOnce(&mut Env, Option<&mut SettingsDialog>) -> R,
+    ) -> R {
+        let mut env = Env {
+            backend: &mut self.backend,
+            services: &mut self.settings_services,
+            rules: &self.rules,
+            panels: &self.panels,
+        };
+        f(&mut env, self.settings.as_mut())
+    }
+
     /// Whether the Settings dialog is open.
     pub fn settings_open(&self) -> bool {
         self.settings.is_some()
@@ -262,7 +279,8 @@ impl Services {
         let mut outcome = Outcome::Open;
         egui::Window::new("Settings")
             .collapsible(false)
-            .default_size([980.0, 680.0])
+            // The original's `resize(1000, 740)`.
+            .default_size([1000.0, 740.0])
             .open(&mut open)
             .show(ctx, |ui| {
                 outcome = dialog.ui(ui, &mut env);

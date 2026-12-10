@@ -1,0 +1,124 @@
+# Visual parity: Settings and the server, OSC output and Server Config dialogs
+
+Work item 185. The C++ client's own dialogs and the Rust ones, drawn from the
+same data and put side by side. Every image in [`settings/`](settings/) has
+C++ on the left, Rust on the right, and below them the pixels that differ by
+more than 24 per channel (white) over the area both cover.
+
+## How the images are made
+
+```
+tests/visual/settings/build.sh /path/to/casparcg-client     # prints the C++ binary
+tests/visual/settings/capture.sh <that binary> [out-dir]    # default target/visual/settings
+```
+
+- **C++**: `tests/visual/settings/capture.cpp` is built inside a checkout of
+  the original against its own libraries (`build.sh` adds it as
+  `src/VisualSettings`). It includes `Shell/Main.cpp` with `main` renamed, so
+  the database, stylesheets (`loadStyleSheets`) and fonts (`loadFonts`) are
+  set up by the original's own code, then starts the managers in `Main.cpp`'s
+  order and grabs `SettingsDialog` for every section and every part,
+  `DeviceDialog` and `OscOutputDialog` (new and with the first row loaded)
+  and `ServerConfigDialog` for the first server. Needs what the full client
+  needs on Linux (see `build.sh`) and the submodules.
+- **Rust**: `crates/caspar-ui/examples/visual_settings.rs` starts the real
+  `Services` (database, core, settings services) on the same fixture, opens
+  Settings as the shell does (`Services::open_settings` / `settings_ui`),
+  picks each section and part through `Services::with_settings`, draws the
+  child dialogs as `SettingsDialog::child_ui` does and Server Config through
+  `ServerConfigWindow`, and saves each window cut out of the screen.
+- **Fixture** (one for all views): a database the original makes
+  (`VISUAL_INIT_ONLY=1`), with `tests/visual/settings/fixture.sql` on it (two
+  servers, one with a server folder; two OSC outputs), and
+  `tests/visual/settings/server/casparcg.config` beside an empty
+  `casparcg.exe` for Server Config. Each client gets its own copy.
+- Both run on one Xvfb screen, theme Flat, font size 12, Open Sans.
+- `compare.py` writes the side-by-side images and `report.md`.
+
+The Rust window includes egui's title bar (the C++ grab is the client area
+only, the title bar there is the window manager's), so Rust images start
+about 30 px lower; the per-pixel figure is mostly that shift and is a guide,
+not a gate.
+
+## Fixed in this change
+
+| What a user saw | Fix |
+|---|---|
+| The Settings window grew a few pixels taller on every frame until it reached the bottom of the screen (the page reserved 24 px for the separator and info line under it, which take more) | `SettingsDialog::ui` reserves what they take; the window opens at the original's 1000x740 (`resize(qMax(width(), 1000), qMax(height(), 740))`) and stays there |
+| The Live Stream page and the other notes drew their text twice, once as a label and once in the editor column, which also made the window wider than its page | Notes have no label |
+| Group titles were plain text with no line | Bold title (Open Sans Bold, `rgb(200,200,200)`), 12 px before every group but the first, and the original's blue line (`rgba(70,115,195)`) across the page, as `addSection` |
+| Labels were left-aligned | Right-aligned against the editors, as `addLabel` |
+| The section list had 26 px rows with gaps and was 170 px wide | Rows touch, 17 px, list 190 px wide, as the original's `QListWidget` |
+| GPI: twelve inputs, edge before action, action names written `PlayNow`, `Pause/Resume`, `ClearVideoLayer`; GPI Device last | Eight inputs (`comboBoxAction1`-`8`; the database seeds twelve ports, the original shows eight), action then edge, the `.ui` names (`Play Now`, `Pause / Resume`, `Clear Video Layer`, `Clear Channel`), GPI Device first, with group titles and lines |
+| Look: the channel colour sliders showed only their handle (the groove was the window's own colour) | 180 px sliders with a grey groove filled blue up to the handle |
+| Combo boxes in the pages shrank to their text | At least 135 px |
+| Server Config: the form's fields were laid out side by side in one row, so the window ran off the screen and Save / Save and Restart Server / Close were cut off; the tree needed scrolling to see Channel 2 and the last two headings | The form is a column; the tree's rows touch, so a usual config fits |
+
+## Accepted differences
+
+These are egui's look, or a different control that does the same job; they
+are left as they are.
+
+- **Window chrome**: egui's title bar with "Settings" / the dialog title and
+  a close button inside the window. The section name is also shown as a
+  heading above the page, beside Reset Section / Cancel / OK (the original
+  has Reset Section on the left and no heading).
+- **Number boxes** are egui drag values showing the unit inside ("12 pixels",
+  "60 seconds") instead of a spin box with arrows and the unit beside it.
+- **Check boxes and combo arrows** are egui's.
+- **Disabled rows**: the original greys out Interval while "Refresh library
+  automatically" is off; the Rust page keeps it enabled (it only matters
+  while auto-refresh is on, and the value is kept either way).
+- **Servers list**: all fourteen columns are visible and the buttons are
+  "Add CasparCG Server", "Remove CasparCG Server" and "Import CasparCG
+  Servers" instead of +, - and an icon; the server icon column is not shown.
+- **Hotkeys**: the key boxes are centred and narrower, and an empty one is
+  blank instead of saying "Press shortcut".
+- **Look**: colour swatches with transparency show egui's checkerboard (the
+  original draws the colour over the dialog); there is no "..." button, the
+  swatch itself opens the colour picker. Header colours are in one row per
+  line with Line / Block / Text written beside them, not as column headings.
+- **Server and OSC output dialogs**: a grid of label + field, one per row,
+  with OK and Cancel at the bottom; the original has the big server icon on
+  the left, Port beside Address, an icon-only Test Connection button and OK
+  only. Sizes: C++ 472x370 and 450x147, Rust 416x415 and 340x190.
+- **Server Config**: Problems and "File as it will be saved" are collapsing
+  sections instead of tabs; the tree has no expand arrows and its headings
+  are not bold; there is no splitter handle.
+
+## Not visual: values that come from services not merged yet
+
+On `main` when this was captured, the Settings dialog's misc and relay
+services were still the recording stand-ins (items 116 and 112, PRs #129 and
+#134). So these differ until those merge, and are not layout problems:
+"Keep this machine awake" is off (the original reads `KeepAwake` as on unless
+`false`), Live Stream > Try is empty (stream presets), and Templates > GitHub
+API shows a value where the original shows the placeholder. Capture again
+after they merge.
+
+## Results (after the fixes)
+
+| View | C++ | Rust | Pixels that differ |
+|---|---|---|---|
+| [device-edit](settings/device-edit.png) | 472x370 | 416x415 | 15% |
+| [device-new](settings/device-new.png) | 472x370 | 416x415 | 15% |
+| [osc-output-edit](settings/osc-output-edit.png) | 450x147 | 340x190 | 15% |
+| [osc-output-new](settings/osc-output-new.png) | 450x147 | 340x190 | 17% |
+| [server-config](settings/server-config.png) | 1000x760 | 1000x668 | 7% |
+| [settings-audio](settings/settings-audio.png) | 1000x740 | 1000x739 | 5% |
+| [settings-control-gpi](settings/settings-control-gpi.png) | 1000x740 | 1000x739 | 10% |
+| [settings-control-live-stream](settings/settings-control-live-stream.png) | 1000x740 | 1000x739 | 5% |
+| [settings-control-osc](settings/settings-control-osc.png) | 1000x740 | 1000x739 | 6% |
+| [settings-general](settings/settings-general.png) | 1000x740 | 1000x739 | 6% |
+| [settings-hotkeys](settings/settings-hotkeys.png) | 1000x740 | 1000x739 | 11% |
+| [settings-look](settings/settings-look.png) | 1000x740 | 1000x739 | 9% |
+| [settings-panels-layout](settings/settings-panels-layout.png) | 1000x740 | 1000x739 | 10% |
+| [settings-panels-panels](settings/settings-panels-panels.png) | 1000x740 | 1000x739 | 8% |
+| [settings-preview](settings/settings-preview.png) | 1000x740 | 1000x739 | 6% |
+| [settings-rundown](settings/settings-rundown.png) | 1000x740 | 1000x739 | 8% |
+| [settings-servers-server-settings](settings/settings-servers-server-settings.png) | 1000x740 | 1000x739 | 5% |
+| [settings-servers-servers](settings/settings-servers-servers.png) | 1000x740 | 1000x739 | 6% |
+| [settings-sharing-live-run-sheet](settings/settings-sharing-live-run-sheet.png) | 1000x740 | 1000x739 | 5% |
+| [settings-sharing-sheets](settings/settings-sharing-sheets.png) | 1000x740 | 1000x739 | 9% |
+| [settings-sharing-templates](settings/settings-sharing-templates.png) | 1000x740 | 1000x739 | 13% |
+| [settings-simple-mode](settings/settings-simple-mode.png) | 1000x740 | 1000x739 | 8% |
