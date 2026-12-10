@@ -69,10 +69,11 @@ nextest problem.
   that has started always finishes; a newer merge replaces a main run still
   waiting, so main gets a result for its latest commit instead of a queue
   of every merge. Pull requests still cancel their older run; schedules,
-  dispatches and releases are never cancelled. `latency.yml` and
-  `autoplay-timeline.yml` grouped by `github.ref` with cancel-in-progress, so a
-  merge cancelled the nightly and the main run before it (as did `real-server.yml` and `oracle-qt.yml`) (the bug
-  `flakes.md` describes for ci); they follow the rule now.
+  dispatches and releases are never cancelled. `latency.yml`,
+  `autoplay-timeline.yml`, `real-server.yml` and `oracle-qt.yml` grouped by
+  `github.ref` with cancel-in-progress, so a merge cancelled the nightly and the
+  main run before it (the bug `flakes.md` describes for ci); they follow the
+  rule now, and `shortcuts-oracle.yml` has it too.
 - **Caches**: only main (and schedules, dispatches, tags) save a rust-cache.
   `windows-cross`, `msrv`, `unsafe`, `leaks`, `coverage`, the fuzz,
   perf, latency, release, settings-differential, symbols and soak caches were
