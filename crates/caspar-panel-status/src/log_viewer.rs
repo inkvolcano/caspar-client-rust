@@ -259,93 +259,116 @@ impl LogViewer {
         egui::Window::new("Client Log")
             .open(&mut open)
             .default_size([980.0, 600.0])
-            .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label("Day");
-                    let current = self
-                        .days
-                        .get(self.day)
-                        .map(|(l, _)| l.clone())
-                        .unwrap_or_default();
-                    let mut chosen = self.day;
-                    egui::ComboBox::from_id_salt("log-day")
-                        .selected_text(current)
-                        .show_ui(ui, |ui| {
-                            for (index, (label, _)) in self.days.iter().enumerate() {
-                                ui.selectable_value(&mut chosen, index, label);
-                            }
-                        });
-                    if chosen != self.day {
-                        self.day = chosen;
-                        self.load(today);
-                    }
-                    ui.add_space(12.0);
-                    ui.label("Show");
-                    let names = ["Everything", "Warnings and errors", "Errors only"];
-                    let filters = [
-                        Filter::Everything,
-                        Filter::WarningsAndErrors,
-                        Filter::Errors,
-                    ];
-                    let mut filter = self.filter;
-                    egui::ComboBox::from_id_salt("log-filter")
-                        .selected_text(
-                            names[filters.iter().position(|f| *f == filter).unwrap_or(0)],
-                        )
-                        .show_ui(ui, |ui| {
-                            for (name, f) in names.iter().zip(filters) {
-                                ui.selectable_value(&mut filter, f, *name);
-                            }
-                        });
-                    if filter != self.filter {
-                        self.filter = filter;
-                        self.refresh();
-                    }
-                    ui.add_space(12.0);
-                    if ui
-                        .add(
-                            egui::TextEdit::singleline(&mut self.search)
-                                .hint_text("Search")
-                                .desired_width(ui.available_width() - 80.0),
-                        )
-                        .changed()
-                    {
-                        self.search_changed_at = Some(now);
-                    }
-                    ui.checkbox(&mut self.following, "Follow").on_hover_text(
-                        "Add new lines as the client writes them (today's log only).",
-                    );
-                });
-
-                let bottom = 28.0;
-                egui::ScrollArea::both()
-                    .stick_to_bottom(true)
-                    .max_height(ui.available_height() - bottom)
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        ui.add(
-                            egui::Label::new(RichText::new(&self.shown.0).monospace())
-                                .selectable(true)
-                                .extend(),
-                        );
-                    });
-
-                ui.horizontal(|ui| {
-                    ui.label(&self.shown.1);
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button("Close").clicked() {
-                            self.open = false;
-                        }
-                        if ui.button("Open Folder").clicked() {
-                            host.open_folder(&self.folder);
-                        }
-                    });
-                });
-            });
+            .show(ctx, |ui| self.contents(ui, host, now, today));
         self.open = self.open && open;
         if self.open {
             ctx.request_repaint_after(std::time::Duration::from_millis(SEARCH_DELAY_MS as u64));
         }
+    }
+
+    /// The dialog's contents: the Day/Show/Search/Follow row, the log and the
+    /// count with Open Folder and Close. `show` puts them in the window; the
+    /// visual comparison draws them alone (tests/visual/status).
+    pub fn contents(
+        &mut self,
+        ui: &mut egui::Ui,
+        host: &mut dyn LogViewerHost,
+        now: i64,
+        today: NaiveDate,
+    ) {
+        ui.horizontal(|ui| {
+            ui.label("Day");
+            let current = self
+                .days
+                .get(self.day)
+                .map(|(l, _)| l.clone())
+                .unwrap_or_default();
+            let mut chosen = self.day;
+            egui::ComboBox::from_id_salt("log-day")
+                .selected_text(current)
+                .show_ui(ui, |ui| {
+                    for (index, (label, _)) in self.days.iter().enumerate() {
+                        ui.selectable_value(&mut chosen, index, label);
+                    }
+                });
+            if chosen != self.day {
+                self.day = chosen;
+                self.load(today);
+            }
+            ui.add_space(12.0);
+            ui.label("Show");
+            let names = ["Everything", "Warnings and errors", "Errors only"];
+            let filters = [
+                Filter::Everything,
+                Filter::WarningsAndErrors,
+                Filter::Errors,
+            ];
+            let mut filter = self.filter;
+            egui::ComboBox::from_id_salt("log-filter")
+                .selected_text(names[filters.iter().position(|f| *f == filter).unwrap_or(0)])
+                .show_ui(ui, |ui| {
+                    for (name, f) in names.iter().zip(filters) {
+                        ui.selectable_value(&mut filter, f, *name);
+                    }
+                });
+            if filter != self.filter {
+                self.filter = filter;
+                self.refresh();
+            }
+            ui.add_space(12.0);
+            if ui
+                .add(
+                    egui::TextEdit::singleline(&mut self.search)
+                        .hint_text("Search")
+                        .desired_width(ui.available_width() - 80.0),
+                )
+                .changed()
+            {
+                self.search_changed_at = Some(now);
+            }
+            ui.checkbox(&mut self.following, "Follow")
+                .on_hover_text("Add new lines as the client writes them (today's log only).");
+        });
+
+        // A read-only, non-wrapping QPlainTextEdit: the style sheet's
+        // text-field background and 1 px border round the log, which starts
+        // 4 px in (as the HTTP log's field).
+        let bottom = 28.0;
+        let visuals = ui.visuals();
+        let field = egui::Frame::new()
+            .fill(visuals.extreme_bg_color)
+            .stroke(egui::Stroke::new(
+                1.0,
+                visuals.widgets.noninteractive.bg_stroke.color,
+            ))
+            .inner_margin(egui::Margin::same(4));
+        let height = (ui.available_height() - bottom - 8.0).max(0.0);
+        field.show(ui, |ui| {
+            egui::ScrollArea::both()
+                .stick_to_bottom(true)
+                .max_height(height)
+                .min_scrolled_height(height)
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    ui.add(
+                        egui::Label::new(RichText::new(&self.shown.0).monospace())
+                            .selectable(true)
+                            .extend(),
+                    );
+                });
+        });
+
+        ui.horizontal(|ui| {
+            ui.label(&self.shown.1);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.button("Close").clicked() {
+                    self.open = false;
+                }
+                if ui.button("Open Folder").clicked() {
+                    host.open_folder(&self.folder);
+                }
+            });
+        });
     }
 }
 

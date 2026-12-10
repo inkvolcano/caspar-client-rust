@@ -408,13 +408,14 @@ impl HostedPanels {
             ),
             collapsed(config, "HttpLog"),
         );
-        let server_status = ServerStatusPanel::new(ServerStatusSettings::from_config(
+        let mut server_status = ServerStatusPanel::new(ServerStatusSettings::from_config(
             config.get("ShowPVWButton"),
             config.get("ShowServers"),
             config.get("ShowChannelLocks"),
             config.get("ShowSTEPButton"),
             config.get("DisconnectMode"),
         ));
+        server_status.lock_sizes = lock_sizes(config);
         let media = crate::host::preview::MediaPanels::new(config, services, safe_start);
         let sheets = crate::host::sheets::HostedSheets::new(services, safe_start);
         let live_run_sheet =
@@ -1449,6 +1450,28 @@ pub struct ShellHost<'a> {
     /// The sheet cache and the relay, for the Server Status panel's rows.
     /// `None` in tests.
     pub sheets: Option<crate::host::sheets::SheetStatus>,
+}
+
+/// The Server Status lock grid's button sizes under the theme's
+/// `QPushButton` rule (Flat stretches them to 77 x 23).
+fn lock_sizes(config: &Config) -> caspar_panel_status::server_status::LockSizes {
+    use caspar_panel_status::server_status::{LockSizes, PushButtonRule};
+    let sheet = crate::theme::Theme::from_config(config.get("Theme")).stylesheet();
+    let px = |property: &str| sheet.px("QPushButton", property);
+    LockSizes::for_rule(&PushButtonRule {
+        min_width: px("min-width"),
+        max_width: px("max-width"),
+        min_height: px("min-height"),
+        max_height: px("max-height"),
+        padding: [
+            "padding-left",
+            "padding-right",
+            "padding-top",
+            "padding-bottom",
+        ]
+        .map(|side| px(side).unwrap_or(0.0)),
+        border: px("border-width").unwrap_or(0.0),
+    })
 }
 
 /// The server a lock on every server is kept under in `Shell::locked`.

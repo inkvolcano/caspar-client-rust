@@ -23,9 +23,14 @@
 #include "Global.h"
 #include "HttpResponseLog.h"
 #include "HttpResponsePanelWidget.h"
+#include "LogViewerDialog.h"
 #include "OscTimeWidget.h"
 #include "PerformancePanelWidget.h"
 #include "ServerStatusPanelWidget.h"
+#include "FrozenOutputs.h"
+#include "StatusBarWidget.h"
+
+#include "Events/StatusbarEvent.h"
 
 #include "Events/DurationChangedEvent.h"
 #include "Events/Rundown/ChannelActivityEvent.h"
@@ -33,6 +38,7 @@
 #include "Models/ConfigurationModel.h"
 #include "Models/DeviceModel.h"
 
+#include <QtCore/QDate>
 #include <QtCore/QDir>
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QFile>
@@ -44,9 +50,11 @@
 #include <QtWidgets/QGridLayout>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QLCDNumber>
+#include <QtWidgets/QLayout>
 #include <QtWidgets/QPlainTextEdit>
 #include <QtWidgets/QTabBar>
 #include <QtWidgets/QTabWidget>
+#include <QtWidgets/QToolButton>
 
 #include <cstdio>
 
@@ -88,9 +96,14 @@ void loadAppearance(QApplication& application)
     const QString theme = cfgVal("Theme");
 
     QString stylesheet;
+    // The client's CMake build leaves the Light style sheets out of its
+    // resources (known issue 54): STYLESHEETS=<client>/src/Widgets/Stylesheets
+    // reads all three themes from the source instead.
+    const QString sheets = qEnvironmentVariable("STYLESHEETS");
     for (const char* part : {"Default", "Extended", "Linux"})
     {
-        QFile file(QString(":/Appearances/Stylesheets/%1/%2.css").arg(theme, part));
+        QFile file(sheets.isEmpty() ? QString(":/Appearances/Stylesheets/%1/%2.css").arg(theme, part)
+                                    : QString("%1/%2/%3.css").arg(sheets, theme, part));
         if (file.open(QFile::ReadOnly))
             stylesheet += QTextStream(&file).readAll();
     }
@@ -226,13 +239,19 @@ int main(int argc, char* argv[])
     const QList<Line> lines = readFixture(QString::fromLocal8Bit(argv[1]));
     QString panelName;
     QSize size(300, 200);
+    bool fitHeight = false;
     int fakePort = 0;
     for (const Line& line : lines)
     {
         if (line.verb == "panel")
             panelName = line.fields[0];
         else if (line.verb == "size")
-            size = QSize(line.fields[0].toInt(), line.fields[1].toInt());
+        {
+            // `size | <w> | hint`: as high as the panel asks (its size hint),
+            // as the main window's column makes it.
+            fitHeight = line.fields[1] == "hint";
+            size = QSize(line.fields[0].toInt(), fitHeight ? 600 : line.fields[1].toInt());
+        }
     }
     fakePort = qEnvironmentVariableIntValue("FAKE_SERVER_PORT");
 
@@ -244,6 +263,11 @@ int main(int argc, char* argv[])
     DatabaseManager::getInstance().initialize();
     for (const DeviceModel& device : DatabaseManager::getInstance().getDevice())
         DatabaseManager::getInstance().deleteDevice(device.getId());
+    // VISUAL_THEME (Flat, Curve or Light) is Settings > Appearance > Theme,
+    // for the sweep over the three themes.
+    if (!qEnvironmentVariable("VISUAL_THEME").isEmpty())
+        DatabaseManager::getInstance().updateConfiguration(
+            ConfigurationModel(0, "Theme", qEnvironmentVariable("VISUAL_THEME")));
     for (const Line& line : lines)
     {
         if (line.verb == "config")
@@ -277,6 +301,23 @@ int main(int argc, char* argv[])
         panel = new DurationWidget();
     else if (panelName == "OscTime")
         panel = osc = new OscTimeWidget();
+    else if (panelName == "StatusBar")
+        panel = new StatusBarWidget();
+    else if (panelName == "LogViewer")
+    {
+        // Help > Show Log...: today's log, written from the fixture's `log`
+        // lines first. The dialog is its own window: it is grabbed alone.
+        QDir().mkpath(LogViewerDialog::logFolder());
+        QFile log(QString("%1/Client_%2.log").arg(LogViewerDialog::logFolder(),
+                                                  QDate::currentDate().toString("yyyy-MM-dd")));
+        if (!log.open(QFile::WriteOnly | QFile::Truncate))
+            qFatal("cannot write the log");
+        for (const Line& line : lines)
+            if (line.verb == "log")
+                log.write((line.fields.join(" | ") + "\n").toUtf8());
+        log.close();
+        panel = new LogViewerDialog(nullptr);
+    }
     else
         qFatal("unknown panel %s", qPrintable(panelName));
 
@@ -286,7 +327,7 @@ int main(int argc, char* argv[])
     frame.setAttribute(Qt::WA_StyledBackground, true);
     frame.setFixedSize(size);
     panel->setParent(&frame);
-    if (panelName == "OscTime" || panelName == "Duration")
+    if (panelName == "OscTime" || panelName == "Duration" || panelName == "StatusBar")
         panel->setGeometry(0, 0, size.width(), size.height());
     else
     {
@@ -296,7 +337,14 @@ int main(int argc, char* argv[])
         if (panel->minimumHeight() != panel->maximumHeight())
             panel->setFixedHeight(size.height());
     }
-    frame.show();
+    if (panelName == "LogViewer")
+    {
+        panel->setParent(nullptr, Qt::Dialog);
+        panel->resize(size);
+        panel->show();
+    }
+    else
+        frame.show();
 
     if (panelName == "ServerStatus")
         DeviceManager::getInstance().initialize();
@@ -326,15 +374,70 @@ int main(int argc, char* argv[])
             osc->setTime(f[0].toDouble());
         else if (osc && line.verb == "oscprogress")
             osc->setProgress(f[0].toDouble());
+        // Server Status: channel locks (as the lock buttons set them), timed
+        // locks, locks on every server and frozen outputs.
+        else if (line.verb == "lock")
+            DeviceManager::getInstance().toggleChannelLock(f[0], f[1].toInt());
+        else if (line.verb == "timedlock")
+            DeviceManager::getInstance().setTimedChannelLock(f[0], f[1].toInt(), f[2].toInt());
+        else if (line.verb == "globallock")
+            DeviceManager::getInstance().toggleGlobalChannelLock(f[0].toInt());
+        else if (line.verb == "frozen")
+            FrozenOutputs::getInstance().report(new QObject(&frame), f[0], f[1].toInt(), true);
+        // Status bar: `status | message | timeout | error`, then `expand`.
+        else if (line.verb == "status")
+            EventManager::getInstance().fireStatusbarEvent(
+                StatusbarEvent(f[0], f.value(1, "3000").toInt(), f.value(2) == "true"));
+        else if (line.verb == "expand")
+        {
+            if (QToolButton* button = panel->findChild<QToolButton*>())
+                button->click();
+        }
     }
     if (panelName == "Performance")
         setPerformance(panel, lines);
     // One second on: the Duration counter has counted down by a second (to
     // within a 50 ms tick), and progress bars have finished animating.
-    settle(1000);
+    // A frozen channel's lock button flashes every 500 ms: grabbed 750 ms on,
+    // in its first (bright) half.
+    // A timed lock's countdown ticks once a second: grabbed half way between
+    // the first and second tick, it reads one second down.
+    bool frozen = false;
+    bool timed = false;
+    for (const Line& line : lines)
+    {
+        frozen = frozen || line.verb == "frozen";
+        timed = timed || line.verb == "timedlock";
+    }
+    settle(frozen ? 750 : timed ? 1500 : 1000);
+    // The status bar's column gives it its size hint's height (fixed policy).
+    if (panelName == "StatusBar")
+    {
+        QLayout* layout = panel->layout();
+        panel->resize(size.width(), layout && layout->hasHeightForWidth()
+                                        ? layout->totalHeightForWidth(size.width())
+                                        : panel->sizeHint().height());
+        settle(50);
+    }
+
+    // The height the main window's column would give the panel: a fixture's
+    // `size` should match it, or the layout spreads the spare height.
+    std::fprintf(stderr, "sizeHint %d %d\n", panel->sizeHint().width(), panel->sizeHint().height());
+    if (fitHeight)
+    {
+        const int height = panel->sizeHint().height();
+        frame.setFixedHeight(height);
+        panel->setFixedHeight(height);
+        settle(100);
+        // run.sh gives the Rust window the same height.
+        const QString out = qEnvironmentVariable("VISUAL_HEIGHT_OUT");
+        QFile file(out);
+        if (!out.isEmpty() && file.open(QFile::WriteOnly | QFile::Truncate))
+            file.write(QByteArray::number(height));
+    }
 
     // Progress bars animate to their value; the grab is after they settle.
-    const QPixmap pixmap = frame.grab();
+    const QPixmap pixmap = panelName == "LogViewer" ? panel->grab() : frame.grab();
     if (!pixmap.save(QString::fromLocal8Bit(argv[2])))
         qFatal("cannot write %s", argv[2]);
     if (argc > 3)
@@ -343,7 +446,7 @@ int main(int argc, char* argv[])
         if (!file.open(QFile::WriteOnly | QFile::Truncate))
             qFatal("cannot write %s", argv[3]);
         QTextStream out(&file);
-        dumpTexts(&frame, out);
+        dumpTexts(panelName == "LogViewer" ? panel : &frame, out);
     }
     return 0;
 }

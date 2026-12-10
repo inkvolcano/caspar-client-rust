@@ -1,0 +1,94 @@
+# Status panels sweep: three themes at 100 % and 250 %
+
+Written by `tests/visual/status/run.sh` (work item 380). Each row is one
+fixture drawn by the C++ client's own widgets and by the Rust panels, in one
+theme at one scale. *Differing* counts the pixels that differ by more than
+10 %; most of it is anti-aliasing and glyph positions (see
+[status.md](status.md#accepted)). The pictures are C++, Rust, difference.
+
+| Fixture | Theme | Scale | Differing | Side by side |
+|---|---|---|---|---|
+| activity-paused | Flat | 100 % | 20.4 % | [picture](status/activity-paused-side.png) |
+| activity-paused | Flat | 250 % | 19.1 % | [picture](status/sweep/activity-paused-Flat-2.5.png) |
+| activity-paused | Curve | 100 % | 13.4 % | [picture](status/sweep/activity-paused-Curve-1.png) |
+| activity-paused | Curve | 250 % | 13.2 % | [picture](status/sweep/activity-paused-Curve-2.5.png) |
+| activity-paused | Light | 100 % | 20.1 % | [picture](status/sweep/activity-paused-Light-1.png) |
+| activity-paused | Light | 250 % | 19.9 % | [picture](status/sweep/activity-paused-Light-2.5.png) |
+| activity | Flat | 100 % | 30.5 % | [picture](status/activity-side.png) |
+| activity | Flat | 250 % | 29.6 % | [picture](status/sweep/activity-Flat-2.5.png) |
+| activity | Curve | 100 % | 44.6 % | [picture](status/sweep/activity-Curve-1.png) |
+| activity | Curve | 250 % | 44.1 % | [picture](status/sweep/activity-Curve-2.5.png) |
+| activity | Light | 100 % | 45.9 % | [picture](status/sweep/activity-Light-1.png) |
+| activity | Light | 250 % | 44.3 % | [picture](status/sweep/activity-Light-2.5.png) |
+| clock | Flat | 100 % | 19.7 % | [picture](status/clock-side.png) |
+| clock | Flat | 250 % | 17.6 % | [picture](status/sweep/clock-Flat-2.5.png) |
+| clock | Curve | 100 % | 12.1 % | [picture](status/sweep/clock-Curve-1.png) |
+| clock | Curve | 250 % | 10.4 % | [picture](status/sweep/clock-Curve-2.5.png) |
+| clock | Light | 100 % | 20.6 % | [picture](status/sweep/clock-Light-1.png) |
+| clock | Light | 250 % | 18.7 % | [picture](status/sweep/clock-Light-2.5.png) |
+| duration | Flat | 100 % | 12.6 % | [picture](status/duration-side.png) |
+| duration | Flat | 250 % | 11.0 % | [picture](status/sweep/duration-Flat-2.5.png) |
+| duration | Curve | 100 % | 10.3 % | [picture](status/sweep/duration-Curve-1.png) |
+| duration | Curve | 250 % | 9.3 % | [picture](status/sweep/duration-Curve-2.5.png) |
+| duration | Light | 100 % | 16.0 % | [picture](status/sweep/duration-Light-1.png) |
+| duration | Light | 250 % | 13.9 % | [picture](status/sweep/duration-Light-2.5.png) |
+| http-log | Flat | 100 % | 17.8 % | [picture](status/http-log-side.png) |
+| http-log | Flat | 250 % | 14.5 % | [picture](status/sweep/http-log-Flat-2.5.png) |
+| http-log | Curve | 100 % | 14.8 % | [picture](status/sweep/http-log-Curve-1.png) |
+| http-log | Curve | 250 % | 11.8 % | [picture](status/sweep/http-log-Curve-2.5.png) |
+| http-log | Light | 100 % | 20.0 % | [picture](status/sweep/http-log-Light-1.png) |
+| http-log | Light | 250 % | 16.6 % | [picture](status/sweep/http-log-Light-2.5.png) |
+| log-viewer | Flat | 100 % | 5.9 % | [picture](status/log-viewer-side.png) |
+| log-viewer | Flat | 250 % | 4.0 % | [picture](status/sweep/log-viewer-Flat-2.5.png) |
+| log-viewer | Curve | 100 % | 4.6 % | [picture](status/sweep/log-viewer-Curve-1.png) |
+| log-viewer | Curve | 250 % | 3.5 % | [picture](status/sweep/log-viewer-Curve-2.5.png) |
+| log-viewer | Light | 100 % | 5.9 % | [picture](status/sweep/log-viewer-Light-1.png) |
+| log-viewer | Light | 250 % | 4.6 % | [picture](status/sweep/log-viewer-Light-2.5.png) |
+| osc-time | Flat | 100 % | 4.5 % | [picture](status/osc-time-side.png) |
+| osc-time | Flat | 250 % | 4.3 % | [picture](status/sweep/osc-time-Flat-2.5.png) |
+| osc-time | Curve | 100 % | 4.4 % | [picture](status/sweep/osc-time-Curve-1.png) |
+| osc-time | Curve | 250 % | 4.3 % | [picture](status/sweep/osc-time-Curve-2.5.png) |
+| osc-time | Light | 100 % | 3.8 % | [picture](status/sweep/osc-time-Light-1.png) |
+| osc-time | Light | 250 % | 3.8 % | [picture](status/sweep/osc-time-Light-2.5.png) |
+| performance | Flat | 100 % | 7.7 % | [picture](status/performance-side.png) |
+| performance | Flat | 250 % | 7.2 % | [picture](status/sweep/performance-Flat-2.5.png) |
+| performance | Curve | 100 % | 4.6 % | [picture](status/sweep/performance-Curve-1.png) |
+| performance | Curve | 250 % | 4.5 % | [picture](status/sweep/performance-Curve-2.5.png) |
+| performance | Light | 100 % | 8.6 % | [picture](status/sweep/performance-Light-1.png) |
+| performance | Light | 250 % | 7.0 % | [picture](status/sweep/performance-Light-2.5.png) |
+| server-status-frozen | Flat | 100 % | 10.7 % | [picture](status/server-status-frozen-side.png) |
+| server-status-frozen | Flat | 250 % | 10.3 % | [picture](status/sweep/server-status-frozen-Flat-2.5.png) |
+| server-status-frozen | Curve | 100 % | 4.1 % | [picture](status/sweep/server-status-frozen-Curve-1.png) |
+| server-status-frozen | Curve | 250 % | 4.2 % | [picture](status/sweep/server-status-frozen-Curve-2.5.png) |
+| server-status-frozen | Light | 100 % | 15.7 % | [picture](status/sweep/server-status-frozen-Light-1.png) |
+| server-status-frozen | Light | 250 % | 16.2 % | [picture](status/sweep/server-status-frozen-Light-2.5.png) |
+| server-status-locks | Flat | 100 % | 10.1 % | [picture](status/server-status-locks-side.png) |
+| server-status-locks | Flat | 250 % | 10.1 % | [picture](status/sweep/server-status-locks-Flat-2.5.png) |
+| server-status-locks | Curve | 100 % | 5.7 % | [picture](status/sweep/server-status-locks-Curve-1.png) |
+| server-status-locks | Curve | 250 % | 6.2 % | [picture](status/sweep/server-status-locks-Curve-2.5.png) |
+| server-status-locks | Light | 100 % | 18.9 % | [picture](status/sweep/server-status-locks-Light-1.png) |
+| server-status-locks | Light | 250 % | 20.4 % | [picture](status/sweep/server-status-locks-Light-2.5.png) |
+| server-status | Flat | 100 % | 7.3 % | [picture](status/server-status-side.png) |
+| server-status | Flat | 250 % | 7.2 % | [picture](status/sweep/server-status-Flat-2.5.png) |
+| server-status | Curve | 100 % | 3.6 % | [picture](status/sweep/server-status-Curve-1.png) |
+| server-status | Curve | 250 % | 3.4 % | [picture](status/sweep/server-status-Curve-2.5.png) |
+| server-status | Light | 100 % | 21.3 % | [picture](status/sweep/server-status-Light-1.png) |
+| server-status | Light | 250 % | 22.2 % | [picture](status/sweep/server-status-Light-2.5.png) |
+| status-bar-error | Flat | 100 % | 23.4 % | [picture](status/status-bar-error-side.png) |
+| status-bar-error | Flat | 250 % | 19.7 % | [picture](status/sweep/status-bar-error-Flat-2.5.png) |
+| status-bar-error | Curve | 100 % | 22.1 % | [picture](status/sweep/status-bar-error-Curve-1.png) |
+| status-bar-error | Curve | 250 % | 18.8 % | [picture](status/sweep/status-bar-error-Curve-2.5.png) |
+| status-bar-error | Light | 100 % | 23.8 % | [picture](status/sweep/status-bar-error-Light-1.png) |
+| status-bar-error | Light | 250 % | 19.7 % | [picture](status/sweep/status-bar-error-Light-2.5.png) |
+| status-bar-expanded | Flat | 100 % | 7.7 % | [picture](status/status-bar-expanded-side.png) |
+| status-bar-expanded | Flat | 250 % | 7.6 % | [picture](status/sweep/status-bar-expanded-Flat-2.5.png) |
+| status-bar-expanded | Curve | 100 % | 6.8 % | [picture](status/sweep/status-bar-expanded-Curve-1.png) |
+| status-bar-expanded | Curve | 250 % | 7.0 % | [picture](status/sweep/status-bar-expanded-Curve-2.5.png) |
+| status-bar-expanded | Light | 100 % | 6.8 % | [picture](status/sweep/status-bar-expanded-Light-1.png) |
+| status-bar-expanded | Light | 250 % | 7.1 % | [picture](status/sweep/status-bar-expanded-Light-2.5.png) |
+| status-bar | Flat | 100 % | 9.6 % | [picture](status/status-bar-side.png) |
+| status-bar | Flat | 250 % | 9.8 % | [picture](status/sweep/status-bar-Flat-2.5.png) |
+| status-bar | Curve | 100 % | 8.5 % | [picture](status/sweep/status-bar-Curve-1.png) |
+| status-bar | Curve | 250 % | 8.8 % | [picture](status/sweep/status-bar-Curve-2.5.png) |
+| status-bar | Light | 100 % | 5.2 % | [picture](status/sweep/status-bar-Light-1.png) |
+| status-bar | Light | 250 % | 7.5 % | [picture](status/sweep/status-bar-Light-2.5.png) |
