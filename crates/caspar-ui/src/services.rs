@@ -85,7 +85,11 @@ impl Services {
             ) || crate::host::main_menu::is_menu_event(e)
         });
         let backend = DbBackend::new(core.database.clone());
-        let mut settings_services = CoreServices::new(core.events.clone(), core.handle());
+        let mut settings_services = CoreServices::with_templates(
+            core.events.clone(),
+            core.handle(),
+            TemplateServices::new(core.database.clone(), core.handle()),
+        );
         settings_services.relay = RelayService::new(core.database.clone(), core.handle());
         // One sheet cache, project registry and live run sheet for Settings
         // and the Sheets panel, as the original's singletons are.
@@ -105,7 +109,6 @@ impl Services {
             .handle()
             .map(|runtime| ShellGpi::start(&runtime, core.database.clone()));
         settings_services.gpi = gpi.as_ref().map(ShellGpi::handle);
-        settings_services.templates = TemplateServices::new(core.database.clone(), core.handle());
         Ok(Self {
             core,
             window_events,

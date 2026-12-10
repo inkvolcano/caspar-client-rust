@@ -12,6 +12,7 @@ lists, stand-ins, work left to other layers, oracle notes) need no test
 and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
 547 entries: 476 of 489 behaviour entries have a test, 18 cannot be tested in CI, 40 are not behaviour.
+543 entries: 469 of 484 behaviour entries have a test, 19 cannot be tested in CI, 40 are not behaviour.
 
 ## caspar-amcp
 
@@ -37,11 +38,12 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | --- | --- |
 | `client/qt-s-own-options-taken-ignored` [Qt's own options are taken and ignored.](../crates/caspar-client/DIFFERENCES.md#L7) | **missing** |
 | `client/start-time-log-line-measures-from` [The start-time log line measures from after the startup guard](../crates/caspar-client/DIFFERENCES.md#L14) | **missing** |
-| `client/holding-shift-safe-start-does-nothing` [Holding Shift for a safe start does nothing under Wayland.](../crates/caspar-client/DIFFERENCES.md#L21) | **missing** |
-| `client/help-all-starts-client-normally-parse` [`--help-all` starts the client normally: `parse()` (unlike `process()`) does nothing with it and `parseComm...](../crates/caspar-client/DIFFERENCES.md#L25) | **missing** |
-| `client/help-version-bad-command-line-exit` [Help, version and a bad command line exit 0; the parse error goes to the log (`qCritical`) and the help to ...](../crates/caspar-client/DIFFERENCES.md#L27) | **missing** |
-| `client/rundown-keeps-path-given-relative-path` [`--rundown` keeps the path as given: a relative path is opened from the working folder and stays relative i...](../crates/caspar-client/DIFFERENCES.md#L30) | **missing** |
-| `client/there-no-single-instance-check-second` [There is no single-instance check: a second client starts beside the first, sharing the database and the st...](../crates/caspar-client/DIFFERENCES.md#L33) | **missing** |
+| `client/system-libraries-keep-other-caches` [The system's libraries keep other caches in the home folder.](../crates/caspar-client/DIFFERENCES.md#L18) | no test: written by system libraries; checked by tools/acceptance/run.py |
+| `client/holding-shift-safe-start-does-nothing` [Holding Shift for a safe start does nothing under Wayland.](../crates/caspar-client/DIFFERENCES.md#L30) | **missing** |
+| `client/help-all-starts-client-normally-parse` [`--help-all` starts the client normally: `parse()` (unlike `process()`) does nothing with it and `parseComm...](../crates/caspar-client/DIFFERENCES.md#L34) | **missing** |
+| `client/help-version-bad-command-line-exit` [Help, version and a bad command line exit 0; the parse error goes to the log (`qCritical`) and the help to ...](../crates/caspar-client/DIFFERENCES.md#L36) | **missing** |
+| `client/rundown-keeps-path-given-relative-path` [`--rundown` keeps the path as given: a relative path is opened from the working folder and stays relative i...](../crates/caspar-client/DIFFERENCES.md#L39) | **missing** |
+| `client/there-no-single-instance-check-second` [There is no single-instance check: a second client starts beside the first, sharing the database and the st...](../crates/caspar-client/DIFFERENCES.md#L42) | **missing** |
 
 ## caspar-commands
 
@@ -592,11 +594,14 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `ui/symbols-emoji-come-from-bundled-fonts` [Symbols and emoji come from bundled fonts.](../crates/caspar-ui/DIFFERENCES.md#L133) | [`the_symbol_fonts_have_their_glyphs`](../crates/caspar-ui/src/theme.rs#L1233)<br>[`every_drawn_character_has_a_glyph`](../crates/caspar-ui/tests/glyphs.rs#L87) |
 | `ui/server-status-s-process-control-sheet` [Server Status without a database.](../crates/caspar-ui/DIFFERENCES.md#L138) | [`channel_locks_are_the_shells_and_draw_its_border`](../crates/caspar-ui/src/hosted.rs#L2110) |
 | `ui/settings-caspar-panel-settings-dialog-real` [Settings is caspar-panel-settings' dialog on the real database.](../crates/caspar-ui/DIFFERENCES.md#L146) | [`devices_round_trip_through_the_real_database`](../crates/caspar-ui/src/settings_host.rs#L681)<br>[`services_fire_on_the_event_bus`](../crates/caspar-ui/src/settings_host.rs#L772) |
+| `ui/symbols-emoji-come-from-bundled-fonts` [Symbols and emoji come from bundled fonts.](../crates/caspar-ui/DIFFERENCES.md#L133) | [`the_symbol_fonts_have_their_glyphs`](../crates/caspar-ui/src/theme.rs#L1083)<br>[`every_drawn_character_has_a_glyph`](../crates/caspar-ui/tests/glyphs.rs#L87) |
+| `ui/server-status-s-process-control-sheet` [Server Status without a database.](../crates/caspar-ui/DIFFERENCES.md#L138) | [`channel_locks_are_the_shells_and_draw_its_border`](../crates/caspar-ui/src/hosted.rs#L2082) |
+| `ui/settings-caspar-panel-settings-dialog-real` [Settings is caspar-panel-settings' dialog on the real database.](../crates/caspar-ui/DIFFERENCES.md#L146) | [`devices_round_trip_through_the_real_database`](../crates/caspar-ui/src/settings_host.rs#L694)<br>[`services_fire_on_the_event_bus`](../crates/caspar-ui/src/settings_host.rs#L785) |
 | `ui/sheets-web-server-live-run-sheet` [Sheets, the web server and the live run sheet are `caspar-sheets`](../crates/caspar-ui/DIFFERENCES.md#L153) | [`projects_keys_and_flags_are_shared_with_the_panel`](../crates/caspar-ui/src/settings_services/sheets.rs#L254)<br>[`ok_starts_moves_and_stops_the_cache_server`](../crates/caspar-ui/tests/settings_sheets.rs#L89) |
 | `ui/live-run-sheet-reads-copy-open` [The live run sheet reads a copy of the open rundowns](../crates/caspar-ui/DIFFERENCES.md#L158) | [`the_page_lists_the_open_rundowns_and_follows_the_playing_item`](../crates/caspar-ui/src/host/live_run_sheet.rs#L271)<br>[`play_in_the_window_puts_the_row_on_air_on_the_page`](../crates/caspar-ui/src/host/live_run_sheet.rs#L394) |
 | `ui/audio-clip-time-lasts-between-sets` [An audio row's clip time on the live run sheet lasts between OSC sets.](../crates/caspar-ui/DIFFERENCES.md#L164) | [`an_audio_row_has_a_clip_time_only_while_it_plays_and_is_heard`](../crates/caspar-ui/src/rundown_vm.rs#L3881) |
 | `ui/window-follows-database-after-ok` [The window follows the database after OK.](../crates/caspar-ui/DIFFERENCES.md#L170) | [`reload_appearance_takes_theme_font_and_border_from_the_configuration`](../crates/caspar-ui/src/shell.rs#L532)<br>[`settings_take_effect_in_the_window_while_the_dialog_is_open`](../crates/caspar-ui/tests/settings_appearance.rs#L99) |
-| `ui/file-folder-pickers-platform-s` [File and folder pickers are the platform's](../crates/caspar-ui/DIFFERENCES.md#L172) | [`qt_filters_become_name_and_extensions`](../crates/caspar-ui/src/host/server_config.rs#L546)<br>[`qt_filters_become_name_and_extensions`](../crates/caspar-ui/src/settings_host.rs#L721) |
+| `ui/file-folder-pickers-platform-s` [File and folder pickers are the platform's](../crates/caspar-ui/DIFFERENCES.md#L172) | [`qt_filters_become_name_and_extensions`](../crates/caspar-ui/src/host/server_config.rs#L546)<br>[`qt_filters_become_name_and_extensions`](../crates/caspar-ui/src/settings_host.rs#L734) |
 | `ui/rundown-not-rundown-data-says-so` [A rundown that is not rundown data says so in the status bar.](../crates/caspar-ui/DIFFERENCES.md#L177) | [`a_repository_rundown_that_is_not_rundown_data_says_so`](../crates/caspar-ui/tests/repository.rs#L269) |
 | `ui/rundown-lock-rundown-shows-focused-rundown` [Rundown > Lock Rundown shows the focused rundown's lock every frame.](../crates/caspar-ui/DIFFERENCES.md#L183) | [`lock_rundown_locks_the_focused_tab_and_the_check_follows_the_tab`](../crates/caspar-ui/src/host/commands.rs#L560) |
 | `ui/refresh-library-mark-go-top-bottom` [Mark, Go to Top/Bottom and Lock Rundown run straight on the hosted rundown instead of through `EventManager...](../crates/caspar-ui/DIFFERENCES.md#L187) | [`mark_marks_the_current_row_only`](../crates/caspar-ui/src/host/commands.rs#L460)<br>[`go_to_top_and_bottom_select_the_edge_rows`](../crates/caspar-ui/src/host/commands.rs#L543)<br>[`lock_rundown_locks_the_focused_tab_and_the_check_follows_the_tab`](../crates/caspar-ui/src/host/commands.rs#L561) |

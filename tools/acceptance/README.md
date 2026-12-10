@@ -9,6 +9,7 @@ against the same fake CasparCG server (work item 108, extending item 75).
 | `run.py` | The driver: phases, GPI box, OSC, X input, comparison, report |
 | `show-day.txt` | The show day: steps, actions and the AMCP the C++ client must send |
 | `fake_caspar.py` | The AMCP server: canned VERSION/INFO/CLS/TLS, `202` for the rest, layer OSC while a movie plays, every line logged |
+| `home_diff.py`, `home-differences.txt` | The two homes compared after the show (item 415) and the differences kept |
 | `make_seed.py` | Writes `last-night.seed.xml`, the rundown the venue ran last night |
 
 ## Phases
@@ -30,6 +31,23 @@ sent must equal the C++ client's, in order. The C++ client must also send each
 `expect` line, which checks the script itself. After the run, the saved
 rundowns must be byte for byte the C++ client's, the Inspector edit must be in
 them, and the database schema and servers must be unchanged.
+
+## Everything written to disk (item 415)
+
+After the `cpp` and `rust` phases, each client's Template Push is started on
+the same home, Identify is pressed (that saves its settings; closing does not)
+and it is closed. Then `home_diff.py` compares the two homes whole: every file
+and folder name (clock values in names masked), permissions, symlinks,
+database schema, pragmas and every table's rows (clock columns masked), and
+every text file line by line with the home path and clock values masked, plus
+BOM, line endings and final newline. Each client's temp and runtime folders
+(`TMPDIR`, `XDG_RUNTIME_DIR`) are inside its home, so temp files left behind
+show up too. A difference kept on purpose is listed in `home-differences.txt`
+with its `DIFFERENCES.md` id; anything else fails the run.
+
+`home_diff.py <C++ home> <Rust home> [--base <home both started from>]` also
+runs on its own, for example on `target/acceptance/home-cpp` and
+`home-rust`. Its tests are in `tools/tests/test_home_diff.py`.
 
 ## Running it
 
