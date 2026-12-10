@@ -937,6 +937,62 @@ fn disabling_a_looping_group_stops_its_loop_and_its_rows_loops() {
     assert_eq!(stage.take_sent(), []);
 }
 
+/// `RundownGroupWidget`'s `channelCleared` handler: a group's loop stops
+/// when the channel matches and the clear is the whole channel or the
+/// group's own layer (the code, not its "match on channel only" comment).
+#[test]
+fn a_layer_clear_stops_a_groups_loop_only_on_its_own_layer() {
+    let mut stage = Stage::new(FakeEnv::new());
+    let g = stage.add(
+        None,
+        group("G", |basic, item| {
+            basic.channel = 1;
+            basic.videolayer = 10;
+            item.auto_loop = true;
+            item.auto_loop_delay = 3;
+        }),
+    );
+    stage.add(Some(g), movie("a", |_| {}));
+    stage.press(PlayoutType::Play, g);
+    stage.run_until(500);
+    assert!(stage.player.engine().auto_loop_active(g));
+
+    stage.player.channel_cleared("main", 1, 20);
+    assert!(stage.player.engine().auto_loop_active(g));
+    stage.player.channel_cleared("main", 2, -1);
+    assert!(stage.player.engine().auto_loop_active(g));
+    stage.player.channel_cleared("main", 1, 10);
+    assert!(!stage.player.engine().auto_loop_active(g));
+
+    stage.press(PlayoutType::Play, g);
+    stage.run_until(1000);
+    assert!(stage.player.engine().auto_loop_active(g));
+    stage.player.channel_cleared("main", 1, -1);
+    assert!(!stage.player.engine().auto_loop_active(g));
+}
+
+/// The group's handler also stops on `stopAllAutoLoops`.
+#[test]
+fn stop_all_auto_loops_stops_a_groups_loop() {
+    let mut stage = Stage::new(FakeEnv::new());
+    let g = stage.add(
+        None,
+        group("G", |_, item| {
+            item.auto_loop = true;
+            item.auto_loop_delay = 3;
+        }),
+    );
+    stage.add(Some(g), movie("a", |_| {}));
+    stage.press(PlayoutType::Play, g);
+    stage.run_until(500);
+    stage.take_sent();
+    assert!(stage.player.engine().auto_loop_active(g));
+    stage.player.stop_all_auto_loops();
+    assert!(!stage.player.engine().auto_loop_active(g));
+    stage.run_until(20_000);
+    assert_eq!(stage.take_sent(), []);
+}
+
 #[test]
 fn the_stop_auto_loops_item_stops_every_loop() {
     let mut stage = Stage::new(FakeEnv::new());
