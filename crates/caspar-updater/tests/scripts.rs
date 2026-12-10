@@ -33,7 +33,7 @@ fn same(port: &str, original: &str, what: &str) {
     }
 }
 
-// difference: updater/updater-waits-client-exit-pid-restores
+// difference: updater/scripts-wait-by-image-name-restore-on-copy-failure
 // difference: updater/tools-test-updater-py-rebuilds-scripts
 #[test]
 fn the_updater_is_the_one_the_original_writes() {
@@ -44,7 +44,7 @@ fn the_updater_is_the_one_the_original_writes() {
     );
 }
 
-// difference: updater/updater-waits-client-exit-pid-restores
+// difference: updater/scripts-wait-by-image-name-restore-on-copy-failure
 #[test]
 fn the_restore_script_is_the_one_the_original_writes() {
     same(
@@ -67,7 +67,7 @@ fn the_restart_script_is_the_one_the_original_writes() {
 }
 
 // tools/test-updater.py: theScriptComesOutOfTheSource.
-// difference: updater/updater-waits-client-exit-pid-restores
+// difference: updater/scripts-wait-by-image-name-restore-on-copy-failure
 #[test]
 fn the_script_is_whole_and_has_its_paths_spliced_in() {
     let script = scripts::updater_script(&paths("apply-update.cmd"));
