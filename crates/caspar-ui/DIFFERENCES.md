@@ -249,8 +249,7 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
 - **The Shotbox plays movies and stills only**: it keeps a copy of the row's
   basic fields (`caspar_ops::deps::ItemData`), not the whole command, so other
   types report that they wait. Transitions of a Shotbox copy are the defaults.
-- **Until the shell's rundown holds `caspar_commands::Command`**, its rows are
-  `BasicCommand`s, which play nothing (`PlayoutSource` returns `None`):
-  Play/Stop/... run the rundown's own rules (current playing row, autoplay
-  queue, activity) and no command is sent. Simple Mode's invoke override is
-  dropped for the same reason.
+- **One player per rundown tab**, as each `RundownTreeWidget` runs its own
+  items' timers; a closed tab's timers stop with it. The Shotbox has a player
+  of its own.
+- **Simple Mode's invoke override is dropped**: the row's own invoke runs.

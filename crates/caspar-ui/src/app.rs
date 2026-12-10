@@ -271,24 +271,21 @@ impl CasparApp {
                 self.with_files(|files, tabs, store, dialogs| files.open(tabs, store, dialogs, ""))
             }
             Command::OpenRecent(i) => {
-                let path = if self.services.is_some() {
-                    self.files.recent().get(i).cloned()
-                } else {
-                    self.data.recent.get(i).map(|p| p.to_string())
-                };
-                if let Some(path) = path {
+                // The list as the submenu last showed it.
+                if let Some(path) = self.data.recent.get(i).cloned() {
                     self.with_files(|files, tabs, store, dialogs| {
                         files.open(tabs, store, dialogs, &path)
                     });
                 }
             }
-            Command::ClearOpenRecent => match &self.services {
-                Some(services) => {
+            Command::ClearOpenRecent => {
+                // `clearOpenRecent`: the list lives in the database.
+                if let Some(services) = &self.services {
                     services.core.database.delete_open_recent();
-                    self.with_files(|files, tabs, store, _| files.refresh_recent(tabs, store));
                 }
-                None => self.data.recent.clear(),
-            },
+                self.data.recent.clear();
+                self.with_files(|files, tabs, store, _| files.refresh_recent(tabs, store));
+            }
             Command::Save | Command::SaveAs => {
                 let save_as = command == Command::SaveAs;
                 self.with_files(|files, tabs, store, dialogs| {
@@ -744,13 +741,13 @@ impl CasparApp {
     }
 
     fn execute(&mut self, ctx: &egui::Context, command: Command) {
-        if self.file_command(command) {
-            return;
-        }
         if command == Command::ExportAsRunLog {
             // `exportAsRunLog`: the folder as the writer uses it.
             let folder = caspar_ops::as_run_writer::folder(&self.shell.config);
             self.as_run_export.start(&folder);
+            return;
+        }
+        if self.file_command(command) {
             return;
         }
         let handled =
@@ -950,18 +947,18 @@ impl CasparApp {
                     ui.menu_button(*label, |ui| self.menu_entries(ui, entries, fired));
                 }
                 Entry::OpenRecent => {
-                    let recent: Vec<String> = if self.services.is_some() {
-                        self.files.recent().to_vec()
-                    } else {
-                        self.data.recent.iter().map(|p| p.to_string()).collect()
-                    };
                     ui.menu_button("Open Recent Rundown", |ui| {
-                        for (i, path) in recent.iter().enumerate() {
+                        // `openRecentMenuHovered`: the list is read again each
+                        // time the submenu shows.
+                        if let Some(services) = &self.services {
+                            self.data.recent = services.core.database.get_open_recent();
+                        }
+                        for (i, path) in self.data.recent.iter().enumerate() {
                             if ui.button(path).clicked() {
                                 fired.push(Command::OpenRecent(i));
                             }
                         }
-                        if !recent.is_empty() {
+                        if !self.data.recent.is_empty() {
                             ui.separator();
                             if ui.button("Clear Menu").clicked() {
                                 fired.push(Command::ClearOpenRecent);
