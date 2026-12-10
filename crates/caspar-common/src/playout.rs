@@ -12,17 +12,29 @@ const USER: i32 = 1000;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(i32)]
 pub enum PlayoutType {
+    /// Stop the item.
     Stop = USER + 110,
+    /// Play the item.
     Play = USER + 120,
+    /// Play the item now, ignoring its delay.
     PlayNow = USER + 130,
+    /// Pause the item, or resume it when paused.
     PauseResume = USER + 140,
+    /// Load the item without playing it.
     Load = USER + 150,
+    /// Step a template, or fire an item that waits for `Next`.
     Next = USER + 160,
+    /// Update the item on air with its current data.
     Update = USER + 170,
+    /// Invoke a template function.
     Invoke = USER + 180,
+    /// Load the item on the preview channel.
     Preview = USER + 190,
+    /// Clear the item from its layer.
     Clear = USER + 200,
+    /// Clear the item's video layer.
     ClearVideoLayer = USER + 210,
+    /// Clear the item's whole channel.
     ClearChannel = USER + 220,
 }
 

@@ -13,32 +13,50 @@
 
 /// The `Qt::Key` values these rules and their tests use.
 pub mod key {
+    /// Escape.
     pub const ESCAPE: i32 = 0x0100_0000;
+    /// Shift.
     pub const SHIFT: i32 = 0x0100_0020;
+    /// Control.
     pub const CONTROL: i32 = 0x0100_0021;
+    /// Meta.
     pub const META: i32 = 0x0100_0022;
+    /// Alt.
     pub const ALT: i32 = 0x0100_0023;
+    /// Alt gr.
     pub const ALT_GR: i32 = 0x0100_1103;
+    /// F1.
     pub const F1: i32 = 0x0100_0030;
+    /// F2.
     pub const F2: i32 = 0x0100_0031;
+    /// A.
     pub const A: i32 = 0x41;
 }
 
 /// The `Qt::KeyboardModifier` flags.
 pub mod modifier {
+    /// None.
     pub const NONE: u32 = 0x0000_0000;
+    /// Shift.
     pub const SHIFT: u32 = 0x0200_0000;
+    /// Control.
     pub const CONTROL: u32 = 0x0400_0000;
+    /// Alt.
     pub const ALT: u32 = 0x0800_0000;
+    /// Meta.
     pub const META: u32 = 0x1000_0000;
+    /// Keypad.
     pub const KEYPAD: u32 = 0x2000_0000;
+    /// Group switch.
     pub const GROUP_SWITCH: u32 = 0x4000_0000;
 }
 
 /// `HotkeyRelease::Binding`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Binding {
+    /// Key.
     pub key: i32,
+    /// Modifier keys held with the key (`Qt::KeyboardModifiers` bits).
     pub modifiers: u32,
     /// Which action fires.
     pub id: i32,
@@ -94,18 +112,22 @@ impl Default for Arming {
 }
 
 impl Arming {
+    /// Creates an `Arming` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Whether a key press is waiting for its release.
     pub fn is_armed(&self) -> bool {
         self.armed_id >= 0
     }
 
+    /// The action waiting for its key's release.
     pub fn armed_action(&self) -> i32 {
         self.armed_id
     }
 
+    /// The key whose release is awaited.
     pub fn armed_key(&self) -> i32 {
         self.key
     }

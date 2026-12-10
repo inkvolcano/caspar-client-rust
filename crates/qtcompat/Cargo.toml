@@ -1,8 +1,9 @@
 [package]
 name = "qtcompat"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish = false
 
 [features]
 # QUrl, QUrlQuery and IDNA (Qt's qt_ACE_do), which pull in the `idna` crate.

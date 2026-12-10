@@ -15,6 +15,8 @@
 //! in `oracle/settings/`, and the registry ([`registry`]) and plist ([`mac`])
 //! mappings follow `qsettings_win.cpp` and `qsettings_mac.cpp` line by line.
 
+#![deny(missing_docs)]
+
 pub mod datastream;
 pub mod ini;
 pub mod layout;

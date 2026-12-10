@@ -186,17 +186,89 @@ pub fn status_icons(item: &RundownItem) -> Vec<StatusIcon> {
 }
 
 /// The row's main label: a movie shows the last part of its Library path, a
-/// gateway exit names its gateway.
+/// gateway exit names its exit ("Exit" when it has no label).
 pub fn label_text(item: &RundownItem) -> String {
     if let Some(gateway) = &item.gateway {
-        if gateway.is_exit && !gateway.exit_label.is_empty() {
-            return format!("{}: {}", gateway.exit_label, item.label);
+        if gateway.is_exit {
+            let exit = if gateway.exit_label.is_empty() {
+                "Exit"
+            } else {
+                gateway.exit_label.as_str()
+            };
+            return format!("{}: {}", exit, item.label);
         }
     }
     if item.item_type == "MOVIE" {
         return format::movie_label(&item.label);
     }
     item.label.clone()
+}
+
+/// `RundownShellCommandWidget::updateCommandLabel`: a Shell Command row shows
+/// its command line (its label when that is empty), after a no-entry sign
+/// when shell commands are off, and a tooltip saying so. `None` for any other
+/// type.
+pub fn shell_command_label(item: &RundownItem, allowed: bool) -> Option<(String, String)> {
+    if item.item_type != "SHELLCOMMAND" {
+        return None;
+    }
+    let mut text = item.command_line.trim().to_string();
+    if text.is_empty() {
+        text = item.label.clone();
+    }
+    if !allowed {
+        text = format!("\u{1f6ab} {text}");
+    }
+    let tooltip = if allowed {
+        item.command_line.clone()
+    } else {
+        format!(
+            "Shell commands are turned off. Settings \u{2192} General \u{2192} Rundown to allow them.\n\n{}",
+            item.command_line
+        )
+    };
+    Some((text, tooltip))
+}
+
+/// One of the buttons under a gateway row's label.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ExitButton {
+    /// On an entrance: pick this exit. `selected` is the one it takes now.
+    Exit { label: String, selected: bool },
+    /// On an exit: "\u{2190} Return" to the entrance.
+    Return,
+}
+
+/// The original's button sizes (`rebuildExitButtons`).
+pub const EXIT_BUTTON_HEIGHT: f32 = 18.0;
+pub const EXIT_BUTTON_SPACING: f32 = 2.0;
+
+/// `rebuildExitButtons`: one button per exit on an entrance, Return on an
+/// exit, nothing on any other row.
+pub fn exit_buttons(item: &RundownItem) -> Vec<ExitButton> {
+    match &item.gateway {
+        None => Vec::new(),
+        Some(g) if g.is_exit => vec![ExitButton::Return],
+        Some(g) => g
+            .exits
+            .iter()
+            .map(|label| ExitButton::Exit {
+                label: label.clone(),
+                selected: *label == g.selected_exit,
+            })
+            .collect(),
+    }
+}
+
+/// The colours of a gateway type's buttons: (selected, normal, return), as
+/// the three widgets' style sheets have them.
+pub fn exit_button_colors(item_type: &str) -> ([u8; 4], [u8; 4], [u8; 4]) {
+    const NORMAL: [u8; 4] = [60, 60, 60, 200];
+    match item_type {
+        "AUTOPLAYGATEWAY" => ([0, 180, 150, 200], NORMAL, [80, 60, 120, 200]),
+        "COMMANDGATEWAY" => ([180, 100, 40, 200], NORMAL, [120, 70, 30, 200]),
+        _ => ([100, 80, 200, 220], NORMAL, [80, 60, 120, 200]),
+    }
 }
 
 /// A row on screen: the item, how deep it sits, and whether it is inside a
@@ -278,6 +350,12 @@ pub fn neighbour(tab: &RundownTab, below: bool) -> Option<ItemId> {
 /// The row's height, from the compact setting and, for a group, its type list.
 pub fn row_height(item: &RundownItem, compact_view: bool) -> f32 {
     use crate::palette::{COMPACT_ITEM_HEIGHT, DEFAULT_ITEM_HEIGHT};
+    // A gateway row is as tall as its buttons need, compact view or not
+    // (`rebuildExitButtons` fixes the height after `setCompactView`).
+    if item.gateway.is_some() {
+        let buttons = exit_buttons(item).len().max(1) as f32;
+        return DEFAULT_ITEM_HEIGHT + buttons * (EXIT_BUTTON_HEIGHT + EXIT_BUTTON_SPACING);
+    }
     if let Some(group) = &item.group {
         let mut counts = format::GroupTypeCounts::default();
         for child in &group.children {
@@ -360,8 +438,74 @@ mod tests {
             is_exit: true,
             badge_color: "#336699".into(),
             exit_label: "Block A".into(),
+            ..Gateway::default()
         });
         assert_eq!(label_text(&exit), "Block A: Exit");
+        // An exit with no label of its own reads "Exit: ...".
+        exit.gateway.as_mut().unwrap().exit_label.clear();
+        assert_eq!(label_text(&exit), "Exit: Exit");
+    }
+
+    #[test]
+    fn shell_command_rows_show_their_command_line() {
+        let mut row = RundownItem::new(1, "SHELLCOMMAND", "Shell Command");
+        assert_eq!(
+            shell_command_label(&row, true),
+            Some(("Shell Command".to_string(), String::new()))
+        );
+        row.command_line = "  backup.cmd --now ".into();
+        let (text, tip) = shell_command_label(&row, true).unwrap();
+        assert_eq!(text, "backup.cmd --now");
+        assert_eq!(tip, "  backup.cmd --now ");
+        let (text, tip) = shell_command_label(&row, false).unwrap();
+        assert_eq!(text, "\u{1f6ab} backup.cmd --now");
+        assert!(tip.starts_with("Shell commands are turned off. Settings \u{2192} General"));
+        assert!(tip.ends_with("\n\n  backup.cmd --now "));
+        assert_eq!(
+            shell_command_label(&RundownItem::new(2, "MOVIE", "x"), false),
+            None
+        );
+    }
+
+    #[test]
+    fn gateway_rows_have_their_buttons_and_grow_with_them() {
+        use crate::palette::DEFAULT_ITEM_HEIGHT;
+        let mut entrance = RundownItem::new(1, "FOCUSGATEWAY", "Gate");
+        entrance.gateway = Some(Gateway {
+            gateway_id: "1".into(),
+            exits: vec!["Exit A".into(), "Exit B".into(), "Exit C".into()],
+            selected_exit: "Exit B".into(),
+            ..Gateway::default()
+        });
+        assert_eq!(
+            exit_buttons(&entrance),
+            [
+                ExitButton::Exit {
+                    label: "Exit A".into(),
+                    selected: false
+                },
+                ExitButton::Exit {
+                    label: "Exit B".into(),
+                    selected: true
+                },
+                ExitButton::Exit {
+                    label: "Exit C".into(),
+                    selected: false
+                },
+            ]
+        );
+        // 36 + 3 x 20, in compact view too.
+        assert_eq!(row_height(&entrance, false), DEFAULT_ITEM_HEIGHT + 60.0);
+        assert_eq!(row_height(&entrance, true), DEFAULT_ITEM_HEIGHT + 60.0);
+
+        let mut exit = RundownItem::new(2, "FOCUSGATEWAY", "Gate");
+        exit.gateway = Some(Gateway {
+            is_exit: true,
+            ..Gateway::default()
+        });
+        assert_eq!(exit_buttons(&exit), [ExitButton::Return]);
+        assert_eq!(row_height(&exit, false), DEFAULT_ITEM_HEIGHT + 20.0);
+        assert!(exit_buttons(&RundownItem::new(3, "MOVIE", "x")).is_empty());
     }
 
     fn tab() -> RundownTab {
