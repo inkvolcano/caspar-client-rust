@@ -182,11 +182,33 @@ impl Library {
         }
     }
 
-    /// Draws the panel for one frame.
+    /// Draws the panel for one frame: its title is the dock tab, so its
+    /// ≡ menu goes in the tab bar ([`crate::dock::tab_bar_corner`]) and
+    /// its own header row is off, as the original has one header.
     pub fn ui(&mut self, ui: &mut eframe::egui::Ui) {
+        fn draw<V: caspar_panel_library::LibraryViewModel>(
+            panel: &mut LibraryPanel<V>,
+            ui: &mut eframe::egui::Ui,
+        ) {
+            panel.set_own_header(false);
+            panel.ui(ui);
+            crate::dock::tab_bar_corner(ui, ui.scope_id().with("library-menu"), |ui| {
+                panel.menu_button(ui);
+            });
+        }
         match self {
-            Library::Mock(panel) => panel.ui(ui),
-            Library::Db { panel, .. } => panel.ui(ui),
+            Library::Mock(panel) => draw(panel, ui),
+            Library::Db { panel, .. } => draw(panel, ui),
+        }
+    }
+
+    /// Paints the panel in `theme`, with the `LibrarySectionLineColor`
+    /// setting (empty when unset).
+    pub fn set_theme(&mut self, theme: crate::theme::Theme, section_line: &str) {
+        let style = crate::host::library_style::library_style(theme, section_line);
+        match self {
+            Library::Mock(panel) => panel.set_style(style),
+            Library::Db { panel, .. } => panel.set_style(style),
         }
     }
 
@@ -278,6 +300,28 @@ pub struct HostedPanels {
     pub inspector: crate::host::inspector::InspectorHosting,
     /// The Live Run Sheet's view of the open rundowns.
     pub live_run_sheet: crate::host::live_run_sheet::LiveRunSheetHost,
+    /// Where items play instead of the window's servers: tests point this at
+    /// a recorder to see the AMCP the window writes. `None` in the client.
+    pub(crate) outside_override: Option<OutsideFactory>,
+}
+
+/// Makes the [`crate::onair_host::Outside`] items play on.
+pub(crate) type OutsideFactory =
+    std::sync::Arc<dyn Fn() -> crate::onair_host::Outside + Send + Sync>;
+
+/// The servers, client and GPI box items play on: the core's, or the
+/// override's when one is set; with the window's preview redirect.
+fn outside_for(
+    hook: &Option<OutsideFactory>,
+    services: Option<&Services>,
+    preview_redirect: bool,
+) -> crate::onair_host::Outside {
+    let mut outside = match hook {
+        Some(make) => make(),
+        None => crate::onair_host::Outside::of(services),
+    };
+    outside.preview_redirect = preview_redirect;
+    outside
 }
 
 fn collapsed(config: &Config, id: &str) -> bool {
@@ -372,6 +416,7 @@ impl HostedPanels {
             )),
             inspector: crate::host::inspector::InspectorHosting::new(),
             live_run_sheet,
+            outside_override: None,
         };
         let links = crate::host::inspector::InspectorLinks {
             media_info: Some(hosted.ops.media_info.clone()),
@@ -420,6 +465,8 @@ impl HostedPanels {
         }
         let tabs = self.rundown.model.tab_ids();
         self.onair.retain(|tab, _| tabs.contains(tab));
+        let hook = self.outside_override.clone();
+        let redirect = self.preview_redirect;
         let mut outside = None;
         for tab in tabs {
             let effects = effects.remove(&tab).unwrap_or_default();
@@ -427,11 +474,7 @@ impl HostedPanels {
             if effects.is_empty() && !onair.due() {
                 continue;
             }
-            let outside = outside.get_or_insert_with(|| {
-                let mut outside = crate::onair_host::Outside::of(services);
-                outside.preview_redirect = self.preview_redirect;
-                outside
-            });
+            let outside = outside.get_or_insert_with(|| outside_for(&hook, services, redirect));
             // A row played again loses its STOPPED badge.
             for effect in &effects {
                 if let caspar_rundown::Effect::Execute { item, .. } = effect {
@@ -448,14 +491,11 @@ impl HostedPanels {
         }
         // The Shotbox's timers.
         if self.shots.due() {
-            let outside = outside.get_or_insert_with(|| {
-                let mut outside = crate::onair_host::Outside::of(services);
-                outside.preview_redirect = self.preview_redirect;
-                outside
-            });
+            let outside = outside.get_or_insert_with(|| outside_for(&hook, services, redirect));
             let events = self.shots.frame(&mut self.no_rundown, outside, Vec::new());
             self.onair_events
                 .extend(events.into_iter().map(|e| (None, e)));
+            self.shot_requests(services);
         }
     }
 
@@ -488,8 +528,7 @@ impl HostedPanels {
     ) {
         // What the rundown reported before this goes first.
         self.play(services);
-        let mut outside = crate::onair_host::Outside::of(services);
-        outside.preview_redirect = self.preview_redirect;
+        let outside = outside_for(&self.outside_override, services, self.preview_redirect);
         // The rundown in front (`RundownWidget` hands the event to its
         // current tab).
         let Some(tab) = self.rundown.model.active_tab() else {
@@ -534,11 +573,9 @@ impl HostedPanels {
     /// since the last call ([`crate::host::ops::OpsHost::take_playout`],
     /// [`crate::host::inspector::InspectorHosting::take_playout_requests`]),
     /// executed.
-    /// Returns status bar lines for what cannot be played yet.
-    pub fn ops_playout(&mut self, services: Option<&Services>) -> Vec<StatusMessage> {
+    pub fn ops_playout(&mut self, services: Option<&Services>) {
         use crate::host::ops::OpsPlayout;
         use caspar_rundown::ActionSource;
-        let mut status = Vec::new();
         // The Inspector's Invoke and Update: ExecutePlayoutCommandEvent(type),
         // which the active tab runs as executeCommand(type, KeyPress,
         // nullptr, true) on its current row.
@@ -582,22 +619,77 @@ impl HostedPanels {
                         false,
                     );
                 }
-                OpsPlayout::Shot { data, kind } => {
-                    let mut outside = crate::onair_host::Outside::of(services);
-                    outside.preview_redirect = self.preview_redirect;
-                    if !self.shots.execute_shot(&data, kind, &outside) {
-                        status.push(StatusMessage::timed(
-                            format!(
-                                "Shotbox {}: playing this item type waits for the part of the client that does it",
-                                data.item_type
-                            ),
-                            3000,
-                        ));
-                    }
+                OpsPlayout::Shot { data, row, kind } => {
+                    let Some(row) = row else {
+                        // Only a copy built without the client's factory
+                        // has no row; the window always builds one.
+                        log::debug!("Shotbox {}: the copy has no command", data.item_type);
+                        continue;
+                    };
+                    let outside =
+                        outside_for(&self.outside_override, services, self.preview_redirect);
+                    let events = self.shots.execute_shot(&row, kind, &outside);
+                    self.onair_events
+                        .extend(events.into_iter().map(|e| (None, e)));
+                    self.shot_requests(services);
                 }
             }
         }
-        status
+    }
+
+    /// What the Shotbox's items asked of the rundowns, as the
+    /// `EventManager` signals reach them in the original: a Playout
+    /// Command's key and Go to top/bottom go to the rundown in front
+    /// (`RundownTreeWidget` acts only while `active`), Stop all auto-loops
+    /// to every rundown and to the Shotbox's own items.
+    fn shot_requests(&mut self, services: Option<&Services>) {
+        use caspar_playout::control::ControlEffect;
+        use caspar_rundown::PlayoutTypeExt;
+        for request in self.shots.take_shot_requests() {
+            match request {
+                ControlEffect::ExecutePlayoutCommand(key) => {
+                    // DurationWidget::executePlayoutCommand hears it too.
+                    let qt_key = crate::shortcuts::keys::key::F1 + i32::from(key.key.0) - 1;
+                    if crate::shortcuts::contexts::duration_resets(qt_key) {
+                        self.duration.reset();
+                    }
+                    if let Some(playout) =
+                        caspar_rundown::PlayoutType::from_function_key(key.key.0, key.shift)
+                    {
+                        let preview = self.preview_redirect;
+                        self.execute_playout(
+                            services,
+                            playout,
+                            caspar_rundown::ActionSource::KeyPress,
+                            None,
+                            preview,
+                        );
+                    }
+                }
+                ControlEffect::RundownGoTo { bottom } => {
+                    if self.rundown.model.active_tab().is_some() {
+                        self.rundown.model.edit(|r| r.select_edge_item(bottom));
+                    }
+                }
+                ControlEffect::StopAllAutoLoops => {
+                    let mut outside = crate::onair_host::Outside::of(services);
+                    outside.preview_redirect = self.preview_redirect;
+                    for tab in self.rundown.model.tab_ids() {
+                        let onair = self.onair.entry(tab).or_default();
+                        let Some(rundown) = self.rundown.model.rundown_of_mut(tab) else {
+                            continue;
+                        };
+                        let events = onair.stop_all_auto_loops(rundown, &outside);
+                        self.onair_events
+                            .extend(events.into_iter().map(|e| (Some(tab), e)));
+                    }
+                    let events = self.shots.stop_shot_auto_loops(&outside);
+                    self.onair_events
+                        .extend(events.into_iter().map(|e| (None, e)));
+                }
+                _ => {}
+            }
+        }
     }
 
     /// `RundownMovieWidget::setFrozen`: the row's badge, the channel in
@@ -652,6 +744,7 @@ impl HostedPanels {
         self.library_requests(requests);
         self.media.pump(&self.rundown.model);
         let messages = self.rundown.model.take_messages();
+        let missing = crate::host::missing_media::pump(&mut self.rundown.model, services);
         self.play(services);
         for (tab, gone) in self.rundown.model.take_gone_frozen() {
             if let Ok(mut outputs) =
@@ -671,6 +764,7 @@ impl HostedPanels {
             );
         }
         status.extend(messages);
+        status.extend(missing);
         let mut effects = Vec::new();
         for (tab, event) in events {
             use caspar_onair::{Event, Output};

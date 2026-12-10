@@ -9,7 +9,8 @@ client (inkvolcano/casparcg-client `main`, commit in
 **Result: the Rust window sends byte for byte what the C++ client sends, for all 1,656 cells (46 item
 types x 12 actions x keys, GPI, OSC) and for the timing rows (delay, duration, auto-play chain,
 looping group), to the nearest 100 ms.** The 60-step smoke show (`oracle/smoke/rust.sh`) matches too.
-Three window bugs stood in the way and are fixed in this pass (below).
+One window bug stood in the way and is fixed in this pass; four more were fixed on `main` while the
+audit ran (below).
 
 ## How it is checked
 
@@ -30,14 +31,15 @@ Three window bugs stood in the way and are fixed in this pass (below).
 
 | Problem in the Rust window | C++ | Fix |
 |---|---|---|
-| After opening a rundown the tree did not have the keyboard focus, so Down, Up, Home and End did nothing until a row was clicked, and the F-keys kept playing the first row | `RundownTreeWidget::openRundown` ends with `treeWidgetRundown->setFocus()` | `RundownTabs::opened` after a file is read (open and reload) asks the view model for focus (`CoreRundownVm::request_focus`); the panel gives the focused pane's tree the focus on the next frame (`RundownPanel::focus_tree`) |
-| The tabs workspace already said `Out::FocusTree` (pane switch, open from URL, search closed), but nothing in the window acted on it | `tree->setFocus()` in those places | the rundown panel takes `CoreRundownVm::take_focus` every frame and calls `focus_tree` |
-| Several arrow keys arriving in one frame (fast presses, a remote keyboard, a key held down) all moved from the same row, so three Downs moved one row | Qt handles one key event at a time, each from where the last left the current row | the tree walks a cursor through the frame's keys (`rows::cursor_step_from`) |
+| Several arrow keys arriving in one frame (fast presses, a remote keyboard, a key held down) all moved from the same row, so three Downs moved one row and Home then Down landed one below the old row | Qt handles one key event at a time, each from where the last left the current row | the tree walks a cursor through the frame's keys (`rows::cursor_step_from`); test `several_arrow_keys_in_one_frame_each_move_on_from_the_last` |
 
-Found while the audit ran on a branch before #148, and already fixed on `main` by then: the shell's
-rundown held `BasicCommand`s, which play nothing (no command was sent from the window at all); Home and
-End did not move the current row; the file's `allowremotetriggering` did not reach the rundown, so
-`/control/play` and the other rundown controls were ignored.
+Found while the audit ran and fixed on `main` meanwhile by other items, so not changed here: the
+shell's rundown held `BasicCommand`s, which play nothing, so no command was sent from the window at
+all (fixed by the tabs host, #148); Home and End did not move the current row; the file's
+`allowremotetriggering` did not reach the rundown, so `/control/play` and the other rundown controls
+were ignored; and the tree had no keyboard focus after a rundown was opened, so Down did nothing and
+the F-keys kept playing the first row until a row was clicked (`RundownFiles::take_read` ->
+`focus_active_tree`).
 
 ## What the matrix shows about the original (kept)
 

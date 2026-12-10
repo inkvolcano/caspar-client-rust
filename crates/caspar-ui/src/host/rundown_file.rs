@@ -10,7 +10,7 @@
 //! into `MainWindow::closeEvent` -> `checkForSaveBeforeQuit`.
 //!
 //! The tabs are behind [`RundownTabs`], so the same flow runs over one tab
-//! (the shell today, [`OneTab`](super::one_rundown::OneTab)) and over the panes of the tab port.
+//! (each tab of the window's workspace).
 //!
 //! A `QMessageBox::exec()` blocks; an egui frame cannot. So a prompt is a
 //! [`Dialog`] this module draws each frame, and the step after it waits in
@@ -75,9 +75,6 @@ pub trait RundownTabs {
     fn clear_for_reload(&mut self, key: &Self::Key);
     /// The recent rundowns, newest first, for the menus that list them.
     fn set_recent(&mut self, _recent: &[String]) {}
-    /// The tab's file was read (`RundownTreeWidget::openRundown` ends with
-    /// `treeWidgetRundown->setFocus()`): its rows take the keyboard focus.
-    fn opened(&mut self, _key: &Self::Key) {}
 }
 
 /// The native file dialogs (`QFileDialog::getOpenFileName` /
@@ -227,6 +224,9 @@ pub struct RundownFiles<K> {
     after_close: Option<Then>,
     status: Vec<StatusMessage>,
     recent: Vec<String>,
+    /// Tabs a rundown file was read into (`openRundown` got as far as
+    /// `checkMissingMedia()`), oldest first.
+    read: Vec<K>,
 }
 
 impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
@@ -245,7 +245,16 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
             after_close: None,
             status: Vec::new(),
             recent: Vec::new(),
+            read: Vec::new(),
         }
+    }
+
+    /// The tabs a rundown file was read into since the last call: File >
+    /// Open, Reload Rundown and a recovered auto-save, whether or not the XML
+    /// loaded. `openRundown` ends with `checkMissingMedia()` for each
+    /// ([`crate::host::missing_media`]).
+    pub fn take_read(&mut self) -> Vec<K> {
+        std::mem::take(&mut self.read)
     }
 
     /// `QDir::homePath()` the files are under.
@@ -423,7 +432,7 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
                 file.open(&path, tab, env)
             });
             if matches!(opened, Some(Opened::Read { .. })) {
-                tabs.opened(&key);
+                self.read.push(key);
             }
             self.refresh_recent(tabs, store);
         }
@@ -486,7 +495,7 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
         tabs.clear_for_reload(&key);
         let opened = self.env_call(tabs, store, &key, |file, tab, env| file.reload(tab, env));
         if matches!(opened, Some(Some(Opened::Read { .. }))) {
-            tabs.opened(&key);
+            self.read.push(key);
         }
         self.status.push(StatusMessage::new(""));
     }
@@ -640,10 +649,15 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
                 }
             };
             let original = entry.original.as_deref();
-            self.env_call(tabs, store, &key, |file, tab, env| {
-                file.open_auto_save_copy(&entry.path, original, tab, env)
-            })
-            .unwrap_or(Recovered::NotRead)
+            let recovered = self
+                .env_call(tabs, store, &key, |file, tab, env| {
+                    file.open_auto_save_copy(&entry.path, original, tab, env)
+                })
+                .unwrap_or(Recovered::NotRead);
+            if recovered != Recovered::NotRead {
+                self.read.push(key);
+            }
+            recovered
         });
         if kept > 0 {
             self.status.push(
@@ -1068,6 +1082,26 @@ mod tests {
             Some("Reloading rundown...")
         );
         assert_eq!(texts.last().map(String::as_str), Some(""));
+    }
+
+    #[test]
+    fn a_rundown_read_from_a_file_asks_for_the_missing_media_scan() {
+        let mut s = setup(false, false);
+        let path = s.path("Morning.xml");
+        std::fs::write(&path, ROWS).unwrap();
+        // A file that is not there is never read: no scan.
+        let gone = s.path("Gone.xml");
+        s.files.open(&mut s.tabs, &s.store, &mut s.answers, &gone);
+        assert!(s.files.take_read().is_empty());
+
+        s.files.open(&mut s.tabs, &s.store, &mut s.answers, &path);
+        let tab = s.tabs.active().unwrap();
+        assert_eq!(s.files.take_read(), [tab]);
+        assert!(s.files.take_read().is_empty());
+
+        // Reload Rundown goes through openRundown too.
+        s.files.reload(&mut s.tabs, &s.store);
+        assert_eq!(s.files.take_read(), [tab]);
     }
 
     #[test]

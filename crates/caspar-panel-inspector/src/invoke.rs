@@ -1,6 +1,6 @@
 //! `InspectorInvokeWidget`: the CG INVOKE rows of a template item.
 
-use crate::deps::{
+use crate::host::{
     InspectorEvent, ItemId, ItemKind, LibraryItem, PlayoutType, TemplateScanRead, Value,
 };
 use crate::section::{Ctx, Section};

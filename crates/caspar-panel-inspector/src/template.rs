@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use crate::deps::{
+use crate::host::{
     InspectorEvent, ItemId, ItemKind, KeyValue, LibraryItem, PlayoutType, SheetConnection,
     SheetRow, SheetRowsOrigin, Value,
 };
@@ -325,7 +325,7 @@ impl TemplateSection {
     /// with a single `f0` row.
     pub fn add_template_data(&mut self, cx: &mut Ctx, value: &str, stored_data: bool) {
         if self.library.as_ref().map(|l| l.r#type.as_str())
-            != Some(crate::deps::rundown_type::TEMPLATE)
+            != Some(crate::host::rundown_type::TEMPLATE)
         {
             return;
         }
@@ -424,7 +424,7 @@ impl TemplateSection {
     }
 
     /// `loadOgrafFields`.
-    fn load_ograf_fields(&mut self, cx: &mut Ctx, manifest: &crate::deps::OgrafManifest) {
+    fn load_ograf_fields(&mut self, cx: &mut Ctx, manifest: &crate::host::OgrafManifest) {
         if !manifest.valid {
             cx.fire(InspectorEvent::Statusbar(
                 format!("OGraf manifest could not be read: {}", manifest.error),

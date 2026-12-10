@@ -9,7 +9,7 @@ use std::net::UdpSocket;
 use std::sync::Arc;
 use std::time::Duration;
 
-use caspar_core::deps::{OscSubscription, OscSubscriptionRegistry, OscValue, Store};
+use caspar_core::interfaces::{OscSubscription, OscSubscriptionRegistry, OscValue, Store};
 use caspar_core::{OscDeviceManager, OscListeners};
 use caspar_db::ConfigurationModel;
 use tokio::sync::mpsc;

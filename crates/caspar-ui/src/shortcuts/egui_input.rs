@@ -18,7 +18,9 @@ pub fn mods(m: Modifiers) -> Mods {
     if m.alt {
         out |= Mods::ALT;
     }
-    if m.command {
+    // egui sets `command` and `mac_cmd` together for ⌘ on a Mac; read either,
+    // so a `Modifiers::MAC_CMD` built without `command` still counts.
+    if m.command || (cfg!(target_os = "macos") && m.mac_cmd) {
         out |= Mods::CTRL;
     }
     if cfg!(target_os = "macos") && m.ctrl {

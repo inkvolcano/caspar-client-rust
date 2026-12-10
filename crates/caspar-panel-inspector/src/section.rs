@@ -1,7 +1,7 @@
 //! What every Inspector section shares: the selection it reads, the events it
 //! receives and sends, and the small input helpers that report to undo.
 
-use crate::deps::{InspectorEvent, InspectorHost, ItemId, ItemKind, LibraryItem, Value};
+use crate::host::{InspectorEvent, InspectorHost, ItemId, ItemKind, LibraryItem, Value};
 use crate::undo::probe;
 
 /// The rundown selection the Inspector shows (`RundownItemSelectedEvent`).
