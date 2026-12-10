@@ -5,6 +5,9 @@
 #![cfg(target_os = "linux")]
 
 use std::ffi::CStr;
+use std::fs::File;
+use std::io::{Read, Write};
+use std::os::fd::{FromRawFd, OwnedFd};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
@@ -50,28 +53,31 @@ impl Shared {
     }
 }
 
-fn box_send(master: i32, two: &str) {
+fn box_send(mut master: &File, two: &str) {
     let b = two.as_bytes();
     let buf = [b[0], b[1], b'\r', b'\n'];
-    let n = unsafe { libc::write(master, buf.as_ptr().cast(), 4) };
-    assert_eq!(n, 4, "box write {two}: {}", std::io::Error::last_os_error());
+    let n = master.write(&buf);
+    assert_eq!(n.as_ref().ok(), Some(&4), "box write {two}: {n:?}");
 }
 
-fn box_thread(master: i32, shared: Arc<Shared>) {
+fn box_thread(master: Arc<File>, shared: Arc<Shared>) {
+    let mut reader: &File = &master;
     let mut buf = [0u8; 4];
     let mut have = 0usize;
     loop {
         if shared.log.lock().unwrap().stopping {
             return;
         }
-        let n = unsafe { libc::read(master, buf[have..].as_mut_ptr().cast(), 4 - have) };
-        if n <= 0 {
+        let n = match reader.read(&mut buf[have..]) {
+            Ok(n) if n > 0 => n,
             // EIO while the client has the port closed; EAGAIN when idle.
-            have = 0;
-            std::thread::sleep(Duration::from_millis(2));
-            continue;
-        }
-        have += n as usize;
+            _ => {
+                have = 0;
+                std::thread::sleep(Duration::from_millis(2));
+                continue;
+            }
+        };
+        have += n;
         if have < 4 {
             continue;
         }
@@ -86,18 +92,23 @@ fn box_thread(master: i32, shared: Arc<Shared>) {
             log.answering
         };
         match two.as_str() {
-            "a?" if answer => box_send(master, "a!"),
-            "i?" => box_send(master, "i8"),
-            "o?" => box_send(master, "o4"),
+            "a?" if answer => box_send(&master, "a!"),
+            "i?" => box_send(&master, "i8"),
+            "o?" => box_send(&master, "o4"),
             _ => {}
         }
     }
 }
 
-fn open_pty() -> (i32, String) {
+/// A raw, non-blocking pty: the master end for the box, the slave's path for
+/// the device.
+fn open_pty() -> (Arc<File>, String) {
     let mut master = -1;
     let mut slave = -1;
     let mut name = [0 as libc::c_char; 256];
+    // SAFETY: openpty writes two fds and at most 256 bytes of name (the
+    // size glibc documents for it) into locals that outlive the call; the
+    // termios and window size pointers may be null.
     let rc = unsafe {
         libc::openpty(
             &mut master,
@@ -108,19 +119,29 @@ fn open_pty() -> (i32, String) {
         )
     };
     assert_eq!(rc, 0, "openpty");
+    // SAFETY: openpty succeeded, so both fds are open and ours; each is
+    // owned by one OwnedFd from here and closed once, on drop.
+    let (master, slave) = unsafe { (OwnedFd::from_raw_fd(master), OwnedFd::from_raw_fd(slave)) };
+    let master = File::from(master);
+    let fd = std::os::fd::AsRawFd::as_raw_fd(&master);
+    // SAFETY: `fd` is open for as long as `master` lives (all of this
+    // block); termios is plain data for which zeroes are valid, and
+    // tcgetattr fills it before it is read.
     unsafe {
         let mut t: libc::termios = std::mem::zeroed();
-        libc::tcgetattr(master, &mut t);
+        assert_eq!(libc::tcgetattr(fd, &mut t), 0, "tcgetattr");
         libc::cfmakeraw(&mut t);
-        libc::tcsetattr(master, libc::TCSANOW, &t);
-        libc::close(slave);
-        let flags = libc::fcntl(master, libc::F_GETFL);
-        libc::fcntl(master, libc::F_SETFL, flags | libc::O_NONBLOCK);
+        assert_eq!(libc::tcsetattr(fd, libc::TCSANOW, &t), 0, "tcsetattr");
+        let flags = libc::fcntl(fd, libc::F_GETFL);
+        assert_eq!(libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK), 0);
     }
+    // The device opens the slave by path; this copy is not needed.
+    drop(slave);
+    // SAFETY: openpty wrote a NUL-terminated path into `name`.
     let name = unsafe { CStr::from_ptr(name.as_ptr()) }
         .to_string_lossy()
         .into_owned();
-    (master, name)
+    (Arc::new(master), name)
 }
 
 #[test]
@@ -141,6 +162,7 @@ fn matches_the_original_over_a_pty() {
     let (master, name) = open_pty();
     let boxed = {
         let shared = shared.clone();
+        let master = master.clone();
         std::thread::spawn(move || box_thread(master, shared))
     };
 
@@ -188,14 +210,14 @@ fn matches_the_original_over_a_pty() {
 
     // Step 4: GPI edges and tally levels; 7 is not listened to.
     for f in ["11", "10", "40", "41", "40", "51", "50", "71"] {
-        box_send(master, f);
+        box_send(&master, f);
     }
     shared.wait_events(6);
 
     // Step 5: stop listening on 4.
     device.stop_gpi(4);
     for f in ["41", "40", "51"] {
-        box_send(master, f);
+        box_send(&master, f);
     }
     shared.wait_events(7);
 

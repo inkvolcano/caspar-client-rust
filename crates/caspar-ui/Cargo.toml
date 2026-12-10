@@ -2,6 +2,7 @@
 name = "caspar-ui"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 publish = false
 description = "The client's window: egui + egui_dock shell, theme, layout and panels"
@@ -44,6 +45,8 @@ caspar-gpi = { path = "../caspar-gpi" }
 caspar-onair = { path = "../caspar-onair" }
 caspar-playout = { path = "../caspar-playout" }
 caspar-rundown = { path = "../caspar-rundown" }
+caspar-rundown-tabs = { path = "../caspar-rundown-tabs" }
+arboard = { version = "3.7", default-features = false }
 caspar-ops = { path = "../caspar-ops" }
 caspar-panel-inspector = { path = "../caspar-panel-inspector" }
 caspar-osc = { path = "../caspar-osc" }
@@ -73,6 +76,10 @@ tokio = { workspace = true, features = ["rt", "rt-multi-thread", "sync", "time",
 # tests/panel_panic_during_autoplay.rs
 caspar-onair = { path = "../caspar-onair" }
 caspar-playout = { path = "../caspar-playout" }
+# tests/locale_time.rs: the oracle's zones, its gzipped golden, MockRundown.
+chrono-tz = { workspace = true }
+flate2 = { workspace = true }
+caspar-ops = { path = "../caspar-ops", features = ["mock"] }
 
 # Only an example names it; in the library it turns on the PNG/JPEG/BMP/GIF
 # decoders behind egui_extras' image loaders.

@@ -22,7 +22,8 @@ use crate::appearance::ChannelColor;
 use crate::catalog::{self, IntRead, Kind, Read, Row, SECTIONS};
 use crate::deps::{
     GpiPortModel, GpoPortModel, LayoutRules, PanelCatalog, PlayoutType, ServiceEvent,
-    SettingsBackend, SettingsServices, SheetsProject, SCOPE_PANEL, SCOPE_SIMPLE,
+    SettingsBackend, SettingsServices, SheetsProject, DEFAULT_STATUS_TIMEOUT_MS, SCOPE_PANEL,
+    SCOPE_SIMPLE,
 };
 use crate::device_dialog::{
     Closed, DeviceDialog, DeviceForm, ImportDeviceDialog, OscOutputDialog, OscOutputForm,
@@ -813,7 +814,7 @@ impl SettingsDialog {
             (Pending::ClearSheetCache, Answer::Yes) => match env.services.clear_sheet_cache() {
                 Ok(removed) => env.services.status(
                     &format!("Cleared {removed} cached sheet file(s)"),
-                    0,
+                    DEFAULT_STATUS_TIMEOUT_MS,
                     false,
                 ),
                 Err(error) => env.services.status(&error, 8000, true),
@@ -1345,9 +1346,10 @@ impl SettingsDialog {
             "DeleteThumbnails" => {
                 // "&Delete Now!": egui draws no mnemonics.
                 if ui.button("Delete Now!").clicked() {
-                    env.services.status("Deleting thumbnails...", 0, false);
+                    env.services
+                        .status("Deleting thumbnails...", DEFAULT_STATUS_TIMEOUT_MS, false);
                     env.backend.delete_thumbnails();
-                    env.services.status("", 0, false);
+                    env.services.status("", DEFAULT_STATUS_TIMEOUT_MS, false);
                     self.prompt = Some((
                         Prompt::info(
                             "Database",
@@ -2070,8 +2072,11 @@ impl SettingsDialog {
         if clear {
             let (count, _) = env.services.cached_sheet_count();
             if count == 0 {
-                env.services
-                    .status("The sheet cache is already empty", 0, false);
+                env.services.status(
+                    "The sheet cache is already empty",
+                    DEFAULT_STATUS_TIMEOUT_MS,
+                    false,
+                );
             } else {
                 // setText, then setInformativeText under it.
                 let informative = format!(
@@ -2143,7 +2148,7 @@ impl SettingsDialog {
                             project.name,
                             if on { "true" } else { "false" }
                         );
-                        env.services.status(&line, 0, false);
+                        env.services.status(&line, DEFAULT_STATUS_TIMEOUT_MS, false);
                     }
                     Err(error) => env.services.status(&error, 6000, true),
                 }
