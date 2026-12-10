@@ -10,6 +10,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 client=$(cd "${1:?casparcg-client checkout}" && pwd)
 mkdir -p "$client/src/VisualDialogs"
 cp "$here/capture.cpp" "$here/CMakeLists.txt" "$client/src/VisualDialogs/"
+cp "$here/../../../tools/visual/geometry/dialogs/qt_geometry.h" "$client/src/VisualDialogs/"
 grep -q "add_subdirectory(VisualDialogs)" "$client/src/CMakeLists.txt" ||
     echo "add_subdirectory(VisualDialogs)" >>"$client/src/CMakeLists.txt"
 mkdir -p "$client/build"

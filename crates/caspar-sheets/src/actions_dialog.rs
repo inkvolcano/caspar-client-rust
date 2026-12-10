@@ -286,16 +286,14 @@ impl SheetsActionsDialog {
             if ui.button("Add Standalone Button").clicked() {
                 self.add_standalone_button();
             }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                // Drawn left to right so Tab reaches Edit before Remove.
-                ui.horizontal(|ui| {
-                    if ui.button("Edit").clicked() {
-                        self.edit_selected();
-                    }
-                    if ui.button("Remove").clicked() {
-                        self.remove_selected();
-                    }
-                });
+            // Drawn left to right so Tab reaches Edit before Remove.
+            caspar_common::dialog::trailing(ui, |ui| {
+                if ui.button("Edit").clicked() {
+                    self.edit_selected();
+                }
+                if ui.button("Remove").clicked() {
+                    self.remove_selected();
+                }
             });
         });
         ui.label(

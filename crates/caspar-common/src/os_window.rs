@@ -310,6 +310,7 @@ impl OsWindow {
         let fit = self.fit;
         let grow = self.grow;
         let esc = self.esc;
+        let dump_title = crate::geometry_dump::enabled().then(|| self.title.clone());
         let modal = self.modal;
         let alert = self.alert;
         // A fitted window with a minimum width (`setMinimumWidth`) lays out
@@ -367,6 +368,9 @@ impl OsWindow {
                     })
                     .inner;
                 set_opening(ui.ctx(), false);
+                if let Some(title) = &dump_title {
+                    crate::geometry_dump::record(ui.ctx(), title);
+                }
                 let close = close || esc && esc_pressed(ui, None);
                 let (inner, used) = inner;
                 if grow && !fit {
