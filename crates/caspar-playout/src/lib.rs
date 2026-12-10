@@ -12,10 +12,11 @@
 //!
 //! * [`media`] - items that put media on a layer (movie, still, template...),
 //!   ported from item 13 of the porting plan.
-//! * `control` - mixer and control items (item 14), added alongside.
+//! * [`control`] - mixer and control items (item 14 of the plan).
 //!
 //! [`Context`]: media::Context
 
+pub mod control;
 pub mod effect;
 pub mod media;
 pub mod playout_type;
