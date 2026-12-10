@@ -96,6 +96,11 @@ pub fn library_row(
         return None;
     }
     let mut item = new_item(&model.r#type, &model.label, &model.name, &model.device_name)?;
+    // The movie and audio widgets keep the Library model's length
+    // (`RundownItemFactory`); only a movie's is saved with the rundown.
+    if model.r#type == "MOVIE" || model.r#type == "AUDIO" {
+        item.timecode = model.timecode.clone();
+    }
     if !item.kind().is_gateway() {
         item.command.base_mut().set_channel(channel);
         item.command.base_mut().set_videolayer(videolayer);
@@ -1083,6 +1088,26 @@ impl CoreRundownVm {
         row.videolayer = RundownCommand::videolayer(c);
         row.duration = RundownCommand::duration(c);
         row.fps = env.fps(&item.device_name, row.channel);
+        // A movie's length (`model.getTimecode()`, from the Library when the
+        // row was made or its target changed, or from the file) with its
+        // Seek and Length, for the duration column and the timing bar. An
+        // audio row's counts in the timing bar only.
+        match c {
+            Cmd::Movie(movie) => {
+                row.clip = Some(caspar_panel_rundown::model::ClipTiming {
+                    timecode: item.timecode.clone(),
+                    seek_frames: movie.seek(),
+                    length_frames: movie.length(),
+                });
+            }
+            Cmd::Audio(_) => {
+                row.clip = Some(caspar_panel_rundown::model::ClipTiming {
+                    timecode: item.timecode.clone(),
+                    ..Default::default()
+                });
+            }
+            _ => {}
+        }
         // A GPI Output row's "disconnected" icon is the GPI box's
         // (`RundownGpiOutputWidget`: `GpiManager`'s device).
         row.device_connected = if item.type_name == "GPIOUTPUT" {
@@ -1717,6 +1742,55 @@ mod tests {
     use super::*;
     use crate::rundown_host::IdleRundownHost;
     use caspar_rundown_tabs::PresetStore;
+
+    /// `RundownItemFactory`: a movie or audio row keeps the Library's length
+    /// and the panel row carries it, with a movie's Seek and Length.
+    #[test]
+    fn library_rows_keep_the_clip_length() {
+        let model = |kind: &str| caspar_panel_library::LibraryModel {
+            name: "AMB".into(),
+            label: "AMB".into(),
+            device_name: "Studio".into(),
+            r#type: kind.into(),
+            timecode: "00:00:12:10".into(),
+            ..Default::default()
+        };
+        let movie = library_row(&model("MOVIE"), 1, 10).unwrap();
+        assert_eq!(movie.timecode, "00:00:12:10");
+        let audio = library_row(&model("AUDIO"), 1, 10).unwrap();
+        assert_eq!(audio.timecode, "00:00:12:10");
+        let still = library_row(&model("STILL"), 1, 10).unwrap();
+        assert_eq!(still.timecode, "");
+
+        let mut vm = CoreRundownVm::in_memory();
+        vm.edit(|r| {
+            let mut movie = movie.clone();
+            if let Cmd::Movie(c) = &mut movie.command {
+                c.set_seek(25);
+                c.set_length(50);
+            }
+            r.insert_item(movie, Place::AfterCurrent);
+            r.insert_item(audio.clone(), Place::AfterCurrent);
+            r.insert_item(still.clone(), Place::AfterCurrent);
+        });
+        let rows = vm.tab_rows(vm.active_tab().unwrap());
+        let clips: Vec<_> = rows.iter().map(|r| r.clip.clone()).collect();
+        assert_eq!(
+            clips,
+            [
+                Some(caspar_panel_rundown::model::ClipTiming {
+                    timecode: "00:00:12:10".into(),
+                    seek_frames: 25,
+                    length_frames: 50,
+                }),
+                Some(caspar_panel_rundown::model::ClipTiming {
+                    timecode: "00:00:12:10".into(),
+                    ..Default::default()
+                }),
+                None,
+            ]
+        );
+    }
 
     fn vm_with(labels: &[&str]) -> CoreRundownVm {
         let mut vm = CoreRundownVm::in_memory();

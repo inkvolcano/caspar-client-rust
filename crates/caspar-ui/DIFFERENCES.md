@@ -78,10 +78,7 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   for both). The Inspector's Invoke and Update play on the rundown's current
   row (`HostedPanels::ops_playout`). Stored data dropped on a template row
   becomes one undo step ("Edit <item>"); the C++ `InspectorUndo` only sees
-  gestures in the Inspector, so there the drop is not undoable. A new target changes the row's name and media property but
-  not yet its duration or thumbnail (the Library lookup the row widgets do).
-  Without a running client there is no event bus, so a Library selection
-  does not reach the Inspector in that mode. <!-- difference: ui/inspector-edits-what-basiccommand-carries -->
+  gestures in the Inspector, so there the drop is not undoable. <!-- difference: ui/inspector-edits-what-basiccommand-carries -->
 - **Inspector network answers.** The Media line, NDI LIST and the
   expected-row box answer on worker threads and the panel polls them each
   frame; the original's callbacks arrive on the GUI thread instead, with the
