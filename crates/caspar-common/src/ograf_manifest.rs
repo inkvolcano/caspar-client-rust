@@ -156,7 +156,7 @@ pub fn render_default(value: &Json) -> String {
             if number == whole as f64 {
                 whole.to_string()
             } else {
-                qtcompat::fmt_g(number)
+                crate::qt_extra::fmt_g(number)
             }
         }
         Json::Array(_) | Json::Object(_) => trimmed(&qt_json::to_compact(value)).to_string(),
