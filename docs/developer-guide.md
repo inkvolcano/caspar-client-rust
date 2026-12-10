@@ -238,6 +238,12 @@ The pieces, all in `crates/caspar-ui/src`:
 - **`panels.rs`**: `PanelKind` (17 kinds, each with its registry id) and
   `draw`, which calls the panel's `ui`. The match is exhaustive, so a new
   kind does not compile until it has an id and an arm.
+- **The panel's header** belongs to the dock: the shell draws every tab body
+  inside `caspar_widgets::in_tab`, and a panel draws its ≡ menu with
+  `caspar_widgets::panel_header` (or `corner_menu`), which puts it in the tab
+  bar's corner, never a title row of its own. Spin boxes, combo boxes, check
+  boxes and buttons come from `caspar_widgets` too, so they take the theme
+  `theme::apply` installs.
 - **`host/<area>.rs`**: what the window does for one area of menu commands
   or one panel whose hosting is more than a call: `inspector.rs` (selection,
   undo steps, `Bridge` as `InspectorHost`), `preview.rs`, `ops.rs`,

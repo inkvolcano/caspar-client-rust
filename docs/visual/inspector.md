@@ -73,22 +73,30 @@ The first comparison differed in about a third of every picture. Fixed in
 * **Group**: labels right-aligned, fields stretched, the watch status wraps
   under the fields.
 
+## Controls and chrome (items 208-210)
+
+* **One header.** The "Inspector" line under the dock tab is gone: the ≡ menu
+  sits in the tab bar's corner, as the original's `setCornerWidget` puts it
+  (`caspar_widgets::panel_header`; the harness draws the panel inside
+  `caspar_widgets::in_tab` as the shell does). Every Rust picture is about
+  26 px shorter for it.
+* **Spin boxes** are `caspar_widgets::SpinBox`: the number on the left, the
+  style sheet's up and down arrow images on the right (the `:off` image at the
+  minimum or maximum), the wheel, arrow and page keys stepping as `QSpinBox`.
+* **Combo boxes** are `caspar_widgets::ComboBox` with the sheet's chevron
+  (`ArrowDown.png`) in a 16 px drop-down; Target is an editable combo box in
+  one frame, as the original's, instead of a line edit and a separate button.
+* **Check boxes** are `caspar_widgets::CheckBox`: the sheet's 13 px indicator
+  (rgb 28 inside a 65 grey border in Flat, blue border on hover) with the
+  original tick image, text 19 px from the box, rows 22 px apart.
+
 ## Differences accepted
 
 These remain, and are left with a reason:
 
-* **"Inspector" twice.** The Rust panel draws its own "Inspector" line with the
-  "≡" menu under the dock tab; the C++ puts "≡" in the tab bar's corner. Every
-  Rust panel does this the same way, so it belongs to the main window chrome
-  (item 188), not to this panel.
-* **Spin boxes** are egui's drag values: the number is centred and there are
-  no up/down arrows. Typing, the wheel (after a click) and dragging work.
-* **Combo boxes** draw egui's ▼ rather than the stylesheet's chevron image.
-* **Check boxes and buttons** use egui's own shapes in the theme's colours
-  (the tick and the button corners differ by a pixel or two).
-* **Row pitch.** Field rows are 28 px apart in both; rows of check boxes are
-  24 px in Rust and 22 px in the C++ (egui's check box is taller), so a section
-  of check boxes is a few pixels taller.
+* **Check box rows beside a label** in the Video and Output sections are
+  24 px apart in Rust and 24 to 26 px in the C++ (the .ui grids' spacing);
+  rows of check boxes on their own are 22 px in both.
 * **Text rendering.** egui and Qt rasterise Open Sans differently (hinting and
   sub-pixel placement), which is most of the red left in every difference
   picture, and why no picture can match to the pixel.
