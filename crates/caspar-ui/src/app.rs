@@ -10,7 +10,9 @@ use std::collections::BTreeMap;
 use crate::appearance::HeaderOwner;
 use crate::config::Config;
 use crate::dock::{self, Tab};
+use crate::host::one_rundown::{OneRundown, OneTab};
 use crate::host::repository::{Handled, RepositoryHost};
+use crate::host::rundown_file::{FileDialogs, NativeDialogs, NoStore, RundownFiles};
 use crate::hosted::{HostedPanels, ShellHost, TimedLocks};
 use crate::layout;
 use crate::menu::{self, Command, Entry, Menu};
@@ -71,6 +73,11 @@ pub struct CasparApp {
     /// Menu entries switched on or off since the menus were built
     /// (`QAction::setEnabled`).
     menu_enabled: BTreeMap<Command, bool>,
+    /// Open, save, auto-save, recovery and the unsaved-changes prompts.
+    files: RundownFiles<caspar_panel_rundown::model::TabId>,
+    /// The one rundown tab's file.
+    one: OneRundown,
+    dialogs: Box<dyn FileDialogs>,
 }
 
 /// The screen height the layout fits panels to before the window knows its
@@ -128,13 +135,13 @@ impl CasparApp {
                 .status
                 .push(StatusMessage::new(format!("Unable to open database: {error}")).important());
         }
-        if let Some(rundown) = options.rundown {
-            shell.status.push(StatusMessage::timed(
-                format!("Opening {rundown} needs the rundown port; not opened."),
-                8000,
-            ));
-        }
-        Self {
+        let files = RundownFiles::new(
+            caspar_settings::paths::home_path(),
+            opened.is_some(),
+            options.safe_start,
+            Instant::now(),
+        );
+        let mut app = Self {
             shell,
             menus,
             keyboard,
@@ -159,6 +166,130 @@ impl CasparApp {
             startup: options.startup,
             notices,
             menu_enabled: BTreeMap::new(),
+            files,
+            one: OneRundown::default(),
+            dialogs: Box::new(NativeDialogs),
+        };
+        app.with_files(|files, tabs, store, _| {
+            files.apply_settings(store, Instant::now());
+            files.refresh_recent(tabs, store);
+        });
+        // A rundown named on the command line (`CommandLineArgs`).
+        if let Some(rundown) = options.rundown {
+            app.with_files(|files, tabs, store, dialogs| {
+                files.open(tabs, store, dialogs, &rundown)
+            });
+        }
+        app
+    }
+
+    /// Runs `f` over the rundown tabs, the database and the file dialogs,
+    /// then shows what it said on the status bar.
+    fn with_files<R>(
+        &mut self,
+        f: impl FnOnce(
+            &mut RundownFiles<caspar_panel_rundown::model::TabId>,
+            &mut OneTab<'_>,
+            &dyn caspar_rundown_io::Store,
+            &mut dyn FileDialogs,
+        ) -> R,
+    ) -> R {
+        let repository = self.repository.source().is_some();
+        let store: &dyn caspar_rundown_io::Store = match &self.services {
+            Some(services) => &*services.core.database,
+            None => &NoStore,
+        };
+        let mut tabs = OneTab::new(&mut self.one, &mut self.hosted.rundown.model, repository);
+        let result = f(&mut self.files, &mut tabs, store, self.dialogs.as_mut());
+        let removed = tabs.removed;
+        if removed {
+            // The repository rundown that was in the tab is gone.
+            self.repository.forget();
+        }
+        let status = self.files.take_status();
+        self.shell.status.extend(status);
+        result
+    }
+
+    /// The File and Rundown menu entries that are about the rundown's file.
+    fn file_command(&mut self, command: Command) -> bool {
+        match command {
+            Command::NewRundown => {
+                self.with_files(|files, tabs, store, _| files.new_rundown(tabs, store))
+            }
+            Command::OpenRundown => {
+                self.with_files(|files, tabs, store, dialogs| files.open(tabs, store, dialogs, ""))
+            }
+            Command::OpenRecent(i) => {
+                let path = if self.services.is_some() {
+                    self.files.recent().get(i).cloned()
+                } else {
+                    self.data.recent.get(i).map(|p| p.to_string())
+                };
+                if let Some(path) = path {
+                    self.with_files(|files, tabs, store, dialogs| {
+                        files.open(tabs, store, dialogs, &path)
+                    });
+                }
+            }
+            Command::ClearOpenRecent => match &self.services {
+                Some(services) => {
+                    services.core.database.delete_open_recent();
+                    self.with_files(|files, tabs, store, _| files.refresh_recent(tabs, store));
+                }
+                None => self.data.recent.clear(),
+            },
+            Command::Save | Command::SaveAs => {
+                let save_as = command == Command::SaveAs;
+                self.with_files(|files, tabs, store, dialogs| {
+                    files.save(tabs, store, dialogs, save_as);
+                });
+            }
+            Command::ReloadRundown => {
+                if self.repository.source().is_some() {
+                    // A repository rundown is downloaded again.
+                    let vm = self.hosted.rundown_vm_mut();
+                    let url = vm.path().to_string();
+                    self.shell
+                        .status
+                        .push(StatusMessage::timed("Reloading rundown...", 4000));
+                    let opened = self.repository.open(&url, self.hosted.rundown_vm_mut());
+                    self.shell.status.extend(opened);
+                } else {
+                    self.with_files(|files, tabs, store, _| files.reload(tabs, store));
+                }
+            }
+            Command::CloseRundown => {
+                self.with_files(|files, tabs, store, _| files.close_rundown(tabs, store))
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// The window's close box and File > Quit (`MainWindow::closeEvent`),
+    /// the rundown file prompts and the auto-save and recovery timers.
+    fn rundown_files(&mut self, ctx: &egui::Context) {
+        if ctx.input(|i| i.viewport().close_requested()) {
+            let close = self.with_files(|files, tabs, store, dialogs| {
+                files.close_requested(tabs, store, dialogs)
+            });
+            if !close {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            }
+        }
+        if let Some(reply) = self.files.ui(ctx) {
+            let outcome = self.with_files(|files, tabs, store, dialogs| {
+                files.answer(reply, tabs, store, dialogs)
+            });
+            if outcome.close_window {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+        }
+        let next =
+            self.with_files(|files, tabs, store, _| files.frame(tabs, store, Instant::now()));
+        if let Some(next) = next {
+            ctx.request_repaint_after(next.saturating_duration_since(Instant::now()));
         }
     }
 
@@ -280,21 +411,8 @@ impl CasparApp {
     }
 
     fn execute(&mut self, ctx: &egui::Context, command: Command) {
-        match command {
-            Command::OpenRecent(i) => {
-                if let Some(path) = self.data.recent.get(i) {
-                    self.shell.status.push(StatusMessage::timed(
-                        format!("Open {path}: needs the rundown port"),
-                        4000,
-                    ));
-                }
-                return;
-            }
-            Command::ClearOpenRecent => {
-                self.data.recent.clear();
-                return;
-            }
-            _ => {}
+        if self.file_command(command) {
+            return;
         }
         let handled =
             self.repository
@@ -359,6 +477,7 @@ impl CasparApp {
                     && !self.show_settings
                     && !self.help.any_open()
                     && !self.repository.dialog_open()
+                    && !self.files.dialog_open()
                     && !egui::Popup::is_any_open(ctx),
                 application_active: focused,
                 search_visible: false,
@@ -474,13 +593,18 @@ impl CasparApp {
                     ui.menu_button(*label, |ui| self.menu_entries(ui, entries, fired));
                 }
                 Entry::OpenRecent => {
+                    let recent: Vec<String> = if self.services.is_some() {
+                        self.files.recent().to_vec()
+                    } else {
+                        self.data.recent.iter().map(|p| p.to_string()).collect()
+                    };
                     ui.menu_button("Open Recent Rundown", |ui| {
-                        for (i, path) in self.data.recent.iter().enumerate() {
+                        for (i, path) in recent.iter().enumerate() {
                             if ui.button(path).clicked() {
                                 fired.push(Command::OpenRecent(i));
                             }
                         }
-                        if !self.data.recent.is_empty() {
+                        if !recent.is_empty() {
                             ui.separator();
                             if ui.button("Clear Menu").clicked() {
                                 fired.push(Command::ClearOpenRecent);
@@ -670,6 +794,9 @@ impl CasparApp {
                 let height = ctx.content_rect().height();
                 self.dock = build_dock(&self.shell.config, height);
             }
+            // The auto-save settings live in that dialog
+            // (`applyAutoSaveSettings` after Settings closes).
+            self.with_files(|files, _, store, _| files.apply_settings(store, Instant::now()));
         }
         // Settings > Check for Updates... (`SettingsDialog::openUpdateDialog`).
         if let Some(services) = self.services.as_mut() {
@@ -858,6 +985,7 @@ impl eframe::App for CasparApp {
         self.screen.apply(&ctx);
         self.handle_keys(&ctx);
         self.startup_timers(&ctx);
+        self.rundown_files(&ctx);
         self.window_events(&ctx);
         self.repository_host();
 

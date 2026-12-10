@@ -1153,6 +1153,8 @@ dependencies = [
  "caspar-panel-status",
  "caspar-repository",
  "caspar-rundown",
+ "caspar-rundown-io",
+ "caspar-settings",
  "caspar-updater",
  "caspar-web",
  "chrono",
@@ -1164,6 +1166,7 @@ dependencies = [
  "qtcompat",
  "read-fonts",
  "rfd",
+ "tempfile",
  "tokio",
 ]
 

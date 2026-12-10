@@ -55,7 +55,7 @@ pub struct StoryRead<C> {
     pub allow_remote_triggering: Option<bool>,
 }
 
-fn basic_row(row: &caspar_commands::rundown_xml::ItemData) -> ItemData<BasicCommand> {
+pub(crate) fn basic_row(row: &caspar_commands::rundown_xml::ItemData) -> ItemData<BasicCommand> {
     let base = row.command.base();
     let command = BasicCommand {
         channel: base.base_channel(),
@@ -67,6 +67,8 @@ fn basic_row(row: &caspar_commands::rundown_xml::ItemData) -> ItemData<BasicComm
         trigger_bank: base.trigger_bank(),
         story_id: base.story_id().to_string(),
         note: base.note().to_string(),
+        allow_remote_triggering: base.allow_remote_triggering(),
+        remote_trigger_id: base.remote_trigger_id().to_string(),
         ..BasicCommand::default()
     };
     let item = Item::new(
