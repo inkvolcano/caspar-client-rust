@@ -39,6 +39,8 @@ pub mod find_replace_rules;
 #[cfg(feature = "egui")]
 pub mod focus;
 pub mod frozen_rules;
+#[cfg(feature = "egui")]
+pub mod geometry_dump;
 pub mod git_blob_sha;
 pub mod global;
 pub mod hotkey_release;
@@ -76,7 +78,10 @@ pub mod panel_registry;
 pub mod panel_tabs;
 pub mod playout;
 pub mod presenter_output_rules;
+#[cfg(feature = "egui")]
+pub mod qt_grid;
 pub mod qt_json;
+pub mod qt_timing;
 pub mod readiness_rules;
 pub mod reference_capture_rules;
 pub mod reference_image;
@@ -103,6 +108,8 @@ pub mod time_trigger_rules;
 pub mod timecode;
 pub mod undo_snapshot;
 pub mod watch_folder_rules;
+#[cfg(feature = "egui")]
+pub mod wayland_frame;
 pub mod wheel;
 pub mod xml;
 

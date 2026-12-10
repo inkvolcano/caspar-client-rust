@@ -18,6 +18,7 @@
 //! Nothing is placed by fractions, so a fixed panel is exactly as tall as
 //! its height, whatever the window does.
 
+use crate::color::ToColor32;
 use eframe::egui;
 use egui::{Color32, Rect};
 use std::collections::BTreeMap;
@@ -1097,13 +1098,25 @@ pub const NO_TITLE_TAB: &[&str] = &[
 /// where Qt's does and the panels under them are not pushed down.
 pub const OWN_TAB_WIDGET: &[&str] = &["Library", "AudioLevels"];
 
-/// Whether `tab` is drawn under a title tab.
+/// Whether `tab` is drawn under a title tab: not the panels of
+/// [`NO_TITLE_TAB`], the rundown column (its own tab row of rundowns is its
+/// header) or Simple Mode (a bare grid over the main column).
 pub fn has_title_tab(tab: &Tab) -> bool {
     match tab {
         Tab::Panel(id) => {
             !NO_TITLE_TAB.contains(&id.as_str()) && !OWN_TAB_WIDGET.contains(&id.as_str())
         }
-        Tab::Rundown | Tab::SimpleMode => true,
+        Tab::Rundown | Tab::SimpleMode => false,
+    }
+}
+
+/// The frame `tab` is drawn in: under a title tab ([`has_title_tab`]); the
+/// rundown column and Simple Mode on a page with its margins but no bar;
+/// the bare panels of [`NO_TITLE_TAB`] without either.
+pub fn panel_frame(tab: &Tab, rect: Rect, style: &FrameStyle) -> PanelFrame {
+    match tab {
+        Tab::Rundown | Tab::SimpleMode => PanelFrame::untitled_page(rect, style),
+        Tab::Panel(id) => PanelFrame::for_panel(rect, id, style),
     }
 }
 
@@ -1759,10 +1772,7 @@ impl PanelDock {
         for piece in &geometry.pieces {
             match piece {
                 Piece::Panel { tab, rect } => {
-                    let frame = match tab {
-                        Tab::Panel(id) => PanelFrame::for_panel(*rect, id, style),
-                        _ => PanelFrame::new(*rect, has_title_tab(tab), style),
-                    };
+                    let frame = panel_frame(tab, *rect, style);
                     draw(ui, tab, &frame);
                 }
                 Piece::Handle { handle, rect } => {
@@ -1954,6 +1964,13 @@ pub struct TabLook {
     pub text: Color32,
     /// Outline; transparent for none.
     pub outline: Color32,
+    /// The page's own background (`#tabServer { background-color }`);
+    /// `None` for the frame style's.
+    pub page: Option<Color32>,
+    /// The line the tab stands on, where Settings > Appearance gives one
+    /// (`QTabWidget::pane { border-top-color }` in `WidgetHeaderCSS`);
+    /// `None` for the theme's.
+    pub line: Option<Color32>,
 }
 
 /// How the panels' `QTabWidget` frames look: the tab bar, its one tab and
@@ -1979,6 +1996,12 @@ pub struct FrameStyle {
     pub tab: TabLook,
     /// The title font.
     pub font: egui::FontId,
+    /// Flat: the bar's line runs under the tab too, and no tab is boxed
+    /// (`QTabWidget::pane { top: -1px }` with only its top edge coloured).
+    pub line_under_tab: bool,
+    /// Curve's and Light's box round each panel and the shape of its tab;
+    /// `None` for none (Flat, the OS high-contrast colours).
+    pub pane_frame: Option<crate::theme::PaneFrame>,
 }
 
 impl FrameStyle {
@@ -1998,9 +2021,23 @@ impl FrameStyle {
                 fill: v.widgets.active.bg_fill,
                 text: v.text_color(),
                 outline: v.widgets.noninteractive.bg_stroke.color,
+                page: None,
+                line: None,
             },
             font: egui::TextStyle::Button.resolve(style),
+            line_under_tab: false,
+            pane_frame: None,
         }
+    }
+
+    /// With Curve's or Light's `pane` (or none): the tab is boxed in the
+    /// pane's tab colour (`QTabBar::tab { border-color }`).
+    pub fn with_pane(mut self, pane: Option<crate::theme::PaneFrame>) -> Self {
+        if let Some(pane) = pane {
+            self.tab.outline = pane.tab_border.to_color32();
+        }
+        self.pane_frame = pane;
+        self
     }
 
     /// What a leaf adds to a C++ panel's height.
@@ -2062,6 +2099,13 @@ impl PanelFrame {
         Self::framed(rect, 0.0, [m, m, m, m], style)
     }
 
+    /// A page with its margins but no title tab above it: the rundown
+    /// column and Simple Mode, which draw their own header.
+    pub fn untitled_page(rect: Rect, style: &FrameStyle) -> Self {
+        let m = style.page_margin;
+        Self::framed_bar(rect, 0.0, 0.0, [m, m, m, m], style)
+    }
+
     /// The frame of panel `id` in `rect`: its C++ `QTabWidget` ([`qt_page`])
     /// where ported, else as [`PanelFrame::new`].
     pub fn for_panel(rect: Rect, id: &str, style: &FrameStyle) -> Self {
@@ -2077,8 +2121,19 @@ impl PanelFrame {
     /// `top_gap` over the tab bar, the bar, the pane frame round the page,
     /// and `margins` (left, top, right, bottom) inside it.
     fn framed(rect: Rect, top_gap: f32, margins: [f32; 4], style: &FrameStyle) -> Self {
+        Self::framed_bar(rect, top_gap, style.bar_height, margins, style)
+    }
+
+    /// [`PanelFrame::framed`] with a tab bar `bar_height` tall (0: none).
+    fn framed_bar(
+        rect: Rect,
+        top_gap: f32,
+        bar_height: f32,
+        margins: [f32; 4],
+        style: &FrameStyle,
+    ) -> Self {
         let bar_top = (rect.top() + top_gap).min(rect.bottom());
-        let bar_bottom = (bar_top + style.bar_height).min(rect.bottom());
+        let bar_bottom = (bar_top + bar_height).min(rect.bottom());
         let bar = Rect::from_min_max(
             egui::pos2(rect.left(), bar_top),
             egui::pos2(rect.right(), bar_bottom),
@@ -2121,7 +2176,7 @@ impl PanelFrame {
         let painter = ui
             .painter()
             .with_clip_rect(self.rect.intersect(ui.clip_rect()));
-        painter.rect_filled(self.page, 0.0, style.page_fill);
+        painter.rect_filled(self.page, 0.0, look.page.unwrap_or(style.page_fill));
         if self.bar.height() <= 0.0 {
             return None;
         }
@@ -2139,13 +2194,24 @@ impl PanelFrame {
             node.set_selected(true);
             node.clear_toggled();
         });
-        painter.rect_filled(tab, 0.0, look.fill);
+        // Curve and Light: rounded top corners.
+        let corners =
+            style
+                .pane_frame
+                .map_or(egui::CornerRadius::ZERO, |pane| egui::CornerRadius {
+                    nw: pane.tab_radius,
+                    ne: pane.tab_radius,
+                    sw: 0,
+                    se: 0,
+                });
+        let outline = look.outline;
+        painter.rect_filled(tab, corners, look.fill);
         let stroke_rect = tab.shrink(0.5);
-        if look.outline.a() > 0 {
+        if outline.a() > 0 {
             painter.rect_stroke(
                 stroke_rect,
-                0.0,
-                egui::Stroke::new(1.0, look.outline),
+                corners,
+                egui::Stroke::new(1.0, outline),
                 egui::StrokeKind::Middle,
             );
             // The tab joins the page under it.
@@ -2155,15 +2221,51 @@ impl PanelFrame {
                 egui::Stroke::new(2.0, look.fill),
             );
         }
-        let px = ui.ctx().pixels_per_point().recip();
+        // One device pixel in Flat; in Curve and Light the line is the
+        // pane box's top edge, as wide as its other edges (1 point: Qt
+        // scales `border-width: 1px` alike on every edge).
+        let width = if style.pane_frame.is_some() {
+            1.0
+        } else {
+            ui.ctx().pixels_per_point().recip()
+        };
+        // Flat's line runs under the tab as well (it is the pane's top
+        // edge); elsewhere the tab stands open into its page.
+        let line_from = if style.line_under_tab {
+            self.bar.left()
+        } else {
+            tab.right()
+        };
+        let line = look.line.unwrap_or_else(|| {
+            style
+                .pane_frame
+                .map_or(style.bar_line, |pane| pane.border.to_color32())
+        });
         painter.hline(
-            tab.right()..=self.bar.right(),
-            self.bar.bottom() - px,
-            egui::Stroke::new(px, style.bar_line),
+            line_from..=self.bar.right(),
+            self.bar.bottom() - width / 2.0,
+            egui::Stroke::new(width, line),
         );
         let text_pos = tab.center() - galley.size() / 2.0;
         painter.galley(text_pos, galley, look.text);
         Some(response)
+    }
+
+    /// Curve's and Light's box round the panel (`QTabWidget::pane`), drawn
+    /// over its contents' edge as Qt draws a widget's border; nothing
+    /// without a [`FrameStyle::pane`] or for a bare panel (no page margins:
+    /// the Status Bar is not in a tab widget).
+    pub fn paint_pane(&self, ui: &egui::Ui, style: &FrameStyle) {
+        let Some(pane) = style.pane_frame else {
+            return;
+        };
+        if self.content == self.page && self.bar.height() <= 0.0 {
+            return;
+        }
+        let painter = ui
+            .painter()
+            .with_clip_rect(self.rect.intersect(ui.clip_rect()));
+        pane.paint(&painter, self.bar, self.rect);
     }
 
     /// A titled panel in `rect` with the theme's tab: the frame painted,
@@ -2186,7 +2288,9 @@ impl PanelFrame {
             style.tab,
         );
         let mut page = frame.page_ui(ui, egui::Id::unique(("caspar-panel", title)));
-        add(&mut page, &frame)
+        let shown = add(&mut page, &frame);
+        frame.paint_pane(ui, style);
+        shown
     }
 
     /// A child `Ui` for the panel's page, id'd by `id` so the panel keeps
@@ -2657,6 +2761,22 @@ mod tests {
         assert_eq!(rect(&g, "StatusBar").height(), 220.0);
         assert!(!has_title_tab(&Tab::Panel("StatusBar".into())));
         assert!(has_title_tab(&Tab::Panel("Clock".into())));
+        // Their tabs are their header (item 224, borders pass).
+        assert!(!has_title_tab(&Tab::Panel("AudioLevels".into())));
+        assert!(!has_title_tab(&Tab::Rundown));
+        assert!(!has_title_tab(&Tab::SimpleMode));
+        let style = FrameStyle::plain(&egui::Style::default());
+        let rect = Rect::from_min_size(pos2(10.0, 20.0), vec2(300.0, 200.0));
+        // The rundown column: no bar, the page's margins kept.
+        let rundown = panel_frame(&Tab::Rundown, rect, &style);
+        assert_eq!(rundown.bar.height(), 0.0);
+        assert_eq!(rundown.page, rect);
+        assert_eq!(rundown.content, rect.shrink(style.pane + style.page_margin));
+        // Audio Levels and the Status Bar: bare.
+        let bare = panel_frame(&Tab::Panel("AudioLevels".into()), rect, &style);
+        assert_eq!(bare.content, rect);
+        let titled = panel_frame(&Tab::Panel("Clock".into()), rect, &style);
+        assert_eq!(titled.bar.height(), style.bar_height);
     }
 
     #[test]
@@ -2978,6 +3098,70 @@ mod tests {
         let bare = PanelFrame::new(r, false, &style);
         assert_eq!(bare.content, r);
         assert_eq!(bare.bar.height(), 0.0);
+    }
+
+    /// The horizontal lines a frame paints, with their colour and width.
+    fn frame_lines(
+        style: &FrameStyle,
+        look: TabLook,
+        pixels_per_point: f32,
+    ) -> Vec<(Color32, f32)> {
+        let ctx = egui::Context::default();
+        ctx.set_pixels_per_point(pixels_per_point);
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(300.0, 200.0))),
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| {
+            let r = Rect::from_min_size(pos2(10.0, 20.0), vec2(200.0, 100.0));
+            let f = PanelFrame::new(r, true, style);
+            f.paint(ui, egui::Id::unique("frame-lines"), "Clock", style, look);
+        });
+        output.textures_delta.clear();
+        output
+            .shapes
+            .iter()
+            .filter_map(|c| match &c.shape {
+                egui::Shape::LineSegment { points, stroke } if points[0].y == points[1].y => {
+                    Some((stroke.color, stroke.width))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_header_line_colour_is_the_line_under_the_tab_not_a_box() {
+        // WidgetHeaderCSS: `QTabWidget::pane { border-top-color }`.
+        let style = crate::theme::Theme::Flat
+            .palette()
+            .frame_style(&egui::Style::default());
+        let mut look = style.tab;
+        look.line = Some(Color32::RED);
+        let lines = frame_lines(&style, look, 1.0);
+        assert!(lines.iter().any(|(c, _)| *c == Color32::RED), "{lines:?}");
+        assert_eq!(look.outline, Color32::TRANSPARENT, "Flat tabs stay unboxed");
+    }
+
+    #[test]
+    fn a_curve_pane_top_edge_is_as_wide_as_its_sides_at_any_scale() {
+        let theme = crate::theme::Theme::Curve;
+        let style = theme
+            .palette()
+            .frame_style(&egui::Style::default())
+            .with_pane(crate::theme::PaneFrame::from_stylesheet(theme.stylesheet()));
+        let lines = frame_lines(&style, style.tab, 2.5);
+        let pane = style.pane_frame.unwrap().border.to_color32();
+        let top: Vec<f32> = lines
+            .iter()
+            .filter(|(c, _)| *c == pane)
+            .map(|(_, w)| *w)
+            .collect();
+        assert!(!top.is_empty(), "{lines:?}");
+        assert!(
+            top.iter().all(|w| *w == 1.0),
+            "1 point, as the box: {top:?}"
+        );
     }
 
     #[test]

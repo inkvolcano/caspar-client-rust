@@ -84,6 +84,7 @@ fn start(
     command
         .env("HOME", home)
         .env("USERPROFILE", home)
+        .env("CASPAR_TEST_HOME", home)
         .env("XDG_CONFIG_HOME", home.join(".config"))
         .env("XDG_DATA_HOME", home.join(".local/share"))
         .env(FIRST_FRAME_FILE_VAR, &first_frame)

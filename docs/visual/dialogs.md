@@ -1,7 +1,8 @@
 # Dialogs: C++ vs Rust (item 381)
 
 Every dialog the C++ client opens, drawn by the original Qt code and by the
-Rust port, in Flat, Curve and Light at 100 % and 250 %.
+Rust port, in Flat, Curve and Light at 100 % and 250 %. Widget rects, measured
+against Qt to the pixel: [geometry-dialogs.md](geometry-dialogs.md).
 
 ## Run it
 
