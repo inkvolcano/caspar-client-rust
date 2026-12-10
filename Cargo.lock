@@ -884,7 +884,9 @@ version = "0.1.0"
 dependencies = [
  "caspar-core",
  "caspar-db",
+ "caspar-gpi",
  "caspar-panel-settings",
+ "caspar-rundown",
  "chrono",
  "eframe",
  "egui_dock",
