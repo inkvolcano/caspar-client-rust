@@ -23,14 +23,20 @@ pub enum DeviceManagerEvent {
     /// A channel was locked or unlocked. An empty `device_name` says the
     /// change was to the lock that covers that channel on every server.
     ChannelLockChanged {
+        /// Server (device) name.
         device_name: String,
+        /// Channel on the server.
         channel: i32,
+        /// Whether the channel is now locked.
         locked: bool,
     },
     /// Once a second for each timed lock that is still running.
     TimedLockTick {
+        /// Server (device) name.
         device_name: String,
+        /// Channel on the server.
         channel: i32,
+        /// Seconds until the lock ends.
         remaining_secs: i32,
     },
 }
@@ -294,6 +300,7 @@ impl DeviceManager {
             .collect()
     }
 
+    /// The settings of the server named `name`, if there is one.
     pub fn device_model_by_name(&self, name: &str) -> Option<DeviceModel> {
         let model = lock(&self.inner.state)
             .device_models
@@ -319,10 +326,12 @@ impl DeviceManager {
         model
     }
 
+    /// The device count.
     pub fn device_count(&self) -> usize {
         lock(&self.inner.state).devices.len()
     }
 
+    /// The connection to the server named `name`, if there is one.
     pub fn device_by_name(&self, name: &str) -> Option<SharedDevice> {
         lock(&self.inner.state)
             .devices
@@ -411,6 +420,7 @@ impl DeviceManager {
             .unwrap_or_default()
     }
 
+    /// The global locked channels.
     pub fn global_locked_channels(&self) -> BTreeSet<i32> {
         lock(&self.inner.state).global_locked_channels.clone()
     }
@@ -465,6 +475,7 @@ impl DeviceManager {
         });
     }
 
+    /// Whether it is timed lock.
     pub fn is_timed_lock(&self, device_name: &str, channel: i32) -> bool {
         lock(&self.inner.state).is_timed_lock(device_name, channel)
     }

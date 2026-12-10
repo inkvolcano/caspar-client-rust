@@ -3,6 +3,7 @@
 #[allow(unused_imports)]
 use crate::prelude::*;
 
+/// `FadeToBlackCommand`: the settings of a fade-to-black item in a rundown.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FadeToBlackCommand {
     pub(crate) base: CommandBase,
@@ -33,68 +34,82 @@ impl Default for FadeToBlackCommand {
 }
 
 impl FadeToBlackCommand {
+    /// Creates a `FadeToBlackCommand` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// The colour.
     pub fn color(&self) -> &str {
         &self.color
     }
 
+    /// The transition type (`CUT`, `MIX`, `PUSH`, ...).
     pub fn transition(&self) -> &str {
         &self.transition
     }
 
+    /// The transition duration, in frames.
     pub fn transition_duration(&self) -> i32 {
         self.transition_duration
     }
 
+    /// The tween (easing curve) of the transition.
     pub fn tween(&self) -> &str {
         &self.tween
     }
 
+    /// The transition direction (`LEFT` or `RIGHT`).
     pub fn direction(&self) -> &str {
         &self.direction
     }
 
+    /// Whether the clip is loaded with `AUTO`, to play when the current one ends.
     pub fn use_auto(&self) -> bool {
         self.use_auto
     }
 
+    /// Whether the item waits for the next `Next` trigger instead of firing on play.
     pub fn trigger_on_next(&self) -> bool {
         self.trigger_on_next
     }
 
+    /// Sets the transition type (`CUT`, `MIX`, `PUSH`, ...).
     pub fn set_transition(&mut self, value: &str) {
         self.transition = value.to_string();
         self.base.signals.emit("transitionChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the transition duration, in frames.
     pub fn set_transition_duration(&mut self, value: i32) {
         self.transition_duration = value;
         self.base.signals.emit("transitionDurationChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the transition direction (`LEFT` or `RIGHT`).
     pub fn set_direction(&mut self, value: &str) {
         self.direction = value.to_string();
         self.base.signals.emit("directionChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the tween (easing curve) of the transition.
     pub fn set_tween(&mut self, value: &str) {
         self.tween = value.to_string();
         self.base.signals.emit("tweenChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets whether the clip is loaded with `AUTO`, to play when the current one ends.
     pub fn set_use_auto(&mut self, value: bool) {
         self.use_auto = value;
         self.base.signals.emit("useAutoChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets whether the item waits for the next `Next` trigger instead of firing on play.
     pub fn set_trigger_on_next(&mut self, value: bool) {
         self.trigger_on_next = value;
         self.base.signals.emit("triggerOnNextChanged");

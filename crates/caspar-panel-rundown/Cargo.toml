@@ -1,12 +1,15 @@
 [package]
 name = "caspar-panel-rundown"
 description = "The rundown view: the egui panel over the rundown, ported from src/Widgets/Rundown"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish = false
 
 [dependencies]
 caspar-common = { path = "../caspar-common", features = ["egui"] }
+# Only for `drag::LibraryDrag`, the payload a Library drag carries.
+caspar-panel-library = { path = "../caspar-panel-library", default-features = false }
 caspar-web = { path = "../caspar-web" }
 md-5 = { workspace = true }
 tokio = { workspace = true, features = ["rt", "sync"] }

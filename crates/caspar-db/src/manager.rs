@@ -38,9 +38,12 @@ pub struct SqlError {
     pub stage: Stage,
 }
 
+/// Where a statement failed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stage {
+    /// While it was prepared.
     Prepare,
+    /// While it was run.
     Step,
 }
 

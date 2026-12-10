@@ -5,7 +5,7 @@
 //! (media scanner, reference pictures, sheets, NDI, watch folders). The data
 //! types are the real crates' own; [`InspectorHost`] is the interface the
 //! panel asks through. The shell implements it over the running client
-//! (`caspar-ui/src/host/inspector.rs`); [`crate::mock::MockHost`] implements
+//! (`caspar-ui/src/host/inspector.rs`); `mock::MockHost` (tests and the `mock` feature) implements
 //! it over in-memory data for the example and the tests.
 //!
 //! Properties are named as the C++ getters without `get`, so
@@ -446,9 +446,6 @@ pub trait InspectorHost {
     /// The reference picture decoded for a preview (`ReferenceImage::decode`).
     fn reference_preview(&mut self, _picture: &str) -> Option<egui::ColorImage> {
         None
-    }
-    fn reference_tooltip(&self, _picture: &str) -> String {
-        String::new()
     }
     /// `QFileDialog::getOpenFileName` with this caption, start folder and Qt
     /// filter (`"Pictures (*.png *.jpg)"`): `None` when cancelled.

@@ -267,8 +267,13 @@ impl Section for MetadataSection {
                     let size = egui::vec2(128.0, 72.0);
                     match &self.reference_texture {
                         Some(texture) => {
-                            let tip = cx.host.reference_tooltip(&picture);
-                            ui.add(egui::Image::new(texture).fit_to_exact_size(size - egui::vec2(2.0, 2.0))).on_hover_text(tip);
+                            // `ReferenceImage::tooltip`: the picture again, fitted into the hover frame.
+                            let [w, h] = texture.resolution();
+                            let (hw, hh) = caspar_common::reference_image::hover_size(Some((w as i32, h as i32)));
+                            ui.add(egui::Image::new(texture).fit_to_exact_size(size - egui::vec2(2.0, 2.0)))
+                                .on_hover_ui(|ui| {
+                                    ui.add(egui::Image::new(texture).fit_to_exact_size(egui::vec2(hw as f32, hh as f32)));
+                                });
                         }
                         None => {
                             ui.add_sized(size, egui::Label::new("No picture"))

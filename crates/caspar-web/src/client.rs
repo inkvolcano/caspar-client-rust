@@ -24,7 +24,9 @@ const MAX_REDIRECTS: u32 = 50;
 /// (0 when there was no HTTP response) and `readAll()` as UTF-8.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reply {
+    /// Status.
     pub status: i32,
+    /// Body.
     pub body: String,
 }
 
@@ -102,10 +104,12 @@ enum Outcome {
 }
 
 impl Client {
+    /// Creates a `Client` with the original's defaults.
     pub fn new() -> Self {
         Self::with_accept_language(http::system_accept_language())
     }
 
+    /// Returns it with the accept language set.
     pub fn with_accept_language(accept_language: String) -> Self {
         Self {
             pools: Mutex::new(HashMap::new()),

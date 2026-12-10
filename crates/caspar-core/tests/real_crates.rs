@@ -225,3 +225,83 @@ async fn a_server_in_the_database_is_connected_and_its_media_list_lands_in_the_l
     task.abort();
     devices.uninitialize();
 }
+
+/// Venue acceptance run (item 108): on one start in three the server was
+/// sent the whole handshake twice. The startup refresh was dealt with after
+/// the socket was up but before the "connected" signal was, so it asked the
+/// server for everything and the signal then asked again. The C++ client
+/// does it all on one thread and asks once. Here the library is held back
+/// until the connection is up, which is the slow first frame that lost the
+/// race at the venue.
+#[tokio::test]
+async fn a_server_already_up_when_the_library_first_runs_is_asked_once() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = i32::from(listener.local_addr().unwrap().port());
+
+    let database = database();
+    database
+        .insert_device(&DeviceModel::new(
+            0,
+            "Local",
+            "127.0.0.1",
+            port,
+            "",
+            "",
+            "",
+            "",
+            "No",
+            0,
+            "",
+            0,
+            0,
+        ))
+        .unwrap();
+
+    let events = Arc::new(EventManager::new());
+    let devices = DeviceManager::new(
+        Arc::clone(&database) as Arc<dyn Store>,
+        AmcpDevice::factory(),
+    );
+    let library = LibraryManager::new(Services {
+        events: Arc::clone(&events),
+        devices: devices.clone(),
+        database: Arc::clone(&database) as Arc<dyn Store>,
+    });
+
+    library.initialize();
+    devices.initialize();
+
+    let (socket, _) = within("the connection", listener.accept()).await.unwrap();
+    let device = devices.device_by_name("Local").unwrap();
+    within("the device to say it is up", async {
+        while !device.is_connected() {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    })
+    .await;
+
+    let task = tokio::spawn(library.run());
+
+    let (reader, _writer) = socket.into_split();
+    let mut lines = BufReader::new(reader).lines();
+    let mut heard = Vec::new();
+    while let Ok(Ok(Some(line))) =
+        tokio::time::timeout(Duration::from_millis(500), lines.next_line()).await
+    {
+        heard.push(line);
+    }
+    assert_eq!(
+        heard,
+        [
+            "VERSION SERVER",
+            "INFO",
+            "CLS",
+            "TLS",
+            "DATA LIST",
+            "THUMBNAIL LIST",
+        ]
+    );
+
+    task.abort();
+    devices.uninitialize();
+}

@@ -23,6 +23,14 @@ use crate::item::PlayItem;
 use crate::player::PlayoutSource;
 
 impl PlayoutSource for Command {
+    /// The template's pending invoke override is used once, as
+    /// `takePendingInvokeOverride` in the original.
+    fn invoke_executed(&mut self) {
+        if let Command::Template(c) = self {
+            c.take_pending_invoke_override();
+        }
+    }
+
     fn play_item(item: &Item<Self>) -> Option<PlayItem> {
         let label = || item.label.clone();
         Some(match &item.command {
@@ -152,6 +160,19 @@ mod tests {
     use caspar_commands::item_types;
     use caspar_rundown::file::new_item;
     use caspar_rundown::RundownCommand;
+
+    #[test]
+    fn an_invoke_uses_the_templates_override_once() {
+        let mut command = Command::for_item_type("TEMPLATE").unwrap();
+        if let Command::Template(c) = &mut command {
+            c.set_pending_invoke_override("next");
+        }
+        command.invoke_executed();
+        let Command::Template(c) = &command else {
+            panic!("a template")
+        };
+        assert_eq!(c.pending_invoke_override(), "");
+    }
 
     #[test]
     fn every_item_type_of_the_client_is_playable() {
