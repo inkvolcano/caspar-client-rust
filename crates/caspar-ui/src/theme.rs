@@ -1588,22 +1588,45 @@ mod tests {
     // difference: ui/dock-tab-bar-grows-font-size
     #[test]
     fn the_dock_tab_bar_grows_with_the_font_size() {
-        let height = |px: f32| {
+        // The platform file decides the floor: Flat's Mac.css raises
+        // `min-height` to 18 px, Linux.css leaves Default.css's 17.
+        let height = |platform: &str, px: f32| {
             let ctx = egui::Context::default();
             apply(&ctx, Theme::Flat, px);
-            Theme::Flat
-                .palette()
+            Palette::from_stylesheet(&Theme::Flat.stylesheet_for(platform))
                 .frame_style(&ctx.global_style())
                 .bar_height
         };
         // Qt's: the font's rounded ascent + descent, never under
-        // `min-height: 17px`, and 2 + 3 px of padding (Flat's
-        // `QTabBar::tab`), measured in Qt 6 at each size.
-        assert_eq!(height(12.0), 22.0, "the original's 22 px at the default");
-        assert_eq!(height(10.0), 22.0, "min-height holds at 10 px");
-        assert_eq!(height(14.0), 24.0);
-        assert_eq!(height(16.0), 27.0);
-        assert_eq!(height(24.0), 38.0);
+        // `min-height`, and 2 + 3 px of padding (Flat's `QTabBar::tab`),
+        // measured in Qt 6 at each size with each platform's sheets.
+        let qt = [
+            (
+                "Linux",
+                [
+                    (10.0, 22.0),
+                    (12.0, 22.0),
+                    (14.0, 24.0),
+                    (16.0, 27.0),
+                    (24.0, 38.0),
+                ],
+            ),
+            (
+                "Mac",
+                [
+                    (10.0, 23.0),
+                    (12.0, 23.0),
+                    (14.0, 24.0),
+                    (16.0, 27.0),
+                    (24.0, 38.0),
+                ],
+            ),
+        ];
+        for (platform, sizes) in qt {
+            for (px, want) in sizes {
+                assert_eq!(height(platform, px), want, "{platform} at {px} px");
+            }
+        }
     }
 
     /// Panel tab bar heights Qt 6 gives each theme's Linux sheets
