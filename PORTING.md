@@ -96,6 +96,17 @@ would change what plays on air.
   (for example a `THUMBNAIL LIST` line with no size), the port skips the line
   instead of crashing.
 
+- OSC (`caspar-osc`): a bundle whose element size is `0xFFFFFFFC` made
+  oscpack's `p += 4 + elementSize` wrap to `p += 0`, and the OSC receive thread
+  spun for ever on one core with all OSC input dead. One UDP datagram from
+  anything on the network did it. The port drops that datagram like any other
+  element that runs past the end.
+- OSC: a message too long for `OscSender`'s 256 byte buffer threw an uncaught
+  oscpack exception from `send`, which ended the client. The port returns an
+  error at exactly the same lengths and sends nothing.
+- OSC: a host name that did not resolve made `gethostbyname` return 0, and the
+  message went to 0.0.0.0 (this machine, on Linux). The port returns an error.
+
 ## Working in parallel
 
 Several porting threads work at once, one crate each. To keep them from
