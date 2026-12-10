@@ -21,6 +21,14 @@ MediaInfoClient and TemplateInstaller (work item 22).
   (rundown index, item id) instead of by widget pointer. <!-- difference: ops/time-trigger-badges-watch-folder-gone -->
 - **Simple mode icon picker** is a text field until the icon dialog
   (work item 19) lands. <!-- difference: ops/simple-mode-icon-picker -->
+- **Simple Mode draws one grid.** In the window-chrome pictures (item 188)
+  the C++ client shows a second, small 4x3 grid and the "No items flagged"
+  hint over the top-left cells of the real grid: what looks like the grid
+  as first built, before the panel had its size, still on screen after the
+  rebuild at full size (`clearGrid` only `deleteLater`s the old cells). It
+  is a painting fault with nothing relying on it, so the port draws only the
+  current grid. Both put the grid at the top left of a scroll area that
+  fills the panel, scroll bars at the panel's edges. <!-- difference: ops/simple-mode-draws-one-grid (no test: a C++ painting artefact, nothing to call) -->
 - **Channel badge colours** use the default HSL parameters; the configurable
   ones belong to caspar-common batch C. <!-- difference: ops/channel-badge-colours -->
 - **KeepAwake** calls `SetThreadExecutionState` on Windows and does nothing

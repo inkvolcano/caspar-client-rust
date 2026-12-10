@@ -271,7 +271,7 @@ impl CasparApp {
             had_focus: true,
             dock,
             column_fit,
-            status_bar_fit: crate::dock::HeightFit::default(),
+            status_bar_fit: crate::dock::HeightFit,
             data: MockData::new(),
             started: Instant::now(),
             start_commands: options.start_commands,
@@ -2009,8 +2009,14 @@ impl CasparApp {
                     focus: &mut self.panel_focus,
                     content_heights: Vec::new(),
                 };
+                // The Status Bar has no title tab in the original.
+                crate::dock::hide_title_tabs(&mut self.dock);
                 DockArea::new(&mut self.dock)
                     .style(dock_style.clone())
+                    .hidable_tab_bars(true)
+                    // A Qt panel tab has no context menu (no Eject, Close
+                    // or Hide tab bar).
+                    .tab_context_menus(false)
                     .show_close_buttons(false)
                     .show_add_buttons(false)
                     .show_leaf_close_all_buttons(false)
@@ -2029,14 +2035,18 @@ impl CasparApp {
                 // A QSplitter column is never narrower than its panels (#52).
                 let clock = &viewer.cx.hosted.clock.settings;
                 crate::dock::enforce_min_widths_with(&mut self.dock, clock.dual && !clock.stacked);
-                // The Status Bar grows while its history is open.
-                let status_bar = &viewer.cx.hosted.status_bar;
-                let wanted = status_bar
-                    .model
-                    .expanded
-                    .then(|| status_bar.wanted_height());
-                self.status_bar_fit
-                    .apply(&mut self.dock, "StatusBar", wanted);
+                // The Status Bar is as tall as its row (collapsed) or its
+                // history (open), as its fixed size policy makes it in Qt.
+                let margin = dock_style.tab.tab_body.inner_margin;
+                let wanted = viewer.cx.hosted.status_bar.wanted_height()
+                    + f32::from(margin.top)
+                    + f32::from(margin.bottom);
+                if self
+                    .status_bar_fit
+                    .apply(&mut self.dock, "StatusBar", wanted)
+                {
+                    ui.ctx().request_repaint();
+                }
                 (
                     std::mem::take(&mut viewer.cx.host.writes),
                     viewer.cx.rebuild_layout,
@@ -2415,5 +2425,65 @@ mod sweep_tests {
             caspar_panel_rundown::RundownViewModel::view(&app.hosted.rundown.model).split,
             Some(caspar_panel_rundown::model::SplitOrientation::Vertical)
         );
+    }
+}
+
+#[cfg(test)]
+mod command_line_rundown_tests {
+    use super::*;
+    use crate::config::Config;
+
+    /// `--rundown <file>`: `RundownWidget`'s constructor has made the "New
+    /// Rundown" tab, and `loadConfiguration` then fires `OpenRundownEvent`,
+    /// which adds the file's tab beside it and brings it to the front
+    /// (window-chrome item 6).
+    #[test]
+    fn a_rundown_named_on_the_command_line_opens_beside_new_rundown() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("smoke.xml");
+        std::fs::write(
+            &path,
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<items>\n    <allowremotetriggering>true</allowremotetriggering>\n</items>\n",
+        )
+        .unwrap();
+        let path = path.to_string_lossy().replace('\\', "/");
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut app = CasparApp::new(
+            &cc,
+            Options {
+                config: Some(Config::schema_defaults()),
+                rundown: Some(path.clone()),
+                ..Default::default()
+            },
+        );
+        // A few frames: nothing after startup takes the empty tab away.
+        for _ in 0..3 {
+            let mut frame = eframe::Frame::_new_kittest();
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                eframe::App::logic(&mut app, ui.ctx(), &mut frame);
+                eframe::App::ui(&mut app, ui, &mut frame)
+            });
+            out.textures_delta.clear();
+        }
+        let model = &app.hosted.rundown.model;
+        let workspace = model.workspace();
+        let tabs: Vec<(String, String)> = workspace
+            .tab_order()
+            .into_iter()
+            .map(|t| {
+                let tab = workspace.tab(t).unwrap();
+                (tab.text().to_string(), tab.active_rundown().to_string())
+            })
+            .collect();
+        assert_eq!(
+            tabs,
+            [
+                ("New Rundown".to_string(), "New Rundown".to_string()),
+                ("smoke".to_string(), path.clone()),
+            ]
+        );
+        let active = model.active_tab().unwrap();
+        assert_eq!(workspace.tab(active).unwrap().text(), "smoke");
     }
 }
