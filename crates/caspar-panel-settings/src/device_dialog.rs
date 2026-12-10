@@ -514,126 +514,143 @@ impl DeviceDialog {
         }
         let form = &mut self.form;
         let mut closed = None;
-        egui::Grid::new("device grid")
-            .num_columns(2)
-            .spacing([8.0, 6.0])
-            .show(ui, |ui| {
-                let name_bad = form.name.is_empty() || !form.name_free(backend);
-                if field(ui, "Name", &mut form.name, "", name_bad, false).changed() {
-                    form.name = filter_name(&form.name);
-                }
-                let address_bad = form.address.is_empty() || !form.address_free(backend);
-                field(
-                    ui,
-                    "Address",
-                    &mut form.address,
-                    "IP address / Hostname",
-                    address_bad,
-                    false,
-                );
-                ui.label("Port");
-                ui.horizontal(|ui| {
-                    ui.add(
-                        egui::TextEdit::singleline(&mut form.port)
-                            .hint_text(DeviceForm::PORT_PLACEHOLDER)
-                            .desired_width(80.0),
-                    );
-                    if ui.button("Test Connection").clicked() {
-                        let port = if form.port.is_empty() {
-                            None
-                        } else {
-                            Some(qtcompat::to_int(&form.port).unwrap_or(0))
-                        };
-                        services.test_connection(&form.address, port);
+        // labelDeviceIcon: ServerBig.png left of the fields, rows 0-1.
+        ui.horizontal_top(|ui| {
+            big_picture(ui, SERVER_BIG);
+            egui::Grid::new("device grid")
+                .num_columns(2)
+                .spacing([8.0, 6.0])
+                .show(ui, |ui| {
+                    let name_bad = form.name.is_empty() || !form.name_free(backend);
+                    if field(ui, "Name", &mut form.name, "", name_bad, false).changed() {
+                        form.name = filter_name(&form.name);
                     }
-                });
-                ui.end_row();
-                field(
-                    ui,
-                    "Description",
-                    &mut form.description,
-                    "Optional",
-                    false,
-                    false,
-                );
-                field(ui, "Username", &mut form.username, "Optional", false, false);
-                field(ui, "Password", &mut form.password, "Optional", false, true);
-                ui.label("Template path");
-                ui.horizontal(|ui| {
-                    ui.add(
-                        egui::TextEdit::singleline(&mut form.template_path)
-                            .hint_text("Optional - path to template files"),
+                    let address_bad = form.address.is_empty() || !form.address_free(backend);
+                    field(
+                        ui,
+                        "Address",
+                        &mut form.address,
+                        "IP address / Hostname",
+                        address_bad,
+                        false,
                     );
-                    if ui
-                        .button("...")
-                        .on_hover_text("Browse for template folder")
+                    ui.label("Port");
+                    ui.horizontal(|ui| {
+                        ui.add(
+                            egui::TextEdit::singleline(&mut form.port)
+                                .hint_text(DeviceForm::PORT_PLACEHOLDER)
+                                .desired_width(80.0),
+                        );
+                        // toolButtonTestConnection: TestConnection.png, no text.
+                        let look =
+                            caspar_common::images::ToolButtonLook::from_visuals(ui.visuals());
+                        if caspar_common::images::tool_button(
+                            ui,
+                            true,
+                            egui::vec2(24.0, 22.0),
+                            TEST_CONNECTION,
+                            TEST_CONNECTION,
+                            "Test Connection",
+                            look,
+                        )
                         .clicked()
-                    {
-                        self.browse = Some(Browse::TemplatePath);
-                    }
-                });
-                ui.end_row();
-                ui.label("Media path");
-                ui.horizontal(|ui| {
-                    ui.add(
-                        egui::TextEdit::singleline(&mut form.media_path)
-                            .hint_text("Optional - path to media files"),
+                        {
+                            let port = if form.port.is_empty() {
+                                None
+                            } else {
+                                Some(qtcompat::to_int(&form.port).unwrap_or(0))
+                            };
+                            services.test_connection(&form.address, port);
+                        }
+                    });
+                    ui.end_row();
+                    field(
+                        ui,
+                        "Description",
+                        &mut form.description,
+                        "Optional",
+                        false,
+                        false,
                     );
-                    if ui
-                        .button("...")
-                        .on_hover_text("Browse for media folder")
-                        .clicked()
-                    {
-                        self.browse = Some(Browse::MediaPath);
-                    }
+                    field(ui, "Username", &mut form.username, "Optional", false, false);
+                    field(ui, "Password", &mut form.password, "Optional", false, true);
+                    ui.label("Template path");
+                    ui.horizontal(|ui| {
+                        ui.add(
+                            egui::TextEdit::singleline(&mut form.template_path)
+                                .hint_text("Optional - path to template files"),
+                        );
+                        if ui
+                            .button("...")
+                            .on_hover_text("Browse for template folder")
+                            .clicked()
+                        {
+                            self.browse = Some(Browse::TemplatePath);
+                        }
+                    });
+                    ui.end_row();
+                    ui.label("Media path");
+                    ui.horizontal(|ui| {
+                        ui.add(
+                            egui::TextEdit::singleline(&mut form.media_path)
+                                .hint_text("Optional - path to media files"),
+                        );
+                        if ui
+                            .button("...")
+                            .on_hover_text("Browse for media folder")
+                            .clicked()
+                        {
+                            self.browse = Some(Browse::MediaPath);
+                        }
+                    });
+                    ui.end_row();
+                    ui.label("");
+                    ui.horizontal(|ui| {
+                        let mut on = form.preview;
+                        if ui
+                            .checkbox(&mut on, "Preview on channel (requires restart)")
+                            .changed()
+                        {
+                            form.set_preview(on);
+                        }
+                        ui.add_enabled(
+                            form.preview,
+                            egui::DragValue::new(&mut form.preview_channel).range(1..=99),
+                        );
+                    });
+                    ui.end_row();
+                    ui.label("");
+                    ui.horizontal(|ui| {
+                        let mut on = form.locked;
+                        if ui.checkbox(&mut on, "Locked on channel").changed() {
+                            form.set_locked(on);
+                        }
+                        ui.add_enabled(
+                            form.locked,
+                            egui::DragValue::new(&mut form.locked_channel).range(1..=99),
+                        );
+                    });
+                    ui.end_row();
+                    ui.label("");
+                    ui.checkbox(&mut form.shadow, "Shadow server");
+                    ui.end_row();
+                    ui.label("Server path");
+                    ui.horizontal(|ui| {
+                        ui.add(
+                            egui::TextEdit::singleline(&mut form.server_path)
+                                .hint_text("Optional - casparcg.exe, or the folder holding it"),
+                        );
+                        if ui
+                            .button("...")
+                            .on_hover_text("Browse for server executable")
+                            .clicked()
+                        {
+                            self.browse = Some(Browse::ServerPath);
+                        }
+                    });
+                    ui.end_row();
                 });
-                ui.end_row();
-                ui.label("");
-                ui.horizontal(|ui| {
-                    let mut on = form.preview;
-                    if ui
-                        .checkbox(&mut on, "Preview on channel (requires restart)")
-                        .changed()
-                    {
-                        form.set_preview(on);
-                    }
-                    ui.add_enabled(
-                        form.preview,
-                        egui::DragValue::new(&mut form.preview_channel).range(1..=99),
-                    );
-                });
-                ui.end_row();
-                ui.label("");
-                ui.horizontal(|ui| {
-                    let mut on = form.locked;
-                    if ui.checkbox(&mut on, "Locked on channel").changed() {
-                        form.set_locked(on);
-                    }
-                    ui.add_enabled(
-                        form.locked,
-                        egui::DragValue::new(&mut form.locked_channel).range(1..=99),
-                    );
-                });
-                ui.end_row();
-                ui.label("");
-                ui.checkbox(&mut form.shadow, "Shadow server");
-                ui.end_row();
-                ui.label("Server path");
-                ui.horizontal(|ui| {
-                    ui.add(
-                        egui::TextEdit::singleline(&mut form.server_path)
-                            .hint_text("Optional - casparcg.exe, or the folder holding it"),
-                    );
-                    if ui
-                        .button("...")
-                        .on_hover_text("Browse for server executable")
-                        .clicked()
-                    {
-                        self.browse = Some(Browse::ServerPath);
-                    }
-                });
-                ui.end_row();
-            });
+        });
         ui.add_space(8.0);
         // The .ui's lone OK (Qt::NoFocus, Alt+O); Esc rejects. The C++ dialog
         // has no Cancel button: the title bar's close box and Esc cancel.
@@ -728,40 +745,43 @@ impl OscOutputDialog {
             }
         }
         let form = &mut self.form;
-        egui::Grid::new("osc grid")
-            .num_columns(2)
-            .spacing([8.0, 6.0])
-            .show(ui, |ui| {
-                let name_bad = form.name.is_empty() || !form.name_free(backend);
-                if field(ui, "Name", &mut form.name, "", name_bad, false).changed() {
-                    form.name = filter_name(&form.name);
-                }
-                let address_bad = form.address.is_empty() || !form.address_free(backend);
-                field(
-                    ui,
-                    "Address",
-                    &mut form.address,
-                    "IP address / Hostname",
-                    address_bad,
-                    false,
-                );
-                field(
-                    ui,
-                    "Port",
-                    &mut form.port,
-                    OscOutputForm::PORT_PLACEHOLDER,
-                    false,
-                    false,
-                );
-                field(
-                    ui,
-                    "Description",
-                    &mut form.description,
-                    "Optional",
-                    false,
-                    false,
-                );
-            });
+        ui.horizontal_top(|ui| {
+            big_picture(ui, SERVER_BIG);
+            egui::Grid::new("osc grid")
+                .num_columns(2)
+                .spacing([8.0, 6.0])
+                .show(ui, |ui| {
+                    let name_bad = form.name.is_empty() || !form.name_free(backend);
+                    if field(ui, "Name", &mut form.name, "", name_bad, false).changed() {
+                        form.name = filter_name(&form.name);
+                    }
+                    let address_bad = form.address.is_empty() || !form.address_free(backend);
+                    field(
+                        ui,
+                        "Address",
+                        &mut form.address,
+                        "IP address / Hostname",
+                        address_bad,
+                        false,
+                    );
+                    field(
+                        ui,
+                        "Port",
+                        &mut form.port,
+                        OscOutputForm::PORT_PLACEHOLDER,
+                        false,
+                        false,
+                    );
+                    field(
+                        ui,
+                        "Description",
+                        &mut form.description,
+                        "Optional",
+                        false,
+                        false,
+                    );
+                });
+        });
         let mut closed = None;
         ui.add_space(8.0);
         // The .ui's lone OK (Qt::NoFocus, Alt+O); Esc rejects. The C++ dialog
@@ -879,6 +899,23 @@ pub fn server_icon(ui: &mut Ui) {
 /// The server and OSC output rows' icon.
 pub const SERVER_ICON: &str = "ServerSmall.png";
 
+/// The server and OSC output dialogs' big picture (`labelDeviceIcon` in
+/// both `.ui` files).
+pub const SERVER_BIG: &str = "ServerBig.png";
+
+/// The server dialog's Test Connection button picture.
+pub const TEST_CONNECTION: &str = "TestConnection.png";
+
+/// A dialog's `QLabel` picture at its own size (64x64 for ServerBig.png),
+/// with the grid layout's margin to the fields beside it.
+pub fn big_picture(ui: &mut Ui, name: &str) {
+    if let Some(texture) = caspar_common::images::texture(ui.ctx(), name) {
+        let size = texture.resolution_vec2();
+        ui.add(egui::Image::new((texture.id(), size)).fit_to_exact_size(size));
+        ui.add_space(6.0);
+    }
+}
+
 /// The `.ui` dialogs' OK row: `Some(true)` for OK (click or Alt+O),
 /// `Some(false)` for Esc (`QDialog::reject`), when `keys` is set.
 fn ok_row_keys(ui: &mut Ui, keys: bool) -> Option<bool> {
@@ -909,6 +946,49 @@ mod tests {
             ..Default::default()
         });
         backend
+    }
+
+    /// The textured pictures one frame of `draw` paints, by size.
+    fn pictures(mut draw: impl FnMut(&mut Ui)) -> Vec<egui::Vec2> {
+        let ctx = egui::Context::default();
+        let mut found = Vec::new();
+        for _ in 0..2 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| draw(ui));
+            output.textures_delta.clear();
+            found = output
+                .shapes
+                .iter()
+                .filter_map(|c| match &c.shape {
+                    egui::Shape::Mesh(m) if m.texture_id != egui::TextureId::default() => {
+                        Some(m.calc_bounds().size())
+                    }
+                    egui::Shape::Rect(r) if r.fill_texture_id() != egui::TextureId::default() => {
+                        Some(r.rect.size())
+                    }
+                    _ => None,
+                })
+                .collect();
+        }
+        found
+    }
+
+    /// Item 362: ServerBig.png at 64x64 left of both dialogs' fields, and
+    /// Test Connection is TestConnection.png (16x16) with no text.
+    #[test]
+    fn server_dialogs_show_the_big_server_picture() {
+        let backend = backend_with_server();
+        let mut services = crate::mock::RecordingServices::default();
+        let mut device = DeviceDialog::new(DeviceForm::default());
+        let shown = pictures(|ui| {
+            let _ = device.ui(ui, &backend, &mut services);
+        });
+        assert!(shown.contains(&egui::vec2(64.0, 64.0)), "{shown:?}");
+        assert!(shown.contains(&egui::vec2(16.0, 16.0)), "{shown:?}");
+        let mut osc = OscOutputDialog::new(OscOutputForm::default());
+        let shown = pictures(|ui| {
+            let _ = osc.ui(ui, &backend);
+        });
+        assert_eq!(shown, vec![egui::vec2(64.0, 64.0)]);
     }
 
     #[test]
