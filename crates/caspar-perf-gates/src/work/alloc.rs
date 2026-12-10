@@ -19,7 +19,7 @@
 //!   strings that did not change, rebuilding `Vec`s.
 //! * **scroll**: the mouse wheel over the rundown, three lines down every
 //!   frame (checked to have moved the rows).
-//! * **osc**: 36 layers (4 channels x 9 layers) playing a clip of the rundown
+//! * **osc**: 36 layers (4 channels x 9 layers) on each server playing a clip of the rundown
 //!   each, their time, name and pause state sent at 50 Hz as a 2.4 server
 //!   sends them, with each channel's frame rate and audio levels. Rows whose
 //!   clip is playing count down every frame.
@@ -58,6 +58,13 @@ const CLIPS: usize = 10_000;
 /// The servers the perf rundown plays on.
 const SERVERS: [&str; 3] = ["Server A", "Server B", "Server C"];
 
+/// Each server's loopback address: the client tells servers (and their
+/// OSC) apart by address, so each needs its own (Linux answers on all of
+/// 127.0.0.0/8).
+fn server_address(index: usize) -> String {
+    format!("127.0.0.{}", index + 2)
+}
+
 /// What one phase measured: allocations and bytes per frame.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Phase {
@@ -76,7 +83,7 @@ pub struct Outcome {
     pub idle: Phase,
     /// The rundown scrolled by the wheel.
     pub scroll: Phase,
-    /// 36 clips playing, OSC at 50 Hz.
+    /// 36 clips playing on each of three servers, OSC at 50 Hz.
     pub osc: Phase,
 }
 
@@ -168,12 +175,14 @@ pub fn window_child(sample: u64) -> Result<Outcome, String> {
         set("HideWhatsNew", "true");
         set("EnableOscInputMonitor", "true");
         set("OscMonitorPort", &osc_port.to_string());
-        for name in SERVERS {
-            let server = FakeAmcp::start(CLIPS).map_err(|e| e.to_string())?;
+        for (index, name) in SERVERS.into_iter().enumerate() {
+            let address = server_address(index);
+            let server = FakeAmcp::listing_on(&address, caspar_perf::cls_reply(CLIPS))
+                .map_err(|e| e.to_string())?;
             db.insert_device(&caspar_db::DeviceModel::new(
                 0,
                 name,
-                "127.0.0.1",
+                &address,
                 i32::from(server.port),
                 "",
                 "",
@@ -345,6 +354,8 @@ impl Headless {
 /// One clip playing on a layer: what the server says about it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Playing {
+    /// The server's name, as the rundown row has it.
+    pub device: String,
     /// Channel.
     pub channel: i32,
     /// Layer.
@@ -353,8 +364,8 @@ pub struct Playing {
     pub name: String,
 }
 
-/// The first movie of the rundown on each channel and layer: what the OSC
-/// says is playing there.
+/// The first movie of the rundown on each server, channel and layer: what
+/// the OSC says is playing there.
 pub fn playing_layers(xml: &str) -> Vec<Playing> {
     let mut out: Vec<Playing> = Vec::new();
     let field = |item: &str, tag: &str| -> Option<String> {
@@ -367,15 +378,20 @@ pub fn playing_layers(xml: &str) -> Vec<Playing> {
         if field(item, "type").as_deref() != Some("MOVIE") {
             continue;
         }
-        let (Some(name), Some(channel), Some(layer)) = (
+        let (Some(device), Some(name), Some(channel), Some(layer)) = (
+            field(item, "devicename"),
             field(item, "name"),
             field(item, "channel").and_then(|c| c.parse().ok()),
             field(item, "videolayer").and_then(|l| l.parse().ok()),
         ) else {
             continue;
         };
-        if !out.iter().any(|p| p.channel == channel && p.layer == layer) {
+        if !out
+            .iter()
+            .any(|p| p.device == device && p.channel == channel && p.layer == layer)
+        {
             out.push(Playing {
+                device,
                 channel,
                 layer,
                 name,
@@ -451,15 +467,27 @@ pub fn osc_tick(playing: &[Playing], tick: u64) -> Vec<Vec<u8>> {
     out
 }
 
+/// Each server's OSC from that server's own address, every 20 ms.
 fn send_osc(port: u16, playing: &[Playing], sending: &AtomicBool) {
-    let Ok(socket) = UdpSocket::bind("127.0.0.1:0") else {
-        return;
-    };
+    let mut servers = Vec::new();
+    for (index, name) in SERVERS.into_iter().enumerate() {
+        let Ok(socket) = UdpSocket::bind((server_address(index).as_str(), 0)) else {
+            return;
+        };
+        let layers: Vec<Playing> = playing
+            .iter()
+            .filter(|p| p.device == name)
+            .cloned()
+            .collect();
+        servers.push((socket, layers));
+    }
     let start = Instant::now();
     let mut tick = 0u64;
     while sending.load(Ordering::Relaxed) {
-        for datagram in osc_tick(playing, tick) {
-            let _ = socket.send_to(&datagram, ("127.0.0.1", port));
+        for (socket, layers) in &servers {
+            for datagram in osc_tick(layers, tick) {
+                let _ = socket.send_to(&datagram, ("127.0.0.1", port));
+            }
         }
         tick += 1;
         let due = start + Duration::from_millis(20 * tick);
@@ -606,7 +634,8 @@ mod tests {
     fn thirty_six_layers_play_and_fit_the_buffer() {
         let xml = caspar_perf::rundown_xml(2_000, 0);
         let playing = playing_layers(&xml);
-        assert_eq!(playing.len(), 36);
+        // 36 layers (4 channels x 9) on each of the three servers.
+        assert_eq!(playing.len(), 108);
         let datagrams = osc_tick(&playing, 7);
         assert!(datagrams
             .iter()

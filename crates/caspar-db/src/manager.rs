@@ -450,6 +450,9 @@ struct Inner {
     /// only by a new database or the change scripts, which clear both.
     devices_by_name: HashMap<String, DeviceModel>,
     formats_by_name: HashMap<String, FormatModel>,
+    /// Moves on every write to the Device table (and a new database), the
+    /// same places that clear `devices_by_name`.
+    devices_revision: u64,
 }
 
 /// The client's database. `DatabaseManager` in the C++, without the global
@@ -533,6 +536,7 @@ impl Database {
                 settings_loaded: false,
                 devices_by_name: HashMap::new(),
                 formats_by_name: HashMap::new(),
+                devices_revision: 0,
             }),
             failures: Mutex::new(Vec::new()),
             failed: AtomicBool::new(false),
@@ -1125,6 +1129,7 @@ impl Database {
     pub fn insert_device(&self, model: &DeviceModel) -> Result<(), String> {
         let mut inner = self.lock();
         inner.devices_by_name.clear();
+        inner.devices_revision = inner.devices_revision.wrapping_add(1);
         let conn = &inner.conn;
         transaction(conn);
         let result = log_exec(
@@ -1182,6 +1187,13 @@ impl Database {
         );
     }
 
+    /// A number that changes whenever the Device or Format table may have
+    /// changed (a device written or deleted, a server's INFO stored, a new
+    /// database): readers of either can skip reading while it stands still.
+    pub fn devices_revision(&self) -> u64 {
+        self.lock().devices_revision
+    }
+
     /// `updateDeviceVersion`: the version of every device at the model's address.
     pub fn update_device_version(&self, model: &DeviceModel) {
         self.write_device(
@@ -1216,6 +1228,7 @@ impl Database {
     pub fn delete_device(&self, id: i32) {
         let mut inner = self.lock();
         inner.devices_by_name.clear();
+        inner.devices_revision = inner.devices_revision.wrapping_add(1);
         let conn = &inner.conn;
         transaction(conn);
         let _ = log_exec(conn, "DELETE FROM Device WHERE Id = :Id", &[(":Id", &id)]);
@@ -1653,6 +1666,7 @@ impl Database {
     fn write_device(&self, query: &str, params: Params<'_>) {
         let mut inner = self.lock();
         inner.devices_by_name.clear();
+        inner.devices_revision = inner.devices_revision.wrapping_add(1);
         transaction(&inner.conn);
         let _ = log_exec(&inner.conn, query, params);
         commit(&inner.conn);
@@ -1677,6 +1691,7 @@ impl Inner {
     fn clear_caches(&mut self) {
         self.settings_loaded = false;
         self.devices_by_name.clear();
+        self.devices_revision = self.devices_revision.wrapping_add(1);
         self.formats_by_name.clear();
     }
 

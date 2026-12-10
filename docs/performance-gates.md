@@ -33,7 +33,7 @@ drift shows too.
 | `idle_long_frames` | Frames over 50 ms the window's frame watchdog wrote in the idle period | 3 | nothing may block the window's thread (item 268, [ui-thread.md](ui-thread.md)); a busy runner may preempt the odd frame |
 | `frame_allocs_idle` | Heap allocations per frame: the real window (headless) with the 2,000-item rundown and three servers, left alone | 6,000 | about 1.2x the port's 5,000; see "Allocations per frame" below |
 | `frame_allocs_scroll` | The same while the mouse wheel scrolls the rundown | 6,500 | about 1.2x the port's 5,500 |
-| `frame_allocs_osc` | The same with 36 clips playing and their OSC at 50 Hz | 9,000 | about 1.3x the port's 7,000 |
+| `frame_allocs_osc` | The same with 36 clips playing on each of the three servers and their OSC at 50 Hz | 9,000 | about 1.3x the port's 7,000 |
 | `client_binary_mib` | The client binary, stripped as the packages strip it (`size` workload) | 50 MiB | no C++ figure for the binary alone; the shipped Linux build is 39 MiB, see [binary-size.md](binary-size.md) |
 
 The workloads are `caspar_perf`'s, the ones the Criterion benches and the C++
@@ -129,11 +129,13 @@ against main is what catches a new redraw loop.
 (`caspar_perf::counting_alloc`, its global allocator). The `alloc` workload
 starts `perf-gates alloc-window` as a child: the real `CasparApp`, drawn
 headless (no GPU, no X server) at 25 frames a second for 1600x1000 points,
-with three fake servers of 10,000 clips and the 2,000-item rundown open.
-After 250 warm-up frames it counts the UI thread's allocations over 100
-frames each: idle, the wheel scrolling the rundown, and 36 clips playing
-with their OSC (`/channel/n/stage/layer/n/file/...`) sent at 50 Hz to the
-window's OSC monitor port. Allocations of other threads (the AMCP devices,
+with three fake servers of 10,000 clips (each on its own loopback address,
+127.0.0.2-4, as the client tells servers apart by address) and the
+2,000-item rundown open. After 250 warm-up frames it counts the UI
+thread's allocations over 100 frames each: idle, the wheel scrolling the
+rundown, and 36 clips playing on each server with their OSC
+(`/channel/n/stage/layer/n/file/...`) sent at 50 Hz from that server's
+address to the window's OSC monitor port. Allocations of other threads (the AMCP devices,
 the OSC listener) are not counted: they do not hold the frame.
 
 What is left (about 5,000 a frame) is mostly egui's own: tessellation,

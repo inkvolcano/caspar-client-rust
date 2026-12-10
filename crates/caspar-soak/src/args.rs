@@ -47,23 +47,37 @@ pub enum Action {
     Help,
 }
 
-/// `90s`, `10m`, `8h`, `250ms`.
+/// `90s`, `10m`, `8h`, `250ms`, or parts of them one after another:
+/// `5h30m`, `1m30s`. A bare number is seconds.
 pub fn parse_duration(text: &str) -> Result<Duration, String> {
     let text = text.trim();
-    let split = text
-        .find(|c: char| !c.is_ascii_digit() && c != '.')
-        .unwrap_or(text.len());
-    let (number, unit) = text.split_at(split);
-    let number: f64 = number
-        .parse()
-        .map_err(|_| format!("not a duration: {text:?}"))?;
-    let seconds = match unit {
-        "ms" => number / 1000.0,
-        "s" | "" => number,
-        "m" => number * 60.0,
-        "h" => number * 3600.0,
-        _ => return Err(format!("unknown unit in {text:?}: use ms, s, m or h")),
-    };
+    let mut rest = text;
+    let mut seconds = 0.0;
+    while !rest.is_empty() {
+        let split = rest
+            .find(|c: char| !c.is_ascii_digit() && c != '.')
+            .unwrap_or(rest.len());
+        let (number, after) = rest.split_at(split);
+        let number: f64 = number
+            .parse()
+            .map_err(|_| format!("not a duration: {text:?}"))?;
+        let unit_len = after
+            .find(|c: char| c.is_ascii_digit() || c == '.')
+            .unwrap_or(after.len());
+        let (unit, next) = after.split_at(unit_len);
+        // A bare number only on its own: "5h30" is a typo, not 5 h 30 s.
+        if unit.is_empty() && rest.len() != text.len() {
+            return Err(format!("a unit is missing in {text:?}: use ms, s, m or h"));
+        }
+        seconds += match unit {
+            "ms" => number / 1000.0,
+            "s" | "" => number,
+            "m" => number * 60.0,
+            "h" => number * 3600.0,
+            _ => return Err(format!("unknown unit in {text:?}: use ms, s, m or h")),
+        };
+        rest = next;
+    }
     if !(seconds > 0.0 && seconds.is_finite()) {
         return Err(format!("a duration must be more than zero: {text:?}"));
     }
@@ -146,6 +160,15 @@ mod tests {
         assert!(parse_duration("0s").is_err());
         assert!(parse_duration("ten").is_err());
         assert!(parse_duration("5d").is_err());
+        // The window soak workflow's default.
+        assert_eq!(
+            parse_duration("5h30m"),
+            Ok(Duration::from_secs(5 * 3600 + 1800))
+        );
+        assert_eq!(parse_duration("1m30s"), Ok(Duration::from_secs(90)));
+        assert_eq!(parse_duration("90"), Ok(Duration::from_secs(90)));
+        assert!(parse_duration("5h30").is_err());
+        assert!(parse_duration("").is_err());
     }
 
     #[test]
