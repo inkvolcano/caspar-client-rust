@@ -10,44 +10,64 @@ use crate::trigger_banks::{row_sizes, TriggerBanks, BANK_COUNT, MIN_HEIGHTS};
 pub struct TriggerBanksPanel {
     /// The banks.
     pub banks: TriggerBanks,
+    /// Whether [`TriggerBanksPanel::ui`] draws the title row with the ≡.
+    /// The window turns it off: there the title is the dock tab and the ≡
+    /// its corner widget ([`TriggerBanksPanel::menu_button`]), as in the
+    /// original's `tabWidgetBanks`.
+    own_header: bool,
 }
 
 impl TriggerBanksPanel {
     /// A panel over `banks`.
     pub fn new(banks: TriggerBanks) -> Self {
-        Self { banks }
+        Self {
+            banks,
+            own_header: true,
+        }
+    }
+
+    /// Whether the panel draws its own title row ([`TriggerBanksPanel::own_header`]).
+    pub fn set_own_header(&mut self, own: bool) {
+        self.own_header = own;
+    }
+
+    /// The ≡ button and its menu.
+    pub fn menu_button(&mut self, ui: &mut Ui, config: &mut dyn ConfigStore) {
+        caspar_common::menu::menu_button(ui, "\u{2261}", |ui| {
+            caspar_common::panel_layout_menu::ui::entries(ui, "TriggerBanks");
+            caspar_common::menu::menu_button(ui, "Minimum Height", |ui| {
+                for h in MIN_HEIGHTS {
+                    let text = if h == 0 {
+                        "None".to_string()
+                    } else {
+                        format!("{h} px")
+                    };
+                    if ui.radio(self.banks.min_height == h, text).clicked() {
+                        self.banks.set_min_height(config, h);
+                        ui.close();
+                    }
+                }
+            });
+            ui.separator();
+            if ui.button(self.banks.collapse_action_text()).clicked() {
+                self.banks.toggle_collapse();
+                ui.close();
+            }
+        })
+        .response
+        .accessible_name("Menu");
     }
 
     /// Draws the panel for one frame.
     pub fn ui(&mut self, ui: &mut Ui, config: &mut dyn ConfigStore) {
-        ui.horizontal(|ui| {
-            ui.label(RichText::new("Trigger Banks").strong());
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                caspar_common::menu::menu_button(ui, "\u{2261}", |ui| {
-                    caspar_common::panel_layout_menu::ui::entries(ui, "TriggerBanks");
-                    caspar_common::menu::menu_button(ui, "Minimum Height", |ui| {
-                        for h in MIN_HEIGHTS {
-                            let text = if h == 0 {
-                                "None".to_string()
-                            } else {
-                                format!("{h} px")
-                            };
-                            if ui.radio(self.banks.min_height == h, text).clicked() {
-                                self.banks.set_min_height(config, h);
-                                ui.close();
-                            }
-                        }
-                    });
-                    ui.separator();
-                    if ui.button(self.banks.collapse_action_text()).clicked() {
-                        self.banks.toggle_collapse();
-                        ui.close();
-                    }
-                })
-                .response
-                .accessible_name("Menu");
+        if self.own_header {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Trigger Banks").strong());
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    self.menu_button(ui, config);
+                });
             });
-        });
+        }
         if self.banks.collapsed {
             return;
         }

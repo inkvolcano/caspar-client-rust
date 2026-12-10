@@ -66,6 +66,8 @@ caspar-updater = { path = "../caspar-updater", features = ["ui"] }
 if-addrs = "0.16"
 
 [dev-dependencies]
+# src/row_text_oracle.rs reads patterns in tests/golden/row_text.known.
+regex = { workspace = true }
 tempfile = { workspace = true }
 # tests/settings_misc.rs checks Generate makes a v4 UUID.
 uuid = { workspace = true }

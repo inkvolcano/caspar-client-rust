@@ -32,8 +32,10 @@ mark / unmark (lines between get +ms since the first one), discard (drop
 everything recorded so far: the steps before it are set-up).
 
 Settings (`set NAME VALUE` lines in the scenario): settle (ms after each
-step), gpi-inputs, channels, preview-channel, shadow on (a second fake server
-as a shadow, its lines as `shadow:`), sinks on (OSC Output, HTTP and Shell
+step), gpi-inputs, formats (the server's channels, as INFO lists them:
+1080i5000,720p5994), preview-channel, shadow on (a second fake server as a
+shadow, its lines as `shadow:`; shadow-address and shadow-formats give it an
+address and channels of its own), delay-type (Milliseconds or Frames), sinks on (OSC Output, HTTP and Shell
 Command land in the driver: `osc:`, `http:`, `shell:`; GPI outputs come out
 as `gpo:`), allow-shell on (AllowShellCommands), round (ms for mark times),
 surfaces on (after each step, what the window shows that a failed reply can
@@ -353,16 +355,20 @@ def main():
     if surfaces:
         env["QT_LINUX_ACCESSIBILITY_ALWAYS_ON"] = "1"
 
+    formats = settings.get("formats", "1080i5000")
     server = subprocess.Popen([sys.executable, os.path.join(HERE, "fake_server.py"),
-                               str(amcp_port), server_log], stdout=subprocess.PIPE, text=True)
+                               str(amcp_port), server_log, formats], stdout=subprocess.PIPE, text=True)
     server.stdout.readline()
     # A shadow server: every command written to a server is written to it too.
     shadow = None
     shadow_log = os.path.join(work, "shadow.log")
+    shadow_address = settings.get("shadow-address", "127.0.0.1")
+    shadow_formats = settings.get("shadow-formats", formats)
     if settings.get("shadow") == "on":
         shadow_port = free_port()
         shadow = subprocess.Popen([sys.executable, os.path.join(HERE, "fake_server.py"),
-                                   str(shadow_port), shadow_log], stdout=subprocess.PIPE, text=True)
+                                   str(shadow_port), shadow_log, shadow_formats, shadow_address],
+                                  stdout=subprocess.PIPE, text=True)
         shadow.stdout.readline()
     sinks = Sinks(work) if settings.get("sinks") == "on" else None
     monitor_port = free_port(socket.SOCK_DGRAM)
@@ -392,13 +398,13 @@ def main():
     db.execute("DELETE FROM Device")
     db.execute("INSERT INTO Device (Name, Address, Port, Username, Password, Description, Version, Shadow, "
                "Channels, ChannelFormats, PreviewChannel, LockedChannel, TemplatePath, MediaPath, ServerPath) "
-               "VALUES('Server', '127.0.0.1', ?, '', '', '', '', 'No', ?, '1080i5000', ?, 0, '', '', '')",
-               (amcp_port, int(settings.get("channels", "1")), int(settings.get("preview-channel", "0"))))
+               "VALUES('Server', '127.0.0.1', ?, '', '', '', '', 'No', ?, ?, ?, 0, '', '', '')",
+               (amcp_port, len(formats.split(",")), formats, int(settings.get("preview-channel", "0"))))
     if shadow:
         db.execute("INSERT INTO Device (Name, Address, Port, Username, Password, Description, Version, Shadow, "
                    "Channels, ChannelFormats, PreviewChannel, LockedChannel, TemplatePath, MediaPath, ServerPath) "
-                   "VALUES('Backup', '127.0.0.1', ?, '', '', '', '', 'Yes', ?, '1080i5000', 0, 0, '', '', '')",
-                   (shadow_port, int(settings.get("channels", "1"))))
+                   "VALUES('Backup', ?, ?, '', '', '', '', 'Yes', ?, ?, 0, 0, '', '', '')",
+                   (shadow_address, shadow_port, len(shadow_formats.split(",")), shadow_formats))
     if sinks:
         db.execute("DELETE FROM OscOutput")
         db.execute("INSERT INTO OscOutput (Name, Address, Port, Description) VALUES('Sink', '127.0.0.1', ?, '')",
@@ -407,7 +413,8 @@ def main():
                         ("OscControlPort", str(osc_port)), ("OscMonitorPort", str(monitor_port)),
                         ("OscWebSocketPort", str(free_port())), ("EnableOscInputControl", "true"),
                         ("HideWhatsNew", "true")] + \
-            ([("AllowShellCommands", "true")] if settings.get("allow-shell") == "on" else []):
+            ([("AllowShellCommands", "true")] if settings.get("allow-shell") == "on" else []) + \
+            ([("DelayType", settings["delay-type"])] if "delay-type" in settings else []):
         if not db.execute("UPDATE Configuration SET Value=? WHERE Name=?", (value, name)).rowcount:
             db.execute("INSERT INTO Configuration (Name, Value) VALUES(?, ?)", (name, value))
     db.commit()

@@ -46,7 +46,7 @@ pub use clipboard::SystemClipboard;
 pub use codec::{Document, XmlCodec};
 pub use command_codec::CommandCodec;
 pub use presets::PresetStore;
-pub use search::SearchResult;
+pub use search::{SearchResult, SelectionCommand};
 pub use tab::{Tab, TabId};
 pub use workspace::{ArrowKey, MenuState, Orientation, Out, PaneId, Workspace, LOCK_PREFIX};
 

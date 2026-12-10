@@ -1,0 +1,19 @@
+# Rundown and tab labels with emoji, one per line (crates/caspar-ui/tests/emoji_fonts.rs).
+⏳ 0
+⏱ Countdown ⏭ Next ⏸ Hold ⏺ Rec
+🎬 Opener
+😀 Smile
+❤ Fans ❤️ Fans
+⚡ Breaking ⚠ Warning ⚠️ Alert
+✅ Done ❌ Cancel ➕ Add
+⭐ Star ☀️ Sun ⛅ Cloud ☕ Break
+👨‍👩‍👧 Family
+NL 🇳🇱 BE 🇧🇪
+👍🏽 Good ✋🏿 Stop
+🏳️‍🌈 Pride
+❤️‍🔥 Hot
+1️⃣ First #️⃣ Hash
+🏴󠁧󠁢󠁳󠁣󠁴󠁿 Scotland
+🫠 New 🪿 Goose
+🔴 LIVE 📷 Cam 🔊 Audio 🔁 Loop
+© 2026 ™ ‼ ↔

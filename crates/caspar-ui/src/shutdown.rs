@@ -106,8 +106,9 @@ pub fn run(stages: &mut dyn Stages) -> Report {
         let _ = caspar_log::crash::catch(&context, || stages.run(stage));
         report.stages.push((stage, begun.elapsed()));
     }
+    // Kept for tests and tools; not logged, as the original writes nothing
+    // about its quit (item 414: the log matches the C++ client's).
     report.total = start.elapsed();
-    log::debug!("Closing the client took {} ms", report.total.as_millis());
     report
 }
 
@@ -181,14 +182,13 @@ mod tests {
         }
     }
 
-    // difference: ui/time-took-logged
     #[test]
     fn every_stage_runs_once_in_main_cpp_order_even_after_a_panic() {
         let mut record = Record(Vec::new());
         let report = run(&mut record);
         assert_eq!(record.0, ORDER);
         assert_eq!(report.stages.len(), ORDER.len());
-        // The total logged as "Closing the client took N ms" spans them all.
+        // The total spans them all.
         let sum: Duration = report.stages.iter().map(|(_, took)| *took).sum();
         assert!(report.total >= sum);
     }

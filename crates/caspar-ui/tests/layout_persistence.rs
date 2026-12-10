@@ -266,10 +266,12 @@ impl Window {
     /// Drags the dock separator under `id` down by `by` points.
     fn drag_bottom_edge(&mut self, id: &str, by: f32) {
         let panel = self.rect_of(id);
-        self.drag(
-            Pos2::new(panel.center().x, panel.max.y + 1.0),
-            Vec2::new(0.0, by),
-        );
+        // The PanelResizeHandle is the column's next item: after the 4 px
+        // layout spacing, 6 px high. Grabbed in its middle, not in the gap
+        // (where a panel whose content reaches its bottom edge is nearer).
+        let handle =
+            panel.max.y + caspar_ui::dock::COLUMN_SPACING + caspar_ui::dock::RESIZE_HANDLE / 2.0;
+        self.drag(Pos2::new(panel.center().x, handle), Vec2::new(0.0, by));
     }
 
     /// Drags the dock separator right of `id` by `by` points.
@@ -286,6 +288,7 @@ impl Window {
         self.frames(1);
         self.harness.drag_at(from);
         self.frames(1);
+
         for step in 1..=8 {
             self.harness.hover_at(from + by * step as f32 / 8.0);
             self.frames(1);
