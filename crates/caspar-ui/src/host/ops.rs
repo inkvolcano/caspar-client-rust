@@ -47,7 +47,7 @@ use caspar_ops::ui::shotbox::{ShotboxContext, ShotboxPanel};
 use caspar_ops::ui::simple_mode::{SimpleModeContext, SimpleModePanel};
 use caspar_ops::ui::trigger_banks::TriggerBanksPanel;
 use caspar_ops::{as_run_writer::AsRunWriter, keep_awake, safe_start};
-use caspar_panel_status::deps::events::ChannelActivity;
+use caspar_core::events::ChannelActivityEvent as ChannelActivity;
 use caspar_rundown::{BasicCommand, Item, ItemId, RundownCommand};
 use chrono::{NaiveDateTime, Timelike};
 use eframe::egui;
