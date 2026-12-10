@@ -29,8 +29,8 @@
 - **Links read on every theme.** The original painted links in Qt's default
   link blue; here they are the theme's accent, lightened or darkened just
   enough to reach WCAG AA on dialogs (`Palette::link`). <!-- difference: ui/links-read-every-theme -->
-- **The dock tab bar grows with the font size.** 21 px at the 12 px default,
-  as the original; taller at larger sizes so the titles are not cut. <!-- difference: ui/dock-tab-bar-grows-font-size -->
+- **The dock tab bar grows with the font size.** 22 px at the 12 px default
+  (24 in Curve), as the original; at other sizes Qt's font height plus the tab's padding. <!-- difference: ui/dock-tab-bar-grows-font-size -->
 
 ## Colour text (`src/color.rs`)
 

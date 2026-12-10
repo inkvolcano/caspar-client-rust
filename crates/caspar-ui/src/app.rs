@@ -2159,6 +2159,7 @@ impl eframe::App for CasparApp {
 
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         crate::frame_stats::watchdog_begin_pass();
+        crate::geometry_dump::enable_if_asked(ctx);
         self.screen.apply(ctx);
         crate::frame_stats::section("screen");
         // Runs while the window is hidden too, outside the frame's own
@@ -2412,8 +2413,7 @@ impl CasparApp {
                 // A panel that grows with its rows lays its column out again
                 // (`updateGeometry`).
                 for (id, height) in std::mem::take(&mut viewer.content_heights) {
-                    let cpp = height + 2.0 * frame_style.page_margin + frame_style.bar_height
-                        - chrome.over(&id);
+                    let cpp = height + frame_style.around(&id) - chrome.over(&id);
                     if self
                         .dock
                         .overrides
@@ -2559,6 +2559,8 @@ impl CasparApp {
         caspar_common::accessible::name_from_neighbours(&ctx);
         // The dock splitters are read out by the panels either side.
         crate::a11y::name_splitters(&ctx);
+        // CASPAR_GEOMETRY_DUMP: every widget's box for tools/visual/geometry.
+        crate::geometry_dump::write_if_asked(&ctx);
         // Panels ask for their own frames and the core wakes the window when
         // something arrives (crate::repaint); this only catches the rest.
         ctx.request_repaint_after(crate::repaint::IDLE_POLL);
