@@ -196,6 +196,11 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
 
 ## Window (`src/app.rs`, `src/window.rs`, `src/dock.rs`)
 
+- **The window title says RUST.** "CasparCG Client v2.3.1 build 322 - RUST"
+  (then " - SAFE START" and the rundown path as in the C++), so the two
+  clients, which look the same, can be told apart (nick, 2026-12-10).
+  <!-- difference: ui/title-says-rust -->
+
 Found by the method-level parity audit (`tools/method-parity-shell.py`,
 `docs/method-parity/shell.md`).
 

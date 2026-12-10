@@ -14,7 +14,7 @@ use crate::button_box::{
 use crate::mnemonic::{Fire, Kind, Place};
 use crate::qt_chrome::QtScrollArea as _;
 use crate::qt_chrome::QtTip as _;
-use egui::{Align, Context, Id, Key, Layout, Modifiers, Sense, Ui, Vec2};
+use egui::{Context, Id, Key, Modifiers, Sense, Ui, Vec2};
 
 /// Draws a button row laid out as `slots` (see [`crate::button_box::arrange`]):
 /// what comes before the stretch from the left, what follows it against the
@@ -30,6 +30,109 @@ pub fn button_row(
     button_row_sized(ui, buttons, slots, default, enabled, Vec2::ZERO)
 }
 
+/// The spacing Qt's layouts put between widgets (`PM_LayoutHorizontalSpacing`
+/// and `PM_LayoutVerticalSpacing` of the client's Fusion style).
+pub const QT_LAYOUT_SPACING: f32 = 6.0;
+
+/// The height Qt gives one line of the body font (`QFontMetrics::height`:
+/// 17 px for the client's 12 px Open Sans), which a one-line `QLabel` takes.
+pub fn qt_line_height(ui: &Ui) -> f32 {
+    (egui::TextStyle::Body.resolve(ui.style()).size * 1.3618).ceil()
+}
+
+/// How the theme's style sheet sizes a `QPushButton`, so a button row is as
+/// wide and high as the C++ client's (item 408). The shell sets it with the
+/// theme ([`set_push_button_metrics`]); without it buttons keep egui's size.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PushButtonMetrics {
+    /// What a button adds to its text's width: padding and border.
+    pub extra_width: f32,
+    /// The narrowest a button is (`min-width` plus padding and border, or the
+    /// style's own minimum).
+    pub min_width: f32,
+    /// The narrowest a `QMessageBox` button is (`QMessageBox QPushButton`).
+    pub box_min_width: f32,
+    /// The button's height.
+    pub height: f32,
+}
+
+fn metrics_id() -> Id {
+    Id::unique("caspar-push-button-metrics")
+}
+
+/// Sets how push buttons are sized (the theme does, when it is applied).
+pub fn set_push_button_metrics(ctx: &Context, metrics: PushButtonMetrics) {
+    ctx.data_mut(|d| d.insert_temp(metrics_id(), metrics));
+}
+
+/// How push buttons are sized, if the theme said.
+pub fn push_button_metrics(ctx: &Context) -> Option<PushButtonMetrics> {
+    ctx.data(|d| d.get_temp(metrics_id()))
+}
+
+/// The size a `QPushButton` showing `text` takes under the theme, at least
+/// `min` (`in_box`: a `QMessageBox` button). Without theme metrics, `min`.
+pub fn push_button_size(ui: &Ui, text: &str, min: Vec2, in_box: bool) -> Vec2 {
+    let Some(m) = push_button_metrics(ui.ctx()) else {
+        return min;
+    };
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let text_width = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), font, egui::Color32::WHITE)
+        .size()
+        .x;
+    let floor = if in_box {
+        m.box_min_width.max(m.min_width)
+    } else {
+        m.min_width
+    };
+    Vec2::new(
+        (text_width + m.extra_width).ceil().max(floor).max(min.x),
+        m.height.max(min.y),
+    )
+}
+
+/// Draws `add` against the right edge of the horizontal row `ui` is in, left
+/// to right (a stretch, then the widgets, as a Qt `QHBoxLayout` with
+/// `addStretch()` lays them out): Tab meets them in the order they stand.
+/// egui's own right-to-left layout would draw them in reverse order, and a
+/// row nested in it is right-to-left too, so the group's width from the pass
+/// before is kept and the space before it left empty.
+pub fn trailing<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let id = ui.scope_id().with("caspar-trailing-width");
+    let width: f32 = ui.data(|d| d.get_temp(id)).unwrap_or(0.0);
+    let free = ui.available_width() - width;
+    if free > 0.0 {
+        ui.add_space(free);
+    }
+    let r = ui.scope(add);
+    let drawn = r.response.rect.width();
+    if (drawn - width).abs() > 0.5 {
+        ui.data_mut(|d| d.insert_temp(id, drawn));
+        ui.ctx().request_repaint();
+    }
+    r.inner
+}
+
+/// The width egui gives `egui::Button::new(text).min_size(min)`.
+fn button_width(ui: &Ui, text: &str, min: Vec2) -> f32 {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let text_width = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), font, egui::Color32::WHITE)
+        .size()
+        .x;
+    (text_width + 2.0 * ui.spacing().button_padding.x).max(min.x)
+}
+
+/// A push button sized as the theme's `QPushButton` (see
+/// [`push_button_size`]).
+pub fn push_button<'a>(ui: &Ui, text: &'a str) -> egui::Button<'a> {
+    let size = push_button_size(ui, text, Vec2::ZERO, false);
+    egui::Button::new(text).min_size(size)
+}
+
 /// [`button_row`] with a minimum size for every button (a dialog whose
 /// stylesheet or code fixes the button size).
 pub fn button_row_sized(
@@ -40,18 +143,21 @@ pub fn button_row_sized(
     enabled: &dyn Fn(usize) -> bool,
     min_size: Vec2,
 ) -> RowResponse {
-    button_row_keys(ui, buttons, slots, default, enabled, min_size, true)
+    button_row_with(ui, buttons, slots, default, enabled, min_size, false, true)
 }
 
-/// [`button_row_sized`]; `mnemonics` false leaves the buttons' Alt+letter
-/// keys out (another dialog has the keyboard).
-fn button_row_keys(
+/// [`button_row_sized`]; `in_box` sizes the buttons as a `QMessageBox`'s,
+/// `mnemonics` false leaves the buttons' Alt+letter keys out (another
+/// dialog has the keyboard).
+#[allow(clippy::too_many_arguments)]
+fn button_row_with(
     ui: &mut Ui,
     buttons: &[BoxButton],
     slots: &[Slot],
     default: Option<usize>,
     enabled: &dyn Fn(usize) -> bool,
     min_size: Vec2,
+    in_box: bool,
     mnemonics: bool,
 ) -> RowResponse {
     let split = slots
@@ -60,13 +166,17 @@ fn button_row_keys(
         .unwrap_or(slots.len());
     let (left, right) = slots.split_at(split);
     let right = right.get(1..).unwrap_or(&[]);
+    let sizes: Vec<Vec2> = buttons
+        .iter()
+        .map(|b| push_button_size(ui, &b.text, min_size, in_box))
+        .collect();
     let mut out = RowResponse::default();
     let draw = |ui: &mut Ui, slot: &Slot, out: &mut RowResponse| match *slot {
         Slot::Button(i) => {
             let b = &buttons[i];
             // Qt draws the `&` mnemonic underlined (crate::mnemonic).
             let label = crate::mnemonic::text(ui, &b.label, egui::TextStyle::Button, Place::Widget);
-            let mut button = egui::Button::new(label).min_size(min_size);
+            let mut button = egui::Button::new(label).min_size(sizes[i]);
             if default == Some(i) {
                 button = button.stroke(ui.visuals().selection.stroke);
             }
@@ -104,20 +214,36 @@ fn button_row_keys(
         Slot::Stretch => {}
     };
     ui.horizontal(|ui| {
+        // Qt's layout spacing between the buttons of a row
+        // (`PM_LayoutHorizontalSpacing`, 6 px).
+        ui.spacing_mut().item_spacing.x = QT_LAYOUT_SPACING;
         for slot in left {
             draw(ui, slot, &mut out);
         }
         if !right.is_empty() {
             // Right-aligned as a group, but drawn left to right, so Tab
             // meets the buttons in the order they stand, as in Qt (the box
-            // sets its focus chain in layout order).
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.horizontal(|ui| {
-                    for slot in right {
-                        draw(ui, slot, &mut out);
-                    }
-                });
-            });
+            // sets its focus chain in layout order). An egui row inside a
+            // right-to-left layout would draw them in reverse, so the group's
+            // width is measured first and the space before it left empty.
+            let spacing = ui.spacing().item_spacing.x;
+            let widths: Vec<f32> = right
+                .iter()
+                .filter_map(|slot| match *slot {
+                    Slot::Button(i) => Some(button_width(ui, &buttons[i].text, sizes[i])),
+                    Slot::Gap => Some(MAC_GAP),
+                    Slot::Stretch => None,
+                })
+                .collect();
+            let group =
+                widths.iter().sum::<f32>() + spacing * (widths.len().saturating_sub(1)) as f32;
+            let free = ui.available_width() - group;
+            if free > 0.0 {
+                ui.add_space(free);
+            }
+            for slot in right {
+                draw(ui, slot, &mut out);
+            }
         }
     });
     out
@@ -331,13 +457,14 @@ impl<'a> ButtonBox<'a> {
         let enabled = |i: usize| self.enabled.get(i).copied().unwrap_or(true);
         let slots = self.spec.slots();
         // An inactive dialog (`keys(false)`) has no Alt+letter keys either.
-        let row = button_row_keys(
+        let row = button_row_with(
             ui,
             &self.spec.buttons,
             &slots,
             keys.default,
             &enabled,
             self.min_size,
+            false,
             self.keys,
         );
         let mut clicked = row.clicked;
@@ -377,14 +504,27 @@ pub fn fixed_row(
     keys: bool,
     field_first: bool,
 ) -> FixedResponse {
+    fixed_row_sized(ui, row, enabled, keys, field_first, Vec2::ZERO)
+}
+
+/// [`fixed_row`] with every button at least `min_size`.
+pub fn fixed_row_sized(
+    ui: &mut Ui,
+    row: &FixedRow,
+    enabled: &dyn Fn(usize) -> bool,
+    keys: bool,
+    field_first: bool,
+    min_size: Vec2,
+) -> FixedResponse {
     let k = row.keys(field_first);
-    let drawn = button_row_keys(
+    let drawn = button_row_with(
         ui,
         &row.buttons,
         &row.slots,
         k.default,
         enabled,
-        Vec2::ZERO,
+        min_size,
+        false,
         keys,
     );
     let mut out = FixedResponse {
@@ -481,13 +621,23 @@ impl MessageBox {
                         ui.add_space(19.0 - ui.spacing().item_spacing.x);
                     }
                     ui.vertical(|ui| {
-                        ui.add(egui::Label::new(&self.spec.text).wrap());
+                        let main = ui.add(egui::Label::new(&self.spec.text).wrap());
                         if !self.spec.informative.is_empty() {
-                            ui.add_space(6.0);
+                            // QMessageBox sizes itself to the main text; the
+                            // informative text wraps at that width, its top
+                            // 13 px under the main text's Qt lines.
+                            let row = ui.text_style_height(&egui::TextStyle::Body);
+                            let lines = (main.rect.height() / row).round().max(1.0);
+                            let top = main.rect.top() + lines * qt_line_height(ui) + 13.0;
+                            ui.add_space((top - ui.cursor().top()).max(0.0));
+                            ui.set_max_width(main.rect.width().max(200.0));
                             ui.add(egui::Label::new(&self.spec.informative).wrap());
                         }
                     });
                 });
+                // QMessageBox's grid puts its vertical spacing (6 px) between
+                // the text rows and the button box.
+                ui.add_space(QT_LAYOUT_SPACING - ui.spacing().item_spacing.y);
                 let mut buttons = settled.buttons.clone();
                 // The button row is as wide as the text above it, or as its
                 // buttons if they need more (QMessageBox's grid), not the
@@ -504,7 +654,16 @@ impl MessageBox {
                     buttons[d].label = buttons[d].text.clone();
                 }
                 let enabled = |_: usize| true;
-                let row = button_row(ui, &buttons, &settled.slots, settled.keys.default, &enabled);
+                let row = button_row_with(
+                    ui,
+                    &buttons,
+                    &settled.slots,
+                    settled.keys.default,
+                    &enabled,
+                    Vec2::ZERO,
+                    true,
+                    true,
+                );
                 if !self.focused_once {
                     self.focused_once = true;
                     if let Some(f) = settled.keys.focus {
@@ -583,7 +742,11 @@ pub fn input_box(
         .modal(true)
         .show(ctx, |ui| {
             let margins = 2.0 * f32::from(crate::os_window::TOP_LEVEL_MARGIN);
-            ui.label(label);
+            // QInputDialog's QVBoxLayout: the label a Qt line high, then 6 px,
+            // the field, 6 px, the button box.
+            let shown = ui.label(label);
+            let gap = qt_line_height(ui) - shown.rect.height();
+            ui.add_space(gap.max(0.0) + QT_LAYOUT_SPACING - ui.spacing().item_spacing.y);
             // As wide as the label, at least Qt's 200 px: the field and the
             // buttons take that width, not the widest a box may be.
             let width = ui.min_rect().width().max(INPUT_BOX_MIN_WIDTH - margins);
@@ -595,6 +758,7 @@ pub fn input_box(
                 response.request_focus();
                 ui.data_mut(|d| d.insert_temp(focus_key, true));
             }
+            ui.add_space(QT_LAYOUT_SPACING - ui.spacing().item_spacing.y);
             let spec = ButtonBoxSpec::new(&[StandardButton::Ok, StandardButton::Cancel]);
             let r = ButtonBox::new(&spec).field_first(true).show(ui);
             if r.accepted {

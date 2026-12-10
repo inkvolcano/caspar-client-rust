@@ -947,17 +947,44 @@ impl SettingsDialog {
         self.child_ui(ui, env);
 
         let mut outcome = Outcome::Open;
+        // SettingsDialog's top bar: Reset Section to Defaults... on the left,
+        // a stretch, then Cancel and OK (Qt's 6 px apart).
         ui.horizontal(|ui| {
-            ui.label(RichText::new(self.section_name()).heading());
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = caspar_common::dialog::QT_LAYOUT_SPACING;
+            let question = self.session.reset_question(self.section_name());
+            let reset_button =
+                caspar_common::dialog::push_button(ui, "Reset Section to Defaults...");
+            let reset = ui
+                .add_enabled(question.is_some(), reset_button)
+                .qt_tip("Puts the settings in the section on screen back to how a new installation has them.");
+            if reset.clicked() {
+                if let Some(q) = question {
+                    self.prompt = Some((
+                        Prompt::question("Reset Section to Defaults", q),
+                        Pending::Reset(self.section_name().to_string()),
+                    ));
+                }
+            }
+            caspar_common::dialog::trailing(ui, |ui| {
+                if ui
+                    .add(caspar_common::dialog::push_button(ui, "Cancel"))
+                    .clicked()
+                    || ui.input(|i| i.key_pressed(egui::Key::Escape))
+                        && self.hotkey_capture.is_none()
+                        && self.prompt.is_none()
+                        && self.child.is_none()
+                {
+                    outcome = self.cancel(env);
+                }
                 // "&OK" in the .ui: Qt::NoFocus, so Enter does nothing, and
                 // its mnemonic Alt+O presses it (not on macOS, where Qt has
                 // no mnemonics), drawn with the O underlined as Qt does.
                 let answers = self.prompt.is_none()
                     && self.child.is_none()
                     && self.hotkey_capture.is_none();
+                let size = caspar_common::dialog::push_button_size(ui, "OK", egui::Vec2::ZERO, false);
                 let ok = mnemonic::text(ui, "&OK", egui::TextStyle::Button, mnemonic::Place::Widget);
-                let response = ui.add(egui::Button::new(ok).sense(egui::Sense::CLICK));
+                let response = ui.add(egui::Button::new(ok).min_size(size).sense(egui::Sense::CLICK));
                 let alt_o = answers
                     && mnemonic::register(
                         ui,
@@ -969,173 +996,161 @@ impl SettingsDialog {
                 if response.clicked() || alt_o {
                     outcome = self.accept(env);
                 }
-                if ui.button("Cancel").clicked()
-                    || ui.input(|i| i.key_pressed(egui::Key::Escape))
-                        && self.hotkey_capture.is_none()
-                        && self.prompt.is_none()
-                        && self.child.is_none()
-                {
-                    outcome = self.cancel(env);
-                }
-                let question = self.session.reset_question(self.section_name());
-                let reset = ui.add_enabled(
-                    question.is_some(),
-                    egui::Button::new("Reset Section to Defaults..."),
-                )
-                .qt_tip("Puts the settings in the section on screen back to how a new installation has them.");
-                if reset.clicked() {
-                    if let Some(q) = question {
-                        self.prompt = Some((
-                            Prompt::question("Reset Section to Defaults", q),
-                            Pending::Reset(self.section_name().to_string()),
-                        ));
-                    }
-                }
             });
         });
         if outcome != Outcome::Open {
             return outcome;
         }
-        ui.separator();
+        let qt_spacing = caspar_common::dialog::QT_LAYOUT_SPACING;
+        ui.add_space(qt_spacing - ui.spacing().item_spacing.y);
 
-        // What follows the page: a separator and the info line. Reserving
-        // less than they take made the window a few pixels taller every frame.
-        let bottom = ui.spacing().item_spacing.y * 2.0
-            + 6.0
-            + ui.text_style_height(&egui::TextStyle::Small)
-            + 1.0;
+        // What follows the page: the info line, 6 px under it. Reserving
+        // less than it takes made the window a few pixels taller every frame.
+        let bottom = qt_spacing + ui.text_style_height(&egui::TextStyle::Small);
         let height = (ui.available_height() - bottom).max(100.0);
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
+                // The left column: setFixedWidth(190), the search box, 6 px,
+                // the section list (a framed QListWidget) to the bottom.
                 ui.set_width(190.0);
-                // The section list scrolls too: eleven sections and the search
-                // box are taller than a short window.
-                // Item 282: `QListWidget` scrolls whole rows, three a notch.
-                // The section rows are drawn with no gap (below).
-                let row = ui.spacing().interact_size.y.max(17.0);
-                ScrollArea::vertical()
-                    .id_salt("sections")
-                    .max_height(height)
-                    .wheel_scroll_multiplier(caspar_common::wheel::multiplier(
-                        ui.ctx(),
-                        caspar_common::wheel::per_item_factor(row),
-                    ))
-                    .show_qt(ui, |ui| {
-                        let mut text = self.search.clone();
-                        if ui
-                            .add(
-                                // settingsSearch->setClearButtonEnabled(true)
-                                caspar_common::text_field::TextField::singleline(&mut text)
-                                    .hint_text("Search settings")
-                                    .clear_button(true),
-                            )
-                            .accessible_name("Search settings")
-                            .changed()
-                        {
-                            self.set_search(&text, env.backend);
-                        }
-                        if !self.hits.is_empty() {
-                            let mut chosen = None;
-                            // Another `QListWidget`: three hits a notch.
-                            let hit_row =
-                                ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
-                            ScrollArea::vertical()
-                                .id_salt("hits")
-                                .max_height(height / 2.0)
-                                .wheel_scroll_multiplier(caspar_common::wheel::multiplier(
-                                    ui.ctx(),
-                                    caspar_common::wheel::per_item_factor(hit_row),
-                                ))
-                                .show_qt(ui, |ui| {
-                                    let list_id = egui::Id::unique("settings-search-results");
-                                    if std::mem::take(&mut self.lists_refilled.0) {
-                                        item_view::forget(ui.ctx(), list_id);
+                let mut text = self.search.clone();
+                if ui
+                    .add_sized(
+                        [190.0, 22.0],
+                        // settingsSearch->setClearButtonEnabled(true)
+                        caspar_common::text_field::TextField::singleline(&mut text)
+                            .hint_text("Search settings")
+                            .clear_button(true),
+                    )
+                    .accessible_name("Search settings")
+                    .changed()
+                {
+                    self.set_search(&text, env.backend);
+                }
+                ui.add_space(qt_spacing - ui.spacing().item_spacing.y);
+                let list_height = (height - 22.0 - qt_spacing).max(40.0);
+                egui::Frame::new()
+                    .stroke(ui.visuals().widgets.noninteractive.bg_stroke)
+                    .show(ui, |ui| {
+                        ui.set_min_size(egui::vec2(188.0, list_height - 2.0));
+                        ui.set_max_width(188.0);
+                        // The section list scrolls too: eleven sections and the search
+                        // results are taller than a short window.
+                        // Item 282: `QListWidget` scrolls whole rows, three a notch.
+                        ScrollArea::vertical()
+                            .id_salt("sections")
+                            .max_height(list_height - 2.0)
+                            .wheel_scroll_multiplier(caspar_common::wheel::multiplier(
+                                ui.ctx(),
+                                caspar_common::wheel::per_item_factor(17.0),
+                            ))
+                            .show_qt(ui, |ui| {
+                                if !self.hits.is_empty() {
+                                    let mut chosen = None;
+                                    // Another `QListWidget`: three hits a notch.
+                                    let hit_row =
+                                        ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
+                                    ScrollArea::vertical()
+                                        .id_salt("hits")
+                                        .max_height(height / 2.0)
+                                        .wheel_scroll_multiplier(caspar_common::wheel::multiplier(
+                                            ui.ctx(),
+                                            caspar_common::wheel::per_item_factor(hit_row),
+                                        ))
+                                        .show_qt(ui, |ui| {
+                                            let list_id =
+                                                egui::Id::unique("settings-search-results");
+                                            if std::mem::take(&mut self.lists_refilled.0) {
+                                                item_view::forget(ui.ctx(), list_id);
+                                            }
+                                            let view = item_view::stored(ui.ctx(), list_id);
+                                            let mut rows = Vec::with_capacity(self.hits.len());
+                                            for (i, hit) in self.hits.iter().enumerate() {
+                                                let row = ui
+                                                    .selectable_label(
+                                                        view.is_selected(&i),
+                                                        &hit.line,
+                                                    )
+                                                    .qt_tip(&hit.line);
+                                                if row.clicked() {
+                                                    chosen = Some(hit.clone());
+                                                }
+                                                rows.push(row);
+                                            }
+                                            // A QListWidget: the keys move the current
+                                            // row (and type ahead); the jump is on a
+                                            // click or Enter (`itemClicked`,
+                                            // `itemActivated`).
+                                            let mut model = item_view::Rows::list(
+                                                self.hits
+                                                    .iter()
+                                                    .enumerate()
+                                                    .map(|(i, h)| (i, h.line.clone())),
+                                            );
+                                            if let Some((_, out)) = item_view::focused_rows(
+                                                ui, list_id, &rows, &mut model, &LIST,
+                                            ) {
+                                                if let Some(i) = out.activated {
+                                                    chosen = self.hits.get(i).cloned();
+                                                }
+                                            }
+                                        });
+                                    if let Some(hit) = chosen {
+                                        self.go_to(&hit);
                                     }
-                                    let view = item_view::stored(ui.ctx(), list_id);
-                                    let mut rows = Vec::with_capacity(self.hits.len());
-                                    for (i, hit) in self.hits.iter().enumerate() {
-                                        let row = ui
-                                            .selectable_label(view.is_selected(&i), &hit.line)
-                                            .qt_tip(&hit.line);
-                                        if row.clicked() {
-                                            chosen = Some(hit.clone());
-                                        }
-                                        rows.push(row);
+                                    ui.separator();
+                                } else if !self.search.trim().is_empty() {
+                                    // A list item with no flags: shown, greyed, not selectable.
+                                    ui.add_enabled(false, egui::Label::new("Nothing matches"));
+                                    ui.separator();
+                                }
+                                // A QListWidget's rows: full width, 17 px high
+                                // (the font's line), no gap between them.
+                                ui.spacing_mut().item_spacing.y = 0.0;
+                                ui.spacing_mut().interact_size.y = 17.0;
+                                ui.spacing_mut().button_padding.y = 0.0;
+                                let list_id = egui::Id::unique("settings-section-list");
+                                let mut rows = Vec::with_capacity(SECTIONS.len());
+                                for (i, (name, _)) in SECTIONS.iter().enumerate() {
+                                    let item = egui::Button::selectable(self.section == i, *name)
+                                        .min_size(egui::vec2(ui.available_width(), 17.0));
+                                    let row = ui.add(item);
+                                    if row.clicked() {
+                                        self.section = i;
+                                        self.part = 0;
+                                        self.found = None;
                                     }
-                                    // A QListWidget: the keys move the current
-                                    // row (and type ahead); the jump is on a
-                                    // click or Enter (`itemClicked`,
-                                    // `itemActivated`).
-                                    let mut model = item_view::Rows::list(
-                                        self.hits
-                                            .iter()
-                                            .enumerate()
-                                            .map(|(i, h)| (i, h.line.clone())),
-                                    );
-                                    if let Some((_, out)) = item_view::focused_rows(
-                                        ui, list_id, &rows, &mut model, &LIST,
-                                    ) {
-                                        if let Some(i) = out.activated {
-                                            chosen = self.hits.get(i).cloned();
-                                        }
+                                    rows.push(row);
+                                }
+                                // A QListWidget: the keys move the current row (and
+                                // type ahead); the new current row shows its page
+                                // (`currentRowChanged`).
+                                let mut model = item_view::Rows::list(
+                                    SECTIONS
+                                        .iter()
+                                        .enumerate()
+                                        .map(|(i, (name, _))| (i, name.to_string())),
+                                );
+                                // `setCurrentRow`: the view follows the page shown.
+                                let mut view = item_view::stored(ui.ctx(), list_id);
+                                if view.current() != Some(&self.section) {
+                                    view.set_current(&model, &LIST, &self.section);
+                                    ui.data_mut(|d| d.insert_temp(list_id, view));
+                                }
+                                if let Some((Some(i), out)) =
+                                    item_view::focused_rows(ui, list_id, &rows, &mut model, &LIST)
+                                {
+                                    if out.current_changed && i != self.section {
+                                        self.section = i;
+                                        self.part = 0;
+                                        self.found = None;
                                     }
-                                });
-                            if let Some(hit) = chosen {
-                                self.go_to(&hit);
-                            }
-                            ui.separator();
-                        } else if !self.search.trim().is_empty() {
-                            // A list item with no flags: shown, greyed, not selectable.
-                            ui.add_enabled(false, egui::Label::new("Nothing matches"));
-                            ui.separator();
-                        }
-                        // A QListWidget's rows: full width, no gap between them.
-                        ui.spacing_mut().item_spacing.y = 0.0;
-                        let list_id = egui::Id::unique("settings-section-list");
-                        let mut rows = Vec::with_capacity(SECTIONS.len());
-                        for (i, (name, _)) in SECTIONS.iter().enumerate() {
-                            let item = egui::Button::selectable(self.section == i, *name)
-                                .min_size(egui::vec2(ui.available_width(), 17.0));
-                            let row = ui.add(item);
-                            if row.clicked() {
-                                self.section = i;
-                                self.part = 0;
-                                self.found = None;
-                            }
-                            rows.push(row);
-                        }
-                        // A QListWidget: the keys move the current row (and
-                        // type ahead); the new current row shows its page
-                        // (`currentRowChanged`).
-                        let mut model = item_view::Rows::list(
-                            SECTIONS
-                                .iter()
-                                .enumerate()
-                                .map(|(i, (name, _))| (i, name.to_string())),
-                        );
-                        // `setCurrentRow`: the view follows the page shown.
-                        let mut view = item_view::stored(ui.ctx(), list_id);
-                        if view.current() != Some(&self.section) {
-                            view.set_current(&model, &LIST, &self.section);
-                            ui.data_mut(|d| d.insert_temp(list_id, view));
-                        }
-                        if let Some((Some(i), out)) =
-                            item_view::focused_rows(ui, list_id, &rows, &mut model, &LIST)
-                        {
-                            if out.current_changed && i != self.section {
-                                self.section = i;
-                                self.part = 0;
-                                self.found = None;
-                            }
-                        }
+                                }
+                            });
                     });
             });
-            // Sized to the page: a bare separator in a row takes the whole
-            // available height, so the row would never be shorter than the window.
-            ui.add_sized(
-                [ui.spacing().item_spacing.x, height],
-                egui::Separator::default().vertical(),
-            );
+            // The body's QHBoxLayout spacing: 10 px between the list and the page.
+            ui.add_space(10.0 - ui.spacing().item_spacing.x);
             ui.vertical(|ui| {
                 let top = ui.cursor().top();
                 let parts = SECTIONS[self.section].1;
@@ -1155,11 +1170,14 @@ impl SettingsDialog {
                     .id_salt(("page", self.section, self.part))
                     .max_height((height - used).max(50.0))
                     .show_qt(ui, |ui| {
-                        self.page_ui(ui, env);
+                        // Each page's grid: setContentsMargins(10, 10, 10, 10).
+                        egui::Frame::new().inner_margin(10).show(ui, |ui| {
+                            self.page_ui(ui, env);
+                        });
                     });
             });
         });
-        ui.separator();
+        ui.add_space(qt_spacing - ui.spacing().item_spacing.y);
         ui.label(RichText::new(INFO_LINE).small().color(HELP_COLOR));
         outcome
     }
@@ -1276,13 +1294,19 @@ impl SettingsDialog {
             .filter(|r| r.part == part && !matches!(r.id, "o.add" | "o.remove"))
             .collect();
         let legacy = env.backend.config("PreviewLegacyMode") != "false";
+        // makePage's QGridLayout: 8 px between rows and columns, the label
+        // column at least 170 px, the editor columns sharing the rest (188 px
+        // each in the 1000 px dialog).
         egui::Grid::new(("rows", part))
             .num_columns(2)
-            .spacing([12.0, 6.0])
+            .spacing([8.0, 8.0])
+            .min_col_width(170.0)
+            // Rows as high as what is in them (the section line is 1 px).
+            .min_row_height(1.0)
             .show(ui, |ui| {
-                // The original's combo boxes are 135 px or wider; egui's
+                // The original's combo boxes fill their 188 px column; egui's
                 // shrink to their text.
-                ui.spacing_mut().combo_width = 135.0;
+                ui.spacing_mut().combo_width = 188.0;
                 let mut first = true;
                 for row in rows {
                     let disabled = part == "Preview"
@@ -1302,16 +1326,28 @@ impl SettingsDialog {
                         // first, the title in bold, and a blue line under it
                         // across the page.
                         if !first {
-                            ui.allocate_exact_size(egui::vec2(0.0, 6.0), egui::Sense::hover());
+                            // setRowMinimumHeight(row, 12).
+                            ui.allocate_exact_size(egui::vec2(0.0, 12.0), egui::Sense::hover());
                             ui.end_row();
                         }
-                        ui.label(
-                            RichText::new(row.label)
-                                .font(bold_font(ui))
-                                .color(group_title_color(ui)),
+                        // The title's style sheet adds 2 px of padding under
+                        // it; it is aligned to the bottom of its row.
+                        let line = caspar_common::dialog::qt_line_height(ui) + 2.0;
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(170.0, line),
+                            egui::Layout::left_to_right(egui::Align::Max),
+                            |ui| {
+                                ui.set_min_height(line);
+                                ui.add_space(0.0);
+                                ui.label(
+                                    RichText::new(row.label)
+                                        .font(bold_font(ui))
+                                        .color(group_title_color(ui)),
+                                );
+                            },
                         );
-                        ui.label("");
                         ui.end_row();
+                        // The 1 px QFrame line, a row of its own.
                         let (rect, _) =
                             ui.allocate_exact_size(egui::vec2(0.0, 1.0), egui::Sense::hover());
                         ui.painter().hline(
@@ -1319,7 +1355,6 @@ impl SettingsDialog {
                             rect.center().y,
                             egui::Stroke::new(1.0, SECTION_LINE_COLOR),
                         );
-                        ui.label("");
                         ui.end_row();
                         first = false;
                         continue;

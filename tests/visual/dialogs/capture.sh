@@ -67,9 +67,9 @@ con.execute("UPDATE Configuration SET Value = ? WHERE Name = 'Theme'", (sys.argv
 con.commit()
 PY
         done
-        HOME="$root/cpp" QT_SCALE_FACTOR="$scale" "$cpp" "$run/cpp" "${scenes[@]}" \
+        HOME="$root/cpp" QT_SCALE_FACTOR="$scale" GEOMETRY_OUT="$run/geometry/cpp" "$cpp" "$run/cpp" "${scenes[@]}" \
             >"$run/cpp.txt" 2>"$run/cpp.log" || true
-        HOME="$root/rust" VISUAL_SCALE="$scale" "$rust" "$run/rust" "${scenes[@]}" \
+        HOME="$root/rust" VISUAL_SCALE="$scale" CASPAR_GEOMETRY_DUMP="$run/geometry/rust" "$rust" "$run/rust" "${scenes[@]}" \
             >"$run/rust.txt" 2>"$run/rust.log" || true
         python3 "$here/../settings/compare.py" "$run/cpp" "$run/rust" "$run/compare" >/dev/null 2>&1
         tail -n +3 "$run/compare/report.md" |

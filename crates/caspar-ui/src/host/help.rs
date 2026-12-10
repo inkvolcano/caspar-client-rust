@@ -369,7 +369,18 @@ impl Help {
                 log.show(ctx, &mut LogHost);
             }
         }
-        if let Some(dialog) = self.bug_report.as_mut() {
+        if let Some((spec, folder)) = self.bug_report.as_ref().and_then(|d| d.message()) {
+            // BugReport::show: a QMessageBox, Open Folder and Close.
+            if let Some(answer) =
+                caspar_common::dialog::message_box(ctx, egui::Id::unique("bug-report-box"), || spec)
+            {
+                if answer.role == caspar_common::button_box::ButtonRole::Action {
+                    caspar_updater::platform::open_folder(&folder);
+                }
+                self.bug_report = None;
+            }
+        } else if let Some(dialog) = self.bug_report.as_mut() {
+            // Collecting (the C++ blocks its window meanwhile).
             let mut action = Action::None;
             OsWindow::new("Bug Report")
                 .default_size([520.0, 300.0])

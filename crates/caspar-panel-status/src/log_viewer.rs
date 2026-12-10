@@ -290,6 +290,8 @@ impl LogViewer {
                     && caspar_common::dialog::window_is_active(ui, egui::Id::unique("Client Log"))
                     && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
                 ui.horizontal(|ui| {
+                    // LogViewerDialog's QHBoxLayout: Qt's 6 px between widgets.
+                    ui.spacing_mut().item_spacing.x = caspar_common::dialog::QT_LAYOUT_SPACING;
                     ui.label("Day");
                     let current = self
                         .days
@@ -297,7 +299,12 @@ impl LogViewer {
                         .map(|(l, _)| l.clone())
                         .unwrap_or_default();
                     let mut chosen = self.day;
+                    let day_width = caspar_common::qt_grid::combo_width(
+                        ui,
+                        self.days.iter().map(|(l, _)| l.as_str()),
+                    );
                     let day = caspar_widgets::ComboBox::from_id_salt("log-day")
+                        .width(day_width)
                         .selected_text(current)
                         .show_ui(ui, |ui| {
                             for (index, (label, _)) in self.days.iter().enumerate() {
@@ -318,7 +325,9 @@ impl LogViewer {
                         Filter::Errors,
                     ];
                     let mut filter = self.filter;
+                    let filter_width = caspar_common::qt_grid::combo_width(ui, names);
                     caspar_widgets::ComboBox::from_id_salt("log-filter")
+                        .width(filter_width)
                         .selected_text(
                             names[filters.iter().position(|f| *f == filter).unwrap_or(0)],
                         )
@@ -368,18 +377,21 @@ impl LogViewer {
 
                 ui.horizontal(|ui| {
                     ui.label(&self.shown.1);
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        // Drawn left to right: Tab reaches Open Folder first.
-                        ui.horizontal(|ui| {
-                            if ui.button("Open Folder").clicked() || enter {
-                                host.open_folder(&self.folder);
-                            }
-                            let close = ui.button("Close");
-                            ui.data_mut(|d| d.insert_temp(close_key, close.id));
-                            if close.clicked() {
-                                self.open = false;
-                            }
-                        });
+                    // Drawn left to right: Tab reaches Open Folder first.
+                    caspar_common::dialog::trailing(ui, |ui| {
+                        ui.spacing_mut().item_spacing.x = caspar_common::dialog::QT_LAYOUT_SPACING;
+                        if ui
+                            .add(caspar_common::dialog::push_button(ui, "Open Folder"))
+                            .clicked()
+                            || enter
+                        {
+                            host.open_folder(&self.folder);
+                        }
+                        let close = ui.add(caspar_common::dialog::push_button(ui, "Close"));
+                        ui.data_mut(|d| d.insert_temp(close_key, close.id));
+                        if close.clicked() {
+                            self.open = false;
+                        }
                     });
                 });
             });
