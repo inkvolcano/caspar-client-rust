@@ -28,7 +28,10 @@ Rundown and Simple Mode tabs) under `caspar_log::crash::catch`:
    client log: a `[C]` entry with the thread, place, message and backtrace,
    ending `Caught in the <name> panel; the client keeps running.` On Windows
    it also writes a dump to `%LOCALAPPDATA%\CrashDumps`, for Help > Collect a
-   Bug Report. A place that panics again is written as one line on its 2nd,
+   Bug Report. The report is written on a thread of its own
+   (`crash-report`): naming a backtrace's frames reads the debug info and
+   can take hundreds of milliseconds, and the thread that panicked may be
+   the on-air engine's, holding the lock its next timer needs. A place that panics again is written as one line on its 2nd,
    4th, 8th... time, and gets no second dump.
 2. The panel shows the error in place of its contents: when, how many times,
    that playout carries on, and the message. It is not drawn again, because

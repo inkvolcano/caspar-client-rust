@@ -22,7 +22,11 @@
 //!
 //! - A panic caught by [`catch`] (a panel's drawing code, say) is written the
 //!   same way but as a `[C]` line naming what was running, and the client
-//!   carries on. A place that panics again is written as one line on its 2nd,
+//!   carries on. Its report is written on a thread of its own
+//!   (`crash-report`), because naming the frames of a backtrace reads the
+//!   debug info and takes tens to hundreds of milliseconds, and the thread
+//!   that panicked may be the on-air engine's, holding the lock its timers
+//!   need. [`flush`] waits for it. A place that panics again is written as one line on its 2nd,
 //!   4th, 8th... time ([`Repeats`]), so a panel that fails on every frame
 //!   does not fill the log.
 //!
@@ -134,19 +138,35 @@ pub fn install_with(folder: Option<PathBuf>) {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .record(&key);
         match seen {
-            Seen::First => {
-                let backtrace = std::backtrace::Backtrace::force_capture().to_string();
-                let mut text = panic_text(thread.name(), location.clone(), &message, &backtrace);
-                if let Some(context) = &context {
-                    text.push_str(&caught_note(context));
-                }
-                logger::write(level, &text);
-                if let Some(Some(folder)) = FOLDER.get() {
-                    if let Some(path) = write_dump(folder, None) {
-                        logger::write(level, &format!("Crash dump written to {}", path.display()));
+            // A caught panic: the thread goes on, and may be the on-air
+            // engine's with its lock held, so the slow part (naming the
+            // frames, writing the dump) is done on the reporter thread.
+            Seen::First if context.is_some() => {
+                let job = Report {
+                    level,
+                    thread: thread.name().map(str::to_string),
+                    location,
+                    message,
+                    backtrace: std::backtrace::Backtrace::force_capture(),
+                    context,
+                };
+                if let Err(unsent) = reporter().send(Job::Report(Box::new(job))) {
+                    if let Job::Report(job) = unsent.0 {
+                        job.write();
                     }
                 }
             }
+            // Not caught: the thread is going down, and with it perhaps the
+            // process; write it now.
+            Seen::First => Report {
+                level,
+                thread: thread.name().map(str::to_string),
+                location,
+                message,
+                backtrace: std::backtrace::Backtrace::force_capture(),
+                context,
+            }
+            .write(),
             Seen::Again(times) => logger::write(
                 level,
                 &repeat_text(thread.name(), location, &message, times, context.as_deref()),
@@ -156,6 +176,85 @@ pub fn install_with(folder: Option<PathBuf>) {
     }));
     #[cfg(windows)]
     windows::install_filter();
+}
+
+/// A panic's full report, written by [`Report::write`].
+struct Report {
+    level: Level,
+    thread: Option<String>,
+    location: Option<String>,
+    message: String,
+    backtrace: std::backtrace::Backtrace,
+    context: Option<String>,
+}
+
+impl Report {
+    /// Names the frames (slow: it reads the debug info), writes the entry
+    /// and the dump.
+    fn write(self) {
+        let backtrace = self.backtrace.to_string();
+        let mut text = panic_text(
+            self.thread.as_deref(),
+            self.location,
+            &self.message,
+            &backtrace,
+        );
+        if let Some(context) = &self.context {
+            text.push_str(&caught_note(context));
+        }
+        logger::write(self.level, &text);
+        if let Some(Some(folder)) = FOLDER.get() {
+            if let Some(path) = write_dump(folder, None) {
+                logger::write(
+                    self.level,
+                    &format!("Crash dump written to {}", path.display()),
+                );
+            }
+        }
+    }
+}
+
+enum Job {
+    Report(Box<Report>),
+    Flush(std::sync::mpsc::Sender<()>),
+}
+
+/// The thread that writes caught panics' reports, started with the first.
+fn reporter() -> std::sync::mpsc::Sender<Job> {
+    static SENDER: OnceLock<Mutex<std::sync::mpsc::Sender<Job>>> = OnceLock::new();
+    SENDER
+        .get_or_init(|| {
+            let (sender, jobs) = std::sync::mpsc::channel::<Job>();
+            let spawned = std::thread::Builder::new()
+                .name("crash-report".into())
+                .spawn(move || {
+                    for job in jobs {
+                        match job {
+                            Job::Report(report) => report.write(),
+                            Job::Flush(done) => {
+                                let _ = done.send(());
+                            }
+                        }
+                    }
+                });
+            // Without the thread the receiver is gone, sends fail and the
+            // hook writes the report itself.
+            drop(spawned);
+            Mutex::new(sender)
+        })
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone()
+}
+
+/// Waits (up to five seconds) until every caught panic's report so far is in
+/// the log. Call before the process ends normally, and in tests before
+/// reading the log.
+pub fn flush() {
+    let (done, wait) = std::sync::mpsc::channel();
+    if reporter().send(Job::Flush(done)).is_ok() {
+        let _ = wait.recv_timeout(std::time::Duration::from_secs(5));
+    }
 }
 
 /// What [`catch`] caught: the panic's message and where it happened.
