@@ -207,6 +207,9 @@ pub struct Request {
     /// The `Origin` header, which browsers add to script requests. Empty
     /// when the request came from anything else (a typed URL, curl, a tool).
     pub origin: String,
+    /// The `Sec-Fetch-Site` header, which current browsers add to every
+    /// request (`none` for a typed URL or a bookmark). Empty from tools.
+    pub sec_fetch_site: String,
 }
 
 /// What a buffer holds so far.
@@ -281,6 +284,10 @@ pub fn parse_request(buffer: &[u8]) -> Parsed {
             request.content_sha1 = String::from_utf8_lossy(after_colon(line)).into_owned();
         } else if lower.starts_with(b"origin:") {
             request.origin = String::from_utf8_lossy(after_colon(line)).into_owned();
+        } else if lower.starts_with(b"sec-fetch-site:") {
+            request.sec_fetch_site = String::from_utf8_lossy(after_colon(line))
+                .trim()
+                .to_ascii_lowercase();
         }
     }
 
@@ -480,14 +487,18 @@ pub fn handle(ctx: &CacheContext, request: &Request, peer: IpAddr) -> Response {
     // ---- bypass ----
     if path.ends_with("/bypass") || path == "/bypass" {
         if query.has("on") {
-            // A script on a web page open in this machine's browser also
-            // reaches us from loopback; browsers mark those with Origin, so
-            // they need the token like any other address (DIFFERENCES.md).
+            // A web page open in this machine's browser also reaches us from
+            // loopback, by script, <img>, prefetch or navigation. Only a
+            // request no page started counts as this machine: no Origin, and
+            // Sec-Fetch-Site absent (a tool) or "none" (a typed URL or a
+            // bookmark). Anything else needs the token (DIFFERENCES.md).
             let from = peer.to_string();
-            let peer = if request.origin.is_empty() {
-                peer
-            } else {
+            let started_by_a_page = !request.origin.is_empty()
+                || !matches!(request.sec_fetch_site.as_str(), "" | "none");
+            let peer = if started_by_a_page {
                 IpAddr::from([0, 0, 0, 0])
+            } else {
+                peer
             };
             if ctx.packs.is_throttled(&from) {
                 return Response::json(
