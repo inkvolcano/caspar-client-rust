@@ -1,6 +1,6 @@
 [package]
 name = "caspar-client"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
 description = "CasparCG Client, the application entry (src/Shell)"
@@ -14,6 +14,12 @@ default = []
 # See caspar-ui: template previews in the system web view, and sound.
 webview = ["caspar-ui/webview"]
 audio-out = ["caspar-ui/audio-out"]
+# Everything the C++ client's releases ship: NDI and preview sound, and the
+# HTML template preview. The release workflows build with it; plain builds
+# and CI leave it off so they need no audio or WebKit libraries. NDI itself
+# needs no feature: the runtime is loaded when the client starts, in every
+# build.
+release = ["caspar-ui/playback", "caspar-ui/webview", "caspar-ui/audio-out"]
 
 [dependencies]
 caspar-log = { path = "../caspar-log" }

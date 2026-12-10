@@ -28,6 +28,9 @@ pub enum WindowEvent {
     Status(String, i32, bool),
     /// `RebuildLayoutEvent`.
     RebuildLayout,
+    /// A menu entry switched on or off by one of `MainWindow`'s slots
+    /// ([`crate::host::main_menu::changes_for`]).
+    MenuEnabled(crate::menu::Command, bool),
 }
 
 pub struct Services {
@@ -61,11 +64,14 @@ impl Services {
         let log_days = database.get_configuration_by_name("LogDays").value;
         caspar_log::set_keep_days(log_days.trim().parse().unwrap_or(0));
         let mut core = ClientCore::open(database).map_err(|e| e.to_string())?;
-        let window_events = core
-            .events
-            .subscribe_where(|e| matches!(e, Event::Statusbar(_) | Event::RebuildLayout));
+        let window_events = core.events.subscribe_where(|e| {
+            matches!(e, Event::Statusbar(_) | Event::RebuildLayout)
+                || crate::host::main_menu::is_menu_event(e)
+        });
         let backend = DbBackend::new(core.database.clone());
         let mut settings_services = CoreServices::new(core.events.clone(), core.handle());
+        settings_services.updates =
+            crate::settings_services::updates::UpdateServices::on_database(core.database.clone());
         // The panel is built before any server connects, so it hears every
         // server's first signals.
         let server_status = ServerStatusFeed::new(&core.devices);
@@ -140,10 +146,13 @@ impl Services {
         self.window_events
             .drain()
             .into_iter()
-            .filter_map(|event| match event {
-                Event::Statusbar(s) => Some(WindowEvent::Status(s.message, s.timeout, s.is_error)),
-                Event::RebuildLayout => Some(WindowEvent::RebuildLayout),
-                _ => None,
+            .flat_map(|event| match event {
+                Event::Statusbar(s) => vec![WindowEvent::Status(s.message, s.timeout, s.is_error)],
+                Event::RebuildLayout => vec![WindowEvent::RebuildLayout],
+                other => crate::host::main_menu::changes_for(&other)
+                    .into_iter()
+                    .map(|(command, on)| WindowEvent::MenuEnabled(command, on))
+                    .collect(),
             })
             .collect()
     }

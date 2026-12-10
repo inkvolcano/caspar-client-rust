@@ -10,6 +10,12 @@ use caspar_commands::Command;
 use crate::item::{GatewayProps, RundownCommand};
 
 impl RundownCommand for Command {
+    fn allow_remote_triggering(&self) -> bool {
+        self.base().allow_remote_triggering()
+    }
+    fn remote_trigger_id(&self) -> &str {
+        self.base().remote_trigger_id()
+    }
     fn channel(&self) -> i32 {
         self.base().channel()
     }
@@ -155,6 +161,16 @@ mod tests {
 
     fn movie() -> Command {
         Command::for_item_type("MOVIE").unwrap()
+    }
+
+    #[test]
+    fn remote_triggering_is_read_from_the_command() {
+        let mut command = Command::for_item_type("MOVIE").unwrap();
+        assert!(!RundownCommand::allow_remote_triggering(&command));
+        command.base_mut().set_allow_remote_triggering(true);
+        command.base_mut().set_remote_trigger_id("open");
+        assert!(RundownCommand::allow_remote_triggering(&command));
+        assert_eq!(RundownCommand::remote_trigger_id(&command), "open");
     }
 
     #[test]

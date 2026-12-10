@@ -16,8 +16,8 @@ use caspar_core::events::Event;
 use caspar_panel_rundown::keys::KeyCommand;
 use caspar_panel_rundown::menus::{ContextCommand, RundownCommand as MenuCommand};
 use caspar_panel_rundown::model::{
-    DisplaySettings, DragPayload, Group, ItemId as ViewId, Pane, RundownAction, RundownItem,
-    RundownTab, RundownView, SplitOrientation, TabId as ViewTab,
+    DisplaySettings, DragPayload, Gateway, Group, ItemId as ViewId, Pane, RundownAction,
+    RundownItem, RundownTab, RundownView, SplitOrientation, TabId as ViewTab,
 };
 use caspar_panel_rundown::RundownViewModel;
 use caspar_rundown::{
@@ -111,6 +111,9 @@ pub struct CoreRundownVm {
     closed: Vec<TabId>,
     focus: Option<TabId>,
     playout: Vec<PlayoutRequest>,
+    /// Rows clicked or selected from the panel, counted: a click on the row
+    /// that is already current still counts (`itemClicked`).
+    selects: u64,
 }
 
 impl Default for CoreRundownVm {
@@ -146,6 +149,7 @@ impl CoreRundownVm {
             closed: Vec::new(),
             focus: None,
             playout: Vec::new(),
+            selects: 0,
         };
         vm.settle();
         vm
@@ -505,6 +509,13 @@ impl CoreRundownVm {
         std::mem::take(&mut self.shell_commands)
     }
 
+    /// How many times a row was selected from the panel, a click on the
+    /// current row included: the Inspector sends the selection again on one
+    /// (`RundownTreeWidget::itemClicked`).
+    pub fn select_count(&self) -> u64 {
+        self.selects
+    }
+
     /// The status bar messages since the last call.
     pub fn take_messages(&mut self) -> Vec<String> {
         std::mem::take(&mut self.messages)
@@ -567,6 +578,27 @@ impl CoreRundownVm {
         row.note = c.base().note().to_string();
         if !item.color.is_empty() {
             row.color = item.color.clone();
+        }
+        if let Some(g) = RundownCommand::gateway(c) {
+            use chrono::Timelike;
+            let now = chrono::Local::now().time();
+            let now_ms = now.num_seconds_from_midnight() * 1000 + now.nanosecond() / 1_000_000;
+            let (exits, selected_exit) =
+                rundown.gateway_exit_buttons(id, now_ms).unwrap_or_default();
+            // `setupGatewayBadge`'s colour per gateway type.
+            let badge_color = match item.type_name.as_str() {
+                "AUTOPLAYGATEWAY" => "rgba(0, 150, 136, 220)",
+                "COMMANDGATEWAY" => "rgba(180, 100, 40, 220)",
+                _ => "rgba(100, 80, 180, 220)",
+            };
+            row.gateway = Some(Gateway {
+                is_exit: g.is_exit,
+                badge_color: badge_color.to_string(),
+                exit_label: g.exit_label.clone(),
+                gateway_id: g.gateway_id.clone(),
+                exits,
+                selected_exit,
+            });
         }
         if item.is_group() {
             row.group = Some(Group {
@@ -926,6 +958,7 @@ impl RundownViewModel for CoreRundownVm {
                 let tab = self.tab_of(tab);
                 if let Some(id) = self.id_of(tab, item) {
                     self.select(tab, id, toggle, extend);
+                    self.selects += 1;
                 }
             }
             RundownAction::SetExpanded {
@@ -979,7 +1012,7 @@ impl RundownViewModel for CoreRundownVm {
                         }
                     }
                     DragPayload::LibraryItem(_) => self.waits("Dropping Library items"),
-                    DragPayload::ImageFile(_) => {}
+                    DragPayload::ImageFile(_) | DragPayload::LibraryData(_) => {}
                 }
             }
             RundownAction::SetReferenceImage { .. } => self.waits("Reference images"),
@@ -1002,6 +1035,20 @@ impl RundownViewModel for CoreRundownVm {
                     }
                 }
             }
+            RundownAction::SelectGatewayExit { tab, item, label } => {
+                let tab = self.tab_of(tab);
+                if let Some(id) = self.id_of(tab, item) {
+                    if let Some(r) = self.rundown_of_mut(tab) {
+                        r.select_gateway_exit(id, &label);
+                    }
+                }
+            }
+            RundownAction::ReturnToEntrance { tab, gateway_id } => {
+                if let Some(r) = self.rundown_of_mut(TabId(tab.0)) {
+                    r.focus_jump_to_entrance(&gateway_id);
+                }
+            }
+            RundownAction::AddTemplateData { .. } => self.waits("Stored data on a template row"),
             RundownAction::SelectTab { pane, index } => {
                 self.workspace.set_focused_pane(pane_of(pane));
                 self.workspace.select_tab_index(pane_of(pane), index);
