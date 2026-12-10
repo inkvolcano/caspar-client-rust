@@ -112,7 +112,7 @@ pub enum AppItem {
     Separator,
     /// Services, the system's submenu.
     Services,
-    /// "Hide <app>", Cmd+H.
+    /// "Hide \<app\>", Cmd+H.
     Hide(String),
     /// "Hide Others", Opt+Cmd+H.
     HideOthers,

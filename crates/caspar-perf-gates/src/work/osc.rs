@@ -69,7 +69,7 @@ pub fn subscribed() -> Vec<String> {
         .collect()
 }
 
-/// One frame's messages, in bundles of at most [`DATAGRAM`] bytes.
+/// One frame's messages, in bundles of at most `DATAGRAM` bytes.
 pub fn frame_datagrams(paths: &[String], frame: i32) -> Vec<Vec<u8>> {
     let mut datagrams = Vec::new();
     let mut open: Option<OutboundPacketStream> = None;
