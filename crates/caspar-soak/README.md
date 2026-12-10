@@ -20,8 +20,8 @@ Start it by hand from the Actions tab with another duration (up to GitHub's
 |---|---|
 | Server | `caspar-soak fake-server`, a child process, so its memory and sockets are not counted. Answers AMCP like a 2.4 server: `PLAY`, `LOADBG ... AUTO` (the next clip takes over when the current one ends), `STOP`, `CLEAR`, `VERSION`, `INFO`, `CLS`, `TLS`, `DATA LIST`, `THUMBNAIL LIST/RETRIEVE`. One Library clip and two thumbnails change on every refresh, so the Library always has work, while the lists keep their size. |
 | Managers | Started in `Shell/Main.cpp`'s order on the runtime `ClientCore` makes: `EventManager`, GPI (`GpiRuntime`), `LibraryManager`, `DeviceManager` with a real `AmcpDevice`, `OscDeviceManager`, `OscWebSocketManager`. |
-| Rundown | A `caspar_rundown::Rundown` with two groups on AutoPlay and Loop (movies, stills, a collapsed group played as a batch) on two channels, and a still the GPI box fires. The `soak-rundown` thread is the window's frame loop: it feeds the rundown OSC, GPI pulses and the time, and turns its `Execute` effects into AMCP. |
-| OSC | The fake server sends a bundle every 20 ms (50 Hz): per channel the frame rate, eight dBFS meters and the volume; per playing layer name, time, clip, paused and loop. Every movie item subscribes to its layer's name and time while it plays, as its widget does, and unsubscribes when it is gone. A movie reports when OSC shows it running, and again near its end when the rundown asks. |
+| Rundown | The soak rundown as rundown XML, opened into `Rundown<Command>` and played by the client's on-air engine (`caspar_onair::OnAir`): two groups on AutoPlay and Loop (movies, stills with durations, a collapsed group played as a batch) on two channels, and a still the GPI box fires. The engine builds every AMCP line and runs every timer. The `soak-rundown` thread is the window's frame loop: it hands OSC to the movie rows, GPI pulses to the rundown, and drains what the engine reports. |
+| OSC | The fake server sends a bundle every 20 ms (50 Hz): per channel the frame rate, eight dBFS meters and the volume; per playing layer name, time, clip, paused and loop. Every movie row subscribes to its layer's time, clip, frame rate and name for as long as it exists, as its widget does; the engine starts the next item from those reports. |
 | GPI | An in-memory GPI box on the client's serial-port seam: it answers keep-alives and port counts, and every 2 s raises input 1 (Play) or 0 (Stop) by turns. |
 | Library | A `RefreshLibraryEvent` every 30 s. |
 | Latency | A `PING soak-<n>` every 250 ms, timed from the write to the reply event. |
@@ -59,8 +59,5 @@ trend the verdict judged.
 
 ## Not covered
 
-The window itself (egui, the panels, their per-frame allocation) and the item
-widgets' own command building: the rundown's `Execute` effects are turned into
-`PLAY`/`LOADBG`/`STOP` here, by a stand-in for the item layer. When the on-air
-crate (`caspar-onair`) is merged, the driver should use it instead, and the
-soak will cover that layer too.
+The window itself (egui, the panels and their per-frame allocation). The
+frame loop here does what `app.rs` does for the rundown, minus drawing.

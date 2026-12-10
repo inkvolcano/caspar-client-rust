@@ -852,11 +852,11 @@ dependencies = [
 name = "caspar-soak"
 version = "0.1.0"
 dependencies = [
- "caspar-amcp",
- "caspar-common",
+ "caspar-commands",
  "caspar-core",
  "caspar-db",
  "caspar-gpi",
+ "caspar-onair",
  "caspar-osc",
  "caspar-rundown",
  "tempfile",
