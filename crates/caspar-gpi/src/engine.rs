@@ -39,18 +39,31 @@ pub enum DeviceEvent {
     /// the device starts, before anything else.
     Connection(bool),
     /// A GPI port set up with [`Engine::setup_gpi_pulse`] saw its edge.
-    GpiPulse { port: i32 },
+    GpiPulse {
+        /// The GPI port, from 0.
+        port: i32,
+    },
     /// A GPI port set up with [`Engine::setup_gpi_tally`] reported a level.
-    GpiTally { port: i32, on: bool },
+    GpiTally {
+        /// The GPI port, from 0.
+        port: i32,
+        /// The level, already inverted for an off level of high.
+        on: bool,
+    },
     /// The box reported a level on a port nobody listens to. The original
     /// prints "Unsubsribed GPI event on port N" to stdout.
-    UnsubscribedGpi { port: i32 },
+    UnsubscribedGpi {
+        /// The GPI port, from 0.
+        port: i32,
+    },
 }
 
 /// Which port count.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CountKind {
+    /// Inputs (`get_num_gpi_ports`).
     Gpi,
+    /// Outputs (`get_num_gpo_ports`).
     Gpo,
 }
 
@@ -73,10 +86,15 @@ pub enum Action {
     CountKnown(CountKind, i32),
 }
 
+/// Where the connection to the box is (the original's `connected_`
+/// and handshake flags).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConnState {
+    /// No port open, or the box stopped answering.
     Disconnected,
+    /// The port is open and the handshake was sent; no answer yet.
     Handshake,
+    /// The box answered and keep-alives are flowing.
     Connected,
 }
 
@@ -174,6 +192,7 @@ impl Default for Engine {
 }
 
 impl Engine {
+    /// An engine for a box not yet connected; call [`Engine::start`].
     pub fn new() -> Self {
         Engine {
             state: ConnState::Disconnected,
@@ -199,6 +218,7 @@ impl Engine {
         self.actions.push_back(Action::Open);
     }
 
+    /// Where the connection is now.
     pub fn state(&self) -> ConnState {
         self.state
     }

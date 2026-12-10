@@ -17,6 +17,7 @@ pub mod mock;
 pub mod panels;
 pub mod pending_common;
 pub mod shell;
+pub mod shortcuts;
 pub mod theme;
 
 pub use app::{run, CasparApp, Options};

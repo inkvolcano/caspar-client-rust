@@ -1,0 +1,12 @@
+diff --git a/CHANGES.md b/CHANGES.md
+--- a/CHANGES.md
++++ b/CHANGES.md
++## Not a heading: before the first hunk
+@@ -1,2 +1,6 @@
++Added before any section heading.
+ # Changelog
++## Empty
++
++## Blank Only
++   
+ 

@@ -1,0 +1,43 @@
+# caspar-panel-settings: deliberate differences
+
+Where the port does not do exactly what `SettingsDialog`, `DeviceDialog`,
+`ImportDeviceDialog`, `OscOutputDialog`, `ServerConfigDialog`,
+`LayoutEditorWidget`, `LayoutPresetBar`, `AboutDialog`, `HelpDialog`,
+`WhatsNewDialog` and `SimpleIconDialog` do, and why.
+
+## Behaviour
+
+- **Name fields filter `,` and `:` however the text arrives.** The original's
+  validator only filters typing; a pasted name could carry them. Both
+  characters break the device and OSC output lists that are stored joined.
+- **Dialogs are egui modals and windows**, not nested event loops. Questions
+  (`QMessageBox`) are state machines answered on a later frame; nothing a
+  question guards runs until it is answered, as before.
+- **Settings rows are data** (`catalog::ROWS`). The original finds rows by
+  walking the widget tree for search, changed marks and Reset Section; here
+  all three read the same table. Texts, defaults, ranges and tooltips are the
+  original's.
+- **Hotkeys are captured on a button** ("Press a key...") instead of
+  `QKeySequenceEdit`. The stored text is `QKeySequence::toString()` form
+  (`Ctrl+Alt+Shift+Meta+Key`). Esc keeps the old value, Backspace clears it.
+- **The OSC input ports, Stream port and Repository port** write their default
+  when left empty, as the original's slots do, on losing focus rather than on
+  `editingFinished`.
+- **A first OK on a fresh database rebuilds the layout once**: the layout
+  editors write their default keys, as `saveToConfig` does in the original.
+
+## Look
+
+- About says "Based on egui" where the original names its Qt version.
+- What's New renders the release notes as simplified HTML blocks (headings,
+  paragraphs, list items), not a full `QTextBrowser`.
+- The Templates intro is shown without its bold markup.
+- Colour pickers are egui's, not `QColorDialog`; the stored text is still
+  `QColor::name(HexArgb)` form, `#aarrggbb` in lower case.
+
+## Kept on purpose
+
+- Importing servers keeps boost `property_tree`'s blank entries: comments and
+  attributes under `<servers>` become blank devices, as in the original.
+- `SheetsWarmSpacingMs` set to 0 reads back as 1500 (the original's
+  `toInt() > 0 ? ... : 1500`), even though the spin box allows 0.

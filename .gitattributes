@@ -1,2 +1,4 @@
 # Golden files are compared byte for byte; never convert their line endings.
 **/tests/golden/** -text
+# Seed databases and golden hashes of caspar-db's compatibility test (oracle/db).
+crates/caspar-db/tests/compat/** -text linguist-generated

@@ -1,0 +1,29 @@
+diff --git a/CHANGES.md b/CHANGES.md
+--- a/CHANGES.md
++++ b/CHANGES.md
+@@ -1,14 +1,14 @@
+ # Changelog
+ 
++## Moved Up
++
++- moved line one
++- moved line two
++- genuinely new line
++
++---
++
+ ## Stays
+ 
+ - stays
+ 
+ ---
+ 
+-## Moved Up
+-
+-- moved line one
+-- moved line two
+-
+----
+-
++- orphan added line before any heading would be dropped? no, it is under Stays
+\ No newline at end of file
