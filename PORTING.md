@@ -47,7 +47,7 @@ order the work happens in, and states the rules the port follows.
 | `Widgets/Rundown` (autoplay, groups, timing) | 42,294 | `caspar-rundown` + `caspar-ui` | logic split out of the widgets first |
 | `Widgets/Inspector` | 11,103 | `caspar-ui` | |
 | `Widgets/Library`, other panels and dialogs | ~50,000 | `caspar-ui` | egui_dock panels |
-| `Shell/` | 607 | `caspar-client` (bin) | application entry |
+| `Shell/` | 607 | `caspar-client` (bin) | application entry; window shell, layout, themes in `caspar-ui` |
 | `Push/` | 2,355 | `caspar-push` (bin) | the push/assignments tool |
 | `Tests/`, `tools/test-*` | 1,647 + ~60 suites | tests in each crate + `oracle/` | |
 
@@ -80,6 +80,21 @@ Each step is one or more reviewable pull requests.
 - Where the original would index past the end of a malformed server reply
   (for example a `THUMBNAIL LIST` line with no size), the port skips the line
   instead of crashing.
+- Layout spans (`caspar-ui`, `MainWindow::rebuildLayout`): when a panel
+  spanning to the right runs into the main column, the C++ fills the rest of the
+  span leftwards with a loop that counts `i++` instead of `i--`, so it covered
+  its own column twice (a grid wider than the group) and could index past the
+  end of the column list. The port walks left as intended.
+- Layout spans: the same spanning panel listed in two side columns made the C++
+  advance the wrong column's cursor and loop forever while building the window.
+  The port advances the column the panel was found in, which is what the C++
+  does in every case that does not hang.
+- Layout spans: span panels at the same position in different columns were put
+  in order by `std::sort`, which may reorder equals; the port keeps them in
+  column order.
+- File > Open Recent Rundown: the C++ ignored any recent path containing
+  "Clear", because it told the Clear Menu entry apart by its text. The port
+  tells them apart by entry.
 
 ## Working in parallel
 
