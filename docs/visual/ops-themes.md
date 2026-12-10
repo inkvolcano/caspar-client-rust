@@ -116,8 +116,8 @@ of an open pull request, so this item does not change them too:
   `:checked`, but that image is a white tick (every pixel 255, 255, 255). So
   Find and Replace's "Item labels", "Template field values" and "Operator
   notes" show as empty boxes in Light, though they are ticked. The Rust
-  client shows the ticks. Matching it would hide the state from the operator,
-  so this needs a decision.
+  client shows the ticks. nick chose to keep the visible tick (C++ known
+  issue 98, difference `ui/light-check-box-tick-shows`).
 - The C++ Simple Mode grab can show an earlier, narrower grid and the "No
   items flagged" hint faintly behind the final one. This comes from the
   harness: it calls `refresh()` and grabs before the old cells' `deleteLater`
