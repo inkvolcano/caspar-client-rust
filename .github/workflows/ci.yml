@@ -54,7 +54,7 @@ jobs:
             libx11-dev libxcursor-dev libxrandr-dev libxi-dev \
             libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev \
             libgl1-mesa-dev libegl1-mesa-dev libgl1-mesa-dri \
-            xvfb
+            xvfb fonts-dejavu-core fonts-noto-color-emoji
 
       - uses: dtolnay/rust-toolchain@stable
         with:
