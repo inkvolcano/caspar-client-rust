@@ -28,17 +28,28 @@
 //!   and from the shell's mock data otherwise. Template function scans, the
 //!   template text and OGraf manifests are read from disk with caspar-common's
 //!   rules.
+//! - **Network.** The Media line asks the server's media scanner through the
+//!   Ops host's `MediaInfoClient` (port per `ServerConfigFile::scannerPort`),
+//!   "From Preview" runs caspar-preview's `ReferenceCapture` on the Preview
+//!   panels' services, NDI sources come from `NDI LIST` ([`ndi_list`]), and
+//!   the expected-row box reads through the Sheets panel's resolver; all are
+//!   linked once by `HostedPanels::new` ([`InspectorLinks`]).
 
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::{mpsc, Arc, Mutex};
 
 use caspar_commands::Command;
-use caspar_common::{ograf_manifest, template_scan, time_trigger_rules};
+use caspar_common::{
+    ndi_input_rules, ograf_manifest, reference_image, template_scan, time_trigger_rules,
+};
 use caspar_core::{Event, Subscription};
+use caspar_ops::media_info_client::{self, FetchRequest, Lookup, MediaInfoClient};
 use caspar_panel_inspector::command_props;
 use caspar_panel_inspector::deps::{
     DeviceInfo, FormatInfo, InspectorEvent, InspectorHost, ItemId as PanelId, ItemKind,
-    LibraryItem, ListKind, OgrafField, OgrafManifest, PlayoutType, TemplateScanRead, Value,
+    LibraryItem, ListKind, MediaInfo, OgrafField, OgrafManifest, Pending, PlayoutType,
+    SheetConnection, SheetRowsOrigin as PanelSheetRowsOrigin, SheetSource, TemplateScanRead, Value,
 };
 use caspar_panel_inspector::panel::InspectorPanel;
 use caspar_panel_inspector::section::{Ctx, Section, Selection};
@@ -46,10 +57,15 @@ use caspar_panel_inspector::simple_inspector::SimpleInspector;
 use caspar_panel_inspector::undo::{
     is_undo_or_redo, step_description, take_probed, InspectorUndo, TreeId, UndoTarget,
 };
+use caspar_preview::reference_capture::ReferenceCapture;
+use caspar_preview::services::Services as PreviewServices;
 use caspar_rundown::{BasicCommand, ItemId, RundownCommand};
+use caspar_sheets::resolver::SheetDataResolver;
+use caspar_sheets::rows::{SheetRow, SheetRowsOrigin, Source as SheetsSource};
 use chrono::Timelike;
 use eframe::egui;
 
+use crate::host::ops::ShellDevices;
 use crate::hosted::ShellHost;
 use crate::rundown_vm::CoreRundownVm;
 use crate::shell::StatusMessage;
@@ -217,9 +233,8 @@ pub struct InspectorHosting {
     generation: u64,
     /// The Library's selections, from the bus (with a running client).
     library: Option<Subscription<Event>>,
-    /// Invoke and Update asked for by the Inspector, for the play wiring.
-    playout: Vec<PlayoutType>,
-    scans: template_scan::Cache,
+    /// What the [`Bridge`] works with between frames.
+    kept: Kept,
 }
 
 impl InspectorHosting {
@@ -230,17 +245,23 @@ impl InspectorHosting {
         }
     }
 
+    /// Points the Inspector at the media scanner client, the Preview's
+    /// services and the Sheets resolver the shell runs.
+    pub fn link(&mut self, links: InspectorLinks) {
+        self.kept.links = links;
+    }
+
     /// `ExecutePlayoutEvent`s the Inspector fired (Invoke from the invoke
     /// list, Update from the template data), oldest first. Each is for the
     /// rundown's current row.
     pub fn take_playout_requests(&mut self) -> Vec<PlayoutType> {
-        std::mem::take(&mut self.playout)
+        std::mem::take(&mut self.kept.playout)
     }
 
     /// Requests nothing took since the last frame are reported, not kept:
     /// until the play wiring takes them, Invoke and Update only say so.
     fn report_unclaimed(&mut self, shell: &mut ShellHost<'_>) {
-        for playout in self.playout.drain(..) {
+        for playout in self.kept.playout.drain(..) {
             let what = match playout {
                 PlayoutType::Invoke => "Invoke",
                 _ => "Update",
@@ -257,8 +278,8 @@ impl InspectorHosting {
         self.report_unclaimed(shell);
         let ctx = ui.ctx().clone();
         let mut undo = std::mem::take(&mut self.undo);
-        let (mut playout, mut scans) = self.take_bridge_state();
-        let mut bridge = Bridge::new(vm, shell, &mut playout, &mut scans, Some(ctx));
+        let mut kept = std::mem::take(&mut self.kept);
+        let mut bridge = Bridge::new(vm, shell, &mut kept, Some(ctx));
         self.sync(&mut undo, &mut bridge);
         bridge.undo = Some(undo);
         self.panel.ui(ui, &mut bridge);
@@ -267,17 +288,7 @@ impl InspectorHosting {
             undo.field_event(event, &mut bridge);
         }
         self.undo = undo;
-        self.playout = playout;
-        self.scans = scans;
-    }
-
-    /// What a [`Bridge`] borrows, taken out for the frame so the panels can
-    /// be borrowed beside it.
-    fn take_bridge_state(&mut self) -> (Vec<PlayoutType>, template_scan::Cache) {
-        (
-            std::mem::take(&mut self.playout),
-            std::mem::take(&mut self.scans),
-        )
+        self.kept = kept;
     }
 
     /// The Simple Mode inspector, for one frame.
@@ -290,8 +301,8 @@ impl InspectorHosting {
         self.report_unclaimed(shell);
         let ctx = ui.ctx().clone();
         let mut undo = std::mem::take(&mut self.undo);
-        let (mut playout, mut scans) = self.take_bridge_state();
-        let mut bridge = Bridge::new(vm, shell, &mut playout, &mut scans, Some(ctx));
+        let mut kept = std::mem::take(&mut self.kept);
+        let mut bridge = Bridge::new(vm, shell, &mut kept, Some(ctx));
         self.sync(&mut undo, &mut bridge);
         self.undo = undo;
         let selection = bridge.selection();
@@ -305,8 +316,7 @@ impl InspectorHosting {
         for event in out {
             bridge.emit(event);
         }
-        self.playout = playout;
-        self.scans = scans;
+        self.kept = kept;
     }
 
     /// Hands the Library's and the rundown's selections to both panels, and
@@ -448,12 +458,180 @@ struct Sent {
 /// the Inspector was pointed elsewhere in between.
 const RESEND_MS: i64 = 500;
 
+/// What the [`Bridge`] works with between frames, taken out of
+/// [`InspectorHosting`] for each frame so the panels can be borrowed beside it.
+#[derive(Default)]
+pub struct Kept {
+    /// Invoke and Update asked for by the Inspector, for the play wiring.
+    playout: Vec<PlayoutType>,
+    scans: template_scan::Cache,
+    links: InspectorLinks,
+    waits: Waits,
+}
+
+/// The parts of the shell the Inspector asks besides the rundown and the
+/// database: set once by `HostedPanels::new` ([`InspectorHosting::link`]).
+#[derive(Clone, Default)]
+pub struct InspectorLinks {
+    /// `MediaInfoClient::getInstance()`: the one the Ops host forgets on a
+    /// Library refresh.
+    pub media_info: Option<Arc<Mutex<MediaInfoClient>>>,
+    /// What the Preview panels run on: servers' `casparcg.config`, NDI and
+    /// the settings a reference capture reads.
+    pub preview: Option<PreviewServices>,
+    /// `SheetDataResolver` and `SheetsProjectRegistry`, with the runtime the
+    /// row fetches run on.
+    pub sheets: Option<SheetsLink>,
+}
+
+/// The Sheets panel's resolver, as the Inspector's expected-row box uses it.
+#[derive(Clone)]
+pub struct SheetsLink {
+    pub resolver: SheetDataResolver,
+    pub runtime: Option<tokio::runtime::Handle>,
+}
+
+type SheetAnswer = Result<(Vec<SheetRow>, SheetRowsOrigin), String>;
+/// A scanner reply: status and body, or `None` when nothing answered.
+type ScannerReply = Option<(u16, Vec<u8>)>;
+/// Sources, problem.
+type NdiAnswer = (Vec<String>, String);
+
+/// Answers being worked on: each is polled by the panel until it is ready.
+#[derive(Default)]
+struct Waits {
+    /// Scanner fetches by `MediaInfoClient` key.
+    media: HashMap<String, (FetchRequest, mpsc::Receiver<ScannerReply>)>,
+    /// `ServerConfigFile::scannerPort`'s memory: device -> (when, port).
+    scanner_ports: HashMap<String, (i64, u16)>,
+    /// The reference capture running, for (server, item channel).
+    capture: Option<((String, i32), ReferenceCapture)>,
+    /// The `NDI LIST` query running, for (address, port).
+    ndi: Option<((String, i32), mpsc::Receiver<NdiAnswer>)>,
+    /// Row fetches by request id.
+    sheet_rows: HashMap<String, mpsc::Receiver<SheetAnswer>>,
+}
+
+/// `NdiSourceQuery`'s time limit.
+const NDI_QUERY_MS: u64 = 5000;
+/// How long `scannerPort` trusts what it read.
+const SCANNER_PORT_KEEP_MS: i64 = 60_000;
+
+/// `NdiSourceQuery::ask`: `NDI LIST` on the server's AMCP port, answered with
+/// the sources or why there are none.
+pub fn ndi_list(address: &str, port: i32) -> (Vec<String>, String) {
+    use std::io::{Read, Write};
+    use std::net::{TcpStream, ToSocketAddrs};
+    use std::time::{Duration, Instant};
+
+    let deadline = Instant::now() + Duration::from_millis(NDI_QUERY_MS);
+    let late = || {
+        (
+            Vec::new(),
+            "The server did not answer within 5 seconds.".to_string(),
+        )
+    };
+    let unreachable = |why: String| (Vec::new(), format!("Could not reach the server: {why}"));
+    let Ok(port) = u16::try_from(port) else {
+        return unreachable("Invalid port".into());
+    };
+    let addresses = match (address, port).to_socket_addrs() {
+        Ok(found) => found.collect::<Vec<_>>(),
+        Err(_) => return unreachable("Host not found".into()),
+    };
+    let Some(target) = addresses.first() else {
+        return unreachable("Host not found".into());
+    };
+    let left = || deadline.saturating_duration_since(Instant::now());
+    let mut stream = match TcpStream::connect_timeout(target, left()) {
+        Ok(stream) => stream,
+        Err(e) if e.kind() == std::io::ErrorKind::TimedOut => return late(),
+        Err(e) => return unreachable(socket_error(&e)),
+    };
+    if let Err(e) = stream.write_all(b"NDI LIST\r\n") {
+        return unreachable(socket_error(&e));
+    }
+    let mut reply = Vec::new();
+    let mut buffer = [0u8; 4096];
+    loop {
+        let wait = left();
+        if wait.is_zero() {
+            return late();
+        }
+        let _ = stream.set_read_timeout(Some(wait));
+        match stream.read(&mut buffer) {
+            Ok(0) => {
+                return unreachable("The remote host closed the connection".into());
+            }
+            Ok(n) => {
+                reply.extend_from_slice(&buffer[..n]);
+                let text = qtcompat::utf8::from_utf8(&reply);
+                if !ndi_input_rules::reply_complete(&text) {
+                    continue;
+                }
+                return if text.starts_with("200") {
+                    (ndi_input_rules::parse_list(&text), String::new())
+                } else {
+                    (
+                        Vec::new(),
+                        "The server could not list NDI sources. Its NDI runtime may be missing, or the server is older than 2.4.".to_string(),
+                    )
+                };
+            }
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                ) =>
+            {
+                return late()
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return unreachable(socket_error(&e)),
+        }
+    }
+}
+
+/// `QAbstractSocket::errorString()` for the errors a query meets.
+fn socket_error(e: &std::io::Error) -> String {
+    use std::io::ErrorKind;
+    match e.kind() {
+        ErrorKind::ConnectionRefused => "Connection refused".into(),
+        ErrorKind::ConnectionReset | ErrorKind::ConnectionAborted => {
+            "The remote host closed the connection".into()
+        }
+        ErrorKind::HostUnreachable | ErrorKind::NetworkUnreachable => "Network unreachable".into(),
+        _ => "Unknown error".into(),
+    }
+}
+
+/// What the panel's freshness line reads from where the rows came from.
+fn panel_origin(origin: SheetRowsOrigin, now_ms: i64) -> PanelSheetRowsOrigin {
+    let cached_at = origin
+        .cached_at_ms
+        .and_then(chrono::DateTime::from_timestamp_millis)
+        .map(|at| at.with_timezone(&chrono::Local));
+    PanelSheetRowsOrigin {
+        source: match origin.source {
+            SheetsSource::Memory => SheetSource::Memory,
+            SheetsSource::Cache => SheetSource::Cache,
+            SheetsSource::Sheet => SheetSource::Sheet,
+            SheetsSource::Proxy => SheetSource::Proxy,
+        },
+        // `cachedAt.secsTo(now)`: whole seconds, rounded towards zero.
+        age_seconds: origin.cached_at_ms.map(|at| (now_ms - at) / 1000),
+        cached_at_text: cached_at
+            .map(|at| at.format("%Y-%m-%d %H:%M:%S").to_string())
+            .unwrap_or_default(),
+        columns: origin.columns,
+    }
+}
+
 /// The shell as the Inspector's host, for one frame.
 pub struct Bridge<'a, 'b> {
     vm: &'a mut CoreRundownVm,
     shell: &'a mut ShellHost<'b>,
-    playout: &'a mut Vec<PlayoutType>,
-    scans: &'a mut template_scan::Cache,
+    kept: &'a mut Kept,
     ctx: Option<egui::Context>,
     /// Panel ids to rundown ids. Rows are numbered for the rundown's life,
     /// so the map is rebuilt only when the rows may have changed.
@@ -467,8 +645,7 @@ impl<'a, 'b> Bridge<'a, 'b> {
     pub fn new(
         vm: &'a mut CoreRundownVm,
         shell: &'a mut ShellHost<'b>,
-        playout: &'a mut Vec<PlayoutType>,
-        scans: &'a mut template_scan::Cache,
+        kept: &'a mut Kept,
         ctx: Option<egui::Context>,
     ) -> Self {
         let ids = vm
@@ -481,8 +658,7 @@ impl<'a, 'b> Bridge<'a, 'b> {
         Bridge {
             vm,
             shell,
-            playout,
-            scans,
+            kept,
             ctx,
             ids,
             undo: None,
@@ -585,6 +761,44 @@ impl<'a, 'b> Bridge<'a, 'b> {
         if !self.vm.rundown().has_edit_capture() {
             self.open_capture();
         }
+    }
+
+    /// `ServerConfigFile::scannerPort`: the server's own `casparcg.config`
+    /// (amcp/media-server/port), else Settings' ScannerPort, else 8000; read
+    /// again after a minute.
+    fn scanner_port(&mut self, device: &str) -> u16 {
+        let now = self.shell.now.timestamp_millis();
+        if let Some(&(at, port)) = self.kept.waits.scanner_ports.get(device) {
+            if now - at < SCANNER_PORT_KEEP_MS {
+                return port;
+            }
+        }
+        let valid = |port: i32| (1..=65535).contains(&port);
+        let mut port = self
+            .kept
+            .links
+            .preview
+            .as_ref()
+            .and_then(|p| p.server_config.load(device))
+            .map(|root| qt_to_int(&root.value("amcp/media-server/port")))
+            .unwrap_or(0);
+        if !valid(port) {
+            port = qt_to_int(&self.config("ScannerPort"));
+        }
+        let port = if valid(port) {
+            port as u16
+        } else {
+            media_info_client::SCANNER_PORT
+        };
+        self.kept
+            .waits
+            .scanner_ports
+            .insert(device.to_string(), (now, port));
+        port
+    }
+
+    fn sheets(&self) -> Option<&SheetsLink> {
+        self.kept.links.sheets.as_ref()
     }
 
     fn services(&self) -> Option<&crate::services::Services> {
@@ -734,7 +948,7 @@ impl InspectorHost for Bridge<'_, '_> {
             }
             InspectorEvent::Preview => self.vm.edit(|r| r.preview_event()),
             InspectorEvent::Statusbar(text, timeout) => self.status(text, timeout),
-            InspectorEvent::ExecutePlayout(playout) => self.playout.push(playout),
+            InspectorEvent::ExecutePlayout(playout) => self.kept.playout.push(playout),
             // The rows draw their channel, layer and auto play from the
             // command, which the write already changed.
             InspectorEvent::ChannelChanged(_)
@@ -778,7 +992,7 @@ impl InspectorHost for Bridge<'_, '_> {
             return TemplateScanRead::Missing;
         }
         let stamp = template_scan::FileStamp::of(file);
-        if let Some(functions) = self.scans.lookup(path, &stamp) {
+        if let Some(functions) = self.kept.scans.lookup(path, &stamp) {
             return TemplateScanRead::Cached(functions.to_vec());
         }
         if !force && !template_scan::scan_on_selection(stamp.size) {
@@ -792,7 +1006,7 @@ impl InspectorHost for Bridge<'_, '_> {
 
     fn remember_template_functions(&mut self, path: &str, functions: &[String]) {
         let stamp = template_scan::FileStamp::of(Path::new(path));
-        self.scans.remember(path, &stamp, functions.to_vec());
+        self.kept.scans.remember(path, &stamp, functions.to_vec());
     }
 
     fn template_skipped_notice(&self, bytes: i64) -> String {
@@ -835,6 +1049,191 @@ impl InspectorHost for Bridge<'_, '_> {
         self.shell.now.timestamp_millis()
     }
 
+    fn media_info(&mut self, device: &str, name: &str, still: bool) -> Pending<Option<MediaInfo>> {
+        let Some(client) = self.kept.links.media_info.clone() else {
+            return Pending::Ready(None);
+        };
+        let now = self.now_millis();
+        let port = self.scanner_port(device);
+        let devices = ShellDevices(self.shell.services);
+        let lookup = lock(&client).request(&devices, port, device, name, still, now);
+        let request = match lookup {
+            Lookup::Done { text, known } => return Pending::Ready(Some(MediaInfo { text, known })),
+            Lookup::Fetch(request) => request,
+        };
+        let (_, answer) = self
+            .kept
+            .waits
+            .media
+            .entry(request.key.clone())
+            .or_insert_with(|| {
+                let (send, answer) = mpsc::channel();
+                let fetch = request.clone();
+                std::thread::spawn(move || {
+                    let _ = send.send(media_info_client::fetch(&fetch));
+                });
+                (request.clone(), answer)
+            });
+        let result = match answer.try_recv() {
+            Ok(result) => result.ok_or(()),
+            Err(mpsc::TryRecvError::Empty) => return Pending::Waiting,
+            Err(mpsc::TryRecvError::Disconnected) => Err(()),
+        };
+        self.kept.waits.media.remove(&request.key);
+        let (text, known) = lock(&client).answered(&request, result, now);
+        Pending::Ready(Some(MediaInfo { text, known }))
+    }
+
+    fn reference_preview(&mut self, picture: &str) -> Option<egui::ColorImage> {
+        let image = reference_image::decode(picture)?.to_rgba8();
+        let size = [image.width() as usize, image.height() as usize];
+        Some(egui::ColorImage::from_rgba_unmultiplied(
+            size,
+            image.as_raw(),
+        ))
+    }
+
+    fn choose_file(&mut self, title: &str, start: &str, filter: &str) -> Option<String> {
+        let mut dialog = rfd::FileDialog::new().set_title(title);
+        if !start.is_empty() {
+            dialog = dialog.set_directory(start);
+        }
+        for (name, extensions) in crate::settings_host::qt_filters(filter) {
+            dialog = dialog.add_filter(name, &extensions);
+        }
+        dialog.pick_file().map(|p| p.display().to_string())
+    }
+
+    fn capture_reference(
+        &mut self,
+        device: &str,
+        channel: i32,
+    ) -> Pending<(String, String, String)> {
+        let Some(services) = self.kept.links.preview.clone() else {
+            return Pending::Ready((String::new(), "Not available".into(), String::new()));
+        };
+        let now = self.now_millis();
+        let key = (device.to_string(), channel);
+        let waits = &mut self.kept.waits;
+        if waits.capture.as_ref().map(|(k, _)| k) != Some(&key) {
+            let capture = ReferenceCapture::start(&services, device, channel, now);
+            waits.capture = Some((key, capture));
+        }
+        let answer = waits.capture.as_mut().and_then(|(_, c)| c.poll(now));
+        match answer {
+            Some(captured) => {
+                waits.capture = None;
+                Pending::Ready((captured.picture, captured.problem, captured.how))
+            }
+            None => Pending::Waiting,
+        }
+    }
+
+    fn ndi_sources(&mut self, address: &str, port: i32) -> Pending<(Vec<String>, String)> {
+        let key = (address.to_string(), port);
+        let waits = &mut self.kept.waits;
+        if waits.ndi.as_ref().map(|(k, _)| k) != Some(&key) {
+            let (send, answer) = mpsc::channel();
+            let (address, port) = key.clone();
+            std::thread::spawn(move || {
+                let _ = send.send(ndi_list(&address, port));
+            });
+            waits.ndi = Some((key, answer));
+        }
+        let answer = match waits.ndi.as_ref().map(|(_, a)| a.try_recv()) {
+            Some(Ok(answer)) => answer,
+            Some(Err(mpsc::TryRecvError::Empty)) => return Pending::Waiting,
+            _ => (
+                Vec::new(),
+                "Could not reach the server: Unknown error".to_string(),
+            ),
+        };
+        waits.ndi = None;
+        Pending::Ready(answer)
+    }
+
+    fn sheet_connection(&mut self, device: &str, template: &str) -> SheetConnection {
+        let Some(sheets) = self.sheets() else {
+            return SheetConnection::default();
+        };
+        let c = sheets.resolver.connection_for(device, template);
+        SheetConnection {
+            tab: c.tab,
+            blocks: c.blocks,
+            declared: c.declared,
+            sets_column: c.sets_column,
+            sets_digit: c.sets_digit,
+        }
+    }
+
+    fn forget_sheet_connection(&mut self, device: &str, template: &str) {
+        if let Some(sheets) = self.sheets() {
+            sheets.resolver.forget_connection(device, template);
+        }
+    }
+
+    fn sheet_project_for(&mut self, template: &str, rediscover: bool) -> bool {
+        let Some(sheets) = self.sheets() else {
+            return false;
+        };
+        let registry = sheets.resolver.registry();
+        if rediscover {
+            let settings = sheets.resolver.settings();
+            registry
+                .write()
+                .unwrap_or_else(|p| p.into_inner())
+                .discover(&*settings);
+        }
+        let known = registry
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .project_for_template(template)
+            .is_valid();
+        known
+    }
+
+    fn fetch_sheet_rows(&mut self, template: &str, tab: &str, request: &str, force: bool) {
+        let (send, answer) = mpsc::channel::<SheetAnswer>();
+        match self.sheets() {
+            Some(SheetsLink {
+                resolver,
+                runtime: Some(runtime),
+            }) => {
+                let project = resolver
+                    .registry()
+                    .read()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .project_for_template(template);
+                let resolver = resolver.clone();
+                let tab = tab.to_string();
+                runtime.spawn(async move {
+                    let _ = send.send(resolver.fetch_rows(&project, &tab, force).await);
+                });
+            }
+            _ => {
+                let _ = send.send(Err("Sheets are not running in this window".into()));
+            }
+        }
+        // `sheetRowsReady` answers only the request asked last.
+        let waits = &mut self.kept.waits;
+        waits.sheet_rows.clear();
+        waits.sheet_rows.insert(request.to_string(), answer);
+    }
+
+    fn sheet_rows(
+        &mut self,
+        request: &str,
+    ) -> Option<Result<(Vec<SheetRow>, PanelSheetRowsOrigin), String>> {
+        let now = self.now_millis();
+        let answer = match self.kept.waits.sheet_rows.get(request)?.try_recv() {
+            Ok(answer) => answer,
+            Err(mpsc::TryRecvError::Empty) => return None,
+            Err(mpsc::TryRecvError::Disconnected) => Err("The sheet read was dropped".into()),
+        };
+        self.kept.waits.sheet_rows.remove(request);
+        Some(answer.map(|(rows, origin)| (rows, panel_origin(origin, now))))
+    }
+
     fn set_clipboard_text(&mut self, text: &str) {
         if let Some(ctx) = &self.ctx {
             ctx.copy_text(text.to_string());
@@ -869,6 +1268,16 @@ impl UndoTarget for Bridge<'_, '_> {
 
 /// Without a running client: a new, empty database in memory, so the lists
 /// hold what a new installation's database holds.
+/// A lock whose holder panicked is still the cache it was.
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// `QString::toInt()` on trimmed text: 0 when it is not a number.
+fn qt_to_int(text: &str) -> i32 {
+    text.trim().parse().unwrap_or(0)
+}
+
 fn fresh_database() -> Option<&'static caspar_db::Database> {
     static FRESH: std::sync::OnceLock<Option<caspar_db::Database>> = std::sync::OnceLock::new();
     FRESH
@@ -951,8 +1360,8 @@ mod tests {
         let mut shell = Shell::new(Config::schema_defaults(), false);
         let mut timed = TimedLocks::new();
         let mut h = host(&mut shell, &mut timed);
-        let (mut playout, mut scans) = (Vec::new(), template_scan::Cache::new());
-        let bridge = Bridge::new(&mut vm, &mut h, &mut playout, &mut scans, None);
+        let mut kept = Kept::default();
+        let bridge = Bridge::new(&mut vm, &mut h, &mut kept, None);
         let selection = bridge.selection().expect("a row is current");
         assert_eq!(selection.item, ids[1].raw());
         assert_eq!(selection.kind, ItemKind::Brightness);
@@ -967,9 +1376,9 @@ mod tests {
         let mut shell = Shell::new(Config::schema_defaults(), false);
         let mut timed = TimedLocks::new();
         let mut h = host(&mut shell, &mut timed);
-        let (mut playout, mut scans) = (Vec::new(), template_scan::Cache::new());
+        let mut kept = Kept::default();
         let steps = vm.rundown().undo_stack().count();
-        let mut bridge = Bridge::new(&mut vm, &mut h, &mut playout, &mut scans, None);
+        let mut bridge = Bridge::new(&mut vm, &mut h, &mut kept, None);
         let movie = ids[0].raw();
         // Work on a field starts, then changes the row twice.
         bridge.begin_capture(TREE);
@@ -995,9 +1404,9 @@ mod tests {
         let mut shell = Shell::new(Config::schema_defaults(), false);
         let mut timed = TimedLocks::new();
         let mut h = host(&mut shell, &mut timed);
-        let (mut playout, mut scans) = (Vec::new(), template_scan::Cache::new());
+        let mut kept = Kept::default();
         let steps = vm.rundown().undo_stack().count();
-        let mut bridge = Bridge::new(&mut vm, &mut h, &mut playout, &mut scans, None);
+        let mut bridge = Bridge::new(&mut vm, &mut h, &mut kept, None);
         InspectorHost::set(&mut bridge, ids[0].raw(), "duration", Value::Int(500));
         assert!(vm.rundown().has_edit_capture());
         vm.edit(|r| r.toggle_disable_selected_items());
@@ -1017,8 +1426,8 @@ mod tests {
         let mut shell = Shell::new(Config::schema_defaults(), false);
         let mut timed = TimedLocks::new();
         let mut h = host(&mut shell, &mut timed);
-        let (mut playout, mut scans) = (Vec::new(), template_scan::Cache::new());
-        let mut bridge = Bridge::new(&mut vm, &mut h, &mut playout, &mut scans, None);
+        let mut kept = Kept::default();
+        let mut bridge = Bridge::new(&mut vm, &mut h, &mut kept, None);
         bridge.emit(InspectorEvent::LabelChanged("Renamed".into()));
         bridge.emit(InspectorEvent::DeviceChanged("Studio B".into()));
         bridge.emit(InspectorEvent::DeviceChanged(String::new()));
@@ -1041,8 +1450,8 @@ mod tests {
         let mut shell = Shell::new(Config::schema_defaults(), false);
         let mut timed = TimedLocks::new();
         let mut h = host(&mut shell, &mut timed);
-        let (mut playout, mut scans) = (Vec::new(), template_scan::Cache::new());
-        let mut bridge = Bridge::new(&mut vm, &mut h, &mut playout, &mut scans, None);
+        let mut kept = Kept::default();
+        let mut bridge = Bridge::new(&mut vm, &mut h, &mut kept, None);
         bridge.emit(InspectorEvent::Preview);
         bridge.emit(InspectorEvent::ExecutePlayout(PlayoutType::Invoke));
         bridge.emit(InspectorEvent::Statusbar("Saved".into(), 0));
@@ -1050,7 +1459,7 @@ mod tests {
             vm.take_effects(),
             vec![Effect::ExecutePlay { item: ids[1] }]
         );
-        assert_eq!(playout, vec![PlayoutType::Invoke]);
+        assert_eq!(kept.playout, vec![PlayoutType::Invoke]);
         assert_eq!(shell.status.last().map(|m| m.text.as_str()), Some("Saved"));
     }
 
@@ -1060,8 +1469,8 @@ mod tests {
         let mut shell = Shell::new(Config::schema_defaults(), false);
         let mut timed = TimedLocks::new();
         let mut h = host(&mut shell, &mut timed);
-        let (mut playout, mut scans) = (Vec::new(), template_scan::Cache::new());
-        let bridge = Bridge::new(&mut vm, &mut h, &mut playout, &mut scans, None);
+        let mut kept = Kept::default();
+        let bridge = Bridge::new(&mut vm, &mut h, &mut kept, None);
         assert!(bridge.list(ListKind::Tween).iter().any(|t| t == "Linear"));
         assert!(bridge.list(ListKind::Transition).iter().any(|t| t == "MIX"));
         assert!(!bridge.list(ListKind::Format).is_empty());
@@ -1187,8 +1596,8 @@ mod tests {
         // An edit in progress, then a Library row.
         let mut h = host_at(&mut shell, &mut timed, 10_100);
         let mut undo = std::mem::take(&mut hosting.undo);
-        let (mut playout, mut scans) = hosting.take_bridge_state();
-        let mut bridge = Bridge::new(&mut vm, &mut h, &mut playout, &mut scans, None);
+        let mut kept = std::mem::take(&mut hosting.kept);
+        let mut bridge = Bridge::new(&mut vm, &mut h, &mut kept, None);
         let steps = bridge.vm.rundown().undo_stack().count();
         InspectorHost::set(&mut bridge, ids[0].raw(), "duration", Value::Int(250));
         let library = LibraryItem {
@@ -1217,5 +1626,205 @@ mod tests {
             hosting.panel.selection().map(|s| s.item),
             Some(ids[0].raw())
         );
+    }
+
+    // ---- the follow-ups: scanner, reference picture, NDI, sheets ----
+
+    fn sheets_link(runtime: Option<tokio::runtime::Handle>) -> SheetsLink {
+        let settings: Arc<dyn caspar_sheets::Settings> =
+            Arc::new(caspar_sheets::MemorySettings::new());
+        let registry = Arc::new(std::sync::RwLock::new(
+            caspar_sheets::project::SheetsProjectRegistry::new(),
+        ));
+        SheetsLink {
+            resolver: SheetDataResolver::new(settings, registry),
+            runtime,
+        }
+    }
+
+    #[test]
+    fn the_scanner_port_comes_from_settings_then_8000_and_is_kept_a_minute() {
+        let (mut vm, _) = rundown();
+        let mut shell = Shell::new(Config::schema_defaults(), false);
+        let mut timed = TimedLocks::new();
+        let mut kept = Kept::default();
+        {
+            let mut h = host_at(&mut shell, &mut timed, 0);
+            let mut bridge = Bridge::new(&mut vm, &mut h, &mut kept, None);
+            bridge.set_config("ScannerPort", " 9250 ");
+            assert_eq!(bridge.scanner_port("Studio A"), 9250);
+            bridge.set_config("ScannerPort", "70000");
+            assert_eq!(bridge.scanner_port("Studio A"), 9250, "kept");
+            assert_eq!(bridge.scanner_port("Studio B"), 8000, "out of range");
+        }
+        let mut h = host_at(&mut shell, &mut timed, 61_000);
+        let mut bridge = Bridge::new(&mut vm, &mut h, &mut kept, None);
+        assert_eq!(bridge.scanner_port("Studio A"), 8000, "read again");
+    }
+
+    #[test]
+    fn media_info_for_an_unknown_server_is_nothing_to_show() {
+        let (mut vm, _) = rundown();
+        let mut shell = Shell::new(Config::schema_defaults(), false);
+        let mut timed = TimedLocks::new();
+        let mut kept = Kept::default();
+        kept.links.media_info = Some(Arc::new(Mutex::new(MediaInfoClient::new())));
+        let mut h = host(&mut shell, &mut timed);
+        let mut bridge = Bridge::new(&mut vm, &mut h, &mut kept, None);
+        assert_eq!(
+            bridge.media_info("Nowhere", "AMB", false),
+            Pending::Ready(Some(MediaInfo {
+                text: String::new(),
+                known: false
+            }))
+        );
+        assert!(kept.waits.media.is_empty());
+    }
+
+    #[test]
+    fn a_reference_picture_is_decoded_for_the_preview() {
+        let (mut vm, _) = rundown();
+        let mut shell = Shell::new(Config::schema_defaults(), false);
+        let mut timed = TimedLocks::new();
+        let mut kept = Kept::default();
+        let mut h = host(&mut shell, &mut timed);
+        let mut bridge = Bridge::new(&mut vm, &mut h, &mut kept, None);
+        let picture = reference_image::encode(&image::DynamicImage::new_rgb8(64, 36));
+        let preview = bridge.reference_preview(&picture).expect("decoded");
+        assert_eq!(preview.resolution(), [64, 36]);
+        assert!(bridge.reference_preview("not a picture").is_none());
+    }
+
+    #[test]
+    fn without_the_preview_services_a_capture_says_so() {
+        let (mut vm, _) = rundown();
+        let mut shell = Shell::new(Config::schema_defaults(), false);
+        let mut timed = TimedLocks::new();
+        let mut kept = Kept::default();
+        let mut h = host(&mut shell, &mut timed);
+        let mut bridge = Bridge::new(&mut vm, &mut h, &mut kept, None);
+        assert_eq!(
+            bridge.capture_reference("Studio A", 1),
+            Pending::Ready((String::new(), "Not available".into(), String::new()))
+        );
+    }
+
+    /// A server that answers one `NDI LIST` with `reply`, in two pieces.
+    fn ndi_server(reply: &'static str) -> u16 {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            let mut asked = [0u8; 10];
+            socket.read_exact(&mut asked).unwrap();
+            assert_eq!(&asked, b"NDI LIST\r\n");
+            let (first, rest) = reply.split_at(reply.len() / 2);
+            socket.write_all(first.as_bytes()).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            socket.write_all(rest.as_bytes()).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        });
+        port
+    }
+
+    #[test]
+    fn ndi_sources_are_asked_of_the_server_and_polled_until_they_come() {
+        let port = ndi_server(
+            "200 NDI LIST OK\r\n1 \"HOST (Cam 1)\" 10.0.0.2:5961\r\n2 \"HOST (Cam 2)\" 10.0.0.2:5962\r\n\r\n",
+        );
+        let (mut vm, _) = rundown();
+        let mut shell = Shell::new(Config::schema_defaults(), false);
+        let mut timed = TimedLocks::new();
+        let mut kept = Kept::default();
+        let mut h = host(&mut shell, &mut timed);
+        let mut bridge = Bridge::new(&mut vm, &mut h, &mut kept, None);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let answer = loop {
+            if let Pending::Ready(answer) = bridge.ndi_sources("127.0.0.1", port as i32) {
+                break answer;
+            }
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        };
+        assert_eq!(
+            answer,
+            (
+                vec!["HOST (Cam 1)".to_string(), "HOST (Cam 2)".to_string()],
+                String::new()
+            )
+        );
+        assert!(kept.waits.ndi.is_none());
+    }
+
+    #[test]
+    fn an_ndi_list_the_server_refuses_or_cannot_take_says_why() {
+        let port = ndi_server("501 NDI LIST FAILED\r\n");
+        let (sources, problem) = ndi_list("127.0.0.1", port as i32);
+        assert!(sources.is_empty());
+        assert!(problem.starts_with("The server could not list NDI sources."));
+
+        let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = closed.local_addr().unwrap().port();
+        drop(closed);
+        assert_eq!(
+            ndi_list("127.0.0.1", port as i32),
+            (
+                Vec::new(),
+                "Could not reach the server: Connection refused".to_string()
+            )
+        );
+    }
+
+    #[test]
+    fn sheet_rows_come_back_for_the_request_asked_last() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let (mut vm, _) = rundown();
+        let mut shell = Shell::new(Config::schema_defaults(), false);
+        let mut timed = TimedLocks::new();
+        let mut kept = Kept::default();
+        kept.links.sheets = Some(sheets_link(Some(runtime.handle().clone())));
+        let mut h = host(&mut shell, &mut timed);
+        let mut bridge = Bridge::new(&mut vm, &mut h, &mut kept, None);
+        assert!(!bridge.sheet_project_for("SHOW/lower", true));
+        assert!(!bridge.sheet_connection("Studio A", "SHOW/lower").is_valid());
+        bridge.fetch_sheet_rows("SHOW/lower", "Names", "first", false);
+        bridge.fetch_sheet_rows("SHOW/lower", "Names", "second", false);
+        assert_eq!(
+            bridge.sheet_rows("first"),
+            None,
+            "only the last is answered"
+        );
+        runtime.block_on(tokio::task::yield_now());
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let answer = loop {
+            if let Some(answer) = bridge.sheet_rows("second") {
+                break answer;
+            }
+            assert!(std::time::Instant::now() < deadline);
+            runtime.block_on(tokio::task::yield_now());
+        };
+        assert_eq!(answer, Err("No sheet project for this template".into()));
+        assert_eq!(bridge.sheet_rows("second"), None, "answered once");
+    }
+
+    #[test]
+    fn rows_say_how_old_they_are_and_where_they_came_from() {
+        let origin = SheetRowsOrigin {
+            source: SheetsSource::Cache,
+            cached_at_ms: Some(1_000),
+            columns: vec!["Name".into()],
+        };
+        let shown = panel_origin(origin, 62_500);
+        assert_eq!(shown.source, SheetSource::Cache);
+        assert_eq!(shown.age_seconds, Some(61));
+        assert_eq!(shown.cached_at_text.len(), "yyyy-MM-dd HH:mm:ss".len());
+        assert_eq!(shown.columns, vec!["Name".to_string()]);
+        let unknown = panel_origin(SheetRowsOrigin::default(), 0);
+        assert_eq!(unknown.age_seconds, None);
+        assert!(unknown.cached_at_text.is_empty());
     }
 }

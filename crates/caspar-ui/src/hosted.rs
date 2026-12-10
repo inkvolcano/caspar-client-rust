@@ -188,7 +188,7 @@ impl HostedPanels {
             config.get("ShowSTEPButton"),
             config.get("DisconnectMode"),
         ));
-        HostedPanels {
+        let mut hosted = HostedPanels {
             library,
             rundown,
             status_bar: StatusBar::default(),
@@ -207,7 +207,14 @@ impl HostedPanels {
                 config.get("Theme"),
             )),
             inspector: crate::host::inspector::InspectorHosting::new(),
-        }
+        };
+        let links = crate::host::inspector::InspectorLinks {
+            media_info: Some(hosted.ops.media_info.clone()),
+            preview: Some(hosted.media.services.clone()),
+            sheets: Some(hosted.sheets.inspector_link()),
+        };
+        hosted.inspector.link(links);
+        hosted
     }
 
     /// The shell's status messages go to the status bar, oldest first.

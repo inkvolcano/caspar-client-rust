@@ -251,6 +251,14 @@ impl HostedSheets {
         hosted
     }
 
+    /// The resolver and runtime the Inspector's expected-row box reads through.
+    pub fn inspector_link(&self) -> crate::host::inspector::SheetsLink {
+        crate::host::inspector::SheetsLink {
+            resolver: self.panel.model.resolver.clone(),
+            runtime: self.runtime.clone(),
+        }
+    }
+
     /// `SheetCacheServer::start`: listens when the cache, template push or
     /// the live run sheet is switched on; does nothing when it already runs
     /// or there is no runtime.
