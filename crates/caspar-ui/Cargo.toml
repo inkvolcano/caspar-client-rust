@@ -52,7 +52,10 @@ caspar-updater = { path = "../caspar-updater", features = ["ui"] }
 [dev-dependencies]
 tempfile = { workspace = true }
 read-fonts = "0.46"
-tokio = { workspace = true, features = ["rt", "sync"] }
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "sync", "time", "net", "io-util", "macros"] }
+# tests/panel_panic_during_autoplay.rs
+caspar-onair = { path = "../caspar-onair" }
+caspar-playout = { path = "../caspar-playout" }
 
 # Only an example names it; in the library it turns on the PNG/JPEG/BMP/GIF
 # decoders behind egui_extras' image loaders.

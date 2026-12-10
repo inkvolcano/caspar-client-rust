@@ -42,3 +42,13 @@ tokio = { version = "1.54.1", default-features = false }
 tokio-tungstenite = { version = "0.24", default-features = false, features = ["handshake"] }
 tracing = "0.1.44"
 windows-sys = "0.61"
+
+# Panics unwind in every profile, never abort: the window catches a panic in
+# a panel's drawing code (caspar_ui::panel_guard) so that timers, autoplay and
+# the server connections keep running, and catching needs unwinding.
+# caspar-client refuses to build with panic = "abort". See docs/panics.md.
+[profile.dev]
+panic = "unwind"
+
+[profile.release]
+panic = "unwind"
