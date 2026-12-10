@@ -615,10 +615,22 @@ fn go_to_top_and_bottom() {
     assert_eq!(label(&r, r.current()), "c");
     let effects = r.take_effects();
     assert!(matches!(effects[0], Effect::CurrentItemChanged { .. }));
-    assert!(matches!(effects[1], Effect::ScrollTo { .. }));
+    // `selectEdgeItem`: the last row at the bottom of the view.
+    assert!(matches!(
+        effects[1],
+        Effect::ScrollTo {
+            hint: crate::ScrollHint::PositionAtBottom,
+            ..
+        }
+    ));
     // Already there: scrolled to, not reselected.
     r.select_edge_item(true);
     assert_eq!(r.take_effects().len(), 1);
+    r.select_edge_item(false);
+    assert!(r.take_effects().contains(&Effect::ScrollTo {
+        item: r.current().unwrap(),
+        hint: crate::ScrollHint::PositionAtTop,
+    }));
     r.select_edge_item(false);
     assert_eq!(label(&r, r.current()), "a");
 }
