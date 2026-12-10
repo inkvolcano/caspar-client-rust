@@ -1,0 +1,11 @@
+# cargo-mutants settings (items 351-353, docs/mutants.md).
+# Only the library code of each crate is mutated; tests of the mutated package are run.
+profile = "mutants"
+examine_globs = ["crates/*/src/**/*.rs"]
+exclude_re = [
+    # Debug/Display output and log text are checked by goldens elsewhere, not worth a mutant each.
+    "impl Debug",
+    "impl (std::)?fmt::Debug",
+]
+timeout_multiplier = 3.0
+minimum_test_timeout = 60

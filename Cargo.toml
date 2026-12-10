@@ -63,3 +63,8 @@ panic = "unwind"
 
 [profile.release]
 panic = "unwind"
+
+# Used by cargo-mutants (.cargo/mutants.toml): no debug info, so each mutant builds faster.
+[profile.mutants]
+inherits = "test"
+debug = "none"

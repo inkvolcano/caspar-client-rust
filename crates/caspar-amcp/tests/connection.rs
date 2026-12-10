@@ -158,3 +158,155 @@ async fn a_disconnect_cancels_the_pending_reconnect() {
     );
     assert!(events.try_recv().is_err());
 }
+
+#[tokio::test]
+async fn write_all_writes_each_message_in_order_and_the_handle_names_its_server() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (connection, mut events) = AmcpConnection::spawn("127.0.0.1", port);
+    assert_eq!(connection.address(), "127.0.0.1");
+    assert_eq!(connection.port(), port);
+
+    connection.connect();
+    let (socket, _) = listener.accept().await.unwrap();
+    assert_eq!(next(&mut events).await, up(true));
+
+    connection.write_all([
+        "MIXER 1-10 FILL 0 0 1 1".to_string(),
+        "MIXER 1 COMMIT".to_string(),
+    ]);
+    assert_eq!(
+        next(&mut events).await,
+        ConnectionEvent::MessageWritten("MIXER 1-10 FILL 0 0 1 1".into())
+    );
+    assert_eq!(
+        next(&mut events).await,
+        ConnectionEvent::MessageWritten("MIXER 1 COMMIT".into())
+    );
+    let mut read = BufReader::new(socket);
+    let mut line = String::new();
+    read.read_line(&mut line).await.unwrap();
+    assert_eq!(line, "MIXER 1-10 FILL 0 0 1 1\r\n");
+    line.clear();
+    read.read_line(&mut line).await.unwrap();
+    assert_eq!(line, "MIXER 1 COMMIT\r\n");
+}
+
+/// A lookup that counts its calls and answers with `answer`.
+fn counting_lookup(
+    calls: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    answer: Vec<std::net::SocketAddr>,
+) -> caspar_amcp::connection::Lookup {
+    std::sync::Arc::new(move |_host: String, _port: u16| {
+        calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let answer = answer.clone();
+        Box::pin(async move { Ok(answer) })
+    })
+}
+
+#[tokio::test]
+async fn failed_attempts_are_one_interval_apart() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let calls = std::sync::Arc::new(AtomicUsize::new(0));
+    let options = caspar_amcp::connection::ConnectOptions {
+        lookup: counting_lookup(calls.clone(), Vec::new()),
+        ..caspar_amcp::connection::ConnectOptions::with_interval(Duration::from_millis(300))
+    };
+    let (connection, _events) = AmcpConnection::spawn_with("nowhere", 5250, options);
+    connection.connect();
+    tokio::time::sleep(Duration::from_millis(1000)).await;
+    connection.disconnect();
+    // At 0, 300, 600 and 900 ms; never back to back.
+    let n = calls.load(Ordering::SeqCst);
+    assert!((2..=5).contains(&n), "{n} attempts in one second");
+}
+
+#[tokio::test]
+async fn a_dropped_connection_waits_one_interval_before_the_next_attempt() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (connection, mut events) =
+        AmcpConnection::spawn_with_interval("127.0.0.1", port, Duration::from_millis(500));
+    connection.connect();
+    let (socket, _) = timeout(Duration::from_secs(5), listener.accept())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(next(&mut events).await, up(true));
+    drop(socket);
+    assert_eq!(next(&mut events).await, up(false));
+    let dropped = std::time::Instant::now();
+    let _again = timeout(Duration::from_secs(5), listener.accept())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        dropped.elapsed() >= Duration::from_millis(400),
+        "{:?}",
+        dropped.elapsed()
+    );
+    assert_eq!(next(&mut events).await, up(true));
+    connection.disconnect();
+}
+
+#[tokio::test]
+async fn a_large_write_reaches_a_slow_server_whole_and_in_order() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (connection, mut events) = AmcpConnection::spawn("127.0.0.1", port);
+    connection.connect();
+    let (socket, _) = timeout(Duration::from_secs(5), listener.accept())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(next(&mut events).await, up(true));
+
+    // Far more than the socket takes at once, so it goes out in pieces while
+    // the server is not reading yet.
+    let messages: Vec<String> = (0..64)
+        .map(|i| format!("DATA STORE \"{i}\" \"{}\"", "x".repeat(64 * 1024)))
+        .collect();
+    for message in &messages {
+        connection.write(message.clone());
+    }
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let mut read = BufReader::new(socket);
+    for message in &messages {
+        let mut line = String::new();
+        timeout(Duration::from_secs(10), read.read_line(&mut line))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(line, format!("{message}\r\n"));
+    }
+    connection.disconnect();
+}
+
+#[tokio::test]
+async fn what_is_still_buffered_at_a_disconnect_is_sent_first() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (connection, mut events) = AmcpConnection::spawn("127.0.0.1", port);
+    connection.connect();
+    let (socket, _) = timeout(Duration::from_secs(5), listener.accept())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(next(&mut events).await, up(true));
+
+    let big = format!("DATA STORE \"big\" \"{}\"", "y".repeat(8 * 1024 * 1024));
+    connection.write(big.clone());
+    connection.write("REMOVE 1 SCREEN");
+    connection.disconnect();
+    let mut all = Vec::new();
+    let mut read = socket;
+    timeout(
+        Duration::from_secs(5),
+        tokio::io::AsyncReadExt::read_to_end(&mut read, &mut all),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(all.len(), big.len() + 2 + "REMOVE 1 SCREEN\r\n".len());
+    assert!(all.ends_with(b"\r\nREMOVE 1 SCREEN\r\n"));
+}

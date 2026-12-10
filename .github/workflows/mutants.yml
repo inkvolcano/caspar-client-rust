@@ -1,0 +1,98 @@
+# Mutation testing (items 351-353, docs/mutants.md).
+#
+# Weekly: cargo-mutants on the code of the core crates that changed in the
+# last 7 days, so a change that lands without a test that notices it being
+# broken shows up as a "missed" mutant. By hand: a full run of one crate, in
+# shards. Settings (profile, excluded equivalent mutants) are in
+# .cargo/mutants.toml.
+
+name: Mutants
+
+on:
+  schedule:
+    - cron: "43 2 * * 0"
+  workflow_dispatch:
+    inputs:
+      crate:
+        description: "Run every mutant of this crate (e.g. caspar-amcp); empty = files changed in the last 7 days"
+        default: ""
+      days:
+        description: "With no crate: how many days of changes to mutate"
+        default: "7"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutants-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  mutants:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: mutants
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-mutants
+
+      - name: Changed code
+        if: inputs.crate == ''
+        run: |
+          base=$(git rev-list -1 --before="${{ inputs.days || '7' }} days ago" HEAD)
+          if [ -z "$base" ]; then base=$(git rev-list --max-parents=0 HEAD | tail -1); fi
+          git diff "$base" HEAD -- 'crates/*/src/*.rs' 'crates/*/src/**/*.rs' > changes.diff
+          echo "Diff from $base: $(grep -c '^+++' changes.diff || true) files"
+
+      - name: Mutants (shard ${{ matrix.shard }} of 4)
+        run: |
+          # The crates held to mutation testing: one name per line in
+          # tools/mutants/crates-*.txt.
+          crates=$(cat tools/mutants/crates-*.txt | grep -v '^#' | sed '/^$/d' | sed 's/^/-p /' | tr '\n' ' ')
+          if [ -n "${{ inputs.crate }}" ]; then
+            scope="-p ${{ inputs.crate }}"
+          elif [ -s changes.diff ]; then
+            scope="$crates --in-diff changes.diff"
+          else
+            echo "No changed code in the mutation-tested crates." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          cargo mutants $scope --shard ${{ matrix.shard }}/4 --no-shuffle -j 2 -o mutants-out
+
+      - name: Job summary
+        if: always()
+        run: |
+          d=mutants-out/mutants.out
+          [ -d "$d" ] || exit 0
+          {
+            echo "### Shard ${{ matrix.shard }}"
+            echo
+            echo "caught $(wc -l < $d/caught.txt), missed $(wc -l < $d/missed.txt), timeout $(wc -l < $d/timeout.txt), unviable $(wc -l < $d/unviable.txt)"
+            if [ -s $d/missed.txt ]; then
+              echo
+              echo '```'
+              cat $d/missed.txt
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mutants-${{ matrix.shard }}-${{ github.run_id }}
+          path: mutants-out/
+          if-no-files-found: ignore
