@@ -1,0 +1,4 @@
+The C++ client's src/Widgets/Stylesheets, copied byte for byte. theme.rs parses
+them at startup (Default.css, Extended.css, then the platform file, as
+Shell/Main.cpp concatenates them). Update them by copying from the original,
+then run oracle/theme/build.sh to regenerate the golden files.
