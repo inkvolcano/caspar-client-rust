@@ -53,6 +53,7 @@ impl<C: RundownCommand> Rundown<C> {
     /// those that would remove or replace the story the selection is in;
     /// those stay waiting.
     pub fn apply_repository_changes(&mut self) {
+        log::debug!("Apply repository changes");
         self.effects.push(Effect::status("Updating rundown..."));
         let current_story = self.current_story_id();
 

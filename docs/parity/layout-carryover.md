@@ -112,12 +112,12 @@ Columns (Rust): panel1 | mainwindow | panel2
 | <rundown> | 1 | 920 | 920 | yes |
 | Clock | 2 | 25 | 25 | yes |
 | ServerStatus | 2 | 80 | 78 | yes |
-| Activity | 2 | 271 | 223 | no |
+| Activity | 2 | 271 | 227 | no |
 | TriggerBanks | 2 | 54 | 54 | yes |
 | HttpLog | 2 | 200 | 200 | yes |
-| Inspector | 2 | 270 | 222 | no |
+| Inspector | 2 | 270 | 218 | no |
 
-Same layout: the same columns, panels and order. Heights drawn differently: Library: C++ 745 px, Rust 692 px; Activity: C++ 271 px, Rust 223 px; Inspector: C++ 270 px, Rust 222 px.
+Same layout: the same columns, panels and order. Heights drawn differently: Library: C++ 745 px, Rust 692 px; Activity: C++ 271 px, Rust 227 px; Inspector: C++ 270 px, Rust 218 px.
 
 #### Arranged in Rust (dragged), opened in C++
 
@@ -132,12 +132,12 @@ Columns (Rust): panel1 | mainwindow | panel2
 | <rundown> | 1 | 920 | 920 | yes |
 | Clock | 2 | 93 | 93 | yes |
 | ServerStatus | 2 | 80 | 78 | yes |
-| Activity | 2 | 237 | 159 | no |
+| Activity | 2 | 237 | 162 | no |
 | TriggerBanks | 2 | 54 | 54 | yes |
 | HttpLog | 2 | 200 | 200 | yes |
-| Inspector | 2 | 236 | 218 | no |
+| Inspector | 2 | 236 | 215 | no |
 
-Same layout: the same columns, panels and order. Heights drawn differently: Library: C++ 507 px, Rust 443 px; Activity: C++ 237 px, Rust 159 px; Inspector: C++ 236 px, Rust 218 px.
+Same layout: the same columns, panels and order. Heights drawn differently: Library: C++ 507 px, Rust 443 px; Activity: C++ 237 px, Rust 162 px; Inspector: C++ 236 px, Rust 215 px.
 
 #### Arranged in Rust (four-columns), opened in C++
 
@@ -171,12 +171,12 @@ Columns (Rust): panel1 | mainwindow | panel2
 | <rundown> | 1 | 920 | 920 | yes |
 | Clock | 2 | 93 | 93 | yes |
 | ServerStatus | 2 | 80 | 78 | yes |
-| Activity | 2 | 237 | 159 | no |
+| Activity | 2 | 237 | 162 | no |
 | TriggerBanks | 2 | 54 | 54 | yes |
 | HttpLog | 2 | 200 | 200 | yes |
-| Inspector | 2 | 236 | 218 | no |
+| Inspector | 2 | 236 | 215 | no |
 
-Same layout: the same columns, panels and order. Heights drawn differently: Library: C++ 745 px, Rust 692 px; Activity: C++ 237 px, Rust 159 px; Inspector: C++ 236 px, Rust 218 px.
+Same layout: the same columns, panels and order. Heights drawn differently: Library: C++ 745 px, Rust 692 px; Activity: C++ 237 px, Rust 162 px; Inspector: C++ 236 px, Rust 215 px.
 
 #### Arranged in C++ (collapsed), opened in Rust
 
@@ -191,12 +191,12 @@ Columns (Rust): panel1 | mainwindow | panel2
 | <rundown> | 1 | 920 | 920 | yes |
 | Clock | 2 | 25 | 25 | yes |
 | ServerStatus | 2 | 80 | 78 | yes |
-| Activity | 2 | 271 | 223 | no |
+| Activity | 2 | 271 | 227 | no |
 | TriggerBanks | 2 | 54 | 54 | yes |
 | HttpLog | 2 | 200 | 200 | yes |
-| Inspector | 2 | 270 | 222 | no |
+| Inspector | 2 | 270 | 218 | no |
 
-Same layout: the same columns, panels and order. Heights drawn differently: Library: C++ 745 px, Rust 692 px; Activity: C++ 271 px, Rust 223 px; Inspector: C++ 270 px, Rust 222 px.
+Same layout: the same columns, panels and order. Heights drawn differently: Library: C++ 745 px, Rust 692 px; Activity: C++ 271 px, Rust 227 px; Inspector: C++ 270 px, Rust 218 px.
 
 #### ... and opened in C++ again
 
@@ -211,12 +211,12 @@ Columns (Rust): panel1 | mainwindow | panel2
 | <rundown> | 1 | 920 | 920 | yes |
 | Clock | 2 | 25 | 25 | yes |
 | ServerStatus | 2 | 80 | 78 | yes |
-| Activity | 2 | 271 | 223 | no |
+| Activity | 2 | 271 | 227 | no |
 | TriggerBanks | 2 | 54 | 54 | yes |
 | HttpLog | 2 | 200 | 200 | yes |
-| Inspector | 2 | 270 | 222 | no |
+| Inspector | 2 | 270 | 218 | no |
 
-Same layout: the same columns, panels and order. Heights drawn differently: Library: C++ 745 px, Rust 692 px; Activity: C++ 271 px, Rust 223 px; Inspector: C++ 270 px, Rust 222 px.
+Same layout: the same columns, panels and order. Heights drawn differently: Library: C++ 745 px, Rust 692 px; Activity: C++ 271 px, Rust 227 px; Inspector: C++ 270 px, Rust 218 px.
 
 Library collapsed and expanded, Clock collapsed: the stored layout rows are identical.
 
@@ -233,12 +233,12 @@ Columns (Rust): panel1 | mainwindow | panel2
 | <rundown> | 1 | 920 | 920 | yes |
 | Clock | 2 | 93 | 93 | yes |
 | ServerStatus | 2 | 80 | 78 | yes |
-| Activity | 2 | 237 | 159 | no |
+| Activity | 2 | 237 | 162 | no |
 | TriggerBanks | 2 | 54 | 54 | yes |
 | HttpLog | 2 | 200 | 200 | yes |
-| Inspector | 2 | 236 | 218 | no |
+| Inspector | 2 | 236 | 215 | no |
 
-Same layout: the same columns, panels and order. Heights drawn differently: Preview: C++ 414 px, Rust 380 px; Library: C++ 341 px, Rust 323 px; Activity: C++ 237 px, Rust 159 px; Inspector: C++ 236 px, Rust 218 px.
+Same layout: the same columns, panels and order. Heights drawn differently: Preview: C++ 414 px, Rust 380 px; Library: C++ 341 px, Rust 323 px; Activity: C++ 237 px, Rust 162 px; Inspector: C++ 236 px, Rust 215 px.
 
 #### ... and opened in C++ again
 
@@ -253,12 +253,12 @@ Columns (Rust): panel1 | mainwindow | panel2
 | <rundown> | 1 | 920 | 920 | yes |
 | Clock | 2 | 93 | 93 | yes |
 | ServerStatus | 2 | 80 | 78 | yes |
-| Activity | 2 | 237 | 159 | no |
+| Activity | 2 | 237 | 162 | no |
 | TriggerBanks | 2 | 54 | 54 | yes |
 | HttpLog | 2 | 200 | 200 | yes |
-| Inspector | 2 | 236 | 218 | no |
+| Inspector | 2 | 236 | 215 | no |
 
-Same layout: the same columns, panels and order. Heights drawn differently: Preview: C++ 414 px, Rust 380 px; Library: C++ 341 px, Rust 323 px; Activity: C++ 237 px, Rust 159 px; Inspector: C++ 236 px, Rust 218 px.
+Same layout: the same columns, panels and order. Heights drawn differently: Preview: C++ 414 px, Rust 380 px; Library: C++ 341 px, Rust 323 px; Activity: C++ 237 px, Rust 162 px; Inspector: C++ 236 px, Rust 215 px.
 
 #### Arranged in C++ (four-columns), opened in Rust
 

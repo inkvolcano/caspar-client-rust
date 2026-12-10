@@ -939,7 +939,9 @@ mod process {
             texts(&out),
             [
                 "log -1 Could not start: execvp: No such file or directory",
-                "status Shell: Could not start: execvp: No such file or directory"
+                "status Shell: Could not start: execvp: No such file or directory",
+                // waitForFinished fails at once on a process that never ran.
+                r#"status Shell: "definitely-not-a-program-xyz" timed out after 1s and was killed"#
             ]
         );
     }

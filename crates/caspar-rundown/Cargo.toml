@@ -10,8 +10,10 @@ description = "Rundown logic of the CasparCG client without widgets: the item tr
 [dependencies]
 caspar-commands = { path = "../caspar-commands" }
 caspar-common = { path = "../caspar-common" }
+log = { workspace = true }
 qtcompat = { path = "../qtcompat" }
 uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
+caspar-log = { path = "../caspar-log" }
 flate2 = { workspace = true }

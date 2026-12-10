@@ -52,8 +52,14 @@ impl<C: RundownCommand> Rundown<C> {
     /// One row's switch, as the Inspector's Auto-Loop box sets it
     /// (`setAutoLoop` and the widget's `autoLoopChanged`). Nothing happens
     /// for a row without an auto-loop. Returns whether the row has one.
+    ///
+    /// Reported on every call, as the C++ command emits `autoLoopChanged`
+    /// on every call: switching on a row whose box is already ticked but
+    /// whose loop was stopped (Stop, Clear, a file opened with the box on)
+    /// starts its loop. The on-air layer leaves a loop that is already
+    /// counting down alone (caspar-onair `Player`).
     pub fn set_item_auto_loop(&mut self, item: ItemId, enabled: bool) -> bool {
-        if !self.tree.contains(item) || self.tree.command(item).auto_loop().is_none() {
+        if self.auto_loop_of(item).is_none() {
             return false;
         }
         self.tree.command_mut(item).set_auto_loop(enabled);
@@ -67,13 +73,20 @@ impl<C: RundownCommand> Rundown<C> {
     /// One row's delay, as the Inspector's Auto-Loop delay sets it
     /// (`setAutoLoopDelay` and `autoLoopDelayChanged`).
     pub fn set_item_auto_loop_delay(&mut self, item: ItemId, seconds: i32) -> bool {
-        if !self.tree.contains(item) || self.tree.command(item).auto_loop().is_none() {
+        if self.auto_loop_of(item).is_none() {
             return false;
         }
         self.tree.command_mut(item).set_auto_loop_delay(seconds);
         self.effects
             .push(Effect::AutoLoopDelayChanged { item, seconds });
         true
+    }
+
+    fn auto_loop_of(&self, item: ItemId) -> Option<(bool, i32)> {
+        if !self.tree.contains(item) {
+            return None;
+        }
+        self.tree.command(item).auto_loop()
     }
 
     /// Enable Auto-Loop: every target's switch is set to `enabled` (the

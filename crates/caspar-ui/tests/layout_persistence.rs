@@ -132,12 +132,28 @@ fn tab_name(tab: &Tab) -> String {
 }
 
 /// The same dock, to within a point: the Server Status sizes to what it
-/// drew, which can round one point apart from one start to the next.
+/// drew, which can round one point apart from one start to the next. In a
+/// column with a panel that sizes to what it drew (`dock::sizes_to_content`:
+/// Server Status, Activity) the heights are settled from frame to frame,
+/// not stored, and can land a box spacing or two apart depending on how
+/// the column got there: there the panels' tops and heights may differ by
+/// up to 8 points (the panels, their order and columns must still match).
 #[track_caller]
 fn assert_same(a: &Places, b: &Places) {
+    let settling: Vec<i32> = a
+        .iter()
+        .chain(b)
+        .filter(|(id, _)| caspar_ui::dock::sizes_to_content(id))
+        .map(|(_, r)| r[0])
+        .collect();
     let same = a.len() == b.len()
         && a.iter().zip(b).all(|((ia, ra), (ib, rb))| {
-            ia == ib && ra.iter().zip(rb).all(|(x, y)| (x - y).abs() <= 1)
+            let slack = if settling.contains(&ra[0]) { 8 } else { 1 };
+            ia == ib
+                && (ra[0] - rb[0]).abs() <= 1
+                && (ra[2] - rb[2]).abs() <= 1
+                && (ra[1] - rb[1]).abs() <= slack
+                && (ra[3] - rb[3]).abs() <= slack
         });
     assert!(same, "the dock differs:\n{a:?}\n{b:?}");
 }
@@ -151,7 +167,21 @@ impl Window {
         self.harness.run_steps(n);
     }
 
+    /// The dock once it has settled: panels that size to what they drew
+    /// (Server Status, Activity) take a few frames to lay their column out.
     fn places(&mut self) -> Places {
+        let mut last = self.places_now();
+        for _ in 0..20 {
+            let now = self.places_now();
+            if now == last {
+                return now;
+            }
+            last = now;
+        }
+        last
+    }
+
+    fn places_now(&mut self) -> Places {
         self.frames(10);
         let mut places: Places = self
             .app()
