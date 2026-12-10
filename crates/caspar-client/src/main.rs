@@ -233,6 +233,7 @@ fn main() -> ExitCode {
         database: Some(database),
         startup: Some(guard.clone()),
         did_not_close: last == Last::DidNotClose,
+        start_commands: Vec::new(),
     };
     match caspar_ui::run(options) {
         Ok(()) => {

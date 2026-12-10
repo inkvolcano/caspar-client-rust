@@ -54,7 +54,17 @@ impl TriggerBanksPanel {
                     let (fill, text) = if self.banks.is_lit(bank) {
                         (rgba(255, 165, 0, 220), egui::Color32::WHITE)
                     } else {
-                        (rgba(60, 60, 60, 200), rgba(100, 100, 100, 200))
+                        // The original's grey on grey (100 on 60) vanishes
+                        // on the Light theme; the unlit label stays dim but
+                        // readable (item 121).
+                        let fill = rgba(60, 60, 60, 200);
+                        let under = ui.visuals().panel_fill;
+                        let text = caspar_common::contrast::readable_text_egui(
+                            egui::Color32::from_gray(170),
+                            fill,
+                            under,
+                        );
+                        (fill, text)
                     };
                     ui.add_sized(
                         Vec2::new(width, 20.0),

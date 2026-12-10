@@ -41,6 +41,10 @@ pub struct Options {
     /// The last session did not close normally (`StartupGuard::DidNotClose`):
     /// said on the status bar.
     pub did_not_close: bool,
+    /// Menu commands to run once the window is up, as if picked from the
+    /// menu: the example binary's `--run=Settings`, for screenshot sweeps
+    /// (tools/a11y/sweep.sh).
+    pub start_commands: Vec<Command>,
 }
 
 pub struct CasparApp {
@@ -52,6 +56,7 @@ pub struct CasparApp {
     dock: DockState<Tab>,
     data: MockData,
     started: Instant,
+    start_commands: Vec<Command>,
     selected: Option<usize>,
     hosted: HostedPanels,
     /// `constrainToScreen` (#50).
@@ -59,7 +64,7 @@ pub struct CasparApp {
     timed_locks: TimedLocks,
     help: crate::host::help::Help,
     show_settings: bool,
-    styled: Option<(theme::Theme, f32)>,
+    styled: Option<(theme::Theme, f32, Option<theme::Palette>)>,
     fullscreen: bool,
     services: Option<Services>,
     /// The markers, until the start counts as finished.
@@ -143,6 +148,7 @@ impl CasparApp {
             dock,
             data: MockData::new(),
             started: Instant::now(),
+            start_commands: options.start_commands,
             selected: None,
             hosted,
             screen: crate::window::ScreenClamp::default(),
@@ -272,7 +278,11 @@ impl CasparApp {
     }
 
     fn restyle(&mut self, ctx: &egui::Context) {
-        let wanted = (self.shell.theme, self.shell.font_px);
+        let wanted = (
+            self.shell.theme,
+            self.shell.font_px,
+            theme::high_contrast::palette(),
+        );
         if self.styled != Some(wanted) {
             theme::apply(ctx, wanted.0, wanted.1);
             self.styled = Some(wanted);
@@ -891,11 +901,16 @@ impl eframe::App for CasparApp {
         for command in fired {
             self.execute(&ctx, command);
         }
+        if !self.start_commands.is_empty() && self.started.elapsed().as_millis() > 500 {
+            for command in std::mem::take(&mut self.start_commands) {
+                self.execute(&ctx, command);
+            }
+        }
 
         let local_now = chrono::Local::now();
         let messages = std::mem::take(&mut self.shell.status);
         self.hosted.post_status(messages, local_now);
-        let palette = self.shell.theme.palette();
+        let palette = self.shell.theme.effective_palette();
         let dock_style = palette.dock_style(&ctx.global_style());
         let compact = self.shell.is_checked(Command::CompactView);
         let time = self.started.elapsed().as_secs_f64();

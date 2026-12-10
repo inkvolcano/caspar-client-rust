@@ -76,3 +76,9 @@ Still open:
 `oracle/ops/build.sh <casparcg-client checkout>` builds the original
 TemplateInstaller and rules against Qt 6.4 (`qt6-base-dev`) and rewrites
 `tests/golden/ops_oracle.txt`, `ORIGINAL_COMMIT` and `QT_VERSION`.
+
+## Trigger Banks contrast (item 121)
+
+- The unlit B1-B9 labels were grey on grey (100 on 60), invisible on the
+  Light theme. They are light grey now, or white or black where that would
+  fall under WCAG AA on the panel's background.
