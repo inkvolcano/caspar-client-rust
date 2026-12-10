@@ -112,6 +112,22 @@ impl<M: RundownViewModel> RundownPanel<M> {
         self.state.release_outline = colour;
     }
 
+    /// Whether the Custom Delay... box is up.
+    pub fn custom_delay_open(&self) -> bool {
+        self.state.auto_loop_dialog.is_some()
+    }
+
+    /// Opens the Custom Delay... box on `tab` at `seconds`, as its menu
+    /// entry does (for tests that need the box without the menu).
+    pub fn open_custom_delay(&mut self, tab: TabId, seconds: i32) {
+        self.state.auto_loop_dialog = Some((tab, seconds));
+    }
+
+    /// Takes the Custom Delay... box down as Cancel does.
+    pub fn close_custom_delay(&mut self) {
+        self.state.auto_loop_dialog = None;
+    }
+
     /// `RundownWidget::hideSearch` (Esc in the search field): the search is
     /// emptied and the focus goes back to the tree of the focused pane's
     /// current tab.

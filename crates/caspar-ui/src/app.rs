@@ -2957,6 +2957,69 @@ mod window_prompt_tests {
         }
     }
 
+    /// The rundown's Custom Delay... box is `QInputDialog::getInt`, an
+    /// `exec()`: while it is up no shortcut runs behind it, so F2 does not
+    /// play the selected row.
+    #[test]
+    fn the_custom_delay_box_refuses_every_shortcut() {
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut app = CasparApp::new(
+            &cc,
+            Options {
+                config: Some(Config::schema_defaults()),
+                database: Some(caspar_core::client::DatabaseSource::Memory),
+                ..Default::default()
+            },
+        );
+        frame(&ctx, &mut app);
+        app.hosted.rundown.model.edit(|r| {
+            let row = r.insert_item(
+                crate::rundown_vm::new_item("MOVIE", "Clip", "CLIP", "Studio A").unwrap(),
+                caspar_rundown::Place::AfterCurrent,
+            );
+            r.select(Some(row), &[row]);
+        });
+        let tab = app.hosted.rundown.model.active_tab().unwrap();
+        app.hosted
+            .rundown
+            .open_custom_delay(caspar_panel_rundown::model::TabId(tab.0), 10);
+        frame(&ctx, &mut app);
+        frame(&ctx, &mut app);
+        assert!(app.hosted.rundown.custom_delay_open());
+        let context = app.last_context.unwrap();
+        assert!(
+            !context.main_window_active && !context.application_active,
+            "{context:?}"
+        );
+        key_frame(&ctx, &mut app, egui::Key::F2, true);
+        key_frame(&ctx, &mut app, egui::Key::F2, false);
+        frame(&ctx, &mut app);
+        assert!(
+            app.hosted
+                .rundown
+                .model
+                .rundown()
+                .current_playing()
+                .is_empty(),
+            "F2 played behind the box"
+        );
+        // The same press with the box gone plays the row.
+        app.hosted.rundown.close_custom_delay();
+        frame(&ctx, &mut app);
+        frame(&ctx, &mut app);
+        key_frame(&ctx, &mut app, egui::Key::F2, true);
+        key_frame(&ctx, &mut app, egui::Key::F2, false);
+        frame(&ctx, &mut app);
+        assert!(!app
+            .hosted
+            .rundown
+            .model
+            .rundown()
+            .current_playing()
+            .is_empty());
+    }
+
     /// The rundown files' boxes (Close/Quit/Recover/warnings) are plain
     /// windows, not egui modals, but `exec()`'d in the original: Esc there
     /// answers the box and is never the panic clear's press.
