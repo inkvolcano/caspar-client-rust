@@ -250,6 +250,8 @@ impl GpiRuntime {
                         if forward.send(event).is_err() {
                             break;
                         }
+                        // Read by GpiRuntime::pump, once a frame.
+                        crate::wake::wake();
                     }
                 });
                 device

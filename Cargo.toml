@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/*", "xtask", "tests/resilience"]
+members = ["crates/*", "xtask", "tests/resilience", "tests/visual/inspector"]
 
 [workspace.package]
 edition = "2021"
@@ -26,6 +26,7 @@ cpal = "0.15"
 criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
 eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
 egui = "0.38"
+egui_dock = "0.23"
 flate2 = "1.1.11"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 gethostname = "1.1.0"
@@ -34,6 +35,7 @@ image = { version = "0.25.10", default-features = false, features = ["bmp", "gif
 libc = "0.2"
 log = "0.4"
 md-5 = "0.10"
+proptest = { version = "1.9", default-features = false, features = ["std"] }
 raw-window-handle = "0.6"
 regex = "1.13.2"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }

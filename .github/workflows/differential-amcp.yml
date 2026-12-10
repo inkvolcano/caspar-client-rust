@@ -1,0 +1,105 @@
+# Random AMCP command text against the original (work item 165).
+#
+# Builds the C++ client's own CasparDevice, playout and mixer/control code
+# (oracle/differential_amcp/build.sh) and runs the differential tests in
+# caspar-amcp and caspar-playout: 500 random cases each on a pull request,
+# 10,000 each at night, with a fresh seed every run. A failure prints the seed
+# (DIFF_SEED) and the smallest case that differs; replay it locally with the
+# commands in crates/caspar-amcp/tests/differential.rs.
+
+name: Differential AMCP
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "crates/qtcompat/**"
+      - "crates/caspar-common/**"
+      - "crates/caspar-amcp/**"
+      - "crates/caspar-commands/**"
+      - "crates/caspar-playout/**"
+      - "oracle/amcp_oracle.cpp"
+      - "oracle/playout/**"
+      - "oracle/playout-control/**"
+      - "oracle/differential_amcp/**"
+      - "Cargo.lock"
+      - ".github/workflows/differential-amcp.yml"
+  pull_request:
+    paths:
+      - "crates/qtcompat/**"
+      - "crates/caspar-common/**"
+      - "crates/caspar-amcp/**"
+      - "crates/caspar-commands/**"
+      - "crates/caspar-playout/**"
+      - "oracle/amcp_oracle.cpp"
+      - "oracle/playout/**"
+      - "oracle/playout-control/**"
+      - "oracle/differential_amcp/**"
+      - "Cargo.lock"
+      - ".github/workflows/differential-amcp.yml"
+  schedule:
+    - cron: "41 2 * * *"
+  workflow_dispatch:
+    inputs:
+      cases:
+        description: "Random cases per test"
+        default: "10000"
+      seed:
+        description: "DIFF_SEED to replay (empty for a fresh one)"
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: differential-amcp-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  differential:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      # The golden files are pinned to one commit of the original; the random
+      # cases run against the same one, so a failure here is the port's and
+      # not a change in the original (the oracle nightly watches main).
+      - name: Pinned original commit
+        id: pin
+        run: echo "commit=$(cat crates/caspar-amcp/tests/golden/ORIGINAL_COMMIT)" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the original client
+        uses: actions/checkout@v4
+        with:
+          repository: inkvolcano/casparcg-client
+          ref: ${{ steps.pin.outputs.commit }}
+          path: original
+          token: ${{ secrets.ORACLE_SOURCE_TOKEN || github.token }}
+
+      - name: Install Qt 6 and Boost
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            g++ pkg-config qt6-base-dev qt6-5compat-dev libboost-dev
+
+      - name: Build the oracles
+        run: oracle/differential_amcp/build.sh original "$RUNNER_TEMP/oracles"
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Random cases against the original
+        env:
+          AMCP_ORACLE: ${{ runner.temp }}/oracles/amcp_oracle
+          PLAYOUT_ORACLE: ${{ runner.temp }}/oracles/playout_oracle
+          CONTROL_ORACLE: ${{ runner.temp }}/oracles/control_oracle
+          DIFF_REQUIRE_ORACLE: "1"
+          DIFF_CASES: ${{ inputs.cases || (github.event_name == 'schedule' && '10000') || '500' }}
+          DIFF_SEED: ${{ inputs.seed }}
+        run: |
+          # An empty DIFF_SEED means a fresh seed; the test prints it.
+          [ -n "$DIFF_SEED" ] || unset DIFF_SEED
+          cargo test -p caspar-amcp -p caspar-playout --test differential -- --nocapture
