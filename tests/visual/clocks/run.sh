@@ -5,7 +5,7 @@
 # the C++ widgets through oracle/visual_status, the Rust panels through the
 # caspar-ui visual_status example. Writes docs/visual/clocks/<fixture>-
 # <theme>-<scale>.png (C++, Rust, difference) and the table in
-# docs/visual/clocks.md.
+# docs/visual/clocks-sweep.md (docs/visual/clocks.md is the notes page).
 #
 #   tests/visual/clocks/run.sh /path/to/casparcg-client
 #
@@ -44,8 +44,16 @@ export STYLESHEETS="$CLIENT/src/Widgets/Stylesheets"
 FAKETIME_LIB=$(find /usr/lib -name libfaketime.so.1 | head -n 1)
 TABLE="$OUT/table.tsv"
 : > "$TABLE"
-for pattern in $FIXTURES; do
+# The patterns are split on spaces but only globbed in the fixtures folder.
+set -f
+patterns=($FIXTURES)
+set +f
+for pattern in "${patterns[@]}"; do
     for fixture in "$FIXTURES_DIR"/$pattern.fixture; do
+        if [ ! -e "$fixture" ]; then
+            echo "no fixture matches $pattern" >&2
+            continue
+        fi
         name=$(basename "$fixture" .fixture)
         now=$(sed -n 's/^now *| *\([0-9-]*\)T\([0-9:]*\)Z.*/\1 \2/p' "$fixture")
         for theme in $THEMES; do
