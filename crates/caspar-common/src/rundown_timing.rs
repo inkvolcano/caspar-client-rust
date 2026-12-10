@@ -94,7 +94,11 @@ pub fn format_time_of_day(seconds: i32) -> String {
 /// `i64::MIN`, where Rust's `as` would saturate. So an infinite length shows
 /// `0:00` as it does in the original's release builds.
 pub(crate) fn q_round64(value: f64) -> i64 {
-    let rounded = if value >= 0.0 { value + 0.5 } else { value - 0.5 };
+    let rounded = if value >= 0.0 {
+        value + 0.5
+    } else {
+        value - 0.5
+    };
     // 2^63: the first value past i64::MAX. NaN is in no range.
     const LIMIT: f64 = 9_223_372_036_854_775_808.0;
     if !(-LIMIT..LIMIT).contains(&rounded) {
