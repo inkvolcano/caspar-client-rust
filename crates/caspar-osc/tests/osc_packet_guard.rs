@@ -184,3 +184,13 @@ fn the_monitor_keeps_the_last_value_per_path_in_qmap_order() {
     );
     assert!(listener.take_batch().is_empty());
 }
+
+#[test]
+fn the_monitor_batch_is_empty_until_a_message_and_after_it_is_taken() {
+    let mut listener = MonitorListener::new();
+    assert!(listener.is_empty());
+    listener.process_packet(&osc_message("/channel/1/stage/layer/10/file/time", 1), FROM);
+    assert!(!listener.is_empty());
+    assert_eq!(listener.take_batch().len(), 1);
+    assert!(listener.is_empty());
+}

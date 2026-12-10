@@ -1,0 +1,1721 @@
+# QTextEdit read-only interaction flags: 1 (links do not open on click)
+== changes.md
+B h1 margins=0,0
+  "CasparCG Client — Changelog" b size=3
+B margins=6,6
+  "All changes since forking the original CasparCG Client."
+B hr margins=0,0
+B h2 margins=0,0
+  "The Rust Client" b size=2
+B margins=6,6
+  "The client has been rewritten in Rust. It is the same client: the same panels, rundowns, item types, settings and keyboard habits, and it sends servers the same commands, character for character. It reads and writes the same database and rundown files, so a machine can move to the new client and back again without converting anything."
+B h3 margins=0,0
+  "What stays the same" b size=1
+B list=disc:1:"." margins=6,6
+  "Rundowns, presets and exports saved by either client open in the other"
+B list=disc:1:"." margins=6,6
+  "The database (devices, settings, layouts, library) is used as it is; nothing is converted"
+B list=disc:1:"." margins=6,6
+  "Every AMCP command, OSC message and HTTP request is the same text"
+B list=disc:1:"." margins=6,6
+  "Odd behaviour that a show may depend on is kept, for example a still item never sends AUTO on Load"
+B list=disc:1:"." margins=6,6
+  "Build numbers carry on from the previous client: the first Rust build is build 322, so Check for Updates offers it to a machine on build 321 and can put that build back afterwards"
+B list=disc:1:"." margins=6,6
+  "Check for Updates looks for new builds in both places they are published, so updates keep arriving if releases move; an update source the previous client stored is accepted without a warning"
+B h3 margins=0,0
+  "Going back" b size=1
+B list=disc:1:"." margins=6,6
+  "The previous client opens everything this one saves, and both use the same database without converting it. On Windows, Help > Check for Updates > Put Back Previous Build returns to the build this one replaced; on macOS drag the previous app back into Applications. The steps are in "
+  "docs/user/migrating.md" c font="monospace"
+  ", under "
+  "Going back to the C++ client" i
+B h3 margins=0,0
+  "Known gaps on the day" b size=1
+B list=disc:1:"." margins=6,6
+  "Watch folders are not polled yet"
+B list=disc:1:"." margins=6,6
+  "Stored data dropped on the Inspector's template table is not taken yet: double click it in the Library, or drop it on the template row in the rundown"
+B list=disc:1:"." margins=6,6
+  "Install and Put Back are by hand on macOS and Linux"
+B list=disc:1:"." margins=6,6
+  "On a new database, where no duration unit has been chosen yet, a row shows its Duration in frames but plays it in milliseconds (700 shows as 14s at 50 fps and is taken off after 0.7 s), as the previous client does. Choosing the unit once in Settings or the Inspector ends it. Whether to change this is still open (Q12 in "
+  "docs/decisions-for-nick.md" c font="monospace"
+  ")"
+B list=disc:1:"." margins=6,6
+  "Keypad Enter cannot be used as a hotkey, and HTTP items send no cookies and use Basic authentication only"
+B list=disc:1:"." margins=6,6
+  "The list is kept up to date in "
+  "docs/user/migrating.md" c font="monospace"
+  ", under "
+  "Known gaps in the first release" i
+  ". A few choices about how this build behaves are still open; each is listed, with what the build does today, in "
+  "docs/decisions-for-nick.md" c font="monospace"
+B h3 margins=0,0
+  "Runs on macOS and Linux as well" b size=1
+B list=disc:1:"." margins=6,6
+  "The client builds and runs on Windows, macOS and Linux from the same code"
+B list=disc:1:"." margins=6,6
+  "The NDI panel and NDI inputs work on macOS and Linux too when the NDI Runtime is installed; the client looks for it in the same places and in "
+  "NDI_RUNTIME_DIR_V6" c font="monospace"
+B list=disc:1:"." margins=6,6
+  "CasparCG Template Push" b
+  " now comes with every release, beside the client: "
+  "CasparCG Template Push.exe" c font="monospace"
+  " in the Windows zip, "
+  "CasparCG Template Push.app" c font="monospace"
+  " in the macOS disk image and "
+  "casparcg-template-push" c font="monospace"
+  " in the Linux package"
+B h3 margins=0,0
+  "Windows" b size=1
+B list=disc:1:"." margins=6,6
+  "Runs on Windows 10 and Windows 11, and on Windows 11 on ARM (the x64 build runs there under Windows' own emulation)"
+B list=disc:1:"." margins=6,6
+  "HTML template previews use the Microsoft Edge WebView2 Runtime, which Windows 11 and an up-to-date Windows 10 already have. Without it the Preview panel says what to install, and everything else works as normal"
+B h3 margins=0,0
+  "Works with screen readers" b size=1
+B list=disc:1:"." margins=6,6
+  "Narrator, VoiceOver and Orca can read the window: every button, field and list says what it is, including the icon buttons (the ≡ menus, Find previous/next, the lock buttons) and the rundown's rows (label, type, server, channel, layer, on air)"
+B list=disc:1:"." margins=6,6
+  "Settings fields are read out with the label beside them"
+B list=disc:1:"." margins=6,6
+  "Ctrl+F6" b
+  " moves the keyboard to the next panel (Ctrl+Shift+F6 to the previous one), bringing its tab to the front. F6 alone stays the Update hotkey"
+B list=disc:1:"." margins=6,6
+  "The rundown is one Tab stop, as it was in the previous client: Tab passes it in one press and the arrow keys move through the items"
+B list=disc:1:"." margins=6,6
+  "The Layout and Simple Mode pages of Settings can be arranged without a mouse: Tab to a column or panel, then "
+  "Alt+Left/Right" b
+  " moves a column, "
+  "Alt+Up/Down" b
+  " moves a panel within its list and "
+  "Alt+Left/Right" b
+  " moves it to the list beside it (the last list is Hidden)"
+B list=disc:1:"." margins=6,6
+  "The dividers between panel columns are read out by the panels either side (\"Between Library and Rundown\") and move with the arrow keys"
+B list=disc:1:"." margins=6,6
+  "The B1-B9 indicators in Trigger Banks read out whether each bank is assigned"
+B h3 margins=0,0
+  "Fixed on the way" b size=1
+B margins=6,6
+  "These were faults in the previous client that the rewrite found and does not repeat:"
+B list=disc:1:"." margins=6,6
+  "A server stops answering after an error." b
+  " After a "
+  "400 ERROR" c font="monospace"
+  " reply the client never processed another reply from that server until it was restarted. Every reply is now handled"
+B list=disc:1:"." margins=6,6
+  "Replies after a failed command." b
+  " After a one-line failure (such as "
+  "404" c font="monospace"
+  ") the next reply was reported as that failure. Each reply is now reported as itself"
+B list=disc:1:"." margins=6,6
+  "Reconnecting." b
+  " A half-received reply from before a reconnect is no longer glued to the new connection's first reply, and Disconnect now cancels a reconnect that was about to happen"
+B list=disc:1:"." margins=6,6
+  "Servers that vanish or stop reading." b
+  " A server that was switched off or unplugged without closing the connection showed as connected for about fifteen minutes; it is now shown as disconnected within about 20 seconds and reconnected as soon as it is back. A server that stopped reading could leave the client unable to disconnect from it or ever connect again; Disconnect now works at once. A server that cannot be reached is tried again every five seconds instead of waiting up to two minutes per attempt, and a server name the network has stopped resolving no longer freezes the window"
+B list=disc:1:"." margins=6,6
+  "Hotkeys and OSC while the Library refreshes." b
+  " A Library refresh from a server with many clips froze the window for up to half a second, so an F2 or an OSC trigger that came in during it reached the server that much later. Plays now go out within a few tens of milliseconds, refresh or not, even with a 2,000-item rundown open"
+B list=disc:1:"." margins=6,6
+  "Unusual server replies." b
+  " A malformed line in a server's reply (for example a thumbnail row with no size) is skipped instead of crashing the client"
+B list=disc:1:"." margins=6,6
+  "Percent signs in names." b
+  " A clip, template or file named like "
+  "50%2.mov" c font="monospace"
+  " is sent with its name as typed; it used to be mangled"
+B list=disc:1:"." margins=6,6
+  "Check Before Going Live." b
+  " An item labelled with a percent sign, such as "
+  "100% %1" c font="monospace"
+  ", is now named correctly in the locked-channel warning"
+B list=disc:1:"." margins=6,6
+  "GPI boxes." b
+  " Unplugging a GPI box that had already connected no longer closes the client, and a serial error in the first half second after opening no longer stops the box from connecting until a restart"
+B list=disc:1:"." margins=6,6
+  "Database." b
+  " A GPI port whose action this version does not know is skipped and logged instead of closing the client at startup, and a server address containing a quote no longer empties the Library"
+B list=disc:1:"." margins=6,6
+  "Layout." b
+  " A spanning panel listed in two columns no longer stops the window from opening, and a span running into the main column is laid out as intended"
+B list=disc:1:"." margins=6,6
+  "Open Recent Rundown." b
+  " A rundown whose path contains the word \"Clear\" is listed again"
+B list=disc:1:"." margins=6,6
+  "Closing the split view." b
+  " After the split was closed from the second pane, the rundown that had been active there kept answering the playout keys together with the one now in front, until the next change of tab. Only the rundown in front answers now"
+B list=disc:1:"." margins=6,6
+  "Saving to a place that cannot be written." b
+  " When a rundown cannot be saved (the folder is gone, the share is read-only, the disk is full) the client now says so and the rundown keeps its file; it used to say nothing and rename the tab after a file that was never written"
+B list=disc:1:"." margins=6,6
+  "Recovery copies of rundowns with the same name." b
+  " Two unsaved rundowns, or two rundowns called the same in different folders, each get a recovery copy; they used to overwrite each other's, so only one came back after a crash"
+B list=disc:1:"." margins=6,6
+  "Damaged recovery copies." b
+  " A recovery copy that cannot be opened is kept and offered again at the next start instead of being deleted with the ones that opened"
+B list=disc:1:"." margins=6,6
+  "Updating from a folder with an accented or non-Latin name." b
+  " Check for Updates could not install a new build when the client, the download or the user profile was in a folder such as "
+  "C:\\Users\\Jürgen" c font="monospace"
+  ", or in one with "
+  "%" c font="monospace"
+  " or "
+  "'" c font="monospace"
+  " in its name; the update script could not find it. These folders now work"
+B list=disc:1:"." margins=6,6
+  "Recovery copies of rundowns with very long names." b
+  " A rundown whose name was close to the longest a file name can be never got a recovery copy; it does now"
+B list=disc:1:"." margins=6,6
+  "A full disk during a save." b
+  " When the disk filled up during File > Save, the previous client marked the rundown as saved and left an empty or cut-off file in its place. The rundown now stays unsaved and the client says the file could not be written"
+B list=disc:1:"." margins=6,6
+  "A full disk during an auto-save." b
+  " An auto-save that ran out of disk space replaced the last good recovery copy with an empty file, so nothing could be recovered after a crash. The last good copy is now kept until a new one has been written in full"
+B list=disc:1:"." margins=6,6
+  "A damaged or locked database." b
+  " When the database file was damaged, or another program held it, the client closed at startup with only a line in the log. It now opens with its default settings, says \"Unable to open database\" and why on the status bar, and leaves the file as it was"
+B list=disc:1:"." margins=6,6
+  "Dropping several Library items above a row." b
+  " Items dragged together from the Library and let go on the upper half of a row landed in reverse order. They land in the order they were dragged now"
+B list=disc:1:"." margins=6,6
+  "Dragging a linked clone." b
+  " Moving a linked clone to another place by dragging it quietly unlinked it. It stays linked now"
+B list=disc:1:"." margins=6,6
+  "An error in one panel closes the client." b
+  " A fault in a panel used to close the whole client, stopping autoplay and every timer with it. Now only that panel stops: it shows the error with a Try Again button, the error goes in the client log, and playout, timers and server connections carry on. A fault in one item's timer stops only that item (it plays again when you press it), and the rest of the rundown keeps its timing"
+B list=disc:1:"." margins=6,6
+  "Sheet Cache Bypass from a web page." b
+  " A script on any web page open in the client machine's browser could switch the sheet cache to bypass, and the template push token could be guessed through the bypass address without limit. A web page now needs the token like any other machine, and five wrong tokens lock the address out for a while, as for template push. Typing the bypass address into the browser on the client machine still works without a token"
+B list=disc:1:"." margins=6,6
+  "AutoPlay late on 59.94 channels." b
+  " On a 59.94 or 29.97 channel the client read the server's frame rate as 60000 or 30000 frames a second, so an AutoPlay chain after a clip waited for the clip's very last report instead of going on two frames before its end. The frame rate is now read as the server sends it, 60000/1001"
+B list=disc:1:"." margins=6,6
+  "Passwords in HTTP item addresses." b
+  " An HTTP GET or POST item whose address holds a password ("
+  "http://user:password@host/" c font="monospace"
+  ") showed the password in the HTTP Log panel and the client log. It is now shown as "
+  "***" c font="monospace"
+  "; the request still sends it"
+B list=disc:1:"." margins=6,6
+  "AutoPlay cutting a clip short." b
+  " When a clip was played on a layer where the same clip had just been running, the server's last reports of that earlier run could reach the client after the new PLAY and be taken as the new run's: the chain went on to the next item at once, cutting the clip short. Reports that say the clip has played longer than it has been since its PLAY are now known to be the earlier run's and no longer move the chain"
+B hr margins=0,0
+B h2 margins=0,0
+  "Nestable Groups" b size=2
+B margins=6,6
+  "Groups can now contain other groups, up to 2 levels deep. An outer group can hold inner groups, but inner groups cannot nest further."
+B h3 margins=0,0
+  "Creating Inner Groups" b size=1
+B list=disc:1:"." margins=6,6
+  "Select items inside a group and use Group (right-click or shortcut) to wrap them in an inner group"
+B list=disc:1:"." margins=6,6
+  "Drag a top-level group into another group to make it an inner group"
+B list=disc:1:"." margins=6,6
+  "Copy/paste groups into other groups"
+B h3 margins=0,0
+  "Moving Items" b size=1
+B list=disc:1:"." margins=6,6
+  "Move-into-group works for both items and groups (with depth validation)"
+B list=disc:1:"." margins=6,6
+  "Move-out-of-group promotes items one level: depth 2 items move to the outer group, depth 1 items move to top level"
+B list=disc:1:"." margins=6,6
+  "Ungroup dissolves the selected group, promoting children to the parent level"
+B h3 margins=0,0
+  "Autoplay with Inner Groups" b size=1
+B list=disc:1:"." margins=6,6
+  "Expanded inner group" b
+  ": Children are flattened into the parent group's autoplay queue — they play sequentially as if they were direct children"
+B list=disc:1:"." margins=6,6
+  "Collapsed inner group" b
+  ": All children execute at once as a single batch, then the outer queue advances to the next item"
+B list=disc:1:"." margins=6,6
+  "Video-to-collapsed-group transitions defer to end-of-clip for clean handoffs"
+B list=disc:1:"." margins=6,6
+  "Loop rebuild handles inner groups the same way as initial queue building"
+B h3 margins=0,0
+  "Depth Enforcement" b size=1
+B list=disc:1:"." margins=6,6
+  "Groups are allowed at depth 0 (top level) or depth 1 (inside a group)"
+B list=disc:1:"." margins=6,6
+  "Non-group items are allowed at depth 0, 1, or 2"
+B list=disc:1:"." margins=6,6
+  "All operations (group, ungroup, move, paste, drag-drop) enforce these limits"
+B list=disc:1:"." margins=6,6
+  "Context menu disables \"Group\" when nesting would exceed the maximum depth"
+B hr margins=0,0
+B h2 margins=0,0
+  "Visual Overhaul" b size=2
+B h3 margins=0,0
+  "Channel Badges" b size=1
+B margins=6,6
+  "Every rundown item now shows a "
+  "36px channel badge" b
+  " with a unique color per channel, replacing the old plain color strip. Colors use golden-angle hue rotation with a 120° offset for maximum visual separation: Ch1 blue, Ch2 orange, Ch3 cyan, Ch4 purple. The formula is centralized so badges, active animations, and activity entries all use identical colors."
+B h3 margins=0,0
+  "Active Animation" b size=1
+B margins=6,6
+  "When an item is triggered, it flashes from white to the channel-specific color instead of the old red-to-green flash."
+B h3 margins=0,0
+  "Color Palette" b size=1
+B margins=6,6
+  "The entire color system has been replaced with 30+ semantic RGBA colors organized by hue. Old named CSS colors like \"Sienna\" and \"OliveDrab\" are gone — everything uses translucent RGBA values with consistent opacity levels."
+B h3 margins=0,0
+  "Menu Margins" b size=1
+B margins=6,6
+  "All menus (top menubar dropdowns, right-click context menus, and hamburger/panel menus) now have consistent left padding. Previously only the hamburger menus had left margins."
+B h3 margins=0,0
+  "Duration Labels" b size=1
+B margins=6,6
+  "All item types now show human-readable duration labels:"
+B list=disc:1:"." margins=6,6
+  "Movies and Audio: \"1m23s\" format instead of timecode"
+B list=disc:1:"." margins=6,6
+  "Stills and Templates: duration with stopwatch icon"
+B list=disc:1:"." margins=6,6
+  "Aware of delay/duration unit (frames vs milliseconds) and actual channel FPS"
+B h3 margins=0,0
+  "Delay Display" b size=1
+B margins=6,6
+  "Delay indicators now use an hourglass icon and show human-readable values (\"1s\" instead of \"1000\")."
+B h3 margins=0,0
+  "Inspector Unit Toggles" b size=1
+B margins=6,6
+  "The delay and duration fields in the inspector each have a toggle button (\"ms\" / \"fr\") to switch between milliseconds and frames independently. Clicking the button converts the value using the channel's FPS. Items without a CasparCG channel (Group, GPI, OSC, HTTP, Playout Command) are locked to milliseconds."
+B h3 margins=0,0
+  "Duration Format Setting" b size=1
+B margins=6,6
+  "A \"Duration format\" setting in Settings > General lets you choose between:"
+B list=disc:1:"." margins=6,6
+  "Human Readable" b
+  " (default): \"1m23s\" style"
+B list=disc:1:"." margins=6,6
+  "Timecode (HH:MM:SS)" b
+  ": legacy \"00:01:23\" style"
+B margins=6,6
+  "Changing the format updates all rundown item labels immediately."
+B hr margins=0,0
+B h2 margins=0,0
+  "AutoPlay System" b size=2
+B h3 margins=0,0
+  "Top-Level Chaining" b size=1
+B margins=6,6
+  "Items can chain automatically between groups using autoplay. Movies preload via LOADBG AUTO, stills chain when their duration expires. Video-to-still transitions use deferred routing to ensure clean handoffs."
+B h3 margins=0,0
+  "AutoPlay on Stills" b size=1
+B margins=6,6
+  "Stills now have an AutoPlay toggle in the inspector, allowing them to participate in autoplay chains."
+B h3 margins=0,0
+  "Group Loop & AutoPlay" b size=1
+B margins=6,6
+  "Groups have loop and autoplay properties with visual indicators. Loop causes the group to restart after the last item finishes; autoplay chains to the next group."
+B h3 margins=0,0
+  "Live Loop Toggle" b size=1
+B margins=6,6
+  "Toggling loop on a playing movie sends a live CALL LOOP command to CasparCG — no need to stop and restart."
+B h3 margins=0,0
+  "Per-Item Auto-Loop with Countdown" b size=1
+B margins=6,6
+  "Movies, stills, templates, and groups now have a per-item "
+  "Auto-Loop" b
+  " toggle. When enabled, the item fires, then re-fires after a configurable delay (in seconds), and continues looping until the toggle is turned off. Auto-looping a group re-plays the whole group (including its AutoPlay chain) each cycle."
+B list=disc:1:"." margins=6,6
+  "Set delay and toggle Auto-Loop in the item's inspector, or right-click the item → "
+  "Auto-Loop" b
+  " for quick presets (5s / 10s / 30s / 60s / Custom…)."
+B list=disc:1:"." margins=6,6
+  "Each item runs its own countdown — multiple items can loop independently."
+B list=disc:1:"." margins=6,6
+  "A distinct "
+  "LOOP" b
+  " row appears in the Activity panel per looping item, with a progress bar counting down to the next fire."
+B list=disc:1:"." margins=6,6
+  "Delay and enabled state persist with the rundown XML ("
+  "<autoloop>" c font="monospace"
+  ", "
+  "<autoloopdelay>" c font="monospace"
+  ")."
+B list=disc:1:"." margins=6,6
+  "The loop cancels on any manual Stop or Clear of the item, on disabling the item, and when a Clear Output item wipes its channel — it never re-fires after you've stopped it."
+B list=disc:1:"." margins=6,6
+  "New "
+  "Stop All Auto-Loops" b
+  " tool item (Library → Tools, or right-click → Other): fire it to instantly kill every running auto-loop countdown in one go — a panic button for loops. It fires immediately, ignoring any item delay."
+B hr margins=0,0
+B h2 margins=0,0
+  "Simple Mode" b size=2
+B margins=6,6
+  "A new operator-focused interface, toggled via "
+  "View → Simple Mode" b
+  ", aimed at prebuilt projects where the full rundown UI is more than the operator needs."
+B h3 margins=0,0
+  "Button grid instead of the rundown" b size=1
+B list=disc:1:"." margins=6,6
+  "The center area becomes a "
+  "streamdeck-style grid of buttons" b
+  " — one per rundown item flagged with the new "
+  "\"Show as button\"" b
+  " checkbox in the inspector's new "
+  "Simple Mode" b
+  " section (flag persists in the rundown XML)."
+B list=disc:1:"." margins=6,6
+  "Clicking a button "
+  "selects" b
+  " the item (same semantics as clicking a rundown row) — all playout hotkeys (F1/F2/…) then act on it, exactly like the normal interface."
+B list=disc:1:"." margins=6,6
+  "Square, Companion-style keys" b
+  " in a fixed slot grid — empty slots render as numbered dashed placeholders so the full grid is always visible. Buttons whose sub-buttons need more room stay grid-aligned by spanning extra slots vertically. Cells size themselves to fill the panel width; labels word-wrap to fill the key face; the selection border wraps the whole key including its controls."
+B list=disc:1:"." margins=6,6
+  "Per-item "
+  "Next" b
+  " control on the button face (checkbox under \"Show as button\") alongside the readable ▶/■ controls. The ▶/■/⏭ controls are "
+  "true squares" b
+  " — each control's height matches its share of the key width, so they read like real hardware keys."
+B list=disc:1:"." margins=6,6
+  "Dropdown groups" b
+  ": tick "
+  "\"Treat as dropdown\"" b
+  " on a group (inspector → Simple Mode) and that group becomes a chooser instead of a container. Its Simple Mode key shows the group name, the "
+  "armed choice as a sub-label" b
+  ", and a dropdown of the group's children, and "
+  "Play / F2 fires only the selected child" b
+  " — as do Stop, Next and PVW. Build the list the normal way: make a group, put the items in it, tick the box. The selection is remembered in the rundown XML ("
+  "<treatasdropdown>" c font="monospace"
+  ", "
+  "<dropdownindex>" c font="monospace"
+  "), and picking from the dropdown also selects that key so the hotkeys land on it. The redirect happens in the central playout path, so it applies to hotkeys, buttons and OSC triggers alike."
+B list=disc:1:"." margins=6,6
+  "Preview (PVW) control" b
+  " on each key, toggled in Settings → Simple Mode. It plays the item — or the whole group — on the device's "
+  "preview channel" b
+  ", leaving program untouched. It sits in the same square control row as ▶/■/⏭ and shrinks them evenly to keep every control square."
+B list=disc:1:"." margins=6,6
+  "Taking a previewed item to program clears its preview layer" b
+  ": pressing Play (button or hotkey) on an item that is sitting on the preview channel clears "
+  "only that item's layer" b
+  " there — other items parked on other preview layers stay up. The client tracks the preview layers it lit (per device/channel/layer), so nothing else on the preview channel is ever touched."
+B list=disc:1:"." margins=6,6
+  "Arrow-key grid cursor" b
+  ": the arrow keys walk a cursor over the whole grid, empty slots included (Companion-style). Landing on a button selects it — same as clicking it, so the playout hotkeys immediately act on it; an empty slot under the cursor shows a light border. Clicking anywhere in the grid puts the cursor there too."
+B list=disc:1:"." margins=6,6
+  "Two-step move, Companion-style" b
+  ": select a button, press "
+  "Move" b
+  ", then click a free slot (free slots highlight blue) — buttons never overwrite or displace each other. "
+  "Remove" b
+  " takes a button off the grid by clearing its flag; the rundown item itself is untouched and keeps its slot for re-flagging. Slots are saved per item in the rundown XML ("
+  "<simplemodeslot>" c font="monospace"
+  "), so arrangements travel between clients."
+B list=disc:1:"." margins=6,6
+  "Optional "
+  "▶ / ■ controls" b
+  " on each button face for mouse-only operation (Settings → Simple Mode)."
+B list=disc:1:"." margins=6,6
+  "Explicit key size" b
+  " in the button's right-click menu ("
+  "Button Size" b
+  "): "
+  "Width" b
+  " single or double, "
+  "Height" b
+  " auto / single / double. Auto height grows only as far as the content needs; an explicit height is honoured exactly. Double-width keys occupy two columns and never straddle the grid edge or overlap a neighbour — moving one still refuses any placement that would overwrite. Persists per item in the rundown XML ("
+  "<simplemodewidth>" c font="monospace"
+  ", "
+  "<simplemodeheight>" c font="monospace"
+  ")."
+B list=disc:1:"." margins=6,6
+  "Keys only span a second slot when their content genuinely needs it: the row calculation mirrors the rendered key exactly — the same widgets, heights and spacing, with the label's wrapped height measured from the real text — instead of a padded estimate. Adding an "
+  "icon" b
+  ", a dropdown or a couple of invoke sub-buttons no longer pushes a key to double height unless it truly doesn't fit."
+B list=disc:1:"." margins=6,6
+  "Grid dimensions (columns × rows)" b
+  " are set directly in the bottom bar (1–12 each, persisted); cells scale dynamically so the configured grid fills the panel in both directions while staying square."
+B list=disc:1:"." margins=6,6
+  "Item colors (Colorize Item) carry over as button colors; the selected button shows a green border."
+B list=disc:1:"." margins=6,6
+  "Each key carries a "
+  "tally strip" b
+  " along its top edge that lights while that key is the "
+  "last thing fired" b
+  " on its channel — the same moment and the same per-channel rule the rundown uses for its own active marker, and the same active colour (including a custom one). The strip always occupies its height, so lighting up never moves anything on the key."
+B list=disc:1:"." margins=6,6
+  "Each key carries a "
+  "channel badge" b
+  " directly under its control row, showing channel and layer, coloured by the same channel-colour logic the rundown badges use — so a channel reads the same everywhere in the client."
+B list=disc:1:"." margins=6,6
+  "Keys hold their place." b
+  " Positions are written down as soon as a key is drawn, so removing a button — or deleting its item from the rundown — leaves every other key exactly where it was instead of sliding up to fill the gap. Changing the grid width translates saved positions through their row and column, so keys stay put there too. A position is written only the first time a key is drawn, so a key temporarily displaced by a neighbour that grew keeps its saved home and returns to it — resizing the window can never permanently rearrange the surface."
+B list=disc:1:"." margins=6,6
+  "All of these live in one "
+  "Simple Mode" b
+  " section in the inspector — \"Show as button\", \"Show next button\", \"Show invokes on group button\" and \"Treat as dropdown\" — collapsed by default like Embedded Transform, so it stays out of the way until you need it."
+B h3 margins=0,0
+  "Labeled invokes as sub-buttons" b size=1
+B list=disc:1:"." margins=6,6
+  "The Invoke section in the normal inspector gains a "
+  "Label column" b
+  " per invoke row (persisted in the rundown XML)."
+B list=disc:1:"." margins=6,6
+  "New "
+  "Discover Functions" b
+  " button in the Invoke section: scans the template's HTML for its JavaScript function declarations (webcg lifecycle functions — play, stop, next, update, remove, init, data — are skipped) and offers them as "
+  "dropdown choices on each Function field" b
+  " (still free-typeable). The dropdowns also refresh automatically for the selected item's template when switching rundown items. Fill the Label column for the invokes that should appear as Simple Mode sub-buttons."
+B list=disc:1:"." margins=6,6
+  "In Simple Mode, template buttons show a sub-button per "
+  "labeled" b
+  " invoke — the label is what the operator sees; unlabeled invokes are hidden there. Each sub-button spans the "
+  "full width" b
+  " of the key, so long labels stay readable; the key grows downward into extra slots to fit them."
+B list=disc:1:"." margins=6,6
+  "Invokes on group buttons" b
+  ": a template inside a group can publish its labeled invokes onto the "
+  "group's" i
+  " button via "
+  "\"Show invokes on group button\"" b
+  " (inspector → Simple Mode). The group key then shows those invokes as sub-buttons and firing one hits that child template on its own channel/layer — so an operator can drive a whole group from one key. Persists in the rundown XML ("
+  "<simplemodegroupinvokes>" c font="monospace"
+  "); works for templates nested one group deep."
+B list=disc:1:"." margins=6,6
+  "Invoke rows in the inspector have a "
+  "drag handle" b
+  " (grip at the left of each row) — drag a row up or down to reorder the invokes. The order is what Simple Mode's sub-buttons follow and what gets saved to the rundown XML; the F7 default marker stays with its row."
+B h3 margins=0,0
+  "Own layout" b size=1
+B list=disc:1:"." margins=6,6
+  "Simple Mode has a completely "
+  "independent panel layout" b
+  " (own column order and panel assignments), edited in "
+  "Settings → Simple Mode" b
+  " — same editor as the normal layout, empty by default. Any panel can be placed, including the new "
+  "Simple Inspector" b
+  "."
+B h3 margins=0,0
+  "Simple Inspector" b size=1
+B list=disc:1:"." margins=6,6
+  "A stripped-down inspector panel showing only: "
+  "label, channel/videolayer, and the template's key/values" b
+  " with an "
+  "Update" b
+  " button that pushes edited values to the on-air template."
+B list=disc:1:"." margins=6,6
+  "Header matches the full template inspector: "
+  "Update, + and −" b
+  " sit right-aligned above the data table (same tool-button style); rows are edited — including their mode (text/integer/decimal/boolean/color/cycle) — by "
+  "double-clicking" b
+  ", via the same dialog as the full inspector."
+B list=disc:1:"." margins=6,6
+  "The panel carries the "
+  "standard panel menu" b
+  " (hamburger): move between panels, size mode, anchor, collapse."
+B h3 margins=0,0
+  "Button context menu (right-click)" b size=1
+B list=disc:1:"." margins=6,6
+  "Label Size" b
+  " (Small → Huge) and "
+  "Set Icon..." b
+  " per button — the icon picker offers a glyph/emoji grid plus free text, stored as text in the rundown XML so icons travel between clients with no image files. Both persist per item ("
+  "<simplemodelabelsize>" c font="monospace"
+  ", "
+  "<simplemodeicon>" c font="monospace"
+  ")."
+B list=disc:1:"." margins=6,6
+  "Remove from Grid" b
+  " is also available in the menu (clears the flag; the rundown item is untouched)."
+B h3 margins=0,0
+  "Update button in the full inspector" b size=1
+B list=disc:1:"." margins=6,6
+  "The normal template inspector's Import Fields row now also has an "
+  "Update" b
+  " button — both inspectors share the same look, and template data can be pushed to air from either."
+B hr margins=0,0
+B h2 margins=0,0
+  "Dialog Positioning Fix" b size=2
+B margins=6,6
+  "The key/value add/edit dialogs (template data, HTTP GET/POST data) position themselves near the cursor — they are now clamped to the visible screen area, so they can no longer open off-screen when the inspector sits near a screen edge."
+B hr margins=0,0
+B h2 margins=0,0
+  "Sheet-Bound Templates" b size=2
+B margins=6,6
+  "A template that lives off a Google Sheet row can now say so, and the inspector resolves it — the operator sees real names and numbers instead of the ids used to fetch them."
+B h3 margins=0,0
+  "What a template declares" b size=1
+B margins=6,6
+  "Alongside the two objects that already exist, a template adds three more. Same rules: flat, quoted strings, inline."
+B code margins=0,0
+  "window.debugData      = { \"name\": \"Amine Gouiri\", \"number\": \"9\" };" font="monospace"
+B code margins=0,0
+  "window.debugDataModes = { \"number\": \"integer\" };" font="monospace"
+B code margins=0,0
+B code margins=0,0
+  "window.debugDataTab   = \"LINEUP\";                              // which tab" font="monospace"
+B code margins=0,0
+  "window.debugDataKey   = \"f0\";                                  // column identifying a row" font="monospace"
+B code margins=0,0
+  "window.debugDataMap   = { \"name\": \"NAME\", \"number\": \"NUMBER\" }; // template key <- sheet column" font="monospace"
+B h3 margins=0,0
+  "What the item stores" b size=1
+B margins=6,6
+  "Only which row it is. The tab, the key column and the mapping all come from the template, so the same binding never has to be described twice. Persists in the rundown XML ("
+  "<sheetrow>" c font="monospace"
+  ", "
+  "<sheetresolvedat>" c font="monospace"
+  ")."
+B h3 margins=0,0
+  "In the inspector" b size=1
+B list=disc:1:"." margins=6,6
+  "A "
+  "Sheet" b
+  " row appears — and only appears — for templates that declare a source. It shows the tab and key column, a row picker, a "
+  "Resolve" b
+  " button, and when the values were last read."
+B list=disc:1:"." margins=6,6
+  "Resolve fills the mapped keys and stamps the time. The picker then lists every row, showing the id alongside the first mapped column so the list reads as names rather than ids."
+B list=disc:1:"." margins=6,6
+  "Bound values are read-only" b
+  ", tinted and flagged, since the sheet owns them. Clearing the row binding hands them back for editing by hand."
+B list=disc:1:"." margins=6,6
+  "A missing row or a renamed column says so rather than sending blanks."
+B h3 margins=0,0
+  "Sheets strain meter" b size=1
+B margins=6,6
+  "The Performance panel gains a "
+  "Sheets" b
+  " row whenever something touches a sheet: a meter showing reads in the last minute against the per-minute budget (60 by default, configurable). It counts this client's own reads exactly and estimates template reads from the plays it fires, since a sheet-driven template reads the sheet every time it renders and that traffic happens inside the graphic where the client cannot see it. Green under half, amber past half, red past three quarters; the tooltip splits the two figures. The row stays hidden on shows that never touch a sheet."
+B h3 margins=0,0
+  "Publishing strain outward" b size=1
+B margins=6,6
+  "One client can never see the whole picture: it counts its own reads exactly, but reads made inside a graphic happen where it cannot look. So it publishes what it does know and lets something with a wider view do the totalling."
+B margins=6,6
+  "Set "
+  "Settings → Sheets → Report to URL" b
+  " and the client POSTs a small JSON body every ten seconds, broken down per spreadsheet because the budget belongs to the API key rather than to the client:"
+B code margins=0,0
+  "{" font="monospace"
+B code margins=0,0
+  "  \"source\": \"casparcg-client\"," font="monospace"
+B code margins=0,0
+  "  \"host\": \"GALLERY-PC\"," font="monospace"
+B code margins=0,0
+  "  \"windowSeconds\": 60," font="monospace"
+B code margins=0,0
+  "  \"limitPerMinute\": 60," font="monospace"
+B code margins=0,0
+  "  \"at\": \"2026-09-02T12:00:00Z\"," font="monospace"
+B code margins=0,0
+  "  \"sheets\": [" font="monospace"
+B code margins=0,0
+  "    { \"spreadsheetId\": \"1AbC...\", \"clientReads\": 3, \"templateReadsEstimated\": 9 }" font="monospace"
+B code margins=0,0
+  "  ]," font="monospace"
+B code margins=0,0
+  "  \"note\": \"clientReads are exact; templateReadsEstimated is inferred from plays of sheet-driven templates\"" font="monospace"
+B code margins=0,0
+  "}" font="monospace"
+B margins=6,6
+  "Nothing is sent when the field is empty, or when no sheet has been read in the last minute. The same tab now also exposes the "
+  "cache service URL" b
+  " and the "
+  "per-minute budget" b
+  ", which previously had to be set in the database by hand."
+B margins=6,6
+  "A collector to receive it ("
+  "strain_server.php" c font="monospace"
+  ", sits beside "
+  "local_server.php" c font="monospace"
+  ") accepts these reports, and also accepts a one-line tick from a template each time it reads the sheet:"
+B code margins=0,0
+  "GET strain_server.php?tick=1&spreadsheetId=<id>&source=<template>" font="monospace"
+B margins=6,6
+  "Ticks are counted rather than inferred, so where templates report for themselves their own count "
+  "replaces" b
+  " the client's guess about them instead of being added to it. "
+  "GET strain_server.php" c font="monospace"
+  " then returns the total per spreadsheet, flagged "
+  "counted" c font="monospace"
+  " or "
+  "estimated" c font="monospace"
+  ", with stale sources listed but excluded — one URL for the Salvo connector to poll."
+== features.md
+B h1 margins=0,0
+  "Every construct the notes may hold" b size=3
+B margins=6,6
+  "A paragraph with "
+  "bold" b
+  ", "
+  "italic" i
+  ", "
+  "underscored italic" u
+  ", "
+  "both" b i
+  ", "
+  "inline code" c font="monospace"
+  ", "
+  "struck out" s
+  " and a "
+  "link to the builds" href="https://github.com/inkvolcano/casparcg-builds/releases" colour=#0000ff
+  ". A bare "
+  "https://casparcg.com" href="https://casparcg.com" colour=#0000ff
+  " address and an "
+  "https://example.com/autolink" href="https://example.com/autolink" colour=#0000ff
+  ". Entities: & <tag> © ! and a hard"
+B margins=6,6
+  "line break, then a soft one."
+B h2 margins=0,0
+  "Lists" b size=2
+B list=disc:1:"." margins=6,6
+  "First item"
+B list=disc:1:"." margins=6,6
+  "Second item with "
+  "code" c font="monospace"
+  " and "
+  "bold" b
+  " continued on the next line"
+B list=disc:2:"." margins=6,6
+  "Nested one"
+B list=disc:2:"." margins=6,6
+  "Nested two"
+B list=decimal:3:"1." margins=6,6
+  "Deep ordered"
+B list=decimal:3:"2." margins=6,6
+  "Deep ordered two"
+B list=disc:1:"." margins=6,6
+  "Third item"
+B list=decimal:1:"1." margins=6,6
+  "One"
+B list=decimal:1:"2." margins=6,6
+  "Two"
+B list=decimal:1:"3." margins=6,6
+  "Three"
+B list=decimal:1:"4." margins=6,6
+  "Starts at five"
+B list=decimal:1:"5." margins=6,6
+  "Six"
+B list=circle:1:"." margins=6,6
+  "Star list"
+B list=square:1:"." margins=6,6
+  "Plus list"
+B h2 margins=0,0
+  "Code" b size=2
+B code margins=0,0
+  "CG 1-20 ADD 1 \"LOWER-THIRD\" 1 \"<templateData/>\"" font="monospace"
+B code margins=0,0
+  "  indented line" font="monospace"
+B margins=0,0
+  "four-space indented code" font="monospace"
+B h3 margins=0,0
+  "Quote and rule" b size=1
+B quote=1 left=40 right=40 margins=6,6
+  "A quoted line with "
+  "bold" b
+  " inside."
+B quote=2 left=80 right=40 margins=6,6
+  "Nested quote"
+B hr margins=0,0
+B margins=6,6
+  "The settings it names:"
+B cell=0,0 margins=0,0
+  "Setting" b
+B cell=0,1 margins=0,0
+  "Default" b
+B cell=0,2 margins=0,0
+  "Notes" b
+B cell=1,0 margins=0,0
+  "Network cache"
+B cell=1,1 center margins=0,0
+  "300 ms"
+B cell=1,2 right margins=0,0
+  "was 1000"
+B cell=2,0 margins=0,0
+  "AutoSave" c font="monospace"
+B cell=2,1 center margins=0,0
+  "on" b
+B cell=2,2 right margins=0,0
+  "every minute" i
+B margins=0,0
+B h4 margins=0,0
+  "Heading four" b size=0
+B h5 margins=0,0
+  "Heading five" b size=-1
+B h6 margins=0,0
+  "Heading six" b size=-2
+B h1 margins=0,0
+  "Setext heading" b size=3
+B h2 margins=0,0
+  "Second setext" b size=2
+B margins=6,6
+  "Trailing paragraph."
+B list=disc:1:"." unchecked margins=6,6
+  "An open task"
+B list=disc:1:"." checked margins=6,6
+  "A done task"
+== release-209.md
+B margins=6,6
+  "Build 209 of the client, 2.3.1."
+B margins=6,6
+  "Verify with SHA256SUMS.txt before installing."
+== release-285.md
+B margins=6,6
+  "Build 285 of the client, 2.3.1."
+B margins=6,6
+  "On build 210 or newer:" b
+  " Help -> Check for Updates -> Download -> Install and Restart."
+B margins=6,6
+  "On anything older" b
+  ", which has no Install and Restart: Download, then Show Download, put "
+  "install-update.cmd" c font="monospace"
+  " from this release into the folder that opens, close the client and run it. It works out the rest for itself. Only needed once."
+B margins=6,6
+  "Verified against SHA256SUMS.txt either way."
+B margins=6,6
+  "server-php.zip" c font="monospace"
+  " is the relay and the sheet cache, for a web host rather than a venue machine. Only needed if you want the estate view; templates and updates work without it. Deploy every file in it, the dotfiles included."
+== release-288.md
+B h2 margins=0,0
+  "What's new since build 285" b size=2
+B h3 margins=0,0
+  "Edit The Server Config" b size=1
+B list=disc:1:"." margins=6,6
+  "Edit a server's casparcg.config in the client." b
+  " A server's Ôëí menu in Server Status has "
+  "Edit Server Config..." b
+  ". Every setting the server reads is there, with a list to choose from wherever the server only takes certain values: video modes, keyers, colour spaces, log levels and so on."
+B list=disc:1:"." margins=6,6
+  "On the left: the settings pages (General, Folders and logging, Media scanner, OSC, HTML templates, FFmpeg, NDI, System audio, Flash), then the AMCP ports, OSC clients, the channels with their outputs and producers, custom video modes and Flash template hosts. "
+  "Add" b
+  ", "
+  "Remove" b
+  ", "
+  "Up" b
+  " and "
+  "Down" b
+  " work on them. Moving a channel renumbers the ones after it."
+B list=disc:1:"." margins=6,6
+  "Every output type: Screen, DeckLink (keyer, latency, pixel format, colour space, subregion, HDR metadata, VANC, ports in sync), NDI, System audio, FFmpeg, Art-Net with its fixtures, Bluefish."
+B list=disc:1:"." margins=6,6
+  "Settings of server version" b
+  " chooses which settings are shown: 2.4, 2.5 or 2.6/master. It starts on the version the server reports. A setting a server does not read is shown only when the file already has it, and is marked."
+B list=disc:1:"." margins=6,6
+  "Problems" b
+  " lists what the server would make of the file before you save:"
+B list=disc:2:"." margins=6,6
+  "what would stop it from starting (an unknown video mode, a producer without a layer, two AMCP ports on one number, Art-Net fixtures past DMX channel 512);"
+B list=disc:2:"." margins=6,6
+  "which outputs it would skip (a second NDI output on one channel, NDI on a 16-bit channel, an Art-Net output without fixtures);"
+B list=disc:2:"." margins=6,6
+  "what it would ignore."
+B list=disc:1:"." margins=6,6
+  "The video mode list holds the 41 modes the server really has. The example in the shipped casparcg.config names dci1080p and dci2160p modes that do not exist; the editor lists the real 4kDCIp ones and says so when a file uses the wrong ones."
+B list=disc:1:"." margins=6,6
+  "Nothing it does not know is lost:" b
+  " unknown elements, comments (including the reference block at the end of the shipped config) and newer settings stay where they were. "
+  "File as it will be saved" b
+  " shows the exact text."
+B list=disc:1:"." margins=6,6
+  "A setting on Default is left out of the file, never written empty." b
+  " The server reads an empty setting as empty rather than as its default, and for some settings that stops it."
+B list=disc:1:"." margins=6,6
+  "Every save writes a dated backup" b
+  " beside the file first ("
+  "casparcg.config.2026-10-20.bak" c font="monospace"
+  "; a second one the same day adds the time). "
+  "Save and Restart Server" b
+  " saves, then restarts the server and its scanner, which read the config only when they start."
+B list=disc:1:"." margins=6,6
+  "A server folder with no casparcg.config gets a working one to start from: one channel on screen, AMCP on 5250."
+B h3 margins=0,0
+  "Download A CasparCG Server Build" b size=1
+B list=disc:1:"." margins=6,6
+  "Download a CasparCG Server build from the client." b
+  " A server's Ôëí menu in Server Status has "
+  "Download Server Build..." b
+  ". It lists the stable releases, the pre-releases (tick "
+  "Show pre-releases" i
+  ") and the newest five nightly builds of every branch (master, v2.5.x, v2.4.x). Choose one to read its release notes."
+B list=disc:1:"." margins=6,6
+  "Every build goes into a new folder of its own" b
+  ", beside the current one: "
+  "CasparCG Server 2.5.1" c font="monospace"
+  ", "
+  "CasparCG Server master 2026-10-15 fe19ac0" c font="monospace"
+  ". Nothing is replaced, so the running server is untouched and going back is a matter of pointing the server at the old folder again."
+B list=disc:1:"." margins=6,6
+  "Checked before it is unpacked." b
+  " A release is checked against the SHA-256 GitHub publishes for it. Nightlies have no published checksum, so they are checked for their full size and for being a zip. A download that fails a check is thrown away."
+B list=disc:1:"." margins=6,6
+  "Keep this server's casparcg.config" b
+  " (ticked when there is one): a dated backup, "
+  "casparcg.config.2026-10-20.bak" c font="monospace"
+  ", is written beside the original first, then the config is copied into the new folder. The new build's own config is kept there as "
+  "casparcg.config.shipped" c font="monospace"
+  ", to look up new options."
+B list=disc:1:"." margins=6,6
+  "Relative media, template, data and font paths in the carried config are pointed at the old folder, where their files are, and the window lists each one it changed. Absolute paths and everything else stay exactly as written."
+B list=disc:1:"." margins=6,6
+  "Point the server at the new folder" b
+  " (ticked by default) changes the server folder in Settings. If the old server is still running, the client then asks whether to stop it and its scanner and start the new ones. Nothing is stopped without that answer."
+B list=disc:1:"." margins=6,6
+  "The download runs while you keep working, and can be stopped by closing the window. Windows only."
+B list=disc:1:"." margins=6,6
+  "A server folder changed in Settings is now followed by the server menu without restarting the client."
+B h3 margins=0,0
+  "What's New In The Update Window" b size=1
+B list=disc:1:"." margins=6,6
+  "The update window says what is new." b
+  " Choose a newer build and the text under the list starts with "
+  "What's new" b
+  ": every change since the build you are running, newest build first, so an operator a few builds behind sees all of it before installing."
+B list=disc:1:"." margins=6,6
+  "It is written when a build is published, from the changelog entries added since the previous published build. Builds published before this one have no What's new, and show their install notes as before."
+B list=disc:1:"." margins=6,6
+  "Rolling back to an older build shows that build's notes, not a What's new."
+B list=disc:1:"." margins=6,6
+  "The notes are shown formatted, with headings and lists, instead of as raw text."
+B h2 margins=0,0
+  "Installing" b size=2
+B margins=6,6
+  "Build 288 of the client, 2.3.1."
+B margins=6,6
+  "On build 210 or newer:" b
+  " Help -> Check for Updates -> Download -> Install and Restart."
+B margins=6,6
+  "On anything older" b
+  ", which has no Install and Restart: Download, then Show Download, put "
+  "install-update.cmd" c font="monospace"
+  " from this release into the folder that opens, close the client and run it. It works out the rest for itself. Only needed once."
+B margins=6,6
+  "Verified against SHA256SUMS.txt either way."
+B margins=6,6
+  "server-php.zip" c font="monospace"
+  " is the relay and the sheet cache, for a web host rather than a venue machine. Only needed if you want the estate view; templates and updates work without it. Deploy every file in it, the dotfiles included."
+== release-289.md
+B h2 margins=0,0
+  "What's new since build 288" b size=2
+B h3 margins=0,0
+  "Startup Crash Fixed" b size=1
+B list=disc:1:"." margins=6,6
+  "Fixed: the client could close at startup" b
+  ", right after its window appeared, on some machines (Windows reports 0xC0000005 in Qt6Core.dll). Builds 281 to 288 handed the Inspector undo a panel that was not made yet. Whether that crashed depended on what was left in the computer's memory, which is why one machine started fine and another never did, with or without its settings."
+B h2 margins=0,0
+  "Installing" b size=2
+B margins=6,6
+  "Build 289 of the client, 2.3.1."
+B margins=6,6
+  "On build 210 or newer:" b
+  " Help -> Check for Updates -> Download -> Install and Restart."
+B margins=6,6
+  "On anything older" b
+  ", which has no Install and Restart: Download, then Show Download, put "
+  "install-update.cmd" c font="monospace"
+  " from this release into the folder that opens, close the client and run it. It works out the rest for itself. Only needed once."
+B margins=6,6
+  "Verified against SHA256SUMS.txt either way."
+B margins=6,6
+  "server-php.zip" c font="monospace"
+  " is the relay and the sheet cache, for a web host rather than a venue machine. Only needed if you want the estate view; templates and updates work without it. Deploy every file in it, the dotfiles included."
+B margins=6,6
+  "casparcg-client-v2.3.1-289-symbols.zip" c font="monospace"
+  " is this build's debug symbols, for reading a crash dump (tools\\read-crash-dump.ps1). Not needed on a venue machine."
+B margins=6,6
+  "Built 2026-11-15 and published later: the network was down when it was built." u
+== release-316.md
+B h2 margins=0,0
+  "What's new since build 289" b size=2
+B h3 margins=0,0
+  "Settings: One Save Rule, Restarts, Defaults" b size=1
+B list=disc:1:"." margins=6,6
+  "OK and Cancel for everything." b
+  " Cancel - or Esc, or closing the window - puts every setting back as it was when Settings opened, in every section; OK keeps them. Before, some sections saved as you typed and others only on OK. The server, GPI and OSC output lists still save as you change them, and the window says so."
+B list=disc:1:"." margins=6,6
+  "A restart when one is needed." b
+  " Settings read only at startup are marked * (theme, OSC, the Server Status options, client log days). When OK changes one, the client offers to restart; unsaved rundowns are asked about first."
+B list=disc:1:"." margins=6,6
+  "Changed settings in blue." b
+  " A setting that differs from a new installation's is shown in blue, with the default in its tooltip."
+B list=disc:1:"." margins=6,6
+  "Reset Section to Defaults." b
+  " Puts the settings of the section on screen back to a new installation's, then opens Settings on it again. Hotkeys keeps its own Restore Defaults."
+B list=disc:1:"." margins=6,6
+  "One home per setting." b
+  " Delay and duration units are in Settings > Rundown as well as behind the Inspector's fr/ms buttons. The new-server-release notice is in Settings > Servers only; a panel's Size Mode menu says it is also in Settings > Panels > Layout."
+B list=disc:1:"." margins=6,6
+  "Custom colours at startup, fixed properly." b
+  " Build 313's fix set the colours in the program's own copy of them, not in the one the panels read, so channel and button colours still appeared only after Settings had been opened. They are now loaded where the panels read them, before the panels are made."
+B h3 margins=0,0
+  "Settings By Task, With Search" b size=1
+B list=disc:1:"." margins=6,6
+  "Sections down the left instead of ten tabs." b
+  " The General tab, which had grown to about 200 rows, is split into the sections where people look for things. Nothing was removed or renamed; a section with several parts shows them as tabs."
+B list=disc:1:"." margins=6,6
+  "Search settings" b
+  ", above the sections: type a word and every matching row is listed - by its text or its tooltip - as \"Section > row\". Clicking one opens its section and tab, scrolls to it and marks it for a moment."
+B list=disc:1:"." margins=6,6
+  "The new-release notice for CasparCG Server is now in Settings > Servers > Server Settings too."
+B cell=0,0 margins=0,0
+  "Section" b
+B cell=0,1 margins=0,0
+  "What is in it" b
+B cell=1,0 margins=0,0
+  "General"
+B cell=1,1 margins=0,0
+  "Startup, theme and font, library, database, keep this machine awake"
+B cell=2,0 margins=0,0
+  "Rundown"
+B cell=2,1 margins=0,0
+  "Playback, recovery copies, missing media, reference pictures, records (versions, as-run, logs), timing and alarms, shell commands, repository"
+B cell=3,0 margins=0,0
+  "Hotkeys"
+B cell=3,1 margins=0,0
+  "As before"
+B cell=4,0 margins=0,0
+  "Preview"
+B cell=4,1 margins=0,0
+  "The preview panel and OGraf"
+B cell=5,0 margins=0,0
+  "Audio"
+B cell=5,1 margins=0,0
+  "Peak hold, clip latch and level, loudness"
+B cell=6,0 margins=0,0
+  "Panels"
+B cell=6,1 margins=0,0
+  "Panels, NDI and clock; Layout as a second tab"
+B cell=7,0 margins=0,0
+  "Look"
+B cell=7,1 margins=0,0
+  "Channel, interface and header colours"
+B cell=8,0 margins=0,0
+  "Servers"
+B cell=8,1 margins=0,0
+  "The server list; Server Settings (scanner port, release sources, new-release notice)"
+B cell=9,0 margins=0,0
+  "Control"
+B cell=9,1 margins=0,0
+  "OSC, GPI and Live Stream"
+B cell=10,0 margins=0,0
+  "Sharing"
+B cell=10,1 margins=0,0
+  "Live run sheet, Templates and Sheets"
+B cell=11,0 margins=0,0
+  "Simple Mode"
+B cell=11,1 margins=0,0
+  "As before"
+B margins=0,0
+B h3 margins=0,0
+  "Settings For Values That Were Fixed" b size=1
+B margins=6,6
+  "Values the client used to fix in code are now in Settings > General (new sections Records and Alarms, Audio and Servers, and the run sheet rows under Rundown), Hotkeys and Templates. Each keeps its old value until changed."
+B list=disc:1:"." margins=6,6
+  "Loudness standard and target." b
+  " EBU R128 -23, ATSC A/85 -24, streaming -16 or -14, or your own, with the amber and red bands. The readout beside the meters is judged against it."
+B list=disc:1:"." margins=6,6
+  "Clip light level." b
+  " -0.1 dBFS unless set; -1 or -2 for a true-peak delivery limit."
+B list=disc:1:"." margins=6,6
+  "Frozen clip alarm." b
+  " How long a playing clip's time must stand still before it is marked FROZEN (3 s unless set)."
+B list=disc:1:"." margins=6,6
+  "Presenter countdown colours." b
+  " When the presenter view's countdown turns amber and red (30 s and 10 s unless set)."
+B list=disc:1:"." margins=6,6
+  "Run sheet token." b
+  " When set, the live run sheet opens only with ?token=... in its link; the presenter view on a channel carries it. Off unless set."
+B list=disc:1:"." margins=6,6
+  "Web server listens on." b
+  " Every network (as before), this machine only, or one address. It covers the run sheet, the sheet cache and template pushes."
+B list=disc:1:"." margins=6,6
+  "Scanner port." b
+  " Read from each server's own casparcg.config when the client can find it; otherwise this setting (8000 unless set)."
+B list=disc:1:"." margins=6,6
+  "As-run log." b
+  " How many days are kept (30 unless set) and the folder it is written to, such as a NAS or a traffic system's drop folder."
+B list=disc:1:"." margins=6,6
+  "Rundown versions and client logs." b
+  " How many earlier saves are kept (10) and how many days of the client's own logs (30). Logs are no longer pruned before the setting has been read."
+B list=disc:1:"." margins=6,6
+  "Double-Esc window." b
+  " How quickly the second Esc must follow the first (500 ms unless set), under Hotkeys."
+B list=disc:1:"." margins=6,6
+  "Gateway re-check." b
+  " How often gateway items look at their conditions again (30 s unless set)."
+B list=disc:1:"." margins=6,6
+  "Server releases and nightly builds from." b
+  " A mirror for offline or mirrored estates; empty is GitHub and casparcg.com."
+B list=disc:1:"." margins=6,6
+  "Shown in Settings > Templates." b
+  " Files per check and the GitHub API address, which could only be set in the database before, and the update source as a choice among the sources this build accepts."
+B h3 margins=0,0
+  "Settings Fixes" b size=1
+B list=disc:1:"." margins=6,6
+  "Custom channel colours are kept across restarts." b
+  " They were applied only once a slider in Settings was moved, so every start went back to the default colours."
+B list=disc:1:"." margins=6,6
+  "NDI and Performance panel header colours" b
+  " are applied at startup too, like the other nine panels."
+B list=disc:1:"." margins=6,6
+  "Live Stream parameters are saved on OK" b
+  ", including a preset picked from \"Try:\". They were saved only when the Port field finished editing."
+B list=disc:1:"." margins=6,6
+  "Ctrl+, opens Settings." b
+B list=disc:1:"." margins=6,6
+  "Clearer labels:" b
+  " \"Server connect button\" (ask before disconnecting, disconnect at once, hidden), \"Mark the last item fired on each channel\", \"OSC update rate\" (it drives progress and countdowns as well as the meters), \"Player log level\" on Live Stream, text on the two clock boxes, and the template preview box no longer names a key that can be changed."
+B list=disc:1:"." margins=6,6
+  "14 settings nothing reads any more are removed from the database."
+B h3 margins=0,0
+  "Loudness" b size=1
+B list=disc:1:"." margins=6,6
+  "Each channel's loudness beside its audio meters" b
+  ", in LUFS: short-term (3 s) large, integrated and momentary under it. Amber when more than 2 LU from the -23 LUFS target of EBU R128, red beyond 5. Double-click it to start the integrated reading again."
+B list=disc:1:"." margins=6,6
+  "Measured from the channel's NDI output" b
+  " when the server's casparcg.config declares one and it is on the network: a real EBU R128 reading (K-weighted, gated), taken by an audio-only NDI receiver that plays nothing. The samples are the server's own, so full scale is the server's."
+B list=disc:1:"." margins=6,6
+  "Otherwise an estimate from the OSC levels" b
+  " the meters already read, shown with a ~ and labelled as an estimate. Those levels are peaks without weighting, so the estimate reads high on speech. NDI is never started for a channel that does not declare it, nor in a safe start; if NDI audio stops for 5 seconds the estimate takes over until it comes back."
+B list=disc:1:"." margins=6,6
+  "Measuring starts when a channel's tab is first shown and keeps going while the client runs. The live run sheet lists the same readings."
+B h3 margins=0,0
+  "Edit Many Items At Once" b size=1
+B list=disc:1:"." margins=6,6
+  "Select several items and the Inspector changes all of them." b
+  " Channel, layer, delay, duration and the GPI and remote-trigger ticks already did; now the transition (type, duration, direction, tween) and the flags do too - loop, freeze on load, trigger on next, auto, auto play, auto loop and its delay on clips, stills, audio, HTML and colour items; use stored data, send as JSON, uppercase data and newline handling on templates; blur, speed, premultiply and progressive on image scrollers."
+B list=disc:1:"." margins=6,6
+  "A clip or template setting goes to every selected item of the same kind: set a mix transition with five clips and two templates selected, and the five clips get it."
+B list=disc:1:"." margins=6,6
+  "A blue line at the top of the Inspector says how many items are selected, so a change is never made to more items than meant. One undo step takes the whole change back."
+B h3 margins=0,0
+  "Find And Replace" b size=1
+B list=disc:1:"." margins=6,6
+  "Edit > Find and Replace (Ctrl+Shift+F)" b
+  " replaces text across the open rundown, or every open rundown, in the kinds of text you tick: item labels, template field values and operator notes (ticked to start with), and HTML page addresses, custom AMCP commands and shell command lines."
+B list=disc:1:"." margins=6,6
+  "Find All" b
+  " lists every match first - rundown, item, where (which field or command line) and the text - and "
+  "Show" b
+  " goes to the item. "
+  "Replace All" b
+  " then changes them all."
+B list=disc:1:"." margins=6,6
+  "Match case and Whole words as you would expect. What you type is taken literally, both what is looked for and what replaces it."
+B list=disc:1:"." margins=6,6
+  "Each rundown's replacements are one step of its undo: Edit > Undo in that rundown takes them back. A locked rundown is left alone, and the window says which."
+B h3 margins=0,0
+  "Notes And Pictures On Keys And Shotbox Rows" b size=1
+B list=disc:1:"." margins=6,6
+  "Simple Mode keys and Shotbox rows show an item's reference picture and operator note when hovered" b
+  ", as rundown rows already do. A key that has one carries a small mark in its top right corner (a framed picture, a pencil, or both); a Shotbox row carries it before its name."
+B list=disc:1:"." margins=6,6
+  "Changing the note or picture in the Inspector updates the key's hover at once. A Shotbox row is a copy taken when the item was dropped in, so it keeps the note and picture it had then."
+B h3 margins=0,0
+  "Presenter View On A Channel" b size=1
+B list=disc:1:"." margins=6,6
+  "The presenter view on a confidence monitor, played by the server." b
+  " Rundown > "
+  "Presenter View On A Channel..." b
+  ": choose a server, a channel and a layer and press Put On. The server's HTML producer plays the presenter view - what is on air with its countdown, what comes next with its note - so any monitor fed from that channel shows it. The page fills the whole picture: choose a channel that goes to a monitor, not to air."
+B list=disc:1:"." margins=6,6
+  "The server fetches the page from this client, so the live run sheet has to be served; the window says so and has a button to turn it on. The address it gives the server is the one the client reaches that server from."
+B list=disc:1:"." margins=6,6
+  "Take Off" b
+  " clears the place the page was last put on - remembered across restarts - and never whatever the form shows, so it cannot clear something else. Putting it on somewhere new takes it off the old place first."
+B list=disc:1:"." margins=6,6
+  "If the client stops answering, the presenter view dims and says so, rather than counting down from what it last knew."
+B h3 margins=0,0
+  "Keep The Machine Awake, A Quieter Log" b size=1
+B list=disc:1:"." margins=6,6
+  "The machine stays awake while the client runs." b
+  " Windows does not sleep, start the screen saver or switch the display off - a playout machine that dozes off mid-show is a black screen nobody chose. On by default; Settings > General > "
+  "Keep this machine awake while the client runs" b
+  " turns it off. Nothing in Windows' own power settings is changed, and it ends when the client closes."
+B list=disc:1:"." margins=6,6
+  "The startup log is quieter." b
+  " Forty-three of the client's pictures carried a colour profile Qt's PNG reader complained about every time one was loaded (\"iCCP: known incorrect sRGB profile\"); the profiles are gone and the pictures look the same. The rundown's tab bar no longer logs two \"No such slot\" lines at every start - the connections it named were left over from an older layout and are already made in code."
+B h3 margins=0,0
+  "Presenter View" b size=1
+B list=disc:1:"." margins=6,6
+  "A presenter view of the live run sheet." b
+  " Open "
+  "/runsheet?view=presenter" c font="monospace"
+  ", or tap Presenter view at the top of the page: what is on air in large type with its countdown and end time, and what comes next with its note - for a confidence monitor or a tablet on the desk."
+B list=disc:1:"." margins=6,6
+  "Next is what the operator has selected in the client, or the item after the one on air. With several items on air, the one ending soonest is shown big."
+B list=disc:1:"." margins=6,6
+  "The countdown turns amber in its last 30 seconds and red in its last 10; with a hard out, the time left to it is at the top."
+B h3 margins=0,0
+  "A Live Run Sheet For Phones" b size=1
+B list=disc:1:"." margins=6,6
+  "A live run sheet for phones." b
+  " Settings > General > "
+  "Serve a live run sheet on the network" b
+  " makes every open rundown a page anyone on the network can open at "
+  "http://<this machine>:3000/runsheet" c font="monospace"
+  " - floor manager, producer, presenter."
+B list=disc:1:"." margins=6,6
+  "What is on air is at the top with a large countdown to its end and the time it ends: clips from the server's own time, other items with a Duration from when they were fired."
+B list=disc:1:"." margins=6,6
+  "Below, the whole rundown with lengths, back-timed start times and notes; a tab per open rundown. Read-only, updated every second. Off by default."
+B h3 margins=0,0
+  "Run Sheet As A PDF" b size=1
+B list=disc:1:"." margins=6,6
+  "File > Export Run Sheet..." b
+  " writes the open rundown as a PDF for whoever is not at the client: a floor manager, a presenter, a producer."
+B list=disc:1:"." margins=6,6
+  "One line per item, groups indented, with its type, server and channel-layer, length, start time, operator note and reference picture."
+B list=disc:1:"." margins=6,6
+  "Lengths and start times come from the timing bar, so the sheet and the bar agree. With a hard out, start times are back-timed to it; without one, they are counted from the top."
+B h3 margins=0,0
+  "Items That Fire At A Time Of Day" b size=1
+B list=disc:1:"." margins=6,6
+  "Items can fire at a time of day." b
+  " Type a time in "
+  "Fire at" b
+  " in the Inspector - "
+  "19:59:50" c font="monospace"
+  ", or "
+  "19:59" c font="monospace"
+  " for the top of the minute - and the item plays at that time every day, as if Play were pressed on it."
+B list=disc:1:"." margins=6,6
+  "Only while Rundown > Arm Time Triggers is on" b
+  ", which is off at every start: nothing fires by the clock until someone arms it."
+B list=disc:1:"." margins=6,6
+  "The row shows the time and the countdown, amber when armed and grey when not. Disabled items never fire. Saved in the rundown as "
+  "<fireat>" c font="monospace"
+  "."
+B h3 margins=0,0
+  "Frozen Output Pointed Out" b size=1
+B list=disc:1:"." margins=6,6
+  "A frozen clip is pointed out." b
+  " When a playing clip's time, as the server reports it, has not moved for three seconds, its channel's button in the Server Status lock grid flashes red, the row shows "
+  "FROZEN" b
+  ", and the status bar names the clip."
+B list=disc:1:"." margins=6,6
+  "It clears by itself once the time moves again, or the clip is stopped or paused."
+B list=disc:1:"." margins=6,6
+  "A paused clip, and one that has reached its end and is holding its last frame, are not frozen. It relies on the server's OSC: without OSC monitoring, nothing is flagged."
+B h3 margins=0,0
+  "The Log In The Client" b size=1
+B list=disc:1:"." margins=6,6
+  "Help > Show Log..." b
+  " shows the client's own daily log in a window: choose the day, show everything, warnings and errors, or errors only, and search for any word."
+B list=disc:1:"." margins=6,6
+  "With "
+  "Follow" b
+  " on, today's log grows in the window as the client writes it - no more finding "
+  "%USERPROFILE%\\.CasparCG\\Client\\Logs" c font="monospace"
+  " to see what it said."
+B h3 margins=0,0
+  "Rundown Versions" b size=1
+B list=disc:1:"." margins=6,6
+  "Rundown versions." b
+  " Each save that changes a rundown keeps the file as it was, in a folder beside it - "
+  "Show.xml versions" c font="monospace"
+  " for "
+  "Show.xml" c font="monospace"
+  " - the newest ten."
+B list=disc:1:"." margins=6,6
+  "File > Rundown Versions..." b
+  " lists them: "
+  "Open in a New Tab" b
+  " to look at one or copy items out of it, or "
+  "Put Back..." b
+  " to make it the rundown again (the current save is kept as a version first, so that can be undone too)."
+B list=disc:1:"." margins=6,6
+  "Saving without a change keeps nothing, and only the client's own version files are ever removed from that folder."
+B h3 margins=0,0
+  "Notes On Rundown Items" b size=1
+B list=disc:1:"." margins=6,6
+  "Notes on rundown items." b
+  " The Inspector has a "
+  "Notes" b
+  " box for a note to whoever runs the rundown - \"wait for the applause\", \"only if the guest is late\"."
+B list=disc:1:"." margins=6,6
+  "Hovering the row shows the note, beneath its reference picture when it has one. A small pencil mark on the row says it has a note."
+B list=disc:1:"." margins=6,6
+  "Notes are saved in the rundown file ("
+  "<note>" c font="monospace"
+  ", only when there is one), travel with it, and an edit can be undone like any other Inspector field."
+B h3 margins=0,0
+  "Reference Pictures From Preview" b size=1
+B list=disc:1:"." margins=6,6
+  "Reference pictures from preview." b
+  " The Inspector's Reference row has "
+  "From Preview" b
+  ": cue the item on preview, press it, and the item gets a picture of what is on the preview channel."
+B list=disc:1:"." margins=6,6
+  "Where the frame comes from is a setting, Settings > General > "
+  "Reference picture from preview" b
+  ":"
+B list=disc:2:"." margins=6,6
+  "Automatic" b
+  ": the channel's NDI output when the server's casparcg.config declares one; otherwise a still the server writes into its media folder, when that folder is set for the server; otherwise nothing, with a message saying what is missing;"
+B list=disc:2:"." margins=6,6
+  "NDI only" b
+  ", or "
+  "Server still only" b
+  "."
+B list=disc:1:"." margins=6,6
+  "NDI works for a server anywhere on the network and does not need the NDI panel to be showing it. The server still needs no NDI at all; the file it writes is removed again once read."
+B h3 margins=0,0
+  "Check Before Going Live" b size=1
+B list=disc:1:"." margins=6,6
+  "Check Before Going Live." b
+  " Rundown > Check Before Going Live... lists everything that would stop the open rundown from going to air as meant:"
+B list=disc:2:"." margins=6,6
+  "media and templates that are not there" b
+  " - the same check as the warning marks on the rows;"
+B list=disc:2:"." margins=6,6
+  "servers" b
+  " the rundown uses that are not connected, or not set up in this client, with how many items use each;"
+B list=disc:2:"." margins=6,6
+  "items aimed at a locked channel" b
+  " - a lock stops playout there, so such an item will not play until the channel is unlocked;"
+B list=disc:2:"." margins=6,6
+  "sheet sources that do not answer" b
+  ", for every sheet-driven template in the rundown: each sheet tab is read once (a copy the client already holds counts), and one that does not answer within 20 seconds is listed."
+B list=disc:1:"." margins=6,6
+  "Each line has "
+  "Show" b
+  " to select the item in the rundown, and "
+  "Check Again" b
+  " runs it again once you have fixed things. It runs when you open it - nothing is watched in the background."
+B h3 margins=0,0
+  "New Server Releases Pointed Out" b size=1
+B list=disc:1:"." margins=6,6
+  "New CasparCG Server releases are pointed out." b
+  " Once a day the client reads CasparCG's release list. When a newer stable server is out than one of yours reports, that server's ≡ button in Server Status turns orange and its menu says \"CasparCG Server 2.5.1 is out (this server runs 2.5.0)\"."
+B list=disc:1:"." margins=6,6
+  "It only tells. Nothing is downloaded or installed - Download Server Build... does that, when someone chooses it. A server on a nightly of the next version is not marked as behind."
+B list=disc:1:"." margins=6,6
+  "Tell Me About New Server Releases" b
+  ", in the same menu, turns the daily check off, for machines with no internet or none allowed."
+B h3 margins=0,0
+  "Panic Keeps Locked Channels" b size=1
+B list=disc:1:"." margins=6,6
+  "The panic clear leaves locked channels alone." b
+  " A channel locked in Server Status - on one server, on all of them, or for a time - is not cleared by Esc twice, and the status bar names the channels it kept. Locking a channel is how you say nothing may touch it."
+B list=disc:1:"." margins=6,6
+  "Held playout keys show what will fire" b
+  " (with Settings > Hotkeys > Fire playout hotkeys when the key is let go). The bar at the bottom now names the item - \"Play 'Lower third John' to PROGRAM\" - and each row that will fire gets an outline, red for program and green for preview. Both move if the selection changes while the key is down."
+B h3 margins=0,0
+  "Debug Symbols With Every Release" b size=1
+B list=disc:1:"." margins=6,6
+  "Every release carries its debug symbols" b
+  " as "
+  "casparcg-client-<tag>-symbols.zip" c font="monospace"
+  ". A crash dump from a venue only says where a crash happened when it is read with the exact files of that build - the production machine that crashed on 289 had none. The update window never downloads them."
+B list=disc:1:"." margins=6,6
+  "Reading a crash dump is one command:" b
+  " "
+  "tools\\read-crash-dump.ps1 -Dump <file.dmp> -Build <n>" c font="monospace"
+  " fetches that build's symbols and prints where it crashed, by function and line."
+B h3 margins=0,0
+  "Safe Start And Crash Dumps" b size=1
+B list=disc:1:"." margins=6,6
+  "Safe start." b
+  " Hold "
+  "Shift" b
+  " while the client starts to start it with the parts most likely to fail on one machine left off: the auto-save recovery offer (the auto-saves are kept), NDI, the sheet cache server, relay check-ins and pulls, and the HTML template preview. The title bar says SAFE START. Nothing is changed in the settings; the next start is a normal one."
+B list=disc:1:"." margins=6,6
+  "Offered after a failed start." b
+  " If the last start never got as far as its window, the next one asks whether to start safely."
+B list=disc:1:"." margins=6,6
+  "A session that did not close normally is noticed:" b
+  " the status bar says so at the next start."
+B list=disc:1:"." margins=6,6
+  "The bug report includes crash dumps." b
+  " Help > Bug Report > Collect a Bug Report now adds the client's newest crash dumps from the last two weeks (up to three, none over 300 MB). With the release's .pdb, a dump shows the exact line a crash happened on - that is how build 289's crash was found."
+B h3 margins=0,0
+  "Every Value Starts Known" b size=1
+B list=disc:1:"." margins=6,6
+  "No more startup crashes of the 289 kind." b
+  " Build 289's crash came from part of the window being used before it had a starting value, so it held whatever was left in memory. That made it crash on one machine and not another. Every such value in the client - 1,153 of them, in every panel and setting - now starts from a known one (empty, off or zero)."
+B list=disc:1:"." margins=6,6
+  "A check now runs with every build and stops any new one from being added without a starting value ("
+  "tools/check-members.py" c font="monospace"
+  ", in check-all and the Linux CI build). Nothing you see changes."
+B list=disc:1:"." margins=6,6
+  "Fixed: the server config editor (288) could skip its check for a missing "
+  "<controllers>" c font="monospace"
+  " section on some runs - a loop read a list that was already gone. A second check now stops that kind of loop from being written again ("
+  "tools/check-loops.py" c font="monospace"
+  ")."
+B h3 margins=0,0
+  "Panic Clear Is A Setting" b size=1
+B list=disc:1:"." margins=6,6
+  "The double-Esc panic clear is now a setting, and it is off." b
+  " Settings > Hotkeys > "
+  "Esc twice clears every output (panic)" b
+  ". Until it is ticked, pressing Esc twice does nothing special. "
+  "On a machine that relied on it, tick it again after updating." b
+B list=disc:1:"." margins=6,6
+  "On, it works as before: Esc twice within half a second clears every channel on every connected server, from any window of the client."
+B list=disc:1:"." margins=6,6
+  "Off, Esc is an ordinary key again: it closes the Server Config and Download Server Build windows and the rundown search box."
+B list=disc:1:"." margins=6,6
+  "Restore Defaults on the Hotkeys tab switches it off."
+B h3 margins=0,0
+  "Playout Hotkeys On Key Release" b size=1
+B list=disc:1:"." margins=6,6
+  "Playout hotkeys can fire when the key is let go." b
+  " A new option in Settings > Hotkeys, "
+  "Fire playout hotkeys when the key is let go" b
+  ", is off by default; off, the hotkeys fire on the press exactly as before."
+B list=disc:1:"." margins=6,6
+  "On, holding a playout key is a moment to change your mind:"
+B list=disc:2:"." margins=6,6
+  "press "
+  "Esc" b
+  " before letting go, and nothing is sent;"
+B list=disc:2:"." margins=6,6
+  "hold the "
+  "preview modifier" b
+  " (Shift unless set otherwise) when you let go, and it goes to the preview channel instead. Whatever is held at the moment you let go counts, whichever key went down first;"
+B list=disc:2:"." margins=6,6
+  "press another playout hotkey while holding, and that one is sent instead."
+B list=disc:1:"." margins=6,6
+  "While a key is held, a bar at the bottom of the window says what will be sent and where: red for program, green for preview."
+B list=disc:1:"." margins=6,6
+  "Cancelling with Esc never counts as the first tap of the double-Esc panic clear."
+B list=disc:1:"." margins=6,6
+  "It applies to the playout hotkeys (Stop to Clear Channel). Trigger banks and the toggles still fire on the press. The menus still show each key."
+B h2 margins=0,0
+  "Installing" b size=2
+B margins=6,6
+  "Build 316 of the client, 2.3.1."
+B margins=6,6
+  "On build 210 or newer:" b
+  " Help -> Check for Updates -> Download -> Install and Restart."
+B margins=6,6
+  "On anything older" b
+  ", which has no Install and Restart: Download, then Show Download, put "
+  "install-update.cmd" c font="monospace"
+  " from this release into the folder that opens, close the client and run it. It works out the rest for itself. Only needed once."
+B margins=6,6
+  "Verified against SHA256SUMS.txt either way."
+B margins=6,6
+  "server-php.zip" c font="monospace"
+  " is the relay and the sheet cache, for a web host rather than a venue machine. Only needed if you want the estate view; templates and updates work without it. Deploy every file in it, the dotfiles included."
+B margins=6,6
+  "casparcg-client-v2.3.1-316-symbols.zip" c font="monospace"
+  " is this build's debug symbols, for reading a crash dump (tools\\read-crash-dump.ps1). Not needed on a venue machine."
+== release-320.md
+B h2 margins=0,0
+  "What's new since build 316" b size=2
+B h3 margins=0,0
+  "Live Panel Picture And Delay" b size=1
+B list=disc:1:"." margins=6,6
+  "The Live panel shows a picture with a 2.5 server." b
+  " The server sent datagrams that split the stream's packets in two, and the Live panel's player never got in step, so it stayed black (upstream #316). The client now asks for whole-packet datagrams. Measured: nothing before, 25 frames a second after."
+B list=disc:1:"." margins=6,6
+  "Less delay." b
+  " The player's network cache is 300 ms instead of 1000, so the Live picture is about half a second behind the server's output instead of 1.2 s, at the full frame rate. Changed only where the setting was still the old default; Settings > Control > Live Stream > Network cache."
+B list=disc:1:"." margins=6,6
+  "VLC stays." b
+  " Replacing the Live panel's player with Qt Multimedia (upstream pull request #326) was measured side by side and not taken: it ran 1.4 to 1.7 s behind the server with no way to shorten it in this Qt, and took 7 to 8 seconds to pick up a stream that was already running, against about 1 s."
+B h3 margins=0,0
+  "Upstream Fixes, Live Stream Format, Exit Crash" b size=1
+B list=disc:1:"." margins=6,6
+  "The Live stream plays everywhere." b
+  " The server was sending H.264 in 4:4:4, which many players cannot decode (upstream #333), and its stream headers only once, at the start - a viewer that started late or lost those packets showed nothing (#316). The stream is now plain 4:2:0 with its headers repeated and a key frame every second, so it plays in any decoder and a late start shows a picture within a second. Checked by decoding the stream from a 2.5 server; the CPU cost is unchanged."
+B list=disc:1:"." margins=6,6
+  "No crash on exit with OSC Web Socket off." b
+  " With \"Enable OSC Control through Web Socket\" switched off, the client crashed every time it closed (upstream #334)."
+B list=disc:1:"." margins=6,6
+  "Upstream's fixes since the fork." b
+  " The GPI code moved off parts of Boost that newer Boost versions removed, so the client still builds when a build machine moves to Boost 1.90. The build now checks its downloads with SHA-256, builds on Ubuntu 24.04 as well as 22.04, and builds for macOS on a runner that exists."
+B h3 margins=0,0
+  "Live Panel CPU" b size=1
+B list=disc:1:"." margins=6,6
+  "The Live panel costs the server about half the CPU." b
+  " Measured against a 2.5 server on a 1080p25 channel: the cost was the scaler, not the encoder. The stream now uses a cheap scaler and at most 25 frames a second - about 3% of a 12-core machine instead of 6% for the panel. On a 50p channel the frame cap halves the work again."
+B list=disc:1:"." margins=6,6
+  "The Live window is lighter too." b
+  " It sent the full 1080p picture (about 13% of the machine and 6.5 Mbit/s); it is now 1280 wide with the channel's shape kept (about 8% and 3.6 Mbit/s)."
+B list=disc:1:"." margins=6,6
+  "The old settings are still there." b
+  " Settings > Control > Live Stream > Try: has \"Original (up to build 317)\" for a server that will not take the new default, and \"Lowest server CPU\" at 12.5 frames a second. Custom parameters are untouched."
+B list=disc:1:"." margins=6,6
+  "Presets that did not deliver are corrected." b
+  " \"Video only, small packets\" is gone: on a 2.5 server that stream never arrived. The mpeg2video preset now says it was hardly cheaper than x264."
+B list=disc:1:"." margins=6,6
+  "A fix in the client." b
+  " Two of the Live player's start-up options (log level, network caching) were read from memory that had already been freed."
+B h3 margins=0,0
+  "Watch Folders" b size=1
+B list=disc:1:"." margins=6,6
+  "A group that fills itself from a media folder." b
+  " Select a group, and in the Inspector tick Watch Folder: choose the server and a folder inside its media (INCOMING, say), and the channel and layer for new items. Every new clip, still or audio file that appears there becomes an item at the end of the group."
+B list=disc:1:"." margins=6,6
+  "Works with any server." b
+  " It reads the server's own media list, so a server on another machine works the same as one on this one. Watched servers are asked every 15 seconds (Settings > Rundown > Watch folders check every); a Library refresh counts too."
+B list=disc:1:"." margins=6,6
+  "Nothing surprises the operator." b
+  " Additions go to the end of the group, never move the selection and are not undo steps. An item you delete is not put back. A file that disappears leaves its item where it is, marked missing. A locked rundown is left alone."
+B list=disc:1:"." margins=6,6
+  "Already there." b
+  " \"Also add the files already there\" decides whether the folder's current files are added when the watch starts; off, only files that arrive from then on."
+B h2 margins=0,0
+  "Installing" b size=2
+B margins=6,6
+  "Build 320 of the client, 2.3.1."
+B margins=6,6
+  "On build 210 or newer:" b
+  " Help -> Check for Updates -> Download -> Install and Restart."
+B margins=6,6
+  "On anything older" b
+  ", which has no Install and Restart: Download, then Show Download, put "
+  "install-update.cmd" c font="monospace"
+  " from this release into the folder that opens, close the client and run it. It works out the rest for itself. Only needed once."
+B margins=6,6
+  "Verified against SHA256SUMS.txt either way."
+B margins=6,6
+  "server-php.zip" c font="monospace"
+  " is the relay and the sheet cache, for a web host rather than a venue machine. Only needed if you want the estate view; templates and updates work without it. Deploy every file in it, the dotfiles included."
+B margins=6,6
+  "casparcg-client-v2.3.1-320-symbols.zip" c font="monospace"
+  " is this build's debug symbols, for reading a crash dump (tools\\read-crash-dump.ps1). Not needed on a venue machine."
+== release-322-preview.md
+B h2 margins=0,0
+  "What's new" b size=2
+B margins=6,6
+  "Since build 321."
+B h3 margins=0,0
+  "The Rust Client" b size=1
+B margins=6,6
+  "The client has been rewritten in Rust. It is the same client: the same panels, rundowns, item types, settings and keyboard habits, and it sends servers the same commands, character for character. It reads and writes the same database and rundown files, so a machine can move to the new client and back again without converting anything."
+B h4 margins=0,0
+  "What stays the same" b size=0
+B list=disc:1:"." margins=6,6
+  "Rundowns, presets and exports saved by either client open in the other"
+B list=disc:1:"." margins=6,6
+  "The database (devices, settings, layouts, library) is used as it is; nothing is converted"
+B list=disc:1:"." margins=6,6
+  "Every AMCP command, OSC message and HTTP request is the same text"
+B list=disc:1:"." margins=6,6
+  "Odd behaviour that a show may depend on is kept, for example a still item never sends AUTO on Load"
+B list=disc:1:"." margins=6,6
+  "Build numbers carry on from the previous client: the first Rust build is build 322, so Check for Updates offers it to a machine on build 321 and can put that build back afterwards"
+B list=disc:1:"." margins=6,6
+  "Check for Updates looks for new builds in both places they are published, so updates keep arriving if releases move; an update source the previous client stored is accepted without a warning"
+B h4 margins=0,0
+  "Going back" b size=0
+B list=disc:1:"." margins=6,6
+  "The previous client opens everything this one saves, and both use the same database without converting it. On Windows, Help > Check for Updates > Put Back Previous Build returns to the build this one replaced; on macOS drag the previous app back into Applications. The steps are in "
+  "docs/user/migrating.md" c font="monospace"
+  ", under "
+  "Going back to the C++ client" i
+B h4 margins=0,0
+  "Known gaps on the day" b size=0
+B list=disc:1:"." margins=6,6
+  "Watch folders are not polled yet"
+B list=disc:1:"." margins=6,6
+  "Stored data dropped on the Inspector's template table is not taken yet: double click it in the Library, or drop it on the template row in the rundown"
+B list=disc:1:"." margins=6,6
+  "Install and Put Back are by hand on macOS and Linux"
+B list=disc:1:"." margins=6,6
+  "On a new database, where no duration unit has been chosen yet, a row shows its Duration in frames but plays it in milliseconds (700 shows as 14s at 50 fps and is taken off after 0.7 s), as the previous client does. Choosing the unit once in Settings or the Inspector ends it. Whether to change this is still open (Q12 in "
+  "docs/decisions-for-nick.md" c font="monospace"
+  ")"
+B list=disc:1:"." margins=6,6
+  "Keypad Enter cannot be used as a hotkey, and HTTP items send no cookies and use Basic authentication only"
+B list=disc:1:"." margins=6,6
+  "The list is kept up to date in "
+  "docs/user/migrating.md" c font="monospace"
+  ", under "
+  "Known gaps in the first release" i
+  ". A few choices about how this build behaves are still open; each is listed, with what the build does today, in "
+  "docs/decisions-for-nick.md" c font="monospace"
+B h4 margins=0,0
+  "Runs on macOS and Linux as well" b size=0
+B list=disc:1:"." margins=6,6
+  "The client builds and runs on Windows, macOS and Linux from the same code"
+B list=disc:1:"." margins=6,6
+  "The NDI panel and NDI inputs work on macOS and Linux too when the NDI Runtime is installed; the client looks for it in the same places and in "
+  "NDI_RUNTIME_DIR_V6" c font="monospace"
+B list=disc:1:"." margins=6,6
+  "CasparCG Template Push" b
+  " now comes with every release, beside the client: "
+  "CasparCG Template Push.exe" c font="monospace"
+  " in the Windows zip, "
+  "CasparCG Template Push.app" c font="monospace"
+  " in the macOS disk image and "
+  "casparcg-template-push" c font="monospace"
+  " in the Linux package"
+B h4 margins=0,0
+  "Windows" b size=0
+B list=disc:1:"." margins=6,6
+  "Runs on Windows 10 and Windows 11, and on Windows 11 on ARM (the x64 build runs there under Windows' own emulation)"
+B list=disc:1:"." margins=6,6
+  "HTML template previews use the Microsoft Edge WebView2 Runtime, which Windows 11 and an up-to-date Windows 10 already have. Without it the Preview panel says what to install, and everything else works as normal"
+B h4 margins=0,0
+  "Works with screen readers" b size=0
+B list=disc:1:"." margins=6,6
+  "Narrator, VoiceOver and Orca can read the window: every button, field and list says what it is, including the icon buttons (the ≡ menus, Find previous/next, the lock buttons) and the rundown's rows (label, type, server, channel, layer, on air)"
+B list=disc:1:"." margins=6,6
+  "Settings fields are read out with the label beside them"
+B list=disc:1:"." margins=6,6
+  "Ctrl+F6" b
+  " moves the keyboard to the next panel (Ctrl+Shift+F6 to the previous one), bringing its tab to the front. F6 alone stays the Update hotkey"
+B list=disc:1:"." margins=6,6
+  "The rundown is one Tab stop, as it was in the previous client: Tab passes it in one press and the arrow keys move through the items"
+B h4 margins=0,0
+  "Fixed on the way" b size=0
+B margins=6,6
+  "These were faults in the previous client that the rewrite found and does not repeat:"
+B list=disc:1:"." margins=6,6
+  "A server stops answering after an error." b
+  " After a "
+  "400 ERROR" c font="monospace"
+  " reply the client never processed another reply from that server until it was restarted. Every reply is now handled"
+B list=disc:1:"." margins=6,6
+  "Replies after a failed command." b
+  " After a one-line failure (such as "
+  "404" c font="monospace"
+  ") the next reply was reported as that failure. Each reply is now reported as itself"
+B list=disc:1:"." margins=6,6
+  "Reconnecting." b
+  " A half-received reply from before a reconnect is no longer glued to the new connection's first reply, and Disconnect now cancels a reconnect that was about to happen"
+B list=disc:1:"." margins=6,6
+  "Servers that vanish or stop reading." b
+  " A server that was switched off or unplugged without closing the connection showed as connected for about fifteen minutes; it is now shown as disconnected within about 20 seconds and reconnected as soon as it is back. A server that stopped reading could leave the client unable to disconnect from it or ever connect again; Disconnect now works at once. A server that cannot be reached is tried again every five seconds instead of waiting up to two minutes per attempt, and a server name the network has stopped resolving no longer freezes the window"
+B list=disc:1:"." margins=6,6
+  "Unusual server replies." b
+  " A malformed line in a server's reply (for example a thumbnail row with no size) is skipped instead of crashing the client"
+B list=disc:1:"." margins=6,6
+  "Percent signs in names." b
+  " A clip, template or file named like "
+  "50%2.mov" c font="monospace"
+  " is sent with its name as typed; it used to be mangled"
+B list=disc:1:"." margins=6,6
+  "Check Before Going Live." b
+  " An item labelled with a percent sign, such as "
+  "100% %1" c font="monospace"
+  ", is now named correctly in the locked-channel warning"
+B list=disc:1:"." margins=6,6
+  "GPI boxes." b
+  " Unplugging a GPI box that had already connected no longer closes the client, and a serial error in the first half second after opening no longer stops the box from connecting until a restart"
+B list=disc:1:"." margins=6,6
+  "Database." b
+  " A GPI port whose action this version does not know is skipped and logged instead of closing the client at startup, and a server address containing a quote no longer empties the Library"
+B list=disc:1:"." margins=6,6
+  "Layout." b
+  " A spanning panel listed in two columns no longer stops the window from opening, and a span running into the main column is laid out as intended"
+B list=disc:1:"." margins=6,6
+  "Open Recent Rundown." b
+  " A rundown whose path contains the word \"Clear\" is listed again"
+B list=disc:1:"." margins=6,6
+  "Closing the split view." b
+  " After the split was closed from the second pane, the rundown that had been active there kept answering the playout keys together with the one now in front, until the next change of tab. Only the rundown in front answers now"
+B list=disc:1:"." margins=6,6
+  "Saving to a place that cannot be written." b
+  " When a rundown cannot be saved (the folder is gone, the share is read-only, the disk is full) the client now says so and the rundown keeps its file; it used to say nothing and rename the tab after a file that was never written"
+B list=disc:1:"." margins=6,6
+  "Recovery copies of rundowns with the same name." b
+  " Two unsaved rundowns, or two rundowns called the same in different folders, each get a recovery copy; they used to overwrite each other's, so only one came back after a crash"
+B list=disc:1:"." margins=6,6
+  "Damaged recovery copies." b
+  " A recovery copy that cannot be opened is kept and offered again at the next start instead of being deleted with the ones that opened"
+B list=disc:1:"." margins=6,6
+  "Updating from a folder with an accented or non-Latin name." b
+  " Check for Updates could not install a new build when the client, the download or the user profile was in a folder such as "
+  "C:\\Users\\Jürgen" c font="monospace"
+  ", or in one with "
+  "%" c font="monospace"
+  " or "
+  "'" c font="monospace"
+  " in its name; the update script could not find it. These folders now work"
+B list=disc:1:"." margins=6,6
+  "Recovery copies of rundowns with very long names." b
+  " A rundown whose name was close to the longest a file name can be never got a recovery copy; it does now"
+B list=disc:1:"." margins=6,6
+  "A full disk during a save." b
+  " When the disk filled up during File > Save, the previous client marked the rundown as saved and left an empty or cut-off file in its place. The rundown now stays unsaved and the client says the file could not be written"
+B list=disc:1:"." margins=6,6
+  "A full disk during an auto-save." b
+  " An auto-save that ran out of disk space replaced the last good recovery copy with an empty file, so nothing could be recovered after a crash. The last good copy is now kept until a new one has been written in full"
+B list=disc:1:"." margins=6,6
+  "A damaged or locked database." b
+  " When the database file was damaged, or another program held it, the client closed at startup with only a line in the log. It now opens with its default settings, says \"Unable to open database\" and why on the status bar, and leaves the file as it was"
+B list=disc:1:"." margins=6,6
+  "Dropping several Library items above a row." b
+  " Items dragged together from the Library and let go on the upper half of a row landed in reverse order. They land in the order they were dragged now"
+B list=disc:1:"." margins=6,6
+  "Dragging a linked clone." b
+  " Moving a linked clone to another place by dragging it quietly unlinked it. It stays linked now"
+B list=disc:1:"." margins=6,6
+  "An error in one panel closes the client." b
+  " A fault in a panel used to close the whole client, stopping autoplay and every timer with it. Now only that panel stops: it shows the error with a Try Again button, the error goes in the client log, and playout, timers and server connections carry on. A fault in one item's timer stops only that item (it plays again when you press it), and the rest of the rundown keeps its timing"
+B list=disc:1:"." margins=6,6
+  "Sheet Cache Bypass from a web page." b
+  " A script on any web page open in the client machine's browser could switch the sheet cache to bypass, and the template push token could be guessed through the bypass address without limit. A web page now needs the token like any other machine, and five wrong tokens lock the address out for a while, as for template push. Typing the bypass address into the browser on the client machine still works without a token"
+B list=disc:1:"." margins=6,6
+  "AutoPlay late on 59.94 channels." b
+  " On a 59.94 or 29.97 channel the client read the server's frame rate as 60000 or 30000 frames a second, so an AutoPlay chain after a clip waited for the clip's very last report instead of going on two frames before its end. The frame rate is now read as the server sends it, 60000/1001"
+B list=disc:1:"." margins=6,6
+  "Passwords in HTTP item addresses." b
+  " An HTTP GET or POST item whose address holds a password ("
+  "http://user:password@host/" c font="monospace"
+  ") showed the password in the HTTP Log panel and the client log. It is now shown as "
+  "***" c font="monospace"
+  "; the request still sends it"
+B list=disc:1:"." margins=6,6
+  "AutoPlay cutting a clip short." b
+  " When a clip was played on a layer where the same clip had just been running, the server's last reports of that earlier run could reach the client after the new PLAY and be taken as the new run's: the chain went on to the next item at once, cutting the clip short. Reports that say the clip has played longer than it has been since its PLAY are now known to be the earlier run's and no longer move the chain"
+B hr margins=0,0
+B h2 margins=0,0
+  "Installing" b size=2
+B margins=6,6
+  "On build 210 or newer:" b
+  " Help -> Check for Updates -> Download -> Install and Restart."
+B margins=6,6
+  "On anything older" b
+  ", which has no Install and Restart: Download, then Show Download, put "
+  "install-update.cmd" c font="monospace"
+  " from this release into the folder that opens, close the client and run it. It works out the rest for itself. Only needed once."
+B margins=6,6
+  "Verified against SHA256SUMS.txt either way."
+B margins=6,6
+  "casparcg-client-<tag>-symbols.zip" c font="monospace"
+  " (the Windows build's .pdb) and the "
+  "-symbols.tar.xz" c font="monospace"
+  " files (the macOS and Linux builds' debug info) are for reading a crash report from a venue with "
+  "cargo xtask symbolicate" c font="monospace"
+  ". They are not clients and the updater never picks them."
+B margins=6,6
+  "server-php.zip" c font="monospace"
+  " is the relay and the sheet cache, for a web host rather than a venue machine. Only needed if you want the estate view; templates and updates work without it. Deploy every file in it, the dotfiles included."
+== server-download.md
+B h1 margins=0,0
+  "CasparCG Server 2.4.3" b size=3
+B margins=6,6
+  "Checked against the SHA-256 GitHub publishes for it."
+B margins=6,6
+  "Installs into a new folder, "
+  "CasparCG Server 2.4.3" b
+  "."
+B hr margins=0,0
+B h2 margins=0,0
+  "Fixes" b size=2
+B list=circle:1:"." margins=6,6
+  "Fix ffmpeg producer seeking past the end of a file ("
+  "#1612" href="https://github.com/CasparCG/server/pull/1612" colour=#0000ff
+  ")"
+B list=circle:1:"." margins=6,6
+  "PLAY" c font="monospace"
+  " with "
+  "SEEK" c font="monospace"
+  " and "
+  "LENGTH" c font="monospace"
+  " now loops correctly"
+B list=circle:1:"." margins=6,6
+  "html: Update CEF to 131"
+B h2 margins=0,0
+  "Notes" b size=2
+B margins=6,6
+  "The Windows build needs the "
+  "Visual C++ 2022" i
+  " runtime. See the "
+  "wiki" href="https://github.com/CasparCG/help/wiki" colour=#0000ff
+  " for installation."

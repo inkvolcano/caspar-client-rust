@@ -167,6 +167,8 @@ impl ShotboxPanel {
             // What the row paints, for the picture that follows the cursor
             // while it is dragged.
             let painted_from = drag_look::mark(ui.ctx(), ui.layer_id());
+            // The row's buttons keep the arrow (setCursor(Qt::ArrowCursor)).
+            let mut over_button = false;
             let frame = Frame::new()
                 .fill(fill)
                 .stroke(Stroke::new(1.0, border))
@@ -203,7 +205,7 @@ impl ShotboxPanel {
                                 ("\u{25A0}", "Stop", PlayoutType::Stop),
                                 ("\u{25B6}", "Play", PlayoutType::Play),
                             ] {
-                                if ui
+                                let pressed = ui
                                     .add_sized(
                                         button,
                                         // The row's own QPushButton style.
@@ -212,7 +214,9 @@ impl ShotboxPanel {
                                             .stroke(Stroke::new(1.0, rgba(80, 80, 80, 200)))
                                             .corner_radius(3.0)
                                             .min_size(button),
-                                    ).on_hover_text(tip).clicked() {
+                                    ).on_hover_text(tip);
+                                over_button |= pressed.contains_pointer();
+                                if pressed.clicked() {
                                     fire = Some((i, kind));
                                 }
                             }
@@ -246,6 +250,17 @@ impl ShotboxPanel {
                     );
                 }
             }
+            // ShotboxPanelWidget: row.frame->setCursor(Qt::OpenHandCursor).
+            if response.contains_pointer() && !over_button {
+                caspar_common::cursor::QtCursor::OpenHand.set(ui.ctx());
+            }
+            if response.dnd_hover_payload::<RowDrag>().is_some() {
+                // dragMoveEvent: setDropAction(Qt::MoveAction).
+                caspar_common::cursor::drop_here(
+                    ui.ctx(),
+                    caspar_common::cursor::QtCursor::DragMove,
+                );
+            }
             if let Some(from) = response.dnd_release_payload::<RowDrag>() {
                 moved = Some((from.0, i));
             }
@@ -259,6 +274,9 @@ impl ShotboxPanel {
         // Below the last row means the end.
         let (_, below) =
             ui.allocate_exact_size(Vec2::new(ui.available_width(), 20.0), Sense::hover());
+        if below.dnd_hover_payload::<RowDrag>().is_some() {
+            caspar_common::cursor::drop_here(ui.ctx(), caspar_common::cursor::QtCursor::DragMove);
+        }
         if let Some(from) = below.dnd_release_payload::<RowDrag>() {
             moved = Some((from.0, self.shotbox.rows.len()));
         }

@@ -101,6 +101,32 @@ mod tests {
             PlayoutType::from_function_key(12, false),
             Some(PlayoutType::ClearChannel)
         );
+        // Every key, with and without Shift, as the main window maps F1-F12.
+        use PlayoutType::*;
+        let keys = [
+            (1, Stop),
+            (3, Load),
+            (4, PauseResume),
+            (5, Next),
+            (6, Update),
+            (7, Invoke),
+            (8, Preview),
+            (10, Clear),
+            (11, ClearVideoLayer),
+            (12, ClearChannel),
+        ];
+        for (key, action) in keys {
+            for shift in [false, true] {
+                assert_eq!(
+                    PlayoutType::from_function_key(key, shift),
+                    Some(action),
+                    "F{key}"
+                );
+            }
+        }
+        for key in [0, 9, 13] {
+            assert_eq!(PlayoutType::from_function_key(key, true), None, "F{key}");
+        }
     }
 
     // difference: rundown/play-now-logged-play

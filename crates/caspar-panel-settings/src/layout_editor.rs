@@ -3,6 +3,7 @@
 //!
 //! Source: src/Widgets/LayoutEditorWidget.{h,cpp}, LayoutPresetBar.{h,cpp}.
 
+use caspar_common::cursor::QtCursor;
 use std::collections::BTreeMap;
 
 use egui::Ui;
@@ -336,6 +337,15 @@ impl LayoutEditor {
                         column_nudge = Some((column.clone(), step));
                     }
                 }
+                // A QListWidget row keeps the arrow (egui's drag source
+                // shows a hand); a drag over the list moves
+                // (setDefaultDropAction(Qt::MoveAction)).
+                if response.hovered() && !response.dragged() {
+                    QtCursor::Arrow.set(ui.ctx());
+                }
+                if response.dnd_hover_payload::<ColumnDrag>().is_some() {
+                    caspar_common::cursor::drop_here(ui.ctx(), QtCursor::DragMove);
+                }
                 if let Some(payload) = response.dnd_release_payload::<ColumnDrag>() {
                     column_move = Some((payload.0, i));
                 }
@@ -520,6 +530,9 @@ fn panel_list(
                             catalog.display_name(id),
                         )
                     });
+                    if response.hovered() && !response.dragged() {
+                        QtCursor::Arrow.set(ui.ctx());
+                    }
                     movable_entry(ui, &response, i, ids.len(), &keys);
                     if response.has_focus() {
                         out.focused = true;
@@ -533,6 +546,9 @@ fn panel_list(
                 }
             });
             let payload = zone.response.dnd_release_payload::<PanelDrag>();
+            if zone.response.dnd_hover_payload::<PanelDrag>().is_some() {
+                caspar_common::cursor::drop_here(ui.ctx(), QtCursor::DragMove);
+            }
             if let (Some(payload), None) = (payload, &out.dropped) {
                 out.dropped = Some((payload.0.clone(), ids.len()));
             }
