@@ -68,6 +68,11 @@ is the plan they are written against.
   (`QString::arg(double)` is `%g` with six digits; `qChecksum` is
   CRC-16/X-25; `QString::compare` orders by UTF-16 code unit) goes through
   `qtcompat`, never through `format!`.
+- **A panel's panic is not a crash.** The window draws each panel under
+  `caspar_ui::panel_guard`; a panic there is logged and shown in the panel
+  while playout and the server connections, which run on tokio, carry on.
+  Every profile keeps `panic = "unwind"` for this. See
+  [panics.md](panics.md).
 - **Runtime choices.** tokio for network I/O, rusqlite for the database
   (same schema and the 55 change scripts as text), egui + egui_dock for the
   window, `libloading` for the NDI runtime (loaded at run time as the original
@@ -313,6 +318,12 @@ Build the docs locally with
 ```
 cargo doc --workspace --no-deps --open
 ```
+
+## Dependencies
+
+Versions shared by several crates live in `[workspace.dependencies]`; see
+[dependencies.md](dependencies.md) for the rules, the feature flags and how
+test-only code is kept out of release builds.
 
 ## Before you push
 

@@ -5,9 +5,10 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-tokio = { version = "1.54.1", features = ["sync", "time", "rt", "macros"] }
+tokio = { workspace = true, features = ["sync", "time", "rt", "macros"] }
+chrono = { workspace = true }
 tracing = "0.1.44"
-chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+caspar-commands = { path = "../caspar-commands" }
 caspar-common = { path = "../caspar-common" }
 caspar-playout = { path = "../caspar-playout" }
 caspar-rundown = { path = "../caspar-rundown" }
@@ -16,5 +17,14 @@ caspar-db = { path = "../caspar-db" }
 caspar-amcp = { path = "../caspar-amcp" }
 
 [dev-dependencies]
-tokio = { version = "1.54.1", features = ["sync", "time", "rt", "rt-multi-thread", "macros", "net", "io-util", "test-util"] }
-tempfile = "3"
+tokio = { workspace = true, features = [
+    "sync",
+    "time",
+    "rt",
+    "rt-multi-thread",
+    "macros",
+    "net",
+    "io-util",
+    "test-util",
+] }
+tempfile = { workspace = true }

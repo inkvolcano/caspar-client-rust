@@ -52,6 +52,21 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   presets and files are hosted: the model holds a
   `caspar_rundown_tabs::Workspace` of rundowns whose rows are
   `caspar_commands::Command`.
+- **The hosted rundown runs on `caspar_rundown::BasicCommand`** until the
+  real command types (caspar-commands) are joined on. Row colours, which the
+  original keeps on each command, are kept beside the rundown by item
+  (`rundown_vm.rs`). One rundown tab only for now; tabs, split view, file
+  I/O, reference images and drops from the Library say in the status bar
+  that they wait for their port instead of doing nothing.
+- **The Inspector edits what `BasicCommand` carries** while the hosted
+  rundown runs on it: channel, layer, duration, GPI, disabled, bank, auto
+  play, loop, dropdown, note and the gateway fields. Other properties read
+  as unset and are not kept. The same host runs every property once the rows
+  hold caspar-commands' `Command` (`host/inspector.rs` implements `Inspected`
+  for both). The Inspector's Invoke and Update requests wait for the play
+  wiring (`InspectorHosting::take_playout_requests`) and say so in the status
+  bar meanwhile. A new target changes the row's name and media property but
+  not yet its duration or thumbnail (the Library lookup the row widgets do).
 - **Symbols and emoji come from bundled fonts.** egui 0.38 no longer ships an
   emoji font, and the panels draw type icons and menu marks as text, so the
   shell bundles a FreeSerif symbol subset and Noto Emoji (see

@@ -56,6 +56,7 @@ order the work happens in, and states the rules the port follows.
 | `Shell/Main.cpp` messageHandler, crash dumps, `tools/read-crash-dump.ps1` | - | `caspar-log` | daily log file and retention, panic hook, Windows minidumps; `read-crash-dump` bin |
 | `Push/` | 2,355 | `caspar-push` (bin) | the push/assignments tool |
 | QSettings (Push), data folder, `Common/LayoutPreset` storage | - | `caspar-settings` | INI/registry/plist as Qt stores them, layout preset JSON |
+| (none: the crates joined) | - | `caspar-e2e` | tests only: a rundown file saved by the C++ client, opened and played on servers the test plays on sockets |
 | `Tests/`, `tools/test-*` | 1,647 + ~60 suites | tests in each crate + `oracle/` | |
 
 ## Order of work

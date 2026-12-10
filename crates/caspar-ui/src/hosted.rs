@@ -129,6 +129,8 @@ pub struct HostedPanels {
     pub sheets: crate::host::sheets::HostedSheets,
     /// The Action panel under the rundown, hidden as in the original.
     pub action: crate::host::action::HostedAction,
+    /// The Inspector and Simple Mode inspector, on the hosted rundown.
+    pub inspector: crate::host::inspector::InspectorHosting,
 }
 
 fn collapsed(config: &Config, id: &str) -> bool {
@@ -208,6 +210,7 @@ impl HostedPanels {
             action: crate::host::action::HostedAction::new(crate::theme::Theme::from_config(
                 config.get("Theme"),
             )),
+            inspector: crate::host::inspector::InspectorHosting::new(),
         }
     }
 
@@ -357,6 +360,9 @@ pub struct ShellHost<'a> {
     /// Servers whose Download Server Build... was pressed this frame, for
     /// the window to open (`Help::open_server_download`).
     pub server_downloads: Vec<String>,
+    /// Servers whose Server Config... was pressed this frame
+    /// (`Help::open_server_config`).
+    pub server_configs: Vec<String>,
 }
 
 /// The server a lock on every server is kept under in `Shell::locked`.
@@ -605,7 +611,7 @@ impl ServerStatusHost for ShellHost<'_> {
         }
     }
     fn open_server_config(&mut self, server: &str) {
-        self.queue_status(format!("Server configuration of {server}: not ported yet"));
+        self.server_configs.push(server.to_string());
     }
     fn open_server_download(&mut self, server: &str) {
         self.server_downloads.push(server.to_string());
@@ -689,6 +695,7 @@ mod tests {
             now: chrono::Utc.timestamp_millis_opt(ms).unwrap(),
             help: None,
             server_downloads: Vec::new(),
+            server_configs: Vec::new(),
         }
     }
 

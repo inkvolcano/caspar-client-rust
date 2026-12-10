@@ -427,9 +427,11 @@ impl CoreRundownVm {
         self.settle();
     }
 
-    /// Sorts what the workspace produced into the queues and rebuilds the
-    /// view. Does not follow cross-tab gateways ([`CoreRundownVm::pump`]).
+    /// Takes what the rundowns and the workspace produced into the queues
+    /// and rebuilds the view. Does not follow cross-tab gateways
+    /// ([`CoreRundownVm::pump`]).
     pub fn settle(&mut self) {
+        self.workspace.collect_effects();
         for out in self.workspace.take_out() {
             match out {
                 Out::Fire(event) => self.fired.push(event),

@@ -74,6 +74,11 @@ impl OpenedRundown {
 
 /// `openRundown`: a rundown file's bytes as an empty tab reads them. Banks are
 /// settled as in a client that has no other bank held.
+///
+/// The original's `TriggerBankRegistry` is one map for the whole client, so a
+/// file opened while another tab holds bank 3 loses bank 3 on its own row.
+/// A host with other tabs open must read with [`paste`]`(text, true, &mut
+/// held_by_other_tabs)` (and [`read_text`] for the text) instead.
 pub fn open_rundown(bytes: &[u8]) -> OpenedRundown {
     open_rundown_text(&read_text(bytes))
 }

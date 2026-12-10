@@ -84,6 +84,9 @@ pub struct CasparApp {
     /// Save as Preset...: the name being typed, while the dialog is up.
     preset_name: Option<String>,
     dialogs: Box<dyn FileDialogs>,
+    /// Panels that panicked, shown as errors while playout carries on
+    /// ([`crate::panel_guard`]).
+    guard: crate::panel_guard::PanelGuard,
 }
 
 /// The screen height the layout fits panels to before the window knows its
@@ -177,6 +180,7 @@ impl CasparApp {
             rundown_bus: None,
             rundown_echo: std::collections::VecDeque::new(),
             preset_name: None,
+            guard: crate::panel_guard::PanelGuard::new(),
             dialogs: Box::new(NativeDialogs),
         };
         app.with_files(|files, tabs, store, _| {
@@ -1112,6 +1116,7 @@ fn rundown_title(hosted: &mut HostedPanels) -> String {
 struct Viewer<'a> {
     cx: PanelContext<'a>,
     compact: bool,
+    guard: &'a mut crate::panel_guard::PanelGuard,
 }
 
 impl TabViewer for Viewer<'_> {
@@ -1131,17 +1136,26 @@ impl TabViewer for Viewer<'_> {
     }
 
     fn ui(&mut self, ui: &mut Ui, tab: &mut Tab) {
-        match tab {
+        let (key, name) = match tab {
+            Tab::Panel(id) => (id.clone(), panel_registry::display_name(id).to_string()),
+            Tab::Rundown => ("Rundown".to_string(), "Rundown".to_string()),
+            Tab::SimpleMode => ("SimpleMode".to_string(), "Simple Mode".to_string()),
+            Tab::EmptyColumn(_) | Tab::Spacer(_) => return,
+        };
+        let Viewer { cx, compact, guard } = self;
+        // A panic in a panel is caught here: the panel shows the error and
+        // the rest of the client, playout included, carries on (#105).
+        guard.show(ui, &key, &name, |ui| match tab {
             Tab::Panel(id) => match PanelKind::from_id(id) {
-                Some(kind) => panels::draw(kind, ui, &mut self.cx),
+                Some(kind) => panels::draw(kind, ui, cx),
                 None => {
                     ui.label(format!("{id}: no such panel"));
                 }
             },
-            Tab::Rundown => panels::rundown(ui, &mut self.cx, self.compact),
-            Tab::SimpleMode => panels::simple_mode(ui, &mut self.cx),
+            Tab::Rundown => panels::rundown(ui, cx, *compact),
+            Tab::SimpleMode => panels::simple_mode(ui, cx),
             Tab::EmptyColumn(_) | Tab::Spacer(_) => {}
-        }
+        });
     }
 
     fn is_closeable(&self, _tab: &Tab) -> bool {
@@ -1185,6 +1199,20 @@ impl eframe::App for CasparApp {
         let ctx = ui.ctx().clone();
         #[cfg(feature = "webview")]
         self.hosted.media.attach_template_view(_frame);
+        // A panic outside the panels (a menu, a dialog) skips the rest of the
+        // frame rather than ending the process and playout with it.
+        if let Err(caught) = caspar_log::crash::catch("the window", || self.frame(ui)) {
+            self.guard.record(crate::panel_guard::FRAME, caught);
+            ctx.request_repaint();
+        }
+        self.guard.window_banner(&ctx);
+    }
+}
+
+impl CasparApp {
+    /// One frame of the window.
+    fn frame(&mut self, ui: &mut Ui) {
+        let ctx = ui.ctx().clone();
         self.restyle(&ctx);
         // MainWindow::activeRundownChanged (#51).
         let title = crate::window::title_with_rundown(
@@ -1232,6 +1260,7 @@ impl eframe::App for CasparApp {
                     now: local_now.with_timezone(&chrono::Utc),
                     help: Some(&self.help),
                     server_downloads: Vec::new(),
+                    server_configs: Vec::new(),
                 };
                 host.expire_timed_locks();
                 let mut viewer = Viewer {
@@ -1247,6 +1276,7 @@ impl eframe::App for CasparApp {
                             .map(|[r, g, b]| Color32::from_rgb(r, g, b)),
                     },
                     compact,
+                    guard: &mut self.guard,
                 };
                 DockArea::new(&mut self.dock)
                     .style(dock_style)
@@ -1262,11 +1292,15 @@ impl eframe::App for CasparApp {
                     std::mem::take(&mut viewer.cx.host.writes),
                     viewer.cx.rebuild_layout,
                     std::mem::take(&mut viewer.cx.host.server_downloads),
+                    std::mem::take(&mut viewer.cx.host.server_configs),
                 )
             });
-        let (mut writes, rebuild_layout, server_downloads) = central.inner;
+        let (mut writes, rebuild_layout, server_downloads, server_configs) = central.inner;
         for server in server_downloads {
             self.help.open_server_download(&server);
+        }
+        for server in server_configs {
+            self.help.open_server_config(&server);
         }
         self.hosted.ops.windows(
             &ctx,
