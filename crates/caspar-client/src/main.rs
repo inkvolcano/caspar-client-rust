@@ -147,6 +147,7 @@ fn main() -> ExitCode {
         safe_start: false,
         fullscreen: args.fullscreen,
         rundown: args.rundown,
+        demo: false,
     };
     match caspar_ui::run(options) {
         Ok(()) => ExitCode::SUCCESS,

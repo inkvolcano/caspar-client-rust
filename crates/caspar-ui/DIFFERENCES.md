@@ -46,3 +46,18 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   that ambiguous. Changing it would change which of the two an operator gets.
 - In split view, holding Left or Right switches panes over and over (the
   double tap does not skip auto-repeat).
+- **The hosted rundown runs on `caspar_rundown::BasicCommand`** until the
+  real command types (caspar-commands) are joined on. Row colours, which the
+  original keeps on each command, are kept beside the rundown by item
+  (`rundown_vm.rs`). One rundown tab only for now; tabs, split view, file
+  I/O, reference images and drops from the Library say in the status bar
+  that they wait for their port instead of doing nothing.
+- **Symbols and emoji come from bundled fonts.** egui 0.38 no longer ships an
+  emoji font, and the panels draw type icons and menu marks as text, so the
+  shell bundles a FreeSerif symbol subset and Noto Emoji (see
+  `assets/fonts/README`); `tests/glyphs.rs` fails if a panel draws a
+  character no font has.
+- **Server Status's process control, sheet cache, relay and release checks
+  are empty** in the shell host until those services are wired in; its
+  Connect/Disconnect/refresh say so in the status bar. Timed channel locks are
+  kept by the window and end on time.

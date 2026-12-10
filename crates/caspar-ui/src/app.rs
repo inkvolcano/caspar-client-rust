@@ -8,6 +8,7 @@ use egui_dock::{DockArea, DockState, TabStyle, TabViewer};
 use crate::appearance::HeaderOwner;
 use crate::config::Config;
 use crate::dock::{self, Tab};
+use crate::hosted::{HostedPanels, ShellHost, TimedLocks};
 use crate::layout;
 use crate::menu::{self, Command, Entry, Menu};
 use crate::mock::MockData;
@@ -16,6 +17,7 @@ use crate::pending_common::panel_registry;
 use crate::shell::{Effect, PanicTarget, Shell, StatusMessage};
 use crate::shortcuts::{self, Action, Keyboard, Situation};
 use crate::theme;
+use caspar_panel_rundown::RundownViewModel;
 
 /// What the binary hands the window (`CommandLineArgs` and the safe start).
 #[derive(Clone, Debug, Default)]
@@ -24,6 +26,8 @@ pub struct Options {
     pub safe_start: bool,
     pub fullscreen: bool,
     pub rundown: Option<String>,
+    /// Start with a few example rows in the rundown (the example binary).
+    pub demo: bool,
 }
 
 pub struct CasparApp {
@@ -36,7 +40,8 @@ pub struct CasparApp {
     data: MockData,
     started: Instant,
     selected: Option<usize>,
-    current_status: Option<(StatusMessage, Instant)>,
+    hosted: HostedPanels,
+    timed_locks: TimedLocks,
     show_about: bool,
     show_settings: bool,
     styled: Option<(theme::Theme, f32)>,
@@ -55,11 +60,17 @@ fn build_dock(config: &Config, height: f32) -> DockState<Tab> {
 impl CasparApp {
     pub fn new(cc: &eframe::CreationContext<'_>, options: Options) -> Self {
         cc.egui_ctx.set_fonts(theme::fonts());
+        // The rundown's reference images are PNG, JPEG, BMP or GIF bytes.
+        egui_extras::install_image_loaders(&cc.egui_ctx);
         let config = options.config.unwrap_or_else(Config::schema_defaults);
         let mut shell = Shell::new(config, options.safe_start);
         let menus = menu::menu_bar();
         let keyboard = Keyboard::new(&shell.config, &menus);
         let dock = build_dock(&shell.config, 900.0);
+        let mut hosted = HostedPanels::new(&shell.config);
+        if options.demo {
+            hosted.rundown.model = crate::rundown_vm::CoreRundownVm::demo();
+        }
         if options.safe_start {
             shell.status.push(
                 StatusMessage::timed("SAFE START: the sheet cache and the relay are off. Start the client normally to have them back.", 30000)
@@ -82,7 +93,8 @@ impl CasparApp {
             data: MockData::new(),
             started: Instant::now(),
             selected: None,
-            current_status: None,
+            hosted,
+            timed_locks: TimedLocks::new(),
             show_about: false,
             show_settings: false,
             styled: None,
@@ -359,17 +371,19 @@ impl CasparApp {
         fired
     }
 
-    fn status_text(&mut self) -> Option<String> {
-        if let Some(next) = self.shell.status.pop() {
-            self.shell.status.clear();
-            self.current_status = Some((next, Instant::now()));
-        }
-        if let Some((message, since)) = &self.current_status {
-            if message.timeout.is_some_and(|t| since.elapsed() > t) {
-                self.current_status = None;
-            }
-        }
-        self.current_status.as_ref().map(|(m, _)| m.text.clone())
+    /// The servers the status panel lists (mock data until the device
+    /// services are wired in).
+    fn server_infos(&self) -> Vec<caspar_panel_status::server_status::ServerInfo> {
+        self.data
+            .servers
+            .iter()
+            .map(|s| caspar_panel_status::server_status::ServerInfo {
+                name: s.name.to_string(),
+                channels: s.channels,
+                connected: s.connected,
+                version: s.version.to_string(),
+            })
+            .collect()
     }
 
     fn overlays(&self, ctx: &egui::Context, rect: egui::Rect) {
@@ -483,9 +497,25 @@ impl CasparApp {
     }
 }
 
+/// The rundown's tab title: its file name, or "New Rundown".
+fn rundown_title(hosted: &mut HostedPanels) -> String {
+    let vm = hosted.rundown_vm_mut();
+    let path = vm
+        .view()
+        .panes
+        .first()
+        .and_then(|p| p.tabs.get(p.current))
+        .map(|t| t.path.clone())
+        .unwrap_or_default();
+    path.rsplit(['/', '\\'])
+        .next()
+        .filter(|name| !name.is_empty())
+        .unwrap_or(crate::rundown_vm::NEW_RUNDOWN)
+        .to_string()
+}
+
 struct Viewer<'a> {
     cx: PanelContext<'a>,
-    shell: &'a Shell,
     compact: bool,
 }
 
@@ -499,7 +529,7 @@ impl TabViewer for Viewer<'_> {
     fn title(&mut self, tab: &mut Tab) -> egui::WidgetText {
         match tab {
             Tab::Panel(id) => panel_registry::display_name(id).into(),
-            Tab::Rundown => self.cx.data.rundown_name.into(),
+            Tab::Rundown => rundown_title(self.cx.hosted).into(),
             Tab::SimpleMode => "Simple Mode".into(),
             Tab::EmptyColumn(_) | Tab::Spacer(_) => "".into(),
         }
@@ -530,7 +560,7 @@ impl TabViewer for Viewer<'_> {
             Tab::Rundown => HeaderOwner::Rundown,
             _ => return None,
         };
-        let colors = self.shell.appearance.header(owner);
+        let colors = self.cx.host.shell.appearance.header(owner);
         if colors == Default::default() {
             return None;
         }
@@ -569,16 +599,14 @@ impl eframe::App for CasparApp {
             self.execute(&ctx, command);
         }
 
-        let status_line = self.status_text();
+        let local_now = chrono::Local::now();
+        let messages = std::mem::take(&mut self.shell.status);
+        self.hosted.post_status(messages, local_now);
         let palette = self.shell.theme.palette();
         let dock_style = palette.dock_style(&ctx.global_style());
         let compact = self.shell.is_checked(Command::CompactView);
         let time = self.started.elapsed().as_secs_f64();
-        let now = chrono::Local::now().time();
-        let clock_colors = (
-            crate::color::parse(&self.shell.appearance.clock_color1),
-            crate::color::parse(&self.shell.appearance.clock_color2),
-        );
+        let servers = self.server_infos();
 
         let central = egui::CentralPanel::default()
             .frame(
@@ -587,17 +615,22 @@ impl eframe::App for CasparApp {
                     .inner_margin(4.0),
             )
             .show(ui, |ui| {
+                let mut host = ShellHost {
+                    shell: &mut self.shell,
+                    servers,
+                    timed_locks: &mut self.timed_locks,
+                    now: local_now.with_timezone(&chrono::Utc),
+                };
+                host.expire_timed_locks();
                 let mut viewer = Viewer {
                     cx: PanelContext {
                         data: &self.data,
                         palette: &palette,
                         time,
-                        now,
                         selected: &mut self.selected,
-                        status_line: status_line.as_deref(),
-                        clock_colors,
+                        hosted: &mut self.hosted,
+                        host,
                     },
-                    shell: &self.shell,
                     compact,
                 };
                 DockArea::new(&mut self.dock)
@@ -609,6 +642,8 @@ impl eframe::App for CasparApp {
                     .draggable_tabs(true)
                     .show_inside(ui, &mut viewer);
             });
+        let produced = self.hosted.pump(local_now);
+        self.shell.status.extend(produced);
         self.overlays(&ctx, central.response.rect);
         self.dialogs(&ctx);
         // The meters and the clock move.

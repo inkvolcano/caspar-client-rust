@@ -1,3 +1,20 @@
 Open Sans, all ten faces, copied from src/Shell/Fonts of the C++ client, which
 registers the same files in loadFonts(). Open Sans is by Steve Matteson and is
 licensed under the Apache License 2.0.
+
+The panels draw symbols and emoji that neither Open Sans nor egui's own fonts
+(Ubuntu Light and egui-icons, since egui 0.38) have. Two more fonts carry
+them, tried in this order after the face; tests/glyphs.rs checks every
+character the panels draw.
+
+CasparSymbols.ttf: the symbol blocks of GNU FreeFont FreeSerif (Debian
+fonts-freefont-ttf 20211204), GNU GPL v3 or later with the font exception,
+for text-style arrows, maths, shapes, technical symbols and dingbats:
+  pyftsubset FreeSerif.ttf --no-hinting --layout-features='' \
+    --unicodes='U+2100-214F,U+2190-21FF,U+2200-22FF,U+2300-23FF,U+25A0-25FF,U+2600-27BF,U+27F0-27FF,U+2900-297F,U+2980-29FF,U+2B00-2BFF'
+
+NotoEmoji-Regular.ttf: Noto Emoji 3.002 (monochrome), SIL Open Font License
+1.1, from google/fonts ofl/notoemoji/NotoEmoji[wght].ttf, made static at
+weight 400 and without hinting:
+  fonttools varLib.instancer 'NotoEmoji[wght].ttf' wght=400
+  pyftsubset NotoEmoji-Regular.ttf --unicodes='*' --no-hinting --layout-features=''

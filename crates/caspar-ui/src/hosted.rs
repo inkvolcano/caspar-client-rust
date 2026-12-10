@@ -1,0 +1,582 @@
+//! The real panels the shell hosts, and what they ask of the shell.
+//!
+//! [`HostedPanels`] owns one instance of each ported panel (the
+//! `caspar-panel-*` crates). [`ShellHost`] is the shell's side of the panels'
+//! host traits: settings go to the configuration, preview and autostep mode
+//! and the channel locks are the shell's own, and the server list comes from
+//! the window (mock data until the device services are wired in).
+//!
+//! Panel crates that land later add a field here and an arm in
+//! `panels::draw`; nothing else in the window needs to change.
+
+use std::collections::BTreeMap;
+
+use caspar_panel_library::mock::MockViewModel;
+use caspar_panel_library::LibraryPanel;
+use caspar_panel_rundown::RundownPanel;
+use caspar_panel_status::activity::{ActivityHost, ActivityPanel, ActivitySettings};
+use caspar_panel_status::clock::{ClockHost, ClockPanel, ClockSettings};
+use caspar_panel_status::deps::events::{ChannelActivity, Statusbar};
+use caspar_panel_status::deps::process_control::{ProcessControl, Running};
+use caspar_panel_status::duration::Duration;
+use caspar_panel_status::http_log::{HttpLog, HttpLogHost, HttpLogPanel};
+use caspar_panel_status::performance::{PerformanceHost, PerformancePanel, SheetsKeyUsage};
+use caspar_panel_status::server_status::{
+    CacheStatus, RelayStatus, ServerInfo, ServerStatusHost, ServerStatusPanel, ServerStatusSettings,
+};
+use caspar_panel_status::status_bar::StatusBar;
+use eframe::egui::Color32;
+
+use crate::color;
+use crate::config::Config;
+use crate::rundown_vm::CoreRundownVm;
+use crate::shell::{Shell, StatusMessage};
+
+/// The Library panel's model. The database-backed one replaces this once
+/// the shell opens the database.
+pub type LibraryVm = MockViewModel;
+
+/// Timed channel locks: (server, channel) -> until, in ms since the epoch.
+pub type TimedLocks = BTreeMap<(String, i32), i64>;
+
+pub struct HostedPanels {
+    pub library: LibraryPanel<LibraryVm>,
+    pub rundown: RundownPanel<CoreRundownVm>,
+    pub status_bar: StatusBar,
+    pub activity: ActivityPanel,
+    pub clock: ClockPanel,
+    pub duration: Duration,
+    pub http_log: HttpLogPanel,
+    pub performance: PerformancePanel,
+    pub server_status: ServerStatusPanel,
+    /// View > Compact View as last handed to the rundown.
+    pub shell_compact: bool,
+}
+
+fn collapsed(config: &Config, id: &str) -> bool {
+    config.get(&format!("PanelCollapsed_{id}")) == "true"
+}
+
+fn colour(config: &Config, name: &str) -> Option<Color32> {
+    color::parse(config.get(name)).map(|c| c.to_color32())
+}
+
+/// "HH:mm:ss", the time the status bar and the logs put before a line.
+pub fn clock_text(now: chrono::DateTime<chrono::Local>) -> String {
+    now.format("%H:%M:%S").to_string()
+}
+
+impl HostedPanels {
+    /// Every panel, with its settings read from the configuration once, as
+    /// the original widgets read them in their constructors.
+    pub fn new(config: &Config) -> Self {
+        let library = LibraryPanel::new(LibraryVm::new());
+        let rundown = RundownPanel::new(CoreRundownVm::default());
+        let activity = ActivityPanel::new(ActivitySettings::from_config(
+            config.get("ShowChannelHeaders"),
+            config.get("ShowNoActivity"),
+            config.get("BigBoldMode"),
+            config.get("MinHeight_Activity"),
+        ));
+        let clock = ClockPanel::new(
+            ClockSettings::from_config(
+                config.get("ClockTimezone1"),
+                config.get("ClockTimezone2"),
+                config.get("ClockDualMode"),
+                config.get("ClockShowLabels"),
+                config.get("ClockStacked"),
+                [
+                    colour(config, "ClockColor1"),
+                    colour(config, "ClockColor2"),
+                    colour(config, "ClockShadowColor"),
+                ],
+            ),
+            collapsed(config, "Clock"),
+        );
+        let drop_frame = config.get("UseDropFrameNotation") == "true";
+        let http_log = HttpLogPanel::new(
+            HttpLog::from_config(
+                config.get("HttpLogLastOnly"),
+                config.get("LogPlayoutActions"),
+            ),
+            collapsed(config, "HttpLog"),
+        );
+        let server_status = ServerStatusPanel::new(ServerStatusSettings::from_config(
+            config.get("ShowPVWButton"),
+            config.get("ShowServers"),
+            config.get("ShowChannelLocks"),
+            config.get("ShowSTEPButton"),
+            config.get("DisconnectMode"),
+        ));
+        HostedPanels {
+            library,
+            rundown,
+            status_bar: StatusBar::default(),
+            activity,
+            clock,
+            duration: Duration::new(drop_frame),
+            http_log,
+            performance: PerformancePanel::new(collapsed(config, "Performance")),
+            server_status,
+            shell_compact: false,
+        }
+    }
+
+    /// The shell's status messages go to the status bar, oldest first.
+    pub fn post_status(
+        &mut self,
+        messages: Vec<StatusMessage>,
+        now: chrono::DateTime<chrono::Local>,
+    ) {
+        let now_ms = now.timestamp_millis();
+        let time = clock_text(now);
+        for m in messages {
+            let event = Statusbar {
+                message: m.text,
+                timeout: m
+                    .timeout
+                    .map_or(0, |t| t.as_millis().min(i32::MAX as u128) as i32),
+                is_error: m.important,
+            };
+            self.status_bar.model.message(&event, &time, now_ms);
+        }
+    }
+
+    /// Moves what the panels produced since the last frame to where it goes:
+    /// the rundown's effects to the activity, log and status panels, and the
+    /// Library's events back to the Library.
+    pub fn pump(&mut self, now: chrono::DateTime<chrono::Local>) -> Vec<StatusMessage> {
+        let now_ms = now.timestamp_millis();
+        let time = clock_text(now);
+        let mut status = Vec::new();
+        MockViewModel::deliver(&mut self.library);
+        let vm = self.rundown_vm_mut();
+        let messages = vm.take_messages();
+        let effects = vm.take_effects();
+        for text in messages {
+            status.push(StatusMessage::timed(text, 3000));
+        }
+        for effect in effects {
+            use caspar_rundown::Effect as E;
+            match effect {
+                E::Statusbar {
+                    message,
+                    timeout_ms,
+                    error,
+                } => {
+                    let event = Statusbar {
+                        message,
+                        timeout: timeout_ms,
+                        is_error: error,
+                    };
+                    self.status_bar.model.message(&event, &time, now_ms);
+                }
+                E::ChannelActivity {
+                    channel,
+                    videolayer,
+                    label,
+                    item_type,
+                    active,
+                } => self.activity.model.channel_activity(
+                    &ChannelActivity {
+                        channel,
+                        videolayer,
+                        label,
+                        item_type,
+                        active,
+                    },
+                    now_ms,
+                ),
+                E::PlayoutAction {
+                    action,
+                    label,
+                    device,
+                    channel,
+                    videolayer,
+                } => self
+                    .http_log
+                    .log
+                    .playout_action(&time, &action, &label, &device, channel, videolayer),
+                // Playout over a device waits for the commands port.
+                _ => {}
+            }
+        }
+        status
+    }
+
+    pub fn rundown_vm_mut(&mut self) -> &mut CoreRundownVm {
+        &mut self.rundown.model
+    }
+}
+
+/// No server processes are started or stopped from here yet.
+pub struct NoProcesses;
+
+impl ProcessControl for NoProcesses {
+    fn supported(&self) -> bool {
+        false
+    }
+    fn scanner_path_for(&self, server: &str) -> String {
+        server.to_string()
+    }
+    fn running_named(&self, _: &str) -> Vec<Running> {
+        Vec::new()
+    }
+    fn running_from(&self, _: &str) -> Vec<u32> {
+        Vec::new()
+    }
+    fn same_path(&self, l: &str, r: &str) -> bool {
+        l == r
+    }
+    fn is_file(&self, _: &str) -> bool {
+        false
+    }
+    fn is_running(&self, _: u32) -> bool {
+        false
+    }
+    fn terminate(&self, _: u32) -> bool {
+        false
+    }
+    fn start_detached(&self, _: &str) -> bool {
+        false
+    }
+}
+
+/// The shell's side of every panel host trait, for one frame.
+pub struct ShellHost<'a> {
+    pub shell: &'a mut Shell,
+    pub servers: Vec<ServerInfo>,
+    pub timed_locks: &'a mut TimedLocks,
+    pub now: chrono::DateTime<chrono::Utc>,
+}
+
+/// The server a lock on every server is kept under in `Shell::locked`.
+const ALL: &str = "All";
+
+impl ShellHost<'_> {
+    fn now_ms(&self) -> i64 {
+        self.now.timestamp_millis()
+    }
+
+    fn set_lock(&mut self, server: &str, channel: i32, on: bool) {
+        let servers = self.shell.locked.entry(channel).or_default();
+        servers.retain(|s| s != server);
+        if on {
+            servers.push(server.to_string());
+        }
+        if servers.is_empty() {
+            self.shell.locked.remove(&channel);
+        }
+    }
+
+    fn has_lock(&self, server: &str, channel: i32) -> bool {
+        self.shell
+            .locked
+            .get(&channel)
+            .is_some_and(|s| s.iter().any(|n| n == server))
+    }
+
+    /// Drops timed locks that ran out, and their entry in the lock list.
+    pub fn expire_timed_locks(&mut self) {
+        let now = self.now_ms();
+        let gone: Vec<(String, i32)> = self
+            .timed_locks
+            .iter()
+            .filter(|(_, &until)| until <= now)
+            .map(|(k, _)| k.clone())
+            .collect();
+        for (server, channel) in gone {
+            self.timed_locks.remove(&(server.clone(), channel));
+            self.set_lock(&server, channel, false);
+        }
+    }
+
+    fn save(&mut self, name: &str, value: &str) {
+        self.shell.config.set(name, value);
+    }
+
+    fn save_panel_collapsed(&mut self, id: &str, collapsed: bool) {
+        self.shell.config.set(
+            format!("PanelCollapsed_{id}"),
+            if collapsed { "true" } else { "false" },
+        );
+    }
+
+    fn queue_status(&mut self, text: String) {
+        self.shell.status.push(StatusMessage::timed(text, 3000));
+    }
+}
+
+impl ServerStatusHost for ShellHost<'_> {
+    fn now_ms(&self) -> i64 {
+        ShellHost::now_ms(self)
+    }
+    fn servers(&self) -> Vec<ServerInfo> {
+        self.servers.clone()
+    }
+    fn is_channel_locked(&self, server: &str, channel: i32) -> bool {
+        self.has_lock(server, channel) || self.has_lock(ALL, channel)
+    }
+    fn is_timed_lock(&self, server: &str, channel: i32) -> bool {
+        self.timed_locks
+            .get(&(server.to_string(), channel))
+            .is_some_and(|&until| until > ShellHost::now_ms(self))
+    }
+    fn remaining_lock_seconds(&self, server: &str, channel: i32) -> i32 {
+        self.timed_locks
+            .get(&(server.to_string(), channel))
+            .map_or(0, |&until| {
+                ((until - ShellHost::now_ms(self)) / 1000).max(0) as i32
+            })
+    }
+    fn is_global_locked(&self, channel: i32) -> bool {
+        self.has_lock(ALL, channel)
+    }
+    fn toggle_channel_lock(&mut self, server: &str, channel: i32) {
+        let on = !self.has_lock(server, channel);
+        self.timed_locks.remove(&(server.to_string(), channel));
+        self.set_lock(server, channel, on);
+    }
+    fn set_timed_channel_lock(&mut self, server: &str, channel: i32, seconds: i32) {
+        let until = ShellHost::now_ms(self) + i64::from(seconds) * 1000;
+        self.timed_locks
+            .insert((server.to_string(), channel), until);
+        self.set_lock(server, channel, true);
+    }
+    fn toggle_global_channel_lock(&mut self, channel: i32) {
+        let on = !self.has_lock(ALL, channel);
+        self.set_lock(ALL, channel, on);
+    }
+    fn connect(&mut self, server: &str) {
+        self.queue_status(format!("Connect {server}: waits for the device services"));
+    }
+    fn disconnect(&mut self, server: &str) {
+        self.queue_status(format!(
+            "Disconnect {server}: waits for the device services"
+        ));
+    }
+    fn refresh_listing(&mut self, server: &str, command: &str) {
+        self.queue_status(format!(
+            "{command} on {server}: waits for the device services"
+        ));
+    }
+    fn preview_mode(&self) -> bool {
+        self.shell.preview_mode
+    }
+    fn set_preview_mode(&mut self, on: bool) {
+        self.shell.preview_mode = on;
+    }
+    fn preview_modifier_held(&self) -> bool {
+        self.shell.preview_modifier_held
+    }
+    fn autostep_mode(&self) -> bool {
+        self.shell.autostep
+    }
+    fn set_autostep_mode(&mut self, on: bool) {
+        self.shell.autostep = on;
+    }
+    fn pvw_colour(&self) -> Option<Color32> {
+        color::parse(&self.shell.appearance.pvw_button).map(|c| c.to_color32())
+    }
+    fn step_colour(&self) -> Option<Color32> {
+        color::parse(&self.shell.appearance.step_button).map(|c| c.to_color32())
+    }
+    fn cache_status(&self) -> CacheStatus {
+        CacheStatus::default()
+    }
+    fn set_cache_bypassing(&mut self, _bypassing: bool) {}
+    fn relay_status(&self) -> RelayStatus {
+        RelayStatus::default()
+    }
+    fn relay_check_now(&mut self) {}
+    fn frozen_channels(&self) -> Vec<(String, i32)> {
+        Vec::new()
+    }
+    fn latest_stable_release(&self) -> Option<String> {
+        None
+    }
+    fn is_newer_version(&self, _candidate: &str, _running: &str) -> bool {
+        false
+    }
+    fn server_executable(&self, _server: &str) -> Option<String> {
+        None
+    }
+    fn process_control(&self) -> &dyn ProcessControl {
+        &NoProcesses
+    }
+    fn open_server_config(&mut self, server: &str) {
+        self.queue_status(format!("Server configuration of {server}: not ported yet"));
+    }
+    fn open_server_download(&mut self, _server: &str) {}
+}
+
+impl ActivityHost for ShellHost<'_> {
+    fn now_ms(&self) -> i64 {
+        ShellHost::now_ms(self)
+    }
+    fn save_setting(&mut self, name: &str, value: &str) {
+        self.save(name, value);
+    }
+    fn set_big_bold_mode(&mut self, _active: bool) {}
+}
+
+impl ClockHost for ShellHost<'_> {
+    fn now_utc(&self) -> chrono::DateTime<chrono::Utc> {
+        self.now
+    }
+    fn save_setting(&mut self, name: &str, value: &str) {
+        self.save(name, value);
+    }
+    fn save_collapsed(&mut self, collapsed: bool) {
+        self.save_panel_collapsed("Clock", collapsed);
+    }
+}
+
+/// The HTTP log stores its collapsed state under its own id.
+pub struct HttpLogHostOf<'a, 'b>(pub &'a mut ShellHost<'b>);
+
+impl HttpLogHost for HttpLogHostOf<'_, '_> {
+    fn save_setting(&mut self, name: &str, value: &str) {
+        self.0.save(name, value);
+    }
+    fn save_collapsed(&mut self, collapsed: bool) {
+        self.0.save_panel_collapsed("HttpLog", collapsed);
+    }
+}
+
+/// The performance panel stores its collapsed state under its own id.
+pub struct PerformanceHostOf<'a, 'b>(pub &'a mut ShellHost<'b>);
+
+impl PerformanceHost for PerformanceHostOf<'_, '_> {
+    fn now_ms(&self) -> i64 {
+        self.0.now_ms()
+    }
+    fn sheets_usage(&self) -> Vec<SheetsKeyUsage> {
+        Vec::new()
+    }
+    fn sheets_quota_limit(&self) -> i32 {
+        60
+    }
+    fn save_collapsed(&mut self, collapsed: bool) {
+        self.0.save_panel_collapsed("Performance", collapsed);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::TimeZone;
+
+    fn shell() -> Shell {
+        Shell::new(Config::schema_defaults(), false)
+    }
+
+    fn host<'a>(shell: &'a mut Shell, timed: &'a mut TimedLocks, ms: i64) -> ShellHost<'a> {
+        ShellHost {
+            shell,
+            servers: vec![ServerInfo {
+                name: "Studio A".into(),
+                channels: 2,
+                connected: true,
+                version: "2.4.0".into(),
+            }],
+            timed_locks: timed,
+            now: chrono::Utc.timestamp_millis_opt(ms).unwrap(),
+        }
+    }
+
+    #[test]
+    fn channel_locks_are_the_shells_and_draw_its_border() {
+        let mut s = shell();
+        let mut timed = TimedLocks::new();
+        let mut h = host(&mut s, &mut timed, 1_000);
+        h.toggle_channel_lock("Studio A", 1);
+        assert!(h.is_channel_locked("Studio A", 1));
+        assert!(!h.is_channel_locked("Studio A", 2));
+        h.toggle_global_channel_lock(2);
+        assert!(h.is_channel_locked("Studio A", 2));
+        assert!(h.is_global_locked(2));
+        assert_eq!(
+            s.lock_label().as_deref(),
+            Some("\u{1f512} Locked: Ch1, Ch2")
+        );
+    }
+
+    #[test]
+    fn a_timed_lock_runs_out() {
+        let mut s = shell();
+        let mut timed = TimedLocks::new();
+        {
+            let mut h = host(&mut s, &mut timed, 1_000);
+            h.set_timed_channel_lock("Studio A", 1, 30);
+            assert!(h.is_timed_lock("Studio A", 1));
+            assert_eq!(h.remaining_lock_seconds("Studio A", 1), 30);
+        }
+        {
+            let mut h = host(&mut s, &mut timed, 31_000);
+            h.expire_timed_locks();
+            assert!(!h.is_channel_locked("Studio A", 1));
+        }
+        assert!(s.locked.is_empty());
+        assert!(timed.is_empty());
+    }
+
+    #[test]
+    fn preview_and_autostep_are_the_shells() {
+        let mut s = shell();
+        let mut timed = TimedLocks::new();
+        let mut h = host(&mut s, &mut timed, 0);
+        h.set_preview_mode(true);
+        h.set_autostep_mode(true);
+        assert!(s.preview_mode && s.autostep);
+    }
+
+    #[test]
+    fn settings_and_collapsed_state_go_to_the_configuration() {
+        let mut s = shell();
+        let mut timed = TimedLocks::new();
+        let mut h = host(&mut s, &mut timed, 0);
+        ActivityHost::save_setting(&mut h, "BigBoldMode", "true");
+        ClockHost::save_collapsed(&mut h, true);
+        HttpLogHostOf(&mut h).save_collapsed(true);
+        PerformanceHostOf(&mut h).save_collapsed(false);
+        assert_eq!(s.config.get("BigBoldMode"), "true");
+        assert_eq!(s.config.get("PanelCollapsed_Clock"), "true");
+        assert_eq!(s.config.get("PanelCollapsed_HttpLog"), "true");
+        assert_eq!(s.config.get("PanelCollapsed_Performance"), "false");
+    }
+
+    #[test]
+    fn panels_read_their_settings_from_the_configuration() {
+        let mut config = Config::schema_defaults();
+        config.set("PanelCollapsed_Clock", "true");
+        config.set("BigBoldMode", "true");
+        let panels = HostedPanels::new(&config);
+        assert!(panels.activity.model.settings.big_bold);
+        let _ = panels;
+    }
+
+    #[test]
+    fn status_messages_reach_the_status_bar() {
+        let mut config = Config::schema_defaults();
+        config.set("x", "y");
+        let mut panels = HostedPanels::new(&config);
+        let now = chrono::Local::now();
+        panels.post_status(
+            vec![
+                StatusMessage::timed("first", 1000),
+                StatusMessage::new("second").important(),
+            ],
+            now,
+        );
+        let current = panels
+            .status_bar
+            .model
+            .current(now.timestamp_millis())
+            .cloned()
+            .unwrap();
+        assert_eq!(current.message, "second");
+        assert!(current.is_error);
+        assert_eq!(panels.status_bar.model.history().count(), 2);
+    }
+}
