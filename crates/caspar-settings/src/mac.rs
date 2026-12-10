@@ -1,0 +1,481 @@
+//! QSettings on macOS: CFPreferences, as `QMacSettingsPrivate` uses them.
+//!
+//! `QSettings("CasparCG", "TemplatePush")` is the preferences domain
+//! `com.casparcg.TemplatePush`, kept by the system in
+//! `~/Library/Preferences/com.casparcg.TemplatePush.plist`, with
+//! `com.casparcg` (the organisation's suite) as a fallback for reading.
+//!
+//! Keys have `/` and `.` swapped (and `.` in a key becomes a middle dot).
+//! Values become property-list types: a byte array is `<data>`, a string is a
+//! `<string>`, numbers and booleans are themselves.
+//!
+//! The mapping is plain functions over `plist::Value`, so a preferences file
+//! copied off a Mac can be read anywhere ([`PlistFileSettings`]). On macOS the
+//! live domain is read and written through CFPreferences
+//! (`PreferencesSettings`), never by editing the file under `cfprefsd`.
+
+use std::collections::BTreeMap;
+use std::io;
+use std::path::PathBuf;
+
+use crate::store::{Backend, Status};
+use crate::value::{string_to_variant, variant_to_string, Value};
+
+/// `rotateSlashesDotsAndMiddots(key, shift)`.
+fn rotate(key: &str, shift: usize) -> String {
+    const KNIGHTS: [char; 3] = ['/', '.', '\u{b7}'];
+    key.chars()
+        .map(|c| match KNIGHTS.iter().position(|&k| k == c) {
+            Some(j) => KNIGHTS[(j + shift) % 3],
+            None => c,
+        })
+        .collect()
+}
+
+/// `macKey`: a QSettings key as stored in the preferences.
+pub fn mac_key(key: &str) -> String {
+    rotate(key, 1)
+}
+
+/// `qtKey`: a preferences key as QSettings shows it.
+pub fn qt_key(key: &str) -> String {
+    rotate(key, 2)
+}
+
+/// `comify`: an organisation name as a reversed domain's source.
+fn comify(organization: &str) -> String {
+    let chars: Vec<char> = organization.chars().collect();
+    for i in (0..chars.len()).rev() {
+        let ch = chars[i];
+        if matches!(ch, '.' | '\u{3002}' | '\u{ff0e}' | '\u{ff61}') {
+            let suffix: String = chars[i + 1..].iter().collect::<String>().to_lowercase();
+            const TLDS: [&str; 13] = [
+                "com", "org", "net", "edu", "gov", "mil", "biz", "info", "name", "pro", "aero",
+                "coop", "museum",
+            ];
+            if suffix.chars().count() == 2 || TLDS.contains(&suffix.as_str()) {
+                return organization.replace('/', " ");
+            }
+            break;
+        }
+        if !ch.is_ascii_alphabetic() {
+            break;
+        }
+    }
+    let mut domain = String::new();
+    for ch in organization.chars() {
+        if ch.is_ascii_lowercase() || ch.is_ascii_digit() {
+            domain.push(ch);
+        } else if ch.is_ascii_uppercase() {
+            domain.push(ch.to_ascii_lowercase());
+        } else {
+            domain.push(' ');
+        }
+    }
+    let mut domain = domain.split_whitespace().collect::<Vec<_>>().join("-");
+    if !domain.is_empty() {
+        domain.push_str(".com");
+    }
+    domain
+}
+
+/// The preferences domains for `QSettings(organization, application)`:
+/// (application id, organisation suite id). Without an application there is
+/// only the suite.
+pub fn domains(organization: &str, application: &str) -> (Option<String>, String) {
+    let mut domain = comify(organization);
+    if domain.is_empty() {
+        // Qt falls back to the main bundle's identifier, then this.
+        domain = "unknown-organization.trolltech.com".to_string();
+    }
+    let parts: Vec<&str> = domain.split('.').collect();
+    let mut package = parts.iter().rev().cloned().collect::<Vec<_>>().join(".");
+    package = package.to_lowercase();
+    if parts.len() == 1 {
+        package = format!("com.{package}");
+    }
+    let suite = package.clone();
+    let app = (!application.is_empty()).then(|| format!("{package}.{application}"));
+    (app, suite)
+}
+
+/// `QMacSettingsPrivate::fileName()` for the user scope.
+pub fn preferences_path(home: &str, organization: &str, application: &str) -> PathBuf {
+    let (app, suite) = domains(organization, application);
+    PathBuf::from(format!(
+        "{home}/Library/Preferences/{}.plist",
+        app.unwrap_or(suite)
+    ))
+}
+
+/// `macValue`.
+pub fn to_plist(value: &Value) -> plist::Value {
+    match value {
+        Value::ByteArray(b) => plist::Value::Data(b.clone()),
+        Value::StringList(l) => plist::Value::Array(
+            l.iter()
+                .map(|s| to_plist(&Value::String(s.clone())))
+                .collect(),
+        ),
+        Value::List(l) => plist::Value::Array(l.iter().map(to_plist).collect()),
+        Value::Map(m) => {
+            let mut dict = plist::Dictionary::new();
+            for (k, v) in m {
+                dict.insert(k.clone(), to_plist(v));
+            }
+            plist::Value::Dictionary(dict)
+        }
+        Value::Bool(b) => plist::Value::Boolean(*b),
+        Value::Int(i) => plist::Value::Integer((*i as i64).into()),
+        // Qt converts with toInt(): an unsigned value above i32::MAX wraps.
+        Value::UInt(i) => plist::Value::Integer((*i as i32 as i64).into()),
+        Value::Double(d) => plist::Value::Real(*d),
+        Value::LongLong(i) => plist::Value::Integer((*i).into()),
+        Value::ULongLong(i) => plist::Value::Integer((*i as i64).into()),
+        other => {
+            let s = variant_to_string(other);
+            if s.contains('\0') {
+                plist::Value::Data(s.into_bytes())
+            } else {
+                plist::Value::String(s)
+            }
+        }
+    }
+}
+
+/// `qtValue`.
+pub fn from_plist(value: &plist::Value) -> Value {
+    match value {
+        plist::Value::String(s) => string_to_variant(s),
+        plist::Value::Real(d) => Value::Double(*d),
+        plist::Value::Integer(i) => match i.as_signed() {
+            // CFPreferences hands back 64-bit numbers, which Qt reads as
+            // qint64 unless the number is a C int.
+            Some(n) => match i32::try_from(n) {
+                Ok(small) => Value::Int(small),
+                Err(_) => Value::LongLong(n),
+            },
+            None => Value::ULongLong(i.as_unsigned().unwrap_or(0)),
+        },
+        plist::Value::Array(items) => {
+            let list: Vec<Value> = items.iter().map(from_plist).collect();
+            if list.iter().all(|v| matches!(v, Value::String(_))) {
+                Value::StringList(
+                    list.into_iter()
+                        .map(|v| match v {
+                            Value::String(s) => s,
+                            _ => unreachable!(),
+                        })
+                        .collect(),
+                )
+            } else {
+                Value::List(list)
+            }
+        }
+        plist::Value::Boolean(b) => Value::Bool(*b),
+        plist::Value::Data(bytes) => {
+            if !bytes.starts_with(b"@") {
+                return Value::ByteArray(bytes.clone());
+            }
+            let s = String::from_utf8_lossy(bytes).into_owned();
+            let v = string_to_variant(&s);
+            if v == Value::String(s) {
+                Value::ByteArray(bytes.clone())
+            } else {
+                v
+            }
+        }
+        plist::Value::Dictionary(dict) => Value::Map(
+            dict.iter()
+                .map(|(k, v)| (k.clone(), from_plist(v)))
+                .collect::<BTreeMap<_, _>>(),
+        ),
+        // QDateTime::fromCFDate; this crate has no date type, so the ISO 8601
+        // text stands in.
+        plist::Value::Date(d) => Value::String(d.to_xml_format()),
+        _ => Value::Invalid,
+    }
+}
+
+/// A preferences property list read from (and written to) a file. Use it for
+/// a `.plist` copied from a Mac; on a Mac itself use [`crate::Settings::native`].
+pub struct PlistFileSettings {
+    path: PathBuf,
+    /// Keys as QSettings shows them.
+    values: BTreeMap<crate::ini::Key, Value>,
+    dirty: bool,
+    status: Status,
+}
+
+impl PlistFileSettings {
+    pub fn open(path: impl Into<PathBuf>) -> io::Result<Self> {
+        let path = path.into();
+        let mut status = Status::NoError;
+        let mut values = BTreeMap::new();
+        if path.exists() {
+            match plist::Value::from_file(&path) {
+                Ok(plist::Value::Dictionary(dict)) => {
+                    for (k, v) in dict.iter() {
+                        values.insert(crate::ini::Key(qt_key(k)), from_plist(v));
+                    }
+                }
+                Ok(_) | Err(_) => status = Status::FormatError,
+            }
+        }
+        Ok(PlistFileSettings {
+            path,
+            values,
+            dirty: false,
+            status,
+        })
+    }
+
+    /// The property list as it would be stored.
+    pub fn to_plist(&self) -> plist::Value {
+        let mut dict = plist::Dictionary::new();
+        for (k, v) in &self.values {
+            dict.insert(mac_key(&k.0), to_plist(v));
+        }
+        plist::Value::Dictionary(dict)
+    }
+}
+
+impl Backend for PlistFileSettings {
+    fn all_keys(&self) -> Vec<String> {
+        self.values.keys().map(|k| k.0.clone()).collect()
+    }
+
+    fn get(&self, key: &str) -> Option<Value> {
+        self.values.get(&crate::ini::Key(key.to_string())).cloned()
+    }
+
+    fn set(&mut self, key: &str, value: Value) {
+        self.values.insert(crate::ini::Key(key.to_string()), value);
+        self.dirty = true;
+    }
+
+    fn remove(&mut self, key: &str) {
+        let prefix = format!("{key}/");
+        self.values
+            .retain(|k, _| k.0 != key && !k.0.starts_with(&prefix));
+        self.dirty = true;
+    }
+
+    fn sync(&mut self) -> io::Result<()> {
+        if !self.dirty {
+            return Ok(());
+        }
+        if let Some(dir) = self.path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        self.to_plist()
+            .to_file_binary(&self.path)
+            .map_err(io::Error::other)?;
+        self.dirty = false;
+        Ok(())
+    }
+
+    fn status(&self) -> Status {
+        self.status
+    }
+
+    fn location(&self) -> String {
+        self.path.to_string_lossy().into_owned()
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub use native::PreferencesSettings;
+
+#[cfg(target_os = "macos")]
+mod native {
+    //! CFPreferences, reached through property-list bytes so the value mapping
+    //! above is the only one.
+
+    use std::io;
+
+    use std::ffi::c_void;
+
+    use core_foundation::array::CFArray;
+    use core_foundation::base::TCFType;
+    use core_foundation::data::CFData;
+    use core_foundation::propertylist::{create_data, create_with_data, CFPropertyList};
+    use core_foundation::string::CFString;
+    use core_foundation_sys::array::{CFArrayGetCount, CFArrayGetValueAtIndex, CFArrayRef};
+    use core_foundation_sys::base::CFRelease;
+    use core_foundation_sys::preferences::{
+        kCFPreferencesAnyHost, kCFPreferencesCurrentUser, CFPreferencesAppSynchronize,
+        CFPreferencesCopyKeyList, CFPreferencesCopyValue, CFPreferencesSetValue,
+    };
+    use core_foundation_sys::propertylist::kCFPropertyListXMLFormat_v1_0;
+
+    use super::{domains, from_plist, mac_key, qt_key, to_plist};
+    use crate::store::{Backend, Status};
+    use crate::value::Value;
+
+    /// The live preferences domain for `QSettings(organization, application)`.
+    pub struct PreferencesSettings {
+        /// Application id, then the organisation's suite: the search order.
+        ids: Vec<String>,
+        status: Status,
+    }
+
+    impl PreferencesSettings {
+        pub fn open(organization: &str, application: &str) -> Self {
+            let (app, suite) = domains(organization, application);
+            let mut ids = Vec::new();
+            ids.extend(app);
+            ids.push(suite);
+            PreferencesSettings {
+                ids,
+                status: Status::NoError,
+            }
+        }
+
+        fn copy(id: &str, key: &str) -> Option<plist::Value> {
+            let id = CFString::new(id);
+            let key = CFString::new(key);
+            unsafe {
+                let raw = CFPreferencesCopyValue(
+                    key.as_concrete_TypeRef(),
+                    id.as_concrete_TypeRef(),
+                    kCFPreferencesCurrentUser,
+                    kCFPreferencesAnyHost,
+                );
+                if raw.is_null() {
+                    return None;
+                }
+                let value = CFPropertyList::wrap_under_create_rule(raw);
+                cf_to_plist(&value)
+            }
+        }
+    }
+
+    fn cf_to_plist(value: &CFPropertyList) -> Option<plist::Value> {
+        // Wrap the value in a one-entry array so a bare string or number is a
+        // valid property list document.
+        let array = CFArray::from_CFTypes(&[value.as_CFType()]);
+        let data = create_data(
+            array.as_concrete_TypeRef() as *const c_void,
+            kCFPropertyListXMLFormat_v1_0,
+        )
+        .ok()?;
+        match plist::Value::from_reader_xml(data.bytes()).ok()? {
+            plist::Value::Array(mut items) if items.len() == 1 => items.pop(),
+            _ => None,
+        }
+    }
+
+    fn plist_to_cf(value: &plist::Value) -> Option<CFPropertyList> {
+        let mut bytes = Vec::new();
+        plist::Value::Array(vec![value.clone()])
+            .to_writer_xml(&mut bytes)
+            .ok()?;
+        let data = CFData::from_buffer(&bytes);
+        let (raw, _) = create_with_data(data, 0).ok()?;
+        unsafe {
+            let array = raw as CFArrayRef;
+            let result = if CFArrayGetCount(array) == 1 {
+                let item = CFArrayGetValueAtIndex(array, 0);
+                Some(CFPropertyList::wrap_under_get_rule(item))
+            } else {
+                None
+            };
+            CFRelease(raw);
+            result
+        }
+    }
+
+    impl Backend for PreferencesSettings {
+        fn all_keys(&self) -> Vec<String> {
+            let mut keys = Vec::new();
+            for id in &self.ids {
+                let cf_id = CFString::new(id);
+                unsafe {
+                    let raw = CFPreferencesCopyKeyList(
+                        cf_id.as_concrete_TypeRef(),
+                        kCFPreferencesCurrentUser,
+                        kCFPreferencesAnyHost,
+                    );
+                    if raw.is_null() {
+                        continue;
+                    }
+                    let array: CFArray<CFString> = CFArray::wrap_under_create_rule(raw);
+                    for k in array.iter() {
+                        keys.push(qt_key(&k.to_string()));
+                    }
+                }
+            }
+            keys.sort_by(|a, b| qtcompat::compare_utf16(a, b));
+            keys.dedup();
+            keys
+        }
+
+        fn get(&self, key: &str) -> Option<Value> {
+            let k = mac_key(key);
+            self.ids
+                .iter()
+                .find_map(|id| Self::copy(id, &k))
+                .map(|v| from_plist(&v))
+        }
+
+        fn set(&mut self, key: &str, value: Value) {
+            let Some(cf) = plist_to_cf(&to_plist(&value)) else {
+                self.status = Status::AccessError;
+                return;
+            };
+            let id = CFString::new(&self.ids[0]);
+            let k = CFString::new(&mac_key(key));
+            unsafe {
+                CFPreferencesSetValue(
+                    k.as_concrete_TypeRef(),
+                    cf.as_concrete_TypeRef(),
+                    id.as_concrete_TypeRef(),
+                    kCFPreferencesCurrentUser,
+                    kCFPreferencesAnyHost,
+                );
+            }
+        }
+
+        fn remove(&mut self, key: &str) {
+            let prefix = format!("{key}/");
+            let doomed: Vec<String> = self
+                .all_keys()
+                .into_iter()
+                .filter(|k| k == key || k.starts_with(&prefix))
+                .collect();
+            let id = CFString::new(&self.ids[0]);
+            for k in doomed {
+                let k = CFString::new(&mac_key(&k));
+                unsafe {
+                    CFPreferencesSetValue(
+                        k.as_concrete_TypeRef(),
+                        std::ptr::null(),
+                        id.as_concrete_TypeRef(),
+                        kCFPreferencesCurrentUser,
+                        kCFPreferencesAnyHost,
+                    );
+                }
+            }
+        }
+
+        fn sync(&mut self) -> io::Result<()> {
+            let id = CFString::new(&self.ids[0]);
+            let ok = unsafe { CFPreferencesAppSynchronize(id.as_concrete_TypeRef()) };
+            if ok == 0 {
+                self.status = Status::AccessError;
+                return Err(io::Error::other("CFPreferencesAppSynchronize failed"));
+            }
+            Ok(())
+        }
+
+        fn status(&self) -> Status {
+            self.status
+        }
+
+        fn location(&self) -> String {
+            let home = crate::paths::home_path();
+            format!("{home}/Library/Preferences/{}.plist", self.ids[0])
+        }
+    }
+}

@@ -1,0 +1,33 @@
+status 0
+	invalid
+Backslash//key	invalid
+UPPER	string:4
+at	string:@x
+badrect	string:@Rect\u{28}1 2 3\u{29}
+bytes	bytes:610062ff
+continued	string:first  second
+dup	string:2
+empty	string:
+escapes	string:\u{7}\u{8}\u{c}\u{a}\u{d}\u{9}\u{b}"?'\u{5c}
+hex	string:A\u{42c}
+indented	string:yes
+invalid	invalid
+list	stringlist[3]:a|b|c
+list-quoted	stringlist[2]:a,1|b
+listat	list[2]:(string:@x;string:y)
+listatat	stringlist[2]:@x|y
+oct	string:AB
+percent key	string:1
+plain	string:hello
+point	point:7,8
+quoted	string:  spaced, with comma  
+rect	rect:1,2,3,4
+semicolon-in-quotes	string:a\u{3b}b
+semicolon-unquoted	string:a
+size	size:5,6
+string	string:a\u{0}b
+trailing	string:value
+unicode\u{e9}	string:2
+unknown-escape	string:ab
+utf8	string:caf\u{e9}
+groups Backslash
