@@ -3679,13 +3679,11 @@ impl eframe::App for Boot {
     }
 
     fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
-        if self.splash_up {
+        match self.app.as_ref() {
+            // The window's own (see-through round Qt's drawn Wayland frame).
+            Some(app) if !self.splash_up => eframe::App::clear_color(app, visuals),
             // The splash is see-through around its picture.
-            [0.0; 4]
-        } else {
-            // eframe's own, which the window had before the splash.
-            let _ = visuals;
-            Color32::from_rgba_unmultiplied(12, 12, 12, 180).to_normalized_gamma_f32()
+            _ => [0.0; 4],
         }
     }
 
@@ -3772,6 +3770,13 @@ mod boot_tests {
         });
         out.textures_delta.clear();
         assert!(!boot.splash_up);
+        // Once the splash is gone the window clears as it would on its own.
+        let visuals = egui::Visuals::dark();
+        let window = boot.app.as_ref().expect("built");
+        assert_eq!(
+            eframe::App::clear_color(&boot, &visuals),
+            eframe::App::clear_color(window, &visuals)
+        );
     }
 }
 

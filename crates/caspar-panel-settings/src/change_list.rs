@@ -125,6 +125,8 @@ pub struct Block {
     pub top: f32,
     /// Its bottom margin.
     pub bottom: f32,
+    /// Its heading level (`h1`..`h3`), 0 when it is not a heading.
+    pub heading: u8,
 }
 
 impl Block {
@@ -196,6 +198,7 @@ impl Document {
                 },
                 top: 0.0,
                 bottom: 0.0,
+                heading: 0,
             }],
             anchors: HashMap::new(),
         }
@@ -416,6 +419,7 @@ impl Parser {
             },
             top: open.top,
             bottom: open.bottom,
+            heading: open.heading,
         });
     }
 
@@ -509,6 +513,7 @@ impl Parser {
             },
             top: open.top,
             bottom: open.bottom,
+            heading: 0,
         });
     }
 
@@ -585,6 +590,7 @@ impl Parser {
                     kind: Kind::Rule,
                     top: 24.0,
                     bottom: 24.0,
+                    heading: 0,
                 });
             }
             ("pre", false) => {
@@ -616,6 +622,7 @@ impl Parser {
                         kind: Kind::Table(rows.into_iter().filter(|r| !r.is_empty()).collect()),
                         top: 8.0,
                         bottom: 8.0,
+                        heading: 0,
                     });
                 }
             }
@@ -1025,6 +1032,16 @@ impl Layout {
     }
 }
 
+/// Where block `index` is on screen with the document's origin at
+/// `origin`: the page's width, its lines' height.
+pub fn block_rect(layout: &Layout, index: usize, origin: Pos2) -> Option<Rect> {
+    let placed = layout.placed.get(index)?;
+    Some(Rect::from_min_size(
+        Pos2::new(origin.x + DOCUMENT_MARGIN, origin.y + placed.y),
+        Vec2::new(page_width(layout.width).max(placed.width), placed.height),
+    ))
+}
+
 /// Where a link was painted: one piece per line it runs over.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LinkArea {
@@ -1034,6 +1051,9 @@ pub struct LinkArea {
     pub text: String,
     /// Where it is on screen.
     pub rect: Rect,
+    /// Which anchor of the block it is part of (pieces of one `<a>` share
+    /// it).
+    pub anchor: usize,
 }
 
 /// Paints block `index` with its top-left at `origin` (the document's
@@ -1085,7 +1105,7 @@ pub fn paint(
                 }
             }
             let pos = Pos2::new(x, top);
-            let links = link_areas(&galley, runs, pos);
+            let links = link_areas(&galley, runs, pos, 0);
             painter.galley(pos, galley, TEXT);
             links
         }
@@ -1102,6 +1122,7 @@ pub fn paint(
             let laid = table_rows(ui, rows, &cols);
             let mut y = top;
             let mut links = Vec::new();
+            let mut base = 0;
             let stroke = Stroke::new(1.0, TABLE_BORDER);
             let right = left
                 + cols.iter().sum::<f32>()
@@ -1120,7 +1141,8 @@ pub fn paint(
                         y + CELL_BORDER + CELL_PADDING.y,
                     );
                     if let Some(cell) = row.get(c) {
-                        links.extend(link_areas(&galley, &cell.runs, pos));
+                        links.extend(link_areas(&galley, &cell.runs, pos, base));
+                        base += cell.runs.len();
                     }
                     painter.galley(pos, galley, TEXT);
                     painter.vline(x.round() + 0.5, y..=y + height, stroke);
@@ -1138,7 +1160,14 @@ pub fn paint(
 
 /// Where the linked runs of a galley drawn at `pos` are: the glyphs of
 /// each link, counted through the rows, one rectangle per row.
-fn link_areas(galley: &Galley, runs: &[Run], pos: Pos2) -> Vec<LinkArea> {
+/// `base` numbers the anchors after those of earlier cells.
+fn link_areas(galley: &Galley, runs: &[Run], pos: Pos2, base: usize) -> Vec<LinkArea> {
+    // Runs next to each other with the same target are one anchor.
+    let mut anchor_of = Vec::with_capacity(runs.len());
+    for (r, run) in runs.iter().enumerate() {
+        let joined = r > 0 && run.href.is_some() && runs[r - 1].href == run.href;
+        anchor_of.push(if joined { anchor_of[r - 1] } else { base + r });
+    }
     // The run each character belongs to.
     let mut owner = Vec::new();
     for (r, run) in runs.iter().enumerate() {
@@ -1167,19 +1196,19 @@ fn link_areas(galley: &Galley, runs: &[Run], pos: Pos2) -> Vec<LinkArea> {
                 }
                 (_, Some(run), Some(_)) => {
                     if let Some((r, rect, text)) = piece.take() {
-                        out.push(area(runs, r, rect, text));
+                        out.push(area(runs, &anchor_of, r, rect, text));
                     }
                     piece = Some((run, rect, chars.get(at).iter().copied().collect()));
                 }
                 _ => {
                     if let Some((r, rect, text)) = piece.take() {
-                        out.push(area(runs, r, rect, text));
+                        out.push(area(runs, &anchor_of, r, rect, text));
                     }
                 }
             }
         }
         if let Some((r, rect, text)) = piece.take() {
-            out.push(area(runs, r, rect, text));
+            out.push(area(runs, &anchor_of, r, rect, text));
         }
         index += placed.row.glyphs.len() + usize::from(placed.ends_with_newline);
     }
@@ -1188,7 +1217,7 @@ fn link_areas(galley: &Galley, runs: &[Run], pos: Pos2) -> Vec<LinkArea> {
     for link in out {
         match merged.last_mut() {
             Some(last)
-                if last.href == link.href
+                if last.anchor == link.anchor
                     && (last.rect.center().y - link.rect.center().y).abs() < 1.0
                     && (link.rect.min.x - last.rect.max.x).abs() < 1.0 =>
             {
@@ -1204,11 +1233,12 @@ fn link_areas(galley: &Galley, runs: &[Run], pos: Pos2) -> Vec<LinkArea> {
     merged
 }
 
-fn area(runs: &[Run], run: usize, rect: Rect, text: String) -> LinkArea {
+fn area(runs: &[Run], anchor_of: &[usize], run: usize, rect: Rect, text: String) -> LinkArea {
     LinkArea {
         href: runs[run].href.clone().unwrap_or_default(),
         text,
         rect,
+        anchor: anchor_of[run],
     }
 }
 

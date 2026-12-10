@@ -215,6 +215,8 @@ pub struct WhatsNewDialog {
     view_width: Option<f32>,
     /// A link had the keyboard focus last frame: Enter is its, not OK's.
     link_focus: bool,
+    /// That link (its id, target and text), kept while it is out of view.
+    focused_link: Option<(egui::Id, String, String)>,
 }
 
 /// A scroll asked for, done once the layout is known.
@@ -253,6 +255,7 @@ impl WhatsNewDialog {
             inside: Rect::NOTHING,
             view_width: None,
             link_focus: false,
+            focused_link: None,
         }
     }
 
@@ -415,6 +418,22 @@ impl WhatsNewDialog {
         let doc = &self.doc;
         let mut clicked: Option<String> = None;
         let mut link_focus = false;
+        let mut focused = self.focused_link.take();
+        // Space pages the read-only browser (QTextEdit::keyPressEvent);
+        // only Enter follows the focused link.
+        let page_key = if self.link_focus {
+            ui.input_mut(|i| {
+                if i.consume_key(egui::Modifiers::NONE, egui::Key::Space) {
+                    Some(1.0)
+                } else if i.consume_key(egui::Modifiers::SHIFT, egui::Key::Space) {
+                    Some(-1.0)
+                } else {
+                    None
+                }
+            })
+        } else {
+            None
+        };
         let mut seen = viewport;
         ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
             scroll.show_viewport(ui, |ui, view| {
@@ -430,45 +449,115 @@ impl WhatsNewDialog {
                 let origin = ui.max_rect().min;
                 let page = Rect::from_min_size(origin, layout.size);
                 ui.allocate_rect(page, egui::Sense::hover());
-                let mut links = Vec::new();
+                if let Some(down) = page_key {
+                    // Space / Shift+Space: a page (the view's height).
+                    ui.scroll_with_delta(Vec2::new(0.0, -down * view.height()));
+                }
+                // Each link is one Tab stop and one screen-reader link
+                // (QTextBrowser's anchor), however many lines it runs over.
+                let mut anchors: Vec<(egui::Id, Vec<change_list::LinkArea>)> = Vec::new();
                 for index in layout.visible(view.min.y, view.max.y) {
-                    for (n, link) in change_list::paint(ui, doc, layout, index, origin)
-                        .into_iter()
-                        .enumerate()
-                    {
-                        links.push((id.with((index, n)), link));
+                    let pieces = change_list::paint(ui, doc, layout, index, origin);
+                    // The block's text for screen readers (a QTextBrowser
+                    // exposes the whole document).
+                    if let (Some(block), Some(rect)) = (
+                        doc.blocks.get(index),
+                        change_list::block_rect(layout, index, origin),
+                    ) {
+                        let role = match &block.kind {
+                            change_list::Kind::Rule => None,
+                            change_list::Kind::Table(_) => Some(egui::Role::Table),
+                            change_list::Kind::Text { list, .. } => Some(if block.heading > 0 {
+                                egui::Role::Heading
+                            } else if *list > 0 {
+                                egui::Role::ListItem
+                            } else {
+                                egui::Role::Paragraph
+                            }),
+                        };
+                        if let Some(role) = role {
+                            let text = block.text();
+                            ui.interact(rect, id.with(("block", index)), egui::Sense::hover())
+                                .widget_info(|| egui::WidgetInfo::labeled(role, true, &text));
+                        }
+                    }
+                    let mut last = None;
+                    for piece in pieces {
+                        match anchors.last_mut() {
+                            Some((_, group)) if last == Some(piece.anchor) => group.push(piece),
+                            _ => {
+                                last = Some(piece.anchor);
+                                anchors.push((id.with(("link", index, piece.anchor)), vec![piece]));
+                            }
+                        }
                     }
                 }
-                // Each piece of a link is a link: the pointer, Tab and
-                // Enter follow it, and screen readers hear it.
-                for (link_id, link) in links {
-                    let response = ui.interact(link.rect, link_id, egui::Sense::click());
-                    response.widget_info(|| {
-                        egui::WidgetInfo::labeled(egui::Role::Link, true, &link.text)
-                    });
-                    if response.hovered() {
+                let mut focus_seen = false;
+                for (link_id, pieces) in anchors {
+                    let href = pieces[0].href.clone();
+                    let text = pieces
+                        .iter()
+                        .map(|p| p.text.as_str())
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    let first = ui.interact(pieces[0].rect, link_id, egui::Sense::click());
+                    first.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, &text));
+                    if first.gained_focus() {
+                        first.scroll_to_me(None);
+                    }
+                    let mut hovered = first.hovered();
+                    let mut hit = first.clicked();
+                    // The anchor's other lines: the pointer, not Tab.
+                    for (k, piece) in pieces.iter().enumerate().skip(1) {
+                        let r = ui.interact(piece.rect, link_id.with(k), egui::Sense::CLICK);
+                        hovered |= r.hovered();
+                        hit |= r.clicked();
+                    }
+                    if hovered {
                         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                     }
-                    if response.gained_focus() {
-                        response.scroll_to_me(None);
-                    }
-                    if response.has_focus() {
+                    if first.has_focus() {
+                        focus_seen = true;
                         link_focus = true;
-                        // QTextBrowser's focused link: a dotted frame.
-                        ui.painter().rect_stroke(
-                            link.rect,
-                            0.0,
-                            ui.visuals().selection.stroke,
-                            egui::StrokeKind::Inside,
-                        );
+                        focused = Some((link_id, href.clone(), text.clone()));
+                        // QTextBrowser's focused anchor: framed.
+                        for piece in &pieces {
+                            ui.painter().rect_stroke(
+                                piece.rect,
+                                0.0,
+                                ui.visuals().selection.stroke,
+                                egui::StrokeKind::Inside,
+                            );
+                        }
                     }
-                    if response.clicked() {
-                        clicked = Some(link.href);
+                    if hit {
+                        clicked = Some(href);
+                    }
+                }
+                // The focused anchor scrolled out of view (Enter on a
+                // contents line jumps): it keeps the focus, as QTextBrowser
+                // keeps its anchor, so Enter follows it again and Tab goes
+                // on from it.
+                if !focus_seen {
+                    if let Some((link_id, href, text)) = focused.take() {
+                        if ui.memory(|m| m.has_focus(link_id)) {
+                            let at = Rect::from_min_size(ui.clip_rect().min, Vec2::ZERO);
+                            let r = ui.interact(at, link_id, egui::Sense::click());
+                            r.widget_info(|| {
+                                egui::WidgetInfo::labeled(egui::Role::Link, true, &text)
+                            });
+                            link_focus = true;
+                            if r.clicked() {
+                                clicked = Some(href.clone());
+                            }
+                            focused = Some((link_id, href, text));
+                        }
                     }
                 }
             });
         });
         self.link_focus = link_focus;
+        self.focused_link = focused.filter(|_| link_focus);
         // The view turned out another width (the window was resized): lay
         // out again next frame.
         if (seen - viewport).abs() > 0.5 {
@@ -629,62 +718,156 @@ mod tests {
         assert_eq!(opened, ["https://ndi.video/"]);
     }
 
-    #[test]
-    fn links_take_tab_and_enter_and_reach_screen_readers() {
-        // QTextBrowser: Tab moves through the links, Enter follows the one
-        // with the focus, and each is a link to accessibility.
-        let html =
-            "<body><p>See <a href=\"https://example.com/\">the <b>site</b></a> now.</p></body>";
-        let ctx = egui::Context::default();
-        ctx.enable_accesskit();
-        let mut dialog = WhatsNewDialog::new(&MemoryBackend::new(), Some(html));
-        let mut backend = MemoryBackend::new();
-        let mut pass = |dialog: &mut WhatsNewDialog, events: Vec<egui::Event>| {
-            let input = egui::RawInput {
-                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, WhatsNewDialog::SIZE)),
-                events,
-                ..Default::default()
-            };
-            let mut ok = false;
-            let mut out = ctx.run_ui(input, |ui| ok = dialog.ui(ui, &mut backend));
-            out.textures_delta.clear();
-            (ok, out)
+    fn dialog_pass(
+        ctx: &egui::Context,
+        dialog: &mut WhatsNewDialog,
+        backend: &mut MemoryBackend,
+        events: Vec<egui::Event>,
+    ) -> (bool, egui::FullOutput) {
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, WhatsNewDialog::SIZE)),
+            events,
+            ..Default::default()
         };
-        let key = |key| egui::Event::Key {
+        let mut ok = false;
+        let mut out = ctx.run_ui(input, |ui| ok = dialog.ui(ui, backend));
+        out.textures_delta.clear();
+        (ok, out)
+    }
+
+    fn press(key: egui::Key, modifiers: egui::Modifiers) -> egui::Event {
+        egui::Event::Key {
             key,
             physical_key: None,
             pressed: true,
             repeat: false,
-            modifiers: egui::Modifiers::NONE,
-        };
-        let (_, out) = pass(&mut dialog, Vec::new());
-        let update = out.platform_output.accesskit_update.expect("accesskit");
-        let links: Vec<Option<String>> = update
-            .nodes
-            .iter()
-            .filter(|(_, n)| n.role() == egui::Role::Link)
-            .map(|(_, n)| n.label().map(str::to_owned))
-            .collect();
-        // "the" and "site" are two runs of one link: one link.
-        assert_eq!(links, [Some("the site".to_owned())]);
-        let mut tabs = 0;
-        while !dialog.link_focus {
-            pass(&mut dialog, vec![key(egui::Key::Tab)]);
-            tabs += 1;
-            assert!(tabs < 5, "Tab never reached the link");
+            modifiers,
         }
-        let (ok, out) = pass(&mut dialog, vec![key(egui::Key::Enter)]);
-        assert!(!ok, "Enter on a link is not OK");
-        let opened: Vec<&str> = out
-            .platform_output
+    }
+
+    fn opened(out: &egui::FullOutput) -> Vec<String> {
+        out.platform_output
             .commands
             .iter()
             .filter_map(|c| match c {
-                egui::OutputCommand::OpenUrl(u) => Some(u.url.as_str()),
+                egui::OutputCommand::OpenUrl(u) => Some(u.url.clone()),
                 _ => None,
             })
-            .collect();
-        assert_eq!(opened, ["https://example.com/"]);
+            .collect()
+    }
+
+    #[test]
+    fn links_take_tab_and_enter_and_reach_screen_readers() {
+        // QTextBrowser: Tab moves through the anchors (one stop each, over
+        // however many lines), Enter follows the focused one, Space pages,
+        // and its accessible text is the whole document.
+        let long = "word ".repeat(200);
+        let html = format!(
+            "<body><h2>Notes</h2><p>See <a href=\"https://example.com/\">the <b>site</b> {long}end</a> now.</p></body>"
+        );
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut dialog = WhatsNewDialog::new(&MemoryBackend::new(), Some(&html));
+        let mut backend = MemoryBackend::new();
+        let none = egui::Modifiers::NONE;
+        let (_, out) = dialog_pass(&ctx, &mut dialog, &mut backend, Vec::new());
+        let update = out.platform_output.accesskit_update.expect("accesskit");
+        let nodes = |role: egui::Role| -> Vec<String> {
+            update
+                .nodes
+                .iter()
+                .filter(|(_, n)| n.role() == role)
+                .filter_map(|(_, n)| n.label().map(str::to_owned))
+                .collect()
+        };
+        assert_eq!(nodes(egui::Role::Heading), ["Notes"]);
+        assert_eq!(nodes(egui::Role::Paragraph).len(), 1);
+        // A link over many lines is one link.
+        let links = nodes(egui::Role::Link);
+        assert_eq!(links.len(), 1, "{links:?}");
+        assert!(links[0].starts_with("the site word") && links[0].ends_with("end"));
+        let mut tabs = 0;
+        while !dialog.link_focus {
+            dialog_pass(
+                &ctx,
+                &mut dialog,
+                &mut backend,
+                vec![press(egui::Key::Tab, none)],
+            );
+            tabs += 1;
+            assert!(tabs < 5, "Tab never reached the link");
+        }
+        // Space does not follow it.
+        let (ok, out) = dialog_pass(
+            &ctx,
+            &mut dialog,
+            &mut backend,
+            vec![press(egui::Key::Space, none)],
+        );
+        assert!(!ok);
+        assert!(opened(&out).is_empty(), "Space followed the link");
+        // Enter does, and is not OK.
+        let (ok, out) = dialog_pass(
+            &ctx,
+            &mut dialog,
+            &mut backend,
+            vec![press(egui::Key::Enter, none)],
+        );
+        assert!(!ok, "Enter on a link is not OK");
+        assert_eq!(opened(&out), ["https://example.com/"]);
+        // A second Tab finds no second stop in the same link.
+        dialog_pass(
+            &ctx,
+            &mut dialog,
+            &mut backend,
+            vec![press(egui::Key::Tab, none)],
+        );
+        assert!(!dialog.link_focus, "the link was two Tab stops");
+    }
+
+    #[test]
+    fn a_followed_contents_link_keeps_the_focus_out_of_view() {
+        // Enter on a contents line jumps to its section, out of sight of
+        // the contents; Enter again follows the same link, not OK.
+        let filler = "<p>filler</p>".repeat(200);
+        let html = format!(
+            "<body><div class=\"toc\"><a href=\"#far\">Far</a></div>{filler}<h2 id=\"far\">Far</h2>{filler}</body>"
+        );
+        let ctx = egui::Context::default();
+        let mut dialog = WhatsNewDialog::new(&MemoryBackend::new(), Some(&html));
+        let mut backend = MemoryBackend::new();
+        let none = egui::Modifiers::NONE;
+        while !dialog.laid_out() {
+            dialog_pass(&ctx, &mut dialog, &mut backend, Vec::new());
+        }
+        let mut tabs = 0;
+        while !dialog.link_focus {
+            dialog_pass(
+                &ctx,
+                &mut dialog,
+                &mut backend,
+                vec![press(egui::Key::Tab, none)],
+            );
+            tabs += 1;
+            assert!(tabs < 5, "Tab never reached the link");
+        }
+        for round in 0..3 {
+            let (ok, _) = dialog_pass(
+                &ctx,
+                &mut dialog,
+                &mut backend,
+                vec![press(egui::Key::Enter, none)],
+            );
+            assert!(!ok, "Enter {round} pressed OK");
+            for _ in 0..3 {
+                dialog_pass(&ctx, &mut dialog, &mut backend, Vec::new());
+            }
+            assert!(
+                dialog.link_focus,
+                "the link lost the focus after Enter {round}"
+            );
+            assert!(backend.writes.is_empty());
+        }
     }
 
     #[test]
