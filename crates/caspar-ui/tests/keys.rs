@@ -64,7 +64,28 @@ enum Check {
     Off(&'static str, Action),
     /// Checked by this test only.
     Test(&'static str),
+    /// A dialog's or a panel list's own key, not pressed in the window: the
+    /// rule is `shortcuts::contexts` (checked against Qt by the oracle) and
+    /// the widget's own tests.
+    Elsewhere,
 }
+
+/// The tests [`Check::Test`] may name.
+const TESTS: [&str; 13] = [
+    "play_now_has_no_key",
+    "panic_clear_needs_two_escapes",
+    "search_keys",
+    "split_view_keys",
+    "rundown_tree_keys",
+    "rundown_clipboard_keys",
+    "rundown_group_keys",
+    "insert_in_a_file_rundown_does_nothing",
+    "inspector_data_table_keys",
+    "inspector_field_undo",
+    "rundown_tab_keys_cycle_the_tabs",
+    "bank_and_toggle_keys",
+    "playout_keys_reach_the_server",
+];
 
 /// Every row of `SHORTCUTS.md` (Where, Keys) and how it is checked here.
 fn rows() -> Vec<(&'static str, &'static str, Check)> {
@@ -80,7 +101,11 @@ fn rows() -> Vec<(&'static str, &'static str, Check)> {
             Runs("Ctrl+Shift+O", C(OpenRundownFromRepository)),
         ),
         ("Main window", "Ctrl+S", Runs("Ctrl+S", C(Save))),
-        ("Main window", "Ctrl+Shift+S", Runs("Ctrl+Shift+S", C(SaveAs))),
+        (
+            "Main window",
+            "Ctrl+Shift+S",
+            Runs("Ctrl+Shift+S", C(SaveAs)),
+        ),
         ("Main window", "Ctrl+Z", Runs("Ctrl+Z", C(Undo))),
         ("Main window", "Ctrl+Y", Runs("Ctrl+Y", C(Redo))),
         (
@@ -89,15 +114,27 @@ fn rows() -> Vec<(&'static str, &'static str, Check)> {
             Runs("Ctrl+Shift+F", C(FindAndReplace)),
         ),
         ("Main window", "Ctrl+,", Runs("Ctrl+,", C(Settings))),
-        ("Main window", "Ctrl+\\", Runs("Ctrl+\\", C(SplitHorizontal))),
+        (
+            "Main window",
+            "Ctrl+\\",
+            Runs("Ctrl+\\", C(SplitHorizontal)),
+        ),
         (
             "Main window",
             "Ctrl+Shift+\\",
             Runs("Ctrl+Shift+\\", C(SplitVertical)),
         ),
         ("Main window", "Ctrl+R", Runs("Ctrl+R", C(RefreshLibrary))),
-        ("Main window", "Shift+C", Runs("Shift+C", C(CopyItemProperties))),
-        ("Main window", "Shift+V", Runs("Shift+V", C(PasteItemProperties))),
+        (
+            "Main window",
+            "Shift+C",
+            Runs("Shift+C", C(CopyItemProperties)),
+        ),
+        (
+            "Main window",
+            "Shift+V",
+            Runs("Shift+V", C(PasteItemProperties)),
+        ),
         ("Main window", "Ctrl+Home", Runs("Ctrl+Home", C(GoToTop))),
         ("Main window", "Ctrl+End", Runs("Ctrl+End", C(GoToBottom))),
         ("Main window", "Ins", Off("Ins", C(InsertRepositoryChanges))),
@@ -122,9 +159,21 @@ fn rows() -> Vec<(&'static str, &'static str, Check)> {
             "Ctrl+Shift+N",
             Runs("Ctrl+Shift+N", C(ToggleAutostepMode)),
         ),
-        ("Any window", "Esc, Esc", Test("panic_clear_needs_two_escapes")),
-        ("Any window", "Ctrl+]", Runs("Ctrl+]", Action::NextRundownTab)),
-        ("Any window", "Ctrl+[", Runs("Ctrl+[", Action::PreviousRundownTab)),
+        (
+            "Any window",
+            "Esc, Esc",
+            Test("panic_clear_needs_two_escapes"),
+        ),
+        (
+            "Any window",
+            "Ctrl+]",
+            Runs("Ctrl+]", Action::NextRundownTab),
+        ),
+        (
+            "Any window",
+            "Ctrl+[",
+            Runs("Ctrl+[", Action::PreviousRundownTab),
+        ),
         ("Main window", "Ctrl+F", Runs("Ctrl+F", Action::ShowSearch)),
         ("Rundown search", "Esc", Test("search_keys")),
         ("Rundown search", "Return", Test("search_keys")),
@@ -143,24 +192,52 @@ fn rows() -> Vec<(&'static str, &'static str, Check)> {
         ("Rundown", "Ctrl+G", Test("rundown_group_keys")),
         ("Rundown", "Ctrl+U", Test("rundown_group_keys")),
         ("Rundown", "Ctrl+Up / Ctrl+Down", Test("rundown_tree_keys")),
-        ("Rundown", "Ctrl+Left / Ctrl+Right", Test("rundown_group_keys")),
-        ("Rundown", "Left / Right", Test("rundown_group_keys")),
-        ("Rundown", "Ins", Test("insert_in_a_file_rundown_does_nothing")),
-        ("Inspector data table", "Return / Enter", Test("not_in_the_window")),
-        ("Inspector data table", "Shift+Return", Test("not_in_the_window")),
-        ("Inspector data table", "Del", Test("not_in_the_window")),
-        ("Inspector data table", "Ctrl+D", Test("not_in_the_window")),
-        ("Inspector data table", "Ctrl+C / Ctrl+V", Test("not_in_the_window")),
-        ("Inspector field", "Ctrl+Z / Ctrl+Y", Test("inspector_field_undo")),
-        ("Library presets", "Del", Test("not_in_the_window")),
-        ("Simple Mode", "Arrows", Test("not_in_the_window")),
-        ("Key / value dialog", "Enter (keypad)", Test("not_in_the_window")),
-        ("Open from repository", "Return / Enter", Test("not_in_the_window")),
         (
-            "Server / OSC output name",
-            ", and :",
-            Test("not_in_the_window"),
+            "Rundown",
+            "Ctrl+Left / Ctrl+Right",
+            Test("rundown_group_keys"),
         ),
+        ("Rundown", "Left / Right", Test("rundown_group_keys")),
+        (
+            "Rundown",
+            "Ins",
+            Test("insert_in_a_file_rundown_does_nothing"),
+        ),
+        (
+            "Inspector data table",
+            "Return / Enter",
+            Test("inspector_data_table_keys"),
+        ),
+        (
+            "Inspector data table",
+            "Shift+Return",
+            Test("inspector_data_table_keys"),
+        ),
+        (
+            "Inspector data table",
+            "Del",
+            Test("inspector_data_table_keys"),
+        ),
+        (
+            "Inspector data table",
+            "Ctrl+D",
+            Test("inspector_data_table_keys"),
+        ),
+        (
+            "Inspector data table",
+            "Ctrl+C / Ctrl+V",
+            Test("inspector_data_table_keys"),
+        ),
+        (
+            "Inspector field",
+            "Ctrl+Z / Ctrl+Y",
+            Test("inspector_field_undo"),
+        ),
+        ("Library presets", "Del", Elsewhere),
+        ("Simple Mode", "Arrows", Elsewhere),
+        ("Key / value dialog", "Enter (keypad)", Elsewhere),
+        ("Open from repository", "Return / Enter", Elsewhere),
+        ("Server / OSC output name", ", and :", Elsewhere),
     ];
     for n in 1..=9u8 {
         let keys: &'static str = Box::leak(format!("Ctrl+{n}").into_boxed_str());
@@ -187,6 +264,11 @@ fn every_row_of_shortcuts_md_is_pressed() {
         .iter()
         .map(|(w, k, _)| (w.to_string(), k.to_string()))
         .collect();
+    for (place, keys, check) in rows() {
+        if let Check::Test(name) = check {
+            assert!(TESTS.contains(&name), "{place} {keys}: no test {name}");
+        }
+    }
     let missing: Vec<_> = in_md.difference(&here).collect();
     let gone: Vec<_> = here.difference(&in_md).collect();
     assert!(
@@ -299,7 +381,7 @@ fn every_window_shortcut_from_every_panel() {
             let (keys, action, on) = match check {
                 Check::Runs(keys, action) => (keys, action, true),
                 Check::Off(keys, action) => (keys, action, false),
-                Check::Test(_) => continue,
+                Check::Test(_) | Check::Elsewhere => continue,
             };
             let combo = KeySequence::from_portable(keys).keys[0];
             let kept_by_field = field::claims(focus, combo);
@@ -397,7 +479,11 @@ fn search_keys() {
     w.type_text("Three");
     w.press("Return");
     w.frames(2);
-    assert_eq!(w.current_label().as_deref(), Some("Three"), "Return found it");
+    assert_eq!(
+        w.current_label().as_deref(),
+        Some("Three"),
+        "Return found it"
+    );
     w.press("Esc");
     w.frames(1);
     assert!(
@@ -456,10 +542,18 @@ fn rundown_tree_keys() {
     assert!(!w.disabled("Two"), "Ctrl+D enabled it again");
 
     w.press("Ctrl+Down");
-    assert_eq!(w.labels(), ["One", "Three", "Two", "Four", "Five"], "Ctrl+Down");
+    assert_eq!(
+        w.labels(),
+        ["One", "Three", "Two", "Four", "Five"],
+        "Ctrl+Down"
+    );
     w.press("Ctrl+Up");
     w.press("Ctrl+Up");
-    assert_eq!(w.labels(), ["Two", "One", "Three", "Four", "Five"], "Ctrl+Up x2");
+    assert_eq!(
+        w.labels(),
+        ["Two", "One", "Three", "Four", "Five"],
+        "Ctrl+Up x2"
+    );
 
     w.press("Ctrl+Shift+D");
     assert_eq!(
@@ -469,7 +563,11 @@ fn rundown_tree_keys() {
     );
     w.press("Del");
     w.frames(2);
-    assert_eq!(w.labels(), ["Two", "One", "Three", "Four", "Five"], "Del removed one");
+    assert_eq!(
+        w.labels(),
+        ["Two", "One", "Three", "Four", "Five"],
+        "Del removed one"
+    );
     w.press("Ctrl+Z");
     w.frames(1);
     assert_eq!(
@@ -479,7 +577,11 @@ fn rundown_tree_keys() {
     );
     w.press("Ctrl+Y");
     w.frames(1);
-    assert_eq!(w.labels(), ["Two", "One", "Three", "Four", "Five"], "Ctrl+Y removed it again");
+    assert_eq!(
+        w.labels(),
+        ["Two", "One", "Three", "Four", "Five"],
+        "Ctrl+Y removed it again"
+    );
 
     // The window's own: Go to Top / Bottom.
     w.press("Ctrl+End");
@@ -505,7 +607,11 @@ fn rundown_group_keys() {
         "Ctrl+Right put Three into the group above"
     );
     w.press("Ctrl+Left");
-    assert_eq!(w.find("Three").and_then(|id| w.parent(id)), None, "Ctrl+Left took it out");
+    assert_eq!(
+        w.find("Three").and_then(|id| w.parent(id)),
+        None,
+        "Ctrl+Left took it out"
+    );
     // Left / Right on the group collapse and expand it.
     w.select_id(group);
     w.press("Left");
@@ -516,7 +622,11 @@ fn rundown_group_keys() {
     assert!(w.shows_row("Two"), "Right expanded it");
     w.press("Ctrl+U");
     w.frames(1);
-    assert_eq!(w.find("Two").and_then(|id| w.parent(id)), None, "Ctrl+U ungrouped");
+    assert_eq!(
+        w.find("Two").and_then(|id| w.parent(id)),
+        None,
+        "Ctrl+U ungrouped"
+    );
     assert!(!w.labels().iter().any(|l| l.is_empty() || l == "Group"));
 }
 
@@ -677,7 +787,11 @@ fn inspector_field_undo() {
     w.press("End");
     w.type_text("!");
     w.frames(2);
-    assert!(w.find("Two!").is_some(), "the label was edited: {:?}", w.labels());
+    assert!(
+        w.find("Two!").is_some(),
+        "the label was edited: {:?}",
+        w.labels()
+    );
     w.app.record_keys(KeyRecording::Record);
     w.press("Ctrl+Z");
     w.frames(2);
@@ -690,11 +804,39 @@ fn inspector_field_undo() {
     );
 }
 
-/// Rows whose keys belong to a dialog or a panel's own list rather than to
-/// the window; their keys are tested with the widget (named in
-/// `SHORTCUTS.md`'s From column) and are not repeated here.
+/// The template's data rows: the table's own keys, with the focus on a row
+/// of it (the Inspector scrolled down to it, a row clicked).
 #[test]
-fn not_in_the_window() {}
+fn inspector_data_table_keys() {
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.click_text("Five", |r| r.min.x < 1100.0);
+    w.scroll(eframe::egui::pos2(1300.0, 1200.0), -200.0, 30);
+    let inspector = 1190.0;
+    assert_eq!((w.count("f0", inspector), w.count("f1", inspector)), (1, 1));
+
+    w.click_text("f1", |r| r.min.x > inspector);
+    w.press("Ctrl+D");
+    w.frames(1);
+    assert_eq!(w.count("f1", inspector), 2, "Ctrl+D duplicated the row");
+    w.press("Del");
+    w.frames(1);
+    assert_eq!(w.count("f1", inspector), 1, "Del removed it");
+    w.click_text("f0", |r| r.min.x > inspector);
+    w.press("Ctrl+C");
+    w.press("Ctrl+V");
+    w.frames(1);
+    assert_eq!(w.count("f0", inspector), 2, "Ctrl+C, Ctrl+V pasted the row");
+    w.press("Return");
+    w.frames(2);
+    assert!(w.shows("New Template Data"), "Return opened a new row");
+    w.press("Esc");
+    w.frames(2);
+    assert!(!w.shows("New Template Data"), "Esc closed it");
+    w.click_text("f1", |r| r.min.x > inspector);
+    w.press("Shift+Return");
+    w.frames(2);
+    assert!(w.shows("Edit Template Data"), "Shift+Return opened the row");
+}
 
 // ---------------------------------------------------------------------------
 
@@ -736,7 +878,7 @@ mod harness {
     use std::path::PathBuf;
     use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
     use std::time::{Duration, Instant};
-    
+
     use caspar_core::client::DatabaseSource;
     use caspar_rundown::ItemId;
     use caspar_rundown_io::FileDialog;
@@ -841,8 +983,10 @@ mod harness {
                         "",
                         "",
                         "No",
-                        0,
-                        "",
+                        // One channel, as Settings stores it once the
+                        // server has answered INFO.
+                        1,
+                        "1080i5000",
                         0,
                         0,
                     ))
@@ -946,6 +1090,25 @@ mod harness {
             }
         }
 
+        /// What eframe (`egui-winit`) sends for `key` going down with the
+        /// modifiers held: the clipboard keys come as Cut, Copy and Paste
+        /// and not as a key press (Paste only with text on the clipboard,
+        /// which there is here).
+        fn eframe_press(&self, key: Key) -> Event {
+            let m = self.held;
+            let windows = cfg!(target_os = "windows");
+            let command_only = m.command && !m.shift && !m.alt;
+            if command_only && key == Key::X || windows && m.shift && key == Key::Delete {
+                Event::Cut
+            } else if command_only && key == Key::C || windows && m.ctrl && key == Key::Insert {
+                Event::Copy
+            } else if command_only && key == Key::V || windows && m.shift && key == Key::Insert {
+                Event::Paste("text on the clipboard".into())
+            } else {
+                self.key_event(key, true)
+            }
+        }
+
         /// Holds the modifiers down, presses and lets go of the key, lets
         /// go of the modifiers: a frame each, as a person typing them.
         pub fn press(&mut self, keys: &str) {
@@ -960,13 +1123,13 @@ mod harness {
                 let on = |i: usize| i < n && wanted[i].0;
                 let mut m = Modifiers::NONE;
                 if on(0) {
-                    m = m | Modifiers::SHIFT;
+                    m |= Modifiers::SHIFT;
                 }
                 if on(1) {
-                    m = m | ctrl();
+                    m |= ctrl();
                 }
                 if on(2) {
-                    m = m | Modifiers::ALT;
+                    m |= Modifiers::ALT;
                 }
                 m
             };
@@ -980,7 +1143,7 @@ mod harness {
                 }
             }
             assert_eq!(self.held, mods, "{keys}");
-            let press = self.key_event(key, true);
+            let press = self.eframe_press(key);
             self.frame_with(vec![press]);
             let release = self.key_event(key, false);
             self.frame_with(vec![release]);
@@ -1049,20 +1212,29 @@ mod harness {
             self.click(Pos2::new(caption.right() + 80.0, caption.center().y));
         }
 
-        pub fn dump(&self, min_x: f32) {
-            for (t, r) in &self.texts {
-                if r.min.x > min_x {
-                    println!("{t:?} {r:?}");
-                }
+        /// Scrolls the panel under `pos` by `dy` points, a wheel turn a frame.
+        pub fn scroll(&mut self, pos: Pos2, dy: f32, turns: usize) {
+            for _ in 0..turns {
+                self.frame_with(vec![
+                    Event::PointerMoved(pos),
+                    Event::MouseWheel {
+                        unit: egui::MouseWheelUnit::Point,
+                        delta: Vec2::new(0.0, dy),
+                        phase: egui::TouchPhase::Move,
+                        source: egui::MouseWheelSource::Unknown,
+                        modifiers: Modifiers::NONE,
+                    },
+                ]);
             }
-            println!("focus {:?}", self.ctx.memory(|m| m.focused()));
+            self.frame_with(vec![Event::PointerGone]);
         }
 
-        pub fn tree(&mut self) {
-            let rundown = self.app.hosted().rundown.model.rundown();
-            let t = rundown.tree();
-            let v: Vec<_> = t.all().into_iter().map(|id| (id, t.item(id).label.clone(), t.parent(id))).collect();
-            println!("{v:?} current {:?}", rundown.current());
+        /// How many times `text` is painted right of `min_x`.
+        pub fn count(&self, text: &str, min_x: f32) -> usize {
+            self.texts
+                .iter()
+                .filter(|(t, r)| t == text && r.min.x > min_x)
+                .count()
         }
 
         pub fn shows(&self, text: &str) -> bool {
@@ -1197,7 +1369,4 @@ mod harness {
             self.app.shut_down();
         }
     }
-
 }
-
-

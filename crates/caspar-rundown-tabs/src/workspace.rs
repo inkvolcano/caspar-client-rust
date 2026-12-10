@@ -236,6 +236,17 @@ impl<C: RundownCommand> Workspace<C> {
         std::mem::take(&mut self.out)
     }
 
+    /// The clipboard the rundowns copy to and paste from
+    /// (`QApplication::clipboard()`), for the window's other panels.
+    pub fn clipboard(&mut self) -> &mut dyn SystemClipboard {
+        self.clipboard.as_mut()
+    }
+
+    /// The text on [`Workspace::clipboard`].
+    pub fn clipboard_text(&self) -> String {
+        self.clipboard.text()
+    }
+
     /// The tabs of a pane, in tab order. Empty for a pane that is not there.
     pub fn pane_tabs(&self, pane: PaneId) -> &[TabId] {
         self.bar(pane).map(TabBar::tabs).unwrap_or(&[])

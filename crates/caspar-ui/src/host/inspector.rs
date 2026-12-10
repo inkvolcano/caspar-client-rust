@@ -1327,10 +1327,15 @@ impl InspectorHost for Bridge<'_, '_> {
         Some(answer.map(|(rows, origin)| (rows, panel_origin(origin, now))))
     }
 
+    /// `QApplication::clipboard()`: the one the rundowns use, so the data
+    /// table's Ctrl+V and Ctrl+D read back what was copied (the default read
+    /// nothing, found by tests/keys.rs).
+    fn clipboard_text(&self) -> String {
+        self.vm.workspace().clipboard_text()
+    }
+
     fn set_clipboard_text(&mut self, text: &str) {
-        if let Some(ctx) = &self.ctx {
-            ctx.copy_text(text.to_string());
-        }
+        self.vm.workspace_mut().clipboard().set_text(text);
     }
 }
 

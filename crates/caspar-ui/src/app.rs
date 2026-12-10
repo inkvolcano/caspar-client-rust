@@ -1174,10 +1174,7 @@ impl CasparApp {
                 // tests/keys.rs: F2 played from behind Settings).
                 main_window_active: focused
                     && !self.show_settings
-                    && !self
-                        .services
-                        .as_ref()
-                        .is_some_and(Services::settings_open)
+                    && !self.services.as_ref().is_some_and(Services::settings_open)
                     && self.window_prompt.is_none()
                     && !self.preset_dialog.is_open()
                     && !self.help.any_open()
@@ -1199,6 +1196,16 @@ impl CasparApp {
             split_view: false,
             now_ms: self.started.elapsed().as_millis() as u64,
         };
+        // eframe sends Ctrl+X/C/V as Cut, Copy and Paste with no key press;
+        // outside a text field they are the keys the rundown and the
+        // shortcut map read (found by tests/keys.rs: the rundown's Ctrl+C
+        // never reached it in the real window).
+        if !ctx.text_edit_focused() {
+            ctx.input_mut(|i| {
+                let modifiers = i.modifiers;
+                shortcuts::egui_input::clipboard_keys(&mut i.events, modifiers);
+            });
+        }
         let events = ctx.input(|i| i.events.clone());
         let mut taken = vec![false; events.len()];
         let mut effects = Vec::new();

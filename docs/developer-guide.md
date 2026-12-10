@@ -404,6 +404,16 @@ maps a C++ commit range to the Rust crates, files and oracles to update.
 - **Odd but relied on.** If a show could depend on it (for example a still
   item never sends `AUTO`), keep it, comment it where it is implemented, and
   test it.
+- **Keys in the window.** eframe does not send Ctrl+X/C/V as key presses
+  but as `Event::Cut`/`Copy`/`Paste` (and Paste only with text on the
+  clipboard); the window hands them back as keys when no text field has the
+  focus (`shortcuts::egui_input::clipboard_keys`). A panel's keys act while
+  it has the keyboard focus, not while the mouse is over it. A new shortcut
+  or a panel's own key goes in `SHORTCUTS.md` (generated) and then in
+  `crates/caspar-ui/tests/keys.rs`, which presses every row of it in the
+  real window as eframe would (modifier keys, `ModifiersChanged`, the
+  clipboard events) with the focus in each panel, and fails on a row it
+  does not press. `CasparApp::record_keys` lets a test see what the keys ran.
 
 ## Oracles
 
