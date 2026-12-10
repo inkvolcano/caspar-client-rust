@@ -607,8 +607,8 @@ Severity:
   but the same for every second and every OS.
 - **Rust:** fires at each moment the clock shows the time, every second of the
   hour alike, on every OS (`caspar_common::time_trigger_rules`;
-  `crates/caspar-ops/DIFFERENCES.md`, "Daylight saving"). Asked nick whether
-  to fire once instead.
+  `crates/caspar-ops/DIFFERENCES.md`, "Daylight saving"). nick decided
+  (2026-12-10) to keep firing at both moments.
 
 ## 46. Time triggers: the skipped spring hour waits a day (kept)
 
@@ -904,7 +904,7 @@ Severity:
   once a second with no key pressed (seen in item 221, 2026-12-10).
 - **Fix in C++:** start the countdown in `autoLoopChanged` only when the
   item is playing, or not while reading properties.
-- **Rust:** the loop starts on Play (`crates/caspar-onair/DIFFERENCES.md`).
+- **Rust:** the loop starts on Play, kept by nick's choice (`crates/caspar-onair/DIFFERENCES.md`).
 ## 60. Command gateway: an exit followed by its own entrance crashes the client (suspected, unconfirmed)
 
 - **Status:** suspected from reading the source; the C++ client was not run.
@@ -965,6 +965,26 @@ Severity:
 - **Rust:** rows are moved, not copied: the timers run on and nothing is sent
   (`onair/moved-row-keeps-its-timers`). Found by the edit-on-air matrix
   (item 324, `crates/caspar-onair/tests/timeline_oracle/edits.rs`).
+## 64. Library: two servers with one name share one server-filter entry's meaning
+
+- **Where:** `DeviceManager::initialize` keeps servers in a `QMap` keyed by
+  name and emits `deviceAdded` for every Device row while filling it;
+  `DeviceFilterWidget::deviceAdded` names the first server (in the map's
+  UTF-16 order) with that row's address, and `getDeviceFilter` turns a
+  checked entry back into an address with `getDeviceModelByName`.
+- **Effect:** with two servers called the same (Settings allows it), the
+  server filter shows the name twice, but both entries mean the server added
+  last, so the first one's media cannot be picked on its own; it also stops
+  being a server for everything else keyed by name. Two servers at one
+  address show the first one's name twice. A row whose name sorts before
+  another's in the table but after it in UTF-16 (a name starting above
+  U+FFFF against one starting at U+E000-U+FFFF) is named after the other.
+- **Fix in C++:** key the servers by address (or refuse duplicate names in
+  Settings).
+- **Rust:** the server filter is built the same way
+  (`LibraryPanel::on_devices_at_start`), so a show file and an operator's
+  habits carry over; the duplicate-name refusal belongs with the Settings
+  decision. Found by the Library differential test (item 366).
 
 ## 68. AMCP: a refused VERSION rewrites the server's channels
 

@@ -91,12 +91,9 @@ impl BrightnessCommand {
     }
 
     pub(crate) fn write_own(&self, writer: &mut XmlWriter) {
-        writer.write_text_element("brightness", &qt::number_f32(self.brightness));
-        writer.write_text_element(
-            "transitionDuration",
-            &qt::number_i32(self.transition_duration),
-        );
+        writer.write_text_element("brightness", &qtcompat::fmt_g(f64::from(self.brightness)));
+        writer.write_text_element("transitionDuration", &self.transition_duration.to_string());
         writer.write_text_element("tween", &self.tween);
-        writer.write_text_element("defer", qt::bool_text(self.defer));
+        writer.write_text_element("defer", text::bool_text(self.defer));
     }
 }

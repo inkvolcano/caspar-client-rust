@@ -252,21 +252,30 @@ impl PerspectiveCommand {
     }
 
     pub(crate) fn write_own(&self, writer: &mut XmlWriter) {
-        writer.write_text_element("upperleftx", &qt::number_f32(self.upper_left_x));
-        writer.write_text_element("upperlefty", &qt::number_f32(self.upper_left_y));
-        writer.write_text_element("upperrightx", &qt::number_f32(self.upper_right_x));
-        writer.write_text_element("upperrighty", &qt::number_f32(self.upper_right_y));
-        writer.write_text_element("lowerrightx", &qt::number_f32(self.lower_right_x));
-        writer.write_text_element("lowerrighty", &qt::number_f32(self.lower_right_y));
-        writer.write_text_element("lowerleftx", &qt::number_f32(self.lower_left_x));
-        writer.write_text_element("lowerlefty", &qt::number_f32(self.lower_left_y));
+        writer.write_text_element("upperleftx", &qtcompat::fmt_g(f64::from(self.upper_left_x)));
+        writer.write_text_element("upperlefty", &qtcompat::fmt_g(f64::from(self.upper_left_y)));
         writer.write_text_element(
-            "transitionDuration",
-            &qt::number_i32(self.transition_duration),
+            "upperrightx",
+            &qtcompat::fmt_g(f64::from(self.upper_right_x)),
         );
+        writer.write_text_element(
+            "upperrighty",
+            &qtcompat::fmt_g(f64::from(self.upper_right_y)),
+        );
+        writer.write_text_element(
+            "lowerrightx",
+            &qtcompat::fmt_g(f64::from(self.lower_right_x)),
+        );
+        writer.write_text_element(
+            "lowerrighty",
+            &qtcompat::fmt_g(f64::from(self.lower_right_y)),
+        );
+        writer.write_text_element("lowerleftx", &qtcompat::fmt_g(f64::from(self.lower_left_x)));
+        writer.write_text_element("lowerlefty", &qtcompat::fmt_g(f64::from(self.lower_left_y)));
+        writer.write_text_element("transitionDuration", &self.transition_duration.to_string());
         writer.write_text_element("tween", &self.tween);
-        writer.write_text_element("triggeronnext", qt::bool_text(self.trigger_on_next));
-        writer.write_text_element("defer", qt::bool_text(self.defer));
-        writer.write_text_element("usemipmap", qt::bool_text(self.use_mipmap));
+        writer.write_text_element("triggeronnext", text::bool_text(self.trigger_on_next));
+        writer.write_text_element("defer", text::bool_text(self.defer));
+        writer.write_text_element("usemipmap", text::bool_text(self.use_mipmap));
     }
 }
