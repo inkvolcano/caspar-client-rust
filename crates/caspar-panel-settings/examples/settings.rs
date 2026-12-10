@@ -102,7 +102,11 @@ impl eframe::App for App {
                 }
             }
             Shown::About => {
-                info_dialogs::about_ui(ui, &BuildInfo::current(2, 4, 0, "1"));
+                info_dialogs::about_ui(
+                    ui,
+                    &BuildInfo::current(2, 4, 0, "1"),
+                    info_dialogs::AboutStyle::default(),
+                );
             }
             Shown::Help => {
                 info_dialogs::help_ui(ui);

@@ -1133,10 +1133,16 @@ Severity:
   the last frame as a 2.x server does.
 - **Fix in C++ (decided, nick 2026-12-10: fix both):** keep the last
   reported total for the frozen check (a `lastTotal` member set in
-  `timeSubscriptionReceived` next to `lastTime`, passed to `isFrozen` instead
-  of `fileModel.getTotalTime()`); in `oracle/decided_fixes/apply.py`.
-- **Rust:** keeps the last reported total (`FrozenWatch::total`), so a
-  finished clip does not alarm (`onair/finished-clip-is-not-frozen`).
+  `timeSubscriptionReceived` next to `lastTime`) and pass `isFrozen` the
+  clip's out point, `ClipWindow::from(lastTime, lastTotal, getClip(),
+  getTotalClip()).out`, instead of `fileModel.getTotalTime()`. The total
+  alone is the file's length, so a row with a Length (out point before the
+  file's end) would still alarm when it stops on its out point. In
+  `oracle/decided_fixes/apply.py`.
+- **Rust:** keeps the last reported total (`FrozenWatch::total`) and judges
+  the end against the same out point, so neither a finished clip nor a
+  trimmed one alarms (`onair/finished-clip-is-not-frozen`).
+
 ## 71. Shadow servers: Route Video Layer plays the wrong channel after a Load
 
 - **Where:** `RundownRouteVideolayerWidget::executePlay`

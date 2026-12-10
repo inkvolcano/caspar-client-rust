@@ -791,11 +791,6 @@ pub(super) fn cases() -> Vec<Case> {
 ///   widget of a playing movie sends `CALL <channel>-<layer> LOOP` as its
 ///   command is filled in. The port moves the row itself: its timers run on
 ///   and nothing is sent. Held to the same case without the move.
-/// - `onair/autoloop-on-open`: Undo and Redo rebuild every row from the
-///   snapshot, and the original arms the Auto-Loop of a row read with it on,
-///   so a looping row loops on after an undo (with a new count). The port
-///   reads rows quietly, as on open: like every other timer of the rundown,
-///   the loop ends at the undo. Held to the row deleted at that moment.
 /// - `onair/paste-properties-acts-on-changes`: Paste Item Properties (and
 ///   the Inspector's Loop box on several selected rows) sets the row's
 ///   command, whose setters signal even when a value stays the same, so a
@@ -831,11 +826,6 @@ pub(super) const KEPT: &[(&str, &str, &str)] = &[
     ("edit-group-child-out", "edit-group-child-out", MOVED),
     ("edit-group-ungroup", "edit-group-ungroup", MOVED),
     ("edit-loop-group", "edit-loop-unmoved", MOVED),
-    (
-        "edit-loop-undo-delete",
-        "edit-loop-delete-at-undo",
-        "onair/autoloop-on-open",
-    ),
     (
         "edit-loop-paste-props",
         "edit-loop-unmoved",

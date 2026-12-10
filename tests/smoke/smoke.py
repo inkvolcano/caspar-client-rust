@@ -190,6 +190,8 @@ def run_client(args, home, work, label, server, extra_args, min_up, connect):
     env = dict(os.environ)
     env["HOME"] = str(home)
     env["USERPROFILE"] = str(home)
+    # Windows takes the home folder from the profile, not USERPROFILE.
+    env["CASPAR_TEST_HOME"] = str(home)
     env[QUIT_VAR] = str(quit_file)
     env.pop("XDG_CONFIG_HOME", None)
     env.pop("XDG_DATA_HOME", None)
