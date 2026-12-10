@@ -36,10 +36,8 @@ why.
   has no place for widgets in its bar. <!-- difference: panel-rundown/go-top-bottom-buttons -->
 - **Tab close buttons** are a small × after each tab title rather than
   inside the tab. What closing does (`tabs::close_effect`) is the original's. <!-- difference: panel-rundown/tab-close-buttons -->
-- **Tabs are dragged and dropped, not slid.** A tab dragged along its bar
-  moves when it is let go on another tab (`tab_drop`), where `QTabBar` slid
-  it live; dragged onto the other split pane it moves there, as in the
-  original. <!-- difference: panel-rundown/tabs-dragged-dropped-not-slid -->
+- **Selection and alternating-row colours** come from the egui theme; the
+  original's came from the application style sheet, which the shell ports. <!-- difference: panel-rundown/selection-alternating-row-colours-2 -->
 - **Selection and alternating-row colours** are the theme's own rules
   (`DisplaySettings::tree`, which the shell reads from the stylesheets). The
   visual comparison with the original is docs/visual/rundown.md; what it
@@ -84,8 +82,6 @@ missing here is now drawn; where the port still differs:
 - **Library drags reach the rundown.** The rundown reads the Library's own
   drag payload (`DragPayload::from_dnd`), so it depends on
   `caspar-panel-library` for that one type. <!-- difference: panel-rundown/library-drags-reach-rundown -->
-- **Stored data dropped on a template row** outlines the row while it hovers;
-  the original gave no sign. <!-- difference: panel-rundown/stored-data-dropped-template-row -->
 
 ## Open Rundown from URL (`open_from_url`)
 

@@ -2675,6 +2675,9 @@ impl eframe::App for CasparApp {
 
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         crate::frame_stats::watchdog_begin_pass();
+        // Esc ends a drag with any modifiers held, as Qt's, before anything
+        // else reads the key (egui ends one on a bare Esc only).
+        caspar_common::drag_look::cancel_on_escape(ctx);
         crate::geometry_dump::enable_if_asked(ctx);
         self.screen.apply(ctx);
         crate::frame_stats::section("screen");
@@ -2697,6 +2700,7 @@ impl eframe::App for CasparApp {
         self.waker.frame_began();
         self.frame_stats.begin();
         let ctx = ui.ctx().clone();
+        caspar_common::drag_look::cancel_on_escape(&ctx);
         #[cfg(feature = "webview")]
         self.hosted.media.attach_template_view(frame);
         self.os_drags.attach(frame, &ctx);

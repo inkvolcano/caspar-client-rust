@@ -1,0 +1,86 @@
+# Auto-scroll of the rundown tree under a drag (oracle/drag_look/build.sh).
+# Coordinates are in the viewport. See autoscroll_oracle.cpp for the grammar.
+
+case bottom-edge rows=100 row=30 size=400x300
+enter 200 150
+move 200 295
+ticks 40
+move 200 296
+ticks 40
+move 200 299
+ticks 40
+leave
+
+case top-edge rows=100 row=30 size=400x300 scroll=500
+enter 200 5
+ticks 40
+move 200 0
+ticks 40
+move 200 15
+ticks 40
+move 200 16
+ticks 40
+
+# Each move inside the margin starts the count again from 0.
+case moves-restart rows=100 row=30 size=400x300
+enter 200 290
+ticks 2
+move 200 291
+ticks 2
+move 200 292
+ticks 2
+move 200 150
+ticks 3
+
+# The margin is 16 px: 284 is outside it (299 - 284 = 15 < 16 is inside).
+case margin-edges rows=100 row=30 size=400x300 scroll=100
+enter 200 283
+ticks 5
+move 200 284
+ticks 40
+move 200 16
+ticks 40
+move 200 15
+ticks 40
+
+# The left and right margins start the timer, which stops on its first tick
+# when nothing can scroll sideways.
+case sides rows=100 row=30 size=400x300 scroll=100
+enter 3 150
+ticks 5
+move 380 150
+ticks 5
+move 3 295
+ticks 40
+
+case clamp-bottom rows=20 row=30 size=400x300 scroll=290
+enter 200 299
+ticks 40
+
+case clamp-top rows=20 row=30 size=400x300 scroll=4
+enter 200 0
+ticks 40
+
+case fits rows=5 row=30 size=400x300
+enter 200 299
+ticks 40
+
+case leave-stops rows=100 row=30 size=400x300
+enter 200 299
+ticks 2
+leave
+ticks 5
+
+case drop-stops rows=100 row=30 size=400x300
+enter 200 299
+ticks 2
+drop 200 299
+ticks 5
+
+case tall-rows rows=40 row=120 size=500x600 scroll=1000
+enter 250 599
+ticks 40
+move 250 598
+ticks 40
+move 250 1
+ticks 40
