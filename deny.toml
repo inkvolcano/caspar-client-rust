@@ -33,6 +33,7 @@ allow = [
     "0BSD",
     "ISC",
     "Zlib",
+    "BSL-1.0",
     "Unlicense",
     "Unicode-3.0",
     "MPL-2.0",               # serialport; file-level copyleft, GPLv3-compatible (MPL 2.0 section 3.3)
