@@ -1,0 +1,23 @@
+config|OgrafEnabled|false
+config|UseDropFrameNotation|true
+config|LibrarySortBy|LONGEST
+server|9|All|127.0.0.4|No
+server|33|a,b|127.0.0.2|No
+server|13|a,b|127.0.0.5|No
+item|249|Ω|9|4|15|01:56:12:28|3000|20120928074957
+item|501|ΣωéЖ|13|5|1|01:13:19:16|2000|
+item|144|�bClipß|33|5|45|\z|-1|20131120043720
+item|1518|-カ-|33|5|33|02:48:12:14|1000|20251202120000
+item|138|éopenerclipz|13|1|31|01:18:57:25|1000|20250717203949
+item|2934|Ünï/ßﬀ_|13|0|\z|01:12:38:09|2000|20260924084543
+item|35|é-|9|4|32|02:51:41:24|505823529820|20251201120000
+item|4659|CLIPS/opener|41|2|9223372036854775807|01:14:45:29|0|20180712105729
+item|782|I|13|4|36|53:19:39:27|1000|20251200120000
+item|2909|İamb9|33|4|\z|00:12:41:02|1000|20050118193131
+item|2844|a b/OPENER|13|4|41|\z|0|20030310201701
+item|4075|١٢жж|13|3|1|06:08:49:01|0|
+preset|48|𝔄/ẞΣ𝔄|<items><item/></items>
+preset|22|CLIPS/ǅ２١٢|<items><item/></items>
+preset|84|clipΩ_é|<items/>
+step|sort|largest
+step|sort|longest

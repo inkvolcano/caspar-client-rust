@@ -28,6 +28,7 @@ pub struct TabBar {
 }
 
 impl TabBar {
+    /// A pane with no tabs.
     pub fn new() -> Self {
         Self::default()
     }
@@ -37,6 +38,7 @@ impl TabBar {
         self.tabs.len()
     }
 
+    /// The tabs in the order they are shown.
     pub fn tabs(&self) -> &[TabId] {
         &self.tabs
     }
