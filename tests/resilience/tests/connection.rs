@@ -62,6 +62,7 @@ fn options() -> ConnectOptions {
     ConnectOptions::with_interval(INTERVAL)
 }
 
+// difference: amcp/after-drop-next-attempt-five-seconds
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_drop_during_playout_is_reported_and_reconnected_one_interval_later() {
     let mut server = FakeServer::start(Behaviour::Answer).await;
@@ -109,6 +110,7 @@ async fn a_drop_during_playout_is_reported_and_reconnected_one_interval_later() 
     assert_eq!(server.accepted(), 2);
 }
 
+// difference: amcp/after-drop-next-attempt-five-seconds
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_refused_server_is_tried_once_an_interval_however_often_connect_is_pressed() {
     // A server that hangs up on every connection counts the attempts.
@@ -160,6 +162,7 @@ async fn a_server_that_is_not_listening_is_found_once_it_restarts() {
     assert!(restarted.elapsed() <= INTERVAL + SLACK);
 }
 
+// difference: amcp/no-amcp-reply-timeout-server-accepts
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_server_that_never_replies_keeps_the_connection_and_a_late_reply_still_lands() {
     let mut server = FakeServer::start(Behaviour::Silent).await;
@@ -199,6 +202,7 @@ async fn a_server_that_never_replies_keeps_the_connection_and_a_late_reply_still
     }
 }
 
+// difference: amcp/each-connection-starts-fresh-line-decoder
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_half_reply_then_a_drop_does_not_leak_into_the_next_connection() {
     let server = FakeServer::start(Behaviour::Silent).await;
@@ -232,6 +236,8 @@ async fn a_half_reply_then_a_drop_does_not_leak_into_the_next_connection() {
     }
 }
 
+// difference: amcp/write-never-waits-server
+// difference: amcp/disconnect-drops-what-stalled-server-has
 /// A server that stops reading: its receive window closes and the client's
 /// bytes stop leaving. The original's QTcpSocket buffered without limit and
 /// never waited; neither may this - not the caller, not the replies, and
@@ -390,6 +396,7 @@ async fn a_name_that_stops_resolving_is_retried_until_it_resolves_again() {
     assert_eq!(server.accepted(), 2);
 }
 
+// difference: amcp/one-attempt-given-up-after-five
 /// A lookup (or a handshake) that never answers - a DNS server that is gone,
 /// a server whose packets vanish - is given up after the attempt limit, so
 /// the next attempt can find the server when it is back.
@@ -434,6 +441,7 @@ async fn a_stalled_attempt_is_given_up_and_disconnect_still_answers() {
     assert_eq!(next_change(&mut events, SLACK).await, Some(true));
 }
 
+// difference: amcp/tcp-keepalive
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn keepalive_is_on_for_each_connection() {
     // The probes themselves cannot be seen on loopback (the kernel answers
