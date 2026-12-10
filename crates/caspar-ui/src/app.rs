@@ -1292,6 +1292,8 @@ impl CasparApp {
             .high_dpi_scaling()
             .unwrap_or((native - 1.0).abs() > f32::EPSILON);
         theme::set_font_hinting(ctx, theme::font_hinting(high_dpi));
+        // Qt on Windows lays text out with GDI (whole-pixel advances) until then.
+        theme::set_whole_pixel_advances(theme::whole_pixel_advances(high_dpi));
         let library = (
             self.shell.theme,
             self.shell.appearance.library_section_line.clone(),

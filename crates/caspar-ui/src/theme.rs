@@ -642,6 +642,29 @@ pub fn font_hinting(high_dpi: bool) -> bool {
     FONT_HINTING && (cfg!(windows) || !high_dpi)
 }
 
+/// Whether text is laid out as Windows GDI lays it out: every glyph advances
+/// a whole number of pixels (its advance at the pixel size, rounded) and
+/// nothing is kerned. Qt 6.5 draws with GDI on Windows while high DPI scaling
+/// is off (`high_dpi` as for [`font_hinting`]); once a screen is scaled it uses
+/// DirectWrite, which keeps fractional advances and kerns, as egui does.
+/// Measured on a Windows PC: every sample's width is the sum of its rounded
+/// advances (`docs/visual/text.md`, "On Windows"; EL-12a in
+/// `docs/egui-limits.md`).
+pub fn whole_pixel_advances(high_dpi: bool) -> bool {
+    cfg!(windows) && !high_dpi
+}
+
+/// Turns [`whole_pixel_advances`] on or off in the text layout
+/// (`epaint::text::whole_pixel`, a patch). Text is laid out again on a
+/// change: the setting is part of the galley cache key.
+pub fn set_whole_pixel_advances(on: bool) {
+    use eframe::epaint::text::whole_pixel;
+    if whole_pixel::whole_pixel_advances() != on {
+        log::info!("Whole-pixel text advances (GDI): {on}");
+        whole_pixel::set_whole_pixel_advances(on);
+    }
+}
+
 /// Sets egui's hinting to [`font_hinting`] if it is not that already
 /// (changing it clears the glyph cache, so only on a change).
 pub fn set_font_hinting(ctx: &egui::Context, hinted: bool) {
@@ -1114,6 +1137,8 @@ mod tests {
         // A scaled screen: Qt stops hinting on Linux (fontconfig); on
         // Windows DirectWrite still grid-fits; macOS never hints.
         assert_eq!(font_hinting(true), cfg!(windows));
+        assert_eq!(whole_pixel_advances(false), cfg!(windows));
+        assert!(!whole_pixel_advances(true));
     }
 
     #[test]
