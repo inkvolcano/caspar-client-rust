@@ -49,6 +49,83 @@ impl FirstFrame {
     }
 }
 
+/// The variable naming the file the cold-start milestones are written to.
+pub const MILESTONES_FILE_VAR: &str = "CASPAR_PERF_MILESTONES_FILE";
+/// How many clips the Library must list for `library_listed`.
+pub const LIBRARY_CLIPS_VAR: &str = "CASPAR_PERF_LIBRARY_CLIPS";
+
+/// The cold-start gate's milestones (items 287): with
+/// `CASPAR_PERF_MILESTONES_FILE` set, the frame at which every server is
+/// connected and the frame at which the Library lists
+/// `CASPAR_PERF_LIBRARY_CLIPS` clips each add a line `name ms` (time since
+/// the process started) to that file. Does nothing without the variable.
+#[derive(Debug)]
+pub struct Milestones {
+    file: Option<PathBuf>,
+    clips: usize,
+    written: Vec<(&'static str, u128)>,
+}
+
+impl Milestones {
+    /// From the environment.
+    pub fn from_env() -> Self {
+        Self {
+            file: std::env::var_os(MILESTONES_FILE_VAR)
+                .filter(|v| !v.is_empty())
+                .map(PathBuf::from),
+            clips: std::env::var(LIBRARY_CLIPS_VAR)
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(1),
+            written: Vec::new(),
+        }
+    }
+
+    /// Whether anything is still to be written: the window's counts need
+    /// only be read while this holds.
+    pub fn pending(&self) -> bool {
+        self.file.is_some() && self.written.len() < 2
+    }
+
+    /// The end of a frame: `servers` as (connected, all), `library` as the
+    /// clips the Library lists.
+    pub fn frame(&mut self, servers: (usize, usize), library: usize) {
+        if !self.pending() {
+            return;
+        }
+        let (connected, all) = servers;
+        let reached = [
+            ("servers_connected", all > 0 && connected == all),
+            ("library_listed", library >= self.clips),
+        ];
+        let mut changed = false;
+        for (name, done) in reached {
+            if done && !self.written.iter().any(|(n, _)| *n == name) {
+                let ms = crate::frame_stats::since_process_start().as_millis();
+                self.written.push((name, ms));
+                changed = true;
+            }
+        }
+        if !changed {
+            return;
+        }
+        let Some(file) = &self.file else {
+            return;
+        };
+        let text: String = self
+            .written
+            .iter()
+            .map(|(name, ms)| format!("{name} {ms}\n"))
+            .collect();
+        let partial = file.with_extension("partial");
+        if let Err(error) =
+            std::fs::write(&partial, text).and_then(|()| std::fs::rename(&partial, file))
+        {
+            log::warn!("Unable to write {}: {error}", file.display());
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -74,6 +151,29 @@ mod tests {
         std::fs::remove_file(&file).unwrap();
         first.frame_built();
         assert!(!file.exists(), "only the first frame writes");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    // difference: ui/caspar-perf-milestones-file
+    #[test]
+    fn milestones_are_written_once_each_in_the_order_reached() {
+        let dir = std::env::temp_dir().join(format!("caspar-milestones-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("milestones");
+        let mut milestones = Milestones {
+            file: Some(file.clone()),
+            clips: 10,
+            written: Vec::new(),
+        };
+        milestones.frame((1, 2), 3);
+        assert!(!file.exists());
+        milestones.frame((2, 2), 3);
+        milestones.frame((2, 2), 3);
+        milestones.frame((1, 2), 10);
+        assert!(!milestones.pending());
+        let text = std::fs::read_to_string(&file).unwrap();
+        let names: Vec<&str> = text.lines().map(|l| l.split(' ').next().unwrap()).collect();
+        assert_eq!(names, ["servers_connected", "library_listed"]);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

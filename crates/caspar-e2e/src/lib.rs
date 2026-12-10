@@ -10,4 +10,5 @@
 //! client's core, keyboard, GPI and remote-trigger parts and compares every
 //! command with a capture of the C++ application playing the same show
 //! (`oracle/smoke`).
+#![deny(missing_docs)]
 #![forbid(unsafe_code)]

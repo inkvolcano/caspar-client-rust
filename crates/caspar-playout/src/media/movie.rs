@@ -95,6 +95,11 @@ pub struct Movie {
     /// reports count again from the in point; whatever the server reports
     /// of an earlier run is stale from then on.
     pub runs: u64,
+    /// The Seek (in frames) of the last command that named the file on the
+    /// item's layer: LOADBG/LOAD, or PLAY with the file. A bare PLAY of a
+    /// loaded clip plays what the LOADBG sent, so an edit made to Seek after
+    /// it does not count until the file is sent again.
+    pub sent_seek: i32,
 }
 
 impl Movie {
@@ -191,11 +196,12 @@ impl Movie {
     /// `executePlay`; also what the scheduler and the auto-loop call.
     pub fn execute_play(&mut self, ctx: &Context) -> Vec<Effect> {
         let c = &self.command;
-        let content = if self.state.loaded {
+        let content = if self.state.loaded_on(c.channel) {
             layer::play_loaded(c.channel, c.videolayer)
         } else {
             // The original has an if/else here whose branches both pass
             // autoPlay as AUTO.
+            self.sent_seek = c.seek;
             self.play_movie(c.channel, c.auto_play)
         };
         let mut out = ctx.send(|_| {
@@ -247,7 +253,8 @@ impl Movie {
             c.freeze_on_load,
             false,
         )]);
-        self.state.loaded();
+        self.sent_seek = c.seek;
+        self.state.loaded(self.command.channel);
         self.send_auto_play = false;
         out
     }
@@ -264,6 +271,7 @@ impl Movie {
             return Vec::new();
         }
         let out = ctx.send_each(vec![self.play_movie(self.command.channel, false)]);
+        self.sent_seek = self.command.seek;
         self.state.started();
         self.runs += 1;
         self.has_sent_auto_play = false;
@@ -406,6 +414,23 @@ mod tests {
         assert_eq!(lines(&m.execute(PlayoutType::Next, &ctx(&t))).len(), 2);
         // Update ignores trigger-on-next.
         assert_eq!(m.execute(PlayoutType::Update, &ctx(&t)).len(), 1);
+    }
+
+    #[test]
+    fn the_sent_seek_is_the_one_that_went_with_the_file() {
+        let t = targets();
+        let mut m = amb();
+        m.command.seek = 100;
+        m.execute(PlayoutType::Load, &ctx(&t));
+        assert_eq!(m.sent_seek, 100);
+        // Edited after the LOADBG: the bare PLAY sends no Seek.
+        m.command.seek = 7;
+        m.execute(PlayoutType::PlayNow, &ctx(&t));
+        assert_eq!(m.sent_seek, 100);
+        // A PLAY that names the file sends the Seek it has now.
+        m.execute(PlayoutType::Stop, &ctx(&t));
+        m.execute(PlayoutType::PlayNow, &ctx(&t));
+        assert_eq!(m.sent_seek, 7);
     }
 
     #[test]

@@ -162,16 +162,19 @@ pub fn ok_row(ui: &mut Ui) -> bool {
 /// The keys the Help dialog lists, as the original's text.
 pub const HELP_TEXT: &str = include_str!("help.txt");
 
-/// Returns true when OK is pressed.
+/// Returns true when OK is pressed. The text is a read-only
+/// `QPlainTextEdit` in the window's own font (not a fixed-width one), filling
+/// the dialog above the OK row.
 pub fn help_ui(ui: &mut Ui) -> bool {
+    let room = (ui.available_height() - 2.0 * ui.spacing().interact_size.y).max(80.0);
     egui::ScrollArea::vertical()
-        .max_height(480.0)
+        .max_height(room)
         .show(ui, |ui| {
             let mut text = HELP_TEXT;
             ui.add(
                 egui::TextEdit::multiline(&mut text)
                     .desired_width(f32::INFINITY)
-                    .font(egui::TextStyle::Monospace),
+                    .font(egui::TextStyle::Body),
             );
         });
     ok_row(ui)
@@ -301,7 +304,7 @@ pub fn change_list(html: &str) -> ChangeList {
                  runs: &mut Vec<(String, Option<String>)>| {
         let taken = std::mem::replace(runs, vec![(String::new(), None)]);
         let whole: String = taken.iter().map(|(t, _)| t.as_str()).collect();
-        let line = crate::qt::simplified(&decode_entities(&whole));
+        let line = qtcompat::string::simplified(&decode_entities(&whole));
         if line.is_empty() {
             return;
         }

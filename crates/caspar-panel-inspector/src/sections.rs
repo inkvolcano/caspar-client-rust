@@ -7,8 +7,8 @@ use crate::host::{
     TransformEntrance, TransformFill, Value,
 };
 use crate::key_value_dialog::{DialogOutcome, KeyValueDialog};
-use crate::qt::bound;
 use crate::section::{self, Ctx, Section, DIM, FIREBRICK};
+use qtcompat::q_bound as bound;
 
 // ---------------------------------------------------------------------------
 // Metadata
@@ -110,7 +110,7 @@ impl MetadataSection {
             Err(problem) => self.warning = Some(("Reference Image", problem)),
         }
     }
-    fn show_media(&mut self, device: &str, name: &str, kind: &str) {
+    fn show_media(&mut self, cx: &mut Ctx, device: &str, name: &str, kind: &str) {
         if kind != rundown_type::MOVIE && kind != rundown_type::STILL {
             self.hide_media();
             return;
@@ -122,6 +122,28 @@ impl MetadataSection {
             still: kind == rundown_type::STILL,
         });
         self.media_text = Some(("Asking the server's scanner...".into(), false));
+        // Asked now, as `MediaInfoClient::request` is called from the slot:
+        // its server lookup (and the log line when there is no such server)
+        // happens with the selection, not on the next frame.
+        self.poll_media(cx);
+    }
+
+    /// The scanner's answer to the last question, once it is in.
+    fn poll_media(&mut self, cx: &mut Ctx) {
+        if let Some(request) = self.media.clone() {
+            if let Pending::Ready(answer) =
+                cx.host
+                    .media_info(&request.device, &request.name, request.still)
+            {
+                self.media = None;
+                match answer {
+                    Some(MediaInfo { text, known }) if !text.is_empty() => {
+                        self.media_text = Some((text, known))
+                    }
+                    _ => self.hide_media(),
+                }
+            }
+        }
     }
 
     fn hide_media(&mut self) {
@@ -185,6 +207,7 @@ impl Section for MetadataSection {
             .unwrap_or("")
             .to_string();
         self.show_media(
+            cx,
             &sel.library.device_name,
             &sel.library.name,
             &sel.library.r#type,
@@ -218,37 +241,24 @@ impl Section for MetadataSection {
         }
     }
 
-    fn target_changed(&mut self, _cx: &mut Ctx, target: &str) {
+    fn target_changed(&mut self, cx: &mut Ctx, target: &str) {
         if let Some(model) = self.model.clone() {
             if self.media_visible() {
-                self.show_media(&model.device_name, target, &model.r#type);
+                self.show_media(cx, &model.device_name, target, &model.r#type);
             }
         }
     }
 
-    fn device_changed(&mut self, _cx: &mut Ctx, device: &str) {
+    fn device_changed(&mut self, cx: &mut Ctx, device: &str) {
         if let Some(model) = self.model.clone() {
             if self.media_visible() && !device.is_empty() {
-                self.show_media(device, &model.name, &model.r#type);
+                self.show_media(cx, device, &model.name, &model.r#type);
             }
         }
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut Ctx) {
-        if let Some(request) = self.media.clone() {
-            if let Pending::Ready(answer) =
-                cx.host
-                    .media_info(&request.device, &request.name, request.still)
-            {
-                self.media = None;
-                match answer {
-                    Some(MediaInfo { text, known }) if !text.is_empty() => {
-                        self.media_text = Some((text, known))
-                    }
-                    _ => self.hide_media(),
-                }
-            }
-        }
+        self.poll_media(cx);
         let item = cx.alive(self.item);
         let layout =
             section::FormLayout::new(ui, ["Label", "Media", "Reference", "Notes", "Fire at"], 0.0);
@@ -647,7 +657,7 @@ pub fn has_transform(kind: ItemKind) -> bool {
 impl TransformSection {
     fn set(&mut self, i: usize, v: f64) {
         let n = &mut self.values[i];
-        n.value = crate::qt::round_decimals(v.clamp(n.min, n.max), 3);
+        n.value = crate::widget_values::round_decimals(v.clamp(n.min, n.max), 3);
     }
 
     fn load(&mut self, data: &TransformData) {
@@ -701,8 +711,10 @@ impl TransformSection {
             if let Some(i) = ENTRANCE_PROPERTIES.iter().position(|p| *p == e.property) {
                 self.entrance_property = i;
             }
-            self.entrance_from = crate::qt::round_decimals((e.from as f64).clamp(-360.0, 360.0), 3);
-            self.entrance_to = crate::qt::round_decimals((e.to as f64).clamp(-360.0, 360.0), 3);
+            self.entrance_from =
+                crate::widget_values::round_decimals((e.from as f64).clamp(-360.0, 360.0), 3);
+            self.entrance_to =
+                crate::widget_values::round_decimals((e.to as f64).clamp(-360.0, 360.0), 3);
             self.entrance_duration = bound(0, e.duration, 9999);
             if let Some(i) = ENTRANCE_TWEENS.iter().position(|t| *t == e.tween) {
                 self.entrance_tween = i;
@@ -1823,7 +1835,7 @@ fn stepper_cell(ui: &mut egui::Ui, i: usize, row: &KeyValue, actions: &mut Table
         mode::COLOR => {
             painter.rect_filled(rect, 2.0, background);
             let swatch = egui::Rect::from_center_size(rect.center(), egui::vec2(14.0, 14.0));
-            match crate::qt::parse_qcolor(&row.value) {
+            match crate::widget_values::swatch_colour(&row.value) {
                 Some((r, g, b, a)) => {
                     painter.rect_filled(
                         swatch,
@@ -1839,7 +1851,8 @@ fn stepper_cell(ui: &mut egui::Ui, i: usize, row: &KeyValue, actions: &mut Table
                     );
                 }
             }
-            let (r, g, b, _) = crate::qt::parse_qcolor(&row.value).unwrap_or((255, 255, 255, 255));
+            let (r, g, b, _) =
+                crate::widget_values::swatch_colour(&row.value).unwrap_or((255, 255, 255, 255));
             let mut colour = egui::Color32::from_rgb(r, g, b);
             let popup = egui::Popup::from_toggle_button_response(&response);
             popup.show(|ui| {
@@ -1848,8 +1861,10 @@ fn stepper_cell(ui: &mut egui::Ui, i: usize, row: &KeyValue, actions: &mut Table
                     &mut colour,
                     egui::color_picker::Alpha::Opaque,
                 ) {
-                    actions.colour =
-                        Some((i, crate::qt::color_name(colour.r(), colour.g(), colour.b())));
+                    actions.colour = Some((
+                        i,
+                        qtcompat::color::Rgba::new(colour.r(), colour.g(), colour.b(), 255).name(),
+                    ));
                 }
             });
         }
@@ -2000,10 +2015,12 @@ impl Section for HttpSection {
                 |ui| {
                     ui.set_min_width(layout.label_w);
                     // The .ui files' tooltips, word for word.
-                    if section::button_tip(ui, "+", "Add new device", true) {
+                    // `toolButtonAddHttpData`/`...RemoveHttpData` (33x22):
+                    // the app style sheet's Add.png/Remove.png.
+                    if section::image_button(ui, "Add.png", "AddHover.png", "Add new device") {
                         actions.add = true;
                     }
-                    if section::button_tip(ui, "-", "Remove device", true) {
+                    if section::image_button(ui, "Remove.png", "RemoveHover.png", "Remove device") {
                         actions.remove = true;
                     }
                 },

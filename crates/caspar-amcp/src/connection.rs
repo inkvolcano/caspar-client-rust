@@ -5,8 +5,10 @@
 //! what it does is the same:
 //!
 //! * once asked to connect, it keeps trying every five seconds until it is
-//!   told to disconnect, and tries again five seconds after a drop - one retry
-//!   pending at most, however often connect is asked for;
+//!   told to disconnect - one retry pending at most, however often connect is
+//!   asked for. After a drop it tries again when the original's one timer,
+//!   started with the attempt that connected, runs out: five seconds after
+//!   that attempt, or five seconds after the drop if that timer already has;
 //! * a message is written only while connected and while commands are not
 //!   disabled, trimmed and ended with `\r\n`; the untrimmed message is then
 //!   reported as written, which is what the as-run log listens to;
@@ -108,7 +110,9 @@ impl Default for Keepalive {
 /// How a connection connects and reconnects.
 #[derive(Clone)]
 pub struct ConnectOptions {
-    /// Between attempts, and after a drop ([`RECONNECT_INTERVAL`]).
+    /// Between attempt starts, and from the attempt that connected (or from
+    /// the drop, if that is later) to the retry after a drop
+    /// ([`RECONNECT_INTERVAL`]).
     pub interval: Duration,
     /// The longest one attempt may take ([`CONNECT_TIMEOUT`]).
     pub connect_timeout: Duration,
@@ -290,16 +294,6 @@ impl AmcpConnection {
     }
 }
 
-/// The original logs with qDebug; this logs with tracing.
-fn log_received(shared: &Shared, first_line: &str) {
-    tracing::debug!(
-        "Received message from {}:{}: {}\\r\\n",
-        shared.address,
-        shared.port,
-        first_line.trim()
-    );
-}
-
 /// One attempt: look the address up and try each answer in turn, as
 /// `QTcpSocket::connectToHost` does, all within `options.connect_timeout`.
 async fn attempt(shared: &Shared, options: &ConnectOptions) -> Option<TcpStream> {
@@ -440,8 +434,12 @@ async fn run(
                 Woke::Read(Ok(n)) => {
                     for line in decoder.push(&buffer[..n]) {
                         if let Some(reply) = parser.feed_line(&line) {
+                            // The log line is written by whoever handles
+                            // the replies in order (DeviceEvent::Received).
                             if let Some(first) = reply.lines.first() {
-                                log_received(&shared, first);
+                                let _ = events.send(ConnectionEvent::Device(
+                                    DeviceEvent::Received(first.trim().to_string()),
+                                ));
                             }
                             for event in interpret(&reply) {
                                 let _ = events.send(ConnectionEvent::Device(event));
@@ -517,17 +515,35 @@ async fn run(
             DeviceEvent::ConnectionStateChanged { connected: false },
         ));
 
+        // The original's one reconnect timer was started with the attempt
+        // that made this connection and is not restarted while it runs
+        // (`AmcpDevice::scheduleReconnect`): a server that drops the client
+        // within an interval of that attempt is tried again when the
+        // interval is up, not an interval after the drop.
         if dropped_by_server
             && !wait_until(
                 &mut control,
                 &events,
-                Instant::now() + options.interval,
+                next_try_after_drop(started, Instant::now(), options.interval),
                 &mut wanted,
             )
             .await
         {
             return;
         }
+    }
+}
+
+/// When to try again after the server dropped a connection made by the
+/// attempt that began at `started`: when the original's reconnect timer,
+/// started with that attempt, runs out, or one interval after the drop if it
+/// already has (it fired while connected, did nothing and was not restarted).
+fn next_try_after_drop(started: Instant, dropped: Instant, interval: Duration) -> Instant {
+    let pending = started + interval;
+    if pending > dropped {
+        pending
+    } else {
+        dropped + interval
     }
 }
 

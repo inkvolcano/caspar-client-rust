@@ -29,8 +29,21 @@
 - **Links read on every theme.** The original painted links in Qt's default
   link blue; here they are the theme's accent, lightened or darkened just
   enough to reach WCAG AA on dialogs (`Palette::link`). <!-- difference: ui/links-read-every-theme -->
-- **The dock tab bar grows with the font size.** 21 px at the 12 px default,
-  as the original; taller at larger sizes so the titles are not cut. <!-- difference: ui/dock-tab-bar-grows-font-size -->
+- **The dock tab bar grows with the font size.** 22 px at the 12 px default
+  (24 in Curve), as the original; at other sizes Qt's font height plus the tab's padding. <!-- difference: ui/dock-tab-bar-grows-font-size -->
+
+## Colour text (`src/color.rs`)
+
+- **Colour settings are read with the reader the original used for them**
+  (item 330), no longer with one parser that took both `#aarrggbb` and
+  `rgba()`. Preview border, active indicator and the PVW/STEP buttons go
+  through `QColor(QString)` (`qtcompat::color::from_string`), so an
+  `rgba(...)` or space-padded value there is invalid and the default is used,
+  as in the original. Header, clock and Library section-line colours and the
+  theme's style sheets go through Qt's style-sheet colour rules
+  (`qtcompat::color::from_style_sheet`): `rgba(1, 2, 3)` without alpha is
+  invalid, `rgba(1, 2, 3, 0.5)` is half transparent and `rgb(1.5, ...)`
+  rounds, as Qt paints them. <!-- difference: ui/colour-settings-read-original-reader -->
 
 ## Keyboard (`src/shortcuts.rs`)
 
@@ -148,6 +161,12 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   Countdowns start from every `Execute`/`ExecutePlay` the on-air player acts on
   (`caspar_onair::Playout::take_executed` -> `note_executed`); the item is looked up by id in the
   open tabs, the first tab holding it wins. <!-- difference: ui/live-run-sheet-reads-copy-open -->
+- **An audio row's clip time on the live run sheet lasts between OSC sets.** `RundownAudioWidget::clipTime`
+  reads `oscTime`/`oscTotalTime`, which `fireProgressEvent` zeroes after every complete set, so the
+  original shows an audio clip's countdown only when a request lands between a `file/time` and the
+  message that completes the set. Here the last set heard while the row plays is kept for half a
+  second (`CoreRundownVm::audio_progress`, the same check as a movie row's time display), so the
+  countdown shows for the whole clip, as a movie's does. <!-- difference: ui/audio-clip-time-lasts-between-sets -->
 - **The window follows the database after OK.** The configuration is reread, the appearance
   reloaded and the layout rebuilt, where the original reloads its style sheet and layout. <!-- difference: ui/window-follows-database-after-ok -->
 - **File and folder pickers are the platform's** (rfd), with the original's titles and Qt
@@ -188,9 +207,6 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
   `WM_NCHITTEST` itself so the top 6 px of the client area resize the window
   (Windows 11's border is 1 px). winit draws the system frame and its own
   hit-testing, so the extra zone is not there. <!-- difference: ui/no-nativeevent-resize-zone (no test: Windows window-manager hit testing; nothing to call in a test) -->
-- **No `PanelResizeHandle`.** The original puts a drag handle under each
-  fixed-height side panel. The dock's own splitters resize here, with
-  `dock::enforce_min_widths` and the layout's panel heights. <!-- difference: ui/no-panelresizehandle -->
 - **No `WheelGuard`.** It stops a wheel over an unfocused spin box, combo box
   or slider from changing it and passes the wheel to the scroll area. egui's
   combo boxes, drag values and sliders take no wheel input, so the page
@@ -212,8 +228,8 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   them off ("Shift" for `Shift+C`); egui sizes the menu to its entries. <!-- difference: ui/light-menus-wide-enough-shortcuts (no test: egui sizes a popup to its entries; the window-chrome screenshots, which need the C++ app, show it) -->
 - **A panel listed in two layout columns** shows once, in the last column, as
   the original's reparenting leaves it; the layout model still lists it in
-  both (`layout::build` matches the C++ data), and `dock::plan` drops the
-  earlier one. <!-- difference: ui/panel-listed-two-layout-columns -->
+  both (`layout::build` matches the C++ data), and `dock::PanelDock::new`
+  drops the earlier one. <!-- difference: ui/panel-listed-two-layout-columns -->
 
 ## Startup guard and OSC remote triggering (`src/startup.rs`, `src/remote.rs`)
 
@@ -231,9 +247,6 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   row listens on and hands each message to every row that answers it, in row order, then to
   the rows holding the bank it names. Handlers for the same address therefore run rows first,
   banks second, rather than in the order the widgets happened to be built. <!-- difference: ui/one-subscription-per-address-not-per -->
-- **Item OSC triggers execute through the rundown's effects.** A row's own control makes an
-  `Effect::Execute` and a "Play (OSC)" log line; the device calls behind `Effect::Execute` wait
-  for the commands port, as the rundown's own playout does. <!-- difference: ui/item-osc-triggers-execute-through-rundown -->
 
 ## Help menu and server tools (`src/host/help.rs`)
 
@@ -323,6 +336,22 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   the changes. Here the rundown stays open (and a New/Open waiting on it is
   dropped), or the quit stops as if Cancel was pressed; the warning about
   the failed save stays up, and the recovery copies are untouched. <!-- difference: ui/unsaved-yes-not-saved-stays-open -->
+- **Auto-save writes on another thread.** `autoSaveTick` serialised every
+  tab on the GUI thread each tick, to compare it with the last copy (430 ms
+  with nine 2,000-row tabs even when nothing changed, 500 ms writing them
+  all, in the C++ client). The window copies two tabs' rows a frame and
+  serialises, compares and writes them on an "auto-save" thread, never over
+  a crashed run's kept copies; the copies, the
+  status message and the rules for which tabs are written are the
+  original's. A tab closed while its copy is written leaves no copy behind.
+  <!-- difference: ui/auto-save-on-another-thread -->
+- **Recovery fills the empty start tab once the window is full.** The
+  original opened a new tab for every copy; with ten copies and the empty
+  tab every start opens, the tenth found no room, was read into the ninth
+  recovered tab instead, and then every copy was deleted, so one rundown
+  was lost. The window reads it into the empty, never-saved tab, and a copy
+  that still finds no tab is kept for the next start.
+  <!-- difference: ui/recovery-fills-the-empty-tab -->
 
 ## Menu enabling, Export As-Run Log, sheet cache and relay (`src/host/main_menu.rs`, `src/host/as_run_export.rs`, `src/host/sheets.rs`)
 
@@ -352,6 +381,36 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
 - **On Wayland** nothing says where screens are, so the cap is the size of
   the monitor egui reports (task bars included) and the window is not
   moved; the compositor keeps it on screen. <!-- difference: ui/wayland -->
+
+Display changes while the client runs (item 248): the C++ client has no handler for them; Qt and
+the OS move and rescale its windows, and `constrainToScreen` runs only on a layout rebuild. The
+port goes further, so nothing an operator set up is lost after a scale or resolution change, a
+Remote Desktop session or a monitor coming and going:
+
+- **A window shrunk for a smaller screen grows back** to the size it had once its screen has room
+  again (back to 100%, the Remote Desktop session ended), unless someone resized it in between.
+  In the C++ the window keeps whatever size the OS gave it. <!-- difference: ui/window-grows-back-after-display-change -->
+- **A window brought back from an unplugged monitor returns to it** when a screen of the same name
+  shows its old place again, unless someone moved it in between. Windows 11 does this itself for
+  windows it moved; Qt does not. <!-- difference: ui/window-returns-to-replugged-monitor -->
+- **Nothing is moved or resized while the OS reports no screens** (a locked or disconnected
+  session) or while the window is minimized (Windows reports it at -32000,-32000). <!-- difference: ui/window-untouched-without-screens -->
+- **The Live window comes back from an unplugged monitor** too, to the middle of the primary
+  screen, as the main window does. <!-- difference: ui/other-windows-brought-back -->
+- **Columns squeezed by a narrow window come back.** A side column keeps its own width
+  (`dock::PanelDock::column_widths`): a window narrower than the columns squeezes them only for as
+  long as it is narrow, and they are as wide as before when it widens, as a QSplitter column with no
+  stretch keeps its width. A column dragged meanwhile keeps where it was
+  dropped (within its minimum). <!-- difference: ui/columns-come-back-after-narrow-window -->
+- **A new window's frame is fitted inside the work area.** The window shrinks so that its frame
+  (title bar and borders) fits, not only its inside, and a window that opens past the right or
+  bottom edge (Windows' default spot, 488,488 at 250%) is moved in, once after it opens and once
+  after each display change. Later, as `constrainToScreen`, only the top and left edges are
+  enforced. `constrainToScreen` caps only the inside (`QWidget::size`), so the C++ frame can run
+  over the task bar; Qt centres a new window only when it fits. <!-- difference: ui/new-window-frame-fitted-work-area -->
+- **Not tested on real hardware here:** a GPU driver reset or an OpenGL context lost across a
+  Remote Desktop switch. eframe's glow renderer does not recreate a lost context; Windows 10 and
+  later keep the session's GPU context across RDP, which is what the port relies on. <!-- difference: ui/gl-context-across-rdp (no test: needs a Windows RDP session and a GPU) -->
 - **Panel heights are fitted to the work area of the window's screen**, as
   `availableScreenHeight` does. Before the first frame that is the primary
   screen's; if the window opens on another screen, the layout is fitted
@@ -369,11 +428,13 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
 - **A Shell Command item set to wait blocks the window** until its program
   ends or times out, as the original blocks its GUI thread on purpose. Item
   timers, GPI and OSC wait with it, as they did. <!-- difference: ui/shell-command-item-set-wait-blocks -->
-- **A Shell Command's output is what it wrote by the time it exits**, read
-  for up to 50 ms after the exit. Qt reads what is buffered at that moment.
-  A program it started that keeps the output pipe open (`cmd /c start ...`,
-  `sh -c "... &"`) holds neither the window nor the report. What that
-  program writes later is read and dropped, where Qt closes the pipe. <!-- difference: ui/shell-command-s-output-what-wrote -->
+- **A Shell Command's output is what it wrote by the time it exits.** When
+  the end is seen, what is waiting in the pipe is read at once and the pipe
+  is closed, as Qt's `_q_processDied` reads what is available before
+  `finished`. A program it started that keeps the output pipe open
+  (`cmd /c start ...`, `sh -c "... &"`) holds neither the window nor the
+  report, and gets a broken pipe at its next write. The reader thread lets
+  its end go within 50 ms (Qt closes it at once). <!-- difference: ui/shell-command-s-output-what-wrote -->
 - **The time triggers, watch folders and as-run log run on the clock while
   the window is hidden** (`OpsHost::background` from `App::logic`), and
   HTTP log lines are stamped when the reply arrives. <!-- difference: ui/time-triggers-watch-folders-run-log -->
@@ -404,7 +465,6 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   same moment. <!-- difference: ui/gateway-into-another-tab-after-call -->
 - **Linked clones are synced in the frame after a change** (`CoreRundownVm::sync_clones`),
   as the original queues the sync for the next pass of the event loop. <!-- difference: ui/linked-clones-synced-next-frame -->
-- **Simple Mode's invoke override is dropped**: the row's own invoke runs. <!-- difference: ui/simple-mode-s-invoke-override-dropped -->
 
 ## Accessibility (`src/a11y.rs`)
 
@@ -435,7 +495,6 @@ the servers. What differs:
   as in the original. <!-- difference: ui/preview-s-decoders-programs-they-killed -->
 - **The GPI box closes when its worker's last handle is let go**, rather than
   by a call: same moment in the order, same result. <!-- difference: ui/gpi-box-closes-when-worker-s -->
-- **The time it took is logged** (`Closing the client took N ms`, debug). <!-- difference: ui/time-took-logged -->
 
 ## Smoke-test hook (`src/smoke.rs`)
 
@@ -445,6 +504,16 @@ the servers. What differs:
   open and which servers are connected, then closes as through the window's
   close box. The C++ client has nothing like it; unset (always, outside the
   test) nothing changes. <!-- difference: ui/caspar-smoke-quit-file-closes-window -->
+
+## Visual sweep hook (`src/visual_areas.rs`)
+
+- **`CASPAR_VISUAL_AREAS` writes where the window's dialogs and menus are.**
+  Added for the visual sweep (`tests/visual/sweep`, item 372): Qt dialogs and
+  menus are windows of their own that the harness finds with xdotool; egui
+  draws them inside the one window. When the variable is set, the window
+  writes the rectangles of its visible egui areas to the file it names
+  whenever they change. The C++ client has nothing like it; unset (always,
+  outside the harness) nothing changes. <!-- difference: ui/caspar-visual-areas-writes-dialog-rects -->
 
 ## Watch folders (`src/host/triggers.rs`)
 
@@ -464,6 +533,10 @@ the servers. What differs:
   startup line's two numbers to the file it names, for the CI performance
   gates (`crates/caspar-perf-gates`, item 189). The C++ client has nothing
   like it; unset, nothing is written. <!-- difference: ui/caspar-perf-first-frame-file -->
+- **`CASPAR_PERF_MILESTONES_FILE`** (with `CASPAR_PERF_LIBRARY_CLIPS`)
+  makes the window add `servers_connected <ms>` and `library_listed <ms>`
+  to the file it names, for the cold-start gate (items 287). Unset, nothing
+  is written. <!-- difference: ui/caspar-perf-milestones-file -->
 
 ## Nothing blocks the window's thread (item 268, `docs/ui-thread.md`)
 

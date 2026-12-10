@@ -29,6 +29,12 @@ a tag that is not the version in `caspar-ui`'s `shell::version` (the port of
 `Version.h`), as `publish-build.ps1` did: a release whose binary reports an
 older build is offered again to every venue that installs it.
 
+Every build runs in the environment `packaging/reproducible-env.sh` prints, so
+the same commit gives the same packages anywhere; the Linux packages are built
+by `packaging/linux/build-release.sh` and checked by
+`packaging/linux/check-reproducible.sh` (see
+[docs/reproducible-builds.md](../docs/reproducible-builds.md)).
+
 Before anything is published, every package is installed on the newest runner
 of its OS, started headless against a fake CasparCG Server with a rundown,
 closed, and checked (exit code, log errors, database and logs in

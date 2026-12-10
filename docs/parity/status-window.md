@@ -17,7 +17,7 @@ merged. Fixes made in this pass are marked **FIXED**; what is still missing is l
 | Clear | label emptied, history kept, style back to normal | same |
 | Error styling | `isError`: `#ff4444` bold on the line, `#ff4444` in history | `important` / `is_error`: same colours (PR #157) |
 | Text | Qt rich text: `<span style='color: rgba(100,100,100,180);'>HH:mm:ss</span>  message` | `status_bar::shown_message` + `rich_text_plain`, checked against Qt by `oracle/status_bar` |
-| History | newest first, 10 kept, shown when expanded | same; the dock leaf grows while open (`dock::HeightFit`) |
+| History | newest first, 10 kept, shown when expanded | same; the panel grows while open (`dock::PanelDock::set_fixed_height`) |
 | Empty message | a real message: the line shows only the time, history gets an empty row | same (the file host no longer drops it) |
 
 The rule this audit enforces: **a C++ call with no timeout is 3000 ms in Rust, never 0.** Several Rust
@@ -178,3 +178,11 @@ Left to other threads:
 - Other `waits for ...` stand-ins still in the window: dragging between rundowns, dropping presets,
   stored data on a template row, rundown tab moves (`rundown_vm.rs`), Inspector Invoke/Update without a
   playout taker (`host/inspector.rs`). Menu commands and hotkey actions (`app.rs`): **removed** in item 200; every command and action has a handler, which `app::sweep_tests::every_command_and_action_has_a_handler` checks, and one added without a handler is a log warning, not a status line.
+
+## Through a show (item 412)
+
+[`status-show.md`](status-show.md) plays one scripted show on both clients and compares, step by step,
+what the status line shows and for how long, the window title and the tab titles, read over AT-SPI
+(`tools/acceptance/status-show.txt`, `tools/acceptance/surfaces.py`). Everything matches except the
+C++ client's FROZEN alarm on a clip that ended on its last frame (known issue 72), which the Rust client
+does not raise.

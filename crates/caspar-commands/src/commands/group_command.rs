@@ -239,13 +239,13 @@ impl GroupCommand {
 
     pub(crate) fn write_own(&self, writer: &mut XmlWriter) {
         writer.write_text_element("notes", &self.notes);
-        writer.write_text_element("autoplay", qt::bool_text(self.auto_play));
-        writer.write_text_element("loop", qt::bool_text(self.looping));
-        writer.write_text_element("autoloop", qt::bool_text(self.auto_loop));
-        writer.write_text_element("autoloopdelay", &qt::number_i32(self.auto_loop_delay));
+        writer.write_text_element("autoplay", text::bool_text(self.auto_play));
+        writer.write_text_element("loop", text::bool_text(self.looping));
+        writer.write_text_element("autoloop", text::bool_text(self.auto_loop));
+        writer.write_text_element("autoloopdelay", &self.auto_loop_delay.to_string());
         if self.treat_as_dropdown {
             writer.write_text_element("treatasdropdown", "true");
-            writer.write_text_element("dropdownindex", &qt::number_i32(self.dropdown_index));
+            writer.write_text_element("dropdownindex", &self.dropdown_index.to_string());
         }
         // Written only when on, so an untouched rundown gains nothing.
         if self.treat_as_shotbox {
@@ -253,11 +253,11 @@ impl GroupCommand {
         }
         // Only for a group that has watched a folder.
         if self.watch_enabled || !self.watch_seen.is_empty() {
-            writer.write_text_element("watchenabled", qt::bool_text(self.watch_enabled));
+            writer.write_text_element("watchenabled", text::bool_text(self.watch_enabled));
             writer.write_text_element("watchserver", &self.watch_server);
             writer.write_text_element("watchfolder", &self.watch_folder);
-            writer.write_text_element("watchchannel", &qt::number_i32(self.watch_channel));
-            writer.write_text_element("watchlayer", &qt::number_i32(self.watch_layer));
+            writer.write_text_element("watchchannel", &self.watch_channel.to_string());
+            writer.write_text_element("watchlayer", &self.watch_layer.to_string());
             writer.write_text_element(
                 "watchseen",
                 &caspar_common::watch_folder_rules::join_seen(&self.watch_seen),

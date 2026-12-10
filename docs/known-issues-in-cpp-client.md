@@ -68,6 +68,15 @@ Severity:
 | 52 | Duration | Degraded | The Duration (iNews) counter never counts down; its total reads `:00` | any item with a duration |
 | 53 | OSC | Degraded | On 59.94/29.97 channels the frame rate is read as 60000/30000, so end-of-clip AutoPlay waits for the clip's last report | any AutoPlay chain after a clip on a 59.94 or 29.97 channel |
 | 59 | DB | Degraded | A new database has no `DurationUnit` row: rows show a Duration in frames that plays in milliseconds | every new install, until the unit is chosen once |
+| 65 | Rundown | Degraded | A 2,000-item rundown takes 1.27 GB and 17-41 s to open; under full OSC an arrow key takes 216 ms to show, one in four over a second | large shows (many rows, many servers sending OSC) |
+| 66 | Recovery | Degraded | After a crash with ten rundowns open, the tenth recovered rundown is read over the ninth and the copies are deleted | ten tabs open at a crash |
+| 67 | Auto-save | Degraded | Every auto-save holds the window 430-500 ms with nine 2,000-item rundowns, even when nothing changed | large shows with auto-save on |
+| 55 | Auto-Loop | On-air | An item with Auto-Loop on starts looping to air as soon as the rundown is opened, before Play | opening any rundown with an Auto-Loop movie, still, template or group |
+| 68 | AMCP | Degraded | A refused `VERSION` makes the client save the server with two channels, channel 1's format `INFO` | a server that refuses `VERSION` |
+| 69 | AMCP | Minor | A refused listing turns the next listing's header into an item (a `CLS` refusal adds a template named `200 TLS OK`), and a refused `DATA LIST` never shows on the Server Status line | a server with a stale `_media` cache, or one refusing a listing |
+| 71 | Shadow | On-air | Route Video Layer sends shadow servers `PLAY <layer>-<layer>` on Play after Load | any loaded Route Video Layer row with a shadow server |
+| 73 | Preview | On-air | With PVW on, an auto-play group plays its later rows on program, and Stop leaves them there | F2 on an auto-play group in preview mode |
+| 74 | Preview | On-air | Load on the preview channel, then Play, sends a bare `PLAY` to an empty program layer | Shift+F3 then F2 on a media row |
 
 ## 1. AMCP: the client goes deaf to a server after a `400` reply
 
@@ -605,8 +614,8 @@ Severity:
   but the same for every second and every OS.
 - **Rust:** fires at each moment the clock shows the time, every second of the
   hour alike, on every OS (`caspar_common::time_trigger_rules`;
-  `crates/caspar-ops/DIFFERENCES.md`, "Daylight saving"). Asked nick whether
-  to fire once instead.
+  `crates/caspar-ops/DIFFERENCES.md`, "Daylight saving"). nick decided
+  (2026-12-10) to keep firing at both moments.
 
 ## 46. Time triggers: the skipped spring hour waits a day (kept)
 
@@ -902,7 +911,8 @@ Severity:
   once a second with no key pressed (seen in item 221, 2026-12-10).
 - **Fix in C++:** start the countdown in `autoLoopChanged` only when the
   item is playing, or not while reading properties.
-- **Rust:** the loop starts on Play (`crates/caspar-onair/DIFFERENCES.md`).
+- **Rust:** the loop starts on Play, kept by nick's choice (`crates/caspar-onair/DIFFERENCES.md`).
+
 ## 60. Command gateway: an exit followed by its own entrance crashes the client (suspected, unconfirmed)
 
 - **Status:** suspected from reading the source; the C++ client was not run.
@@ -963,6 +973,210 @@ Severity:
 - **Rust:** rows are moved, not copied: the timers run on and nothing is sent
   (`onair/moved-row-keeps-its-timers`). Found by the edit-on-air matrix
   (item 324, `crates/caspar-onair/tests/timeline_oracle/edits.rs`).
+## 64. Library: two servers with one name share one server-filter entry's meaning
+
+- **Where:** `DeviceManager::initialize` keeps servers in a `QMap` keyed by
+  name and emits `deviceAdded` for every Device row while filling it;
+  `DeviceFilterWidget::deviceAdded` names the first server (in the map's
+  UTF-16 order) with that row's address, and `getDeviceFilter` turns a
+  checked entry back into an address with `getDeviceModelByName`.
+- **Effect:** with two servers called the same (Settings allows it), the
+  server filter shows the name twice, but both entries mean the server added
+  last, so the first one's media cannot be picked on its own; it also stops
+  being a server for everything else keyed by name. Two servers at one
+  address show the first one's name twice. A row whose name sorts before
+  another's in the table but after it in UTF-16 (a name starting above
+  U+FFFF against one starting at U+E000-U+FFFF) is named after the other.
+- **Fix in C++:** key the servers by address (or refuse duplicate names in
+  Settings).
+- **Rust:** the server filter is built the same way
+  (`LibraryPanel::on_devices_at_start`), so a show file and an operator's
+  habits carry over; the duplicate-name refusal belongs with the Settings
+  decision. Found by the Library differential test (item 366).
+
+## 65. Large shows: a widget per rundown row, and a UI thread saturated by OSC
+
+- **Where:** `src/Widgets/Rundown/RundownTreeBaseWidget.cpp` (`readRundown`
+  and `pasteSelectedItems` make an `AbstractRundownWidget` per row, set with
+  `QTreeWidget::setItemWidget`); OSC is handled on the same UI thread.
+- **Effect:** in the stress show of work item 149 (2,000-item rundowns,
+  50,000 clips on eight servers, OSC at 50 Hz from each), each rundown takes
+  about 1.27 GB and 17 s to open (41 s once a few are open), so nine tabs
+  use 11.7 GB; the OSC stream alone keeps one core busy, and a Down arrow in
+  the rundown takes 216 ms to show (median), with one key in four waiting
+  over a second.
+- **Reproduce:** `python3 tools/perf/stress-compare.py --cpp <client>`
+  (`docs/performance-stress.md`).
+- **Fix in C++:** a model/view rundown (`QTreeView` with a delegate that
+  paints rows) instead of a widget per row; OSC parsing off the UI thread
+  with coalesced updates.
+- **Rust:** paints only the rows on screen from a plain model and rebuilds
+  a tab's rows only when they change: about 320 MB for ten such rundowns,
+  opened in about 3 s, an arrow key handled within 17 ms (median, 35 ms
+  p95).
+
+## 66. Recovery: with a full window the last rundown is lost
+
+- **Where:** `MainWindow::offerAutoSaveRecovery`. Each copy fires a
+  `NewRundownEvent` and is read into `activeTreeWidget()`; the copies are
+  deleted afterwards with `RundownWidget::clearAutoSaves()`.
+- **Effect:** the window holds ten tabs. After a crash with ten rundowns
+  open, the empty start tab plus nine recovered ones fill it, so the tenth
+  `NewRundownEvent` opens nothing and the tenth copy is read over the ninth
+  recovered rundown. Both are gone once the copies are deleted: one of the
+  ten rundowns is lost, with no message.
+- **Fix in C++:** check that a tab was opened before reading into it, and
+  read into the empty start tab first; keep a copy that was not opened.
+- **Rust:** reads a copy into an empty untitled tab when the window is full
+  (`ui/recovery-fills-the-empty-tab`). The nightly stress workflow kills the
+  window with ten 2,000-item rundowns open and checks that all ten come back
+  exactly (`stress_show --crash` / `--recover`). Found by item 288.
+
+## 67. Auto-save: every tick freezes the window to serialise every rundown
+
+- **Where:** `RundownWidget::autoSaveTick` calls
+  `RundownTreeWidget::writeAutoSaveCopy` for every tab on the GUI thread;
+  each serialises its whole rundown to compare it with the last copy.
+- **Effect:** with nine 2,000-item rundowns open, each auto-save holds the
+  window (and with it keys, hotkeys and OSC triggers) for 430 ms when
+  nothing changed and 500 ms when every rundown is written
+  (`oracle/stress_probe`).
+- **Fix in C++:** remember whether the rundown changed since the last copy
+  (the undo stack's clean index) instead of serialising it, and write the
+  copy on another thread.
+- **Rust:** copies two tabs' rows a frame and serialises, compares and
+  writes them on an "auto-save" thread: input is handled within 11 ms
+  (p95) while ten such rundowns are saved (`ui/auto-save-on-another-thread`). Found by
+  item 288.
+## 68. AMCP: a refused VERSION rewrites the server's channels
+
+- **Where:** issue 2's missing `resetDevice()` (`CasparDevice.cpp:681-692`),
+  then `CasparDevice.cpp:757-760` and `LibraryManager::infoChanged`
+  (`src/Core/LibraryManager.cpp:123-131`).
+- **Effect:** on connect the client asks `VERSION SERVER` then `INFO`. When
+  `VERSION` is refused, the `INFO` reply is read with the refusal in front
+  of it, so the `INFO` handler drops the refusal as "the header" and reads
+  `200 INFO OK` as channel 1. The server is saved with one channel too many
+  and channel 1's format `INFO` (`Device.Channels` 2,
+  `ChannelFormats` `INFO,1080i5000` for a one-channel server), every lookup of
+  that format logs `QSqlQuery::value: not positioned on a valid record`, and
+  the refusal stays on the Server Status line although the listings that
+  follow succeed. It is put right at the next connect whose `VERSION` is
+  answered.
+- **Reproduce:** `oracle/server_errors` (block "only VERSION answered with
+  501"), or any fake server that answers `VERSION SERVER` with
+  `404 VERSION ERROR`; then `SELECT Channels, ChannelFormats FROM Device`.
+- **Fix in C++:** issue 2's `resetDevice()`.
+- **Rust:** every reply is read as itself (`amcp/parser-resets-after-failed-reply`);
+  the channels are not touched and the line clears when the next listing
+  comes in (docs/parity/server-errors.md).
+
+## 69. AMCP: a refused listing turns the next listing's header into an item
+
+- **Where:** as issue 68, in the `CLS`, `TLS`, `DATA LIST` and
+  `THUMBNAIL LIST` handlers (`CasparDevice.cpp:693-822`), which each drop the
+  first line as the header.
+- **Effect:** after a refused listing the next one's header becomes its first
+  item. A server with a stale `_media` cache (`501 CLS FAILED`, the case the
+  Server Status advice was written for) gives the Library a template named
+  `200 TLS OK`, kept in the database until `TLS` is next answered. After a
+  refused `DATA LIST` the next reply is the `THUMBNAIL LIST`, whose handler
+  splits `200 THUMBNAIL LIST OK` and reads past the end of the parts
+  (`.at(1)`), and the `DATA LIST` refusal never shows on the Server Status
+  line (seen in the capture; the path from one to the other was not traced).
+- **Reproduce:** `oracle/server_errors`, blocks "only CLS/DATA answered with
+  501".
+- **Fix in C++:** issue 2's `resetDevice()`.
+- **Rust:** listings are read as themselves and a refused `DATA LIST` is shown
+  like any other refusal (docs/parity/server-errors.md).
+## 70. Preview: full-range clips show too much red and too little blue
+
+- **Where:** Qt Multimedia, `qvideotexturehelper.cpp` `colorMatrix()` (6.5.3,
+  and still in Qt's development branch, December 2026): the full-range BT.601
+  matrix has red 1.772 and blue 1.42 times the colour difference where the
+  standard has 1.402 and 1.772, and green weights of -0.1646/-0.57135 for
+  -0.344/-0.714; full-range BT.2020's green is off the same way.
+  `QVideoFrame::toImage()` uses it, and `PreviewWidget` draws that image.
+- **Effect:** every MJPEG or other full-range (`yuvj`) clip in the Preview
+  panel has red about 18 % too strong and blue about 18 % too weak. Video-range
+  clips (almost all broadcast material) are right.
+- **Fix in C++:** not in the client: Qt's bug. Converting the frame itself
+  (`QVideoFrame::map()` and the standard matrix) would avoid it.
+- **Rust:** matches the C++ client's colours on purpose
+  (`media::picture::qt_full_range_mix`), so both clients' previews look the
+  same; dropping the mix gives the correct colours. Found by item 393
+  ([docs/visual/video-drawing.md](visual/video-drawing.md)).
+## 72. A clip that ends on its last frame raises the FROZEN alarm
+
+- **Where:** `RundownMovieWidget::updateOscWidget` sets
+  `fileModel.setTotalTime(0)` (with the name, time and frame rate) every time
+  it has used a full set of OSC values, and `checkFrozen` passes
+  `fileModel.getTotalTime()` to `FrozenRules::isFrozen`.
+- **Effect:** the rule's "not at its end, where a clip that has finished holds
+  its last frame" never applies, because the total it sees is 0 almost all
+  the time. Three seconds after every clip that ends without another item
+  taking its layer, the row shows FROZEN, the status line shows
+  `FROZEN: <clip> on <server> channel <n> has not moved for three seconds`
+  in red for 8 s, and the channel's lock button flashes `!` in Server Status.
+  A reload of the rundown raises it again. Seen in the status bar show
+  (`tools/acceptance/status-show.txt`, item 412) with the fake server holding
+  the last frame as a 2.x server does.
+- **Fix in C++:** keep the last reported total for the frozen check (a
+  `lastTotal` member set in `timeSubscriptionReceived` next to `lastTime`,
+  passed to `isFrozen` instead of `fileModel.getTotalTime()`).
+- **Rust:** keeps the last reported total (`FrozenWatch::total`), so a
+  finished clip does not alarm (`onair/finished-clip-is-not-frozen`).
+## 71. Shadow servers: Route Video Layer plays the wrong channel after a Load
+
+- **Where:** `RundownRouteVideolayerWidget::executePlay`
+  (`RundownRouteVideolayerWidget.cpp:340`) sends each shadow server
+  `deviceShadow->play(getVideolayer(), getVideolayer())`: the video layer
+  where the channel belongs. The item's own server gets
+  `play(getChannel(), getVideolayer())`.
+- **Effect:** a Route Video Layer row that was loaded (F3) and then played
+  (F2) plays layer 49 of channel 2 on the main server but sends the backup
+  `PLAY 49-49`, which a server with fewer channels refuses and one with
+  enough channels plays on the wrong one. Route Channel does not have it.
+- **Reproduce:** a shadow server, a Route Video Layer row on layer 49; Load,
+  then Play. `oracle/playout_window/build.sh <client> playout_window_pvw`
+  records it (`shadow: PLAY 49-49`).
+- **Fix in C++:** `deviceShadow->play(this->command.getChannel(), this->command.getVideolayer())`.
+- **Rust:** fixed: every server gets `PLAY <channel>-<layer>`
+  (`playout/route-videolayer-shadow-play-after-load`). Found by item 160.
+
+## 73. Preview mode: an auto-play group plays all but its first row on program
+
+- **Where:** `RundownTreeWidget::executeCommand` sets the channel override
+  (`applyPreviewOverride`) on the row it plays; `autoPlayRundownItem` hands
+  over to the next row without it.
+- **Effect:** with PVW on (Ctrl+P), F2 on an auto-play group of three stills
+  plays the first on the preview channel (`PLAY 2-71`) and the next two on
+  program (`PLAY 1-72`, `PLAY 1-73`): a check on preview goes to air. F1
+  then stops all three on the preview channel (`STOP 2-71..2-73`), so the two
+  on air stay. A looping group's second row likewise plays on program every
+  round.
+- **Reproduce:** `oracle/playout_window/build.sh <client> playout_window_pvw`,
+  the "Auto-play group" and "Looping auto-play group" timing rows.
+- **Fix in C++:** apply the override to each row `autoPlayRundownItem` plays
+  when the chain was started with the redirect.
+- **Rust:** fixed (`rundown/pvw-auto-play-chain-stays-on-preview`). Found by
+  item 160.
+
+## 74. Preview mode: Load on preview, then Play, plays nothing
+
+- **Where:** the media widgets (`RundownStillWidget::executePlay` and the
+  others with a `loaded` flag) remember that they were loaded, not on which
+  channel.
+- **Effect:** Shift+F3 (Load with the preview modifier) sends
+  `LOADBG 2-10 "IMAGE"`; F2 then clears the preview layer (`CLEAR 2-10`) and
+  sends a bare `PLAY 1-10` to program, where nothing was loaded: the take
+  shows nothing, on the main server and the backup.
+- **Reproduce:** `oracle/playout_window/build.sh <client> playout_window_more`,
+  any media row's `keyheld shift F3` then `key F2`.
+- **Fix in C++:** remember the channel of the Load, and send the full `PLAY`
+  when the Play goes to another channel.
+- **Rust:** fixed (`playout/play-after-load-on-another-channel-sends-full-play`).
+  Found by item 160.
 
 ## Kept up to date
 
