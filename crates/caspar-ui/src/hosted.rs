@@ -118,8 +118,6 @@ pub struct HostedPanels {
     pub media: crate::host::preview::MediaPanels,
     /// View > Compact View as last handed to the rundown.
     pub shell_compact: bool,
-    /// The Inspector and Simple Mode inspector, on the hosted rundown.
-    pub inspector: crate::host::inspector::InspectorHosting,
     /// Shotbox, Trigger Banks, Simple Mode and the show-operation dialogs
     /// (`caspar-ops`).
     pub ops: crate::host::ops::OpsHost,
@@ -128,6 +126,8 @@ pub struct HostedPanels {
     pub sheets: crate::host::sheets::HostedSheets,
     /// The Action panel under the rundown, hidden as in the original.
     pub action: crate::host::action::HostedAction,
+    /// The Inspector and Simple Mode inspector, on the hosted rundown.
+    pub inspector: crate::host::inspector::InspectorHosting,
 }
 
 fn collapsed(config: &Config, id: &str) -> bool {
@@ -201,12 +201,12 @@ impl HostedPanels {
             ndi: crate::ndi::panel(config, safe_start),
             media: crate::host::preview::MediaPanels::new(config, services, safe_start),
             shell_compact: false,
-            inspector: crate::host::inspector::InspectorHosting::new(),
             ops: crate::host::ops::OpsHost::new(config, services, safe_start),
             sheets: crate::host::sheets::HostedSheets::new(services),
             action: crate::host::action::HostedAction::new(crate::theme::Theme::from_config(
                 config.get("Theme"),
             )),
+            inspector: crate::host::inspector::InspectorHosting::new(),
         }
     }
 
