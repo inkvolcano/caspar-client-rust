@@ -36,6 +36,10 @@
 //!
 //! Everything else comes back as [`Event`]s for the panels.
 
+// Item 321: a new variant of an event or effect enum must be handled or
+// named as ignored here, never fall into a `_` arm.
+#![deny(clippy::wildcard_enum_match_arm)]
+
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -291,6 +295,10 @@ enum Listens {
 
 impl Listens {
     /// What `item` listens for, if anything.
+    #[allow(
+        clippy::wildcard_enum_match_arm,
+        reason = "item types, not events: only movie, audio and recorder rows listen"
+    )]
     fn of(item: &caspar_onair::PlayItem) -> Option<Listens> {
         match item {
             caspar_onair::PlayItem::Movie(_) => Some(Listens::Movie),
@@ -758,9 +766,19 @@ impl OnAirHost {
                     ControlEffect::ExecutePlayoutCommand(_)
                     | ControlEffect::RundownGoTo { .. }
                     | ControlEffect::StopAllAutoLoops => self.shot_requests.push(effect),
-                    effect => {
+                    effect @ ControlEffect::GpoTrigger { .. }
+                    | effect @ ControlEffect::Osc(_)
+                    | effect @ ControlEffect::HttpGet { .. }
+                    | effect @ ControlEffect::HttpPost { .. }
+                    | effect @ ControlEffect::ShellRun(_)
+                    | effect @ ControlEffect::ShellKill
+                    | effect @ ControlEffect::Statusbar(_)
+                    | effect @ ControlEffect::LogResponse { .. } => {
                         events.extend(self.local_control(Owner::Shot(item), outside, &effect))
                     }
+                    // Ignored: the engine turns it into
+                    // `Output::ChannelCleared` (below).
+                    ControlEffect::ChannelCleared { .. } => {}
                 },
                 Output::TimerFailed { message, .. } => {
                     events.push(Event::Fault {
@@ -831,7 +849,13 @@ impl OnAirHost {
                         on,
                     });
                 }
-                _ => {}
+                // Ignored: the row's own displays and the autoplay hand-over
+                // belong to a rundown the copy is not in.
+                Output::AutoPlay { .. }
+                | Output::GroupPlay { .. }
+                | Output::MarkUsed { .. }
+                | Output::Progress { .. }
+                | Output::Recording { .. } => {}
             }
         }
         events
@@ -875,7 +899,8 @@ impl OnAirHost {
                         }
                     }
                 }
-                _ => {}
+                // Passed on to the window as they are.
+                Event::Rundown(_) | Event::Item(_) | Event::Fault { .. } => {}
             }
             out.push(event);
         }
@@ -922,12 +947,28 @@ impl OnAirHost {
                 // F10, F11, F12).
                 Control::PassOnThen(events)
             }
-            effect => Control::Done(self.local_control(Owner::Row(item), outside, effect)),
+            effect @ ControlEffect::GpoTrigger { .. }
+            | effect @ ControlEffect::Osc(_)
+            | effect @ ControlEffect::HttpGet { .. }
+            | effect @ ControlEffect::HttpPost { .. }
+            | effect @ ControlEffect::ShellRun(_)
+            | effect @ ControlEffect::ShellKill
+            | effect @ ControlEffect::Statusbar(_)
+            | effect @ ControlEffect::LogResponse { .. } => {
+                Control::Done(self.local_control(Owner::Row(item), outside, effect))
+            }
+            // The engine turns it into `Output::ChannelCleared`; it never
+            // comes out as a control effect.
+            ControlEffect::ChannelCleared { .. } => Control::Done(Vec::new()),
         }
     }
 
     /// The control effects that need no rundown: GPO, OSC, HTTP, programs,
     /// status lines and the HTTP log, for a row or a Shotbox copy.
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a Shell Command row with Wait for finish blocks the window on purpose, as the original blocks its GUI thread; without it the program runs on and is polled"
+    )]
     fn local_control(
         &mut self,
         owner: Owner,
@@ -997,9 +1038,10 @@ impl OnAirHost {
                 let _inside = runtime.enter();
                 // The reply is logged by the request itself; its handle is
                 // not needed.
-                drop(match effect {
-                    ControlEffect::HttpGet { .. } => request.send_get(url, &query),
-                    _ => request.send_post(url, &query),
+                drop(if matches!(effect, ControlEffect::HttpGet { .. }) {
+                    request.send_get(url, &query)
+                } else {
+                    request.send_post(url, &query)
                 });
                 Vec::new()
             }
@@ -1260,7 +1302,19 @@ fn playout_events(item: ItemId, effects: Vec<caspar_playout::Effect>) -> Vec<Eve
             caspar_playout::Effect::Control(effect) => {
                 Some(Event::Item(Output::Control { item, effect }))
             }
-            _ => None,
+            // Ignored: a program's end reports only control effects (its
+            // status line and HTTP log entry); the item's timers and sends
+            // are the engine's, which made them already.
+            caspar_playout::Effect::Send(_)
+            | caspar_playout::Effect::Cancel(_)
+            | caspar_playout::Effect::SchedulePlayAndStop { .. }
+            | caspar_playout::Effect::ScheduleUpdate { .. }
+            | caspar_playout::Effect::AutoLoopRestart { .. }
+            | caspar_playout::Effect::AutoLoopStop
+            | caspar_playout::Effect::FireAutoPlay
+            | caspar_playout::Effect::MarkUsed
+            | caspar_playout::Effect::StartProgress { .. }
+            | caspar_playout::Effect::StopProgress => None,
         })
         .collect()
 }
@@ -1340,7 +1394,9 @@ fn message(part: Part, arguments: &[OscValue]) -> Option<Heard> {
         // `toDouble()` of the first value: the consumer sends one.
         Part::RecorderFps => R::FramesPerSecond(at(0)?.to_double()),
         Part::RecorderPath => R::Path(at(0)?.to_qstring()),
-        layer => return layer_message(layer, arguments).map(Heard::Layer),
+        layer @ (Part::Time | Part::Clip | Part::Fps | Part::Name | Part::Loop | Part::Paused) => {
+            return layer_message(layer, arguments).map(Heard::Layer)
+        }
     }))
 }
 

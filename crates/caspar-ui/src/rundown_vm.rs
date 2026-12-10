@@ -11,6 +11,10 @@
 //! "The rundown" below (`rundown()`, `edit()`, `path()`) is the active
 //! one: the current tab of the focused pane.
 
+// Item 321: a new variant of an event or effect enum must be handled or
+// named as ignored here, never fall into a `_` arm.
+#![deny(clippy::wildcard_enum_match_arm)]
+
 use std::collections::HashMap;
 
 use caspar_commands::item_factory::{FactorySettings, LibraryItem};
@@ -26,6 +30,8 @@ use caspar_panel_rundown::model::{
 };
 use caspar_panel_rundown::RundownViewModel;
 use caspar_panel_status::osc_time::OscTime;
+
+use crate::tab_item::TabItem;
 use caspar_rundown::{
     ActionSource, Effect, Host, Item, ItemId, PasteOptions, Place, PlayoutType, Rundown,
     RundownCommand, TriggerBanks,
@@ -228,7 +234,7 @@ pub struct CoreRundownVm {
     /// The exit each gateway entrance highlights and when that was worked
     /// out: a time condition is checked again only every
     /// `GatewayRecheckSeconds` (`conditionTimer`).
-    gateway_shown: std::cell::RefCell<HashMap<(TabId, ItemId), GatewayShown>>,
+    gateway_shown: std::cell::RefCell<HashMap<TabItem, GatewayShown>>,
     /// The missing-media scan's warning per row (`MissingMediaScanner::mark`),
     /// by tab and row id, until the next scan of that tab.
     missing: HashMap<TabId, HashMap<u64, String>>,
@@ -317,7 +323,7 @@ struct RowEnv<'a> {
     tab: TabId,
     osc: Option<&'a HashMap<ItemId, OscTime>>,
     audio: Option<&'a HashMap<ItemId, (AudioTime, i64)>>,
-    gateways: &'a std::cell::RefCell<HashMap<(TabId, ItemId), GatewayShown>>,
+    gateways: &'a std::cell::RefCell<HashMap<TabItem, GatewayShown>>,
     fire_at: Option<&'a HashMap<ItemId, caspar_panel_rundown::model::FireAt>>,
     now: std::time::Instant,
     recheck: std::time::Duration,
@@ -799,9 +805,21 @@ impl CoreRundownVm {
             .map_or_else(|| NEW_RUNDOWN.to_string(), |t| t.text().to_string())
     }
 
+    /// The row `at` names, while its tab is open and the row is in it.
+    pub fn item(&self, at: TabItem) -> Option<&caspar_rundown::Item<Cmd>> {
+        Some(&self.rundown_of(at.tab)?.tree().get(at.item)?.item)
+    }
+
+    /// Whether `at` names a row of an open tab.
+    pub fn contains(&self, at: TabItem) -> bool {
+        self.rundown_of(at.tab)
+            .is_some_and(|r| r.tree().contains(at.item))
+    }
+
     /// Marks a row the on-air engine dropped after an error (STOPPED badge).
-    pub fn mark_stopped(&mut self, tab: TabId, id: ItemId, text: String) {
-        if self.rundown_of(tab).is_some_and(|r| r.tree().contains(id)) {
+    pub fn mark_stopped(&mut self, at: TabItem, text: String) {
+        let TabItem { tab, item: id } = at;
+        if self.contains(at) {
             self.stopped.entry(tab).or_default().insert(id, text);
             self.stale.insert(tab);
             self.rebuild();
@@ -830,10 +848,10 @@ impl CoreRundownVm {
     }
 
     /// `setFrozen(on)`: the row's FROZEN badge.
-    pub fn set_frozen(&mut self, tab: TabId, id: ItemId, on: bool) {
+    pub fn set_frozen(&mut self, at: TabItem, on: bool) {
+        let TabItem { tab, item: id } = at;
         let changed = if on {
-            self.rundown_of(tab).is_some_and(|r| r.tree().contains(id))
-                && self.frozen.entry(tab).or_default().insert(id)
+            self.contains(at) && self.frozen.entry(tab).or_default().insert(id)
         } else {
             self.frozen.get_mut(&tab).is_some_and(|f| f.remove(&id))
         };
@@ -849,14 +867,14 @@ impl CoreRundownVm {
     /// Settings > Disable in and out points hides the two points.
     pub fn movie_progress(
         &mut self,
-        tab: TabId,
-        id: ItemId,
+        at: TabItem,
         update: &caspar_onair::MovieOscUpdate,
         now_ms: i64,
     ) {
-        if !self.rundown_of(tab).is_some_and(|r| r.tree().contains(id)) {
+        if !self.contains(at) {
             return;
         }
+        let TabItem { tab, item: id } = at;
         let settings = &self.settings;
         let osc = self
             .osc_times
@@ -1148,7 +1166,7 @@ impl CoreRundownVm {
     /// Frozen rows whose row or tab is gone, dropped from the set: a row
     /// deleted while frozen must not stay frozen (`FrozenOutputs` forgets a
     /// destroyed widget).
-    pub fn take_gone_frozen(&mut self) -> Vec<(TabId, ItemId)> {
+    pub fn take_gone_frozen(&mut self) -> Vec<TabItem> {
         if self.frozen.values().all(|f| f.is_empty()) {
             return Vec::new();
         }
@@ -1157,13 +1175,13 @@ impl CoreRundownVm {
             let rundown = self.workspace.tab(*tab).map(|t| &t.rundown);
             for id in rows {
                 if !rundown.is_some_and(|r| r.tree().contains(*id)) {
-                    gone.push((*tab, *id));
+                    gone.push(TabItem::new(*tab, *id));
                 }
             }
         }
-        for (tab, id) in &gone {
-            if let Some(rows) = self.frozen.get_mut(tab) {
-                rows.remove(id);
+        for at in &gone {
+            if let Some(rows) = self.frozen.get_mut(&at.tab) {
+                rows.remove(&at.item);
             }
         }
         self.frozen.retain(|_, rows| !rows.is_empty());
@@ -1755,6 +1773,10 @@ impl CoreRundownVm {
             .find(|id| id.raw() == view.0)
     }
 
+    #[allow(
+        clippy::wildcard_enum_match_arm,
+        reason = "command types, not events: only some types have this field"
+    )]
     fn row(rundown: &Rundown<Cmd>, id: ItemId, env: &RowEnv<'_>) -> RundownItem {
         let tree = rundown.tree();
         let node = tree.node(id);
@@ -1863,7 +1885,7 @@ impl CoreRundownVm {
                 );
                 shown_exit(
                     &mut env.gateways.borrow_mut(),
-                    (env.tab, id),
+                    TabItem::new(env.tab, id),
                     signature,
                     selected_exit,
                     env.now,
@@ -2138,7 +2160,19 @@ impl CoreRundownVm {
                     .push(crate::menu::Command::InsertRepositoryChanges);
                 return;
             }
-            _ => {}
+            // Done on the rundown below.
+            KeyCommand::Remove
+            | KeyCommand::ToggleDisable
+            | KeyCommand::Group
+            | KeyCommand::Ungroup
+            | KeyCommand::MoveUp
+            | KeyCommand::MoveDown
+            | KeyCommand::MoveOutOfGroup
+            | KeyCommand::MoveIntoGroup
+            | KeyCommand::Collapse
+            | KeyCommand::Expand
+            | KeyCommand::GoToTop
+            | KeyCommand::GoToBottom => {}
         }
         let Some(r) = self.rundown_of_mut(tab) else {
             return;
@@ -2165,7 +2199,13 @@ impl CoreRundownVm {
             }
             KeyCommand::GoToTop => r.select_edge_item(false),
             KeyCommand::GoToBottom => r.select_edge_item(true),
-            _ => {}
+            // Done above, before the rundown was borrowed.
+            KeyCommand::ApplyRepositoryChanges
+            | KeyCommand::Duplicate
+            | KeyCommand::Copy
+            | KeyCommand::PasteAsLinkedClones
+            | KeyCommand::Paste
+            | KeyCommand::Cut => {}
         }
     }
 
@@ -2195,7 +2235,21 @@ impl CoreRundownVm {
                 }
                 return;
             }
-            _ => {}
+            // Done on the rundown below.
+            ContextCommand::Ungroup
+            | ContextCommand::MarkAsUsed
+            | ContextCommand::MarkAsUnused
+            | ContextCommand::MarkAllAsUsed
+            | ContextCommand::MarkAllAsUnused
+            | ContextCommand::CreateLinkedClone
+            | ContextCommand::UnlinkClone
+            | ContextCommand::AbsorbTransforms
+            | ContextCommand::ExtractTransforms
+            | ContextCommand::AddGatewayExit
+            | ContextCommand::Colorize(_)
+            | ContextCommand::SetAutoLoop(_)
+            | ContextCommand::SetAutoLoopDelay(_)
+            | ContextCommand::Remove => {}
         }
         let Some(r) = self.rundown_of_mut(tab) else {
             return;
@@ -2248,7 +2302,13 @@ impl CoreRundownVm {
             ContextCommand::SetAutoLoopDelay(seconds) => {
                 r.set_selected_auto_loop_delay(seconds);
             }
-            _ => {}
+            // Done above, before the rundown was borrowed.
+            ContextCommand::AddItem(_)
+            | ContextCommand::Group
+            | ContextCommand::CopyProperties
+            | ContextCommand::PasteProperties
+            | ContextCommand::PastePropertiesNoData
+            | ContextCommand::SaveAsPreset => {}
         }
     }
 
@@ -2655,8 +2715,8 @@ struct GatewayShown {
 /// (`RundownCommandGatewayWidget::rebuildExitButtons` and its
 /// `conditionTimer`).
 fn shown_exit(
-    shown: &mut HashMap<(TabId, ItemId), GatewayShown>,
-    key: (TabId, ItemId),
+    shown: &mut HashMap<TabItem, GatewayShown>,
+    key: TabItem,
     signature: String,
     fresh: String,
     now: std::time::Instant,
@@ -3064,16 +3124,16 @@ mod tests {
                 .map(|row| row.frozen)
                 .collect()
         };
-        vm.set_frozen(tab, ids[1], true);
+        vm.set_frozen(TabItem::new(tab, ids[1]), true);
         assert_eq!(frozen(&vm), [false, true]);
-        vm.set_frozen(tab, ids[1], false);
+        vm.set_frozen(TabItem::new(tab, ids[1]), false);
         assert_eq!(frozen(&vm), [false, false]);
         assert!(vm.take_gone_frozen().is_empty());
 
-        vm.set_frozen(tab, ids[0], true);
+        vm.set_frozen(TabItem::new(tab, ids[0]), true);
         vm.rundown_of_mut(tab).unwrap().tree_mut().remove(ids[0]);
         vm.settle();
-        assert_eq!(vm.take_gone_frozen(), [(tab, ids[0])]);
+        assert_eq!(vm.take_gone_frozen(), [TabItem::new(tab, ids[0])]);
         assert!(vm.take_gone_frozen().is_empty());
     }
 
@@ -3083,7 +3143,7 @@ mod tests {
         let tab = vm.active_tab().unwrap();
         let ids = vm.rundown().tree().all();
         let (a, b) = (ids[0], ids[1]);
-        vm.mark_stopped(tab, a, "Stopped after an error".into());
+        vm.mark_stopped(TabItem::new(tab, a), "Stopped after an error".into());
         let stopped = |vm: &CoreRundownVm| -> Vec<Option<String>> {
             vm.view().panes[0].tabs[0]
                 .items
@@ -4037,7 +4097,7 @@ mod tests {
         let tab = vm.active_tab().unwrap();
         let ids = vm.rundown().tree().all();
         // Settings > Count video progress down is on in a new database.
-        vm.movie_progress(tab, ids[1], &progress(7.0), 1_000);
+        vm.movie_progress(TabItem::new(tab, ids[1]), &progress(7.0), 1_000);
         let shown = playback(&vm);
         assert_eq!(shown[0], None);
         let b = shown[1].clone().expect("B plays");
@@ -4053,7 +4113,7 @@ mod tests {
         vm.set_settings(settings);
         // A display made before the change keeps its points setting, as
         // the original's row reads it once; a new one takes the new value.
-        vm.movie_progress(tab, ids[0], &progress(7.0), 1_000);
+        vm.movie_progress(TabItem::new(tab, ids[0]), &progress(7.0), 1_000);
         let a = playback(&vm)[0].clone().expect("A plays");
         assert_eq!(a.time_text, "00:00:05:00", "time played");
         assert_eq!(a.in_text, "00:00:02:00");
@@ -4065,7 +4125,7 @@ mod tests {
         let mut vm = vm_with(&["A"]);
         let tab = vm.active_tab().unwrap();
         let id = vm.rundown().tree().all()[0];
-        vm.movie_progress(tab, id, &progress(3.0), 1_000);
+        vm.movie_progress(TabItem::new(tab, id), &progress(3.0), 1_000);
         vm.tick_osc_times(1_400);
         assert!(playback(&vm)[0].is_some());
         assert!(vm.has_osc_times());
@@ -4134,7 +4194,7 @@ mod tests {
         use std::time::{Duration, Instant};
         let mut shown = HashMap::new();
         let vm = vm_with(&["Gateway"]);
-        let key = (vm.active_tab().unwrap(), vm.rundown().tree().all()[0]);
+        let key = TabItem::new(vm.active_tab().unwrap(), vm.rundown().tree().all()[0]);
         let t0 = Instant::now();
         let recheck = Duration::from_secs(30);
         let sig = || "Exit A\u{1f}Exit B\u{1e}Exit A\u{1e}true".to_string();

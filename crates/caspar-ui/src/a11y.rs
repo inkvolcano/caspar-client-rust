@@ -223,6 +223,10 @@ fn splitter_name(rect: egui::Rect, panes: &[(egui::Rect, String)]) -> String {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "tests may wait for the fake server"
+)]
 mod tests {
     use super::*;
     use crate::hosted::{HostedPanels, ShellHost};

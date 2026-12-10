@@ -37,6 +37,10 @@
 //!   the expected-row box reads through the Sheets panel's resolver; all are
 //!   linked once by `HostedPanels::new` ([`InspectorLinks`]).
 
+// Item 321: a new variant of an event or effect enum must be handled or
+// named as ignored here, never fall into a `_` arm.
+#![deny(clippy::wildcard_enum_match_arm)]
+
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{mpsc, Arc, Mutex};
@@ -647,6 +651,10 @@ type NdiAnswer = (Vec<String>, String);
 
 /// Runs a scanner fetch off the frame: on the window's runtime, or on a
 /// thread with a runtime of its own when the window has none.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "block_on runs on the fetch's own thread, never the window's"
+)]
 fn spawn_fetch(
     runtime: Option<&tokio::runtime::Handle>,
     task: impl std::future::Future<Output = ()> + Send + 'static,
@@ -687,6 +695,10 @@ const SCANNER_PORT_KEEP_MS: i64 = 60_000;
 
 /// `NdiSourceQuery::ask`: `NDI LIST` on the server's AMCP port, answered with
 /// the sources or why there are none.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "runs on the NDI query's own thread (see choose_ndi_source), never on the frame"
+)]
 pub fn ndi_list(address: &str, port: i32) -> (Vec<String>, String) {
     use std::io::{Read, Write};
     use std::net::{TcpStream, ToSocketAddrs};
@@ -778,6 +790,10 @@ pub fn ndi_list(address: &str, port: i32) -> (Vec<String>, String) {
 }
 
 /// `QAbstractSocket::errorString()` for the errors a query meets.
+#[allow(
+    clippy::wildcard_enum_match_arm,
+    reason = "io::ErrorKind is non_exhaustive"
+)]
 fn socket_error(e: &std::io::Error) -> String {
     use std::io::ErrorKind;
     match e.kind() {
@@ -1333,6 +1349,10 @@ impl InspectorHost for Bridge<'_, '_> {
         ))
     }
 
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a native file dialog; PR #291 (Keep playout running behind file dialogs) moves it off the frame"
+    )]
     fn choose_file(&mut self, title: &str, start: &str, filter: &str) -> Option<String> {
         let mut dialog = rfd::FileDialog::new().set_title(title);
         if !start.is_empty() {
@@ -1528,6 +1548,10 @@ fn fresh_database() -> Option<&'static caspar_db::Database> {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "tests may wait for threads, servers and clocks"
+)]
 mod tests {
     use super::*;
     use crate::config::Config;
@@ -1701,8 +1725,10 @@ mod tests {
             .ops
             .playout
             .push(crate::host::ops::OpsPlayout::Invoke {
-                tab: None,
-                item: template,
+                at: crate::tab_item::TabItem::new(
+                    hosted.rundown.model.active_tab().unwrap(),
+                    template,
+                ),
                 function: "next".into(),
             });
         hosted.ops_playout(None);
