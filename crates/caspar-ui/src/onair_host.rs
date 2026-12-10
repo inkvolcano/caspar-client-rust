@@ -674,6 +674,11 @@ impl OnAirHost {
                         });
                     }
                 }
+                // `fireAutoLoopCountdownEvent` from a copy's controller: the
+                // Activity panel lists it, as it does a rundown row's.
+                Output::AutoLoopCountdown(countdown) => {
+                    events.push(Event::Item(Output::AutoLoopCountdown(countdown)))
+                }
                 // A Shotbox Clear Output's `fireChannelClearedEvent`: the
                 // copies' own loops stopped; the rundowns hear it too.
                 Output::ChannelCleared {
