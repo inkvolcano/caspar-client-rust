@@ -49,7 +49,7 @@ pub struct AutoPlayQueue {
     /// The chain was started with the preview redirect (PVW): every row it
     /// hands over to plays on the preview channel too. The original sets the
     /// channel override on the first row only, so the rest went to program
-    /// (C++ known issue 66).
+    /// (C++ known issue 73).
     pub preview: bool,
 }
 

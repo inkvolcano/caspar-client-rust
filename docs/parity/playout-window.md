@@ -85,7 +85,7 @@ What it shows about the original, all matched by the Rust window except where a 
 - Taking a previewed row to program (Play Now from GPI after F8, or F2 after Shift+F3) clears its own
   preview layer first (`CLEAR 2-10`), on the item's server only.
 - After Shift+F3 (Load on the preview channel), F2 sends a bare `PLAY 1-10`, which plays nothing on
-  channel 1 because nothing was loaded there (C++ known issue 67). The Rust port sends the full
+  channel 1 because nothing was loaded there (C++ known issue 74). The Rust port sends the full
   `PLAY 1-10 "CG1080I50" ...` (`playout/play-after-load-on-another-channel-sends-full-play`); a
   template's `CG 1-12 PLAY 1` is left as the C++ sends it.
 - The first version of this scenario gave the server one channel format. A redirected action then
@@ -127,7 +127,7 @@ What it shows about the original, all matched by the Rust window:
 - Delays and durations in frames are counted at the preview channel's frame rate (the override
   changes `getChannel()`, and the widgets look up `channelFormats[channel - 1]`).
 - In an auto-play group only the first child is redirected; the next ones play on their own channel
-  (`PLAY 1-72`), and Stop then stops all of them on the preview channel (C++ known issue 66). The
+  (`PLAY 1-72`), and Stop then stops all of them on the preview channel (C++ known issue 73). The
   Rust port keeps the whole chain on the preview channel
   (`rundown/pvw-auto-play-chain-stays-on-preview`), so its delays count at 59.94 fps there too:
   Chain 2 and 3 play at +300 ms instead of +500 and +600 (the durations count as milliseconds in
@@ -138,10 +138,10 @@ What it shows about the original, all matched by the Rust window:
   (`LibraryManager` -> `updateDeviceChannelFormats` by address), so a shadow on the same address as
   its primary overwrites the primary's formats; this is why the shadow has an address of its own.
 - Route Video Layer, Play after Load, sends the shadow servers `PLAY <layer>-<layer>` (C++ known
-  issue 65), which plays on the wrong channel of a backup server. The Rust port sends the shadows the
+  issue 71), which plays on the wrong channel of a backup server. The Rust port sends the shadows the
   item's channel (`playout/route-videolayer-shadow-play-after-load`).
 
-The bugs the port fixes on purpose (issues 65 and 66 here, 67 in the scenario below) make the Rust
+The bugs the port fixes on purpose (issues 71 and 73 here, 74 in the scenario below) make the Rust
 window send other lines than the C++ client there. `rust.sh` therefore compares the Rust window with
 `oracle/playout_window/expected.py NAME < fixtures/NAME.transcript`: the C++ capture with each fixed
 line rewritten as the port sends it, one rule per difference id. A rule that changes nothing is an

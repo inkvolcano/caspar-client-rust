@@ -100,7 +100,7 @@ impl RouteVideolayer {
     pub fn execute_play(&mut self, ctx: &Context) -> Vec<Effect> {
         let c = &self.command;
         // The original sends the shadows `PLAY <layer>-<layer>` here
-        // (RundownRouteVideolayerWidget.cpp:340, C++ known issue 65); the port
+        // (RundownRouteVideolayerWidget.cpp:340, C++ known issue 71); the port
         // sends every server the item's channel.
         let content = if self.state.loaded_on(c.channel) {
             layer::play_loaded(c.channel, c.videolayer)

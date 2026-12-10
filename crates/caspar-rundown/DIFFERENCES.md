@@ -72,7 +72,7 @@ port's tests state the behaviour chosen here.
 - **An auto-play chain started on preview stays on preview.** With the
   preview redirect (PVW) the original sets the channel override on the
   chain's first row only, so the rows it hands over to play on program while
-  Stop stops them on preview (C++ known issue 66, on air). The queue
+  Stop stops them on preview (C++ known issue 73, on air). The queue
   remembers the redirect (`AutoPlayQueue::preview`) and every row it hands
   over to, or starts a loop with, plays on the preview channel; a chain
   started on program clears an override left from an earlier preview. <!-- difference: rundown/pvw-auto-play-chain-stays-on-preview -->

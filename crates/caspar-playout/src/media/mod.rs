@@ -173,7 +173,7 @@ impl PlayState {
     /// Whether a Play on `channel` can take what was loaded: only on the
     /// channel the Load went to. The original keeps a bare `loaded` flag, so
     /// a Load on the preview channel followed by a Play on program sent a
-    /// bare `PLAY` to an empty program layer (C++ known issue 67).
+    /// bare `PLAY` to an empty program layer (C++ known issue 74).
     pub(crate) fn loaded_on(&self, channel: i32) -> bool {
         self.loaded && self.loaded_channel == channel
     }

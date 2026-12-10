@@ -1126,7 +1126,7 @@ Severity:
   passed to `isFrozen` instead of `fileModel.getTotalTime()`).
 - **Rust:** keeps the last reported total (`FrozenWatch::total`), so a
   finished clip does not alarm (`onair/finished-clip-is-not-frozen`).
-## 65. Shadow servers: Route Video Layer plays the wrong channel after a Load
+## 71. Shadow servers: Route Video Layer plays the wrong channel after a Load
 
 - **Where:** `RundownRouteVideolayerWidget::executePlay`
   (`RundownRouteVideolayerWidget.cpp:340`) sends each shadow server
@@ -1144,7 +1144,7 @@ Severity:
 - **Rust:** fixed: every server gets `PLAY <channel>-<layer>`
   (`playout/route-videolayer-shadow-play-after-load`). Found by item 160.
 
-## 66. Preview mode: an auto-play group plays all but its first row on program
+## 73. Preview mode: an auto-play group plays all but its first row on program
 
 - **Where:** `RundownTreeWidget::executeCommand` sets the channel override
   (`applyPreviewOverride`) on the row it plays; `autoPlayRundownItem` hands
@@ -1162,7 +1162,7 @@ Severity:
 - **Rust:** fixed (`rundown/pvw-auto-play-chain-stays-on-preview`). Found by
   item 160.
 
-## 67. Preview mode: Load on preview, then Play, plays nothing
+## 74. Preview mode: Load on preview, then Play, plays nothing
 
 - **Where:** the media widgets (`RundownStillWidget::executePlay` and the
   others with a `loaded` flag) remember that they were loaded, not on which

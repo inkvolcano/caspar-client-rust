@@ -15,7 +15,7 @@ import sys
 
 
 def route_videolayer_shadow(steps):
-    """playout/route-videolayer-shadow-play-after-load (known issue 65): after
+    """playout/route-videolayer-shadow-play-after-load (known issue 71): after
     a Load, the shadows get `PLAY <channel>-<layer>`, not `PLAY <layer>-<layer>`."""
     changed = 0
     for _, lines in steps:
@@ -29,7 +29,7 @@ def route_videolayer_shadow(steps):
 
 
 def pvw_chain_on_preview(steps):
-    """rundown/pvw-auto-play-chain-stays-on-preview (known issue 66): with PVW
+    """rundown/pvw-auto-play-chain-stays-on-preview (known issue 73): with PVW
     on, the rows an auto-play group hands over to play on the preview channel
     (2) like its first row, not on channel 1."""
     changed = 0
@@ -43,7 +43,7 @@ def pvw_chain_on_preview(steps):
 
 
 def pvw_chain_delays_at_preview_rate(steps):
-    """rundown/pvw-auto-play-chain-stays-on-preview (known issue 66), timing:
+    """rundown/pvw-auto-play-chain-stays-on-preview (known issue 73), timing:
     on the preview channel the chain's delays count at its 59.94 fps, so
     Chain 2's 12-frame delay is 200 ms, not 480 ms at channel 1's 25 fps. Its
     durations are milliseconds (DurationUnit is not Frames): Chain 1 and 2

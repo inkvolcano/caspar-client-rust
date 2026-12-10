@@ -12,14 +12,14 @@
 
 - Route Video Layer, Play after Load: every server is sent
   `PLAY <channel>-<layer>`. The original sends the shadow servers
-  `PLAY <layer>-<layer>` (C++ known issue 65, on air: a backup never plays
+  `PLAY <layer>-<layer>` (C++ known issue 71, on air: a backup never plays
   the route). Found by the playout-window harness (`playout_window_pvw`;
   `oracle/playout_window/expected.py` lists the shadow lines that differ). <!-- difference: playout/route-videolayer-shadow-play-after-load -->
 - A Play after a Load takes what was loaded only on the channel the Load
   went to. After a Load on the preview channel (Shift+F3, the PVW redirect)
   a Play on the item's own channel sends the full `PLAY` with the media; the
   original keeps a bare loaded flag and sends a bare `PLAY` to an empty
-  program layer (C++ known issue 67). <!-- difference: playout/play-after-load-on-another-channel-sends-full-play -->
+  program layer (C++ known issue 74). <!-- difference: playout/play-after-load-on-another-channel-sends-full-play -->
 
 ## Original behaviour kept on purpose
 
