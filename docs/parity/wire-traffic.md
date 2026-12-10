@@ -100,10 +100,11 @@ attempt is two SYNs.
 | # | Difference | Now |
 |---|---|---|
 | 1 | Each attempt: C++ tries every address twice (`QAbstractSocketPrivate::_q_startConnecting`, "Try all addresses twice"), so a refused server sees two SYNs 1 ms apart every 5 s; Rust tried once | **Fixed**: `qtcompat::socket::connect_order`, used by `caspar-amcp` and `caspar-repository` |
-| 2 | AMCP socket: Rust set `TCP_NODELAY`; `QTcpSocket` leaves Nagle on (the original sets no socket option anywhere) | **Fixed**: Nagle on in `caspar-amcp` and `caspar-repository` |
+| 2 | AMCP and repository sockets: Rust set `TCP_NODELAY`; `QTcpSocket` leaves Nagle on (the original sets no socket option anywhere) | Repository: **fixed**, Nagle on. AMCP: kept as `amcp/tcp-nodelay` (pending nick's call): with Nagle a command written while an earlier one is unanswered waits for the server's ACK, up to its reply or delayed-ACK timer (40-200 ms), which would hold on-air commands. Same bytes and order either way. On loopback no hold shows (measured: 0.1 ms with a 100/300 ms slow reply), so the cost is only against a real server over the network |
 | 3 | HTTP sockets (`caspar-web`, the updater, the Sheets reads and relay): Rust set `TCP_NODELAY`, and reqwest's keepalive (first probe after 15 s, every 15 s, 3 probes, 30 s user timeout) or none; QNAM sets keepalive with the system's timings and leaves Nagle on (`QHttpNetworkConnectionChannel::_q_connected`, its `LowDelayOption` line is commented out) | **Fixed**: `caspar-web` switches keepalive on and leaves Nagle on; reqwest clients go through `qnam_sockets` (Nagle on, keepalive at 7200 s, no interval, count or user timeout) |
 | 4 | Through a proxy the update check's `CONNECT` head: C++ `Proxy-Connection: keep-alive`, `Host: api.github.com`, `User-Agent: CasparCG-Client`; Rust only `Host: api.github.com:443` | **Open**: reqwest's tunnel cannot write Qt's head. DIFFERENCES.md `updater/connect-head-through-proxy-reqwest`. Closing it means the update check on an HTTP client of the port's own (caspar-web speaks QNAM's bytes) |
 | - | AMCP keepalive (10 s / 2 s / 5, 20 s user timeout) | Deliberate, approved: `amcp/tcp-keepalive` |
+| - | AMCP `TCP_NODELAY` | Deliberate: `amcp/tcp-nodelay` (see 2) |
 
 Not differences, though they look like ones:
 
