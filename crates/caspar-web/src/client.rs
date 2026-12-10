@@ -931,6 +931,8 @@ mod pool_tests {
                     loop {
                         while let Some(end) = pending.windows(4).position(|w| w == b"\r\n\r\n") {
                             let close = pending.starts_with(b"GET /close ");
+                            // answers as if it kept the connection, then drops it
+                            let drop_after = pending.starts_with(b"GET /drop ");
                             pending.drain(..end + 4);
                             tokio::time::sleep(delay).await;
                             let reply: &[u8] = if close {
@@ -938,7 +940,7 @@ mod pool_tests {
                             } else {
                                 b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok"
                             };
-                            if socket.write_all(reply).await.is_err() || close {
+                            if socket.write_all(reply).await.is_err() || close || drop_after {
                                 return;
                             }
                         }
@@ -996,5 +998,35 @@ mod pool_tests {
             2,
             "the kept connection is reused"
         );
+    }
+
+    /// A kept connection the server has since dropped is retried once on a
+    /// new one, as Qt's channel reconnect does; the caller sees no error.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_dropped_kept_connection_is_retried_on_a_new_one() {
+        let (port, accepted) = slow_server(Duration::ZERO).await;
+        let client = Client::with_accept_language("en".into());
+        let url = |path: &str| QUrl::parse(&format!("http://127.0.0.1:{port}{path}"));
+        assert_eq!(
+            client.execute(Method::Get, url("/drop"), None).await.status,
+            200
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let reply = client.execute(Method::Get, url("/x"), None).await;
+        assert_eq!((reply.status, reply.body.as_str()), (200, "ok"));
+        assert_eq!(accepted.load(Ordering::SeqCst), 2);
+    }
+
+    /// Only http and https are fetched (Qt 6 has no ftp); nothing is sent.
+    #[tokio::test]
+    async fn other_schemes_fail_without_connecting() {
+        let (port, accepted) = slow_server(Duration::ZERO).await;
+        let client = Client::with_accept_language("en".into());
+        for scheme in ["ftp", "file", "ws"] {
+            let url = QUrl::parse(&format!("{scheme}://127.0.0.1:{port}/x"));
+            let reply = client.execute(Method::Get, url, None).await;
+            assert_eq!((reply.status, reply.body.as_str()), (0, ""), "{scheme}");
+        }
+        assert_eq!(accepted.load(Ordering::SeqCst), 0);
     }
 }
