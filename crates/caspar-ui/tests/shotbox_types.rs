@@ -7,6 +7,9 @@
 //! accepts (all but the three gateways), the row is played with Play, Next
 //! and Stop once from a rundown and once from the Shotbox, against the same
 //! fake server, and the AMCP written must be the same, command for command.
+//!
+//! A Shotbox movie also listens to its server's OSC, as the hidden widget
+//! does from its constructor: its progress and a freeze reach the window.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -19,9 +22,10 @@ use caspar_onair::{Env, Settings};
 use caspar_ops::host::{ConfigStore, DeviceInfo, MemoryConfig, PlayoutType as OpsPlayoutType};
 use caspar_ops::mock::MockDevices;
 use caspar_ops::shotbox::{CommandFactory, ShotItem, ShotPlayout, Shotbox, SETTING};
-use caspar_osc::OscSubscriptionRegistry;
+use caspar_osc::{OscSubscriptionRegistry, OscValue};
 use caspar_playout::{DeviceTarget, Targets};
 use caspar_rundown::{ActionSource, Place, PlayoutType, Rundown};
+use caspar_ui::onair_host::ShotReport;
 use caspar_ui::onair_host::{Offline, OnAirHost, Outside, Servers};
 
 const SERVER: &str = "main";
@@ -377,4 +381,64 @@ fn a_library_drop_puts_the_copy_on_the_drop_channel_and_layer() {
     // What was saved reads back the same.
     let back = Shotbox::load(&config, &factory);
     assert_eq!(back.rows[0].row, shotbox.rows[0].row);
+}
+
+#[test]
+fn a_shotbox_movie_hears_its_server_and_reports_progress_and_a_freeze() {
+    let servers = FakeServers::default();
+    let outside = outside(&servers);
+    let registry = Arc::new(OscSubscriptionRegistry::new());
+    let mut onair = OnAirHost::with_registry(registry.clone());
+    let mut nothing: Rundown<caspar_commands::Command> = Rundown::default();
+    let row = new_row("MOVIE");
+    let still = new_row("STILL");
+    // In the Shotbox, not played yet: it listens already, a still does not.
+    onair.sync_shots([&row, &still]);
+    onair.frame(&mut nothing, &outside, Vec::new());
+    let filters = caspar_onair::osc::filters("127.0.0.1", 1, 10);
+    let mut listening = onair.movie_addresses();
+    listening.sort();
+    let mut want = filters.to_vec();
+    want.sort();
+    assert_eq!(listening, want);
+
+    // Played from anywhere: what the layer reports is its progress.
+    let [time, clip, fps, name] = &filters;
+    registry.dispatch(fps, &[OscValue::Double(25.0)]);
+    registry.dispatch(clip, &[OscValue::Double(0.0), OscValue::Double(10.0)]);
+    registry.dispatch(name, &[OscValue::String("CLIP.mov".into())]);
+    registry.dispatch(time, &[OscValue::Double(2.0), OscValue::Double(10.0)]);
+    onair.frame(&mut nothing, &outside, Vec::new());
+    let reports = onair.take_shot_reports();
+    let progress = reports.iter().find_map(|r| match r {
+        ShotReport::Progress {
+            channel,
+            videolayer,
+            shown,
+            update,
+        } => Some((*channel, *videolayer, shown.clone(), update.total_time)),
+        _ => None,
+    });
+    assert_eq!(progress, Some((1, 10, "MOVIE label".to_string(), 10.0)));
+
+    // The time stops moving: three seconds on, it is frozen.
+    onair.advance(3000);
+    onair.frame(&mut nothing, &outside, Vec::new());
+    let reports = onair.take_shot_reports();
+    assert!(
+        reports.contains(&ShotReport::Frozen {
+            key: 0,
+            shown: "MOVIE label".into(),
+            device: SERVER.into(),
+            channel: 1,
+            on: true,
+        }),
+        "{reports:?}"
+    );
+
+    // Out of the Shotbox: it stops listening.
+    onair.sync_shots([]);
+    onair.frame(&mut nothing, &outside, Vec::new());
+    assert!(onair.movie_addresses().is_empty());
+    assert_eq!(onair.take_gone_shots(), [0]);
 }
