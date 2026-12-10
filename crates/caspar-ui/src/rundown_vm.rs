@@ -139,6 +139,9 @@ pub struct CoreRundownVm {
     messages: Vec<String>,
     /// Commands the rundown hands to the shell, oldest first.
     shell_commands: Vec<crate::menu::Command>,
+    /// Stored data dropped on a template row, for the Inspector, oldest
+    /// first.
+    template_data: Vec<String>,
     fired: Vec<Event>,
     effects: Vec<(TabId, Effect)>,
     files: Vec<FileRequest>,
@@ -185,6 +188,7 @@ impl CoreRundownVm {
             },
             messages: Vec::new(),
             shell_commands: Vec::new(),
+            template_data: Vec::new(),
             fired: Vec::new(),
             effects: Vec::new(),
             files: Vec::new(),
@@ -636,6 +640,13 @@ impl CoreRundownVm {
     /// last call.
     pub fn take_shell_commands(&mut self) -> Vec<crate::menu::Command> {
         std::mem::take(&mut self.shell_commands)
+    }
+
+    /// `AddTemplateDataEvent(value, true)` from `RundownTemplateWidget::dropEvent`
+    /// since the last call: stored data dropped on the selected template row,
+    /// for the Inspector's template table.
+    pub fn take_template_data(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.template_data)
     }
 
     /// Hands a command to the shell, as the rundown's own menus do.
@@ -1226,7 +1237,7 @@ impl RundownViewModel for CoreRundownVm {
                     r.focus_jump_to_entrance(&gateway_id);
                 }
             }
-            RundownAction::AddTemplateData { .. } => self.waits("Stored data on a template row"),
+            RundownAction::AddTemplateData { value, .. } => self.template_data.push(value),
             RundownAction::SelectTab { pane, index } => {
                 self.workspace.set_focused_pane(pane_of(pane));
                 self.workspace.select_tab_index(pane_of(pane), index);

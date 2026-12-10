@@ -75,9 +75,10 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   play, loop, dropdown, note and the gateway fields. Other properties read
   as unset and are not kept. The same host runs every property once the rows
   hold caspar-commands' `Command` (`host/inspector.rs` implements `Inspected`
-  for both). The Inspector's Invoke and Update requests wait for the play
-  wiring (`InspectorHosting::take_playout_requests`) and say so in the status
-  bar meanwhile. A new target changes the row's name and media property but
+  for both). The Inspector's Invoke and Update play on the rundown's current
+  row (`HostedPanels::ops_playout`). Stored data dropped on a template row
+  becomes one undo step ("Edit <item>"); the C++ `InspectorUndo` only sees
+  gestures in the Inspector, so there the drop is not undoable. A new target changes the row's name and media property but
   not yet its duration or thumbnail (the Library lookup the row widgets do).
   Without a running client there is no event bus, so a Library selection
   does not reach the Inspector in that mode.

@@ -21,8 +21,10 @@
 //!   original's `EventManager` events reach the selected row widgets: a new
 //!   label, device or target is written to every selected row; Preview makes
 //!   the selected mixer rows play (`Rundown::preview_event`, PR #82); a status
-//!   text goes to the status bar. Invoke and Update are queued for the play
-//!   wiring in [`InspectorHosting::take_playout_requests`].
+//!   text goes to the status bar. Invoke and Update are queued in
+//!   [`InspectorHosting::take_playout_requests`], which the window drains
+//!   after the panels are drawn (`HostedPanels::ops_playout`) and plays on
+//!   the rundown's current row as `ExecutePlayoutCommandEvent` does.
 //! - **Data.** Lists, settings, servers, formats and the library come from the
 //!   running client's database and device manager when the window has one,
 //!   and from the shell's mock data otherwise. Template function scans, the
@@ -235,7 +237,8 @@ pub struct InspectorHosting {
     /// is pointed at something else (a Library row), so the rundown row it
     /// showed before is sent again however soon it is clicked.
     generation: u64,
-    /// The Library's selections, from the bus (with a running client).
+    /// The Library's selections and stored data, from the bus (with a
+    /// running client).
     library: Option<Subscription<Event>>,
     /// What the [`Bridge`] works with between frames.
     kept: Kept,
@@ -275,24 +278,8 @@ impl InspectorHosting {
         std::mem::take(&mut self.kept.playout)
     }
 
-    /// Requests nothing took since the last frame are reported, not kept:
-    /// until the play wiring takes them, Invoke and Update only say so.
-    fn report_unclaimed(&mut self, shell: &mut ShellHost<'_>) {
-        for playout in self.kept.playout.drain(..) {
-            let what = match playout {
-                PlayoutType::Invoke => "Invoke",
-                _ => "Update",
-            };
-            shell.shell.status.push(StatusMessage::timed(
-                format!("{what}: waits for the part of the client that does it"),
-                3000,
-            ));
-        }
-    }
-
     /// The Inspector panel, for one frame.
     pub fn ui(&mut self, ui: &mut egui::Ui, vm: &mut CoreRundownVm, shell: &mut ShellHost<'_>) {
-        self.report_unclaimed(shell);
         let ctx = ui.ctx().clone();
         let mut undo = std::mem::take(&mut self.undo);
         let mut kept = std::mem::take(&mut self.kept);
@@ -315,7 +302,6 @@ impl InspectorHosting {
         vm: &mut CoreRundownVm,
         shell: &mut ShellHost<'_>,
     ) {
-        self.report_unclaimed(shell);
         let ctx = ui.ctx().clone();
         let mut undo = std::mem::take(&mut self.undo);
         let mut kept = std::mem::take(&mut self.kept);
@@ -375,27 +361,56 @@ impl InspectorHosting {
             undo.undo_or_redo_shortcut(bridge);
             bridge.commit_open_capture();
         }
-        self.library_selections(undo, bridge);
+        let added = self.library_selections(undo, bridge);
         self.rundown_selection(undo, bridge);
+        self.template_data(bridge, added);
+    }
+
+    /// `InspectorTemplateWidget::addTemplateData`: stored data dropped on the
+    /// selected template row (`RundownTemplateWidget::dropEvent`) or taken
+    /// from the Library replaces the template table with one `f0` row and
+    /// turns Use Stored Data on. The change is written to the row through the
+    /// rundown's edit capture, so it is one undo step ("Edit <item>").
+    fn template_data(&mut self, bridge: &mut Bridge<'_, '_>, mut added: Vec<(String, bool)>) {
+        added.extend(
+            bridge
+                .vm
+                .take_template_data()
+                .into_iter()
+                .map(|v| (v, true)),
+        );
+        for (value, stored_data) in added {
+            self.panel.add_template_data(bridge, &value, stored_data);
+        }
     }
 
     /// `libraryItemSelected`: the Inspector shows the Library row, and
-    /// `InspectorUndo` records the gesture in progress first.
-    fn library_selections(&mut self, undo: &mut InspectorUndo, bridge: &mut Bridge<'_, '_>) {
+    /// `InspectorUndo` records the gesture in progress first. Returns the
+    /// bus's `AddTemplateDataEvent`s, for after the selection.
+    fn library_selections(
+        &mut self,
+        undo: &mut InspectorUndo,
+        bridge: &mut Bridge<'_, '_>,
+    ) -> Vec<(String, bool)> {
         if self.library.is_none() {
             self.library = bridge.services().map(|services| {
-                services
-                    .core
-                    .events
-                    .subscribe_where(|e| matches!(e, Event::LibraryItemSelected(_)))
+                services.core.events.subscribe_where(|e| {
+                    matches!(e, Event::LibraryItemSelected(_) | Event::AddTemplateData(_))
+                })
             });
         }
+        let mut added = Vec::new();
         let Some(bus) = self.library.as_mut() else {
-            return;
+            return added;
         };
         for event in bus.drain() {
-            let Event::LibraryItemSelected(event) = event else {
-                continue;
+            let event = match event {
+                Event::LibraryItemSelected(event) => event,
+                Event::AddTemplateData(event) => {
+                    added.push((event.value, event.stored_data));
+                    continue;
+                }
+                _ => continue,
             };
             let Some(model) = event.model else {
                 continue;
@@ -403,6 +418,7 @@ impl InspectorHosting {
             let library = model.0.lock().unwrap_or_else(|p| p.into_inner()).clone();
             self.library_item_selected(undo, bridge, &library);
         }
+        added
     }
 
     /// One Library selection, as both panels and the undo watcher take it.
@@ -1423,6 +1439,270 @@ mod tests {
             egui::CentralPanel::default().show(ui, |ui| f(ui));
         });
         output.textures_delta.clear();
+    }
+
+    /// One server, "Studio A", with a shadow "Backup"; what is written to
+    /// each is kept as "<server>: <AMCP>".
+    #[derive(Clone, Default)]
+    struct Recorder {
+        sent: Arc<Mutex<Vec<String>>>,
+    }
+
+    impl Recorder {
+        fn factory(&self) -> crate::hosted::OutsideFactory {
+            let recorder = self.clone();
+            Arc::new(move || crate::onair_host::Outside {
+                servers: Box::new(recorder.clone()),
+                host: Box::new(crate::onair_host::Offline),
+                gpo: None,
+                preview_redirect: false,
+                runtime: None,
+            })
+        }
+
+        fn take(&self) -> Vec<String> {
+            self.sent.lock().unwrap().drain(..).collect()
+        }
+    }
+
+    impl caspar_onair::Env for Recorder {
+        fn targets(&self, device: &str) -> caspar_playout::Targets {
+            caspar_playout::Targets {
+                primary: (device == "Studio A")
+                    .then(|| caspar_playout::DeviceTarget::new("Studio A", true, 0)),
+                shadows: vec![caspar_playout::DeviceTarget::new("Backup", true, 0)],
+            }
+        }
+
+        fn channel_fps(&self, _device: &str) -> Option<Vec<f64>> {
+            Some(vec![25.0, 25.0])
+        }
+
+        fn settings(&self) -> caspar_onair::Settings {
+            caspar_onair::Settings::default()
+        }
+    }
+
+    impl crate::onair_host::Servers for Recorder {
+        fn send(&self, device: &str, command: &str) {
+            self.sent
+                .lock()
+                .unwrap()
+                .push(format!("{device}: {command}"));
+        }
+
+        fn address_of(&self, _name: &str) -> Option<String> {
+            Some("127.0.0.1".into())
+        }
+    }
+
+    /// The window with a template row current, playing on a [`Recorder`].
+    fn window_with_template() -> (crate::hosted::HostedPanels, Recorder, ItemId) {
+        let config = Config::schema_defaults();
+        let mut hosted = crate::hosted::HostedPanels::new(&config, None, false);
+        let mut vm = CoreRundownVm::default();
+        let template = vm.edit(|r| {
+            let mut item =
+                crate::rundown_vm::new_item("TEMPLATE", "Lower third", "lower-third", "Studio A")
+                    .unwrap();
+            if let Command::Template(t) = &mut item.command {
+                t.set_invoke("leave");
+                t.set_template_data_models(vec![caspar_commands::KeyValueModel::new(
+                    "f0",
+                    "Jane \"JD\" Doe",
+                )]);
+            }
+            let id = r.insert_item(item, Place::AfterCurrent);
+            r.select(Some(id), &[id]);
+            id
+        });
+        let _ = vm.take_effects();
+        hosted.rundown.model = vm;
+        let recorder = Recorder::default();
+        hosted.outside_override = Some(recorder.factory());
+        (hosted, recorder, template)
+    }
+
+    /// What the Inspector fires on the window's rundown, as a click does.
+    fn fire(hosted: &mut crate::hosted::HostedPanels, f: impl FnOnce(&mut Bridge<'_, '_>)) {
+        let mut shell = Shell::new(Config::schema_defaults(), false);
+        let mut timed = TimedLocks::new();
+        let mut h = host(&mut shell, &mut timed);
+        let mut bridge = Bridge::new(
+            &mut hosted.rundown.model,
+            &mut h,
+            &mut hosted.inspector.kept,
+            None,
+        );
+        assert!(bridge.selection().is_some());
+        f(&mut bridge);
+    }
+
+    #[test]
+    fn an_invoke_button_plays_its_function_on_the_server_and_shadow() {
+        let (mut hosted, recorder, template) = window_with_template();
+        let steps = hosted.rundown.model.rundown().undo_stack().count();
+        // InspectorInvokeWidget::invokePlayClicked.
+        fire(&mut hosted, |bridge| {
+            bridge.set(
+                template.raw(),
+                "pendingInvokeOverride",
+                Value::Text("show\\\"all\"".into()),
+            );
+            bridge.emit(InspectorEvent::ExecutePlayout(PlayoutType::Invoke));
+        });
+        assert!(hosted.ops_playout(None).is_empty());
+        // CasparDevice::invokeTemplate escapes \ and " in the label.
+        assert_eq!(
+            recorder.take(),
+            [
+                r#"Studio A: CG 1-20 INVOKE 1 "show\\\"all\"""#,
+                r#"Backup: CG 1-20 INVOKE 1 "show\\\"all\"""#,
+            ]
+        );
+        // The override went with the play, and the menu's Invoke (F7) plays
+        // the row's own function again.
+        hosted.execute_playout(
+            None,
+            caspar_rundown::PlayoutType::Invoke,
+            caspar_rundown::ActionSource::KeyPress,
+            None,
+            false,
+        );
+        assert_eq!(
+            recorder.take(),
+            [
+                r#"Studio A: CG 1-20 INVOKE 1 "leave""#,
+                r#"Backup: CG 1-20 INVOKE 1 "leave""#,
+            ]
+        );
+        // Setting the override is no edit of the rundown: no undo step.
+        hosted.rundown.model.edit(|r| r.commit_edit_capture());
+        assert_eq!(hosted.rundown.model.rundown().undo_stack().count(), steps);
+    }
+
+    #[test]
+    fn the_update_button_sends_the_template_data_to_the_on_air_template() {
+        let (mut hosted, recorder, template) = window_with_template();
+        // InspectorTemplateWidget's Update: the tree's rows go to the
+        // command first (updateTemplateDataModels), then Update.
+        fire(&mut hosted, |bridge| {
+            bridge.set(
+                template.raw(),
+                "templateDataModels",
+                Value::KeyValues(vec![caspar_db::models::KeyValueModel::new(
+                    "f0",
+                    "Joe <b>&</b>",
+                )]),
+            );
+            bridge.emit(InspectorEvent::ExecutePlayout(PlayoutType::Update));
+        });
+        hosted.ops_playout(None);
+        // ItemScheduler::scheduleUpdate: the row's delay (0) on a timer,
+        // served by the window's next pass.
+        assert!(recorder.take().is_empty());
+        hosted.pump(chrono::Local::now(), None);
+        let sent = recorder.take();
+        let data = "<templateData><componentData id=\\\"f0\\\"><data id=\\\"text\\\" value=\\\"Joe &lt;b&gt;&amp;&lt;/b&gt;\\\"/></componentData></templateData>";
+        assert_eq!(
+            sent,
+            [
+                format!("Studio A: CG 1-20 UPDATE 1 \"{data}\""),
+                format!("Backup: CG 1-20 UPDATE 1 \"{data}\""),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_simple_mode_update_is_not_lost_when_the_inspector_draws_after_it() {
+        let (mut hosted, recorder, _) = window_with_template();
+        fire(&mut hosted, |bridge| {
+            bridge.emit(InspectorEvent::ExecutePlayout(PlayoutType::Update));
+        });
+        // The Inspector panel is drawn later in the same frame.
+        let mut shell = Shell::new(Config::schema_defaults(), false);
+        let mut timed = TimedLocks::new();
+        let ctx = egui::Context::default();
+        run(&ctx, |ui| {
+            let mut h = host(&mut shell, &mut timed);
+            hosted.inspector.ui(ui, &mut hosted.rundown.model, &mut h);
+        });
+        assert!(shell.status.iter().all(|m| !m.text.contains("waits for")));
+        hosted.ops_playout(None);
+        hosted.pump(chrono::Local::now(), None);
+        assert_eq!(recorder.take().len(), 2, "Update reached the servers");
+    }
+
+    #[test]
+    fn stored_data_dropped_on_a_template_row_fills_the_table_with_one_undo_step() {
+        let (mut hosted, _, template) = window_with_template();
+        let mut shell = Shell::new(Config::schema_defaults(), false);
+        let mut timed = TimedLocks::new();
+        let ctx = egui::Context::default();
+        let mut frame = |hosted: &mut crate::hosted::HostedPanels| {
+            run(&ctx, |ui| {
+                let mut h = host(&mut shell, &mut timed);
+                hosted.inspector.ui(ui, &mut hosted.rundown.model, &mut h);
+            })
+        };
+        frame(&mut hosted);
+        let steps = hosted.rundown.model.rundown().undo_stack().count();
+        // RundownTemplateWidget::dropEvent on the selected row.
+        let tab = hosted.rundown.model.active_tab().unwrap();
+        caspar_panel_rundown::model::RundownViewModel::apply(
+            &mut hosted.rundown.model,
+            caspar_panel_rundown::model::RundownAction::AddTemplateData {
+                tab: caspar_panel_rundown::model::TabId(tab.0),
+                value: "stored/lower-third-1".into(),
+            },
+        );
+        frame(&mut hosted);
+        let tree = hosted.rundown.model.rundown().tree();
+        let Command::Template(t) = tree.command(template) else {
+            panic!("not a template");
+        };
+        assert!(t.use_stored_data());
+        let rows: Vec<(String, String)> = t
+            .template_data_models()
+            .iter()
+            .map(|m| (m.key().to_string(), m.value().to_string()))
+            .collect();
+        assert_eq!(
+            rows,
+            [("f0".to_string(), "stored/lower-third-1".to_string())]
+        );
+        // Stored data is sent as is (getTemplateData).
+        assert_eq!(t.template_data(), "stored/lower-third-1");
+        // Saved as TemplateCommand::writeProperties writes it (the rundown
+        // XML differential holds that writer to the C++ one).
+        let xml = String::from_utf8(hosted.rundown.model.rundown().save_xml(false, "")).unwrap();
+        let compact: String = xml.split_whitespace().collect();
+        assert!(
+            compact.contains("<usestoreddata>true</usestoreddata>"),
+            "{xml}"
+        );
+        assert!(
+            compact.contains("<templatedata><componentdata><id>f0</id><value>stored/lower-third-1</value></componentdata></templatedata>"),
+            "{xml}"
+        );
+        hosted.rundown.model.edit(|r| r.commit_edit_capture());
+        assert_eq!(
+            hosted.rundown.model.rundown().undo_stack().count(),
+            steps + 1
+        );
+        hosted.rundown.model.edit(|r| r.undo());
+        // Undo restores a snapshot, under new ids.
+        let tree = hosted.rundown.model.rundown().tree();
+        let restored = tree
+            .all()
+            .into_iter()
+            .find(|&id| tree.item(id).type_name == "TEMPLATE");
+        let Command::Template(t) = tree.command(restored.unwrap()) else {
+            panic!("not a template");
+        };
+        assert!(!t.use_stored_data());
+        assert_eq!(t.template_data_models()[0].key(), "f0");
+        assert_eq!(t.template_data_models()[0].value(), "Jane \"JD\" Doe");
     }
 
     #[test]
