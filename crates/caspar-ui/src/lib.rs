@@ -19,11 +19,14 @@ pub mod menu;
 pub mod mock;
 pub mod ndi;
 pub mod panels;
+pub mod remote;
+pub mod rundown_host;
 pub mod rundown_vm;
 pub mod services;
 pub mod settings_host;
 pub mod shell;
 pub mod shortcuts;
+pub mod startup;
 pub mod theme;
 pub mod window;
 

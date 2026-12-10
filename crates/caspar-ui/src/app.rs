@@ -32,6 +32,12 @@ pub struct Options {
     /// Where the database is. With one, the window runs the real client
     /// (servers, library, Settings on the database); without, the mock data.
     pub database: Option<caspar_core::client::DatabaseSource>,
+    /// The startup markers `main` began: swapped for the running marker once
+    /// the window has been on screen five seconds.
+    pub startup: Option<crate::startup::StartupGuard>,
+    /// The last session did not close normally (`StartupGuard::DidNotClose`):
+    /// said on the status bar.
+    pub did_not_close: bool,
 }
 
 pub struct CasparApp {
@@ -53,6 +59,10 @@ pub struct CasparApp {
     styled: Option<(theme::Theme, f32)>,
     fullscreen: bool,
     services: Option<Services>,
+    /// The markers, until the start counts as finished.
+    startup: Option<crate::startup::StartupGuard>,
+    /// Status bar lines due once the window has been up a while.
+    notices: Vec<(Duration, StatusMessage)>,
 }
 
 /// The screen height the layout fits panels to before the window knows its
@@ -91,11 +101,18 @@ impl CasparApp {
         if options.demo {
             hosted.rundown.model = crate::rundown_vm::CoreRundownVm::demo();
         }
+        // Main.cpp, 1.5 s after the window is up.
+        let mut notices = Vec::new();
         if options.safe_start {
-            shell.status.push(
-                StatusMessage::timed("SAFE START: the sheet cache and the relay are off. Start the client normally to have them back.", 30000)
-                    .important(),
-            );
+            notices.push((
+                crate::startup::NOTICE_AFTER,
+                StatusMessage::timed(crate::startup::safe_start_notice(), 30000).important(),
+            ));
+        } else if options.did_not_close {
+            notices.push((
+                crate::startup::NOTICE_AFTER,
+                StatusMessage::timed(crate::startup::DID_NOT_CLOSE_NOTICE, 20000).important(),
+            ));
         }
         if let Some(error) = database_error {
             shell
@@ -126,7 +143,68 @@ impl CasparApp {
             styled: None,
             fullscreen: options.fullscreen,
             services: opened,
+            startup: options.startup,
+            notices,
         }
+    }
+
+    /// OSC remote triggering: the open rundown's control subscriptions follow
+    /// it, and what arrived since the last frame is handed to it, on this
+    /// thread as the original's queued signals were. What the rows do comes
+    /// out as the rundown's effects, which the hosted panels carry out.
+    fn remote_triggers(&mut self) {
+        let Some(services) = self.services.as_mut() else {
+            return;
+        };
+        let vm = self.hosted.rundown_vm_mut();
+        let remote = services.remote_triggers();
+        remote.sync([vm.rundown()]);
+        let received = remote.take();
+        if received.is_empty() {
+            return;
+        }
+        let config = &self.shell.config;
+        let host = crate::rundown_host::CoreRundownHost {
+            core: &services.core,
+            config,
+        };
+        let situation = crate::remote::Situation {
+            host: &host,
+            active: Some(0),
+            preview_active: self.shell.preview_mode || self.shell.preview_modifier_held,
+            mark_used_items: config.get("MarkUsedItems") == "true",
+        };
+        vm.edit(|rundown| {
+            for message in &received {
+                crate::remote::deliver(message, &mut [rundown], &situation);
+            }
+        });
+    }
+
+    /// The timers `main` sets once the window is up: the start counts as
+    /// finished after five seconds, and the startup notices go to the status
+    /// bar after a second and a half.
+    fn startup_timers(&mut self, ctx: &egui::Context) {
+        let up = self.started.elapsed();
+        if self.startup.is_some() {
+            if up >= crate::startup::STARTED_AFTER {
+                if let Some(guard) = self.startup.take() {
+                    guard.started();
+                }
+            } else {
+                ctx.request_repaint_after(crate::startup::STARTED_AFTER - up);
+            }
+        }
+        let (due, later): (Vec<_>, Vec<_>) = std::mem::take(&mut self.notices)
+            .into_iter()
+            .partition(|(at, _)| up >= *at);
+        for (_, message) in due {
+            self.shell.status.push(message);
+        }
+        if let Some(next) = later.iter().map(|(at, _)| *at).min() {
+            ctx.request_repaint_after(next - up);
+        }
+        self.notices = later;
     }
 
     /// The running client, when the window was started with a database.
@@ -740,6 +818,7 @@ impl eframe::App for CasparApp {
         ctx.send_viewport_cmd(egui::ViewportCommand::Title(title));
         self.screen.apply(&ctx);
         self.handle_keys(&ctx);
+        self.startup_timers(&ctx);
         self.window_events(&ctx);
 
         let fired = egui::Panel::top("menu-bar")
@@ -818,6 +897,7 @@ impl eframe::App for CasparApp {
             let height = ctx.content_rect().height();
             self.dock = build_dock(&self.shell.config, height);
         }
+        self.remote_triggers();
         let produced = self.hosted.pump(local_now, self.services.as_ref());
         self.shell.status.extend(produced);
         crate::host::commands::sync_checks(&mut self.shell, &self.hosted);

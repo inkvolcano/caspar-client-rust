@@ -46,3 +46,9 @@ Odd, but something may rely on it; each has a test or a comment at the code.
 - Play Now is logged as "Play".
 - A repository change whose items have no story id waits while nothing is
   selected (both read as the empty story).
+
+- **OSC triggers of single rows and trigger banks are rundown methods**
+  (`item_remote_trigger`, `bank_remote_trigger`, `item_controls`). The verbs each item type
+  answers are a table checked against every `Rundown*Widget.cpp`. As in the original, a row's
+  own control ignores the disabled flag (the widget executed itself), checks the lock after
+  clearing the preview override, and a bank checks the lock before clearing it.
