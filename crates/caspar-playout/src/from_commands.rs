@@ -337,7 +337,6 @@ impl From<&cmd::RouteVideolayerCommand> for route_videolayer::RouteVideolayerCom
 
 /// The colour is the one the user picked (`getColor()`); the item
 /// premultiplies it when it sends, as `getPremultipliedColor()` does.
-
 impl From<&cmd::SolidColorCommand> for solid_color::SolidColorCommand {
     fn from(c: &cmd::SolidColorCommand) -> Self {
         solid_color::SolidColorCommand {
@@ -911,20 +910,22 @@ mod tests {
 
     #[test]
     fn an_embedded_transform_converts_field_for_field() {
-        let mut data = cmd::transform::TransformData::default();
-        data.perspective = Some(cmd::transform::Perspective {
-            ul_x: 0.1,
-            ul_y: 0.2,
-            ur_x: 0.9,
-            ur_y: 0.3,
-            lr_x: 0.8,
-            lr_y: 0.7,
-            ll_x: 0.4,
-            ll_y: 0.6,
-            mipmap: true,
-        });
-        data.opacity = Some(0.5);
-        data.blend_mode = Some(3);
+        let data = cmd::transform::TransformData {
+            perspective: Some(cmd::transform::Perspective {
+                ul_x: 0.1,
+                ul_y: 0.2,
+                ur_x: 0.9,
+                ur_y: 0.3,
+                lr_x: 0.8,
+                lr_y: 0.7,
+                ll_x: 0.4,
+                ll_y: 0.6,
+                mipmap: true,
+            }),
+            opacity: Some(0.5),
+            blend_mode: Some(3),
+            ..Default::default()
+        };
         let item = transform::TransformData::from(&data);
         let perspective = item.perspective.unwrap();
         assert_eq!(perspective.corners.upper_left, (0.1, 0.2));
