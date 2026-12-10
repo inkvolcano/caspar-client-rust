@@ -175,6 +175,16 @@ impl Theme {
                 selection_border: q(p.selected_text),
                 detail_text: q(p.text),
                 detail_italic: false,
+                scroll_bar: caspar_panel_rundown::scroll_bar::ScrollBarStyle {
+                    border_left: Some(q(p.border)),
+                    page: (q(p.base), q(p.base)),
+                    handle: (q(p.text), q(p.text)),
+                    handle_border: q(p.base),
+                    button_fill: (q(p.base), q(p.base)),
+                    button_border: q(p.text),
+                    button_hover: q(p.selection),
+                    ..Default::default()
+                },
             };
         }
         let sheet = self.stylesheet();
@@ -203,6 +213,7 @@ impl Theme {
             ),
             detail_text: or(sheet.color("#labelDevice", "color"), flat.detail_text),
             detail_italic: sheet.get("#labelDevice", "font-style") == Some("italic"),
+            scroll_bar: rundown_scroll_bar(sheet, self.palette()),
         }
     }
 
@@ -211,7 +222,19 @@ impl Theme {
     /// transparent }` in Flat), or `None` where it takes the shared tab rule.
     /// Flat draws most single-tab panels' titles as plain text this way.
     pub fn panel_tab_fill(self, panel_id: &str) -> Option<Rgba> {
+        type Fills = std::collections::HashMap<(Theme, &'static str), Option<Rgba>>;
+        // Asked for every panel tab on every frame: worked out from the
+        // stylesheet once per theme and panel.
+        static FILLS: std::sync::Mutex<Option<Fills>> = std::sync::Mutex::new(None);
         let name = panel_tab_widget(panel_id)?;
+        let mut fills = FILLS.lock().unwrap_or_else(|e| e.into_inner());
+        *fills
+            .get_or_insert_with(Fills::new)
+            .entry((self, name))
+            .or_insert_with(|| self.panel_tab_fill_uncached(name))
+    }
+
+    fn panel_tab_fill_uncached(self, name: &str) -> Option<Rgba> {
         let sheet = self.stylesheet();
         [
             format!("#{name} QTabBar::tab:selected"),
@@ -369,6 +392,70 @@ impl TabGeometry {
 }
 
 /// The middle colour of a rule's brush, or transparent where the rule sets none.
+/// The rundown tree's `QScrollBar:vertical` from the theme's style sheet,
+/// and `QToolButton` for the go-to buttons in it (item 377).
+fn rundown_scroll_bar(
+    sheet: &Stylesheet,
+    palette: Palette,
+) -> caspar_panel_rundown::scroll_bar::ScrollBarStyle {
+    use caspar_panel_rundown::scroll_bar::ScrollBarStyle;
+    let q = |c: Rgba| qtcompat::color::Rgba::new(c.r, c.g, c.b, c.a);
+    // A vertical bar's brushes run across it (x1:0 to x2:1): left, right.
+    let across = |f: Fill| (q(f.at(0.0)), q(f.at(1.0)));
+    let flat = ScrollBarStyle::default();
+    let bar = "QScrollBar:vertical";
+    let handle = "QScrollBar::handle:vertical";
+    let page = "QScrollBar::add-page:vertical";
+    let width_of = |selector: &str, side: &str| {
+        sheet
+            .px(selector, &format!("border-{side}-width"))
+            .or_else(|| sheet.px(selector, "border-width"))
+            .unwrap_or(0.0)
+    };
+    let left_border = |selector: &str| {
+        (width_of(selector, "left") > 0.0)
+            .then(|| sheet.color(selector, "border-color").map(q))
+            .flatten()
+    };
+    let button = sheet.fill("QToolButton", "background-color");
+    // `y1:1, y2:0`: the first stop is at the bottom.
+    let button_fill = button.map_or(flat.button_fill, |f| match &f {
+        Fill::Linear { start, end, .. } if start[1] > end[1] => (q(f.at(1.0)), q(f.at(0.0))),
+        _ => (q(f.at(0.0)), q(f.at(1.0))),
+    });
+    let button_border = sheet
+        .color("QToolButton", "border-color")
+        .map_or_else(|| q(palette.border), q);
+    ScrollBarStyle {
+        width: sheet.px(bar, "width").unwrap_or(flat.width),
+        border_left: left_border(bar),
+        page: sheet
+            .fill(page, "background-color")
+            .or_else(|| sheet.fill(bar, "background-color"))
+            .map_or(flat.page, across),
+        page_border_left: left_border(page),
+        handle: sheet
+            .fill(handle, "background-color")
+            .map_or(flat.handle, across),
+        handle_border: sheet
+            .color(handle, "border-color")
+            .map_or(flat.handle_border, q),
+        handle_border_width: [
+            width_of(handle, "top"),
+            width_of(handle, "right"),
+            width_of(handle, "bottom"),
+            width_of(handle, "left"),
+        ],
+        handle_radius: sheet.px(handle, "border-radius").unwrap_or(0.0),
+        handle_min: sheet.px(handle, "min-height").unwrap_or(flat.handle_min),
+        button_fill,
+        button_border,
+        button_hover: sheet
+            .color("QToolButton:hover", "border-color")
+            .map_or(button_border, q),
+    }
+}
+
 fn mid(sheet: &Stylesheet, selectors: &[&str], property: &str) -> Option<Rgba> {
     selectors
         .iter()
@@ -624,13 +711,63 @@ pub fn font_size(value: &str) -> f32 {
     }
 }
 
-/// Whether glyph outlines are hinted (snapped to the pixel grid), as Qt
-/// draws them where the client runs: hinted on Windows (Qt 6.5's GDI engine)
-/// and on Linux desktops (fontconfig's default `hintslight`), unhinted on
-/// macOS (Core Text never hints). Measured against Qt glyph by glyph in
-/// `docs/visual/text.md`; egui's other text options (hinting target,
-/// sub-pixel binning) are closest to Qt at their defaults.
+/// Whether glyph outlines are hinted (snapped to the pixel grid) when no
+/// screen is scaled, as Qt draws them where the client runs: hinted on
+/// Windows (Qt 6.5's GDI engine) and on Linux desktops (fontconfig's default
+/// `hintslight`), unhinted on macOS (Core Text never hints). Measured against
+/// Qt glyph by glyph in `docs/visual/text.md`; egui's other text options
+/// (hinting target, sub-pixel binning) are closest to Qt at their defaults.
+/// With a scaled screen, [`font_hinting`] decides.
 pub const FONT_HINTING: bool = !cfg!(target_os = "macos");
+
+/// Whether glyphs are hinted, as Qt 6.5 draws them (measured glyph by glyph
+/// in `docs/visual/text.md` at 100 %, 150 % and 250 %):
+///
+/// - `high_dpi`: `QHighDpiScaling::isActive()`, true as soon as any screen's
+///   scale factor is not 1 (with Qt 6's `PassThrough` rounding, 125 % counts),
+///   for every window, also one on a 100 % screen;
+/// - Linux: fontconfig's hint style is replaced by none while high DPI
+///   scaling is active (`defaultHintStyleFromMatch`), so unhinted then;
+/// - Windows: hinted at every scale. Qt leaves GDI for DirectWrite once high
+///   DPI scaling is active, in a "natural" rendering mode, but DirectWrite
+///   still grid-fits Open Sans vertically (its `gasp` table asks for it at
+///   every size), which is what egui's hinting does: hinted egui measures
+///   closer to Qt on Windows at 150 % and 250 % too;
+/// - macOS: never.
+pub fn font_hinting(high_dpi: bool) -> bool {
+    FONT_HINTING && (cfg!(windows) || !high_dpi)
+}
+
+/// Whether text is laid out as Windows GDI lays it out: every glyph advances
+/// a whole number of pixels (its advance at the pixel size, rounded) and
+/// nothing is kerned. Qt 6.5 draws with GDI on Windows while high DPI scaling
+/// is off (`high_dpi` as for [`font_hinting`]); once a screen is scaled it uses
+/// DirectWrite, which keeps fractional advances and kerns, as egui does.
+/// Measured on a Windows PC: every sample's width is the sum of its rounded
+/// advances (`docs/visual/text.md`, "On Windows"; EL-12a in
+/// `docs/egui-limits.md`).
+pub fn whole_pixel_advances(high_dpi: bool) -> bool {
+    cfg!(windows) && !high_dpi
+}
+
+/// Turns [`whole_pixel_advances`] on or off in the text layout
+/// (`epaint::text::whole_pixel`, a patch). Text is laid out again on a
+/// change: the setting is part of the galley cache key.
+pub fn set_whole_pixel_advances(on: bool) {
+    use eframe::epaint::text::whole_pixel;
+    if whole_pixel::whole_pixel_advances() != on {
+        log::info!("Whole-pixel text advances (GDI): {on}");
+        whole_pixel::set_whole_pixel_advances(on);
+    }
+}
+
+/// Sets egui's hinting to [`font_hinting`] if it is not that already
+/// (changing it clears the glyph cache, so only on a change).
+pub fn set_font_hinting(ctx: &egui::Context, hinted: bool) {
+    if ctx.global_style().visuals.text_options.font_hinting != hinted {
+        ctx.all_styles_mut(|style| style.visuals.text_options.font_hinting = hinted);
+    }
+}
 
 /// The ten Open Sans faces `loadFonts` registers, by file stem.
 pub const FACES: [(&str, &[u8]); 10] = [
@@ -924,6 +1061,8 @@ pub fn apply(ctx: &egui::Context, theme: Theme, font_px: f32) {
         .into();
         style.spacing.item_spacing = egui::vec2(4.0, 4.0);
         style.spacing.button_padding = egui::vec2(10.0, 3.0);
+        // QLabel text is not selectable, so no I-beam over it.
+        crate::window_chrome::apply_style(style);
     });
     caspar_common::panel_tabs::set_colors(ctx, tab_bar_colors(theme));
     cleartype::apply(&palette);
@@ -1141,6 +1280,28 @@ pub fn color(c: Rgba) -> Color32 {
 mod tests {
     use super::*;
 
+    #[test]
+    fn hinting_follows_qt_at_100_and_250_percent() {
+        // No scaled screen: as FONT_HINTING (hinted except on macOS).
+        assert_eq!(font_hinting(false), FONT_HINTING);
+        // A scaled screen: Qt stops hinting on Linux (fontconfig); on
+        // Windows DirectWrite still grid-fits; macOS never hints.
+        assert_eq!(font_hinting(true), cfg!(windows));
+        assert_eq!(whole_pixel_advances(false), cfg!(windows));
+        assert!(!whole_pixel_advances(true));
+    }
+
+    #[test]
+    fn set_font_hinting_changes_both_styles() {
+        let ctx = egui::Context::default();
+        set_font_hinting(&ctx, false);
+        assert!(!ctx.global_style().visuals.text_options.font_hinting);
+        ctx.set_theme(egui::Theme::Light);
+        assert!(!ctx.global_style().visuals.text_options.font_hinting);
+        set_font_hinting(&ctx, true);
+        assert!(ctx.global_style().visuals.text_options.font_hinting);
+    }
+
     // difference: ui/unknown-theme-values-flat
     #[test]
     fn an_unknown_theme_value_is_flat() {
@@ -1250,6 +1411,43 @@ mod tests {
         assert_eq!(p.button, button.representative());
     }
 
+    #[test]
+    fn the_rundown_scroll_bar_is_each_themes_qscrollbar() {
+        use caspar_panel_rundown::scroll_bar::ScrollBarStyle;
+        use qtcompat::color::Rgba as Q;
+        // Flat's rules are the panel's own default.
+        assert_eq!(
+            Theme::Flat.rundown_tree_colors().scroll_bar,
+            ScrollBarStyle::default()
+        );
+        let curve = Theme::Curve.rundown_tree_colors().scroll_bar;
+        assert_eq!(curve.width, 12.0);
+        assert_eq!(curve.border_left, None);
+        assert_eq!(
+            curve.page,
+            (Q::new(42, 42, 42, 255), Q::new(55, 55, 55, 255))
+        );
+        assert_eq!(curve.page_border_left, Some(Q::new(42, 42, 42, 255)));
+        assert_eq!(
+            curve.handle,
+            (Q::new(80, 80, 80, 255), Q::new(60, 60, 60, 255))
+        );
+        assert_eq!(curve.handle_border_width, [1.0, 0.0, 1.0, 1.0]);
+        assert_eq!((curve.handle_radius, curve.handle_min), (6.0, 21.0));
+        // `y1:1, y2:0`: 80 at the top, 60 at the bottom.
+        assert_eq!(
+            curve.button_fill,
+            (Q::new(80, 80, 80, 255), Q::new(60, 60, 60, 255))
+        );
+        let light = Theme::Light.rundown_tree_colors().scroll_bar;
+        assert_eq!(
+            light.page,
+            (Q::new(230, 230, 230, 255), Q::new(230, 230, 230, 255))
+        );
+        assert_eq!(light.page_border_left, Some(Q::new(190, 190, 190, 255)));
+        assert_eq!(light.handle_border, Q::new(160, 160, 160, 255));
+    }
+
     // difference: panel-rundown/selection-alternating-row-colours
     #[test]
     fn rundown_tree_colours_are_each_themes_rules() {
@@ -1295,6 +1493,22 @@ mod tests {
                 d.detail_text,
             )
         });
+    }
+
+    // difference: ui/light-check-box-tick-shows
+    #[test]
+    fn a_ticked_check_box_shows_its_tick_in_every_theme() {
+        // egui paints the box in the inactive widget's fill and the tick in
+        // its foreground stroke. The C++ Light theme puts a white tick on a
+        // white box (KI 98); here the tick must read on the box.
+        for theme in Theme::ALL {
+            let w = theme.palette().visuals().widgets.inactive;
+            let ratio = caspar_common::contrast::ratio(
+                w.fg_stroke.color.to_srgba_unmultiplied(),
+                w.bg_fill.to_srgba_unmultiplied(),
+            );
+            assert!(ratio >= 3.0, "{theme:?}: tick on box is {ratio:.2}:1");
+        }
     }
 
     #[test]

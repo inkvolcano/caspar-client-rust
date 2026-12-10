@@ -1644,6 +1644,17 @@ pub fn focused_rows<M: Model<Key = usize> + ?Sized>(
     any.then_some((current, out))
 }
 
+/// Forgets a [`focused_rows`] list's view (current row, selection, search):
+/// the list was cleared and refilled (`QListWidget::clear`), so row positions
+/// no longer name the same rows.
+#[cfg(feature = "egui")]
+pub fn forget(ctx: &egui::Context, id: egui::Id) {
+    ctx.data_mut(|d| {
+        d.remove::<ItemView<usize>>(id);
+        d.remove::<bool>(id.with("had-focus"));
+    });
+}
+
 /// The view [`focused_rows`] keeps under `id`, to draw the selection from.
 #[cfg(feature = "egui")]
 pub fn stored(ctx: &egui::Context, id: egui::Id) -> ItemView<usize> {

@@ -72,14 +72,33 @@ wait, the clock jumps to the first due timer (or the next step of the case)
 instead. Timer order, zero timers waiting for the next pass, timers started
 from slots: all Qt's own code. Needs `QT_NO_GLIB=1` (set by the oracle).
 
-**Coarse timers are made precise** when they are started (the dispatcher's
-private timer list, `qt6-base-private-dev`). The original's Auto-Loop tick is
-a coarse timer that Qt may move by up to 5%; the port ticks exactly, a
+**Coarse timers are made precise** when they are started: the oracle defines
+`QTimer::start()` and `QTimer::start(int)`, which the client (linked into the
+oracle) calls, sets the timer precise and hands on to Qt's. Timers Qt starts
+by itself are made precise when the pass ends (the dispatcher's private
+timer list, `qt6-base-private-dev`). The original's Auto-Loop tick is a
+coarse timer that Qt may move by up to 5%; the port ticks exactly, a
 deliberate difference (`crates/caspar-onair/DIFFERENCES.md`). With the tick
-exact here, the rest of the timeline can be held to the millisecond. If a
-coarse and a precise timer end up due in the same millisecond, the coarse
-one is ordered as if started after the precise ones started in the same
-pass; the generator's timings make that rare.
+exact here, the rest of the timeline can be held to the millisecond, and
+timers due in the same millisecond fire in the order a precise `QTimer` has:
+the order they were started or re-armed. (Before the `QTimer::start` hook,
+a timer restarted by a slot went behind every repeating timer re-armed
+later in that pass: two Auto-Loop rows due together fired the other way
+round. `auto_loop_rows_due_together_keep_qt_s_start_order` pins it.)
+This is the order of precise timers, not a promise about the shipped C++:
+there the Auto-Loop tick is a coarse timer with up to 5% slack, so two rows
+due in the same millisecond can fire either way round. The oracle and the
+port pick Qt's precise start order so the comparison is exact; a tie order
+that differs from a real C++ run is not a bug to fix.
+Timers that do not go through `QTimer::start` (a `QTimer::singleShot` of
+2 s or more, `QObject::startTimer`, `QBasicTimer`, Qt's own) are still
+coarse until the pass ends and then go behind every timer due at the same
+moment; if a tie involves one of those, suspect the oracle before the port.
+Which server's socket is read first when both get a command in the same
+millisecond varies from run to run (loopback timing), so the test puts
+same-millisecond `amcp` lines of consecutive reads in a fixed server order
+(Studio A, then Backup) before it compares or writes a golden; each server's
+own sequence is untouched, and regenerated goldens come out byte-identical.
 
 **The servers** run in the oracle's process on loopback: "Studio A" (the
 rows' server) and "Backup" (a shadow). Both answer the connect-time queries

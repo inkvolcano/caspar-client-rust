@@ -66,6 +66,32 @@ pub fn bring_back(frame: Rect, screens: &Screens) -> Option<Point> {
     ))
 }
 
+/// Where Qt puts a new top-level window that nobody placed
+/// (`QPlatformWindow::initialGeometry` with `positionAutomatic`, as the
+/// C++ `MainWindow` is: `MainWindow.ui` only resizes it). `frame` is the
+/// window's frame and `inside` the part inside the frame, both where the OS
+/// opened it; `requested` is the size the window asked for (1460x950 points
+/// in desktop units) and `available` its screen's work area.
+///
+/// When the requested size is under 8/9 of the work area both ways, the
+/// inside is centred on the work area with `QRect::moveCenter`'s rounding.
+/// Otherwise the window keeps the geometry's 0,0, which the Windows plugin
+/// takes as the frame's top-left corner; here that is the work area's
+/// top-left (the same on a primary screen with the task bar at the bottom or
+/// side, and where `constrainToScreen` moves it when the task bar is on top).
+pub fn initial_position(frame: Rect, inside: Rect, requested: Size, available: Rect) -> Point {
+    if requested.height < available.height * 8 / 9 && requested.width < available.width * 8 / 9 {
+        // QRect::center, then QRect::moveCenter for the inside's size.
+        let cx = (available.x + (available.x + available.width - 1)) / 2;
+        let cy = (available.y + (available.y + available.height - 1)) / 2;
+        let x = cx - (inside.width - 1) / 2;
+        let y = cy - (inside.height - 1) / 2;
+        Point::new(x - (inside.x - frame.x), y - (inside.y - frame.y))
+    } else {
+        Point::new(available.x, available.y)
+    }
+}
+
 /// Where to put a window whose frame runs past the right or bottom edge of
 /// `available` so that all of it is inside: moved left and up as far as it
 /// has to, but never past the left or top edge (a frame larger than the
@@ -228,6 +254,43 @@ mod tests {
         assert_eq!(
             fit_inside(Rect::new(5000, 100, 1460, 950), right),
             Some(Point::new(4300, 90))
+        );
+    }
+
+    #[test]
+    fn a_new_window_too_big_to_centre_goes_to_the_work_area_corner() {
+        // 3840x2400 at 250%: 1460x950 points is 3650x2375 px, more than 8/9
+        // of the 3840x2280 work area's height.
+        let available = Rect::new(0, 0, 3840, 2280);
+        let frame = Rect::new(488, 488, 3682, 2280);
+        let inside = Rect::new(504, 566, 3650, 2186);
+        assert_eq!(
+            initial_position(frame, inside, Size::new(3650, 2375), available),
+            Point::new(0, 0)
+        );
+        // 1920x1080 at 100% with a 48 px task bar: 950 > 1032 * 8/9 = 917.
+        assert_eq!(
+            initial_position(
+                Rect::new(26, 26, 1476, 989),
+                Rect::new(34, 57, 1460, 950),
+                Size::new(1460, 950),
+                Rect::new(0, 0, 1920, 1032)
+            ),
+            Point::new(0, 0)
+        );
+    }
+
+    #[test]
+    fn a_new_window_that_fits_is_centred_on_its_inside() {
+        // 2560x1440, 48 px task bar: 1460 < 2275 and 950 < 1237.
+        let available = Rect::new(0, 0, 2560, 1392);
+        let frame = Rect::new(26, 26, 1476, 989);
+        let inside = Rect::new(34, 57, 1460, 950);
+        // Centre (1279, 695); the inside goes to 1279 - 729 = 550,
+        // 695 - 474 = 221, the frame 8 and 31 px further out.
+        assert_eq!(
+            initial_position(frame, inside, Size::new(1460, 950), available),
+            Point::new(542, 190)
         );
     }
 }

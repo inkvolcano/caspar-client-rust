@@ -123,7 +123,7 @@ const TEXT: &[&str] = &[
 fn text(rng: &mut Rng, max: usize, out: &mut Vec<u8>) {
     for _ in 0..rng.below(max + 1) {
         match rng.below(20) {
-            0 => out.extend_from_slice(rng.pick(BROKEN)),
+            0 => out.extend_from_slice(rng.pick::<&[u8]>(BROKEN)),
             1 | 2 => out.extend_from_slice(rng.pick(SPACES).as_bytes()),
             _ => out.extend_from_slice(rng.pick(TEXT).as_bytes()),
         }

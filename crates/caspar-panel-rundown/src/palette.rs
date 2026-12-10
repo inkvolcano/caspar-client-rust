@@ -232,6 +232,9 @@ pub struct TreeColors {
     pub detail_text: qtcompat::color::Rgba,
     /// `#labelDevice { font-style: italic }`: Flat only.
     pub detail_italic: bool,
+    /// `QScrollBar:vertical` and its parts, and `QToolButton` for the
+    /// go-to buttons in it.
+    pub scroll_bar: crate::scroll_bar::ScrollBarStyle,
 }
 
 impl Default for TreeColors {
@@ -244,6 +247,7 @@ impl Default for TreeColors {
             selection_border: Rgba::new(0, 255, 0, 255),
             detail_text: Rgba::new(190, 190, 190, 255),
             detail_italic: true,
+            scroll_bar: crate::scroll_bar::ScrollBarStyle::default(),
         }
     }
 }

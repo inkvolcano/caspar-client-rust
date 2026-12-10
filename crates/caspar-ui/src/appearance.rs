@@ -194,6 +194,18 @@ impl Appearance {
         }
     }
 
+    /// Whether panel `id`'s selected-tab fill comes from its own
+    /// `#tabWidget… QTabBar::tab:selected` rule (Customize widget headers,
+    /// a block colour set for it) rather than the master rule. Only that
+    /// one beats a panel's own transparent tab rule (`#tabWidgetLibrary
+    /// QTabBar::tab` in Flat): an id selector outranks the master's.
+    pub fn block_is_panels_own(&self, id: &str) -> bool {
+        self.customize_headers
+            && self
+                .override_for(id)
+                .is_some_and(|h| from_style_sheet(&h.block).is_some())
+    }
+
     /// `MainWindow::updatePreviewBorder`: the stored colour, or the yellow the
     /// client has always used.
     pub fn preview_border_color(&self) -> Rgba {

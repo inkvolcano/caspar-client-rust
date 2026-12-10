@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<servers>
+    <server>
+        <name>Studio B</name>
+        <address>10.0.0.21</address>
+        <port>5250</port>
+        <description>Graphics</description>
+        <shadow>No</shadow>
+    </server>
+    <server>
+        <name>Studio C</name>
+        <address>10.0.0.22</address>
+        <port>5250</port>
+        <description>Playout backup</description>
+        <shadow>Yes</shadow>
+    </server>
+</servers>
