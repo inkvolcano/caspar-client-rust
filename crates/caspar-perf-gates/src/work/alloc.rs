@@ -545,7 +545,7 @@ fn report_samples(phase: &str, stacks: &[std::backtrace::Backtrace], every: u64)
         ("the first three frames in caspar crates", ours),
     ] {
         let mut list: Vec<(String, u64)> = map.into_iter().collect();
-        list.sort_by(|a, b| b.1.cmp(&a.1));
+        list.sort_by_key(|entry| std::cmp::Reverse(entry.1));
         eprintln!(
             "--- {phase}: {} samples (1 in {every}), by {title}",
             stacks.len()
@@ -613,6 +613,6 @@ mod tests {
             .all(|d| d.len() <= caspar_osc::listener::RECEIVE_BUFFER_SIZE));
         let all: Vec<u8> = datagrams.concat();
         let text = String::from_utf8_lossy(&all);
-        assert!(text.contains(&format!("{}", playing[0].name)));
+        assert!(text.contains(playing[0].name.as_str()));
     }
 }

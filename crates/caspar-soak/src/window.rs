@@ -636,7 +636,7 @@ pub fn run(config: &WindowConfig) -> Result<WindowReport, String> {
             while !stop.load(Ordering::Relaxed) {
                 std::thread::sleep(every);
                 // Input 1 is Play, 0 is Stop (the GPI table's defaults).
-                if gpi.toggle(if n % 2 == 0 { 1 } else { 0 }) {
+                if gpi.toggle(if n.is_multiple_of(2) { 1 } else { 0 }) {
                     pulses.fetch_add(1, Ordering::Relaxed);
                 }
                 n += 1;
@@ -741,7 +741,7 @@ pub fn run(config: &WindowConfig) -> Result<WindowReport, String> {
 
 fn humanize(d: Duration) -> String {
     let s = d.as_secs();
-    if s >= 3600 && s % 3600 == 0 {
+    if s >= 3600 && s.is_multiple_of(3600) {
         format!("{} h", s / 3600)
     } else if s >= 60 {
         format!("{} min", s / 60)
