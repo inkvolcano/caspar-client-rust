@@ -575,4 +575,24 @@ mod tests {
         // Shorter names are unchanged.
         assert_eq!(auto_save_stem_for("/shows/Tonight.xml"), "Tonight");
     }
+
+    #[test]
+    fn a_stem_is_cut_back_to_the_start_of_a_character() {
+        // 'a' then two-byte characters: byte 200 is in the middle of one.
+        let stem = cap_stem(format!("a{}", "é".repeat(120)));
+        assert_eq!(stem.len(), 199);
+        assert_eq!(stem, format!("a{}", "é".repeat(99)));
+    }
+
+    #[test]
+    fn only_a_copy_that_could_not_be_read_is_not_opened_as_the_original() {
+        assert!(Recovered::Opened.as_original());
+        assert!(Recovered::NotLoaded.as_original());
+        assert!(!Recovered::NotRead.as_original());
+    }
+
+    #[test]
+    fn a_file_rundown_is_not_a_repository_rundown() {
+        assert!(!RundownFile::new().is_repository_rundown());
+    }
 }
