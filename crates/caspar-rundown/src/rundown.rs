@@ -559,6 +559,16 @@ impl<C: RundownCommand> Rundown<C> {
         self.edit_capture = None;
         self.restoring = true;
 
+        // Where each old row stood, so the rebuilt row at the same place can
+        // be named to on-air (`Effect::Rebuilt`).
+        let before: Vec<(Vec<usize>, ItemId)> = self
+            .tree
+            .all()
+            .into_iter()
+            .map(|id| (self.tree_path(id), id))
+            .collect();
+        let mark = self.effects.len();
+
         self.remove_all_items();
         for data in snapshot {
             let end = self.tree.child_count(None);
@@ -567,8 +577,32 @@ impl<C: RundownCommand> Rundown<C> {
         }
         self.register_banks_after_restore();
 
-        // `remove_all_items` has pushed `StructureChanged`.
+        let after: std::collections::HashMap<Vec<usize>, ItemId> = self
+            .tree
+            .all()
+            .into_iter()
+            .map(|id| (self.tree_path(id), id))
+            .collect();
+        let rows: Vec<(ItemId, ItemId)> = before
+            .into_iter()
+            .filter_map(|(path, old)| after.get(&path).map(|&new| (old, new)))
+            .collect();
+        // Ahead of the `StructureChanged` that `remove_all_items` pushed, so
+        // on-air still holds the old rows' state when it hears it.
+        self.effects.insert(mark, Effect::Rebuilt { rows });
         self.restoring = false;
+    }
+
+    /// The row's place in the tree: its row under each ancestor, from the top.
+    fn tree_path(&self, id: ItemId) -> Vec<usize> {
+        let mut path = Vec::new();
+        let mut at = Some(id);
+        while let Some(row) = at {
+            path.push(self.tree.row(row).unwrap_or(0));
+            at = self.tree.parent(row);
+        }
+        path.reverse();
+        path
     }
 
     /// Bank assignments come back from the commands of the rebuilt rows. The

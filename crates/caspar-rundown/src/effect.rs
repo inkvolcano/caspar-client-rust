@@ -199,6 +199,16 @@ pub enum Effect {
     /// elsewhere may no longer name anything.
     StructureChanged,
 
+    /// Undo or Redo rebuilt every row (`restoreFromSnapshot`). Each pair is
+    /// an old row and the new row now at the same place in the tree. Comes
+    /// just before the restore's `StructureChanged`. In the C++ the new
+    /// widgets read their commands, and `setAutoLoop` there restarts the
+    /// countdown of a looping row, so on-air carries running loops across.
+    Rebuilt {
+        /// `(old, new)` for every place that has a row before and after.
+        rows: Vec<(ItemId, ItemId)>,
+    },
+
     /// The tree's `itemsChanged` signal.
     ItemsChanged,
 

@@ -147,12 +147,12 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `RundownAudioWidget::clipTime` | public | `ClipTime` in caspar-sheets - the live run sheet's clip countdown; the LiveRundowns host fills it from the clip's OSC time |
 | `RundownMovieWidget::clipTime` | public | `ClipTime` in caspar-sheets - the live run sheet's clip countdown; the LiveRundowns host fills it from the clip's OSC time |
 | `RundownTreeWidget::Add Gateway Exit` | menu | `add_gateway_exit` in caspar-rundown - rundown_vm.rs stub; rundown host threads |
-| `RundownTreeWidget::Enable Auto-Loop` | menu | `SetAutoLoop`, `SetAutoLoopDelay`, `CustomAutoLoopDelay` in caspar-panel-rundown - rundown_vm.rs stub; auto-loop runs in caspar-onair (PR #91) |
-| `RundownTreeWidget::Every 5 seconds` | menu | `SetAutoLoop`, `SetAutoLoopDelay`, `CustomAutoLoopDelay` in caspar-panel-rundown - rundown_vm.rs stub; auto-loop runs in caspar-onair (PR #91) |
-| `RundownTreeWidget::Every 10 seconds` | menu | `SetAutoLoop`, `SetAutoLoopDelay`, `CustomAutoLoopDelay` in caspar-panel-rundown - rundown_vm.rs stub; auto-loop runs in caspar-onair (PR #91) |
-| `RundownTreeWidget::Every 30 seconds` | menu | `SetAutoLoop`, `SetAutoLoopDelay`, `CustomAutoLoopDelay` in caspar-panel-rundown - rundown_vm.rs stub; auto-loop runs in caspar-onair (PR #91) |
-| `RundownTreeWidget::Every 60 seconds` | menu | `SetAutoLoop`, `SetAutoLoopDelay`, `CustomAutoLoopDelay` in caspar-panel-rundown - rundown_vm.rs stub; auto-loop runs in caspar-onair (PR #91) |
-| `RundownTreeWidget::Custom Delay...` | menu | `SetAutoLoop`, `SetAutoLoopDelay`, `CustomAutoLoopDelay` in caspar-panel-rundown - rundown_vm.rs stub; auto-loop runs in caspar-onair (PR #91) |
+| `RundownTreeWidget::Enable Auto-Loop` | menu | `SetAutoLoop`, `SetAutoLoopDelay`, `custom_delay_dialog` in caspar-panel-rundown - rundown_vm.rs applies them; auto-loop runs in caspar-onair |
+| `RundownTreeWidget::Every 5 seconds` | menu | `SetAutoLoop`, `SetAutoLoopDelay`, `custom_delay_dialog` in caspar-panel-rundown - rundown_vm.rs applies them; auto-loop runs in caspar-onair |
+| `RundownTreeWidget::Every 10 seconds` | menu | `SetAutoLoop`, `SetAutoLoopDelay`, `custom_delay_dialog` in caspar-panel-rundown - rundown_vm.rs applies them; auto-loop runs in caspar-onair |
+| `RundownTreeWidget::Every 30 seconds` | menu | `SetAutoLoop`, `SetAutoLoopDelay`, `custom_delay_dialog` in caspar-panel-rundown - rundown_vm.rs applies them; auto-loop runs in caspar-onair |
+| `RundownTreeWidget::Every 60 seconds` | menu | `SetAutoLoop`, `SetAutoLoopDelay`, `custom_delay_dialog` in caspar-panel-rundown - rundown_vm.rs applies them; auto-loop runs in caspar-onair |
+| `RundownTreeWidget::Custom Delay...` | menu | `SetAutoLoop`, `SetAutoLoopDelay`, `custom_delay_dialog` in caspar-panel-rundown - rundown_vm.rs applies them; auto-loop runs in caspar-onair |
 | `RundownWidget::Allow Remote Triggering` | menu | `set_allow_remote_triggering` in caspar-rundown - rundown_vm.rs stub |
 
 ## Everything, by class
@@ -2663,7 +2663,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `contextMenuRundownTriggered` | private slot | Ported | `ContextCommand` in caspar-panel-rundown |
 | `autoLoopEnableTriggered` | private slot | Ported | `SetAutoLoop` in caspar-panel-rundown |
 | `autoLoopDelayPresetTriggered` | private slot | Ported | `SetAutoLoopDelay` in caspar-panel-rundown |
-| `autoLoopDelayCustomTriggered` | private slot | Ported | `CustomAutoLoopDelay` in caspar-panel-rundown |
+| `autoLoopDelayCustomTriggered` | private slot | Ported | `custom_delay_dialog` in caspar-panel-rundown |
 | `customContextMenuRequested` | private slot | Ported | `context_menu_state` in caspar-panel-rundown |
 | `gpiPortTriggered` | private slot | Ported | `deliver` in caspar-ui - caspar-ui ShellGpi::deliver -> Rundown::execute_command (GpiPulse) |
 | `currentItemChanged` | private slot | Ported | `select` in caspar-rundown - panel-rundown RundownAction::Select |
@@ -2816,12 +2816,12 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `Absorb Transforms` | menu | Ported | `"Absorb Transforms"` in caspar-panel-rundown - menus.rs / panel.rs context menu |
 | `Extract Transforms` | menu | Ported | `"Extract Transforms"` in caspar-panel-rundown - menus.rs / panel.rs context menu |
 | `Add Gateway Exit` | menu | Ported, host to call | `add_gateway_exit` in caspar-rundown - rundown_vm.rs stub; rundown host threads |
-| `Enable Auto-Loop` | menu | Ported, host to call | `SetAutoLoop`, `SetAutoLoopDelay`, `CustomAutoLoopDelay` in caspar-panel-rundown - rundown_vm.rs stub; auto-loop runs in caspar-onair (PR #91) |
-| `Every 5 seconds` | menu | Ported, host to call | `SetAutoLoop`, `SetAutoLoopDelay`, `CustomAutoLoopDelay` in caspar-panel-rundown - rundown_vm.rs stub; auto-loop runs in caspar-onair (PR #91) |
-| `Every 10 seconds` | menu | Ported, host to call | `SetAutoLoop`, `SetAutoLoopDelay`, `CustomAutoLoopDelay` in caspar-panel-rundown - rundown_vm.rs stub; auto-loop runs in caspar-onair (PR #91) |
-| `Every 30 seconds` | menu | Ported, host to call | `SetAutoLoop`, `SetAutoLoopDelay`, `CustomAutoLoopDelay` in caspar-panel-rundown - rundown_vm.rs stub; auto-loop runs in caspar-onair (PR #91) |
-| `Every 60 seconds` | menu | Ported, host to call | `SetAutoLoop`, `SetAutoLoopDelay`, `CustomAutoLoopDelay` in caspar-panel-rundown - rundown_vm.rs stub; auto-loop runs in caspar-onair (PR #91) |
-| `Custom Delay...` | menu | Ported, host to call | `SetAutoLoop`, `SetAutoLoopDelay`, `CustomAutoLoopDelay` in caspar-panel-rundown - rundown_vm.rs stub; auto-loop runs in caspar-onair (PR #91) |
+| `Enable Auto-Loop` | menu | Ported, host to call | `SetAutoLoop`, `SetAutoLoopDelay`, `custom_delay_dialog` in caspar-panel-rundown - rundown_vm.rs applies them; auto-loop runs in caspar-onair |
+| `Every 5 seconds` | menu | Ported, host to call | `SetAutoLoop`, `SetAutoLoopDelay`, `custom_delay_dialog` in caspar-panel-rundown - rundown_vm.rs applies them; auto-loop runs in caspar-onair |
+| `Every 10 seconds` | menu | Ported, host to call | `SetAutoLoop`, `SetAutoLoopDelay`, `custom_delay_dialog` in caspar-panel-rundown - rundown_vm.rs applies them; auto-loop runs in caspar-onair |
+| `Every 30 seconds` | menu | Ported, host to call | `SetAutoLoop`, `SetAutoLoopDelay`, `custom_delay_dialog` in caspar-panel-rundown - rundown_vm.rs applies them; auto-loop runs in caspar-onair |
+| `Every 60 seconds` | menu | Ported, host to call | `SetAutoLoop`, `SetAutoLoopDelay`, `custom_delay_dialog` in caspar-panel-rundown - rundown_vm.rs applies them; auto-loop runs in caspar-onair |
+| `Custom Delay...` | menu | Ported, host to call | `SetAutoLoop`, `SetAutoLoopDelay`, `custom_delay_dialog` in caspar-panel-rundown - rundown_vm.rs applies them; auto-loop runs in caspar-onair |
 | `Save as Preset...` | menu | Being ported elsewhere | menu entry exists (ContextCommand::SaveAsPreset); the preset write (thread "Port rundown tabs and presets") |
 | `Remove` | menu | Ported | `"Remove"` in caspar-panel-rundown - menus.rs / panel.rs context menu |
 | `F1` | key | Ported | `execute_command` in caspar-rundown - F-key playout comes in as PlayoutType (caspar-ui shortcuts) |

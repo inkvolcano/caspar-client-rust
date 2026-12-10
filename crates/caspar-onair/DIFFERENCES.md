@@ -12,8 +12,11 @@ timers. See `src/lib.rs` for how the pieces map.
   loop's countdown: the moment the rundown is opened, the item starts playing
   to air by itself, again and again, before anyone presses Play
   (`docs/known-issues-in-cpp-client.md` #55, captured from the C++ app in
-  item 221). The port starts the loop on Play only. Waiting for nick's
-  decision (keep, or match the original). <!-- difference: onair/auto-loop-starts-when-item-played -->
+  item 221). The port starts the loop on Play only (nick's decision). Undo
+  and Redo rebuild the rows the same way (`restoreFromSnapshot`): there the
+  port restarts the countdown of every row whose loop was running, and of a
+  row whose running loop the undone step ended by clearing its box, as the
+  C++ does; a row that was never playing waits for Play here too. <!-- difference: onair/auto-loop-starts-when-item-played -->
 
 - **The Auto-Loop ticks exactly once a second.** `AutoLoopController`'s 1 Hz
   timer is a default (coarse) `QTimer`, which Qt lets run up to 5% off so it

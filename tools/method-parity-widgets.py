@@ -492,7 +492,7 @@ RULES = [
     Rule(TREE, r"contextMenuRundownTriggered", Fn(PANEL_RUNDOWN, "sym:ContextCommand")),
     Rule(TREE, r"autoLoopEnableTriggered", Fn(PANEL_RUNDOWN, "sym:SetAutoLoop")),
     Rule(TREE, r"autoLoopDelayPresetTriggered", Fn(PANEL_RUNDOWN, "sym:SetAutoLoopDelay")),
-    Rule(TREE, r"autoLoopDelayCustomTriggered", Fn(PANEL_RUNDOWN, "sym:CustomAutoLoopDelay")),
+    Rule(TREE, r"autoLoopDelayCustomTriggered", Fn(PANEL_RUNDOWN, "sym:custom_delay_dialog")),
     Rule(TREE, r"customContextMenuRequested", Fn(PANEL_RUNDOWN, "fn:context_menu_state")),
     Rule(TREE, r"contextMenuNewTriggered", Qt("empty in the original")),
     Rule(TREE, r"(currentItemChanged|itemClicked|itemSelectionChanged)", Fn(RUNDOWN, "fn:select", note="panel-rundown RundownAction::Select")),
@@ -622,7 +622,7 @@ RULES = [
     # The shell's rundown model (caspar-ui rundown_vm.rs) still answers these with "waits for
     # the part of the client that does it"; the panel offers them and the rundown logic exists.
     Rule(r"RundownTreeWidget", r"Add Gateway Exit", Host(RUNDOWN, "fn:add_gateway_exit", note="rundown_vm.rs stub; rundown host threads"), kind="menu"),
-    Rule(r"RundownTreeWidget", r"Enable Auto-Loop|Every \d+ seconds|Custom Delay\.\.\.", Host(PANEL_RUNDOWN, "sym:SetAutoLoop", "sym:SetAutoLoopDelay", "sym:CustomAutoLoopDelay", note="rundown_vm.rs stub; auto-loop runs in caspar-onair (PR #91)"), kind="menu"),
+    Rule(r"RundownTreeWidget", r"Enable Auto-Loop|Every \d+ seconds|Custom Delay\.\.\.", Host(PANEL_RUNDOWN, "sym:SetAutoLoop", "sym:SetAutoLoopDelay", "sym:custom_delay_dialog", note="rundown_vm.rs applies them; auto-loop runs in caspar-onair"), kind="menu"),
     Rule(r"RundownTreeWidget", r"Save as Preset\.\.\.", Pending("thread \"Port rundown tabs and presets\"", "menu entry exists (ContextCommand::SaveAsPreset); the preset write"), kind="menu"),
     Rule(r"RundownWidget", r"New Rundown|Open Rundown\.\.\.|Save|Save As\.\.\.|Reload Rundown|Close Rundown|Clear Menu", Pending("item 49 and thread \"Port rundown tabs and presets\"", "menu entry exists; rundown_vm.rs answers it with a status line"), kind="menu"),
     Rule(r"RundownWidget", r"Split Horizontal|Split Vertical|Close Split|Move Left|Move Right|Move to Other Pane", Pending("thread \"Port rundown tabs and presets\"", "menu entry exists; the shell has one tab today"), kind="menu"),

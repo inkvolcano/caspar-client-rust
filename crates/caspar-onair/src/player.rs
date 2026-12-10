@@ -242,6 +242,10 @@ pub struct Playout {
     /// true)`, which redirects to the preview channel only while the PVW
     /// toggle is on or the preview modifier is held.
     preview_redirect: bool,
+    /// Rows whose running loop was ended by clearing their Auto-Loop box.
+    /// An Undo that brings the box back restarts the loop, as the C++ row
+    /// rebuilt with Auto-Loop on does (see [`Effect::Rebuilt`]).
+    unticked_while_running: std::collections::HashSet<ItemId>,
 }
 
 impl Playout {
@@ -425,6 +429,7 @@ impl Playout {
         item: ItemId,
         auto_loop: bool,
     ) -> Vec<Event> {
+        self.note_auto_loop_switch(item, auto_loop);
         if let Some((device, fresh)) = current(rundown, item) {
             self.engine.set_item(item, &device, fresh);
         }
@@ -464,6 +469,16 @@ impl Playout {
             .into_iter()
             .map(Event::Item)
             .collect()
+    }
+
+    /// Notes a row whose box is cleared while its loop counts down (and
+    /// forgets it when the box is ticked again).
+    fn note_auto_loop_switch(&mut self, item: ItemId, auto_loop: bool) {
+        if auto_loop {
+            self.unticked_while_running.remove(&item);
+        } else if self.engine.auto_loop_active(item) {
+            self.unticked_while_running.insert(item);
+        }
     }
 
     fn drain<C: PlayoutSource>(
@@ -547,6 +562,7 @@ impl Playout {
                 // The row's widget hears its command's `autoLoopChanged`
                 // (the context menu's Enable Auto-Loop).
                 Effect::AutoLoopChanged { item, auto_loop } => {
+                    self.note_auto_loop_switch(item, auto_loop);
                     if let Some((device, fresh)) = current(rundown, item) {
                         self.engine.set_item(item, &device, fresh);
                     }
@@ -588,8 +604,45 @@ impl Playout {
                     self.handle(rundown, outputs, host, env, now_ms, events);
                     events.push(Event::Rundown(effect));
                 }
+                // Undo/Redo rebuilt the rows. The C++ rows read their
+                // commands, and `setAutoLoop(true)` restarts each looping
+                // row's countdown. Here a loop that was counting down (or was
+                // ended by the box this step put back) starts again on the
+                // row at its place; a row that was never playing waits for
+                // Play, as an opened rundown does (DIFFERENCES.md
+                // `onair/auto-loop-starts-when-item-played`).
+                Effect::Rebuilt { ref rows } => {
+                    for &(old, new) in rows {
+                        let was = self.engine.auto_loop_active(old)
+                            || self.unticked_while_running.contains(&old);
+                        let on = rundown
+                            .tree()
+                            .get(new)
+                            .and_then(|node| node.item.command.auto_loop())
+                            .is_some_and(|(on, _)| on);
+                        if !on {
+                            if self.engine.auto_loop_active(old) {
+                                // Redo of an untick: Undo brings it back.
+                                self.unticked_while_running.insert(new);
+                            }
+                            continue;
+                        }
+                        let disabled = rundown.tree().command(new).disabled();
+                        if !was || disabled {
+                            continue;
+                        }
+                        if let Some((device, fresh)) = current(rundown, new) {
+                            self.engine.set_item(new, &device, fresh);
+                            let outputs = self.engine.set_auto_loop(new, true, env, now_ms);
+                            self.handle(rundown, outputs, host, env, now_ms, events);
+                        }
+                    }
+                    events.push(Event::Rundown(effect));
+                }
                 Effect::StructureChanged => {
                     self.engine.retain(|id| rundown.tree().contains(id));
+                    self.unticked_while_running
+                        .retain(|&id| rundown.tree().contains(id));
                     events.push(Event::Rundown(effect));
                 }
                 other => events.push(Event::Rundown(other)),

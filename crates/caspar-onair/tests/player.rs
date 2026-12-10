@@ -1321,3 +1321,67 @@ fn a_removed_row_with_a_running_loop_sends_no_loop_ended() {
     assert_eq!(stage.countdowns(), before);
     assert_eq!(stage.take_sent(), []);
 }
+
+/// Undo and Redo rebuild every row (`restoreFromSnapshot`). In the C++ the
+/// new rows read their commands and `setAutoLoop(true)` restarts each
+/// looping row's countdown, so the loops go on after an Undo, and undoing an
+/// untick brings that loop back. A row that was never playing waits for
+/// Play, as an opened rundown does.
+// difference: onair/auto-loop-starts-when-item-played
+#[test]
+fn undo_keeps_running_auto_loops_and_brings_back_an_unticked_one() {
+    let mut stage = Stage::new(FakeEnv::new());
+    let looping = |c: &mut caspar_playout::media::movie::MovieCommand| {
+        c.auto_loop = true;
+        c.auto_loop_delay = 2;
+    };
+    let a = stage.add(None, movie("a", looping));
+    let b = stage.add(None, movie("b", looping));
+    let idle = stage.add(None, movie("c", looping));
+    stage.press(PlayoutType::PlayNow, a);
+    stage.press(PlayoutType::PlayNow, b);
+    stage.run_until(1500);
+    stage.take_sent();
+
+    // Untick b in one undo step: its loop ends.
+    let rundown = stage.player.rundown_mut();
+    rundown.begin_undo("Auto-Loop");
+    rundown.set_item_auto_loop(b, false);
+    rundown.end_undo();
+    let events = stage.player.settle(&FakeHost, &stage.env, stage.now);
+    stage.record(events);
+    assert!(!stage.player.engine().auto_loop_active(b));
+
+    // Ctrl+Z: every row is new; a and b loop again from a full delay.
+    assert!(stage.player.rundown_mut().undo());
+    let events = stage.player.settle(&FakeHost, &stage.env, stage.now);
+    stage.record(events);
+    let rows = stage.player.rundown().tree().top_level().to_vec();
+    assert_eq!(rows.len(), 3);
+    assert!(stage.player.engine().auto_loop_active(rows[0]));
+    assert!(stage.player.engine().auto_loop_active(rows[1]));
+    assert!(!stage.player.engine().auto_loop_active(rows[2]));
+    assert!(!stage.player.engine().contains(a));
+    let _ = idle;
+    stage.run_until(3600);
+    let sent = stage.take_sent();
+    assert_eq!(sent.len(), 2, "{sent:?}");
+    assert!(sent.iter().all(|(at, _)| *at == 3500), "{sent:?}");
+
+    // Ctrl+Y: b's box is cleared again and its loop ends; a keeps looping.
+    assert!(stage.player.rundown_mut().redo());
+    let events = stage.player.settle(&FakeHost, &stage.env, stage.now);
+    stage.record(events);
+    let rows = stage.player.rundown().tree().top_level().to_vec();
+    assert!(stage.player.engine().auto_loop_active(rows[0]));
+    assert!(!stage.player.engine().auto_loop_active(rows[1]));
+
+    // And Ctrl+Z once more brings b back.
+    assert!(stage.player.rundown_mut().undo());
+    let events = stage.player.settle(&FakeHost, &stage.env, stage.now);
+    stage.record(events);
+    let rows = stage.player.rundown().tree().top_level().to_vec();
+    assert!(stage.player.engine().auto_loop_active(rows[0]));
+    assert!(stage.player.engine().auto_loop_active(rows[1]));
+    assert!(!stage.player.engine().auto_loop_active(rows[2]));
+}
