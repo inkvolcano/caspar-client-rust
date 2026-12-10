@@ -46,16 +46,16 @@ pub const INFO_LINE: &str = "* takes effect when the client starts again; OK off
 pub const GPI_ACTIONS: &[&str] = &[
     "Stop",
     "Play",
-    "PlayNow",
-    "Pause/Resume",
+    "Play Now",
+    "Pause / Resume",
     "Load",
     "Next",
     "Update",
     "Invoke",
     "Preview",
     "Clear",
-    "ClearVideoLayer",
-    "ClearChannel",
+    "Clear Video Layer",
+    "Clear Channel",
 ];
 /// GPI edge combo entries.
 pub const EDGES: &[&str] = &["Rising Edge", "Falling Edge"];
@@ -1263,8 +1263,13 @@ impl SettingsDialog {
                 );
                 if response.changed() {
                     self.texts.insert(row.id.to_string(), text.clone());
+                    // Saved on OK only (flushPendingWrites), from what the
+                    // field holds then.
+                    if row.id == "StreamParameters" {
+                        self.ok_fields.text.insert("StreamParameters", text.clone());
+                    }
                 }
-                if response.lost_focus() {
+                if response.lost_focus() && row.id != "StreamParameters" {
                     let value = if matches!(
                         row.id,
                         "OscMonitorPort"
@@ -1535,6 +1540,8 @@ impl SettingsDialog {
                         }
                     });
                 if let Some(parameters) = chosen {
+                    // The preset goes into the Parameters field, which OK saves.
+                    self.texts.insert("StreamParameters".to_string(), parameters.clone());
                     self.ok_fields.text.insert("StreamParameters", parameters);
                 }
             }
@@ -1819,18 +1826,20 @@ impl SettingsDialog {
                     .iter()
                     .position(|p| *p == port.action)
                     .unwrap_or(0);
-                ComboBox::from_id_salt(("gpi edge", i))
-                    .selected_text(EDGES[edge])
-                    .show_ui(ui, |ui| {
-                        for (n, e) in EDGES.iter().enumerate() {
-                            ui.selectable_value(&mut edge, n, *e);
-                        }
-                    });
+                // The action on the left and the edge beside it, as the
+                // original's form places them.
                 ComboBox::from_id_salt(("gpi action", i))
                     .selected_text(GPI_ACTIONS[action])
                     .show_ui(ui, |ui| {
                         for (n, a) in GPI_ACTIONS.iter().enumerate() {
                             ui.selectable_value(&mut action, n, *a);
+                        }
+                    });
+                ComboBox::from_id_salt(("gpi edge", i))
+                    .selected_text(EDGES[edge])
+                    .show_ui(ui, |ui| {
+                        for (n, e) in EDGES.iter().enumerate() {
+                            ui.selectable_value(&mut edge, n, *e);
                         }
                     });
                 self.set_gpi(env, i, edge == 0, PlayoutType::ALL[action]);

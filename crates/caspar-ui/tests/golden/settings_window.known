@@ -1,0 +1,12 @@
+# Settings changes whose result in the Rust window differs from the original's.
+# One line each: <case id as the test prints it> :: <reason>. A reason that
+# starts with "pending" names the open pull request that closes it: the line
+# may then match or differ, and is removed once that request has merged.
+# docs/parity/settings-window.md explains every line.
+
+OK alone :: pending #134 (item 112): RelayCheckInHeartbeat and RelayFilesPerPoll come from the stand-in (60, 200), not RelayClient's 720 and 500
+General / General / Keep this machine awake while the client runs (check) :: pending #129 (item 116): Keep Awake goes to the stand-in, not caspar_ops::keep_awake
+Control / Live Stream / Try (combo) :: pending #129 (item 116): the stand-in has no stream presets; caspar_common::stream_command's are the original's
+Look / Look / Color offset (slider) :: deliberate: the original sets all four channel colour statics from the slider positions, so the angle runs at 137.5 until restart; Rust reads what is stored (137.508)
+Look / Look / Saturation (slider) :: deliberate: as Color offset
+Look / Look / Lightness (slider) :: deliberate: as Color offset
