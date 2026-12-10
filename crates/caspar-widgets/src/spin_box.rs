@@ -1,23 +1,38 @@
 //! `QSpinBox` and `QDoubleSpinBox` as the style sheets draw them.
 //!
-//! What Qt does, and this does too:
+//! What a typed text means, which keys the line edit refuses, what the box
+//! shows and how it steps is Qt's own logic, ported in [`qtcompat::spin`];
+//! numbers are read and written in the system's locale ([`set_number_locale`])
+//! as the original's fields are, since it never sets a `QLocale`: on a Dutch
+//! or German system the opacity field shows `0,50`. What Qt does, and this
+//! does too:
 //!
 //! * the up and down buttons (16 px wide, top and bottom half) step by the
 //!   single step; held down, they repeat after 500 ms every 150 ms
 //!   (`SH_SpinBox_ClickAutoRepeatThreshold`/`Rate`);
-//! * Up/Down step once, Page Up/Page Down ten times;
-//! * the wheel over the box steps once per event, ten times with Ctrl
-//!   (`QAbstractSpinBox::wheelEvent`), and does not scroll what is behind;
-//! * typing changes the value as soon as the text is a number in range
-//!   (`keyboardTracking`, on by default); Enter or leaving the field shows the
-//!   value again with its prefix, decimals and suffix;
+//! * Up/Down step once (ten times with Ctrl), Page Up/Page Down ten times;
+//!   after a step the number is selected;
+//! * the wheel over the box steps once per notch (120 eighths of a degree,
+//!   half notches add up), ten times with Ctrl, and does not scroll what is
+//!   behind;
+//! * a key that makes the text something that can never be a value in range
+//!   is refused (`QValidator::Invalid`); a text that is a value in range
+//!   becomes the value at once (keyboard tracking); Enter or leaving the
+//!   field takes the text if it can, else shows the previous value again
+//!   (`CorrectToPreviousValue`);
+//! * Ctrl+A selects the number between prefix and suffix; the cursor cannot
+//!   be put inside the prefix or suffix;
 //! * at the minimum or maximum the arrow that cannot step is drawn with the
 //!   style sheet's `:off` image, and stepping stops there (no wrapping).
 
 use std::ops::RangeInclusive;
+use std::sync::Arc;
 
 use egui::emath::Numeric;
-use egui::{Key, Modifiers, Rect, Response, Sense, Ui, Vec2, Widget, WidgetInfo};
+use egui::text::{CCursor, CCursorRange};
+use egui::{Context, Id, Key, Modifiers, Rect, Response, Sense, Ui, Vec2, Widget, WidgetInfo};
+use qtcompat::locale::NumberLocale;
+use qtcompat::spin::{SpinConfig, SpinEdit};
 
 use crate::images::Image;
 use crate::style::{border, style};
@@ -30,27 +45,55 @@ const TEXT_LEFT: f32 = 5.0;
 const REPEAT_THRESHOLD: f64 = 0.5;
 /// Then repeat this often (ms).
 const REPEAT_RATE: f64 = 0.15;
+/// egui points of a pixel-precise wheel (a touchpad) that make one notch.
+const POINTS_PER_NOTCH: f32 = 50.0;
 
 type GetSet<'a> = Box<dyn 'a + FnMut(Option<f64>) -> f64>;
+
+fn locale_id() -> Id {
+    Id::unique("caspar_widgets::number_locale")
+}
+
+/// The locale every spin box reads and writes numbers in: the system's,
+/// which the shell sets once at start ([`NumberLocale::from_environment`]
+/// on Linux, the user's separators on Windows and macOS). Without it, the C
+/// locale.
+pub fn set_number_locale(ctx: &Context, locale: NumberLocale) {
+    ctx.data_mut(|d| d.insert_temp(locale_id(), Arc::new(locale)));
+}
+
+/// The locale set by [`set_number_locale`], or the C locale.
+pub fn number_locale(ctx: &Context) -> Arc<NumberLocale> {
+    ctx.data(|d| d.get_temp::<Arc<NumberLocale>>(locale_id()))
+        .unwrap_or_else(|| Arc::new(NumberLocale::c()))
+}
+
+/// What the spin box with this response id was drawn with last frame: its
+/// range, step, decimals, prefix, suffix and special value text. For
+/// audits that compare every field with the original's.
+pub fn spin_config(ctx: &Context, id: Id) -> Option<SpinConfig> {
+    ctx.data(|d| d.get_temp::<SpinConfig>(id.with("spin_config")))
+}
+
+/// What the line edit of the spin box with this response id showed last
+/// frame: its text, the cursor and the other end of the selection (in
+/// characters). For tests that replay the original's sessions.
+pub fn line_edit(ctx: &Context, id: Id) -> Option<(String, usize, usize)> {
+    ctx.data(|d| d.get_temp::<(String, usize, usize)>(id.with("line")))
+}
 
 /// A spin box over any number, with the original's look. Builder methods
 /// mirror `egui::DragValue`'s where they mean the same.
 pub struct SpinBox<'a> {
     get_set: GetSet<'a>,
-    min: f64,
-    max: f64,
-    step: f64,
-    decimals: usize,
-    prefix: String,
-    suffix: String,
+    config: SpinConfig,
     width: Option<f32>,
     border: Option<egui::Color32>,
-    special: Option<String>,
 }
 
 impl<'a> SpinBox<'a> {
-    /// A spin box for `value`. Integers show no decimals; floats two, as a
-    /// `QDoubleSpinBox` does by default.
+    /// A spin box for `value`. Integers are a `QSpinBox`; floats a
+    /// `QDoubleSpinBox` with two decimals, its default.
     pub fn new<N: Numeric>(value: &'a mut N) -> Self {
         let get_set: GetSet<'a> = Box::new(move |set: Option<f64>| {
             if let Some(v) = set {
@@ -58,55 +101,63 @@ impl<'a> SpinBox<'a> {
             }
             value.to_f64()
         });
+        let config = if N::INTEGRAL {
+            let clamp = |v: f64| v.clamp(f64::from(i32::MIN), f64::from(i32::MAX));
+            SpinConfig {
+                min: clamp(N::MIN.to_f64()),
+                max: clamp(N::MAX.to_f64()),
+                ..SpinConfig::int(0, 0)
+            }
+        } else {
+            SpinConfig::double(0.0, 99.99, 2)
+        };
         Self {
             get_set,
-            min: N::MIN.to_f64(),
-            max: N::MAX.to_f64(),
-            step: 1.0,
-            decimals: if N::INTEGRAL { 0 } else { 2 },
-            prefix: String::new(),
-            suffix: String::new(),
+            config,
             width: None,
             border: None,
-            special: None,
         }
     }
 
-    /// `setRange`.
+    /// `setRange` (a double box rounds the ends to its decimals).
     pub fn range<N: Numeric>(mut self, range: RangeInclusive<N>) -> Self {
-        self.min = range.start().to_f64();
-        self.max = range.end().to_f64().max(self.min);
+        self.config.min = self.config.round(range.start().to_f64());
+        self.config.max = self.config.round(range.end().to_f64()).max(self.config.min);
         self
     }
 
     /// `setSingleStep`.
     pub fn step(mut self, step: f64) -> Self {
-        self.step = step;
+        self.config.step = step;
         self
     }
 
-    /// `setDecimals`.
+    /// `setDecimals` (of a `QDoubleSpinBox`; an integer box has none).
     pub fn decimals(mut self, decimals: usize) -> Self {
-        self.decimals = decimals;
+        if self.config.decimals.is_some() {
+            self.config.decimals = Some(decimals);
+            self.config.min = self.config.round(self.config.min);
+            self.config.max = self.config.round(self.config.max);
+        }
         self
     }
 
     /// `setPrefix`.
     pub fn prefix(mut self, prefix: impl ToString) -> Self {
-        self.prefix = prefix.to_string();
+        self.config.prefix = prefix.to_string();
         self
     }
 
     /// `setSuffix`.
     pub fn suffix(mut self, suffix: impl ToString) -> Self {
-        self.suffix = suffix.to_string();
+        self.config.suffix = suffix.to_string();
         self
     }
 
     /// `setSpecialValueText`: the minimum is shown as `text` (without prefix
     /// or suffix), and typing `text` sets the minimum.
     pub fn special_value_text(mut self, text: impl ToString) -> Self {
-        self.special = Some(text.to_string());
+        self.config.special = text.to_string();
         self
     }
 
@@ -126,40 +177,21 @@ impl<'a> SpinBox<'a> {
     }
 }
 
-/// The value as Qt shows it: rounded to `decimals`, half away from zero.
+/// The value as the C locale shows it with `decimals` places (Qt rounds an
+/// exact tie away from zero).
 pub fn format_value(value: f64, decimals: usize) -> String {
-    let scale = 10f64.powi(decimals as i32);
-    let rounded = (value * scale).round() / scale;
-    let text = format!("{rounded:.decimals$}");
-    // Qt never shows "-0".
-    match text.strip_prefix('-') {
-        Some(rest) if rest.chars().all(|c| c == '0' || c == '.') => rest.to_string(),
-        _ => text,
-    }
+    NumberLocale::c().format_fixed(value, decimals)
 }
 
-/// The value typed in `text` (prefix and suffix may be left on), if it is a
-/// number in `min..=max`.
-pub fn parse_value(text: &str, prefix: &str, suffix: &str, min: f64, max: f64) -> Option<f64> {
-    let mut t = text.trim();
-    if !prefix.is_empty() {
-        t = t.strip_prefix(prefix.trim()).unwrap_or(t).trim();
-    }
-    if !suffix.is_empty() {
-        t = t.strip_suffix(suffix.trim()).unwrap_or(t).trim();
-    }
-    if t.is_empty() || t.contains(char::is_whitespace) {
-        return None;
-    }
-    let v: f64 = t.parse().ok()?;
-    (v.is_finite() && v >= min && v <= max).then_some(v)
-}
-
-/// One step from `value` by `steps` single steps, kept in range.
-pub fn stepped(value: f64, steps: i32, step: f64, min: f64, max: f64, decimals: usize) -> f64 {
-    let scale = 10f64.powi(decimals as i32);
-    let v = ((value + f64::from(steps) * step) * scale).round() / scale;
-    v.clamp(min, max)
+/// The editing state of a focused spin box, kept between frames.
+#[derive(Clone, Debug)]
+struct Editing {
+    edit: SpinEdit,
+    /// The other end of the selection (`edit.cursor` is the moving end).
+    anchor: usize,
+    /// An input method's pre-edit text is in the line edit: not validated
+    /// until it is committed (Qt's line edit holds pre-edit text apart).
+    composing: Option<(String, usize, usize)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -174,22 +206,64 @@ struct Held {
     next: f64,
 }
 
+fn char_range(edit_id: Id, ctx: &Context) -> Option<(usize, usize)> {
+    egui::TextEdit::load_state(ctx, edit_id)
+        .and_then(|s| s.cursor.char_range())
+        .map(|r| (r.primary.index.0, r.secondary.index.0))
+}
+
+fn set_char_range(edit_id: Id, ctx: &Context, cursor: usize, anchor: usize) {
+    let mut state = egui::TextEdit::load_state(ctx, edit_id).unwrap_or_default();
+    state.cursor.set_char_range(Some(CCursorRange {
+        primary: CCursor::new(cursor),
+        secondary: CCursor::new(anchor),
+        h_pos: None,
+    }));
+    state.store(ctx, edit_id);
+}
+
+/// `_q_editorCursorPositionChanged`: a cursor moved into the prefix or the
+/// suffix (no selection) goes back to the number.
+fn keep_out_of_affixes(
+    config: &SpinConfig,
+    text: &str,
+    old: usize,
+    new: usize,
+) -> Option<(usize, usize)> {
+    if !config.special.is_empty() && text == config.special {
+        return None;
+    }
+    let len = text.chars().count();
+    let prefix = config.prefix.chars().count();
+    let suffix = config.suffix.chars().count();
+    if new < prefix && new != 0 {
+        Some(if old == 0 {
+            (prefix, prefix)
+        } else {
+            (old, old)
+        })
+    } else if new > len.saturating_sub(suffix) && new != len {
+        Some(if old == len {
+            let p = len - suffix;
+            (p, p)
+        } else {
+            (len, len)
+        })
+    } else {
+        None
+    }
+}
+
 impl Widget for SpinBox<'_> {
     fn ui(mut self, ui: &mut Ui) -> Response {
         let s = style(ui.ctx());
+        let locale = number_locale(ui.ctx());
+        let config = self.config.clone();
         let id = ui.next_auto_id();
         let edit_id = id.with("edit");
+        let editing_id = id.with("editing");
         let value = (self.get_set)(None);
-        let text_of = |v: f64| match &self.special {
-            Some(special) if v == self.min => special.clone(),
-            _ => format!(
-                "{}{}{}",
-                self.prefix,
-                format_value(v, self.decimals),
-                self.suffix
-            ),
-        };
-        let shown = text_of(value);
+        let shown = config.display_text(&locale, value);
 
         // A field width the layout set (`interact_size.x` changed from the
         // style's) is taken as it is, as a QGridLayout cell sizes the box;
@@ -199,11 +273,11 @@ impl Widget for SpinBox<'_> {
             (laid_out != ui.ctx().global_style().spacing.interact_size.x).then_some(laid_out);
         let width = self.width.or(field).unwrap_or_else(|| {
             let font = egui::TextStyle::Body.resolve(ui.style());
-            let widest = [self.min, self.max, value]
+            let widest = [config.min, config.max, value]
                 .into_iter()
                 .filter(|v| v.abs() < 1e9)
                 .map(|v| {
-                    let t = text_of(v);
+                    let t = config.display_text(&locale, v);
                     ui.painter()
                         .layout_no_wrap(t, font.clone(), egui::Color32::WHITE)
                         .size()
@@ -228,16 +302,45 @@ impl Widget for SpinBox<'_> {
         );
         let down_rect =
             Rect::from_min_max(egui::pos2(buttons.left(), up_rect.bottom()), buttons.max);
-        let can_up = enabled && value < self.max;
-        let can_down = enabled && value > self.min;
 
-        let mut new_value = None;
-        let step_by = |steps: i32, new_value: &mut Option<f64>| {
-            let from = new_value.unwrap_or(value);
-            let to = stepped(from, steps, self.step, self.min, self.max, self.decimals);
-            if to != from {
-                *new_value = Some(to);
+        // The editing state lives while the line edit has the focus; the
+        // arrows and the wheel step a box without it too.
+        let focused = ui.memory(|m| m.has_focus(edit_id));
+        let stored: Option<Editing> = ui.data(|d| d.get_temp(editing_id));
+        // Editing last frame: the focus may have gone between frames.
+        let was_editing = stored.is_some();
+        let mut editing = match stored {
+            Some(mut e) => {
+                if !e.edit.pending && e.edit.value != value {
+                    // Changed from outside (undo, another view).
+                    e.edit.set_value(&config, &locale, value);
+                    e.anchor = e.edit.cursor;
+                }
+                e
             }
+            None => {
+                let edit = SpinEdit::showing(&config, &locale, value);
+                let (cursor, anchor) =
+                    char_range(edit_id, ui.ctx()).unwrap_or((edit.cursor, edit.cursor));
+                let len = edit.text.chars().count();
+                Editing {
+                    anchor: anchor.min(len),
+                    edit: SpinEdit {
+                        cursor: cursor.min(len),
+                        ..edit
+                    },
+                    composing: None,
+                }
+            }
+        };
+        let wheel_id = id.with("wheel");
+        editing.edit.wheel_remainder = ui.data(|d| d.get_temp::<i32>(wheel_id)).unwrap_or(0);
+        let before_value = editing.edit.value;
+        let mut stepped = false;
+        let select_number = |e: &mut Editing| {
+            let (lo, hi) = e.edit.select_all_range(&config);
+            e.edit.cursor = lo;
+            e.anchor = hi;
         };
 
         // ---- the arrow buttons: press, hold and repeat ----
@@ -248,6 +351,13 @@ impl Widget for SpinBox<'_> {
             enabled && pointer.is_some_and(|p| up_rect.contains(p)) && response.hovered();
         let down_hover =
             enabled && pointer.is_some_and(|p| down_rect.contains(p)) && response.hovered();
+        let arrow_step = |arrow: Arrow, e: &mut Editing| {
+            let (u, d) = config.step_enabled(e.edit.value);
+            let ok = if arrow == Arrow::Up { u } else { d };
+            ok && e
+                .edit
+                .step_by(&config, &locale, if arrow == Arrow::Up { 1 } else { -1 })
+        };
         if enabled && response.is_pointer_button_down_on() {
             let held = ui.data(|d| d.get_temp::<Held>(held_id));
             let over = if up_hover {
@@ -259,7 +369,7 @@ impl Widget for SpinBox<'_> {
             };
             match (held, over) {
                 (None, Some(arrow)) if ui.input(|i| i.pointer.any_pressed()) => {
-                    step_by(if arrow == Arrow::Up { 1 } else { -1 }, &mut new_value);
+                    stepped |= arrow_step(arrow, &mut editing);
                     ui.data_mut(|d| {
                         d.insert_temp(
                             held_id,
@@ -273,7 +383,7 @@ impl Widget for SpinBox<'_> {
                 }
                 (Some(h), Some(arrow)) if h.arrow == arrow => {
                     if now >= h.next {
-                        step_by(if arrow == Arrow::Up { 1 } else { -1 }, &mut new_value);
+                        stepped |= arrow_step(arrow, &mut editing);
                         ui.data_mut(|d| {
                             d.insert_temp(
                                 held_id,
@@ -293,45 +403,111 @@ impl Widget for SpinBox<'_> {
             ui.data_mut(|d| d.remove::<Held>(held_id));
         }
 
-        // ---- keys and the wheel ----
-        let focused = ui.memory(|m| m.has_focus(edit_id));
-        if enabled && focused {
-            let (up, down, page_up, page_down) = ui.input_mut(|i| {
-                (
-                    i.consume_key(Modifiers::NONE, Key::ArrowUp),
-                    i.consume_key(Modifiers::NONE, Key::ArrowDown),
-                    i.consume_key(Modifiers::NONE, Key::PageUp),
-                    i.consume_key(Modifiers::NONE, Key::PageDown),
-                )
+        // ---- keys: steps, Enter and select all, before the line edit ----
+        let mut entered = false;
+        if enabled && focused && editing.composing.is_none() {
+            let keys = ui.input_mut(|i| {
+                let mut found = Vec::new();
+                for (key, steps) in [
+                    (Key::ArrowUp, 1),
+                    (Key::ArrowDown, -1),
+                    (Key::PageUp, 10),
+                    (Key::PageDown, -10),
+                ] {
+                    for ctrl in [false, true] {
+                        let m = if ctrl {
+                            Modifiers::COMMAND
+                        } else {
+                            Modifiers::NONE
+                        };
+                        while i.consume_key(m, key) {
+                            found.push((steps, ctrl));
+                        }
+                    }
+                }
+                found
             });
-            for (pressed, steps) in [(up, 1), (down, -1), (page_up, 10), (page_down, -10)] {
-                if pressed {
-                    step_by(steps, &mut new_value);
+            for (steps, ctrl) in keys {
+                stepped |= editing.edit.key_step(&config, &locale, steps, ctrl);
+            }
+            if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
+                editing.edit.enter(&config, &locale);
+                select_number(&mut editing);
+                entered = true;
+            }
+            if ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::A)) {
+                select_number(&mut editing);
+            }
+            // QLineEdit moves Left/Right from the cursor even over a
+            // selection (egui jumps to the selection's end), and the spin box
+            // keeps the cursor out of the prefix and suffix.
+            // In right-to-left text (QString::isRightToLeft) Left moves
+            // forward.
+            let rtl = if qtcompat::qchar::is_right_to_left(&editing.edit.text) {
+                -1
+            } else {
+                1
+            };
+            for (key, delta) in [(Key::ArrowLeft, -rtl), (Key::ArrowRight, rtl)] {
+                while ui.input_mut(|i| i.consume_key(Modifiers::NONE, key)) {
+                    let len = editing.edit.text.chars().count() as i64;
+                    let old = editing.edit.cursor;
+                    let new = (old as i64 + i64::from(delta)).clamp(0, len) as usize;
+                    let (c, a) = keep_out_of_affixes(&config, &editing.edit.text, old, new)
+                        .unwrap_or((new, new));
+                    editing.edit.cursor = c;
+                    editing.anchor = a;
                 }
             }
+            // keyPressEvent: typed text never goes into the prefix.
+            let typing = ui.input(|i| {
+                i.events
+                    .iter()
+                    .any(|e| matches!(e, egui::Event::Text(t) if !t.is_empty()))
+            });
+            let prefix = config.prefix.chars().count();
+            if typing && editing.edit.cursor < prefix {
+                editing.edit.cursor = prefix;
+                editing.anchor = prefix;
+            }
         }
+        // ---- the wheel ----
         if enabled && ui.rect_contains_pointer(rect) {
-            let notches: Vec<(f32, bool)> = ui.input(|i| {
+            let notches: Vec<(i32, bool)> = ui.input(|i| {
                 i.events
                     .iter()
                     .filter_map(|e| match e {
                         egui::Event::MouseWheel {
-                            delta, modifiers, ..
-                        } if delta.y != 0.0 => Some((delta.y, modifiers.ctrl || modifiers.command)),
+                            delta,
+                            modifiers,
+                            unit,
+                            ..
+                        } if delta.y != 0.0 => {
+                            let angle = match unit {
+                                egui::MouseWheelUnit::Line => delta.y * 120.0,
+                                egui::MouseWheelUnit::Page => delta.y * 120.0 * 3.0,
+                                egui::MouseWheelUnit::Point => delta.y * 120.0 / POINTS_PER_NOTCH,
+                            };
+                            Some((angle.round() as i32, modifiers.ctrl || modifiers.command))
+                        }
                         _ => None,
                     })
                     .collect()
             });
             if !notches.is_empty() {
-                for (dy, ctrl) in notches {
-                    let steps = if dy > 0.0 { 1 } else { -1 };
-                    step_by(if ctrl { steps * 10 } else { steps }, &mut new_value);
+                for (angle, ctrl) in notches {
+                    stepped |= editing.edit.wheel(&config, &locale, angle, ctrl);
                 }
                 // The spin box takes the wheel: nothing behind it scrolls.
                 ui.input_mut(|i| {
                     i.smooth_scroll_delta = Vec2::ZERO;
                 });
             }
+        }
+        ui.data_mut(|d| d.insert_temp(wheel_id, editing.edit.wheel_remainder));
+        if stepped {
+            // SH_SpinBox_SelectOnStep: the number is selected after a step.
+            select_number(&mut editing);
         }
 
         // ---- assistive technologies (as egui's DragValue) ----
@@ -352,30 +528,49 @@ impl Widget for SpinBox<'_> {
                 )
             });
             if inc != dec {
-                step_by(inc - dec, &mut new_value);
+                editing.edit.step_by(&config, &locale, inc - dec);
             }
             if let Some(v) = set {
-                new_value = Some(v.clamp(self.min, self.max));
+                editing.edit.set_value(&config, &locale, v);
             }
         }
 
         // ---- the line edit ----
-        let buffer_id = id.with("buffer");
-        let mut text = if focused {
-            ui.data(|d| d.get_temp::<String>(buffer_id))
-                .unwrap_or_else(|| shown.clone())
+        let mut text = if focused || stepped || entered {
+            editing.edit.text.clone()
         } else {
             shown.clone()
         };
-        if new_value.is_some() {
-            // Stepping shows the stepped value, as Qt re-selects the text.
-            text = text_of(new_value.unwrap_or(value));
+        if focused {
+            set_char_range(edit_id, ui.ctx(), editing.edit.cursor, editing.anchor);
+        }
+        // An input method's pre-edit text is held apart from validation.
+        let composing_now = focused
+            && ui.input(|i| {
+                i.events
+                    .iter()
+                    .fold(editing.composing.is_some(), |c, e| match e {
+                        egui::Event::Ime(egui::ImeEvent::Preedit { text, .. }) => !text.is_empty(),
+                        egui::Event::Ime(egui::ImeEvent::Commit(_)) => false,
+                        _ => c,
+                    })
+            });
+        if composing_now && editing.composing.is_none() {
+            editing.composing = Some((
+                editing.edit.text.clone(),
+                editing.edit.cursor,
+                editing.anchor,
+            ));
         }
         // The line edit covers the whole text part, so a click anywhere left
         // of the buttons lands in it; its margin puts the text where Qt does.
         let text_rect =
             Rect::from_min_max(inner.min, egui::pos2(buttons.left() - 1.0, inner.bottom()));
 
+        let (can_up, can_down) = {
+            let (u, d) = config.step_enabled(editing.edit.value);
+            (enabled && u, enabled && d)
+        };
         // Paint the frame first, so the text edit draws over it.
         if ui.is_rect_visible(rect) {
             let painter = ui.painter();
@@ -435,6 +630,7 @@ impl Widget for SpinBox<'_> {
         let edit = egui::TextEdit::singleline(&mut text)
             .id(edit_id)
             .frame(egui::Frame::NONE)
+            .return_key(None)
             .margin(egui::Margin {
                 left: (TEXT_LEFT - 1.0) as i8,
                 ..egui::Margin::ZERO
@@ -442,29 +638,82 @@ impl Widget for SpinBox<'_> {
             .desired_width(text_rect.width() - (TEXT_LEFT - 1.0))
             .align(egui::Align2::LEFT_CENTER);
         let edit_response = put_edit(ui, text_rect, edit);
-        if edit_response.changed() {
-            if self
-                .special
-                .as_deref()
-                .is_some_and(|sp| text.trim() == sp.trim())
-            {
-                new_value = Some(self.min);
-            } else if let Some(v) =
-                parse_value(&text, &self.prefix, &self.suffix, self.min, self.max)
-            {
-                new_value = Some(v);
+        let now_focused = ui.memory(|m| m.has_focus(edit_id));
+        if now_focused {
+            let (cursor, anchor) =
+                char_range(edit_id, ui.ctx()).unwrap_or((editing.edit.cursor, editing.anchor));
+            if composing_now {
+                // Shown as typed; nothing is validated yet.
+                editing.edit.text = text.clone();
+                editing.edit.cursor = cursor;
+                editing.anchor = anchor;
+            } else if let Some((old_text, old_cursor, old_anchor)) = editing.composing.take() {
+                // Committed: the whole commit is one change to validate.
+                editing.edit.text = old_text;
+                editing.edit.cursor = old_cursor;
+                editing.anchor = old_anchor;
+                if text != editing.edit.text && editing.edit.edited(&config, &locale, &text, cursor)
+                {
+                    editing.anchor = editing.edit.cursor;
+                }
+            } else if text != editing.edit.text {
+                let old_cursor = editing.edit.cursor;
+                if editing.edit.edited(&config, &locale, &text, cursor) {
+                    editing.anchor = if text == editing.edit.text {
+                        anchor
+                    } else {
+                        editing.edit.cursor
+                    };
+                } else {
+                    // QLineEdit undoes a change its validator calls invalid.
+                    editing.edit.cursor = old_cursor;
+                }
+            } else if cursor == anchor {
+                let fixed = keep_out_of_affixes(&config, &text, editing.edit.cursor, cursor);
+                let (c, a) = fixed.unwrap_or((cursor, anchor));
+                editing.edit.cursor = c;
+                editing.anchor = a;
+            } else {
+                editing.edit.cursor = cursor;
+                editing.anchor = anchor;
             }
+            set_char_range(edit_id, ui.ctx(), editing.edit.cursor, editing.anchor);
         }
-        let committed = edit_response.lost_focus();
-        if ui.memory(|m| m.has_focus(edit_id)) && !committed {
-            ui.data_mut(|d| d.insert_temp(buffer_id, text));
+        if was_editing && !now_focused {
+            // The focus left: a pending text is taken if it can be, and the
+            // selection goes.
+            editing.composing = None;
+            editing.edit.focus_out(&config, &locale);
+            let end = editing.edit.cursor;
+            editing.anchor = end;
+            set_char_range(edit_id, ui.ctx(), end, end);
+        }
+        let new_value = editing.edit.value;
+        let line = if now_focused || was_editing {
+            (
+                editing.edit.text.clone(),
+                editing.edit.cursor,
+                editing.anchor,
+            )
         } else {
-            ui.data_mut(|d| d.remove::<String>(buffer_id));
+            let (c, a) = char_range(edit_id, ui.ctx()).unwrap_or((0, 0));
+            let len = config.display_text(&locale, new_value).chars().count();
+            (
+                config.display_text(&locale, new_value),
+                c.min(len),
+                a.min(len),
+            )
+        };
+        ui.data_mut(|d| d.insert_temp(edit_id.with("line"), line));
+        if now_focused {
+            ui.data_mut(|d| d.insert_temp(editing_id, editing));
+        } else {
+            ui.data_mut(|d| d.remove::<Editing>(editing_id));
         }
 
-        if let Some(v) = new_value {
-            if v != value {
-                (self.get_set)(Some(v));
+        if new_value != before_value || new_value != value {
+            if new_value != value {
+                (self.get_set)(Some(new_value));
                 response.mark_changed();
             }
         }
@@ -474,7 +723,7 @@ impl Widget for SpinBox<'_> {
         let response = edit_response | response;
         let shown_value = (self.get_set)(None);
         response.widget_info(|| WidgetInfo::drag_value(enabled, shown_value));
-        let (min, max, step) = (self.min, self.max, self.step);
+        let (min, max, step) = (config.min, config.max, config.step);
         ui.ctx().accesskit_node_builder(response.id, |node| {
             use egui::accesskit::Action;
             node.set_min_numeric_value(min);
@@ -484,6 +733,7 @@ impl Widget for SpinBox<'_> {
             node.add_action(Action::Increment);
             node.add_action(Action::Decrement);
         });
+        ui.data_mut(|d| d.insert_temp(response.id.with("spin_config"), config));
         response
     }
 }
@@ -503,34 +753,6 @@ pub(crate) fn put_edit(ui: &mut Ui, rect: Rect, edit: egui::TextEdit<'_>) -> Res
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn values_show_as_qt_rounds_them() {
-        assert_eq!(format_value(7.0, 0), "7");
-        assert_eq!(format_value(2.5, 0), "3");
-        assert_eq!(format_value(-2.5, 0), "-3");
-        assert_eq!(format_value(0.125, 2), "0.13");
-        assert_eq!(format_value(-0.0001, 2), "0.00");
-        assert_eq!(format_value(1.0, 1), "1.0");
-    }
-
-    #[test]
-    fn typed_text_counts_only_in_range() {
-        assert_eq!(parse_value("42", "", "", 0.0, 100.0), Some(42.0));
-        assert_eq!(parse_value(" 42 ms", "", " ms", 0.0, 100.0), Some(42.0));
-        assert_eq!(parse_value("#3", "#", "", 0.0, 9.0), Some(3.0));
-        assert_eq!(parse_value("142", "", "", 0.0, 100.0), None);
-        assert_eq!(parse_value("", "", "", 0.0, 100.0), None);
-        assert_eq!(parse_value("4 2", "", "", 0.0, 100.0), None);
-        assert_eq!(parse_value("-", "", "", -5.0, 5.0), None);
-    }
-
-    #[test]
-    fn steps_stop_at_the_ends() {
-        assert_eq!(stepped(99.0, 10, 1.0, 0.0, 100.0, 0), 100.0);
-        assert_eq!(stepped(1.0, -1, 1.0, 1.0, 100.0, 0), 1.0);
-        assert_eq!(stepped(0.1, 1, 0.1, 0.0, 1.0, 1), 0.2);
-    }
 
     fn frame(ctx: &egui::Context, events: Vec<egui::Event>, value: &mut i32) -> Response {
         let input = egui::RawInput {

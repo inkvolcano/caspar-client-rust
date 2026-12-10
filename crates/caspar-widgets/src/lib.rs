@@ -33,7 +33,9 @@ pub mod tab_menu;
 pub use button::{button, Button};
 pub use check_box::{checkbox, CheckBox};
 pub use combo_box::{editable_combo, ComboBox, EditableCombo};
-pub use spin_box::SpinBox;
+pub use spin_box::{
+    format_value, line_edit, number_locale, set_number_locale, spin_config, SpinBox,
+};
 pub use style::{
     set_style, style, Brush, ButtonStyle, ControlStyle, FieldStyle, IndicatorStyle, SubButtonStyle,
 };

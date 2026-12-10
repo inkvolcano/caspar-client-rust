@@ -45,6 +45,34 @@ pub fn is_space(c: char) -> bool {
     in_ranges(tables::SPACE, c as u32)
 }
 
+/// The strong direction of a character (`QChar::direction` is `DirL`, or
+/// `DirR`/`DirAL`), `None` for weak and neutral ones (digits, signs,
+/// spaces, punctuation).
+pub fn strong_direction(c: char) -> Option<Direction> {
+    if in_ranges(tables::DIR_L, c as u32) {
+        Some(Direction::LeftToRight)
+    } else if in_ranges(tables::DIR_R_AL, c as u32) {
+        Some(Direction::RightToLeft)
+    } else {
+        None
+    }
+}
+
+/// A strong text direction.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Direction {
+    /// Latin, Cyrillic, CJK...
+    LeftToRight,
+    /// Hebrew, Arabic (and the Arabic letter mark).
+    RightToLeft,
+}
+
+/// `QString::isRightToLeft`: the first strong character is right-to-left.
+/// Text with none (digits alone) is left-to-right.
+pub fn is_right_to_left(text: &str) -> bool {
+    text.chars().find_map(strong_direction) == Some(Direction::RightToLeft)
+}
+
 /// `QChar::toCaseFolded(char32_t)`: Unicode simple case folding.
 pub fn to_case_folded(c: char) -> char {
     match tables::CASE_FOLD.binary_search_by_key(&(c as u32), |&(from, _)| from) {

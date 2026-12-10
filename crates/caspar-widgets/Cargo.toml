@@ -10,6 +10,7 @@ repository.workspace = true
 
 [dependencies]
 egui = { workspace = true }
+qtcompat = { path = "../qtcompat" }
 
 [dev-dependencies]
 eframe = { workspace = true }

@@ -1427,6 +1427,7 @@ version = "2.3.1"
 dependencies = [
  "eframe",
  "egui",
+ "qtcompat",
 ]
 
 [[package]]

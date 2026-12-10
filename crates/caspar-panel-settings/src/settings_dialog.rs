@@ -1299,10 +1299,14 @@ impl SettingsDialog {
                 suffix,
                 read,
             } => {
-                // Font size and Interval have their unit as a label beside a
-                // spin box as wide as the combo boxes (`new QLabel("pixels")`,
-                // `labelSeconds`); the others use `setSuffix`.
-                let beside = matches!(row.id, "FontSize" | "RefreshLibraryInterval");
+                // Font size, Interval and Network cache have their unit as a
+                // label beside a spin box as wide as the combo boxes (`new
+                // QLabel("pixels")`, `labelSeconds`, `labelMilliseconds`); the
+                // others use `setSuffix`.
+                let beside = matches!(
+                    row.id,
+                    "FontSize" | "RefreshLibraryInterval" | "NetworkCache"
+                );
                 let spin = |value: &mut i32, ui: &mut Ui| {
                     let spin = SpinBox::new(value).range(min..=max).step(f64::from(step));
                     if beside {

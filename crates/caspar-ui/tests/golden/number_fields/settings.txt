@@ -1,0 +1,38 @@
+# context | label | config | prefix | suffix | special | value | shown
+Settings General > General >  | Font size | int 0 99 1 |  |  |  | 12 | 12
+Settings General > General >  | Interval | int 5 99 1 |  |  |  | 60 | 60
+Settings Rundown > Rundown >  | OSC update rate | int 50 1000 10 |  | \u0020ms |  | 200 | 200\u0020ms
+Settings Rundown > Rundown >  | Undo history limit | int 10 1000 10 |  |  |  | 50 | 50
+Settings Rundown > Rundown >  | Recovery copy every | int 1 60 1 |  | \u0020min |  | 3 | 3\u0020min
+Settings Rundown > Rundown >  | Rundown versions kept | int 1 200 1 |  |  |  | 10 | 10
+Settings Rundown > Rundown >  | As-run log kept | int 1 3650 1 |  | \u0020days |  | 30 | 30\u0020days
+Settings Rundown > Rundown >  | Client logs kept | int 1 3650 1 |  | \u0020days |  | 30 | 30\u0020days
+Settings Rundown > Rundown >  | Frozen clip alarm after | int 1 60 1 |  | \u0020s |  | 3 | 3\u0020s
+Settings Rundown > Rundown >  | Watch folders check every | int 2 3600 1 |  | \u0020s |  | 15 | 15\u0020s
+Settings Rundown > Rundown >  | Gateway re-check every | int 1 3600 1 |  | \u0020s |  | 30 | 30\u0020s
+Settings Hotkeys > Hotkeys >  | Second Esc within | int 200 3000 100 |  | \u0020ms |  | 500 | 500\u0020ms
+Settings Audio > Audio >  | Clip light at | double -20 0 0.5 1 |  | \u0020dBFS |  | -0.10000000000000001 | -0.1\u0020dBFS
+Settings Audio > Audio >  | Loudness target | double -40 -5 0.5 1 |  | \u0020LUFS |  | -23 | -23.0\u0020LUFS
+Settings Audio > Audio >  | Amber beyond | double 0.5 20 0.5 1 |  | \u0020LU |  | 2 | 2.0\u0020LU
+Settings Audio > Audio >  | Red beyond | double 0.5 30 0.5 1 |  | \u0020LU |  | 5 | 5.0\u0020LU
+Settings Panels > Panels >  | NDI Outputs | int 1 9 1 |  |  |  | 1 | 1
+Settings Servers > Server Settings >  | Scanner port | int 1 65535 1 |  |  |  | 8000 | 8000
+Settings Control > Live Stream >  | Quality | int 0 100 1 |  |  |  | 75 | 75
+Settings Control > Live Stream >  | Network cache | int 0 9999 100 |  |  |  | 300 | 300
+Settings Control > GPI >  | Pulse Length | int 1 10000 1 |  |  |  | 100 | 100
+Settings Control > GPI >  | Pulse Length | int 1 10000 1 |  |  |  | 100 | 100
+Settings Control > GPI >  | Pulse Length | int 1 10000 1 |  |  |  | 100 | 100
+Settings Control > GPI >  | Pulse Length | int 1 10000 1 |  |  |  | 100 | 100
+Settings Control > GPI >  | Pulse Length | int 1 10000 1 |  |  |  | 100 | 100
+Settings Control > GPI >  | Pulse Length | int 1 10000 1 |  |  |  | 100 | 100
+Settings Control > GPI >  | Pulse Length | int 1 10000 1 |  |  |  | 100 | 100
+Settings Control > GPI >  | Pulse Length | int 1 10000 1 |  |  |  | 100 | 100
+Settings Sharing > Sheets > Cache Service | Reads per minute | int 1 6000 1 |  |  |  | 60 | 60
+Settings Sharing > Sheets > Host The Cache In This Client | Port | int 1 65535 1 |  |  |  | 3000 | 3000
+Settings Sharing > Sheets > Warming | Treat a tab as stale after | int 1 3600 1 |  | \u0020s |  | 30 | 30\u0020s
+Settings Sharing > Sheets > Warming | Space refreshes by | int 0 60000 100 |  | \u0020ms |  | 1500 | 1500\u0020ms
+Settings Sharing > Templates > Pull Packs From A Relay Or GitHub | Check every | int 1 1440 1 |  | \u0020min |  | 15 | 15\u0020min
+Settings Sharing > Templates > Pull Packs From A Relay Or GitHub | Files per check | int 1 5000 1 |  |  |  | 500 | 500
+Settings Sharing > Templates > Report Back To A Relay | Report at least every | int 0 10080 1 |  | \u0020minutes | only\u0020when\u0020something\u0020changes | 720 | 720\u0020minutes
+Settings Sharing > Live Run Sheet >  | Countdown amber at | int 1 3600 1 |  | \u0020s\u0020left |  | 30 | 30\u0020s\u0020left
+Settings Sharing > Live Run Sheet >  | Countdown red at | int 1 3600 1 |  | \u0020s\u0020left |  | 10 | 10\u0020s\u0020left
