@@ -239,12 +239,22 @@ fn settings_table(
     // with the header as the user left it.
     let header = state.as_ref().map(|(v, _)| v.header.clone());
     if state.as_ref().is_none_or(|(_, k)| *k != key) {
-        let header = header.unwrap_or_else(|| {
-            let mut h = Header::new(sizes, caspar_common::qt_table::MINIMUM_SECTION_SIZE);
-            h.set_hidden(0, true);
-            h
-        });
-        *state = Some((ItemView::new(header, cells.len(), 18), key));
+        let mut header = header
+            .unwrap_or_else(|| Header::new(sizes, caspar_common::qt_table::MINIMUM_SECTION_SIZE));
+        // Every load: setColumnHidden(0), setColumnWidth(1, 25) (36, the
+        // minimum section size) and setColumnWidth(4, 50); the other columns
+        // keep what the user made of them.
+        header.set_hidden(0, true);
+        header.resize_section(1, 25);
+        header.resize_section(4, 50);
+        let mut view = ItemView::new(header, cells.len(), 18);
+        // Only the icon column and the numbers left out at 0 are never set.
+        view.unset_when_empty = if id == "settings-servers" {
+            vec![1, 10, 12, 13]
+        } else {
+            vec![1]
+        };
+        *state = Some((view, key));
     }
     let (view, _) = state.as_mut().expect("made above");
     let look = TableLook {

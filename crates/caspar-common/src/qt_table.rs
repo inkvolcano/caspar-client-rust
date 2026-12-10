@@ -384,6 +384,10 @@ pub struct ItemView {
     pub viewport_height: i32,
     /// The header.
     pub header: Header,
+    /// Columns whose empty cells were never set (an icon-only column, a
+    /// number left out when 0): an invalid QVariant, which Ctrl+C does not
+    /// copy. Other empty cells hold an empty QString and copy as "".
+    pub unset_when_empty: Vec<usize>,
     search: String,
     last_search_ms: Option<u64>,
     /// The column the current cell was last in, kept while no row is current
@@ -403,6 +407,7 @@ impl ItemView {
             row_height: row_height.max(1),
             viewport_height: 0,
             header,
+            unset_when_empty: Vec::new(),
             search: String::new(),
             last_search_ms: None,
             last_column: None,
@@ -604,11 +609,11 @@ impl ItemView {
             Key::SelectAll => reply.taken = true,
             Key::Copy => {
                 // Copied, and still ignored, so the key goes on up as well.
-                // A cell with no text set (an icon-only column, an unset
-                // number) is an invalid QVariant: the clipboard stays as is.
+                // A cell with no text set (`unset_when_empty`) is an invalid
+                // QVariant: the clipboard stays as is.
                 if let Some((row, column)) = self.current {
                     let cell = text(row, column);
-                    if !cell.is_empty() {
+                    if !cell.is_empty() || !self.unset_when_empty.contains(&column) {
                         reply.copy = Some(cell);
                     }
                 }
@@ -888,7 +893,7 @@ mod tests {
     }
 
     #[test]
-    fn copying_a_cell_without_text_leaves_the_clipboard() {
+    fn an_unset_cell_leaves_the_clipboard_and_an_empty_one_copies_empty_text() {
         let mut v = view(1);
         let text = |_: usize, c: usize| {
             if c == 0 {
@@ -897,8 +902,14 @@ mod tests {
                 String::new()
             }
         };
+        v.unset_when_empty = vec![1];
         v.click(Some((0, 1)), Button::Left, Mods::default());
         assert_eq!(v.key(Key::Copy, Mods::default(), 0, &text).copy, None);
+        v.click(Some((0, 2)), Button::Left, Mods::default());
+        assert_eq!(
+            v.key(Key::Copy, Mods::default(), 0, &text).copy.as_deref(),
+            Some("")
+        );
         v.click(Some((0, 0)), Button::Left, Mods::default());
         assert_eq!(
             v.key(Key::Copy, Mods::default(), 0, &text).copy.as_deref(),

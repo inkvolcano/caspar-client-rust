@@ -547,6 +547,13 @@ pub fn table(
         view.focus_in();
     }
     let has_focus = response.has_focus();
+    // Keys held back last frame (after a key the caller acts on) belong to
+    // the table only while it keeps the focus: once a dialog or Tab took it,
+    // they are dropped, as Qt's blocked main window drops them.
+    let pending_key = id.with("pending-keys");
+    if !has_focus {
+        ui.data_mut(|d| d.remove_temp::<Vec<Event>>(pending_key));
+    }
     if has_focus {
         ui.memory_mut(|m| {
             m.set_focus_lock_filter(
@@ -562,7 +569,6 @@ pub fn table(
         let now = (ui.input(|i| i.time) * 1000.0) as u64;
         // Keys left over from the last frame (after a key the filter used:
         // see below) come first, as Qt handles each key in order.
-        let pending_key = id.with("pending-keys");
         let pending = ui
             .data_mut(|d| d.remove_temp::<Vec<Event>>(pending_key))
             .unwrap_or_default();
@@ -878,6 +884,34 @@ mod tests {
             view.current.map(|(r, _)| r),
             Some(2),
             "Down moved on the next frame"
+        );
+    }
+
+    /// Held keys go when the table loses the focus (a dialog opened by the
+    /// used key took it): they never reach the table later.
+    #[test]
+    fn held_keys_are_dropped_when_the_focus_leaves() {
+        let ctx = egui::Context::default();
+        let mut view = ItemView::new(Header::new(&[100, 100], 36), 4, 18);
+        view.set_current_row(Some(1));
+        let mut seen = Vec::new();
+        ctx.memory_mut(|m| m.request_focus(Id::unique("order test")));
+        run(&ctx, &mut view, Vec::new(), &mut seen);
+        run(
+            &ctx,
+            &mut view,
+            vec![key(egui::Key::Delete), key(egui::Key::ArrowDown)],
+            &mut seen,
+        );
+        ctx.memory_mut(|m| m.surrender_focus(Id::unique("order test")));
+        run(&ctx, &mut view, Vec::new(), &mut seen);
+        ctx.memory_mut(|m| m.request_focus(Id::unique("order test")));
+        run(&ctx, &mut view, Vec::new(), &mut seen);
+        run(&ctx, &mut view, Vec::new(), &mut seen);
+        assert_eq!(
+            view.current.map(|(r, _)| r),
+            Some(1),
+            "the held Down was dropped"
         );
     }
 }
