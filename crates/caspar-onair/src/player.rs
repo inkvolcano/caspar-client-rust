@@ -279,6 +279,13 @@ impl Playout {
         self.engine.next_deadline()
     }
 
+    /// Whether a Shell Command row's program is still running
+    /// (`process->state() != NotRunning`), which its Stop asks: whoever runs
+    /// the programs says so (see [`Engine::set_shell_running`]).
+    pub fn set_shell_running(&mut self, item: ItemId, running: bool) {
+        self.engine.set_shell_running(item, running);
+    }
+
     /// Runs the timers due by `now_ms`.
     pub fn poll<C: PlayoutSource>(
         &mut self,
