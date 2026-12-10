@@ -595,7 +595,7 @@ fn an_auto_loop_plays_the_item_again_every_delay_until_it_is_stopped() {
 /// DIFFERENCES.md, "An Auto-Loop starts when the item is played, not when
 /// the rundown is opened": a row read with Auto-Loop on stays silent until
 /// it is played. The original starts looping it while the file opens
-/// (known C++ issue #55).
+/// (known C++ issue #56).
 #[test]
 fn a_row_read_with_auto_loop_on_waits_for_play() {
     let mut stage = Stage::new(FakeEnv::new());
@@ -654,12 +654,12 @@ fn the_context_menus_auto_loop_entries_reach_the_rows_loop() {
     assert_eq!(stage.countdowns().last(), Some(&(9500, 0, false)));
 }
 
-/// Enable Auto-Loop over a row whose loop is running and a row whose box is
-/// ticked but whose loop was stopped: the running countdown goes on as it
-/// was, the stopped loop starts (`restartCountdown`, as in the C++).
-// difference: onair/running-auto-loop-not-restarted
+/// Enable Auto-Loop over a row whose loop is running starts its countdown
+/// over, and over a row whose box is ticked but whose loop was stopped
+/// starts the loop: the widget's `autoLoopChanged(true)` is
+/// `restartCountdown` either way, as the C++ (and the timeline oracle) has it.
 #[test]
-fn enable_auto_loop_starts_stopped_loops_and_leaves_running_ones() {
+fn enable_auto_loop_restarts_running_loops_and_starts_stopped_ones() {
     let mut stage = Stage::new(FakeEnv::new());
     let a = stage.add(None, movie("a", |c| c.auto_loop_delay = 2));
     stage.player.rundown_mut().select(Some(a), &[a]);
@@ -668,23 +668,23 @@ fn enable_auto_loop_starts_stopped_loops_and_leaves_running_ones() {
     stage.record(events);
     stage.run_until(1500);
 
-    // Again, half way through the count: the next fire stays at 2000.
+    // Again, half way through the count: the count starts over.
     stage.player.rundown_mut().set_selected_auto_loop(true);
     let events = stage.player.settle(&FakeHost, &stage.env, stage.now);
     stage.record(events);
     assert!(stage.player.engine().auto_loop_active(a));
-    stage.run_until(4500);
+    stage.run_until(5800);
     assert_eq!(
         stage.take_sent(),
         timeline(&[
-            (2000, &format!("main: {PLAY_A}")),
-            (4000, &format!("main: {PLAY_A}")),
+            (3500, &format!("main: {PLAY_A}")),
+            (5500, &format!("main: {PLAY_A}")),
         ])
     );
 
     // Stop ends the loop and leaves the box ticked.
     stage.press(PlayoutType::Stop, a);
-    stage.run_until(5000);
+    stage.run_until(6000);
     stage.take_sent();
     assert!(!stage.player.engine().auto_loop_active(a));
     assert_eq!(
@@ -697,10 +697,10 @@ fn enable_auto_loop_starts_stopped_loops_and_leaves_running_ones() {
     let events = stage.player.settle(&FakeHost, &stage.env, stage.now);
     stage.record(events);
     assert!(stage.player.engine().auto_loop_active(a));
-    stage.run_until(7500);
+    stage.run_until(8500);
     assert_eq!(
         stage.take_sent(),
-        timeline(&[(7000, &format!("main: {PLAY_A}"))])
+        timeline(&[(8000, &format!("main: {PLAY_A}"))])
     );
 }
 
@@ -778,6 +778,65 @@ fn a_groups_auto_loop_plays_the_group_again() {
     stage.press(PlayoutType::Stop, g);
     stage.run_until(20_000);
     assert_eq!(stage.take_sent(), timeline(&[(7000, "main: STOP 1-10")]));
+}
+
+/// Ungroup dissolves the group: its loop goes with it, and the rows that
+/// were in it stay but are not played again.
+#[test]
+fn ungrouping_a_looping_group_ends_its_loop() {
+    let mut stage = Stage::new(FakeEnv::new());
+    let g = stage.add(
+        None,
+        group("G", |_, item| {
+            item.auto_loop = true;
+            item.auto_loop_delay = 3;
+        }),
+    );
+    stage.add(Some(g), movie("a", |_| {}));
+    stage.press(PlayoutType::Play, g);
+    stage.run_until(1000);
+    let rundown = stage.player.rundown_mut();
+    rundown.select(Some(g), &[g]);
+    rundown.ungroup_items();
+    let events = stage.player.settle(&FakeHost, &stage.env, 1000);
+    assert!(events.contains(&Event::Rundown(Effect::StructureChanged)));
+    assert!(!stage.player.engine().contains(g));
+    stage.run_until(20_000);
+    assert_eq!(
+        stage.take_sent(),
+        timeline(&[(0, &format!("main: {PLAY_A}"))])
+    );
+    assert_eq!(stage.player.next_deadline(), None);
+}
+
+/// Move Out of Group on a group's only row leaves the group empty, and an
+/// empty group is removed: its loop goes with it.
+#[test]
+fn moving_the_last_row_out_of_a_looping_group_ends_its_loop() {
+    let mut stage = Stage::new(FakeEnv::new());
+    let g = stage.add(
+        None,
+        group("G", |_, item| {
+            item.auto_loop = true;
+            item.auto_loop_delay = 3;
+        }),
+    );
+    let a = stage.add(Some(g), movie("a", |_| {}));
+    stage.press(PlayoutType::Play, g);
+    stage.run_until(1000);
+    let rundown = stage.player.rundown_mut();
+    rundown.select(Some(a), &[a]);
+    rundown.move_item_out_of_group();
+    assert!(!stage.player.rundown().tree().contains(g));
+    let events = stage.player.settle(&FakeHost, &stage.env, 1000);
+    assert!(events.contains(&Event::Rundown(Effect::StructureChanged)));
+    assert!(!stage.player.engine().contains(g));
+    stage.run_until(20_000);
+    assert_eq!(
+        stage.take_sent(),
+        timeline(&[(0, &format!("main: {PLAY_A}"))])
+    );
+    assert_eq!(stage.player.next_deadline(), None);
 }
 
 #[test]

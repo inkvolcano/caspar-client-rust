@@ -1,0 +1,24 @@
+config|OgrafEnabled|false
+config|UseDropFrameNotation|true
+config|LibrarySortBy|
+server|6|S 1|127.0.0.6|Yes
+server|29|Studio|127.0.0.3|Yes
+server|34|studio|127.0.0.6|Yes
+server|25|Ünïcode|127.0.0.6|No
+item|3505|007CLIPamb|34|2|39||1000|22222222222222
+item|2981|b0|25|2|48|00:30:02:22|554897993253|
+item|4084|clipnewsカ|25|2|21|63:47:22:16|4000|20251202120000
+item|1016|ÉⅫ007|42|4|6|01:56:50:20|253410168795|20180811053707
+item|1118|ẞω |29|5|34|07:12:10:01|2000|\z
+item|347|007ǆClip|34|3|30|01:10:28:22|830624382731|20151015221027
+item|248|カσ|25|3|14|66:27:29:12|17687548413|
+preset|7|007%２�|<items><item/></items>
+preset|48|𝔄|
+preset|80|a b/SS|<items><item/></items>
+preset|23|%/clip.clipA|<items><item/></items>
+step|server|4
+step|filter|カσ
+step|server|4
+step|sort|longest
+step|server|0
+step|sort|name
