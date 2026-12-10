@@ -442,61 +442,117 @@ pub fn enforce_min_widths_with(state: &mut DockState<Tab>, clock_side_by_side: b
     }
 }
 
-/// A panel that grows with its content, as a Qt widget with a fixed
-/// vertical size policy does when its size hint changes: the Status Bar while
-/// its history is open. egui_dock has no size hints, so the split above or
-/// below the panel's leaf is moved to give the panel's body the height it
-/// asks for, taken from its neighbour, and put back when the panel no
-/// longer asks.
-#[derive(Default, Debug)]
-pub struct HeightFit {
-    /// (leaf, its split, the split's fraction before it moved).
-    moved: Option<(NodeIndex, NodeIndex, f32)>,
+/// Panels that have no title tab in the original: their leaf's tab bar is
+/// hidden while the panel is the leaf's only tab. `StatusBarWidget` is a
+/// bare row added to the column; it is not wrapped in a tab widget, so
+/// nothing is drawn above it (window-chrome item 7). Item 224 adds the
+/// panels whose tabs are their content.
+pub const NO_TITLE_TAB: &[&str] = &["StatusBar"];
+
+/// Hides the tab bar of every leaf that holds only one of [`NO_TITLE_TAB`],
+/// and shows it again on every other leaf (a panel dragged in beside it
+/// brings its title back). Call before the dock is drawn, with
+/// `DockArea::hidable_tab_bars(true)`.
+pub fn hide_title_tabs(state: &mut DockState<Tab>) {
+    let tree = state.main_surface_mut();
+    for n in 0..tree.len() {
+        if let Node::Leaf(leaf) = &mut tree[NodeIndex(n)] {
+            let hidden =
+                matches!(leaf.tabs(), [Tab::Panel(p)] if NO_TITLE_TAB.contains(&p.as_str()));
+            leaf.tab_bar_hidden = hidden;
+        }
+    }
 }
+
+/// egui_dock's default floor for each side of a split (`SeparatorStyle::extra`),
+/// which every layout has been tuned against.
+pub const SPLIT_FLOOR: f32 = 175.0;
+
+/// The floor beside a panel in [`NO_TITLE_TAB`]: the Status Bar's collapsed
+/// row with the tab body's margins. The dock style's `separator.extra`.
+pub const FIXED_PANEL_FLOOR: f32 = 20.0;
+
+/// Keeps each side of every split at least [`SPLIT_FLOOR`] px, as egui_dock
+/// does with its default style, except a side that is a leaf holding only a
+/// [`NO_TITLE_TAB`] panel, which [`HeightFit`] sizes. Call after the dock is
+/// drawn, before [`HeightFit::apply`].
+pub fn enforce_split_floor(state: &mut DockState<Tab>) {
+    let tree = state.main_surface_mut();
+    let fixed = |tree: &egui_dock::Tree<Tab>, n: NodeIndex| {
+        n.0 < tree.len()
+            && matches!(&tree[n], Node::Leaf(leaf)
+                if matches!(leaf.tabs(), [Tab::Panel(p)] if NO_TITLE_TAB.contains(&p.as_str())))
+    };
+    for index in 0..tree.len() {
+        let node = NodeIndex(index);
+        let (left_fixed, right_fixed) = (fixed(tree, node.left()), fixed(tree, node.right()));
+        let (split, range) = match &mut tree[node] {
+            Node::Vertical(split) => {
+                let h = split.rect().height();
+                (split, h)
+            }
+            Node::Horizontal(split) => {
+                let w = split.rect().width();
+                (split, w)
+            }
+            _ => continue,
+        };
+        if !(range.is_finite() && range > 0.0) {
+            continue;
+        }
+        let floor = |is_fixed: bool| {
+            (if is_fixed {
+                FIXED_PANEL_FLOOR
+            } else {
+                SPLIT_FLOOR
+            } / range)
+                .min(1.0)
+        };
+        let min = floor(left_fixed);
+        let max = 1.0 - floor(right_fixed);
+        let (min, max) = (min.min(max), max.max(min));
+        split.fraction = split.fraction.clamp(min, max);
+    }
+}
+
+/// A panel with a fixed vertical size policy, as Qt lays it out: exactly as
+/// tall as its size hint, growing and shrinking with its content. The Status
+/// Bar is 20 px collapsed and grows while its history is open, and the panel
+/// beside it (the Library, which expands) takes the rest. egui_dock has no
+/// size hints, so the split above or below the panel's leaf is moved until
+/// the leaf's body is the height asked for.
+#[derive(Default, Debug)]
+pub struct HeightFit;
 
 impl HeightFit {
     /// Call after the dock is drawn. `wanted` is the body height the panel
-    /// `id` asks for, `None` for its usual size.
-    pub fn apply(&mut self, state: &mut DockState<Tab>, id: &str, wanted: Option<f32>) {
+    /// `id` asks for, its tab body's margins included. Only a leaf the panel
+    /// has to itself is fitted. True when the split moved, so the frame
+    /// should be drawn again.
+    pub fn apply(&mut self, state: &mut DockState<Tab>, id: &str, wanted: f32) -> bool {
         let tree = state.main_surface_mut();
         let leaf = (0..tree.len()).map(NodeIndex).find(|&n| {
             matches!(&tree[n], Node::Leaf(leaf)
-                if leaf.tabs().iter().any(|t| matches!(t, Tab::Panel(p) if p == id)))
+                if matches!(leaf.tabs(), [Tab::Panel(p)] if p == id))
         });
-        // A rebuilt layout or a dragged tab: the old fraction belongs to a
-        // split that is no longer this panel's.
-        if let Some((was, _, _)) = self.moved {
-            if leaf != Some(was) {
-                self.moved = None;
-            }
-        }
         let Some(leaf) = leaf else {
-            return;
-        };
-        let Some(wanted) = wanted else {
-            if let Some((_, split, fraction)) = self.moved.take() {
-                if let Node::Vertical(s) = &mut tree[split] {
-                    s.fraction = fraction;
-                }
-            }
-            return;
+            return false;
         };
         let Some(parent) = leaf.parent() else {
-            return;
+            return false;
         };
         let Node::Leaf(l) = &tree[leaf] else {
-            return;
+            return false;
         };
         let have = l.viewport.height();
         let Node::Vertical(split) = &mut tree[parent] else {
-            return;
+            return false;
         };
         let total = split.rect().height();
-        if !(have.is_finite() && total.is_finite() && total > 0.0) || have + 0.5 >= wanted {
-            return;
-        }
-        if self.moved.is_none() {
-            self.moved = Some((leaf, parent, split.fraction));
+        if !(have.is_finite() && total.is_finite() && total > 0.0 && have > 0.0)
+            || (have - wanted).abs() < 0.5
+        {
+            return false;
         }
         let delta = (wanted - have) / total;
         let fraction = if leaf.is_left() {
@@ -504,7 +560,10 @@ impl HeightFit {
         } else {
             split.fraction - delta
         };
-        split.fraction = fraction.clamp(0.02, 0.98);
+        let fraction = fraction.clamp(0.0, 1.0);
+        let moved = (fraction - split.fraction).abs() > f32::EPSILON;
+        split.fraction = fraction;
+        moved
     }
 }
 
@@ -735,8 +794,7 @@ mod tests {
         );
     }
 
-    #[test]
-    fn the_status_bar_grows_into_its_neighbour_and_gives_it_back() {
+    fn library_over_status_bar(viewport: f32) -> DockState<Tab> {
         let mut state = DockState::new(vec![Tab::Panel("Library".into())]);
         let [_, bar] = state.main_surface_mut().split(
             NodeIndex::root(),
@@ -752,24 +810,94 @@ mod tests {
         let Node::Leaf(leaf) = &mut surface[bar] else {
             unreachable!()
         };
-        // 100 px leaf: a 24 px tab bar over a 76 px body.
         leaf.viewport = eframe::egui::Rect::from_min_max(
-            eframe::egui::pos2(0.0, 924.0),
+            eframe::egui::pos2(0.0, 1000.0 - viewport),
             eframe::egui::pos2(300.0, 1000.0),
         );
-        let fraction = |state: &DockState<Tab>| match &state.main_surface()[NodeIndex::root()] {
+        state
+    }
+
+    fn root_fraction(state: &DockState<Tab>) -> f32 {
+        match &state.main_surface()[NodeIndex::root()] {
             Node::Vertical(split) => split.fraction,
             _ => unreachable!(),
+        }
+    }
+
+    #[test]
+    fn the_status_bar_is_exactly_as_tall_as_it_asks() {
+        // A 100 px body under the Library.
+        let mut state = library_over_status_bar(100.0);
+        let mut fit = HeightFit;
+        assert!(!fit.apply(&mut state, "StatusBar", 100.0), "already fits");
+        assert_eq!(root_fraction(&state), 0.9);
+        // History open: 200 px more, from the Library.
+        assert!(fit.apply(&mut state, "StatusBar", 300.0));
+        assert!((root_fraction(&state) - 0.7).abs() < 1e-6);
+        // Collapsed: the 20 px row and its margins, the rest to the Library,
+        // as Qt does with a fixed size policy beside an expanding panel.
+        let mut state = library_over_status_bar(100.0);
+        assert!(fit.apply(&mut state, "StatusBar", 32.0));
+        assert!((root_fraction(&state) - 0.968).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_status_bar_sharing_its_leaf_is_left_alone() {
+        let mut state = library_over_status_bar(100.0);
+        let surface = state.main_surface_mut();
+        let Node::Leaf(leaf) = &mut surface[NodeIndex(2)] else {
+            unreachable!()
         };
-        let mut fit = HeightFit::default();
-        fit.apply(&mut state, "StatusBar", Some(50.0));
-        assert_eq!(fraction(&state), 0.9, "it already has the room");
-        fit.apply(&mut state, "StatusBar", Some(276.0));
-        assert!(
-            (fraction(&state) - 0.7).abs() < 1e-6,
-            "200 px more, from the Library"
+        leaf.append_tab(Tab::Panel("Clock".into()));
+        assert!(!HeightFit.apply(&mut state, "StatusBar", 32.0));
+        assert_eq!(root_fraction(&state), 0.9);
+    }
+
+    #[test]
+    fn only_a_status_bar_on_its_own_loses_its_title_tab() {
+        let mut state = library_over_status_bar(100.0);
+        hide_title_tabs(&mut state);
+        let hidden = |state: &DockState<Tab>| -> Vec<bool> {
+            let tree = state.main_surface();
+            (0..tree.len())
+                .filter_map(|n| match &tree[NodeIndex(n)] {
+                    Node::Leaf(l) => Some(l.tab_bar_hidden),
+                    _ => None,
+                })
+                .collect()
+        };
+        assert_eq!(hidden(&state), [false, true], "Library keeps its tab");
+        // A panel dragged in beside it: both titles come back.
+        let Node::Leaf(leaf) = &mut state.main_surface_mut()[NodeIndex(2)] else {
+            unreachable!()
+        };
+        leaf.append_tab(Tab::Panel("Clock".into()));
+        hide_title_tabs(&mut state);
+        assert_eq!(hidden(&state), [false, false]);
+    }
+
+    #[test]
+    fn the_floor_is_kept_everywhere_but_beside_the_status_bar() {
+        // Library over the Status Bar, 1000 px: the bar may be 20 px.
+        let mut state = library_over_status_bar(100.0);
+        if let Node::Vertical(split) = &mut state.main_surface_mut()[NodeIndex::root()] {
+            split.fraction = 0.99;
+        }
+        enforce_split_floor(&mut state);
+        assert!((root_fraction(&state) - 0.98).abs() < 1e-6);
+        // Two ordinary panels: neither under 175 px, as egui_dock had it.
+        let mut state = DockState::new(vec![Tab::Panel("Library".into())]);
+        state.main_surface_mut().split(
+            NodeIndex::root(),
+            Split::Below,
+            0.99,
+            Node::leaf(Tab::Panel("Clock".into())),
         );
-        fit.apply(&mut state, "StatusBar", None);
-        assert_eq!(fraction(&state), 0.9, "collapsed: back to its own size");
+        state.main_surface_mut()[NodeIndex::root()].set_rect(eframe::egui::Rect::from_min_size(
+            eframe::egui::Pos2::ZERO,
+            eframe::egui::vec2(300.0, 1000.0),
+        ));
+        enforce_split_floor(&mut state);
+        assert!((root_fraction(&state) - 0.825).abs() < 1e-6);
     }
 }

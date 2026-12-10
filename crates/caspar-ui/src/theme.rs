@@ -459,12 +459,22 @@ impl Palette {
         dock.tab_bar.corner_radius = CornerRadius::ZERO;
         dock.tab_bar.height = tab_bar_height(style);
         dock.separator.width = 4.0;
+        // egui_dock keeps both sides of every split at least `extra` px on
+        // every frame. Its 175 px default is kept by `dock::enforce_split_floor`
+        // for every split but the one beside a panel with a fixed height (the
+        // Status Bar's 20 px row), so the dock's own floor is that row.
+        dock.separator.extra = crate::dock::FIXED_PANEL_FLOOR;
         dock.separator.color_idle = c(self.window);
         dock.separator.color_hovered = c(self.border);
         dock.separator.color_dragged = c(self.accent);
         dock.tab.tab_body.bg_fill = c(self.window);
         dock.tab.tab_body.stroke = Stroke::NONE;
         dock.tab.tab_body.corner_radius = CornerRadius::ZERO;
+        // A leaf without a title tab (`dock::NO_TITLE_TAB`) shows nothing
+        // in its place: no show-tab-bar triangle, no drag strip.
+        dock.buttons.show_tab_bar_size = 0.0;
+        dock.buttons.show_tab_bar_hover_expand = 0.0;
+        dock.tab.tab_body.hidden_tab_bar_drag_height = Some(0.0);
         dock.tab.hline_below_active_tab_name = false;
         dock.tab.active.bg_fill = c(self.tab_selected);
         dock.tab.active.text_color = c(if self.high_contrast {
