@@ -2008,6 +2008,7 @@ mod tests {
         assert!(vm.take_messages().is_empty(), "no longer a 'waits' message");
     }
 
+    // difference: ui/settings-start-fullscreen
     #[test]
     fn the_rundown_menus_file_entries_are_the_windows() {
         let mut vm = vm_with(&["Intro"]);

@@ -285,6 +285,7 @@ mod tests {
         assert_eq!(split(&hosted), None);
     }
 
+    // difference: ui/one-player-per-rundown-tab
     #[test]
     fn each_tab_plays_on_a_player_of_its_own() {
         let (mut shell, mut hosted) = setup();
@@ -369,6 +370,7 @@ mod tests {
         assert!(shell.queued.is_empty());
     }
 
+    // difference: ui/refresh-library-mark-go-top-bottom
     #[test]
     fn mark_marks_the_current_row_only() {
         let (mut shell, mut hosted) = setup();
@@ -382,6 +384,7 @@ mod tests {
         assert!(used(&hosted).iter().all(|u| !u));
     }
 
+    // difference: ui/edit-undo-redo-rundown-copy-paste
     #[test]
     fn undo_and_redo_walk_the_active_rundowns_stack() {
         let (mut shell, mut hosted) = setup();
@@ -396,6 +399,7 @@ mod tests {
         assert!(shell.queued.is_empty());
     }
 
+    // difference: ui/edit-undo-redo-rundown-copy-paste
     #[test]
     fn copy_and_paste_item_properties_go_to_the_rundown() {
         let (mut shell, mut hosted) = setup();
@@ -404,6 +408,7 @@ mod tests {
         assert!(shell.queued.is_empty(), "nothing left waiting");
     }
 
+    // difference: ui/edit-undo-redo-rundown-copy-paste
     #[test]
     fn compact_view_follows_the_menu_and_the_rundowns_own_dropdown() {
         let (mut shell, mut hosted) = setup();
@@ -448,6 +453,7 @@ mod tests {
         assert!(!shell.is_checked(Command::AllowRemoteTriggering));
     }
 
+    // difference: ui/refresh-library-mark-go-top-bottom
     #[test]
     fn go_to_top_and_bottom_select_the_edge_rows() {
         let (mut shell, mut hosted) = setup();
@@ -464,6 +470,8 @@ mod tests {
         );
     }
 
+    // difference: ui/rundown-lock-rundown-shows-focused-rundown
+    // difference: ui/refresh-library-mark-go-top-bottom
     #[test]
     fn lock_rundown_locks_the_focused_tab_and_the_check_follows_the_tab() {
         let (mut shell, mut hosted) = setup();

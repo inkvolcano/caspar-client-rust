@@ -527,6 +527,7 @@ mod tests {
         assert!(tabs.iter().any(|t| matches!(t, Tab::Spacer(_))));
     }
 
+    // difference: ui/no-panelresizehandle
     #[test]
     fn side_columns_keep_their_panel_minimums() {
         let mut state = DockState::new(vec![Tab::Panel("Library".into())]);

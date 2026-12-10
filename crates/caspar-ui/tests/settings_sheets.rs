@@ -86,6 +86,7 @@ fn ok_on_sheets_tab(c: &mut Client, edit: impl FnOnce(&mut OkFields)) {
     fields.write_sheets(&mut c.backend, &mut c.services);
 }
 
+// difference: ui/sheets-web-server-live-run-sheet
 #[test]
 fn ok_starts_moves_and_stops_the_cache_server() {
     let mut c = client();

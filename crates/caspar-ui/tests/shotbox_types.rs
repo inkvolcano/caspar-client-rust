@@ -187,6 +187,7 @@ fn the_shotbox_takes_every_type_but_groups_and_gateways() {
     assert_eq!(shotbox_types().len(), 42);
 }
 
+// difference: ui/shotbox-copy-keeps-row
 #[test]
 fn every_item_type_plays_from_the_shotbox_as_from_a_rundown() {
     let mut silent = Vec::new();

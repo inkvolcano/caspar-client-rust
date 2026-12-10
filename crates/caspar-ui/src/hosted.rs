@@ -1370,6 +1370,19 @@ mod tests {
         }
     }
 
+    // difference: ui/server-start-stop-offered-only-real
+    #[test]
+    fn without_a_database_no_server_is_started_or_stopped() {
+        let mut s = shell();
+        let mut timed = TimedLocks::new();
+        let h = host(&mut s, &mut timed, 0);
+        let control = ServerStatusHost::process_control(&h);
+        assert!(!control.supported());
+        assert!(control.running_named("casparcg").is_empty());
+        assert!(!control.terminate(1));
+    }
+
+    // difference: ui/server-status-s-process-control-sheet
     #[test]
     fn channel_locks_are_the_shells_and_draw_its_border() {
         let mut s = shell();

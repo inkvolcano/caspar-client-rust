@@ -409,6 +409,7 @@ mod tests {
         assert_eq!(audit(&tree), vec![]);
     }
 
+    // difference: ui/item-120
     /// Every panel the layout can place, the rundown and Simple Mode: no
     /// control without a name.
     #[test]
@@ -429,6 +430,7 @@ mod tests {
         );
     }
 
+    // difference: ui/item-120
     /// Ctrl+F6 walks the panels in layout order and wraps; Ctrl+Shift+F6
     /// goes back; focus lands on the panel's region marker.
     #[test]

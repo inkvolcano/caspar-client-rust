@@ -96,6 +96,7 @@ fn config(services: &Services) -> Config {
         .collect()
 }
 
+// difference: ui/window-follows-database-after-ok
 #[test]
 fn settings_take_effect_in_the_window_while_the_dialog_is_open() {
     let mut w = Window::open();

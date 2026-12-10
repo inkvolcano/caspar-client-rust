@@ -699,12 +699,79 @@ pub fn color(c: Rgba) -> Color32 {
 mod tests {
     use super::*;
 
+    // difference: ui/unknown-theme-values-flat
     #[test]
     fn theme_names_round_trip() {
         for theme in Theme::ALL {
             assert_eq!(Theme::from_config(theme.name()), theme);
         }
         assert_eq!(Theme::from_config(""), Theme::Flat);
+        // A name with no stylesheet folder: Qt's unstyled look in the C++,
+        // Flat here.
+        assert_eq!(Theme::from_config("Fancy"), Theme::Flat);
+        assert_eq!(Theme::from_config("curve"), Theme::Flat);
+    }
+
+    // difference: ui/egui-s-ctrl-zoom-off
+    // difference: ui/os-light-dark-setting-does-not
+    #[test]
+    fn apply_turns_zoom_off_and_pins_the_theme_preference() {
+        for theme in Theme::ALL {
+            let ctx = egui::Context::default();
+            apply(&ctx, theme, 12.0);
+            let (zoom, pref) = ctx.options(|o| (o.zoom_with_keyboard, o.theme_preference));
+            assert!(!zoom, "{theme:?}: Ctrl +/- belongs to the shortcut table");
+            let want = if theme.effective_palette().dark {
+                egui::ThemePreference::Dark
+            } else {
+                egui::ThemePreference::Light
+            };
+            assert_eq!(pref, want, "{theme:?}");
+            // Both of egui's styles are the theme's, so whatever the OS says
+            // the same colours are drawn.
+            let dark = ctx.style_of(egui::Theme::Dark).visuals.panel_fill;
+            let light = ctx.style_of(egui::Theme::Light).visuals.panel_fill;
+            assert_eq!(dark, light, "{theme:?}");
+            assert_eq!(
+                dark,
+                theme.effective_palette().window.to_color32(),
+                "{theme:?}"
+            );
+        }
+    }
+
+    // difference: ui/text-blended-linearly
+    #[test]
+    fn text_is_blended_linearly_on_every_theme() {
+        for theme in Theme::ALL {
+            assert_eq!(
+                theme
+                    .palette()
+                    .visuals()
+                    .text_options
+                    .color_transfer_function,
+                epaint::FontColorTransferFunction::Off,
+                "{theme:?}"
+            );
+        }
+    }
+
+    // difference: ui/dock-tab-bar-grows-font-size
+    #[test]
+    fn the_dock_tab_bar_grows_with_the_font_size() {
+        let height = |px: f32| {
+            let ctx = egui::Context::default();
+            apply(&ctx, Theme::Flat, px);
+            Theme::Flat
+                .palette()
+                .dock_style(&ctx.global_style())
+                .tab_bar
+                .height
+        };
+        assert_eq!(height(12.0), 21.0, "the original's 21 px at the default");
+        assert_eq!(height(10.0), 21.0, "never below the original's");
+        assert!(height(24.0) > 30.0, "{}", height(24.0));
+        assert!(height(18.0) > height(12.0));
     }
 
     #[test]
@@ -722,6 +789,7 @@ mod tests {
         assert_eq!(p.radius, 0);
     }
 
+    // difference: ui/gradients-egui-widgets-flat
     #[test]
     fn curve_flattens_gradients_to_their_middle() {
         let p = Theme::Curve.palette();
@@ -808,6 +876,7 @@ mod tests {
         }
     }
 
+    // difference: ui/symbols-emoji-come-from-bundled-fonts
     /// Every symbol is in one of the symbol fonts.
     #[test]
     fn the_symbol_fonts_have_their_glyphs() {

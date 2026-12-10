@@ -71,6 +71,7 @@ fn collect(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
     }
 }
 
+// difference: ui/symbols-emoji-come-from-bundled-fonts
 #[test]
 fn every_drawn_character_has_a_glyph() {
     let ctx = egui::Context::default();

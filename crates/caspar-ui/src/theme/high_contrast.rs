@@ -193,6 +193,7 @@ mod tests {
     use super::*;
     use crate::theme::contrast::{ratio, AA_TEXT};
 
+    // difference: ui/windows-high-contrast-followed
     #[test]
     fn env_values() {
         assert_eq!(from_env(None), None);
@@ -202,6 +203,7 @@ mod tests {
         assert_eq!(from_env(Some("White")), Some(Some(WHITE)));
     }
 
+    // difference: ui/windows-high-contrast-followed
     #[test]
     fn schemes_are_high_contrast() {
         for scheme in [BLACK, WHITE] {

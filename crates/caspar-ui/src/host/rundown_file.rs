@@ -1061,6 +1061,7 @@ mod tests {
         assert_eq!(texts.last().map(String::as_str), Some(""));
     }
 
+    // difference: ui/prompts-do-not-block
     #[test]
     fn closing_an_unsaved_rundown_asks_first() {
         let mut s = setup(false, false);
@@ -1142,6 +1143,8 @@ mod tests {
         assert_eq!(s.tabs.path(1), path);
     }
 
+    // difference: ui/close-box-during-quit-prompts
+    // difference: ui/prompts-do-not-block
     #[test]
     fn quitting_asks_about_each_unsaved_rundown_in_turn() {
         let mut s = setup(true, false);
@@ -1229,6 +1232,7 @@ mod tests {
         assert!(autosave::pending(&s.home).is_empty());
     }
 
+    // difference: ui/auto-save-recovery-offer-need-database
     #[test]
     fn the_mock_shell_never_auto_saves_or_offers_recovery() {
         let mut s = setup(false, false);
