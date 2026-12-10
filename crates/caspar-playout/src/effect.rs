@@ -60,6 +60,11 @@ pub enum Effect {
     StartProgress { duration_ms: i32 },
     /// The still item's progress bar stops.
     StopProgress,
+
+    // ---- control items (item 14) --------------------------------------
+    /// Anything a mixer or control item does that is not an AMCP command or
+    /// a timer: GPO pulses, OSC, HTTP, programs, rundown events.
+    Control(crate::control::ControlEffect),
 }
 
 /// The commands among `effects`, as `(device, text)` pairs.
