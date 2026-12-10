@@ -106,7 +106,7 @@ pub fn may_change_bypass(peer: IpAddr, push_token: &str, expected_token: &str) -
     !expected_token.is_empty() && push_token == expected_token
 }
 
-/// "<spreadsheetId>_<sheet>.json", every unsafe character an underscore: the
+/// `"<spreadsheetId>_<sheet>.json"`, every unsafe character an underscore: the
 /// names the PHP service uses, so the two can share a folder.
 pub fn cache_file_path(
     settings: &dyn Settings,

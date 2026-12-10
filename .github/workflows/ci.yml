@@ -77,6 +77,13 @@ jobs:
       - name: cargo test (under Xvfb)
         if: runner.os == 'Linux'
         run: xvfb-run -a cargo test --workspace ${{ matrix.features }}
+      # The updater against the other release source: builds published to
+      # this repository are compiled to check this repository.
+      - name: Updater end to end, source caspar-client-rust
+        if: runner.os == 'Linux'
+        env:
+          CASPAR_UPDATE_SOURCE: inkvolcano/caspar-client-rust
+        run: cargo test -p caspar-updater --test end_to_end && cargo test -p caspar-common --lib client_release
 
   # Broken intra-doc links and `<name>` placeholders read as HTML tags keep
   # arriving with new crates; rustdoc's warnings are errors here.

@@ -245,6 +245,9 @@ pub struct FormatInfo {
 /// to the host, so the host must not feed these back in.
 #[derive(Clone, Debug, PartialEq)]
 pub enum InspectorEvent {
+    /// `firePreviewEvent`: a mixer value changed. The host hands it to the
+    /// active rundown's `caspar_rundown::Rundown::preview_event`, whose
+    /// selected mixer rows then play (`Effect::ExecutePlay`).
     Preview,
     DeviceChanged(String),
     ChannelChanged(i32),

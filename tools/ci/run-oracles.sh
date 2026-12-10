@@ -7,6 +7,9 @@
 #
 #   tools/ci/run-oracles.sh /path/to/casparcg-client [summary.md]
 #
+# The result table is always written to target/oracle-logs/summary.md and,
+# when given, appended to summary.md as well (e.g. $GITHUB_STEP_SUMMARY).
+#
 # Needs what each oracle needs (see oracle/README.md); on Ubuntu 24.04:
 #   g++ pkg-config git python3 qt6-base-dev qt6-base-dev-tools qt6-5compat-dev
 #   libqt6sql6-sqlite libboost-dev libboost-thread-dev libboost-chrono-dev
@@ -59,7 +62,11 @@ run gpi sh -c '"$1" "$2" > "$3"' sh "$ROOT/oracle/gpi/run.sh" "$CLIENT" "$ROOT/o
     echo "|---|---|---|"
     printf '%s\n' "${rows[@]}"
     echo
-} >> "$SUMMARY"
+} > "$LOGS/summary.md"
+cat "$LOGS/summary.md" >> "$SUMMARY"
+# One failed oracle name per line; empty when all ran.
+: > "$LOGS/failed.txt"
+for name in "${failed[@]}"; do echo "$name" >> "$LOGS/failed.txt"; done
 
 if [ ${#failed[@]} -gt 0 ]; then
     echo "oracles failed: ${failed[*]}" >&2
