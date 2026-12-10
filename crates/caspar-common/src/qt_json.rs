@@ -1,0 +1,745 @@
+//! `QJsonDocument` as the client's `Common/` headers use it: Qt 6's own JSON
+//! parser and compact writer, ported from `qjsonparser.cpp` and
+//! `qjsonwriter.cpp` (Qt 6.4), because three of its habits reach what the
+//! client shows or sends:
+//!
+//! - an unknown escape in a string (`"C:\CasparCG"`, as the media scanner
+//!   writes paths) is the character after the backslash, not an error;
+//! - object keys are kept sorted (UTF-16 order), a repeated key keeps its last
+//!   value, and a number with no fraction is an integer;
+//! - numbers are written back in Qt's shortest form (`2`, `1e+20`, `1e-04`).
+//!
+//! Errors carry `QJsonParseError::errorString()`'s wording.
+//!
+//! Public because the OGraf and template rules hand its values out; meant to
+//! move into `qtcompat` (its owner decides) once merged. A string
+//! holding a lone UTF-16 surrogate (`"\ud800"`) cannot be a Rust `String` and
+//! reads as U+FFFD.
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Json {
+    Null,
+    Bool(bool),
+    Integer(i64),
+    Double(f64),
+    String(String),
+    Array(Vec<Json>),
+    Object(JsonObject),
+}
+
+/// A JSON object as Qt keeps one: keys sorted in UTF-16 order, each once.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct JsonObject {
+    entries: Vec<(String, Json)>,
+}
+
+impl JsonObject {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    fn position(&self, key: &str) -> Result<usize, usize> {
+        self.entries
+            .binary_search_by(|(k, _)| qtcompat::compare_utf16(k, key))
+    }
+
+    pub fn get(&self, key: &str) -> Option<&Json> {
+        self.position(key).ok().map(|i| &self.entries[i].1)
+    }
+
+    pub fn contains(&self, key: &str) -> bool {
+        self.position(key).is_ok()
+    }
+
+    /// `QJsonObject::insert`: replaces the value of a key it already has.
+    pub fn insert(&mut self, key: &str, value: Json) {
+        match self.position(key) {
+            Ok(i) => self.entries[i].1 = value,
+            Err(i) => self.entries.insert(i, (key.to_string(), value)),
+        }
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&str, &Json)> {
+        self.entries.iter().map(|(k, v)| (k.as_str(), v))
+    }
+
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+}
+
+/// `QJsonValue` accessors, on a value that may be missing (`QJsonValue::Undefined`).
+pub trait JsonValue<'a> {
+    fn json(self) -> Option<&'a Json>;
+
+    /// `toString()`: the string, or empty.
+    fn str(self) -> &'a str
+    where
+        Self: Sized,
+    {
+        self.str_or("")
+    }
+
+    /// `toString(fallback)`.
+    fn str_or(self, fallback: &'a str) -> &'a str
+    where
+        Self: Sized,
+    {
+        match self.json() {
+            Some(Json::String(s)) => s,
+            _ => fallback,
+        }
+    }
+
+    /// `toDouble()`: either kind of number, else 0.
+    fn double(self) -> f64
+    where
+        Self: Sized,
+    {
+        match self.json() {
+            Some(Json::Integer(n)) => *n as f64,
+            Some(Json::Double(d)) => *d,
+            _ => 0.0,
+        }
+    }
+
+    /// `toInt(fallback)`: a whole number that fits, else the fallback.
+    fn int_or(self, fallback: i32) -> i32
+    where
+        Self: Sized,
+    {
+        match self.json() {
+            Some(Json::Integer(n)) => i32::try_from(*n).unwrap_or(fallback),
+            Some(Json::Double(d)) => double_to_int(*d)
+                .and_then(|n| i32::try_from(n).ok())
+                .unwrap_or(fallback),
+            _ => fallback,
+        }
+    }
+
+    /// `toBool(fallback)`.
+    fn bool_or(self, fallback: bool) -> bool
+    where
+        Self: Sized,
+    {
+        match self.json() {
+            Some(Json::Bool(b)) => *b,
+            _ => fallback,
+        }
+    }
+
+    /// `isDouble()`: true for every number.
+    fn is_number(self) -> bool
+    where
+        Self: Sized,
+    {
+        matches!(self.json(), Some(Json::Integer(_) | Json::Double(_)))
+    }
+
+    fn object(self) -> Option<&'a JsonObject>
+    where
+        Self: Sized,
+    {
+        match self.json() {
+            Some(Json::Object(o)) => Some(o),
+            _ => None,
+        }
+    }
+
+    fn array(self) -> Option<&'a [Json]>
+    where
+        Self: Sized,
+    {
+        match self.json() {
+            Some(Json::Array(a)) => Some(a),
+            _ => None,
+        }
+    }
+}
+
+impl<'a> JsonValue<'a> for Option<&'a Json> {
+    fn json(self) -> Option<&'a Json> {
+        self
+    }
+}
+
+impl<'a> JsonValue<'a> for &'a Json {
+    fn json(self) -> Option<&'a Json> {
+        Some(self)
+    }
+}
+
+/// Qt's `convertDoubleTo<qint64>`: the whole number a double is, when it is
+/// one and fits.
+fn double_to_int(d: f64) -> Option<i64> {
+    if d.is_finite() && d.fract() == 0.0 && (-9.223372036854776e18..9.223372036854776e18).contains(&d) {
+        Some(d as i64)
+    } else {
+        None
+    }
+}
+
+/// `QJsonParseError::ParseError`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ParseError {
+    UnterminatedObject,
+    MissingNameSeparator,
+    UnterminatedArray,
+    MissingValueSeparator,
+    IllegalValue,
+    TerminationByNumber,
+    IllegalNumber,
+    IllegalEscapeSequence,
+    IllegalUtf8String,
+    UnterminatedString,
+    MissingObject,
+    DeepNesting,
+    GarbageAtEnd,
+}
+
+impl ParseError {
+    /// `QJsonParseError::errorString()`.
+    pub fn error_string(self) -> &'static str {
+        match self {
+            ParseError::UnterminatedObject => "unterminated object",
+            ParseError::MissingNameSeparator => "missing name separator",
+            ParseError::UnterminatedArray => "unterminated array",
+            ParseError::MissingValueSeparator => "missing value separator",
+            ParseError::IllegalValue => "illegal value",
+            ParseError::TerminationByNumber => "invalid termination by number",
+            ParseError::IllegalNumber => "illegal number",
+            ParseError::IllegalEscapeSequence => "invalid escape sequence",
+            ParseError::IllegalUtf8String => "invalid UTF8 string",
+            ParseError::UnterminatedString => "unterminated string",
+            ParseError::MissingObject => "object is missing after a comma",
+            ParseError::DeepNesting => "too deeply nested document",
+            ParseError::GarbageAtEnd => "garbage at the end of the document",
+        }
+    }
+}
+
+const NESTING_LIMIT: usize = 1024;
+
+struct Parser<'a> {
+    json: &'a [u8],
+    at: usize,
+    nesting: usize,
+}
+
+type Parsed<T> = Result<T, ParseError>;
+
+/// `QJsonDocument::fromJson`: an object or an array, or Qt's error.
+pub fn parse(bytes: &[u8]) -> Parsed<Json> {
+    let mut p = Parser {
+        json: bytes,
+        at: 0,
+        nesting: 0,
+    };
+    // eatBOM
+    if bytes.len() > 3 && bytes[..3] == [0xef, 0xbb, 0xbf] {
+        p.at = 3;
+    }
+    let data = match p.next_token() {
+        b'[' => Json::Array(p.parse_array()?),
+        b'{' => Json::Object(p.parse_object()?),
+        _ => return Err(ParseError::IllegalValue),
+    };
+    p.eat_space();
+    if p.at < p.json.len() {
+        return Err(ParseError::GarbageAtEnd);
+    }
+    Ok(data)
+}
+
+impl Parser<'_> {
+    fn peek(&self) -> Option<u8> {
+        self.json.get(self.at).copied()
+    }
+
+    fn remaining(&self) -> usize {
+        self.json.len() - self.at
+    }
+
+    fn eat_space(&mut self) -> bool {
+        while let Some(c) = self.peek() {
+            if !matches!(c, b' ' | b'\t' | b'\n' | b'\r') {
+                break;
+            }
+            self.at += 1;
+        }
+        self.at < self.json.len()
+    }
+
+    fn next_token(&mut self) -> u8 {
+        if !self.eat_space() {
+            return 0;
+        }
+        let token = self.json[self.at];
+        self.at += 1;
+        match token {
+            b'[' | b'{' | b':' | b',' | b']' | b'}' | b'"' => token,
+            _ => 0,
+        }
+    }
+
+    fn parse_object(&mut self) -> Parsed<JsonObject> {
+        self.nesting += 1;
+        if self.nesting > NESTING_LIMIT {
+            return Err(ParseError::DeepNesting);
+        }
+        let mut members: Vec<(String, Json)> = Vec::new();
+        let mut token = self.next_token();
+        while token == b'"' {
+            members.push(self.parse_member()?);
+            token = self.next_token();
+            if token != b',' {
+                break;
+            }
+            token = self.next_token();
+            if token == b'}' {
+                return Err(ParseError::MissingObject);
+            }
+        }
+        if token != b'}' {
+            return Err(ParseError::UnterminatedObject);
+        }
+        self.nesting -= 1;
+
+        // Sorted, and of equal keys the last one stays.
+        members.sort_by(|a, b| qtcompat::compare_utf16(&a.0, &b.0));
+        let mut object = JsonObject::new();
+        for (key, value) in members {
+            match object.entries.last_mut() {
+                Some(last) if last.0 == key => last.1 = value,
+                _ => object.entries.push((key, value)),
+            }
+        }
+        Ok(object)
+    }
+
+    fn parse_member(&mut self) -> Parsed<(String, Json)> {
+        let key = self.parse_string()?;
+        if self.next_token() != b':' {
+            return Err(ParseError::MissingNameSeparator);
+        }
+        if !self.eat_space() {
+            return Err(ParseError::UnterminatedObject);
+        }
+        let value = self.parse_value()?;
+        Ok((key, value))
+    }
+
+    fn parse_array(&mut self) -> Parsed<Vec<Json>> {
+        self.nesting += 1;
+        if self.nesting > NESTING_LIMIT {
+            return Err(ParseError::DeepNesting);
+        }
+        if !self.eat_space() {
+            return Err(ParseError::UnterminatedArray);
+        }
+        let mut values = Vec::new();
+        if self.peek() == Some(b']') {
+            self.next_token();
+        } else {
+            loop {
+                if !self.eat_space() {
+                    return Err(ParseError::UnterminatedArray);
+                }
+                values.push(self.parse_value()?);
+                let token = self.next_token();
+                if token == b']' {
+                    break;
+                } else if token != b',' {
+                    return Err(if !self.eat_space() {
+                        ParseError::UnterminatedArray
+                    } else {
+                        ParseError::MissingValueSeparator
+                    });
+                }
+            }
+        }
+        self.nesting -= 1;
+        Ok(values)
+    }
+
+    /// `true`, `false` or `null` after its first letter: Qt wants this many
+    /// bytes left, then the rest of the word.
+    fn literal(&mut self, need: usize, rest: &[u8], value: Json) -> Parsed<Json> {
+        if self.remaining() < need {
+            return Err(ParseError::IllegalValue);
+        }
+        for &expected in rest {
+            let c = self.json[self.at];
+            self.at += 1;
+            if c != expected {
+                return Err(ParseError::IllegalValue);
+            }
+        }
+        Ok(value)
+    }
+
+    fn parse_value(&mut self) -> Parsed<Json> {
+        let c = self.json[self.at];
+        self.at += 1;
+        match c {
+            b'n' => self.literal(4, b"ull", Json::Null),
+            b't' => self.literal(4, b"rue", Json::Bool(true)),
+            b'f' => self.literal(5, b"alse", Json::Bool(false)),
+            b'"' => Ok(Json::String(self.parse_string()?)),
+            b'[' => Ok(Json::Array(self.parse_array()?)),
+            b'{' => Ok(Json::Object(self.parse_object()?)),
+            b',' => Err(ParseError::IllegalValue),
+            b'}' | b']' => Err(ParseError::MissingObject),
+            _ => {
+                self.at -= 1;
+                self.parse_number()
+            }
+        }
+    }
+
+    fn digits(&mut self) {
+        while matches!(self.peek(), Some(b'0'..=b'9')) {
+            self.at += 1;
+        }
+    }
+
+    fn parse_number(&mut self) -> Parsed<Json> {
+        let start = self.at;
+        let mut is_int = true;
+        if self.peek() == Some(b'-') {
+            self.at += 1;
+        }
+        if self.peek() == Some(b'0') {
+            self.at += 1;
+        } else {
+            self.digits();
+        }
+        if self.peek() == Some(b'.') {
+            self.at += 1;
+            while let Some(c @ b'0'..=b'9') = self.peek() {
+                is_int = is_int && c == b'0';
+                self.at += 1;
+            }
+        }
+        if matches!(self.peek(), Some(b'e' | b'E')) {
+            is_int = false;
+            self.at += 1;
+            if matches!(self.peek(), Some(b'-' | b'+')) {
+                self.at += 1;
+            }
+            self.digits();
+        }
+        if self.at >= self.json.len() {
+            return Err(ParseError::TerminationByNumber);
+        }
+        let number = std::str::from_utf8(&self.json[start..self.at]).expect("ASCII");
+        if is_int {
+            // QByteArray::toLongLong: no fraction point allowed.
+            if let Ok(n) = number.parse::<i64>() {
+                return Ok(Json::Integer(n));
+            }
+        }
+        // QByteArray::toDouble: overflow and underflow are failures.
+        let d: f64 = number.parse().map_err(|_| ParseError::IllegalNumber)?;
+        if !d.is_finite() || (d == 0.0 && !mantissa_is_zero(number)) {
+            return Err(ParseError::IllegalNumber);
+        }
+        Ok(match double_to_int(d) {
+            Some(n) => Json::Integer(n),
+            None => Json::Double(d),
+        })
+    }
+
+    fn parse_string(&mut self) -> Parsed<String> {
+        let mut units: Vec<u16> = Vec::new();
+        loop {
+            let Some(c) = self.peek() else { break };
+            if c == b'"' {
+                break;
+            }
+            let ch = if c == b'\\' {
+                self.escape().ok_or(ParseError::IllegalEscapeSequence)?
+            } else {
+                self.utf8_char().ok_or(ParseError::IllegalUtf8String)?
+            };
+            // QChar::fromUcs4
+            if ch >= 0x10000 {
+                let v = ch - 0x10000;
+                units.push(0xD800 + (v >> 10) as u16);
+                units.push(0xDC00 + (v & 0x3ff) as u16);
+            } else {
+                units.push(ch as u16);
+            }
+        }
+        // Past the closing quote; a string ending the input is unterminated.
+        self.at += 1;
+        if self.at >= self.json.len() {
+            return Err(ParseError::UnterminatedString);
+        }
+        Ok(String::from_utf16_lossy(&units))
+    }
+
+    fn escape(&mut self) -> Option<u32> {
+        self.at += 1;
+        let escaped = self.peek()?;
+        self.at += 1;
+        Some(match escaped {
+            b'"' => '"' as u32,
+            b'\\' => '\\' as u32,
+            b'/' => '/' as u32,
+            b'b' => 0x8,
+            b'f' => 0xc,
+            b'n' => 0xa,
+            b'r' => 0xd,
+            b't' => 0x9,
+            b'u' => {
+                if self.remaining() < 4 {
+                    return None;
+                }
+                let mut ch = 0u32;
+                for _ in 0..4 {
+                    let digit = (self.json[self.at] as char).to_digit(16)?;
+                    ch = (ch << 4) | digit;
+                    self.at += 1;
+                }
+                ch
+            }
+            other => other as u32,
+        })
+    }
+
+    fn utf8_char(&mut self) -> Option<u32> {
+        let first = self.json[self.at];
+        let len = match first {
+            0x00..=0x7f => 1,
+            0xc2..=0xdf => 2,
+            0xe0..=0xef => 3,
+            0xf0..=0xf4 => 4,
+            _ => return None,
+        };
+        let bytes = self.json.get(self.at..self.at + len)?;
+        let ch = std::str::from_utf8(bytes).ok()?.chars().next()?;
+        self.at += len;
+        Some(ch as u32)
+    }
+}
+
+/// Whether a number's digits before any exponent are all zero ("0.000e5").
+fn mantissa_is_zero(number: &str) -> bool {
+    number
+        .split(['e', 'E'])
+        .next()
+        .unwrap_or("")
+        .bytes()
+        .all(|b| !(b'1'..=b'9').contains(&b))
+}
+
+/// `QByteArray::number(d, 'g', QLocale::FloatingPointShortest)`: the shortest
+/// digits that read back as `d`, in fixed or exponent form, whichever Qt's
+/// length rule picks.
+pub fn number_shortest(d: f64) -> String {
+    if d == 0.0 {
+        return "0".to_string();
+    }
+    if d.is_nan() {
+        return "nan".to_string();
+    }
+    if d.is_infinite() {
+        return if d < 0.0 { "-inf" } else { "inf" }.to_string();
+    }
+    let sci = format!("{:e}", d.abs());
+    let (mantissa, exponent) = sci.split_once('e').expect("an exponent");
+    let digits: String = mantissa.chars().filter(|c| *c != '.').collect();
+    let decpt: i64 = exponent.parse::<i64>().expect("a number") + 1;
+    let count = digits.len() as i64;
+
+    // Qt's bias: exponent form adds a separator, a sign and two digits.
+    let mut bias: i64 = 4;
+    if count <= decpt && count > 1 {
+        bias += 1;
+    } else if count == 1 && decpt <= 0 {
+        bias -= 1;
+    }
+    let use_decimal = if decpt <= 0 {
+        1 - decpt <= bias
+    } else if decpt <= count {
+        0 <= bias
+    } else {
+        decpt <= count + bias
+    };
+
+    let sign = if d < 0.0 { "-" } else { "" };
+    if use_decimal {
+        if decpt <= 0 {
+            format!("{sign}0.{}{digits}", "0".repeat((-decpt) as usize))
+        } else if decpt >= count {
+            format!("{sign}{digits}{}", "0".repeat((decpt - count) as usize))
+        } else {
+            let (whole, fraction) = digits.split_at(decpt as usize);
+            format!("{sign}{whole}.{fraction}")
+        }
+    } else {
+        let exponent = decpt - 1;
+        let (first, rest) = digits.split_at(1);
+        let point = if rest.is_empty() { String::new() } else { format!(".{rest}") };
+        let esign = if exponent < 0 { '-' } else { '+' };
+        format!("{sign}{first}{point}e{esign}{:02}", exponent.abs())
+    }
+}
+
+fn escaped_string(text: &str, out: &mut String) {
+    for c in text.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\u{8}' => out.push_str("\\b"),
+            '\u{c}' => out.push_str("\\f"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+}
+
+fn write_compact(value: &Json, out: &mut String) {
+    match value {
+        Json::Null => out.push_str("null"),
+        Json::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+        Json::Integer(n) => out.push_str(&n.to_string()),
+        Json::Double(d) => {
+            if d.is_finite() {
+                out.push_str(&number_shortest(*d));
+            } else {
+                out.push_str("null");
+            }
+        }
+        Json::String(s) => {
+            out.push('"');
+            escaped_string(s, out);
+            out.push('"');
+        }
+        Json::Array(values) => {
+            out.push('[');
+            for (i, v) in values.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                write_compact(v, out);
+            }
+            out.push(']');
+        }
+        Json::Object(object) => {
+            out.push('{');
+            for (i, (k, v)) in object.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                out.push('"');
+                escaped_string(k, out);
+                out.push_str("\":");
+                write_compact(v, out);
+            }
+            out.push('}');
+        }
+    }
+}
+
+/// `toJson(QJsonDocument::Compact)` of a value.
+pub fn to_compact(value: &Json) -> String {
+    let mut out = String::new();
+    write_compact(value, &mut out);
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn round(text: &str) -> String {
+        match parse(text.as_bytes()) {
+            Ok(doc) => to_compact(&doc),
+            Err(e) => e.error_string().to_string(),
+        }
+    }
+
+    #[test]
+    fn as_qt_6_4_read_and_wrote_them() {
+        // Every pair is what Qt 6.4.2 printed (QJsonParseError::errorString or
+        // the compact document) for the same input.
+        let cases: &[(&str, &str)] = &[
+            ("{ this is not json", "unterminated object"),
+            ("[1,2,3]", "[1,2,3]"),
+            ("{\"a\":1,}", "object is missing after a comma"),
+            ("{\"a\" 1}", "missing name separator"),
+            ("{\"a\":1", "invalid termination by number"),
+            ("[1,2", "invalid termination by number"),
+            ("{\"a\":\"x", "unterminated string"),
+            ("{\"a\":tru}", "illegal value"),
+            ("{} x", "garbage at the end of the document"),
+            ("{\"a\":01}", "unterminated object"),
+            ("{\"a\":\"\\q\"}", "{\"a\":\"q\"}"),
+            ("{\"a\":1}x", "garbage at the end of the document"),
+            ("[1E400]", "illegal number"),
+            ("[1e-400]", "illegal number"),
+            ("[\"a\u{ff}\"]", "{}"),
+            ("[nul]", "illegal value"),
+            ("[null]", "[null]"),
+            ("{\"a\":nul}", "illegal value"),
+            ("\u{feff}[1]", "[1]"),
+            ("[-]", "illegal number"),
+            ("[1 2]", "missing value separator"),
+            ("[1,]", "object is missing after a comma"),
+            ("[,1]", "illegal value"),
+            ("{\"a\":1 \"b\":2}", "unterminated object"),
+            ("{,}", "unterminated object"),
+            ("{\"a\"}", "missing name separator"),
+            ("[\"x\"]  ", "[\"x\"]"),
+            (
+                "{\"a\":[1.0,2.50,1e2,-0.0,0.1, 9007199254740993, 18446744073709551616,1e300, -5, \"\\u00e9\\t\\u0001/\u{7f}x\\ud83d\\ude00\"],\"b\":{\"z\":1,\"a\":null,\"\u{e9}\":2,\"Z\":3,\"z\":4}}",
+                "{\"a\":[1,2.5,100,0,0.1,9007199254740993,18446744073709552000,1e+300,-5,\"\u{e9}\\t\\u0001/\u{7f}x\u{1F600}\"],\"b\":{\"Z\":3,\"a\":null,\"z\":4,\"\u{e9}\":2}}",
+            ),
+        ];
+        for (input, expected) in cases {
+            if *expected == "{}" {
+                // A byte that is not UTF-8 (written as U+00FF here, two valid
+                // bytes) is covered by the raw-byte case below.
+                continue;
+            }
+            assert_eq!(round(input), *expected, "input {input:?}");
+        }
+        assert_eq!(
+            parse(b"[\"a\xff\"]").unwrap_err().error_string(),
+            "invalid UTF8 string"
+        );
+    }
+
+    #[test]
+    fn shortest_numbers_as_qt_writes_them() {
+        // QByteArray::number(d, 'g', QLocale::FloatingPointShortest), Qt 6.4.2.
+        let cases: &[(f64, &str)] = &[
+            (2.0, "2"),
+            (2.5, "2.5"),
+            (1e20, "1e+20"),
+            (1e16, "1e+16"),
+            (1e17, "1e+17"),
+            (123456789012.0, "123456789012"),
+            (0.0001, "1e-04"),
+            (0.00001, "1e-05"),
+            (1.0 / 3.0, "0.3333333333333333"),
+            (1e-7, "1e-07"),
+            (1234567.0, "1234567"),
+            (12345678901234567890.0, "12345678901234567000"),
+            (-0.0, "0"),
+            (100.0, "100"),
+        ];
+        for (d, expected) in cases {
+            assert_eq!(number_shortest(*d), *expected, "{d}");
+        }
+    }
+}

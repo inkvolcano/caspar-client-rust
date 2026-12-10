@@ -37,13 +37,13 @@ pub fn file_suffixes() -> &'static [&'static str] {
     &["png", "jpg", "jpeg", "bmp", "gif"]
 }
 
-/// `QFileInfo(path).suffix()`: what follows the last dot of the file name. A
-/// file name's own leading dot does not start a suffix. Both separators are
-/// honoured, as on Windows.
+/// `QFileInfo(path).suffix()`: what follows the last dot of the file name
+/// (Qt 6.4 counts a leading dot too: `.png` has the suffix `png`). Both
+/// separators are honoured, as on Windows.
 fn suffix(path: &str) -> &str {
     let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
     match name.rfind('.') {
-        Some(0) | None => "",
+        None => "",
         Some(dot) => &name[dot + 1..],
     }
 }

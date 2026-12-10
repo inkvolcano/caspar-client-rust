@@ -174,6 +174,8 @@ fn qt_size_arithmetic() {
     assert_eq!(fit(1920, 1080, 480, 480), (480, 270));
     assert_eq!(fit(200, 100, 384, 216), (384, 192));
     assert_eq!(fit(300, 600, 384, 216), (108, 216));
-    assert_eq!(suffix("dir.d/.hidden"), "");
+    assert_eq!(suffix("dir.d/noext"), "");
+    assert_eq!(suffix(".png"), "png");
+    assert_eq!(suffix("x."), "");
     assert_eq!(suffix("C:\\grabs\\a.Png"), "Png");
 }

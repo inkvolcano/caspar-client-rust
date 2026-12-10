@@ -31,59 +31,6 @@ pub(crate) fn simplified(text: &str) -> String {
         .join(" ")
 }
 
-/// `QJsonDocument::fromJson(bytes)` as far as this crate relies on it: the
-/// document, or `None` when Qt would report a parse error.
-///
-/// Qt is more lenient than RFC 8259 in one way that real answers depend on: an
-/// unknown escape in a string (`"C:\CasparCG\media"` written with single
-/// backslashes, as the media scanner does) stands for the character after the
-/// backslash instead of failing the whole document. Those escapes are rewritten
-/// before `serde_json` sees the text.
-pub(crate) fn parse_json(bytes: &[u8]) -> Option<serde_json::Value> {
-    let mut fixed: Vec<u8> = Vec::with_capacity(bytes.len());
-    let mut in_string = false;
-    let mut i = 0;
-    while i < bytes.len() {
-        let b = bytes[i];
-        if in_string {
-            if b == b'\\' && i + 1 < bytes.len() {
-                let next = bytes[i + 1];
-                if matches!(next, b'"' | b'\\' | b'/' | b'b' | b'f' | b'n' | b'r' | b't' | b'u') {
-                    fixed.push(b);
-                    fixed.push(next);
-                } else {
-                    fixed.push(next);
-                }
-                i += 2;
-                continue;
-            }
-            if b == b'"' {
-                in_string = false;
-            }
-        } else if b == b'"' {
-            in_string = true;
-        }
-        fixed.push(b);
-        i += 1;
-    }
-    serde_json::from_slice(&fixed).ok()
-}
-
-/// `QJsonValue::toString()`: the string, or empty for anything else.
-pub(crate) fn json_str(value: Option<&serde_json::Value>) -> &str {
-    value.and_then(serde_json::Value::as_str).unwrap_or("")
-}
-
-/// `QJsonValue::toString(fallback)`.
-pub(crate) fn json_str_or<'a>(value: Option<&'a serde_json::Value>, fallback: &'a str) -> &'a str {
-    value.and_then(serde_json::Value::as_str).unwrap_or(fallback)
-}
-
-/// `QJsonValue::toDouble()`: the number, or 0 for anything else.
-pub(crate) fn json_f64(value: Option<&serde_json::Value>) -> f64 {
-    value.and_then(serde_json::Value::as_f64).unwrap_or(0.0)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -93,14 +40,6 @@ mod tests {
         assert_eq!(to_percent_encoding("abc 1&2"), "abc%201%262");
         assert_eq!(to_percent_encoding("A-z_0.9~"), "A-z_0.9~");
         assert_eq!(to_percent_encoding("é/"), "%C3%A9%2F");
-    }
-
-    #[test]
-    fn json_unknown_escapes_are_the_character() {
-        let doc = parse_json(br#"{"path":"C:\CasparCG\media\a.mov","ok":"a\"b\\c\n"}"#).unwrap();
-        assert_eq!(doc["path"], "C:CasparCGmediaa.mov");
-        assert_eq!(doc["ok"], "a\"b\\c\n");
-        assert!(parse_json(b"not json").is_none());
     }
 
     #[test]
