@@ -1,0 +1,70 @@
+# cargo deny check: licences, advisories, banned crates and sources.
+# Run locally with `cargo install cargo-deny` then `cargo deny check`.
+# CI runs it in the `deny` job of .github/workflows/ci.yml.
+
+[graph]
+all-features = true
+
+[advisories]
+# Unmaintained crates are reported for direct dependencies of the workspace
+# only; transitive ones are the upstream crate's to replace.
+unmaintained = "workspace"
+ignore = [
+    # chrono and chrono-tz are flagged unmaintained with no successor yet; the
+    # port uses them for QDateTime-style formatting and the IANA zone table.
+    # Revisit when a replacement appears.
+    { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained, no replacement available yet" },
+    # chrono-tz is unmaintained with no successor yet; caspar-panel-status uses
+    # it only for the IANA zone table. Revisit when a replacement appears.
+    { id = "RUSTSEC-2026-0555", reason = "unmaintained, no replacement available yet" },
+]
+
+[licenses]
+# The client is GPL-3.0-only (LICENSE), so everything linked into it must be
+# GPLv3-compatible. Each entry below is; anything new fails until it is
+# checked and added here.
+allow = [
+    "GPL-3.0-only",          # this workspace
+    "MIT",
+    "Apache-2.0",            # compatible with GPLv3 (not with GPLv2)
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "0BSD",
+    "ISC",
+    "Zlib",
+    "Unlicense",
+    "Unicode-3.0",
+    "MPL-2.0",               # serialport; file-level copyleft, GPLv3-compatible (MPL 2.0 section 3.3)
+    "CDLA-Permissive-2.0",   # webpki-roots: Mozilla's CA list, data only
+]
+confidence-threshold = 0.9
+
+# egui's built-in fonts are data embedded in the binary, not code; their font
+# licences permit bundling them with any program.
+[[licenses.exceptions]]
+crate = "epaint_default_fonts"
+allow = ["OFL-1.1", "Ubuntu-font-1.0"]
+
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "allow"
+# The workspace crates depend on each other by path, which cargo-deny counts
+# as a wildcard; nothing here is published to crates.io.
+wildcards = "allow"
+deny = [
+    # eframe's default backend. It failed to build the Windows CI (PR #25 and
+    # caspar-push); every crate uses eframe with default-features = false and
+    # the glow backend instead.
+    { crate = "wgpu", reason = "use eframe's glow backend (default-features = false, features = [\"glow\", ...])" },
+    # The rewrite is pure Rust: no Qt bindings.
+    { crate = "qmetaobject", reason = "no Qt in the Rust client" },
+    { crate = "cxx-qt", reason = "no Qt in the Rust client" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

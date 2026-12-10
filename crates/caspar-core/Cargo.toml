@@ -14,4 +14,4 @@ caspar-gpi = { path = "../caspar-gpi" }
 
 [dev-dependencies]
 tokio = { version = "1.54.1", features = ["sync", "time", "rt", "macros", "test-util", "net", "io-util"] }
-rusqlite = { version = "0.37", features = ["bundled"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
