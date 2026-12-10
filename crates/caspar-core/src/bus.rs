@@ -94,6 +94,11 @@ impl<T: Clone> Bus<T> {
                 Err(_) => false,
             }
         });
+        drop(slots);
+        if delivered > 0 {
+            // A queued Qt signal wakes the event loop; this wakes the window.
+            crate::wake::wake();
+        }
         delivered
     }
 

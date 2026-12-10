@@ -186,6 +186,8 @@ fn show_help(program: &str) {
 }
 
 fn main() -> ExitCode {
+    // `QElapsedTimer startClock`: the startup line counts from here.
+    caspar_ui::frame_stats::mark_process_start();
     // `AppNap appNap;` on Q_OS_MAC: held until main returns.
     #[cfg(target_os = "macos")]
     let _app_nap = app_nap::AppNap::new();

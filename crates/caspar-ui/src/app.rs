@@ -71,6 +71,12 @@ pub struct CasparApp {
     /// Menu entries switched on or off since the menus were built
     /// (`QAction::setEnabled`).
     menu_enabled: BTreeMap<Command, bool>,
+    /// The startup line and, when asked for, the per-frame record.
+    frame_stats: crate::frame_stats::FrameStats,
+    /// The title last given to the window.
+    window_title: Option<String>,
+    /// Asks for a frame when the core has something for the window.
+    waker: crate::repaint::RepaintWaker,
 }
 
 /// The screen height the layout fits panels to before the window knows its
@@ -84,6 +90,9 @@ fn build_dock(config: &Config, height: f32) -> DockState<Tab> {
 
 impl CasparApp {
     pub fn new(cc: &eframe::CreationContext<'_>, options: Options) -> Self {
+        let building = Instant::now();
+        let waker = crate::repaint::RepaintWaker::new(cc.egui_ctx.clone());
+        waker.install();
         cc.egui_ctx.set_fonts(theme::fonts());
         // The rundown's reference images are PNG, JPEG, BMP or GIF bytes.
         egui_extras::install_image_loaders(&cc.egui_ctx);
@@ -159,6 +168,9 @@ impl CasparApp {
             startup: options.startup,
             notices,
             menu_enabled: BTreeMap::new(),
+            frame_stats: crate::frame_stats::FrameStats::new(building.elapsed()),
+            window_title: None,
+            waker,
         }
     }
 
@@ -868,17 +880,25 @@ impl TabViewer for Viewer<'_> {
 }
 
 impl eframe::App for CasparApp {
-    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
+        let began = Instant::now();
+        self.waker.frame_began();
         let ctx = ui.ctx().clone();
         #[cfg(feature = "webview")]
-        self.hosted.media.attach_template_view(_frame);
+        self.hosted.media.attach_template_view(frame);
         self.restyle(&ctx);
         // MainWindow::activeRundownChanged (#51).
         let title = crate::window::title_with_rundown(
             &self.shell.title(),
             &active_rundown_path(&mut self.hosted),
         );
-        ctx.send_viewport_cmd(egui::ViewportCommand::Title(title));
+        // Only when it changes: every viewport command asks egui for another
+        // frame at once, so sending it each frame kept the window drawing
+        // flat out (item 119).
+        if self.window_title.as_deref() != Some(title.as_str()) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
+            self.window_title = Some(title);
+        }
         self.screen.apply(&ctx);
         self.handle_keys(&ctx);
         self.startup_timers(&ctx);
@@ -998,8 +1018,10 @@ impl eframe::App for CasparApp {
         for command in self.hosted.rundown_vm_mut().take_shell_commands() {
             self.execute(&ctx, command);
         }
-        // The meters and the clock move.
-        ctx.request_repaint_after(Duration::from_millis(50));
+        // Panels ask for their own frames and the core wakes the window when
+        // something arrives (crate::repaint); this only catches the rest.
+        ctx.request_repaint_after(crate::repaint::IDLE_POLL);
+        self.frame_stats.frame(&ctx, began, frame.info().cpu_usage);
     }
 }
 
