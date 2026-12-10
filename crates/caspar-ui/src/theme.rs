@@ -176,6 +176,7 @@ impl Theme {
                     button_hover: q(p.selection),
                     ..Default::default()
                 },
+                frame: None,
             };
         }
         let sheet = self.stylesheet();
@@ -205,6 +206,13 @@ impl Theme {
             detail_text: or(sheet.color("#labelDevice", "color"), flat.detail_text),
             detail_italic: sheet.get("#labelDevice", "font-style") == Some("italic"),
             scroll_bar: rundown_scroll_bar(sheet, self.palette()),
+            // Curve's tree is boxed in `QWidget`'s border colour; Light's
+            // and Flat's rows reach the column's edges (measured on the
+            // C++ client, item 377 leftovers).
+            frame: match self {
+                Theme::Curve => sheet.color("QWidget", "border-color").map(q),
+                Theme::Flat | Theme::Light => None,
+            },
         }
     }
 
@@ -1630,6 +1638,14 @@ mod tests {
         assert!(Theme::Flat.rundown_tree_colors().detail_italic);
         assert!(!Theme::Curve.rundown_tree_colors().detail_italic);
         assert!(!Theme::Light.rundown_tree_colors().detail_italic);
+        // The box round the tree: Curve's `QWidget { border-color }`; the
+        // C++ client shows none in Flat and Light.
+        assert_eq!(
+            Theme::Curve.rundown_tree_colors().frame,
+            Some(Q::new(42, 42, 42, 255))
+        );
+        assert_eq!(Theme::Flat.rundown_tree_colors().frame, None);
+        assert_eq!(Theme::Light.rundown_tree_colors().frame, None);
         assert_eq!(t(Theme::Light).4, Q::new(100, 100, 100, 255));
         // Extended.css `#treeWidgetRundown`, Default.css `QWidget
         // { alternate-background-color }`, `::item:selected`, `#labelDevice`.

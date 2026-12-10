@@ -42,6 +42,10 @@ const BOTTOM_Y: f32 = 19.0;
 const ACTIVE_STRIP: f32 = 8.0;
 const INDENTATION: f32 = 20.0;
 const TIMING_BAR_HEIGHT: f32 = 24.0;
+
+/// `setupSearchBar`'s row: a fixed 26 px (C++ `setFixedHeight`).
+const SEARCH_BAR_HEIGHT: f32 = 26.0;
+
 const DROP_LINE: Color32 = Color32::from_rgb(45, 140, 255);
 
 /// Per-panel state that is the view's own: what is typed, what is flashing.
@@ -227,6 +231,11 @@ impl<M: RundownViewModel> RundownPanel<M> {
             if view.split.is_some() && view.panes.len() > 1 {
                 double_tap(ui, view, state, &mut actions);
             }
+            // RundownWidget.ui's `verticalLayout`: spacing 0; the search
+            // bar, the tab row, its line, the tree and the timing bar follow
+            // each other with no gap, under its 1 px top margin.
+            ui.spacing_mut().item_spacing.y = 0.0;
+            ui.add_space(1.0);
             search_bar(ui, view, state, &mut actions);
             match view.split {
                 Some(orientation) if view.panes.len() > 1 => {
@@ -357,13 +366,26 @@ fn search_bar(
         .ctx()
         .data_mut(|d| d.remove_temp::<()>(select_all_key()))
         .is_some();
-    // setupSearchBar: margins 4,2,4,2, spacing 4; field (stretch 1), ▲, ▼,
-    // count label, added left to right so Tab goes field → ▲ → ▼.
-    egui::Frame::NONE
-        .inner_margin(egui::Margin::symmetric(4, 2))
-        .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.set_height(22.0);
+    // setupSearchBar: a fixed 26 px row, margins 4,2,4,2, spacing 4; field
+    // (stretch 1), ▲, ▼, count label, added left to right so Tab goes
+    // field → ▲ → ▼. Measured on the C++ client, the field's 22 px frame
+    // sits 3 px under the row's top and 1 px over its bottom (egui's frame
+    // is drawn a pixel lower than its rect here, so the rect is centred).
+    let (bar, _) = ui.allocate_exact_size(
+        vec2(ui.available_width(), SEARCH_BAR_HEIGHT),
+        Sense::hover(),
+    );
+    let inside = Rect::from_min_max(bar.min + vec2(4.0, 2.0), bar.max - vec2(4.0, 2.0));
+    // A child that does not move the panel's cursor: the row is exactly
+    // 26 px whatever the field's own height comes out at.
+    let mut row = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(inside)
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    {
+        {
+            row.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 let mut reveal = None;
                 let fixed = 28.0 + 28.0 + 70.0 + 3.0 * 4.0;
@@ -439,7 +461,8 @@ fn search_bar(
                     });
                 }
             });
-        });
+        }
+    }
 }
 
 fn pane_ui(
@@ -461,7 +484,6 @@ fn pane_ui(
     let tab_drag = egui::DragAndDrop::payload::<TabDrag>(ui.ctx()).map(|d| *d);
     tab_bar(ui, view, pane, pane_index, total_tabs, state, actions);
     // The tree starts right under the line the tabs stand on.
-    ui.add_space(-ui.spacing().item_spacing.y);
     let released = ui.input(|i| i.pointer.any_released());
     let over = ui
         .ctx()
@@ -502,13 +524,30 @@ fn pane_ui(
     let tree_height = (ui.available_height() - TIMING_BAR_HEIGHT).max(0.0);
     let mut timing = std::mem::take(&mut state.timings[pane_index.min(1)]);
     timing::compute_into(tab, &view.settings, &mut timing);
-    let tree = ui.allocate_ui(vec2(ui.available_width(), tree_height), |ui| {
-        ui.set_min_height(tree_height);
-        tree_ui(ui, view, tab, &timing, state, actions, focused, pane_index);
-    });
+    let (tree_rect, _) =
+        ui.allocate_exact_size(vec2(ui.available_width(), tree_height), Sense::hover());
+    // Curve's box round the tree takes a pixel off its left, right and
+    // bottom (the tab row's line is its top).
+    let frame = view.settings.tree.frame.map(rgba);
+    let inside = match frame {
+        Some(_) => Rect::from_min_max(
+            tree_rect.min + vec2(1.0, 0.0),
+            tree_rect.max - vec2(1.0, 1.0),
+        ),
+        None => tree_rect,
+    };
+    let mut tree = ui.new_child(egui::UiBuilder::new().max_rect(inside).layout(*ui.layout()));
+    tree.set_min_size(inside.size());
+    tree_ui(
+        &mut tree, view, tab, &timing, state, actions, focused, pane_index,
+    );
+    if let Some(border) = frame {
+        let window = caspar_common::panel_tabs::colors(ui.ctx()).window;
+        caspar_common::panel_tabs::open_top_border(ui.painter(), tree_rect, border, window);
+    }
     if let Some(color) = tree_frame_color(tab) {
         ui.painter().rect_stroke(
-            tree.response.rect.shrink(0.5),
+            tree_rect.shrink(0.5),
             0.0,
             egui::Stroke::new(1.0, color),
             egui::StrokeKind::Middle,
@@ -1763,15 +1802,13 @@ fn tree_ui(
         let offset = state.scroll_geometry.get(&tab.id).map_or(0.0, |g| g.offset);
         ensure_visible(tab, offset, list_rect.height())
     });
+    let wheel = caspar_common::wheel::multiplier(ui.ctx(), caspar_common::wheel::list_factor(row));
     let scrolled = with_offset(
         egui::ScrollArea::vertical()
             .id_salt(scroll_salt)
             .auto_shrink([false, false])
             .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-            .wheel_scroll_multiplier(caspar_common::wheel::multiplier(
-                ui.ctx(),
-                caspar_common::wheel::list_factor(row),
-            )),
+            .wheel_scroll_multiplier(wheel),
         scroll_to,
     )
     .show(&mut list_ui, |ui| {
@@ -1921,6 +1958,7 @@ fn tree_ui(
             content,
             viewport,
             offset,
+            wheel.y,
         );
         if pressed_on_bar && had_focus {
             ui.memory_mut(|m| m.request_focus(tree_id));
@@ -5182,6 +5220,58 @@ mod tree_keys {
             g.exits.push("C".into());
         }
         assert_eq!(exit_buttons_width(&mut state, key, &row, 1400.0), 1330.0);
+    }
+
+    /// `checkEmptyRundown`: an empty rundown's tree is framed firebrick in
+    /// the window (review batch 15: the frame had gone).
+    #[test]
+    fn an_empty_rundown_shows_its_firebrick_frame() {
+        let tab = RundownTab::new(1, "");
+        let view = RundownView {
+            panes: vec![Pane {
+                tabs: vec![tab],
+                current: 0,
+            }],
+            split: None,
+            focused_pane: 0,
+            settings: DisplaySettings::default(),
+            recent: Vec::new(),
+            menu: Default::default(),
+        };
+        let mut panel = RundownPanel::new(OneTab(view));
+        let ctx = egui::Context::default();
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, vec2(800.0, 400.0))),
+            ..Default::default()
+        };
+        ctx.run_ui(input.clone(), |ui| panel.ui(ui))
+            .textures_delta
+            .clear();
+        let mut output = ctx.run_ui(input, |ui| panel.ui(ui));
+        output.textures_delta.clear();
+        let firebrick = Color32::from_rgb(178, 34, 34);
+        fn has(shape: &egui::Shape, c: Color32) -> bool {
+            match shape {
+                // Round the whole tree, not round what an empty tree drew
+                // (the frame once went round a 0 px wide rect).
+                egui::Shape::Rect(r) => r.stroke.color == c && r.rect.width() > 700.0,
+                egui::Shape::Vec(v) => v.iter().any(|s| has(s, c)),
+                egui::Shape::Noop
+                | egui::Shape::Path(_)
+                | egui::Shape::LineSegment { .. }
+                | egui::Shape::Circle(_)
+                | egui::Shape::Ellipse(_)
+                | egui::Shape::Text(_)
+                | egui::Shape::Mesh(_)
+                | egui::Shape::QuadraticBezier(_)
+                | egui::Shape::CubicBezier(_)
+                | egui::Shape::Callback(_)
+                | egui::Shape::Band(_)
+                | egui::Shape::Clear(_) => false,
+            }
+        }
+        let painted = output.shapes.iter().any(|c| has(&c.shape, firebrick));
+        assert!(painted, "no firebrick frame");
     }
 
     /// Gateways have no clone support in the original: no 🔗, even with a

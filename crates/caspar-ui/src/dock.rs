@@ -1110,12 +1110,16 @@ pub fn has_title_tab(tab: &Tab) -> bool {
     }
 }
 
-/// The frame `tab` is drawn in: under a title tab ([`has_title_tab`]); the
-/// rundown column and Simple Mode on a page with its margins but no bar;
-/// the bare panels of [`NO_TITLE_TAB`] without either.
+/// The frame `tab` is drawn in: under a title tab ([`has_title_tab`]);
+/// Simple Mode on a page with its margins but no bar; the rundown column
+/// and the bare panels of [`NO_TITLE_TAB`] without either (`RundownWidget`
+/// sits straight in the main column, no tab widget box round it: its
+/// search bar, tabs, tree and timing bar reach the column's edges, measured
+/// on the C++ client in all three themes).
 pub fn panel_frame(tab: &Tab, rect: Rect, style: &FrameStyle) -> PanelFrame {
     match tab {
-        Tab::Rundown | Tab::SimpleMode => PanelFrame::untitled_page(rect, style),
+        Tab::Rundown => PanelFrame::new(rect, false, style),
+        Tab::SimpleMode => PanelFrame::untitled_page(rect, style),
         Tab::Panel(id) => PanelFrame::for_panel(rect, id, style),
     }
 }
@@ -2767,11 +2771,14 @@ mod tests {
         assert!(!has_title_tab(&Tab::SimpleMode));
         let style = FrameStyle::plain(&egui::Style::default());
         let rect = Rect::from_min_size(pos2(10.0, 20.0), vec2(300.0, 200.0));
-        // The rundown column: no bar, the page's margins kept.
+        // The rundown column: bare, its own rows reach the edges.
         let rundown = panel_frame(&Tab::Rundown, rect, &style);
         assert_eq!(rundown.bar.height(), 0.0);
-        assert_eq!(rundown.page, rect);
-        assert_eq!(rundown.content, rect.shrink(style.pane + style.page_margin));
+        assert_eq!(rundown.content, rect);
+        // Simple Mode: no bar, the page's margins kept.
+        let simple = panel_frame(&Tab::SimpleMode, rect, &style);
+        assert_eq!(simple.page, rect);
+        assert_eq!(simple.content, rect.shrink(style.pane + style.page_margin));
         // Audio Levels and the Status Bar: bare.
         let bare = panel_frame(&Tab::Panel("AudioLevels".into()), rect, &style);
         assert_eq!(bare.content, rect);

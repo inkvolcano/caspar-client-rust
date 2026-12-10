@@ -218,7 +218,10 @@ fn edge_icon(painter: &egui::Painter, rect: Rect, bottom: bool) {
 
 /// Draws the bar in `strip` and handles the mouse on it. `content`,
 /// `viewport` and `offset` are the tree's scroll area's, from the frame
-/// before.
+/// before; `wheel` is what the tree's own scroll area multiplies the wheel
+/// by (its rows' step: Compact View's rows are shorter), so a notch over
+/// the bar moves the view as far as over the rows.
+#[allow(clippy::too_many_arguments)]
 pub fn show(
     ui: &mut Ui,
     id: egui::Id,
@@ -227,6 +230,7 @@ pub fn show(
     content: f32,
     viewport: f32,
     offset: f32,
+    wheel: f32,
 ) -> ScrollBarInput {
     let mut input = ScrollBarInput::default();
     let painter = ui.painter_at(strip);
@@ -318,7 +322,8 @@ pub fn show(
         if dy != 0.0 {
             ui.input_mut(|i| i.smooth_scroll_delta.y = 0.0);
             let range = (content - viewport).max(0.0);
-            input.offset = Some((input.offset.unwrap_or(offset) - dy).clamp(0.0, range));
+            let next = input.offset.unwrap_or(offset) - dy * wheel;
+            input.offset = Some(next.clamp(0.0, range));
         }
     }
 
@@ -364,6 +369,51 @@ pub fn show(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A wheel notch over the bar moves the view by the tree's own wheel
+    /// factor (Compact View's shorter rows step less, review batch 17).
+    #[test]
+    fn the_wheel_over_the_bar_takes_the_trees_factor() {
+        let moved = |wheel: f32| {
+            let ctx = egui::Context::default();
+            let strip = Rect::from_min_size(pos2(100.0, 0.0), vec2(16.0, 400.0));
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(200.0, 400.0))),
+                events: vec![
+                    egui::Event::PointerMoved(pos2(108.0, 200.0)),
+                    egui::Event::MouseWheel {
+                        unit: egui::MouseWheelUnit::Point,
+                        delta: vec2(0.0, -40.0),
+                        modifiers: egui::Modifiers::NONE,
+                        phase: egui::TouchPhase::Move,
+                        source: egui::MouseWheelSource::Wheel,
+                    },
+                ],
+                ..Default::default()
+            };
+            let mut got = None;
+            let mut output = ctx.run_ui(input, |ui| {
+                let style = ScrollBarStyle::default();
+                let input = show(
+                    ui,
+                    egui::Id::unique("bar"),
+                    strip,
+                    &style,
+                    4000.0,
+                    400.0,
+                    1000.0,
+                    wheel,
+                );
+                got = input.offset;
+            });
+            output.textures_delta.clear();
+            got.expect("the wheel scrolled") - 1000.0
+        };
+        let full = moved(1.0);
+        let compact = moved(0.5);
+        assert!(full > 0.0, "{full}");
+        assert!((compact - full / 2.0).abs() < 0.01, "{compact} vs {full}");
+    }
 
     #[test]
     fn the_handle_follows_the_offset_like_qt() {
