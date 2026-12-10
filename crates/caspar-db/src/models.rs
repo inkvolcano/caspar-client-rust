@@ -12,41 +12,52 @@ use crate::playout::PlayoutType;
 /// `BlendModeModel`, a row of the `BlendMode` lookup table.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct BlendModeModel {
+    /// Row id.
     pub id: i32,
+    /// Value.
     pub value: String,
 }
 
 /// `ChromaModel`, a row of the `Chroma` lookup table.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ChromaModel {
+    /// Row id.
     pub id: i32,
+    /// Value.
     pub value: String,
 }
 
 /// `DirectionModel`, a row of the `Direction` lookup table.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct DirectionModel {
+    /// Row id.
     pub id: i32,
+    /// Value.
     pub value: String,
 }
 
 /// `TransitionModel`, a row of the `Transition` lookup table.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct TransitionModel {
+    /// Row id.
     pub id: i32,
+    /// Value.
     pub value: String,
 }
 
 /// `TweenModel`, a row of the `Tween` lookup table.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct TweenModel {
+    /// Row id.
     pub id: i32,
+    /// Value.
     pub value: String,
 }
 
 macro_rules! id_value_new {
     ($($model:ident),*) => {$(
         impl $model {
+            /// Creates a new value from the given parts.
             pub fn new(id: i32, value: impl Into<String>) -> Self {
                 Self { id, value: value.into() }
             }
@@ -66,11 +77,14 @@ id_value_new!(
 /// The C++ field is called `name` although the column is `Value`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct TypeModel {
+    /// Row id.
     pub id: i32,
+    /// Name.
     pub name: String,
 }
 
 impl TypeModel {
+    /// Creates a `TypeModel` from the given parts.
     pub fn new(id: i32, name: impl Into<String>) -> Self {
         Self {
             id,
@@ -82,12 +96,16 @@ impl TypeModel {
 /// `ConfigurationModel`, one setting.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ConfigurationModel {
+    /// Row id.
     pub id: i32,
+    /// Name.
     pub name: String,
+    /// Value.
     pub value: String,
 }
 
 impl ConfigurationModel {
+    /// Creates a `ConfigurationModel` from the given parts.
     pub fn new(id: i32, name: impl Into<String>, value: impl Into<String>) -> Self {
         Self {
             id,
@@ -100,21 +118,38 @@ impl ConfigurationModel {
 /// `DeviceModel`, a CasparCG server the client talks to.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct DeviceModel {
+    /// Row id.
     pub id: i32,
+    /// Name the operator gave it.
     pub name: String,
+    /// Host name or IP address of the server.
     pub address: String,
+    /// AMCP port.
     pub port: i32,
+    /// User name for the server, if it needs one.
     pub username: String,
+    /// Password for the server, if it needs one.
     pub password: String,
+    /// Description the operator gave it.
     pub description: String,
+    /// Server version it last reported.
     pub version: String,
+    /// `"Yes"` for a shadow server, one that gets a copy of the commands sent to
+    /// the others; `"No"` otherwise.
     pub shadow: String,
+    /// Number of channels it last reported.
     pub channels: i32,
+    /// Video format of each channel, comma separated.
     pub channel_formats: String,
+    /// Channel used for preview, 0 for none.
     pub preview_channel: i32,
+    /// Channel locked against playout, 0 for none.
     pub locked_channel: i32,
+    /// Template folder, as the client sees it.
     pub template_path: String,
+    /// Media folder, as the client sees it.
     pub media_path: String,
+    /// Folder the server is installed in, as the client sees it.
     pub server_path: String,
 }
 
@@ -173,15 +208,20 @@ impl DeviceModel {
 /// `FormatModel`, a video format a channel can run at.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct FormatModel {
+    /// Row id.
     pub id: i32,
+    /// Name.
     pub name: String,
+    /// Width.
     pub width: i32,
+    /// Height.
     pub height: i32,
     /// Kept as the text the table holds ("59.94", "25"), as the C++ does.
     pub frames_per_second: String,
 }
 
 impl FormatModel {
+    /// Creates a `FormatModel` from the given parts.
     pub fn new(
         id: i32,
         name: impl Into<String>,
@@ -202,12 +242,16 @@ impl FormatModel {
 /// `GpiModel`: a trigger and an action, both as text.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct GpiModel {
+    /// Row id.
     pub id: i32,
+    /// The trigger, as text.
     pub trigger: String,
+    /// The action it runs, as text.
     pub action: String,
 }
 
 impl GpiModel {
+    /// Creates a `GpiModel` from the given parts.
     pub fn new(id: i32, trigger: impl Into<String>, action: impl Into<String>) -> Self {
         Self {
             id,
@@ -220,12 +264,16 @@ impl GpiModel {
 /// `GpiPortModel`. `port` counts from 0; the table's `Id` counts from 1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GpiPortModel {
+    /// Port.
     pub port: i32,
+    /// Whether the trigger fires on the rising edge (otherwise the falling edge).
     pub rising_edge: bool,
+    /// Action.
     pub action: PlayoutType,
 }
 
 impl GpiPortModel {
+    /// Creates a `GpiPortModel` from the given parts.
     pub fn new(port: i32, rising_edge: bool, action: PlayoutType) -> Self {
         Self {
             port,
@@ -238,12 +286,16 @@ impl GpiPortModel {
 /// `GpoPortModel`. `port` counts from 0; the table's `Id` counts from 1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct GpoPortModel {
+    /// Port.
     pub port: i32,
+    /// Whether the trigger fires on the rising edge (otherwise the falling edge).
     pub rising_edge: bool,
+    /// Pulse length, in milliseconds.
     pub pulse_length_millis: i32,
 }
 
 impl GpoPortModel {
+    /// Creates a `GpoPortModel` from the given parts.
     pub fn new(port: i32, rising_edge: bool, pulse_length_millis: i32) -> Self {
         Self {
             port,
@@ -256,9 +308,13 @@ impl GpoPortModel {
 /// `KeyValueModel`, a template field: key, value, and how the value cycles.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct KeyValueModel {
+    /// Key.
     pub key: String,
+    /// Value.
     pub value: String,
+    /// How the value cycles (0: it does not).
     pub mode: i32,
+    /// The values it cycles through.
     pub cycle_values: String,
 }
 
@@ -290,13 +346,18 @@ impl KeyValueModel {
 /// (`simple`); `data` is the JSON of the configuration keys that scope owns.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct LayoutPresetModel {
+    /// Row id.
     pub id: i32,
+    /// Name.
     pub name: String,
+    /// `panel` or `simple`.
     pub scope: String,
+    /// JSON of the configuration keys the scope owns.
     pub data: String,
 }
 
 impl LayoutPresetModel {
+    /// Creates a `LayoutPresetModel` from the given parts.
     pub fn new(
         id: i32,
         name: impl Into<String>,
@@ -315,12 +376,19 @@ impl LayoutPresetModel {
 /// `LibraryModel`, a clip, still, audio file, template or dataset on a server.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LibraryModel {
+    /// Row id.
     pub id: i32,
+    /// Label shown in the rundown.
     pub label: String,
+    /// Name on the server.
     pub name: String,
+    /// Server (device) name.
     pub device_name: String,
+    /// `MOVIE`, `STILL`, `AUDIO`, `TEMPLATE` or `DATA`.
     pub r#type: String,
+    /// Row id of its thumbnail, 0 for none.
     pub thumbnail_id: i32,
+    /// Timecode.
     pub timecode: String,
     /// Bytes, from the server's listing; -1 when unknown, which is not zero.
     pub size: i64,
@@ -382,15 +450,22 @@ impl LibraryModel {
 /// `OscFileModel`: what OSC says about the file a layer is playing.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct OscFileModel {
+    /// Clip position from the server\'s OSC `file/clip`, in seconds.
     pub clip: f64,
+    /// Clip length from the server\'s OSC `file/clip`, in seconds.
     pub total_clip: f64,
+    /// Elapsed time from the server\'s OSC `file/time`, in seconds.
     pub time: f64,
+    /// Total time from the server\'s OSC `file/time`, in seconds.
     pub total_time: f64,
+    /// Frames per second.
     pub frames_per_second: f64,
+    /// Name.
     pub name: String,
 }
 
 impl OscFileModel {
+    /// Creates an `OscFileModel` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
@@ -399,14 +474,20 @@ impl OscFileModel {
 /// `OscOutputModel`, a destination the client sends OSC to.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct OscOutputModel {
+    /// Row id.
     pub id: i32,
+    /// Name.
     pub name: String,
+    /// Address.
     pub address: String,
+    /// Port.
     pub port: i32,
+    /// Description.
     pub description: String,
 }
 
 impl OscOutputModel {
+    /// Creates an `OscOutputModel` from the given parts.
     pub fn new(
         id: i32,
         name: impl Into<String>,
@@ -427,12 +508,16 @@ impl OscOutputModel {
 /// `PresetModel`, a saved set of rundown items.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct PresetModel {
+    /// Row id.
     pub id: i32,
+    /// Name.
     pub name: String,
+    /// Value.
     pub value: String,
 }
 
 impl PresetModel {
+    /// Creates a `PresetModel` from the given parts.
     pub fn new(id: i32, name: impl Into<String>, value: impl Into<String>) -> Self {
         Self {
             id,
@@ -445,14 +530,20 @@ impl PresetModel {
 /// `RundownModel`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RundownModel {
+    /// Row id.
     pub id: i32,
+    /// Page it was stored under.
     pub page: String,
+    /// Name.
     pub name: String,
+    /// Server (device) name.
     pub device_name: String,
+    /// Item type.
     pub r#type: String,
 }
 
 impl RundownModel {
+    /// Creates a `RundownModel` from the given parts.
     pub fn new(
         id: i32,
         page: impl Into<String>,
@@ -473,15 +564,22 @@ impl RundownModel {
 /// `ThumbnailModel`: a base64 PNG and where it came from.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ThumbnailModel {
+    /// Row id.
     pub id: i32,
+    /// The thumbnail, a base64 PNG.
     pub data: String,
+    /// The server's timestamp of the file.
     pub timestamp: String,
+    /// Size of the file, as the server reported it.
     pub size: String,
+    /// Name of the file on the server.
     pub name: String,
+    /// Address of the server.
     pub address: String,
 }
 
 impl ThumbnailModel {
+    /// Creates a `ThumbnailModel` from the given parts.
     pub fn new(
         id: i32,
         data: impl Into<String>,

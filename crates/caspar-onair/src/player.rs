@@ -55,6 +55,13 @@ pub enum Event {
     /// progress, and what control items ask for. Never `Send`, `AutoPlay`
     /// or `GroupPlay`, which the player has dealt with.
     Item(Output<ItemId>),
+    /// Something in the on-air engine panicked and was caught; playout
+    /// carries on. `item` is the row whose timer or report failed, when
+    /// known. The panic itself is in the client log.
+    Fault {
+        item: Option<ItemId>,
+        message: String,
+    },
 }
 
 /// The commands among `events`, as `(device, text)`.
@@ -221,6 +228,9 @@ impl<C: PlayoutSource> Player<C> {
 #[derive(Debug, Clone, Default)]
 pub struct Playout {
     engine: Engine<ItemId>,
+    /// Every `Execute` / `ExecutePlay` acted on since the last
+    /// [`Playout::take_executed`] (`LiveRunSheet::noteExecuted`'s feed).
+    executed: Vec<(ItemId, caspar_rundown::PlayoutType)>,
 }
 
 impl Playout {
@@ -230,6 +240,13 @@ impl Playout {
 
     pub fn engine(&self) -> &Engine<ItemId> {
         &self.engine
+    }
+
+    /// The playout actions items ran since the last call, in order:
+    /// `Execute` with its type, `ExecutePlay` as `Play`. What the original's
+    /// `executeCommand` told `LiveRunSheet::noteExecuted`.
+    pub fn take_executed(&mut self) -> Vec<(ItemId, caspar_rundown::PlayoutType)> {
+        std::mem::take(&mut self.executed)
     }
 
     /// `RundownTreeWidget::executeCommand`: a playout action on `item`, or
@@ -270,6 +287,13 @@ impl Playout {
     /// When the next timer of any item is due.
     pub fn next_deadline(&self) -> Option<u64> {
         self.engine.next_deadline()
+    }
+
+    /// Whether a Shell Command row's program is still running
+    /// (`process->state() != NotRunning`), which its Stop asks: whoever runs
+    /// the programs says so (see [`Engine::set_shell_running`]).
+    pub fn set_shell_running(&mut self, item: ItemId, running: bool) {
+        self.engine.set_shell_running(item, running);
     }
 
     /// Runs the timers due by `now_ms`.
@@ -404,6 +428,9 @@ impl Playout {
         for effect in effects {
             match effect {
                 Effect::Execute { item, playout } => {
+                    // Noted even when the row sends nothing, as
+                    // `executeCommand` noted it for every row.
+                    self.executed.push((item, playout));
                     let Some((device, fresh)) = current(rundown, item) else {
                         continue;
                     };
@@ -423,6 +450,8 @@ impl Playout {
                 // The mixer preview: `executePlay()` straight on the
                 // row, past the playout switch.
                 Effect::ExecutePlay { item } => {
+                    self.executed
+                        .push((item, caspar_rundown::PlayoutType::Play));
                     let Some((device, fresh)) = current(rundown, item) else {
                         continue;
                     };
@@ -467,6 +496,33 @@ impl Playout {
         events: &mut Vec<Event>,
     ) {
         for output in outputs {
+            let item = output_item(&output);
+            let before = events.len();
+            let handled = caspar_log::crash::catch("the on-air engine", || {
+                self.handle_one(rundown, output, host, env, now_ms, events)
+            });
+            if let Err(caught) = handled {
+                // What this output had added is dropped with it; the
+                // outputs after it are still handled.
+                events.truncate(before);
+                events.push(Event::Fault {
+                    item,
+                    message: caught.to_string(),
+                });
+            }
+        }
+    }
+
+    fn handle_one<C: PlayoutSource>(
+        &mut self,
+        rundown: &mut Rundown<C>,
+        output: Output<ItemId>,
+        host: &dyn Host,
+        env: &dyn Env,
+        now_ms: u64,
+        events: &mut Vec<Event>,
+    ) {
+        {
             match output {
                 Output::Send { device, command } => events.push(Event::Send { device, command }),
                 Output::AutoPlay { item } => {
@@ -490,9 +546,27 @@ impl Playout {
                     }
                     events.push(Event::Item(Output::MarkUsed { item }));
                 }
+                Output::TimerFailed { item, message } => events.push(Event::Fault {
+                    item: Some(item),
+                    message,
+                }),
                 other => events.push(Event::Item(other)),
             }
         }
+    }
+}
+
+/// The row an output is about, if it names one.
+fn output_item(output: &Output<ItemId>) -> Option<ItemId> {
+    match output {
+        Output::Send { .. } | Output::AutoLoopCountdown(_) => None,
+        Output::AutoPlay { item }
+        | Output::GroupPlay { item }
+        | Output::MarkUsed { item }
+        | Output::Progress { item, .. }
+        | Output::MovieProgress { item, .. }
+        | Output::Control { item, .. }
+        | Output::TimerFailed { item, .. } => Some(*item),
     }
 }
 

@@ -16,6 +16,7 @@ use crate::theme::Theme;
 
 /// The panel under the rundown.
 pub struct HostedAction {
+    /// The Action panel over the action list.
     pub panel: ActionPanel<ActionList>,
     /// `widgetAction->isVisible()`.
     pub visible: bool,
@@ -33,6 +34,7 @@ pub fn action_theme(theme: Theme) -> ActionTheme {
 }
 
 impl HostedAction {
+    /// A host with an empty action list.
     pub fn new(theme: Theme) -> Self {
         Self {
             panel: ActionPanel::new(ActionList::new(action_theme(theme))),

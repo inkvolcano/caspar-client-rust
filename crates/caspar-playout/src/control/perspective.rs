@@ -8,19 +8,33 @@ use caspar_amcp::commands::{self as c, Corners};
 /// The fields `PerspectiveCommand` gives the widget.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PerspectiveItem {
+    /// State every command or item shares.
     pub base: ItemBase,
+    /// Upper-left corner, x.
     pub upper_left_x: f32,
+    /// Upper-left corner, y.
     pub upper_left_y: f32,
+    /// Upper-right corner, x.
     pub upper_right_x: f32,
+    /// Upper-right corner, y.
     pub upper_right_y: f32,
+    /// Lower-right corner, x.
     pub lower_right_x: f32,
+    /// Lower-right corner, y.
     pub lower_right_y: f32,
+    /// Lower-left corner, x.
     pub lower_left_x: f32,
+    /// Lower-left corner, y.
     pub lower_left_y: f32,
+    /// Transition duration, in frames.
     pub transition_duration: i32,
+    /// Tween (easing curve) of the transition.
     pub tween: String,
+    /// Whether the item waits for the next `Next` trigger instead of firing on play.
     pub trigger_on_next: bool,
+    /// Whether the MIXER change waits for a `MIXER COMMIT`.
     pub defer: bool,
+    /// Whether mipmapping is on.
     pub use_mipmap: bool,
 }
 

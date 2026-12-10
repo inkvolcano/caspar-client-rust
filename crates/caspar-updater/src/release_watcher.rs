@@ -15,13 +15,17 @@ use crate::deps::Settings;
 use crate::http::{self, Http, Request};
 use caspar_common::server_releases;
 
+/// The first check runs this long after start.
 pub const FIRST_CHECK: Duration = Duration::from_secs(60);
+/// Then one check a day.
 pub const CHECK_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 
+/// Whether the daily server release check is on (`ServerReleaseCheck`).
 pub fn enabled(settings: &dyn Settings) -> bool {
     settings.get("ServerReleaseCheck") != "false"
 }
 
+/// Turns the daily server release check on or off.
 pub fn set_enabled(settings: &dyn Settings, on: bool) {
     settings.set("ServerReleaseCheck", if on { "true" } else { "false" });
 }
@@ -48,6 +52,7 @@ pub fn nightlies_url(settings: &dyn Settings) -> String {
     configured
 }
 
+/// Checks daily for a new stable CasparCG Server release (`ServerReleaseWatcher`).
 pub struct ServerReleaseWatcher {
     settings: Arc<dyn Settings>,
     http: Arc<dyn Http>,
@@ -56,6 +61,7 @@ pub struct ServerReleaseWatcher {
 }
 
 impl ServerReleaseWatcher {
+    /// A watcher reading `settings` and using `http`.
     pub fn new(settings: Arc<dyn Settings>, http: Arc<dyn Http>) -> Arc<Self> {
         let (changed, _) = watch::channel(String::new());
         Arc::new(ServerReleaseWatcher {
@@ -93,6 +99,7 @@ impl ServerReleaseWatcher {
         self.changed.send_replace(value);
     }
 
+    /// Checks now; clears what it knew when the check is off.
     pub async fn check(&self) {
         if !enabled(self.settings.as_ref()) {
             if !self.latest_stable().is_empty() {

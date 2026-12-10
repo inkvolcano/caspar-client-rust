@@ -46,6 +46,11 @@ pub enum Output<K> {
     /// What a control item asks for besides AMCP: GPO, OSC, HTTP, a
     /// program, a key press.
     Control { item: K, effect: ControlEffect },
+    /// A timer of this item panicked. Nothing it decided was sent, the item
+    /// was dropped with all its timers (it starts fresh the next time it is
+    /// executed), and the rest of the rundown's timers carry on. The panic
+    /// is in the client log. The original would have crashed.
+    TimerFailed { item: K, message: String },
 }
 
 #[derive(Debug, Clone)]
@@ -184,16 +189,35 @@ impl<K: Copy + Ord> Engine<K> {
         let mut out = Vec::new();
         let pass = self.timers.pass();
         while let Some(fired) = self.timers.take_due(now_ms, pass) {
-            if let Some((device, fresh)) = refresh(fired.item) {
-                self.set_item(fired.item, &device, fresh);
-            }
-            match fired.kind {
-                TimerKind::AutoLoopTick => {
-                    self.auto_loop_tick(fired.item, fired.due_ms, env, now_ms, &mut out)
+            // The timer is out of the queue before it runs, so one that
+            // panics is not run again; the others due in this pass still run.
+            let before = out.len();
+            let context = format!("the on-air timer {:?}", fired.kind);
+            let ran = caspar_log::crash::catch(&context, || {
+                if let Some((device, fresh)) = refresh(fired.item) {
+                    self.set_item(fired.item, &device, fresh);
                 }
-                kind => self.with_item(fired.item, env, now_ms, &mut out, |item, ctx, outside| {
-                    Some(item.fire(kind, ctx, outside))
-                }),
+                match fired.kind {
+                    TimerKind::AutoLoopTick => {
+                        self.auto_loop_tick(fired.item, fired.due_ms, env, now_ms, &mut out)
+                    }
+                    kind => {
+                        self.with_item(fired.item, env, now_ms, &mut out, |item, ctx, outside| {
+                            Some(item.fire(kind, ctx, outside))
+                        })
+                    }
+                }
+            });
+            if let Err(caught) = ran {
+                // All or nothing: a timer that failed half way sends none of
+                // what it decided, and the item, whose state may be half
+                // changed, starts again from its row the next time.
+                out.truncate(before);
+                self.remove(fired.item);
+                out.push(Output::TimerFailed {
+                    item: fired.item,
+                    message: caught.to_string(),
+                });
             }
         }
         out

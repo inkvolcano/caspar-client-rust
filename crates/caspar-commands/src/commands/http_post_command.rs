@@ -3,6 +3,7 @@
 #[allow(unused_imports)]
 use crate::prelude::*;
 
+/// `HttpPostCommand`: the settings of an HTTP POST item in a rundown.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HttpPostCommand {
     pub(crate) base: CommandBase,
@@ -23,34 +24,41 @@ impl Default for HttpPostCommand {
 }
 
 impl HttpPostCommand {
+    /// Creates a `HttpPostCommand` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// The URL.
     pub fn url(&self) -> &str {
         &self.url
     }
 
+    /// Whether the item waits for the next `Next` trigger instead of firing on play.
     pub fn trigger_on_next(&self) -> bool {
         self.trigger_on_next
     }
 
+    /// The key/value rows sent with the request.
     pub fn http_data_models(&self) -> &[KeyValueModel] {
         &self.models
     }
 
+    /// Sets the URL.
     pub fn set_url(&mut self, value: &str) {
         self.url = value.to_string();
         self.base.signals.emit("urlChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the key/value rows sent with the request.
     pub fn set_http_data_models(&mut self, value: Vec<KeyValueModel>) {
         self.models = value;
         self.base.signals.emit("httpDataChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets whether the item waits for the next `Next` trigger instead of firing on play.
     pub fn set_trigger_on_next(&mut self, value: bool) {
         self.trigger_on_next = value;
         self.base.signals.emit("triggerOnNextChanged");

@@ -2,6 +2,7 @@
 name = "caspar-screens"
 version = "0.1.0"
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 description = "Screens, work areas and scale factors, and the window placement rules of MainWindow and DialogPosition"
 

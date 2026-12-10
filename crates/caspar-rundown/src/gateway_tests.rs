@@ -172,6 +172,33 @@ fn executing_a_focus_gateway_moves_the_selection_and_plays_nothing() {
 }
 
 #[test]
+fn the_return_button_of_an_exit_goes_back_to_the_entrance() {
+    // handleFocusJumpToEntrance, for an exit of any of the three kinds.
+    for kind in ["fg", "ag", "cg"] {
+        let mut r = build(&format!("{kind}:1> a {kind}:1<A b"));
+        let entrance = id(&r, "1>");
+        r.set_current(Some(id(&r, "b")));
+        r.take_effects();
+        r.focus_jump_to_entrance("1");
+        assert_eq!(r.current(), Some(entrance), "{kind}");
+        assert_eq!(r.take_effects(), [Effect::ScrollTo { item: entrance }]);
+    }
+
+    // No entrance here: another tab is asked, as the exit itself would.
+    let mut r = build("fg:1<A b");
+    r.take_effects();
+    r.focus_jump_to_entrance("1");
+    assert_eq!(
+        r.take_effects(),
+        [Effect::CrossTabFocusGateway {
+            gateway_id: "1".into(),
+            from_is_exit: true,
+            exit_label: String::new(),
+        }]
+    );
+}
+
+#[test]
 fn the_entrance_leads_to_its_selected_exit_or_the_one_its_condition_names() {
     let mut r = build("fg:1>B fg:1<A fg:1<B fg:1<C");
     let h = host(); // noon

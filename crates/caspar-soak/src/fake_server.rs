@@ -323,7 +323,7 @@ fn osc_bundle(state: &Mutex<State>, tick: u64) -> Vec<u8> {
     };
     for channel in 1..=CHANNELS {
         message(&format!("/channel/{channel}/framerate"), &mut |s| {
-            let _ = s.int32(50);
+            let _ = s.int32(25);
             let _ = s.int32(1);
         });
         for audio in 1..=8 {

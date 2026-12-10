@@ -224,7 +224,9 @@ fn takes_target(type_name: &str) -> bool {
 /// The Inspector panels the shell hosts, and what they keep between frames.
 #[derive(Default)]
 pub struct InspectorHosting {
+    /// The Inspector panel.
     pub panel: InspectorPanel,
+    /// The Simple Mode inspector.
     pub simple: SimpleInspector,
     undo: InspectorUndo,
     /// The rundown selection last handed to the panels.
@@ -240,6 +242,7 @@ pub struct InspectorHosting {
 }
 
 impl InspectorHosting {
+    /// Hosting with nothing selected yet.
     pub fn new() -> Self {
         InspectorHosting {
             simple: SimpleInspector::new(),
@@ -533,7 +536,9 @@ pub struct InspectorLinks {
 /// The Sheets panel's resolver, as the Inspector's expected-row box uses it.
 #[derive(Clone)]
 pub struct SheetsLink {
+    /// The Sheets data resolver.
     pub resolver: SheetDataResolver,
+    /// The Tokio runtime the resolver runs on, if any.
     pub runtime: Option<tokio::runtime::Handle>,
 }
 
@@ -688,6 +693,7 @@ pub struct Bridge<'a, 'b> {
 }
 
 impl<'a, 'b> Bridge<'a, 'b> {
+    /// A bridge over the rundown view model for one frame.
     pub fn new(
         vm: &'a mut CoreRundownVm,
         shell: &'a mut ShellHost<'b>,
@@ -853,12 +859,10 @@ impl<'a, 'b> Bridge<'a, 'b> {
     }
 
     fn status(&mut self, text: String, timeout_ms: i32) {
-        let message = if timeout_ms > 0 {
-            StatusMessage::timed(text, timeout_ms as u64)
-        } else {
-            StatusMessage::new(text)
-        };
-        self.shell.shell.status.push(message);
+        self.shell
+            .shell
+            .status
+            .push(StatusMessage::with_timeout_ms(text, timeout_ms.into()));
     }
 }
 

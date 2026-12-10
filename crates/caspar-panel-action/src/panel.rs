@@ -45,11 +45,13 @@ pub struct ActionResponse {
 
 /// The Action panel over a view model.
 pub struct ActionPanel<M: ActionViewModel> {
+    /// The view model the tiles come from.
     pub model: M,
     current: Option<usize>,
 }
 
 impl<M: ActionViewModel> ActionPanel<M> {
+    /// A panel over `model`, with nothing selected.
     pub fn new(model: M) -> Self {
         Self {
             model,
@@ -80,6 +82,7 @@ impl<M: ActionViewModel> ActionPanel<M> {
         layout::layout(&sizes, viewport_width, style.scrollbar_extent)
     }
 
+    /// Draws the panel and handles clicks and cursor keys for one frame.
     pub fn ui(&mut self, ui: &mut egui::Ui) -> ActionResponse {
         let before = self.current();
         let style = self.model.theme().style();

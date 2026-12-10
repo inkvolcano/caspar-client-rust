@@ -14,6 +14,7 @@ use caspar_common::reference_image::mark_glyphs;
 pub trait HoverSource {
     /// The reference picture as a `data:image/...` URI, empty for none.
     fn reference_image(&self) -> &str;
+    /// The item's note, empty for none.
     fn note(&self) -> &str;
 }
 

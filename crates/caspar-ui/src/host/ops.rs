@@ -49,7 +49,7 @@ use caspar_ops::ui::simple_mode::{SimpleModeContext, SimpleModePanel};
 use caspar_ops::ui::trigger_banks::TriggerBanksPanel;
 use caspar_ops::{as_run_writer::AsRunWriter, keep_awake, safe_start};
 use caspar_rundown::{BasicCommand, Item, ItemId, RundownCommand};
-use chrono::{NaiveDateTime, Timelike};
+use chrono::{DateTime, Local};
 use eframe::egui;
 
 use crate::config::Config;
@@ -75,15 +75,25 @@ pub enum OpsPlayout {
     /// `executeCommand(kind, KeyPress, item, allowPreviewRedirect)` on a
     /// rundown row (Simple Mode, time triggers).
     Item {
+        /// The row.
         item: ItemId,
+        /// What to do.
         kind: PlayoutType,
+        /// Whether a Preview may go to the preview channel instead.
         allow_preview_redirect: bool,
     },
     /// An invoke button: `setPendingInvokeOverride(function)`, then Invoke.
-    Invoke { item: ItemId, function: String },
+    Invoke {
+        /// The item.
+        item: ItemId,
+        /// The function to invoke.
+        function: String,
+    },
     /// A Shotbox row's copy of an item.
     Shot {
+        /// The item.
         data: Box<ItemData>,
+        /// What to do.
         kind: PlayoutType,
     },
 }
@@ -96,7 +106,9 @@ pub enum OpsPlayout {
 /// the shell's config now and into `writes` for the window to put in the
 /// database, as the panels' own settings do.
 pub struct OpsConfig<'a> {
+    /// The configuration rows.
     pub config: &'a mut Config,
+    /// Writes made, as (key, value).
     pub writes: &'a mut Vec<(String, String)>,
 }
 
@@ -250,6 +262,7 @@ pub struct ShellRundown<'a> {
 }
 
 impl<'a> ShellRundown<'a> {
+    /// A rundown over the view model and its extras.
     pub fn new(
         vm: &'a mut CoreRundownVm,
         extras: &'a mut Extras,
@@ -345,6 +358,12 @@ impl Drop for ShellRundown<'_> {
 impl OpsRundown for ShellRundown<'_> {
     fn path(&self) -> String {
         self.vm.path().to_string()
+    }
+    /// `reloadRundown()` (Rundown Versions' Put Back): Rundown > Reload
+    /// Rundown, run by the shell.
+    fn reload(&mut self) {
+        self.vm
+            .push_shell_command(crate::menu::Command::ReloadRundown);
     }
     fn is_locked(&self) -> bool {
         self.vm.rundown().is_locked()
@@ -450,7 +469,9 @@ impl OpsRundown for ShellRundown<'_> {
 
 /// The trigger banks of the shell's rundown.
 pub struct ShellBanks<'a> {
+    /// The rundown view model.
     pub vm: &'a CoreRundownVm,
+    /// Ops-only item fields.
     pub extras: &'a Extras,
 }
 
@@ -479,16 +500,25 @@ impl ShotPlayout for ShotQueue<'_> {
 // The host
 // ---------------------------------------------------------------------------
 
+/// The operations panels and windows of the shell.
 pub struct OpsHost {
+    /// Shotbox panel.
     pub shotbox: ShotboxPanel,
+    /// Trigger banks panel.
     pub banks: TriggerBanksPanel,
+    /// Simple Mode panel.
     pub simple: SimpleModePanel,
+    /// Find and Replace, while open.
     pub find: Option<FindReplaceWindow>,
+    /// Readiness check, while open.
     pub readiness: Option<ReadinessWindow>,
+    /// Rundown versions, while open.
     pub versions: Option<RundownVersionsWindow>,
+    /// Time triggers.
     pub time_triggers: TimeTriggers,
     /// The second the time triggers last looked at the clock.
-    last_second: Option<NaiveDateTime>,
+    last_second: Option<i64>,
+    /// As-run log writer.
     pub as_run: AsRunWriter,
     /// Every server's written commands: (address, port, subscription).
     written: Vec<(String, i32, Subscription<String>)>,
@@ -497,6 +527,7 @@ pub struct OpsHost {
     pub media_info: Arc<Mutex<MediaInfoClient>>,
     refreshes: Option<Subscription<Event>>,
     devices: Option<Subscription<DeviceManagerEvent>>,
+    /// Ops-only item fields, by row.
     pub extras: Extras,
     playout: Vec<OpsPlayout>,
     events: Vec<OpsEvent>,
@@ -562,6 +593,21 @@ impl OpsHost {
         }
     }
 
+    /// `fireOpenRundownEvent(path)` from the windows (Rundown Versions' Open
+    /// in a New Tab), oldest first, for the shell to open as Open Recent
+    /// does. The other events stay for [`OpsHost::pump`].
+    pub fn take_open_requests(&mut self) -> Vec<String> {
+        let mut paths = Vec::new();
+        self.events.retain(|event| match event {
+            OpsEvent::OpenRundown { path } => {
+                paths.push(path.clone());
+                false
+            }
+            _ => true,
+        });
+        paths
+    }
+
     /// What the operations fired since the last call, for the playout wiring.
     pub fn take_playout(&mut self) -> Vec<OpsPlayout> {
         std::mem::take(&mut self.playout)
@@ -623,7 +669,7 @@ impl OpsHost {
         shell: &mut Shell,
         hosted: &mut HostedPanels,
         services: Option<&Services>,
-        now: NaiveDateTime,
+        now: DateTime<Local>,
     ) -> bool {
         if !COMMANDS.contains(&command) {
             return false;
@@ -654,7 +700,7 @@ impl OpsHost {
                     &ShellDevices(services),
                     &NoMissingMedia,
                     &mut NoSheets,
-                    now.and_utc().timestamp_millis(),
+                    now.timestamp_millis(),
                 );
                 drop(rundown);
                 ops.readiness = Some(window);
@@ -681,7 +727,7 @@ impl OpsHost {
         vm: &mut CoreRundownVm,
         config: OpsConfig<'_>,
         services: Option<&Services>,
-        now: NaiveDateTime,
+        now: DateTime<Local>,
     ) {
         let mut config = config;
         let mut rundown = ShellRundown::new(vm, &mut self.extras, &mut self.playout);
@@ -708,7 +754,7 @@ impl OpsHost {
                     &ShellDevices(services),
                     &NoMissingMedia,
                     &mut NoSheets,
-                    now.and_utc().timestamp_millis(),
+                    now.timestamp_millis(),
                 );
             }
             if !window.open {
@@ -716,7 +762,13 @@ impl OpsHost {
             }
         }
         if let Some(window) = self.versions.as_mut() {
-            if let Some(folder) = window.show(ctx, &mut rundown, &config, now, &mut self.events) {
+            if let Some(folder) = window.show(
+                ctx,
+                &mut rundown,
+                &config,
+                now.naive_local(),
+                &mut self.events,
+            ) {
                 ctx.open_url(egui::OpenUrl::new_tab(format!(
                     "file://{}",
                     folder.display()
@@ -735,7 +787,7 @@ impl OpsHost {
         hosted: &mut HostedPanels,
         shell: &mut Shell,
         services: Option<&Services>,
-        now: NaiveDateTime,
+        now: DateTime<Local>,
     ) {
         let ops = &mut hosted.ops;
         if let Some(refreshes) = ops.refreshes.as_mut() {
@@ -771,10 +823,10 @@ impl OpsHost {
                 u16::try_from(port).unwrap_or(0),
             );
             ops.as_run
-                .command_sent(&shell.config, &server, &message, now);
+                .command_sent(&shell.config, &server, &message, now.naive_local());
         }
         // TimeTriggers: the clock is looked at once a second.
-        let second = now.with_nanosecond(0).unwrap_or(now);
+        let second = now.timestamp();
         if ops.last_second != Some(second) {
             let first = ops.last_second.is_none();
             ops.last_second = Some(second);
@@ -789,7 +841,7 @@ impl OpsHost {
             }
         }
         let events = std::mem::take(&mut hosted.ops.events);
-        let now_ms = now.and_utc().timestamp_millis();
+        let now_ms = now.timestamp_millis();
         let time = now.format("%H:%M:%S").to_string();
         for event in events {
             match event {
@@ -807,10 +859,9 @@ impl OpsHost {
                     }
                     shell.status.push(message);
                 }
-                OpsEvent::OpenRundown { path } => shell.status.push(StatusMessage::timed(
-                    format!("Opening {path} needs the rundown file port; not opened."),
-                    8000,
-                )),
+                // Taken by `take_open_requests` before the pump; one that
+                // is still here has nowhere to open.
+                OpsEvent::OpenRundown { .. } => {}
                 OpsEvent::ExecuteItem { kind, item } => {
                     if let Some(id) = find_id(&hosted.rundown.model, item) {
                         hosted.ops.playout.push(OpsPlayout::Item {
@@ -883,16 +934,52 @@ mod tests {
         (shell, hosted)
     }
 
-    fn now() -> NaiveDateTime {
-        chrono::NaiveDate::from_ymd_opt(2026, 12, 10)
-            .unwrap()
-            .and_hms_opt(12, 0, 0)
+    fn now() -> DateTime<Local> {
+        use chrono::TimeZone;
+        Local
+            .from_local_datetime(
+                &chrono::NaiveDate::from_ymd_opt(2026, 12, 10)
+                    .unwrap()
+                    .and_hms_opt(12, 0, 0)
+                    .unwrap(),
+            )
+            .earliest()
             .unwrap()
     }
 
     fn menu(shell: &mut Shell, hosted: &mut HostedPanels, command: Command) -> bool {
         shell.run(command);
         OpsHost::run(command, shell, hosted, None, now())
+    }
+
+    #[test]
+    fn put_back_reloads_and_open_in_a_new_tab_goes_to_the_shell() {
+        let (_, mut hosted) = setup();
+        let mut playout = Vec::new();
+        let mut extras = Extras::new();
+        let vm = &mut hosted.rundown.model;
+        vm.take_shell_commands();
+        {
+            let mut rundown = ShellRundown::new(vm, &mut extras, &mut playout);
+            OpsRundown::reload(&mut rundown);
+        }
+        assert_eq!(vm.take_shell_commands(), vec![Command::ReloadRundown]);
+
+        hosted.ops.events.push(OpsEvent::OpenRundown {
+            path: "/shows/Show 2026-11-16 143205.xml".into(),
+        });
+        hosted
+            .ops
+            .events
+            .push(caspar_ops::deps::status("Version put back", 4000));
+        assert_eq!(
+            hosted.ops.take_open_requests(),
+            vec!["/shows/Show 2026-11-16 143205.xml".to_string()]
+        );
+        assert_eq!(
+            hosted.ops.events,
+            vec![caspar_ops::deps::status("Version put back", 4000)]
+        );
     }
 
     #[test]
