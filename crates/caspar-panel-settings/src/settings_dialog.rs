@@ -2329,7 +2329,9 @@ impl SettingsDialog {
     }
 
     fn templates_ui(&mut self, ui: &mut Ui, env: &mut Env) {
-        ui.label(RichText::new(strip_tags(catalog::row("x.intro").label)).color(HELP_COLOR));
+        ui.add(
+            egui::Label::new(bold_runs_job(ui, catalog::row("x.intro").label, HELP_COLOR)).wrap(),
+        );
         let root = env.services.templates_root();
         let mut generate = false;
         Self::group(ui, "Accept Template Pushes", |ui| {
@@ -2631,19 +2633,51 @@ fn color_button(ui: &mut Ui, color: Argb, alpha: bool) -> Option<Argb> {
 }
 
 /// The intro's rich text as plain lines: tags dropped, `<br>` kept as breaks.
-pub fn strip_tags(html: &str) -> String {
-    let html = html.replace("<br>", "\n").replace("&mdash;", "\u{2014}");
-    let mut out = String::new();
-    let mut in_tag = false;
-    for c in html.chars() {
-        match c {
-            '<' => in_tag = true,
-            '>' => in_tag = false,
-            _ if !in_tag => out.push(c),
+/// The intro's rich text as the `QLabel` shows it: runs of plain and
+/// `<b>` text, `<br>` as a line break, `&mdash;` as the dash.
+pub fn bold_runs(html: &str) -> Vec<(String, bool)> {
+    let mut runs: Vec<(String, bool)> = Vec::new();
+    let mut bold = false;
+    let mut rest = html;
+    while !rest.is_empty() {
+        let (text, after) = match rest.find('<') {
+            Some(at) => (&rest[..at], Some(&rest[at..])),
+            None => (rest, None),
+        };
+        if !text.is_empty() {
+            let text = text.replace("&mdash;", "\u{2014}");
+            match runs.last_mut() {
+                Some((t, b)) if *b == bold => t.push_str(&text),
+                _ => runs.push((text, bold)),
+            }
+        }
+        let Some(after) = after else { break };
+        let end = after.find('>').map_or(after.len(), |e| e + 1);
+        match after[..end].to_ascii_lowercase().as_str() {
+            "<b>" => bold = true,
+            "</b>" => bold = false,
+            "<br>" => match runs.last_mut() {
+                Some((t, b)) if *b == bold => t.push('\n'),
+                _ => runs.push(("\n".into(), bold)),
+            },
             _ => {}
         }
+        rest = &after[end..];
     }
-    out
+    runs
+}
+
+/// [`bold_runs`] laid out in the body font, bold runs in the window's bold
+/// face, all in `colour`.
+fn bold_runs_job(ui: &Ui, html: &str, colour: egui::Color32) -> egui::text::LayoutJob {
+    let plain = egui::TextStyle::Body.resolve(ui.style());
+    let bold = caspar_common::panel_tabs::bold_font(ui, plain.size);
+    let mut job = egui::text::LayoutJob::default();
+    for (text, is_bold) in bold_runs(html) {
+        let font = if is_bold { bold.clone() } else { plain.clone() };
+        job.append(&text, 0.0, egui::TextFormat::simple(font, colour));
+    }
+    job
 }
 
 #[cfg(test)]
@@ -2974,12 +3008,56 @@ mod tests {
         );
     }
 
-    // difference: panel-settings/templates-intro-shown-without-bold-markup
     #[test]
-    fn the_intro_loses_its_tags() {
+    fn the_intro_keeps_its_bold_runs() {
         assert_eq!(
-            strip_tags("<b>push</b> is &mdash; x<br>y"),
-            "push is \u{2014} x\ny"
+            bold_runs("<b>Getting</b> is &mdash; <b>push</b>, x<br><br><b>Up</b> y"),
+            [
+                ("Getting".to_string(), true),
+                (" is \u{2014} ".to_string(), false),
+                ("push".to_string(), true),
+                (", x\n\n".to_string(), false),
+                ("Up".to_string(), true),
+                (" y".to_string(), false),
+            ]
+        );
+        let runs = bold_runs(catalog::row("x.intro").label);
+        let bold: Vec<&str> = runs.iter().filter(|r| r.1).map(|r| r.0.as_str()).collect();
+        assert_eq!(
+            bold,
+            [
+                "Getting templates here",
+                "push",
+                "pull",
+                "Updating the client itself"
+            ]
+        );
+        // Drawn in the window's bold face when the theme has loaded it.
+        let ctx = egui::Context::default();
+        let mut fonts = egui::FontDefinitions::default();
+        let regular = fonts.families[&egui::FontFamily::Proportional].clone();
+        fonts
+            .families
+            .insert(egui::FontFamily::Name("OpenSans-Bold".into()), regular);
+        ctx.set_fonts(fonts);
+        let mut families = Vec::new();
+        for _ in 0..2 {
+            let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let job = bold_runs_job(ui, "<b>a</b>b", HELP_COLOR);
+                families = job
+                    .sections
+                    .iter()
+                    .map(|s| s.format.font_id.family.clone())
+                    .collect();
+            });
+            out.drop_without_applying_deltas();
+        }
+        assert_eq!(
+            families,
+            [
+                egui::FontFamily::Name("OpenSans-Bold".into()),
+                egui::FontFamily::Proportional
+            ]
         );
     }
 
