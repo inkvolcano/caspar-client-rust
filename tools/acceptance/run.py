@@ -440,6 +440,13 @@ def main():
         xvfb.terminate()
     write_report(args, steps, results)
     print('report: %s' % os.path.relpath(args.report, os.getcwd()))
+    # Item 414: each phase's Client_<date>.log against the C++ client's.
+    import logdiff
+    phases = [p for p in ('cpp', 'rust', 'putback') if os.path.exists(os.path.join(args.out, '%s-amcp.jsonl' % p))]
+    if len(phases) > 1:
+        log_report = os.path.join(os.path.dirname(os.path.abspath(args.report)), 'acceptance-log.md')
+        logdiff.run(args.out, phases, log_report)
+        print('log report: %s' % os.path.relpath(log_report, os.getcwd()))
     return 0 if results.get('pass') else 1
 
 

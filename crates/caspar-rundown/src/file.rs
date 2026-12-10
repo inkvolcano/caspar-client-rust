@@ -115,6 +115,10 @@ impl Rundown<Command> {
         place: Place,
         mut options: PasteOptions,
     ) -> Result<(), String> {
+        // Every rundown that is opened, pasted, dropped or restored is built
+        // here; a slow build is logged with its item count, as
+        // `RundownTreeBaseWidget::pasteXml` logs it (build 269).
+        let build_clock = std::time::Instant::now();
         let document = read(xml);
         if document.items.is_empty() {
             if let Some(error) = document.error {
@@ -130,6 +134,13 @@ impl Rundown<Command> {
             }
             None => {
                 self.paste(&document.items, place, options);
+                let built = build_clock.elapsed().as_millis();
+                if built >= 150 {
+                    log::debug!(
+                        "Building {} rundown items took {built} ms",
+                        self.last_paste_count
+                    );
+                }
                 Ok(())
             }
         }

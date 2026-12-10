@@ -10,9 +10,10 @@ the way a 2.3 server does, so that Auto Play and the progress bars see
 clips end. Every line a client sends is written to the log as one JSON
 object per line:
 
-    {"t": 1234, "conn": 1, "line": "PLAY 1-10 \\"AMB\\" ..."}
+    {"t": 1234, "wall": 1765375323.123456, "conn": 1, "line": "PLAY 1-10 \\"AMB\\" ..."}
 
-where t is milliseconds since the server started. The log is the AMCP stream
+where t is milliseconds since the server started and wall the clock time
+(logdiff.py uses it to put each client log line in its step). The log is the AMCP stream
 that tools/acceptance/run.py compares between the C++ and the Rust client.
 
     fake_caspar.py --port 5250 --log amcp.jsonl
@@ -186,7 +187,7 @@ class Server(socketserver.ThreadingTCPServer):
         self.layers = Layers(osc_port)
 
     def record(self, entry):
-        entry = dict(t=int((time.monotonic() - START) * 1000), **entry)
+        entry = dict(t=int((time.monotonic() - START) * 1000), wall=round(time.time(), 6), **entry)
         with LOCK:
             self.log.write(json.dumps(entry) + '\n')
 

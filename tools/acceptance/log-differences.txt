@@ -1,0 +1,28 @@
+# Lines the C++ and Rust client logs may differ by (work item 414).
+#
+# One rule per line, three fields separated by tabs:
+#
+#   <kind>	<regex>	<why>
+#
+# kind is one of
+#   cpp-only   a C++ client line the Rust client does not write: it cannot
+#              produce it, or it differs on purpose (name the DIFFERENCES.md
+#              entry id that nick approved)
+#   rust-only  a Rust client line the C++ client does not write, with why
+#   optional   a line either client writes only sometimes (only when a step
+#              is slow, say): left out of the comparison on both sides
+#   moved      a line both clients write in the same step, as often, but at
+#              another place in it: compared by count, not by place
+#
+# regex is a Python regular expression searched in the masked text (see
+# logdiff.py MASKS). Matching lines are listed in docs/acceptance-log.md with
+# the reason and do not fail the comparison. Lines Qt writes in the C++ client
+# and lines winit/eframe write in the Rust one are set apart by logdiff.py
+# (QT_ONLY, RUST_TOOLKIT) and need no rule here.
+
+cpp-only	^Failed to execute sql query: INSERT INTO OpenRecent \(Value\) VALUES\(:Value\), Error: UNIQUE constraint failed	C++ known issue 40: saving or reopening a recent rundown logs a failed insert. The port uses INSERT OR IGNORE, same list, no line; nick: Keep (docs/decisions-for-nick.md, `db/reopening-recent-rundown-logs-nothing`).
+optional	^Building the Inspector's sections took <n> ms$	Written only when building the Inspector takes 100 ms or more (InspectorWidget.cpp); both clients have the rule, and how long it takes is the machine's.
+rust-only	^(long|stalled) frame: 	The frame watchdog (docs/ui-thread.md): on in debug builds and with CASPARCG_FRAME_WATCHDOG=1 only. A release build writes nothing.
+optional	^Building \d+ rundown items took <n> ms$	Written only when building the rows of an opened or pasted rundown takes 150 ms or more (RundownTreeBaseWidget::pasteXml, build 269); both clients have the rule.
+optional	^Selecting a rundown item took <n> ms in its listeners$	Written only when the listeners of a selection take 40 ms or more (EventManager::fireRundownItemSelectedEvent); both clients have the rule.
+moved	^RundownTreeWidget::openRundown <n> msec \(\d+ items\)$	The original's Inspector hears the opened rundown's first selection inside openRundown, so its server lookups (No DeviceModel found...) come before this line; the window's Inspector follows the selection as soon as openRundown returns, so they come just after it. Same lines, same step, before any server connects.
