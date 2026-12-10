@@ -14,9 +14,10 @@ default = ["ui"]
 # the dev-dependency on itself below.
 mock = []
 # The egui panels and dialogs. Everything else builds and tests without a window.
-ui = ["dep:egui", "caspar-common/egui"]
+ui = ["dep:egui", "dep:caspar-widgets", "caspar-common/egui"]
 
 [dependencies]
+caspar-widgets = { path = "../caspar-widgets", optional = true }
 chrono = { workspace = true }
 caspar-common = { path = "../caspar-common" }
 caspar-commands = { path = "../caspar-commands" }

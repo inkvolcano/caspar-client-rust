@@ -20,33 +20,26 @@ impl TriggerBanksPanel {
 
     /// Draws the panel for one frame.
     pub fn ui(&mut self, ui: &mut Ui, config: &mut dyn ConfigStore) {
-        ui.horizontal(|ui| {
-            ui.label(RichText::new("Trigger Banks").strong());
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.menu_button("\u{2261}", |ui| {
-                    caspar_common::panel_layout_menu::ui::entries(ui, "TriggerBanks");
-                    ui.menu_button("Minimum Height", |ui| {
-                        for h in MIN_HEIGHTS {
-                            let text = if h == 0 {
-                                "None".to_string()
-                            } else {
-                                format!("{h} px")
-                            };
-                            if ui.radio(self.banks.min_height == h, text).clicked() {
-                                self.banks.set_min_height(config, h);
-                                ui.close();
-                            }
-                        }
-                    });
-                    ui.separator();
-                    if ui.button(self.banks.collapse_action_text()).clicked() {
-                        self.banks.toggle_collapse();
+        caspar_widgets::panel_header(ui, "Trigger Banks", |ui| {
+            caspar_common::panel_layout_menu::ui::entries(ui, "TriggerBanks");
+            ui.menu_button("Minimum Height", |ui| {
+                for h in MIN_HEIGHTS {
+                    let text = if h == 0 {
+                        "None".to_string()
+                    } else {
+                        format!("{h} px")
+                    };
+                    if ui.radio(self.banks.min_height == h, text).clicked() {
+                        self.banks.set_min_height(config, h);
                         ui.close();
                     }
-                })
-                .response
-                .accessible_name("Menu");
+                }
             });
+            ui.separator();
+            if ui.button(self.banks.collapse_action_text()).clicked() {
+                self.banks.toggle_collapse();
+                ui.close();
+            }
         });
         if self.banks.collapsed {
             return;

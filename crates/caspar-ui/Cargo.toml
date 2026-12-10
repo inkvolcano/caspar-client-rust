@@ -21,6 +21,7 @@ webview = ["caspar-preview/webview", "dep:raw-window-handle"]
 audio-out = ["caspar-preview/audio-out"]
 
 [dependencies]
+caspar-widgets = { path = "../caspar-widgets" }
 caspar-common = { path = "../caspar-common", features = ["egui"] }
 caspar-screens = { path = "../caspar-screens" }
 caspar-amcp = { path = "../caspar-amcp" }

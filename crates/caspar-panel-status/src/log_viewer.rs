@@ -268,7 +268,7 @@ impl LogViewer {
                         .map(|(l, _)| l.clone())
                         .unwrap_or_default();
                     let mut chosen = self.day;
-                    egui::ComboBox::from_id_salt("log-day")
+                    caspar_widgets::ComboBox::from_id_salt("log-day")
                         .selected_text(current)
                         .show_ui(ui, |ui| {
                             for (index, (label, _)) in self.days.iter().enumerate() {
@@ -288,7 +288,7 @@ impl LogViewer {
                         Filter::Errors,
                     ];
                     let mut filter = self.filter;
-                    egui::ComboBox::from_id_salt("log-filter")
+                    caspar_widgets::ComboBox::from_id_salt("log-filter")
                         .selected_text(
                             names[filters.iter().position(|f| *f == filter).unwrap_or(0)],
                         )
@@ -312,7 +312,7 @@ impl LogViewer {
                     {
                         self.search_changed_at = Some(now);
                     }
-                    ui.checkbox(&mut self.following, "Follow").on_hover_text(
+                    caspar_widgets::checkbox(ui, &mut self.following, "Follow").on_hover_text(
                         "Add new lines as the client writes them (today's log only).",
                     );
                 });

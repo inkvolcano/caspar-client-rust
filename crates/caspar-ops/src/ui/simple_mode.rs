@@ -2,8 +2,8 @@
 //! Move, Remove, hint). Arrow keys walk the cursor while the panel has focus.
 
 use egui::{
-    Align2, Button, Color32, CornerRadius, DragValue, FontId, Key, Rect, RichText, Sense, Stroke,
-    StrokeKind, Ui, UiBuilder, Vec2,
+    Align2, Button, Color32, CornerRadius, FontId, Key, Rect, RichText, Sense, Stroke, StrokeKind,
+    Ui, UiBuilder, Vec2,
 };
 
 use super::{
@@ -502,7 +502,7 @@ impl SimpleModePanel {
                                     .color(rgba(190, 200, 225, 230)),
                             );
                             let mut index = chosen;
-                            egui::ComboBox::from_id_salt(("dropdown", item))
+                            caspar_widgets::ComboBox::from_id_salt(("dropdown", item))
                                 .width(body.width())
                                 .show_index(ui, &mut index, choices.len(), |i| choices[i].clone())
                                 .on_hover_text("Choose which item in this group Play/F2 fires");
@@ -547,7 +547,7 @@ impl SimpleModePanel {
                     .color(rgba(170, 170, 170, 200)),
             );
             let c = ui
-                .add(DragValue::new(&mut columns).range(1..=12))
+                .add(caspar_widgets::SpinBox::new(&mut columns).range(1..=12))
                 .on_hover_text("Columns");
             ui.label(
                 RichText::new("\u{d7}")
@@ -555,7 +555,7 @@ impl SimpleModePanel {
                     .color(rgba(170, 170, 170, 200)),
             );
             let r = ui
-                .add(DragValue::new(&mut rows).range(1..=12))
+                .add(caspar_widgets::SpinBox::new(&mut rows).range(1..=12))
                 .on_hover_text("Rows");
             if c.changed() || r.changed() {
                 set_grid_size(cx.config, columns, rows);
