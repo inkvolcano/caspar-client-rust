@@ -3,7 +3,7 @@
 //! The C++ reads the layout rows from the configuration and builds Qt layouts
 //! straight away. Here the same reading produces a [`Layout`], a plain
 //! description of the columns, what is in them and how big each piece wants to
-//! be; [`crate::dock`] turns it into an `egui_dock` tree. Keeping the decisions
+//! be; [`crate::dock`] places and draws it. Keeping the decisions
 //! here lets them be tested without a window.
 //!
 //! What the configuration says:
@@ -582,9 +582,74 @@ pub fn build<P: PanelSource>(config: &Config, panels: &P, available_height: i32)
         }
     }
 
+    keep_last_home(&mut out);
     Layout {
         simple_mode,
         columns: out,
+    }
+}
+
+/// A panel listed more than once is shown only where it was listed last.
+/// `rebuildLayout` adds the one widget to every place that names it, and
+/// each `addWidget` reparents it, so it ends up in the last column built
+/// (and the last place in it); the places before keep their spacing but
+/// show nothing. Found by item 383 (window chrome) through the C++ minimum
+/// window size.
+fn keep_last_home(columns: &mut [Column]) {
+    fn visit(columns: &mut [Column], f: &mut dyn FnMut(&mut Option<PanelSlot>)) {
+        let side = |items: &mut Vec<ColumnItem>, f: &mut dyn FnMut(&mut Option<PanelSlot>)| {
+            items.retain_mut(|item| match item {
+                ColumnItem::Panel(slot) => {
+                    let mut held = Some(slot.clone());
+                    f(&mut held);
+                    held.is_some()
+                }
+                ColumnItem::Stretch => true,
+            });
+        };
+        for column in columns.iter_mut() {
+            match &mut column.content {
+                ColumnContent::Side { items } => side(items, f),
+                ColumnContent::Compound { rows } => {
+                    for row in rows.iter_mut() {
+                        match row {
+                            CompoundRow::Span { panel, .. } => f(panel),
+                            CompoundRow::Segment { columns, .. } => {
+                                for items in columns.iter_mut() {
+                                    side(items, f);
+                                }
+                            }
+                            CompoundRow::Stretch => {}
+                        }
+                    }
+                }
+                ColumnContent::Main { .. } | ColumnContent::Empty => {}
+            }
+        }
+    }
+    let mut last: BTreeMap<String, usize> = BTreeMap::new();
+    let mut at = 0usize;
+    visit(columns, &mut |slot| {
+        if let Some(slot) = slot {
+            last.insert(slot.id.clone(), at);
+        }
+        at += 1;
+    });
+    let mut at = 0usize;
+    visit(columns, &mut |slot| {
+        if slot.as_ref().is_some_and(|s| last.get(&s.id) != Some(&at)) {
+            *slot = None;
+        }
+        at += 1;
+    });
+    // A column whose every panel moved on is still there, empty, at its
+    // 200 px (the container keeps only its stretch).
+    for column in columns.iter_mut() {
+        if let ColumnContent::Side { items } = &column.content {
+            if !items.iter().any(|i| matches!(i, ColumnItem::Panel(_))) {
+                column.content = ColumnContent::Empty;
+            }
+        }
     }
 }
 
@@ -900,6 +965,36 @@ mod tests {
         assert_eq!(slot(2).height, None);
         // Resizable with nothing stored keeps its own size.
         assert_eq!(slot(3).height, None);
+    }
+
+    #[test]
+    fn a_panel_listed_twice_shows_only_where_it_was_listed_last() {
+        let mut c = Config::new();
+        c.set("LayoutColumnOrder", "panel1,mainwindow,panel2");
+        c.set("LayoutPanel1", "Clock,Library,Clock");
+        c.set("LayoutPanel2", "Inspector,Library");
+        let layout = build(&c, &AllPanels, 1080);
+        let ids: Vec<Vec<&str>> = layout
+            .columns
+            .iter()
+            .map(|col| match &col.content {
+                ColumnContent::Side { items } => items
+                    .iter()
+                    .filter_map(|i| match i {
+                        ColumnItem::Panel(p) => Some(p.id.as_str()),
+                        ColumnItem::Stretch => None,
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            })
+            .collect();
+        assert_eq!(ids, [vec!["Clock"], vec![], vec!["Inspector", "Library"]]);
+
+        // Every panel of a column listed again later: the column stays, empty.
+        c.set("LayoutPanel1", "Inspector");
+        let layout = build(&c, &AllPanels, 1080);
+        assert_eq!(layout.columns[0].content, ColumnContent::Empty);
+        assert_eq!(layout.columns[0].width, SIDE_COLUMN_WIDTH);
     }
 
     #[test]

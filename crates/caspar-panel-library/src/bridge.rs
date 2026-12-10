@@ -99,7 +99,7 @@ pub fn pump(
     bus: &mut Subscription<Event>,
     devices: &mut Subscription<DeviceManagerEvent>,
 ) -> bool {
-    let mut changed = false;
+    let mut changed = panel.poll_media();
     for event in devices.drain() {
         deliver_device(panel, &event);
         changed = true;

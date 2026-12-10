@@ -1,0 +1,3 @@
+# Simple Mode at start (Configuration SimpleMode=true).
+rows SimpleMode=true
+shot window
