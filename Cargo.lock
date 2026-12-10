@@ -713,6 +713,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "caspar-panel-rundown"
+version = "0.1.0"
+dependencies = [
+ "caspar-common",
+ "eframe",
+ "egui",
+ "qtcompat",
+]
+
+[[package]]
 name = "caspar-playout"
 version = "0.1.0"
 dependencies = [
