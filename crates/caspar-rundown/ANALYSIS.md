@@ -50,7 +50,8 @@ no widget, device or event bus under it.
 | `RundownGroupWidget::updateGroupInfo` | `group_info.rs` |
 | `addRepositoryChange`, `applyRepositoryChanges` | `repository.rs` |
 | `/control/...` OSC controls, Allow Remote Triggering | `remote.rs` |
-| `Playout::PlayoutType`, `logPlayoutAction` names | `playout.rs` (local copy until `caspar-common` has it) |
+| the mixer rows' `preview(const PreviewEvent&)` slot (selected rows call `executePlay`) | `preview_event.rs` (`Rundown::preview_event`, `Effect::ExecutePlay`) |
+| `Playout::PlayoutType`, `logPlayoutAction` names | `playout.rs` (`caspar_common::playout::PlayoutType` plus `PlayoutTypeExt`) |
 
 ## Left for the layers above
 

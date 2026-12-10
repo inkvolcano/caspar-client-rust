@@ -10,7 +10,8 @@
 //! * [`Rundown`] is one open rundown: [`tree`], selection, lock, [`undo`]
 //!   history and playout state.
 //! * [`edit`], [`clipboard`], [`gateway`], [`repository`] and
-//!   [`playout_engine`] hold its operations.
+//!   [`playout_engine`] hold its operations; [`preview_event`] is the mixer
+//!   rows' answer to the Inspector's `PreviewEvent`.
 //! * [`scheduler`], [`autoloop`] and [`item_state`] are the timing pieces an
 //!   item runs on: delay and duration, the Auto-Loop countdown, and when a
 //!   playing movie or still lets the next item start.
@@ -33,6 +34,7 @@ pub mod item;
 pub mod item_state;
 pub mod playout;
 pub mod playout_engine;
+pub mod preview_event;
 pub mod remote;
 pub mod repository;
 pub mod rundown;
@@ -47,7 +49,7 @@ pub use clipboard::{Clipboard, PasteOptions};
 pub use edit::Place;
 pub use effect::Effect;
 pub use item::{GatewayProps, Item, ItemData, ItemKind, RundownCommand};
-pub use playout::{ActionSource, PlayoutType};
+pub use playout::{ActionSource, PlayoutType, PlayoutTypeExt};
 pub use playout_engine::{AutoPlayQueue, Host};
 pub use remote::RundownControl;
 pub use repository::{RepositoryChange, RepositoryChangeKind};

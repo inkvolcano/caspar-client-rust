@@ -11,7 +11,7 @@
 use egui_dock::{DockState, Node, NodeIndex, Split, SurfaceIndex};
 
 use crate::layout::{ColumnContent, ColumnItem, CompoundRow, Layout, PanelSlot};
-use crate::pending_common::panel_registry;
+use caspar_common::panel_registry;
 
 /// What a dock tab shows.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]

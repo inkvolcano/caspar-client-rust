@@ -1,0 +1,65 @@
+case report
+  {\n    "at": "<time>",\n    "host": "<host>",\n    "limitPerMinute": 60,\n    "note": "clientReads are exact; templateReads are counted where a template reported them and otherwise estimated from plays; proxyReads cost nothing against the limit",\n    "reporters": [\n    ],\n    "sheets": [\n    ],\n    "source": "casparcg-client",\n    "warmQueue": 0,\n    "windowSeconds": 60\n}\n
+case usage
+  worst client 0 template 0 external 0 []
+  limit 60
+case project|SEVILLE|SHEET_A|KEY_ONE
+case project|MARSEILLE|SHEET_B|KEY_ONE
+case project|LYON|SHEET_C|KEY_TWO|https://proxy.example/
+case project|NOKEY|SHEET_D|
+case client|SHEET_A
+case client|SHEET_A
+case client|SHEET_B
+case client|
+case client|SHEET_UNKNOWN
+case templateread|SHEET_C
+case templateread|
+case play|dev|SEVILLE/lineup|LINEUP
+  warmQueue 1
+case play|dev|SEVILLE/lineup|LINEUP
+  warmQueue 1
+case play|dev|plain|LINEUP
+  warmQueue 1
+case play|dev|NOPE/x|LINEUP
+  warmQueue 1
+case proxyread|SHEET_D
+case usage
+  key [415e8a] project [SEVILLE] client 3 template 2 external 0
+  key [07dcb3] project [LYON] client 0 template 1 external 0
+  key [sheet:SHEET_UNKNOWN] project [] client 1 template 0 external 0
+  worst client 3 template 2 external 0 [SEVILLE]
+  limit 60
+case external|{"source":"connector","host":"box","windowSeconds":30,"sheets":[{"spreadsheetId":"SHEET_C","reads":5},{"spreadsheetId":"SHEET_E","clientReads":2,"templateReads":3},{"spreadsheetId":"","reads":9},{"spreadsheetId":"SHEET_F","reads":0}]}
+  1 []
+case external|{"sheets":[]}
+  0 [Expected a sheets array with at least one entry]
+case external|{"source":"x"}
+  0 [Expected a sheets array with at least one entry]
+case external|{"sheets":[{"spreadsheetId":"SHEET_A"}]}
+  0 [No sheet entry carried a spreadsheetId and a read count]
+case external|{"sheets":[{"reads":3}]}
+  0 [No sheet entry carried a spreadsheetId and a read count]
+case external|{"source":"","host":"","windowSeconds":-5,"sheets":[{"spreadsheetId":"SHEET_A","reads":2,"clientReads":40}]}
+  1 []
+case external|{"source":"connector","host":"box","sheets":[{"spreadsheetId":"SHEET_C","reads":"7"}]}
+  0 [No sheet entry carried a spreadsheetId and a read count]
+case external|{"source":"connector","host":"box","sheets":[{"spreadsheetId":"SHEET_C","reads":4.9}]}
+  0 [No sheet entry carried a spreadsheetId and a read count]
+case usage
+  key [415e8a] project [SEVILLE] client 3 template 2 external 2
+  key [07dcb3] project [LYON] client 0 template 1 external 5
+  key [sheet:SHEET_E] project [] client 0 template 0 external 5
+  key [sheet:SHEET_UNKNOWN] project [] client 1 template 0 external 0
+  worst client 3 template 2 external 2 [SEVILLE]
+  limit 60
+case env|SheetsQuotaPerMinute|90
+case report
+  {\n    "at": "<time>",\n    "host": "<host>",\n    "limitPerMinute": 90,\n    "note": "clientReads are exact; templateReads are counted where a template reported them and otherwise estimated from plays; proxyReads cost nothing against the limit",\n    "reporters": [\n        {\n            "ageSeconds": <age>,\n            "host": "<host>",\n            "source": "connector",\n            "stale": false\n        },\n        {\n            "ageSeconds": <age>,\n            "host": "<host>",\n            "source": "unknown",\n            "stale": false\n        }\n    ],\n    "sheets": [\n        {\n            "clientReads": 2,\n            "externalReads": 2,\n            "keyId": "415e8a",\n            "project": "SEVILLE",\n            "proxyReads": 0,\n            "spreadsheetId": "SHEET_A",\n            "templateReads": 2,\n            "templateReadsAre": "estimated",\n            "templateReadsCounted": 0,\n            "templateReadsEstimated": 2,\n            "total": 6\n        },\n        {\n            "clientReads": 1,\n            "externalReads": 0,\n            "keyId": "415e8a",\n            "project": "MARSEILLE",\n            "proxyReads": 0,\n            "spreadsheetId": "SHEET_B",\n            "templateReads": 0,\n            "templateReadsAre": "estimated",\n            "templateReadsCounted": 0,\n            "templateReadsEstimated": 0,\n            "total": 1\n        },\n        {\n            "clientReads": 1,\n            "externalReads": 0,\n            "keyId": "sheet:SHEET_UNKNOWN",\n            "project": "",\n            "proxyReads": 0,\n            "spreadsheetId": "SHEET_UNKNOWN",\n            "templateReads": 0,\n            "templateReadsAre": "estimated",\n            "templateReadsCounted": 0,\n            "templateReadsEstimated": 0,\n            "total": 1\n        },\n        {\n            "clientReads": 0,\n            "externalReads": 5,\n            "keyId": "07dcb3",\n            "project": "LYON",\n            "proxyReads": 0,\n            "spreadsheetId": "SHEET_C",\n            "templateReads": 1,\n            "templateReadsAre": "counted",\n            "templateReadsCounted": 1,\n            "templateReadsEstimated": 0,\n            "total": 6\n        },\n        {\n            "clientReads": 0,\n            "externalReads": 0,\n            "keyId": "sheet:SHEET_D",\n            "project": "NOKEY",\n            "proxyReads": 1,\n            "spreadsheetId": "SHEET_D",\n            "templateReads": 0,\n            "templateReadsAre": "estimated",\n            "templateReadsCounted": 0,\n            "templateReadsEstimated": 0,\n            "total": 0\n        },\n        {\n            "clientReads": 0,\n            "externalReads": 5,\n            "keyId": "sheet:SHEET_E",\n            "project": "",\n            "proxyReads": 0,\n            "spreadsheetId": "SHEET_E",\n            "templateReads": 0,\n            "templateReadsAre": "estimated",\n            "templateReadsCounted": 0,\n            "templateReadsEstimated": 0,\n            "total": 5\n        }\n    ],\n    "source": "casparcg-client",\n    "warmQueue": 1,\n    "windowSeconds": 60\n}\n
+case env|SheetsQuotaPerMinute|-1
+case usage
+  key [415e8a] project [SEVILLE] client 3 template 2 external 2
+  key [07dcb3] project [LYON] client 0 template 1 external 5
+  key [sheet:SHEET_E] project [] client 0 template 0 external 5
+  key [sheet:SHEET_UNKNOWN] project [] client 1 template 0 external 0
+  worst client 3 template 2 external 2 [SEVILLE]
+  limit 60

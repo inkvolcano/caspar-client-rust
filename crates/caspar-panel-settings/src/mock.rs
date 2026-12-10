@@ -437,6 +437,9 @@ impl SettingsServices for RecordingServices {
         self.note(format!("choose file {title} {start} {filter}"));
         self.chosen_path.clone()
     }
+    fn cancel_test(&mut self) {
+        self.note("cancel test");
+    }
     fn test_connection(&mut self, address: &str, port: Option<i32>) {
         self.note(format!("test connection {address} {port:?}"));
     }

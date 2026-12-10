@@ -16,7 +16,7 @@
 
 use std::cmp::Ordering;
 
-use crate::qt_extra::trimmed;
+use qtcompat::string::trimmed;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Setting {
@@ -185,7 +185,7 @@ fn is_unnamed_output(inside: &str) -> bool {
 
 /// The discovered source that is a channel's NDI output. NDI names a source
 /// "MACHINE (name)"; the output's `<name>` is the part in brackets. An output
-/// without a name is called "CasparCG" or "CasparCG <n>" by the server, which
+/// without a name is called `CasparCG` or `CasparCG <n>` by the server, which
 /// is only used when exactly one such source is out there.
 pub fn find_source(sources: &[String], ndi_name: &str) -> String {
     let mut unnamed: Vec<&String> = Vec::new();

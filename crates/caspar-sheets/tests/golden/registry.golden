@@ -1,0 +1,90 @@
+case file|dev1/project.js|const spreadsheetId = "SHEET1";\\nconst apiKey = 'KEY1';\\nlet local = false;\\nvar mainurl = "https://proxy.example/json";\\n
+case file|dev1/SEVILLE/project.js|spreadsheetId="SHEET2"; apiKey="KEY2"; local=true; // comment\\r\\n
+case file|dev1/NOKEY/project.js|spreadsheetId = "SHEET3";\\n
+case file|dev1/EMPTYKEY/project.js|spreadsheetId = "SHEET4"; apiKey = "";\\n
+case file|dev1/BOM/project.js|\\xef\\xbb\\xbfconst spreadsheetId = 'SHEET5'; const apiKey = 'KEY5'; const islocal = true;\\n
+case file|dev1/SEVILLE/lineup.html|<html></html>
+case mkdir|dev1/EMPTY
+case file|dev2/MARSEILLE/project.js|spreadsheetId = 'SHEET6'; apiKey = 'KEY6';\\n
+case devices|A=<sandbox>/dev1;B=<sandbox>/dev1;C=<sandbox>/dev2;D=;E=<sandbox>/missing
+case discover
+  project [dev1] folder [<sandbox>/dev1] id [SHEET1] key [KEY1] device [A] proxy [https://proxy.example/json] local 0 fingerprint [697873]
+  project [BOM] folder [<sandbox>/dev1/BOM] id [SHEET5] key [KEY5] device [A] proxy [] local 0 fingerprint [e988a3]
+  project [SEVILLE] folder [<sandbox>/dev1/SEVILLE] id [SHEET2] key [KEY2] device [A] proxy [] local 1 fingerprint [fd38a7]
+  project [MARSEILLE] folder [<sandbox>/dev2/MARSEILLE] id [SHEET6] key [KEY6] device [C] proxy [] local 0 fingerprint [0904f0]
+case fortemplate|SEVILLE/lineup
+  [SEVILLE] valid 1
+case fortemplate|lineup
+  [] valid 0
+case fortemplate|/lineup
+  [] valid 0
+case fortemplate|NOPE/lineup
+  [] valid 0
+case fortemplate|SEVILLE/sub/deep
+  [SEVILLE] valid 1
+case byid|SHEET6
+  [MARSEILLE]
+case byid|NOPE
+  []
+case byname|BOM
+  [SHEET5]
+case templatepath|A|SEVILLE/lineup
+  [<sandbox>/dev1/SEVILLE/lineup.html]
+case templatepath|A|SEVILLE/missing
+  []
+case templatepath|D|x
+  []
+case templatepath||x
+  []
+case readlocal|dev1
+  0 found 1
+case readlocal|dev1/SEVILLE
+  1 found 1
+case readlocal|dev1/NOKEY
+  0 found 0
+case readlocal|dev1/BOM
+  0 found 0
+case readlocal|nowhere
+  0 found 0
+case writelocal|dev1|1
+  1 []
+case cat|dev1/project.js
+  [const spreadsheetId = "SHEET1";\nconst apiKey = 'KEY1';\nlet local = true;\nvar mainurl = "https://proxy.example/json";\n]
+case writelocal|dev1/SEVILLE|0
+  1 []
+case cat|dev1/SEVILLE/project.js
+  [spreadsheetId="SHEET2"; apiKey="KEY2"; local=false; // comment\r\n]
+case writelocal|dev1/NOKEY|1
+  0 [No 'local = true/false' found in <sandbox>/dev1/NOKEY/project.js]
+case writelocal|nowhere|1
+  0 [No project.js in <sandbox>/nowhere]
+case readkey|dev1
+  [KEY1]
+case readkey|dev1/EMPTYKEY
+  []
+case readkey|dev1/NOKEY
+  []
+case writekey|dev1|NEWKEY
+  1 []
+case cat|dev1/project.js
+  [const spreadsheetId = "SHEET1";\nconst apiKey = 'NEWKEY';\nlet local = true;\nvar mainurl = "https://proxy.example/json";\n]
+case writekey|dev1/EMPTYKEY|FILLED
+  1 []
+case cat|dev1/EMPTYKEY/project.js
+  [spreadsheetId = "SHEET4"; apiKey = "FILLED";\n]
+case writekey|dev1/NOKEY|X
+  0 [No apiKey assignment in <sandbox>/dev1/NOKEY/project.js]
+case writekey|nowhere|X
+  0 [Cannot read <sandbox>/nowhere/project.js]
+case discover
+  project [dev1] folder [<sandbox>/dev1] id [SHEET1] key [NEWKEY] device [A] proxy [https://proxy.example/json] local 1 fingerprint [f73a45]
+  project [BOM] folder [<sandbox>/dev1/BOM] id [SHEET5] key [KEY5] device [A] proxy [] local 0 fingerprint [e988a3]
+  project [EMPTYKEY] folder [<sandbox>/dev1/EMPTYKEY] id [SHEET4] key [FILLED] device [A] proxy [] local 0 fingerprint [016d5f]
+  project [SEVILLE] folder [<sandbox>/dev1/SEVILLE] id [SHEET2] key [KEY2] device [A] proxy [] local 0 fingerprint [fd38a7]
+  project [MARSEILLE] folder [<sandbox>/dev2/MARSEILLE] id [SHEET6] key [KEY6] device [C] proxy [] local 0 fingerprint [0904f0]
+case fingerprint|KEY1
+  [697873]
+case fingerprint|
+  []
+case fingerprint|\xc3\x9cn\xc3\xafcode key
+  [f1606d]

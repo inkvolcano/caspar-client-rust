@@ -1,0 +1,63 @@
+# Deliberate differences from the original Inspector
+
+Checked against `src/Widgets/Inspector`, `src/Widgets/InspectorUndo.*`,
+`src/Widgets/SimpleInspectorWidget.*`, `src/Widgets/DialogPosition.*` and
+`src/Widgets/KeyValueDialog.*`. Nothing the Inspector does reaches a wire or a
+file of its own (it writes item properties through the host), so there is no
+oracle; the number and text rules are unit-tested against the Qt behaviour
+they copy.
+
+## Fixed
+
+- **Out-of-range channel lookups are guarded.** The original indexes
+  `getChannelFormats().split(",")` with the item's channel, which crashes for a
+  channel past the server's list; the port treats it as no format.
+- **`deviceChanged` no longer leaves signals blocked** after its early return
+  for an unknown server, which left the section dead until reselection.
+- **The dead `reset*` slots are not ported.** They are wired to
+  `linkActivated` on labels that hold plain text, so they never run.
+- **The template's expected-result box** keeps a QMap's rule (with a key in
+  the table twice, the later row answers), but `%N` in field names or values is
+  not substituted again (the project-wide `QString::arg` rule).
+
+## Different because of the toolkit
+
+- **Undo finds the field by probes, not an event filter.** Every input the
+  panel draws reports its presses and keys through `undo::probe`; the panel
+  hands them to `InspectorUndo`. Presses outside the Inspector are never seen,
+  which is the original's rule that a popup or dialog opened from a field still
+  belongs to that field.
+- **Keypad Enter does not accept the key/value dialog.** egui reports one Enter
+  for both keys; Enter in the value box still accepts, as Return did.
+- **Named colours are a subset of Qt's** (`parse_qcolor`): `#RGB`, `#RRGGBB`,
+  `#AARRGGBB` and the common SVG names. A name Qt knows and the port does not
+  draws the "no colour" swatch.
+- **The invoke Function column is a text box with a dropdown arrow** listing
+  the discovered functions; egui has no editable combo box.
+- **Simple Inspector values are edited inline in the Value column** and the key
+  by double click; the original's tree did both on a double click (inline
+  editor and the dialog at once).
+- **The template table does not reorder by drag.** Neither does the original:
+  its rows drag out under `<treeWidgetTemplateData>`, which its own drop handler
+  refuses. The HTTP tables do reorder, as in the original.
+- **Server lists come from the host** (`ListKind::Device`) instead of a
+  `DeviceManager` singleton, and every other database or singleton read goes
+  through `InspectorHost`.
+- **Metadata notes hide when nothing is selected** rather than keeping the last
+  item's text greyed out.
+- **The panel's move/size/anchor menu entries belong to the shell**
+  (`PanelHelper::addMoveActions`); the panel menu here has Collapse/Expand.
+  The collapsed height is the shell's to apply.
+- The hidden Flash layer row of the template section is not drawn.
+
+## Kept on purpose, although odd
+
+- SolidColor and FadeToBlack never load "Use auto" on selection.
+- A pasted HTTP or template row is not written to the item until the current
+  row changes.
+- A resolution of 0 writes `inf` into the width/height ratios.
+- A new invoke row (+) is not written to the item until a row's text changes.
+- The Simple Inspector appends a new key at the end; the full inspector puts it
+  after the current row.
+- The template section's Import Fields reports "Imported N fields" counting
+  every parsed pair, duplicates included.

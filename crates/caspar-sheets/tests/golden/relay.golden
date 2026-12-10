@@ -1,0 +1,90 @@
+case manifest|{"relay":"r","packs":[{"name":"SEVILLE","version":"v1","files":[{"path":"a"},{"path":"b"}]},{"name":"","version":"x","files":[]},{"name":"LYON"},{"version":"nameless"}]}
+  [SEVILLE] [v1] 2
+  [LYON] [] 0
+case manifest|not json
+case manifest|{"packs":{}}
+case tree|{"sha":"x","tree":[{"path":"SEVILLE","type":"tree"},{"path":"SEVILLE/a.html","type":"blob"},{"path":"README.md","type":"blob"},{"path":".github/ci.yml","type":"blob"},{"path":"MARSEILLE/x/y.css","type":"blob"},{"path":"SEVILLE/b.html","type":"blob"},{"path":"bad:name/x","type":"blob"},{"path":"CON/x","type":"blob"},{"path":"with space/x","type":"blob"},{"path":"dots./x","type":"blob"}],"truncated":false}
+  [SEVILLE] [] 2
+  [MARSEILLE] [] 1
+  [with space] [] 1
+case tree|[]
+case packof|SEVILLE/css/site.css
+  [SEVILLE]
+case packof|README.md
+  []
+case packof|.github/workflows/ci.yml
+  []
+case packof|../x/y.html
+  []
+case packof|/x.html
+  []
+case packof|a/
+  [a]
+case packof|NUL.txt/x
+  []
+case packof|\xc3\x9cn\xc3\xafcode/x
+  [\xc3\x9cn\xc3\xafcode]
+case packof|a(b)+c_d-e.f/x
+  [a(b)+c_d-e.f]
+case assigned|{"*":["SHARED"," TRIM ",""]}
+  [SHARED] [TRIM]
+case assigned|{"*":"not-a-list"}
+  
+case assigned|{}
+  
+case assigned|{"*":null}
+  
+case assigned|{"somebody-else-entirely":["X"]}
+  
+case names|{"*":[]}
+  1
+case names|{}
+  0
+case names|{"somebody-else-entirely":["X"]}
+  0
+case env|RelayPacks|
+case forthis|{}
+  
+case forthis|{"*":[]}
+  [\x01none]
+case forthis|{"*":["A","B"]}
+  [A] [B]
+case env|RelayPacks| SEVILLE , ,LYON ,
+case forthis|{}
+  [SEVILLE] [] [LYON]
+case forthis|{"somebody-else-entirely":["X"]}
+  [SEVILLE] [] [LYON]
+case env|RelayPacksLocal|true
+case forthis|{"*":["A","B"]}
+  [SEVILLE] [] [LYON]
+case env|RelayPacksLocal|false
+case source
+  github 0 ownerRepo [] branch [] api [https://api.github.com] label [] manifest [] filter [SEVILLE,,LYON] poll 15 batch 500 heartbeat 720 enabled 0 retry0 1 retry404 0 retry503 1
+case env|RelayUrl|https://relay.example/relay.php
+case env|RelayEnabled|true
+case source
+  github 0 ownerRepo [] branch [] api [https://api.github.com] label [https://relay.example/relay.php] manifest [https://relay.example/relay.php?action=manifest] filter [SEVILLE,,LYON] poll 15 batch 500 heartbeat 720 enabled 1 retry0 1 retry404 0 retry503 1
+case env|RelayUrl|  https://relay.example/relay.php?site=1
+case source
+  github 0 ownerRepo [] branch [] api [https://api.github.com] label [https://relay.example/relay.php?site=1] manifest [https://relay.example/relay.php?site=1&action=manifest] filter [SEVILLE,,LYON] poll 15 batch 500 heartbeat 720 enabled 1 retry0 1 retry404 0 retry503 1
+case env|RelayUrl|github:owner/repo
+case env|RelayGitHubApi|https://ghe.example/api/v3//
+case source
+  github 1 ownerRepo [owner/repo] branch [] api [https://ghe.example/api/v3] label [github.com/owner/repo] manifest [github:owner/repo?action=manifest] filter [SEVILLE,,LYON] poll 15 batch 500 heartbeat 720 enabled 1 retry0 1 retry404 0 retry503 1
+case env|RelayUrl|GitHub:owner/repo/@ main
+case env|RelayGitHubApi|
+case env|RelayPollMinutes|0
+case env|RelayFilesPerPoll|7
+case env|RelayCheckInHeartbeat|-5
+case source
+  github 1 ownerRepo [owner/repo] branch [main] api [https://api.github.com] label [github.com/owner/repo (main)] manifest [GitHub:owner/repo/@ main?action=manifest] filter [SEVILLE,,LYON] poll 15 batch 7 heartbeat 0 enabled 1 retry0 1 retry404 0 retry503 1
+case env|RelayUrl|github:owner/repo@feature/x
+case env|RelayPollMinutes|5
+case env|RelayFilesPerPoll|abc
+case env|RelayCheckInHeartbeat|abc
+case source
+  github 1 ownerRepo [owner/repo] branch [feature/x] api [https://api.github.com] label [github.com/owner/repo (feature/x)] manifest [github:owner/repo@feature/x?action=manifest] filter [SEVILLE,,LYON] poll 5 batch 500 heartbeat 720 enabled 1 retry0 1 retry404 0 retry503 1
+case env|RelayCheckInHeartbeat|0
+case env|RelayUrl|
+case source
+  github 0 ownerRepo [] branch [] api [https://api.github.com] label [] manifest [] filter [SEVILLE,,LYON] poll 5 batch 500 heartbeat 0 enabled 1 retry0 1 retry404 0 retry503 1
