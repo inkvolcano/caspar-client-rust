@@ -41,6 +41,17 @@ fn hsl(hue_degrees: f64, s: f64, l: f64) -> Color32 {
     parse_color(&name).unwrap_or(Color32::BLACK)
 }
 
+/// The bold face the shell registers (`OpenSans-Bold`), or the
+/// proportional one where it is not (the examples' bare egui).
+pub fn bold_family(ctx: &egui::Context) -> egui::FontFamily {
+    let bold = egui::FontFamily::Name("OpenSans-Bold".into());
+    if ctx.fonts(|f| f.families().contains(&bold)) {
+        bold
+    } else {
+        egui::FontFamily::Proportional
+    }
+}
+
 /// `RundownWidgetHelper::badgeText`: "1-10", or "1" for a whole channel.
 pub fn badge_text(channel: i32, layer: i32) -> String {
     if layer > 0 {

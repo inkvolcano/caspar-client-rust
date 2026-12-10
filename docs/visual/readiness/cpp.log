@@ -1,0 +1,41 @@
+[2026-12-10 07:56:43.957] [7f7392940cc0] [W] QStandardPaths: XDG_RUNTIME_DIR not set, defaulting to '/tmp/runtime-root'
+[2026-12-10 07:56:43.958] [7f7392940cc0] [D] Starting CasparCG Client 2.3.1.073ece65c4
+[2026-12-10 07:56:43.972] [7f7392940cc0] [D] Using SQLite database
+[2026-12-10 07:56:44.076] [7f7392940cc0] [W] PulseAudioService: pa_context_connect() failed
+[2026-12-10 07:56:44.329] [7f7392940cc0] [D] Building the Inspector's sections took 176 ms
+[2026-12-10 07:56:44.766] [7f7392940cc0] [W] Warning: "Failed to connect: Connection refused"
+[2026-12-10 07:56:45.773] [7f7392940cc0] [D] Open rundown /tmp/caspar-visual/readiness/Show.xml
+[2026-12-10 07:56:45.773] [7f7392940cc0] [D] Hash is 48b02367320a3221722b2f1bbd477cee
+[2026-12-10 07:56:45.789] [7f7392940cc0] [W] QSqlQuery::value: not positioned on a valid record
+[2026-12-10 07:56:45.789] [7f7392940cc0] [W] QSqlQuery::value: not positioned on a valid record
+[2026-12-10 07:56:45.789] [7f7392940cc0] [W] QSqlQuery::value: not positioned on a valid record
+[2026-12-10 07:56:45.789] [7f7392940cc0] [W] QSqlQuery::value: not positioned on a valid record
+[2026-12-10 07:56:45.789] [7f7392940cc0] [W] QSqlQuery::value: not positioned on a valid record
+[2026-12-10 07:56:45.789] [7f7392940cc0] [W] QSqlQuery::value: not positioned on a valid record
+[2026-12-10 07:56:45.789] [7f7392940cc0] [W] QSqlQuery::value: not positioned on a valid record
+[2026-12-10 07:56:45.789] [7f7392940cc0] [W] QSqlQuery::value: not positioned on a valid record
+[2026-12-10 07:56:45.789] [7f7392940cc0] [W] QSqlQuery::value: not positioned on a valid record
+[2026-12-10 07:56:45.789] [7f7392940cc0] [W] QSqlQuery::value: not positioned on a valid record
+[2026-12-10 07:56:45.789] [7f7392940cc0] [W] QSqlQuery::value: not positioned on a valid record
+[2026-12-10 07:56:45.789] [7f7392940cc0] [W] QSqlQuery::value: not positioned on a valid record
+[2026-12-10 07:56:45.789] [7f7392940cc0] [W] QSqlQuery::value: not positioned on a valid record
+[2026-12-10 07:56:45.789] [7f7392940cc0] [W] QSqlQuery::value: not positioned on a valid record
+[2026-12-10 07:56:45.789] [7f7392940cc0] [W] QSqlQuery::value: not positioned on a valid record
+[2026-12-10 07:56:45.789] [7f7392940cc0] [W] QSqlQuery::value: not positioned on a valid record
+[2026-12-10 07:56:45.790] [7f7392940cc0] [W] QSqlQuery::value: not positioned on a valid record
+[2026-12-10 07:56:45.790] [7f7392940cc0] [W] QSqlQuery::value: not positioned on a valid record
+[2026-12-10 07:56:45.790] [7f7392940cc0] [W] QSqlQuery::value: not positioned on a valid record
+[2026-12-10 07:56:45.790] [7f7392940cc0] [W] QSqlQuery::value: not positioned on a valid record
+[2026-12-10 07:56:45.790] [7f7392940cc0] [W] QSqlQuery::value: not positioned on a valid record
+[2026-12-10 07:56:45.821] [7f7392940cc0] [D] Parsing rundown completed in 48 msec
+[2026-12-10 07:56:45.823] [7f7392940cc0] [W] No DeviceModel found for name: Main
+[2026-12-10 07:56:45.823] [7f7392940cc0] [W] No DeviceModel found for name: Main
+[2026-12-10 07:56:45.823] [7f7392940cc0] [W] No DeviceModel found for name: Main
+[2026-12-10 07:56:45.829] [7f7392940cc0] [D] RundownTreeWidget::openRundown 56 msec (5 items)
+[2026-12-10 07:56:45.839] [7f7392940cc0] [D] Starting the client took 1880 ms, of which the window took 761 ms
+[2026-12-10 07:56:45.851] [7f7392940cc0] [D] Listening for incoming OSC monitor messages over UDP on port 6250
+[2026-12-10 07:56:45.851] [7f7392940cc0] [D] Listening for incoming OSC control messages over UDP on port 3250
+[2026-12-10 07:56:45.851] [7f7392940cc0] [D] Listening for incoming OSC messages over WebSocket on port 4250
+visual: stylesheet 36458 chars, Flat/Default.css found
+[2026-12-10 07:56:48.467] [7f7392940cc0] [W] No DeviceModel found for name: Backup
+visual: wrote /home/claude/caspar-client-rust/docs/visual/readiness/cpp.png (760x420)

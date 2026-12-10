@@ -1,0 +1,12 @@
+[2026-12-10 07:52:52.227] [7fa7597f5cc0] [W] QStandardPaths: XDG_RUNTIME_DIR not set, defaulting to '/tmp/runtime-root'
+[2026-12-10 07:52:52.228] [7fa7597f5cc0] [D] Starting CasparCG Client 2.3.1.073ece65c4
+[2026-12-10 07:52:52.242] [7fa7597f5cc0] [D] Using SQLite database
+[2026-12-10 07:52:52.345] [7fa7597f5cc0] [W] PulseAudioService: pa_context_connect() failed
+[2026-12-10 07:52:52.617] [7fa7597f5cc0] [D] Building the Inspector's sections took 203 ms
+[2026-12-10 07:52:53.270] [7fa7597f5cc0] [W] Warning: "Failed to connect: Connection refused"
+[2026-12-10 07:52:54.258] [7fa7597f5cc0] [D] Starting the client took 2029 ms, of which the window took 990 ms
+[2026-12-10 07:52:54.272] [7fa7597f5cc0] [D] Listening for incoming OSC monitor messages over UDP on port 6250
+[2026-12-10 07:52:54.272] [7fa7597f5cc0] [D] Listening for incoming OSC control messages over UDP on port 3250
+[2026-12-10 07:52:54.272] [7fa7597f5cc0] [D] Listening for incoming OSC messages over WebSocket on port 4250
+visual: stylesheet 36458 chars, Flat/Default.css found
+visual: wrote /home/claude/caspar-client-rust/docs/visual/sheets/cpp.png (420x320)

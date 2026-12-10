@@ -1,0 +1,19 @@
+[2026-12-10 07:52:37.092] [7f88cb603cc0] [W] QStandardPaths: XDG_RUNTIME_DIR not set, defaulting to '/tmp/runtime-root'
+[2026-12-10 07:52:37.093] [7f88cb603cc0] [D] Starting CasparCG Client 2.3.1.073ece65c4
+[2026-12-10 07:52:37.109] [7f88cb603cc0] [D] Using SQLite database
+[2026-12-10 07:52:37.235] [7f88cb603cc0] [W] PulseAudioService: pa_context_connect() failed
+[2026-12-10 07:52:37.514] [7f88cb603cc0] [D] Building the Inspector's sections took 186 ms
+[2026-12-10 07:52:38.084] [7f88cb603cc0] [W] Warning: "Failed to connect: Connection refused"
+[2026-12-10 07:52:39.077] [7f88cb603cc0] [D] Open rundown /tmp/caspar-visual/trigger-banks/Show.xml
+[2026-12-10 07:52:39.077] [7f88cb603cc0] [D] Hash is e8dfc5560a2aed77a8e00143d097b569
+[2026-12-10 07:52:39.126] [7f88cb603cc0] [D] Parsing rundown completed in 49 msec
+[2026-12-10 07:52:39.127] [7f88cb603cc0] [W] No DeviceModel found for name: Main
+[2026-12-10 07:52:39.127] [7f88cb603cc0] [W] No DeviceModel found for name: Main
+[2026-12-10 07:52:39.127] [7f88cb603cc0] [W] No DeviceModel found for name: Main
+[2026-12-10 07:52:39.134] [7f88cb603cc0] [D] RundownTreeWidget::openRundown 57 msec (4 items)
+[2026-12-10 07:52:39.143] [7f88cb603cc0] [D] Starting the client took 2049 ms, of which the window took 931 ms
+[2026-12-10 07:52:39.157] [7f88cb603cc0] [D] Listening for incoming OSC monitor messages over UDP on port 6250
+[2026-12-10 07:52:39.157] [7f88cb603cc0] [D] Listening for incoming OSC control messages over UDP on port 3250
+[2026-12-10 07:52:39.158] [7f88cb603cc0] [D] Listening for incoming OSC messages over WebSocket on port 4250
+visual: stylesheet 36458 chars, Flat/Default.css found
+visual: wrote /home/claude/caspar-client-rust/docs/visual/trigger-banks/cpp.png (320x260)

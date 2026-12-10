@@ -527,6 +527,18 @@ pub struct OpsHost {
     events: Vec<OpsEvent>,
 }
 
+/// The Shotbox panel, its Play / Stop / Next sized as the theme's
+/// `QPushButton` rule makes them (`caspar_ops::ui::shotbox::button_size`).
+fn shotbox_panel(config: &Config, shotbox: Shotbox, collapsed: bool) -> ShotboxPanel {
+    let sheet = crate::theme::Theme::from_config(config.get("Theme")).stylesheet();
+    let mut panel = ShotboxPanel::new(shotbox, collapsed);
+    panel.button_size = caspar_ops::ui::shotbox::button_size(
+        sheet.px("QPushButton", "min-width"),
+        sheet.px("QPushButton", "max-height"),
+    );
+    panel
+}
+
 impl OpsHost {
     /// At start-up: Safe Start and Keep Awake take effect, the Shotbox is read
     /// back from the settings, and with a database the host listens for
@@ -537,7 +549,7 @@ impl OpsHost {
         let shotbox = Shotbox::load(config, &PlainFactory);
         let collapsed = config.get("PanelCollapsed_Shotbox") == "true";
         let mut host = OpsHost {
-            shotbox: ShotboxPanel::new(shotbox, collapsed),
+            shotbox: shotbox_panel(config, shotbox, collapsed),
             banks: TriggerBanksPanel::new(TriggerBanks::new(config)),
             simple: SimpleModePanel::new(),
             find: None,
