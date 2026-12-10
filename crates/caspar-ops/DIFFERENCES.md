@@ -141,7 +141,7 @@ Left as differences:
   filled again by the next call (`'%1' on channel 2` reads `'2' goes to
   channel Main on %3`). The port writes names as typed. The test checks the
   original's line is exactly what chained calls make.
-  `docs/known-issues-in-cpp-client.md` #49.
+  `docs/known-issues-in-cpp-client.md` #50.
 - **Cut surrogate pairs.** Find and replace's excerpt can cut a character
   outside the BMP in half; Qt keeps the lone half, a Rust string can't, so
   the port shows U+FFFD there (the golden reader maps lone halves the same).

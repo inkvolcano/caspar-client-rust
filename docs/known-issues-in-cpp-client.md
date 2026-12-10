@@ -696,7 +696,7 @@ Severity:
   `setConnected`.
 - **Rust:** each connection gets a new decoder (caspar-repository
   `DIFFERENCES.md`). Found by the differential test (item 177).
-## 49. Readiness: a name with %1 in it reads wrong in Check Before Going Live
+## 50. Readiness: a name with %1 in it reads wrong in Check Before Going Live
 
 - **What happens:** the locked-channel finding is built with
   `QString(...).arg(item.label).arg(item.channel).arg(item.device)`. Each
