@@ -851,6 +851,32 @@ fn inspector_data_table_keys() {
     assert!(w.shows("Edit Template Data"), "Shift+Return opened the row");
 }
 
+/// The data table keeps the keyboard as one widget, as the QTreeWidget does
+/// (its `eventFilter` sits on the tree): after a row goes, Del goes on
+/// removing rows, and the empty table takes the focus on a click, so Return
+/// adds a row (deep review on #263).
+#[test]
+fn inspector_data_table_keeps_the_keys_when_rows_go() {
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.click_text("Five", |r| r.min.x < 1100.0);
+    w.scroll(eframe::egui::pos2(1300.0, 1200.0), -200.0, 30);
+    let inspector = 1190.0;
+    w.click_text("f1", |r| r.min.x > inspector);
+    w.press("Del");
+    w.frames(1);
+    assert_eq!(w.count("f1", inspector), 0, "Del removed f1");
+    w.press("Del");
+    w.frames(1);
+    assert_eq!(w.count("f0", inspector), 0, "Del removed f0 too");
+    w.click_text("Value", |r| r.min.x > inspector);
+    w.press("Return");
+    w.frames(2);
+    assert!(
+        w.shows("New Template Data"),
+        "Return in the empty table added a row"
+    );
+}
+
 /// Qt's line and text edits do not edit on Ctrl+H, Ctrl+K or Ctrl+U on
 /// Windows or GNOME (checked on Qt 6.4: its key table and real widgets);
 /// egui's would (Backspace, delete to the end, delete to the start). With

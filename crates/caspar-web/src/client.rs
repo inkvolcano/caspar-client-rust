@@ -889,7 +889,15 @@ impl Client {
                 .await
             {
                 Outcome::Done(head, raw_body) => (head, raw_body),
-                Outcome::Failed => return failed(status),
+                // A head that arrived before the connection broke still
+                // counts, as `HttpStatusCodeAttribute` is set once the head
+                // is read in Qt.
+                Outcome::Failed => {
+                    return failed(match progress.status() {
+                        0 => status,
+                        received => received,
+                    })
+                }
             };
             status = head.status as i32;
 

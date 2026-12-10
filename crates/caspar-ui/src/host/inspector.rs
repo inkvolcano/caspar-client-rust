@@ -759,6 +759,8 @@ fn spawn_fetch(
 struct Waits {
     /// Scanner fetches by `MediaInfoClient` key.
     media: HashMap<String, (FetchRequest, mpsc::Receiver<ScannerReply>)>,
+    /// `MediaInfoClient::forgotten` when `media` was last checked.
+    media_forgotten: u64,
     /// `ServerConfigFile::scannerPort`'s memory: device -> (when, port).
     scanner_ports: HashMap<String, (i64, u16)>,
     /// The reference capture running, for (server, item channel).
@@ -1372,6 +1374,16 @@ impl InspectorHost for Bridge<'_, '_> {
         let now = self.now_millis();
         let port = self.scanner_port(device);
         let devices = ShellDevices(self.shell.services);
+        // A Library refresh since the last look: an answer that had already
+        // arrived would have been cached and cleared in the C++, so it is
+        // dropped and asked again. Fetches still running are kept.
+        let forgotten = lock(&client).forgotten();
+        if forgotten != self.kept.waits.media_forgotten {
+            self.kept.waits.media_forgotten = forgotten;
+            self.kept.waits.media.retain(|_, (_, answer)| {
+                matches!(answer.try_recv(), Err(mpsc::TryRecvError::Empty))
+            });
+        }
         let lookup = lock(&client).request(&devices, port, device, name, still, now);
         let request = match lookup {
             Lookup::Done { text, known } => return Pending::Ready(Some(MediaInfo { text, known })),
