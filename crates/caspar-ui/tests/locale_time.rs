@@ -329,6 +329,7 @@ fn locale_time_and_dst_match_the_original() {
 /// The bug this item found: with wall-clock (naive) times the spring change
 /// was an hour-long look, past the one-minute catch-up, so a trigger at 03:00
 /// never fired; the autumn change made the clock go backwards.
+// difference: ops/time-in-skipped-spring-hour-fires-at-gap-end
 #[test]
 fn a_trigger_right_after_the_spring_change_fires() {
     let tz = zone("Europe/Amsterdam");
@@ -338,11 +339,10 @@ fn a_trigger_right_after_the_spring_change_fires() {
     let at = rules::parse("03:00:00");
     assert!(rules::due(at, Some(&before), &after));
     assert_eq!(rules::countdown(at, &before), "in 0:01");
-    // 02:30 is not a time that day: tomorrow's, 24 hours on.
-    assert_eq!(
-        rules::countdown(rules::parse("02:30"), &before),
-        "in 23:30:01"
-    );
+    // 02:30 is not a time that day: it fires at the end of the gap, with
+    // 03:00 (nick's decision Q7; the original waited for tomorrow).
+    assert_eq!(rules::countdown(rules::parse("02:30"), &before), "in 0:01");
+    assert!(rules::due(rules::parse("02:30"), Some(&before), &after));
 }
 
 /// The shell's `TimeTriggers` goes through the same rules with the zone.

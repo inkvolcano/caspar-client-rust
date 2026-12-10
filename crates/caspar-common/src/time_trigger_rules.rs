@@ -98,21 +98,25 @@ fn gap_end<Tz: TimeZone>(zone: &Tz, wall: NaiveDateTime) -> Option<DateTime<Tz>>
     // Read with the offset from before the change, `wall` is a moment past
     // the gap; the change lies between `before` and it. The first moment the
     // clock shows a time at or past `wall` is the change itself.
-    let mut low = before.naive_utc();
-    let mut high = wall - offset;
-    let shows_past = |utc: &NaiveDateTime| zone.from_utc_datetime(utc).naive_local() >= wall;
-    if !shows_past(&high) {
+    // Changes fall on whole seconds, so the search is over whole seconds.
+    let mut low = before.naive_utc().and_utc().timestamp();
+    let mut high = (wall - offset).and_utc().timestamp();
+    let shows_past = |seconds: i64| {
+        DateTime::from_timestamp(seconds, 0)
+            .is_some_and(|utc| zone.from_utc_datetime(&utc.naive_utc()).naive_local() >= wall)
+    };
+    if !shows_past(high) {
         return None;
     }
-    while high - low > Duration::seconds(1) {
+    while high - low > 1 {
         let middle = low + (high - low) / 2;
-        if shows_past(&middle) {
+        if shows_past(middle) {
             high = middle;
         } else {
             low = middle;
         }
     }
-    Some(zone.from_utc_datetime(&high))
+    DateTime::from_timestamp(high, 0).map(|utc| zone.from_utc_datetime(&utc.naive_utc()))
 }
 
 /// `QDateTime::secsTo`: whole seconds, the remainder dropped toward zero.
@@ -303,7 +307,11 @@ mod tests {
         let at = Some(time(2, 30, 0));
         let gap_end = local(29, 3, 0, 0);
         assert_eq!(next(at, &local(29, 1, 0, 0)), gap_end, "today, at 03:00");
-        assert_eq!(next(at, &local(28, 22, 0, 0)), gap_end, "from the day before");
+        assert_eq!(
+            next(at, &local(28, 22, 0, 0)),
+            gap_end,
+            "from the day before"
+        );
         assert_eq!(countdown(at, &local(29, 1, 59, 59)), "in 0:01");
         let last_second = local(29, 1, 59, 59);
         assert!(
@@ -315,7 +323,11 @@ mod tests {
             "and only once"
         );
         assert!(
-            !due(Some(time(3, 0, 0)), Some(&gap_end), &(gap_end + Duration::seconds(1))),
+            !due(
+                Some(time(3, 0, 0)),
+                Some(&gap_end),
+                &(gap_end + Duration::seconds(1))
+            ),
             "03:00 itself fired on the same look as the gap"
         );
         assert_eq!(

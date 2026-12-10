@@ -10,8 +10,8 @@ use caspar_commands::ptree::{self, Ptree};
 use caspar_commands::rundown_xml::read_items;
 use caspar_commands::xml_writer::XmlWriter;
 use caspar_commands::{
-    ClipCommand, Command, GridCommand, HttpGetCommand, HttpPostCommand, KeyValueModel, PlayoutCommand,
-    TemplateCommand,
+    ClipCommand, Command, GridCommand, HttpGetCommand, HttpPostCommand, KeyValueModel,
+    PlayoutCommand, TemplateCommand,
 };
 
 fn properties(inner: &str) -> Ptree {

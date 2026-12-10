@@ -32,7 +32,9 @@ def edit(path, old, new, count=None, question=""):
     # Some of the C++ files have Windows line ends; keep whichever they have.
     crlf = "\r\n" in raw
     text = raw.replace("\r\n", "\n")
-    if old in text:
+    if new in text:
+        print(f"has it {path} ({question})")
+    elif old in text:
         n = text.count(old)
         if count is not None and n != count:
             sys.exit(f"{path}: expected {count} of {old!r}, found {n} ({question})")
@@ -41,8 +43,6 @@ def edit(path, old, new, count=None, question=""):
             text = text.replace("\n", "\r\n")
         file.write_bytes(text.encode("utf-8"))
         print(f"fixed  {path} ({question})")
-    elif new in text:
-        print(f"has it {path} ({question})")
     else:
         sys.exit(f"{path}: neither the original nor the fixed text was found ({question})")
 
@@ -116,7 +116,9 @@ edit(
     inline QDateTime onDay(const QDate& date, const QTime& at)
     {
         const QDateTime moment(date, at);
-        if (moment.isValid())
+        // Qt 6.4-6.6 make a time in the gap invalid; 6.7 and later move it
+        // on by the gap's length (02:30 becomes 03:30).
+        if (moment.isValid() && moment.date() == date && moment.time() == at)
             return moment;
         const QTimeZone zone = QTimeZone::systemTimeZone();
         const QTimeZone::OffsetData change =

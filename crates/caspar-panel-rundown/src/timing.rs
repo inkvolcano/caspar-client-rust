@@ -40,11 +40,7 @@ pub fn item_seconds(item: &RundownItem, settings: &DisplaySettings) -> f64 {
         }
         return length;
     }
-    duration_seconds(
-        item.duration,
-        settings.duration_unit != FRAMES,
-        item.fps,
-    )
+    duration_seconds(item.duration, settings.duration_unit != FRAMES, item.fps)
 }
 
 fn walk(

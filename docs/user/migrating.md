@@ -149,7 +149,22 @@ the client it belongs to, for anyone who needs the detail.
 
 What goes to the servers is the same, including the odd parts a show may rely
 on (a still never sends `AUTO`, frame delays use the rate truncated to a whole
-number, every command goes to every shadow).
+number, every command goes to every shadow), except for four faults fixed in
+both clients (decided by nick, Q2a, Q4, Q7 and Q12 in
+[decisions-for-nick.md](../decisions-for-nick.md)):
+
+- **Shadow servers match the main server** for Clip and Crop (the transition
+  time, not the item's duration), Grid's Stop and Clear (the shadows' grid is
+  cleared too, and the main server only once) and Commit's Preview (each
+  shadow commits its own preview channel).
+- **Linked Template and HTTP clones** no longer pile up copies of their
+  template fields and key/value pairs on every edit or open. A rundown saved
+  with copies keeps them until the item is edited.
+- **A Fire at time in the skipped spring hour** (02:00-02:59 in Amsterdam)
+  plays at 03:00 that night instead of not at all.
+- **Durations on a new database.** A new database counts durations in
+  milliseconds, and a database where no duration unit was ever chosen shows
+  them in milliseconds too (it showed frames while playing milliseconds).
 
 - **Auto-Loop ticks exactly once a second.** The C++ client's one-second timer
   could fire up to 50 ms early, so loops now start a little more evenly.
@@ -246,10 +261,6 @@ Still open:
   yet; double click it in the Library, or drop it on the selected template
   row in the rundown, instead.
 - **Install and Put Back on macOS and Linux** are by hand, as above.
-- **Durations on a new database.** Until a duration unit is chosen once (in
-  Settings or the Inspector), a row shows its Duration in frames but plays it
-  in milliseconds, as the C++ client does (KI 59). Whether to change this is
-  still open: Q12 in [decisions-for-nick.md](../decisions-for-nick.md).
 - Keypad Enter as a hotkey (see *Keyboard*), and HTTP cookies and non-Basic
   authentication (see *Network items*) are not planned for the first release.
   The HTTP question is still open: see Q3 in
