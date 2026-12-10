@@ -268,6 +268,21 @@ hr {
 <li>Check for Updates looks for new builds in both places they are published, so updates keep arriving if releases move; an update source the previous client stored is accepted without a warning</li>
 </ul>
 
+<h3>Going back</h3>
+<ul>
+<li>The previous client opens everything this one saves, and both use the same database without converting it. On Windows, Help &gt; Check for Updates &gt; Put Back Previous Build returns to the build this one replaced; on macOS drag the previous app back into Applications. The steps are in <code>docs/user/migrating.md</code>, under <i>Going back to the C++ client</i></li>
+</ul>
+
+<h3>Known gaps on the day</h3>
+<ul>
+<li>Watch folders are not polled yet</li>
+<li>Stored data dropped on the Inspector's template table is not taken yet: double click it in the Library, or drop it on the template row in the rundown</li>
+<li>Install and Put Back are by hand on macOS and Linux</li>
+<li>On a new database, where no duration unit has been chosen yet, a row shows its Duration in frames but plays it in milliseconds (700 shows as 14s at 50 fps and is taken off after 0.7 s), as the previous client does. Choosing the unit once in Settings or the Inspector ends it. Whether to change this is still open (Q12 in <code>docs/decisions-for-nick.md</code>)</li>
+<li>Keypad Enter cannot be used as a hotkey, and HTTP items send no cookies and use Basic authentication only</li>
+<li>The list is kept up to date in <code>docs/user/migrating.md</code>, under <i>Known gaps in the first release</i>. A few choices about how this build behaves are still open; each is listed, with what the build does today, in <code>docs/decisions-for-nick.md</code></li>
+</ul>
+
 <h3>Runs on macOS and Linux as well</h3>
 <ul>
 <li>The client builds and runs on Windows, macOS and Linux from the same code</li>
@@ -298,6 +313,7 @@ hr {
 <li><b>Replies after a failed command.</b> After a one-line failure (such as <code>404</code>) the next reply was reported as that failure. Each reply is now reported as itself</li>
 <li><b>Reconnecting.</b> A half-received reply from before a reconnect is no longer glued to the new connection's first reply, and Disconnect now cancels a reconnect that was about to happen</li>
 <li><b>Servers that vanish or stop reading.</b> A server that was switched off or unplugged without closing the connection showed as connected for about fifteen minutes; it is now shown as disconnected within about 20 seconds and reconnected as soon as it is back. A server that stopped reading could leave the client unable to disconnect from it or ever connect again; Disconnect now works at once. A server that cannot be reached is tried again every five seconds instead of waiting up to two minutes per attempt, and a server name the network has stopped resolving no longer freezes the window</li>
+<li><b>Hotkeys and OSC while the Library refreshes.</b> A Library refresh from a server with many clips froze the window for up to half a second, so an F2 or an OSC trigger that came in during it reached the server that much later. Plays now go out within a few tens of milliseconds, refresh or not, even with a 2,000-item rundown open</li>
 <li><b>Unusual server replies.</b> A malformed line in a server's reply (for example a thumbnail row with no size) is skipped instead of crashing the client</li>
 <li><b>Percent signs in names.</b> A clip, template or file named like <code>50%2.mov</code> is sent with its name as typed; it used to be mangled</li>
 <li><b>Check Before Going Live.</b> An item labelled with a percent sign, such as <code>100% %1</code>, is now named correctly in the locked-channel warning</li>
@@ -309,9 +325,6 @@ hr {
 <li><b>Saving to a place that cannot be written.</b> When a rundown cannot be saved (the folder is gone, the share is read-only, the disk is full) the client now says so and the rundown keeps its file; it used to say nothing and rename the tab after a file that was never written</li>
 <li><b>Recovery copies of rundowns with the same name.</b> Two unsaved rundowns, or two rundowns called the same in different folders, each get a recovery copy; they used to overwrite each other's, so only one came back after a crash</li>
 <li><b>Damaged recovery copies.</b> A recovery copy that cannot be opened is kept and offered again at the next start instead of being deleted with the ones that opened</li>
-<li><b>Saving to a place that cannot be written.</b> When a rundown cannot be saved (the folder is gone, the share is read-only, the disk is full) the client now says so and the rundown keeps its file; it used to say nothing and rename the tab after a file that was never written</li>
-<li><b>Recovery copies of rundowns with the same name.</b> Two unsaved rundowns, or two rundowns called the same in different folders, each get a recovery copy; they used to overwrite each other's, so only one came back after a crash</li>
-<li><b>Damaged recovery copies.</b> A recovery copy that cannot be opened is kept and offered again at the next start instead of being deleted with the ones that opened</li>
 <li><b>Updating from a folder with an accented or non-Latin name.</b> Check for Updates could not install a new build when the client, the download or the user profile was in a folder such as <code>C:\Users\Jürgen</code>, or in one with <code>%</code> or <code>'</code> in its name; the update script could not find it. These folders now work</li>
 <li><b>Recovery copies of rundowns with very long names.</b> A rundown whose name was close to the longest a file name can be never got a recovery copy; it does now</li>
 <li><b>A full disk during a save.</b> When the disk filled up during File &gt; Save, the previous client marked the rundown as saved and left an empty or cut-off file in its place. The rundown now stays unsaved and the client says the file could not be written</li>
@@ -319,11 +332,8 @@ hr {
 <li><b>Not Now in Recover Rundowns.</b> Not Now said the copies would be offered again at the next start, but quitting normally deleted them. They are now kept until Open or Delete is chosen, also when the window is closed while the box is up, in a safe start, and when a recovered rundown had no tab of its own. Auto-saves during the session no longer write over them</li>
 <li><b>Yes to &ldquo;save before you close/quit&rdquo; when the save does not happen.</b> Cancelling the Save dialog, or a save that could not be written, still closed the rundown or quit the client, and the changes were lost. The rundown now stays open and, when quitting, the client stays open</li>
 <li><b>A damaged or locked database.</b> When the database file was damaged, or another program held it, the client closed at startup with only a line in the log. It now opens with its default settings, says &quot;Unable to open database&quot; and why on the status bar, and leaves the file as it was</li>
-<li><b>Closing the split view.</b> After the split was closed from the second pane, the rundown that had been active there kept answering the playout keys together with the one now in front, until the next change of tab. Only the rundown in front answers now</li>
 <li><b>Dropping several Library items above a row.</b> Items dragged together from the Library and let go on the upper half of a row landed in reverse order. They land in the order they were dragged now</li>
 <li><b>Dragging a linked clone.</b> Moving a linked clone to another place by dragging it quietly unlinked it. It stays linked now</li>
-<li><b>An error in one panel closes the client.</b> A fault in a panel used to close the whole client, stopping autoplay and every timer with it. Now only that panel stops: it shows the error with a Try Again button, the error goes in the client log, and playout, timers and server connections carry on</li>
-<li><b>Sheet Cache Bypass from a web page.</b> Any web page open in the client machine&rsquo;s browser could switch the sheet cache to bypass, and the template push token could be guessed through the bypass address without limit. A web page now needs the token like any other machine, and five wrong tokens lock the address out for a while, as for template push. Typing the bypass address into the browser on the client machine still works without a token</li>
 <li><b>An error in one panel closes the client.</b> A fault in a panel used to close the whole client, stopping autoplay and every timer with it. Now only that panel stops: it shows the error with a Try Again button, the error goes in the client log, and playout, timers and server connections carry on. A fault in one item's timer stops only that item (it plays again when you press it), and the rest of the rundown keeps its timing</li>
 <li><b>Sheet Cache Bypass from a web page.</b> A script on any web page open in the client machine&rsquo;s browser could switch the sheet cache to bypass, and the template push token could be guessed through the bypass address without limit. A web page now needs the token like any other machine, and five wrong tokens lock the address out for a while, as for template push. Typing the bypass address into the browser on the client machine still works without a token</li>
 <li><b>AutoPlay late on 59.94 channels.</b> On a 59.94 or 29.97 channel the client read the server&rsquo;s frame rate as 60000 or 30000 frames a second, so an AutoPlay chain after a clip waited for the clip&rsquo;s very last report instead of going on two frames before its end. The frame rate is now read as the server sends it, 60000/1001</li>

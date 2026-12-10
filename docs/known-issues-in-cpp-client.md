@@ -814,7 +814,26 @@ Severity:
   Tools category labels white on white (`docs/visual/library.md`). Found by
   the visual parity run (item 183).
 
-## 55. Recover Rundowns: Not Now loses the copies at the next quit
+## 55. Library: a refresh holds back hotkeys and OSC triggers for up to half a second
+
+- **Where:** `CasparDevice::sendNotification` parses the `CLS` reply on the
+  GUI thread, line by line through `MediaListing::parseLine`, which builds a
+  `QRegularExpression("\\s+")` for every line (`docs/performance.md`:
+  249 ms for 10,000 clips). `AutoRefreshLibrary` repeats it every interval.
+- **Effect:** while a refresh is being parsed, nothing else on the GUI thread
+  runs: an F2 or an OSC remote trigger that arrives then reaches the server
+  only afterwards. Measured with `tools/latency/run.py` (10,000 clips,
+  refreshing every second, 2,000-item rundown): F2 to the first AMCP byte
+  10 ms median but 452 ms at the 95th percentile, OSC 1.5 ms median and
+  385 ms at the 95th percentile.
+- **Fix in C++:** a static regular expression in `parseLine` (or splitting by
+  hand), and parsing the reply off the GUI thread.
+- **Rust:** the same reply takes 11.5 ms to parse
+  (`amcp/cls_10k_clips_to_media_list`) and a refresh does not hold up a
+  play: 95th percentile 39 ms (F2) and 22 ms (OSC) on the same machine.
+  Found by item 190.
+
+## 56. Recover Rundowns: Not Now loses the copies at the next quit
 
 - **Where:** `MainWindow::offerAutoSaveRecovery` (Not Now returns and keeps
   the files) and `RundownWidget::checkForSaveBeforeQuit`, which ends with
@@ -830,7 +849,7 @@ Severity:
 - **Rust:** kept until Open or Delete (caspar-ui
   `ui/crash-copies-kept-until-dealt-with`).
 
-## 56. Close/Quit prompts: Yes loses the rundown when the save fails
+## 57. Close/Quit prompts: Yes loses the rundown when the save fails
 
 - **Where:** `RundownWidget::deleteTabFromPane` and
   `RundownWidget::checkForSaveBeforeQuit` call `saveRundown(false)` and go

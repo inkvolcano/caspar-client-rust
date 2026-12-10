@@ -40,6 +40,12 @@
   Effects: the Key / Value dialog cannot be accepted with the keypad's Enter
   (use OK), and a hotkey stored with `Num+` (only possible by editing the
   database) never matches. Nothing else in the original tells the two apart. <!-- difference: ui/no-keypad-flag-one-enter -->
+- **Ctrl+K and Ctrl+U never edit a text field.** Qt binds them to delete to
+  the end and clear the line only on its plain X11 keyboard scheme (Linux
+  with no desktop theme); on Windows and GNOME, and in the Rust client
+  everywhere, they do nothing in a field. egui's own Emacs keys (Ctrl+H,
+  Ctrl+K, Ctrl+U, Ctrl+W) are switched off to match; on macOS Control+H stays
+  Backspace, as it is in Qt there (`shortcuts::egui_input::is_emacs_edit_key`). <!-- difference: ui/ctrl-k-u-never-edit -->
 - **Text fields are treated as one-line fields.** egui says that a text field
   has the keyboard, not which kind, so the window uses `QLineEdit`'s rules for
   which keys the field keeps (`shortcuts::field`). A multi-line field also
@@ -85,7 +91,14 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   as unset and are not kept. The same host runs every property once the rows
   hold caspar-commands' `Command` (`host/inspector.rs` implements `Inspected`
   for both). The Inspector's Invoke and Update play on the rundown's current
-  row (`HostedPanels::ops_playout`). A new target changes the row's name and media property but
+  row (`HostedPanels::ops_playout`). A new target changes the row's name and media property but <!-- difference: ui/inspector-edits-what-basiccommand-carries-2 -->
+- **The Inspector edits the row's `caspar_commands::Command`**
+  (`host/inspector.rs` implements `Inspected` for it, and still for
+  `caspar_rundown::BasicCommand`). The Inspector's Invoke and Update play on
+  the rundown's current row (`HostedPanels::ops_playout`). Stored data
+  dropped on a template row becomes one undo step ("Edit <item>"); the C++
+  `InspectorUndo` only sees gestures in the Inspector, so there the drop is
+  not undoable. A new target changes the row's name and media property but
   not yet its duration or thumbnail (the Library lookup the row widgets do).
   Without a running client there is no event bus, so a Library selection
   does not reach the Inspector in that mode. <!-- difference: ui/inspector-edits-what-basiccommand-carries -->
@@ -94,6 +107,9 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   or a drop on the Inspector's template data table. The C++ `InspectorUndo`
   only sees presses and keys in the Inspector, so there the change joined the
   field edit in progress, or was not undoable at all. <!-- difference: ui/stored-data-from-library-one-undo-step -->
+  row (`HostedPanels::ops_playout`). Stored data dropped on a template row
+  becomes one undo step ("Edit <item>"); the C++ `InspectorUndo` only sees
+  gestures in the Inspector, so there the drop is not undoable. <!-- difference: ui/inspector-edits-what-basiccommand-carries -->
 - **Inspector network answers.** The Media line, NDI LIST and the
   expected-row box answer on worker threads and the panel polls them each
   frame; the original's callbacks arrive on the GUI thread instead, with the
@@ -110,12 +126,21 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   and channel locks.** With one they belong to the device manager, as in the
   original, and the lock border is redrawn from it each frame; the examples
   have no device manager, so the shell holds them. <!-- difference: ui/server-status-s-process-control-sheet -->
+- **Server Status without a database.** With one, its process control,
+  sheet cache, relay, release checks and per-server listing refresh are the
+  running client's (`hosted.rs`), and Connect, Disconnect and the channel
+  locks belong to the device manager (the lock border is redrawn from it
+  each frame). Without one (the examples) the window keeps the locks, no
+  server is started or stopped, and the listing refresh does nothing. <!-- difference: ui/server-status-s-process-control-sheet -->
 ## Settings and the running client (`src/services.rs`, `src/settings_host.rs`)
 
 - **Settings is caspar-panel-settings' dialog on the real database.** `DbBackend` is its
   `SettingsBackend` over `caspar_db::Database`; `CoreServices` its `SettingsServices`, real
   for the event bus (status bar, library refresh, auto refresh, OSC output, layout, units, undo
   limit), Test Connection, the relay, template push, the updater, the GPI box and keep-awake. <!-- difference: ui/settings-caspar-panel-settings-dialog-real -->
+  limit) and Test Connection. The relay, template push, updater, GPI box, keep-awake and the
+  rest are the real services in `src/settings_services/`; the settings crate's recording
+  stand-in is no longer used by the window. <!-- difference: ui/settings-caspar-panel-settings-dialog-real -->
 - **Sheets, the web server and the live run sheet are `caspar-sheets`** (`src/settings_services/sheets.rs`).
   One `SheetsServices` (registry, resolver, cache server, live run sheet) is made by `Services`
   and shared with the Sheets panel, as the original's singletons are, so a key or `local` flag
@@ -177,7 +202,7 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
 - **Settings > Start in fullscreen** is honoured as `loadConfiguration` does,
   besides `-f`. **File > Open Recent Rundown** reads the database's list each
   time it opens and **Clear Menu** deletes it there (`openRecentMenuHovered`,
-  `clearOpenRecent`); opening an entry still waits for the rundown file port. <!-- difference: ui/settings-start-fullscreen -->
+  `clearOpenRecent`); opening an entry opens the rundown (`host/rundown_file.rs`). <!-- difference: ui/settings-start-fullscreen -->
 
 ## Menu bar chrome (`src/theme/menu_chrome.rs`)
 
@@ -222,12 +247,15 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   one is open, as they do for a modal dialog, but the panels stay clickable.
   One Download window per server can be open at a time. <!-- difference: ui/help-windows-not-modal -->
 - **What's New reads the change list built into the binary**
-  (`docs/user/CHANGES.html`), as the original reads its Qt resource. It is not
-  shown on startup from here: `Help::whats_new_on_startup` is for the startup
-  sequence to call. <!-- difference: ui/what-s-new-reads-change-list -->
+  (`docs/user/CHANGES.html`), as the original reads its Qt resource. The window
+  calls `Help::whats_new_on_startup` ten seconds after it is up, as
+  `MainWindow` does. <!-- difference: ui/what-s-new-reads-change-list -->
 - **The bug report's about.txt reads the client's facts from Settings**
   (preview, OGraf, relay, template push and master flags), and the toolkit
   line names egui instead of Qt. <!-- difference: ui/bug-report-s-about-txt-reads -->
+  (preview, OGraf, relay, template push and master flags). The relay's last
+  poll is the shell's relay client's (empty before its first poll, as in the
+  original), and the toolkit line names egui instead of Qt. <!-- difference: ui/bug-report-s-about-txt-reads -->
 - **Server start and stop are offered only for the real client's servers.**
   Without a database (the examples), the Server Status panel gets no process
   control, so pretend servers never start anything on this machine. <!-- difference: ui/server-start-stop-offered-only-real -->
@@ -345,12 +373,20 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
 - **One player per rundown tab**, as each `RundownTreeWidget` runs its own
   items' timers; a closed tab's timers stop with it. The Shotbox has a player
   of its own. <!-- difference: ui/one-player-per-rundown-tab -->
-- **A gateway into another tab plays there on the window's next pass.** The
-  original's cross-tab signals are direct connections, so the other tab
-  played inside the call that reached the gateway. Here the tab's player
-  hands the gateway to the tabs (`HostedPanels::played`), which execute it in
-  the other tab at the frame's pump, and that tab's own player plays it. The
-  commands go out in the same order. <!-- difference: ui/gateway-into-another-tab-next-pass -->
+- **A gateway into another tab plays there after the call that reached it.**
+  The original's cross-tab signals are direct
+  connections, so the other tab played inside the call that reached the
+  gateway. Here the tab's player hands the gateway to the tabs, which
+  execute it in the other tab, and that tab's own player plays what came of
+  it before anything else runs (`HostedPanels::follow_gateways`), round
+  after round as `caspar_onair::TabsPlayout` does, also while the window is
+  hidden. The rundown emits a cross-tab gateway as the last thing it does
+  for that action, so the commands go out in the same order. The window
+  keeps one player per tab (`OnAirHost`) rather than a `TabsPlayout`,
+  because that player also carries the movie OSC subscriptions, the panic
+  guard and the live run sheet's feed; `src/gateway_parity.rs` plays every
+  cross-tab case through both and checks they send the same commands at the
+  same moment. <!-- difference: ui/gateway-into-another-tab-after-call -->
 - **Linked clones are synced in the frame after a change** (`CoreRundownVm::sync_clones`),
   as the original queues the sync for the next pass of the event loop. <!-- difference: ui/linked-clones-synced-next-frame -->
 - **Simple Mode's invoke override is dropped**: the row's own invoke runs. <!-- difference: ui/simple-mode-s-invoke-override-dropped -->
