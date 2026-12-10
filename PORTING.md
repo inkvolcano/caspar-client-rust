@@ -189,5 +189,7 @@ colliding:
 - **Branches and PRs.** Branch `port/<crate>` from `main`, open a PR against
   `main`. Rebase on `main` before asking for review; if `Cargo.lock` conflicts,
   take `main`'s and run `cargo build` to regenerate it.
-- **Before pushing:** `cargo fmt --all`, `cargo clippy --workspace --all-targets`,
-  `cargo test --workspace`.
+- **Before pushing:** `cargo fmt --all`, then `cargo xtask check` (format, clippy,
+  every `.rs` file reached by a `mod`, the panel registry consumers, and
+  `cargo test --workspace`, with one summary; `--fast` skips clippy and doc tests,
+  `--oracle <checkout>` also rebuilds the oracle and flags any golden file that moved).

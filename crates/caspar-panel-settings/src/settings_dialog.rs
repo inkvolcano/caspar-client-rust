@@ -939,40 +939,53 @@ impl SettingsDialog {
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
                 ui.set_width(170.0);
-                let mut text = self.search.clone();
-                if ui
-                    .add(egui::TextEdit::singleline(&mut text).hint_text("Search settings"))
-                    .changed()
-                {
-                    self.set_search(&text, env.backend);
-                }
-                if !self.hits.is_empty() {
-                    let mut chosen = None;
-                    ScrollArea::vertical()
-                        .id_salt("hits")
-                        .max_height(height / 2.0)
-                        .show(ui, |ui| {
-                            for hit in &self.hits {
-                                if ui.selectable_label(false, &hit.line).clicked() {
-                                    chosen = Some(hit.clone());
-                                }
+                // The section list scrolls too: eleven sections and the search
+                // box are taller than a short window.
+                ScrollArea::vertical()
+                    .id_salt("sections")
+                    .max_height(height)
+                    .show(ui, |ui| {
+                        let mut text = self.search.clone();
+                        if ui
+                            .add(egui::TextEdit::singleline(&mut text).hint_text("Search settings"))
+                            .changed()
+                        {
+                            self.set_search(&text, env.backend);
+                        }
+                        if !self.hits.is_empty() {
+                            let mut chosen = None;
+                            ScrollArea::vertical()
+                                .id_salt("hits")
+                                .max_height(height / 2.0)
+                                .show(ui, |ui| {
+                                    for hit in &self.hits {
+                                        if ui.selectable_label(false, &hit.line).clicked() {
+                                            chosen = Some(hit.clone());
+                                        }
+                                    }
+                                });
+                            if let Some(hit) = chosen {
+                                self.go_to(&hit);
                             }
-                        });
-                    if let Some(hit) = chosen {
-                        self.go_to(&hit);
-                    }
-                    ui.separator();
-                }
-                for (i, (name, _)) in SECTIONS.iter().enumerate() {
-                    if ui.selectable_label(self.section == i, *name).clicked() {
-                        self.section = i;
-                        self.part = 0;
-                        self.found = None;
-                    }
-                }
+                            ui.separator();
+                        }
+                        for (i, (name, _)) in SECTIONS.iter().enumerate() {
+                            if ui.selectable_label(self.section == i, *name).clicked() {
+                                self.section = i;
+                                self.part = 0;
+                                self.found = None;
+                            }
+                        }
+                    });
             });
-            ui.separator();
+            // Sized to the page: a bare separator in a row takes the whole
+            // available height, so the row would never be shorter than the window.
+            ui.add_sized(
+                [ui.spacing().item_spacing.x, height],
+                egui::Separator::default().vertical(),
+            );
             ui.vertical(|ui| {
+                let top = ui.cursor().top();
                 let parts = SECTIONS[self.section].1;
                 if parts.len() > 1 {
                     ui.horizontal(|ui| {
@@ -984,9 +997,11 @@ impl SettingsDialog {
                     });
                     ui.separator();
                 }
+                // The part tabs take their row out of the page's height.
+                let used = ui.cursor().top() - top;
                 ScrollArea::vertical()
                     .id_salt(("page", self.section, self.part))
-                    .max_height(height)
+                    .max_height((height - used).max(50.0))
                     .show(ui, |ui| {
                         self.page_ui(ui, env);
                     });
@@ -2720,6 +2735,69 @@ mod tests {
         assert_eq!(
             strip_tags("<b>push</b> is &mdash; x<br>y"),
             "push is \u{2014} x\ny"
+        );
+    }
+
+    // ── tools/check-settings-tabs.py ─────────────────────────────
+
+    /// Draw one frame of `draw` into a window `height` points tall and return
+    /// how far down the drawing reached.
+    fn drawn_bottom(height: f32, mut draw: impl FnMut(&mut Ui)) -> f32 {
+        let ctx = egui::Context::default();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900.0, height));
+        let mut bottom = 0.0;
+        // Two passes: egui sizes some widgets from the previous frame.
+        for _ in 0..2 {
+            let input = egui::RawInput {
+                screen_rect: Some(screen),
+                ..Default::default()
+            };
+            let output = ctx.run_ui(input, |ui| {
+                draw(ui);
+                bottom = ui.min_rect().bottom();
+            });
+            output.drop_without_applying_deltas();
+        }
+        bottom
+    }
+
+    /// Every Settings page scrolls. The original's tabs built in code each had
+    /// to call scrollableTab(), and one that did not drew its rows on top of
+    /// one another once it stopped fitting (the Templates tab did). Here every
+    /// page goes through the one ScrollArea in `SettingsDialog::ui`, so this
+    /// checks the behaviour instead of the call: in a window too short for the
+    /// page, the dialog still ends inside the window. (It found two: the
+    /// section list did not scroll, and a page with part tabs overran by the
+    /// height of the tabs, pushing the info line out of the window.)
+    #[test]
+    fn every_settings_page_scrolls_in_a_short_window() {
+        const HEIGHT: f32 = 320.0;
+        let mut f = Fixture::new();
+        let mut overflowing = Vec::new();
+        for (s, (section, parts)) in SECTIONS.iter().enumerate() {
+            for (p, part) in parts.iter().enumerate() {
+                let mut dialog = SettingsDialog::open(&mut f.env(), section);
+                dialog.section = s;
+                dialog.part = p;
+                let mut env = f.env();
+                let bottom = drawn_bottom(HEIGHT, |ui| {
+                    let _ = dialog.ui(ui, &mut env);
+                });
+                assert!(
+                    bottom <= HEIGHT + 1.0,
+                    "the {part} page ({section}) does not scroll: it draws down to {bottom} in a window {HEIGHT} tall"
+                );
+                // The same page drawn bare, to know the test had something to scroll.
+                let bare = drawn_bottom(HEIGHT, |ui| dialog.page_ui(ui, &mut env));
+                if bare > HEIGHT {
+                    overflowing.push(*part);
+                }
+            }
+        }
+        // If no page outgrew the window, the check above proved nothing.
+        assert!(
+            overflowing.len() >= 5,
+            "only {overflowing:?} are taller than the test window: make it shorter"
         );
     }
 }
