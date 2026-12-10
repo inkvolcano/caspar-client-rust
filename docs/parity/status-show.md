@@ -14,9 +14,9 @@ without its clock ("(clock only)" is a message with no text, "cleared" an empty 
 message stayed (equal within 0.6 s); the window title (build number and home folder replaced); and every
 tab title on screen at the end of the step.
 
-- Run: 2026-12-10 14:51 UTC
+- Run: 2026-12-10 15:09 UTC
 - C++ client: `073ece65c4`
-- Rust client: `da3fb90db6`
+- Rust client: `a12854ed79`
 
 **Result: PASS**
 
@@ -25,12 +25,13 @@ tab title on screen at the end of the step.
 | `open` | Open last night's rundown and connect | same | same | same (Rust also: [dock] Audio Levels, item 406, [dock] last-night, item 406) |
 | `load` | F3 loads Go | same | same | same (Rust also: [dock] Audio Levels, item 406, [dock] last-night, item 406) |
 | `play` | F2 plays Go | same | same | same (Rust also: [dock] Audio Levels, item 406, [dock] last-night, item 406) |
-| `autoplay` | F2 on the bumper; Auto Play takes the Logo when it ends | same (but FROZEN: C++ known issue 72) | same | same (Rust also: [dock] Audio Levels, item 406, [dock] last-night, item 406) |
+| `autoplay` | F2 on the bumper; Auto Play takes the Logo when it ends | same | same | same (Rust also: [dock] Audio Levels, item 406, [dock] last-night, item 406) |
 | `lock-channel` | Lock channel 1 in Server Status, then F2 on Ambience is refused | same (but FROZEN: C++ known issue 72) | same | same (Rust also: [dock] Audio Levels, item 406, [dock] last-night, item 406) |
 | `unlock-channel` | Unlock channel 1, F2 on Ambience plays | same (but FROZEN: C++ known issue 72) | same | same (Rust also: [dock] Audio Levels, item 406, [dock] last-night, item 406) |
 | `lock-rundown` | Rundown > Lock Rundown | same (but FROZEN: C++ known issue 72) | same | same (Rust also: [dock] Audio Levels, item 406, [dock] 🔒 last-night, item 406) |
 | `unlock-rundown` | Rundown > Lock Rundown again | same | same | same (Rust also: [dock] Audio Levels, item 406, [dock] last-night, item 406) |
 | `error` | The server refuses PLAY: F2 on Ambience | same | same | same (Rust also: [dock] Audio Levels, item 406, [dock] last-night, item 406) |
+| `recheck` | Server Status re-sends the refused listing check 30 s on | same | same | same (Rust also: [dock] Audio Levels, item 406, [dock] last-night, item 406) |
 | `save` | Ctrl+S saves the rundown | same | same | same (Rust also: [dock] Audio Levels, item 406, [dock] last-night, item 406) |
 | `settings` | Settings: turn on Show last action in statusbar | same | same | same (Rust also: [dock] Audio Levels, item 406, [dock] last-night, item 406) |
 | `last-action` | F2 on Go with the last action shown | same | same | same (Rust also: [dock] Audio Levels, item 406, [dock] last-night, item 406) |
@@ -43,7 +44,7 @@ tab title on screen at the end of the step.
 
 ### `open`
 
-- Status, C++: "Refreshing library..." 1.5 s → cleared
+- Status, C++: "Refreshing library..." 1.0 s → cleared
 - Status, Rust: "Refreshing library..." 1.5 s → cleared
 - Title, C++: `CasparCG Client v2.3.1 build N - ~/Rundowns/last-night.xml`
 - Tabs, C++: Activity, CH 1, CH 2, Clock, Http Log, Inspector, Library, New Rundown, Server Status, Trigger Banks, last-night
@@ -64,14 +65,14 @@ tab title on screen at the end of the step.
 
 ### `autoplay`
 
-- Status, C++: cleared 9.0 s → "FROZEN: Open bumper on Venue channel 1 has not moved for three seconds"
-- Status, Rust: cleared
+- Status, C++: cleared
+- Status, Rust: same
 - Title, C++: `CasparCG Client v2.3.1 build N - ~/Rundowns/last-night.xml`
 - Tabs, C++: Activity, CH 1, CH 2, Clock, Http Log, Inspector, Library, New Rundown, Server Status, Trigger Banks, last-night
 
 ### `lock-channel`
 
-- Status, C++: "FROZEN: Open bumper on Venue channel 1 has not moved for three seconds" 2.0 s → "Channel 1 is locked on Venue" 3.0 s → cleared 2.0 s → "FROZEN: Go on Venue channel 2 has not moved for three seconds"
+- Status, C++: cleared 2.5 s → "Channel 1 is locked on Venue" 3.0 s → cleared 2.0 s → "FROZEN: Go on Venue channel 2 has not moved for three seconds"
 - Status, Rust: cleared 2.0 s → "Channel 1 is locked on Venue" 3.0 s → cleared
 - Title, C++: `CasparCG Client v2.3.1 build N - ~/Rundowns/last-night.xml`
 - Tabs, C++: Activity, CH 1, CH 2, Clock, Http Log, Inspector, Library, New Rundown, Server Status, Trigger Banks, last-night
@@ -104,6 +105,13 @@ tab title on screen at the end of the step.
 - Title, C++: `CasparCG Client v2.3.1 build N - ~/Rundowns/last-night.xml`
 - Tabs, C++: Activity, CH 1, CH 2, Clock, Http Log, Inspector, Library, New Rundown, Server Status, Trigger Banks, last-night
 
+### `recheck`
+
+- Status, C++: cleared
+- Status, Rust: same
+- Title, C++: `CasparCG Client v2.3.1 build N - ~/Rundowns/last-night.xml`
+- Tabs, C++: Activity, CH 1, CH 2, Clock, Http Log, Inspector, Library, New Rundown, Server Status, Trigger Banks, last-night
+
 ### `save`
 
 - Status, C++: cleared 0.0 s → (clock only) 3.0 s → cleared
@@ -127,7 +135,7 @@ tab title on screen at the end of the step.
 
 ### `preview`
 
-- Status, C++: "Play: Go on Venue CH2-L10" 0.0 s → "PVW toggle: 0 → 1" 3.0 s → cleared 1.0 s → "PVW toggle: 1 → 0" 3.0 s → cleared
+- Status, C++: "Play: Go on Venue CH2-L10" 0.0 s → "PVW toggle: 0 → 1" 3.0 s → cleared 0.5 s → "PVW toggle: 1 → 0" 3.0 s → cleared
 - Status, Rust: "Play: Go on Venue CH2-L10" 0.0 s → "PVW toggle: 0 → 1" 3.0 s → cleared 1.0 s → "PVW toggle: 1 → 0" 3.0 s → cleared
 - Title, C++: `CasparCG Client v2.3.1 build N - ~/Rundowns/last-night.xml`
 - Tabs, C++: Activity, CH 1, CH 2, Clock, Http Log, Inspector, Library, New Rundown, Server Status, Trigger Banks, last-night
@@ -141,7 +149,7 @@ tab title on screen at the end of the step.
 
 ### `reload`
 
-- Status, C++: cleared 0.0 s → (clock only) 3.0 s → "FROZEN: Go on Venue channel 2 has not moved for three seconds"
+- Status, C++: cleared 0.0 s → (clock only) 3.0 s → cleared 0.5 s → "FROZEN: Go on Venue channel 2 has not moved for three seconds"
 - Status, Rust: cleared 0.0 s → (clock only) 3.0 s → cleared
 - Title, C++: `CasparCG Client v2.3.1 build N - ~/Rundowns/last-night.xml`
 - Tabs, C++: Activity, CH 1, CH 2, Clock, Http Log, Inspector, Library, New Rundown, Server Status, Trigger Banks, last-night

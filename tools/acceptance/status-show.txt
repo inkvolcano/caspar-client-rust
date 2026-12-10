@@ -74,6 +74,13 @@ key F2
 wait 4000
 fault PLAY off
 
+step recheck "Server Status re-sends the refused listing check 30 s on"
+# ServerStatusPanelWidget::recheckStandingFailures: a CLS 30 s after the
+# refused PLAY, in both clients. Waited for here so it lands in this step
+# and not on the boundary of a later one.
+wait 30000
+expect CLS
+
 step save "Ctrl+S saves the rundown"
 save
 wait 4000
