@@ -1,0 +1,28 @@
+[package]
+name = "caspar-ops"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Show operations: simple mode, shotbox, trigger banks, time triggers, watch folders, find and replace, readiness, rundown versions, as-run log, media info, template installer"
+
+[features]
+default = ["ui"]
+# The egui panels and dialogs. Everything else builds and tests without a window.
+ui = ["dep:egui"]
+
+[dependencies]
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+qtcompat = { path = "../qtcompat" }
+log = "0.4"
+regex = "1"
+serde_json = "1"
+sha1 = "0.10"
+unicode-general-category = "1"
+egui = { version = "0.38", optional = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_System_Power"] }
+
+[dev-dependencies]
+tempfile = "3"
+eframe = "0.38"

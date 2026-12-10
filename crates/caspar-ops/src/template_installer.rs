@@ -1,0 +1,520 @@
+//! `src/Widgets/TemplateInstaller`: installing a template pack pushed from a
+//! dev machine - the receiving half of the push tool.
+//!
+//! Three rules, none negotiable from the wire:
+//!
+//! * It is off unless switched on, and every request carries a token. A
+//!   template is HTML that CasparCG executes.
+//! * Nothing escapes the pack folder. Paths are taken apart segment by segment
+//!   and the result is checked against the folder it must sit under.
+//! * `project.js` and `extensions.json` at the root of a pack are never
+//!   written: the operator owns them.
+//!
+//! The original reads its settings from the database inside each call; here
+//! the caller passes the templates root ([`templates_root`]) so the functions
+//! stay plain. Tested by `tests/template_paths.rs` and
+//! `tests/template_install.rs`, ports of `tools/test-paths.cpp` and
+//! `tools/test-install.cpp`.
+
+use std::collections::{BTreeMap, HashMap};
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+use chrono::{DateTime, SecondsFormat, Utc};
+use serde_json::{json, Map, Value};
+
+use crate::deps::{ConfigStore, DeviceInfo};
+use crate::rules::git_blob_sha::{git_blob_sha_of, sha1_hex};
+use crate::rules::qt::{first_section, is_letter_or_number, trimmed};
+
+pub fn is_enabled(config: &dyn ConfigStore) -> bool {
+    config.get("TemplatePushEnabled") == "true"
+}
+
+pub fn token(config: &dyn ConfigStore) -> String {
+    trimmed(&config.get("TemplatePushToken")).to_string()
+}
+
+/// Where packs live: the configured path, or the template path of the first
+/// device that has one, so a normal setup needs nothing configured.
+pub fn templates_root(config: &dyn ConfigStore, devices: &[DeviceInfo]) -> String {
+    let configured = config.get("TemplatePushPath");
+    let configured = trimmed(&configured);
+    if !configured.is_empty() {
+        return configured.to_string();
+    }
+    devices
+        .iter()
+        .map(|d| trimmed(&d.template_path).to_string())
+        .find(|p| !p.is_empty())
+        .unwrap_or_default()
+}
+
+/// Case-insensitive, and only at the root of a pack.
+pub fn is_protected(relative_path: &str) -> bool {
+    let normalised = relative_path.replace('\\', "/");
+    if normalised.contains('/') {
+        return false;
+    }
+    let lower = normalised.to_lowercase();
+    lower == "project.js" || lower == "extensions.json"
+}
+
+/// A single path segment: no separators, no dots-only names, nothing a shell
+/// or a path parser downstream could read as an instruction.
+pub fn is_safe_segment(segment: &str) -> bool {
+    if segment.is_empty() || segment == "." || segment == ".." {
+        return false;
+    }
+    for c in segment.chars() {
+        if is_letter_or_number(c) {
+            continue;
+        }
+        if matches!(c, '.' | '-' | '_' | ' ' | '(' | ')' | '+') {
+            continue;
+        }
+        return false;
+    }
+    // Windows strips trailing dots and spaces, so "a. " and "a" would be the
+    // same file by two names.
+    if segment.ends_with('.') || segment.ends_with(' ') {
+        return false;
+    }
+    // Device names on Windows, with or without an extension.
+    const DEVICES: [&str; 22] = [
+        "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1",
+        "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    ];
+    !DEVICES.contains(&first_section(segment, ".").to_uppercase().as_str())
+}
+
+/// A relative path that stays inside its pack once resolved. A backslash is a
+/// separator, as it is on the machine this lands on.
+pub fn is_safe_relative_path(relative_path: &str) -> bool {
+    let normalised = relative_path.replace('\\', "/");
+    if normalised.is_empty() || normalised.starts_with('/') {
+        return false;
+    }
+    let segments: Vec<&str> = normalised.split('/').collect();
+    if segments.len() > 8 {
+        return false;
+    }
+    segments.iter().all(|s| is_safe_segment(s))
+}
+
+/// sha1("blob <size>\0" + content): how Git names a file's contents.
+pub fn git_blob_sha(content: &[u8]) -> String {
+    git_blob_sha_of(content)
+}
+
+/// `QDir::cleanPath` for '/'-separated paths: no empty or `.` segments, `..`
+/// folded where it can be, no trailing separator.
+pub fn clean_path(path: &str) -> String {
+    let path = if cfg!(windows) { path.replace('\\', "/") } else { path.to_string() };
+    let absolute = path.starts_with('/');
+    let mut out: Vec<&str> = Vec::new();
+    for part in path.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                if out.last().is_some_and(|l| *l != "..") {
+                    out.pop();
+                } else if !absolute {
+                    out.push("..");
+                }
+            }
+            p => out.push(p),
+        }
+    }
+    let joined = out.join("/");
+    if absolute {
+        format!("/{joined}")
+    } else if joined.is_empty() {
+        ".".to_string()
+    } else {
+        joined
+    }
+}
+
+/// `QDir(dir).filePath(name)`.
+fn file_path(dir: &str, name: &str) -> String {
+    if Path::new(name).is_absolute() || dir.is_empty() {
+        return name.to_string();
+    }
+    if dir.ends_with('/') {
+        format!("{dir}{name}")
+    } else {
+        format!("{dir}/{name}")
+    }
+}
+
+/// `QDir(dir).absolutePath()`.
+fn absolute(dir: &str) -> String {
+    let p = Path::new(dir);
+    let abs = if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        std::env::current_dir().unwrap_or_default().join(p)
+    };
+    abs.to_string_lossy().replace('\\', "/")
+}
+
+/// The files under `dir` as `QDirIterator(dir, QDir::Files, Subdirectories)`
+/// finds them: hidden files and folders are not listed, and they are given
+/// back sorted so a listing reads the same every time.
+fn files_under(dir: &Path) -> Vec<PathBuf> {
+    fn hidden(entry: &fs::DirEntry) -> bool {
+        entry.file_name().to_string_lossy().starts_with('.')
+    }
+    fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+        let Ok(rd) = fs::read_dir(dir) else { return };
+        let mut entries: Vec<fs::DirEntry> = rd.filter_map(Result::ok).filter(|e| !hidden(e)).collect();
+        entries.sort_by_key(|e| e.file_name());
+        for e in entries {
+            let path = e.path();
+            if path.is_dir() {
+                walk(&path, out);
+            } else if path.is_file() {
+                out.push(path);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(dir, &mut out);
+    out
+}
+
+fn relative(base: &Path, file: &Path) -> String {
+    file.strip_prefix(base)
+        .map(|p| p.to_string_lossy().replace('\\', "/"))
+        .unwrap_or_else(|_| file.to_string_lossy().to_string())
+}
+
+/// Every file in a pack with the digest to compare it by, keyed on the
+/// relative path with forward slashes. Git blob digests when `git_style`.
+pub fn pack_digests(root: &str, pack: &str, git_style: bool) -> BTreeMap<String, String> {
+    let mut digests = BTreeMap::new();
+    if root.is_empty() || !is_safe_segment(pack) {
+        return digests;
+    }
+    let pack_dir = PathBuf::from(file_path(root, pack));
+    if !pack_dir.is_dir() {
+        return digests;
+    }
+    for file in files_under(&pack_dir) {
+        let Ok(content) = fs::read(&file) else { continue };
+        let digest = if git_style { git_blob_sha(&content) } else { sha1_hex(&content) };
+        digests.insert(relative(&pack_dir, &file), digest);
+    }
+    digests
+}
+
+fn iso_utc(time: std::time::SystemTime) -> String {
+    let t: DateTime<Utc> = time.into();
+    t.with_nanosecond_zero().to_rfc3339_opts(SecondsFormat::Secs, true)
+}
+
+trait NoNanos {
+    fn with_nanosecond_zero(self) -> Self;
+}
+impl NoNanos for DateTime<Utc> {
+    fn with_nanosecond_zero(self) -> Self {
+        use chrono::Timelike;
+        self.with_nanosecond(0).unwrap_or(self)
+    }
+}
+
+/// The packs on this machine, with enough of a fingerprint to compare.
+pub fn list_packs(root: &str) -> Value {
+    let mut packs = Vec::new();
+    let dir = Path::new(root);
+    if !root.is_empty() && dir.is_dir() {
+        let mut names: Vec<String> = fs::read_dir(dir)
+            .map(|rd| {
+                rd.filter_map(Result::ok)
+                    .filter(|e| e.path().is_dir())
+                    .map(|e| e.file_name().to_string_lossy().to_string())
+                    .filter(|n| !n.starts_with('.'))
+                    .collect()
+            })
+            .unwrap_or_default();
+        names.sort_by(|a, b| qtcompat::compare_utf16(a, b));
+        for name in names {
+            let mut files = 0;
+            let mut bytes: u64 = 0;
+            let mut newest: Option<std::time::SystemTime> = None;
+            for file in files_under(&dir.join(&name)) {
+                let Ok(meta) = fs::metadata(&file) else { continue };
+                files += 1;
+                bytes += meta.len();
+                if let Ok(modified) = meta.modified() {
+                    if newest.is_none_or(|n| modified > n) {
+                        newest = Some(modified);
+                    }
+                }
+            }
+            packs.push(json!({
+                "name": name,
+                "files": files,
+                "bytes": bytes,
+                "newest": newest.map(iso_utc).unwrap_or_default(),
+            }));
+        }
+    }
+    json!({ "root": root, "packs": packs })
+}
+
+/// Every file with a digest, so the pusher sends only what differs. The bool
+/// says whether the pack was there.
+pub fn describe_pack(root: &str, pack: &str) -> (Value, bool) {
+    let mut result = Map::new();
+    result.insert("name".into(), json!(pack));
+    if root.is_empty() || !is_safe_segment(pack) {
+        return (Value::Object(result), false);
+    }
+    let pack_dir = PathBuf::from(file_path(root, pack));
+    if !pack_dir.is_dir() {
+        return (Value::Object(result), false);
+    }
+    let mut files = Vec::new();
+    for file in files_under(&pack_dir) {
+        let rel = relative(&pack_dir, &file);
+        let mut entry = Map::new();
+        entry.insert("path".into(), json!(rel));
+        entry.insert("bytes".into(), json!(fs::metadata(&file).map(|m| m.len()).unwrap_or(0)));
+        entry.insert("protected".into(), json!(is_protected(&rel)));
+        if let Ok(content) = fs::read(&file) {
+            entry.insert("sha1".into(), json!(sha1_hex(&content)));
+        }
+        files.push(Value::Object(entry));
+    }
+    result.insert("files".into(), Value::Array(files));
+    (Value::Object(result), true)
+}
+
+/// A refused or failed install: the HTTP status to answer and why, so the
+/// reason survives all the way to the pusher's log.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InstallError {
+    pub status: u16,
+    pub message: String,
+}
+
+fn refuse(status: u16, message: impl Into<String>) -> Result<(), InstallError> {
+    Err(InstallError { status, message: message.into() })
+}
+
+/// Writes one file into a pack, whole or not at all. `expected_sha1`, when
+/// not empty, must match the body or nothing is written. `Ok` is a 200.
+pub fn install_file(
+    root: &str,
+    pack: &str,
+    relative_path: &str,
+    body: &[u8],
+    expected_sha1: &str,
+) -> Result<(), InstallError> {
+    if !expected_sha1.is_empty() && !sha1_hex(body).eq_ignore_ascii_case(trimmed(expected_sha1)) {
+        // Checked first: the cheapest thing to do with bytes that are not what
+        // the sender says they are is nothing at all.
+        return refuse(422, "The body does not match the digest the sender claimed");
+    }
+    if root.is_empty() {
+        return refuse(500, "No template path is configured and no device has one");
+    }
+    if !is_safe_segment(pack) {
+        return refuse(400, format!("'{pack}' is not a usable pack name"));
+    }
+    if !is_safe_relative_path(relative_path) {
+        return refuse(400, format!("'{relative_path}' is not a usable path inside a pack"));
+    }
+    if is_protected(relative_path) {
+        return refuse(409, format!("{relative_path} belongs to this machine and is never written by a push"));
+    }
+
+    let pack_dir = file_path(root, pack);
+    // A backslash is a separator on the machine a pack lands on (Windows); it
+    // is read as one everywhere, so a Windows-style path lands in the same
+    // place on any platform.
+    let destination = clean_path(&file_path(&pack_dir, &relative_path.replace('\\', "/")));
+
+    // Both prefixes, not just the pack: a pack name that climbed out of the
+    // templates folder would take the pack prefix with it.
+    let root_prefix = clean_path(&absolute(root)) + "/";
+    let pack_prefix = clean_path(&absolute(&pack_dir)) + "/";
+    if !destination.starts_with(&pack_prefix) || !destination.starts_with(&root_prefix) {
+        return refuse(400, "That path would land outside the pack");
+    }
+
+    let destination = PathBuf::from(destination);
+    let folder = destination.parent().map(Path::to_path_buf).unwrap_or_default();
+    if fs::create_dir_all(&folder).is_err() {
+        return refuse(500, format!("Cannot create {}", folder.display()));
+    }
+
+    // QSaveFile: a temporary beside the target, renamed over it once complete.
+    let file_name = destination.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let temp = folder.join(format!(".{file_name}.{}.part", std::process::id()));
+    let written = fs::File::create(&temp).and_then(|mut f| {
+        f.write_all(body)?;
+        f.sync_all()
+    });
+    if let Err(e) = written {
+        let _ = fs::remove_file(&temp);
+        return refuse(500, format!("Cannot write {}: {e}", destination.display()));
+    }
+    if let Err(e) = fs::rename(&temp, &destination) {
+        let _ = fs::remove_file(&temp);
+        return refuse(500, format!("Cannot finish writing {}: {e}", destination.display()));
+    }
+    Ok(())
+}
+
+/// The status `installFile` answered: 200, or the refusal's.
+pub fn install_status(result: &Result<(), InstallError>) -> u16 {
+    match result {
+        Ok(()) => 200,
+        Err(e) => e.status,
+    }
+}
+
+/// This machine's name, `QSysInfo::machineHostName()`.
+pub fn host_name() -> String {
+    if let Ok(name) = std::env::var("COMPUTERNAME") {
+        return name;
+    }
+    fs::read_to_string("/proc/sys/kernel/hostname")
+        .or_else(|_| fs::read_to_string("/etc/hostname"))
+        .map(|s| s.trim().to_string())
+        .unwrap_or_default()
+}
+
+/// `QSysInfo::prettyProductName()`: on Linux the os-release PRETTY_NAME, as Qt
+/// reads it; elsewhere the platform's name.
+pub fn pretty_product_name() -> String {
+    if cfg!(target_os = "linux") {
+        if let Ok(text) = fs::read_to_string("/etc/os-release") {
+            for line in text.lines() {
+                if let Some(v) = line.strip_prefix("PRETTY_NAME=") {
+                    return v.trim_matches('"').to_string();
+                }
+            }
+        }
+        return "Linux".into();
+    }
+    if cfg!(windows) {
+        "Windows".into()
+    } else if cfg!(target_os = "macos") {
+        "macOS".into()
+    } else {
+        std::env::consts::OS.into()
+    }
+}
+
+/// Who this client is, for a pusher that has only an address to go on.
+pub fn identify(config: &dyn ConfigStore, root: &str) -> Value {
+    let packs = list_packs(root)["packs"].as_array().map(Vec::len).unwrap_or(0);
+    json!({
+        "application": "CasparCG Client",
+        "host": host_name(),
+        "os": pretty_product_name(),
+        "templatesRoot": root,
+        "pushEnabled": is_enabled(config),
+        "packs": packs,
+        "at": Utc::now().with_nanosecond_zero().to_rfc3339_opts(SecondsFormat::Secs, true),
+    })
+}
+
+const MAXIMUM_FAILURES: i32 = 5;
+const BLOCK_MS: i64 = 5 * 60 * 1000;
+
+#[derive(Debug, Clone, Copy, Default)]
+struct Attempts {
+    failures: i32,
+    blocked_until: i64,
+}
+
+/// Wrong tokens by address. Repeated ones from the same address are refused
+/// outright for five minutes. In memory only: a restart clears it.
+#[derive(Debug, Default)]
+pub struct Throttle {
+    attempts: HashMap<String, Attempts>,
+}
+
+fn now_ms() -> i64 {
+    Utc::now().timestamp_millis()
+}
+
+impl Throttle {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn is_throttled(&self, peer: &str) -> bool {
+        self.is_throttled_at(peer, now_ms())
+    }
+
+    pub fn is_throttled_at(&self, peer: &str, now_ms: i64) -> bool {
+        self.attempts.get(peer).is_some_and(|a| a.blocked_until > now_ms)
+    }
+
+    pub fn note_bad_token(&mut self, peer: &str) {
+        self.note_bad_token_at(peer, now_ms());
+    }
+
+    pub fn note_bad_token_at(&mut self, peer: &str, now_ms: i64) {
+        let attempts = self.attempts.entry(peer.to_string()).or_default();
+        attempts.failures += 1;
+        if attempts.failures >= MAXIMUM_FAILURES {
+            attempts.blocked_until = now_ms + BLOCK_MS;
+            attempts.failures = 0;
+        }
+    }
+
+    /// One good token clears the count.
+    pub fn note_good_token(&mut self, peer: &str) {
+        self.attempts.remove(peer);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::deps::MemoryConfig;
+
+    #[test]
+    fn settings_and_root() {
+        let mut config = MemoryConfig::default();
+        let devices = vec![
+            DeviceInfo { name: "A".into(), template_path: "  ".into(), ..Default::default() },
+            DeviceInfo { name: "B".into(), template_path: " /srv/templates ".into(), ..Default::default() },
+        ];
+        assert!(!is_enabled(&config));
+        assert_eq!(templates_root(&config, &devices), "/srv/templates");
+        assert_eq!(templates_root(&config, &[]), "");
+        config.set("TemplatePushPath", " /data/t ");
+        config.set("TemplatePushEnabled", "true");
+        config.set("TemplatePushToken", " secret\n");
+        assert_eq!(templates_root(&config, &devices), "/data/t");
+        assert!(is_enabled(&config));
+        assert_eq!(token(&config), "secret");
+    }
+
+    #[test]
+    fn the_block_lasts_five_minutes() {
+        let mut t = Throttle::new();
+        for _ in 0..5 {
+            t.note_bad_token_at("p", 1000);
+        }
+        assert!(t.is_throttled_at("p", 1000 + BLOCK_MS - 1));
+        assert!(!t.is_throttled_at("p", 1000 + BLOCK_MS));
+    }
+
+    #[test]
+    fn clean_path_as_qt() {
+        assert_eq!(clean_path("/a/b/../c//d/./"), "/a/c/d");
+        assert_eq!(clean_path("/../a"), "/a");
+        assert_eq!(clean_path("a/../../b"), "../b");
+        assert_eq!(clean_path(""), ".");
+    }
+}
