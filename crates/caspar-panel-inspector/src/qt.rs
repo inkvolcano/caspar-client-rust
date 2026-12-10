@@ -154,6 +154,7 @@ mod tests {
         assert_eq!(complete_base_name(""), "");
     }
 
+    // difference: panel-inspector/named-colours-subset-qt-s
     #[test]
     fn colours() {
         assert_eq!(argb_hex(255, 1, 171, 16), "#FF01AB10");
@@ -162,6 +163,9 @@ mod tests {
         assert_eq!(parse_qcolor("#f00"), Some((255, 0, 0, 255)));
         assert_eq!(parse_qcolor("#80ff0000"), Some((255, 0, 0, 128)));
         assert_eq!(parse_qcolor("nonsense"), None);
+        // The common SVG names, not every name Qt knows.
+        assert_eq!(parse_qcolor("orange").map(|c| c.3), Some(255));
+        assert_eq!(parse_qcolor("lightgoldenrodyellow"), None);
         assert_eq!(color_name(255, 0, 16), "#ff0010");
     }
 

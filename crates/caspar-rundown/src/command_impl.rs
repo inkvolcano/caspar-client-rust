@@ -315,6 +315,7 @@ mod tests {
         assert_eq!(rows(&without_data), (3, vec!["mine".to_string()]));
     }
 
+    // difference: rundown/linked-clone-ctrl-drag-copy-keep
     #[test]
     fn a_duplicate_keeps_the_command_but_not_its_bank_or_simple_mode_slot() {
         let mut source = movie();

@@ -251,6 +251,7 @@ mod tests {
     const PROJECT_JS: &str =
         "var spreadsheetId = \"SHEET1\";\nvar apiKey = \"OLDKEY\";\nvar local = false;\n";
 
+    // difference: ui/sheets-web-server-live-run-sheet
     #[test]
     fn projects_keys_and_flags_are_shared_with_the_panel() {
         let dir = tempfile::tempdir().unwrap();
