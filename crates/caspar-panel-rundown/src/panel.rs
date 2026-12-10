@@ -55,6 +55,9 @@ struct ViewState {
     /// The Custom Delay... dialog while it is open: the tab it was opened
     /// on and the number in it.
     auto_loop_dialog: Option<(TabId, i32)>,
+    /// Each pane's timing, worked out again every frame into the same
+    /// buffers.
+    timings: [Timing; 2],
 }
 
 /// How wide the outline over a row a held release hotkey will fire is
@@ -347,12 +350,14 @@ fn pane_ui(
     let focused = view.focused_pane == pane_index;
 
     let tree_height = (ui.available_height() - TIMING_BAR_HEIGHT).max(0.0);
-    let timing = timing::compute(tab, &view.settings);
+    let mut timing = std::mem::take(&mut state.timings[pane_index.min(1)]);
+    timing::compute_into(tab, &view.settings, &mut timing);
     ui.allocate_ui(vec2(ui.available_width(), tree_height), |ui| {
         ui.set_min_height(tree_height);
         tree_ui(ui, view, tab, &timing, state, actions, focused, pane_index);
     });
     timing_bar(ui, tab, &timing, state, actions, now);
+    state.timings[pane_index.min(1)] = timing;
 }
 
 /// A rundown tab being dragged (`application/rundown-tab`, "pane:index").
@@ -2193,8 +2198,24 @@ fn paint_icon(painter: &egui::Painter, name: &'static str, rect: Rect, opacity: 
 /// A face the shell registers by name (`FontFamily::Name`, such as
 /// "OpenSans-Bold"), or the plain face where it has none.
 fn named_font(ui: &Ui, name: &str, size: f32) -> FontId {
+    thread_local! {
+        /// Families already found, so a row's font costs no new name.
+        static FOUND: std::cell::RefCell<Vec<egui::FontFamily>> =
+            const { std::cell::RefCell::new(Vec::new()) };
+    }
+    let known = FOUND.with(|found| {
+        found
+            .borrow()
+            .iter()
+            .find(|f| matches!(f, egui::FontFamily::Name(n) if &**n == name))
+            .cloned()
+    });
+    if let Some(family) = known {
+        return FontId::new(size, family);
+    }
     let family = egui::FontFamily::Name(name.into());
     if ui.fonts(|f| f.definitions().families.contains_key(&family)) {
+        FOUND.with(|found| found.borrow_mut().push(family.clone()));
         FontId::new(size, family)
     } else {
         FontId::proportional(size)

@@ -27,6 +27,9 @@ drift shows too.
 | `idle_cpu_percent` | The window with the 2,000-item rundown, left alone: CPU over the idle period | 75 % | no C++ figure; see "Idle CPU" below |
 | `idle_rss_mb` | Its resident memory at the end | 400 MB | about 2x the port today |
 | `idle_rss_growth_mb` | Its memory growth over the idle period | 16 MB | no leaks (PERFORMANCE.md); same budget for the hour-long nightly run |
+| `frame_allocs_idle` | Heap allocations per frame: the real window (headless) with the 2,000-item rundown and three servers, left alone | 6,000 | about 1.3x the port's 4,600; see "Allocations per frame" below |
+| `frame_allocs_scroll` | The same while the mouse wheel scrolls the rundown | 6,500 | about 1.3x the port's 5,000 |
+| `frame_allocs_osc` | The same with 36 clips playing and their OSC at 50 Hz | 9,000 | about 1.3x the port's 7,100 |
 
 The workloads are `caspar_perf`'s, the ones the Criterion benches and the C++
 timing oracle use. The window figures come from the built `caspar-client`,
@@ -74,9 +77,10 @@ target/release/perf-gates run --out quick.json --only rundown,library,osc   # no
 target/release/perf-gates compare --head mine.json [--base main.json]
 ```
 
-`--only` takes `rundown`, `library`, `osc`, `startup` and `idle`;
+`--only` takes `rundown`, `library`, `osc`, `startup`, `idle` and `alloc`;
 `--rounds`, `--quick-rounds`, `--osc-seconds` and `--idle-seconds` change
-how long each runs. A whole PR run, both sides:
+how long each runs; `--alloc-rounds` (2) how many times the allocation
+workload runs. A whole PR run, both sides:
 `xvfb-run -a tools/perf/pr-gates.sh <pr-bin-dir> <main-bin-dir> out/`.
 
 ## Changing a gate
@@ -108,3 +112,32 @@ The runner has no GPU: under Xvfb every frame is drawn in software
 drawing the frames the window still asks for (clock, timers). A GPU draws
 the same frames for far less. The budget leaves room for that; the margin
 against main is what catches a new redraw loop.
+
+## Allocations per frame
+
+`perf-gates` counts every heap allocation of the thread that calls it
+(`caspar_perf::counting_alloc`, its global allocator). The `alloc` workload
+starts `perf-gates alloc-window` as a child: the real `CasparApp`, drawn
+headless (no GPU, no X server) at 25 frames a second for 1600x1000 points,
+with three fake servers of 10,000 clips and the 2,000-item rundown open.
+After 250 warm-up frames it counts the UI thread's allocations over 100
+frames each: idle, the wheel scrolling the rundown, and 36 clips playing
+with their OSC (`/channel/n/stage/layer/n/file/...`) sent at 50 Hz to the
+window's OSC monitor port. Allocations of other threads (the AMCP devices,
+the OSC listener) are not counted: they do not hold the frame.
+
+What is left (about 4,600 a frame) is mostly egui's own: tessellation,
+`LayoutJob`s for each label, `Ui::new_child`. To see where a frame's
+allocations come from:
+
+```
+target/release/perf-gates alloc-window --sample 200   # every 200th allocation's stack, grouped
+PERF_ALLOC_SITE=1 target/release/perf-gates alloc-window --sample 2000   # three whole stacks
+```
+
+When the gate was added, an idle frame made 15,400 allocations (3.3 MB)
+and a frame with OSC 140,000 (25 MB): every OSC progress update rebuilt
+the whole rundown view, the movie OSC subscriptions were worked out again
+every 500 ms, the time triggers rebuilt every row's data each second, two
+database queries ran every frame for the channel frame rates, and the
+rundown's timing walked each row's parents.

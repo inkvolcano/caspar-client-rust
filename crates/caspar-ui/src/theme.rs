@@ -200,7 +200,19 @@ impl Theme {
     /// transparent }` in Flat), or `None` where it takes the shared tab rule.
     /// Flat draws most single-tab panels' titles as plain text this way.
     pub fn panel_tab_fill(self, panel_id: &str) -> Option<Rgba> {
+        type Fills = std::collections::HashMap<(Theme, &'static str), Option<Rgba>>;
+        // Asked for every panel tab on every frame: worked out from the
+        // stylesheet once per theme and panel.
+        static FILLS: std::sync::Mutex<Option<Fills>> = std::sync::Mutex::new(None);
         let name = panel_tab_widget(panel_id)?;
+        let mut fills = FILLS.lock().unwrap_or_else(|e| e.into_inner());
+        *fills
+            .get_or_insert_with(Fills::new)
+            .entry((self, name))
+            .or_insert_with(|| self.panel_tab_fill_uncached(name))
+    }
+
+    fn panel_tab_fill_uncached(self, name: &str) -> Option<Rgba> {
         let sheet = self.stylesheet();
         [
             format!("#{name} QTabBar::tab:selected"),

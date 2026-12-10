@@ -639,17 +639,44 @@ pub struct TabTriggers<'a> {
     fired: Vec<OpsPlayout>,
 }
 
+/// A tab's rows as the time triggers last read them, kept between ticks: the
+/// rows are read again only when the rundowns were rebuilt (the view's
+/// revision moved) or the tab's extras changed. At 2,000 rows a read is
+/// some 40,000 allocations, once a second.
+#[derive(Default)]
+pub struct TriggerRows {
+    revision: Option<u64>,
+    extras: TabExtras,
+    cache: HashMap<u64, ItemData>,
+    ids: HashMap<u64, ItemId>,
+}
+
 impl<'a> TabTriggers<'a> {
     /// The tab's rows, with its extras.
     pub fn new(vm: &'a CoreRundownVm, tab: TabId, extras: &Extras) -> Option<Self> {
+        Self::reusing(vm, tab, extras, &mut TriggerRows::default())
+    }
+
+    /// [`TabTriggers::new`] from what `rows` kept, read again only when
+    /// stale. Hand them back with [`TabTriggers::give_back`].
+    pub fn reusing(
+        vm: &'a CoreRundownVm,
+        tab: TabId,
+        extras: &Extras,
+        rows: &mut TriggerRows,
+    ) -> Option<Self> {
         let rundown = vm.rundown_of(tab)?;
         let none = TabExtras::new();
         let extras = extras.get(&tab).unwrap_or(&none);
-        let mut cache = HashMap::new();
-        let mut ids = HashMap::new();
-        for id in rundown.tree().all() {
-            ids.insert(id.raw(), id);
-            cache.insert(id.raw(), item_data(rundown, extras, id));
+        if rows.revision != Some(vm.revision()) || rows.extras != *extras {
+            rows.cache.clear();
+            rows.ids.clear();
+            for id in rundown.tree().all() {
+                rows.ids.insert(id.raw(), id);
+                rows.cache.insert(id.raw(), item_data(rundown, extras, id));
+            }
+            rows.revision = Some(vm.revision());
+            rows.extras.clone_from(extras);
         }
         let path = vm
             .workspace()
@@ -660,10 +687,17 @@ impl<'a> TabTriggers<'a> {
             rundown,
             tab,
             path,
-            cache,
-            ids,
+            cache: std::mem::take(&mut rows.cache),
+            ids: std::mem::take(&mut rows.ids),
             fired: Vec::new(),
         })
+    }
+
+    /// Puts the rows back for the next tick; returns what fired.
+    pub fn give_back(self, rows: &mut TriggerRows) -> Vec<OpsPlayout> {
+        rows.cache = self.cache;
+        rows.ids = self.ids;
+        self.fired
     }
 
     /// Every open tab, in tab order (the order `TimeTriggers` numbers them).
@@ -747,12 +781,23 @@ fn time_triggers_over_all_tabs(
     vm: &CoreRundownVm,
     f: impl FnOnce(&mut TimeTriggers, &mut [&mut dyn OpsRundown], &mut Vec<OpsEvent>),
 ) {
-    let mut tabs = TabTriggers::all(vm, &ops.extras);
-    let mut views: Vec<&mut dyn OpsRundown> =
-        tabs.iter_mut().map(|t| t as &mut dyn OpsRundown).collect();
+    let ids = vm.tab_ids();
+    ops.trigger_rows.retain(|tab, _| ids.contains(tab));
+    let mut tabs: Vec<(TabId, TabTriggers)> = ids
+        .iter()
+        .filter_map(|&tab| {
+            let rows = ops.trigger_rows.entry(tab).or_default();
+            TabTriggers::reusing(vm, tab, &ops.extras, rows).map(|t| (tab, t))
+        })
+        .collect();
+    let mut views: Vec<&mut dyn OpsRundown> = tabs
+        .iter_mut()
+        .map(|(_, t)| t as &mut dyn OpsRundown)
+        .collect();
     f(&mut ops.time_triggers, &mut views, &mut ops.events);
-    for tab in &mut tabs {
-        ops.playout.extend(tab.take_fired());
+    for (tab, triggers) in tabs {
+        let rows = ops.trigger_rows.entry(tab).or_default();
+        ops.playout.extend(triggers.give_back(rows));
     }
 }
 
@@ -802,6 +847,8 @@ pub struct OpsHost {
     devices: Option<Subscription<DeviceManagerEvent>>,
     /// Ops-only item fields, by row.
     pub extras: Extras,
+    /// Each tab's rows as the time triggers last read them.
+    trigger_rows: HashMap<TabId, TriggerRows>,
     playout: Vec<OpsPlayout>,
     events: Vec<OpsEvent>,
 }
@@ -858,6 +905,7 @@ impl OpsHost {
             refreshes: None,
             devices: None,
             extras: Extras::new(),
+            trigger_rows: HashMap::new(),
             playout: Vec::new(),
             events: Vec::new(),
         };

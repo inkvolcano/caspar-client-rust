@@ -239,6 +239,7 @@ jobs:
       - run: cargo miri setup
       - run: cargo miri test -p caspar-ndi --lib --test fake_runtime
       - run: "cargo miri test -p caspar-log --lib line::"
+      - run: "cargo miri test -p caspar-perf --lib counting_alloc::"
 
   # Memory and handle growth (tests/leaks): rundowns, tabs, every dialog, the
   # Live stream on real ffmpeg and server reconnects, each opened and closed

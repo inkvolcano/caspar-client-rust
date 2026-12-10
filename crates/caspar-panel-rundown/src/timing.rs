@@ -33,10 +33,17 @@ pub struct Timing {
 /// `itemSeconds`: a clip's length, or a Duration.
 pub fn item_seconds(item: &RundownItem, settings: &DisplaySettings) -> f64 {
     if item.item_type == "MOVIE" || item.item_type == "AUDIO" {
-        let clip = item.clip.clone().unwrap_or_default();
-        let length = timecode_to_seconds(&clip.timecode);
+        let (length, seek, frames) = match &item.clip {
+            Some(clip) => (
+                timecode_to_seconds(&clip.timecode),
+                clip.seek_frames,
+                clip.length_frames,
+            ),
+            // An empty `ClipTiming`.
+            None => (0.0, 0, 0),
+        };
         if item.item_type == "MOVIE" {
-            return clip_seconds(length, clip.seek_frames, clip.length_frames, item.fps);
+            return clip_seconds(length, seek, frames, item.fps);
         }
         return length;
     }
@@ -47,24 +54,51 @@ pub fn item_seconds(item: &RundownItem, settings: &DisplaySettings) -> f64 {
     )
 }
 
+/// Whether `id` is somewhere below `item`.
+fn holds(item: &RundownItem, id: ItemId) -> bool {
+    item.children()
+        .iter()
+        .any(|child| child.id == id || holds(child, id))
+}
+
+/// What one walk fills in, besides [`Timing`].
+struct Walk<'a> {
+    settings: &'a DisplaySettings,
+    current: Option<ItemId>,
+    /// The first leaf that is the current row, is inside it, or holds it.
+    first_at_current: Option<usize>,
+}
+
 fn walk(
     item: &RundownItem,
-    settings: &DisplaySettings,
-    leaves: &mut Vec<Leaf>,
-    group_lengths: &mut HashMap<ItemId, f64>,
+    w: &mut Walk<'_>,
+    timing: &mut Timing,
     count_as_leaves: bool,
+    inside_current: bool,
 ) -> f64 {
     if item.disabled {
         return 0.0;
     }
+    let is_current = w.current == Some(item.id);
+    let leaf = |timing: &mut Timing, seconds: f64, w: &mut Walk<'_>, may_hold: bool| {
+        if w.first_at_current.is_none() {
+            let at = is_current
+                || inside_current
+                || (may_hold && w.current.is_some_and(|c| holds(item, c)));
+            if at {
+                w.first_at_current = Some(timing.leaves.len());
+            }
+        }
+        timing.leaves.push(Leaf {
+            item: item.id,
+            seconds,
+        });
+    };
 
     let Some(group) = &item.group else {
-        let seconds = item_seconds(item, settings);
+        let seconds = item_seconds(item, w.settings);
         if count_as_leaves {
-            leaves.push(Leaf {
-                item: item.id,
-                seconds,
-            });
+            leaf(timing, seconds, w, false);
         }
         return seconds;
     };
@@ -72,23 +106,20 @@ fn walk(
     // A group's typed Duration is in milliseconds, whatever the item setting.
     let planned = item.duration as f64 / 1000.0;
     if planned > 0.0 && count_as_leaves {
-        leaves.push(Leaf {
-            item: item.id,
-            seconds: planned,
-        });
+        leaf(timing, planned, w, true);
     }
 
     let mut sum = 0.0;
     for child in &group.children {
         sum += walk(
             child,
-            settings,
-            leaves,
-            group_lengths,
+            w,
+            timing,
             count_as_leaves && planned <= 0.0,
+            inside_current || is_current,
         );
     }
-    group_lengths.insert(item.id, sum);
+    timing.group_lengths.insert(item.id, sum);
 
     if planned > 0.0 {
         planned
@@ -101,32 +132,30 @@ fn walk(
 /// from the first leaf that is it, is inside it, or holds it.
 pub fn compute(tab: &RundownTab, settings: &DisplaySettings) -> Timing {
     let mut timing = Timing::default();
+    compute_into(tab, settings, &mut timing);
+    timing
+}
+
+/// [`compute`] into `timing`, keeping its buffers: the panel does this every
+/// frame, so it allocates nothing once they are big enough.
+pub fn compute_into(tab: &RundownTab, settings: &DisplaySettings, timing: &mut Timing) {
+    timing.leaves.clear();
+    timing.group_lengths.clear();
+    let mut w = Walk {
+        settings,
+        current: tab.current,
+        first_at_current: None,
+    };
     for item in &tab.items {
-        walk(
-            item,
-            settings,
-            &mut timing.leaves,
-            &mut timing.group_lengths,
-            true,
-        );
+        walk(item, &mut w, timing, true, false);
     }
     timing.total_seconds = timing.leaves.iter().map(|l| l.seconds).sum();
     timing.remaining_seconds = timing.total_seconds;
-
-    if let Some(current) = tab.current {
-        let current_ancestors = tab.ancestors(current);
-        let mut before = 0.0;
-        for leaf in &timing.leaves {
-            let leaf_inside_current = tab.ancestors(leaf.item).contains(&current);
-            let current_inside_leaf = current_ancestors.contains(&leaf.item);
-            if leaf.item == current || leaf_inside_current || current_inside_leaf {
-                break;
-            }
-            before += leaf.seconds;
-        }
+    if tab.current.is_some() {
+        let stop = w.first_at_current.unwrap_or(timing.leaves.len());
+        let before: f64 = timing.leaves[..stop].iter().map(|l| l.seconds).sum();
         timing.remaining_seconds = (timing.total_seconds - before).max(0.0);
     }
-    timing
 }
 
 /// The clock half of the bar: `None` without a hard out, else how far over

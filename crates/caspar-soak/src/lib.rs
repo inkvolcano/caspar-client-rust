@@ -10,3 +10,4 @@ pub mod gpi_box;
 pub mod metrics;
 pub mod soak;
 pub mod verdict;
+pub mod window;

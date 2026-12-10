@@ -57,7 +57,44 @@ sent and answered, loops, OSC messages delivered, GPI pulses, Library
 refreshes and AMCP commands written. Plot RSS against elapsed time to see the
 trend the verdict judged.
 
+## The whole window
+
+`caspar-soak window` runs the real `caspar-client` window instead of the core
+alone (work item 345):
+
+```sh
+sudo apt install xvfb socat libxkbcommon-x11-0 libgl1-mesa-dri
+cargo build --release -p caspar-client -p caspar-soak
+xvfb-run -a -s "-screen 0 1920x1080x24" target/release/caspar-soak window \
+    --client target/release/caspar-client --duration 12h --out window-soak
+```
+
+It starts three fake servers (`caspar-soak fake-server`, AMCP plus OSC at
+50 Hz for what plays), a GPI box on a `socat` pty pair that moves an input
+every 10 s, and the client in a home of its own with auto-save every minute
+and a rundown (`window-soak.xml`) that has an autoplay chain, two Auto-Loop
+groups, two groups that fire at a time and a "Tick" still for every minute
+of the run (Rundown > Arm Time Triggers is run at start through
+`CASPAR_SMOKE_COMMANDS`). Every minute it samples the client's RSS, threads,
+handles, frame times (`CASPARCG_FRAME_STATS`), log folder and AutoSave
+folder sizes, time triggers fired (from the log) and the servers' command
+counts, into `samples.csv`. At the end it asks the client to save and quit
+(`CASPAR_SMOKE_QUIT_FILE`) and writes `summary.md`.
+
+After a 10-minute warm-up the run fails when RSS grows more than 8 MiB an
+hour (past 4 MiB), threads by more than 2, handles by more than 4, the
+frame p99 doubles (and by 10 ms), a frame takes over 2 s, more than 1 % of
+frames are over 50 ms, the log grows more than 32 MiB an hour or speeds up,
+the AutoSave folder passes 4 MiB, anything stops happening (frames, AMCP
+commands, plays, time triggers, GPI traffic) or the client does not quit
+cleanly. The budgets are `WindowLimits` in `src/window.rs`.
+
+`.github/workflows/window-soak.yml` runs it weekly for 5 h 30 min (GitHub's
+job limit is 6 h); run the 12-hour one on a machine of your own.
+
+FIRST_RUN_PLACEHOLDER
+
 ## Not covered
 
-The window itself (egui, the panels and their per-frame allocation). The
-frame loop here does what `app.rs` does for the rundown, minus drawing.
+The core soak above leaves out the window; the window soak leaves out a
+real GPU (Xvfb draws in software) and real CasparCG servers.

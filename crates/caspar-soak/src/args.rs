@@ -11,7 +11,8 @@ memory, threads, handles and AMCP latency do not grow.
 
 Usage:
   caspar-soak [options]
-  caspar-soak fake-server --osc-port <port>
+  caspar-soak fake-server --osc-port <port> [--stats <file>]
+  caspar-soak window --client <caspar-client> [window options]  (see README.md)
 
 Options:
   --duration <d>   how long to run (default 1h)
@@ -31,7 +32,11 @@ Durations are a number and a unit: 250ms, 90s, 10m, 8h.
 #[derive(Debug)]
 pub enum Action {
     Soak(Box<Config>),
-    FakeServer { osc_port: u16 },
+    FakeServer {
+        osc_port: u16,
+        stats: Option<PathBuf>,
+    },
+    Window(Box<crate::window::WindowConfig>),
     Help,
 }
 
@@ -63,8 +68,12 @@ pub fn parse(arguments: &[String], program: PathBuf) -> Result<Action, String> {
     if arguments.first().map(String::as_str) == Some("fake-server") {
         rest.next();
         let mut osc_port = None;
+        let mut stats = None;
         while let Some(flag) = rest.next() {
             match flag.as_str() {
+                "--stats" => {
+                    stats = Some(PathBuf::from(rest.next().ok_or("--stats needs a file")?))
+                }
                 "--osc-port" => {
                     osc_port = Some(
                         rest.next()
@@ -77,7 +86,13 @@ pub fn parse(arguments: &[String], program: PathBuf) -> Result<Action, String> {
         }
         return Ok(Action::FakeServer {
             osc_port: osc_port.ok_or("--osc-port is required")?,
+            stats,
         });
+    }
+    if arguments.first().map(String::as_str) == Some("window") {
+        rest.next();
+        return crate::window::parse_args(rest.as_slice(), program)
+            .map(|c| Action::Window(Box::new(c)));
     }
 
     let mut config = Config::new(Duration::from_secs(3600), program);
@@ -141,7 +156,10 @@ mod tests {
     fn the_fake_server_needs_its_port() {
         assert!(matches!(
             parse(&strings(&["fake-server", "--osc-port", "6250"]), "x".into()),
-            Ok(Action::FakeServer { osc_port: 6250 })
+            Ok(Action::FakeServer {
+                osc_port: 6250,
+                stats: None
+            })
         ));
         assert!(parse(&strings(&["fake-server"]), "x".into()).is_err());
         assert!(parse(&strings(&["--bogus"]), "x".into()).is_err());

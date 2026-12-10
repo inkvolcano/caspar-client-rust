@@ -1016,6 +1016,11 @@ struct MovieOsc {
     /// Address -> the subscription and the rows listening on it.
     subscriptions: BTreeMap<String, (OscSubscription, Listeners)>,
     queue: Arc<Mutex<Vec<(Owner, MovieOscMessage)>>>,
+    /// What the subscriptions were made from (rows, Shotbox movies, server
+    /// addresses), hashed: a resync that finds the same does nothing.
+    synced: Option<u64>,
+    /// The servers' addresses the last resync looked up, reused.
+    addresses_seen: Vec<(String, Option<String>)>,
 }
 
 /// The rows (and Shotbox copies) listening on one address.
@@ -1063,7 +1068,69 @@ impl MovieOsc {
             registry,
             subscriptions: BTreeMap::new(),
             queue: Arc::default(),
+            synced: None,
+            addresses_seen: Vec::new(),
         }
+    }
+
+    /// A hash of what [`sync`](Self::sync) builds the subscriptions from:
+    /// each movie row's id, server, channel and layer, each Shotbox movie's,
+    /// and each server's address. Walks the rows without copying anything;
+    /// a server's address is asked for once per resync.
+    fn fingerprint<C: PlayoutSource>(
+        &mut self,
+        rundown: &Rundown<C>,
+        outside: &Outside,
+        shots: &[ShotMovie],
+    ) -> u64 {
+        use std::hash::{Hash, Hasher};
+        fn walk<C: PlayoutSource>(
+            tree: &caspar_rundown::tree::Tree<C>,
+            parent: Option<ItemId>,
+            visit: &mut impl FnMut(ItemId, &caspar_rundown::Item<C>),
+        ) {
+            for &id in tree.children(parent) {
+                visit(id, tree.item(id));
+                walk(tree, Some(id), visit);
+            }
+        }
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        let seen = &mut self.addresses_seen;
+        let mut devices = 0;
+        let mut device = |name: &str, hasher: &mut std::collections::hash_map::DefaultHasher| {
+            name.hash(hasher);
+            if !seen[..devices].iter().any(|(n, _)| n == name) {
+                let address = outside.servers.address_of(name);
+                match seen.get_mut(devices) {
+                    Some(slot) => {
+                        slot.0.clear();
+                        slot.0.push_str(name);
+                        slot.1 = address;
+                    }
+                    None => seen.push((name.to_string(), address)),
+                }
+                devices += 1;
+            }
+        };
+        let tree = rundown.tree();
+        walk(tree, None, &mut |id, item| {
+            if !C::is_movie(item) {
+                return;
+            }
+            id.hash(&mut hasher);
+            device(&item.device_name, &mut hasher);
+            item.command.channel().hash(&mut hasher);
+            item.command.videolayer().hash(&mut hasher);
+        });
+        for shot in shots {
+            shot.key.hash(&mut hasher);
+            device(&shot.device, &mut hasher);
+            shot.channel.hash(&mut hasher);
+            shot.videolayer.hash(&mut hasher);
+        }
+        self.addresses_seen.truncate(devices);
+        self.addresses_seen.hash(&mut hasher);
+        hasher.finish()
     }
 
     fn waiting(&self) -> bool {
@@ -1088,6 +1155,12 @@ impl MovieOsc {
         outside: &Outside,
         shots: &[ShotMovie],
     ) {
+        // Nothing moved since the last resync: the subscriptions stand.
+        let fingerprint = self.fingerprint(rundown, outside, shots);
+        if self.synced == Some(fingerprint) {
+            return;
+        }
+        self.synced = Some(fingerprint);
         let mut wanted: BTreeMap<String, (Part, Vec<Owner>)> = BTreeMap::new();
         let mut listen = |owner: Owner, device: &str, channel: i32, videolayer: i32| {
             let Some(address) = outside.servers.address_of(device) else {
@@ -1110,7 +1183,7 @@ impl MovieOsc {
         let tree = rundown.tree();
         for id in tree.all() {
             let item = tree.item(id);
-            let Some(caspar_onair::PlayItem::Movie(_)) = C::play_item(item) else {
+            if !C::is_movie(item) {
                 continue;
             };
             listen(

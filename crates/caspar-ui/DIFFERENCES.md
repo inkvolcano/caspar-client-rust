@@ -411,8 +411,12 @@ the servers. What differs:
   smoke test (`tests/smoke`, item 118): when the variable is set, the window
   looks for the file it names and, once it appears, logs which rundown is
   open and which servers are connected, then closes as through the window's
-  close box. The C++ client has nothing like it; unset (always, outside the
-  test) nothing changes. <!-- difference: ui/caspar-smoke-quit-file-closes-window -->
+  close box; menu commands the file names (`Save`) run first.
+  `CASPAR_SMOKE_COMMANDS` (comma-separated menu command names,
+  such as `ArmTimeTriggers`) runs those commands once the window is up, for
+  the window soak (`caspar-soak window`), where nobody is at the menu. The
+  C++ client has nothing like either; unset (always, outside the tests)
+  nothing changes. <!-- difference: ui/caspar-smoke-quit-file-closes-window -->
 
 ## Performance-gates hook (`src/perf.rs`)
 

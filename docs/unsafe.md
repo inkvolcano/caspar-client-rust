@@ -8,8 +8,8 @@ page lists every place that does, what each relies on, and what tests it.
 ## Rules
 
 - A crate with no unsafe code says `#![forbid(unsafe_code)]` in its root. Every
-  crate does, except the nine below.
-- Those nine say
+  crate does, except the ten below.
+- Those ten say
   `#![deny(unsafe_code, unsafe_op_in_unsafe_fn, clippy::undocumented_unsafe_blocks)]`
   and put `#[allow(unsafe_code)]` on the one module or function that needs it,
   with a pointer here. Unsafe code anywhere else does not build.
@@ -49,6 +49,8 @@ page lists every place that does, what each relies on, and what tests it.
 | `crates/caspar-ui/src/theme/high_contrast.rs` | `SystemParametersInfoW(SPI_GETHIGHCONTRAST)`, `GetSysColor` (Windows `os` module) | `HIGHCONTRASTW` with `cbSize` set, passed by pointer for the one call; `GetSysColor` takes any index by value | Windows CI build, `windows-matrix.yml` |
 | `crates/caspar-screens/src/platform.rs` | allows it in the Windows `imp` | | |
 | `crates/caspar-screens/src/platform/windows.rs` | `EnumDisplayMonitors`, `GetMonitorInfoW`, `GetDpiForMonitor` | The callback's `data` is `query`'s `Vec`, alive and unborrowed for the whole enumeration; `cbSize` says MONITORINFOEXW so the device name is written; a panic in the callback aborts rather than unwinding into Windows | `monitors_come_back_whole` (Windows CI) |
+| `crates/caspar-perf/src/lib.rs` | allows it in `counting_alloc` | | |
+| `crates/caspar-perf/src/counting_alloc.rs` | `GlobalAlloc` for the per-frame allocation gates: forwards to `System`, counting in thread-local cells (installed only by the `perf-gates` binary, never by the client) | Arguments go to `System` unchanged; the cells are const-initialised without destructors, so counting neither allocates nor unwinds | `counts_this_thread_only`, Miri |
 | `crates/qtcompat/src/net.rs` | `if_nametoindex` for IPv6 scope ids | A `CString` that outlives the call | `scope_index_numbers_names_and_junk` |
 
 Test code also has a little: `crates/caspar-ndi/tests/fake_runtime.rs` is a fake
@@ -63,9 +65,11 @@ The `miri` job in `.github/workflows/ci.yml` runs, on nightly:
 
     cargo +nightly miri test -p caspar-ndi --lib --test fake_runtime
     cargo +nightly miri test -p caspar-log --lib line::
+    cargo +nightly miri test -p caspar-perf --lib counting_alloc::
 
 That covers all the NDI unsafe code (against the fake runtime, which frees
-what it hands out so a read after a free is reported) and the thread id. The
+what it hands out so a read after a free is reported), the thread id and
+the perf gates' counting allocator. The
 rest calls Windows, macOS or libc functions Miri cannot run; those are
 covered by the tests above on the CI runner of their OS.
 

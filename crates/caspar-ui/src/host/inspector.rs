@@ -546,14 +546,6 @@ impl InspectorHosting {
         self.sent.selection = Some(now);
         self.sent.at_ms = now_ms;
         self.sent.generation = self.generation;
-        bridge.ids = bridge
-            .vm
-            .rundown()
-            .tree()
-            .all()
-            .into_iter()
-            .map(|id| (id.raw(), id))
-            .collect();
         if bridge.vm.rundown().tree().is_empty() {
             self.panel.empty_rundown(bridge);
         } else {
@@ -776,9 +768,6 @@ pub struct Bridge<'a, 'b> {
     shell: &'a mut ShellHost<'b>,
     kept: &'a mut Kept,
     ctx: Option<egui::Context>,
-    /// Panel ids to rundown ids. Rows are numbered for the rundown's life,
-    /// so the map is rebuilt only when the rows may have changed.
-    ids: HashMap<u64, ItemId>,
     /// The undo watcher while the panel draws, so a write can first hand
     /// it the field events reported before it ([`Bridge::set`]).
     undo: Option<InspectorUndo>,
@@ -792,28 +781,19 @@ impl<'a, 'b> Bridge<'a, 'b> {
         kept: &'a mut Kept,
         ctx: Option<egui::Context>,
     ) -> Self {
-        let ids = vm
-            .rundown()
-            .tree()
-            .all()
-            .into_iter()
-            .map(|id| (id.raw(), id))
-            .collect();
         Bridge {
             vm,
             shell,
             kept,
             ctx,
-            ids,
             undo: None,
         }
     }
 
     fn id(&self, item: PanelId) -> Option<ItemId> {
-        self.ids
-            .get(&item)
-            .copied()
-            .filter(|&id| self.vm.rundown().tree().contains(id))
+        // No table of every row's number: built each frame, it was 2,000
+        // entries for one lookup.
+        self.vm.rundown().tree().id_from_raw(item)
     }
 
     fn now(&self) -> chrono::NaiveTime {

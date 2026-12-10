@@ -31,6 +31,10 @@ impl PlayoutSource for Command {
         }
     }
 
+    fn is_movie(item: &Item<Self>) -> bool {
+        matches!(item.command, Command::Movie(_))
+    }
+
     fn play_item(item: &Item<Self>) -> Option<PlayItem> {
         let label = || item.label.clone();
         Some(match &item.command {

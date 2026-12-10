@@ -1066,6 +1066,8 @@ dependencies = [
  "caspar-osc",
  "caspar-perf",
  "caspar-rundown",
+ "caspar-ui",
+ "eframe",
  "serde_json",
  "tempfile",
  "tokio",

@@ -652,7 +652,47 @@ impl CoreRundownVm {
             window.elapsed
         };
         osc.set_time(shown, now_ms);
-        self.rebuild();
+        self.show_playback(tab, id);
+    }
+
+    /// Puts a row's OSC time display into the view as it is now, without
+    /// building the view again: a playing clip moves every frame, and
+    /// building 2,000 rows for it cost some 120,000 allocations a frame
+    /// with OSC at 50 Hz. Falls back to a rebuild when the row is not in
+    /// the view.
+    fn show_playback(&mut self, tab: TabId, id: ItemId) {
+        fn find(items: &mut [RundownItem], id: ViewId) -> Option<&mut RundownItem> {
+            for item in items {
+                if item.id == id {
+                    return Some(item);
+                }
+                if let Some(group) = item.group.as_mut() {
+                    if let Some(found) = find(&mut group.children, id) {
+                        return Some(found);
+                    }
+                }
+            }
+            None
+        }
+        let osc = self.osc_times.get(&tab).and_then(|times| times.get(&id));
+        let row = self
+            .view
+            .panes
+            .iter_mut()
+            .flat_map(|pane| pane.tabs.iter_mut())
+            .find(|t| t.id == ViewTab(tab.0))
+            .and_then(|t| find(&mut t.items, ViewId(id.raw())));
+        match row {
+            // The strings are copied into the ones the row has.
+            Some(row) => match (
+                osc.filter(|o| o.visible && o.progress_visible),
+                &mut row.playback,
+            ) {
+                (Some(osc), Some(shown)) => fill_playback(osc, shown),
+                (osc, shown) => *shown = osc.and_then(playback_of),
+            },
+            None => self.rebuild(),
+        }
     }
 
     /// `OscTimeWidget::checkState`: a display whose updates stopped half a
@@ -1961,25 +2001,30 @@ fn playback_of(osc: &OscTime) -> Option<caspar_panel_rundown::model::Playback> {
     if !osc.visible || !osc.progress_visible {
         return None;
     }
-    let (in_text, out_text) = if osc.in_out_visible {
-        (osc.in_text.clone(), osc.out_text.clone())
+    let mut shown = caspar_panel_rundown::model::Playback::default();
+    fill_playback(osc, &mut shown);
+    Some(shown)
+}
+
+/// [`playback_of`] for a visible display, into `shown`, reusing its strings.
+fn fill_playback(osc: &OscTime, shown: &mut caspar_panel_rundown::model::Playback) {
+    if osc.in_out_visible {
+        shown.in_text.clone_from(&osc.in_text);
+        shown.out_text.clone_from(&osc.out_text);
     } else {
-        (String::new(), String::new())
-    };
+        shown.in_text.clear();
+        shown.out_text.clear();
+    }
     let range = f64::from(osc.progress.maximum - osc.progress.minimum);
-    Some(caspar_panel_rundown::model::Playback {
-        time_text: osc.time_text.clone(),
-        progress: osc.progress.fraction(),
-        paused: false,
-        looping: false,
-        length_seconds: if osc.fps() > 0.0 {
-            range / osc.fps()
-        } else {
-            0.0
-        },
-        in_text,
-        out_text,
-    })
+    shown.time_text.clone_from(&osc.time_text);
+    shown.progress = osc.progress.fraction();
+    shown.paused = false;
+    shown.looping = false;
+    shown.length_seconds = if osc.fps() > 0.0 {
+        range / osc.fps()
+    } else {
+        0.0
+    };
 }
 
 #[cfg(test)]
