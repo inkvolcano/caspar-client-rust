@@ -1,7 +1,7 @@
 name: real-server
 
-# The client's engine, Library and OSC against the official CasparCG Server
-# 2.4.3 and its media scanner, headless. See tests/real_server/README.md.
+# The client's engine, Library and OSC against CasparCG Server 2.3 LTS, 2.4.3
+# and 2.5.0 with the media scanner, headless. See tests/real_server/README.md.
 
 # Only for changes to what these tests run through: each run installs the
 # server. The nightly run covers everything else.
@@ -54,9 +54,19 @@ permissions:
 
 jobs:
   real-server:
-    # The server package is built for Ubuntu 24.04 (noble).
+    name: real-server (${{ matrix.server }})
+    # The server packages are built for Ubuntu 24.04 (noble).
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # 2.3: Ubuntu's 2.3.3 LTS package (no HTML, cannot open clips; the
+        # tests that need either say so and skip). 2.4 and 2.5: the
+        # official releases.
+        server: ["2.3", "2.4", "2.5"]
+    env:
+      CASPAR_SERVER_VERSION: ${{ matrix.server }}
     steps:
       # The runner context is not available in a job's env, so the folders
       # are set here.
@@ -68,10 +78,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && matrix.server == '2.4' }}
 
-      - name: Install CasparCG Server 2.4.3, its CEF and the media scanner
-        run: sudo tests/real_server/server/install.sh "$CASPAR_SCANNER"
+      - name: Install CasparCG Server ${{ matrix.server }} and the media scanner
+        run: sudo tests/real_server/server/install.sh "$CASPAR_SCANNER" "$CASPAR_SERVER_VERSION"
 
       # Built while nothing else runs, so the server's timings below are not
       # competing with the compiler.
@@ -82,7 +92,7 @@ jobs:
         run: tests/real_server/server/start.sh "$CASPAR_WORK" "$CASPAR_SCANNER/scanner"
 
       - name: Run the tests against it
-        run: cargo test -p caspar-real-server -- --ignored --test-threads=1 --nocapture
+        run: cargo test -p caspar-real-server --no-fail-fast -- --ignored --test-threads=1 --nocapture
 
       - name: Stop the server
         if: always()
@@ -92,7 +102,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: real-server-logs
+          name: real-server-logs-${{ matrix.server }}
           path: |
             ${{ runner.temp }}/caspar/server.log
             ${{ runner.temp }}/caspar/scanner.log

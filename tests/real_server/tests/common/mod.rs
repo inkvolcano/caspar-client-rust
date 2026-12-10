@@ -3,9 +3,9 @@
 //! test asks the server about its state on, and the template's reports.
 //!
 //! The server is the one `tests/real_server/server/start.sh` runs: CasparCG
-//! Server 2.4 on 127.0.0.1:5250 with two 720p50 channels, the media scanner
-//! on 8000, `AMB` (a 4 s 50 fps clip), `CARD` (a still) and the `REPORT`
-//! HTML template.
+//! Server 2.3, 2.4 or 2.5 (`CASPAR_SERVER_VERSION`, 2.4 when unset) on
+//! 127.0.0.1:5250 with two 720p50 channels, the media scanner on 8000, `AMB`
+//! (a 4 s 50 fps clip), `CARD` (a still) and the `REPORT` HTML template.
 
 #![allow(dead_code)] // Not every test file uses every helper.
 
@@ -32,6 +32,67 @@ pub const AMCP_PORT: u16 = 5250;
 pub const REPORT_PORT: u16 = 5299;
 
 pub const SHOW: &str = include_str!("../../fixtures/show.xml");
+
+// ---------------------------------------------------------------------------
+// Which server
+// ---------------------------------------------------------------------------
+
+/// The server's major and minor version, from `CASPAR_SERVER_VERSION` (what
+/// `start.sh` started); 2.4 when unset.
+pub fn server_version() -> (u32, u32) {
+    let text = std::env::var("CASPAR_SERVER_VERSION").unwrap_or_else(|_| "2.4".into());
+    let mut parts = text.split('.').map(|p| p.parse().unwrap_or(0));
+    (parts.next().unwrap_or(2), parts.next().unwrap_or(4))
+}
+
+/// Whether the server plays HTML templates. The 2.3.3 LTS the tests use is
+/// Ubuntu's own package, which is built without CEF.
+pub fn has_html() -> bool {
+    server_version() >= (2, 4)
+}
+
+/// Whether the server can play the `AMB` clip. Ubuntu's 2.3.3 package (the
+/// only 2.3 LTS build for Linux the job can install) is built against
+/// FFmpeg 6 but still sets the decoder option `refcounted_frames`, which
+/// FFmpeg 5 removed: every clip fails to open ("av_opt_set_int ...
+/// refcounted_frames" in the server log), and the layer stays on a
+/// transition at frame 0 with `file/time` 0 of 4 for ever. Tests that need a
+/// clip to run say so and stop there on such a server.
+pub fn plays_clips() -> bool {
+    server_version() >= (2, 4)
+}
+
+/// Says why a test stops early on a server that cannot play clips.
+pub fn skip_without_clips(test: &str) -> bool {
+    if plays_clips() {
+        return false;
+    }
+    eprintln!("{test}: this server cannot play clips (see common::plays_clips); skipped");
+    true
+}
+
+/// The producer a clip played with a cut reports, in `INFO` and OSC
+/// (`.../foreground/producer`). 2.3 keeps the transition producer wrapped
+/// around it for as long as it plays (`transition/type` is `cut`, `frame`
+/// stays 0/0); 2.4 and 2.5 report `ffmpeg`.
+pub fn movie_producer() -> &'static str {
+    if server_version() < (2, 4) {
+        "transition"
+    } else {
+        "ffmpeg"
+    }
+}
+
+/// What the server reports as a clip's `file/name`: 2.3 with the
+/// extension (`AMB.mp4`), 2.4 and 2.5 without (`AMB`). The client takes
+/// either (`caspar_onair::osc::names_file`).
+pub fn reported_name(stem: &str, extension: &str) -> String {
+    if server_version() < (2, 4) {
+        format!("{stem}.{extension}")
+    } else {
+        stem.to_string()
+    }
+}
 
 pub async fn within<T>(
     what: &str,
