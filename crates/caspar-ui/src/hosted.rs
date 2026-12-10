@@ -53,7 +53,52 @@ pub enum Library {
         bus: Subscription<Event>,
         /// The device manager's events.
         devices: Subscription<DeviceManagerEvent>,
+        /// What the Library asks of the Inspector, from the bus. Rows and
+        /// presets reach the rundown tabs through the window's own bus
+        /// subscription (`CoreRundownVm::handle_event`).
+        requests: Subscription<Event>,
     },
+}
+
+/// What a Library gesture asks of another panel: the events the original's
+/// `LibraryWidget` fires and the rundown (`RundownTreeWidget::addRudnownItem`,
+/// `addPresetItem`) or the Inspector (`addTemplateData`,
+/// `libraryFilterChanged`) answers.
+#[derive(Debug, Clone, PartialEq)]
+pub enum LibraryRequest {
+    /// `AddRudnownItemEvent`: a new row for this Library item.
+    Item(caspar_panel_library::LibraryModel),
+    /// `AddPresetItemEvent`: the preset's rows.
+    Preset(String),
+    /// `AddTemplateDataEvent`: a row of template data.
+    TemplateData {
+        /// The value (the stored data's name).
+        value: String,
+        /// Whether it is stored data.
+        stored_data: bool,
+    },
+    /// `LibraryFilterChangedEvent`.
+    FilterChanged(String),
+}
+
+impl LibraryRequest {
+    /// The request a bus event is, if it is one.
+    pub fn from_event(event: &Event) -> Option<Self> {
+        Some(match event {
+            Event::AddRundownItem(e) => LibraryRequest::Item(e.model.clone()),
+            Event::AddPresetItem(e) => LibraryRequest::Preset(e.preset.clone()),
+            Event::AddTemplateData(e) => LibraryRequest::TemplateData {
+                value: e.value.clone(),
+                stored_data: e.stored_data,
+            },
+            Event::LibraryFilterChanged(e) => LibraryRequest::FilterChanged(e.filter.clone()),
+            _ => return None,
+        })
+    }
+
+    fn from_panel(event: &caspar_panel_library::LibraryEvent) -> Option<Self> {
+        Self::from_event(&caspar_panel_library::bridge::to_core(event.clone()))
+    }
 }
 
 impl Library {
@@ -73,6 +118,12 @@ impl Library {
             panel,
             bus: core.events.subscribe(),
             devices: core.devices.subscribe(),
+            requests: core.events.subscribe_where(|e| {
+                matches!(
+                    e,
+                    Event::AddTemplateData(_) | Event::LibraryFilterChanged(_)
+                )
+            }),
         }
     }
 
@@ -81,6 +132,53 @@ impl Library {
         match self {
             Library::Mock(panel) => (panel.drop_channel(), panel.drop_videolayer()),
             Library::Db { panel, .. } => (panel.drop_channel(), panel.drop_videolayer()),
+        }
+    }
+
+    /// `LibraryWidget::importPreset` once the dialog has a path: the file
+    /// becomes a preset named after it.
+    pub fn import_preset(&mut self, path: &std::path::Path) -> std::io::Result<()> {
+        match self {
+            Library::Mock(panel) => panel.import_preset(path),
+            Library::Db { panel, .. } => panel.import_preset(path),
+        }
+    }
+
+    /// The name the Export Preset dialog suggests, or `None` when no preset
+    /// is selected (`exportPreset` returns).
+    pub fn export_preset_name(&self) -> Option<String> {
+        match self {
+            Library::Mock(panel) => panel.export_preset_name(),
+            Library::Db { panel, .. } => panel.export_preset_name(),
+        }
+    }
+
+    /// `exportPreset` once the dialog has a path.
+    pub fn export_preset(&mut self, path: &std::path::Path) -> std::io::Result<()> {
+        match self {
+            Library::Mock(panel) => panel.export_preset(path),
+            Library::Db { panel, .. } => panel.export_preset(path),
+        }
+    }
+
+    /// `saveAsPreset` once the dialog is accepted: `insertPreset` and
+    /// `PresetChangedEvent`.
+    pub fn save_preset(&mut self, name: &str, xml: &str) {
+        use caspar_panel_library::{LibraryEvent, LibraryViewModel, PresetModel};
+        let preset = PresetModel {
+            id: 0,
+            name: name.to_string(),
+            value: xml.to_string(),
+        };
+        match self {
+            Library::Mock(panel) => {
+                panel.view_model_mut().insert_preset(preset);
+                panel.view_model_mut().fire(LibraryEvent::PresetChanged);
+            }
+            Library::Db { panel, .. } => {
+                panel.view_model_mut().insert_preset(preset);
+                panel.view_model_mut().fire(LibraryEvent::PresetChanged);
+            }
         }
     }
 
@@ -114,23 +212,32 @@ impl Library {
         }
     }
 
-    /// One frame's events: the bus with a database, the mock's queue without.
-    pub fn pump(&mut self, services: Option<&Services>) {
+    /// One frame's events: the bus with a database, the mock's queue
+    /// without. Returns what the Library asked of the other panels, oldest
+    /// first.
+    pub fn pump(&mut self, services: Option<&Services>) -> Vec<LibraryRequest> {
         match (self, services) {
             (
                 Library::Db {
                     panel,
                     bus,
                     devices,
+                    requests,
                 },
                 Some(services),
             ) => {
                 caspar_panel_library::bridge::pump(panel, &services.core.events, bus, devices);
+                requests
+                    .drain()
+                    .iter()
+                    .filter_map(LibraryRequest::from_event)
+                    .collect()
             }
-            (Library::Mock(panel), _) => {
-                MockViewModel::deliver(panel);
-            }
-            (Library::Db { .. }, None) => {}
+            (Library::Mock(panel), _) => MockViewModel::deliver(panel)
+                .iter()
+                .filter_map(LibraryRequest::from_panel)
+                .collect(),
+            (Library::Db { .. }, None) => Vec::new(),
         }
     }
 }
@@ -294,6 +401,11 @@ impl HostedPanels {
             sheets: Some(hosted.sheets.inspector_link()),
         };
         hosted.inspector.link(links);
+        // Presenter View's Serve starts the Sheets cache server, which
+        // serves the live run sheet.
+        if let Some(run_sheet) = &hosted.media.run_sheet {
+            run_sheet.attach(hosted.sheets.run_sheet_link());
+        }
         crate::settings_services::appearance::startup(config, &mut hosted);
         hosted
     }
@@ -416,6 +528,30 @@ impl HostedPanels {
             .extend(events.into_iter().map(|e| (Some(tab), e)));
     }
 
+    /// Carries out what the Library asked: rows and presets into the
+    /// rundown, template data and the filter to the Inspector. Stored data
+    /// dropped on a template row in the rundown goes to the Inspector too.
+    pub fn library_requests(&mut self, requests: Vec<LibraryRequest>) {
+        for request in requests {
+            match request {
+                LibraryRequest::Item(model) => self.rundown.model.add_library_item(&model),
+                LibraryRequest::Preset(xml) => self
+                    .rundown
+                    .model
+                    .handle_event(&caspar_core::events::AddPresetItemEvent::new(xml).into()),
+                LibraryRequest::TemplateData { value, stored_data } => {
+                    self.inspector.add_template_data(value, stored_data)
+                }
+                LibraryRequest::FilterChanged(filter) => {
+                    self.inspector.library_filter_changed(filter)
+                }
+            }
+        }
+        for value in self.rundown.model.take_template_data() {
+            self.inspector.add_template_data(value, true);
+        }
+    }
+
     /// What the Inspector, Simple Mode, time triggers and the Shotbox fired
     /// since the last call ([`crate::host::ops::OpsHost::take_playout`],
     /// [`crate::host::inspector::InspectorHosting::take_playout_requests`]),
@@ -486,6 +622,41 @@ impl HostedPanels {
         status
     }
 
+    /// `RundownMovieWidget::setFrozen`: the row's badge, the channel in
+    /// `FrozenOutputs` (the Server Status flash), and when it froze the
+    /// status line to show (8 s, error).
+    pub fn frozen(
+        &mut self,
+        tab: caspar_rundown_tabs::TabId,
+        item: caspar_rundown::ItemId,
+        device: &str,
+        channel: i32,
+        on: bool,
+    ) -> Option<Statusbar> {
+        self.rundown.model.set_frozen(tab, item, on);
+        if let Ok(mut outputs) = caspar_preview::frozen_outputs::FrozenOutputs::instance().lock() {
+            outputs.report(frozen_source(tab, item), device, channel, on);
+        }
+        if !on {
+            return None;
+        }
+        let rundown = self.rundown.model.rundown_of(tab)?;
+        let shown = rundown.tree().get(item).map(|node| {
+            if node.item.label.is_empty() {
+                node.item.name.clone()
+            } else {
+                node.item.label.clone()
+            }
+        })?;
+        Some(Statusbar {
+            message: format!(
+                "FROZEN: {shown} on {device} channel {channel} has not moved for three seconds"
+            ),
+            timeout: 8000,
+            is_error: true,
+        })
+    }
+
     /// Moves what the panels produced since the last frame to where it goes:
     /// the rundown's effects to the activity, log and status panels, and the
     /// Library's events back to the Library.
@@ -497,12 +668,20 @@ impl HostedPanels {
         let now_ms = now.timestamp_millis();
         let time = clock_text(now);
         let mut status = Vec::new();
-        self.library.pump(services);
+        let requests = self.library.pump(services);
         let (channel, videolayer) = self.library.drop_target();
         self.rundown.model.set_library_drop(channel, videolayer);
+        self.library_requests(requests);
         self.media.pump(&self.rundown.model);
         let messages = self.rundown.model.take_messages();
         self.play(services);
+        for (tab, gone) in self.rundown.model.take_gone_frozen() {
+            if let Ok(mut outputs) =
+                caspar_preview::frozen_outputs::FrozenOutputs::instance().lock()
+            {
+                outputs.forget(frozen_source(tab, gone));
+            }
+        }
         let events = std::mem::take(&mut self.onair_events);
         while let Ok(response) = self.http_responses.try_recv() {
             self.http_log.log.response(
@@ -513,9 +692,7 @@ impl HostedPanels {
                 &response.body,
             );
         }
-        for text in messages {
-            status.push(StatusMessage::timed(text, 3000));
-        }
+        status.extend(messages);
         let mut effects = Vec::new();
         for (tab, event) in events {
             use caspar_onair::{Event, Output};
@@ -536,6 +713,17 @@ impl HostedPanels {
                         },
                         now_ms,
                     )
+                }
+                Event::Item(Output::Frozen {
+                    item,
+                    device,
+                    channel,
+                    on,
+                }) => {
+                    let shown = tab.and_then(|tab| self.frozen(tab, item, &device, channel, on));
+                    if let Some(event) = shown {
+                        self.status_bar.model.message(&event, &time, now_ms);
+                    }
                 }
                 Event::Item(Output::MovieProgress { item, update }) => {
                     let rundown = tab.and_then(|tab| self.rundown.model.rundown_of(tab));
@@ -1053,6 +1241,12 @@ impl PerformanceHost for PerformanceHostOf<'_, '_> {
     }
 }
 
+/// The row's key in `FrozenOutputs` (the original's widget pointer): its tab
+/// and its id together, as ids are only unique within a tab.
+fn frozen_source(tab: caspar_rundown_tabs::TabId, item: caspar_rundown::ItemId) -> u64 {
+    (tab.0 << 40) ^ item.raw()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1060,6 +1254,52 @@ mod tests {
 
     fn shell() -> Shell {
         Shell::new(Config::schema_defaults(), false)
+    }
+
+    #[test]
+    fn a_frozen_clip_shows_its_badge_flashes_its_channel_and_says_so() {
+        use caspar_panel_rundown::RundownViewModel;
+        use caspar_preview::frozen_outputs::FrozenOutputs;
+        let shell = shell();
+        let mut hosted = HostedPanels::new(&shell.config, None, false);
+        hosted.rundown.model = crate::rundown_vm::CoreRundownVm::demo();
+        let tab = hosted.rundown.model.active_tab().unwrap();
+        let first = hosted.rundown.model.rundown().tree().top_level()[0];
+        let label = hosted
+            .rundown
+            .model
+            .rundown()
+            .tree()
+            .item(first)
+            .label
+            .clone();
+        // A server name no other test uses: the table is the process's.
+        let event = hosted.frozen(tab, first, "Frozen Test", 3, true).unwrap();
+        assert_eq!(
+            event.message,
+            format!("FROZEN: {label} on Frozen Test channel 3 has not moved for three seconds")
+        );
+        assert_eq!((event.timeout, event.is_error), (8000, true));
+        assert!(FrozenOutputs::instance()
+            .lock()
+            .unwrap()
+            .is_frozen("Frozen Test", 3));
+        let row = |hosted: &HostedPanels| {
+            let view = hosted.rundown.model.view();
+            view.panes[0].tabs[0]
+                .items
+                .iter()
+                .find(|i| i.id.0 == first.raw())
+                .map(|i| i.frozen)
+        };
+        assert_eq!(row(&hosted), Some(true));
+
+        assert!(hosted.frozen(tab, first, "Frozen Test", 3, false).is_none());
+        assert!(!FrozenOutputs::instance()
+            .lock()
+            .unwrap()
+            .is_frozen("Frozen Test", 3));
+        assert_eq!(row(&hosted), Some(false));
     }
 
     fn host<'a>(shell: &'a mut Shell, timed: &'a mut TimedLocks, ms: i64) -> ShellHost<'a> {
@@ -1190,6 +1430,82 @@ mod tests {
         // is a no-op, not a status-bar note.
         h.connect("Nowhere");
         assert!(s.status.is_empty(), "{:?}", s.status);
+    }
+
+    fn labels(panels: &HostedPanels) -> Vec<String> {
+        let r = panels.rundown.model.rundown();
+        r.tree()
+            .top_level()
+            .iter()
+            .map(|&id| r.tree().item(id).label.clone())
+            .collect()
+    }
+
+    /// A double click in the Library adds a rundown row (`AddRudnownItemEvent`),
+    /// on a preset pastes the preset (`AddPresetItemEvent`), without a database.
+    #[test]
+    fn library_double_clicks_reach_the_rundown() {
+        use caspar_panel_library::{Page, PresetModel};
+        let mut panels = HostedPanels::new(&Config::schema_defaults(), None, false);
+        let Library::Mock(panel) = &mut panels.library else {
+            panic!("no database: the mock Library")
+        };
+        panel.view_model_mut().presets.push(PresetModel {
+            id: 1,
+            name: "Opener".into(),
+            value: "<items><item><type>STILL</type><label>logo</label></item></items>".into(),
+        });
+        panel.load_library();
+        MockViewModel::deliver(panel);
+        // Tools > Video, the first row under the first category.
+        let video = (0..panel.tree(Page::Tools).rows.len())
+            .find(|&r| panel.tree(Page::Tools).rows[r].text(0) == "Video")
+            .expect("Video tool");
+        panel.double_click(Page::Tools, video);
+        panel.double_click(Page::Preset, 0);
+        panels.pump(chrono::Local::now(), None);
+        assert_eq!(labels(&panels), ["Video", "logo"]);
+    }
+
+    /// With a database, rows and presets reach the tabs through the window's
+    /// own bus subscription (`App::rundown_tabs` hands every event to
+    /// `CoreRundownVm::handle_event`), not through the Library's: each lands
+    /// once.
+    #[test]
+    fn library_requests_go_through_the_bus_with_a_database() {
+        use caspar_core::events::{AddPresetItemEvent, AddRundownItemEvent, AddTemplateDataEvent};
+        let services =
+            Services::start(&caspar_core::client::DatabaseSource::Memory).expect("database");
+        let mut panels = HostedPanels::new(&Config::schema_defaults(), Some(&services), false);
+        panels.pump(chrono::Local::now(), Some(&services));
+        let mut window_bus = services.core.events.subscribe();
+        let events = &services.core.events;
+        events.fire(AddRundownItemEvent::new(
+            caspar_panel_library::LibraryModel::new(
+                0,
+                "AMB",
+                "AMB",
+                "Studio",
+                "MOVIE",
+                0,
+                "00:00:10:00",
+            ),
+        ));
+        events.fire(AddPresetItemEvent::new(
+            "<items><item><type>STILL</type><label>logo</label></item></items>".to_string(),
+        ));
+        events.fire(AddTemplateDataEvent::new("weather", true));
+        panels.pump(chrono::Local::now(), Some(&services));
+        assert!(
+            labels(&panels).is_empty(),
+            "the Library's path adds no rows"
+        );
+        for event in window_bus.drain() {
+            panels.rundown.model.handle_event(&event);
+        }
+        assert_eq!(labels(&panels), ["AMB", "logo"]);
+        panels.pump(chrono::Local::now(), Some(&services));
+        assert_eq!(labels(&panels).len(), 2);
     }
 
     #[test]

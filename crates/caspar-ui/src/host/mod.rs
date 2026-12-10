@@ -12,6 +12,7 @@ pub mod library_style;
 pub mod live_run_sheet;
 pub mod main_menu;
 pub mod ops;
+pub mod presets;
 pub mod preview;
 pub mod repository;
 pub mod rundown_file;

@@ -4,7 +4,7 @@
 //!
 //! ```text
 //! FIXTURE=tests/visual/library/fixture.sql \
-//!   cargo run -p caspar-ui --example visual_library -- \
+//!   cargo run -p caspar-visual-library -- \
 //!   <db> <theme> <out-dir> <width> <height> <name>:<state>...
 //! ```
 //!
@@ -270,7 +270,7 @@ fn main() -> eframe::Result {
         Box::new(move |cc| {
             cc.egui_ctx.set_fonts(theme::fonts());
             theme::apply(&cc.egui_ctx, theme, 12.0);
-            egui_extras::install_image_loaders(&cc.egui_ctx);
+            caspar_ui::install_image_loaders(&cc.egui_ctx);
             Ok(Box::new(App {
                 theme,
                 library,

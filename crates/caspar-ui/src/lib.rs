@@ -14,6 +14,7 @@ pub mod appearance;
 pub mod color;
 pub mod config;
 pub mod dock;
+pub mod frame_stats;
 pub mod gpi;
 pub mod host;
 pub mod hosted;
@@ -25,6 +26,7 @@ pub mod onair_host;
 pub mod panel_guard;
 pub mod panels;
 pub mod remote;
+pub mod repaint;
 pub mod rundown_host;
 pub mod rundown_vm;
 pub mod server_status_feed;
@@ -40,3 +42,9 @@ pub mod theme;
 pub mod window;
 
 pub use app::{run, CasparApp, Options};
+
+/// Installs the image loaders the shell uses (PNG icons in the panels), for
+/// tools that draw panels outside the window, such as `tests/visual`.
+pub fn install_image_loaders(ctx: &eframe::egui::Context) {
+    egui_extras::install_image_loaders(ctx);
+}

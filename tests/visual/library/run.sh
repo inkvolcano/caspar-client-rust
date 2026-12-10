@@ -49,7 +49,7 @@ render() { # side theme shots...
     if [ "$side" = cpp ]; then
         HOME="$WORK/home-cpp" "$harness" "$db" "$theme" "$OUT/cpp" $W $H $(shots "$theme" "$@")
     else
-        HOME="$WORK/home-rust" "$ROOT/target/debug/examples/visual_library" "$db" "$theme" "$WORK/rust" $W $H $(shots "$theme" "$@")
+        HOME="$WORK/home-rust" "$ROOT/target/debug/caspar-visual-library" "$db" "$theme" "$WORK/rust" $W $H $(shots "$theme" "$@")
     fi >/dev/null
 }
 
@@ -62,7 +62,7 @@ if [ "${RUST_ONLY:-0}" != 1 ]; then
     git -C "$CLIENT" rev-parse HEAD >"$OUT/cpp/ORIGINAL_COMMIT"
 fi
 
-(cd "$ROOT" && cargo build -q -p caspar-ui --example visual_library)
+(cd "$ROOT" && cargo build -q -p caspar-visual-library)
 mkdir -p "$WORK/home-rust"
 render rust Flat "${flat[@]}"
 render rust Curve "${other[@]}"

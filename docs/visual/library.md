@@ -26,7 +26,7 @@ RUST_ONLY=1 tests/visual/library/run.sh /tmp/casparcg-client   # Rust side only,
   client's own code. Each state is set through the widgets' own signals
   (`returnPressed`, `itemPressed`, `QToolBox::setCurrentIndex`) and grabbed
   with `QWidget::grab`. Pinned commit: `library/cpp/ORIGINAL_COMMIT`.
-- **Rust:** `cargo run -p caspar-ui --example visual_library` draws the
+- **Rust:** `tests/visual/library` (`cargo run -p caspar-visual-library`) draws the
   Library the way `hosted::Library` puts it in the window (one-tab dock with
   the shell's dock style, theme colours from `host::library_style`, the ≡
   menu in the tab bar) and the Action panel as `HostedAction` does, then
