@@ -883,6 +883,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "caspar-onair"
+version = "0.1.0"
+dependencies = [
+ "caspar-amcp",
+ "caspar-common",
+ "caspar-core",
+ "caspar-db",
+ "caspar-playout",
+ "caspar-rundown",
+ "chrono",
+ "tempfile",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "caspar-ops"
 version = "0.1.0"
 dependencies = [

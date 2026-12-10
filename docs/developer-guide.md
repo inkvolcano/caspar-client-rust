@@ -101,6 +101,7 @@ merge wave and wins where the two disagree.
 | `caspar-commands` | `Core/Commands` | in progress | 45 command types and their XML. |
 | `caspar-core` | `Core/` managers and events | in progress | Event bus; replaces `deps.rs` stand-ins with the real crates (item 27). |
 | `caspar-rundown` | logic in `Widgets/Rundown` | in progress | Autoplay, nested groups, timing, undo, without widgets. |
+| `caspar-onair` | `Widgets/Utils/ItemScheduler`, `AutoLoopController`, the widgets' device calls | in progress | Plays rundown items on the servers: `Player` (no clock, no sockets) and `OnAir` (tokio, real devices). Timers fire in Qt's order; see its DIFFERENCES.md. |
 | `caspar-panel-*` | `Widgets/<panel>` | in progress | One crate per panel: inspector, library, rundown, status, settings. |
 | `caspar-preview`, `caspar-sheets`, `caspar-ops`, `caspar-updater` | Live/Preview, Sheets, Simple Mode, updates | in progress | |
 | `caspar-push` | `Push/` | in progress | The push/assignments tool, a second binary. |

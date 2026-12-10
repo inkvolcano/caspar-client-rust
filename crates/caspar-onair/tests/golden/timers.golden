@@ -1,0 +1,70 @@
+case a zero delay fires after the slot, in the order scheduled
+100 play 3
+100 play 1
+100 play 2
+case scheduling again moves an item behind the others
+100 play 2
+100 play 1
+case the earlier deadline goes first whatever the order scheduled
+200 play 2
+300 play 3
+400 play 1
+case stop comes a duration after the play, counted from the schedule
+100 play 2
+300 play 1
+300 stop 2
+600 stop 1
+case scheduling again drops the stop that was waiting
+100 play 1
+200 play 1
+case cancel stops play, stop and update
+250 play 2
+case an update leaves play and stop alone, and a play cancels the update
+200 update 1
+300 play 2
+400 play 1
+600 stop 1
+case an update scheduled twice fires once
+250 update 1
+case frames at 25 and at the 29 that 29.97 arrives as
+300 update 3
+1100 play 1
+1150 play 2
+2100 stop 1
+case frames with no frame rate fire at once and never stop
+100 play 1
+100 update 1
+case delay in frames, duration in milliseconds
+1100 play 1
+1500 stop 1
+case an auto-loop counts down once a second and fires at zero
+100 countdown 1 2
+1050 countdown 1 1
+2000 loopfire 1
+2000 countdown 1 2
+2950 countdown 1 1
+3950 loopfire 1
+3950 countdown 1 2
+case stopping a loop ends it, and stopping it again says nothing
+100 countdown 1 3
+1050 countdown 1 2
+1400 loopend 1
+case restarting a loop starts its second over
+100 countdown 1 2
+700 countdown 1 2
+1650 countdown 1 1
+2650 loopfire 1
+2650 countdown 1 2
+case a loop delay below one second is one second
+100 countdown 1 1
+1150 loopfire 1
+1150 countdown 1 1
+2150 loopfire 1
+2150 countdown 1 1
+case two loops tick in the order they were started
+100 countdown 2 1
+100 countdown 1 1
+1150 loopfire 2
+1150 countdown 2 1
+1150 loopfire 1
+1150 countdown 1 1
