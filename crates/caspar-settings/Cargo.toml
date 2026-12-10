@@ -15,7 +15,7 @@ plist = "1"
 [target.'cfg(windows)'.dependencies]
 # The user profile folder, which QDir::homePath() asks Windows for first.
 dirs = { workspace = true }
-winreg = "0.55"
+winreg = "0.56"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 core-foundation = "0.10"

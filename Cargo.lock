@@ -4993,7 +4993,7 @@ dependencies = [
  "socket2",
  "tokio",
  "unicode-segmentation",
- "winreg 0.55.0",
+ "winreg",
 ]
 
 [[package]]
@@ -5398,7 +5398,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.4.15",
- "windows-sys 0.52.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
