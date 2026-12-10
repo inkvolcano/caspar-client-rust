@@ -6,7 +6,9 @@ mod common;
 use caspar_onair::{Event, Output, Player};
 use caspar_playout::control::stop_auto_loops::StopAutoLoopsItem;
 use caspar_playout::control::ItemBase;
-use caspar_rundown::{ActionSource, Effect, Item, ItemId, PlayoutType, Rundown, TriggerBanks};
+use caspar_rundown::{
+    ActionSource, Effect, Item, ItemId, PasteOptions, Place, PlayoutType, Rundown, TriggerBanks,
+};
 use common::*;
 
 type Timeline = Vec<(u64, String)>;
@@ -321,6 +323,62 @@ fn a_row_that_is_removed_takes_its_timers_with_it() {
         stage.take_sent(),
         timeline(&[(500, "main: PLAY 1-10 \"b\" CUT 0 Linear RIGHT   ")])
     );
+}
+
+/// A drag that moves rows pastes copies at the drop and then removes the
+/// dragged rows. The removed row's loop must not keep playing.
+#[test]
+fn a_row_moved_by_drag_takes_its_auto_loop_with_it() {
+    let mut stage = Stage::new(FakeEnv::new());
+    let a = stage.add(
+        None,
+        movie("a", |c| {
+            c.auto_loop = true;
+            c.auto_loop_delay = 2;
+        }),
+    );
+    stage.add(None, movie("b", |_| {}));
+    stage.press(PlayoutType::PlayNow, a);
+    stage.run_until(1000);
+    assert!(stage.player.engine().auto_loop_active(a));
+
+    let rundown = stage.player.rundown_mut();
+    rundown.select(Some(a), &[a]);
+    let clip = rundown.copy_selected_items();
+    let dragged = rundown.selected().to_vec();
+    rundown.paste(&clip.items, Place::AfterCurrent, PasteOptions::default());
+    rundown.remove_dragged_rows(&dragged);
+    let events = stage.player.settle(&FakeHost, &stage.env, 1000);
+    assert!(events.contains(&Event::Rundown(Effect::StructureChanged)));
+    assert!(!stage.player.engine().contains(a));
+
+    stage.run_until(20_000);
+    assert_eq!(
+        stage.take_sent(),
+        timeline(&[(0, &format!("main: {PLAY_A}"))])
+    );
+    assert_eq!(stage.player.next_deadline(), None);
+}
+
+/// Reload and Versions Put Back empty the rundown with `remove_all_items`.
+/// A Duration STOP that was waiting must not fire afterwards.
+#[test]
+fn removing_all_items_drops_a_pending_duration_stop() {
+    let mut stage = Stage::new(FakeEnv::new());
+    let a = stage.add(None, movie("a", |c| c.duration = 500));
+    stage.press(PlayoutType::Play, a);
+    stage.run_until(100);
+    stage.player.rundown_mut().remove_all_items();
+    let events = stage.player.settle(&FakeHost, &stage.env, 100);
+    assert!(events.contains(&Event::Rundown(Effect::StructureChanged)));
+    assert!(!stage.player.engine().contains(a));
+
+    stage.run_until(5000);
+    assert_eq!(
+        stage.take_sent(),
+        timeline(&[(0, &format!("main: {PLAY_A}"))])
+    );
+    assert_eq!(stage.player.next_deadline(), None);
 }
 
 #[test]

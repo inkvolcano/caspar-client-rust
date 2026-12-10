@@ -361,13 +361,16 @@ impl<C: RundownCommand> Rundown<C> {
         }
     }
 
-    /// `RundownTreeBaseWidget::removeAllItems`.
+    /// `RundownTreeBaseWidget::removeAllItems`. Used by Reload, Versions
+    /// Put Back, tab close and undo restore. `StructureChanged` goes out so
+    /// on-air drops the removed rows' timers and auto-loops.
     pub fn remove_all_items(&mut self) {
         for id in self.tree.top_level().to_vec() {
             self.destroy(id);
         }
         self.current = None;
         self.selected.clear();
+        self.effects.push(Effect::StructureChanged);
     }
 
     // ----- undo -----
@@ -513,8 +516,8 @@ impl<C: RundownCommand> Rundown<C> {
         }
         self.register_banks_after_restore();
 
+        // `remove_all_items` has pushed `StructureChanged`.
         self.restoring = false;
-        self.effects.push(Effect::StructureChanged);
     }
 
     /// Bank assignments come back from the commands of the rebuilt rows. The

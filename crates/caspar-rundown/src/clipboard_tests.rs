@@ -405,7 +405,10 @@ fn a_drop_that_moves_removes_the_dragged_rows_where_they_came_from() {
     pick(&mut to, "z");
     to.paste(&clip.items, Place::AfterCurrent, plain());
     assert_eq!(to.last_paste_count(), 2);
+    from.take_effects();
     from.remove_dragged_rows(&dragged);
     assert_eq!(outline(&from), "c");
     assert_eq!(outline(&to), "z a G[b]");
+    // On-air drops the removed rows' timers and loops on this.
+    assert!(from.take_effects().contains(&Effect::StructureChanged));
 }
