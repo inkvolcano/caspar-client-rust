@@ -26,6 +26,16 @@ updates:
         patterns: ["*"]
         exclude-patterns: ["egui", "egui_*", "eframe", "epaint", "emath", "ecolor", "sha1", "sha2", "md-5", "digest", "tungstenite", "tokio-tungstenite"]
         update-types: [minor, patch]
+    # A new sha1/sha2/md-5 line is bumped by hand, together with
+    # tokio-tungstenite once it uses that line: alone it brings back a second
+    # digest stack, which CI would not notice (deny.toml allows duplicates).
+    ignore:
+      - dependency-name: sha1
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: sha2
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: md-5
+        update-types: [version-update:semver-major, version-update:semver-minor]
   # The fuzz crate has its own lockfile (cargo fuzz builds it on nightly).
   - package-ecosystem: cargo
     directory: /fuzz

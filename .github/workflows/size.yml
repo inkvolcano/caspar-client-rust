@@ -9,10 +9,10 @@
 #   over the budget;
 # * writes the sizes (client, Template Push, the Linux .deb, a Windows zip of
 #   the two exes) to the job summary;
-# * lists the C++ client's latest release assets beside them, read with the
-#   ORACLE_SOURCE_TOKEN secret (the same read token oracle.yml uses for the
-#   original's repository); without it that table says so and the job still
-#   passes.
+# * lists the C++ client's last release's assets beside them (from
+#   inkvolcano/casparcg-builds, read with ORACLE_SOURCE_TOKEN when that
+#   repository is private); if it cannot be read the table says so and the
+#   job still passes.
 #
 # On pull requests that change dependencies or the build profile, weekly, and
 # by hand. The perf gates on every pull request already check the size of the
@@ -30,6 +30,9 @@ on:
       - "tools/size/**"
       - "crates/caspar-perf-gates/**"
       - ".github/workflows/size.yml"
+      - "packaging/reproducible-env.sh"
+      - "packaging/macos/package.sh"
+      - "packaging/push/make-app.sh"
   schedule:
     - cron: "17 4 * * 1"
   workflow_dispatch:
@@ -41,12 +44,10 @@ concurrency:
 permissions:
   contents: read
 
+# The release size settings (fat LTO, one codegen unit) come from
+# packaging/reproducible-env.sh in each job, as in the release jobs.
 env:
   CARGO_INCREMENTAL: 0
-  # The release size settings, as packaging/reproducible-env.sh sets them for
-  # the release jobs and the reproducibility check: keep the two the same.
-  CARGO_PROFILE_RELEASE_LTO: fat
-  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1"
 
 jobs:
   linux:
@@ -62,6 +63,8 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q libasound2-dev libwebkit2gtk-4.1-dev
+      - name: Release environment
+        run: packaging/reproducible-env.sh >> "$GITHUB_ENV"
       # Three invocations, as release-unix.yml builds them: one cargo run
       # would unify the features of all three and measure something else.
       - name: Build
@@ -70,6 +73,7 @@ jobs:
           cargo build --release --locked -p caspar-push
           cargo build --release --locked -p caspar-perf-gates
       - name: Sizes
+        shell: bash
         run: |
           {
             echo "## Linux x86-64"
@@ -93,10 +97,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: size-windows
-      - name: Build
+      - name: Release environment
         shell: bash
         env:
           RUSTFLAGS: -C target-feature=+crt-static
+        run: packaging/reproducible-env.sh >> "$GITHUB_ENV"
+      - name: Build
+        shell: bash
         run: |
           cargo build --release --locked -p caspar-client --features release
           cargo build --release --locked -p caspar-push
@@ -112,7 +119,8 @@ jobs:
             "## Windows x86-64", '```',
             ("client exe      {0,12} {1,8:N1} MiB" -f $client, ($client / 1MB)),
             ("template push   {0,12} {1,8:N1} MiB" -f $push, ($push / 1MB)),
-            ("zip of the two  {0,12} {1,8:N1} MiB" -f $zip, ($zip / 1MB)),
+            ("zip of the exes {0,12} {1,8:N1} MiB" -f $zip, ($zip / 1MB)),
+            "(the release zip also carries the NDI runtime DLL, the licence and the notices)",
             '```')
           $lines | Tee-Object -Append -FilePath $env:GITHUB_STEP_SUMMARY
       - name: Size gate
@@ -135,12 +143,17 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: size-macos
+      - name: Release environment
+        run: packaging/reproducible-env.sh >> "$GITHUB_ENV"
       - name: Build
         run: |
           cargo build --release --locked -p caspar-client --features release
           cargo build --release --locked -p caspar-push
           cargo build --release --locked -p caspar-perf-gates
+      # Stripped as packaging/macos/package.sh and push/make-app.sh strip
+      # the app's binaries.
       - name: Sizes
+        shell: bash
         run: |
           cp target/release/caspar-client client && strip -S -x client
           cp target/release/caspar-push push && strip -S -x push
@@ -159,23 +172,31 @@ jobs:
       - if: always()
         run: cat gate.md >> "$GITHUB_STEP_SUMMARY" || true
 
+  # The C++ client's last release: both clients publish to
+  # inkvolcano/casparcg-builds (packaging/README.md), so pick the newest
+  # release there whose build number is at most LAST_CPP_BUILD
+  # (crates/caspar-ui/src/shell.rs); later ones are Rust builds.
   cpp-packages:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - name: C++ client release assets
         env:
-          GH_TOKEN: ${{ secrets.ORACLE_SOURCE_TOKEN }}
+          GH_TOKEN: ${{ secrets.ORACLE_SOURCE_TOKEN || github.token }}
         run: |
+          last=$(sed -n 's/^ *pub const LAST_CPP_BUILD: [^=]*= *\([0-9]*\);.*/\1/p' crates/caspar-ui/src/shell.rs)
           {
-            echo "## C++ client, latest release"
-            if [ -z "$GH_TOKEN" ]; then
-              echo "No ORACLE_SOURCE_TOKEN secret: the original's releases were not read."
-            elif gh api repos/inkvolcano/casparcg-client/releases/latest > release.json 2>/dev/null; then
-              echo "$(jq -r .tag_name release.json)"
-              echo '```'
-              jq -r '.assets[] | "\(.name)\t\(.size)\t\(.size / 1048576 * 10 | floor / 10) MiB"' release.json | column -t -s $'\t'
-              echo '```'
+            echo "## C++ client, last release (build $last or older)"
+            if gh api "repos/inkvolcano/casparcg-builds/releases?per_page=100" > releases.json 2>/dev/null; then
+              jq -r --argjson last "${last:-0}" '
+                [ .[] | . as $r
+                  | (try ($r.tag_name | capture("-(?<b>[0-9]+)$") | .b | tonumber) catch null) as $b
+                  | select($b != null and $b <= $last) | $r + {build: $b} ]
+                | sort_by(.build) | last
+                | if . == null then "No release with a build number at or below \($last)."
+                  else "\(.tag_name)\n```\n" + ([.assets[] | "\(.name)  \(.size)  \((.size / 104857.6 | floor) / 10) MiB"] | join("\n")) + "\n```" end
+              ' releases.json
             else
-              echo "The original's latest release could not be read with ORACLE_SOURCE_TOKEN."
+              echo "inkvolcano/casparcg-builds could not be read (set ORACLE_SOURCE_TOKEN if it is private)."
             fi
           } >> "$GITHUB_STEP_SUMMARY"

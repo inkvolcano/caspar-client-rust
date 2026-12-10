@@ -9,9 +9,13 @@
 # packaging/linux/make-deb.sh (with a placeholder notices file, which is a few
 # hundred kB smaller than the real one). Sizes are in bytes.
 #
-# The perf gates (caspar-perf-gates, gate "release-binary-size") read the JSON;
-# docs/binary-size.md has the table against the C++ packages.
+# out.json is optional, for anyone who wants the figures as data; nothing in
+# the repository reads it. The perf gates measure the binary themselves
+# (caspar-perf-gates `size` workload, gate client_binary_mib). See
+# docs/binary-size.md.
 set -euo pipefail
+# bc prints a decimal point; printf would read it by the locale.
+export LC_ALL=C
 
 CLIENT="${1:?usage: report.sh <client-binary> <push-binary> [out.json]}"
 PUSH="${2:?push binary missing}"

@@ -145,8 +145,11 @@ minor and patch updates of all crates, one for the egui family (egui,
 eframe, egui_extras and egui's support crates, any update type),
 one for the fuzz crate's own lockfile, and one for GitHub Actions. Major
 updates outside egui come one PR per crate. The digest family (`sha1`,
-`sha2`, `md-5`, `digest`) and tungstenite form a third group, because
-tungstenite picks the `sha1` line and a split leaves two digest stacks. An egui PR is a port: follow
+`sha2`, `md-5`, `digest`) and tungstenite form a third group for patch
+updates, and a new minor or major line of `sha1`, `sha2` or `md-5` is
+ignored: tungstenite picks the `sha1` line, so bump the three by hand together
+with tokio-tungstenite once it has moved, or the tree carries two digest
+stacks (which CI would not notice: `deny.toml` allows duplicates). An egui PR is a port: follow
 [upgrading-egui.md](upgrading-egui.md).
 
 The workspace declares its minimum supported Rust in the root `Cargo.toml`

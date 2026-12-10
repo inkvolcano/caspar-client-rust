@@ -32,9 +32,11 @@ So a release is about 16 % smaller than before (client 46.7 → 39.1 MiB, deb
 
 Windows and macOS: the `Binary size` workflow (`.github/workflows/size.yml`)
 builds the same release feature set with the same settings on both and puts
-the figures (Windows: the two exes and a zip of them; macOS: the two binaries
-stripped of local symbols) in its job summary, next to the C++ client's latest
-release assets.
+the figures in its job summary (Windows: the two exes and a zip of just the
+exes, while the release zip also carries the NDI runtime DLL, the licence
+and the notices; macOS: the two binaries stripped with `strip -S -x`, as
+`packaging/macos/package.sh` and `packaging/push/make-app.sh` strip the
+app's binaries), next to the C++ client's last release's assets.
 
 ### Against the C++ packages
 
@@ -44,13 +46,16 @@ The C++ client's packages are not comparable file for file:
   VLC, GStreamer and Boost packages (installed separately, well over 100 MiB);
   the Rust deb carries everything it needs except GTK/WebKitGTK and ALSA;
 * the C++ Windows zip carries the Qt DLLs, plugins and the VLC libraries next
-  to the exe; the Rust zip is two exes and the notices;
+  to the exe; the Rust zip has the two exes, the NDI runtime DLL (with its
+  licence file when the runtime has one), LICENSE.txt and the notices;
 * the C++ dmg carries the Qt frameworks inside the app bundle.
 
-The `cpp-packages` job of the size workflow lists the C++ release's asset
-sizes (it needs the `ORACLE_SOURCE_TOKEN` secret, as `oracle.yml` does). The
-C++ figures were not readable from the session that wrote this page, so the
-table above has none of its own.
+The `cpp-packages` job of the size workflow lists the asset sizes of the C++
+client's last release: the newest release in inkvolcano/casparcg-builds, where
+both clients publish, whose build number is at most `LAST_CPP_BUILD`
+(`crates/caspar-ui/src/shell.rs`). It reads with `ORACLE_SOURCE_TOKEN` when
+that secret is set. The C++ figures were not readable from the session that
+wrote this page, so the table above has none of its own.
 
 ## What was kept
 
@@ -59,7 +64,8 @@ table above has none of its own.
   by `packaging/reproducible-env.sh`, which the release jobs
   (`release-unix.yml`, `release-windows.yml`, `packaging/linux/build-release.sh`)
   and the reproducibility check (`check-reproducible.sh`) all use, so the
-  check covers what ships. `size.yml` sets the same two. Not in
+  check covers what ships. `size.yml` and `symbols.yml` load them from the
+  same script. Not in
   `[profile.release]`: every test, perf, soak and latency workflow also builds
   `--release`, and would all pay the longer link for nothing. A local
   `cargo build --release` is therefore bigger than the shipped binary; use
