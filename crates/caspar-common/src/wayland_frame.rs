@@ -44,11 +44,6 @@ const TITLE_PX: f32 = 14.0;
 /// The application font's egui family (registered by caspar-ui's theme).
 const TITLE_FONT: &str = "OpenSans-Regular";
 
-/// The C++ window icon, `src/Widgets/Images/CasparCG.png` (512 px, with
-/// transparency), which `MainWindow` and the dialogs set with
-/// `setWindowIcon`.
-pub const WINDOW_ICON: &[u8] = include_bytes!("../assets/CasparCG.png");
-
 /// Qt's default palette: `QPalette::Window`.
 pub const BACKGROUND: Color32 = Color32::from_rgb(0xef, 0xef, 0xef);
 /// `QPalette::WindowText` (active window).
@@ -244,13 +239,22 @@ pub fn cursor(part: Part) -> Option<CursorIcon> {
 
 /// The frame's state between frames: the button pressed (Qt acts on the
 /// release over the same button) and the icon texture.
-#[derive(Default)]
 pub struct Frame {
     pressed: Option<Part>,
+    icon_png: &'static [u8],
     icon: Option<egui::TextureHandle>,
 }
 
 impl Frame {
+    /// A frame showing `icon_png` (the window icon, PNG) in its title bar.
+    pub fn new(icon_png: &'static [u8]) -> Self {
+        Frame {
+            pressed: None,
+            icon_png,
+            icon: None,
+        }
+    }
+
     /// Reserves the frame's strips around everything else and draws it. Call
     /// before any other panel, so the menu bar and the dock sit inside it.
     pub fn show(&mut self, ui: &mut egui::Ui, title: &str) {
@@ -310,7 +314,8 @@ impl Frame {
         };
         let at = |r: Rect| r.translate(whole.min.to_vec2());
         // Window icon.
-        let icon = self.icon.get_or_insert_with(|| load_icon(&ctx));
+        let png = self.icon_png;
+        let icon = self.icon.get_or_insert_with(|| load_icon(&ctx, png));
         let icon_rect = at(Rect::from_min_size(
             Pos2::new(SIDE + BUTTON_SPACING, 4.0),
             Vec2::splat(ICON),
@@ -434,13 +439,11 @@ impl Frame {
     }
 }
 
-/// The window icon at 22 px, scaled down from [`WINDOW_ICON`] by area
+/// The window icon at 22 px, scaled down from the PNG `png` by area
 /// averaging, as `QIcon::paint` scales with `Qt::SmoothTransformation`.
-fn load_icon(ctx: &egui::Context) -> egui::TextureHandle {
+fn load_icon(ctx: &egui::Context, png: &[u8]) -> egui::TextureHandle {
     let size = (ICON * ctx.pixels_per_point()).round().max(1.0) as usize;
-    let image = image::load_from_memory(WINDOW_ICON)
-        .map(|i| i.to_rgba8())
-        .ok();
+    let image = image::load_from_memory(png).map(|i| i.to_rgba8()).ok();
     let pixels = match image {
         Some(source) => area_scale(
             source.as_raw(),
@@ -571,7 +574,7 @@ mod tests {
 
     fn commands_after(button: egui::PointerButton, at: Pos2) -> Vec<ViewportCommand> {
         let ctx = egui::Context::default();
-        let mut frame = Frame::default();
+        let mut frame = Frame::new(&[]);
         let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(1466.0, 983.0));
         let mut commands = Vec::new();
         for pressed in [false, true] {

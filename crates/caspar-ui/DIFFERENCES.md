@@ -29,6 +29,11 @@
 - **Links read on every theme.** The original painted links in Qt's default
   link blue; here they are the theme's accent, lightened or darkened just
   enough to reach WCAG AA on dialogs (`Palette::link`). <!-- difference: ui/links-read-every-theme -->
+- **A ticked check box shows its tick in Light.** The C++ Light style sheet
+  draws `QCheckBox::indicator` white and puts `CheckboxChecked.png`, a white
+  tick, on it, so a ticked box looks empty (C++ known issue 98). Here the tick
+  is drawn in the theme's text colour and reads on the box in every theme.
+  nick chose this on 2026-12-10 (item 391). <!-- difference: ui/light-check-box-tick-shows -->
 - **The dock tab bar grows with the font size.** 22 px at the 12 px default
   (24 in Curve), as the original; at other sizes Qt's font height plus the tab's padding. <!-- difference: ui/dock-tab-bar-grows-font-size -->
 
@@ -86,43 +91,13 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   the rundown's current row (`HostedPanels::ops_playout`). A new target
   changes the row's name and media property but not its duration or
   thumbnail (the Library lookup the row widgets do). <!-- difference: ui/stored-data-drop-template-row-one-undo -->
-- **The rundown's own playout keys, reference images and drops from the
-  Library** still say in the status bar that they wait for the part of the
-  client that does them (`rundown_vm.rs`). Tabs, split view, the clipboard,
-  presets and files are hosted: the model holds a
-  `caspar_rundown_tabs::Workspace` of rundowns whose rows are
-  `caspar_commands::Command`. <!-- difference: ui/rundown-s-own-playout-keys-reference -->
-- **The hosted rundown runs on `caspar_rundown::BasicCommand`** until the
-  real command types (caspar-commands) are joined on. Row colours, which the
-  original keeps on each command, are kept beside the rundown by item
-  (`rundown_vm.rs`). One rundown tab only for now; tabs, split view, file
-  I/O, reference images and drops from the Library say in the status bar
-  that they wait for their port instead of doing nothing. <!-- difference: ui/hosted-rundown-runs-caspar-rundown-basiccommand -->
-- **The Inspector edits what `BasicCommand` carries** while the hosted
-  rundown runs on it: channel, layer, duration, GPI, disabled, bank, auto
-  play, loop, dropdown, note and the gateway fields. Other properties read
-  as unset and are not kept. The same host runs every property once the rows
-  hold caspar-commands' `Command` (`host/inspector.rs` implements `Inspected`
-  for both). The Inspector's Invoke and Update play on the rundown's current
-  row (`HostedPanels::ops_playout`). A new target changes the row's name and media property but <!-- difference: ui/inspector-edits-what-basiccommand-carries-2 -->
-- **The Inspector edits the row's `caspar_commands::Command`**
-  (`host/inspector.rs` implements `Inspected` for it, and still for
-  `caspar_rundown::BasicCommand`). The Inspector's Invoke and Update play on
-  the rundown's current row (`HostedPanels::ops_playout`). Stored data
-  dropped on a template row becomes one undo step ("Edit <item>"); the C++
-  `InspectorUndo` only sees gestures in the Inspector, so there the drop is
-  not undoable. A new target changes the row's name and media property but
-  not yet its duration or thumbnail (the Library lookup the row widgets do).
-  Without a running client there is no event bus, so a Library selection
-  does not reach the Inspector in that mode. <!-- difference: ui/inspector-edits-what-basiccommand-carries -->
+- **Without a running client there is no event bus**, so a Library
+  selection does not reach the Inspector in that mode (the examples). <!-- difference: ui/inspector-edits-what-basiccommand-carries (no test: only the examples run without a client) -->
 - **Stored data added from the Library is one undo step of its own**
   ("Edit <item>"), recorded at once: a double click, a drop on a template row,
   or a drop on the Inspector's template data table. The C++ `InspectorUndo`
   only sees presses and keys in the Inspector, so there the change joined the
   field edit in progress, or was not undoable at all. <!-- difference: ui/stored-data-from-library-one-undo-step -->
-  row (`HostedPanels::ops_playout`). Stored data dropped on a template row
-  becomes one undo step ("Edit <item>"); the C++ `InspectorUndo` only sees
-  gestures in the Inspector, so there the drop is not undoable. <!-- difference: ui/inspector-edits-what-basiccommand-carries -->
 - **Inspector network answers.** The Media line, NDI LIST and the
   expected-row box answer on worker threads and the panel polls them each
   frame; the original's callbacks arrive on the GUI thread instead, with the
@@ -135,6 +110,12 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   shell bundles a FreeSerif symbol subset and Noto Emoji (see
   `assets/fonts/README`); `tests/glyphs.rs` fails if a panel draws a
   character no font has. <!-- difference: ui/symbols-emoji-come-from-bundled-fonts -->
+- **An emoji sequence is drawn whole.** Qt 6.4 takes each character from the
+  first font that has it, so on Linux `🏳️‍🌈`, `❤️‍🔥` and keycaps such as
+  `1️⃣`, whose first character DejaVu Sans or Open Sans has, are drawn as their
+  parts (a white flag and a rainbow). The window draws them as the one colour
+  picture the emoji font has, as browsers and Qt 6.9 do. Which single emoji
+  are colour or black and white is Qt's (`docs/emoji.md`). <!-- difference: ui/emoji-sequence-drawn-whole -->
 - **Server Status without a database.** With one, its process control,
   sheet cache, relay, release checks and per-server listing refresh are the
   running client's (`hosted.rs`), and Connect, Disconnect and the channel
@@ -147,9 +128,6 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   `SettingsBackend` over `caspar_db::Database`; `CoreServices` its `SettingsServices`, real
   for the event bus (status bar, library refresh, auto refresh, OSC output, layout, units, undo
   limit), Test Connection, the relay, template push, the updater, the GPI box and keep-awake. <!-- difference: ui/settings-caspar-panel-settings-dialog-real -->
-  limit) and Test Connection. The relay, template push, updater, GPI box, keep-awake and the
-  rest are the real services in `src/settings_services/`; the settings crate's recording
-  stand-in is no longer used by the window. <!-- difference: ui/settings-caspar-panel-settings-dialog-real -->
 - **Sheets, the web server and the live run sheet are `caspar-sheets`** (`src/settings_services/sheets.rs`).
   One `SheetsServices` (registry, resolver, cache server, live run sheet) is made by `Services`
   and shared with the Sheets panel, as the original's singletons are, so a key or `local` flag
@@ -260,8 +238,6 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   calls `Help::whats_new_on_startup` ten seconds after it is up, as
   `MainWindow` does. <!-- difference: ui/what-s-new-reads-change-list -->
 - **The bug report's about.txt reads the client's facts from Settings**
-  (preview, OGraf, relay, template push and master flags), and the toolkit
-  line names egui instead of Qt. <!-- difference: ui/bug-report-s-about-txt-reads -->
   (preview, OGraf, relay, template push and master flags). The relay's last
   poll is the shell's relay client's (empty before its first poll, as in the
   original), and the toolkit line names egui instead of Qt. <!-- difference: ui/bug-report-s-about-txt-reads -->
@@ -297,12 +273,37 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   order.** `insertRundownItem` placed each one at the anchor's row with paste
   offset 0 after making the previous one current, so they landed reversed.
   Every other place already kept the order. <!-- difference: ui/several-library-rows-dropped-upper-half -->
+- **Several rundown rows dragged before a row, or into a group above its
+  first row, keep their order.** `pasteXml` read the current row again for
+  each pasted row with paste offset 0, and the current row moved down as each
+  one landed above it, so rows A and B dropped before D landed as A,D,B: on
+  both sides of the drop spot. The port keeps them together and in pick
+  order. `oracle/selection` skips these drops. <!-- difference: ui/several-rows-dropped-upper-half -->
+- **A drag inside the rundowns leaves the clipboard alone.** The original
+  started every drag with `copySelectedItems`, so the dragged rows replaced
+  what had been copied or cut, and a Paste after a drag pasted them again.
+  The port's drag carries the rows itself. <!-- difference: ui/drag-leaves-clipboard-alone -->
 - **A linked clone moved by dragging stays linked.** `dropMimeData` pasted
   the moved rows without `preserveCloneLinks`, which cleared their clone
   group ids; a move is not a copy, so the port keeps them. <!-- difference: ui/linked-clone-moved-dragging-stays-linked -->
 - **A drop and the rows it takes from the same rundown are one undo step**
   ("Drag & Drop"), as in the original. A drop from another rundown is one step
   in each of the two rundowns, since each has its own history. <!-- difference: ui/drop-rows-takes-from-same-rundown -->
+- **Rows from another program land as a copy** (`drop_from_other_program`,
+  `src/os_dnd.rs`). Rows dragged in from the C++ client or a second window
+  are pasted where they were aimed, as one undo step, and the program they
+  came from keeps them, as in the original. The original also deleted the
+  rows selected in the rundown dropped on, and a Ctrl drop cloned that
+  rundown's own selection (C++ KI 100, 101); here nothing of the target's is
+  removed and a Ctrl drop is a copy, since rows cannot stay linked to rows
+  in another program. <!-- difference: ui/rows-from-another-program-land-copy -->
+- **Answering another program's drag.** The source is told "copy" wherever
+  the pointer is over the window, from the formats alone; the original asked
+  the widget under the pointer, so a locked rundown showed the "no" cursor
+  before the drop. The drop itself is refused there with the same status
+  message. <!-- difference: ui/other-program-drag-answered-by-formats (no test: needs a second program's drag cursor) -->
+- **On macOS and under Wayland, nothing is dragged between programs yet**
+  (EL-14b in `docs/egui-limits.md`): drags stay inside the window. <!-- difference: ui/no-drag-between-programs-macos-wayland (no test: no backend to test) -->
 
 ## Rundown files (`src/host/rundown_file.rs`, `src/host/workspace_files.rs`)
 
@@ -559,16 +560,8 @@ the servers. What differs:
   runs (`caspar_log::watchdog`). The C++ client has nothing like it; in a
   release build without the variables nothing changes. <!-- difference: ui/frame-watchdog -->
 
-## Linux desktops (`src/file_dialog.rs`, `app::run`; item 390)
+## Linux desktops (`src/file_dialog.rs`; item 390)
 
-- **The X11 WM_CLASS has no instance name.** Qt sets
-  `WM_CLASS = "casparcg-client", "CasparCG Client"` (the executable's name,
-  then the application name). eframe passes the app id to winit as the
-  class with an empty instance, so the Rust window has `"", "casparcg-client"`.
-  The class is the name desktops match to `casparcg-client.desktop`, so task
-  bars show and group the window the same; on Wayland the app_id is the
-  C++ one exactly. Closing it needs an eframe hook for winit's
-  `with_name(general, instance)`. <!-- difference: ui/x11-wm-class-has-no-instance -->
 - **File dialogs on desktops without a Qt 6 platform theme are the
   portal's.** On Plasma 5 (Kubuntu 24.04) Qt 6 finds no KDE theme and the
   C++ client shows Qt's own widget `QFileDialog`; the Rust client shows the

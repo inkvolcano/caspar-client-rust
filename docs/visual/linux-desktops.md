@@ -63,8 +63,7 @@ Export As-Run Log with nothing aired: a `QMessageBox::information`) and
 | What | C++ (Qt 6.4) | Rust before | Now |
 |---|---|---|---|
 | Title bar on GNOME | Qt draws its own: the `bradient` decoration (30 px `#efefef` bar, 22 px window icon, title in Open Sans 14 px centred, 1-2 px black glyph buttons, 3 px borders, 3 px rounded corners), because mutter offers no server-side decorations | winit's fallback frame: a dark bar with square buttons, no title, no icon | The same frame drawn by `caspar_common::wayland_frame` (measured to the pixel: buttons at `width - 26/49/72`, title cap height 10 px), with Qt's hit areas, cursors and click-on-release buttons; only where the compositor has no `zxdg_decoration_manager_v1` (Qt's test), so KDE/Sway keep their own |
-| Wayland app_id | `casparcg-client` (the executable) | `CasparCG Client` (eframe's app name): the dock showed a generic icon and did not match `casparcg-client.desktop` | `casparcg-client` |
-| Window icon | `Widgets/Images/CasparCG.png`, 512 px with transparency (task bar, title bar) | `Shell/Images/CasparCG.png`, 200 px on a black square | The C++ window icon (`caspar_common::wayland_frame::WINDOW_ICON`) |
+| Wayland app_id, window icon | `casparcg-client`; `Widgets/Images/CasparCG.png` | Already the same on main (item 383, `window_chrome`); this run confirmed both on GNOME and KDE | Uses `window_chrome::WINDOW_ICON_PNG` in the drawn title bar too |
 | File dialogs on GNOME | Qt's `gtk3` platform theme (installed with Qt on Ubuntu) opens GTK 3's `GtkFileChooserDialog` in the process: "Cancel"/"Open" or "Save", filter "Rundown " | The portal's GTK 4 chooser (xdg-desktop-portal-gnome): "Select" button, other layout | GTK 3's chooser with Qt's settings (`caspar_ui::file_dialog`, `gtk-dialogs` feature, on in releases), chosen by Qt 6.4's own rule (`QGenericUnixTheme::themeNames`) |
 
 Pictures (C++ left, Rust right) are in the project files under
@@ -112,9 +111,6 @@ Pictures (C++ left, Rust right) are in the project files under
   (Qt 6 has no KDE theme there); the Rust client shows the portal's KDE
   dialog, which is what Qt 6 shows on Plasma 6. Porting `QFileDialog` is
   its own item. DIFFERENCES `ui/file-dialogs-desktops-without-qt-6`.
-- **X11 WM_CLASS**: `"", "casparcg-client"` against Qt's
-  `"casparcg-client", "CasparCG Client"` (eframe leaves winit's instance
-  name empty). DIFFERENCES `ui/x11-wm-class-has-no-instance`.
 - **Right click on the drawn title bar** opens no window menu (egui has no
   `show_window_menu`). DIFFERENCES `common/right-click-drawn-title-bar-opens`.
 - Panel contents differ in these pictures as they do under Xvfb; they are

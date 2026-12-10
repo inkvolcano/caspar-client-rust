@@ -19,6 +19,8 @@ pub mod client_release;
 pub mod clip_window;
 pub mod contrast;
 #[cfg(feature = "egui")]
+pub mod cursor;
+#[cfg(feature = "egui")]
 pub mod dialog;
 pub mod drop_rules;
 pub mod find_replace_rules;
@@ -38,6 +40,7 @@ pub mod live_run_sheet_rules;
 pub mod log_lines;
 pub mod log_retention;
 pub mod loudness_meter;
+pub mod markdown;
 pub mod media_check;
 pub mod media_info_summary;
 pub mod media_listing;
