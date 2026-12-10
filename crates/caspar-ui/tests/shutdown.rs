@@ -98,6 +98,7 @@ fn sleeper() -> (String, Vec<String>) {
     }
 }
 
+// difference: ui/preview-s-decoders-programs-they-killed
 #[test]
 fn quitting_with_everything_running_leaves_nothing_behind() {
     let home = tempfile::tempdir().unwrap();

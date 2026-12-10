@@ -152,3 +152,14 @@ mod device {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    // difference: preview/sound-needs-audio-out-feature
+    #[test]
+    fn sound_is_there_only_with_the_audio_out_feature() {
+        assert_eq!(super::available(), cfg!(feature = "audio-out"));
+        #[cfg(not(feature = "audio-out"))]
+        assert!(super::open_default().is_none(), "silent, not an error");
+    }
+}

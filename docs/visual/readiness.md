@@ -12,10 +12,10 @@ A rundown with an item on a server that is not set up and four on a server that 
 
 - The window opens at the C++ size (760 x 420) with the list filling it, What and Item sized to their contents and Why stretched, cells left-aligned, a header line.
 - Close was missing; Show and Check Again stay on the left and Close is on the right.
+- Rust added 'Media and templates were not checked: the missing-media check is off in Settings.' because the shell passed a stub scanner. Since #218 the check runs the real missing-media scan over the client's database, as the C++ `MissingMediaScanner` does (item 233); the line now shows only when the warning is off in Settings. The Rust picture was re-rendered against the same C++ capture.
 
 ## Accepted differences
 
-- Rust adds 'Media and templates were not checked: the missing-media check is off in Settings.' because the shell still passes a stub missing-media scanner to the check (`NoMissingMedia` in `caspar-ui/src/host/ops.rs`); the C++ check runs the scanner. Handed to the main thread to wire the scanner in.
 - Dialog title bar and button widths: as for Find and Replace.
 
 ## Regenerating

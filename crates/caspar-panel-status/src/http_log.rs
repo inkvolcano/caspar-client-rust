@@ -196,6 +196,7 @@ impl HttpLogPanel {
 mod tests {
     use super::*;
 
+    // difference: panel-status/http-log-lines-keep-n-from
     #[test]
     fn entries() {
         assert_eq!(

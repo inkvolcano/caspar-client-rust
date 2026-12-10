@@ -543,6 +543,7 @@ mod tests {
         assert!(window.handle(Request::Close, &mut answers));
     }
 
+    // difference: ui/file-folder-pickers-platform-s
     #[test]
     fn qt_filters_become_name_and_extensions() {
         assert_eq!(

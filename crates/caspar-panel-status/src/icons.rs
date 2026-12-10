@@ -200,6 +200,7 @@ pub fn glyphs(ui: &mut egui::Ui, text: &str, size: f32, colour: Color32) {
 
 #[cfg(test)]
 mod tests {
+    // difference: panel-status/symbols-drawn-not-typed
     #[test]
     fn every_glyph_of_the_original_has_an_icon() {
         for c in

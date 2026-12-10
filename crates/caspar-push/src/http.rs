@@ -231,3 +231,37 @@ fn transport_message(transport: &ureq::Transport, url: &str) -> String {
         _ => transport.to_string(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // difference: push/errorstring-wording
+    #[test]
+    fn failures_are_worded_as_qt_words_them() {
+        let refused = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = refused.local_addr().unwrap().port();
+        drop(refused);
+        let reply = Network::new().send(Request::new("GET", format!("http://127.0.0.1:{port}/")));
+        assert_eq!(reply.status, 0);
+        assert_eq!(reply.error_string(), "Connection refused");
+
+        let reply = Network::new().send(Request::new("GET", "http://no-such-host.invalid/"));
+        assert_eq!(reply.error_string(), "Host no-such-host.invalid not found");
+
+        let reply = Reply {
+            status: 503,
+            reason: "Service Unavailable".into(),
+            url: "http://r/x".into(),
+            ..Reply::default()
+        };
+        assert_eq!(
+            reply.error_string(),
+            "Error transferring http://r/x - server replied: Service Unavailable"
+        );
+        assert_eq!(
+            io_message(&std::io::Error::from(std::io::ErrorKind::TimedOut)),
+            "Operation canceled"
+        );
+    }
+}

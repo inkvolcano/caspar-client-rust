@@ -105,6 +105,7 @@ mod tests {
         assert_eq!(devices, ["main", "backup"]);
     }
 
+    // difference: playout/primary-device-also-marked-shadow-receives
     #[test]
     fn a_primary_that_is_also_a_shadow_gets_the_command_twice() {
         let main = DeviceTarget::new("main", true, 0);

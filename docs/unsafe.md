@@ -8,8 +8,8 @@ page lists every place that does, what each relies on, and what tests it.
 ## Rules
 
 - A crate with no unsafe code says `#![forbid(unsafe_code)]` in its root. Every
-  crate does, except the eight below.
-- Those eight say
+  crate does, except the nine below.
+- Those nine say
   `#![deny(unsafe_code, unsafe_op_in_unsafe_fn, clippy::undocumented_unsafe_blocks)]`
   and put `#[allow(unsafe_code)]` on the one module or function that needs it,
   with a pointer here. Unsafe code anywhere else does not build.
@@ -45,6 +45,7 @@ page lists every place that does, what each relies on, and what tests it.
 | `crates/caspar-updater/src/platform.rs` | ANSI code page conversion, console check, `ShellExecuteExW` "runas" | Strings passed as `PCWSTR` come from `wide`, which adds the NUL; conversion output is cut to what the second call wrote; the process handle is closed only when there is one | `windows_calls_fill_what_they_say` (Windows CI) |
 | `crates/caspar-updater/src/server_download.rs` | `GetDiskFreeSpaceExW` | NUL-terminated path; a u64 to write | `windows_calls_fill_what_they_say` (Windows CI) |
 | `crates/caspar-updater/src/bug_report.rs` | `RegGetValueW` for the Windows version | `size` is the buffer's byte size; the read is clamped to the buffer | `windows_product_name_is_read_from_the_registry` (Windows CI) |
+| `crates/caspar-ui/src/theme/high_contrast.rs` | `SystemParametersInfoW(SPI_GETHIGHCONTRAST)`, `GetSysColor` (Windows `os` module) | `HIGHCONTRASTW` with `cbSize` set, passed by pointer for the one call; `GetSysColor` takes any index by value | Windows CI build, `windows-matrix.yml` |
 | `crates/caspar-screens/src/platform.rs` | allows it in the Windows `imp` | | |
 | `crates/caspar-screens/src/platform/windows.rs` | `EnumDisplayMonitors`, `GetMonitorInfoW`, `GetDpiForMonitor` | The callback's `data` is `query`'s `Vec`, alive and unborrowed for the whole enumeration; `cbSize` says MONITORINFOEXW so the device name is written; a panic in the callback aborts rather than unwinding into Windows | `monitors_come_back_whole` (Windows CI) |
 | `crates/qtcompat/src/net.rs` | `if_nametoindex` for IPv6 scope ids | A `CString` that outlives the call | `scope_index_numbers_names_and_junk` |

@@ -37,6 +37,7 @@ n" below) and in [user/migrating.md](user/migrating.md).
 | Q9 | **A still never sends `AUTO`** (KI 26) | Same in both. | **Keep.** | Unchanged on air. |
 | Q10 | **Frame delays use the frame rate truncated** (29.97 is 29), and GPI/OSC/HTTP/shell items with a delay in frames fire at once | Same in both. | **Keep** for the first release; revisit with Q4. | Unchanged on air. |
 | Q11 | **59.94/29.97 end-of-clip AutoPlay** (KI 53) | C++ reads the rate as 60000/30000 and hands over a frame or more late; Rust divides and hands over on time. | **Keep** Rust; **fix in C++**. | AutoPlay chains on 59.94 channels are tighter in Rust than an operator is used to. |
+| Q12 | **A new database has no `DurationUnit`** (KI 55) | Same in both: the row shows a Duration in frames but it plays in milliseconds (700 shows as "⏱ 14s" at 50 fps and is taken off after 0.7 s), until the unit is chosen once in Settings or the Inspector. | **Fix both:** treat a missing unit as Milliseconds everywhere (as the scheduler and the Inspector's "ms" already do), and write `DurationUnit = Milliseconds` into a new database. | On new installs the row's duration, group totals and Duration column show what actually plays. Nothing changes on air, and existing databases with the unit set are untouched. |
 
 ## Part 2: everything else an operator could notice
 

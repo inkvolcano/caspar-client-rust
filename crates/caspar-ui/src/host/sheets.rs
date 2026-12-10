@@ -711,6 +711,7 @@ mod tests {
         (shell, hosted)
     }
 
+    // difference: ui/sheet-cache-bypass-greyed-from-setting
     #[test]
     fn bypass_follows_the_menu_and_the_menu_follows_the_setting() {
         let (mut shell, mut hosted) = setup();
@@ -895,6 +896,7 @@ mod tests {
         }
     }
 
+    // difference: sheets/sheetshost-trait-implemented-window-caspar-ui
     #[test]
     fn the_panels_reports_reach_the_activity_and_http_log_panels() {
         let effects = Arc::new(Mutex::new(Vec::new()));
@@ -917,6 +919,7 @@ mod tests {
         assert!(log.contains("https://sheets"), "{log}");
     }
 
+    // difference: sheets/sheetshost-trait-implemented-window-caspar-ui
     #[test]
     fn a_button_sends_cg_add_to_the_projects_server() {
         let recorder = Arc::new(Recorder(Mutex::new(Vec::new())));
@@ -976,6 +979,38 @@ mod tests {
         assert!(usage.is_empty());
         assert_eq!(limit, 60);
         assert_eq!(sheets.cache_port(), 0);
+    }
+
+    // difference: ui/cache-row-s-port-configured-one
+    #[test]
+    fn the_cache_rows_port_is_the_configured_one_while_another_program_holds_it() {
+        let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = held.local_addr().unwrap().port();
+        let cache_dir = tempfile::tempdir().unwrap();
+        let settings = Arc::new(
+            caspar_sheets::MemorySettings::new()
+                .with("SheetsHostCache", "true")
+                .with("SheetsHostCachePort", &port.to_string())
+                .with("WebServerAddress", "127.0.0.1")
+                .with("SheetsCacheDirectory", &cache_dir.path().to_string_lossy()),
+        );
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .unwrap();
+        let sheets = HostedSheets::with(
+            SheetsServices::new(settings.clone(), Some(runtime.handle().clone())),
+            Arc::new(Recorder(Mutex::new(Vec::new()))),
+            Arc::default(),
+        );
+        sheets.start_cache_server();
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let cache = sheets.status().cache();
+        assert!(cache.enabled);
+        assert_eq!(cache.port, i32::from(port));
+        sheets.stop_cache_server();
+        drop(held);
     }
 
     #[test]

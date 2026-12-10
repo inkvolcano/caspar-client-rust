@@ -111,6 +111,7 @@ mod tests {
         assert_eq!(library_style(Theme::Flat, ""), LibraryStyle::default());
     }
 
+    // difference: panel-library/light-s-tools-category-rows
     #[test]
     fn curve_and_light_have_gradient_headers_and_their_own_trees() {
         let curve = library_style(Theme::Curve, "");

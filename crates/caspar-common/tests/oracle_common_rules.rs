@@ -463,7 +463,7 @@ fn random_run_sheet_and_check_in_answers_are_the_originals() {
     replay(include_str!("golden/common_rules_sheets_random.txt"), 400);
 }
 
-fn replay(golden: &str, at_least: usize) {
+pub(crate) fn replay(golden: &str, at_least: usize) {
     let mut checked = 0;
     let mut failures = Vec::new();
 
