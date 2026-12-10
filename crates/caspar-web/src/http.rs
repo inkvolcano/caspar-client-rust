@@ -659,6 +659,161 @@ mod tests {
         );
     }
 
+    /// `QLocale(name).name()` from the Qt oracle (oracle/web/locale_oracle.cpp):
+    /// every language in likely_territory plus territory, script and
+    /// encoding spellings.
+    #[test]
+    fn qlocale_names_match_qt() {
+        let golden = include_str!("../tests/data/locale_golden.txt");
+        let mut n = 0;
+        for line in golden.lines() {
+            let (input, qt) = line.split_once('\t').unwrap();
+            assert_eq!(qlocale_name(input), qt, "QLocale({input:?}).name()");
+            n += 1;
+        }
+        assert!(n >= 50);
+        assert_eq!(qlocale_name(""), "C");
+    }
+
+    #[test]
+    fn keep_alive_follows_the_connection_header_and_version() {
+        let head = |text: &[u8]| {
+            let mut p = ResponseParser::new();
+            p.feed(text).unwrap();
+            p.head().unwrap().keep_alive()
+        };
+        assert!(head(b"HTTP/1.1 200 OK\r\n\r\n"));
+        assert!(!head(b"HTTP/1.1 200 OK\r\nConnection: Close\r\n\r\n"));
+        assert!(!head(b"HTTP/1.0 200 OK\r\n\r\n"));
+        assert!(head(b"HTTP/1.0 200 OK\r\nConnection: Keep-Alive\r\n\r\n"));
+        assert!(!head(
+            b"HTTP/1.0 200 OK\r\nConnection: keep-alive, close\r\n\r\n"
+        ));
+        // only 1.0 needs the keep-alive token
+        assert!(head(b"HTTP/2.0 200 OK\r\n\r\n"));
+        assert!(head(b"HTTP/1.2 200 OK\r\n\r\n"));
+        assert!(head(b"HTTP/0.0 200 OK\r\n\r\n"));
+    }
+
+    #[test]
+    fn has_received_data_counts_partial_heads() {
+        let mut p = ResponseParser::new();
+        assert!(!p.has_received_data());
+        p.feed(b"HTTP/1.1 2").unwrap();
+        assert!(p.has_received_data());
+        let mut whole = ResponseParser::new();
+        whole.feed(b"HTTP/1.1 204 No Content\r\n\r\n").unwrap();
+        assert!(whole.has_received_data());
+    }
+
+    #[test]
+    fn host_header_escapes_only_controls_and_spaces() {
+        let url = QUrl::parse("http://[fe80::1%25a%20b%09c]:81/");
+        assert_eq!(host_header(&url), "[fe80::1%a%20b%09c]:81");
+        assert_eq!(host_header(&QUrl::parse("http://[::1]/")), "[::1]");
+        assert_eq!(
+            host_header(&QUrl::parse("http://Bücher.example:8080/")),
+            "xn--bcher-kva.example:8080"
+        );
+    }
+
+    #[test]
+    fn body_split_over_reads_stops_at_the_length() {
+        let mut p = ResponseParser::new();
+        p.feed(b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nab")
+            .unwrap();
+        assert!(!p.is_done());
+        p.feed(b"cdef").unwrap();
+        assert!(p.is_done());
+        assert_eq!(p.into_body(), b"abc");
+    }
+
+    #[test]
+    fn a_close_completes_only_close_delimited_bodies() {
+        let mut short = ResponseParser::new();
+        short
+            .feed(b"HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nab")
+            .unwrap();
+        assert!(!short.finish_on_close());
+        let mut open = ResponseParser::new();
+        open.feed(b"HTTP/1.1 200 OK\r\n\r\nab").unwrap();
+        open.feed(b"cd").unwrap();
+        assert!(open.finish_on_close());
+        assert_eq!(open.into_body(), b"abcd");
+        let mut nothing = ResponseParser::new();
+        assert!(!nothing.finish_on_close());
+    }
+
+    #[test]
+    fn chunk_end_split_between_reads() {
+        let mut p = ResponseParser::new();
+        p.feed(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r")
+            .unwrap();
+        assert!(!p.is_done());
+        p.feed(b"\n2\r\nde\r\n0\r\n\r\n").unwrap();
+        assert!(p.is_done());
+        assert_eq!(p.into_body(), b"abcde");
+    }
+
+    #[test]
+    fn folded_header_lines_join_the_previous_value() {
+        for fold in [&b" "[..], b"\t"] {
+            let mut text = b"HTTP/1.1 200 OK\r\nX-A: one\r\n".to_vec();
+            text.extend_from_slice(fold);
+            text.extend_from_slice(b"two\r\nContent-Length: 0\r\n\r\n");
+            let mut p = ResponseParser::new();
+            p.feed(&text).unwrap();
+            assert_eq!(
+                p.head().unwrap().header_joined("x-a").as_deref(),
+                Some("one two")
+            );
+        }
+    }
+
+    #[test]
+    fn concatenated_streams_all_decode() {
+        use flate2::write::{GzEncoder, ZlibEncoder};
+        use flate2::Compression;
+        use std::io::Write;
+        let gz = |t: &[u8]| {
+            let mut e = GzEncoder::new(Vec::new(), Compression::default());
+            e.write_all(t).unwrap();
+            e.finish().unwrap()
+        };
+        let zl = |t: &[u8]| {
+            let mut e = ZlibEncoder::new(Vec::new(), Compression::default());
+            e.write_all(t).unwrap();
+            e.finish().unwrap()
+        };
+        assert_eq!(
+            decompress("gzip", &[gz(b"one"), gz(b"two")].concat()).unwrap(),
+            b"onetwo"
+        );
+        assert_eq!(
+            decompress("deflate", &[zl(b"one"), zl(b"two")].concat()).unwrap(),
+            b"onetwo"
+        );
+        assert_eq!(
+            decompress(" GZIP ", &[zl(b"a"), gz(b"b")].concat()).unwrap(),
+            b"ab"
+        );
+        // something else after a first stream does not decode
+        assert_eq!(
+            decompress("gzip", &[gz(b"one"), b"junk".to_vec()].concat()),
+            None
+        );
+        assert_eq!(decompress("br", b"as is").unwrap(), b"as is");
+        // Raw deflate that starts like neither gzip nor zlib on its own
+        // terms: a non-final stored block of 139 bytes (padding bits 00001,
+        // so the first byte is 0x08 like a zlib method byte; 0x088b fails
+        // the zlib header check; the second byte is gzip's 0x8b), then an
+        // empty final fixed block.
+        let mut raw = vec![0x08, 0x8b, 0x00, 0x74, 0xff];
+        raw.extend(std::iter::repeat_n(b'r', 139));
+        raw.extend([0x03, 0x00]);
+        assert_eq!(decompress("deflate", &raw).unwrap(), vec![b'r'; 139]);
+    }
+
     #[test]
     fn parses_chunked_and_interim_responses() {
         let mut p = ResponseParser::new();

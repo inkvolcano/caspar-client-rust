@@ -271,10 +271,29 @@ fn show(line: &str) -> String {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn random_requests_match_the_original() {
     let (scenarios_text, golden, variants_text) = inputs();
+    replay(&scenarios_text, &golden, &variants_text, 1000).await;
+    if std::env::var("CASPAR_WEB_DIFF_SCENARIOS").is_err() {
+        // A second committed run, `WEB_RANDOM_AUTH=1 web_http_random.py 800 363`:
+        // credentials in most URLs and a quarter of the routes behind Basic
+        // authentication, so the per-channel authenticators and the credential
+        // cache are reused across requests (added by mutation testing, item
+        // 364: the default mix left most of that bookkeeping unchecked). In
+        // the same test because HttpResponseLog is one per process.
+        replay(
+            &gunzip(include_bytes!("data/differential-auth/scenarios.txt.gz")),
+            &gunzip(include_bytes!("data/differential-auth/golden.txt.gz")),
+            &gunzip(include_bytes!("data/differential-auth/variants.txt.gz")),
+            800,
+        )
+        .await;
+    }
+}
+
+async fn replay(scenarios_text: &str, golden: &str, variants_text: &str, min_scenarios: usize) {
     // Other answers Qt gave for the same scenario in other runs
     // (oracle/web/web_http_variants.py)
     let mut variants: HashMap<String, Vec<Vec<String>>> = HashMap::new();
-    for (name, lines) in cases(&variants_text) {
+    for (name, lines) in cases(variants_text) {
         variants.entry(name).or_default().push(lines);
     }
     let mut routes = HashMap::new();
@@ -304,15 +323,15 @@ async fn random_requests_match_the_original() {
         out
     };
     scenarios.retain(|f| f[0] != "N");
-    let expected = cases(&golden);
+    let expected = cases(golden);
     assert_eq!(
         expected.len(),
         scenarios.len(),
         "golden and scenarios differ in length"
     );
     assert!(
-        scenarios.len() >= 1000,
-        "the committed run has 1,500 scenarios"
+        scenarios.len() >= min_scenarios,
+        "the committed run is shorter than {min_scenarios} scenarios"
     );
 
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

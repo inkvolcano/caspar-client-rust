@@ -43,5 +43,26 @@ gzip -n -9 < "$OUT/random_scenarios.txt" > "$DIFF/scenarios.txt.gz"
 gzip -n -9 < "$OUT/random_golden.txt" > "$DIFF/golden.txt.gz"
 gzip -n -9 < "$OUT/random_variants.txt" > "$DIFF/variants.txt.gz"
 
+# Authentication-heavy random run (item 364, mutation testing): replayed by
+# the same differential test after the default run
+AUTHDIR="$DATA/differential-auth"
+mkdir -p "$AUTHDIR"
+WEB_RANDOM_AUTH=1 python3 "$HERE/web_http_random.py" 800 363 > "$OUT/auth_scenarios.txt"
+for run in 1 2 3; do
+    LANG=C LC_ALL= LANGUAGE= QT_LOGGING_RULES='*.debug=false;*.warning=false' WEB_ORACLE_SETTLE_MS=40 \
+        "$OUT/web_http_oracle" "$OUT/auth_scenarios.txt" > "$OUT/auth_run$run.txt"
+done
+python3 "$HERE/web_http_variants.py" "$OUT/auth_golden.txt" "$OUT/auth_variants.txt" \
+    "$OUT/auth_run1.txt" "$OUT/auth_run2.txt" "$OUT/auth_run3.txt"
+gzip -n -9 < "$OUT/auth_scenarios.txt" > "$AUTHDIR/scenarios.txt.gz"
+gzip -n -9 < "$OUT/auth_golden.txt" > "$AUTHDIR/golden.txt.gz"
+gzip -n -9 < "$OUT/auth_variants.txt" > "$AUTHDIR/variants.txt.gz"
+
+# QLocale(name).name() for http::qlocale_name (item 364)
+g++ -std=c++17 -fPIC -O1 -w "$HERE/locale_oracle.cpp" -o "$OUT/locale_oracle" $(pkg-config --cflags --libs Qt6Core)
+"$OUT/locale_oracle" en nl de fr es it pt sv da nb no nn fi is pl cs sk sl hr sr hu ro bg el tr ru uk et lv lt \
+    ja zh ko ar he hi th vi id ms ca eu gl cy ga af de_AT de-CH zh-Hans-CN zh_TW sr-Latn pt_PT en_GB es-419 \
+    C POSIX nl_BE NL_nl de.UTF-8 sr@latin > "$DATA/locale_golden.txt"
+
 git -C "$CLIENT" rev-parse HEAD > "$DATA/ORIGINAL_COMMIT" 2>/dev/null || echo unknown > "$DATA/ORIGINAL_COMMIT"
 echo "caspar-web golden files regenerated"

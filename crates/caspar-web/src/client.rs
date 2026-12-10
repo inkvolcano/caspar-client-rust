@@ -807,3 +807,99 @@ mod tls_tests {
         assert!(super::tls_config().alpn_protocols.is_empty());
     }
 }
+
+#[cfg(test)]
+mod auth_tests {
+    //! Unit checks added for mutation testing (docs/mutants.md): the
+    //! authenticator bookkeeping that the Qt differential only reaches
+    //! through whole requests.
+    use super::*;
+
+    #[test]
+    fn authenticator_getters_read_what_was_set() {
+        let mut auth = Authenticator::default();
+        assert_eq!((auth.user(), auth.password(), auth.realm()), ("", "", ""));
+        auth.set_user("ops");
+        auth.set_password("secret");
+        auth.data().realm = "caspar".to_string();
+        assert_eq!(auth.user(), "ops");
+        assert_eq!(auth.password(), "secret");
+        assert_eq!(auth.realm(), "caspar");
+    }
+
+    #[test]
+    fn detach_starts_a_finished_exchange_again() {
+        let mut auth = Authenticator::default();
+        auth.data().phase = Phase::Done;
+        auth.detach();
+        assert_eq!(auth.phase(), Phase::Start);
+        // QAuthenticator::detach leaves any other phase alone.
+        let mut fresh = Authenticator::default();
+        fresh.detach();
+        assert_eq!(fresh.phase(), Phase::Start);
+    }
+
+    #[test]
+    fn copy_credentials_fills_every_other_channel() {
+        let mut host = HostConnection::new();
+        host.channels[0].authenticator.set_user("first");
+        host.channels[2].authenticator.set_user("ops");
+        host.channels[2].authenticator.set_password("old");
+        host.copy_credentials(Some(0), "ops", "secret");
+        assert_eq!(
+            host.channels[0].authenticator.user(),
+            "first",
+            "the source is skipped"
+        );
+        assert_eq!(host.channels[0].authenticator.password(), "");
+        for channel in &host.channels[1..] {
+            assert_eq!(channel.authenticator.user(), "ops");
+            assert_eq!(channel.authenticator.password(), "secret");
+        }
+        // A channel whose phase was Done keeps it when nothing changes:
+        // setUser/setPassword only detach on a real change.
+        host.channels[3].authenticator.data().phase = Phase::Done;
+        host.copy_credentials(None, "ops", "secret");
+        assert_eq!(host.channels[3].authenticator.phase(), Phase::Done);
+        assert_eq!(host.channels[0].authenticator.user(), "ops");
+    }
+
+    #[test]
+    fn key_user_encodes_like_qurl_set_user_name() {
+        assert_eq!(key_user(""), "");
+        assert_eq!(key_user("ops"), "ops");
+        assert_eq!(key_user("a:b@c/d?e#f[g]"), "a%3Ab%40c%2Fd%3Fe%23f%5Bg%5D");
+        // A valid escape stays; a broken one gets its % encoded.
+        assert_eq!(key_user("a%41"), "a%41");
+        assert_eq!(key_user("a%4"), "a%254");
+        assert_eq!(key_user("a%4g"), "a%254g");
+        assert_eq!(key_user("a%g4"), "a%25g4");
+        assert_eq!(key_user("%"), "%25");
+        assert_eq!(key_user("x%%41"), "x%25%41");
+    }
+    #[test]
+    fn challenge_realm_reads_like_qt() {
+        let realm = |s: &[u8]| challenge_realm(s);
+        assert_eq!(realm(b""), "");
+        assert_eq!(realm(br#"realm="caspar""#), "caspar");
+        assert_eq!(realm(b" \r\n realm=\"caspar\""), "caspar");
+        assert_eq!(realm(b"realm=caspar, charset=UTF-8"), "caspar");
+        assert_eq!(realm(b"realm=caspar"), "caspar");
+        assert_eq!(realm(br#"charset="UTF-8", realm="a\"b""#), "a\"b");
+        assert_eq!(realm(br#"realm=a\,b,x=1"#), "a,b");
+        // A backslash as the very last byte is kept.
+        assert_eq!(realm(br#"realm="ab\"#), "ab\\");
+        assert_eq!(realm(b"realm="), "");
+        assert_eq!(realm(b"realm=\""), "");
+        assert_eq!(realm(br#"realm="x" junk, nonce=1"#), "x");
+        assert_eq!(realm(br#"realm="x",realm="y""#), "y");
+        assert_eq!(realm(br#"nonce="1",realm="x""#), "x");
+        assert_eq!(realm(b"realm=\"\xe9t\xe9\""), "\u{e9}t\u{e9}");
+        // qop without "auth" means Qt will not answer the challenge.
+        assert_eq!(realm(br#"realm="x", qop="auth-int""#), "");
+        assert_eq!(realm(br#"realm="x", qop="auth-int,auth""#), "x");
+        assert_eq!(realm(br#"realm="x", qop="auth""#), "x");
+        assert_eq!(realm(br#"realm="x", qop="""#), "x");
+        assert_eq!(realm(br#"realm="x", qop=auth"#), "x");
+    }
+}
