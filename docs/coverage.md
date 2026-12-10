@@ -18,6 +18,10 @@ None.
 
 None. Every ported crate is reachable from the window; remaining parity work is in docs/parity/ and docs/visual/.
 
+## Stand-ins left
+
+None (`python3 -I tools/ci/stand-ins.py`; CI fails on a new one).
+
 ## By work item
 
 | Item | Crate / area | Status | Files | Lines |

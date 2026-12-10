@@ -21,6 +21,7 @@
 //! by the ops panels, the activity badges and the active-item animation) are
 //! filled by [`load_globals`], at startup and on every change.
 
+use crate::color::ToColor32;
 use caspar_common::global::{channel_color, color_cache};
 use caspar_common::meter_ballistics;
 use caspar_panel_rundown::model::DisplaySettings;
@@ -28,7 +29,6 @@ use caspar_panel_rundown::palette::channel_color::ChannelColorSettings;
 use caspar_panel_rundown::RundownViewModel;
 
 use crate::appearance::{Appearance, HEADER_PANELS};
-use crate::color;
 use crate::config::Config;
 use crate::hosted::HostedPanels;
 use crate::shell::Shell;
@@ -171,6 +171,9 @@ fn refresh_rundown(config: &Config, hosted: &mut HostedPanels) {
     let vm = hosted.rundown_vm_mut();
     let mut settings = display_settings(config);
     settings.preview_redirect = vm.view().settings.preview_redirect;
+    // The rows keep the running theme's colours: a stored Theme shows only
+    // after a restart, like the rest of the window (ui/window-follows-database-after-ok).
+    settings.tree = vm.view().settings.tree;
     vm.set_settings(settings);
     vm.set_factory_settings(caspar_commands::item_factory::FactorySettings::from_config(
         |key| config.get(key).to_string(),
@@ -188,7 +191,8 @@ fn restyle_clock(config: &Config, hosted: &mut HostedPanels) {
         "",
         [None, None, None],
     );
-    let colour = |key: &str| color::parse(config.get(key)).map(|c| c.to_color32());
+    let colour =
+        |key: &str| qtcompat::color::from_style_sheet(config.get(key)).map(|c| c.to_color32());
     settings.colour1 = colour("ClockColor1").unwrap_or(defaults.colour1);
     settings.colour2 = colour("ClockColor2").unwrap_or(defaults.colour2);
     settings.shadow = colour("ClockShadowColor").unwrap_or(defaults.shadow);

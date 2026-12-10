@@ -483,3 +483,38 @@ state r1
 state r2
 state r3
 ls $T/home/.CasparCG/Client/AutoSave
+
+# two clients on one home
+; Work item 292: two clients running at once on one home, then a third
+; starting after the first crashed. The original's folder functions know of
+; no other client, so "client N" changes nothing there; the port keeps each
+; running client's copies to itself (Session).
+reset
+wipe $T/home/.CasparCG
+client 1
+tab show 0 Show
+open show $T/shows/Plain.xml
+content show <items><item>one</item></items>
+tick
+reset
+client 2
+tab show 0 Show
+open show $T/shows/Plain.xml
+content show <items><item>two</item></items>
+tab new 0 New Rundown
+content new <items><item>new</item></items>
+tick
+ls $T/home/.CasparCG/Client/AutoSave
+client 1 crash
+reset
+client 3
+tab first 0 New Rundown
+answer Open
+recover
+state r1
+ls $T/home/.CasparCG/Client/AutoSave
+reset
+client 2
+clear
+ls $T/home/.CasparCG/Client/AutoSave
+client none

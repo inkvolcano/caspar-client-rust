@@ -1,0 +1,15 @@
+# Differences between the C++ and the Rust home after the show day that are kept,
+# read by home_diff.py (work item 415). One per line:
+#
+#   <path pattern (fnmatch, normalised names)>  <aspect or *>  <DIFFERENCES.md id, or where it is checked>
+#
+# Aspects: only-cpp, only-rust, type, mode, kind, content, schema, table <name>, bom, crlf,
+# final_newline. Everything not listed here fails the acceptance run.
+
+# Caches the system's graphics and media libraries keep, not the client's files.
+.cache/mesa_shader_cache*                     only-rust  client/system-libraries-keep-other-caches
+.cache/gstreamer-1.0*                         *          client/system-libraries-keep-other-caches
+
+# The log's lines are compared one by one by the show-log comparison (work item 414);
+# here only its name, place and permissions count.
+.CasparCG/Client/Logs/Client_<date>.log       content    item-414

@@ -1,0 +1,125 @@
+# The status bar and title show (work items 412 and 414).
+#
+# tools/acceptance/run.py --script tools/acceptance/status-show.txt --phases cpp,rust --surfaces
+# plays this on each client and records, at every step, the status bar line
+# (and when it clears), the window title and the tab titles; see
+# tools/acceptance/surfaces.py. The rows are those of make_seed.py:
+#
+#   0 Open bumper (Auto Play), 1 Logo, 2 Segment group, 3 Ambience,
+#   4 Lower third, 5 Go (channel 2)
+#
+# Besides show-day.txt's actions:
+#
+#   fault <COMMAND> <code>  the server answers COMMAND with <code> FAILED until
+#                           `fault <COMMAND> off`
+#   press <role> <name>     clicks the first control of that AT-SPI role
+#                           (`button`: any kind; `a|b`: either) and name, an
+#                           open dialog's before the main window's; names
+#                           `A | B` (the clients name it differently, first
+#                           match in tree order) and `A*` (by its start);
+#                           `press 2 <role> <name>` the second
+#   menu <title> <entry>    a main menu entry, clicked through AT-SPI
+#
+# Every step waits for status messages to time out (3 s by default) before the
+# next, so that each step's line starts from the same place.
+
+step open "Open last night's rundown and connect"
+wait 5000
+expect VERSION SERVER
+
+step load "F3 loads Go"
+select 5
+key F3
+wait 4000
+expect LOADBG 2-10 "GO1080P25" CUT 0 Linear RIGHT
+
+step play "F2 plays Go"
+key F2
+wait 4000
+
+step autoplay "F2 on the bumper; Auto Play takes the Logo when it ends"
+select 0
+key F2
+wait 8000
+expect PLAY 1-10 "BUMPERS/OPEN" CUT 0 Linear RIGHT
+expect PLAY 1-30 "LOGO" MIX 12 Linear RIGHT
+
+step lock-channel "Lock channel 1 in Server Status, then F2 on Ambience is refused"
+press button 🔓 | 🔒 | ! | Venue channel 1:*
+wait 500
+select 3
+key F2
+wait 4500
+
+step unlock-channel "Unlock channel 1, F2 on Ambience plays"
+press button 🔓 | 🔒 | ! | Venue channel 1:*
+wait 500
+select 3
+key F2
+wait 4000
+expect PLAY 1-10 "AMB" CUT 0 Linear RIGHT
+
+step lock-rundown "Rundown > Lock Rundown"
+menu Rundown Lock Rundown
+wait 4000
+
+step unlock-rundown "Rundown > Lock Rundown again"
+menu Rundown Lock Rundown
+wait 4000
+
+step error "The server refuses PLAY: F2 on Ambience"
+fault PLAY 404
+select 3
+key F2
+wait 4000
+fault PLAY off
+
+step recheck "Server Status re-sends the refused listing check 30 s on"
+# ServerStatusPanelWidget::recheckStandingFailures: a CLS 30 s after the
+# refused PLAY, in both clients. Waited for here so it lands in this step
+# and not on the boundary of a later one.
+wait 30000
+expect CLS
+
+step save "Ctrl+S saves the rundown"
+save
+wait 4000
+
+step settings "Settings: turn on Show last action in statusbar"
+key ctrl+comma
+wait 1500
+press list-item|toggle-button Panels
+wait 500
+press check-box Show last action in statusbar
+wait 300
+press push-button OK
+wait 4000
+
+step last-action "F2 on Go with the last action shown"
+select 5
+key F2
+wait 4000
+expect PLAY 2-10 "GO1080P25" CUT 0 Linear RIGHT
+
+step preview "Ctrl+P turns preview mode on, then off"
+key ctrl+p
+wait 3500
+key ctrl+p
+wait 3500
+
+step autostep "Ctrl+Shift+N turns STEP mode on, then off"
+key ctrl+shift+n
+wait 3500
+key ctrl+shift+n
+wait 3500
+
+step reload "Ctrl+L reloads the rundown"
+key ctrl+l
+wait 4000
+
+step new "Ctrl+N opens a new rundown tab"
+key ctrl+n
+wait 4000
+
+step quit "Quit"
+quit

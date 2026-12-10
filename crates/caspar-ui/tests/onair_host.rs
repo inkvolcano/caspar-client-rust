@@ -1,8 +1,14 @@
 //! The window's on-air host ([`caspar_ui::onair_host`]) against fake servers:
 //! a playout action writes the item's commands to its server, a timer due
 //! later is run by the frame, a GPI Output item pulses the GPI box, a
-//! Playout Command item presses its key on the rundown, and a movie row
-//! hears its server's OSC. Shotbox copies: tests/shotbox_types.rs.
+//! Playout Command item presses its key on the rundown, and movie, audio
+//! and File Recorder rows hear their server's OSC. Shotbox copies:
+//! tests/shotbox_types.rs.
+
+#![allow(
+    clippy::disallowed_methods,
+    reason = "tests and examples may wait for threads, servers and clocks"
+)]
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -157,6 +163,8 @@ struct FakeServers {
     sent: Rc<RefCell<Vec<(String, String)>>>,
     /// Where the OSC output "out" points.
     osc_port: i32,
+    /// The server's name is still being looked up; counts the asks.
+    resolving: Rc<std::cell::Cell<Option<usize>>>,
 }
 
 impl FakeServers {
@@ -211,6 +219,14 @@ impl Servers for FakeServers {
 
     fn address_of(&self, name: &str) -> Option<String> {
         (name == SERVER).then(|| "127.0.0.1".to_string())
+    }
+
+    fn osc_address_of(&self, name: &str) -> Option<String> {
+        if let Some(asked) = self.resolving.get() {
+            self.resolving.set(Some(asked + 1));
+            return None;
+        }
+        self.address_of(name)
     }
 }
 
@@ -275,6 +291,53 @@ fn play_writes_to_the_server_and_the_duration_stops_later() {
     let sent = servers.take();
     assert_eq!(sent, ["STOP 1-20"], "the Duration ran out");
     assert_eq!(onair.next_due(), None);
+}
+
+// difference: ui/file-dialogs-do-not-stop-playout
+#[test]
+fn a_file_dialog_left_open_does_not_move_a_timer() {
+    use caspar_ui::picker::{Picker, Request};
+    // A dialog the operator leaves up for longer than the item's Duration:
+    // the native dialog blocks a thread of its own, never the window's.
+    let mut picker = Picker::new(Box::new(|_: &Request| {
+        let (send, receive) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(1500));
+            let _ = send.send(None);
+        });
+        receive
+    }));
+    let servers = FakeServers::default();
+    let outside = outside(&servers, None);
+    let mut onair = host();
+    let (mut rundown, ids) = rundown(vec![still("LOGO", 500)]);
+    rundown.select(Some(ids[0]), &ids[..1]);
+    onair.execute(
+        &mut rundown,
+        &outside,
+        PlayoutType::Play,
+        ActionSource::KeyPress,
+        None,
+        false,
+    );
+    onair.frame(&mut rundown, &outside, Vec::new());
+    assert!(servers.take()[0].starts_with("PLAY 1-20"));
+    let request = Request::open_file("Open Rundown");
+    let mut stopped_at = None;
+    // Frames every 10 ms, each asking again for the dialog, as the window does.
+    for frame in 1..=100u64 {
+        let asked = std::time::Instant::now();
+        assert!(picker.ask(&request).is_pending());
+        assert!(asked.elapsed() < std::time::Duration::from_millis(50));
+        onair.advance(10);
+        onair.frame(&mut rundown, &outside, Vec::new());
+        if servers.take().iter().any(|c| c == "STOP 1-20") {
+            stopped_at = Some(frame * 10);
+            break;
+        }
+    }
+    assert!(picker.is_open(), "the dialog is still up");
+    assert_eq!(stopped_at, Some(500), "the Duration ran out on time");
 }
 
 #[test]
@@ -398,7 +461,9 @@ fn a_movie_row_hears_its_server() {
     assert!(sent[0].starts_with("PLAY 1-10 \"AMB\""), "{sent:?}");
     let filters = caspar_onair::osc::filters("127.0.0.1", 1, 10);
     assert_eq!(onair.movie_addresses(), {
+        // The four of a set, and `foreground/loop` (`loopSubscription`).
         let mut f = filters.to_vec();
+        f.push(caspar_onair::osc::loop_filter("127.0.0.1", 1, 10));
         f.sort();
         f
     });
@@ -425,6 +490,191 @@ fn a_movie_row_hears_its_server() {
     let effects = rundown_effects(&mut rundown);
     onair.frame(&mut rundown, &outside, effects);
     assert!(onair.movie_addresses().is_empty());
+}
+
+fn audio(name: &str) -> Item<TestCommand> {
+    use caspar_playout::media::audio::{Audio, AudioCommand};
+    let command = AudioCommand {
+        audio_name: name.to_string(),
+        channel: 1,
+        videolayer: 30,
+        ..AudioCommand::default()
+    };
+    row("AUDIO", name, 1, 30, Audio::new(command).into())
+}
+
+fn recorder(output: &str) -> Item<TestCommand> {
+    use caspar_playout::media::file_recorder::{FileRecorder, FileRecorderCommand};
+    let command = FileRecorderCommand {
+        output: output.to_string(),
+        channel: 2,
+        ..FileRecorderCommand::default()
+    };
+    row(
+        "FILERECORDER",
+        "Rec",
+        2,
+        0,
+        FileRecorder::new(command).into(),
+    )
+}
+
+#[test]
+fn an_audio_row_hears_its_server_with_its_paused_and_loop_flags() {
+    let servers = FakeServers::default();
+    let outside = outside(&servers, None);
+    let registry = Arc::new(OscSubscriptionRegistry::new());
+    let mut onair = OnAirHost::with_registry(registry.clone());
+    let (mut rundown, ids) = rundown(vec![audio("BED")]);
+    rundown.select(Some(ids[0]), &ids[..1]);
+    // Listening starts with the rundown, before any play
+    // (`configureOscSubscriptions` from the constructor).
+    onair.frame(&mut rundown, &outside, Vec::new());
+    let filters = caspar_onair::osc::filters("127.0.0.1", 1, 30);
+    assert_eq!(onair.movie_addresses(), {
+        let mut f = filters.to_vec();
+        f.push(caspar_onair::osc::paused_filter("127.0.0.1", 1, 30));
+        f.push(caspar_onair::osc::loop_filter("127.0.0.1", 1, 30));
+        f.sort();
+        f
+    });
+
+    onair.execute(
+        &mut rundown,
+        &outside,
+        PlayoutType::Play,
+        ActionSource::KeyPress,
+        None,
+        false,
+    );
+    onair.frame(&mut rundown, &outside, Vec::new());
+    assert!(servers.take()[0].starts_with("PLAY 1-30 \"BED\""));
+
+    let set = |time: f64| {
+        registry.dispatch(&filters[2], &[OscValue::Int(50), OscValue::Int(1)]);
+        registry.dispatch(&filters[1], &[OscValue::Double(2.0), OscValue::Double(8.0)]);
+        registry.dispatch(
+            &filters[0],
+            &[OscValue::Double(time), OscValue::Double(12.0)],
+        );
+        registry.dispatch(&filters[3], &[OscValue::String("bed.wav".into())]);
+    };
+    registry.dispatch(
+        &caspar_onair::osc::loop_filter("127.0.0.1", 1, 30),
+        &[OscValue::Bool(true)],
+    );
+    registry.dispatch(
+        &caspar_onair::osc::paused_filter("127.0.0.1", 1, 30),
+        &[OscValue::Int(1)],
+    );
+    set(5.0);
+    // Another file on the layer completes nothing.
+    registry.dispatch(&filters[3], &[OscValue::String("other.wav".into())]);
+    let events = onair.frame(&mut rundown, &outside, Vec::new());
+    let heard: Vec<_> = events
+        .iter()
+        .filter_map(|e| match e {
+            Event::Item(Output::AudioProgress {
+                item,
+                update,
+                playing,
+                paused,
+            }) => Some((*item, *update, *playing, *paused)),
+            Event::Item(Output::MovieProgress { .. }) => panic!("an audio row is no movie"),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(heard.len(), 1, "{events:?}");
+    let (item, update, playing, paused) = heard[0];
+    assert_eq!(item, ids[0]);
+    assert!(playing && !paused, "the row's own state");
+    assert_eq!((update.time, update.total_time), (5.0, 12.0));
+    // `oscTime - oscClip` for the Activity panel.
+    assert_eq!(update.progress_time(), 3.0);
+    assert!(update.paused && update.looping, "the server's flags");
+    assert_eq!(update.frames_per_second, 50.0);
+}
+
+#[test]
+fn a_file_recorder_row_hears_its_file_and_turns_red_while_it_records() {
+    let servers = FakeServers::default();
+    let outside = outside(&servers, None);
+    let registry = Arc::new(OscSubscriptionRegistry::new());
+    let mut onair = OnAirHost::with_registry(registry.clone());
+    let (mut rundown, ids) = rundown(vec![recorder("Show.mxf")]);
+    rundown.select(Some(ids[0]), &ids[..1]);
+    onair.frame(&mut rundown, &outside, Vec::new());
+    let filters = caspar_onair::osc::recorder_filters("127.0.0.1", 2, "Show.mxf");
+    let port = caspar_amcp::commands::file_recorder_index("Show.mxf");
+    assert_eq!(
+        filters[0],
+        format!("127.0.0.1/channel/2/output/port/{port}/file/frame")
+    );
+    assert_eq!(onair.movie_addresses(), {
+        let mut f = filters.to_vec();
+        f.sort();
+        f
+    });
+
+    let recording = |events: &[Event]| {
+        events
+            .iter()
+            .filter_map(|e| match e {
+                Event::Item(Output::Recording { on, .. }) => Some(*on),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let events = onair.execute(
+        &mut rundown,
+        &outside,
+        PlayoutType::PlayNow,
+        ActionSource::KeyPress,
+        None,
+        false,
+    );
+    assert_eq!(recording(&events), [true]);
+    assert!(servers.take()[0].starts_with(&format!("ADD 2-{port} FILE \"Show.mxf\"")));
+
+    registry.dispatch(&filters[1], &[OscValue::Double(25.0)]);
+    registry.dispatch(&filters[0], &[OscValue::LongLong(250)]);
+    // Another recorder's file on the same port number would not count.
+    registry.dispatch(&filters[2], &[OscValue::String("other.mxf".into())]);
+    registry.dispatch(&filters[2], &[OscValue::String("SHOW.MXF".into())]);
+    let events = onair.frame(&mut rundown, &outside, Vec::new());
+    let heard: Vec<_> = events
+        .iter()
+        .filter_map(|e| match e {
+            Event::Item(Output::RecorderProgress { item, update }) => Some((*item, *update)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(heard.len(), 1, "{events:?}");
+    assert_eq!(heard[0].0, ids[0]);
+    assert_eq!(
+        (heard[0].1.frames, heard[0].1.frames_per_second),
+        (250, 25.0)
+    );
+
+    let events = onair.execute(
+        &mut rundown,
+        &outside,
+        PlayoutType::Stop,
+        ActionSource::KeyPress,
+        None,
+        false,
+    );
+    assert_eq!(recording(&events), [false]);
+    // Stopping again changes nothing.
+    let events = onair.execute(
+        &mut rundown,
+        &outside,
+        PlayoutType::Stop,
+        ActionSource::KeyPress,
+        None,
+        false,
+    );
+    assert_eq!(recording(&events), Vec::<bool>::new());
 }
 
 fn rundown_effects(rundown: &mut Rundown<TestCommand>) -> Vec<caspar_rundown::Effect> {
@@ -610,6 +860,57 @@ fn stop_kills_a_shell_command_that_is_still_running() {
         }
     }
     panic!("the killed program was never reported");
+}
+
+/// Stop on a program that has ended, while a program it started still holds
+/// the output pipe, kills nothing and says nothing: the C++ kills only while
+/// `state() != NotRunning`.
+#[cfg(unix)]
+#[test]
+fn stop_after_the_program_ended_kills_nothing() {
+    let servers = FakeServers::default();
+    let outside = outside(&servers, None);
+    let log = caspar_web::HttpResponseLog::instance().subscribe();
+    let line = "sh -c \"sleep 5 & echo stop-after-end\"";
+    let mut onair = host();
+    let (mut rundown, ids) = rundown(vec![shell_row(line, false)]);
+    onair.execute(
+        &mut rundown,
+        &outside,
+        PlayoutType::PlayNow,
+        ActionSource::KeyPress,
+        Some(ids[0]),
+        false,
+    );
+    // Let the shell end; one frame sees it, before the output grace is over.
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    onair.frame(&mut rundown, &outside, Vec::new());
+    let events = onair.execute(
+        &mut rundown,
+        &outside,
+        PlayoutType::Stop,
+        ActionSource::KeyPress,
+        Some(ids[0]),
+        false,
+    );
+    assert!(
+        !events.iter().any(|e| matches!(e,
+        Event::Rundown(caspar_rundown::Effect::Statusbar { message, .. })
+            if message.starts_with("Shell: killed"))),
+        "{events:?}"
+    );
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    while std::time::Instant::now() < end {
+        onair.frame(&mut rundown, &outside, Vec::new());
+        if let Some(response) = responses_for(&log, line, std::time::Duration::from_millis(50)) {
+            assert_eq!(
+                (response.status_code, response.body.as_str()),
+                (0, "stop-after-end")
+            );
+            return;
+        }
+    }
+    panic!("the program's end was never reported");
 }
 
 /// A program whose row is gone is killed with it (`~QProcess` when the
@@ -849,4 +1150,33 @@ fn a_program_goes_with_its_row_when_undo_rebuilds_the_rundown() {
                 if message.starts_with("Shell: killed"))),
         "{events:?}"
     );
+}
+
+#[test]
+fn a_server_name_still_being_looked_up_never_holds_up_the_frame() {
+    let servers = FakeServers::default();
+    servers.resolving.set(Some(0));
+    let outside = outside(&servers, None);
+    let mut onair = host();
+    let (mut rundown, ids) = rundown(vec![movie("AMB")]);
+    rundown.select(Some(ids[0]), &ids[..1]);
+    onair.execute(
+        &mut rundown,
+        &outside,
+        PlayoutType::Play,
+        ActionSource::KeyPress,
+        None,
+        false,
+    );
+    onair.frame(&mut rundown, &outside, Vec::new());
+    // Played; the row's OSC waits for the answer instead of the window.
+    assert!(servers.take()[0].starts_with("PLAY 1-10"));
+    assert!(onair.movie_addresses().is_empty());
+    assert!(servers.resolving.get().unwrap() > 0);
+    // Answered: the next resync subscribes.
+    servers.resolving.set(None);
+    std::thread::sleep(std::time::Duration::from_millis(550));
+    assert!(onair.due());
+    onair.frame(&mut rundown, &outside, Vec::new());
+    assert!(!onair.movie_addresses().is_empty());
 }

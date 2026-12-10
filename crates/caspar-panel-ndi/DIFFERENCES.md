@@ -13,7 +13,7 @@ colours, when NDI starts) follows the C++.
   thread, as in the C++, so this only touches the first frames and the one
   arriving during a resize. <!-- difference: panel-ndi/frames-flight-while-tile-resized -->
 - **Heights.** The C++ fixes the panel's height (`Panel::DEFAULT_LIVE_HEIGHT`,
-  `COMPACT_LIVE_HEIGHT` when collapsed, `applyExpandedHeight`). In egui_dock the
+  `COMPACT_LIVE_HEIGHT` when collapsed, `applyExpandedHeight`). In the shell the
   layout owns heights; a collapsed panel stops drawing its grid, and a spanned
   panel still asks the shell to rebuild the layout as the C++ does. <!-- difference: panel-ndi/heights -->
 - **Notice markup.** The safe-start and runtime-missing notices are the C++'s

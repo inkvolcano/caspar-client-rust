@@ -50,17 +50,19 @@ other host file at 90 % or more.
 - `crates/caspar-onair/tests/player_paths.rs`: a previewed item played clears its
   preview layer (`CLEAR 2-10`); `execute_play`; the Inspector's Auto-Loop box;
   `channel_cleared` and `stop_all_auto_loops` ending a loop; a group disabled while
-  its loop counts down never plays again.
+  its loop counts down (`Rundown::set_item_disabled`, as Ctrl+D) stops it at once.
 - `rundown_host.rs` unit tests: what a playing row reads from the core (preview
-  channel, CasparCG server or not, channel locks, Autostep) and from the settings.
+  channel, CasparCG server or not, Library, channel locks, Autostep) and from the
+  settings.
+
+## Fixed on the way
+
+- `CoreRundownHost::in_library` answered true for every name, so the window showed an
+  Activity row for a clip the server's library does not have (OSC, GPI and pump plays).
+  It now looks the clip up as C++ does (`getLibraryByNameAndDeviceId` on the server's
+  id, `RundownTreeWidget::fireActivityEvent`), like caspar-onair's core host.
 
 ## Left as found
 
-- `caspar_onair::Engine::group_disabled` (`setRundownDisabled` on a group) is never
-  called: a group disabled while its Auto-Loop counts down keeps counting and stops at
-  the next fire, sending nothing. C++ stops the countdown at once. Nothing different
-  reaches a server.
-- `CoreRundownHost::in_library` answers true for every name, so the activity rows are
-  shown for clips the Library does not have.
 - What is still not reached in `app.rs` is mostly drawing (lock and preview borders,
   menus), the Windows-only restart, and `run()`.

@@ -198,6 +198,7 @@ fn fake_server() -> (u16, Arc<Mutex<Vec<String>>>) {
 mod harness {
     use std::path::PathBuf;
     use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+    use std::task::Poll;
     use std::time::{Duration, Instant};
 
     use caspar_core::client::DatabaseSource;
@@ -212,11 +213,11 @@ mod harness {
     struct Cancel;
 
     impl FileDialogs for Cancel {
-        fn open(&mut self, _: &FileDialog) -> String {
-            String::new()
+        fn open(&mut self, _: &FileDialog) -> Poll<String> {
+            Poll::Ready(String::new())
         }
-        fn save(&mut self, _: &FileDialog) -> String {
-            String::new()
+        fn save(&mut self, _: &FileDialog) -> Poll<String> {
+            Poll::Ready(String::new())
         }
     }
 

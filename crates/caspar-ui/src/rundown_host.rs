@@ -27,10 +27,20 @@ impl Host for CoreRundownHost<'_> {
         self.core.devices.is_channel_locked(device, channel)
     }
 
-    /// The library is the Library panel's; until rows are checked against it
-    /// here, every name counts as found (the activity rows are shown).
-    fn in_library(&self, _device: &str, _name: &str) -> bool {
-        true
+    /// `getLibraryByNameAndDeviceId` on the server's id
+    /// (`RundownTreeWidget::fireActivityEvent`): no Activity row for a clip
+    /// the server's library does not have, or on an unknown server.
+    fn in_library(&self, device: &str, name: &str) -> bool {
+        self.core
+            .devices
+            .device_model_by_name(device)
+            .is_some_and(|model| {
+                !self
+                    .core
+                    .database
+                    .get_library_by_name_and_device_id(name, model.id)
+                    .is_empty()
+            })
     }
 
     fn is_caspar_device(&self, device: &str) -> bool {
@@ -150,8 +160,21 @@ mod tests {
         assert!(!host.autostep_mode());
         assert!(!host.show_last_action());
         assert!(host.active_indicator_per_channel());
-        assert!(host.in_library("srv", "AMB"));
+        // The Library has no rows yet: no Activity row for any clip.
+        assert!(!host.in_library("srv", "AMB"));
+        assert!(!host.in_library("other", "AMB"));
         assert!(host.time_of_day_ms() < 24 * 3600 * 1000);
+
+        core.database.update_library_media(
+            "127.0.0.1",
+            &[],
+            &[caspar_db::LibraryModel::new(
+                0, "AMB", "AMB", "srv", "MOVIE", 0, "",
+            )],
+        );
+        assert!(host.in_library("srv", "AMB"));
+        assert!(!host.in_library("srv", "CG1080I50"));
+        assert!(!host.in_library("other", "AMB"));
 
         core.devices.toggle_channel_lock("srv", 2);
         core.events.set_autostep_mode(true);

@@ -1,0 +1,9 @@
+config|OgrafEnabled|false
+config|UseDropFrameNotation|false
+config|LibrarySortBy|name
+server|37|Ｓtudio|127.0.0.5|No
+server|22|Ünïcode|127.0.0.2|No
+server|18|S 1|127.0.0.2|Yes
+item|1324|NEWS٣|41|1|20|00:41:34:23|1024|20080802001350
+step|filter|NEWS
+step|sort|longest

@@ -3,15 +3,13 @@
 //! preview layer cleared when a previewed item goes to program, a direct
 //! `executePlay`, the Inspector's Auto-Loop box, `channelCleared` and
 //! `stopAllAutoLoops` from another rundown, and a group disabled while
-//! its loop counts down.
+//! its loop counts down (through the rundown, as Ctrl+D does).
 
 mod common;
 
 use caspar_onair::{Event, Player};
 use caspar_playout::media::movie::MovieCommand;
-use caspar_rundown::{
-    ActionSource, Host, ItemId, PlayoutType, Rundown, RundownCommand, TriggerBanks,
-};
+use caspar_rundown::{ActionSource, Host, ItemId, PlayoutType, Rundown, TriggerBanks};
 use common::*;
 
 const PLAY_A: &str = "main: PLAY 1-10 \"a\" CUT 0 Linear RIGHT   ";
@@ -216,11 +214,11 @@ fn a_cleared_channel_or_stop_all_auto_loops_ends_the_loop() {
     assert_eq!(run_until(&mut player, &env, 10_000), []);
 }
 
-/// A group disabled while its Auto-Loop counts down does not play again
-/// when the count runs out (`RundownGroupWidget` checks `isDisabled` in
-/// `firePlay`), and the loop stops.
+/// A group disabled while its Auto-Loop counts down (Ctrl+D, the
+/// Inspector's Disabled box: `setRundownDisabled(true)`) stops its loop at
+/// once, and nothing plays again.
 #[test]
-fn a_group_disabled_during_its_loop_never_plays_again() {
+fn a_group_disabled_during_its_loop_stops_the_loop_at_once() {
     let env = FakeEnv::new();
     let (mut player, ids) = player_with(vec![group("G", |_, item| {
         item.auto_loop = true;
@@ -243,16 +241,10 @@ fn a_group_disabled_during_its_loop_never_plays_again() {
     assert_eq!(run_until(&mut player, &env, 1), [(0, PLAY_A.to_string())]);
     assert!(player.engine().auto_loop_active(g));
 
-    player
-        .rundown_mut()
-        .tree_mut()
-        .command_mut(g)
-        .set_disabled(true);
-    if let Some(caspar_onair::PlayItem::Group(group)) =
-        &mut player.rundown_mut().tree_mut().command_mut(g).play
-    {
-        group.disabled = true;
-    }
-    assert_eq!(run_until(&mut player, &env, 10_000), []);
+    player.rundown_mut().set_item_disabled(g, true);
+    let events = player.settle(&FakeHost, &env, 1000);
+    assert_eq!(sent(&events), Vec::<String>::new());
     assert!(!player.engine().auto_loop_active(g));
+    assert_eq!(player.next_deadline(), None);
+    assert_eq!(run_until(&mut player, &env, 10_000), []);
 }

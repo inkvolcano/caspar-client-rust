@@ -194,7 +194,7 @@ async fn run<C: PlayoutSource>(shared: Arc<Shared<C>>) {
         // The last line of defence: whatever panics in a pass, the task
         // goes on to the next deadline instead of ending and taking every
         // timer of the rundown with it. Each timer and each output is
-        // already caught on its own (`Engine::poll_with`, `Player::handle`);
+        // already caught on its own (`Engine::fire_one`, `Player::handle`);
         // this catches the rest. A timer is out of the queue before it runs,
         // so the next pass does not run the same one again.
         let pass = caspar_log::crash::catch("the on-air timers", || {
