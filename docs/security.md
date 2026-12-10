@@ -192,30 +192,37 @@ How a Rust build decides to install something (caspar-updater
 `client_update`):
 
 1. It asks the GitHub releases API of the sources compiled into it
-   (`CASPAR_UPDATE_SOURCE`: the release workflows set
-   `vars.RELEASE_REPO || github.repository`, with `inkvolcano/casparcg-builds`
-   and `inkvolcano/caspar-client-rust` both allowed). A stored `UpdateSource`
-   outside that allowlist is ignored.
+   (`CASPAR_UPDATE_SOURCE`). Release builds compile in one:
+   `inkvolcano/casparcg-builds`, the repository the C++ client reads and the
+   one `release.yml` publishes to (`KNOWN_SOURCES` is the same, for builds
+   made without the variable). A stored `UpdateSource` outside that list is
+   ignored.
 2. It skips drafts and pre-releases, parses the tag as a version, and offers
    releases that have a package for this platform.
 3. It downloads `SHA256SUMS.txt` **from the same release**, then the package,
    and refuses a package whose SHA-256 does not match. It checks the file
    again before installing.
 
-So the updater trusts **anyone who can publish a release in either
-repository**. The checksum catches a broken or truncated download; it does not
-prove who built the package, because whoever can upload the package can upload
-the checksums beside it. In caspar-client-rust a release is published by
-`release.yml`'s `publish` job, which runs on any pushed `v*` tag. Today (checked
-2026-12-10 through the API) the repository is public and has **no rulesets**,
-so any account with write access can push a `v*` tag, and the workflow will
-build and publish it to every venue that checks for updates. The workflow's
-`meta` job only checks that the tag matches the version in the source, which
-whoever pushes the tag controls.
+So the updater trusts **anyone who can publish a release in
+casparcg-builds**. The checksum catches a broken or truncated download; it
+does not prove who built the package, because whoever can upload the package
+can upload the checksums beside it. A release is published there by
+`release.yml`'s `publish` job, which runs on a pushed `v*` tag in
+caspar-client-rust and writes to casparcg-builds with the `RELEASE_TOKEN`
+secret. Today (checked 2026-12-10 through the API) caspar-client-rust is
+public and has **no rulesets**, so any account with write access can push a
+`v*` tag, and the workflow will build and publish it to every venue that
+checks for updates. The workflow checks that the tag matches the version in
+the source and that its build number is above every build in casparcg-builds
+(`packaging/check-build-number.sh`), both of which whoever pushes the tag
+controls.
 
-This is the same trust model the C++ updater has with casparcg-builds; it
-becomes more important because PR #101 makes Rust builds update from
-caspar-client-rust too.
+This is the same trust model the C++ updater has with casparcg-builds. PR #101
+had widened it by also compiling in caspar-client-rust as an update source, so
+a release created there by any means (a tag, the web UI, the API) reached
+venues; that source has been removed again, so casparcg-builds is the one
+repository to protect, and caspar-client-rust's tags matter only through the
+publish job.
 
 ## Recommendations
 
