@@ -118,8 +118,8 @@ fn edge(key: Key, m: Modifiers) -> Option<KeyCommand> {
     }
 }
 
-/// Up and Down on their own move the selection; on a group they step over
-/// its rows to the next top-level row (`selectItemAbove`/`selectItemBelow`).
+/// Up and Down on their own move the selection to the row above or below on
+/// screen (`QTreeWidget::keyPressEvent`, see [`crate::rows::cursor_step`]).
 pub fn is_navigation(key: Key, m: Modifiers) -> bool {
     matches!(key, Key::Up | Key::Down) && !m.ctrl
 }

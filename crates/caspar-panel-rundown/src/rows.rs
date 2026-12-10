@@ -347,6 +347,27 @@ pub fn neighbour(tab: &RundownTab, below: bool) -> Option<ItemId> {
     rows.get(target).map(|r| r.item.id)
 }
 
+/// Up and Down pressed in the tree (`QTreeView::moveCursor` with `MoveUp`
+/// and `MoveDown`; `RundownTreeBaseWidget::keyPressEvent` passes them on):
+/// the row above or below on screen, into an open group as into any other
+/// rows. With nothing current, the first row. `None` past either end.
+/// [`neighbour`] is the different rule of the OSC up and down controls.
+pub fn cursor_step(tab: &RundownTab, below: bool) -> Option<ItemId> {
+    let rows = visible_rows(tab);
+    let Some(at) = tab
+        .current
+        .and_then(|current| rows.iter().position(|r| r.item.id == current))
+    else {
+        return rows.first().map(|r| r.item.id);
+    };
+    let target = if below {
+        at.checked_add(1)?
+    } else {
+        at.checked_sub(1)?
+    };
+    rows.get(target).map(|r| r.item.id)
+}
+
 /// The row's height, from the compact setting and, for a group, its type list.
 pub fn row_height(item: &RundownItem, compact_view: bool) -> f32 {
     use crate::palette::{COMPACT_ITEM_HEIGHT, DEFAULT_ITEM_HEIGHT};
@@ -557,6 +578,24 @@ mod tests {
         assert_eq!(neighbour(&t, false), Some(ItemId(11)));
         t.current = Some(ItemId(2));
         assert_eq!(neighbour(&t, true), None);
+    }
+
+    #[test]
+    fn keyboard_up_and_down_walk_the_rows_on_screen() {
+        let mut t = tab();
+        assert_eq!(cursor_step(&t, true), Some(ItemId(1)), "nothing current");
+        assert_eq!(cursor_step(&t, false), Some(ItemId(1)));
+        t.current = Some(ItemId(10));
+        assert_eq!(
+            cursor_step(&t, true),
+            Some(ItemId(11)),
+            "into an open group, as the C++ tree does"
+        );
+        t.current = Some(ItemId(2));
+        assert_eq!(cursor_step(&t, false), Some(ItemId(12)));
+        assert_eq!(cursor_step(&t, true), None);
+        t.items[1].group.as_mut().unwrap().expanded = false;
+        assert_eq!(cursor_step(&t, false), Some(ItemId(10)));
     }
 
     #[test]

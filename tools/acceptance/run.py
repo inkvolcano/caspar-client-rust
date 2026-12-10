@@ -57,19 +57,27 @@ OSC_CONTROL_PORT = 3250
 SETTLE_MS = 1200
 INSPECTOR_EDIT = '<label>Lower third (guest)</label>'
 
-# The work item that wires each step into the Rust shell (wave 8), named in
-# the report while the Rust client fails that step.
+# What the Rust client needs for each step, named in the report while the
+# Rust client fails that step: opening and saving from the window (#121),
+# rows played on real commands, not the panel's stand-in (#148, on top of
+# #130's playout), and the rundown tree keeping the keyboard (#163).
 WIRED_BY = {
-    'open': '#101 (open from `-r`)', 'autoplay': '#100', 'group': '#100', 'osc-item': '#100', 'gpi': '#100',
-    'hotkey-next': '#100', 'inspector': '#102, #100', 'osc-rundown': '#100', 'load-play': '#100',
-    'library': '', 'stop': '#100', 'save': '#101', 'quit': '#101',
+    'open': '#121', 'autoplay': '#148', 'group': '#148, #163', 'osc-item': '#148', 'gpi': '#148, #163',
+    'hotkey-next': '#148, #163', 'inspector': '#148, #163', 'osc-rundown': '#148, #163', 'load-play': '#148, #163',
+    'library': '', 'stop': '#148, #163', 'save': '#121', 'quit': '',
 }
 
 # Where to click, relative to the main window, for the steps the keyboard
 # can't reach. None: this client has no such place yet; the step says so.
+# 'inspector_reveal' is a drag (from, to) done once before the first
+# Inspector edit: the Rust window's default layout gives every panel in the
+# right column the same height, which leaves the Inspector's Label field
+# below the fold, so the separator above the Inspector is pulled up (the
+# Http Log above it stops at its smallest height, so where it ends is fixed).
 PROFILES = {
     'cpp': {'rundown_empty': (700, 760), 'inspector_label': (1345, 835)},
-    'rust': {'rundown_empty': (840, 760), 'inspector_label': None},
+    'rust': {'rundown_empty': (840, 760), 'inspector_label': (1350, 888),
+             'inspector_reveal': ((1320, 847), (1320, 640))},
 }
 
 
@@ -222,6 +230,7 @@ class Session:
         self.server, self.box, self.out = server, box, out
         self.profile = PROFILES[kind]
         self.notes = {}
+        self.revealed = False
         self.window = None
         self.process = None
 
@@ -253,6 +262,20 @@ class Session:
         x('mousemove', '--window', self.window, str(px), str(py))
         x('click', '1')
 
+    def drag(self, start, end):
+        x('mousemove', '--window', self.window, str(start[0]), str(start[1]))
+        time.sleep(0.3)
+        x('mousedown', '1')
+        time.sleep(0.2)
+        steps = 20
+        for n in range(1, steps + 1):
+            px = start[0] + (end[0] - start[0]) * n // steps
+            py = start[1] + (end[1] - start[1]) * n // steps
+            x('mousemove', '--window', self.window, str(px), str(py))
+            time.sleep(0.03)
+        x('mouseup', '1')
+        time.sleep(0.5)
+
     def select(self, step, row):
         self.focus()
         self.click(self.profile['rundown_empty'])
@@ -282,6 +305,10 @@ class Session:
                 self.note(step, 'no Inspector Label field to type into in this client')
                 return
             self.focus()
+            reveal = self.profile.get('inspector_reveal')
+            if reveal and not self.revealed:
+                self.drag(*reveal)
+                self.revealed = True
             self.click(where)
             time.sleep(0.15)
             x('key', 'ctrl+a')
@@ -581,7 +608,7 @@ def write_report(args, steps, results):
         '',
         '## Steps',
         '',
-        '| Step | What happens | C++ did what the script says | Rust = C++ | Put Back = C++ | Wired into the Rust shell by |',
+        '| Step | What happens | C++ did what the script says | Rust = C++ | Put Back = C++ | Rust needs |',
         '|---|---|---|---|---|---|',
     ]
     for row in results['rows']:
