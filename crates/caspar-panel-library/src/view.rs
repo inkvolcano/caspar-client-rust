@@ -956,7 +956,6 @@ mod tests {
             .any(|c| matches!(&c.shape, egui::Shape::Text(t) if t.galley.text() == "\u{2261}")));
     }
 
-    // difference: panel-library/panel-move-actions-panelhelper-addmoveactions-not
     #[test]
     fn the_panel_menu_has_no_move_actions() {
         let mut panel = LibraryPanel::new(MockViewModel::new());

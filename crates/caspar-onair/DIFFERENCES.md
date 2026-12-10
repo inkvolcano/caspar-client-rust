@@ -43,18 +43,6 @@ timers. See `src/lib.rs` for how the pieces map.
   lost: an autoplay chain stops on the item that was playing, as if Stop
   had been pressed on the rest. Tests: `tests/recovery.rs`,
   `tests/recovery_onair.rs`. <!-- difference: onair/panic-engine-does-not-stop-rundown -->
-- **A report of an earlier run does not move the AutoPlay chain** (issue #194).
-  `RundownMovieWidget::updateOscWidget` takes any complete set for the item's file as the
-  current run's, so batches of an earlier run of the same file on that layer, still on their
-  way or read in the same pass as the new `PLAY`, could fire the start report and then the
-  end-of-clip hand-over at once. The engine notes when each run starts (`Movie::runs`, counted
-  by `executePlay` and `executeNext`) and acts on a set for AutoPlay only when the clip has not
-  played longer than it has been since then, with half a second and 1 % of slack
-  (`osc::from_this_run`). The time played is counted from the in point, as `file/time` counts from
-  the start of the file: `file/clip`'s in point, or the Seek sent with the file (`Movie::sent_seek`; a negative Seek counts as 0) before the run's first
-  `file/clip` and from a server that sends none. Such a set still shows as progress. A new run also starts the
-  half-collected set afresh, where the widget's `FileModel` kept the last run's values.
-  `tests/autoplay_handover.rs` pins it. <!-- difference: onair/report-earlier-run-does-not-move -->
 - **Frozen clips follow the item's own file.** `RundownMovieWidget::timeSubscriptionReceived` counts
   every time message on the item's layer, whatever file is playing there, so a row whose clip was
   replaced by another file on the same layer is neither flagged nor cleared by its own clip. The
