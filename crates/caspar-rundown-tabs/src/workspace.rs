@@ -1199,7 +1199,17 @@ impl<C: RundownCommand> Workspace<C> {
         let Some(tab) = self.tabs.get_mut(&id) else {
             return;
         };
-        for effect in tab.rundown.take_effects() {
+        let effects = tab.rundown.take_effects();
+        self.rundown_effects(id, effects);
+    }
+
+    /// Effects of a tab's rundown that someone else took from it first (the
+    /// on-air layer, which acts on `Execute` and hands back the rest): the
+    /// workspace answers them as if [`Workspace::pump`] had drained them.
+    /// Cross-tab gateways wait for the next `pump`; the rest comes out of
+    /// [`Workspace::take_out`] as `Out::Rundown`.
+    pub fn rundown_effects(&mut self, id: TabId, effects: Vec<Effect>) {
+        for effect in effects {
             match effect {
                 Effect::AllowRemoteTriggering { enabled } => {
                     self.fire(AllowRemoteTriggeringEvent::new(enabled));

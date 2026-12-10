@@ -173,6 +173,27 @@ async fn http_request_matches_the_original() {
         );
     }
 
+    // Deliberate difference (DIFFERENCES.md): the original logged a password
+    // typed into the URL; the port logs it as ***. Everything else must match.
+    let golden: String = golden
+        .lines()
+        .map(|line| {
+            let fields: Vec<&str> = line.split(' ').collect();
+            if fields.len() == 5 && fields[0] == "log" {
+                let url = String::from_utf8(unhex(fields[2])).unwrap();
+                let url = caspar_web::request::without_password(&url);
+                format!(
+                    "log {} {} {} {}\n",
+                    fields[1],
+                    hex(url.as_bytes()),
+                    fields[3],
+                    fields[4]
+                )
+            } else {
+                format!("{line}\n")
+            }
+        })
+        .collect();
     let expected: Vec<&str> = golden.lines().collect();
     let got: Vec<&str> = actual.lines().collect();
     let mut name = "";

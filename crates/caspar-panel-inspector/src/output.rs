@@ -8,11 +8,17 @@ use crate::deps::{InspectorEvent, ItemId, ItemKind, LibraryItem, ListKind, Value
 use crate::qt::{bound, q_round};
 use crate::section::{self, Ctx, Section, DARKORANGE, FIREBRICK};
 
+/// The channel a new item plays on.
 pub const DEFAULT_CHANNEL: i32 = 1;
+/// The video layer a new item plays on.
 pub const DEFAULT_VIDEOLAYER: i32 = 10;
+/// The default delay.
 pub const DEFAULT_DELAY: i32 = 0;
+/// The default duration.
 pub const DEFAULT_DURATION: i32 = 0;
+/// Delay and duration counted in frames.
 pub const DELAY_IN_FRAMES: &str = "Frames";
+/// Delay and duration counted in milliseconds.
 pub const DELAY_IN_MILLISECONDS: &str = "Milliseconds";
 
 /// The remote trigger id's tooltip.
@@ -34,22 +40,37 @@ pub fn convert_unit(value: i32, to_frames: bool, fps: f64) -> i32 {
 /// Which fields an item type leaves live, and what the others show.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct OutputRules {
+    /// The server field is live.
     pub device: bool,
+    /// The target field is live.
     pub target: bool,
+    /// The channel field is live.
     pub channel: bool,
+    /// The video layer field is live.
     pub videolayer: bool,
+    /// The delay field is live.
     pub delay: bool,
+    /// The duration field is live.
     pub duration: bool,
+    /// The GPI fields are live.
     pub gpi: bool,
+    /// The remote trigger fields are live.
     pub remote: bool,
+    /// Delay and duration are always in milliseconds.
     pub force_milliseconds: bool,
     /// Fields shown at their default because they mean nothing for the type.
     pub reset_device: bool,
+    /// The target shows its default.
     pub reset_target: bool,
+    /// The channel shows its default.
     pub reset_channel: bool,
+    /// The video layer shows its default.
     pub reset_videolayer: bool,
+    /// The delay shows its default.
     pub reset_delay: bool,
+    /// The duration shows its default.
     pub reset_duration: bool,
+    /// The trigger fields show their defaults.
     pub reset_triggers: bool,
 }
 
@@ -197,6 +218,7 @@ pub fn target_kind(item_type: &str) -> Option<&'static str> {
 }
 
 #[derive(Default)]
+/// The Output section: server, channel, layer, delay, duration and triggers.
 pub struct OutputSection {
     item: Option<ItemId>,
     model: Option<LibraryItem>,
@@ -236,6 +258,7 @@ pub struct OutputSection {
 }
 
 impl OutputSection {
+    /// An empty section.
     pub fn new() -> Self {
         Self {
             channel: 1,

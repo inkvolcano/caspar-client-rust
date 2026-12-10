@@ -224,7 +224,9 @@ fn takes_target(type_name: &str) -> bool {
 /// The Inspector panels the shell hosts, and what they keep between frames.
 #[derive(Default)]
 pub struct InspectorHosting {
+    /// The Inspector panel.
     pub panel: InspectorPanel,
+    /// The Simple Mode inspector.
     pub simple: SimpleInspector,
     undo: InspectorUndo,
     /// The rundown selection last handed to the panels.
@@ -240,6 +242,7 @@ pub struct InspectorHosting {
 }
 
 impl InspectorHosting {
+    /// Hosting with nothing selected yet.
     pub fn new() -> Self {
         InspectorHosting {
             simple: SimpleInspector::new(),
@@ -330,6 +333,33 @@ impl InspectorHosting {
         for event in out {
             bridge.emit(event);
         }
+        self.kept = kept;
+    }
+
+    /// One gesture on an Inspector field without drawing the panel, for
+    /// tests: the frame's selection sync, a press on `field`, then `write`
+    /// through the shell's [`InspectorHost`].
+    #[cfg(test)]
+    pub(crate) fn field_gesture(
+        &mut self,
+        vm: &mut CoreRundownVm,
+        shell: &mut ShellHost<'_>,
+        field: egui::Id,
+        write: impl FnOnce(&mut dyn InspectorHost),
+    ) {
+        let mut undo = std::mem::take(&mut self.undo);
+        let mut kept = std::mem::take(&mut self.kept);
+        let mut bridge = Bridge::new(vm, shell, &mut kept, None);
+        self.sync(&mut undo, &mut bridge);
+        undo.field_event(
+            caspar_panel_inspector::undo::FieldEvent::Press {
+                field,
+                popup_open: false,
+            },
+            &mut bridge,
+        );
+        write(&mut bridge);
+        self.undo = undo;
         self.kept = kept;
     }
 
@@ -506,7 +536,9 @@ pub struct InspectorLinks {
 /// The Sheets panel's resolver, as the Inspector's expected-row box uses it.
 #[derive(Clone)]
 pub struct SheetsLink {
+    /// The Sheets data resolver.
     pub resolver: SheetDataResolver,
+    /// The Tokio runtime the resolver runs on, if any.
     pub runtime: Option<tokio::runtime::Handle>,
 }
 
@@ -661,6 +693,7 @@ pub struct Bridge<'a, 'b> {
 }
 
 impl<'a, 'b> Bridge<'a, 'b> {
+    /// A bridge over the rundown view model for one frame.
     pub fn new(
         vm: &'a mut CoreRundownVm,
         shell: &'a mut ShellHost<'b>,
@@ -728,10 +761,7 @@ impl<'a, 'b> Bridge<'a, 'b> {
     /// Records an Inspector edit that is still open on the rundown, under
     /// the current row's name.
     fn commit_open_capture(&mut self) {
-        if self.vm.rundown().has_edit_capture() {
-            let description = step_description(self.current_item_label(TREE));
-            self.vm.edit(|r| r.commit_edit_capture_as(&description));
-        }
+        crate::host::undo::commit_inspector_edit(self.vm);
     }
 
     /// Opens the rundown's edit capture, named after the current row in case
@@ -829,12 +859,10 @@ impl<'a, 'b> Bridge<'a, 'b> {
     }
 
     fn status(&mut self, text: String, timeout_ms: i32) {
-        let message = if timeout_ms > 0 {
-            StatusMessage::timed(text, timeout_ms as u64)
-        } else {
-            StatusMessage::new(text)
-        };
-        self.shell.shell.status.push(message);
+        self.shell
+            .shell
+            .status
+            .push(StatusMessage::with_timeout_ms(text, timeout_ms.into()));
     }
 }
 

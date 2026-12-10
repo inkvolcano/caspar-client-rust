@@ -6,6 +6,7 @@ use crate::PlayoutType;
 /// Stop Auto Loops carries nothing beyond the common fields.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StopAutoLoopsItem {
+    /// State every command or item shares.
     pub base: ItemBase,
 }
 

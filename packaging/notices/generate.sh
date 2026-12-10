@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Writes THIRD-PARTY-NOTICES.txt, the notices every package ships (work item
-# 123): the licence of every Rust crate built into caspar-client, from
+# 123): the licence of every Rust crate built into caspar-client and
+# caspar-push (CasparCG Template Push, shipped beside it), from
 # `cargo about`, then the notices in packaging/notices/extra (fonts, NDI). The
 # FFmpeg programs carry their own FFMPEG-NOTICE.txt, which this one points to.
 #
@@ -62,10 +63,13 @@ tmp=$(mktemp)
 trap 'rm -f "$tmp"' EXIT
 
 # Every feature, so the notices cover the release build (playback, web view,
-# audio) whatever features a package turns on.
+# audio) whatever features a package turns on. The whole workspace, so the
+# crates only Template Push uses (ureq, webpki-roots, plist, winreg) are in it
+# too: the other members are libraries of these two, and dev and build
+# dependencies are ignored (about.toml), so nothing unshipped is listed.
 cargo about generate \
     --config "$root/about.toml" \
-    --manifest-path "$root/crates/caspar-client/Cargo.toml" \
+    --manifest-path "$root/Cargo.toml" --workspace \
     --all-features --locked --fail \
     --output-file "$tmp" \
     "$here/notices.hbs"

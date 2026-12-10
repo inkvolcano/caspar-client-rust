@@ -38,9 +38,12 @@ pub struct SqlError {
     pub stage: Stage,
 }
 
+/// Where a statement failed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stage {
+    /// While it was prepared.
     Prepare,
+    /// While it was run.
     Step,
 }
 
@@ -369,6 +372,10 @@ impl Database {
     pub fn initialize(&self) -> Result<(), SqlError> {
         let mut inner = self.lock();
 
+        // QSqlDatabase::tables(): a file that is not a database, is damaged
+        // or is locked by another program answers no tables at all, without a
+        // word, and the client goes on to create the schema in it. That is
+        // where it fails, with the message below (oracle/failure_modes).
         let tables: i64 = inner
             .conn
             .query_row(
@@ -376,11 +383,7 @@ impl Database {
                 [],
                 |row| row.get(0),
             )
-            .map_err(|e| SqlError {
-                query: "tables()".into(),
-                message: sqlite_message(&e),
-                stage: Stage::Step,
-            })?;
+            .unwrap_or(0);
 
         if tables == 0 {
             inner.create_database()?;
@@ -442,9 +445,10 @@ impl Database {
             &[(":Value", &model.value), (":Name", &model.name)],
         );
         let updated = result.is_ok();
-        // numRowsAffected() is sqlite3_changes(), which a failed statement
-        // leaves at the previous statement's count.
-        let affected = inner.conn.changes();
+        // QSqlQuery::numRowsAffected() is -1 once exec() has failed (the
+        // query is not active), so a failed update (a locked database) never
+        // goes on to insert (oracle/failure_modes, db-locked-write).
+        let affected = result.map_or(-1, |changes| changes as i64);
 
         if affected == 0 {
             match exec(
@@ -531,12 +535,13 @@ impl Database {
         let inner = self.lock();
         let conn = &inner.conn;
         transaction(conn);
-        let _ = log_exec(
+        let updated = log_exec(
             conn,
             "UPDATE LayoutPreset SET Data = :Data WHERE Scope = :Scope AND Name = :Name COLLATE NOCASE",
             &[(":Data", &data), (":Scope", &scope), (":Name", &name)],
         );
-        if conn.changes() == 0 {
+        // numRowsAffected() is -1 after a failed exec(): no insert then.
+        if updated == Ok(0) {
             let _ = log_exec(
                 conn,
                 "INSERT INTO LayoutPreset (Name, Scope, Data) VALUES(:Name, :Scope, :Data)",

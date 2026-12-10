@@ -42,7 +42,7 @@ enum Parsed {
     Help,
 }
 
-/// `QCoreApplication::applicationVersion()`: "2.3.1.<commit>", which
+/// `QCoreApplication::applicationVersion()`: `"2.3.1.<commit>"`, which
 /// `--version` prints after the name, as the C++ client's `showVersion` does.
 fn application_version() -> String {
     version::application_version()
@@ -235,8 +235,14 @@ fn main() -> ExitCode {
         database: Some(database),
         startup: Some(guard.clone()),
         did_not_close: last == Last::DidNotClose,
+        start_commands: Vec::new(),
     };
-    match caspar_ui::run(options) {
+    let result = caspar_ui::run(options);
+    // The window and the QProcess children it owned are gone with
+    // `main`'s scope in the original: nothing the client started is left
+    // running, whichever way the window ended.
+    caspar_ui::shutdown::kill_children();
+    match result {
         Ok(()) => {
             // Closed normally.
             guard.closed();

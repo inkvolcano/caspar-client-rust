@@ -13,9 +13,12 @@ caspar-commands = { path = "../caspar-commands" }
 caspar-common = { path = "../caspar-common" }
 caspar-playout = { path = "../caspar-playout" }
 caspar-rundown = { path = "../caspar-rundown" }
+# Gateways that lead to another tab (gateway.rs); without the URL download.
+caspar-rundown-tabs = { path = "../caspar-rundown-tabs", default-features = false }
 caspar-core = { path = "../caspar-core" }
 caspar-db = { path = "../caspar-db" }
 caspar-amcp = { path = "../caspar-amcp" }
+caspar-log = { path = "../caspar-log" }
 
 [dev-dependencies]
 tokio = { workspace = true, features = [

@@ -64,6 +64,7 @@ pub const CHANGES_HTML: &str = include_str!("../../../../docs/user/CHANGES.html"
 /// What the window has to do after [`Help::ui`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
+    /// Nothing.
     None,
     /// An updater or restore script waits for this process to end.
     Quit,
@@ -83,10 +84,15 @@ pub struct Help {
     watcher: Arc<ServerReleaseWatcher>,
     /// The What's New window (`HideWhatsNew` is read when it opens).
     pub whats_new: Option<WhatsNewDialog>,
+    /// Help > View Help is open.
     pub view_help: bool,
+    /// Help > About is open.
     pub about: bool,
+    /// Check for Updates, when open.
     pub update: Option<UpdateDialog>,
+    /// The log viewer, when open.
     pub log: Option<LogViewer>,
+    /// The bug report window, when open.
     pub bug_report: Option<BugReportDialog>,
     /// One per server, by name, in the order they were opened.
     pub server_downloads: Vec<ServerDownloadDialog>,
@@ -411,7 +417,7 @@ pub fn updater_version() -> (i32, i32, i32, i32) {
 }
 
 /// The first line of the bug report's about.txt (`MainWindow::collectBugReport`):
-/// "CasparCG Client 2.3.1 build 322 (<commit>)".
+/// `"CasparCG Client 2.3.1 build 322 (<commit>)"`.
 pub fn version_line() -> String {
     format!(
         "CasparCG Client {}.{}.{} build {} ({})",
@@ -502,8 +508,11 @@ fn device_from_db(m: caspar_db::DeviceModel) -> Device {
 
 /// The Device table and the device manager.
 pub struct CoreDevices {
+    /// The database.
     pub database: Arc<Database>,
+    /// The server connections.
     pub servers: caspar_core::DeviceManager,
+    /// Where background work runs.
     pub handle: tokio::runtime::Handle,
 }
 

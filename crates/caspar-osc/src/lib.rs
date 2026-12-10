@@ -11,6 +11,8 @@
 //! Wiring the listeners to the registry and to settings (`OscDeviceManager`,
 //! `OscWebSocketManager`) belongs to the core crate.
 
+#![deny(missing_docs)]
+
 pub mod json;
 pub mod listener;
 pub mod outbound;

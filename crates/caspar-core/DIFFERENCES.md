@@ -33,12 +33,26 @@ Ported from `src/Core` at inkvolcano/casparcg-client `073ece65`: `EventManager`,
 
 ## Behaviour
 
+- **`AmcpDevice::resolve_ip_address` never blocks for long.** It is
+  `caspar_amcp::resolve::SharedResolver`: the lookup runs on its own thread
+  and the caller waits at most 250 ms (the original blocked the GUI thread
+  on `QHostInfo::fromName`). It also takes every address form `QHostAddress`
+  takes (`127.1`, padded, scoped) without a lookup, which the earlier copy
+  here did not. `AmcpDevice::spawn_with` / `factory_with` take the
+  connection settings and resolver, for tests.
+
 - **`ClientCore` is `Main.cpp`'s start and stop** (`client.rs`): the database opened as
   `loadDatabase` does (`--dbmemory`, `--sqlitepath`, `~/.CasparCG/Client/Database.s3db`, the
   folder made if missing), then the event bus, library and device managers on a tokio runtime
   of their own. `start()` is `LibraryManager::initialize` then `DeviceManager::initialize`;
   `shutdown()` (or drop) disconnects every server. A database that cannot be opened is an error
   the window shows; the original logs "Unable to open database" and carries on without one.
+  A file that opens but cannot be read (damaged, not a database, locked by another program)
+  fails `initialize` at the first schema statement with the original's message ("Failed to
+  execute sql query: CREATE TABLE BlendMode ..., Error: file is not a database Unable to execute
+  statement"), which `open_database` returns and caspar-db logs. The original stops the client
+  there (`qFatal`); the window stays up and shows it on the status bar instead
+  (`caspar-e2e/tests/failure_modes`).
 - **Test Connection** (`connection_test.rs`) is `DeviceDialog::testConnection`: a new device per
   press, the first `connectionStateChanged` decides, "Successfully connected to CasparCG server:
   address:port" on success and nothing otherwise. A refused connection reports nothing, as the
