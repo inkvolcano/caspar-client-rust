@@ -24,6 +24,7 @@ pub mod dock;
 pub mod frame_stats;
 #[cfg(test)]
 mod gateway_parity;
+pub mod geometry_dump;
 pub mod gpi;
 pub mod host;
 pub mod hosted;
