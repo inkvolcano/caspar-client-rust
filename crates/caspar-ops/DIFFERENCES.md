@@ -18,7 +18,8 @@ MediaInfoClient and TemplateInstaller (work item 22).
 - **I/O error texts.** Error messages that carry an OS error come from
   `std::io::Error`, not `QFile::errorString()`, so the wording differs. <!-- difference: ops/i-o-error-texts -->
 - **Time trigger badges and watch-folder "gone" state** are keyed by
-  (rundown index, item id) instead of by widget pointer. <!-- difference: ops/time-trigger-badges-watch-folder-gone -->
+  (rundown index, item id) instead of by widget pointer; in the window each
+  open tab keeps its own watch-folder "gone" memory, with the same effect. <!-- difference: ops/time-trigger-badges-watch-folder-gone -->
 - **Simple mode icon picker** (`ui::simple_icon`, the original's
   `SimpleIconDialog`) is an egui modal: Esc or a click outside cancels it, as
   the dialog's reject does. caspar-panel-settings re-exports it. <!-- difference: ops/simple-mode-icon-picker -->
@@ -70,11 +71,6 @@ Still open:
 - `MediaInfoClient::forget` runs on every `RefreshLibraryEvent` on the bus,
   as `MediaInfoClient.cpp` connects it; `AutoRefreshLibraryEvent` does not
   clear it, as in the original. <!-- difference: ops/mediainfoclient-forget-runs-every-refreshlibraryevent-bus -->
-- Watch folders are polled by the window (`OpsHost::watch_folders`): the
-  timer and the Inspector's switch ask each watched, connected server for
-  `CLS`, and every listing from such a server is looked at on the next frame
-  in every open tab. Each tab keeps its own "gone" memory, where the original
-  keys it by group pointer; the effect is the same. <!-- difference: ops/watch-folders-not-polled-yet-they -->
 
 ## Daylight saving (item 146)
 

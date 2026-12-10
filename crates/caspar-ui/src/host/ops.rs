@@ -2171,7 +2171,6 @@ mod tests {
     /// `WatchFolders::apply` over every open rundown, the tab in front or
     /// not: new files in the watched folder come in at the end of the group,
     /// on the watch's channel and layer, and the group remembers them.
-    // difference: ops/watch-folders-not-polled-yet-they
     #[test]
     fn watch_folders_fill_their_group_in_every_tab() {
         let (shell, mut hosted) = setup();
