@@ -60,7 +60,24 @@ write_summary() {
 # built: the goldens would describe the wrong client.
 SCRATCH="$ROOT/target/oracle-client"
 rm -rf "$SCRATCH"
-cp -a "$CLIENT" "$SCRATCH"
+mkdir -p "$SCRATCH"
+# Every folder holding a CMakeCache.txt (build-oracle and the like, from
+# earlier runs on the checkout itself) stays behind: its cache names the
+# checkout's paths, and CMake refuses to configure the copy with it.
+tar -C "$CLIENT" --exclude-tag-all=CMakeCache.txt -cf - . | tar -C "$SCRATCH" -xf -
+# The CMake oracles that build in this tree keep their folders between runs.
+# One last configured for another source (the checkout itself, before the
+# copy existed) would fail the same way, so it starts again empty. Folders
+# configured on a source inside this tree (clone_factory's own copy,
+# text_render) are kept.
+find "$ROOT/oracle" -name CMakeCache.txt -print 2>/dev/null | while read -r cache; do
+    home="$(sed -n 's/^CMAKE_HOME_DIRECTORY:INTERNAL=//p' "$cache")"
+    case "$home" in
+        "$SCRATCH/src"|"$ROOT"/*) ;;
+        *) echo "oracle build folder $(dirname "$cache") was configured for $home: starting it again"
+           rm -rf "$(dirname "$cache")" ;;
+    esac
+done
 if ! python3 "$ROOT/oracle/decided_fixes/apply.py" "$SCRATCH" > >(tee "$LOGS/decided_fixes.log") 2>&1; then
     rows+=("| \`decided_fixes\` | **failed** | 0 s |")
     failed+=("decided_fixes")
