@@ -623,3 +623,15 @@ cargo test --workspace
 
 CI runs the same on Linux, Windows and macOS. If you touched an oracle, run
 its `build.sh` and commit the regenerated golden file with the change.
+
+Code behind `#[cfg(windows)]` is not compiled on Linux. Before pushing a
+change to it, check it from Linux as CI's `windows-cross` job does (needs
+`gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 nasm cmake` from apt):
+
+```sh
+rustup target add x86_64-pc-windows-gnu
+cargo clippy --target x86_64-pc-windows-gnu --workspace --all-targets --all-features -- -D warnings
+```
+
+The Windows package itself is tested on Windows 10, 11 and ARM64 by
+`windows-matrix.yml` (docs/windows-matrix.md).
