@@ -295,11 +295,11 @@ mod tests {
     use std::sync::mpsc::Sender;
     use std::sync::{Arc, Mutex as StdMutex};
 
+    /// The dialogs a scripted launcher opened, each with its answer's end.
+    type Opened = Arc<StdMutex<Vec<(Request, Sender<Option<PathBuf>>)>>>;
+
     /// A launcher whose dialogs are answered by the test.
-    fn scripted() -> (
-        Picker,
-        Arc<StdMutex<Vec<(Request, Sender<Option<PathBuf>>)>>>,
-    ) {
+    fn scripted() -> (Picker, Opened) {
         let opened = Arc::new(StdMutex::new(Vec::new()));
         let seen = opened.clone();
         let picker = Picker::new(Box::new(move |request: &Request| {

@@ -218,7 +218,7 @@ pub struct ServerConfigWindow {
     /// Set when asked to open while already open: the next frame raises it.
     raise: bool,
     /// A request whose file or folder dialog is up, asked again each frame.
-    picking: Option<Request>,
+    picking: Option<Box<Request>>,
 }
 
 impl ServerConfigWindow {
@@ -258,7 +258,7 @@ impl ServerConfigWindow {
                 title,
                 filter,
             } => match pickers.open_file(&start_folder, title, filter) {
-                std::task::Poll::Pending => self.picking = Some(asked),
+                std::task::Poll::Pending => self.picking = Some(Box::new(asked)),
                 std::task::Poll::Ready(Some(path)) => self.dialog.load(&api, &self.host, &path),
                 std::task::Poll::Ready(None) => {}
             },
@@ -279,7 +279,7 @@ impl ServerConfigWindow {
                     platform::file_path(&platform::absolute_dir(&self.dialog.config_path), text)
                 };
                 match pickers.folder(&start, title) {
-                    std::task::Poll::Pending => self.picking = Some(asked),
+                    std::task::Poll::Pending => self.picking = Some(Box::new(asked)),
                     std::task::Poll::Ready(Some(folder)) if !folder.is_empty() => {
                         let folder = platform::from_native_separators(&folder);
                         self.dialog.folder_chosen(&api, &owner_path, &folder);
@@ -325,7 +325,7 @@ impl ServerConfigWindow {
         }
         if request == Request::None {
             if let Some(picking) = self.picking.take() {
-                request = picking;
+                request = *picking;
             }
         }
         self.handle(request, &mut NativePickers)
@@ -592,9 +592,9 @@ mod tests {
         assert!(!window.handle(open.clone(), &mut answers));
         assert_ne!(window.dialog.config_path, other);
         let kept = window.picking.take().expect("kept while the dialog is up");
-        assert_eq!(kept, open);
+        assert_eq!(*kept, open);
         answers.up = false;
-        window.handle(kept, &mut answers);
+        window.handle(*kept, &mut answers);
         assert_eq!(window.dialog.config_path, other);
         assert!(window.picking.is_none());
     }
