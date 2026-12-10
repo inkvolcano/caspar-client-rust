@@ -1,0 +1,282 @@
+//! `QSettings`: one interface over the three places Qt keeps settings.
+//!
+//! | Platform | `QSettings("CasparCG", "TemplatePush")` lives in |
+//! |---|---|
+//! | Windows | `HKEY_CURRENT_USER\Software\CasparCG\TemplatePush` |
+//! | macOS | `~/Library/Preferences/com.casparcg.TemplatePush.plist` |
+//! | Linux and others | `~/.config/CasparCG/TemplatePush.conf` (INI) |
+//!
+//! [`Settings::native`] opens the one the C++ build on this platform would
+//! have used, so a setting the C++ tool saved is there when the Rust one
+//! starts, and the other way round.
+
+use std::collections::BTreeSet;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use crate::ini::{self, normalized_key, Key, SettingsMap};
+use crate::value::Value;
+
+/// `QSettings::Status`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Status {
+    NoError,
+    AccessError,
+    FormatError,
+}
+
+/// Storage behind a [`Settings`]. Keys arrive normalised.
+pub trait Backend {
+    /// Every key, in the order `QSettings::allKeys()` gives them.
+    fn all_keys(&self) -> Vec<String>;
+    fn get(&self, key: &str) -> Option<Value>;
+    fn set(&mut self, key: &str, value: Value);
+    /// Removes the key and every key below it.
+    fn remove(&mut self, key: &str);
+    /// Writes pending changes and picks up changes made by others.
+    fn sync(&mut self) -> io::Result<()>;
+    fn status(&self) -> Status;
+    /// `QSettings::fileName()`: a path, or a registry path on Windows.
+    fn location(&self) -> String;
+}
+
+/// A `QSettings` object.
+pub struct Settings {
+    backend: Box<dyn Backend>,
+}
+
+impl Settings {
+    /// `QSettings(organization, application)` with the native format.
+    pub fn native(organization: &str, application: &str) -> io::Result<Settings> {
+        #[cfg(windows)]
+        {
+            let backend = crate::registry::RegistrySettings::open(organization, application)?;
+            Ok(Settings::with_backend(Box::new(backend)))
+        }
+        #[cfg(target_os = "macos")]
+        {
+            let backend = crate::mac::PreferencesSettings::open(organization, application);
+            Ok(Settings::with_backend(Box::new(backend)))
+        }
+        #[cfg(not(any(windows, target_os = "macos")))]
+        {
+            let path = crate::paths::ini_settings_path(organization, application)
+                .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no home folder"))?;
+            Settings::ini(path)
+        }
+    }
+
+    /// `QSettings(path, QSettings::IniFormat)`.
+    pub fn ini(path: impl Into<PathBuf>) -> io::Result<Settings> {
+        Ok(Settings::with_backend(Box::new(IniSettings::open(path)?)))
+    }
+
+    pub fn with_backend(backend: Box<dyn Backend>) -> Settings {
+        Settings { backend }
+    }
+
+    /// `QSettings::value(key)`; `None` where Qt returns its default.
+    pub fn value(&self, key: &str) -> Option<Value> {
+        let key = normalized_key(key);
+        if key.is_empty() {
+            // "QSettings::value: Empty key passed"
+            return None;
+        }
+        self.backend.get(&key)
+    }
+
+    /// `QSettings::value(key).toString()`.
+    pub fn string(&self, key: &str) -> String {
+        self.value(key).map(|v| v.to_qstring()).unwrap_or_default()
+    }
+
+    pub fn set_value(&mut self, key: &str, value: impl Into<Value>) {
+        let key = normalized_key(key);
+        if key.is_empty() {
+            return;
+        }
+        self.backend.set(&key, value.into());
+    }
+
+    pub fn remove(&mut self, key: &str) {
+        let key = normalized_key(key);
+        self.backend.remove(&key);
+    }
+
+    pub fn contains(&self, key: &str) -> bool {
+        self.value(key).is_some()
+    }
+
+    pub fn all_keys(&self) -> Vec<String> {
+        self.backend.all_keys()
+    }
+
+    /// `QSettings::childGroups()` at the top level, sorted.
+    pub fn child_groups(&self) -> Vec<String> {
+        let mut groups: Vec<String> = self
+            .all_keys()
+            .into_iter()
+            .filter_map(|k| k.split_once('/').map(|(g, _)| g.to_string()))
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        groups.sort_by(|a, b| qtcompat::compare_utf16(a, b));
+        groups
+    }
+
+    /// `QSettings::childKeys()` at the top level.
+    pub fn child_keys(&self) -> Vec<String> {
+        self.all_keys()
+            .into_iter()
+            .filter(|k| !k.contains('/'))
+            .collect()
+    }
+
+    pub fn sync(&mut self) -> io::Result<()> {
+        self.backend.sync()
+    }
+
+    pub fn status(&self) -> Status {
+        self.backend.status()
+    }
+
+    pub fn location(&self) -> String {
+        self.backend.location()
+    }
+}
+
+impl Drop for Settings {
+    /// QSettings writes its changes when it is destroyed.
+    fn drop(&mut self) {
+        let _ = self.backend.sync();
+    }
+}
+
+/// An INI file as `QConfFileSettingsPrivate` keeps it: what was on disk, plus
+/// the changes made since, merged into the file again at [`Backend::sync`].
+pub struct IniSettings {
+    path: PathBuf,
+    original: SettingsMap,
+    added: SettingsMap,
+    removed: BTreeSet<Key>,
+    status: Status,
+    eol: &'static str,
+}
+
+impl IniSettings {
+    pub fn open(path: impl Into<PathBuf>) -> io::Result<IniSettings> {
+        let mut s = IniSettings {
+            path: path.into(),
+            original: SettingsMap::new(),
+            added: SettingsMap::new(),
+            removed: BTreeSet::new(),
+            status: Status::NoError,
+            eol: if cfg!(windows) { "\r\n" } else { "\n" },
+        };
+        s.reread()?;
+        Ok(s)
+    }
+
+    /// The line ending written: `"\n"`, or `"\r\n"` on Windows as Qt does.
+    pub fn set_line_ending(&mut self, eol: &'static str) {
+        self.eol = eol;
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    fn reread(&mut self) -> io::Result<()> {
+        match std::fs::read(&self.path) {
+            Ok(data) => {
+                let parsed = ini::parse(&data);
+                if parsed.file_format_error {
+                    self.status = Status::FormatError;
+                }
+                self.original = parsed.map;
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => self.original.clear(),
+            Err(e) => {
+                self.status = Status::AccessError;
+                return Err(e);
+            }
+        }
+        Ok(())
+    }
+
+    fn merged(&self) -> SettingsMap {
+        let mut result = self.original.clone();
+        for key in &self.removed {
+            result.remove(key);
+        }
+        for (k, v) in &self.added {
+            result.insert(k.clone(), v.clone());
+        }
+        result
+    }
+}
+
+impl Backend for IniSettings {
+    fn all_keys(&self) -> Vec<String> {
+        self.merged().into_keys().map(|k| k.0).collect()
+    }
+
+    fn get(&self, key: &str) -> Option<Value> {
+        let key = Key(key.to_string());
+        if let Some(v) = self.added.get(&key) {
+            return Some(v.clone());
+        }
+        if self.removed.contains(&key) {
+            return None;
+        }
+        self.original.get(&key).cloned()
+    }
+
+    fn set(&mut self, key: &str, value: Value) {
+        let key = Key(key.to_string());
+        self.removed.remove(&key);
+        self.added.insert(key, value);
+    }
+
+    fn remove(&mut self, key: &str) {
+        let prefix = format!("{key}/");
+        self.added
+            .retain(|k, _| k.0 != key && !k.0.starts_with(&prefix));
+        for k in self.original.keys() {
+            if k.0 == key || k.0.starts_with(&prefix) {
+                self.removed.insert(k.clone());
+            }
+        }
+    }
+
+    fn sync(&mut self) -> io::Result<()> {
+        if self.added.is_empty() && self.removed.is_empty() {
+            return self.reread();
+        }
+        // Pick up what another writer saved since, as Qt does under its lock.
+        self.reread()?;
+        let merged = self.merged();
+        let bytes = ini::write(&merged, self.eol);
+        if let Some(dir) = self.path.parent() {
+            if !dir.as_os_str().is_empty() {
+                std::fs::create_dir_all(dir)?;
+            }
+        }
+        // QSaveFile: write beside, then rename over.
+        let tmp = self.path.with_extension("rstmp");
+        std::fs::write(&tmp, &bytes)?;
+        std::fs::rename(&tmp, &self.path)?;
+        self.original = merged;
+        self.added.clear();
+        self.removed.clear();
+        Ok(())
+    }
+
+    fn status(&self) -> Status {
+        self.status
+    }
+
+    fn location(&self) -> String {
+        self.path.to_string_lossy().into_owned()
+    }
+}
