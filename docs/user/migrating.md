@@ -88,8 +88,7 @@ the client it belongs to, for anyone who needs the detail.
   Banks use colours that are easier to read, and the Library's Tools labels
   in the Light theme can be read (they were white on white).
 - In the rundown, **Go to top / Go to bottom** sit at the right of the tab bar
-  instead of at the ends of the scroll bar, and are always shown. A tab's close
-  button is a small × after its title.
+  instead of at the ends of the scroll bar, and are always shown.
 - **Ctrl + and Ctrl − do not zoom** the window; there was no zoom before either.
 - About and the bug report's `about.txt` name egui where they named Qt.
 - Status bar messages are plain text. A message holding `<b>` or `&amp;` is
