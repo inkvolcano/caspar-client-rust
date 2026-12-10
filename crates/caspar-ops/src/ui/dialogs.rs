@@ -190,9 +190,28 @@ fn list_view(
     // Rows touch, as a QTreeWidget's do; set before the scroll area, which
     // counts the spacing into each row's height.
     child.spacing_mut().item_spacing.y = 0.0;
-    egui::ScrollArea::vertical()
+    let rows_salt = egui::IdSalt::new("list-view-rows");
+    let mut area = egui::ScrollArea::vertical()
+        .id_salt(rows_salt)
         .auto_shrink([false, false])
-        .max_height(body.height())
+        .max_height(body.height());
+    // `scrollTo(current, EnsureVisible)` as QTreeView works it out
+    // (`caspar_common::scroll_to`, item 424), in the same paint as the move
+    // and also to a row outside the laid-out ones.
+    if let Some(row) = moved_to {
+        let offset = caspar_common::scroll_to::area_offset(&child, rows_salt);
+        if let Some(y) = caspar_common::scroll_to::tree_offset(
+            row as f32 * ROW_HEIGHT,
+            ROW_HEIGHT,
+            offset,
+            body.height(),
+            rows.len() as f32 * ROW_HEIGHT,
+            caspar_common::scroll_to::ScrollHint::EnsureVisible,
+        ) {
+            area = area.vertical_scroll_offset(y);
+        }
+    }
+    area
         // Only the rows in view are laid out: Find All over a big show lists
         // a thousand rows and more, which cost every frame 20 ms while the
         // window was open (item 289).
@@ -252,9 +271,6 @@ fn list_view(
                         colour,
                     );
                     x += w;
-                }
-                if moved_to == Some(r) {
-                    ui.scroll_to_rect(row_rect, None);
                 }
                 if response.clicked() || response.double_clicked() {
                     stop.request_focus();
