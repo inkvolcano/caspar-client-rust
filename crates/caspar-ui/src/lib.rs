@@ -38,6 +38,8 @@ pub mod panic;
 pub mod perf;
 pub mod remote;
 pub mod repaint;
+#[cfg(test)]
+mod row_text_oracle;
 pub mod rundown_host;
 pub mod rundown_vm;
 pub mod server_status_feed;

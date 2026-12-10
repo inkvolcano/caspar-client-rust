@@ -68,6 +68,9 @@ Severity:
 | 52 | Duration | Degraded | The Duration (iNews) counter never counts down; its total reads `:00` | any item with a duration |
 | 53 | OSC | Degraded | On 59.94/29.97 channels the frame rate is read as 60000/30000, so end-of-clip AutoPlay waits for the clip's last report | any AutoPlay chain after a clip on a 59.94 or 29.97 channel |
 | 59 | DB | Degraded | A new database has no `DurationUnit` row: rows show a Duration in frames that plays in milliseconds | every new install, until the unit is chosen once |
+| 85 | Rundown | Degraded | A movie row never shows its time display (in point, time, out point, bar): it is laid out at zero width | every movie that plays |
+| 86 | Rundown | Minor | Output and control rows show channel badge 1-10 (or layer 10) until first deselected | opening any rundown with those rows |
+| 87 | Rundown | Minor | A linked clone keeps showing its old notes and bank badge after it was synced | linked clones that differ, e.g. after open |
 
 ## 1. AMCP: the client goes deaf to a server after a `400` reply
 
@@ -983,6 +986,52 @@ Severity:
   (`LibraryPanel::on_devices_at_start`), so a show file and an operator's
   habits carry over; the duplicate-name refusal belongs with the Settings
   decision. Found by the Library differential test (item 366).
+
+## 85. Rundown: a movie row never shows its time display
+
+- **Where:** `RundownWidgetHelper::setupChannelBadge` turns `frameStatus` into
+  an overlay with a `QHBoxLayout` and sizes it to its `sizeHint()`
+  (`FrameStatusOverlay::reposition`). `OscTimeWidget` (`OscTimeWidget.ui`)
+  has no layout of its own, so its size hint is invalid and the layout gives
+  it zero width; its labels and bar are clipped away.
+- **Effect:** while a movie plays, `updateOscWidget` fills in the in point,
+  the time and the out point and shows the widget, but nothing of it is seen.
+  Only the Duration label changes (to the OSC length).
+- **Fix in C++:** give `OscTimeWidget` a fixed width (or a `sizeHint`
+  override), e.g. `widgetOscTime->setFixedWidth(220)`.
+- **Rust:** the row draws its time display
+  (`panel-rundown/movie-time-display-shown`). Found by the row text oracle
+  (item 411, `oracle/row_text`): the widget measured 0 by 36 px.
+
+## 86. Rundown: output and control rows show a wrong channel badge until deselected
+
+- **Where:** Custom Command, GPI Output, HTTP GET/POST, OSC Output, Playout
+  Command and Shell Command widgets call `setupChannelBadge(..., 1, 10)` in
+  their constructor and have no `channelChanged` slot; Clear Output, Commit,
+  File Recorder, Print and Reset update the channel but not the layer.
+  `RundownTreeWidget::currentItemChanged` rewrites a badge to the command's
+  channel and layer only when its row leaves the selection.
+- **Effect:** after opening a rundown those rows read "1-10" (or "<channel>-10")
+  whatever their channel, until each has been selected and deselected once.
+- **Fix in C++:** call `updateChannelBadge` with the command's channel and
+  layer when the row is filled in.
+- **Rust:** the badge shows the command's channel and layer from the start
+  (`panel-rundown/badge-channel-from-start`). Found by the row text oracle
+  (item 411).
+
+## 87. Rundown: a linked clone keeps showing its old notes and bank badge
+
+- **Where:** `CloneGroupRegistry::syncFromSource` calls
+  `sibling->blockSignals(true)` around `readProperties`, so the sibling's
+  widget never hears `notesChanged`, `triggerBankChanged` and the rest.
+- **Effect:** a row synced to its linked clone (on open, or after an edit to
+  the other row) keeps showing its old notes, bank badge and other labels
+  until something else redraws them; what it plays is the new values.
+- **Fix in C++:** after the sync, have each sibling's widget re-read its
+  command (or emit the signals the widget listens to).
+- **Rust:** rows are drawn from the command every frame
+  (`panel-rundown/linked-clone-rows-show-synced`). Found by the row text
+  oracle (item 411).
 
 ## Kept up to date
 

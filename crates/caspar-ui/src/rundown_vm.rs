@@ -238,12 +238,17 @@ pub struct CoreRundownVm {
     /// Frames per second of each server's channels, by server name, channel
     /// 1 first (`RundownWidgetHelper::getChannelFps`).
     channel_fps: HashMap<String, Vec<f64>>,
+    /// Each server's preview channel (`DeviceModel::getPreviewChannel`), 0
+    /// for none, for the channel badge while the preview redirect is on.
+    preview_channels: HashMap<String, i32>,
     /// The servers the rows name that are connected now, and whether the
     /// GPI box is (`labelDisconnected`, `labelGpiConnected`).
     connections: Connections,
     /// Stored data dropped on a selected template row
     /// (`RundownTemplateWidget::dropEvent`), for the Inspector.
     template_data: Vec<String>,
+    /// The time triggers' badges (`TimeTriggers::tick`), by tab and row.
+    fire_at: HashMap<TabId, HashMap<ItemId, caspar_panel_rundown::model::FireAt>>,
 }
 
 /// What the rows' connection icons show.
@@ -261,11 +266,13 @@ struct RowEnv<'a> {
     frozen: Option<&'a std::collections::HashSet<ItemId>>,
     missing: Option<&'a HashMap<u64, String>>,
     channel_fps: &'a HashMap<String, Vec<f64>>,
+    preview_channels: &'a HashMap<String, i32>,
     connections: &'a Connections,
     tab: TabId,
     osc: Option<&'a HashMap<ItemId, OscTime>>,
     audio: Option<&'a HashMap<ItemId, (AudioTime, i64)>>,
     gateways: &'a std::cell::RefCell<HashMap<(TabId, ItemId), GatewayShown>>,
+    fire_at: Option<&'a HashMap<ItemId, caspar_panel_rundown::model::FireAt>>,
     now: std::time::Instant,
     recheck: std::time::Duration,
 }
@@ -334,12 +341,14 @@ impl CoreRundownVm {
             playout: Vec::new(),
             selects: 0,
             channel_fps: HashMap::new(),
+            preview_channels: HashMap::new(),
             connections: Connections::default(),
             library_drop: (1, 10),
             factory: FactorySettings::default(),
             template_data: Vec::new(),
             undo_limit: None,
             undo_limited: Default::default(),
+            fire_at: HashMap::new(),
         };
         vm.settle();
         vm
@@ -599,6 +608,19 @@ impl CoreRundownVm {
     pub fn mark_stopped(&mut self, tab: TabId, id: ItemId, text: String) {
         if self.rundown_of(tab).is_some_and(|r| r.tree().contains(id)) {
             self.stopped.entry(tab).or_default().insert(id, text);
+            self.rebuild();
+        }
+    }
+
+    /// The time triggers' badges as `TimeTriggers::tick` left them, every
+    /// tab's: a row with a "Fire at" time shows its time and countdown, a
+    /// row whose time was taken away puts its badge away.
+    pub fn set_fire_at_badges(
+        &mut self,
+        badges: HashMap<TabId, HashMap<ItemId, caspar_panel_rundown::model::FireAt>>,
+    ) {
+        if badges != self.fire_at {
+            self.fire_at = badges;
             self.rebuild();
         }
     }
@@ -933,6 +955,14 @@ impl CoreRundownVm {
     pub fn set_channel_fps(&mut self, table: HashMap<String, Vec<f64>>) {
         if table != self.channel_fps {
             self.channel_fps = table;
+            self.rebuild();
+        }
+    }
+
+    /// Each server's preview channel by name, read with the frame rates.
+    pub fn set_preview_channels(&mut self, table: HashMap<String, i32>) {
+        if table != self.preview_channels {
+            self.preview_channels = table;
             self.rebuild();
         }
     }
@@ -1362,6 +1392,26 @@ impl CoreRundownVm {
         row.channel = RundownCommand::channel(c);
         row.videolayer = RundownCommand::videolayer(c);
         row.duration = RundownCommand::duration(c);
+        // The second line's Delay and remote trigger id, and the Simple
+        // Mode mark (`labelSimpleModeKey`), from the command as the widget
+        // reads them.
+        let base = c.base();
+        row.delay = base.delay();
+        row.allow_remote_triggering = base.allow_remote_triggering();
+        row.remote_trigger_id = base.remote_trigger_id().to_string();
+        row.show_in_simple_mode = base.show_in_simple_mode();
+        match c {
+            // `RundownGpiOutputWidget`'s port label.
+            Cmd::GpiOutput(gpo) => row.gpi_output_port = Some(gpo.gpo_port()),
+            // `RundownShellCommandWidget` shows the command line.
+            Cmd::Shell(shell) => row.command_line = shell.command_line().to_string(),
+            _ => {}
+        }
+        row.preview_channel = env
+            .preview_channels
+            .get(&item.device_name)
+            .copied()
+            .unwrap_or(0);
         row.fps = env.fps(&item.device_name, row.channel);
         // A movie's length (`model.getTimecode()`, from the Library when the
         // row was made or its target changed, or from the file) with its
@@ -1415,6 +1465,7 @@ impl CoreRundownVm {
         row.missing_media = env.missing.and_then(|m| m.get(&id.raw())).cloned();
         row.playback = env.osc.and_then(|o| o.get(&id)).and_then(playback_of);
         row.audio_time = env.audio.and_then(|a| a.get(&id)).map(|(time, _)| *time);
+        row.fire_at = env.fire_at.and_then(|f| f.get(&id)).cloned();
         if !item.color.is_empty() {
             row.color = item.color.clone();
         }
@@ -1461,9 +1512,14 @@ impl CoreRundownVm {
             });
         }
         if item.is_group() {
+            // `labelNoteField`: the group's notes, as typed.
+            let notes = match &item.command {
+                Cmd::Group(g) => g.notes().to_string(),
+                _ => String::new(),
+            };
             row.group = Some(Group {
                 expanded: node.expanded,
-                notes: String::new(),
+                notes,
                 children: tree
                     .children(Some(id))
                     .iter()
@@ -1497,11 +1553,13 @@ impl CoreRundownVm {
                     frozen: self.frozen.get(&id),
                     missing: self.missing.get(&id),
                     channel_fps: &self.channel_fps,
+                    preview_channels: &self.preview_channels,
                     connections: &self.connections,
                     tab: id,
                     osc: self.osc_times.get(&id),
                     audio: self.audio_times.get(&id),
                     gateways: &self.gateway_shown,
+                    fire_at: self.fire_at.get(&id),
                     now,
                     recheck,
                 };

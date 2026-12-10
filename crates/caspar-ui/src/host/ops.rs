@@ -823,20 +823,43 @@ impl OpsRundown for TabTriggers<'_> {
     }
 }
 
-/// Looks at the clock (or arms or disarms) over every open tab, and queues
-/// what fired for the tab it is in.
+/// Looks at the clock (or arms or disarms) over every open tab, queues
+/// what fired for the tab it is in, and hands the rows their badges
+/// (`TimeTriggers::tick` puts a label on each row with a "Fire at" time).
 fn time_triggers_over_all_tabs(
     ops: &mut OpsHost,
-    vm: &CoreRundownVm,
+    vm: &mut CoreRundownVm,
     f: impl FnOnce(&mut TimeTriggers, &mut [&mut dyn OpsRundown], &mut Vec<OpsEvent>),
 ) {
-    let mut tabs = TabTriggers::all(vm);
-    let mut views: Vec<&mut dyn OpsRundown> =
-        tabs.iter_mut().map(|t| t as &mut dyn OpsRundown).collect();
-    f(&mut ops.time_triggers, &mut views, &mut ops.events);
-    for tab in &mut tabs {
-        ops.playout.extend(tab.take_fired());
+    let mut badges = std::collections::HashMap::new();
+    {
+        let mut tabs = TabTriggers::all(vm);
+        let mut views: Vec<&mut dyn OpsRundown> =
+            tabs.iter_mut().map(|t| t as &mut dyn OpsRundown).collect();
+        f(&mut ops.time_triggers, &mut views, &mut ops.events);
+        for (index, tab) in tabs.iter_mut().enumerate() {
+            ops.playout.extend(tab.take_fired());
+            let rows: std::collections::HashMap<_, _> = ops
+                .time_triggers
+                .badges_of(index)
+                .filter_map(|(raw, badge)| {
+                    let id = *tab.ids.get(&raw)?;
+                    Some((
+                        id,
+                        caspar_panel_rundown::model::FireAt {
+                            text: badge.text.clone(),
+                            tooltip: badge.tooltip.clone(),
+                            lit: badge.lit,
+                        },
+                    ))
+                })
+                .collect();
+            if !rows.is_empty() {
+                badges.insert(tab.tab, rows);
+            }
+        }
     }
+    vm.set_fire_at_badges(badges);
 }
 
 /// Shotbox rows go to the playout queue.
@@ -1292,7 +1315,7 @@ impl OpsHost {
             let first = ops.last_second.is_none();
             ops.last_second = Some(second);
             // A closed tab's extras go with it.
-            let vm = &hosted.rundown.model;
+            let vm = &mut hosted.rundown.model;
             ops.extras.retain(|tab, _| vm.rundown_of(*tab).is_some());
             time_triggers_over_all_tabs(ops, vm, |triggers, rundowns, events| {
                 if first {
@@ -1749,6 +1772,60 @@ mod tests {
                 allow_preview_redirect: false
             }]
         );
+    }
+
+    /// `TimeTriggers::tick`'s badge on a row with a "Fire at" time: grey
+    /// with "(not armed)" until Rundown > Arm Time Triggers, then lit.
+    #[test]
+    fn a_row_with_a_fire_at_time_shows_its_countdown_badge() {
+        let (mut shell, mut hosted) = setup();
+        let first = hosted.rundown.model.rundown().tree().top_level()[0];
+        hosted.rundown.model.edit(|r| {
+            let node = r.tree_mut().get_mut(first).unwrap();
+            node.item.command.base_mut().set_fire_at("12:03:12");
+        });
+        let badge = |hosted: &HostedPanels| {
+            use caspar_panel_rundown::model::RundownViewModel;
+            let view = hosted.rundown.model.view();
+            let tab = &view.panes[0].tabs[0];
+            tab.items
+                .iter()
+                .find(|i| i.id.0 == first.raw())
+                .unwrap()
+                .fire_at
+                .clone()
+        };
+        tick(&mut hosted, &mut shell, now());
+        let shown = badge(&hosted).expect("a badge");
+        assert_eq!(shown.text, "\u{23f0} 12:03:12  in 3:12  (not armed)");
+        assert_eq!(
+            shown.tooltip,
+            "Fires at 12:03:12 every day once time triggers are armed \
+             (Rundown > Arm Time Triggers). They are off now."
+        );
+        assert!(!shown.lit);
+
+        assert!(menu(&mut shell, &mut hosted, Command::ArmTimeTriggers));
+        tick(
+            &mut hosted,
+            &mut shell,
+            now() + chrono::Duration::seconds(1),
+        );
+        let shown = badge(&hosted).expect("a badge");
+        assert_eq!(shown.text, "\u{23f0} 12:03:12  in 3:11");
+        assert!(shown.lit);
+
+        // A row whose time is taken away loses its badge.
+        hosted.rundown.model.edit(|r| {
+            let node = r.tree_mut().get_mut(first).unwrap();
+            node.item.command.base_mut().set_fire_at("");
+        });
+        tick(
+            &mut hosted,
+            &mut shell,
+            now() + chrono::Duration::seconds(2),
+        );
+        assert_eq!(badge(&hosted), None);
     }
 
     #[test]
