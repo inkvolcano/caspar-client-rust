@@ -45,6 +45,13 @@ jobs:
       - name: Build
         run: cargo build --release --locked -p caspar-client
 
+      # appimagetool validates the desktop file and refuses without this.
+      - name: Install packaging tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q desktop-file-utils
+          desktop-file-validate packaging/linux/casparcg-client.desktop
+
       - name: Package deb
         run: packaging/linux/make-deb.sh "$VERSION" target/release/caspar-client dist
 
