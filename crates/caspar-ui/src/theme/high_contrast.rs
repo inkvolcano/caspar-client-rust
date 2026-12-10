@@ -90,6 +90,7 @@ impl SystemColors {
             radius: 0,
             flat_tabs: false,
             high_contrast: true,
+            tabs: super::TabGeometry::FLAT,
         }
     }
 }

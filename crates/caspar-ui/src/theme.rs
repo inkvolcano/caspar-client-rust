@@ -393,6 +393,66 @@ pub struct Palette {
     pub flat_tabs: bool,
     /// The OS high-contrast colours ([`high_contrast`]), not a theme's.
     pub high_contrast: bool,
+    /// The panels' `QTabWidget` geometry from `QTabBar::tab` and
+    /// `QTabWidget::pane`.
+    pub tabs: TabGeometry,
+}
+
+/// How big a theme makes a panel's `QTabWidget` parts, in px at 100 %, read
+/// from its `QTabBar::tab` and `QTabWidget::pane` rules. Measured in the C++
+/// window by tools/visual/geometry (item 407): Flat's tab bar is 22 px
+/// (17 px of text, 2 + 3 padding), Curve's 24 (and a 1 px border); a tab is
+/// its text plus 20 px (Flat) or 42 px (Curve); the page sits inside the
+/// pane's 1 px border. Light's sheet has Curve's numbers (the C++ CMake
+/// build does not ship it, so its window falls back to Fusion there).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TabGeometry {
+    /// `padding-left` (and right) of a tab.
+    pub pad_x: u8,
+    /// `padding-top` + `padding-bottom` of a tab.
+    pub pad_y: u8,
+    /// A tab's `border-width`.
+    pub border: u8,
+    /// `QTabWidget::pane { border-width }`: the frame round the page.
+    pub pane: u8,
+}
+
+impl TabGeometry {
+    /// Flat's: what a sheet without the rules gets too.
+    pub const FLAT: TabGeometry = TabGeometry {
+        pad_x: 10,
+        pad_y: 5,
+        border: 0,
+        pane: 1,
+    };
+
+    /// Read from a theme's rules.
+    pub fn from_stylesheet(sheet: &Stylesheet) -> TabGeometry {
+        let px = |selector: &str, property: &str, or: u8| {
+            sheet
+                .px(selector, property)
+                .map_or(or, |v| v.clamp(0.0, 255.0) as u8)
+        };
+        let flat = TabGeometry::FLAT;
+        TabGeometry {
+            pad_x: px("QTabBar::tab", "padding-left", flat.pad_x),
+            pad_y: px("QTabBar::tab", "padding-top", 2) + px("QTabBar::tab", "padding-bottom", 3),
+            border: px("QTabBar::tab", "border-width", 0),
+            pane: px("QTabWidget::pane", "border-width", flat.pane),
+        }
+    }
+
+    /// The tab bar's height for text `font_px` high: Qt's font height (its
+    /// rounded ascent and descent, 17 px at 12 px) plus padding and border.
+    pub fn bar_height(&self, font_px: f32) -> f32 {
+        let qt_font_height = (font_px * 1.0688).round() + (font_px * 0.293).round();
+        qt_font_height + f32::from(self.pad_y) + 2.0 * f32::from(self.border)
+    }
+
+    /// What a tab adds to its text's width.
+    pub fn tab_extra_width(&self) -> f32 {
+        2.0 * f32::from(self.pad_x) + 2.0 * f32::from(self.border)
+    }
 }
 
 /// The middle colour of a rule's brush, or transparent where the rule sets none.
@@ -481,6 +541,7 @@ impl Palette {
                     .color("QTabWidget::pane", "border-color")
                     .is_none_or(|c| c.a == 0),
             high_contrast: false,
+            tabs: TabGeometry::from_stylesheet(sheet),
         }
         .with_readable_link()
     }
@@ -557,8 +618,11 @@ impl Palette {
     /// the one title tab and the page ([`crate::dock::FrameStyle`]).
     pub fn frame_style(&self, style: &egui::Style) -> crate::dock::FrameStyle {
         let c = |c: Rgba| c.to_color32();
+        let font_px = TextStyle::Body.resolve(style).size;
         crate::dock::FrameStyle {
-            bar_height: tab_bar_height(style),
+            bar_height: self.tabs.bar_height(font_px),
+            tab_extra_width: self.tabs.tab_extra_width(),
+            pane: f32::from(self.tabs.pane),
             bar_fill: c(self.window),
             bar_line: c(self.pane_line),
             page_fill: c(self.window),
@@ -580,17 +644,17 @@ impl Palette {
             },
             font: TextStyle::Button.resolve(style),
             line_under_tab: self.flat_tabs,
-            pane: None,
+            pane_frame: None,
         }
     }
 }
 
-/// The dock tab bar's height: 21 px at the default 12 px font, as the
-/// original's tab bar; taller with a larger font so the titles are not cut
-/// (Open Sans' line height is 1.36 em).
+/// The dock tab bar's height in Flat (and where no theme is known): 22 px
+/// at the default 12 px font, as the original's tab bar; taller with a
+/// larger font ([`TabGeometry::bar_height`]). The window's frames take their
+/// theme's ([`Palette::frame_style`]).
 pub fn tab_bar_height(style: &egui::Style) -> f32 {
-    let body = TextStyle::Body.resolve(style).size;
-    (body * 1.37 + 5.0).round().max(21.0)
+    TabGeometry::FLAT.bar_height(TextStyle::Body.resolve(style).size)
 }
 
 /// Paints a stylesheet brush over `rect`: solid, or the real linear gradient
@@ -659,13 +723,40 @@ pub fn font_size(value: &str) -> f32 {
     }
 }
 
-/// Whether glyph outlines are hinted (snapped to the pixel grid), as Qt
-/// draws them where the client runs: hinted on Windows (Qt 6.5's GDI engine)
-/// and on Linux desktops (fontconfig's default `hintslight`), unhinted on
-/// macOS (Core Text never hints). Measured against Qt glyph by glyph in
-/// `docs/visual/text.md`; egui's other text options (hinting target,
-/// sub-pixel binning) are closest to Qt at their defaults.
+/// Whether glyph outlines are hinted (snapped to the pixel grid) when no
+/// screen is scaled, as Qt draws them where the client runs: hinted on
+/// Windows (Qt 6.5's GDI engine) and on Linux desktops (fontconfig's default
+/// `hintslight`), unhinted on macOS (Core Text never hints). Measured against
+/// Qt glyph by glyph in `docs/visual/text.md`; egui's other text options
+/// (hinting target, sub-pixel binning) are closest to Qt at their defaults.
+/// With a scaled screen, [`font_hinting`] decides.
 pub const FONT_HINTING: bool = !cfg!(target_os = "macos");
+
+/// Whether glyphs are hinted, as Qt 6.5 draws them (measured glyph by glyph
+/// in `docs/visual/text.md` at 100 %, 150 % and 250 %):
+///
+/// - `high_dpi`: `QHighDpiScaling::isActive()`, true as soon as any screen's
+///   scale factor is not 1 (with Qt 6's `PassThrough` rounding, 125 % counts),
+///   for every window, also one on a 100 % screen;
+/// - Linux: fontconfig's hint style is replaced by none while high DPI
+///   scaling is active (`defaultHintStyleFromMatch`), so unhinted then;
+/// - Windows: hinted at every scale. Qt leaves GDI for DirectWrite once high
+///   DPI scaling is active, in a "natural" rendering mode, but DirectWrite
+///   still grid-fits Open Sans vertically (its `gasp` table asks for it at
+///   every size), which is what egui's hinting does: hinted egui measures
+///   closer to Qt on Windows at 150 % and 250 % too;
+/// - macOS: never.
+pub fn font_hinting(high_dpi: bool) -> bool {
+    FONT_HINTING && (cfg!(windows) || !high_dpi)
+}
+
+/// Sets egui's hinting to [`font_hinting`] if it is not that already
+/// (changing it clears the glyph cache, so only on a change).
+pub fn set_font_hinting(ctx: &egui::Context, hinted: bool) {
+    if ctx.global_style().visuals.text_options.font_hinting != hinted {
+        ctx.all_styles_mut(|style| style.visuals.text_options.font_hinting = hinted);
+    }
+}
 
 /// The ten Open Sans faces `loadFonts` registers, by file stem.
 pub const FACES: [(&str, &[u8]); 10] = [
@@ -801,16 +892,29 @@ pub const SYMBOL_FONTS: [(&str, &[u8]); 2] = [
 /// over every panel's strings is `tests/glyphs.rs`).
 pub const SYMBOLS: &str = "→↺⇄⇅⇥≡⎙⏭⏱⏳⏸⏺■▣▤▲▶▸▼▾☐☑♪⚙⚠⚡✎✔✕✖➜⟳⤒⤓⧉📷🔁🔊🔌🔒🔓🔗🖼🟢🟥🧤";
 
-/// [`fonts`] with the system colour emoji font in front of the bundled
-/// monochrome emoji in every family, so emoji draw in colour as Qt's font
-/// fallback draws them (`crate::emoji_font`).
+/// [`fonts`] with the system colour emoji font in every family, so emoji
+/// draw in colour as Qt's font fallback draws them (`crate::emoji_font`).
+/// On Linux it goes in front of the bundled symbols, which then draw only
+/// what it skips (the characters fontconfig has a text font for first,
+/// `FontTweak::skip_in_fallback`); elsewhere in front of the bundled
+/// monochrome emoji.
 pub fn fonts_with_colour_emoji(font: FontData) -> FontDefinitions {
+    fonts_with_colour_emoji_at(font, crate::emoji_font::FOLLOWS_FONTCONFIG)
+}
+
+/// [`fonts_with_colour_emoji`] with the colour font in front of the bundled
+/// symbols (`before_symbols`, Linux) or of the monochrome emoji.
+pub fn fonts_with_colour_emoji_at(font: FontData, before_symbols: bool) -> FontDefinitions {
     let mut fonts = fonts();
     let name = crate::emoji_font::COLOUR_EMOJI;
     fonts.font_data.insert(name.into(), Arc::new(font));
-    let mono_emoji = SYMBOL_FONTS[SYMBOL_FONTS.len() - 1].0;
+    let before = if before_symbols {
+        SYMBOL_FONTS[0].0
+    } else {
+        SYMBOL_FONTS[SYMBOL_FONTS.len() - 1].0
+    };
     for chain in fonts.families.values_mut() {
-        if let Some(at) = chain.iter().position(|font| font == mono_emoji) {
+        if let Some(at) = chain.iter().position(|font| font == before) {
             chain.insert(at, name.into());
         }
     }
@@ -946,6 +1050,8 @@ pub fn apply(ctx: &egui::Context, theme: Theme, font_px: f32) {
         .into();
         style.spacing.item_spacing = egui::vec2(4.0, 4.0);
         style.spacing.button_padding = egui::vec2(10.0, 3.0);
+        // QLabel text is not selectable, so no I-beam over it.
+        crate::window_chrome::apply_style(style);
     });
     caspar_common::panel_tabs::set_colors(ctx, tab_bar_colors(theme));
     cleartype::apply(&palette);
@@ -1109,6 +1215,26 @@ pub fn color(c: Rgba) -> Color32 {
 mod tests {
     use super::*;
 
+    #[test]
+    fn hinting_follows_qt_at_100_and_250_percent() {
+        // No scaled screen: as FONT_HINTING (hinted except on macOS).
+        assert_eq!(font_hinting(false), FONT_HINTING);
+        // A scaled screen: Qt stops hinting on Linux (fontconfig); on
+        // Windows DirectWrite still grid-fits; macOS never hints.
+        assert_eq!(font_hinting(true), cfg!(windows));
+    }
+
+    #[test]
+    fn set_font_hinting_changes_both_styles() {
+        let ctx = egui::Context::default();
+        set_font_hinting(&ctx, false);
+        assert!(!ctx.global_style().visuals.text_options.font_hinting);
+        ctx.set_theme(egui::Theme::Light);
+        assert!(!ctx.global_style().visuals.text_options.font_hinting);
+        set_font_hinting(&ctx, true);
+        assert!(ctx.global_style().visuals.text_options.font_hinting);
+    }
+
     // difference: ui/unknown-theme-values-flat
     #[test]
     fn an_unknown_theme_value_is_flat() {
@@ -1234,8 +1360,10 @@ mod tests {
                 .frame_style(&ctx.global_style())
                 .bar_height
         };
-        assert_eq!(height(12.0), 21.0, "the original's 21 px at the default");
-        assert_eq!(height(10.0), 21.0, "never below the original's");
+        // Qt's: the font's rounded ascent + descent, 2 + 3 px of padding
+        // (Flat's `QTabBar::tab`), measured by tools/visual/geometry.
+        assert_eq!(height(12.0), 22.0, "the original's 22 px at the default");
+        assert_eq!(height(10.0), 19.0, "11 + 3 + 5 at 10 px");
         assert!(height(24.0) > 30.0, "{}", height(24.0));
         assert!(height(18.0) > height(12.0));
     }
@@ -1312,6 +1440,22 @@ mod tests {
                 d.detail_text,
             )
         });
+    }
+
+    // difference: ui/light-check-box-tick-shows
+    #[test]
+    fn a_ticked_check_box_shows_its_tick_in_every_theme() {
+        // egui paints the box in the inactive widget's fill and the tick in
+        // its foreground stroke. The C++ Light theme puts a white tick on a
+        // white box (KI 98); here the tick must read on the box.
+        for theme in Theme::ALL {
+            let w = theme.palette().visuals().widgets.inactive;
+            let ratio = caspar_common::contrast::ratio(
+                w.fg_stroke.color.to_srgba_unmultiplied(),
+                w.bg_fill.to_srgba_unmultiplied(),
+            );
+            assert!(ratio >= 3.0, "{theme:?}: tick on box is {ratio:.2}:1");
+        }
     }
 
     #[test]
@@ -1414,5 +1558,66 @@ mod tests {
         assert_eq!(Weight::from_css("300"), Weight::Light);
         assert_eq!(Weight::from_css("900"), Weight::ExtraBold);
         assert_eq!(Weight::from_css("normal"), Weight::Regular);
+    }
+}
+
+/// The width Qt gives `galley`'s text in a widget (`QFontMetrics::size`,
+/// which `QTabBar` and `QMenuBar` size their tabs and titles by): the
+/// advance rounded up to a whole pixel. Qt also counts the last glyph's ink
+/// past its advance (a `k`, `y` or `w`), one pixel more for those; egui's
+/// galley does not give the font's bearings, so those come out a pixel
+/// narrow (measured against Qt 6 with Open Sans 12 px by
+/// tools/visual/geometry, item 407).
+pub fn qt_text_width(galley: &egui::Galley) -> f32 {
+    // A hair over a whole pixel from float noise is not another pixel.
+    (galley.size().x - 0.01).ceil()
+}
+
+#[cfg(test)]
+mod qt_text_width_tests {
+    use super::*;
+
+    #[test]
+    fn widths_as_qt_measures_them() {
+        let ctx = egui::Context::default();
+        let mut seen = Vec::new();
+        // Fonts set in one pass are used from the next.
+        ctx.set_fonts(fonts());
+        let mut out = ctx.run_ui(Default::default(), |ui| apply(ui.ctx(), Theme::Flat, 12.0));
+        out.textures_delta.clear();
+        let mut out = ctx.run_ui(Default::default(), |ui| {
+            for (text, qt) in [
+                ("Clock", 31.0),
+                ("Server Status", 74.0),
+                ("Library", 40.0),
+                ("Activity", 41.0),
+                ("Http Log", 48.0),
+                ("Inspector", 53.0),
+                ("Trigger Banks", 76.0),
+                ("CH 1", 27.0),
+                ("File", 19.0),
+                ("Edit", 22.0),
+                ("View", 27.0),
+                ("Rundown", 54.0),
+            ] {
+                let galley = ui.painter().layout_no_wrap(
+                    text.into(),
+                    egui::FontId::proportional(12.0),
+                    egui::Color32::WHITE,
+                );
+                seen.push((text, qt_text_width(&galley), qt, galley.size().x));
+            }
+        });
+        out.textures_delta.clear();
+        // Within a pixel, and exact where the last letter stays inside its
+        // advance.
+        let wrong: Vec<_> = seen
+            .iter()
+            .filter(|(text, w, qt, _)| {
+                let overhang = text.ends_with(['k', 'y', 'w']);
+                *w != *qt && !(overhang && *qt - *w == 1.0)
+            })
+            .collect();
+        assert!(wrong.is_empty(), "{seen:?}");
     }
 }
