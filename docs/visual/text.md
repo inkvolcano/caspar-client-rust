@@ -11,14 +11,15 @@ keeps (`caspar_ui::theme::FONT_HINTING` and the comment above it in
 
 | Option | Value | Why |
 |---|---|---|
-| Hinting (`TextOptions::font_hinting`) | on, except on macOS | Closest to Qt where Qt hints: Linux desktops (fontconfig's default `hintslight`) and Windows (Qt 6.5's GDI font engine). Core Text on macOS never hints, and unhinted egui is closest to unhinted Qt. |
+| Hinting (`TextOptions::font_hinting`) | on, except on macOS, and off once any screen is scaled (`theme::font_hinting`, see [At 250 %](#at-250-)) | Closest to Qt where Qt hints: Linux desktops (fontconfig's default `hintslight`) and Windows (Qt 6.5's GDI font engine). Core Text on macOS never hints, and unhinted egui is closest to unhinted Qt. Qt stops hinting when high DPI scaling is active, and so does the client. |
 | Hinting target (`FontTweak::hinting_target`) | egui's default (smooth, normal, symmetric, linear metrics) | Every other target measured worse or the same. |
 | Sub-pixel binning | on (egui's default) | Qt positions unhinted and `hintslight` glyphs at fractional x too; off is worse in every case. |
 | Glyph colour transfer | `Off` (linear coverage) | Already so since the theme port; gamma 0.8, 1.25 and egui's dark default (2c - c²) all measure worse. |
 | Font sizes | whole pixels, as the style sheets give them | Every `font-size` in the original's style sheets is whole `px` (8 to 14) and Qt asks FreeType for that size: there is nothing to round. |
 
-On Linux and Windows this is egui's default, so pictures made on Linux do not
-change; the one change is unhinted text on macOS.
+On Linux and Windows at 100 % this is egui's default, so pictures made on
+Linux do not change; the changes are unhinted text on macOS and on scaled
+screens.
 
 ## Glyph by glyph
 
@@ -27,7 +28,13 @@ change; the one change is unhinted text on macOS.
 Settings texts, every case, 10 to 16 px, Regular, Semibold and Bold) with Qt
 (`oracle/text_render`, the client's own font files, left/top aligned as a
 label draws them) and with egui (`tests/visual/text`, the theme's fonts and
-options), and compares them band by band. Qt takes its hinting from
+options), and compares them band by band. egui's side is drawn without a
+window: `tests/visual/text/src/cpu.rs` paints egui's meshes on the CPU the way
+`egui_glow` does (gamma-space premultiplied blending, linear atlas sampling),
+which equals a screenshot of a real window on Xvfb to within one grey level on
+6 pixels (eframe's dithering), and works at any scale and on any OS. egui
+rasterizes text itself from the bundled fonts, so its pictures are the same on
+every OS; only Qt's side needs the OS it is measuring. Qt takes its hinting from
 fontconfig, so the oracle pins it with `oracle/text_render/hintslight.conf`
 (a Linux desktop) or `unhinted.conf` (what the visual parity containers have,
 and the committed C++ pictures were drawn with).
@@ -128,10 +135,58 @@ single-size text but raise smaller text mixed into a line by two pixels, so
 neither is set. Where a panel's picture shows a one-pixel text offset, fix it
 in that panel's layout (use the Qt height above for the box).
 
-Not measured: Windows. Qt 6.5 on Windows draws through GDI with the system's
-ClearType or grayscale setting; egui has no sub-pixel (ClearType) rendering,
-and the picture there needs a Windows run of `tests/visual/text/run.sh`'s two
-programs.
+## At 250 %
+
+Qt 6 scales every window by its screen's device pixel ratio, and as soon as
+any screen's ratio is not 1 (`QHighDpiScaling::isActive()`, 125 % included,
+for every window, also one on a 100 % screen) it changes how it draws text:
+
+- Linux: fontconfig's hint style is replaced by none
+  (`defaultHintStyleFromMatch` in `qfontconfigdatabase.cpp`), so
+  `hintslight` and unhinted desktops draw the same.
+- Windows: it leaves GDI for DirectWrite (`useDirectWrite` in
+  `qwindowsfontdatabase.cpp`), in `CLEARTYPE_NATURAL` (hinted vertically) up
+  to 16 device pixels and `CLEARTYPE_NATURAL_SYMMETRIC` (unhinted) above
+  (`hintingPreferenceToRenderingMode`). 12 px text at 250 % is 30 device
+  pixels: unhinted.
+
+`run.sh` draws Qt at 250 % as a window on such a screen paints
+(`QT_SCALE_FACTOR=2.5`, a picture with device pixel ratio 2.5, painted in
+logical pixels) and egui at `pixels_per_point` 2.5:
+
+| Qt | Scale | Theme | egui hinting | Differing pixels | Mean grey difference | Luminance difference | Ink top / bottom / right (px) | Mean width error (px) | Same elision |
+|---|---|---|---|---|---|---|---|---|---|
+| hintslight | 250 % | Flat | hinted | 63471 | 2.758 | 2.758 | +0.06 / -0.81 / +0.50 | 0.39 | 15/16 |
+| hintslight | 250 % | Flat | unhinted | 54893 | 2.302 | 2.302 | -0.06 / -0.50 / +0.44 | 0.39 | 15/16 |
+| hintslight | 250 % | Light | hinted | 63417 | 2.704 | 2.704 | +0.06 / -0.38 / +0.50 | 0.39 | 15/16 |
+| hintslight | 250 % | Light | unhinted | 54767 | 2.257 | 2.257 | -0.06 / -0.06 / +0.50 | 0.39 | 15/16 |
+| unhinted | 250 % | Flat | hinted | 63471 | 2.758 | 2.758 | +0.06 / -0.81 / +0.50 | 0.39 | 15/16 |
+| unhinted | 250 % | Flat | unhinted | 54893 | 2.302 | 2.302 | -0.06 / -0.50 / +0.44 | 0.39 | 15/16 |
+| unhinted | 250 % | Light | hinted | 63417 | 2.704 | 2.704 | +0.06 / -0.38 / +0.50 | 0.39 | 15/16 |
+| unhinted | 250 % | Light | unhinted | 54767 | 2.257 | 2.257 | -0.06 / -0.06 / +0.50 | 0.39 | 15/16 |
+
+Qt at 250 % (Linux), egui unhinted, the difference ×3:
+
+![](text/linux-2.5-light-unhinted.png)
+
+Unhinted egui is closest at 250 % against both, so the client follows Qt's
+rule (`caspar_ui::theme::font_hinting`, applied every frame from the screens
+`ScreenClamp` reads): hinting off once any screen is scaled; on Windows still
+on while the body font is 16 device pixels or less (12 px up to 133 %), since
+DirectWrite hints vertically there and egui's hinting is vertical too. Qt
+decides that per font size and egui has one switch, so the body size decides
+for all text. Where the OS does not list screens (Wayland), the window's own
+scale decides.
+
+At 250 % egui's ink starts on the same device row as Qt's (top +0.0) and ends
+half a device pixel higher on average (a fifth of a logical pixel); widths
+agree to 0.4 px per line as at 100 %. Line heights: Qt keeps its logical
+`ascent + descent` in whole logical pixels (17 at 12 px, at any scale); egui's
+row is `ascent + descent` rounded to device pixels (41 / 2.5 = 16.4 points),
+so the same per-panel rule as at 100 % applies: take box heights from the Qt
+numbers, not from the galley.
+
+WINDOWS_SECTION
 
 ## Japanese, Chinese and Korean (item 274)
 
@@ -155,10 +210,21 @@ font list, and the mapped pages of the glyphs drawn).
 ## Running it
 
 ```sh
-sudo apt install qt6-base-dev cmake ninja-build xvfb python3-pil
-tests/visual/text/run.sh            # the totals table above
+sudo apt install qt6-base-dev cmake ninja-build python3-pil
+tests/visual/text/run.sh            # the Linux tables above (100 % and 250 %)
 VERBOSE=1 tests/visual/text/run.sh  # and every sample
+# Windows: download the `text-render-windows` artifact of the
+# "Text rendering (Windows)" workflow (Actions, or a PR touching
+# oracle/text_render), unzip it, then
+WINDOWS=path/to/artifact SCALES="1 1.5 2.5" LINUX= tests/visual/text/run.sh
 ```
+
+The columns: differing pixels and mean grey difference as in the other
+visual pages; luminance difference is the same on grey levels only (it leaves
+out ClearType's colour fringes, so it measures shape); ink top / bottom /
+right is where the drawn text starts and ends (Rust minus Qt, device pixels:
+the baseline and the drawn width); same elision is whether a Qt-style
+right elision at 60 % of Qt's width cuts at the same character.
 
 To try another egui option, change it in `caspar_ui::theme` (or in
 `tests/visual/text/src/main.rs` after `theme::apply`) and run it again. For

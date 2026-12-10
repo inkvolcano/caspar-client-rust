@@ -61,15 +61,33 @@ pub fn paint(
             }
             // A pixel centre exactly on an edge two triangles share is drawn
             // once (the top-left rule, as GPUs rasterize).
-            let owns = [top_left(p[1], p[2]), top_left(p[2], p[0]), top_left(p[0], p[1])];
-            let min_x = p.iter().map(|p| p.0).fold(f32::MAX, f32::min).floor().max(cx0 as f32) as usize;
+            let owns = [
+                top_left(p[1], p[2]),
+                top_left(p[2], p[0]),
+                top_left(p[0], p[1]),
+            ];
+            let min_x = p
+                .iter()
+                .map(|p| p.0)
+                .fold(f32::MAX, f32::min)
+                .floor()
+                .max(cx0 as f32) as usize;
             let max_x = (p.iter().map(|p| p.0).fold(f32::MIN, f32::max).ceil() as usize).min(cx1);
-            let min_y = p.iter().map(|p| p.1).fold(f32::MAX, f32::min).floor().max(cy0 as f32) as usize;
+            let min_y = p
+                .iter()
+                .map(|p| p.1)
+                .fold(f32::MAX, f32::min)
+                .floor()
+                .max(cy0 as f32) as usize;
             let max_y = (p.iter().map(|p| p.1).fold(f32::MIN, f32::max).ceil() as usize).min(cy1);
             for y in min_y..max_y {
                 for x in min_x..max_x {
                     let c = (x as f32 + 0.5, y as f32 + 0.5);
-                    let e = [edge(p[1], p[2], c), edge(p[2], p[0], c), edge(p[0], p[1], c)];
+                    let e = [
+                        edge(p[1], p[2], c),
+                        edge(p[2], p[0], c),
+                        edge(p[0], p[1], c),
+                    ];
                     if (0..3).any(|i| e[i] < 0.0 || (e[i] == 0.0 && !owns[i])) {
                         continue;
                     }
@@ -122,9 +140,19 @@ fn sample(image: &egui::ColorImage, u: f32, v: f32) -> [f32; 4] {
         let xi = (xi.max(0.0) as usize).min(w - 1);
         let yi = (yi.max(0.0) as usize).min(h - 1);
         let p = image.pixels()[yi * w + xi].to_array();
-        [p[0] as f32 / 255.0, p[1] as f32 / 255.0, p[2] as f32 / 255.0, p[3] as f32 / 255.0]
+        [
+            p[0] as f32 / 255.0,
+            p[1] as f32 / 255.0,
+            p[2] as f32 / 255.0,
+            p[3] as f32 / 255.0,
+        ]
     };
-    let (a, b, c, d) = (at(x0, y0), at(x0 + 1.0, y0), at(x0, y0 + 1.0), at(x0 + 1.0, y0 + 1.0));
+    let (a, b, c, d) = (
+        at(x0, y0),
+        at(x0 + 1.0, y0),
+        at(x0, y0 + 1.0),
+        at(x0 + 1.0, y0 + 1.0),
+    );
     let mut out = [0.0; 4];
     for i in 0..4 {
         let top = a[i] + (b[i] - a[i]) * fx;

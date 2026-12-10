@@ -78,6 +78,8 @@ done
 if [ -n "$LINUX" ]; then
     cp "$OUT/side-hintslight-1-Flat-hinted.png" docs/visual/text/hintslight-flat.png
     cp "$OUT/side-unhinted-1-Flat-unhinted.png" docs/visual/text/unhinted-flat.png
+    [ -f "$OUT/side-unhinted-2.5-Light-unhinted.png" ] &&
+        cp "$OUT/side-unhinted-2.5-Light-unhinted.png" docs/visual/text/linux-2.5-light-unhinted.png
 fi
 if [ -n "$WINDOWS" ]; then
     for scale in $SCALES; do

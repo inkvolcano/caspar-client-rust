@@ -126,7 +126,11 @@ impl eframe::App for App {
 /// with "…" after it, or nothing when not even "…" does.
 fn elide(ctx: &egui::Context, text: &str, font: &FontId, width: f32) -> String {
     let measure = |s: &str| {
-        ctx.fonts_mut(|f| f.layout_no_wrap(s.to_string(), font.clone(), Color32::WHITE).size().x)
+        ctx.fonts_mut(|f| {
+            f.layout_no_wrap(s.to_string(), font.clone(), Color32::WHITE)
+                .size()
+                .x
+        })
     };
     if measure(text) <= width {
         return text.to_string();
@@ -142,14 +146,24 @@ fn elide(ctx: &egui::Context, text: &str, font: &FontId, width: f32) -> String {
 }
 
 /// Draws the samples without a window at `scale` physical pixels per point.
-fn headless(samples: &[Sample], theme: Theme, hinting: bool, scale: f32, elide_at: &[f32], out: &str) {
+fn headless(
+    samples: &[Sample],
+    theme: Theme,
+    hinting: bool,
+    scale: f32,
+    elide_at: &[f32],
+    out: &str,
+) {
     let ctx = egui::Context::default();
     ctx.set_fonts(theme::fonts());
     theme::apply(&ctx, theme, 12.0);
     ctx.all_styles_mut(|style| style.visuals.text_options.font_hinting = hinting);
     let height: f32 = samples.iter().map(|s| row(s.px)).sum();
     let mut input = egui::RawInput {
-        screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(640.0, height))),
+        screen_rect: Some(egui::Rect::from_min_size(
+            Pos2::ZERO,
+            egui::vec2(640.0, height),
+        )),
         ..Default::default()
     };
     input
@@ -187,11 +201,22 @@ fn headless(samples: &[Sample], theme: Theme, hinting: bool, scale: f32, elide_a
     let primitives = ctx.tessellate(full.shapes, ppp);
     let width = (640.0 * scale).round() as usize;
     let h = (height * scale).round() as usize;
-    let pixels = cpu::paint(width, h, theme::color(palette.window), &textures, &primitives, ppp);
+    let pixels = cpu::paint(
+        width,
+        h,
+        theme::color(palette.window),
+        &textures,
+        &primitives,
+        ppp,
+    );
     let mut buffer = image::RgbImage::new(width as u32, h as u32);
     for (i, p) in pixels.iter().enumerate() {
         let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
-        buffer.put_pixel((i % width) as u32, (i / width) as u32, image::Rgb([byte(p[0]), byte(p[1]), byte(p[2])]));
+        buffer.put_pixel(
+            (i % width) as u32,
+            (i / width) as u32,
+            image::Rgb([byte(p[0]), byte(p[1]), byte(p[2])]),
+        );
     }
     buffer.save(out).expect("write the picture");
     for (w, h, elided) in lines {
@@ -217,7 +242,9 @@ fn main() {
         Some("hinted") => true,
         Some("unhinted") => false,
         // What the client picks on a single screen at this scale.
-        _ => scale.map_or(theme::FONT_HINTING, |s| theme::font_hinting(s != 1.0, 12.0, s)),
+        _ => scale.map_or(theme::FONT_HINTING, |s| {
+            theme::font_hinting(s != 1.0, 12.0, s)
+        }),
     };
     if let Some(scale) = scale {
         // Qt's elision widths: column 0 is the advance, cut at 60 % in whole
