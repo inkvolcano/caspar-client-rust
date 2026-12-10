@@ -3,8 +3,12 @@
 //! (tests/fixtures/mock-github.php, from the original's tools/). Needs `php`;
 //! without it the tests say so and pass vacuously, as the originals exit early.
 //!
-//! test-github's "A master pushes its edits" section drives RepoPublisher, which
-//! is item 23's (caspar-updater), and is ported there.
+//! test-github's "A master pushes its edits" section runs here too, in its place
+//! between the listing and the batch: caspar-updater's RepoPublisher over the real
+//! network against the same mock, with this crate's RelayClient doing the pulls
+//! around it. caspar-updater's own tests/repo_publisher.rs checks the request
+//! shapes against an in-process mock; only this run shows that a pushed file
+//! hashes the same on the way back down ("already up to date").
 
 mod support;
 
@@ -15,6 +19,49 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::time::Duration;
 use support::installer::FsInstaller;
+
+/// caspar-updater's view of the settings, read from the same store.
+struct PublisherSettings(Arc<MemorySettings>);
+
+impl caspar_updater::deps::Settings for PublisherSettings {
+    fn get(&self, name: &str) -> String {
+        self.0.get(name)
+    }
+    fn set(&self, name: &str, value: &str) {
+        self.0.set(name, value)
+    }
+}
+
+/// What RepoPublisher asks of `RelayClient` and `TemplateInstaller`, answered by
+/// this crate's functions over the same settings, as the client wires them.
+struct PublisherSource {
+    settings: Arc<MemorySettings>,
+    packs: Arc<dyn TemplatePacks>,
+}
+
+impl caspar_updater::deps::TemplateSource for PublisherSource {
+    fn is_github(&self) -> bool {
+        caspar_sheets::relay::is_github(&*self.settings)
+    }
+    fn github_branch(&self) -> String {
+        caspar_sheets::relay::github_branch(&*self.settings)
+    }
+    fn github_api(&self) -> String {
+        caspar_sheets::relay::github_api(&*self.settings)
+    }
+    fn github_owner_repo(&self) -> String {
+        caspar_sheets::relay::github_owner_repo(&*self.settings)
+    }
+    fn pack_filter(&self) -> Vec<String> {
+        caspar_sheets::relay::pack_filter(&*self.settings)
+    }
+    fn templates_root(&self) -> String {
+        self.packs.templates_root()
+    }
+    fn pack_of_tree_path(&self, path: &str) -> String {
+        caspar_sheets::relay::pack_of_tree_path(path)
+    }
+}
 
 const UPLOAD: &str = "an-upload-token-long-enough";
 const DOWNLOAD: &str = "a-download-token-long-enough";
@@ -353,7 +400,7 @@ async fn a_github_pull_end_to_end() {
     );
     assert!(
         reported["packs"].as_object().is_some_and(|p| !p.is_empty()),
-        "and names the packs it holds"
+        "and names the packs it holds, which is the field that was empty"
     );
     assert!(
         !reported["packs"]["SEVILLE"]
@@ -443,6 +490,10 @@ async fn a_github_pull_end_to_end() {
         "both packs are listed and nothing else"
     );
     assert!(
+        !names.iter().any(|n| n == ".github" || n == "README.md"),
+        "the repository's own machinery and root files are not packs"
+    );
+    assert!(
         listed.packs.iter().map(|p| p.files).sum::<usize>() >= 3,
         "files are counted per pack"
     );
@@ -481,6 +532,229 @@ async fn a_github_pull_end_to_end() {
         pack_of_tree_path("/x.html").is_empty(),
         "nor a leading slash"
     );
+
+    // A master pushes its edits
+    //
+    // The way back: a client allowed to may send its own edits to the source,
+    // from a button and never on its own, with a token the pull token is not.
+    {
+        use caspar_updater::repo_publisher::{self, RepoPublisher};
+        const WRITE_TOKEN: &str = "a-github-write-token-for-testing";
+
+        let s: Arc<dyn Settings> = settings.clone();
+        let mut publisher = RepoPublisher::new(
+            Arc::new(PublisherSettings(settings.clone())),
+            Arc::new(PublisherSource {
+                settings: settings.clone(),
+                packs: Arc::new(FsInstaller::new(s)),
+            }),
+            Arc::new(caspar_updater::http::ReqwestHttp::new()),
+            |_| {},
+        );
+
+        // The three refusals that come before any network call.
+        settings.set("RelayMaster", "false");
+        settings.set("RelayPushToken", WRITE_TOKEN);
+        let planned = publisher.prepare().await;
+        assert!(
+            planned.problem.contains("not a master"),
+            "a client that is not a master cannot push: {}",
+            planned.problem
+        );
+
+        settings.set("RelayMaster", "true");
+        settings.set("RelayPushToken", "");
+        let planned = publisher.prepare().await;
+        assert!(
+            planned.problem.contains("write token"),
+            "no write token, no push: {}",
+            planned.problem
+        );
+
+        settings.set("RelayPushToken", WRITE_TOKEN);
+
+        // Edits at the venue: one changed, one new in a subfolder, one protected
+        // file that must not travel, and one in a pack this client does not follow.
+        write(
+            &templates.join("SEVILLE/calendar.html"),
+            b"<h1>edited at the venue</h1>",
+        );
+        write(
+            &templates.join("SEVILLE/venue/new.html"),
+            b"<p>made here</p>",
+        );
+        write(
+            &templates.join("SEVILLE/project.js"),
+            b"var apiKey = 'this venue only';",
+        );
+        write(
+            &templates.join("MARSEILLE/incidents.html"),
+            b"<h1>changed, but not followed</h1>",
+        );
+
+        let planned = publisher.prepare().await;
+        assert!(
+            planned.problem.is_empty(),
+            "the repository was read: {}",
+            planned.problem
+        );
+        let mut sorted_files = planned.files.clone();
+        sorted_files.sort();
+        assert_eq!(
+            sorted_files,
+            ["SEVILLE/calendar.html", "SEVILLE/venue/new.html"],
+            "exactly the changed and the new file are listed"
+        );
+        assert!(
+            !planned.files.iter().any(|f| f == "SEVILLE/project.js"),
+            "project.js never travels"
+        );
+        assert!(
+            !planned
+                .files
+                .iter()
+                .any(|f| f == "MARSEILLE/incidents.html"),
+            "a pack this client does not follow is not pushed"
+        );
+
+        let pushed = publisher.push("Edited at the venue").await;
+        assert!(pushed.ok, "the push was accepted: {}", pushed.summary);
+        assert!(
+            pushed.summary.contains("2 file(s) pushed"),
+            "and says how many went: {}",
+            pushed.summary
+        );
+        assert!(!publisher.is_busy(), "and the publisher is free again");
+
+        assert_eq!(
+            read(&repo.join("SEVILLE/calendar.html")),
+            b"<h1>edited at the venue</h1>",
+            "the edit is in the repository"
+        );
+        assert_eq!(
+            read(&repo.join("SEVILLE/venue/new.html")),
+            b"<p>made here</p>",
+            "and so is the new file, folder and all"
+        );
+        assert!(
+            !repo.join("SEVILLE/project.js").exists(),
+            "project.js did not reach the repository"
+        );
+        assert_eq!(
+            read(&repo.join("MARSEILLE/incidents.html")),
+            b"<h1>not ours</h1>",
+            "the pack this client does not follow is untouched"
+        );
+
+        let commit: serde_json::Value =
+            serde_json::from_slice(&read(&api_dir.join("mock_state/last_commit.json")))
+                .unwrap_or_default();
+        assert_eq!(
+            commit["message"], "Edited at the venue",
+            "the commit carries the operator's message"
+        );
+        let host = gethostname::gethostname().to_string_lossy().to_string();
+        assert!(
+            commit["author"]["name"]
+                .as_str()
+                .unwrap_or("")
+                .contains(&host),
+            "and is authored as this machine: {}",
+            commit["author"]
+        );
+
+        let after_push = poll(&client).await;
+        assert!(
+            after_push.contains("already up to date"),
+            "a poll after the push finds nothing to do: {after_push}"
+        );
+
+        // Behind: the dev machine pushed something this venue has not pulled.
+        write(
+            &repo.join("SEVILLE/fresh.html"),
+            b"<h1>from the dev machine</h1>",
+        );
+        let planned = publisher.prepare().await;
+        assert!(
+            planned.problem.contains("Pull first"),
+            "a repository holding unpulled files is refused: {}",
+            planned.problem
+        );
+        assert!(planned.files.is_empty(), "and nothing is listed to push");
+
+        poll(&client).await;
+        let planned = publisher.prepare().await;
+        assert!(
+            planned.problem.is_empty() && planned.files.is_empty(),
+            "after pulling, nothing differs and nothing is refused: {}",
+            planned.problem
+        );
+
+        // The pull token cannot write, and the repository must not change.
+        settings.set("RelayPushToken", TOKEN);
+        write(&templates.join("SEVILLE/calendar.html"), b"<h1>third</h1>");
+        let planned = publisher.prepare().await;
+        assert!(
+            planned.problem.is_empty() && planned.files.len() == 1,
+            "reading works with a read token: {}",
+            planned.problem
+        );
+        let pushed = publisher.push("Should be refused").await;
+        assert!(
+            !pushed.ok,
+            "writing with the pull token is refused: {}",
+            pushed.summary
+        );
+        assert_eq!(
+            read(&repo.join("SEVILLE/calendar.html")),
+            b"<h1>edited at the venue</h1>",
+            "and the repository is unchanged"
+        );
+
+        // Cleanly back in step, so what follows starts from a matching pair.
+        settings.set("RelayPushToken", WRITE_TOKEN);
+        publisher.prepare().await;
+        let pushed = publisher.push("Third").await;
+        assert!(
+            pushed.ok,
+            "the same push with the write token goes: {}",
+            pushed.summary
+        );
+        settings.set("RelayMaster", "false");
+
+        // The rule on its own.
+        let local: std::collections::BTreeMap<String, String> = [
+            ("a.html", "1"),
+            ("project.js", "x"),
+            ("same.html", "s"),
+            ("sub/b.html", "2"),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
+        let remote: std::collections::BTreeMap<String, String> =
+            [("a.html", "0"), ("same.html", "s"), ("gone.html", "g")]
+                .into_iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect();
+        let mut missing = Vec::new();
+        let planned = repo_publisher::plan("P", &local, &remote, Some(&mut missing));
+        let mut planned_paths: Vec<String> = planned
+            .iter()
+            .map(|c| c.repo_path() + if c.is_new { " (new)" } else { "" })
+            .collect();
+        planned_paths.sort();
+        assert_eq!(
+            planned_paths,
+            ["P/a.html", "P/sub/b.html (new)"],
+            "changed and new are planned, unchanged and protected are not"
+        );
+        assert_eq!(
+            missing,
+            ["P/gone.html"],
+            "a file only the repository has is reported, not deleted"
+        );
+    }
 
     // A pull larger than one batch
     settings.set("RelayFilesPerPoll", "2");

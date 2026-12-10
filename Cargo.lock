@@ -1059,6 +1059,7 @@ name = "caspar-sheets"
 version = "0.1.0"
 dependencies = [
  "caspar-common",
+ "caspar-updater",
  "chrono",
  "eframe",
  "egui",
