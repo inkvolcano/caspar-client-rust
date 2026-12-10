@@ -114,6 +114,9 @@ pub enum OpsEvent {
         item_type: String,
         active: bool,
     },
+    /// An invoke button: `setPendingInvokeOverride(function)` then execute
+    /// Invoke on the item that owns it.
+    InvokeItem { item: ItemId, function: String },
     /// `fireRundownItemSelectedEvent`, after a replace changed the item on show.
     ItemReselected { item: ItemId },
 }
@@ -443,22 +446,7 @@ pub trait TriggerBankSource {
 pub trait MissingMedia {
     fn is_enabled(&self) -> bool;
     /// The rows with missing media or templates, and why.
-    fn scan(&self, rundown: &dyn RundownDyn) -> Vec<(ItemId, String)>;
-}
-
-/// Object-safe view of a rundown for scanners.
-pub trait RundownDyn {
-    fn item_dyn(&self, item: ItemId) -> Option<&ItemData>;
-    fn all_items(&self) -> Vec<ItemId>;
-}
-
-impl<R: Rundown> RundownDyn for R {
-    fn item_dyn(&self, item: ItemId) -> Option<&ItemData> {
-        self.item(item)
-    }
-    fn all_items(&self) -> Vec<ItemId> {
-        self.depth_first()
-    }
+    fn scan(&self, rundown: &dyn Rundown) -> Vec<(ItemId, String)>;
 }
 
 /// A template's sheet connection (`SheetDataResolver::connectionFor`,
