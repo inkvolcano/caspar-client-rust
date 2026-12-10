@@ -382,6 +382,12 @@ impl RequestReader {
         self.buffer.len()
     }
 
+    /// How much memory its buffer takes, which can be up to twice what it
+    /// holds while it grows.
+    pub fn allocated(&self) -> usize {
+        self.buffer.capacity()
+    }
+
     /// Whether the header block has been read.
     pub fn has_head(&self) -> bool {
         self.head.is_some()
@@ -418,7 +424,12 @@ impl RequestReader {
         }
         match self.head.take() {
             Some((mut request, body_start, total)) if self.buffer.len() >= total => {
-                request.body = self.buffer[body_start..total].to_vec();
+                // The body takes the buffer over rather than being copied out
+                // of it, so a large upload is never held twice.
+                let mut body = std::mem::take(&mut self.buffer);
+                body.truncate(total);
+                body.drain(..body_start);
+                request.body = body;
                 Parsed::Complete(request)
             }
             head => {
@@ -815,7 +826,7 @@ pub struct ServerLimits {
     pub max_connections: usize,
     /// Connections served at once from one address.
     pub max_connections_per_peer: usize,
-    /// Request bytes held by all connections together.
+    /// Memory the requests of all connections may take together.
     pub max_buffered: usize,
     /// An answer must be taken by the client within this.
     pub write_timeout: Duration,
@@ -1057,12 +1068,17 @@ async fn serve(
             Ok(Ok(0)) | Ok(Err(_)) | Err(_) => return,
             Ok(Ok(n)) => n,
         };
-        if !slot.hold(n, limits.max_buffered) {
+        let had_head = reader.has_head();
+        let before = reader.allocated();
+        let parsed = reader.push(&chunk[..n]);
+        // Count what the buffer takes, not just what it holds: a growing Vec
+        // can take twice its length.
+        let grown = reader.allocated().saturating_sub(before);
+        if !slot.hold(grown, limits.max_buffered) {
             log::warn!("Sheet cache server dropped a request from {peer}: too much buffered");
             return;
         }
-        let had_head = reader.has_head();
-        match reader.push(&chunk[..n]) {
+        match parsed {
             Parsed::Incomplete => {
                 if !had_head && reader.has_head() {
                     let remaining = reader.body_remaining().unwrap_or(0) as u64;

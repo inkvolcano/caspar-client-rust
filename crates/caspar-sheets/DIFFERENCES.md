@@ -57,8 +57,8 @@ installed, and are skipped when it is not.
   64 KB: a request announcing more than 256 MiB; a connection that sends
   nothing for 60 seconds; headers not complete within 30 seconds (a client
   sending a byte now and then); a body slower than 60 seconds plus one
-  second per 16 KiB; request bytes past 1 GiB held by all connections
-  together. It serves at most 512 connections at once, 64 from one address,
+  second per 16 KiB; requests taking more than 1 GiB of memory across all
+  connections (buffer capacity counted, and a body is never held twice). It serves at most 512 connections at once, 64 from one address,
   and closes more as they arrive. An answer the client does not take within
   60 seconds is abandoned. A failed accept (out of file handles) waits
   100 ms instead of spinning. The server listens on every network, so this

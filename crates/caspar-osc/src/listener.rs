@@ -168,7 +168,8 @@ impl PartialOrd for QtKey {
 
 /// The most distinct paths one monitor batch holds. A CasparCG server with
 /// many channels and layers reports a few thousand; past this, messages for
-/// paths not yet in the batch wait for the next one (DIFFERENCES.md).
+/// paths not yet in the batch are dropped (DIFFERENCES.md). A server sends
+/// every path again each frame, so the next batch has them.
 pub const MAX_MONITOR_BATCH_PATHS: usize = 1 << 16;
 
 /// `OscMonitorListener` without its socket or timer.

@@ -184,10 +184,7 @@ async fn a_message_in_fragments_is_dispatched_whole() {
             .unwrap();
         // A ping between fragments is allowed and answered.
         if i == 1 {
-            socket
-                .send(Message::Ping(b"p".to_vec()))
-                .await
-                .unwrap();
+            socket.send(Message::Ping(b"p".to_vec())).await.unwrap();
         }
     }
     let event = next(&mut events).await;

@@ -36,13 +36,17 @@
   address) and closes more as they arrive, and closes a connection that
   sends a message or frame over 1 MiB (fragments count together). Other
   connections are not affected. A failed accept waits 100 ms instead of
-  spinning. A connected client may stay idle as long as it likes, as
-  before. <!-- difference: osc/websocket-limits -->
+  spinning. On purpose there is **no idle timeout** after the handshake:
+  a connected client may stay quiet as long as it likes, as
+  `QWebSocketServer` allowed, so a quiet controller (Companion, say) is
+  never dropped mid-show. Do not add one; the per-address cap bounds idle
+  connections. <!-- difference: osc/websocket-limits -->
 - **A monitor batch holds at most 65,536 paths.** Every datagram from
   anywhere added its paths to the batch, so a flood of distinct paths grew
   it without bound until the next flush (and `OscRefreshRate` can be large).
   Past the limit, messages for paths already in the batch still update it;
-  others are left out and counted in one log line per batch. A server
+  others are dropped and counted in one log line per batch (a server sends
+  every path again each frame, so the next batch has them). A server
   reports a few thousand paths. <!-- difference: osc/monitor-batch-path-cap -->
 
 Kept on purpose, though odd: a blob whose declared size runs past the end of
