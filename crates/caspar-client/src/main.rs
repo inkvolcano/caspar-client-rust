@@ -235,6 +235,7 @@ fn main() -> ExitCode {
         database: Some(database),
         startup: Some(guard.clone()),
         did_not_close: last == Last::DidNotClose,
+        start_commands: Vec::new(),
     };
     let result = caspar_ui::run(options);
     // The window and the QProcess children it owned are gone with

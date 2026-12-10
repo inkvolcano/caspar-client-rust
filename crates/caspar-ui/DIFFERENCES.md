@@ -20,6 +20,18 @@
   theme, as Qt's raster engine does. egui's dark-mode default draws Open Sans
   visibly heavier than the original.
 
+- **Windows high contrast is followed** (`src/theme/high_contrast.rs`). The
+  original's stylesheets set every colour, so high contrast changed nothing.
+  The Rust client paints with the system colours (`GetSysColor`) while it is
+  on, whichever theme is chosen, and re-reads the setting every 2 s.
+  `CASPAR_HIGH_CONTRAST=1|white|0` forces it on any OS (used by the
+  screenshot sweep).
+- **Links read on every theme.** The original painted links in Qt's default
+  link blue; here they are the theme's accent, lightened or darkened just
+  enough to reach WCAG AA on dialogs (`Palette::link`).
+- **The dock tab bar grows with the font size.** 21 px at the 12 px default,
+  as the original; taller at larger sizes so the titles are not cut.
+
 ## Keyboard (`src/shortcuts.rs`)
 
 - **No keypad flag, one Enter.** egui does not say whether a key came from the
