@@ -14,11 +14,11 @@
 use std::sync::{Arc, Mutex};
 
 use caspar_db::Database;
-use caspar_ops::deps::ConfigStore;
+use caspar_ops::host::ConfigStore;
 use caspar_ops::template_installer;
-use caspar_panel_settings::deps::ServiceEvent;
+use caspar_panel_settings::host::ServiceEvent;
 use caspar_sheets::relay;
-use caspar_updater::deps::{Settings, TemplateSource};
+use caspar_updater::host::{Settings, TemplateSource};
 use caspar_updater::http::{Http, ReqwestHttp};
 use caspar_updater::repo_publisher::{self, Planned, Pushed, RepoPublisher};
 

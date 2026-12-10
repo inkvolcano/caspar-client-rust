@@ -6,12 +6,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use caspar_core::bus::{Bus, Subscription};
-use caspar_core::deps::{
+use caspar_core::device_manager::DeviceManager;
+use caspar_core::event_manager::EventManager;
+use caspar_core::interfaces::{
     CasparDevice, DeviceEvent, DeviceModel, GpiPortModel, GpoPortModel, LibraryModel, SharedDevice,
     Store, ThumbnailModel,
 };
-use caspar_core::device_manager::DeviceManager;
-use caspar_core::event_manager::EventManager;
 use caspar_core::library_manager::Services;
 
 /// A database that answers from memory and writes down what it is told.

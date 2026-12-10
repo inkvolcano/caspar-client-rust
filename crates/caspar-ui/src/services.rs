@@ -10,7 +10,7 @@
 use caspar_core::client::{home_dir, open_database_in, DatabaseSource};
 use caspar_core::events::Event;
 use caspar_core::{ClientCore, ServerState, Subscription};
-use caspar_panel_settings::deps::SettingsServices;
+use caspar_panel_settings::host::SettingsServices;
 use caspar_panel_settings::rules::{CommonLayoutRules, CommonPanels};
 use caspar_panel_settings::settings_dialog::{Env, Outcome, SettingsDialog};
 use eframe::egui;

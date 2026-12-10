@@ -20,13 +20,13 @@ use egui::{Color32, ComboBox, DragValue, RichText, ScrollArea, Ui};
 
 use crate::appearance::ChannelColor;
 use crate::catalog::{self, IntRead, Kind, Read, Row, SECTIONS};
-use crate::deps::{
+use crate::device_dialog::{
+    Closed, DeviceDialog, DeviceForm, ImportDeviceDialog, OscOutputDialog, OscOutputForm,
+};
+use crate::host::{
     GpiPortModel, GpoPortModel, LayoutRules, PanelCatalog, PlayoutType, ServiceEvent,
     SettingsBackend, SettingsServices, SheetsProject, DEFAULT_STATUS_TIMEOUT_MS, SCOPE_PANEL,
     SCOPE_SIMPLE,
-};
-use crate::device_dialog::{
-    Closed, DeviceDialog, DeviceForm, ImportDeviceDialog, OscOutputDialog, OscOutputForm,
 };
 use crate::layout_editor::{LayoutEditor, LayoutPresetBar};
 use crate::modal::{Answer, Buttons, Prompt};

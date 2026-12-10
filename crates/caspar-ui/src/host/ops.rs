@@ -34,7 +34,7 @@ use caspar_commands::Command as RowCommand;
 use caspar_core::events::ChannelActivityEvent as ChannelActivity;
 use caspar_core::events::Event;
 use caspar_core::{DeviceManagerEvent, Subscription};
-use caspar_ops::deps::{
+use caspar_ops::host::{
     CommandKind, ConfigStore, DeviceInfo, Devices, GroupData, ItemData, ItemId as OpsId,
     LibraryEntry, MissingMedia, OpsEvent, PlayoutType, Rundown as OpsRundown, SheetConnection,
     Sheets, SheetsProject, TriggerBankSource,
@@ -591,7 +591,7 @@ impl OpsHost {
         host
     }
 
-    fn listen_written(&mut self, device: &caspar_core::deps::SharedDevice) {
+    fn listen_written(&mut self, device: &caspar_core::interfaces::SharedDevice) {
         if let Some(subscription) = device.subscribe_written() {
             self.written
                 .push((device.address(), device.port(), subscription));
@@ -984,14 +984,14 @@ mod tests {
         hosted
             .ops
             .events
-            .push(caspar_ops::deps::status("Version put back", 4000));
+            .push(caspar_ops::host::status("Version put back", 4000));
         assert_eq!(
             hosted.ops.take_open_requests(),
             vec!["/shows/Show 2026-11-16 143205.xml".to_string()]
         );
         assert_eq!(
             hosted.ops.events,
-            vec![caspar_ops::deps::status("Version put back", 4000)]
+            vec![caspar_ops::host::status("Version put back", 4000)]
         );
     }
 
@@ -1026,7 +1026,7 @@ mod tests {
         let mut extras = Extras::new();
         {
             let mut rundown = ShellRundown::new(vm, &mut extras, &mut playout);
-            caspar_ops::deps::with_undo(&mut rundown, "Replace", |r| {
+            caspar_ops::host::with_undo(&mut rundown, "Replace", |r| {
                 let data = r.item_mut(first.raw()).unwrap();
                 data.label = "Titles".into();
                 data.note = "check".into();

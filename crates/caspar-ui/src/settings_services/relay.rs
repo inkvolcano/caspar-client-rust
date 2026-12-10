@@ -16,7 +16,7 @@
 use std::sync::mpsc;
 use std::sync::Arc;
 
-use caspar_panel_settings::deps::ServiceEvent;
+use caspar_panel_settings::host::ServiceEvent;
 use caspar_panel_status::server_status::RelayStatus;
 use caspar_sheets::relay::{self, RelayClient};
 use caspar_sheets::{InstallerPacks, MemorySettings, Settings, TemplatePacks};
@@ -185,15 +185,7 @@ impl RelayService {
         self.spawn(async move {
             let event = match client.list_packs().await {
                 Ok(listed) => ServiceEvent::PacksListed {
-                    packs: listed
-                        .packs
-                        .into_iter()
-                        .map(|p| caspar_panel_settings::deps::PackListing {
-                            name: p.name,
-                            version: p.version,
-                            files: p.files as i32,
-                        })
-                        .collect(),
+                    packs: listed.packs,
                     assigned_here: listed.assigned_here,
                     source_assigns: listed.source_assigns,
                     error: String::new(),

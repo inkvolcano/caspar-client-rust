@@ -436,7 +436,7 @@ fn a_shotbox_item_plays_on_its_own_and_stops_again() {
     let outside = outside(&servers, None);
     let mut onair = host();
     let (mut rundown, _) = rundown(Vec::new());
-    let shot = caspar_ops::deps::ItemData {
+    let shot = caspar_ops::host::ItemData {
         item_type: "STILL".into(),
         name: "LOGO".into(),
         label: "Logo".into(),
@@ -455,7 +455,7 @@ fn a_shotbox_item_plays_on_its_own_and_stops_again() {
     onair.frame(&mut rundown, &outside, Vec::new());
     assert_eq!(servers.take(), ["STOP 1-30"]);
 
-    let template = caspar_ops::deps::ItemData {
+    let template = caspar_ops::host::ItemData {
         item_type: "TEMPLATE".into(),
         ..shot
     };

@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use chrono::NaiveDateTime;
 
-use crate::deps::{status, ConfigStore, OpsEvent, Rundown, DEFAULT_RUNDOWN_NAME};
+use crate::host::{status, ConfigStore, OpsEvent, Rundown, DEFAULT_RUNDOWN_NAME};
 use crate::rules::qt::to_int;
 use caspar_common::rundown_versions as rules;
 
@@ -225,7 +225,7 @@ impl RundownVersions {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::MemoryConfig;
+    use crate::host::MemoryConfig;
     use crate::mock::MockRundown;
     use chrono::{Duration, NaiveDate};
 

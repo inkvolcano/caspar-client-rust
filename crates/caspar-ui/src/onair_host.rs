@@ -371,7 +371,7 @@ impl OnAirHost {
     /// Shotbox keeps (only movies and stills can be).
     pub fn execute_shot(
         &mut self,
-        shot: &caspar_ops::deps::ItemData,
+        shot: &caspar_ops::host::ItemData,
         playout: PlayoutType,
         outside: &Outside,
     ) -> bool {
@@ -677,7 +677,7 @@ fn shot_event(output: Output<u64>) -> Option<Event> {
 }
 
 /// The item a Shotbox row's copy plays.
-fn shot_item(shot: &caspar_ops::deps::ItemData) -> Option<caspar_onair::PlayItem> {
+fn shot_item(shot: &caspar_ops::host::ItemData) -> Option<caspar_onair::PlayItem> {
     use caspar_playout::media::movie::{Movie, MovieCommand};
     use caspar_playout::media::still::{Still, StillCommand};
     match shot.item_type.as_str() {

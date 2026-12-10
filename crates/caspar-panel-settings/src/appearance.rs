@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use crate::catalog::HEADER_PANELS;
-use crate::deps::SettingsBackend;
+use crate::host::SettingsBackend;
 use crate::qt::{self, Argb};
 
 /// Default golden-angle step between channel hues, in degrees.

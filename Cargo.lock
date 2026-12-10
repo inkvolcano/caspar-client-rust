@@ -788,6 +788,7 @@ name = "caspar-core"
 version = "2.3.1"
 dependencies = [
  "caspar-amcp",
+ "caspar-commands",
  "caspar-common",
  "caspar-db",
  "caspar-gpi",
@@ -954,6 +955,7 @@ dependencies = [
  "caspar-common",
  "caspar-db",
  "caspar-panel-inspector",
+ "caspar-sheets",
  "eframe",
  "egui",
  "qtcompat",
@@ -1007,6 +1009,7 @@ version = "2.3.1"
 dependencies = [
  "caspar-common",
  "caspar-db",
+ "caspar-sheets",
  "chrono",
  "chrono-tz",
  "eframe",
@@ -1278,6 +1281,7 @@ version = "2.3.1"
 dependencies = [
  "base64 0.23.1",
  "caspar-common",
+ "caspar-db",
  "caspar-ops",
  "chrono",
  "eframe",

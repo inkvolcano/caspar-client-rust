@@ -30,7 +30,7 @@ use caspar_core::events::{
     AutoRefreshLibraryEvent, Event, OscOutputChangedEvent, RefreshLibraryEvent, StatusbarEvent,
 };
 use caspar_core::{ConnectionTest, EventManager, GpiHandle, TestOutcome};
-use caspar_panel_settings::deps::{
+use caspar_panel_settings::host::{
     DeviceModel, GpiPortModel, GpoPortModel, LayoutPresetModel, OscOutputModel, PlayoutType,
     ServiceEvent, SettingsBackend, SettingsServices, SheetsProject,
 };
@@ -735,7 +735,7 @@ mod tests {
 
     #[test]
     fn layout_presets_are_saved_in_layout_presets_json() {
-        use caspar_panel_settings::deps::LayoutRules;
+        use caspar_panel_settings::host::LayoutRules;
         use caspar_panel_settings::rules::CommonLayoutRules;
         let mut values = BTreeMap::new();
         values.insert("LayoutPanel1".to_string(), "Library".to_string());

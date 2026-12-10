@@ -10,7 +10,7 @@
 //! and writes `float(spin) / 100`; a row tied to the channel's resolution
 //! writes `float(spin) / width`. See [`crate::qt`].
 
-use crate::deps::{InspectorEvent, ItemId, ItemKind, ListKind, Value};
+use crate::host::{InspectorEvent, ItemId, ItemKind, ListKind, Value};
 use crate::qt::{bound, int_from_float_arg, round_decimals};
 use crate::section::{self, Ctx, Section, FIREBRICK};
 

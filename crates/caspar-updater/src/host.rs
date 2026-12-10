@@ -1,19 +1,15 @@
-//! What this crate needs from crates that are being ported in parallel.
+//! What this crate asks of the running client, as traits the application
+//! implements (`caspar-ui`'s `host::help`). The data types are the real
+//! crates' own (`caspar_db::DeviceModel`); the traits are the seam that keeps
+//! this crate free of the database, the device manager and caspar-sheets
+//! (which depends on this crate, so it cannot be used here directly).
 //!
-//! Per the wave-2 plan, each is the *interface* only: a module that ports just
-//! the rules used here (marked with the crate it stands in for), or a trait the
-//! application implements. They are reconciled with the real crates at merge.
-//!
-//! The pure rules this crate once carried copies of now come from
-//! `caspar_common` (client_release, server_releases, bug_report_rules) and
-//! `caspar_ops::template_installer`.
-//!
-//! | Here | Stands in for |
+//! | Here | Implemented over |
 //! |---|---|
-//! | [`Settings`] | `caspar-db` configuration table (item 7) |
-//! | [`Devices`] | `caspar-db` device table + `caspar-core` DeviceManager (items 7, 12) |
-//! | [`TemplateSource`] | RelayClient (wave-2 item 21, caspar-sheets) |
-//! | [`ClientFacts`] | PreviewWidget settings, RelayClient status (items 20, 21) |
+//! | [`Settings`] | the `caspar-db` Configuration table |
+//! | [`Devices`] | the `caspar-db` Device table + `caspar-core` DeviceManager |
+//! | [`TemplateSource`] | caspar-sheets' RelayClient settings |
+//! | [`ClientFacts`] | PreviewWidget settings, RelayClient status |
 
 /// The Configuration table: `DatabaseManager::getConfigurationByName(name).getValue()`.
 /// A missing row reads as an empty string, as it does in the original.
@@ -24,32 +20,17 @@ pub trait Settings: Send + Sync {
     fn set(&self, name: &str, value: &str);
 }
 
-/// One row of the Device table, as far as this crate reads it.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Device {
-    /// The server's name.
-    pub name: String,
-    /// Its address.
-    pub address: String,
-    /// Its AMCP port.
-    pub port: i32,
-    /// The version it reported.
-    pub version: String,
-    /// Its template folder.
-    pub template_path: String,
-    /// Its media folder.
-    pub media_path: String,
-    /// Where the server executable or its folder is.
-    pub server_path: String,
-}
+/// One row of the Device table: caspar-db's `DeviceModel`. This crate reads
+/// the name, address, port, version, template, media and server paths.
+pub use caspar_db::DeviceModel;
 
 /// The servers configured in Settings.
 pub trait Devices: Send + Sync {
     /// Every configured server.
-    fn all(&self) -> Vec<Device>;
+    fn all(&self) -> Vec<DeviceModel>;
 
     /// `getDeviceByName`: None where the original returns an empty model.
-    fn by_name(&self, name: &str) -> Option<Device> {
+    fn by_name(&self, name: &str) -> Option<DeviceModel> {
         self.all().into_iter().find(|d| d.name == name)
     }
 

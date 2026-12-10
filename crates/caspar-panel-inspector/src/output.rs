@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use crate::deps::{InspectorEvent, ItemId, ItemKind, LibraryItem, ListKind, Value};
+use crate::host::{InspectorEvent, ItemId, ItemKind, LibraryItem, ListKind, Value};
 use crate::qt::{bound, q_round};
 use crate::section::{self, Ctx, Section, DARKORANGE, FIREBRICK};
 
@@ -207,7 +207,7 @@ pub fn output_rules(kind: ItemKind) -> OutputRules {
 /// The library kind an item type draws its target names from. An image
 /// scroller offers stills; anything else offers nothing.
 pub fn target_kind(item_type: &str) -> Option<&'static str> {
-    use crate::deps::rundown_type as R;
+    use crate::host::rundown_type as R;
     match item_type {
         R::MOVIE => Some(R::MOVIE),
         R::AUDIO => Some(R::AUDIO),
@@ -324,7 +324,7 @@ impl OutputSection {
         if self.channel as usize > formats.len() {
             return 50.0;
         }
-        let fps = crate::deps::format_fps(&cx.host.format(formats[self.channel as usize - 1]));
+        let fps = crate::host::format_fps(&cx.host.format(formats[self.channel as usize - 1]));
         if fps > 0.0 {
             fps
         } else {

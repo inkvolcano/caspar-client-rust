@@ -10,7 +10,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use crate::deps::{CommandKind, ItemId, OpsEvent, Rundown, DEFAULT_RUNDOWN_NAME};
+use crate::host::{CommandKind, ItemId, OpsEvent, Rundown, DEFAULT_RUNDOWN_NAME};
 use caspar_common::find_replace_rules::{self as rules, kind_text, Kind, Options};
 
 /// "Untitled rundown", or the file's name without its extension.
@@ -462,7 +462,7 @@ impl AsRefDyn for &mut dyn Rundown {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::{CustomCommands, ItemData, KeyValue, TemplateData};
+    use crate::host::{CustomCommands, ItemData, KeyValue, TemplateData};
     use crate::mock::MockRundown;
 
     fn show() -> (MockRundown, ItemId, ItemId, ItemId) {

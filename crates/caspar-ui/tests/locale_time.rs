@@ -348,7 +348,7 @@ fn a_trigger_right_after_the_spring_change_fires() {
 /// The shell's `TimeTriggers` goes through the same rules with the zone.
 #[test]
 fn time_triggers_fire_once_across_the_spring_change() {
-    use caspar_ops::deps::{ItemData, PlayoutType};
+    use caspar_ops::host::{ItemData, PlayoutType};
     use caspar_ops::mock::MockRundown;
     let tz = zone("Europe/Amsterdam");
     let mut rundown = MockRundown::new("/shows/a.xml");

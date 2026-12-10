@@ -46,10 +46,10 @@ use caspar_common::{
 use caspar_core::{Event, Subscription};
 use caspar_ops::media_info_client::{self, FetchRequest, Lookup, MediaInfoClient};
 use caspar_panel_inspector::command_props;
-use caspar_panel_inspector::deps::{
+use caspar_panel_inspector::host::{
     DeviceInfo, FormatInfo, InspectorEvent, InspectorHost, ItemId as PanelId, ItemKind,
-    LibraryItem, ListKind, MediaInfo, OgrafField, OgrafManifest, Pending, PlayoutType,
-    SheetConnection, SheetRowsOrigin as PanelSheetRowsOrigin, SheetSource, TemplateScanRead, Value,
+    LibraryItem, ListKind, MediaInfo, OgrafManifest, Pending, PlayoutType, SheetConnection,
+    SheetRowsOrigin as PanelSheetRowsOrigin, TemplateScanRead, Value,
 };
 use caspar_panel_inspector::panel::InspectorPanel;
 use caspar_panel_inspector::section::{Ctx, Section, Selection};
@@ -61,7 +61,7 @@ use caspar_preview::reference_capture::ReferenceCapture;
 use caspar_preview::services::Services as PreviewServices;
 use caspar_rundown::{BasicCommand, ItemId, RundownCommand};
 use caspar_sheets::resolver::SheetDataResolver;
-use caspar_sheets::rows::{SheetRow, SheetRowsOrigin, Source as SheetsSource};
+use caspar_sheets::rows::{SheetRow, SheetRowsOrigin};
 use chrono::Timelike;
 use eframe::egui;
 
@@ -663,12 +663,7 @@ fn panel_origin(origin: SheetRowsOrigin, now_ms: i64) -> PanelSheetRowsOrigin {
         .and_then(chrono::DateTime::from_timestamp_millis)
         .map(|at| at.with_timezone(&chrono::Local));
     PanelSheetRowsOrigin {
-        source: match origin.source {
-            SheetsSource::Memory => SheetSource::Memory,
-            SheetsSource::Cache => SheetSource::Cache,
-            SheetsSource::Sheet => SheetSource::Sheet,
-            SheetsSource::Proxy => SheetSource::Proxy,
-        },
+        source: origin.source,
         // `cachedAt.secsTo(now)`: whole seconds, rounded towards zero.
         age_seconds: origin.cached_at_ms.map(|at| (now_ms - at) / 1000),
         cached_at_text: cached_at
@@ -1083,15 +1078,6 @@ impl InspectorHost for Bridge<'_, '_> {
         let manifest = ograf_manifest::load(&path);
         let fields = if manifest.valid {
             ograf_manifest::fields_for(&manifest.schema, "")
-                .into_iter()
-                .map(|f| OgrafField {
-                    key: f.key,
-                    value: f.value,
-                    label: f.label,
-                    mode: f.mode,
-                    cycle_values: f.cycle_values,
-                })
-                .collect()
         } else {
             Vec::new()
         };
@@ -1226,14 +1212,7 @@ impl InspectorHost for Bridge<'_, '_> {
         let Some(sheets) = self.sheets() else {
             return SheetConnection::default();
         };
-        let c = sheets.resolver.connection_for(device, template);
-        SheetConnection {
-            tab: c.tab,
-            blocks: c.blocks,
-            declared: c.declared,
-            sets_column: c.sets_column,
-            sets_digit: c.sets_digit,
-        }
+        sheets.resolver.connection_for(device, template)
     }
 
     fn forget_sheet_connection(&mut self, device: &str, template: &str) {
@@ -1916,12 +1895,12 @@ mod tests {
     #[test]
     fn rows_say_how_old_they_are_and_where_they_came_from() {
         let origin = SheetRowsOrigin {
-            source: SheetsSource::Cache,
+            source: caspar_sheets::rows::Source::Cache,
             cached_at_ms: Some(1_000),
             columns: vec!["Name".into()],
         };
         let shown = panel_origin(origin, 62_500);
-        assert_eq!(shown.source, SheetSource::Cache);
+        assert_eq!(shown.source, caspar_sheets::rows::Source::Cache);
         assert_eq!(shown.age_seconds, Some(61));
         assert_eq!(shown.cached_at_text.len(), "yyyy-MM-dd HH:mm:ss".len());
         assert_eq!(shown.columns, vec!["Name".to_string()]);

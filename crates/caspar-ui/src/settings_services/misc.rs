@@ -17,7 +17,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, RwLock};
 
 use caspar_common::reference_capture_rules as reference;
-use caspar_ops::deps::ConfigStore;
+use caspar_ops::host::ConfigStore;
 use caspar_preview::services::Settings;
 use caspar_sheets::project::SheetsProjectRegistry;
 

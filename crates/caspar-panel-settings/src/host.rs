@@ -6,6 +6,7 @@
 //!   `caspar-db`'s own.
 //! - [`LayoutRules`], [`PanelCatalog`]: `caspar-common`'s `LayoutPreset.h`,
 //!   `PanelRegistry.h` and `PanelPlacement.h`, implemented in [`crate::rules`].
+//! - [`PackListing`] and [`SheetsProject`] are `caspar-sheets`' own.
 //! - [`SettingsServices`]: `caspar-core` and friends (EventManager, RelayClient,
 //!   RepoPublisher, SheetCacheServer, SheetsProjectRegistry, TemplateInstaller,
 //!   KeepAwake, LiveRunSheet, ReferenceCapture, ServerReleaseWatcher,
@@ -130,25 +131,11 @@ pub const SCOPE_PANEL: &str = "panel";
 /// Layout preset scope for Simple Mode.
 pub const SCOPE_SIMPLE: &str = "simple";
 
-/// `RelayClient::PackListing`.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct PackListing {
-    /// Pack name.
-    pub name: String,
-    /// Pack version.
-    pub version: String,
-    /// Number of files.
-    pub files: i32,
-}
+/// `RelayClient::PackListing`: caspar-sheets' own.
+pub use caspar_sheets::relay::PackListing;
 
-/// `SheetsProject`.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct SheetsProject {
-    /// Project name.
-    pub name: String,
-    /// Project folder.
-    pub folder: String,
-}
+/// `SheetsProject`: caspar-sheets' own. The dialogs read its name and folder.
+pub use caspar_sheets::project::SheetsProject;
 
 /// What a service reports back later. The original delivers these as Qt
 /// signals; here the dialog drains them each frame.

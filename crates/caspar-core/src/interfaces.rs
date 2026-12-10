@@ -5,10 +5,9 @@
 //! without a file, a socket or a serial port; each trait is implemented for
 //! the real type, here or in [`crate::amcp_device`] and [`crate::osc`].
 //!
-//! One crate is not merged yet, caspar-commands: `CommandRef` stands in for
-//! its command type.
+//! A rundown item's command travels on the bus as a [`CommandRef`], a shared
+//! caspar-commands [`Command`].
 
-use std::any::Any;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::future::Future;
@@ -361,24 +360,33 @@ pub trait OscFactory {
 }
 
 // ---------------------------------------------------------------------------
-// caspar-commands (wave 1, item 8, not merged): AbstractCommand
+// caspar-commands: AbstractCommand
 // ---------------------------------------------------------------------------
 
+/// The command type a rundown item holds (`AbstractCommand`).
+pub use caspar_commands::Command;
+
 /// An `AbstractCommand*` carried by an event: a shared reference to a rundown
-/// item's command, of whatever type the commands crate gives it. Two are
-/// equal when they are the same command, as two pointers are.
+/// item's command. Whoever holds it sees what the others write through it, as
+/// with the original's pointer, and two are equal when they are the same
+/// command, as two pointers are.
 #[derive(Clone)]
-pub struct CommandRef(pub Arc<dyn Any + Send + Sync>);
+pub struct CommandRef(pub Arc<Mutex<Command>>);
 
 impl CommandRef {
-    /// Creates a `CommandRef` from the given parts.
-    pub fn new<T: Any + Send + Sync>(command: T) -> Self {
-        Self(Arc::new(command))
+    /// A new shared command.
+    pub fn new(command: Command) -> Self {
+        Self(Arc::new(Mutex::new(command)))
     }
 
-    /// The command, if it is a `T`.
-    pub fn downcast_ref<T: Any>(&self) -> Option<&T> {
-        self.0.downcast_ref::<T>()
+    /// A copy of the command as it is now.
+    pub fn get(&self) -> Command {
+        crate::sync::lock(&self.0).clone()
+    }
+
+    /// Change the command in place.
+    pub fn update(&self, change: impl FnOnce(&mut Command)) {
+        change(&mut crate::sync::lock(&self.0));
     }
 }
 

@@ -16,7 +16,7 @@
 
 use caspar_common::shotbox_rules as rules;
 
-use crate::deps::{status, ConfigStore, Devices, ItemData, LibraryEntry, OpsEvent, PlayoutType};
+use crate::host::{status, ConfigStore, Devices, ItemData, LibraryEntry, OpsEvent, PlayoutType};
 
 /// The setting the Shotbox's items are saved in.
 pub const SETTING: &str = "ShotboxItems";
@@ -479,7 +479,7 @@ impl Shotbox {
         // A movie set to autoplay is started with PLAY rather than LOADBG AUTO,
         // which does not start on an empty layer.
         let execute = if kind == PlayoutType::Play
-            && row.data.kind == crate::deps::CommandKind::Movie
+            && row.data.kind == crate::host::CommandKind::Movie
             && row.data.auto_play
         {
             PlayoutType::Next
@@ -526,9 +526,9 @@ pub struct PlainFactory;
 impl ItemFactory for PlainFactory {
     fn create(&self, e: &LibraryEntry) -> Option<ShotItem> {
         let kind = if e.item_type == "MOVIE" {
-            crate::deps::CommandKind::Movie
+            crate::host::CommandKind::Movie
         } else {
-            crate::deps::CommandKind::Other
+            crate::host::CommandKind::Other
         };
         Some(ShotItem {
             data: ItemData {
@@ -566,7 +566,7 @@ impl ItemFactory for PlainFactory {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::{DeviceInfo, MemoryConfig};
+    use crate::host::{DeviceInfo, MemoryConfig};
     use crate::mock::MockDevices;
 
     #[derive(Default)]
