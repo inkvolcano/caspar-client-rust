@@ -1,0 +1,20 @@
+# QNetworkReply::errorString() and status per case; Qt 6.4.2, oracle/network/run.sh
+closed	Connection closed	0
+insecure_redirect	Insecure redirect	302
+not_http	Connection closed	0
+redirects_50	ok	200
+redirects_51	Too many redirects	302
+refused	Connection refused	0
+reset	Connection closed	0
+short_body	Connection closed	200
+tls_closed_in_handshake	Connection closed	0
+tls_expired	SSL handshake failed: The certificate has expired	0
+tls_good	ok	200
+tls_not_yet_valid	SSL handshake failed: The certificate is not yet valid	0
+tls_self_signed	SSL handshake failed: The certificate is self-signed, and untrusted	0
+tls_self_signed_by_address	SSL handshake failed: The host name did not match any of the valid hosts for this certificate	0
+tls_to_plain_http	SSL handshake failed: Error during SSL handshake: error:0A00010B:SSL routines::wrong version number	0
+tls_untrusted	SSL handshake failed: The issuer certificate of a locally looked up certificate could not be found	0
+tls_untrusted_chain	SSL handshake failed: The root certificate of the certificate chain is self-signed, and untrusted	0
+tls_untrusted_expired	SSL handshake failed: The issuer certificate of a locally looked up certificate could not be found	0
+tls_wrong_host	SSL handshake failed: The host name did not match any of the valid hosts for this certificate	0

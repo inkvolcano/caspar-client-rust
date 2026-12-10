@@ -20,7 +20,10 @@ chrono = { workspace = true }
 eframe = { workspace = true }
 caspar-common = { path = "../caspar-common", features = ["egui"] }
 caspar-settings = { path = "../caspar-settings" }
-qtcompat = { path = "../qtcompat" }
+qtcompat = { path = "../qtcompat", features = ["tls", "url"] }
 rfd = { workspace = true }
 sha1_smol = { workspace = true }
 ureq = "2"
+
+[dev-dependencies]
+qtcompat = { path = "../qtcompat", features = ["tls-testing"] }

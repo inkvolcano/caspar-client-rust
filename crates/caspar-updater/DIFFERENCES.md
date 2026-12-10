@@ -19,11 +19,19 @@ different, and why.
 - **Release notes are shown as plain text.** The original sets them with
   `QTextBrowser::setMarkdown`. egui has no Markdown view in its core crates.
   The text is unchanged, so headings and lists still read correctly. <!-- difference: updater/release-notes-shown-plain-text -->
-- **Network error texts are close to Qt's but not identical.** HTTP errors
+- **Network error texts are Qt's, except OpenSSL's own words.** HTTP errors
   (status 400 and above) use Qt's exact wording ("Error transferring <url> -
-  server replied: <reason>"), and a stalled transfer ends as "Operation
-  canceled", as in Qt. Transport failures (DNS, TLS, refused connections) come
-  from reqwest/rustls and are worded by them. <!-- difference: updater/network-error-texts-close-qt-s -->
+  server replied: <reason>"), a stalled transfer ends as "Operation canceled",
+  and refused, closed and reset connections, bodies cut short, refused
+  certificates ("SSL handshake failed: The certificate has expired"), too many
+  redirects (more than 50) and an `https` to `http` redirect read as Qt 6.4.2
+  words them (`qtcompat::network`, checked against Qt by `oracle/network`).
+  Certificates are checked against what the system trusts, as Qt does. A
+  handshake that fails for a reason other than the certificate reads "SSL
+  handshake failed: Error during SSL handshake: " followed by rustls's text
+  where Qt has OpenSSL's ("error:0A00010B:SSL routines::wrong version
+  number"). A redirect to another host drops the `Authorization` header
+  (reqwest's rule; Qt sends the GitHub token on to the download host). <!-- difference: updater/network-error-texts-close-qt-s -->
 - **The operating-system line in `about.txt` is approximated.**
   `QSysInfo::prettyProductName()` reads the registry/os-release. The port
   builds the same "Windows 11 Version 23H2"-style line from the registry, and

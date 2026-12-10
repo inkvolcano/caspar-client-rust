@@ -6,7 +6,11 @@
 //! - an HTTP status of 400 or more is an error, with Qt's wording
 //!   (`"Error transferring <url> - server replied: <reason>"`);
 //! - a transfer timeout is an inactivity limit, not a total one, and ends the
-//!   request as "Operation canceled" the way Qt's does.
+//!   request as "Operation canceled" the way Qt's does;
+//! - certificates are checked against what the system trusts, and redirects
+//!   follow Qt 6's `NoLessSafeRedirectPolicy` (50 at most, never `https` to
+//!   `http`); transport failures read as `QNetworkReply::errorString()` does
+//!   (`qtcompat::network`).
 
 use std::time::Duration;
 
@@ -94,7 +98,7 @@ pub fn qt_http_error(url: &str, reason: &str) -> String {
 }
 
 /// Qt's error text for a cancelled request.
-pub const OPERATION_CANCELED: &str = "Operation canceled";
+pub const OPERATION_CANCELED: &str = qtcompat::network::OPERATION_CANCELED;
 
 /// Waits for the next chunk within the inactivity limit.
 pub async fn next_chunk(
@@ -174,16 +178,47 @@ impl Default for ReqwestHttp {
 }
 
 impl ReqwestHttp {
-    /// A client using the system's proxy settings.
+    /// A client using the system's proxy settings and trusted certificates.
     pub fn new() -> Self {
+        Self::with_tls(qtcompat::network::client_config().expect("the system's certificate store"))
+    }
+
+    /// [`ReqwestHttp::new`] with its own TLS configuration (tests trust a test CA).
+    pub fn with_tls(tls: qtcompat::network::ClientConfig) -> Self {
         ReqwestHttp {
             // reqwest sets no User-Agent of its own; every request here names one.
             client: reqwest::Client::builder()
+                .tls_backend_preconfigured(tls)
+                .redirect(reqwest::redirect::Policy::custom(|attempt| {
+                    // previous() holds the first URL and every redirect so far.
+                    let followed = attempt.previous().len() - 1;
+                    let from = attempt.previous().last().map(|u| u.scheme().to_string());
+                    match qtcompat::network::redirect_refused(
+                        followed,
+                        from.as_deref().unwrap_or(""),
+                        attempt.url().scheme(),
+                    ) {
+                        Some(text) => attempt.error(RedirectRefused(text)),
+                        None => attempt.follow(),
+                    }
+                }))
                 .build()
                 .expect("a client with default settings"),
         }
     }
 }
+
+/// A redirect Qt would not follow, worded as Qt words it.
+#[derive(Debug)]
+struct RedirectRefused(&'static str);
+
+impl std::fmt::Display for RedirectRefused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.0)
+    }
+}
+
+impl std::error::Error for RedirectRefused {}
 
 impl Http for ReqwestHttp {
     fn send(&self, request: Request) -> BoxFuture<'static, Result<Response, String>> {
@@ -218,6 +253,16 @@ fn describe_error(error: reqwest::Error) -> String {
     if error.is_timeout() {
         return OPERATION_CANCELED.to_string();
     }
+    let mut next: Option<&(dyn std::error::Error + 'static)> = Some(&error);
+    while let Some(current) = next {
+        if let Some(RedirectRefused(text)) = current.downcast_ref() {
+            return text.to_string();
+        }
+        next = current.source();
+    }
+    if let Some(text) = qtcompat::network::error_string(&error) {
+        return text;
+    }
     if error.is_connect() {
         let text = format!("{error:?}");
         if text.contains("dns") || text.contains("resolve") || text.contains("lookup") {
@@ -225,9 +270,20 @@ fn describe_error(error: reqwest::Error) -> String {
                 .url()
                 .and_then(|u| u.host_str().map(str::to_string))
                 .unwrap_or_default();
-            return format!("Host {host} not found");
+            return qtcompat::network::host_not_found(&host);
         }
-        return "Connection refused".to_string();
+        return qtcompat::network::CONNECTION_REFUSED.to_string();
+    }
+    if error.is_builder() {
+        if let Some(url) = error.url() {
+            if !matches!(url.scheme(), "http" | "https") {
+                return qtcompat::network::protocol_unknown(url.scheme());
+            }
+        }
+    }
+    // An answer that is not HTTP, or a body cut short.
+    if error.is_request() || error.is_body() || error.is_decode() {
+        return qtcompat::network::CONNECTION_CLOSED.to_string();
     }
     error.to_string()
 }

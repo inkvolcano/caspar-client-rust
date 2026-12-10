@@ -25,6 +25,7 @@ pub mod file_info;
 pub mod ip;
 #[cfg(feature = "net")]
 pub mod net;
+pub mod network;
 pub mod percent;
 pub mod qchar;
 mod qchar_tables;

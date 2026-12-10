@@ -1,0 +1,24 @@
+# name	server	url ({port} is the server's port)
+# Servers: none (nothing listening), close, reset, not-http, short-body,
+# redirect (TLS, good certificate: /nN redirects N more times, /n0 answers, /insecure
+# redirects to http), plain-http (answers any request with HTTP 400),
+# tls:<certificate> (TLS, answers 200 "ok").
+refused	none	http://127.0.0.1:{port}/
+closed	close	http://127.0.0.1:{port}/
+reset	reset	http://127.0.0.1:{port}/
+not_http	not-http	http://127.0.0.1:{port}/
+short_body	short-body	http://127.0.0.1:{port}/
+redirects_50	redirect	https://localhost:{port}/n50
+redirects_51	redirect	https://localhost:{port}/n51
+insecure_redirect	redirect	https://localhost:{port}/insecure
+tls_good	tls:good	https://localhost:{port}/
+tls_self_signed	tls:self-signed	https://localhost:{port}/
+tls_self_signed_by_address	tls:self-signed	https://127.0.0.1:{port}/
+tls_untrusted	tls:untrusted	https://localhost:{port}/
+tls_untrusted_chain	tls:untrusted-chain	https://localhost:{port}/
+tls_expired	tls:expired	https://localhost:{port}/
+tls_not_yet_valid	tls:not-yet-valid	https://localhost:{port}/
+tls_wrong_host	tls:wrong-host	https://localhost:{port}/
+tls_untrusted_expired	tls:untrusted-expired	https://localhost:{port}/
+tls_closed_in_handshake	close	https://localhost:{port}/
+tls_to_plain_http	plain-http	https://localhost:{port}/

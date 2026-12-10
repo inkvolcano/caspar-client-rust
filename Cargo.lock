@@ -4814,6 +4814,8 @@ dependencies = [
  "idna",
  "idna_adapter",
  "libc",
+ "rustls",
+ "rustls-platform-verifier",
  "socket2",
  "tokio",
 ]
