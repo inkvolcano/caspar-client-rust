@@ -328,11 +328,13 @@ impl Services {
                 outcome = dialog.ui(ui, &mut env);
             });
         open &= !r.close_requested;
+        if !open && outcome == Outcome::Open {
+            // The title bar's close: Qt's closeEvent is reject(), so the
+            // edits are thrown away as Cancel does.
+            outcome = dialog.cancel(&mut env);
+        }
         if self.settings_services.testing() {
             ctx.request_repaint_after(std::time::Duration::from_millis(50));
-        }
-        if !open {
-            outcome = Outcome::Cancelled;
         }
         if outcome == Outcome::Open {
             return None;

@@ -227,6 +227,7 @@ impl OsWindow {
         let keep_on_close = self.keep_on_close;
         let margin = self.margin;
         let fit = self.fit;
+        let modal = self.modal;
         // A fitted window with a minimum width (`setMinimumWidth`) lays out
         // at that width and takes the height it needs.
         let fit_width = self
@@ -272,6 +273,9 @@ impl OsWindow {
                     })
                     .inner;
                 let (inner, used) = inner;
+                if native && !modal {
+                    forward_keys(ui.ctx());
+                }
                 if fit {
                     let want = (used + Vec2::splat(2.0 * f32::from(margin))).round();
                     if (want - size).abs().max_elem() >= 1.0 {
@@ -392,6 +396,62 @@ fn block_parent(ctx: &Context, id: Id, viewport: ViewportId) {
     if clicked {
         ctx.send_viewport_cmd_to(viewport, egui::ViewportCommand::Focus);
     }
+}
+
+/// Where a modeless window leaves the keys it did not use for the main
+/// window.
+fn forwarded_key() -> Id {
+    Id::NULL.with("caspar-os-window-forwarded-keys")
+}
+
+/// A modeless dialog window (`show()`n in the original, such as the Client
+/// Log or the Presenter View) that has the keyboard is the active window:
+/// Qt still runs the application's shortcuts (the panic clear) for it.
+/// Marks the window active for [`crate::dialog::modeless_active`] and keeps
+/// the key presses its contents left for the main window, which takes them
+/// with [`take_forwarded_keys`]. Keys a text field may use stay with it:
+/// only Esc, F-keys and Ctrl/Alt chords go on then.
+fn forward_keys(ctx: &Context) {
+    if !ctx.input(|i| i.focused) {
+        return;
+    }
+    crate::dialog::mark_modeless_active(ctx);
+    let typing = ctx.text_edit_focused();
+    let keys: Vec<egui::Event> = ctx.input(|i| {
+        i.events
+            .iter()
+            .filter(|e| match e {
+                egui::Event::Key { key, modifiers, .. } => {
+                    !typing
+                        || *key == egui::Key::Escape
+                        || key
+                            .name()
+                            .strip_prefix('F')
+                            .is_some_and(|n| n.parse::<u8>().is_ok())
+                        || modifiers.ctrl
+                        || modifiers.command
+                        || modifiers.alt
+                }
+                _ => false,
+            })
+            .cloned()
+            .collect()
+    });
+    if keys.is_empty() {
+        return;
+    }
+    ctx.data_mut(|d| {
+        d.get_temp_mut_or_default::<Vec<egui::Event>>(forwarded_key())
+            .extend(keys)
+    });
+    ctx.request_repaint_of(ViewportId::ROOT);
+}
+
+/// The key presses modeless dialog windows left for the main window since
+/// the last call: feed them to the application shortcuts.
+pub fn take_forwarded_keys(ctx: &Context) -> Vec<egui::Event> {
+    ctx.data_mut(|d| d.remove_temp::<Vec<egui::Event>>(forwarded_key()))
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
