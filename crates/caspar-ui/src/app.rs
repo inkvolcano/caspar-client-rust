@@ -38,6 +38,7 @@ pub struct CasparApp {
     show_settings: bool,
     styled: Option<(theme::Theme, f32)>,
     fullscreen: bool,
+    ndi: caspar_panel_ndi::NdiPanelView,
 }
 
 /// The screen height the layout fits panels to before the window knows its
@@ -57,6 +58,7 @@ impl CasparApp {
         let menus = menu::menu_bar();
         let shortcuts = menu::shortcuts(&menus);
         let dock = build_dock(&shell.config, 900.0);
+        let ndi = crate::ndi::panel(&shell.config, options.safe_start);
         if options.safe_start {
             shell.status.push(
                 StatusMessage::timed("SAFE START: the sheet cache and the relay are off. Start the client normally to have them back.", 30000)
@@ -82,6 +84,7 @@ impl CasparApp {
             show_settings: false,
             styled: None,
             fullscreen: options.fullscreen,
+            ndi,
         }
     }
 
@@ -480,6 +483,9 @@ impl eframe::App for CasparApp {
                         selected: &mut self.selected,
                         status_line: status_line.as_deref(),
                         clock_colors,
+                        ndi: &mut self.ndi,
+                        config: crate::ndi::ConfigWrites::new(&self.shell.config),
+                        rebuild_layout: false,
                     },
                     shell: &self.shell,
                     compact,
@@ -492,7 +498,14 @@ impl eframe::App for CasparApp {
                     .show_leaf_collapse_buttons(false)
                     .draggable_tabs(true)
                     .show_inside(ui, &mut viewer);
+                (viewer.cx.config.into_writes(), viewer.cx.rebuild_layout)
             });
+        let (writes, rebuild_layout) = central.inner;
+        crate::ndi::ConfigWrites::apply(&mut self.shell.config, writes);
+        if rebuild_layout {
+            let height = ctx.content_rect().height();
+            self.dock = build_dock(&self.shell.config, height);
+        }
         self.overlays(&ctx, central.response.rect);
         self.dialogs(&ctx);
         // The meters and the clock move.

@@ -8,5 +8,6 @@ description = "The client's window: egui + egui_dock shell, theme, layout and pa
 [dependencies]
 eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
 egui_dock = "0.23"
+caspar-panel-ndi = { path = "../caspar-panel-ndi" }
 qtcompat = { path = "../qtcompat" }
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }

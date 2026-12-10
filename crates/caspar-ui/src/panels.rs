@@ -79,6 +79,12 @@ pub struct PanelContext<'a> {
     pub selected: &'a mut Option<usize>,
     pub status_line: Option<&'a str>,
     pub clock_colors: (Option<Rgba>, Option<Rgba>),
+    /// The NDI panel (`caspar-panel-ndi`).
+    pub ndi: &'a mut caspar_panel_ndi::NdiPanelView,
+    /// The config as panels read and change it while the dock draws.
+    pub config: crate::ndi::ConfigWrites<'a>,
+    /// A panel asked for the layout to be rebuilt.
+    pub rebuild_layout: bool,
 }
 
 fn placeholder_note(ui: &mut Ui, text: &str) {
@@ -88,7 +94,11 @@ fn placeholder_note(ui: &mut Ui, text: &str) {
 pub fn draw(kind: PanelKind, ui: &mut Ui, cx: &mut PanelContext<'_>) {
     match kind {
         PanelKind::AudioLevels => audio_levels(ui, cx),
-        PanelKind::Preview | PanelKind::Live | PanelKind::Ndi => video_box(ui, cx, kind),
+        PanelKind::Preview | PanelKind::Live => video_box(ui, cx, kind),
+        PanelKind::Ndi => {
+            let requests = cx.ndi.ui(ui, &mut cx.config, None);
+            cx.rebuild_layout |= requests.rebuild_layout;
+        }
         PanelKind::Library => library(ui, cx),
         PanelKind::Inspector | PanelKind::SimpleInspector => inspector(ui, cx),
         PanelKind::Clock => clock(ui, cx),
@@ -158,8 +168,7 @@ fn video_box(ui: &mut Ui, cx: &PanelContext<'_>, kind: PanelKind) {
     ui.painter().rect_filled(rect, 0.0, Color32::BLACK);
     let label = match kind {
         PanelKind::Preview => "Preview",
-        PanelKind::Live => "Studio A - channel 1",
-        _ => "No NDI source",
+        _ => "Studio A - channel 1",
     };
     ui.painter().text(
         rect.center(),

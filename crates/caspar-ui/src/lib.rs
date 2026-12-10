@@ -14,6 +14,7 @@ pub mod dock;
 pub mod layout;
 pub mod menu;
 pub mod mock;
+pub mod ndi;
 pub mod panels;
 pub mod pending_common;
 pub mod shell;
