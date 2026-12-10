@@ -34,6 +34,23 @@
 
 ## Keyboard (`src/shortcuts.rs`)
 
+Under other keyboard layouts the shortcuts follow Qt's `possibleKeys`
+(`egui_input::possible_keys`), checked against Qt's own xkb code on eight
+layouts (`tests/keyboard_layouts.rs`, `oracle/keyboard_layouts`). While an
+input method composes, its keys reach no shortcut, as in Qt
+(`egui_input::Composition`). Where they differ:
+
+- **A key whose character egui has no key for is the key at that place on a
+  US keyboard.** egui-winit does this so Ctrl+C works on Cyrillic and Greek
+  layouts (Qt does the same there). On Latin layouts Qt does not: Ctrl with
+  AZERTY's `$` key does nothing in the original, here it is Ctrl+] (next
+  rundown tab); Ctrl+AltGr with a letter is Ctrl with that letter here.
+  The window cannot tell, because eframe passes on only egui's key. <!-- difference: ui/layout-keys-without-egui-key -->
+- **On AZERTY the banks are Ctrl+& ... Ctrl+ç (the digit keys without
+  Shift).** Qt makes them Ctrl+Shift with the digit key, where the digits
+  are. egui reports AZERTY's Shift+& the same way as a US keyboard's Shift+2
+  (`@`, which egui has no key for), so taking Shift off would also fire the
+  banks from Ctrl+Shift+2 on US keyboards, where Qt fires nothing. <!-- difference: ui/azerty-banks-without-shift -->
 - **No keypad flag, one Enter.** egui does not say whether a key came from the
   keypad, and reports Return and the keypad's Enter both as `Enter`. The Rust
   client sees every key as a main-keyboard key and every Enter as Return.

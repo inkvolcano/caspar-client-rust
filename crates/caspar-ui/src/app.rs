@@ -66,6 +66,8 @@ pub struct CasparApp {
     menus: Vec<Menu>,
     keyboard: Keyboard,
     last_modifiers: egui::Modifiers,
+    /// An input method's open pre-edit: its keys reach no shortcut.
+    composition: shortcuts::egui_input::Composition,
     had_focus: bool,
     dock: DockState<Tab>,
     /// Keeps each column of panels sized as its QVBoxLayout would.
@@ -319,6 +321,7 @@ impl CasparApp {
             menus,
             keyboard,
             last_modifiers: egui::Modifiers::NONE,
+            composition: Default::default(),
             had_focus: true,
             dock,
             column_fit,
@@ -1280,8 +1283,13 @@ impl CasparApp {
                 _ => None,
             };
             let count = key_events.len();
+            let also = shortcuts::egui_input::possible_keys(event);
             for (n, key_event) in key_events.into_iter().enumerate() {
-                let out = self.keyboard.key(key_event, situation);
+                let out = if n + 1 == count {
+                    self.keyboard.key_with(key_event, &also, situation)
+                } else {
+                    self.keyboard.key(key_event, situation)
+                };
                 if n + 1 == count
                     && own == Some(key_event.key)
                     && !out
@@ -1974,6 +1982,18 @@ impl TabViewer for Viewer<'_> {
 }
 
 impl eframe::App for CasparApp {
+    /// While an input method composes in a text field, the keys are its own
+    /// (Qt's `QInputMethod` sees them before the shortcut map and the field).
+    /// Taken out before egui reads them: egui already drops the focus on
+    /// Esc when the frame begins.
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        let field = ctx
+            .text_edit_focused()
+            .then(|| ctx.memory(|m| m.focused()))
+            .flatten();
+        self.composition.filter(field, &mut raw_input.events);
+    }
+
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.screen.apply(ctx);
         self.playout(ctx);

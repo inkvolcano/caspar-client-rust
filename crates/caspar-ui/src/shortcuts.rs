@@ -292,6 +292,13 @@ impl Keyboard {
 
     /// One key event, through everything Qt runs it through.
     pub fn key(&mut self, event: KeyEvent, at: Situation) -> Vec<Effect> {
+        self.key_with(event, &[], at)
+    }
+
+    /// [`key`](Self::key) with the other keys the keyboard layout makes of
+    /// the press ([`egui_input::possible_keys`]), which the shortcut map
+    /// tries too, as Qt's does.
+    pub fn key_with(&mut self, event: KeyEvent, also: &[Combo], at: Situation) -> Vec<Effect> {
         let mut out = Vec::new();
         let combo = event.combo();
         let release_here = self.loaded.on_release && at.context.main_window_active;
@@ -304,7 +311,7 @@ impl Keyboard {
                 && (event.key == key::ESCAPE || event.key == self.arming.armed_key());
             let field_takes = field::claims(at.focus, combo);
             if !held_key && !field_takes {
-                match self.map.press(combo, at.context) {
+                match self.map.press_any(combo, also, at.context) {
                     map::Outcome::Fired(action) => {
                         out.push(Effect::Run {
                             action,
