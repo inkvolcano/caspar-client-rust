@@ -1381,6 +1381,10 @@ impl CasparApp {
         {
             ctx.memory_mut(|m| m.request_focus(caspar_panel_rundown::panel::search_field_id()));
         }
+        // Qt's shortcut map takes the whole key press, so a widget never sees
+        // the text of a key a shortcut took (a letter hotkey must not also
+        // type into a table's keyboardSearch or a field).
+        take_text_of_taken_keys(&events, &mut taken);
         if taken.iter().any(|t| *t) {
             ctx.input_mut(|i| {
                 let mut index = 0;
@@ -3238,5 +3242,51 @@ mod rundown_menu_open_recent_tests {
         win.idle(2);
         assert!(!win.app.files.dialog_open(), "no save prompt");
         assert_eq!(win.app.hosted.rundown_vm_mut().tab_ids().len(), tabs_before);
+    }
+}
+
+/// Marks as taken the `Event::Text` that egui sends after a pressed key the
+/// shortcut map took (up to the next key event), so the text of a shortcut's
+/// key reaches no widget, as in Qt.
+fn take_text_of_taken_keys(events: &[egui::Event], taken: &mut [bool]) {
+    let mut after_taken = false;
+    for (index, event) in events.iter().enumerate() {
+        match event {
+            egui::Event::Key { pressed: true, .. } => after_taken = taken[index],
+            egui::Event::Text(_) if after_taken => {
+                taken[index] = true;
+                after_taken = false;
+            }
+            _ => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod taken_text_tests {
+    use super::take_text_of_taken_keys;
+    use eframe::egui::{Event, Key, Modifiers};
+
+    fn key(k: Key) -> Event {
+        Event::Key {
+            key: k,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        }
+    }
+
+    #[test]
+    fn the_text_of_a_taken_key_is_taken_too() {
+        let events = [
+            key(Key::F),
+            Event::Text("f".into()),
+            key(Key::G),
+            Event::Text("g".into()),
+        ];
+        let mut taken = [true, false, false, false];
+        take_text_of_taken_keys(&events, &mut taken);
+        assert_eq!(taken, [true, true, false, false]);
     }
 }
