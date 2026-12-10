@@ -290,7 +290,18 @@ impl Widget for SpinBox<'_> {
                 _ => {}
             }
         } else {
+            // A press and release in one frame (a busy frame, remote
+            // desktop, a touch tap) never saw the button down: step on the
+            // click, unless the press already stepped.
+            let held = ui.data(|d| d.get_temp::<Held>(held_id));
             ui.data_mut(|d| d.remove::<Held>(held_id));
+            if enabled && held.is_none() && response.clicked() {
+                if up_hover {
+                    step_by(1, &mut new_value);
+                } else if down_hover {
+                    step_by(-1, &mut new_value);
+                }
+            }
         }
 
         // ---- keys and the wheel ----
@@ -311,27 +322,48 @@ impl Widget for SpinBox<'_> {
             }
         }
         if enabled && ui.rect_contains_pointer(rect) {
-            let notches: Vec<(f32, bool)> = ui.input(|i| {
-                i.events
-                    .iter()
-                    .filter_map(|e| match e {
-                        egui::Event::MouseWheel {
-                            delta, modifiers, ..
-                        } if delta.y != 0.0 => Some((delta.y, modifiers.ctrl || modifiers.command)),
-                        _ => None,
-                    })
-                    .collect()
+            // QAbstractSpinBox::wheelEvent: the angle delta adds up and the
+            // box steps once per whole notch (120 units), keeping the rest,
+            // so touchpads and smooth wheels step as a notched wheel does.
+            let line = ui.ctx().options(|o| o.input_options.line_scroll_speed);
+            let (lines, ctrl) = ui.input(|i| {
+                let mut lines = 0.0f32;
+                let mut ctrl = false;
+                for e in &i.events {
+                    if let egui::Event::MouseWheel {
+                        unit,
+                        delta,
+                        modifiers,
+                        ..
+                    } = e
+                    {
+                        lines += match unit {
+                            egui::MouseWheelUnit::Line => delta.y,
+                            egui::MouseWheelUnit::Point => delta.y / line.max(1.0),
+                            egui::MouseWheelUnit::Page => delta.y * 3.0,
+                        };
+                        ctrl |= modifiers.ctrl || modifiers.command;
+                    }
+                }
+                (lines, ctrl)
             });
-            if !notches.is_empty() {
-                for (dy, ctrl) in notches {
-                    let steps = if dy > 0.0 { 1 } else { -1 };
+            let wheel_id = id.with("wheel");
+            if lines != 0.0 {
+                let total = ui.data(|d| d.get_temp::<f32>(wheel_id)).unwrap_or(0.0) + lines;
+                let whole = total.trunc();
+                ui.data_mut(|d| d.insert_temp(wheel_id, total - whole));
+                if whole != 0.0 {
+                    let steps = whole as i32;
                     step_by(if ctrl { steps * 10 } else { steps }, &mut new_value);
                 }
-                // The spin box takes the wheel: nothing behind it scrolls.
-                ui.input_mut(|i| {
-                    i.smooth_scroll_delta = Vec2::ZERO;
-                });
             }
+            // The spin box takes the wheel: nothing behind it scrolls, also
+            // not the rest of a notch egui spreads over the next frames.
+            ui.input_mut(|i| {
+                i.smooth_scroll_delta = Vec2::ZERO;
+            });
+        } else {
+            ui.data_mut(|d| d.remove::<f32>(id.with("wheel")));
         }
 
         // ---- assistive technologies (as egui's DragValue) ----
@@ -361,9 +393,13 @@ impl Widget for SpinBox<'_> {
 
         // ---- the line edit ----
         let buffer_id = id.with("buffer");
+        // The typed text is kept with the value it stood for; when the value
+        // changed elsewhere meanwhile (undo, another row selected) the box
+        // shows the new value, as QSpinBox does.
         let mut text = if focused {
-            ui.data(|d| d.get_temp::<String>(buffer_id))
-                .unwrap_or_else(|| shown.clone())
+            ui.data(|d| d.get_temp::<(f64, String)>(buffer_id))
+                .filter(|(v, _)| *v == value)
+                .map_or_else(|| shown.clone(), |(_, t)| t)
         } else {
             shown.clone()
         };
@@ -441,7 +477,21 @@ impl Widget for SpinBox<'_> {
             })
             .desired_width(text_rect.width() - (TEXT_LEFT - 1.0))
             .align(egui::Align2::LEFT_CENTER);
-        let edit_response = put_edit(ui, text_rect, edit);
+        let mut edit_response = put_edit(ui, text_rect, edit);
+        // Tab into the box selects its text (QAbstractSpinBox::focusInEvent
+        // with Qt::TabFocusReason), so typing replaces the number; a click
+        // puts the cursor where it lands.
+        if edit_response.gained_focus()
+            && !ui.input(|i| i.pointer.any_pressed() || i.pointer.any_released())
+        {
+            if let Some(mut state) = egui::TextEdit::load_state(ui.ctx(), edit_id) {
+                state
+                    .cursor
+                    .set_char_range(Some(egui::text::CCursorRange::select_all_str(&text)));
+                state.store(ui.ctx(), edit_id);
+                ui.ctx().request_repaint();
+            }
+        }
         if edit_response.changed() {
             if self
                 .special
@@ -452,14 +502,12 @@ impl Widget for SpinBox<'_> {
             } else if let Some(v) =
                 parse_value(&text, &self.prefix, &self.suffix, self.min, self.max)
             {
-                new_value = Some(v);
+                // QSpinBox's validator refuses a '.', QDoubleSpinBox digits
+                // past its decimals: such text sets nothing.
+                if format_value(v, self.decimals).parse::<f64>().ok() == Some(v) {
+                    new_value = Some(v);
+                }
             }
-        }
-        let committed = edit_response.lost_focus();
-        if ui.memory(|m| m.has_focus(edit_id)) && !committed {
-            ui.data_mut(|d| d.insert_temp(buffer_id, text));
-        } else {
-            ui.data_mut(|d| d.remove::<String>(buffer_id));
         }
 
         if let Some(v) = new_value {
@@ -468,9 +516,20 @@ impl Widget for SpinBox<'_> {
                 response.mark_changed();
             }
         }
+        let committed = edit_response.lost_focus();
+        if ui.memory(|m| m.has_focus(edit_id)) && !committed {
+            let now = (self.get_set)(None);
+            ui.data_mut(|d| d.insert_temp(buffer_id, (now, text)));
+        } else {
+            ui.data_mut(|d| d.remove::<(f64, String)>(buffer_id));
+        }
+
         // To a screen reader the spin box is one control: the line edit's
         // node, as a spin button with the value. The returned response has
         // its id, so a name the caller gives (`accessible_name`) lands there.
+        // `changed()` is a change of the value only, not every keystroke
+        // (Qt's valueChanged).
+        edit_response.flags.remove(egui::response::Flags::CHANGED);
         let response = edit_response | response;
         let shown_value = (self.get_set)(None);
         response.widget_info(|| WidgetInfo::drag_value(enabled, shown_value));
@@ -543,7 +602,7 @@ mod tests {
         };
         let mut out = None;
         crate::test_frame(ctx, input, |ui| {
-            out = Some(ui.add(SpinBox::new(value).range(0..=10).width(120.0)));
+            out = Some(ui.add(SpinBox::new(value).range(0..=100).width(120.0)));
         });
         out.expect("drawn")
     }
@@ -621,7 +680,9 @@ mod tests {
         frame(&ctx, vec![wheel(false)], &mut v);
         assert_eq!(v, 6);
         frame(&ctx, vec![wheel(true)], &mut v);
-        assert_eq!(v, 10, "ten steps, stopped at the maximum");
+        assert_eq!(v, 16, "ten steps");
+        frame(&ctx, vec![wheel(true); 9], &mut v);
+        assert_eq!(v, 100, "stopped at the maximum");
     }
 
     #[test]
@@ -647,5 +708,131 @@ mod tests {
             frame(&ctx, vec![click(down, false)], &mut v);
         }
         assert_eq!(v, 0);
+    }
+
+    fn key(key: Key, modifiers: Modifiers) -> egui::Event {
+        egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        }
+    }
+
+    fn button(pos: egui::Pos2, pressed: bool) -> egui::Event {
+        egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        }
+    }
+
+    /// Clicks into the text and selects all of it.
+    fn focus_and_select_all(ctx: &egui::Context, v: &mut i32) {
+        let r = frame(ctx, vec![], v);
+        let at = egui::pos2(r.rect.left() + 4.0, r.rect.center().y);
+        frame(ctx, vec![egui::Event::PointerMoved(at)], v);
+        frame(ctx, vec![button(at, true)], v);
+        frame(ctx, vec![button(at, false)], v);
+        frame(ctx, vec![], v);
+        frame(ctx, vec![key(Key::A, Modifiers::COMMAND)], v);
+    }
+
+    #[test]
+    fn keystrokes_that_keep_the_value_are_not_a_change() {
+        let ctx = egui::Context::default();
+        let mut v = 5;
+        focus_and_select_all(&ctx, &mut v);
+        let r = frame(&ctx, vec![egui::Event::Text("5".into())], &mut v);
+        assert!(!r.changed(), "the same number again");
+        let r = frame(&ctx, vec![key(Key::Backspace, Modifiers::NONE)], &mut v);
+        assert!(!r.changed(), "an empty field");
+        let r = frame(&ctx, vec![egui::Event::Text("x".into())], &mut v);
+        assert!(!r.changed(), "not a number");
+        assert_eq!(v, 5);
+        let r = frame(&ctx, vec![key(Key::Backspace, Modifiers::NONE)], &mut v);
+        let r2 = frame(&ctx, vec![egui::Event::Text("7".into())], &mut v);
+        assert!(!r.changed() && r2.changed(), "a new value is a change");
+        assert_eq!(v, 7);
+    }
+
+    #[test]
+    fn a_whole_number_box_takes_no_decimals() {
+        let ctx = egui::Context::default();
+        let mut v = 5;
+        focus_and_select_all(&ctx, &mut v);
+        for t in ["2", ".", "9"] {
+            frame(&ctx, vec![egui::Event::Text(t.into())], &mut v);
+        }
+        assert_eq!(v, 2, "2.9 is refused, as QSpinBox's validator does");
+    }
+
+    #[test]
+    fn typed_text_gives_way_to_a_value_changed_elsewhere() {
+        let ctx = egui::Context::default();
+        let mut v = 5;
+        focus_and_select_all(&ctx, &mut v);
+        frame(&ctx, vec![egui::Event::Text("8".into())], &mut v);
+        assert_eq!(v, 8);
+        v = 3; // undo, or another row selected
+        frame(&ctx, vec![], &mut v);
+        frame(&ctx, vec![egui::Event::Text("9".into())], &mut v);
+        assert_eq!(v, 39, "typed after the new value, not after the old text");
+    }
+
+    #[test]
+    fn tab_into_the_box_selects_its_text() {
+        let ctx = egui::Context::default();
+        let mut v = 5;
+        frame(&ctx, vec![], &mut v);
+        frame(&ctx, vec![key(Key::Tab, Modifiers::NONE)], &mut v);
+        frame(&ctx, vec![], &mut v);
+        frame(&ctx, vec![egui::Event::Text("7".into())], &mut v);
+        assert_eq!(v, 7, "the typing replaced the number");
+    }
+
+    #[test]
+    fn small_wheel_events_add_up_to_notches() {
+        let ctx = egui::Context::default();
+        let line = ctx.options(|o| o.input_options.line_scroll_speed);
+        let mut v = 5;
+        let r = frame(&ctx, vec![], &mut v);
+        let points = |y: f32| egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: Vec2::new(0.0, y),
+            modifiers: Modifiers::NONE,
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Unknown,
+        };
+        frame(
+            &ctx,
+            vec![egui::Event::PointerMoved(r.rect.center())],
+            &mut v,
+        );
+        let small = line / 10.0;
+        for _ in 0..9 {
+            frame(&ctx, vec![points(small)], &mut v);
+        }
+        assert_eq!(v, 5, "less than a notch");
+        for _ in 0..11 {
+            frame(&ctx, vec![points(small)], &mut v);
+        }
+        assert_eq!(v, 7, "two notches in all");
+    }
+
+    #[test]
+    fn a_press_and_release_in_one_frame_steps() {
+        let ctx = egui::Context::default();
+        let mut v = 5;
+        let r = frame(&ctx, vec![], &mut v);
+        let up = egui::pos2(r.rect.right() - 6.0, r.rect.top() + 4.0);
+        frame(&ctx, vec![egui::Event::PointerMoved(up)], &mut v);
+        frame(&ctx, vec![button(up, true), button(up, false)], &mut v);
+        assert_eq!(v, 6);
+        frame(&ctx, vec![button(up, true)], &mut v);
+        frame(&ctx, vec![button(up, false)], &mut v);
+        assert_eq!(v, 7, "a slow click steps once");
     }
 }

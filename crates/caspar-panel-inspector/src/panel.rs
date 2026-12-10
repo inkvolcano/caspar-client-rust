@@ -570,9 +570,9 @@ impl InspectorPanel {
     pub fn ui(&mut self, ui: &mut egui::Ui, host: &mut dyn InspectorHost) {
         let mut toggle = false;
         // Under a dock tab the tab is the title and the ≡ sits in its bar.
-        caspar_common::panel_layout_menu::ui::entries(ui, "Inspector");
         let collapsed = self.collapsed;
         caspar_widgets::panel_header(ui, "Inspector", |ui| {
+            caspar_common::panel_layout_menu::ui::entries(ui, "Inspector");
             if ui
                 .button(if collapsed { "Expand" } else { "Collapse" })
                 .clicked()
