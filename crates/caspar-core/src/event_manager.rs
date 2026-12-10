@@ -87,6 +87,7 @@ pub struct EventManager {
 }
 
 impl EventManager {
+    /// Creates an `EventManager` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
@@ -162,6 +163,7 @@ impl EventManager {
         self.fire(AddRundownItemEvent::new(model.clone()));
     }
 
+    /// Whether preview mode is on.
     pub fn preview_mode(&self) -> bool {
         lock(&self.state).preview_mode_active
     }
@@ -185,6 +187,7 @@ impl EventManager {
         }
     }
 
+    /// Whether autostep mode is on.
     pub fn autostep_mode(&self) -> bool {
         lock(&self.state).autostep_mode_active
     }
@@ -198,6 +201,7 @@ impl EventManager {
         }
     }
 
+    /// Whether big bold mode.
     pub fn big_bold_mode(&self) -> bool {
         lock(&self.state).big_bold_mode_active
     }

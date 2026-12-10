@@ -20,7 +20,9 @@ use std::fmt;
 /// `<xmlattr>` child and comments `<xmlcomment>` children, as in Boost.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Ptree {
+    /// Data.
     pub data: String,
+    /// Child items.
     pub children: Vec<(String, Ptree)>,
 }
 
@@ -28,7 +30,12 @@ pub struct Ptree {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PtreeError {
     /// `xml_parser_error`: the message and the 1-based line it was found on.
-    Parse { message: String, line: usize },
+    Parse {
+        /// The parser's message.
+        message: String,
+        /// 1-based line of the error.
+        line: usize,
+    },
     /// `ptree_bad_path`.
     NoSuchNode(String),
     /// `ptree_bad_data`; the type is named as GCC's `typeid().name()` does.
@@ -53,6 +60,7 @@ impl fmt::Display for PtreeError {
 impl std::error::Error for PtreeError {}
 
 impl Ptree {
+    /// Creates a `Ptree` with the original's defaults.
     pub fn new() -> Self {
         Ptree::default()
     }
@@ -98,22 +106,26 @@ impl Ptree {
         parse_i32(&self.get_child(key)?.data).ok_or(PtreeError::BadData("i"))
     }
 
+    /// The boolean at `key`, or `default` when it is missing or not a boolean.
     pub fn get_bool(&self, key: &str, default: bool) -> bool {
         self.child(key)
             .and_then(|c| parse_bool(&c.data))
             .unwrap_or(default)
     }
 
+    /// The boolean at `key`, or an error when it is missing or not a boolean.
     pub fn try_bool(&self, key: &str) -> Result<bool, PtreeError> {
         parse_bool(&self.get_child(key)?.data).ok_or(PtreeError::BadData("b"))
     }
 
+    /// The `f32` at `key`, or `default` when it is missing or not a number.
     pub fn get_f32(&self, key: &str, default: f32) -> f32 {
         self.child(key)
             .and_then(|c| parse_f32(&c.data))
             .unwrap_or(default)
     }
 
+    /// The `f64` at `key`, or `default` when it is missing or not a number.
     pub fn get_f64(&self, key: &str, default: f64) -> f64 {
         self.child(key)
             .and_then(|c| parse_f64(&c.data))

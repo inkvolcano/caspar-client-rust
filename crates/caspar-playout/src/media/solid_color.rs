@@ -6,19 +6,32 @@ use crate::effect::{Effect, Scheduler};
 use crate::PlayoutType;
 use caspar_amcp::commands as amcp;
 
+/// The fields of `SolidColorCommand` this item plays with.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SolidColorCommand {
+    /// Channel on the server.
     pub channel: i32,
+    /// Video layer on the channel.
     pub videolayer: i32,
+    /// Delay before the item fires.
     pub delay: i32,
+    /// Duration of the item.
     pub duration: i32,
+    /// Whether the item is skipped when the rundown plays.
     pub disabled: bool,
+    /// Whether the item waits for the next `Next` trigger instead of firing on play.
     pub trigger_on_next: bool,
+    /// Colour.
     pub color: String,
+    /// Transition type (`CUT`, `MIX`, `PUSH`, ...).
     pub transition: String,
+    /// Transition duration, in frames.
     pub transition_duration: i32,
+    /// Tween (easing curve) of the transition.
     pub tween: String,
+    /// Transition direction (`LEFT` or `RIGHT`).
     pub direction: String,
+    /// Whether the clip is loaded with `AUTO`, to play when the current one ends.
     pub use_auto: bool,
 }
 
@@ -33,7 +46,7 @@ impl Default for SolidColorCommand {
             trigger_on_next: false,
             color: "#FF000000".into(),
             transition: "CUT".into(),
-            transition_duration: 1,
+            transition_duration: 0,
             tween: "Linear".into(),
             direction: "RIGHT".into(),
             use_auto: false,
@@ -41,13 +54,17 @@ impl Default for SolidColorCommand {
     }
 }
 
+/// A solid colour item as it plays out: its command and play state.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SolidColor {
+    /// The item's command: the settings it plays with.
     pub command: SolidColorCommand,
+    /// Play state.
     pub state: PlayState,
 }
 
 impl SolidColor {
+    /// Creates a `SolidColor` from the given parts.
     pub fn new(command: SolidColorCommand) -> Self {
         SolidColor {
             command,
@@ -90,6 +107,7 @@ impl SolidColor {
         }
     }
 
+    /// Runs the item's stop action and returns the effects to carry out.
     pub fn execute_stop(&mut self, ctx: &Context) -> Vec<Effect> {
         let mut out = vec![Effect::Cancel(Scheduler::Main)];
         out.extend(layer::stop(
@@ -166,6 +184,7 @@ impl SolidColor {
         ctx.send_preview(|preview| vec![self.load_color(preview, false)])
     }
 
+    /// Runs the item's clear videolayer action and returns the effects to carry out.
     pub fn execute_clear_videolayer(&mut self, ctx: &Context) -> Vec<Effect> {
         let mut out = vec![Effect::Cancel(Scheduler::Main)];
         out.extend(layer::clear_videolayer(
@@ -177,6 +196,7 @@ impl SolidColor {
         out
     }
 
+    /// Runs the item's clear channel action and returns the effects to carry out.
     pub fn execute_clear_channel(&mut self, ctx: &Context) -> Vec<Effect> {
         let mut out = vec![Effect::Cancel(Scheduler::Main)];
         out.extend(layer::clear_channel(ctx, self.command.channel));
@@ -300,11 +320,11 @@ mod tests {
         });
         assert_eq!(
             lines(&s.execute(PlayoutType::PlayNow, &ctx(&t)))[0],
-            "main: PLAY 1-10 \"#80800000\" CUT 1 Linear RIGHT"
+            "main: PLAY 1-10 \"#80800000\" CUT 0 Linear RIGHT"
         );
         assert_eq!(
             lines(&s.execute(PlayoutType::Preview, &ctx(&t))),
-            ["main: LOADBG 2-10 \"#80800000\" CUT 1 Linear RIGHT "]
+            ["main: LOADBG 2-10 \"#80800000\" CUT 0 Linear RIGHT "]
         );
     }
 }

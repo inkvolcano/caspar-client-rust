@@ -11,11 +11,14 @@ use std::collections::{BTreeSet, HashSet};
 
 use qtcompat::string::trimmed;
 
+/// A file in a watched folder.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Media {
+    /// Name.
     pub name: String,
     /// MOVIE, STILL or AUDIO; anything else is not added.
     pub kind: String,
+    /// Timecode.
     pub timecode: String,
 }
 
@@ -34,6 +37,7 @@ pub fn in_folder(media_name: &str, folder: &str) -> bool {
     media_name.to_uppercase().starts_with(&(f + "/"))
 }
 
+/// Whether media of `kind` is added to the group.
 pub fn playable(kind: &str) -> bool {
     matches!(kind, "MOVIE" | "STILL" | "AUDIO")
 }
@@ -93,6 +97,7 @@ pub fn join_seen(seen: &[String]) -> String {
     seen.join("\n")
 }
 
+/// The names in the stored `seen` text: one per line, upper case, without duplicates.
 pub fn split_seen(text: &str) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
     for line in text.split('\n').filter(|l| !l.is_empty()) {

@@ -12,16 +12,21 @@
 /// What an item is doing.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum State {
+    /// Not fired.
     #[default]
     Idle,
+    /// Fired, with no end to count to.
     OnAir,
+    /// Playing, with a known time left.
     Playing,
+    /// Paused.
     Paused,
 }
 
 /// An item's state and time left.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Live {
+    /// Play state.
     pub state: State,
     /// Seconds left; `-1` = no end known.
     pub remaining: f64,
@@ -87,6 +92,7 @@ pub fn live_state(
 pub struct Pick {
     /// Playing, paused or on air.
     pub on_air: bool,
+    /// Whether the item is skipped when the rundown plays.
     pub disabled: bool,
     /// Seconds left; `-1` = no end known.
     pub remaining: f64,

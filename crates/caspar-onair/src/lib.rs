@@ -18,6 +18,8 @@
 //!   autoplay chains and group loops run.
 //! * [`osc`] - what a movie hears from its server, which is how a movie
 //!   with AutoPlay starts the next item.
+//! * [`from_commands`] - the client's real rows (`caspar_commands::Command`)
+//!   as items this layer can play.
 //! * [`core`] - the servers, shadows and settings read from `caspar-core`
 //!   and the database.
 //! * [`onair`] - a [`Player`] on tokio's clock, writing to the real servers.
@@ -27,6 +29,7 @@
 pub mod core;
 pub mod engine;
 pub mod env;
+pub mod from_commands;
 pub mod group;
 pub mod item;
 pub mod onair;
@@ -41,4 +44,4 @@ pub use group::GroupItem;
 pub use item::PlayItem;
 pub use onair::{OnAir, OnAirEvents};
 pub use osc::{MovieOscMessage, MovieOscUpdate};
-pub use player::{Event, Player, PlayoutSource};
+pub use player::{Event, Player, Playout, PlayoutSource};
