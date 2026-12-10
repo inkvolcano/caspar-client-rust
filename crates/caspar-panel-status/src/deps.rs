@@ -331,7 +331,6 @@ pub mod process_control {
     /// A running process whose executable has a given file name. `path` is
     /// empty when this client may not read it.
     #[derive(Debug, Clone, PartialEq, Eq)]
-    /// A running process.
     pub struct Running {
         /// Its process id.
         pub pid: u32,

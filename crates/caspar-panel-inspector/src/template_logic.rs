@@ -13,11 +13,17 @@ use crate::deps::{KeyValue, SheetConnection, SheetRow};
 
 /// The edit modes of a template data row (`NumericValueDelegate::Mode`).
 pub mod mode {
+    /// Text.
     pub const TEXT: i32 = 0;
+    /// Integer.
     pub const INTEGER: i32 = 1;
+    /// Decimal.
     pub const DECIMAL: i32 = 2;
+    /// Boolean.
     pub const BOOLEAN: i32 = 3;
+    /// Colour.
     pub const COLOR: i32 = 4;
+    /// Cycle through a list.
     pub const CYCLE: i32 = 5;
 }
 

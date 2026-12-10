@@ -108,7 +108,6 @@ pub struct SlotEntry {
 
 /// What a cell of the grid is.
 #[derive(Debug, Clone, PartialEq, Eq)]
-/// What a grid cell holds.
 pub enum CellKind {
     /// An item's key.
     Key,

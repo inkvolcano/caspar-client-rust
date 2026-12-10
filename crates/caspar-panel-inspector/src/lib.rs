@@ -14,6 +14,8 @@
 //!
 //! Deliberate differences from the original are in `DIFFERENCES.md`.
 
+#![deny(missing_docs)]
+
 pub mod deps;
 pub mod dialog_position;
 pub mod form;

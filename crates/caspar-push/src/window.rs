@@ -108,7 +108,6 @@ pub enum Event {
 
 /// The question Clear asks before it destroys anything.
 #[derive(Debug, Clone, PartialEq, Eq)]
-/// Which rows Clear would delete, and how to ask.
 pub struct RemovalQuestion {
     /// The rows (indexes into the results) to delete.
     pub rows: Vec<usize>,
