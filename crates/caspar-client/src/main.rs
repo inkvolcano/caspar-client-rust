@@ -136,6 +136,10 @@ fn startup_check(home: &std::path::Path) -> (StartupGuard, bool, bool, Last) {
 }
 
 fn main() -> ExitCode {
+    // Started again to show Qt's own file dialog (caspar_ui::qt_file_dialog).
+    if caspar_ui::qt_file_dialog::child_main() {
+        return ExitCode::SUCCESS;
+    }
     // `QElapsedTimer startClock`: the startup line counts from here.
     caspar_ui::frame_stats::mark_process_start();
     // `AppNap appNap;` on Q_OS_MAC: held until main returns.

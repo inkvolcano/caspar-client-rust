@@ -94,8 +94,16 @@ impl QtGrid {
         } else {
             ((rect.width() - fixed - gaps) / fills as f32).max(0.0)
         };
+        // qGeomCalc hands out whole pixels: each Fill column ends at the
+        // rounded running share, so an odd remainder goes to one column
+        // and every column starts on a whole pixel.
+        let mut given = 0;
         for w in &mut widths {
-            w.get_or_insert(share);
+            if w.is_none() {
+                let start = (given as f32 * share).round();
+                given += 1;
+                *w = Some((given as f32 * share).round() - start);
+            }
         }
         let widths: Vec<f32> = widths.into_iter().map(|w| w.unwrap_or(0.0)).collect();
         let mut xs = Vec::with_capacity(widths.len());
