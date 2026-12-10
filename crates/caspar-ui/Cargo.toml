@@ -5,6 +5,15 @@ edition.workspace = true
 license.workspace = true
 description = "The client's window: egui + egui_dock shell, theme, layout and panels"
 
+[features]
+default = []
+# Render HTML templates and OGraf graphics in the Preview panel (system web
+# view; Linux needs libwebkit2gtk-4.1-dev and X11).
+webview = ["caspar-preview/webview", "dep:raw-window-handle"]
+# Play the Live stream's and a previewed clip's sound (Linux needs
+# libasound2-dev).
+audio-out = ["caspar-preview/audio-out"]
+
 [dependencies]
 caspar-common = { path = "../caspar-common" }
 caspar-amcp = { path = "../caspar-amcp" }
@@ -34,6 +43,8 @@ caspar-commands = { path = "../caspar-commands" }
 caspar-web = { path = "../caspar-web" }
 log = "0.4"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+caspar-preview = { path = "../caspar-preview" }
+raw-window-handle = { version = "0.6", optional = true }
 caspar-updater = { path = "../caspar-updater", features = ["ui"] }
 
 [dev-dependencies]

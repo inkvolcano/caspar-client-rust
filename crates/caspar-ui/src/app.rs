@@ -309,6 +309,11 @@ impl CasparApp {
                     &mut self.shell,
                     &mut self.hosted,
                     self.services.as_ref(),
+                ) || crate::host::preview::run(
+                    command,
+                    &mut self.shell,
+                    &mut self.hosted,
+                    self.services.as_ref(),
                 ) {
                     return;
                 }
@@ -865,6 +870,8 @@ impl TabViewer for Viewer<'_> {
 impl eframe::App for CasparApp {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        #[cfg(feature = "webview")]
+        self.hosted.media.attach_template_view(_frame);
         self.restyle(&ctx);
         // MainWindow::activeRundownChanged (#51).
         let title = crate::window::title_with_rundown(
@@ -983,6 +990,7 @@ impl eframe::App for CasparApp {
         crate::host::sheets::sync_checks(&mut self.shell, &self.hosted);
         self.overlays(&ctx, central.response.rect);
         self.dialogs(&ctx);
+        self.hosted.media.windows(&ctx);
         let opened = self.repository.ui(&ctx, self.hosted.rundown_vm_mut());
         self.shell.status.extend(opened);
         // The rundown's own menu and keys (Open Rundown from repository...,
