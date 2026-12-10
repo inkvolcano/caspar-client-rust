@@ -71,7 +71,7 @@ pub fn tab_bar_corner(ui: &egui::Ui, id: egui::Id, add: impl FnOnce(&mut egui::U
         });
 }
 
-/// Where [`FrameStyle::remember`] leaves the bar height for
+/// Where [`PanelFrame::remember`] leaves the bar height for
 /// [`tab_bar_corner`].
 fn bar_height_key() -> egui::Id {
     egui::Id::unique("caspar-dock-bar-height")
@@ -159,6 +159,8 @@ const NATURAL_HEIGHT: f32 = 150.0;
 pub struct Chrome {
     /// The dock's tab bar height.
     pub tab_bar: f32,
+    /// Each panel's, as [`crate::theme::PANEL_TAB_WIDGETS`] lists them.
+    pub panel_bars: [f32; crate::theme::PANEL_TAB_WIDGETS.len()],
     /// The pane frame round the page, each side.
     pub pane: f32,
     /// The page's inner margin, top and bottom together, for a panel whose
@@ -171,9 +173,15 @@ impl Chrome {
     /// 4 px margins where the page is not ported.
     pub const DEFAULT: Chrome = Chrome {
         tab_bar: 22.0,
+        panel_bars: [22.0; crate::theme::PANEL_TAB_WIDGETS.len()],
         pane: 1.0,
         body_margin: 8.0,
     };
+
+    /// Panel `id`'s tab bar height.
+    pub fn bar(&self, id: &str) -> f32 {
+        crate::theme::panel_tab_index(id).map_or(self.tab_bar, |i| self.panel_bars[i])
+    }
 
     /// What panel `id`'s leaf has on top of the C++ panel's height.
     pub fn over(&self, id: &str) -> f32 {
@@ -185,11 +193,11 @@ impl Chrome {
         }
         if header_in_tab_bar(id) {
             // The leaf is the C++ QTabWidget; the C++ heights are Flat's.
-            self.tab_bar + 2.0 * self.pane - CPP_FRAME
+            self.bar(id) + 2.0 * self.pane - CPP_FRAME
         } else {
             // The panel draws its own header row: everything the dock adds
             // is extra.
-            self.tab_bar + 2.0 * self.pane + self.body_margin
+            self.bar(id) + 2.0 * self.pane + self.body_margin
         }
     }
 }
@@ -1767,12 +1775,12 @@ impl PanelDock {
         let rect = ui.max_rect();
         let chrome = style.chrome();
         let geometry = self.geometry(rect, chrome);
-        style.remember(ui.ctx());
         let mut shown = Shown::default();
         for piece in &geometry.pieces {
             match piece {
                 Piece::Panel { tab, rect } => {
                     let frame = panel_frame(tab, *rect, style);
+                    frame.remember(ui.ctx());
                     draw(ui, tab, &frame);
                 }
                 Piece::Handle { handle, rect } => {
@@ -1979,6 +1987,9 @@ pub struct TabLook {
 pub struct FrameStyle {
     /// Tab bar height.
     pub bar_height: f32,
+    /// Each panel's, as [`crate::theme::PANEL_TAB_WIDGETS`] lists them: a
+    /// theme can give one panel's tab more padding (Curve's HTTP log).
+    pub panel_bar_heights: [f32; crate::theme::PANEL_TAB_WIDGETS.len()],
     /// What a tab adds to its title's width (padding and border).
     pub tab_extra_width: f32,
     /// The pane's frame round the page, each side.
@@ -2009,8 +2020,10 @@ impl FrameStyle {
     pub fn plain(style: &egui::Style) -> Self {
         let v = &style.visuals;
         let tabs = crate::theme::TabGeometry::FLAT;
+        let bar_height = crate::theme::tab_bar_height(style);
         Self {
-            bar_height: crate::theme::tab_bar_height(style),
+            bar_height,
+            panel_bar_heights: [bar_height; crate::theme::PANEL_TAB_WIDGETS.len()],
             tab_extra_width: tabs.tab_extra_width(),
             pane: f32::from(tabs.pane),
             bar_fill: v.panel_fill,
@@ -2044,6 +2057,7 @@ impl FrameStyle {
     pub fn chrome(&self) -> Chrome {
         Chrome {
             tab_bar: self.bar_height,
+            panel_bars: self.panel_bar_heights,
             pane: self.pane,
             body_margin: self.page_margin * 2.0,
         }
@@ -2060,13 +2074,12 @@ impl FrameStyle {
             Some(p) => p.top_gap + p.margins[1] + p.margins[3],
             None => 2.0 * self.page_margin,
         };
-        self.bar_height + 2.0 * self.pane + page
+        self.bar_height_for(id) + 2.0 * self.pane + page
     }
 
-    /// Leaves the bar height where [`tab_bar_corner`] finds it this frame.
-    pub fn remember(&self, ctx: &egui::Context) {
-        let height = self.bar_height;
-        ctx.data_mut(|d| d.insert_temp(bar_height_key(), height));
+    /// Panel `id`'s tab bar height.
+    pub fn bar_height_for(&self, id: &str) -> f32 {
+        crate::theme::panel_tab_index(id).map_or(self.bar_height, |i| self.panel_bar_heights[i])
     }
 }
 
@@ -2113,8 +2126,26 @@ impl PanelFrame {
             return Self::new(rect, false, style);
         }
         match qt_page(id) {
-            Some(page) => Self::framed(rect, page.top_gap, page.margins, style),
-            None => Self::new(rect, true, style),
+            Some(page) => Self::framed_bar(
+                rect,
+                page.top_gap,
+                style.bar_height_for(id),
+                page.margins,
+                style,
+            ),
+            None => {
+                let m = style.page_margin;
+                Self::framed_bar(rect, 0.0, style.bar_height_for(id), [m, m, m, m], style)
+            }
+        }
+    }
+
+    /// Leaves this frame's tab bar height where [`tab_bar_corner`] finds it
+    /// while the panel draws; a frame without a bar leaves it as it was.
+    pub fn remember(&self, ctx: &egui::Context) {
+        let height = self.bar.height();
+        if height > 0.0 {
+            ctx.data_mut(|d| d.insert_temp(bar_height_key(), height));
         }
     }
 
@@ -2278,8 +2309,8 @@ impl PanelFrame {
         title: &str,
         add: impl FnOnce(&mut egui::Ui, &PanelFrame) -> R,
     ) -> R {
-        style.remember(ui.ctx());
         let frame = PanelFrame::for_panel(rect, title, style);
+        frame.remember(ui.ctx());
         frame.paint(
             ui,
             egui::Id::unique(("caspar-panel-tab", title)),

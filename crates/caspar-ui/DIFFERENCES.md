@@ -35,7 +35,9 @@
   is drawn in the theme's text colour and reads on the box in every theme.
   nick chose this on 2026-12-10 (item 391). <!-- difference: ui/light-check-box-tick-shows -->
 - **The dock tab bar grows with the font size.** 22 px at the 12 px default
-  (24 in Curve), as the original; at other sizes Qt's font height plus the tab's padding. <!-- difference: ui/dock-tab-bar-grows-font-size -->
+  (24 in Curve, 26 for Curve's HTTP log), as the original; at other sizes
+  Qt's font height or the tab's `min-height`, whichever is more, plus the
+  panel's selected-tab padding and border, so it never drops under 22. <!-- difference: ui/dock-tab-bar-grows-font-size -->
 
 ## Colour text (`src/color.rs`)
 
@@ -86,9 +88,6 @@ input method composes, its keys reach no shortcut, as in Qt
   which keys the field keeps (`shortcuts::field`). A multi-line field also
   keeps Return, Tab and Up/Down in Qt; panels that host one can pass
   `Focus::TextEdit` themselves. <!-- difference: ui/text-fields-treated-one-line-fields -->
-- **Standard key bindings are Qt's generic ones**, as the oracle measured them
-  on Linux: Windows' Alt+Backspace (undo) and Alt+Shift+Backspace (redo) are
-  not among the keys a text field keeps from the shortcuts. <!-- difference: ui/standard-key-bindings-qt-s-generic -->
 
 Kept on purpose, though odd (checked against Qt in `map.golden`):
 
@@ -105,9 +104,7 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
 - **Stored data dropped on a template row is one undo step** ("Edit
   <item>"); the C++ `InspectorUndo` only sees gestures in the Inspector, so
   there the drop is not undoable. The Inspector's Invoke and Update play on
-  the rundown's current row (`HostedPanels::ops_playout`). A new target
-  changes the row's name and media property but not its duration or
-  thumbnail (the Library lookup the row widgets do). <!-- difference: ui/stored-data-drop-template-row-one-undo -->
+  the rundown's current row (`HostedPanels::ops_playout`). <!-- difference: ui/stored-data-drop-template-row-one-undo -->
 - **Without a running client there is no event bus**, so a Library
   selection does not reach the Inspector in that mode (the examples). <!-- difference: ui/inspector-edits-what-basiccommand-carries (no test: only the examples run without a client) -->
 - **Stored data added from the Library is one undo step of its own**
@@ -278,10 +275,6 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
 
 ## Startup guard and OSC remote triggering (`src/startup.rs`, `src/remote.rs`)
 
-- **Holding Shift asks for a safe start on Windows only.** Qt asks the window system for the
-  keyboard modifiers before any window exists; the port reads `GetAsyncKeyState(VK_SHIFT)` on
-  Windows. On macOS and Linux there is no window yet to ask, so only the "did not finish
-  starting" question offers a safe start there. <!-- difference: ui/holding-shift-asks-safe-start-windows -->
 - **The safe start question is the platform's message box** (rfd). Where the native box cannot
   name its buttons (Windows without common controls v6) it shows OK and Cancel, and OK is the
   safe start. <!-- difference: ui/safe-start-question-platform-s-message (no test: a native message box needs a desktop and a person to answer it) -->
@@ -495,8 +488,11 @@ Remote Desktop session or a monitor coming and going:
   are cut first). <!-- difference: ui/window-fits-screen-below-layout-minimum -->
 - **A new window opens where Qt puts the C++ one, with its frame inside the work area.** eframe
   lets Windows pick the spot (488,488 at 250%, past the right and bottom edges). The port then
-  does what `QPlatformWindow::initialGeometry` does for the C++ `MainWindow`: a window under 8/9 of
-  the work area both ways is centred on it, a larger one goes to its top-left corner (Qt's 0,0).
+  does what `QPlatformWindow::initialGeometry` does for the C++ `MainWindow` on Windows and macOS
+  (`caspar_screens::opening`, checked against Qt by oracle/opening_geometry): on the screen under the
+  mouse pointer when there are several, a window under 8/9 of the work area both ways is centred on
+  it, a larger one keeps Qt's 0,0 (docs/parity/what-reopens.md). On X11 both leave it to the window
+  manager.
   Unlike the C++, the window also shrinks so that its frame (title bar and borders) fits, not
   only its inside: `constrainToScreen` caps `QWidget::size`, so the C++ frame can run over the
   task bar. The frame counts only when the window opens and after a display change (a screen came

@@ -220,6 +220,14 @@ impl Services {
         self.gpi.as_mut()
     }
 
+    /// Puts `gpi` in place of the GPI box, for tests that pulse a fake GPI
+    /// box through the window.
+    #[doc(hidden)]
+    pub fn replace_gpi(&mut self, gpi: ShellGpi) {
+        self.settings_services.gpi = Some(gpi.handle());
+        self.gpi = Some(gpi);
+    }
+
     /// The GPI box's handle, to pulse a GPO from a GPI Output item.
     pub fn gpi_handle(&self) -> Option<caspar_core::GpiHandle> {
         self.gpi.as_ref().map(ShellGpi::handle)
