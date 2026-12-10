@@ -50,6 +50,9 @@ fn delete_and_inspector_edits_undo_and_redo_in_order() {
         op.rundown_rows(),
         ["Opener, movie, main, channel 1, layer 10"]
     );
+    // Enter keeps the focus in the Label field (QLineEdit), where Ctrl+Z
+    // would be the field's own undo; the operator goes back to the rundown.
+    op.select_row("Opener", Modifiers::NONE);
 
     // Ctrl+Z: the label first, then the removed row.
     op.press(ctrl(), Key::Z);

@@ -62,6 +62,8 @@ These were faults in the previous client that the rewrite found and does not rep
 - **Percent signs in names.** A clip, template or file named like `50%2.mov` is sent with its name as typed; it used to be mangled
 - **Check Before Going Live.** An item labelled with a percent sign, such as `100% %1`, is now named correctly in the locked-channel warning
 - **GPI boxes.** Unplugging a GPI box that had already connected no longer closes the client, and a serial error in the first half second after opening no longer stops the box from connecting until a restart
+- **Library thumbnails with many clips.** Each refresh read every stored thumbnail picture of a server just to see which were missing: with tens of thousands of clips that was gigabytes of memory, every refresh. It now reads only their names, dates and sizes. A server whose connection came back during a refresh no longer has its thumbnails fetched twice, with one picture stored under two clip names
+- **Show Log while the client writes.** A clip or item name with accented or non-Latin letters could show as `�` marks in Help > Show Log when the log was read half way through writing it. It is now shown whole
 - **Database.** A GPI port whose action this version does not know is skipped and logged instead of closing the client at startup, and a server address containing a quote no longer empties the Library
 - **Layout.** A spanning panel listed in two columns no longer stops the window from opening, and a span running into the main column is laid out as intended
 - **Open Recent Rundown.** A rundown whose path contains the word "Clear" is listed again
@@ -89,6 +91,7 @@ These were faults in the previous client that the rewrite found and does not rep
 - **A slow network share freezes the window.** With the as-run log folder or a server's media folder on a share that answered slowly, every PLAY (which writes an as-run line) and every rundown opened (which checks the media is there) held the whole window, and with it GPI and OSC triggers, until the share answered. Both now happen in the background: the as-run lines and the missing-media marks are the same, they just no longer make the window wait. Stopping a Live stream or an NDI source, and starting a clip's sound in the Preview, no longer pause the window either
 - **Recover Rundowns with ten rundowns open.** After a crash with all ten tabs in use, Open read the tenth recovered rundown over the ninth and then deleted every recovery copy, so one rundown was lost. All ten come back now
 - **Auto-save no longer freezes the window.** Every auto-save serialised every open rundown in the window's own time (about half a second with nine 2,000-item rundowns, at every auto-save even when nothing had changed); it is now written in the background
+- **The Clock changes on the second.** The clocks used to tick once a second from whenever the panel was opened, so they could show the time up to a second late and now and then skip or repeat a second. The digits now turn over on the second
 
 ---
 

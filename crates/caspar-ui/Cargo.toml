@@ -70,6 +70,12 @@ raw-window-handle = { workspace = true }
 caspar-updater = { path = "../caspar-updater", features = ["ui"] }
 if-addrs = "0.16"
 
+# The global menu bar, as the Qt client has on macOS (item 280, docs/parity/macos-menu-bar.md).
+[target.'cfg(target_os = "macos")'.dependencies]
+muda = { workspace = true }
+# NSEvent.doubleClickInterval, as Qt's Cocoa theme reads it (item 282).
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSEvent"] }
+
 [target.'cfg(target_os = "linux")'.dependencies]
 # native_cursor.rs: Qt's WM_CLASS and the theme's "dnd-move" cursor.
 x11rb = { version = "0.13", default-features = false, features = ["cursor"] }
@@ -110,3 +116,8 @@ caspar-perf = { path = "../caspar-perf" }
 # decoders behind egui_extras' image loaders.
 [package.metadata.cargo-machete]
 ignored = ["image"]
+
+# AppKit menus need the main thread: the test has its own main (item 280).
+[[test]]
+name = "mac_menu_bar"
+harness = false

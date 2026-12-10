@@ -13,6 +13,11 @@
 //! them. `LAYOUT_CARRYOVER_OUT=<dir>` makes these tests leave their
 //! databases there for it.
 
+#![allow(
+    clippy::disallowed_methods,
+    reason = "tests and examples may wait for threads, servers and clocks"
+)]
+
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;

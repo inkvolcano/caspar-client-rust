@@ -510,6 +510,45 @@ fn a_shotbox_movie_hears_its_server_and_reports_progress_and_a_freeze() {
     assert_eq!(onair.take_gone_shots(), [0]);
 }
 
+/// Item 321: a channel cleared elsewhere (F12 in a rundown) stops a looping
+/// Shotbox still's loop as it stops a row's; a clear on another server
+/// leaves it running.
+#[test]
+fn a_looping_shot_stops_when_its_channel_is_cleared() {
+    let countdowns = |onair: &mut OnAirHost| -> Vec<bool> {
+        onair
+            .take_shot_reports()
+            .into_iter()
+            .filter_map(|report| match report {
+                ShotReport::AutoLoopCountdown(c) => Some(c.active),
+                _ => None,
+            })
+            .collect()
+    };
+    let servers = FakeServers::default();
+    let outside = outside(&servers);
+    let mut onair = host();
+    let mut row = new_row("STILL");
+    row.command.base_mut().set_videolayer(30);
+    if let caspar_commands::Command::Still(still) = &mut row.command {
+        still.set_auto_loop(true);
+    }
+    row.command.take_signals();
+    onair.sync_shots([&row]);
+    let mut nothing: Rundown<caspar_commands::Command> = Rundown::default();
+    onair.execute_shot(&row, PlayoutType::Play, &outside);
+    for _ in 0..20 {
+        onair.advance(100);
+        onair.frame(&mut nothing, &outside, Vec::new());
+    }
+    assert!(countdowns(&mut onair).contains(&true));
+    // Another server's channel: nothing stops.
+    onair.shot_channel_cleared(&outside, "other", 1, -1);
+    assert!(countdowns(&mut onair).is_empty());
+    onair.shot_channel_cleared(&outside, SERVER, 1, -1);
+    assert_eq!(countdowns(&mut onair), [false]);
+}
+
 /// The hidden widget's `AutoLoopController` fires `AutoLoopCountdownEvent`
 /// for a Shotbox copy as for a rundown row, so the Activity panel shows its
 /// countdown.

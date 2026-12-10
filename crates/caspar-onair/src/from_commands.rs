@@ -31,9 +31,14 @@ impl PlayoutSource for Command {
         }
     }
 
-    fn movie_name_and_loop(item: &Item<Self>) -> Option<(String, bool)> {
+    fn is_movie(item: &Item<Self>) -> bool {
+        matches!(item.command, Command::Movie(_))
+    }
+
+    fn movie_name_and_loop(item: &Item<Self>) -> Option<(std::borrow::Cow<'_, str>, bool)> {
+        // Borrowed: asked for every movie OSC message.
         match &item.command {
-            Command::Movie(c) => Some((c.video_name().to_string(), c.looping())),
+            Command::Movie(c) => Some((c.video_name().into(), c.looping())),
             _ => None,
         }
     }
