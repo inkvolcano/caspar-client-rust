@@ -24,7 +24,6 @@ caspar-db = { path = "../caspar-db" }
 qtcompat = { path = "../qtcompat" }
 gethostname = { workspace = true }
 log = { workspace = true }
-roxmltree = { workspace = true }
 sha1 = { workspace = true }
 uuid = { workspace = true }
 egui = { workspace = true, optional = true }

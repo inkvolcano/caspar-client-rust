@@ -11,11 +11,11 @@ description = "Settings and configuration dialogs of the CasparCG client, as egu
 chrono = { workspace = true }
 chrono-tz = { workspace = true }
 egui = { workspace = true }
+caspar-commands = { path = "../caspar-commands" }
 caspar-common = { path = "../caspar-common", features = ["egui"] }
 caspar-db = { path = "../caspar-db" }
 caspar-sheets = { path = "../caspar-sheets" }
 qtcompat = { path = "../qtcompat" }
-roxmltree = { workspace = true }
 
 [dev-dependencies]
 eframe = { workspace = true }

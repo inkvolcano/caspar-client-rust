@@ -14,6 +14,7 @@
 //! one dock tab with the window's dock style; dialogs are drawn over a magenta
 //! background that the run script trims away.
 
+use caspar_ui::color::ToColor32;
 use std::path::PathBuf;
 use std::time::Instant;
 

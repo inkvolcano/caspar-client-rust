@@ -11,7 +11,7 @@
 # when given, appended to summary.md as well (e.g. $GITHUB_STEP_SUMMARY).
 #
 # Needs what each oracle needs (see oracle/README.md); on Ubuntu 24.04:
-#   g++ pkg-config git python3 qt6-base-dev qt6-base-dev-tools qt6-5compat-dev
+#   g++ pkg-config git python3 qt6-base-dev qt6-base-dev-tools qt6-base-private-dev qt6-5compat-dev
 #   libqt6sql6-sqlite libboost-dev libboost-thread-dev libboost-chrono-dev
 # oracle/suites (the original's own test suites, see oracle.yml) and oracle/perf
 # (timings, not golden files) are left out. oracle/db needs the checkout's full

@@ -4,6 +4,7 @@
 //! Source: src/Widgets/DeviceDialog.{cpp,ui}, OscOutputDialog.{cpp,ui},
 //! ImportDeviceDialog.{cpp,ui}.
 
+use caspar_commands::ptree::{self, Ptree, PtreeError};
 use egui::{Color32, Ui};
 
 use crate::host::{DeviceModel, OscOutputModel, SettingsBackend, SettingsServices};
@@ -354,49 +355,40 @@ impl OscOutputForm {
     }
 }
 
-/// `ImportDeviceDialog::setImportFile`: the servers in a CasparCG.xml.
+/// `ImportDeviceDialog::setImportFile`: the servers in a CasparCG.xml, read
+/// with boost::property_tree as the original reads it
+/// (`caspar_commands::ptree`, the RapidXML port).
 ///
-/// The original reads it with boost::property_tree, which also hands back the
-/// `<xmlcomment>` and `<xmlattr>` nodes as children of `<servers>`; each of
-/// those comes out as a server with every field at its default. That is kept,
-/// so the list shows what the original's does. A file that is not XML, or has
-/// no `<servers>`, gives nothing.
-pub fn parse_import_file(text: &str) -> Vec<DeviceModel> {
-    let Ok(doc) = roxmltree::Document::parse(text) else {
-        return Vec::new();
-    };
-    let root = doc.root_element();
-    if root.tag_name().name() != "servers" {
-        return Vec::new();
-    }
-    let mut models = Vec::new();
-    if root.attributes().len() > 0 {
-        models.push(device_from(None));
-    }
-    for node in root.children() {
-        if node.is_element() {
-            models.push(device_from(Some(node)));
-        } else if node.is_comment() {
-            models.push(device_from(None));
-        }
-    }
-    models
+/// property_tree also hands back the `<xmlcomment>` and `<xmlattr>` nodes as
+/// children of `<servers>`; each of those comes out as a server with every
+/// field at its default (an attribute named like a field fills it). That is
+/// kept, so the list shows what the original's does.
+///
+/// The error is what the original throws: `read_xml`'s
+/// `xml_parser_error` (`<unspecified file>(1): expected <`) for a file that
+/// is not XML, `ptree_bad_path` (`No such node (servers)`) for one without
+/// `<servers>`. The original does not catch either and quits; the dialog
+/// shows the text instead.
+pub fn parse_import_file(text: &str) -> Result<Vec<DeviceModel>, PtreeError> {
+    let pt = ptree::read_xml(text)?;
+    Ok(pt
+        .get_child("servers")?
+        .children
+        .iter()
+        .map(|(_, server)| device_from(server))
+        .collect())
 }
 
-fn device_from(node: Option<roxmltree::Node>) -> DeviceModel {
-    let get = |name: &str, default: &str| -> String {
-        node.and_then(|n| {
-            n.children()
-                .find(|c| c.is_element() && c.tag_name().name() == name)
-        })
-        .map(|c| {
-            c.children()
-                .filter(|t| t.is_text())
-                .filter_map(|t| t.text())
-                .collect::<String>()
-        })
-        .unwrap_or_else(|| default.to_string())
-    };
+/// The file's text as `setImportFile` reads it: `QFile` in `Text` mode
+/// (every carriage return dropped), then `QTextStream` as UTF-8 (a leading
+/// byte order mark dropped, a bad byte read as U+FFFD).
+pub fn read_import_file(bytes: &[u8]) -> String {
+    qtcompat::utf8::from_utf8(&qtcompat::io::read_text_mode(bytes))
+}
+
+/// `ImportDeviceDialog::parseData`.
+fn device_from(pt: &Ptree) -> DeviceModel {
+    let get = |name: &str, default: &str| pt.get_str(name, default);
     DeviceModel {
         id: 0,
         name: get("name", ""),
@@ -793,14 +785,23 @@ pub struct ImportDeviceDialog {
     pub models: Vec<DeviceModel>,
     /// Which devices are ticked.
     pub selected: Vec<bool>,
+    /// Why the file could not be read, in the original's exception text.
+    pub error: Option<String>,
 }
 
 impl ImportDeviceDialog {
     /// A dialog listing the devices in this export file.
     pub fn new(file_text: &str) -> Self {
-        let models = parse_import_file(file_text);
+        let (models, error) = match parse_import_file(file_text) {
+            Ok(models) => (models, None),
+            Err(e) => (Vec::new(), Some(e.to_string())),
+        };
         let selected = vec![false; models.len()];
-        ImportDeviceDialog { models, selected }
+        ImportDeviceDialog {
+            models,
+            selected,
+            error,
+        }
     }
 
     /// `getDevice`: the selected servers, in file order.
@@ -816,6 +817,9 @@ impl ImportDeviceDialog {
     /// Draws the dialog; `Some` when it closed.
     pub fn ui(&mut self, ui: &mut Ui) -> Option<Closed> {
         let mut closed = None;
+        if let Some(error) = &self.error {
+            ui.label(error);
+        }
         egui::ScrollArea::vertical()
             .max_height(300.0)
             .show(ui, |ui| {
@@ -1014,7 +1018,7 @@ mod tests {
     <description>Spare</description>
   </server>
 </servers>"#;
-        let models = parse_import_file(xml);
+        let models = parse_import_file(xml).unwrap();
         assert_eq!(models.len(), 3);
         assert_eq!(models[0].name, "Main");
         assert_eq!(models[0].port, 5251);
@@ -1026,8 +1030,22 @@ mod tests {
         assert_eq!(models[1].shadow, "No");
         assert_eq!(models[2].port, 5250);
         assert_eq!(models[2].description, "Spare");
-        assert!(parse_import_file("not xml").is_empty());
-        assert!(parse_import_file("<other/>").is_empty());
+        // What the original throws (and does not catch).
+        assert_eq!(
+            parse_import_file("not xml").unwrap_err().to_string(),
+            "<unspecified file>(1): expected <"
+        );
+        assert_eq!(
+            parse_import_file("<other/>").unwrap_err().to_string(),
+            "No such node (servers)"
+        );
+        // An attribute on <servers> is a blank server whose fields it names.
+        let attrs = parse_import_file(r#"<servers name="A" port="1"><server/></servers>"#).unwrap();
+        assert_eq!(attrs.len(), 2);
+        assert_eq!((attrs[0].name.as_str(), attrs[0].port), ("A", 1));
+        let broken = ImportDeviceDialog::new("<servers><server></servers");
+        assert!(broken.models.is_empty());
+        assert!(broken.error.is_some());
 
         let mut dialog = ImportDeviceDialog::new(xml);
         dialog.selected[2] = true;

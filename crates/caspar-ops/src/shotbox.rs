@@ -162,32 +162,6 @@ pub fn write_stored_items(items: &[StoredItem]) -> String {
     xml
 }
 
-/// The `<item>` children of an `<items>` document, or `None` when it does
-/// not read. A nested element is kept as its text.
-pub fn read_items_envelope(xml: &str) -> Option<Vec<ItemXml>> {
-    let doc = roxmltree::Document::parse(xml).ok()?;
-    let root = doc.root_element();
-    if root.tag_name().name() != "items" {
-        return Some(Vec::new());
-    }
-    Some(
-        root.children()
-            .filter(|n| n.is_element() && n.tag_name().name() == "item")
-            .map(|item| {
-                item.children()
-                    .filter(|n| n.is_element())
-                    .map(|n| {
-                        (
-                            n.tag_name().name().to_string(),
-                            n.text().unwrap_or("").to_string(),
-                        )
-                    })
-                    .collect()
-            })
-            .collect(),
-    )
-}
-
 fn field<'a>(xml: &'a ItemXml, name: &str) -> &'a str {
     xml.iter()
         .find(|(k, _)| k == name)

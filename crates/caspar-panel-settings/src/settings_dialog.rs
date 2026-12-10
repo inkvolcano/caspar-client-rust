@@ -2606,7 +2606,9 @@ pub fn import_file_text(services: &mut dyn SettingsServices) -> Option<String> {
     if path.is_empty() {
         return None;
     }
-    Some(std::fs::read_to_string(&path).unwrap_or_default())
+    Some(crate::device_dialog::read_import_file(
+        &std::fs::read(&path).unwrap_or_default(),
+    ))
 }
 
 /// A colour swatch that opens a picker; `Some` when a colour was chosen.
