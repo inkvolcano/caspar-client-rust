@@ -595,7 +595,7 @@ fn an_auto_loop_plays_the_item_again_every_delay_until_it_is_stopped() {
 /// DIFFERENCES.md, "An Auto-Loop starts when the item is played, not when
 /// the rundown is opened": a row read with Auto-Loop on stays silent until
 /// it is played. The original starts looping it while the file opens
-/// (known C++ issue #55).
+/// (known C++ issue #56).
 #[test]
 fn a_row_read_with_auto_loop_on_waits_for_play() {
     let mut stage = Stage::new(FakeEnv::new());

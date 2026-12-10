@@ -815,6 +815,25 @@ Severity:
   the visual parity run (item 183).
 
 ## 57. Library: a refresh holds back hotkeys and OSC triggers for up to half a second
+<<<<<<< HEAD
+## 56. Auto-Loop: an item starts looping as soon as the rundown opens
+
+- **Where:** `RundownGroupWidget` (and the movie, still and template
+  widgets) connect `autoLoopChanged(bool)` to a slot that calls
+  `autoLoopController.restartCountdown()`. Reading the rundown file sets
+  Auto-Loop through the same setter, so the slot runs while the file opens.
+- **Effect:** a rundown with an Auto-Loop group plays that group to air by
+  itself, every Delay seconds, from the moment it is opened, before anyone
+  presses Play. Stop ends it.
+- **Reproduce:** a rundown with one GROUP (Auto-Loop on, Delay 1) of a
+  still and a movie, opened in the client under `oracle/smoke/capture.py`
+  against the fake server: `PLAY 1-40 ...` and `PLAY 1-41 ...` arrive about
+  once a second with no key pressed (seen in item 221, 2026-12-10).
+- **Fix in C++:** start the countdown in `autoLoopChanged` only when the
+  item is playing, or not while reading properties.
+- **Rust:** the loop starts on Play, kept by nick's choice (`crates/caspar-onair/DIFFERENCES.md`).
+=======
+## 55. Library: a refresh holds back hotkeys and OSC triggers for up to half a second
 
 - **Where:** `CasparDevice::sendNotification` parses the `CLS` reply on the
   GUI thread, line by line through `MediaListing::parseLine`, which builds a
@@ -963,6 +982,7 @@ Severity:
 - **Rust:** rows are moved, not copied: the timers run on and nothing is sent
   (`onair/moved-row-keeps-its-timers`). Found by the edit-on-air matrix
   (item 324, `crates/caspar-onair/tests/timeline_oracle/edits.rs`).
+>>>>>>> origin/claude/project-thread-j2nsga
 
 ## Kept up to date
 
