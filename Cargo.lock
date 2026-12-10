@@ -757,6 +757,7 @@ name = "caspar-real-server"
 version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
+ "caspar-commands",
  "caspar-core",
  "caspar-db",
  "caspar-onair",

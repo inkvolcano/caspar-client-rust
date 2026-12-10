@@ -3,10 +3,42 @@ name: real-server
 # The client's engine, Library and OSC against the official CasparCG Server
 # 2.4.3 and its media scanner, headless. See tests/real_server/README.md.
 
+# Only for changes to what these tests run through: each run installs the
+# server. The nightly run covers everything else.
 on:
   push:
     branches: [main]
+    paths:
+      - ".github/workflows/real-server.yml"
+      - "tests/real_server/**"
+      - "Cargo.lock"
+      - "Cargo.toml"
+      - "crates/qtcompat/**"
+      - "crates/caspar-amcp/**"
+      - "crates/caspar-commands/**"
+      - "crates/caspar-common/**"
+      - "crates/caspar-core/**"
+      - "crates/caspar-db/**"
+      - "crates/caspar-onair/**"
+      - "crates/caspar-osc/**"
+      - "crates/caspar-playout/**"
+      - "crates/caspar-rundown/**"
   pull_request:
+    paths:
+      - ".github/workflows/real-server.yml"
+      - "tests/real_server/**"
+      - "Cargo.lock"
+      - "Cargo.toml"
+      - "crates/qtcompat/**"
+      - "crates/caspar-amcp/**"
+      - "crates/caspar-commands/**"
+      - "crates/caspar-common/**"
+      - "crates/caspar-core/**"
+      - "crates/caspar-db/**"
+      - "crates/caspar-onair/**"
+      - "crates/caspar-osc/**"
+      - "crates/caspar-playout/**"
+      - "crates/caspar-rundown/**"
   schedule:
     # Nightly, so a change on the server side of the download (a release
     # asset replaced, a package dependency gone) shows up without a PR.
@@ -25,10 +57,13 @@ jobs:
     # The server package is built for Ubuntu 24.04 (noble).
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    env:
-      CASPAR_WORK: ${{ runner.temp }}/caspar
-      CASPAR_SCANNER: ${{ runner.temp }}/caspar-scanner
     steps:
+      # The runner context is not available in a job's env, so the folders
+      # are set here.
+      - name: Work folders
+        run: |
+          echo "CASPAR_WORK=$RUNNER_TEMP/caspar" >> "$GITHUB_ENV"
+          echo "CASPAR_SCANNER=$RUNNER_TEMP/caspar-scanner" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2

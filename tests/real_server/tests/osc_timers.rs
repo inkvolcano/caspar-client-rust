@@ -9,70 +9,10 @@ mod common;
 use std::sync::Arc;
 use std::time::Duration;
 
-use caspar_core::deps::{OscSubscription, OscValue};
-use caspar_onair::{osc::filters, CoreEnv, CoreHost, Event, MovieOscMessage, OnAir, Output};
-use caspar_rundown::{ActionSource, ItemId, PlayoutType};
+use caspar_onair::{CoreEnv, CoreHost, Event, OnAir, Output};
+use caspar_rundown::{ActionSource, PlayoutType};
 use common::*;
-use tokio::sync::mpsc;
 use tokio::time::Instant;
-
-/// `QVariant::toDouble`, as the movie widget reads its OSC arguments.
-fn to_double(value: Option<&OscValue>) -> f64 {
-    match value {
-        Some(OscValue::Bool(b)) => f64::from(u8::from(*b)),
-        Some(OscValue::Int(i)) => f64::from(*i),
-        Some(OscValue::LongLong(l)) => *l as f64,
-        Some(OscValue::Float(f)) => f64::from(*f),
-        Some(OscValue::Double(d)) => *d,
-        Some(OscValue::String(s)) => s.trim().parse().unwrap_or(0.0),
-        None => 0.0,
-    }
-}
-
-/// The movie item's four subscriptions (`configureOscSubscriptions`), each
-/// turned into the message its slot reads: time and clip take two doubles,
-/// the frame rate the first, the name a string.
-fn subscribe_movie(
-    client: &Client,
-    item: ItemId,
-    channel: i32,
-    layer: i32,
-) -> (
-    Vec<OscSubscription>,
-    mpsc::UnboundedReceiver<(ItemId, MovieOscMessage)>,
-) {
-    let (tx, rx) = mpsc::unbounded_channel();
-    let [time, clip, fps, name] = filters(&client.osc_address(), channel, layer);
-    let mut subscriptions = Vec::new();
-    let mut add = |path: String, read: fn(&[OscValue]) -> MovieOscMessage| {
-        let tx = tx.clone();
-        subscriptions.push(OscSubscription::new(
-            &client.registry,
-            &path,
-            move |_, arguments| {
-                let _ = tx.send((item, read(arguments)));
-            },
-        ));
-    };
-    add(time, |a| MovieOscMessage::Time {
-        time: to_double(a.first()),
-        total: to_double(a.get(1)),
-    });
-    add(clip, |a| MovieOscMessage::Clip {
-        clip_in: to_double(a.first()),
-        length: to_double(a.get(1)),
-    });
-    add(fps, |a| {
-        MovieOscMessage::FramesPerSecond(to_double(a.first()))
-    });
-    add(name, |a| {
-        MovieOscMessage::Name(match a.first() {
-            Some(OscValue::String(s)) => s.clone(),
-            _ => String::new(),
-        })
-    });
-    (subscriptions, rx)
-}
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "needs a CasparCG server; see tests/real_server/README.md"]

@@ -18,6 +18,7 @@ use caspar_core::{
     AmcpDevice, DeviceManager, EventManager, LibraryManager, OscDeviceManager, OscListeners,
 };
 use caspar_db::{ConfigurationModel, DeviceModel};
+use caspar_onair::{osc::filters, MovieOscMessage};
 use caspar_rundown::{CommandRundown, ItemId, TriggerBanks};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
@@ -463,4 +464,66 @@ fn percent_decode(text: &str) -> String {
         i += 1;
     }
     String::from_utf8_lossy(&out).into_owned()
+}
+
+// ---------------------------------------------------------------------------
+// A movie item's OSC
+// ---------------------------------------------------------------------------
+
+/// `QVariant::toDouble`, as the movie widget reads its OSC arguments.
+pub fn to_double(value: Option<&OscValue>) -> f64 {
+    match value {
+        Some(OscValue::Bool(b)) => f64::from(u8::from(*b)),
+        Some(OscValue::Int(i)) => f64::from(*i),
+        Some(OscValue::LongLong(l)) => *l as f64,
+        Some(OscValue::Float(f)) => f64::from(*f),
+        Some(OscValue::Double(d)) => *d,
+        Some(OscValue::String(s)) => s.trim().parse().unwrap_or(0.0),
+        None => 0.0,
+    }
+}
+
+/// The movie item's four subscriptions (`configureOscSubscriptions`), each
+/// turned into the message its slot reads: time and clip take two doubles,
+/// the frame rate the first, the name a string.
+pub fn subscribe_movie(
+    client: &Client,
+    item: ItemId,
+    channel: i32,
+    layer: i32,
+) -> (
+    Vec<OscSubscription>,
+    mpsc::UnboundedReceiver<(ItemId, MovieOscMessage)>,
+) {
+    let (tx, rx) = mpsc::unbounded_channel();
+    let [time, clip, fps, name] = filters(&client.osc_address(), channel, layer);
+    let mut subscriptions = Vec::new();
+    let mut add = |path: String, read: fn(&[OscValue]) -> MovieOscMessage| {
+        let tx = tx.clone();
+        subscriptions.push(OscSubscription::new(
+            &client.registry,
+            &path,
+            move |_, arguments| {
+                let _ = tx.send((item, read(arguments)));
+            },
+        ));
+    };
+    add(time, |a| MovieOscMessage::Time {
+        time: to_double(a.first()),
+        total: to_double(a.get(1)),
+    });
+    add(clip, |a| MovieOscMessage::Clip {
+        clip_in: to_double(a.first()),
+        length: to_double(a.get(1)),
+    });
+    add(fps, |a| {
+        MovieOscMessage::FramesPerSecond(to_double(a.first()))
+    });
+    add(name, |a| {
+        MovieOscMessage::Name(match a.first() {
+            Some(OscValue::String(s)) => s.clone(),
+            _ => String::new(),
+        })
+    });
+    (subscriptions, rx)
 }
