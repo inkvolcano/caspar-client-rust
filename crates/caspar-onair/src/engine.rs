@@ -158,6 +158,8 @@ pub struct Engine<K> {
     slots: BTreeMap<K, Slot>,
     timers: TimerQueue<K>,
     shell_running: BTreeSet<K>,
+    /// Off only in the timeline oracle: see [`Engine::without_earlier_run_guard`].
+    earlier_run_guard: bool,
 }
 
 impl<K> Default for Engine<K> {
@@ -166,6 +168,7 @@ impl<K> Default for Engine<K> {
             slots: BTreeMap::new(),
             timers: TimerQueue::default(),
             shell_running: BTreeSet::new(),
+            earlier_run_guard: true,
         }
     }
 }
@@ -173,6 +176,16 @@ impl<K> Default for Engine<K> {
 impl<K: Copy + Ord> Engine<K> {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Acts on every complete OSC set as the original does, including sets
+    /// of an earlier run of the same file (issue #194). For the timeline
+    /// oracle only: a case that parts from the original must match it
+    /// exactly with the guard off, so that only that deliberate difference
+    /// is excused.
+    #[doc(hidden)]
+    pub fn without_earlier_run_guard(&mut self) {
+        self.earlier_run_guard = false;
     }
 
     /// The item as it stands, if it has been executed or set.
@@ -790,7 +803,8 @@ impl<K: Copy + Ord> Engine<K> {
         // it as this file's start, and so does the port, so that a clip that
         // follows a longer one on its layer reports its start in the same
         // batch as in the original.
-        let this_run = *foreign_time
+        let this_run = !self.earlier_run_guard
+            || *foreign_time
             || run.is_none_or(|run| {
                 crate::osc::from_this_run(played, now_ms.saturating_sub(run.started_ms))
             });

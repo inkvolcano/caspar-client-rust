@@ -398,10 +398,18 @@ fn random_case(name: String, rng: &mut Rng) -> Case {
     } else {
         0
     };
+    // Each row at most once: switching on a row whose loop already counts
+    // down restarts the countdown in the original and deliberately not in
+    // the port (`onair/running-auto-loop-not-restarted`, pinned in
+    // tests/player.rs).
+    let mut looped = Vec::new();
     for _ in 0..loops {
         let at = generator.rng.range(0, end / 2);
         let row = generator.rng.pick(&generator.rows).clone();
-        steps.push((at, "autoloop".to_string(), row));
+        if !looped.contains(&row) {
+            looped.push(row.clone());
+            steps.push((at, "autoloop".to_string(), row));
+        }
     }
     for _ in 0..generator.rng.range(0, 3) {
         let at = generator.rng.range(1, end - 4_000);
@@ -669,6 +677,15 @@ impl Run {
 /// Plays `case` on the port with the oracle's steps and OSC, and returns
 /// what each server got.
 fn replay(case: &Case, transcript: &Transcript) -> BTreeMap<String, Vec<(u64, String)>> {
+    replay_with(case, transcript, true)
+}
+
+/// [`replay`], with the engine's earlier-run guard (issue #194) on or off.
+fn replay_with(
+    case: &Case,
+    transcript: &Transcript,
+    earlier_run_guard: bool,
+) -> BTreeMap<String, Vec<(u64, String)>> {
     let mut rundown = CommandRundown::new(TriggerBanks::default());
     rundown
         .open_xml(&case.xml)
@@ -687,6 +704,9 @@ fn replay(case: &Case, transcript: &Transcript) -> BTreeMap<String, Vec<(u64, St
         sent: BTreeMap::new(),
         edit: edits::EditState::default(),
     };
+    if !earlier_run_guard {
+        run.player.without_earlier_run_guard();
+    }
 
     // The oracle runs its event loop up to a moment once, then takes every
     // step of that moment back to back - an OSC batch is one slot, so the
@@ -766,80 +786,10 @@ fn replay(case: &Case, transcript: &Transcript) -> BTreeMap<String, Vec<(u64, St
 enum Parted {
     /// A difference: the report to print.
     Differs(String),
-    /// The original took a report of an earlier run of a file as the new
-    /// run's before the first difference (issue #194), which the port
-    /// deliberately does not.
+    /// The deliberate difference of issue #194 and nothing else: the port
+    /// differs, and with its earlier-run guard off it matches the original
+    /// exactly, on every server.
     EarlierRun,
-}
-
-/// Whether, by `until_ms`, the server reported a movie layer as further
-/// into its file than the time since the file's last LOADBG, LOAD or PLAY
-/// allows (`osc::from_this_run`): a report of an earlier run of the same
-/// file, which the original acts on and the port deliberately ignores
-/// (issue #194). The command's time stands for the run's start; with a
-/// delay the run started earlier, so this errs on the side of excusing.
-fn stale_run_report(transcript: &Transcript, until_ms: u64) -> bool {
-    let sent = transcript.amcp.get(MAIN).cloned().unwrap_or_default();
-    // Per layer: the file it names, and its last time with the file named
-    // when it came. A set completes on whichever message comes last, so a
-    // name can complete one with a time of the run before.
-    let mut names: BTreeMap<String, String> = BTreeMap::new();
-    let mut times: BTreeMap<String, (f32, Option<String>)> = BTreeMap::new();
-    let stale = |at: u64, layer: &str, name: &str, time: f32| {
-        let target = format!("1-{layer}");
-        let started = sent.iter().rev().find(|(sent_at, command)| {
-            let mut words = command.split_whitespace();
-            *sent_at <= at
-                && matches!(words.next(), Some("PLAY" | "LOADBG" | "LOAD"))
-                && words.next() == Some(target.as_str())
-                && words
-                    .next()
-                    .is_some_and(|file| file.trim_matches('"').eq_ignore_ascii_case(name))
-        });
-        started.is_some_and(|(started, _)| {
-            !caspar_onair::osc::from_this_run(f64::from(time), at - started)
-        })
-    };
-    for line in &transcript.lines {
-        let Line::Osc { at, path, args } = line else {
-            continue;
-        };
-        if *at > until_ms {
-            break;
-        }
-        let Some(rest) = path.split("/stage/layer/").nth(1) else {
-            continue;
-        };
-        let Some((layer, field)) = rest.split_once('/') else {
-            continue;
-        };
-        match (field, args.first()) {
-            ("foreground/file/name", Some(Arg::S(name))) => {
-                let stem = name
-                    .rsplit_once('.')
-                    .map_or(name.as_str(), |(stem, _)| stem);
-                names.insert(layer.to_string(), stem.to_string());
-                // A time of another file makes a mixed set, which the port
-                // takes as the original does.
-                if let Some((time, Some(of))) = times.get(layer) {
-                    if of.eq_ignore_ascii_case(stem) && stale(*at, layer, stem, *time) {
-                        return true;
-                    }
-                }
-            }
-            ("foreground/file/time", Some(Arg::F(time))) => {
-                let name = names.get(layer).cloned();
-                if let Some(name) = &name {
-                    if stale(*at, layer, name, *time) {
-                        return true;
-                    }
-                }
-                times.insert(layer.to_string(), (*time, name));
-            }
-            _ => {}
-        }
-    }
-    false
 }
 
 fn compare(case: &Case, transcript: &Transcript) -> Option<Parted> {
@@ -873,17 +823,6 @@ fn compare_with(
             .zip(&actual)
             .position(|(a, b)| a != b)
             .unwrap_or(expected.len().min(actual.len()));
-        let first_ms = [expected.get(first), actual.get(first)]
-            .into_iter()
-            .flatten()
-            .map(|(at, _)| *at)
-            .min()
-            .unwrap_or(u64::MAX);
-        if report.is_empty() && stale_run_report(transcript, first_ms) {
-            // The deliberate difference of issue #194: past this point the
-            // two are expected to part.
-            return Some(Parted::EarlierRun);
-        }
         let _ = writeln!(report, "{server}: first difference at command {first}");
         let from = first.saturating_sub(3);
         let show = |list: &[(u64, String)]| {
@@ -896,6 +835,23 @@ fn compare_with(
         };
         let _ = writeln!(report, "  original:\n{}", show(&expected));
         let _ = writeln!(report, "  port:\n{}", show(&actual));
+    }
+    // The original acts on a report of an earlier run of the same file
+    // (issue #194) and the port deliberately does not. Such a case is
+    // excused only when that guard is the whole difference: with it off,
+    // the port must send exactly what the original sent.
+    if !report.is_empty() && transcript.pre.is_empty() {
+        let unguarded = replay_with(case, transcript, false);
+        let same = [MAIN, BACKUP].iter().all(|server| {
+            original.get(*server).map(Vec::as_slice).unwrap_or_default()
+                == unguarded
+                    .get(*server)
+                    .map(Vec::as_slice)
+                    .unwrap_or_default()
+        });
+        if same {
+            return Some(Parted::EarlierRun);
+        }
     }
     if report.is_empty() {
         None
@@ -952,7 +908,7 @@ fn check_all(cases: &[Case], transcripts: &BTreeMap<String, Transcript>, seed: O
     }
     eprintln!(
         "{} cases, {commands} commands from the original, {} differ; \
-         {} part where the original takes a report of an earlier run (issue #194): {earlier_run:?}",
+         {} part only by the earlier-run guard (issue #194; exact match with it off): {earlier_run:?}",
         cases.len(),
         failures.len(),
         earlier_run.len()

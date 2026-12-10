@@ -126,8 +126,14 @@ left running (a timer, a queued autoplay) reaches the next one.
 - **Reports of an earlier run** (issue #194). Where the server reports a
   file on a layer as further on than the time since its last command allows,
   the original takes it as the new run's and the port deliberately does not.
-  A case that parts from the original after such a report is counted apart
-  and listed, not failed; at most a fifth of a batch may be (about 5 % are).
+  A case that parts from the original is replayed with the port's guard
+  switched off (`Engine::without_earlier_run_guard`); only if it then sends
+  exactly what the original sent is it counted apart and listed, not failed.
+  At most a fifth of a batch may be (about 5 % are).
+- **Auto-Loop switched on twice.** On a row whose loop already counts down
+  the original restarts the countdown and the port deliberately does not
+  (`onair/running-auto-loop-not-restarted`), so the generator switches each
+  row on at most once.
 
 ## C++ behaviour this found
 
