@@ -16,6 +16,32 @@ Details for each line are in the `DIFFERENCES.md` of the crate named, in
 [known-issues-in-cpp-client.md](known-issues-in-cpp-client.md) (written "KI
 n" below) and in [user/migrating.md](user/migrating.md).
 
+## Decided (nick, 2026-12-10)
+
+nick answered every question below. The tables keep the original wording for
+the record; this list wins where they differ.
+
+| # | Decision | Work it needs |
+|---|---|---|
+| Q1 | **Match C++**: Esc stays as it is (no panic change). | None. |
+| Q2a | **Fix in both clients.** | Rust clone sync clears template/HTTP data before reading; same fix in C++ `readProperties`. |
+| Q2b | **Fix in C++ too.** | C++ `CloneGroupRegistry::unregisterCommand`. |
+| Q3 | **Keep Basic auth only.** | None. |
+| Q4 | **Fix (a), (b), (c) in both; keep (d).** | caspar-playout/caspar-onair and the C++ Clip, Crop, Grid and Commit widgets. |
+| Q5 | **Fire at both moments** (as Rust does now). | None in Rust. |
+| Q6 | **Keep Light; fix the C++ CMake list.** | C++ `Widgets/CMakeLists.txt`. |
+| Q7 | **Fire at 03:00 (end of the gap) in both.** | `caspar_common::time_trigger_rules` and C++ `TimeTriggerRules.h`. |
+| Q8 | **Keep.** | None. |
+| Q9 | **Keep.** | None. |
+| Q10 | **Keep for the first release.** | None now. |
+| Q11 | **Keep Rust; fix C++.** | C++ `RundownMovieWidget`/`RundownAudioWidget` frame rate. |
+| Q12 | **Fix in both.** | Missing `DurationUnit` reads as Milliseconds; new databases get the row; one line in the release notes. |
+| Q13 | **Keep running.** | None. |
+| On-air edits (PR #299 rows) | **Keep Rust.** | None. |
+| Part 2 | **Keep all.** | None. |
+
+Also decided: Auto-Loop on open waits for Play; latency budgets kept.
+
 ## Part 1: questions already waiting on nick
 
 | # | Question | Today (C++ and Rust) | Recommendation | Consequence |
