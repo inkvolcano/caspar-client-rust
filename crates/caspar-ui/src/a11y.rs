@@ -129,11 +129,10 @@ impl PanelFocus {
     }
 }
 
-/// Names the dock splitters (egui_dock's resize handles between panels) after
-/// the panels either side, "Between Library and Rundown", so a screen reader
-/// does not announce a bare separator. egui_dock already makes them focusable
-/// splitters that the arrow keys and AccessKit's increment, decrement and
-/// set-value actions move; only the name was missing. The sides are the
+/// Names the splitters (the handles between columns and the panels'
+/// resize handles, [`crate::dock::Handle`]) after the panels either side,
+/// "Between Library and Rundown", so a screen reader does not announce a
+/// bare separator. The sides are the
 /// nearest panel region markers ([`PanelFocus::region`]) left and right of a
 /// vertical splitter, above and below a horizontal one. Call once per frame
 /// after the panels have drawn.
@@ -226,9 +225,8 @@ fn splitter_name(rect: egui::Rect, panes: &[(egui::Rect, String)]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::Config;
     use crate::hosted::{HostedPanels, ShellHost};
-    use crate::mock::MockData;
+
     use crate::panels::{self, PanelContext, PanelKind};
     use crate::shell::Shell;
     use crate::theme::Theme;
@@ -270,48 +268,181 @@ mod tests {
     /// Draws one panel.
     type Draw<'a> = dyn Fn(&mut egui::Ui, &mut PanelContext<'_>) + 'a;
 
-    /// The shell's panels with its stand-in data, as the window draws them
-    /// without a database.
+    /// A CasparCG server on a free local port: `VERSION`, `INFO` with two
+    /// channels, `CLS` and `TLS` with a few entries, `202 <VERB> OK` to the
+    /// rest. Lives as long as the test process.
+    fn fake_server() -> u16 {
+        use std::io::{BufRead, BufReader, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let port = listener.local_addr().expect("port").port();
+        std::thread::spawn(move || {
+            for socket in listener.incoming() {
+                let Ok(socket) = socket else { return };
+                std::thread::spawn(move || {
+                    let Ok(mut writer) = socket.try_clone() else {
+                        return;
+                    };
+                    for line in BufReader::new(socket).lines() {
+                        let Ok(line) = line else { return };
+                        let verb = line.split(' ').next().unwrap_or("").to_ascii_uppercase();
+                        let answer = match verb.as_str() {
+                            "VERSION" => "201 VERSION OK\r\n2.4.3 Stable\r\n".to_owned(),
+                            "INFO" => {
+                                "200 INFO OK\r\n1 1080i5000 PLAYING\r\n2 720p5000 PLAYING\r\n\r\n"
+                                    .to_owned()
+                            }
+                            "CLS" => concat!(
+                                "200 CLS OK\r\n",
+                                "\"AMB\"  MOVIE  6445960 20170413145738 268 1/25\r\n",
+                                "\"GO1080P25\"  MOVIE  1645960 20170413145738 445 1/25\r\n",
+                                "\"LOGO\"  STILL  12345 20170413145738 0 0/1\r\n",
+                                "\"JINGLE\"  AUDIO  45960 20170413145738 120 1/48000\r\n",
+                                "\r\n"
+                            )
+                            .to_owned(),
+                            "TLS" => {
+                                "200 TLS OK\r\n\"LOWER-THIRD\" 1234 20170413145738 HTML\r\n\r\n"
+                                    .to_owned()
+                            }
+                            "DATA" => "200 DATA LIST OK\r\n\r\n".to_owned(),
+                            "THUMBNAIL" => "200 THUMBNAIL LIST OK\r\n\r\n".to_owned(),
+                            "" => continue,
+                            _ => format!("202 {verb} OK\r\n"),
+                        };
+                        if writer.write_all(answer.as_bytes()).is_err() {
+                            return;
+                        }
+                    }
+                });
+            }
+        });
+        port
+    }
+
+    /// The rundown the harness opens: one row of every item type, as the
+    /// playout-window run opens it in both clients.
+    const RUNDOWN: &str = include_str!("../../caspar-e2e/tests/fixtures/playout_window.xml");
+
+    /// The window's panels over a real client (item 327): an in-memory
+    /// database with a server that answers (a fake CasparCG) and one that is
+    /// down, the Library entries from its `CLS`/`TLS`, a recent rundown, and
+    /// a rundown with a row of every item type, as the window draws them
+    /// with a database.
     struct Harness {
         shell: Shell,
         hosted: HostedPanels,
-        data: MockData,
+        services: crate::services::Services,
         palette: crate::theme::Palette,
-        selected: Option<usize>,
         locks: crate::hosted::TimedLocks,
         ctx: egui::Context,
     }
 
     impl Harness {
         fn new() -> Self {
-            let config = Config::schema_defaults();
-            Harness {
-                shell: Shell::new(config.clone(), false),
-                hosted: HostedPanels::new(&config, None, false),
-                data: MockData::new(),
+            let services =
+                crate::services::Services::start(&caspar_core::client::DatabaseSource::Memory)
+                    .expect("database");
+            {
+                let db = &services.core.database;
+                // The fixture's rows name "Server", which answers; "Studio
+                // B" is on a port nothing listens on, so the panels show a
+                // server that is down too.
+                let closed = std::net::TcpListener::bind("127.0.0.1:0")
+                    .and_then(|l| l.local_addr())
+                    .expect("free port")
+                    .port();
+                for (name, address, port) in [
+                    ("Server", "127.0.0.1", fake_server()),
+                    ("Studio B", "127.0.0.2", closed),
+                ] {
+                    db.insert_device(&caspar_db::DeviceModel {
+                        name: name.into(),
+                        address: address.into(),
+                        port: i32::from(port),
+                        version: "2.4.3".into(),
+                        shadow: "No".into(),
+                        channels: 2,
+                        channel_formats: "1080i5000,720p5000".into(),
+                        ..Default::default()
+                    })
+                    .expect("device");
+                }
+                db.insert_open_recent("/shows/Evening news.xml");
+                services.core.devices.refresh();
+            }
+            for server in services.servers() {
+                services.connect(&server.name);
+            }
+            let config = crate::app::settings_from(&services);
+            let mut hosted = HostedPanels::new(&config, Some(&services), false);
+            // As the window's file host hands it over (`refreshOpenRecent`).
+            hosted
+                .rundown
+                .model
+                .set_recent(services.core.database.get_open_recent());
+            hosted.rundown.model.edit(|r| {
+                r.open_xml(RUNDOWN).expect("fixture opens");
+                let first = r.tree().top_level()[0];
+                r.select(Some(first), &[first]);
+            });
+            let mut h = Harness {
+                shell: Shell::new(config, false),
+                hosted,
+                services,
                 palette: Theme::Flat.palette(),
-                selected: Some(0),
                 locks: crate::hosted::TimedLocks::new(),
                 ctx: context(),
+            };
+            // Until the server reports in and the Library has its lists.
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+            loop {
+                h.hosted.pump(chrono::Local::now(), Some(&h.services));
+                let connected = h
+                    .services
+                    .servers()
+                    .iter()
+                    .any(|s| s.name == "Server" && s.connected);
+                let db = &h.services.core.database;
+                let listed = db.get_library_media().len() + db.get_library_template().len();
+                if connected && listed >= 5 {
+                    break;
+                }
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "fake server: connected {connected}, Library {listed}"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(20));
             }
+            h
         }
 
         /// One frame of `draw` with `events`, ending as the window's frame
         /// does; the AccessKit tree it produced.
         fn frame(&mut self, events: Vec<egui::Event>, draw: &Draw) -> TreeUpdate {
             let ctx = self.ctx.clone();
+            self.hosted.pump(chrono::Local::now(), Some(&self.services));
+            let servers: Vec<_> = self
+                .services
+                .servers()
+                .into_iter()
+                .map(|s| caspar_panel_status::server_status::ServerInfo {
+                    name: s.name,
+                    channels: s.channels,
+                    connected: s.connected,
+                    version: s.version,
+                })
+                .collect();
+            let services = &self.services;
             frame_with(&ctx, events, |ui| {
                 let mut cx = PanelContext {
-                    data: &self.data,
                     palette: &self.palette,
                     time: 0.0,
-                    selected: &mut self.selected,
                     hosted: &mut self.hosted,
                     host: ShellHost {
                         shell: &mut self.shell,
-                        services: None,
+                        services: Some(services),
                         writes: Vec::new(),
-                        servers: Vec::new(),
+                        servers: servers.clone(),
                         timed_locks: &mut self.locks,
                         now: chrono::Utc::now(),
                         help: None,
@@ -385,7 +516,6 @@ mod tests {
         panels.push(("SimpleMode".into(), Box::new(panels::simple_mode)));
         for (name, draw) in &panels {
             let mut h = Harness::new();
-            h.hosted.rundown.model = crate::rundown_vm::CoreRundownVm::demo();
             h.frame(Vec::new(), draw);
             h.frame(Vec::new(), draw);
             let mut stops: Vec<String> = Vec::new();
@@ -394,7 +524,8 @@ mod tests {
                 // A frame for widgets that pass focus on (Qt::NoFocus ones).
                 h.frame(Vec::new(), draw);
                 let tree = h.frame(Vec::new(), draw);
-                let Some((role, label)) = focused(&tree) else {
+                // Focus on the root window is no focus at all.
+                let Some((role, label)) = focused(&tree).filter(|(r, _)| *r != Role::Window) else {
                     break;
                 };
                 let stop = format!("{role:?} \"{}\"", label.replace('\n', " "));
@@ -412,7 +543,6 @@ mod tests {
     #[test]
     fn the_rundown_is_one_tab_stop_driven_by_the_arrows() {
         let mut h = Harness::new();
-        h.hosted.rundown.model = crate::rundown_vm::CoreRundownVm::demo();
         let draw = |ui: &mut egui::Ui, cx: &mut PanelContext<'_>| panels::rundown(ui, cx, false);
         h.frame(Vec::new(), &draw);
         let mut stops = Vec::new();
@@ -522,6 +652,41 @@ mod tests {
             found.len(),
             report(&found)
         );
+    }
+
+    /// Item 327: the audits above run on real rows, not placeholders: the
+    /// rundown's rows of every type, a server that answers and one that is
+    /// down, and the Library the server listed.
+    #[test]
+    fn the_harness_draws_the_running_client() {
+        let mut h = Harness::new();
+        let names = |tree: &TreeUpdate, role: Role| -> Vec<String> {
+            tree.nodes
+                .iter()
+                .filter(|(_, n)| n.role() == role)
+                .filter_map(|(_, n)| n.label().map(str::to_owned))
+                .collect()
+        };
+        let rundown = |ui: &mut egui::Ui, cx: &mut PanelContext<'_>| panels::rundown(ui, cx, false);
+        h.frame(Vec::new(), &rundown);
+        let tree = h.frame(Vec::new(), &rundown);
+        let rows = names(&tree, Role::TreeItem);
+        assert!(rows.len() > 10, "rundown rows on screen: {rows:?}");
+        assert!(rows.iter().any(|r| r.contains("Blendmode")), "{rows:?}");
+        let status = |ui: &mut egui::Ui, cx: &mut PanelContext<'_>| {
+            panels::draw(PanelKind::ServerStatus, ui, cx)
+        };
+        h.frame(Vec::new(), &status);
+        let tree = h.frame(Vec::new(), &status);
+        let buttons = names(&tree, Role::Button);
+        for wanted in ["Disconnect Server", "Connect Studio B"] {
+            assert!(buttons.iter().any(|b| b == wanted), "{wanted}: {buttons:?}");
+        }
+        let db = &h.services.core.database;
+        let media: Vec<String> = db.get_library_media().into_iter().map(|m| m.name).collect();
+        assert!(media.contains(&"AMB".to_owned()), "{media:?}");
+        assert_eq!(db.get_library_template().len(), 1);
+        assert_eq!(h.hosted.rundown.model.recent(), ["/shows/Evening news.xml"]);
     }
 
     /// The B1-B9 indicators are labels with their state, as the original's
@@ -643,36 +808,33 @@ mod tests {
         assert_eq!(focus.step(&[], Step::Next, true), None);
     }
 
-    /// A dock as the window lays one out: Library left, Rundown right over
-    /// Inspector, each panel drawing its region marker.
-    struct Tabs<'a>(&'a mut PanelFocus);
-
-    impl egui_dock::TabViewer for Tabs<'_> {
-        type Tab = String;
-        fn id(&mut self, tab: &mut String) -> egui::Id {
-            egui::Id::unique(("a11y-test-tab", tab.as_str()))
-        }
-        fn title(&mut self, tab: &mut String) -> egui::WidgetText {
-            tab.as_str().into()
-        }
-        fn ui(&mut self, ui: &mut egui::Ui, tab: &mut String) {
-            self.0.region(ui, tab);
-            let _ = ui.button(format!("{tab} button"));
-        }
-    }
-
     #[test]
     fn dock_splitters_are_named_after_the_panels_beside_them() {
-        use egui_dock::{DockArea, DockState, NodeIndex};
+        struct Registry;
+        impl crate::layout::PanelSource for Registry {
+            fn exists(&self, id: &str) -> bool {
+                caspar_common::panel_registry::contains(id)
+            }
+        }
+        let mut config = crate::config::Config::schema_defaults();
+        config.set("LayoutColumnOrder", "panel1,mainwindow,panel2");
+        config.set("LayoutPanel1", "Library");
+        config.set("LayoutPanel2", "Inspector");
+        let mut dock = crate::dock::PanelDock::new(crate::layout::build(&config, &Registry, 0));
         let ctx = context();
-        let mut dock = DockState::new(vec!["Library".to_owned()]);
-        let tree = dock.main_surface_mut();
-        let [_, right] = tree.split_right(NodeIndex::root(), 0.3, vec!["Rundown".to_owned()]);
-        tree.split_below(right, 0.6, vec!["Inspector".to_owned()]);
         let mut focus = PanelFocus::default();
         let mut draw = |ctx: &egui::Context| {
             frame(ctx, |ui| {
-                DockArea::new(&mut dock).show_inside(ui, &mut Tabs(&mut focus));
+                let style = crate::dock::FrameStyle::plain(ui.style());
+                dock.show(ui, &style, &mut |ui, tab, frame| {
+                    let name = match tab {
+                        crate::dock::Tab::Rundown => "Rundown",
+                        other => other.key(),
+                    };
+                    let mut page = frame.page_ui(ui, egui::Id::unique(("a11y-test-tab", name)));
+                    focus.region(&mut page, name);
+                    let _ = page.button(format!("{name} button"));
+                });
                 name_splitters(ui.ctx());
             })
         };

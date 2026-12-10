@@ -235,7 +235,7 @@ pub fn editable_combo<R>(
         inner_rect.max,
     );
     let enabled = ui.is_enabled();
-    let button = ui.interact(drop_down, id.with("button"), Sense::click());
+    let button = ui.interact(drop_down, id.with("button"), Sense::CLICK);
     button.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, ""));
     let open = Popup::is_id_open(ui.ctx(), popup_id);
     if ui.is_rect_visible(rect) {

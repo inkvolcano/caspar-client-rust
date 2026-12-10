@@ -6,6 +6,7 @@ use egui::{
     Ui, UiBuilder, Vec2,
 };
 
+use super::simple_icon::{IconChoice, SimpleIconDialog};
 use super::{
     active_color, badge_text, bold_family, channel_color, chip, parse_color, rgba, EguiMeasure,
 };
@@ -39,7 +40,7 @@ pub struct SimpleModePanel {
     /// `computeControlsHeight` asked for. `None` (Curve) keeps that height.
     pub button_height: Option<f32>,
     last_viewport: (i32, i32),
-    icon_edit: Option<(ItemId, String)>,
+    icon_edit: Option<(ItemId, SimpleIconDialog)>,
 }
 
 /// What a press on the grid asks for, acted on after drawing.
@@ -118,10 +119,18 @@ impl SimpleModePanel {
                     self.cell_ui(ui, rect, index, rundown, &mut acts);
                 }
                 if g.slot_entries.is_empty() {
-                    ui.label(
-                        RichText::new(NO_ITEMS_HINT)
-                            .size(12.0)
-                            .color(rgba(150, 150, 150, 200)),
+                    // A grid row of its own under the slots, spanning every
+                    // column, each line centred (`Qt::AlignCenter`).
+                    ui.allocate_ui_with_layout(
+                        Vec2::new(size.x, 0.0),
+                        egui::Layout::top_down(egui::Align::Center),
+                        |ui| {
+                            ui.label(
+                                RichText::new(NO_ITEMS_HINT)
+                                    .size(12.0)
+                                    .color(rgba(150, 150, 150, 200)),
+                            );
+                        },
                     );
                 }
             });
@@ -287,7 +296,9 @@ impl SimpleModePanel {
                         let row_response = ui
                             .horizontal(|ui| {
                                 ui.set_height(crate::simple_mode::SHOTBOX_ROW_HEIGHT as f32 - 8.0);
-                                ui.label(RichText::new(SimpleMode::key_label(r, row)).size(11.0).color(rgba(235, 235, 235, 230)));
+                                // Elided, not wrapped: qMax(20, box->width() - 110).
+                                let key_label = caspar_widgets::elide_right(ui, &SimpleMode::key_label(r, row), &egui::FontId::proportional(11.0), (rect.width() - 110.0).max(20.0));
+                                ui.label(RichText::new(key_label).size(11.0).color(rgba(235, 235, 235, 230)));
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                     let mut control = |ui: &mut Ui, glyph: &str, colour: Color32, kind: PlayoutType| {
                                         if ui.add_sized(Vec2::new(24.0, 22.0), Button::new(RichText::new(glyph).size(10.0).color(Color32::WHITE)).fill(colour)).clicked() {
@@ -496,11 +507,20 @@ impl SimpleModePanel {
                         );
                         if SimpleMode::is_dropdown(r, item) {
                             let (choices, chosen) = SimpleMode::dropdown_choices(r, item);
+                            // One line, elided, the whole text as the tip
+                            // (showSelection).
+                            let shown = caspar_widgets::elide_right(
+                                ui,
+                                &choices[chosen],
+                                &egui::FontId::proportional(11.0),
+                                body.width() - 4.0,
+                            );
                             ui.label(
-                                RichText::new(&choices[chosen])
+                                RichText::new(shown)
                                     .size(11.0)
                                     .color(rgba(190, 200, 225, 230)),
-                            );
+                            )
+                            .on_hover_text(&choices[chosen]);
                             let mut index = chosen;
                             caspar_widgets::ComboBox::from_id_salt(("dropdown", item))
                                 .width(body.width())
@@ -547,7 +567,12 @@ impl SimpleModePanel {
                     .color(rgba(170, 170, 170, 200)),
             );
             let c = ui
-                .add(caspar_widgets::SpinBox::new(&mut columns).range(1..=12))
+                .add(
+                    caspar_widgets::SpinBox::new(&mut columns)
+                        .range(1..=12)
+                        // WheelGuard: the wheel only after a click.
+                        .wheel_needs_focus(true),
+                )
                 .on_hover_text("Columns");
             ui.label(
                 RichText::new("\u{d7}")
@@ -555,7 +580,12 @@ impl SimpleModePanel {
                     .color(rgba(170, 170, 170, 200)),
             );
             let r = ui
-                .add(caspar_widgets::SpinBox::new(&mut rows).range(1..=12))
+                .add(
+                    caspar_widgets::SpinBox::new(&mut rows)
+                        .range(1..=12)
+                        // WheelGuard: the wheel only after a click.
+                        .wheel_needs_focus(true),
+                )
                 .on_hover_text("Rows");
             if c.changed() || r.changed() {
                 set_grid_size(cx.config, columns, rows);
@@ -637,7 +667,7 @@ impl SimpleModePanel {
                         .item(item)
                         .map(|d| d.simple.icon.clone())
                         .unwrap_or_default();
-                    self.icon_edit = Some((item, icon));
+                    self.icon_edit = Some((item, SimpleIconDialog::new(&icon)));
                 }
                 Act::Dropdown(item, i) => self.grid.choose_dropdown(item, i, r),
                 Act::TakeOut(row) => {
@@ -650,40 +680,30 @@ impl SimpleModePanel {
         }
     }
 
-    /// Set Icon...: a text glyph, so it travels in the XML (SimpleIconDialog,
-    /// item 19, is the full picker).
+    /// Set Icon...: `SimpleIconDialog` over the key's icon. The icon is a
+    /// text glyph, so it travels in the rundown XML.
     fn icon_dialog(&mut self, ui: &mut Ui, cx: &mut SimpleModeContext<'_>) {
-        let Some((item, mut icon)) = self.icon_edit.take() else {
+        let Some((item, mut dialog)) = self.icon_edit.take() else {
             return;
         };
         let mut done = None;
-        egui::Modal::new(egui::Id::unique("simple-icon")).show(ui.ctx(), |ui| {
-            ui.heading("Button Icon");
-            ui.text_edit_singleline(&mut icon);
-            // SimpleIconDialog's QDialogButtonBox(Ok | Cancel): the field has
-            // focus, Enter presses OK, Esc cancels.
-            let spec = caspar_common::button_box::ButtonBoxSpec::new(&[
-                caspar_common::button_box::StandardButton::Ok,
-                caspar_common::button_box::StandardButton::Cancel,
-            ]);
-            let r = caspar_common::dialog::ButtonBox::new(&spec)
-                .field_first(true)
-                .show(ui);
-            if r.accepted {
-                done = Some(true);
-            } else if r.rejected {
-                done = Some(false);
-            }
+        let modal = egui::Modal::new(egui::Id::unique("simple-icon")).show(ui.ctx(), |ui| {
+            ui.heading(SimpleIconDialog::TITLE);
+            done = dialog.ui(ui);
         });
+        // Esc or a click outside is the dialog's reject().
+        if done.is_none() && modal.should_close() {
+            done = Some(IconChoice::Cancelled);
+        }
         match done {
-            Some(true) => {
+            Some(IconChoice::Chosen(icon)) => {
                 if let Some(r) = rd(&mut cx.rundown) {
                     self.grid.set_icon(item, &icon, r);
                 }
                 self.dirty = true;
             }
-            Some(false) => {}
-            None => self.icon_edit = Some((item, icon)),
+            Some(IconChoice::Cancelled) => {}
+            None => self.icon_edit = Some((item, dialog)),
         }
     }
 }

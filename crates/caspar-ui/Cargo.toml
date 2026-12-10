@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish = false
-description = "The client's window: egui + egui_dock shell, theme, layout and panels"
+description = "The client's window: egui shell, theme, Qt-style panel layout and panels"
 
 [features]
 default = []
@@ -15,7 +15,7 @@ default = []
 playback = ["caspar-panel-ndi/playback"]
 # Render HTML templates and OGraf graphics in the Preview panel (system web
 # view; Linux needs libwebkit2gtk-4.1-dev and X11).
-webview = ["caspar-preview/webview", "dep:raw-window-handle"]
+webview = ["caspar-preview/webview"]
 # Play the Live stream's and a previewed clip's sound (Linux needs
 # libasound2-dev).
 audio-out = ["caspar-preview/audio-out"]
@@ -24,12 +24,14 @@ audio-out = ["caspar-preview/audio-out"]
 caspar-widgets = { path = "../caspar-widgets" }
 caspar-common = { path = "../caspar-common", features = ["egui"] }
 caspar-screens = { path = "../caspar-screens" }
+caspar-dnd = { path = "../caspar-dnd" }
 caspar-amcp = { path = "../caspar-amcp" }
 caspar-panel-action = { path = "../caspar-panel-action" }
 caspar-sheets = { path = "../caspar-sheets" }
 # AccessKit: screen readers (item 120, docs/accessibility.md).
 eframe = { workspace = true, features = ["accesskit"] }
-egui_dock = { workspace = true }
+# Colour emoji from the system emoji font, like Qt's font fallback.
+fontique = { workspace = true }
 caspar-panel-ndi = { path = "../caspar-panel-ndi" }
 qtcompat = { path = "../qtcompat" }
 egui_extras = { version = "0.38", default-features = false, features = ["image"] }
@@ -61,11 +63,23 @@ log = { workspace = true }
 chrono = { workspace = true }
 # mock: the shell runs the media panels on in-memory services without a database.
 caspar-preview = { path = "../caspar-preview", features = ["mock"] }
-raw-window-handle = { workspace = true, optional = true }
+# The window handle: Windows cursor subclass, X11 WM_CLASS (native_cursor.rs).
+raw-window-handle = { workspace = true }
 caspar-updater = { path = "../caspar-updater", features = ["ui"] }
 if-addrs = "0.16"
 
+# The region format for number fields on macOS (NSLocale.currentLocale, as Qt's
+# CFLocaleCopyCurrent); Windows calls kernel32 directly; Linux reads LANG like Qt.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSLocale", "NSString"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# native_cursor.rs: Qt's WM_CLASS and the theme's "dnd-move" cursor.
+x11rb = { version = "0.13", default-features = false, features = ["cursor"] }
+
 [dev-dependencies]
+# src/row_text_oracle.rs reads patterns in tests/golden/row_text.known.
+regex = { workspace = true }
 tempfile = { workspace = true }
 # tests/settings_misc.rs checks Generate makes a v4 UUID.
 uuid = { workspace = true }
@@ -92,6 +106,8 @@ egui_kittest = { version = "0.38", default-features = false, features = ["eframe
 # `system_fonts` feature), installed by hand in a headless context.
 egui_system_font_provider = "0.38"
 rusqlite = { workspace = true }
+# examples/stress_show.rs
+caspar-perf = { path = "../caspar-perf" }
 
 # Only an example names it; in the library it turns on the PNG/JPEG/BMP/GIF
 # decoders behind egui_extras' image loaders.

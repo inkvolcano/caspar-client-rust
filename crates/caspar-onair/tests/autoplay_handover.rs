@@ -151,6 +151,7 @@ impl Show {
     }
 }
 
+// difference: onair/report-earlier-run-does-not-move
 #[test]
 fn a_report_of_an_earlier_run_read_with_the_new_play_does_not_hand_over() {
     let mut show = Show::chain();

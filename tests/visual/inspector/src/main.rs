@@ -13,8 +13,8 @@
 //! Needs a display (Xvfb is fine): see `tests/visual/inspector/run.sh`.
 //!
 //! What is the same as the shell: the panel (`InspectorPanel`), the theme
-//! and fonts (`caspar_ui::theme`), the dock tab around it (egui_dock with the
-//! theme's dock style), and the property bridge (`command_props`, which
+//! and fonts (`caspar_ui::theme`), the panel frame around it
+//! (`caspar_ui::dock::PanelFrame` with the theme's frame style), and the property bridge (`command_props`, which
 //! the shell's `Inspected for Command` calls). Lists and formats come from a
 //! fresh database, as in the C++ harness, and there are no servers (a fresh
 //! C++ database on Linux has none).
@@ -148,7 +148,6 @@ struct App {
     /// The pictures to take, with their file names (without the number).
     scenes: Vec<(String, Scene)>,
     panel: InspectorPanel,
-    dock: egui_dock::DockState<&'static str>,
     order: Vec<ItemId>,
     out: PathBuf,
     theme: Theme,
@@ -162,28 +161,12 @@ struct App {
 struct Viewer<'a> {
     panel: &'a mut InspectorPanel,
     host: &'a mut Host,
-    dock_style: &'a egui_dock::Style,
 }
 
-impl egui_dock::TabViewer for Viewer<'_> {
-    type Tab = &'static str;
-
-    fn id(&mut self, tab: &mut Self::Tab) -> egui::Id {
-        egui::Id::unique(*tab)
-    }
-
-    fn title(&mut self, tab: &mut Self::Tab) -> egui::WidgetText {
-        (*tab).into()
-    }
-
-    fn ui(&mut self, ui: &mut egui::Ui, _tab: &mut Self::Tab) {
-        // As the shell does: the panel's ≡ goes in the tab bar's corner.
-        let bar = caspar_ui::panels::tab_bar_above(ui, self.dock_style);
+impl Viewer<'_> {
+    /// As the shell does: the panel's ≡ goes in the tab bar's corner.
+    fn ui(&mut self, ui: &mut egui::Ui, bar: egui::Rect) {
         caspar_ui::widgets::in_tab(ui, bar, |ui| self.panel.ui(ui, self.host));
-    }
-
-    fn is_closeable(&self, _tab: &Self::Tab) -> bool {
-        false
     }
 }
 
@@ -262,22 +245,22 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         let palette = self.theme.effective_palette();
-        let dock_style = palette.dock_style(ui.style());
+        let frame_style = palette.frame_style(ui.style());
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(theme::color(palette.window)))
             .show(ui, |ui| {
                 let mut viewer = Viewer {
                     panel: &mut self.panel,
                     host: &mut self.host,
-                    dock_style: &dock_style,
                 };
-                egui_dock::DockArea::new(&mut self.dock)
-                    .style(dock_style.clone())
-                    .show_close_buttons(false)
-                    .show_add_buttons(false)
-                    .show_leaf_close_all_buttons(false)
-                    .show_leaf_collapse_buttons(false)
-                    .show_inside(ui, &mut viewer);
+                let rect = ui.max_rect();
+                caspar_ui::dock::PanelFrame::show(
+                    ui,
+                    rect,
+                    &frame_style,
+                    "Inspector",
+                    |ui, frame| viewer.ui(ui, frame.bar),
+                );
             });
 
         let taken = self.shot.lock().unwrap().take();
@@ -393,7 +376,6 @@ fn main() {
             config: HashMap::new(),
         },
         panel,
-        dock: egui_dock::DockState::new(vec!["Inspector"]),
         order,
         out,
         theme,

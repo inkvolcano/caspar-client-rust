@@ -62,7 +62,7 @@ use caspar_panel_inspector::undo::{
 };
 use caspar_preview::reference_capture::ReferenceCapture;
 use caspar_preview::services::Services as PreviewServices;
-use caspar_rundown::{BasicCommand, ItemId, RundownCommand};
+use caspar_rundown::ItemId;
 use caspar_rundown_tabs::TabId;
 use caspar_sheets::resolver::SheetDataResolver;
 use caspar_sheets::rows::{SheetRow, SheetRowsOrigin};
@@ -103,102 +103,6 @@ impl Inspected for Command {
 
     fn set(&mut self, property: &str, value: &Value) -> bool {
         command_props::set(self, property, value)
-    }
-}
-
-/// The stand-in command the hosted rundown runs on until the real commands
-/// are joined on (see DIFFERENCES.md): the properties it carries. The rest
-/// read as nothing and are not kept.
-impl Inspected for BasicCommand {
-    fn get(&self, property: &str, now: chrono::NaiveTime) -> Value {
-        if let Some(g) = &self.gateway {
-            let value = match property {
-                "gatewayId" => Some(Value::Text(g.gateway_id.clone())),
-                "isExit" => Some(Value::Bool(g.is_exit)),
-                "exitLabel" => Some(Value::Text(g.exit_label.clone())),
-                "selectedExitLabel" => Some(Value::Text(g.selected_exit_label.clone())),
-                "conditionEnabled" => Some(Value::Bool(g.condition_enabled)),
-                "conditionOperator" => Some(Value::Int(g.condition_operator)),
-                "conditionHour" => Some(Value::Int(g.condition_hour)),
-                "conditionMinute" => Some(Value::Int(g.condition_minute)),
-                "conditionSecond" => Some(Value::Int(g.condition_second)),
-                "conditionExitLabel" => Some(Value::Text(g.condition_exit_label.clone())),
-                "effectiveExitLabel" => {
-                    let ms = now.num_seconds_from_midnight() * 1000 + now.nanosecond() / 1_000_000;
-                    Some(Value::Text(g.effective_exit_label(ms).to_string()))
-                }
-                _ => None,
-            };
-            if let Some(value) = value {
-                return value;
-            }
-        }
-        match property {
-            "channel" => Value::Int(RundownCommand::channel(self)),
-            "baseChannel" => Value::Int(self.channel),
-            "videolayer" => Value::Int(self.videolayer),
-            "duration" => Value::Int(self.duration),
-            "allowGpi" => Value::Bool(self.allow_gpi),
-            "disabled" => Value::Bool(self.disabled),
-            "cloneGroupId" => Value::Text(self.clone_group_id.clone()),
-            "triggerBank" => Value::Int(self.trigger_bank),
-            "storyId" => Value::Text(self.story_id.clone()),
-            "autoPlay" => Value::Bool(self.auto_play),
-            "loop" => Value::Bool(self.group_loop),
-            "treatAsDropdown" => Value::Bool(self.treat_as_dropdown),
-            "dropdownIndex" => Value::Int(self.dropdown_index),
-            "note" => Value::Text(self.note.clone()),
-            _ => Value::None,
-        }
-    }
-
-    fn set(&mut self, property: &str, value: &Value) -> bool {
-        if let Some(g) = &mut self.gateway {
-            match property {
-                "gatewayId" => g.gateway_id = value.as_text(),
-                "isExit" => g.is_exit = value.as_bool(),
-                "exitLabel" => g.exit_label = value.as_text(),
-                "selectedExitLabel" => g.selected_exit_label = value.as_text(),
-                "conditionEnabled" => g.condition_enabled = value.as_bool(),
-                "conditionOperator" => g.condition_operator = value.as_int(),
-                "conditionHour" => g.condition_hour = value.as_int(),
-                "conditionMinute" => g.condition_minute = value.as_int(),
-                "conditionSecond" => g.condition_second = value.as_int(),
-                "conditionExitLabel" => g.condition_exit_label = value.as_text(),
-                _ => return self.set_own(property, value),
-            }
-            return true;
-        }
-        self.set_own(property, value)
-    }
-}
-
-trait SetOwn {
-    fn set_own(&mut self, property: &str, value: &Value) -> bool;
-}
-
-impl SetOwn for BasicCommand {
-    fn set_own(&mut self, property: &str, value: &Value) -> bool {
-        match property {
-            // Setting the channel clears a preview override, as setChannel does.
-            "channel" => {
-                self.channel = value.as_int();
-                self.channel_override = 0;
-            }
-            "videolayer" => self.videolayer = value.as_int(),
-            "duration" => self.duration = value.as_int(),
-            "allowGpi" => self.allow_gpi = value.as_bool(),
-            "disabled" => self.disabled = value.as_bool(),
-            "triggerBank" => self.trigger_bank = value.as_int(),
-            "storyId" => self.story_id = value.as_text(),
-            "autoPlay" => self.auto_play = value.as_bool(),
-            "loop" => self.group_loop = value.as_bool(),
-            "treatAsDropdown" => self.treat_as_dropdown = value.as_bool(),
-            "dropdownIndex" => self.dropdown_index = value.as_int(),
-            "note" => self.note = value.as_text(),
-            _ => return false,
-        }
-        true
     }
 }
 
@@ -369,6 +273,21 @@ impl InspectorHosting {
         for name in self.panel.take_template_data_drops() {
             self.template_data_step(&mut undo, &mut bridge, &name, true);
         }
+        self.undo = undo;
+        self.kept = kept;
+    }
+
+    /// The selection sync of [`InspectorHosting::ui`] without drawing. The
+    /// window calls it once at start, right after opening the command line's
+    /// rundown: the original's Inspector hears that open's
+    /// `rundownItemSelected` at once, before `Main.cpp` initialises the
+    /// servers, so its lookups of the row's server find none and say so in
+    /// the log (`No DeviceModel found for name: ...`), as here.
+    pub fn follow_selection(&mut self, vm: &mut CoreRundownVm, shell: &mut ShellHost<'_>) {
+        let mut undo = std::mem::take(&mut self.undo);
+        let mut kept = std::mem::take(&mut self.kept);
+        let mut bridge = Bridge::new(vm, shell, &mut kept, None);
+        self.sync(&mut undo, &mut bridge);
         self.undo = undo;
         self.kept = kept;
     }
@@ -1383,9 +1302,15 @@ impl InspectorHost for Bridge<'_, '_> {
             return Pending::Ready(None);
         };
         let now = self.now_millis();
-        let port = self.scanner_port(device);
         let devices = ShellDevices(self.shell.services);
-        let lookup = lock(&client).request(&devices, port, device, name, still, now);
+        let lookup = lock(&client).request_with(
+            &devices,
+            || self.scanner_port(device),
+            device,
+            name,
+            still,
+            now,
+        );
         let request = match lookup {
             Lookup::Done { text, known } => return Pending::Ready(Some(MediaInfo { text, known })),
             Lookup::Fetch(request) => request,
@@ -1625,6 +1550,7 @@ mod tests {
     use crate::hosted::TimedLocks;
     use crate::shell::Shell;
     use caspar_panel_status::server_status::ServerInfo;
+    use caspar_rundown::RundownCommand;
     use caspar_rundown::{Effect, Place};
     use chrono::TimeZone;
 
@@ -2393,15 +2319,6 @@ mod tests {
             Inspected::get(&gateway, "effectiveExitLabel", noon),
             Value::Text("Exit B".into())
         );
-        let mut basic = BasicCommand::default();
-        assert!(Inspected::set(&mut basic, "loop", &Value::Bool(true)));
-        assert!(basic.group_loop);
-        assert!(!Inspected::set(
-            &mut basic,
-            "transition",
-            &Value::Text("MIX".into())
-        ));
-        assert_eq!(Inspected::get(&basic, "transition", noon), Value::None);
     }
 
     #[test]

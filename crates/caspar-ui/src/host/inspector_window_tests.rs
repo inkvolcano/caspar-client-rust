@@ -15,7 +15,7 @@ use crate::hosted::TimedLocks;
 use crate::services::Services;
 use crate::shell::Shell;
 use caspar_panel_status::server_status::ServerInfo;
-use caspar_rundown::Effect;
+use caspar_rundown::{Effect, RundownCommand};
 use chrono::TimeZone;
 use egui::accesskit::{Node, NodeId, Role, TreeUpdate};
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect};
@@ -176,6 +176,8 @@ struct Seen {
     text: String,
     rect: Rect,
     disabled: bool,
+    /// A spin box's range, step and shown text.
+    numeric: Option<(f64, f64, f64, String)>,
 }
 
 fn seen(update: &TreeUpdate) -> Vec<Seen> {
@@ -198,6 +200,16 @@ fn seen(update: &TreeUpdate) -> Vec<Seen> {
                 Pos2::new(b.x1 as f32, b.y1 as f32),
             ),
             disabled: node.is_disabled(),
+            numeric: match (
+                node.min_numeric_value(),
+                node.max_numeric_value(),
+                node.numeric_value_step(),
+            ) {
+                (Some(min), Some(max), Some(step)) if node.role() == Role::SpinButton => {
+                    Some((min, max, step, node.value().unwrap_or_default().to_string()))
+                }
+                _ => None,
+            },
         });
     }
     out
@@ -768,6 +780,124 @@ fn every_inspector_edit_saves_what_the_original_saves() {
         stale.is_empty(),
         "listed as known differences but now the same: {stale:?}"
     );
+}
+
+/// Every spin box in every section of every item type has the original's
+/// range, step and text (item 278). The original's fields come from
+/// `oracle/inspector_window/build.sh` (SPIN_FIELDS); several have no label of
+/// their own (the icon rows of Embedded Transform), so each section's fields
+/// are compared as a set.
+#[test]
+fn every_inspector_spin_box_has_the_original_range_step_and_text() {
+    let golden = include_str!("../../tests/golden/number_fields/inspector.txt");
+    let mut want: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
+    for line in golden
+        .lines()
+        .filter(|l| !l.starts_with('#') && !l.is_empty())
+    {
+        let f: Vec<&str> = line.split(" | ").map(str::trim).collect();
+        let (kind, section) = f[0]
+            .trim_start_matches("Inspector ")
+            .split_once(" > ")
+            .expect("context");
+        let config: Vec<&str> = f[2].split(' ').collect();
+        let shown = f
+            .last()
+            .expect("shown")
+            .replace("\\u0020", " ")
+            .replace("\\u007c", "|");
+        want.entry((kind.to_string(), section.to_string()))
+            .or_default()
+            .push(format!(
+                "{} {} {} | {shown}",
+                config[1], config[2], config[3]
+            ));
+    }
+    let defaults = read_defaults();
+    let mut window = Window::new();
+    let mut problems = Vec::new();
+    let mut checked = 0;
+    let types: std::collections::BTreeSet<&String> = want.keys().map(|(k, _)| k).collect();
+    for kind in types {
+        let Some(item) = defaults.get(kind) else {
+            problems.push(format!("{kind}: not in defaults.xml"));
+            continue;
+        };
+        window.open(item);
+        let titles: Vec<&'static str> = window.hosting.panel.visible();
+        for title in titles {
+            if let Err(why) = window.expand(title) {
+                problems.push(format!("{kind} > {title}: {why}"));
+                continue;
+            }
+            window.idle(2);
+            let Ok((top, bottom)) = window.section_span(title) else {
+                continue;
+            };
+            let num = |v: f64| {
+                if v.fract() == 0.0 && v.abs() < 1e15 {
+                    format!("{}", v as i64)
+                } else {
+                    qtcompat::fmt_g(v)
+                }
+            };
+            let mut got: Vec<String> = window
+                .seen
+                .iter()
+                .filter(|s| s.rect.center().y > top && s.rect.center().y < bottom)
+                .filter_map(|s| s.numeric.clone())
+                .map(|(min, max, step, text)| {
+                    format!("{} {} {} | {text}", num(min), num(max), num(step))
+                })
+                .collect();
+            let mut expected = want
+                .get(&(kind.to_string(), title.to_string()))
+                .cloned()
+                .unwrap_or_default();
+            got.sort();
+            expected.sort();
+            checked += expected.len();
+            if got != expected {
+                problems.push(format!(
+                    "{kind} > {title}:\n  window   {got:?}\n  original {expected:?}"
+                ));
+            }
+        }
+    }
+    assert!(
+        problems.is_empty(),
+        "{} Inspector sections differ from the original:\n{}",
+        problems.len(),
+        problems.join("\n")
+    );
+    assert!(checked >= 350, "only {checked} spin boxes checked");
+}
+
+/// Under a comma-decimal locale the fields show and take `12,5`, as Qt's
+/// spin boxes do under `LC_ALL=nl_NL`, and the rundown still saves `12.5`
+/// (item 277).
+#[test]
+fn a_comma_locale_shows_commas_and_saves_points() {
+    let defaults = read_defaults();
+    let mut window = Window::new();
+    caspar_widgets::set_number_locale(&window.ctx, qtcompat::locale::NumberLocale::named("nl_NL"));
+    window.open(&defaults["ROTATION"]);
+    window.idle(2);
+    let shown = |w: &Window| {
+        w.row_inputs("Rotation", "Rotation").expect("row")[0]
+            .numeric
+            .clone()
+            .expect("a spin box")
+            .3
+    };
+    assert_eq!(shown(&window), "0,00");
+    window
+        .edit(&read_edit(&["Rotation", "Rotation", "spin", "12,5"]))
+        .expect("edit");
+    crate::host::undo::commit_inspector_edit(&mut window.vm);
+    let saved = String::from_utf8(window.save()).expect("utf-8");
+    assert!(saved.contains("<rotation>12.5</rotation>"), "{saved}");
+    assert_eq!(shown(&window), "12,50");
 }
 
 /// The Auto-Loop row (item 271): opening a rundown selects its first row and
