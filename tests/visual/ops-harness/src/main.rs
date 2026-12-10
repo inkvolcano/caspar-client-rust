@@ -18,12 +18,11 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use caspar_core::client::{open_database_in, DatabaseSource};
-use caspar_panel_rundown::model::TabId;
 use caspar_ui::config::Config;
 use caspar_ui::dock::Tab;
-use caspar_ui::host::one_rundown::{OneRundown, OneTab};
 use caspar_ui::host::ops::{OpsConfig, OpsHost, ShellRundown};
 use caspar_ui::host::rundown_file::{NativeDialogs, RundownFiles};
+use caspar_ui::host::workspace_files::{TabFiles, WorkspaceTabs};
 use caspar_ui::hosted::{HostedPanels, ShellHost, TimedLocks};
 use caspar_ui::menu::Command;
 use caspar_ui::mock::MockData;
@@ -259,14 +258,14 @@ fn main() {
     let shell = Shell::new(config, false);
     let mut hosted = HostedPanels::new(&shell.config, Some(&services), false);
     if !rundown.is_empty() {
-        let mut files: RundownFiles<TabId> = RundownFiles::new(
+        let mut files: RundownFiles<caspar_rundown_tabs::TabId> = RundownFiles::new(
             home.to_string_lossy().to_string(),
             true,
             false,
             Instant::now(),
         );
-        let mut one = OneRundown::default();
-        let mut tabs = OneTab::new(&mut one, &mut hosted.rundown.model, false);
+        let mut tab_files = TabFiles::new();
+        let mut tabs = WorkspaceTabs::new(&mut tab_files, &mut hosted.rundown.model);
         files.open(
             &mut tabs,
             &*services.core.database,

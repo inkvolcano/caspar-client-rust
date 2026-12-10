@@ -6,7 +6,9 @@ use egui::{
     StrokeKind, Ui, UiBuilder, Vec2,
 };
 
-use super::{active_color, badge_text, channel_color, parse_color, rgba, EguiMeasure};
+use super::{
+    active_color, badge_text, bold_family, channel_color, chip, parse_color, rgba, EguiMeasure,
+};
 use crate::deps::{ConfigStore, ItemId, OpsEvent, PlayoutType, Rundown};
 use crate::simple_mode::{
     collect_invoke_buttons, grid_size, set_grid_size, CellKind, SimpleMode, BADGE_HEIGHT,
@@ -31,6 +33,11 @@ pub struct SimpleModePanel {
     pub grid: SimpleMode,
     /// Set when the rundown changed under the grid: rebuild before drawing.
     pub dirty: bool,
+    /// The height the theme forces on every `QPushButton` (its rule's
+    /// `min-height` = `max-height`, plus the border): the Flat theme makes a
+    /// key's Play / Stop / PVW / Next 16 px high whatever
+    /// `computeControlsHeight` asked for. `None` (Curve) keeps that height.
+    pub button_height: Option<f32>,
     last_viewport: (i32, i32),
     icon_edit: Option<(ItemId, String)>,
 }
@@ -214,9 +221,15 @@ impl SimpleModePanel {
 
         match &cell.kind {
             CellKind::Separator => {
-                if selected {
-                    painter.rect_stroke(rect, CornerRadius::same(8), stroke, StrokeKind::Inside);
-                }
+                // applySelectionStyles styles a heading like a key: the
+                // item's colour, its border, 8 px corners.
+                painter.rect(
+                    rect,
+                    CornerRadius::same(8),
+                    fill,
+                    stroke,
+                    StrokeKind::Inside,
+                );
                 let size = if d.simple.label_size > 0 {
                     d.simple.label_size
                 } else {
@@ -228,7 +241,7 @@ impl SimpleModePanel {
                         rect.center(),
                         Align2::CENTER_CENTER,
                         text,
-                        FontId::proportional(size as f32),
+                        FontId::new(size as f32, bold_family(ui.ctx())),
                         rgba(210, 210, 210, 210),
                     );
                 }
@@ -363,8 +376,13 @@ impl SimpleModePanel {
                 ui.scope_builder(UiBuilder::new().max_rect(body), |ui| {
                     ui.spacing_mut().item_spacing = Vec2::splat(CELL_SPACING as f32);
                     let controls = g.controls_height(r, item);
+                    let bold = bold_family(ui.ctx());
+                    // The height the buttons really get (see `button_height`).
+                    let shown = self.button_height.unwrap_or(controls as f32);
                     if controls > 0 {
                         ui.horizontal(|ui| {
+                            ui.spacing_mut().interact_size.y = shown;
+                            ui.spacing_mut().button_padding = Vec2::ZERO;
                             let mut list: Vec<(&str, Color32, PlayoutType)> = Vec::new();
                             if g.show_play_stop {
                                 list.push(("\u{25B6}", rgba(40, 100, 40, 230), PlayoutType::Play));
@@ -385,16 +403,20 @@ impl SimpleModePanel {
                                 } else {
                                     glyph
                                 };
+                                // Qt cuts a glyph taller than its button.
+                                let size = size.min(shown - 2.0).max(8.0);
                                 if ui
                                     .add_sized(
-                                        Vec2::new(w, controls as f32),
+                                        Vec2::new(w, shown),
                                         Button::new(
                                             RichText::new(text)
                                                 .size(size)
-                                                .strong()
+                                                .family(bold.clone())
                                                 .color(Color32::WHITE),
                                         )
-                                        .fill(colour),
+                                        .fill(colour)
+                                        .corner_radius(4.0)
+                                        .min_size(Vec2::new(0.0, shown)),
                                     )
                                     .clicked()
                                 {
@@ -403,30 +425,49 @@ impl SimpleModePanel {
                             }
                         });
                     }
-                    ui.add_sized(
+                    chip(
+                        ui,
                         Vec2::new(body.width(), BADGE_HEIGHT as f32),
-                        Button::new(
-                            RichText::new(badge_text(d.base_channel, d.videolayer))
-                                .size(10.0)
-                                .strong()
-                                .color(Color32::WHITE),
-                        )
-                        .fill(channel_color(d.base_channel))
-                        .sense(Sense::hover()),
+                        channel_color(d.base_channel),
+                        &badge_text(d.base_channel, d.videolayer),
+                        10.0,
+                        Color32::WHITE,
                     );
+                    // The icon and label sit in the middle of what the
+                    // controls, badge and invoke buttons leave (the cell's two
+                    // centring stretches).
+                    let invokes = collect_invoke_buttons(r, item).len() as f32;
+                    let below = invokes * (22.0 + CELL_SPACING as f32);
+                    let size = if d.simple.label_size > 0 {
+                        d.simple.label_size
+                    } else {
+                        13
+                    } as f32;
+                    let mut content = ui
+                        .painter()
+                        .layout(
+                            label.clone(),
+                            FontId::new(size, bold.clone()),
+                            Color32::WHITE,
+                            body.width(),
+                        )
+                        .size()
+                        .y;
+                    if !d.simple.icon.is_empty() {
+                        content += 36.0 + CELL_SPACING as f32;
+                    }
+                    let free = ui.available_height() - below - content;
+                    if free > 0.0 && !SimpleMode::is_dropdown(r, item) {
+                        ui.add_space(free / 2.0);
+                    }
                     ui.vertical_centered(|ui| {
                         if !d.simple.icon.is_empty() {
                             ui.label(RichText::new(&d.simple.icon).size(26.0));
                         }
-                        let size = if d.simple.label_size > 0 {
-                            d.simple.label_size
-                        } else {
-                            13
-                        };
                         ui.label(
                             RichText::new(&label)
-                                .size(size as f32)
-                                .strong()
+                                .size(size)
+                                .family(bold.clone())
                                 .color(Color32::WHITE),
                         );
                         if SimpleMode::is_dropdown(r, item) {
@@ -446,6 +487,9 @@ impl SimpleModePanel {
                             }
                         }
                     });
+                    if free > 0.0 && !SimpleMode::is_dropdown(r, item) {
+                        ui.add_space(free / 2.0);
+                    }
                     for (i, invoke) in collect_invoke_buttons(r, item).iter().enumerate() {
                         if ui
                             .add_sized(
