@@ -64,8 +64,6 @@ raw-window-handle = { workspace = true, optional = true }
 caspar-updater = { path = "../caspar-updater", features = ["ui"] }
 
 [dev-dependencies]
-# host/triggers.rs tests use its MockRundown and MockDevices.
-caspar-ops = { path = "../caspar-ops", features = ["mock"] }
 tempfile = { workspace = true }
 # tests/template_push_settings.rs reuses caspar-updater's mock GitHub.
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
@@ -79,7 +77,8 @@ tokio = { workspace = true, features = ["rt", "rt-multi-thread", "sync", "time",
 # tests/panel_panic_during_autoplay.rs
 caspar-onair = { path = "../caspar-onair" }
 caspar-playout = { path = "../caspar-playout" }
-# tests/locale_time.rs: the oracle's zones, its gzipped golden, MockRundown.
+# tests/locale_time.rs: the oracle's zones, its gzipped golden, MockRundown
+# (also host/triggers.rs tests).
 chrono-tz = { workspace = true }
 flate2 = { workspace = true }
 caspar-ops = { path = "../caspar-ops", features = ["mock"] }
