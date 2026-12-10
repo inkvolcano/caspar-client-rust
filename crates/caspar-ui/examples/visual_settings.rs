@@ -75,7 +75,7 @@ impl Devices for DbDevices {
 enum Child {
     Device(DeviceDialog),
     Osc(OscOutputDialog),
-    Config(ServerConfigWindow, DbDevices),
+    Config(Box<ServerConfigWindow>, DbDevices),
     Preset(PresetDialog),
 }
 
@@ -137,7 +137,7 @@ impl Capture {
                 let host = ShellServerHost::new(Arc::new(System), self.runtime.handle().clone());
                 let window = ServerConfigWindow::open(&server, &devices, host);
                 self.window_id = egui::Id::unique("server-config-window");
-                self.child = Some(Child::Config(window, devices));
+                self.child = Some(Child::Config(Box::new(window), devices));
             }
             View::Preset => {
                 let mut dialog = PresetDialog::new();

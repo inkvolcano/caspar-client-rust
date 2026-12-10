@@ -32,7 +32,7 @@ ticks 2
 move 200 150
 ticks 3
 
-# The margin is 16 px: 284 is outside it (299 - 284 = 15 < 16 is inside).
+# The margin is 16 px: 283 is outside it (299 - 283 = 16), 284 inside (15 < 16).
 case margin-edges rows=100 row=30 size=400x300 scroll=100
 enter 200 283
 ticks 5

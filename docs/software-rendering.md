@@ -91,5 +91,5 @@ __EGL_VENDOR_LIBRARY_DIRS=/nonexistent \
   hardware: `docs/testing/windows.md` has the manual check.
 - macOS always has Metal; glow works there through Apple's OpenGL 4.1, so the
   fallback is not expected to run.
-- wgpu's Direct3D 12 build needs `windows` 0.62 under `gpu-allocator` in
-  `Cargo.lock`; see [dependencies.md](dependencies.md).
+- wgpu's Direct3D 12 build needs one `windows` version (0.62) in the tree;
+  see [dependencies.md](dependencies.md).

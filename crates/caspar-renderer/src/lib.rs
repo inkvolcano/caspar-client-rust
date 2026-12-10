@@ -39,7 +39,6 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use eframe::egui_wgpu::{WgpuConfiguration, WgpuSetup};
-use eframe::wgpu;
 
 /// The environment variable that forces a renderer: `opengl`, `wgpu` or
 /// `auto` (the default), case ignored.

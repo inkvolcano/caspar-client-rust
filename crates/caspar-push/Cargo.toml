@@ -23,5 +23,4 @@ caspar-renderer = { path = "../caspar-renderer" }
 caspar-settings = { path = "../caspar-settings" }
 qtcompat = { path = "../qtcompat" }
 rfd = { workspace = true }
-sha1_smol = { workspace = true }
 ureq = "2"

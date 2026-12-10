@@ -522,7 +522,17 @@ impl DeviceDialog {
                 .spacing([8.0, 6.0])
                 .show(ui, |ui| {
                     let name_bad = form.name.is_empty() || !form.name_free(backend);
-                    if field(ui, "Name", &mut form.name, "", name_bad, false).changed() {
+                    // lineEditDeviceName has the focus when the dialog opens.
+                    if caspar_common::os_window::focus_on_open(field(
+                        ui,
+                        "Name",
+                        &mut form.name,
+                        "",
+                        name_bad,
+                        false,
+                    ))
+                    .changed()
+                    {
                         form.name = filter_name(&form.name);
                     }
                     let address_bad = form.address.is_empty() || !form.address_free(backend);
@@ -536,15 +546,19 @@ impl DeviceDialog {
                     );
                     ui.label("Port");
                     ui.horizontal(|ui| {
-                        ui.add(
-                            caspar_common::text_field::TextField::singleline(&mut form.port)
-                                .hint_text(DeviceForm::PORT_PLACEHOLDER)
-                                .desired_width(80.0),
-                        );
+                        // DeviceDialog.ui: the port is Qt::ClickFocus and Test
+                        // Connection Qt::NoFocus, so Tab passes over both.
+                        caspar_common::focus::click_focus(ui, |ui| {
+                            ui.add(
+                                caspar_common::text_field::TextField::singleline(&mut form.port)
+                                    .hint_text(DeviceForm::PORT_PLACEHOLDER)
+                                    .desired_width(80.0),
+                            )
+                        });
                         // toolButtonTestConnection: TestConnection.png, no text.
                         let look =
                             caspar_common::images::ToolButtonLook::from_visuals(ui.visuals());
-                        if caspar_common::images::tool_button(
+                        if caspar_common::images::no_focus_tool_button(
                             ui,
                             true,
                             egui::vec2(24.0, 22.0),
@@ -582,8 +596,8 @@ impl DeviceDialog {
                             )
                             .hint_text("Optional - path to template files"),
                         );
-                        if ui
-                            .button("...")
+                        // The browse buttons are Qt::NoFocus in DeviceDialog.ui.
+                        if caspar_common::focus::no_focus_button(ui, egui::Button::new("..."))
                             .on_hover_text("Browse for template folder")
                             .clicked()
                         {
@@ -597,8 +611,8 @@ impl DeviceDialog {
                             caspar_common::text_field::TextField::singleline(&mut form.media_path)
                                 .hint_text("Optional - path to media files"),
                         );
-                        if ui
-                            .button("...")
+                        // The browse buttons are Qt::NoFocus in DeviceDialog.ui.
+                        if caspar_common::focus::no_focus_button(ui, egui::Button::new("..."))
                             .on_hover_text("Browse for media folder")
                             .clicked()
                         {
@@ -642,8 +656,8 @@ impl DeviceDialog {
                             caspar_common::text_field::TextField::singleline(&mut form.server_path)
                                 .hint_text("Optional - casparcg.exe, or the folder holding it"),
                         );
-                        if ui
-                            .button("...")
+                        // The browse buttons are Qt::NoFocus in DeviceDialog.ui.
+                        if caspar_common::focus::no_focus_button(ui, egui::Button::new("..."))
                             .on_hover_text("Browse for server executable")
                             .clicked()
                         {
@@ -674,6 +688,7 @@ impl DeviceDialog {
     /// What the host's folder or file picker chose.
     /// The Browse buttons (`browseTemplatePath` and the others): the picker
     /// starts at what is typed, and a cancelled picker changes nothing.
+    /// Asked each frame until the picker answers.
     pub fn run_browse(&mut self, services: &mut dyn SettingsServices) {
         let chosen = match self.browse {
             None => return,
@@ -690,8 +705,9 @@ impl DeviceDialog {
             ),
         };
         match chosen {
-            Some(path) if !path.is_empty() => self.browsed(path),
-            _ => self.browse = None,
+            std::task::Poll::Pending => {}
+            std::task::Poll::Ready(Some(path)) if !path.is_empty() => self.browsed(path),
+            std::task::Poll::Ready(_) => self.browse = None,
         }
     }
 
@@ -754,7 +770,17 @@ impl OscOutputDialog {
                 .spacing([8.0, 6.0])
                 .show(ui, |ui| {
                     let name_bad = form.name.is_empty() || !form.name_free(backend);
-                    if field(ui, "Name", &mut form.name, "", name_bad, false).changed() {
+                    // lineEditDeviceName has the focus when the dialog opens.
+                    if caspar_common::os_window::focus_on_open(field(
+                        ui,
+                        "Name",
+                        &mut form.name,
+                        "",
+                        name_bad,
+                        false,
+                    ))
+                    .changed()
+                    {
                         form.name = filter_name(&form.name);
                     }
                     let address_bad = form.address.is_empty() || !form.address_free(backend);
@@ -766,14 +792,17 @@ impl OscOutputDialog {
                         address_bad,
                         false,
                     );
-                    field(
-                        ui,
-                        "Port",
-                        &mut form.port,
-                        OscOutputForm::PORT_PLACEHOLDER,
-                        false,
-                        false,
-                    );
+                    // OscOutputDialog.ui: the port is Qt::ClickFocus.
+                    caspar_common::focus::click_focus(ui, |ui| {
+                        field(
+                            ui,
+                            "Port",
+                            &mut form.port,
+                            OscOutputForm::PORT_PLACEHOLDER,
+                            false,
+                            false,
+                        )
+                    });
                     field(
                         ui,
                         "Description",
@@ -845,7 +874,9 @@ impl ImportDeviceDialog {
         if let Some(error) = &self.error {
             ui.label(error);
         }
-        egui::ScrollArea::vertical()
+        // treeWidgetDevice is one Tab stop with the focus when the dialog
+        // opens; its rows take clicks, not the focus.
+        let tree = egui::ScrollArea::vertical()
             .max_height(300.0)
             .show(ui, |ui| {
                 egui::Grid::new("import grid")
@@ -858,7 +889,10 @@ impl ImportDeviceDialog {
                         ui.end_row();
                         for (i, model) in self.models.iter().enumerate() {
                             server_icon(ui);
-                            let response = ui.selectable_label(self.selected[i], &model.name);
+                            let response = ui.add(
+                                egui::Button::selectable(self.selected[i], &model.name)
+                                    .sense(egui::Sense::CLICK),
+                            );
                             if response.clicked() {
                                 let extend = ui.input(|input| {
                                     input.modifiers.command || input.modifiers.shift
@@ -876,6 +910,12 @@ impl ImportDeviceDialog {
                         }
                     });
             });
+        caspar_common::os_window::focus_on_open(caspar_common::focus::tab_stop(
+            ui,
+            tree.inner_rect,
+            ui.scope_id().with("import-device-tree"),
+            "Servers",
+        ));
         match ok_row_keys(ui, true) {
             Some(true) => closed = Some(Closed::Accepted),
             Some(false) => closed = Some(Closed::Rejected),
@@ -1154,5 +1194,82 @@ mod tests {
         dialog.selected[2] = true;
         assert_eq!(dialog.chosen().len(), 1);
         assert_eq!(imported_model(&dialog.chosen()[0]).name, "Backup");
+    }
+}
+
+#[cfg(test)]
+mod tab_order_tests {
+    use super::*;
+    use crate::mock::{MemoryBackend, RecordingServices};
+
+    /// The Tab stops in the C++ dialogs (dialog_behaviour.golden): the
+    /// fields and check boxes only; OK and Cancel are `Qt::NoFocus`.
+    #[test]
+    fn server_dialog_tab_order_is_qts() {
+        let backend = MemoryBackend::new();
+        let mut services = RecordingServices::default();
+        let mut dialog = DeviceDialog::new(DeviceForm::default());
+        let ctx = egui::Context::default();
+        let chain = caspar_common::focus::tab_chain(
+            &ctx,
+            |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    dialog.ui(ui, &backend, &mut services);
+                });
+            },
+            40,
+        );
+        let f = "?";
+        assert_eq!(
+            chain,
+            [
+                f,
+                f,
+                f,
+                f,
+                f,
+                f,
+                f, // name, address, description, user, password, paths
+                "Preview on channel (requires restart)",
+                "Locked on channel",
+                "Shadow server",
+                f, // server path
+            ]
+        );
+    }
+
+    #[test]
+    fn osc_output_dialog_tab_order_is_qts() {
+        let backend = MemoryBackend::new();
+        let mut dialog = OscOutputDialog::new(OscOutputForm::default());
+        let ctx = egui::Context::default();
+        let chain = caspar_common::focus::tab_chain(
+            &ctx,
+            |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    dialog.ui(ui, &backend);
+                });
+            },
+            40,
+        );
+        // Name, address, description: the port is Qt::ClickFocus.
+        assert_eq!(chain, ["?", "?", "?"]);
+    }
+
+    #[test]
+    fn import_dialog_tab_order_is_qts() {
+        let mut dialog = ImportDeviceDialog::new("<servers></servers>");
+        let ctx = egui::Context::default();
+        let chain = caspar_common::focus::tab_chain(
+            &ctx,
+            |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    dialog.ui(ui);
+                });
+            },
+            40,
+        );
+        // The tree only, focused on open; OK is Qt::NoFocus.
+        assert_eq!(chain, ["Servers"]);
     }
 }

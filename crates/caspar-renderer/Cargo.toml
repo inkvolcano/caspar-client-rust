@@ -10,3 +10,16 @@ description = "Opens an eframe window with OpenGL, or with wgpu (down to a softw
 [dependencies]
 eframe = { workspace = true }
 log = { workspace = true }
+
+# Only each OS's own API, to keep the binary small (perf gate
+# client_binary_mib, docs/binary-size.md): eframe's `wgpu` feature would
+# also compile in OpenGL ES (the API that just failed), WebGPU and, on every
+# OS, Vulkan. egui-wgpu adds `std` and `wgsl` itself.
+[target.'cfg(windows)'.dependencies]
+wgpu = { version = "30", default-features = false, features = ["dx12"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+wgpu = { version = "30", default-features = false, features = ["metal"] }
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+wgpu = { version = "30", default-features = false, features = ["vulkan"] }

@@ -57,10 +57,10 @@ multiple-versions = "allow"
 wildcards = "allow"
 deny = [
     # wgpu is allowed again (item 247): caspar-renderer falls back to it where
-    # OpenGL cannot draw the window. It once failed to build on Windows (PR
-    # #25) because Cargo.lock gave gpu-allocator `windows` 0.54 (cpal's)
-    # instead of wgpu-hal's 0.62; the lock now pins gpu-allocator to 0.62,
-    # see docs/dependencies.md.
+    # OpenGL cannot draw the window, with only each OS's own API compiled in.
+    # It once failed to build on Windows (PR #25) because cpal 0.15 made
+    # Cargo give gpu-allocator `windows` 0.54; since cpal 0.18 (item 369)
+    # there is one `windows`, 0.62, and it builds.
     # The rewrite is pure Rust: no Qt bindings.
     { crate = "qmetaobject", reason = "no Qt in the Rust client" },
     { crate = "cxx-qt", reason = "no Qt in the Rust client" },
