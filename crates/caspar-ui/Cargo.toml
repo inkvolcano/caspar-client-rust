@@ -28,6 +28,8 @@ caspar-panel-action = { path = "../caspar-panel-action" }
 caspar-sheets = { path = "../caspar-sheets" }
 # AccessKit: screen readers (item 120, docs/accessibility.md).
 eframe = { workspace = true, features = ["accesskit"] }
+# Colour emoji from the system emoji font, like Qt's font fallback.
+fontique = { workspace = true }
 caspar-panel-ndi = { path = "../caspar-panel-ndi" }
 qtcompat = { path = "../qtcompat" }
 egui_extras = { version = "0.38", default-features = false, features = ["image"] }
@@ -64,6 +66,8 @@ caspar-updater = { path = "../caspar-updater", features = ["ui"] }
 if-addrs = "0.16"
 
 [dev-dependencies]
+# src/row_text_oracle.rs reads patterns in tests/golden/row_text.known.
+regex = { workspace = true }
 tempfile = { workspace = true }
 # tests/settings_misc.rs checks Generate makes a v4 UUID.
 uuid = { workspace = true }
@@ -90,6 +94,8 @@ egui_kittest = { version = "0.38", default-features = false, features = ["eframe
 # `system_fonts` feature), installed by hand in a headless context.
 egui_system_font_provider = "0.38"
 rusqlite = { workspace = true }
+# examples/stress_show.rs
+caspar-perf = { path = "../caspar-perf" }
 
 # Only an example names it; in the library it turns on the PNG/JPEG/BMP/GIF
 # decoders behind egui_extras' image loaders.

@@ -240,14 +240,20 @@ MIXER 1 CLEAR
 == select 10
 == key F3
 == key F2
+gpo: 01
+gpo: 00
 == key F4
 == key F4
 == key F5
 == key F6
+gpo: 01
+gpo: 00
 == key F7
 == key F8
 == key F1
 == key shift+F2
+gpo: 01
+gpo: 00
 == key F10
 == key F11
 == key F12
@@ -1225,14 +1231,20 @@ MIXER 1 CLEAR
 == select 10
 == pulse 4
 == pulse 1
+gpo: 01
+gpo: 00
 == pulse 3
 == pulse 3
 == pulse 5
 == pulse 6
+gpo: 01
+gpo: 00
 == pulse 7
 == pulse 8
 == pulse 0
 == pulse 2
+gpo: 01
+gpo: 00
 == pulse 9
 == pulse 10
 == pulse 11
@@ -2210,14 +2222,20 @@ MIXER 1 CLEAR
 == select 10
 == osc /control/load 1
 == osc /control/play 1
+gpo: 01
+gpo: 00
 == osc /control/pause 1
 == osc /control/pause 1
 == osc /control/next 1
 == osc /control/update 1
+gpo: 01
+gpo: 00
 == osc /control/invoke 1
 == osc /control/preview 1
 == osc /control/stop 1
 == osc /control/playnow 1
+gpo: 01
+gpo: 00
 == osc /control/clear 1
 == osc /control/clearvideolayer 1
 == osc /control/clearchannel 1

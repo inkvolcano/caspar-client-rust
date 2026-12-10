@@ -1,12 +1,14 @@
 # The gateway and group show (work item 221): what capture.py plays against
-# the C++ client with SHOW=gateways and caspar-e2e's onair_smoke.rs plays
+# the C++ client (`--name gateways`) and caspar-e2e's onair_smoke.rs plays
 # against the Rust one. Steps as in smoke.scenario, plus:
 #   wait <ms>   nothing for that long, while timers run
 # The rundown opens with its first row selected. Groups are collapsed, so
 # Down moves from group to group.
 
-# Autoplay chain: Opener (50 frames, AutoPlay) hands over to the autoplay
-# gateway, which carries the chain past Skipped to the row after its exit.
+# Autoplay chain: Opener is a still with AutoPlay and 50 frames. Against the
+# fake server the C++ client does not hand over (nothing during the wait), so
+# this leg only checks that neither client sends anything more. The autoplay
+# gateway's hand-over itself is checked in Rust only (tests/gateways.rs).
 key F2
 wait 2500
 # The autoplay gateway played by hand moves the selection to its exit.
@@ -42,7 +44,8 @@ key F2
 key Down
 key F2
 key F1
-# Chain: an AutoPlay group whose first row hands over to a gateway inside it.
+# Chain: an AutoPlay group with a gateway inside. Play sends every row at
+# once; as above, nothing hands over during the wait against the fake server.
 key Down
 key F2
 wait 2500
