@@ -65,6 +65,8 @@ Severity:
 | 46 | Time triggers | Degraded | A "Fire at" time inside the skipped spring hour does not fire that night (kept in the port) | a Fire at time inside the hour the clock skips |
 | 47 | Versions | Minor | Rundown versions saved in the repeated autumn hour are ordered by wall clock, so Keep N can delete the version just saved | saves in the hour the clock shows twice |
 | 37 | DB | Minor | Reopening a rundown already in Open Recent logs a critical SQL error every time | daily use: any recent rundown opened again |
+| 51 | Activity | Minor | "No Activity" stays on screen above the rows that are playing | playing anything after a start or a clear |
+| 52 | Duration | Degraded | The Duration (iNews) counter never counts down; its total reads `:00` | any item with a duration |
 
 ## 1. AMCP: the client goes deaf to a server after a `400` reply
 
@@ -732,6 +734,37 @@ Severity:
 - **Rust:** never reads past the datagram; a blob past the end makes any
   later argument with data fail as "arguments exceed message size". Found by
   the differential test (item 167).
+
+## 51. Activity: "No Activity" stays above the rows that are playing
+
+- **Where:** `ActivityPanelWidget::channelActivity` and `playbackProgress`
+  add rows without calling `updateNoActivityLabel`; only removing a row, the
+  setup and the menu's show/hide call it.
+- **Effect:** after a start or after the last row went away, the grey
+  "No Activity" line stays at the top of the panel while items play under it,
+  until a row is removed.
+- **Reproduce:** `tests/visual/status/run.sh` (fixture `activity`): the C++
+  capture shows "No Activity" above three rows.
+- **Fix in C++:** call `updateNoActivityLabel()` at the end of both
+  handlers.
+- **Rust:** the label shows only while there are no rows
+  (`ActivityModel::shows_no_activity`). Listed in `docs/visual/status.md`.
+
+## 52. Duration: the counter never counts down
+
+- **Where:** `DurationWidget::durationChanged` sets its start with
+  `QTime::fromString("00:00:00:00")` (or `"00:00:00.00"`). The default
+  `Qt::TextDate` format is `HH:mm:ss`, so the time is invalid, every
+  `addMSecs` on it stays invalid, and `Timecode::fromTime` of it gives
+  `":00"`.
+- **Effect:** the Duration (iNews) panel's LCD stays at zero, the progress
+  bar runs, and the total under it reads `:00` instead of the item's length.
+- **Reproduce:** `tests/visual/status/run.sh` (fixture `duration`, a
+  1 min 23 s item); the oracle's log prints
+  `DurationWidget::durationChanged :00`.
+- **Fix in C++:** start from `QTime(0, 0)`.
+- **Rust:** counts down from the duration and shows the total
+  (`caspar_panel_status::duration`).
 
 ## Kept up to date
 
