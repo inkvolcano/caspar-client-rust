@@ -375,7 +375,12 @@ fn every_crate_uses_qt_tooltips_and_scroll_bars() {
             if !name.ends_with(".rs") {
                 continue;
             }
-            let text = std::fs::read_to_string(&path).unwrap();
+            let whole = std::fs::read_to_string(&path).unwrap();
+            // A source's own unit tests may drive egui directly too (the
+            // tooltip timing tests check egui's own tip clock).
+            let text = whole
+                .split_once("#[cfg(test)]\nmod tests {")
+                .map_or(whole.as_str(), |(code, _)| code);
             for needle in [
                 ".on_hover_text(",
                 ".on_disabled_hover_text(",
@@ -387,7 +392,7 @@ fn every_crate_uses_qt_tooltips_and_scroll_bars() {
                 }
             }
             // a ScrollArea chain ending in an egui show
-            let mut rest = text.as_str();
+            let mut rest = text;
             while let Some(at) = rest.find("ScrollArea::") {
                 rest = &rest[at + 12..];
                 let end = rest.find(['{', ';']).unwrap_or(rest.len());

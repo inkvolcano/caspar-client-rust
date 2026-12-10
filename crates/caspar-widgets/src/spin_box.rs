@@ -46,6 +46,7 @@ pub struct SpinBox<'a> {
     width: Option<f32>,
     border: Option<egui::Color32>,
     special: Option<String>,
+    wheel_needs_focus: bool,
 }
 
 impl<'a> SpinBox<'a> {
@@ -69,7 +70,17 @@ impl<'a> SpinBox<'a> {
             width: None,
             border: None,
             special: None,
+            wheel_needs_focus: false,
         }
+    }
+
+    /// The original's `WheelGuard`: the wheel changes the box only once it
+    /// has the focus (a click); before that the wheel scrolls what the box
+    /// sits in. The Inspector, the Simple Inspector and Simple Mode's grid
+    /// boxes have it; every other `QSpinBox` takes the wheel on hover.
+    pub fn wheel_needs_focus(mut self, needs: bool) -> Self {
+        self.wheel_needs_focus = needs;
+        self
     }
 
     /// `setRange`.
@@ -321,7 +332,7 @@ impl Widget for SpinBox<'_> {
                 }
             }
         }
-        if enabled && ui.rect_contains_pointer(rect) {
+        if enabled && ui.rect_contains_pointer(rect) && (focused || !self.wheel_needs_focus) {
             // QAbstractSpinBox::wheelEvent: the angle delta adds up and the
             // box steps once per whole notch (120 units), keeping the rest,
             // so touchpads and smooth wheels step as a notched wheel does.

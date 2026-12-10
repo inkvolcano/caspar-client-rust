@@ -406,6 +406,7 @@ pub fn spin(
     let response = ui.add_enabled(
         enabled,
         caspar_widgets::SpinBox::new(value)
+            .wheel_needs_focus(true)
             .range(min..=max)
             .suffix(suffix),
     );
@@ -426,7 +427,9 @@ pub fn spin_named(
     let response = ui
         .add_enabled(
             enabled,
-            caspar_widgets::SpinBox::new(value).range(min..=max),
+            caspar_widgets::SpinBox::new(value)
+                .wheel_needs_focus(true)
+                .range(min..=max),
         )
         .accessible_name(name);
     probe(ui, &response);
@@ -445,6 +448,7 @@ pub fn spin_prefixed(
     let response = ui.add_enabled(
         enabled,
         caspar_widgets::SpinBox::new(value)
+            .wheel_needs_focus(true)
             .range(min..=max)
             .prefix(prefix),
     );
@@ -464,6 +468,7 @@ pub fn double_spin(
 ) -> bool {
     let response = ui.add(
         caspar_widgets::SpinBox::new(value)
+            .wheel_needs_focus(true)
             .range(min..=max)
             .step(step)
             .decimals(decimals)

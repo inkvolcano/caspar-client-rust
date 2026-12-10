@@ -14,6 +14,12 @@ pub struct UndoStep<S> {
     pub before: S,
     /// The state after it.
     pub after: S,
+    /// Who each row of `before` is, in document order: a key that stays
+    /// with a row while it lives and across Undo/Redo, so a restore can tell
+    /// which new row is which old one. Empty when not known.
+    pub before_keys: Vec<u64>,
+    /// The same for `after`.
+    pub after_keys: Vec<u64>,
 }
 
 /// `QUndoStack`, for the parts the rundown uses.
@@ -137,6 +143,26 @@ impl<S> UndoStack<S> {
         Some(&self.steps[self.index - 1].after)
     }
 
+    /// [`UndoStack::undo`], with the row keys of the state to restore.
+    pub fn undo_keyed(&mut self) -> Option<(&S, &[u64])> {
+        if self.index == 0 {
+            return None;
+        }
+        self.index -= 1;
+        let step = &self.steps[self.index];
+        Some((&step.before, &step.before_keys))
+    }
+
+    /// [`UndoStack::redo`], with the row keys of the state to restore.
+    pub fn redo_keyed(&mut self) -> Option<(&S, &[u64])> {
+        if self.index >= self.steps.len() {
+            return None;
+        }
+        self.index += 1;
+        let step = &self.steps[self.index - 1];
+        Some((&step.after, &step.after_keys))
+    }
+
     /// Removes everything.
     pub fn clear(&mut self) {
         self.steps.clear();
@@ -153,6 +179,8 @@ mod tests {
             description: description.to_string(),
             before,
             after,
+            before_keys: Vec::new(),
+            after_keys: Vec::new(),
         }
     }
 

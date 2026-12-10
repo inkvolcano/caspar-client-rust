@@ -154,6 +154,14 @@ element, checks repeated attributes after the whole tag, and words the `<`,
   `<img>` tips (reference pictures, hover notes) are laid out by their own
   contents inside Qt's frame. <!-- difference: common/qt-chrome-rich-tip-wrap (no test: only picture tips are rich in the client) -->
 
+## Wayland window frame (`src/wayland_frame.rs`; item 390)
+
+- **A right click on the drawn title bar opens no window menu.** Qt's
+  bradient frame asks the compositor for its window menu
+  (`xdg_toplevel.show_window_menu`); egui has no viewport command for it,
+  so the click does nothing. Moving, resizing and the three buttons behave
+  as Qt's. <!-- difference: common/right-click-drawn-title-bar-opens -->
+
 ## Mnemonics (`mnemonic`, item 422)
 
 Checked by `oracle/mnemonics/build.sh` (Qt 6.4.2, mnemonics on and off);

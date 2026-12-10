@@ -339,7 +339,7 @@ impl SimpleModePanel {
                     acts.push(Act::Select(item));
                 }
                 response.context_menu(|ui| {
-                    ui.menu_button("Label Size", |ui| {
+                    caspar_common::menu::menu_button(ui, "Label Size", |ui| {
                         for (name, value) in LABEL_SIZES {
                             if caspar_common::menu::check_entry(
                                 ui,
@@ -354,8 +354,8 @@ impl SimpleModePanel {
                             }
                         }
                     });
-                    ui.menu_button("Button Size", |ui| {
-                        ui.menu_button("Width", |ui| {
+                    caspar_common::menu::menu_button(ui, "Button Size", |ui| {
+                        caspar_common::menu::menu_button(ui, "Width", |ui| {
                             for (name, value) in WIDTHS {
                                 if caspar_common::menu::check_entry(
                                     ui,
@@ -370,7 +370,7 @@ impl SimpleModePanel {
                                 }
                             }
                         });
-                        ui.menu_button("Height", |ui| {
+                        caspar_common::menu::menu_button(ui, "Height", |ui| {
                             for (name, value) in HEIGHTS {
                                 if caspar_common::menu::check_entry(
                                     ui,
@@ -558,7 +558,11 @@ impl SimpleModePanel {
                     .color(rgba(170, 170, 170, 200)),
             );
             let c = ui
-                .add(caspar_widgets::SpinBox::new(&mut columns).range(1..=12))
+                .add(
+                    caspar_widgets::SpinBox::new(&mut columns)
+                        .wheel_needs_focus(true)
+                        .range(1..=12),
+                )
                 .qt_tip("Columns");
             ui.label(
                 RichText::new("\u{d7}")
@@ -566,7 +570,11 @@ impl SimpleModePanel {
                     .color(rgba(170, 170, 170, 200)),
             );
             let r = ui
-                .add(caspar_widgets::SpinBox::new(&mut rows).range(1..=12))
+                .add(
+                    caspar_widgets::SpinBox::new(&mut rows)
+                        .wheel_needs_focus(true)
+                        .range(1..=12),
+                )
                 .qt_tip("Rows");
             if c.changed() || r.changed() {
                 set_grid_size(cx.config, columns, rows);
