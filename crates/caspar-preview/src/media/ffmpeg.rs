@@ -17,10 +17,11 @@ use super::{
     pam, AudioDecode, AudioDecodeEvent, AudioTrack, FilePlayer, Frame, MediaBackend, MediaStatus,
     PlaybackState, PlayerEvent, StreamOptions, StreamPlayer,
 };
+use caspar_common::child_process::TrackedChild;
 use std::io::{BufReader, Read, Write};
 use std::net::UdpSocket;
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -33,7 +34,9 @@ const PREVIEW_MAX_WIDTH: u32 = 960;
 /// Where the two programs are.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FfmpegBackend {
+    /// The `ffmpeg` executable.
     pub ffmpeg: PathBuf,
+    /// The `ffprobe` executable.
     pub ffprobe: PathBuf,
 }
 
@@ -158,26 +161,37 @@ fn log_level(vlc_verbose: &str) -> &'static str {
 // ---- ffprobe -----------------------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq, Default)]
+/// What `ffprobe` says about a file.
 pub struct Probe {
+    /// Length in milliseconds.
     pub duration_ms: i64,
+    /// Whether it has a video stream.
     pub has_video: bool,
+    /// The picture's width.
     pub width: u32,
+    /// The picture's height.
     pub height: u32,
     /// Pictures a second, 0 when unknown.
     pub frame_rate: f64,
+    /// Its first audio stream, if any.
     pub audio: Option<AudioStream>,
     /// The container's own start time: the first timestamp is not always zero.
     pub start_ms: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
+/// An audio stream.
 pub struct AudioStream {
+    /// Sample rate.
     pub sample_rate: u32,
+    /// Channels.
     pub channels: u16,
+    /// Where it starts, in milliseconds.
     pub start_ms: i64,
 }
 
 impl Probe {
+    /// Reads `ffprobe -print_format json` output.
     pub fn from_json(json: &str) -> Result<Probe, String> {
         let value: serde_json::Value = serde_json::from_str(json)
             .map_err(|e| format!("ffprobe's answer could not be read: {e}"))?;
@@ -243,22 +257,18 @@ fn rational(text: &str) -> Option<f64> {
 
 // ---- A child process that is killed when it is let go ------------------------
 
+/// A decoder program. It is killed and waited for when let go, and also by
+/// the client's shutdown ([`caspar_common::child_process::kill_all`]) when a
+/// reader thread still holds it as the client quits.
 struct Process {
-    child: Child,
+    child: TrackedChild,
 }
 
 impl Process {
     fn spawn(mut command: Command) -> std::io::Result<Self> {
         Ok(Self {
-            child: command.spawn()?,
+            child: TrackedChild::spawn(&mut command, false)?,
         })
-    }
-}
-
-impl Drop for Process {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
     }
 }
 
@@ -291,6 +301,7 @@ struct StreamShared {
     last_picture: Mutex<Option<Instant>>,
 }
 
+/// A stream played through `ffmpeg`.
 pub struct FfmpegStreamPlayer {
     shared: Arc<StreamShared>,
     seen: u64,
@@ -399,8 +410,8 @@ struct Fed {
 impl Fed {
     fn start(command: Command) -> std::io::Result<(Self, std::process::ChildStdout)> {
         let mut process = Process::spawn(command)?;
-        let stdin = process.child.stdin.take().expect("stdin was piped");
-        let stdout = process.child.stdout.take().expect("stdout was piped");
+        let stdin = process.child.take_stdin().expect("stdin was piped");
+        let stdout = process.child.take_stdout().expect("stdout was piped");
         let (feed, queue) = mpsc::sync_channel::<Arc<[u8]>>(512);
         std::thread::Builder::new()
             .name("LiveStreamFeed".to_string())
@@ -693,6 +704,7 @@ impl Drop for Decode {
     }
 }
 
+/// A file played through `ffmpeg`.
 pub struct FfmpegFilePlayer {
     backend: FfmpegBackend,
     path: PathBuf,
@@ -801,7 +813,7 @@ impl FfmpegFilePlayer {
                 .stderr(Stdio::null());
             match Process::spawn(c) {
                 Ok(mut process) => {
-                    let stdout = process.child.stdout.take().expect("stdout was piped");
+                    let stdout = process.child.take_stdout().expect("stdout was piped");
                     let (for_reader, clock) = (pictures.clone(), self.clock.clone());
                     let rate = if probe.frame_rate > 0.0 {
                         probe.frame_rate
@@ -859,7 +871,7 @@ impl FfmpegFilePlayer {
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
         let mut process = Process::spawn(c).ok()?;
-        let stdout = process.child.stdout.take().expect("stdout was piped");
+        let stdout = process.child.take_stdout().expect("stdout was piped");
         let (cancel, clock) = (pictures.clone(), self.clock.clone());
         std::thread::Builder::new()
             .name("PreviewAudio".to_string())
@@ -1101,6 +1113,7 @@ fn play_file_audio(
 
 // ---- A file's audio, for the meters ---------------------------------------------
 
+/// A file's audio decoded through `ffmpeg`, for the meters.
 pub struct FfmpegAudioDecode {
     events: mpsc::Receiver<AudioDecodeEvent>,
     cancel: Arc<AtomicBool>,
@@ -1193,7 +1206,7 @@ fn decode_levels(
             return;
         }
     };
-    let mut stdout = process.child.stdout.take().expect("stdout was piped");
+    let mut stdout = process.child.take_stdout().expect("stdout was piped");
 
     let frame_bytes = stream.channels as usize * 4;
     // A tenth of a second a buffer.

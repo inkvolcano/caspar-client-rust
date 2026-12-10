@@ -28,6 +28,7 @@ pub const TAB: TabId = TabId(1);
 /// The path a never saved rundown shows (`Rundown::DEFAULT_NAME`).
 pub const NEW_RUNDOWN: &str = "New Rundown";
 
+/// The rundown panel's view model over a `caspar_rundown::Rundown` of basic commands.
 pub struct CoreRundownVm {
     rundown: Rundown<BasicCommand>,
     /// The row colours. The real commands carry their colour; BasicCommand
@@ -61,6 +62,7 @@ impl Default for CoreRundownVm {
 }
 
 impl CoreRundownVm {
+    /// A view model over `rundown`.
     pub fn new(rundown: Rundown<BasicCommand>) -> Self {
         let mut vm = CoreRundownVm {
             rundown,
@@ -136,6 +138,7 @@ impl CoreRundownVm {
         vm
     }
 
+    /// The rundown.
     pub fn rundown(&self) -> &Rundown<BasicCommand> {
         &self.rundown
     }
@@ -166,26 +169,58 @@ impl CoreRundownVm {
         r
     }
 
+    /// The rundown's path or URL; [`NEW_RUNDOWN`] while it has no file.
+    pub fn path(&self) -> &str {
+        &self.path
+    }
+
+    /// `ActiveRundownChangedEvent`: the tab now belongs to this path.
+    pub fn set_path(&mut self, path: &str) {
+        self.path = path.to_string();
+        self.rebuild();
+    }
+
     /// The row's colour as the rundown XML writes it, if it has one.
     pub fn color(&self, id: ItemId) -> Option<&str> {
         self.colors.get(&id).map(String::as_str)
     }
 
-    /// The open rundown's file, or [`NEW_RUNDOWN`].
-    pub fn path(&self) -> &str {
-        &self.path
+    /// The timing bar's hard out; empty when not set.
+    pub fn hard_out(&self) -> &str {
+        &self.hard_out
     }
 
+    /// Sets the hard-out time shown in the rundown.
+    pub fn set_hard_out(&mut self, hard_out: &str) {
+        self.hard_out = hard_out.to_string();
+        self.rebuild();
+    }
+
+    /// A new, empty rundown in place of this one (the tab closed and a new
+    /// one made): no rows, no file, no lock, nothing from the repository.
+    pub fn reset(&mut self) {
+        let recent = std::mem::take(&mut self.view.recent);
+        let (compact_view, settings) = (self.compact_view, self.settings.clone());
+        *self = CoreRundownVm::default();
+        self.compact_view = compact_view;
+        self.settings = settings;
+        self.view.recent = recent;
+        self.rebuild();
+    }
+
+    /// Sets a row's colour.
     pub fn set_color(&mut self, id: ItemId, color: &str) {
         self.colors.insert(id, color.to_string());
         self.rebuild();
     }
 
+    /// Turns compact view on or off.
     pub fn set_compact_view(&mut self, on: bool) {
         self.compact_view = on;
         self.rebuild();
     }
 
+    /// Sets the display settings.
     pub fn set_settings(&mut self, settings: DisplaySettings) {
         self.settings = settings;
         self.rebuild();
@@ -197,6 +232,7 @@ impl CoreRundownVm {
         self.library_drop = (channel, videolayer);
     }
 
+    /// Sets the Open Recent list.
     pub fn set_recent(&mut self, recent: Vec<String>) {
         self.view.recent = recent;
     }
@@ -499,6 +535,24 @@ impl CoreRundownVm {
             MenuCommand::InsertRepositoryChanges => self
                 .shell_commands
                 .push(crate::menu::Command::InsertRepositoryChanges),
+            // The rundown's own File entries are the window's.
+            MenuCommand::New => self.shell_commands.push(crate::menu::Command::NewRundown),
+            MenuCommand::Open => self.shell_commands.push(crate::menu::Command::OpenRundown),
+            MenuCommand::OpenRecent(path) => {
+                if let Some(i) = self.view.recent.iter().position(|p| *p == path) {
+                    self.shell_commands
+                        .push(crate::menu::Command::OpenRecent(i));
+                }
+            }
+            MenuCommand::ClearRecent => self
+                .shell_commands
+                .push(crate::menu::Command::ClearOpenRecent),
+            MenuCommand::Save => self.shell_commands.push(crate::menu::Command::Save),
+            MenuCommand::SaveAs => self.shell_commands.push(crate::menu::Command::SaveAs),
+            MenuCommand::Reload => self
+                .shell_commands
+                .push(crate::menu::Command::ReloadRundown),
+            MenuCommand::Close => self.shell_commands.push(crate::menu::Command::CloseRundown),
             other => self.waits(&format!("{other:?}")),
         }
     }
@@ -925,10 +979,35 @@ mod tests {
     #[test]
     fn what_is_not_ported_yet_says_so() {
         let mut vm = CoreRundownVm::default();
-        vm.apply(RundownAction::Rundown(MenuCommand::Save));
+        vm.apply(RundownAction::Rundown(MenuCommand::SplitHorizontal));
         let messages = vm.take_messages();
         assert_eq!(messages.len(), 1);
-        assert!(messages[0].starts_with("Save"));
+        assert!(messages[0].starts_with("SplitHorizontal"));
+        assert!(vm.take_messages().is_empty());
+    }
+
+    #[test]
+    fn the_rundown_file_entries_are_the_windows() {
+        let mut vm = CoreRundownVm::default();
+        vm.set_recent(vec!["/a.xml".into(), "/b.xml".into()]);
+        for command in [
+            MenuCommand::Save,
+            MenuCommand::SaveAs,
+            MenuCommand::OpenRecent("/b.xml".into()),
+            MenuCommand::Close,
+        ] {
+            vm.apply(RundownAction::Rundown(command));
+        }
+        use crate::menu::Command;
+        assert_eq!(
+            vm.take_shell_commands(),
+            [
+                Command::Save,
+                Command::SaveAs,
+                Command::OpenRecent(1),
+                Command::CloseRundown
+            ]
+        );
         assert!(vm.take_messages().is_empty());
     }
 }

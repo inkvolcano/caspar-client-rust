@@ -4,12 +4,37 @@
 //! A lookup blocks, and the original calls this for every OSC filter it
 //! builds, so the answer is kept for as long as the address is the same, and a
 //! failure is remembered for thirty seconds before it is tried again.
+//!
+//! [`SharedResolver`] is what the client holds: the same rules, with the
+//! lookup on a thread of its own that the caller waits for at most
+//! [`LOOKUP_BUDGET`]. The original waited on the GUI thread for as long as
+//! the resolver took, which for a name whose DNS server stopped answering is
+//! several seconds per call, for every item that builds a filter.
 
 use std::net::{IpAddr, ToSocketAddrs};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 /// How long a failed lookup is remembered before it is tried again.
 pub const FAILURE_RETRY: Duration = Duration::from_secs(30);
+
+/// The longest [`SharedResolver::resolve`] waits for a lookup. One that takes
+/// longer goes on in the background and its answer is kept for the next call.
+pub const LOOKUP_BUDGET: Duration = Duration::from_millis(250);
+
+/// A blocking lookup of a name's first address.
+pub type BlockingLookup = Arc<dyn Fn(&str) -> Option<IpAddr> + Send + Sync>;
+
+/// The system's resolver (`getaddrinfo`), first address.
+pub fn system_blocking_lookup() -> BlockingLookup {
+    Arc::new(|name: &str| {
+        (name, 0)
+            .to_socket_addrs()
+            .ok()
+            .and_then(|mut addrs| addrs.next())
+            .map(|a| a.ip())
+    })
+}
 
 /// Resolves a server's address, remembering the last answer.
 #[derive(Debug, Default)]
@@ -28,42 +53,35 @@ impl Resolver {
 
     /// The address as an IP, or empty when it does not resolve.
     pub fn resolve(&mut self, address: &str) -> String {
-        self.resolve_with(address, Instant::now(), |name| {
-            (name, 0)
-                .to_socket_addrs()
-                .ok()
-                .and_then(|mut addrs| addrs.next())
-                .map(|a| a.ip())
-        })
+        let lookup = system_blocking_lookup();
+        self.resolve_with(address, Instant::now(), |name| lookup(name))
     }
 
-    /// [`Resolver::resolve`] with the clock and the lookup given, for tests.
-    pub fn resolve_with(
-        &mut self,
-        address: &str,
-        now: Instant,
-        lookup: impl FnOnce(&str) -> Option<IpAddr>,
-    ) -> String {
+    /// The answer without a lookup: `Some` when the address is an IP, or the
+    /// name's answer (or a recent failure, as empty) is kept.
+    pub fn known(&self, address: &str, now: Instant) -> Option<String> {
         if address == "localhost" {
-            return "127.0.0.1".to_string();
+            return Some("127.0.0.1".to_string());
         }
-        // QHostAddress(address).isNull(): 127.1, padded and scoped forms count
-        // as addresses and come back as given, as the original returns them.
         if qtcompat::ip::is_host_address(address) {
-            return address.to_string();
+            return Some(address.to_string());
         }
         if self.resolved_for == address {
-            return self.resolved_to.clone();
+            return Some(self.resolved_to.clone());
         }
         if self.failed_for == address {
             if let Some(at) = self.failed_at {
                 if now.duration_since(at) < FAILURE_RETRY {
-                    return String::new();
+                    return Some(String::new());
                 }
             }
         }
+        None
+    }
 
-        match lookup(address) {
+    /// Keep a lookup's answer.
+    pub fn record(&mut self, address: &str, answer: Option<IpAddr>, now: Instant) -> String {
+        match answer {
             Some(ip) => {
                 self.failed_for.clear();
                 self.resolved_for = address.to_string();
@@ -77,6 +95,151 @@ impl Resolver {
             }
         }
     }
+
+    /// [`Resolver::resolve`] with the clock and the lookup given, for tests.
+    pub fn resolve_with(
+        &mut self,
+        address: &str,
+        now: Instant,
+        lookup: impl FnOnce(&str) -> Option<IpAddr>,
+    ) -> String {
+        if let Some(known) = self.known(address, now) {
+            return known;
+        }
+        let answer = lookup(address);
+        self.record(address, answer, now)
+    }
+}
+
+/// A lookup under way, which any number of callers can wait on.
+type Slot = Arc<(Mutex<bool>, Condvar)>;
+
+struct SharedState {
+    resolver: Resolver,
+    /// The name being looked up, and the slot its thread signals.
+    pending: Option<(String, Slot)>,
+}
+
+/// [`Resolver`] for many threads, with the lookup on a thread of its own and
+/// the caller's wait capped (see the module).
+#[derive(Clone)]
+pub struct SharedResolver {
+    state: Arc<Mutex<SharedState>>,
+    lookup: BlockingLookup,
+    budget: Duration,
+}
+
+impl Default for SharedResolver {
+    fn default() -> Self {
+        Self::new(system_blocking_lookup(), LOOKUP_BUDGET)
+    }
+}
+
+impl std::fmt::Debug for SharedResolver {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SharedResolver")
+            .field("budget", &self.budget)
+            .finish_non_exhaustive()
+    }
+}
+
+impl SharedResolver {
+    /// A resolver with the lookup and the longest wait given.
+    pub fn new(lookup: BlockingLookup, budget: Duration) -> Self {
+        SharedResolver {
+            state: Arc::new(Mutex::new(SharedState {
+                resolver: Resolver::new(),
+                pending: None,
+            })),
+            lookup,
+            budget,
+        }
+    }
+
+    /// A resolver with the same lookup and budget that has looked nothing up
+    /// (one per server: each keeps the answer for its own address).
+    pub fn fresh(&self) -> Self {
+        Self::new(Arc::clone(&self.lookup), self.budget)
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, SharedState> {
+        self.state.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// The address as an IP; empty when it does not resolve, or when the
+    /// lookup has not answered within the budget (its answer is kept when it
+    /// comes).
+    pub fn resolve(&self, address: &str) -> String {
+        let (slot, start) = {
+            let mut state = self.lock();
+            if let Some(known) = state.resolver.known(address, Instant::now()) {
+                return known;
+            }
+            match &state.pending {
+                Some((name, slot)) if name == address => (slot.clone(), false),
+                _ => {
+                    let slot: Slot = Arc::new((Mutex::new(false), Condvar::new()));
+                    state.pending = Some((address.to_string(), slot.clone()));
+                    (slot, true)
+                }
+            }
+        };
+        if start {
+            self.start(address.to_string(), slot.clone());
+        }
+
+        let (done, signal) = &*slot;
+        let done = done.lock().unwrap_or_else(|p| p.into_inner());
+        let _ = signal
+            .wait_timeout_while(done, self.budget, |done| !*done)
+            .unwrap_or_else(|p| p.into_inner());
+        self.lock()
+            .resolver
+            .known(address, Instant::now())
+            .unwrap_or_default()
+    }
+
+    fn start(&self, address: String, slot: Slot) {
+        let job = {
+            let state = Arc::clone(&self.state);
+            let lookup = Arc::clone(&self.lookup);
+            move || finish(&state, &lookup, &address, &slot)
+        };
+        let job = Arc::new(Mutex::new(Some(job)));
+        let in_thread = Arc::clone(&job);
+        let spawned = std::thread::Builder::new()
+            .name("caspar-resolve".into())
+            .spawn(move || {
+                if let Some(job) = in_thread.lock().unwrap_or_else(|p| p.into_inner()).take() {
+                    job();
+                }
+            });
+        if spawned.is_err() {
+            // No thread to be had: look it up here, as the original would.
+            if let Some(job) = job.lock().unwrap_or_else(|p| p.into_inner()).take() {
+                job();
+            }
+        }
+    }
+}
+
+/// Look `address` up, keep the answer, and wake everyone waiting on `slot`.
+fn finish(state: &Mutex<SharedState>, lookup: &BlockingLookup, address: &str, slot: &Slot) {
+    let answer = lookup(address);
+    {
+        let mut state = state.lock().unwrap_or_else(|p| p.into_inner());
+        state.resolver.record(address, answer, Instant::now());
+        if state
+            .pending
+            .as_ref()
+            .is_some_and(|(_, pending)| Arc::ptr_eq(pending, slot))
+        {
+            state.pending = None;
+        }
+    }
+    let (done, signal) = &**slot;
+    *done.lock().unwrap_or_else(|p| p.into_inner()) = true;
+    signal.notify_all();
 }
 
 #[cfg(test)]
@@ -137,5 +300,50 @@ mod tests {
             )),
             "10.1.1.1"
         );
+    }
+
+    #[test]
+    fn a_lookup_that_hangs_costs_the_caller_only_the_budget() {
+        let gate = Arc::new((Mutex::new(false), Condvar::new()));
+        let calls = Arc::new(Mutex::new(0));
+        let lookup: BlockingLookup = {
+            let (gate, calls) = (gate.clone(), calls.clone());
+            Arc::new(move |_: &str| {
+                *calls.lock().unwrap() += 1;
+                let (open, signal) = &*gate;
+                let open = open.lock().unwrap();
+                drop(signal.wait_while(open, |open| !*open).unwrap());
+                Some("10.2.3.4".parse().unwrap())
+            })
+        };
+        let r = SharedResolver::new(lookup, Duration::from_millis(50));
+        for _ in 0..3 {
+            let started = Instant::now();
+            assert_eq!(r.resolve("stalled"), "");
+            assert!(started.elapsed() < Duration::from_millis(500));
+        }
+        // One lookup, however often it was asked for while it ran.
+        assert_eq!(*calls.lock().unwrap(), 1);
+
+        let (open, signal) = &*gate;
+        *open.lock().unwrap() = true;
+        signal.notify_all();
+        let started = Instant::now();
+        while r.resolve("stalled").is_empty() {
+            assert!(started.elapsed() < Duration::from_secs(5), "answer kept");
+        }
+        assert_eq!(r.resolve("stalled"), "10.2.3.4");
+        assert_eq!(*calls.lock().unwrap(), 1);
+    }
+
+    #[test]
+    fn a_quick_lookup_answers_the_first_call() {
+        let r = SharedResolver::new(
+            Arc::new(|_: &str| Some("192.168.7.7".parse().unwrap())),
+            LOOKUP_BUDGET,
+        );
+        assert_eq!(r.resolve("playout"), "192.168.7.7");
+        assert_eq!(r.resolve("localhost"), "127.0.0.1");
+        assert_eq!(r.resolve("127.1"), "127.1");
     }
 }

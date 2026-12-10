@@ -18,6 +18,7 @@ pub fn short_label(label: &str) -> &str {
 }
 
 #[derive(Default)]
+/// The Simple Inspector panel: the selected template's fields, for operators.
 pub struct SimpleInspector {
     item: Option<ItemId>,
     template: bool,
@@ -33,6 +34,7 @@ pub struct SimpleInspector {
 }
 
 impl SimpleInspector {
+    /// An empty panel.
     pub fn new() -> Self {
         Self {
             channel: 1,
@@ -40,6 +42,7 @@ impl SimpleInspector {
         }
     }
 
+    /// Whether the panel is collapsed.
     pub fn is_collapsed(&self) -> bool {
         self.collapsed
     }
@@ -53,10 +56,12 @@ impl SimpleInspector {
         }
     }
 
+    /// The template field rows.
     pub fn rows(&self) -> &[KeyValue] {
         &self.rows
     }
 
+    /// The selected item's label.
     pub fn label(&self) -> &str {
         &self.label
     }

@@ -1,4 +1,5 @@
 //! `caspar-soak`: see `README.md`.
+#![forbid(unsafe_code)]
 
 use caspar_soak::args::{parse, Action, USAGE};
 

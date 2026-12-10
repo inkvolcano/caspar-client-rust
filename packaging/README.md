@@ -122,6 +122,47 @@ It is built on Ubuntu 22.04 so it runs on 22.04 and later. The C++ client
 published one deb per Ubuntu release because it linked that release's Qt; the
 Rust binary links only libc, so one deb serves both.
 
+## CasparCG Template Push
+
+The push tool (`crates/caspar-push`, the C++ `src/Push`) ships inside the
+client's packages, beside the client, as the C++ docs describe it ("it sits
+beside the client"). No package of its own and no extra asset: clients up to
+build 293 take the first asset with "windows" and ".zip" in its name, so a
+second Windows zip could be installed in the client's place.
+
+| Package | Where it goes | Added by |
+|---|---|---|
+| Windows zip | `CasparCG Template Push.exe` beside `casparcg-client.exe` | `package.ps1 -PushExe`, via `packaging/push/stage.ps1` |
+| deb | `/usr/bin/casparcg-template-push` | `make-deb.sh` with `PUSH_BINARY`, via `packaging/push/add-to-deb.sh` |
+| dmg | `CasparCG Template Push.app` beside `CasparCG Client.app` | `package.sh` with `PUSH_BINARY`, via `packaging/push/make-app.sh` |
+| AppImage | not included | |
+
+**The AppImage does not have Template Push**: an AppImage starts one program.
+On a Linux machine that cannot install the deb, take
+`/usr/bin/casparcg-template-push` out of the deb (`dpkg-deb -x`) or build it
+with `cargo build --release -p caspar-push`. It needs the same X11/OpenGL
+libraries as the client.
+
+THIRD-PARTY-NOTICES.txt covers Template Push's crates too
+(`packaging/notices/generate.sh` scans the whole workspace, which is the client
+plus Template Push). The Windows zip and the deb carry the one file for both
+programs; the macOS Template Push bundle gets its own copy in
+`Contents/Resources`, as the client's bundle does.
+
+```
+cargo build --release -p caspar-client -p caspar-push
+PUSH_BINARY=target/release/caspar-push packaging/linux/make-deb.sh v2.3.1-321 target/release/caspar-client
+```
+
+The Windows exe is a GUI-subsystem program (`stage.ps1` checks the PE header),
+signed by the same hook as the client. The macOS bundle
+(`com.casparcg.templatepush`) is signed with `MACOS_SIGN_NAME` when set, with
+no entitlements. Like the C++ target it has no icon, desktop entry or
+shortcut. The C++ packages never actually carried the tool (no `install()`
+rule, and the Windows zip copied another folder); see
+`crates/caspar-push/DIFFERENCES.md`. The release workflows smoke-test it: on
+Linux the installed binary's window stays open under Xvfb, on macOS the bundle's
+plist and architecture are checked, on Windows its imports.
 ## Shortcuts, icons, uninstall and file types
 
 What each package puts on a machine is what the C++ package put there, and

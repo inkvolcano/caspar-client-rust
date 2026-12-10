@@ -18,16 +18,20 @@ use caspar_common::{run_sheet_rules, rundown_timing};
 /// One item of the rundown, in tree order (depth first).
 #[derive(Debug, Clone)]
 pub struct Row {
+    /// Depth in the tree; 0 at the top.
     pub depth: i32,
     /// The label, or the name when there is no label.
     pub label: String,
+    /// The item type.
     pub kind: String,
     /// `"<device> <channel>-<layer>"`, empty when the item has no device or
     /// channel.
     pub location: String,
+    /// The item's note.
     pub note: String,
     /// The reference picture as a `data:image/...;base64,` URI, or empty.
     pub picture: String,
+    /// Whether the item is disabled.
     pub disabled: bool,
     /// Seconds from the timing bar, `-1` for none.
     pub length: f64,
@@ -66,10 +70,12 @@ pub struct RunSheetSource {
     pub path: String,
     /// The timing bar's hard out, empty for none.
     pub hard_out: String,
+    /// The items, in tree order.
     pub rows: Vec<Row>,
 }
 
 impl RunSheetSource {
+    /// The rundown's name: its file name, or "Untitled rundown".
     pub fn name(&self) -> String {
         if self.path == crate::live_run_sheet::DEFAULT_RUNDOWN_NAME {
             "Untitled rundown".to_string()

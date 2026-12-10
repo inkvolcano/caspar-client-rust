@@ -19,7 +19,8 @@ port changed behaviour, the crate's DIFFERENCES.md has the note.
 | S2 | OSC control/monitor (UDP) and OSC WebSocket listen on every network, no authentication, all three on by default | Medium | Yes | Documented; recommendation R1 |
 | S3 | A web page in any browser on the LAN (or on this machine) can drive the OSC WebSocket | Medium | Yes | Documented; recommendation R2 |
 | S4 | Sheet cache accepts writes from anyone who can reach it, so on-air sheet data can be replaced | Medium | Yes | Documented; recommendation R3 |
-| S5 | Bypass could be flipped by a web page's script through loopback, and token guesses through `/bypass` were not throttled | Medium | Yes | **Fixed** in this PR |
+| S12 | DNS rebinding: no `Host` check on the cache server or the OSC WebSocket | Medium | Yes | Documented; recommendation R9 |
+| S5 | Bypass could be flipped by a web page (script, `<img>`, link) through loopback, and token guesses through `/bypass` were not throttled | Medium | Yes | **Fixed** in this PR |
 | S6 | Updates are trusted on "a release exists in the repository": SHA256SUMS.txt comes from the same release, so it proves integrity, not who published | High (impact) | Yes (same design as the C++ updater) | Documented; recommendations R4-R6 (repository settings, nick's) |
 | S7 | A password typed into an HTTP item's URL was written to the log file and the HTTP Log panel | Low | Yes | **Fixed** in this PR |
 | S8 | Every token, API key and device password is stored in plain text in `Database.s3db` | Low | Yes | Documented; recommendation R7 |
@@ -65,12 +66,22 @@ What a peer can do through them:
   | `POST ?spreadsheetId&sheetNumber` | **Anyone** (writes cached rows, S4) |
   | `GET/POST /strain` | Anyone (read counters, report reads) |
   | `GET /bypass` | Anyone (read state and the cache folder path) |
-  | `GET /bypass?on=` | This machine without a token (a typed URL, a tool); a web page's script or any other address needs the template push token (S5) |
+  | `GET /bypass?on=` | This machine without a token, when no web page started the request (no `Origin`; `Sec-Fetch-Site` absent or `none`: a tool, a typed URL, a bookmark). A page's script, `<img>`, prefetch or link, or any other address, needs the template push token (S5) |
   | `/templates/...` | Only when template push is on, and only with `X-Template-Token`; five wrong tokens block the address for a while |
   | `/runsheet`, `/runsheet.json` | Anyone when `LiveRunSheetToken` is empty, otherwise `?token=` |
 
   Every answer carries `Access-Control-Allow-Origin: *`, as the original's
   does, so any web page can also read these answers.
+
+  **A web page open in a browser counts as "anyone" for this listener**, the
+  operator's own browser included. A form POST with `Content-Type: text/plain`
+  needs no CORS preflight, so a page can write cache rows (S4) and report
+  strain. Only bypass checks where a request came from (S5).
+- **DNS rebinding.** Neither the cache server nor the OSC WebSocket checks the
+  `Host` header. A page whose domain is re-pointed to 127.0.0.1 (or the
+  client's LAN address) after loading becomes same-origin with the listener.
+  It can then read every route above from a script and hold an OSC WebSocket
+  open, without any of the browser's cross-site limits. See R9.
 
 Hardening the port added earlier (already in DIFFERENCES.md): oscpack's hang
 on a bundle element size of `0xFFFFFFFC`, the 256-byte `OscSender` crash, a
@@ -247,6 +258,11 @@ Repository settings are nick's to change; nothing below has been changed.
 - **R7. Restrict the database file** to the user (mode 0600 / folder 0700) on
   Linux and macOS when the client creates it. The C++ client reads the file
   either way; this is a small follow-up once nick agrees.
+- **R9. A `Host` allow-list** on the cache server and the OSC WebSocket
+  (localhost, 127.0.0.1, [::1], this machine's names and addresses, plus a
+  setting for names used at the venue) stops DNS rebinding cheaply. It
+  changes what the listeners accept, so it needs nick's go-ahead and a
+  DIFFERENCES note.
 - **R8. Throttle the run sheet token** like the push token, and compare all
   tokens in constant time. Low value on a LAN, cheap to do.
 
@@ -260,5 +276,5 @@ to run* off unless the show needs it.
 | Change | Where | Test |
 |---|---|---|
 | Random push tokens | caspar-ops `template_installer::new_token`, caspar-ui `settings_host.rs` | `new_tokens_are_random_uuids` |
-| Bypass: a request with `Origin` needs the token; wrong tokens count towards the lockout | caspar-sheets `cache_server::handle`, DIFFERENCES.md | `bypass_from_a_web_page_needs_the_token_and_guesses_are_throttled` |
+| Bypass: a request a web page started (`Origin`, or `Sec-Fetch-Site` other than `none`) needs the token; wrong tokens count towards the lockout | caspar-sheets `cache_server::handle`, DIFFERENCES.md | `bypass_from_a_web_page_needs_the_token_and_guesses_are_throttled` |
 | HTTP item URLs logged without the password | caspar-web `request::without_password`, DIFFERENCES.md | `passwords_are_not_logged`, `http_oracle.rs` |

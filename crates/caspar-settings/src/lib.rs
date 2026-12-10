@@ -14,12 +14,17 @@
 //! and writer ([`ini`]) are checked byte for byte against Qt 6.4 by the oracle
 //! in `oracle/settings/`, and the registry ([`registry`]) and plist ([`mac`])
 //! mappings follow `qsettings_win.cpp` and `qsettings_mac.cpp` line by line.
-
+#![deny(
+    unsafe_code,
+    unsafe_op_in_unsafe_fn,
+    clippy::undocumented_unsafe_blocks
+)]
 #![deny(missing_docs)]
 
 pub mod datastream;
 pub mod ini;
 pub mod layout;
+#[allow(unsafe_code)] // CFPreferences calls: see docs/unsafe.md
 pub mod mac;
 pub mod paths;
 pub mod push;

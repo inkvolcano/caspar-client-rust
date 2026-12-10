@@ -12,8 +12,11 @@ use std::io::Write as _;
 /// The fonts a page can use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Font {
+    /// Helvetica.
     Regular,
+    /// Helvetica Bold.
     Bold,
+    /// Helvetica Oblique.
     Italic,
 }
 
@@ -96,8 +99,11 @@ pub fn text_width(text: &str, font: Font, size: f64) -> f64 {
 /// A picture, RGB8 rows top to bottom.
 #[derive(Debug, Clone)]
 pub struct Picture {
+    /// Width in pixels.
     pub width: u32,
+    /// Height in pixels.
     pub height: u32,
+    /// The pixels, 3 bytes each.
     pub rgb: Vec<u8>,
 }
 
@@ -109,6 +115,7 @@ pub struct Page {
 }
 
 impl Page {
+    /// Fills a rectangle.
     pub fn fill_rect(&mut self, x: f64, y: f64, w: f64, h: f64, color: Rgb) {
         let _ = writeln!(
             self.content,
@@ -121,6 +128,7 @@ impl Page {
         );
     }
 
+    /// Outlines a rectangle with a `line` wide stroke.
     pub fn stroke_rect(&mut self, x: f64, y: f64, w: f64, h: f64, color: Rgb, line: f64) {
         let _ = writeln!(
             self.content,
@@ -198,15 +206,21 @@ fn n(v: f64) -> String {
 /// A PDF being built.
 #[derive(Debug)]
 pub struct Document {
+    /// Page width in points.
     pub width: f64,
+    /// Page height in points.
     pub height: f64,
+    /// The document title.
     pub title: String,
+    /// The creating application.
     pub creator: String,
+    /// The pages.
     pub pages: Vec<Page>,
     pictures: Vec<Picture>,
 }
 
 impl Document {
+    /// An empty document with `width` by `height` point pages.
     pub fn new(width: f64, height: f64) -> Self {
         Self {
             width,
@@ -218,6 +232,7 @@ impl Document {
         }
     }
 
+    /// Adds a picture and returns its index, for pages to draw.
     pub fn add_picture(&mut self, picture: Picture) -> usize {
         self.pictures.push(picture);
         self.pictures.len() - 1

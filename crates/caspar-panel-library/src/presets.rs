@@ -46,21 +46,27 @@ pub struct PresetDialog {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// How the Save Preset dialog closed.
 pub enum PresetDialogResult {
+    /// OK with this name.
     Accepted(String),
+    /// Cancelled.
     Rejected,
 }
 
 impl PresetDialog {
+    /// A closed dialog.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Opens the dialog with an empty name.
     pub fn open(&mut self) {
         self.name.clear();
         self.open = true;
     }
 
+    /// Whether the dialog is showing.
     pub fn is_open(&self) -> bool {
         self.open
     }
@@ -70,6 +76,7 @@ impl PresetDialog {
         &self.name
     }
 
+    /// Sets the name field.
     pub fn set_name(&mut self, name: &str) {
         self.name = name.to_string();
     }
@@ -83,6 +90,7 @@ impl PresetDialog {
         Some(PresetDialogResult::Accepted(self.name.clone()))
     }
 
+    /// `reject()`: closes without a name.
     pub fn reject(&mut self) -> PresetDialogResult {
         self.open = false;
         PresetDialogResult::Rejected

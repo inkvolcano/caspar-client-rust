@@ -1,0 +1,55 @@
+# Weekly dependency updates, one PR per ecosystem per week (item 157).
+# Grouping keeps lockfile churn to a single Cargo.lock change a week instead
+# of one PR per crate. See docs/dependencies.md ("Updates and the MSRV").
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:00"
+      timezone: Europe/Amsterdam
+    open-pull-requests-limit: 5
+    groups:
+      # egui, eframe, egui_extras and egui_dock move together: each egui_dock
+      # release targets one egui minor, and caspar-preview pins its own egui
+      # line. These upgrades need the visual check in docs/developer-guide.md.
+      egui:
+        patterns: ["egui", "egui_*", "eframe", "epaint", "emath", "ecolor"]
+      cargo-minor-patch:
+        patterns: ["*"]
+        exclude-patterns: ["egui", "egui_*", "eframe", "epaint", "emath", "ecolor"]
+        update-types: [minor, patch]
+    # Pinned on purpose (docs/dependencies.md): the digest family stays on
+    # 0.10 while tungstenite needs sha1 0.10.
+    ignore:
+      - dependency-name: sha1
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: sha2
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: md-5
+        update-types: [version-update:semver-major, version-update:semver-minor]
+  # The fuzz crate has its own lockfile (cargo fuzz builds it on nightly).
+  - package-ecosystem: cargo
+    directory: /fuzz
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:00"
+      timezone: Europe/Amsterdam
+    open-pull-requests-limit: 1
+    groups:
+      fuzz:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:00"
+      timezone: Europe/Amsterdam
+    open-pull-requests-limit: 2
+    groups:
+      actions:
+        patterns: ["*"]
