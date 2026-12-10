@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish = false
-description = "The client's window: egui + egui_dock shell, theme, layout and panels"
+description = "The client's window: egui shell, theme, Qt-style panel layout and panels"
 
 [features]
 default = []
@@ -32,7 +32,8 @@ caspar-sheets = { path = "../caspar-sheets" }
 # and smithay-clipboard on Wayland); without it they only had the window's
 # own memory (item 281, docs/parity/clipboard.md).
 eframe = { workspace = true, features = ["accesskit", "clipboard"] }
-egui_dock = { workspace = true }
+# Colour emoji from the system emoji font, like Qt's font fallback.
+fontique = { workspace = true }
 caspar-panel-ndi = { path = "../caspar-panel-ndi" }
 qtcompat = { path = "../qtcompat" }
 egui_extras = { version = "0.38", default-features = false, features = ["image"] }
@@ -95,6 +96,8 @@ egui_kittest = { version = "0.38", default-features = false, features = ["eframe
 # `system_fonts` feature), installed by hand in a headless context.
 egui_system_font_provider = "0.38"
 rusqlite = { workspace = true }
+# examples/stress_show.rs
+caspar-perf = { path = "../caspar-perf" }
 
 # Only an example names it; in the library it turns on the PNG/JPEG/BMP/GIF
 # decoders behind egui_extras' image loaders.

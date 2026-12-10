@@ -258,6 +258,8 @@ pub struct Engine<K> {
     slots: BTreeMap<K, Slot>,
     timers: TimerQueue<K>,
     shell_running: BTreeSet<K>,
+    /// Off only in the timeline oracle: see [`Engine::without_earlier_run_guard`].
+    earlier_run_guard: bool,
 }
 
 impl<K> Default for Engine<K> {
@@ -266,6 +268,7 @@ impl<K> Default for Engine<K> {
             slots: BTreeMap::new(),
             timers: TimerQueue::default(),
             shell_running: BTreeSet::new(),
+            earlier_run_guard: true,
         }
     }
 }
@@ -274,6 +277,16 @@ impl<K: Copy + Ord> Engine<K> {
     /// An engine with no items and no timers.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Acts on every complete OSC set as the original does, including sets
+    /// of an earlier run of the same file (issue #194). For the timeline
+    /// oracle only: a case that parts from the original must match it
+    /// exactly with the guard off, so that only that deliberate difference
+    /// is excused.
+    #[doc(hidden)]
+    pub fn without_earlier_run_guard(&mut self) {
+        self.earlier_run_guard = false;
     }
 
     /// The item as it stands, if it has been executed or set.
@@ -642,25 +655,13 @@ impl<K: Copy + Ord> Engine<K> {
         now_ms: u64,
     ) -> Vec<Output<K>> {
         let mut out = Vec::new();
-        self.with_item(key, env, now_ms, &mut out, |item, ctx, _| match item {
+        self.with_item(key, env, now_ms, &mut out, |item, _, _| match item {
             PlayItem::Movie(movie) => Some(movie.set_auto_loop(auto_loop)),
             PlayItem::Still(still) => Some(still.set_auto_loop(auto_loop)),
             PlayItem::Template(template) => Some(template.set_auto_loop(auto_loop)),
-            PlayItem::Group(group) => {
-                group.auto_loop = auto_loop;
-                if auto_loop {
-                    // The same arming as a Play, without the used mark.
-                    Some(
-                        group
-                            .execute(PlayoutType::Play, ctx)
-                            .into_iter()
-                            .filter(|effect| matches!(effect, Effect::AutoLoopRestart { .. }))
-                            .collect(),
-                    )
-                } else {
-                    Some(vec![Effect::AutoLoopStop])
-                }
-            }
+            // autoLoopChanged: the countdown restarts even on a disabled
+            // group; its firePlay gate stops it.
+            PlayItem::Group(group) => Some(group.auto_loop_changed(auto_loop)),
             _ => None,
         });
         out
@@ -713,11 +714,16 @@ impl<K: Copy + Ord> Engine<K> {
         out
     }
 
-    /// The row's clip as its command names it now (the Inspector's Target),
-    /// which its OSC is matched with (`nameSubscriptionReceived` compares
-    /// with `model.getName()`). Only the name: the rest of the engine's copy
-    /// is refreshed where the row is acted on.
-    pub fn set_movie_name(&mut self, key: K, name: &str) {
+    /// The row's clip and Loop as its command has them now (the Inspector's
+    /// Target and Loop box). The clip is what its OSC is matched with
+    /// (`nameSubscriptionReceived` compares with `model.getName()`); the
+    /// Loop is what is noted as told when OSC turns the row playing, so
+    /// that a Loop switched while the row was idle sends nothing later (the
+    /// widget sends `CALL ... LOOP` only from the setter, and only while it
+    /// plays). Call it after the player's Loop check, which sends a switch
+    /// made while the row plays. The rest of the engine's copy is refreshed
+    /// where the row is acted on.
+    pub fn set_movie_name_and_loop(&mut self, key: K, name: &str, looping: bool) {
         if let Some(Slot {
             item: PlayItem::Movie(movie),
             ..
@@ -726,6 +732,7 @@ impl<K: Copy + Ord> Engine<K> {
             if movie.command.video_name != name {
                 movie.command.video_name = name.to_string();
             }
+            movie.command.looping = looping;
         }
     }
 
@@ -931,7 +938,8 @@ impl<K: Copy + Ord> Engine<K> {
         // it as this file's start, and so does the port, so that a clip that
         // follows a longer one on its layer reports its start in the same
         // batch as in the original.
-        let this_run = *foreign_time
+        let this_run = !self.earlier_run_guard
+            || *foreign_time
             || run.is_none_or(|run| {
                 crate::osc::from_this_run(played, now_ms.saturating_sub(run.started_ms))
             });

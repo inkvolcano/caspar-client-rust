@@ -250,7 +250,7 @@ Still open:
   one, or two of either) works on Windows and on Linux under X11 and
   Wayland, not yet on macOS. Rows dropped into the C++ client also make it
   delete the rows that were selected in the rundown they land in (a C++ bug,
-  KI 70 in [known-issues-in-cpp-client.md](../known-issues-in-cpp-client.md));
+  KI 71 in [known-issues-in-cpp-client.md](../known-issues-in-cpp-client.md));
   one Ctrl+Z there undoes the whole drop. Under Wayland rows dropped into the
   C++ client do not land at all, from this client or from another C++ one
   (the same bug); Library entries do.

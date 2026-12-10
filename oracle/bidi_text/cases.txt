@@ -1,0 +1,24 @@
+# name|text: one case per line. \uXXXX and \UXXXXXXXX are escapes.
+hebrew|שלום
+arabic|سلام عليكم
+lam_alef|لا إله
+latin_then_hebrew|abc שלום
+hebrew_then_latin|שלום abc
+hebrew_inside_latin|a שלום b
+numbers_in_hebrew|abc 123 שלום 45
+hebrew_numbers|שלום 45
+arabic_episode|الحلقة 12
+clip_name|Intro_שלום_v2.mov
+brackets|(שלום) [abc]
+hebrew_brackets|שלום (abc) עולם
+override|‮abc‬ def
+isolate|abc ⁧שלום 1⁩ def
+embedding|‫abc def‬
+niqqud|שָׁלוֹם
+accent|éx
+family|\U0001F468‍\U0001F469‍\U0001F467 ok
+flag|NL \U0001F1F3\U0001F1F1!
+skin_tone|\U0001F44D\U0001F3FD good
+emoji_hebrew|\U0001F3AC שלום
+heart|❤️
+mixed_lines|שלום\nabc

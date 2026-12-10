@@ -12,11 +12,14 @@ timers. See `src/lib.rs` for how the pieces map.
   loop's countdown: the moment the rundown is opened, the item starts playing
   to air by itself, again and again, before anyone presses Play
   (`docs/known-issues-in-cpp-client.md` #55, captured from the C++ app in
-  item 221). The port starts the loop on Play only. Waiting for nick's
-  decision (keep, or match the original). <!-- difference: onair/auto-loop-starts-when-item-played -->
-  (`docs/known-issues-in-cpp-client.md` #56, captured from the C++ app in
   item 221). The port starts the loop on Play only. nick
-  chose to keep this (2026-12-10).
+  chose to keep this (2026-12-10). <!-- difference: onair/auto-loop-starts-when-item-played -->
+  item 221). The port starts the loop when the item is played or when its
+  Auto-Loop is switched on (the context menu or the Inspector, which start
+  the countdown at once in the original too, even on a row never played or
+  on a disabled group), and never when a rundown is opened or an edit is
+  undone. Waiting for nick's
+  decision (keep, or match the original). <!-- difference: onair/auto-loop-starts-when-item-played -->
 
 - **The Auto-Loop ticks exactly once a second.** `AutoLoopController`'s 1 Hz
   timer is a default (coarse) `QTimer`, which Qt lets run up to 5% off so it
@@ -33,7 +36,7 @@ timers. See `src/lib.rs` for how the pieces map.
 
 - **A panic in the engine does not stop the rundown.** In the original a
   crash in an item's timer slot ends the client. Here each timer runs under
-  `caspar_log::crash::catch` (`Engine::poll_with`): one that panics sends
+  `caspar_log::crash::catch` (`Engine::fire_one`): one that panics sends
   nothing of what it decided, its item is dropped with all its timers (it
   starts fresh the next time it is executed), it comes out as
   `Output::TimerFailed` / `Event::Fault`, and every other timer runs when
@@ -49,6 +52,12 @@ timers. See `src/lib.rs` for how the pieces map.
   engine counts a time only while the layer's last name message names the item's file
   (`osc::names_file`, the same rule the movie's progress and autoplay use), and another file taking
   the layer clears the row's FROZEN state. <!-- difference: onair/frozen-clips-follow-item-s-own -->
+- **A clip that ended on its last frame is not frozen.** `RundownMovieWidget::updateOscWidget`
+  clears the clip's total time after each OSC update, so the frozen check's "not at its end" rule
+  never applies and the original raises the FROZEN alarm three seconds after every clip that ends
+  holding its last frame (known issue 72). The engine keeps the last reported total
+  (`FrozenWatch::total`), as the rule intends. Found by the status bar show (item 412,
+  `docs/parity/status-show.md`). <!-- difference: onair/finished-clip-is-not-frozen -->
 - **The frame rate is the server's fraction.** `RundownMovieWidget::fpsSubscriptionReceived` reads
   only the first value of `/channel/N/framerate`, which a 2.x server sends as
   `[numerator * field_count, denominator]`. On a 59.94 channel that is 60000, so the end-of-clip
@@ -85,7 +94,8 @@ timers. See `src/lib.rs` for how the pieces map.
   value stays the same, so the original sends `CALL ... LOOP` with an
   unchanged Loop (for each playing row, the Inspector's row first, then in
   selection order) and starts the row's Auto-Loop countdown again. The port
-  sends the CALL only for rows whose Loop changed (in row order) and keeps
+  sends the CALL only for rows whose Loop changed (in the order the rows
+  were created) and keeps
   the countdown. Test:
   `golden_edits_match_the_original` (`edit-loop-paste-props`). <!-- difference: onair/paste-properties-acts-on-changes -->
 
@@ -229,7 +239,8 @@ What this crate hands on, and where it is done now.
   whose time came while the layer named another file (the clip before, until this file's name
   arrives in the same batch) is not of an earlier run of this file and moves the chain as in
   the original. `tests/autoplay_handover.rs` pins it; `tests/timeline_oracle.rs` excuses a
-  case that parts from the original after such a report, and only then. <!-- difference: onair/report-earlier-run-does-not-move -->
+  case that parts from the original only when, with this guard switched off
+  (`Engine::without_earlier_run_guard`), the port sends exactly what the original sent. <!-- difference: onair/report-earlier-run-does-not-move -->
 
 ## The oracle
 

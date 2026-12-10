@@ -585,6 +585,33 @@ fn an_advance_reports_the_started_item_to_the_status_panel() {
     assert!(activity(&effects).is_empty());
 }
 
+// difference: rundown/pvw-auto-play-chain-stays-on-preview
+#[test]
+fn a_chain_started_on_preview_hands_over_on_preview() {
+    let mut r = build("al:G[am:x am:y]");
+    let h = TestHost {
+        preview: 2,
+        ..host()
+    };
+    fx(&mut r, &h, "G", Play, true);
+    assert_eq!(cmd(&mut r, "x").channel_override, 2);
+    assert!(r.auto_play_queues()[0].preview);
+    assert_eq!(report(&mut r, &h, "x"), ["y:Play"]);
+    assert_eq!(cmd(&mut r, "y").channel_override, 2, "the hand-over");
+    // The loop starts over on preview too.
+    assert_eq!(report(&mut r, &h, "y"), ["x:Next"]);
+    assert_eq!(cmd(&mut r, "x").channel_override, 2);
+
+    // Started on program, a row left on preview by an earlier preview goes
+    // back to its own channel when the chain reaches it.
+    let mut r = build("a:G[am:x am:y]");
+    fx(&mut r, &h, "y", Play, true);
+    assert_eq!(cmd(&mut r, "y").channel_override, 2);
+    fx(&mut r, &h, "G", Play, false);
+    assert_eq!(report(&mut r, &h, "x"), ["y:Play"]);
+    assert_eq!(cmd(&mut r, "y").channel_override, 0);
+}
+
 #[test]
 fn a_group_with_loop_starts_over() {
     let mut r = build("al:G[am:x am:y t:w]");
