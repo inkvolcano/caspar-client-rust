@@ -11,23 +11,23 @@ Entries under headings that describe no behaviour (method-parity member
 lists, stand-ins, work left to other layers, oracle notes) need no test
 and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
-484 entries: 0 of 438 behaviour entries have a test, 0 cannot be tested in CI, 46 are not behaviour.
+484 entries: 11 of 438 behaviour entries have a test, 0 cannot be tested in CI, 46 are not behaviour.
 
 ## caspar-amcp
 
 | Entry | Test |
 | --- | --- |
-| `amcp/disconnect-cancels-pending-reconnect` [Disconnect cancels a pending reconnect.](../crates/caspar-amcp/DIFFERENCES.md#L10) | **missing** |
-| `amcp/each-connection-starts-fresh-line-decoder` [Each connection starts with fresh line and decoder state.](../crates/caspar-amcp/DIFFERENCES.md#L15) | **missing** |
-| `amcp/write-never-waits-server` [A write never waits for the server](../crates/caspar-amcp/DIFFERENCES.md#L19) | **missing** |
-| `amcp/disconnect-drops-what-stalled-server-has` [Disconnect drops what a stalled server has not taken.](../crates/caspar-amcp/DIFFERENCES.md#L24) | **missing** |
-| `amcp/one-attempt-given-up-after-five` [One attempt is given up after five seconds](../crates/caspar-amcp/DIFFERENCES.md#L29) | **missing** |
-| `amcp/tcp-keepalive` [TCP keepalive is on](../crates/caspar-amcp/DIFFERENCES.md#L36) | **missing** |
-| `amcp/resolveipaddress-waits-most-250-ms` [`resolveIpAddress` waits at most 250 ms](../crates/caspar-amcp/DIFFERENCES.md#L45) | **missing** |
-| `amcp/no-amcp-reply-timeout-server-accepts` [No AMCP reply timeout: a server that accepts commands and never answers is still connected, and an answer t...](../crates/caspar-amcp/DIFFERENCES.md#L53) | **missing** |
-| `amcp/commands-written-while-server-disconnected-dropped` [Commands written while a server is disconnected are dropped, not kept for the next connection.](../crates/caspar-amcp/DIFFERENCES.md#L55) | **missing** |
-| `amcp/after-drop-next-attempt-five-seconds` [After a drop the next attempt is five seconds later; Connect pressed again while retrying does not start a ...](../crates/caspar-amcp/DIFFERENCES.md#L57) | **missing** |
-| `amcp/resolveipaddress-returns-anything-qhostaddress-accepts-written` [`resolveIpAddress()` returns anything `QHostAddress` accepts as it was written (`127.1`, ` 10.0.0.5 `, `fe8...](../crates/caspar-amcp/DIFFERENCES.md#L60) | **missing** |
+| `amcp/disconnect-cancels-pending-reconnect` [Disconnect cancels a pending reconnect.](../crates/caspar-amcp/DIFFERENCES.md#L10) | [`a_disconnect_cancels_the_pending_reconnect`](../crates/caspar-amcp/tests/connection.rs#L136) |
+| `amcp/each-connection-starts-fresh-line-decoder` [Each connection starts with fresh line and decoder state.](../crates/caspar-amcp/DIFFERENCES.md#L15) | [`a_half_reply_then_a_drop_does_not_leak_into_the_next_connection`](../tests/resilience/tests/connection.rs#L205) |
+| `amcp/write-never-waits-server` [A write never waits for the server](../crates/caspar-amcp/DIFFERENCES.md#L19) | [`a_server_that_stops_reading_blocks_nothing_and_can_be_disconnected`](../tests/resilience/tests/connection.rs#L239) |
+| `amcp/disconnect-drops-what-stalled-server-has` [Disconnect drops what a stalled server has not taken.](../crates/caspar-amcp/DIFFERENCES.md#L24) | [`a_server_that_stops_reading_blocks_nothing_and_can_be_disconnected`](../tests/resilience/tests/connection.rs#L240) |
+| `amcp/one-attempt-given-up-after-five` [One attempt is given up after five seconds](../crates/caspar-amcp/DIFFERENCES.md#L29) | [`a_stalled_attempt_is_given_up_and_disconnect_still_answers`](../tests/resilience/tests/connection.rs#L373) |
+| `amcp/tcp-keepalive` [TCP keepalive is on](../crates/caspar-amcp/DIFFERENCES.md#L36) | [`keepalive_is_on_for_each_connection`](../tests/resilience/tests/connection.rs#L418) |
+| `amcp/resolveipaddress-waits-most-250-ms` [`resolveIpAddress` waits at most 250 ms](../crates/caspar-amcp/DIFFERENCES.md#L45) | [`a_lookup_that_hangs_costs_the_caller_only_the_budget`](../crates/caspar-amcp/src/resolve.rs#L306) |
+| `amcp/no-amcp-reply-timeout-server-accepts` [No AMCP reply timeout: a server that accepts commands and never answers is still connected, and an answer t...](../crates/caspar-amcp/DIFFERENCES.md#L53) | [`a_server_that_never_replies_keeps_the_connection_and_a_late_reply_still_lands`](../tests/resilience/tests/connection.rs#L165) |
+| `amcp/commands-written-while-server-disconnected-dropped` [Commands written while a server is disconnected are dropped, not kept for the next connection.](../crates/caspar-amcp/DIFFERENCES.md#L55) | [`commands_go_out_trimmed_with_crlf_and_replies_come_back`](../crates/caspar-amcp/tests/connection.rs#L22) |
+| `amcp/after-drop-next-attempt-five-seconds` [After a drop the next attempt is five seconds later; Connect pressed again while retrying does not start a ...](../crates/caspar-amcp/DIFFERENCES.md#L57) | [`a_drop_during_playout_is_reported_and_reconnected_one_interval_later`](../tests/resilience/tests/connection.rs#L65)<br>[`a_refused_server_is_tried_once_an_interval_however_often_connect_is_pressed`](../tests/resilience/tests/connection.rs#L113) |
+| `amcp/resolveipaddress-returns-anything-qhostaddress-accepts-written` [`resolveIpAddress()` returns anything `QHostAddress` accepts as it was written (`127.1`, ` 10.0.0.5 `, `fe8...](../crates/caspar-amcp/DIFFERENCES.md#L60) | [`an_ip_or_localhost_needs_no_lookup`](../crates/caspar-amcp/src/resolve.rs#L250) |
 | `amcp/caspardevice-mediainfochanged-declared-original-but-never` [`CasparDevice::mediaInfoChanged`: declared in the original but never emitted (no `MINFO` reply is parsed), ...](../crates/caspar-amcp/DIFFERENCES.md#L72) | not behaviour (Method parity) |
 
 ## caspar-commands
