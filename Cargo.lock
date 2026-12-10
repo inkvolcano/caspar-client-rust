@@ -1351,6 +1351,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "caspar-visual-media"
+version = "2.3.1"
+dependencies = [
+ "base64 0.23.1",
+ "caspar-db",
+ "caspar-ndi",
+ "caspar-panel-ndi",
+ "caspar-preview",
+ "caspar-ui",
+ "eframe",
+ "egui",
+ "egui_dock",
+ "image",
+]
+
+[[package]]
 name = "caspar-visual-ops"
 version = "2.3.1"
 dependencies = [
