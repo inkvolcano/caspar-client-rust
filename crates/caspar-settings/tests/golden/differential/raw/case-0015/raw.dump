@@ -1,0 +1,4 @@
+key%4=string:\u{3d}
+groups:
+keys:key%4
+status:ok

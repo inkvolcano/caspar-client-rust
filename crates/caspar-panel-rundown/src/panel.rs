@@ -630,6 +630,26 @@ fn tree_ui(
 ) {
     let tree_id = stable_id(("rundown-tree", tab.id.0));
     let settings = &view.settings;
+    // The tree is a widget that takes the keyboard (`QTreeWidget`): egui
+    // drops the focus of an id no widget used this frame, so it is
+    // registered every frame, and the arrows stay with it rather than move
+    // the focus to the next widget.
+    ui.interact(
+        ui.available_rect_before_wrap(),
+        tree_id,
+        Sense::focusable_noninteractive(),
+    );
+    ui.memory_mut(|m| {
+        m.set_focus_lock_filter(
+            tree_id,
+            egui::EventFilter {
+                tab: false,
+                horizontal_arrows: true,
+                vertical_arrows: true,
+                escape: false,
+            },
+        )
+    });
     let has_focus = ui.memory(|m| m.has_focus(tree_id));
 
     if has_focus {
@@ -660,8 +680,28 @@ fn tree_ui(
                         continue;
                     }
                 }
+                // `QAbstractItemView::MoveHome`/`MoveEnd`: the first or the
+                // last visible row becomes the current one, and the only
+                // one selected.
+                if matches!(key, Key::Home | Key::End) && !m.ctrl {
+                    let rows = rows::visible_rows(tab);
+                    let edge = if key == Key::Home {
+                        rows.first()
+                    } else {
+                        rows.last()
+                    };
+                    if let Some(row) = edge {
+                        actions.push(RundownAction::Select {
+                            tab: tab.id,
+                            item: row.item.id,
+                            toggle: false,
+                            extend: m.shift,
+                        });
+                    }
+                    continue;
+                }
                 if keys::is_navigation(key, m) {
-                    if let Some(next) = rows::neighbour(tab, key == Key::Down) {
+                    if let Some(next) = rows::cursor_step(tab, key == Key::Down) {
                         actions.push(RundownAction::Select {
                             tab: tab.id,
                             item: next,
@@ -2052,5 +2092,97 @@ mod tests {
         assert_eq!(ext, "png");
         assert_eq!(bytes, b"hello");
         assert!(decode_data_uri("http://x").is_none());
+    }
+}
+
+#[cfg(test)]
+mod tree_keys {
+    use super::*;
+    use crate::model::{RundownItem, RundownTab};
+
+    fn key(key: egui::Key) -> egui::Event {
+        egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    /// One frame of the tree with `events`; what it asked for.
+    fn frame(
+        ctx: &egui::Context,
+        tab: &RundownTab,
+        state: &mut ViewState,
+        events: Vec<egui::Event>,
+    ) -> Vec<RundownAction> {
+        let view = RundownView {
+            panes: Vec::new(),
+            split: None,
+            focused_pane: 0,
+            settings: DisplaySettings::default(),
+            recent: Vec::new(),
+        };
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(600.0, 400.0))),
+            events,
+            ..Default::default()
+        };
+        let mut actions = Vec::new();
+        let mut output = ctx.run_ui(input, |ui| {
+            tree_ui(
+                ui,
+                &view,
+                tab,
+                &Timing::default(),
+                state,
+                &mut actions,
+                true,
+                0,
+            );
+        });
+        output.textures_delta.clear();
+        actions
+    }
+
+    fn selected(actions: &[RundownAction]) -> Vec<ItemId> {
+        actions
+            .iter()
+            .filter_map(|a| match a {
+                RundownAction::Select { item, .. } => Some(*item),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_tree_keeps_the_keyboard_and_walks_rows_like_qt() {
+        let mut tab = RundownTab::new(1, "");
+        tab.items = vec![
+            RundownItem::new(1, "MOVIE", "a"),
+            RundownItem::new(2, "MOVIE", "b"),
+            RundownItem::new(3, "MOVIE", "c"),
+        ];
+        tab.current = Some(ItemId(3));
+        let ctx = egui::Context::default();
+        let mut state = ViewState::default();
+        frame(&ctx, &tab, &mut state, Vec::new());
+        ctx.memory_mut(|m| m.request_focus(stable_id(("rundown-tree", tab.id.0))));
+        // Frames with nothing pressed: egui drops the focus of a widget it
+        // does not see, which is how the keys used to go nowhere.
+        for _ in 0..3 {
+            frame(&ctx, &tab, &mut state, Vec::new());
+        }
+        let home = frame(&ctx, &tab, &mut state, vec![key(egui::Key::Home)]);
+        assert_eq!(selected(&home), [ItemId(1)], "Home: the first row");
+        tab.current = Some(ItemId(1));
+        let down = frame(&ctx, &tab, &mut state, vec![key(egui::Key::ArrowDown)]);
+        assert_eq!(selected(&down), [ItemId(2)]);
+        tab.current = Some(ItemId(2));
+        let down = frame(&ctx, &tab, &mut state, vec![key(egui::Key::ArrowDown)]);
+        assert_eq!(selected(&down), [ItemId(3)], "the arrows stay in the tree");
+        let end = frame(&ctx, &tab, &mut state, vec![key(egui::Key::End)]);
+        assert_eq!(selected(&end), [ItemId(3)], "End: the last row");
     }
 }

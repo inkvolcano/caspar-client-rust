@@ -1,0 +1,7 @@
+#hash/_/%General=string:4137831327384315
+01/1=invalid
+semi\u{3b}colon/1=bytes:39
+\u{20ac}=string:9456399395712700
+groups:#hash|01|semi\u{3b}colon
+keys:\u{20ac}
+status:ok

@@ -301,6 +301,9 @@ pub fn string_list_to_variant_list(list: &[String]) -> Value {
 }
 
 fn to_int0(s: &str) -> i32 {
+    // QString::toInt converts to a C string first, so a NUL ends the number:
+    // "2\0x" is 2 (measured against Qt 6.4 by tests/differential_formats.rs).
+    let s = s.split('\0').next().unwrap_or("");
     qtcompat::to_int(s).unwrap_or(0)
 }
 
@@ -311,7 +314,11 @@ fn split_args(s: &str, idx: usize) -> Vec<String> {
     let mut result = Vec::new();
     let mut item = String::new();
     for &c in &chars[idx + 1..] {
-        if c == ')' || c == ' ' {
+        if c == ')' {
+            // Qt appends the item here without clearing it, so an inner ')'
+            // carries the item on: "@Rect(1 2)x)" gives 1, 2, 2 and "2x".
+            result.push(item.clone());
+        } else if c == ' ' {
             result.push(std::mem::take(&mut item));
         } else {
             item.push(c);

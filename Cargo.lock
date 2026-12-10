@@ -1030,6 +1030,7 @@ dependencies = [
  "cpal",
  "eframe",
  "egui",
+ "flate2",
  "gtk",
  "image",
  "log",
