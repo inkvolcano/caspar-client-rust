@@ -928,13 +928,19 @@ impl SheetDataResolver {
         );
         let key = warm_key(&project.spreadsheet_id, tab);
 
+        // `reply->errorString()` in Qt's words; an HTTP error names the URL
+        // with its key redacted, as the panel's do.
         let body = match self.http.get(&url).send().await {
-            Ok(reply) if reply.status().is_success() => {
-                reply.bytes().await.map_err(|e| e.to_string())
-            }
-            Ok(reply) => Err(format!("server replied: {}", reply.status())),
-            // Without the URL: it carries the API key, and this is logged.
-            Err(error) => Err(error.without_url().to_string()),
+            Ok(reply) if reply.status().is_success() => reply
+                .bytes()
+                .await
+                .map_err(|e| crate::net_error::reply_error_string(&e)),
+            Ok(reply) => Err(format!(
+                "Error transferring {} - server replied: {}",
+                crate::panel::redacted_url(&url),
+                crate::net_error::reply_reason(&reply)
+            )),
+            Err(error) => Err(crate::net_error::reply_error_string(&error)),
         };
 
         let body = match body {

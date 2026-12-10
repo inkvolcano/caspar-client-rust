@@ -69,9 +69,6 @@
   which keys the field keeps (`shortcuts::field`). A multi-line field also
   keeps Return, Tab and Up/Down in Qt; panels that host one can pass
   `Focus::TextEdit` themselves. <!-- difference: ui/text-fields-treated-one-line-fields -->
-- **Standard key bindings are Qt's generic ones**, as the oracle measured them
-  on Linux: Windows' Alt+Backspace (undo) and Alt+Shift+Backspace (redo) are
-  not among the keys a text field keeps from the shortcuts. <!-- difference: ui/standard-key-bindings-qt-s-generic -->
 
 Kept on purpose, though odd (checked against Qt in `map.golden`):
 
@@ -88,9 +85,7 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
 - **Stored data dropped on a template row is one undo step** ("Edit
   <item>"); the C++ `InspectorUndo` only sees gestures in the Inspector, so
   there the drop is not undoable. The Inspector's Invoke and Update play on
-  the rundown's current row (`HostedPanels::ops_playout`). A new target
-  changes the row's name and media property but not its duration or
-  thumbnail (the Library lookup the row widgets do). <!-- difference: ui/stored-data-drop-template-row-one-undo -->
+  the rundown's current row (`HostedPanels::ops_playout`). <!-- difference: ui/stored-data-drop-template-row-one-undo -->
 - **Without a running client there is no event bus**, so a Library
   selection does not reach the Inspector in that mode (the examples). <!-- difference: ui/inspector-edits-what-basiccommand-carries (no test: only the examples run without a client) -->
 - **Stored data added from the Library is one undo step of its own**
@@ -225,10 +220,6 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
 
 ## Startup guard and OSC remote triggering (`src/startup.rs`, `src/remote.rs`)
 
-- **Holding Shift asks for a safe start on Windows only.** Qt asks the window system for the
-  keyboard modifiers before any window exists; the port reads `GetAsyncKeyState(VK_SHIFT)` on
-  Windows. On macOS and Linux there is no window yet to ask, so only the "did not finish
-  starting" question offers a safe start there. <!-- difference: ui/holding-shift-asks-safe-start-windows -->
 - **The safe start question is the platform's message box** (rfd). Where the native box cannot
   name its buttons (Windows without common controls v6) it shows OK and Cancel, and OK is the
   safe start. <!-- difference: ui/safe-start-question-platform-s-message (no test: a native message box needs a desktop and a person to answer it) -->

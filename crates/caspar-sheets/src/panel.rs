@@ -985,14 +985,11 @@ impl SheetsPanelModel {
 /// described and logged with the key redacted.
 async fn get(http: &reqwest::Client, url: &str, host: &dyn SheetsHost) -> Result<Vec<u8>, String> {
     match http.get(url).send().await {
-        Err(e) => Err(e.to_string()),
+        // `reply->errorString()`: DNS, refused, TLS, offline.
+        Err(e) => Err(crate::net_error::reply_error_string(&e)),
         Ok(response) => {
             let status = response.status().as_u16() as i32;
-            let reason = response
-                .status()
-                .canonical_reason()
-                .unwrap_or("")
-                .to_string();
+            let reason = crate::net_error::reply_reason(&response);
             let body = response
                 .bytes()
                 .await
