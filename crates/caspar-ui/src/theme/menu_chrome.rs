@@ -14,6 +14,7 @@ use eframe::egui::{
 };
 
 use super::{Palette, Theme};
+use crate::color::ToColor32;
 
 /// How the menu bar and the menus it opens look.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -209,24 +210,40 @@ impl MenuChrome {
     /// One title of the bar and the menu it opens. `lit` is whether the
     /// title was open or hovered on the last frame (the text colour has to be
     /// chosen before the title is drawn); the returned flag is this frame's.
+    /// The id is the title button's ([`crate::menu_keys`] focuses it).
     pub fn title<R>(
         &self,
         ui: &mut Ui,
         text: &str,
         lit: bool,
         content: impl FnOnce(&mut Ui) -> R,
-    ) -> (bool, Option<InnerResponse<R>>) {
+    ) -> (bool, Option<InnerResponse<R>>, egui::Id) {
         let behind = ui.painter().add(Shape::Noop);
         let colour = if lit { self.open_text } else { self.title };
         // A frame keeps `button_padding` either side of the text; its fill
         // and stroke are this chrome's, painted behind.
+        // QMenuBar sizes a title by its text rounded up to whole pixels
+        // (`QFontMetrics::size`), so the titles after it do not drift left
+        // by the fractions (tools/visual/geometry, item 407).
+        let font = egui::TextStyle::Button.resolve(ui.style());
+        let galley = ui.painter().layout_no_wrap(text.to_owned(), font, colour);
+        // egui's frame keeps a 1 px stroke inside `button_padding` (even with
+        // no stroke), so the text has `title_padding - 1` each side: 8 px in
+        // all, as Qt's 4 px item margins.
+        let width = crate::theme::qt_text_width(&galley) + 2.0 * (self.title_padding - 1.0);
         let button = egui::Button::new(RichText::new(text).color(colour))
             .frame(true)
             .fill(Color32::TRANSPARENT)
             .stroke(Stroke::NONE)
-            .min_size(egui::vec2(0.0, self.bar_height));
-        let (response, inner): (Response, _) = MenuButton::from_button(button).ui(ui, content);
-        let now = inner.is_some() || response.hovered();
+            .min_size(egui::vec2(width, self.bar_height));
+        let (response, inner): (Response, _) = MenuButton::from_button(button).ui(ui, |ui| {
+            // The open menu reads as "File menu", not a bare "menu".
+            crate::a11y::name_menu(ui, text);
+            content(ui)
+        });
+        // A QMenuBar entry reads as a menu item ("File"), not a push button.
+        crate::a11y::menu_role(ui.ctx(), response.id, egui::accesskit::Role::MenuItem, None);
+        let now = inner.is_some() || response.hovered() || (lit && response.has_focus());
         if now {
             let r = response.rect;
             let mut shapes = vec![Shape::rect_filled(r, CornerRadius::ZERO, self.open_fill)];
@@ -244,7 +261,7 @@ impl MenuChrome {
             }
             ui.painter().set(behind, Shape::Vec(shapes));
         }
-        (now, inner)
+        (now, inner, response.id)
     }
 
     /// The style of the menus the bar opens and their submenus.

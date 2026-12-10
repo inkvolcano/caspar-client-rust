@@ -151,16 +151,13 @@ impl LevelsCommand {
     }
 
     pub(crate) fn write_own(&self, writer: &mut XmlWriter) {
-        writer.write_text_element("minin", &qt::number_f32(self.min_in));
-        writer.write_text_element("maxin", &qt::number_f32(self.max_in));
-        writer.write_text_element("minout", &qt::number_f32(self.min_out));
-        writer.write_text_element("maxout", &qt::number_f32(self.max_out));
-        writer.write_text_element("gamma", &qt::number_f32(self.gamma));
-        writer.write_text_element(
-            "transitionDuration",
-            &qt::number_i32(self.transition_duration),
-        );
+        writer.write_text_element("minin", &qtcompat::fmt_g(f64::from(self.min_in)));
+        writer.write_text_element("maxin", &qtcompat::fmt_g(f64::from(self.max_in)));
+        writer.write_text_element("minout", &qtcompat::fmt_g(f64::from(self.min_out)));
+        writer.write_text_element("maxout", &qtcompat::fmt_g(f64::from(self.max_out)));
+        writer.write_text_element("gamma", &qtcompat::fmt_g(f64::from(self.gamma)));
+        writer.write_text_element("transitionDuration", &self.transition_duration.to_string());
         writer.write_text_element("tween", &self.tween);
-        writer.write_text_element("defer", qt::bool_text(self.defer));
+        writer.write_text_element("defer", text::bool_text(self.defer));
     }
 }

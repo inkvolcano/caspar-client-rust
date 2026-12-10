@@ -42,6 +42,8 @@ enum Scanner {
     Silent,
     /// Read the request, send this head, then nothing more.
     HeadOnly(&'static [u8]),
+    /// Read the request, send this head, then close the connection.
+    HeadThenClose(&'static [u8]),
 }
 
 /// A fake scanner. Returns its port and the requests it read, one per
@@ -90,6 +92,11 @@ async fn serve(mut socket: TcpStream, what: Scanner, log: Arc<Mutex<Vec<String>>
                 Scanner::Silent => {}
                 Scanner::HeadOnly(head) => {
                     let _ = socket.write_all(head).await;
+                }
+                Scanner::HeadThenClose(head) => {
+                    let _ = socket.write_all(head).await;
+                    let _ = socket.shutdown().await;
+                    return;
                 }
             }
         }
@@ -262,6 +269,28 @@ fn a_head_then_silence_keeps_the_status_and_shows_no_details() {
         // Qt: OperationCanceledError, HttpStatusCodeAttribute 200, so the
         // body (incomplete) is summarized
         assert_eq!(reply, Ok((200, Vec::new())));
+        assert_eq!(
+            client.answered(&req, reply, 0),
+            ("The scanner has no details for this file".into(), false)
+        );
+    });
+}
+
+/// The head arrives, then the scanner closes the connection in the middle
+/// of the body. Qt has set `HttpStatusCodeAttribute` from the head, so the
+/// C++ summarizes the (partial) body: "no details", not "did not answer".
+#[test]
+fn a_head_then_a_closed_connection_keeps_the_status_and_shows_no_details() {
+    let rt = runtime();
+    rt.block_on(async {
+        let (port, _) = scanner(
+            vec![],
+            Scanner::HeadThenClose(b"HTTP/1.1 200 OK\r\nContent-Length: 500\r\n\r\n{\"streams\""),
+        )
+        .await;
+        let (mut client, req) = request(port, "clip");
+        let reply = media_info_client::fetch(&client.network(), &req).await;
+        assert_eq!(reply.as_ref().map(|(status, _)| *status), Ok(200));
         assert_eq!(
             client.answered(&req, reply, 0),
             ("The scanner has no details for this file".into(), false)

@@ -19,7 +19,7 @@ described in [docs/releasing.md](../docs/releasing.md).
 | `casparcg-client-<tag>-macos-x86_64.dmg` | `packaging/macos/package.sh` | Intel Macs |
 | `casparcg-client-<tag>-linux-amd64.deb` | `packaging/linux/make-deb.sh` | Linux |
 | `casparcg-client-<tag>-linux-x86_64.AppImage` | `packaging/linux/make-appimage.sh` | nothing (for non-Debian machines) |
-| `ffmpeg-<version>-source.tar.xz` | `packaging/ffmpeg/fetch.sh source` | nothing (the FFmpeg source the packages' ffmpeg and ffprobe were built from) |
+| `ffmpeg-<version>-source.tar.xz`, `zlib-<version>.tar.gz` | `packaging/ffmpeg/fetch.sh source`, `fetch.sh zlib` | nothing (the source the packages' ffmpeg and ffprobe were built from) |
 | `casparcg-client-<tag>-linux-x86_64-symbols.tar.xz` | `packaging/symbols.sh` | nothing (the Linux build's debug info, for crash reports) |
 | `casparcg-client-<tag>-macos-<arch>-symbols.tar.xz` | `packaging/symbols.sh` | nothing (the dSYM, for crash reports) |
 | `SHA256SUMS.txt` | release.yml, over all of the above | verifying each download |
@@ -29,6 +29,12 @@ a dash and the build. The scripts refuse anything else, and release.yml refuses
 a tag that is not the version in `caspar-ui`'s `shell::version` (the port of
 `Version.h`), as `publish-build.ps1` did: a release whose binary reports an
 older build is offered again to every venue that installs it.
+
+Every build runs in the environment `packaging/reproducible-env.sh` prints, so
+the same commit gives the same packages anywhere; the Linux packages are built
+by `packaging/linux/build-release.sh` and checked by
+`packaging/linux/check-reproducible.sh` (see
+[docs/reproducible-builds.md](../docs/reproducible-builds.md)).
 
 Before anything is published, every package is installed on the newest runner
 of its OS, started headless against a fake CasparCG Server with a rundown,
@@ -218,7 +224,7 @@ python3 -I packaging/check-parity.py /path/to/casparcg-client
 |---|---|---|---|
 | Shortcuts | none: the release is a zip, as in C++ (its CPack NSIS installer is commented out of `Packaging.cmake`) | the app in `/Applications`, from the dmg | `casparcg-client.desktop` in `/usr/share/applications`, byte for byte the C++ one |
 | Icon | `CasparCG.ico` (16 to 256 px) in the exe's resource | `CasparCG.icns` in `Contents/Resources` | `CasparCG.png` (200 px) at `/usr/share/icons/casparcg-client/`, named by absolute path in the desktop file; no `hicolor` theme sizes, as in C++ |
-| Window icon | the same `CasparCG.png` (`caspar-ui/assets`), as `MainWindow::setWindowIcon` | | |
+| Window icon | `caspar-ui/assets/CasparCG.png` = the C++ `src/Widgets/Images/CasparCG.png` (512 px, transparent), as `MainWindow::setWindowIcon` and the About box | | |
 | Uninstall | delete the folder | drag the app to the Bin | `apt remove casparcg-client` |
 | File types | none registered | none (`CFBundleDocumentTypes` absent) | none (no `MimeType=`) |
 
@@ -277,12 +283,13 @@ The preview, the live video and the audio meters (`caspar-preview`) run
 |---|---|---|
 | Windows zip | `ffmpeg.exe`, `ffprobe.exe` beside `casparcg-client.exe` | `FFMPEG-NOTICE.txt`, `FFMPEG-LICENSE.txt` beside them |
 | macOS dmg | `Contents/MacOS/` beside the executable | `Contents/Resources/FFMPEG-NOTICE.txt`, and beside the app in the dmg |
-| deb | `/usr/lib/casparcg-client/` (not `/usr/bin`, which is the distribution's `ffmpeg` package's) | `/usr/share/doc/casparcg-client/FFMPEG-NOTICE.txt` and a `copyright` stanza |
+| deb | `/usr/lib/casparcg-client/` (not `/usr/bin`, which is the distribution's `ffmpeg` package's) | `/usr/share/doc/casparcg-client/FFMPEG-NOTICE.txt`, `FFMPEG-LICENSE.txt` and a `copyright` stanza |
 | AppImage | `usr/bin/` beside the executable | `usr/share/doc/casparcg-client/` |
 
-The client looks for them in this order: `CASPARCG_FFMPEG` / `CASPARCG_FFPROBE`,
-beside its executable, `../lib/casparcg-client/` from its executable (the deb),
-then the `PATH` (`FfmpegBackend::locate`).
+The client looks for them in this order: `CASPARCG_FFMPEG` / `CASPARCG_FFPROBE`;
+on Linux `../lib/casparcg-client/` from its executable (the deb, ahead of
+`/usr/bin`, which is the distribution's ffmpeg); beside its executable; then
+the `PATH` (`FfmpegBackend::locate`).
 
 They are built from source, not downloaded: `packaging/ffmpeg/build.sh
 <platform> <dir>` builds ffmpeg and ffprobe from the FFmpeg release pinned in
@@ -292,8 +299,10 @@ mingw-w64 (statically, no DLLs), macOS natively on arm64 and cross-compiled for
 x86_64. The release workflows cache the result per release and build script.
 
 The build is GPL version 3 (the client's own licence) with
-`--disable-autodetect`, so no external library is compiled in: FFmpeg's own
-source is the complete source of the programs. The third-party static builds
+`--disable-autodetect`, so no external library is compiled in but zlib, which
+FFmpeg's PNG, APNG and EXR decoders need and which `build.sh` builds from the
+tarball pinned in the same lock: FFmpeg's and zlib's sources are the complete
+source of the programs. The third-party static builds
 were rejected because they bundle libraries under their own terms (one of them
 is `--enable-nonfree`, which may not be redistributed at all) and each
 library's source would have to be published with every release. The client
@@ -304,8 +313,8 @@ text beside the programs. The packaging scripts take its output as
 `FFMPEG_DIR` (`-FFmpeg` for `package.ps1`); without it they package no FFmpeg
 and say so.
 
-Every release also carries `ffmpeg-<version>-source.tar.xz`, the tarball the
-programs were built from.
+Every release also carries `ffmpeg-<version>-source.tar.xz` and
+`zlib-<version>.tar.gz`, the tarballs the programs were built from.
 
 To move to a new FFmpeg release, change the version, URL and hash in the lock
 together. `fetch.sh` prints the SHA-256 of what it downloaded;

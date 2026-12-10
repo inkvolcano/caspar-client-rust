@@ -108,13 +108,10 @@ impl RotationCommand {
     }
 
     pub(crate) fn write_own(&self, writer: &mut XmlWriter) {
-        writer.write_text_element("rotation", &qt::number_f32(self.rotation));
-        writer.write_text_element(
-            "transitionDuration",
-            &qt::number_i32(self.transition_duration),
-        );
+        writer.write_text_element("rotation", &qtcompat::fmt_g(f64::from(self.rotation)));
+        writer.write_text_element("transitionDuration", &self.transition_duration.to_string());
         writer.write_text_element("tween", &self.tween);
-        writer.write_text_element("defer", qt::bool_text(self.defer));
-        writer.write_text_element("triggeronnext", qt::bool_text(self.trigger_on_next));
+        writer.write_text_element("defer", text::bool_text(self.defer));
+        writer.write_text_element("triggeronnext", text::bool_text(self.trigger_on_next));
     }
 }

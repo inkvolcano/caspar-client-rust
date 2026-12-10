@@ -211,7 +211,6 @@ AREAS = [
     ("Core/TriggerBankRegistry", ["caspar-commands"]),
     ("Core/Models/", ["caspar-db"]),
     ("Core/DatabaseManager", ["caspar-db"]),
-    ("Core/Events/Action/", ["caspar-panel-action"]),
     ("Core/OscSubscription", ["caspar-osc", "caspar-core"]),
     ("Core/", ["caspar-core"]),
     ("Common/Playout", ["caspar-common", "caspar-playout"]),

@@ -28,7 +28,7 @@ use caspar_ops::watch_folders::{interval_seconds, WatchFolders};
 
 use caspar_rundown_tabs::TabId;
 
-use super::ops::{Extras, ShellDevices, ShellRundown};
+use super::ops::{ShellDevices, ShellRundown};
 use crate::rundown_vm::CoreRundownVm;
 
 /// The servers as the poller asks them: caspar-ops' view, plus the
@@ -128,7 +128,6 @@ impl WatchFolderPoller {
         config: &dyn ConfigStore,
         poll_now: bool,
         vm: &mut CoreRundownVm,
-        extras: &mut Extras,
         servers: &dyn WatchServers,
         events: &mut Vec<OpsEvent>,
     ) {
@@ -143,7 +142,7 @@ impl WatchFolderPoller {
         for tab in tabs {
             // Adding rows fires nothing.
             let mut playout = Vec::new();
-            let mut view = ShellRundown::for_tab(vm, tab, extras, &mut playout);
+            let mut view = ShellRundown::for_tab(vm, tab, &mut playout);
             let folders = self.tabs.entry(tab).or_default();
             for (server, media) in &ready {
                 folders.apply(media, server, &mut [&mut view], events);
@@ -521,16 +520,32 @@ mod tests {
         let config = MemoryConfig::default();
         let mut p = WatchFolderPoller::new();
         let mut ev = Vec::new();
-        let mut extras = Extras::new();
-        p.frame_tabs(0, &config, true, &mut vm, &mut extras, &s, &mut ev);
+        p.frame_tabs(0, &config, true, &mut vm, &s, &mut ev);
         assert_eq!(s.main.cls(), 1, "one CLS for a server two tabs watch");
         s.main
             .list(&["INCOMING/OLD", "INCOMING/NEWS", "OTHER/WEATHER"]);
-        p.frame_tabs(10, &config, false, &mut vm, &mut extras, &s, &mut ev);
-        p.frame_tabs(20, &config, false, &mut vm, &mut extras, &s, &mut ev);
+        p.frame_tabs(10, &config, false, &mut vm, &s, &mut ev);
+        p.frame_tabs(20, &config, false, &mut vm, &s, &mut ev);
 
         let (_, rows, seen) = group_of(&vm, first);
         assert_eq!(rows, [("INCOMING/NEWS".into(), "Main".into(), 2, 20)]);
+        // Built as a Library drop builds it (`appendToGroup` ->
+        // `createWidget`): the clip is on the command, so the row plays it.
+        let (group, ..) = group_of(&vm, first);
+        let rundown = vm.rundown_of(first).unwrap();
+        let group = rundown
+            .tree()
+            .all()
+            .into_iter()
+            .find(|id| id.raw() == group)
+            .unwrap();
+        let added = rundown.tree().children(Some(group))[0];
+        match &rundown.tree().node(added).item.command {
+            caspar_commands::Command::Movie(m) => assert_eq!(m.video_name(), "INCOMING/NEWS"),
+            other => panic!("a movie row: {other:?}"),
+        }
+        // And the length the server listed, as the C++ row shows and saves.
+        assert_eq!(rundown.tree().node(added).item.timecode, "00:00:10:00");
         assert_eq!(
             seen,
             ["INCOMING/OLD", "INCOMING/NEWS"],
@@ -545,8 +560,8 @@ mod tests {
         // The same listing again adds nothing anywhere.
         s.main
             .list(&["INCOMING/OLD", "INCOMING/NEWS", "OTHER/WEATHER"]);
-        p.frame_tabs(30, &config, false, &mut vm, &mut extras, &s, &mut ev);
-        p.frame_tabs(40, &config, false, &mut vm, &mut extras, &s, &mut ev);
+        p.frame_tabs(30, &config, false, &mut vm, &s, &mut ev);
+        p.frame_tabs(40, &config, false, &mut vm, &s, &mut ev);
         assert_eq!(group_of(&vm, first).1.len(), 1);
         assert_eq!(group_of(&vm, second).1.len(), 1);
     }

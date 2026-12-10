@@ -87,6 +87,11 @@ pub struct KeyEvent {
     pub pressed: bool,
     /// An auto-repeat.
     pub repeat: bool,
+    /// The key on the same key cap without Shift, when Shift made it another
+    /// symbol (`|` typed as Shift+`\` on a US keyboard). Qt's
+    /// `QXkbCommon::possibleKeys` offers the shortcut map both, so a menu's
+    /// `Ctrl+Shift+\` fires on that key press as well as a `Ctrl+Shift+|`.
+    pub base_key: Option<i32>,
 }
 
 impl KeyEvent {
@@ -97,6 +102,7 @@ impl KeyEvent {
             mods: combo.mods,
             pressed: true,
             repeat: false,
+            base_key: None,
         }
     }
 
@@ -107,6 +113,7 @@ impl KeyEvent {
             mods: combo.mods,
             pressed: false,
             repeat: false,
+            base_key: None,
         }
     }
 
@@ -209,6 +216,25 @@ impl Keyboard {
         &self.map
     }
 
+    /// The shortcuts that are Alt and one printable key (enabled ones, by
+    /// the key in upper case), with whether each is an `ApplicationShortcut`.
+    /// They share Qt's shortcut map with the `&` mnemonics, so a mnemonic on
+    /// the same key makes both ambiguous (see `caspar_common::mnemonic`).
+    pub fn alt_letters(&self) -> Vec<(char, bool)> {
+        self.map
+            .entries()
+            .iter()
+            .filter(|e| e.enabled && e.scope != Scope::RundownSearch)
+            .filter_map(|e| match e.sequence.keys.as_slice() {
+                [Combo { key, mods }] if *mods == Mods::ALT && (0x20..0x7f).contains(key) => {
+                    let c = char::from(u8::try_from(*key).ok()?);
+                    Some((c.to_ascii_uppercase(), e.scope == Scope::Application))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
     /// The release hotkeys being held.
     pub fn arming(&self) -> &Arming {
         &self.arming
@@ -304,7 +330,11 @@ impl Keyboard {
                 && (event.key == key::ESCAPE || event.key == self.arming.armed_key());
             let field_takes = field::claims(at.focus, combo);
             if !held_key && !field_takes {
-                match self.map.press(combo, at.context) {
+                let mut outcome = self.map.press(combo, at.context);
+                if let (map::Outcome::NotShortcut, Some(base)) = (&outcome, event.base_key) {
+                    outcome = self.map.press(Combo::new(event.mods, base), at.context);
+                }
+                match outcome {
                     map::Outcome::Fired(action) => {
                         out.push(Effect::Run {
                             action,
@@ -521,10 +551,10 @@ pub fn key_events(events: &[egui::Event], last: &mut egui::Modifiers) -> Vec<Key
     for event in events {
         let egui::Event::Key {
             key: k,
+            physical_key,
             pressed,
             repeat,
             modifiers,
-            ..
         } = event
         else {
             continue;
@@ -545,11 +575,16 @@ pub fn key_events(events: &[egui::Event], last: &mut egui::Modifiers) -> Vec<Key
             continue;
         }
         if let Some(code) = egui_input::qt_key_with(*k, *modifiers) {
+            let base_key = physical_key
+                .filter(|p| modifiers.shift && p != k)
+                .and_then(|p| egui_input::qt_key_with(p, *modifiers))
+                .filter(|&b| b != code);
             out.push(KeyEvent {
                 key: code,
                 mods: egui_input::mods(*modifiers),
                 pressed: *pressed,
                 repeat: *repeat,
+                base_key,
             });
         }
     }
@@ -573,6 +608,7 @@ pub fn modifier_changes(last: &mut egui::Modifiers, now: egui::Modifiers, out: &
                 mods: after,
                 pressed: is,
                 repeat: false,
+                base_key: None,
             });
         }
     }
@@ -1148,6 +1184,33 @@ mod tests {
     }
 
     #[test]
+    fn shifted_symbol_fires_the_shortcut_on_its_unshifted_key() {
+        // Ctrl+Shift+\ on a US keyboard arrives as Ctrl+Shift+| (egui's
+        // logical key), with the \ key cap as the physical key; Qt's
+        // possibleKeys tries both, so View > Split Vertical fires.
+        let mut k = Keyboard::new(&config(), &menu_bar());
+        // As egui-winit reports Ctrl off macOS: ctrl and command both set.
+        let held = egui::Modifiers::CTRL | egui::Modifiers::COMMAND | egui::Modifiers::SHIFT;
+        let mut last = held;
+        let events = [egui::Event::Key {
+            key: egui::Key::Pipe,
+            physical_key: Some(egui::Key::Backslash),
+            pressed: true,
+            repeat: false,
+            modifiers: held,
+        }];
+        let keys = key_events(&events, &mut last);
+        assert_eq!(keys.len(), 1);
+        assert_eq!(
+            k.key(keys[0], Situation::default()),
+            [Effect::Run {
+                action: Action::Command(Command::SplitVertical),
+                mods: Mods::CTRL | Mods::SHIFT,
+            }]
+        );
+    }
+
+    #[test]
     fn egui_modifier_changes_become_key_events() {
         let mut last = egui::Modifiers::NONE;
         let events = [egui::Event::Key {
@@ -1165,13 +1228,15 @@ mod tests {
                     key: key::SHIFT,
                     mods: Mods::SHIFT,
                     pressed: true,
-                    repeat: false
+                    repeat: false,
+                    base_key: None,
                 },
                 KeyEvent {
                     key: key::F2,
                     mods: Mods::SHIFT,
                     pressed: true,
-                    repeat: false
+                    repeat: false,
+                    base_key: None,
                 },
             ]
         );

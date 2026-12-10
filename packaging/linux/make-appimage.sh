@@ -8,8 +8,9 @@
 #
 # Writes <out-dir>/casparcg-client-v<version>-linux-x86_64.AppImage. Needs
 # appimagetool on PATH, or APPIMAGETOOL pointing at it. THIRD_PARTY_NOTICES as
-# for make-deb.sh. FFMPEG_DIR (packaging/ffmpeg/build.sh's output) puts ffmpeg
-# and ffprobe in usr/bin beside the client, which looks for them there.
+# for make-deb.sh. APPIMAGE_RUNTIME names the AppImage runtime file, else the
+# pinned one is downloaded. FFMPEG_DIR (packaging/ffmpeg/build.sh's output)
+# puts ffmpeg and ffprobe in usr/bin beside the client, which looks for them there.
 set -euo pipefail
 # Directories the script creates go into the package as they are: never
 # group- or world-writable, whatever umask the caller (a container) has.
@@ -74,11 +75,32 @@ exec "$HERE/usr/bin/casparcg-client" "$@"
 APPRUN
 chmod 755 "$APPDIR/AppRun"
 
+# The same bytes on every run (docs/reproducible-builds.md). The runtime (the
+# ELF stub in front of the image) is a fixed release, checked, not the
+# "continuous" one appimagetool fetches by default, which changes under us.
+# Every file's time is the commit's: mksquashfs -all-time, because
+# appimagetool rewrites the desktop file (X-AppImage-Version) after anything
+# here could touch it. appimagetool sets the image's own time itself and has
+# mksquashfs refuse SOURCE_DATE_EPOCH beside that, so it runs without it.
+RUNTIME_URL="https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64"
+RUNTIME_SHA256="2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d"
+RUNTIME="${APPIMAGE_RUNTIME:-}"
+if [ -z "$RUNTIME" ]; then
+    RUNTIME="$WORK/runtime-x86_64"
+    curl -sSfL -o "$RUNTIME" "$RUNTIME_URL"
+fi
+echo "$RUNTIME_SHA256  $RUNTIME" | sha256sum -c - >/dev/null \
+    || { echo "$RUNTIME is not the pinned AppImage runtime ($RUNTIME_URL)" >&2; exit 1; }
+EPOCH="${SOURCE_DATE_EPOCH:-$(git -C "$ROOT" log -1 --format=%ct)}"
+find "$APPDIR" -exec touch -h -d "@$EPOCH" {} +
+
 mkdir -p "$OUT"
 IMAGE="$OUT/casparcg-client-v$VERSION-linux-x86_64.AppImage"
 rm -f "$IMAGE"
 # CI runners and containers have no FUSE, so the tool (itself an AppImage)
 # unpacks itself instead of mounting.
-APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 VERSION="$VERSION" "$TOOL" --no-appstream "$APPDIR" "$IMAGE"
+env -u SOURCE_DATE_EPOCH APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 VERSION="$VERSION" \
+    "$TOOL" --no-appstream --runtime-file "$RUNTIME" \
+    --mksquashfs-opt -all-time --mksquashfs-opt "$EPOCH" "$APPDIR" "$IMAGE"
 chmod 755 "$IMAGE"
 echo "$IMAGE"

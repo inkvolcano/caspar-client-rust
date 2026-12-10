@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Download the FFmpeg source release pinned in packaging/ffmpeg/ffmpeg.lock
-# and check it against the lock's SHA-256:
+# Download a source tarball pinned in packaging/ffmpeg/ffmpeg.lock and check
+# it against the lock's SHA-256:
 #
-#   packaging/ffmpeg/fetch.sh source <out-dir>
+#   packaging/ffmpeg/fetch.sh source <out-dir>   FFmpeg: <out-dir>/ffmpeg-<version>-source.tar.xz
+#   packaging/ffmpeg/fetch.sh zlib <out-dir>     zlib: <out-dir>/<its file name>
 #
-# Writes <out-dir>/ffmpeg-<version>-source.tar.xz and prints its path. build.sh
-# builds from it, and release.yml publishes it with every release, so the GPL
-# programs in the packages go out with their complete source.
+# Prints the file's path. build.sh builds from them, and release.yml publishes
+# both with every release, so the GPL programs in the packages go out with
+# their complete source.
 #
 # A row still marked `unpinned` fails unless FFMPEG_ALLOW_UNPINNED=1, which is
 # only for finding the hash of a new release in a dry run; the hash is printed
@@ -16,8 +17,8 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 LOCK="${FFMPEG_LOCK:-$HERE/ffmpeg.lock}"
 
-PLATFORM="${1:?usage: fetch.sh source <out-dir>}"
-OUT="${2:?usage: fetch.sh source <out-dir>}"
+PLATFORM="${1:?usage: fetch.sh source|zlib <out-dir>}"
+OUT="${2:?usage: fetch.sh source|zlib <out-dir>}"
 
 VERSION="$(awk '$1 == "version" { print $2 }' "$LOCK")"
 [ -n "$VERSION" ] || { echo "no version line in $LOCK" >&2; exit 1; }
@@ -42,12 +43,6 @@ download() {
     local got
     got="$(sha256_of "$file")"
     echo "  sha256 $got" >&2
-    # What the build server says, when it says anything: a second opinion for
-    # whoever pins a new release, not a check (the lock is the check).
-    local published
-    if published="$(curl -sSfL "$url.sha256" 2>/dev/null)"; then
-        echo "  upstream $url.sha256: $(printf '%s' "$published" | head -c 200)" >&2
-    fi
     if [ "$want" = unpinned ]; then
         if [ "${FFMPEG_ALLOW_UNPINNED:-}" = 1 ]; then
             echo "::warning::$url is not pinned in packaging/ffmpeg/ffmpeg.lock; its sha256 is $got" >&2
@@ -64,6 +59,11 @@ download() {
 
 read -r _ want url <<<"$ROWS"
 file="$(download "$url" "$want")"
-cp "$file" "$OUT/ffmpeg-$VERSION-source.tar.xz"
-echo "$OUT/ffmpeg-$VERSION-source.tar.xz"
+if [ "$PLATFORM" = source ]; then
+    name="ffmpeg-$VERSION-source.tar.xz"
+else
+    name="$(basename "$url")"
+fi
+cp "$file" "$OUT/$name"
+echo "$OUT/$name"
 

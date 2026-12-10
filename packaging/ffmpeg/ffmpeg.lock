@@ -1,11 +1,13 @@
-# The FFmpeg release every package ships ffmpeg and ffprobe from (built by
-# build.sh, which caspar-preview runs as separate programs). Read by fetch.sh
-# and build.sh.
+# The sources every package's ffmpeg and ffprobe are built from (build.sh;
+# caspar-preview runs them as separate programs): the FFmpeg release and zlib,
+# which FFmpeg's PNG, APNG, EXR and other decoders need. Read by fetch.sh and
+# build.sh; release.yml publishes both tarballs with every release.
 #
 # To move to a new release: change `version` and the source row's URL and
-# hash together. fetch.sh prints the SHA-256 of what it downloaded, and the
+# hash together (or the zlib row's URL and hash). fetch.sh prints the SHA-256 of what it downloaded, and the
 # release workflows' dry run (any pull request touching packaging/) shows it.
 #
 #        name    sha256                                                            url
 version 9.1
 source  source  1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433  https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz
+zlib    zlib    9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23  https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz

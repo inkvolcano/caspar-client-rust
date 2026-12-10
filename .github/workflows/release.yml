@@ -114,15 +114,17 @@ jobs:
       version: ${{ needs.meta.outputs.version }}
     secrets: inherit
 
-  # The source of the FFmpeg every package ships (GPL: the binaries go out with
-  # their source). Named without "windows", "linux" or "dmg" so no updater
+  # The source of the FFmpeg every package ships, and of the zlib built into
+  # it (GPL: the binaries go out with their source). Named without "windows", "linux" or "dmg" so no updater
   # mistakes it for a client.
   ffmpeg-source:
     needs: meta
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: packaging/ffmpeg/fetch.sh source dist
+      - run: |
+          packaging/ffmpeg/fetch.sh source dist
+          packaging/ffmpeg/fetch.sh zlib dist
       - uses: actions/upload-artifact@v4
         with:
           name: release-ffmpeg-source

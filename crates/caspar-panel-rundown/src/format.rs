@@ -109,12 +109,13 @@ pub fn duration_label(readable: String) -> String {
 
 /// `timecodeToSeconds`: "hh:mm:ss:ff" or "hh:mm:ss.ff", frames ignored.
 pub fn timecode_to_seconds(timecode: &str) -> f64 {
-    let parts: Vec<&str> = timecode.split([':', '.', ';']).collect();
-    if parts.len() < 3 {
+    let mut parts = timecode.split([':', '.', ';']);
+    let (Some(hours), Some(minutes), Some(seconds)) = (parts.next(), parts.next(), parts.next())
+    else {
         return 0.0;
-    }
+    };
     let number = |s: &str| qtcompat::to_double_or_zero(s);
-    number(parts[0]) * 3600.0 + number(parts[1]) * 60.0 + number(parts[2])
+    number(hours) * 3600.0 + number(minutes) * 60.0 + number(seconds)
 }
 
 /// The movie and audio rows' duration label before the server reports the
@@ -236,6 +237,20 @@ impl GroupTypeCounts {
         }
     }
 
+    /// How many lines [`lines`](Self::lines) has, without making them.
+    pub fn line_count(&self) -> usize {
+        [
+            self.images,
+            self.videos,
+            self.templates,
+            self.audio,
+            self.other,
+        ]
+        .iter()
+        .filter(|count| **count > 0)
+        .count()
+    }
+
     /// The type list, one line per type present: "2 Images", "1 Video".
     pub fn lines(&self) -> Vec<String> {
         let rows = [
@@ -324,7 +339,7 @@ pub fn ends_label(now_seconds: i32, remaining_seconds: f64) -> String {
     format!(
         "Ends {}",
         caspar_common::rundown_timing::format_time_of_day(
-            now_seconds + crate::qt::q_round(remaining_seconds)
+            now_seconds + qtcompat::color::q_round(remaining_seconds)
         )
     )
 }
@@ -335,12 +350,12 @@ pub struct OverUnder {
     /// "On time", or how far over or under.
     pub text: String,
     /// The colour it is written in.
-    pub color: crate::qt::Rgba,
+    pub color: qtcompat::color::Rgba,
 }
 
 /// The over/under label for `over` seconds past the hard out.
 pub fn over_under(over: f64) -> OverUnder {
-    use crate::qt::Rgba;
+    use qtcompat::color::Rgba;
     if over.abs() < 1.0 {
         OverUnder {
             text: "On time".to_string(),

@@ -25,23 +25,20 @@ use caspar_rundown_io::prompts::{self, close_prompt};
 use caspar_rundown_io::recovery;
 use caspar_rundown_io::{
     auto_save_stem_for, Answer, Env, Events, QuitCheck, QuitStep, RecoveryChoice, RecoveryOffer,
-    RundownFile, SaveRequest, Store, Tab,
+    RundownFile, SaveRequest, Session, Store, Tab,
 };
 
-const DIFFERENT: [&str; 3] = [
+const DIFFERENT: [&str; 4] = [
     "save that cannot be written",
     "tick with two rundowns of one name",
     "recovery of a copy that cannot be opened",
+    "two clients on one home",
 ];
 
 type Log = Rc<RefCell<Vec<String>>>;
 
 fn md5(bytes: &[u8]) -> String {
-    use md5::{Digest, Md5};
-    Md5::digest(bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    qtcompat::hash::md5_hex(bytes)
 }
 
 /// The oracle's `TreeWidget`: what it holds is the bytes it serialises to.
@@ -107,6 +104,11 @@ impl Store for Database {
         recent.insert(0, path.to_string());
         recent.truncate(10);
     }
+
+    fn delete_open_recent(&self) {
+        self.log.borrow_mut().push("recent cleared".to_string());
+        self.recent.borrow_mut().clear();
+    }
 }
 
 struct Bus(Log);
@@ -145,6 +147,9 @@ struct Client {
     answers: VecDeque<String>,
     timer: AutoSaveTimer,
     made: usize,
+    /// Running clients by number (`client N`), each a [`Session`] on its own
+    /// spelling of the one home.
+    sessions: HashMap<String, Session>,
 }
 
 fn unescape(text: &str) -> Vec<u8> {
@@ -327,6 +332,11 @@ impl Client {
         let mut lines: Vec<(String, Option<String>)> = Vec::new();
         for entry in entries.flatten() {
             let name = mask_stamp(&entry.file_name().into_string().unwrap());
+            // A running Rust client's claim on the folder (Session): its
+            // name holds a process id, and the C++ client has none.
+            if name.starts_with(".session-") {
+                continue;
+            }
             let full = entry.path().to_string_lossy().into_owned();
             if entry.path().is_dir() {
                 lines.push((format!("{name}/"), Some(full)));
@@ -614,6 +624,28 @@ impl Client {
                 nullable(autosave::original_path(&a))
             )),
             "clear" => autosave::clear(&self.home),
+            // `client N`: client N acts from here on (it starts if it is not
+            // running), on the same home spelt its own way so that one
+            // process can hold two sessions. `client N crash` ends it the
+            // way a crash does; `client none` ends them all cleanly.
+            "client" => {
+                let base = format!("{}/home", self.t);
+                if a == "none" {
+                    self.sessions.clear();
+                    self.home = base;
+                } else if b == "crash" {
+                    if let Some(session) = self.sessions.remove(&a) {
+                        session.end_as_a_crash();
+                    }
+                } else {
+                    let n: usize = a.parse().unwrap();
+                    self.home = format!("{base}{}", "/.".repeat(n - 1));
+                    if !self.sessions.contains_key(&a) {
+                        let session = Session::claim(&self.home).expect("session");
+                        self.sessions.insert(a, session);
+                    }
+                }
+            }
             "apply" => {
                 self.timer.apply(&self.database, &self.home, Instant::now());
                 match self.timer.interval() {
@@ -690,6 +722,7 @@ fn sections() -> &'static BTreeMap<String, Vec<String>> {
             answers: VecDeque::new(),
             timer: AutoSaveTimer::new(),
             made: 0,
+            sessions: HashMap::new(),
         };
 
         let mut sections: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -766,6 +799,7 @@ fn the_script_runs_as_it_does_in_the_original() {
 // difference: rundown-io/two-rundowns-one-name-each-get
 // difference: rundown-io/recovery-copy-cannot-opened-kept
 // difference: rundown-io/message-damaged-recovery-copy-names-copy
+// difference: rundown-io/two-clients-keep-their-copies
 #[test]
 fn the_deliberate_differences_are_the_ones_written_down() {
     let ours = sections();

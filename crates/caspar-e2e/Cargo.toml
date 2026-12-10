@@ -19,7 +19,9 @@ caspar-playout = { path = "../caspar-playout" }
 caspar-panel-ndi = { path = "../caspar-panel-ndi" }
 caspar-panel-rundown = { path = "../caspar-panel-rundown" }
 caspar-panel-settings = { path = "../caspar-panel-settings" }
+caspar-panel-status = { path = "../caspar-panel-status" }
 caspar-preview = { path = "../caspar-preview" }
+caspar-resilience = { path = "../../tests/resilience" }
 caspar-rundown = { path = "../caspar-rundown" }
 caspar-rundown-tabs = { path = "../caspar-rundown-tabs", default-features = false }
 caspar-rundown-io = { path = "../caspar-rundown-io" }
@@ -28,7 +30,7 @@ caspar-updater = { path = "../caspar-updater" }
 chrono = { workspace = true }
 log = { workspace = true }
 rusqlite = { workspace = true }
-tempfile = "3"
+tempfile = { workspace = true }
 proptest = { workspace = true }
 tokio = { version = "1.54.1", features = ["sync", "time", "rt", "rt-multi-thread", "macros", "net", "io-util"] }
 

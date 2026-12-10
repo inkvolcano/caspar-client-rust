@@ -65,7 +65,7 @@ replays all 100 lines through the Rust rules; they match.
 | AboutDialog, HelpDialog | `&OK` (NoFocus) | `info_dialogs.rs` ok_row | **FIXED**: Alt+O, Esc |
 | PresetDialog | `&OK` (NoFocus) | caspar-panel-library `presets.rs` | **FIXED**: Enter in the name accepted; in Qt it does nothing (no default button). Alt+O and Esc as Qt |
 | KeyValueDialog | `&OK` (focusable) | caspar-panel-inspector `key_value_dialog.rs` | **FIXED**: Enter in a field now presses OK, as the dialog's default |
-| SettingsDialog | Reset Section..., stretch, Cancel, `&OK` (all NoFocus) | `settings_dialog.rs` | **FIXED**: Alt+O. Enter does nothing, Esc cancels (already) |
+| SettingsDialog | Reset Section..., stretch, Cancel, `&OK` (all NoFocus) | `settings_dialog.rs` | **FIXED**: Alt+O. Enter does nothing, Esc cancels (already), except while a combo list is open (the list closes) |
 | OpenRundownFromUrlDialog | `&OK` (NoFocus) | caspar-panel-rundown `open_from_url.rs` | OK: its own key handling is checked by `oracle/open_from_url` |
 
 ## Every message box

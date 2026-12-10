@@ -1,5 +1,6 @@
-//! The Action panel, ported from `src/Widgets/Action/ActionWidget` and
-//! `src/Core/Events/Action/AddActionItemEvent` of the C++ client.
+//! The Action panel, ported from `src/Widgets/Action/ActionWidget` of the
+//! C++ client. Its event, `AddActionItemEvent`, is caspar-core's
+//! (`caspar_core::events::AddActionItemEvent`).
 //!
 //! In the original this is a placeholder: an "Actions" tab with an empty
 //! wrapping tile list, hidden by `MainWindow` at start, and an event type
@@ -9,17 +10,15 @@
 //!
 //! * [`ActionPanel`] draws the panel over an [`ActionViewModel`].
 //! * [`ActionList`] is a ready view model: a list of labels plus a theme,
-//!   with [`ActionList::handle`] for [`AddActionItemEvent`].
+//!   with [`ActionList::add_item`] for an `AddActionItemEvent`.
 //! * [`layout`] is the pure Qt list layout; [`style`] the theme values.
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
-pub mod event;
 pub mod layout;
 pub mod panel;
 pub mod style;
 
-pub use event::AddActionItemEvent;
 pub use panel::{ActionPanel, ActionResponse, ActionViewModel, SHOWN_BY_DEFAULT, TAB_TITLE};
 pub use style::Theme;
 
@@ -41,10 +40,10 @@ impl ActionList {
         }
     }
 
-    /// Adds a tile for an [`AddActionItemEvent`]. The original never handles
-    /// the event; this is what `addItem(event.getAction())` would be.
-    pub fn handle(&mut self, event: &AddActionItemEvent) {
-        self.labels.push(event.action().to_string());
+    /// Adds a tile for an `AddActionItemEvent`'s action. The original never
+    /// handles the event; this is what `addItem(event.getAction())` would be.
+    pub fn add_item(&mut self, action: &str) {
+        self.labels.push(action.to_string());
     }
 }
 

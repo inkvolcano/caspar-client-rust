@@ -53,6 +53,13 @@ order, not document order); the port did not, and now does
 - **Search matches whose row has gone.** `navigateToSearchResult` checks that
   the tab is still in its pane and then uses the row pointer unchecked. The
   port also checks the row. <!-- difference: rundown-tabs/search-matches-whose-row-has-gone -->
+- **Shift held while landing on a search match, after a selection made
+  some other way.** Qt's selection model keeps the last selection change
+  apart (`currentSelection`) until a command without `Current`, and Shift
+  (`SelectCurrent`) replaces that change. The port keeps it for its own
+  landings and for a plain click or arrow key (one row selected and
+  current); after a Ctrl-click or Shift range made in the tree it keeps
+  every selected row and adds the match. <!-- difference: rundown-tabs/search-shift-after-other-selection -->
 - **Tab drag log lines.** `Tab drag started from <pane>, tab <n>` and
   `Tab drag ended: moved` are logged when a tab is dropped on the other pane.
   The original also logs every drag-enter with the Qt class of the widget
