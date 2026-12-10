@@ -1,0 +1,1990 @@
+clear
+limit -3
+undo
+push Remove Items
+undo
+redo
+undo
+redo
+push Edit Opening titles
+push Drag & Drop
+push Add Item
+limit 7
+push Edit Opening titles
+undo
+undo
+push Remove Items
+clear
+limit 0
+push Paste Items
+redo
+push Remove Items
+undo
+undo
+undo
+push Edit
+redo
+undo
+push Paste Items
+undo
+undo
+undo
+push Add Item
+redo
+push Group Items
+undo
+push Move Up
+redo
+push Edit Opening titles
+push Group Items
+push Move Up
+push Edit Opening titles
+redo
+undo
+undo
+undo
+push Group Items
+push Move Up
+redo
+push Group Items
+undo
+undo
+undo
+redo
+undo
+push Paste Items
+push Remove Items
+push Paste Items
+redo
+redo
+redo
+push Move Up
+limit 5
+limit 3
+redo
+undo
+redo
+redo
+redo
+redo
+redo
+clear
+limit -2
+undo
+undo
+push Remove Items
+undo
+redo
+redo
+redo
+push Group Items
+push Move Up
+redo
+undo
+undo
+redo
+push Edit Opening titles
+redo
+push Drag & Drop
+push Add Item
+redo
+push Remove Items
+push Paste Items
+undo
+redo
+undo
+push Paste Items
+undo
+clear
+limit 2
+redo
+clear
+limit -2
+undo
+undo
+push Drag & Drop
+undo
+limit 6
+push Paste Items
+push Group Items
+undo
+redo
+push Move Up
+push Paste Items
+limit 5
+clear
+limit 4
+push Add Item
+push Add Item
+redo
+push Paste Items
+redo
+undo
+undo
+redo
+redo
+redo
+push Remove Items
+push Add Item
+redo
+push Add Item
+limit 5
+clear
+limit -1
+push Add Item
+push Edit Opening titles
+push Edit
+undo
+push Move Up
+redo
+push Add Item
+undo
+undo
+push Group Items
+push Drag & Drop
+limit 2
+undo
+push Paste Items
+undo
+push Move Up
+push Remove Items
+undo
+clear
+limit 0
+undo
+undo
+push Group Items
+limit 1
+push Remove Items
+push Move Up
+push Group Items
+push Remove Items
+push Add Item
+undo
+redo
+push Drag & Drop
+undo
+push Remove Items
+undo
+undo
+limit 4
+limit 0
+undo
+undo
+undo
+push Group Items
+undo
+push Remove Items
+undo
+push Edit
+undo
+limit 0
+undo
+clear
+limit -1
+push Move Up
+limit 6
+limit 2
+redo
+undo
+undo
+undo
+undo
+push Edit
+push Edit
+redo
+undo
+undo
+push Remove Items
+undo
+undo
+undo
+undo
+redo
+limit 7
+redo
+undo
+undo
+redo
+undo
+push Drag & Drop
+undo
+push Edit Opening titles
+push Move Up
+redo
+undo
+undo
+redo
+push Edit Opening titles
+push Move Up
+push Edit
+push Paste Items
+push Drag & Drop
+push Move Up
+redo
+push Remove Items
+clear
+limit 50
+push Move Up
+push Remove Items
+push Remove Items
+push Remove Items
+redo
+redo
+redo
+redo
+undo
+undo
+push Move Up
+push Edit Opening titles
+push Remove Items
+undo
+undo
+undo
+push Add Item
+undo
+limit 6
+undo
+push Move Up
+undo
+undo
+push Paste Items
+push Drag & Drop
+push Add Item
+redo
+undo
+undo
+redo
+push Drag & Drop
+push Edit
+push Edit
+undo
+redo
+push Move Up
+push Paste Items
+push Add Item
+push Edit
+undo
+push Edit Opening titles
+clear
+limit 6
+undo
+limit 3
+undo
+push Group Items
+push Edit Opening titles
+push Remove Items
+undo
+undo
+push Paste Items
+push Move Up
+push Edit Opening titles
+redo
+undo
+undo
+push Edit Opening titles
+undo
+redo
+push Drag & Drop
+undo
+redo
+push Group Items
+push Move Up
+clear
+limit 50
+limit 0
+redo
+push Group Items
+undo
+redo
+undo
+redo
+undo
+undo
+push Move Up
+push Edit Opening titles
+push Move Up
+push Edit Opening titles
+limit 3
+push Drag & Drop
+redo
+push Remove Items
+undo
+push Paste Items
+push Remove Items
+push Move Up
+redo
+undo
+undo
+push Remove Items
+push Edit
+limit 2
+push Move Up
+push Add Item
+push Drag & Drop
+undo
+undo
+redo
+push Add Item
+push Group Items
+undo
+push Remove Items
+undo
+limit 6
+push Move Up
+redo
+push Edit Opening titles
+undo
+limit 7
+undo
+undo
+limit 7
+push Drag & Drop
+redo
+push Paste Items
+push Edit
+undo
+limit 7
+push Paste Items
+clear
+limit -3
+undo
+redo
+redo
+limit 5
+undo
+undo
+redo
+redo
+push Add Item
+push Add Item
+undo
+push Group Items
+redo
+limit 2
+push Edit
+push Edit Opening titles
+push Remove Items
+push Drag & Drop
+clear
+limit 1
+redo
+limit 6
+push Remove Items
+undo
+redo
+undo
+redo
+undo
+push Group Items
+undo
+undo
+limit 4
+push Move Up
+push Remove Items
+redo
+push Drag & Drop
+push Add Item
+undo
+limit 5
+undo
+undo
+undo
+push Edit
+redo
+redo
+push Remove Items
+push Edit
+push Remove Items
+push Drag & Drop
+limit 3
+undo
+clear
+limit 50
+push Move Up
+undo
+push Move Up
+redo
+redo
+undo
+redo
+redo
+push Edit Opening titles
+push Drag & Drop
+undo
+redo
+redo
+limit 6
+redo
+redo
+push Edit Opening titles
+push Move Up
+undo
+push Edit Opening titles
+push Add Item
+push Group Items
+redo
+push Remove Items
+limit 5
+push Drag & Drop
+push Edit
+push Edit Opening titles
+push Paste Items
+undo
+undo
+undo
+push Drag & Drop
+undo
+push Edit
+redo
+undo
+redo
+push Move Up
+limit 6
+push Paste Items
+push Paste Items
+undo
+push Edit
+push Remove Items
+push Drag & Drop
+push Move Up
+undo
+undo
+limit 0
+clear
+limit 0
+undo
+push Add Item
+push Move Up
+redo
+redo
+limit 4
+push Paste Items
+limit 4
+push Drag & Drop
+undo
+undo
+push Remove Items
+undo
+redo
+redo
+redo
+undo
+push Paste Items
+undo
+undo
+push Edit Opening titles
+undo
+limit 4
+undo
+push Remove Items
+undo
+clear
+limit 6
+limit 0
+undo
+push Add Item
+undo
+push Edit Opening titles
+undo
+push Edit
+push Paste Items
+push Add Item
+undo
+push Edit
+redo
+undo
+undo
+undo
+redo
+redo
+push Drag & Drop
+push Add Item
+push Drag & Drop
+undo
+redo
+push Remove Items
+push Move Up
+limit 2
+limit 0
+push Add Item
+push Edit
+push Add Item
+push Edit Opening titles
+push Paste Items
+redo
+push Add Item
+undo
+limit 4
+clear
+limit 50
+push Add Item
+push Group Items
+push Move Up
+push Drag & Drop
+redo
+push Group Items
+push Edit
+push Remove Items
+redo
+push Edit
+push Group Items
+redo
+limit 0
+limit 0
+undo
+push Edit
+push Remove Items
+undo
+undo
+limit 3
+redo
+undo
+limit 3
+push Group Items
+push Edit
+limit 0
+push Add Item
+push Edit
+redo
+push Edit Opening titles
+undo
+push Drag & Drop
+push Group Items
+undo
+redo
+redo
+undo
+undo
+undo
+limit 7
+push Paste Items
+push Remove Items
+undo
+push Edit
+push Add Item
+undo
+clear
+limit 50
+redo
+redo
+push Remove Items
+push Group Items
+push Add Item
+push Group Items
+redo
+undo
+push Drag & Drop
+undo
+push Edit Opening titles
+push Group Items
+push Move Up
+push Group Items
+push Edit Opening titles
+push Remove Items
+redo
+undo
+limit 4
+undo
+push Add Item
+push Edit
+push Remove Items
+push Remove Items
+limit 3
+redo
+redo
+undo
+clear
+limit -1
+push Edit Opening titles
+undo
+redo
+push Add Item
+undo
+undo
+push Drag & Drop
+push Add Item
+undo
+push Paste Items
+push Paste Items
+push Edit Opening titles
+undo
+push Paste Items
+redo
+redo
+push Remove Items
+redo
+push Drag & Drop
+undo
+push Add Item
+push Edit
+undo
+push Move Up
+push Add Item
+push Edit
+push Add Item
+redo
+push Drag & Drop
+undo
+redo
+limit 4
+redo
+limit 3
+redo
+undo
+redo
+redo
+push Edit Opening titles
+undo
+redo
+clear
+limit -2
+push Edit
+undo
+push Move Up
+undo
+undo
+limit 4
+undo
+push Paste Items
+redo
+redo
+limit 0
+undo
+undo
+redo
+push Paste Items
+redo
+redo
+undo
+push Group Items
+clear
+limit 4
+limit 6
+redo
+redo
+redo
+push Edit
+push Add Item
+undo
+push Add Item
+push Edit Opening titles
+push Add Item
+redo
+undo
+push Remove Items
+push Remove Items
+limit 2
+clear
+limit 50
+redo
+limit 6
+push Edit Opening titles
+redo
+redo
+push Paste Items
+redo
+push Move Up
+push Drag & Drop
+clear
+limit 0
+push Paste Items
+push Group Items
+undo
+limit 5
+push Add Item
+push Edit
+redo
+redo
+push Remove Items
+limit 4
+redo
+redo
+redo
+redo
+redo
+redo
+push Edit Opening titles
+redo
+undo
+push Remove Items
+push Group Items
+push Remove Items
+push Add Item
+clear
+limit 0
+redo
+undo
+push Edit Opening titles
+push Remove Items
+push Edit Opening titles
+push Paste Items
+push Group Items
+push Move Up
+push Add Item
+undo
+undo
+redo
+push Group Items
+push Move Up
+undo
+undo
+limit 7
+undo
+push Drag & Drop
+redo
+push Edit
+push Group Items
+push Edit Opening titles
+push Edit Opening titles
+redo
+push Edit
+push Paste Items
+push Edit Opening titles
+undo
+push Paste Items
+limit 4
+undo
+push Drag & Drop
+push Paste Items
+push Edit
+limit 2
+push Drag & Drop
+push Drag & Drop
+undo
+undo
+undo
+push Paste Items
+push Drag & Drop
+push Remove Items
+redo
+redo
+push Group Items
+redo
+redo
+redo
+push Drag & Drop
+push Group Items
+undo
+clear
+limit 50
+undo
+push Drag & Drop
+push Paste Items
+undo
+undo
+push Paste Items
+undo
+redo
+redo
+push Remove Items
+undo
+push Paste Items
+limit 2
+limit 4
+push Drag & Drop
+push Group Items
+undo
+push Add Item
+undo
+undo
+redo
+push Paste Items
+push Add Item
+limit 5
+redo
+redo
+undo
+redo
+redo
+push Edit Opening titles
+push Add Item
+push Remove Items
+redo
+redo
+push Add Item
+push Group Items
+redo
+redo
+push Add Item
+redo
+redo
+push Remove Items
+redo
+undo
+push Paste Items
+push Remove Items
+push Paste Items
+redo
+undo
+undo
+clear
+limit 3
+push Edit
+push Edit Opening titles
+undo
+undo
+limit 1
+push Group Items
+undo
+undo
+redo
+redo
+push Move Up
+undo
+push Group Items
+limit 5
+push Move Up
+redo
+push Edit Opening titles
+push Edit
+undo
+undo
+undo
+push Edit
+push Add Item
+undo
+push Add Item
+push Edit Opening titles
+redo
+redo
+undo
+push Add Item
+undo
+push Edit
+undo
+redo
+push Add Item
+undo
+clear
+limit 5
+limit 5
+push Edit
+redo
+undo
+redo
+limit 3
+redo
+push Move Up
+push Edit Opening titles
+undo
+push Edit
+push Edit
+redo
+undo
+undo
+push Remove Items
+push Move Up
+limit 4
+redo
+push Remove Items
+redo
+push Edit
+redo
+limit 6
+push Drag & Drop
+redo
+redo
+undo
+push Add Item
+undo
+push Edit Opening titles
+push Add Item
+clear
+limit -2
+push Drag & Drop
+push Edit Opening titles
+redo
+undo
+push Edit
+push Group Items
+undo
+push Edit Opening titles
+push Edit
+limit 4
+undo
+push Add Item
+redo
+push Edit
+redo
+push Edit
+push Edit Opening titles
+push Move Up
+limit 6
+push Drag & Drop
+redo
+undo
+redo
+undo
+limit 6
+push Move Up
+undo
+push Move Up
+push Paste Items
+clear
+limit 2
+undo
+redo
+undo
+push Drag & Drop
+push Move Up
+push Add Item
+push Add Item
+undo
+push Move Up
+undo
+push Remove Items
+limit 0
+undo
+undo
+redo
+undo
+push Remove Items
+undo
+limit 6
+redo
+undo
+push Move Up
+clear
+limit 0
+push Edit
+push Move Up
+push Remove Items
+push Edit Opening titles
+redo
+redo
+push Edit
+redo
+redo
+redo
+undo
+push Drag & Drop
+clear
+limit 50
+push Drag & Drop
+redo
+push Paste Items
+undo
+redo
+redo
+undo
+push Drag & Drop
+push Edit
+push Group Items
+push Drag & Drop
+undo
+push Edit Opening titles
+push Paste Items
+redo
+redo
+push Group Items
+undo
+redo
+push Move Up
+undo
+redo
+limit 7
+push Paste Items
+undo
+undo
+redo
+undo
+push Edit
+redo
+undo
+limit 5
+redo
+push Edit
+undo
+redo
+push Drag & Drop
+limit 1
+push Edit
+undo
+push Remove Items
+limit 1
+undo
+limit 4
+redo
+clear
+limit 5
+push Edit Opening titles
+push Move Up
+undo
+redo
+push Drag & Drop
+undo
+push Drag & Drop
+limit 3
+undo
+push Remove Items
+push Move Up
+undo
+redo
+push Paste Items
+push Edit
+limit 5
+undo
+redo
+push Edit
+push Move Up
+undo
+push Edit Opening titles
+push Remove Items
+push Drag & Drop
+redo
+push Edit Opening titles
+push Edit Opening titles
+push Edit Opening titles
+redo
+redo
+undo
+undo
+undo
+undo
+push Add Item
+push Add Item
+redo
+push Paste Items
+push Move Up
+push Group Items
+undo
+limit 2
+push Drag & Drop
+undo
+undo
+push Group Items
+undo
+push Remove Items
+limit 7
+undo
+push Edit
+push Edit
+push Group Items
+clear
+limit 3
+push Remove Items
+push Edit Opening titles
+push Group Items
+push Move Up
+redo
+push Edit
+redo
+push Edit Opening titles
+push Move Up
+push Remove Items
+undo
+undo
+push Edit Opening titles
+push Paste Items
+push Remove Items
+redo
+undo
+redo
+push Edit Opening titles
+push Group Items
+undo
+undo
+redo
+push Move Up
+undo
+push Drag & Drop
+redo
+undo
+push Move Up
+push Group Items
+undo
+redo
+push Move Up
+clear
+limit 3
+undo
+redo
+undo
+redo
+push Drag & Drop
+undo
+clear
+limit 50
+redo
+undo
+push Group Items
+undo
+redo
+push Edit
+push Edit
+limit 6
+push Remove Items
+undo
+push Drag & Drop
+limit 7
+undo
+redo
+push Move Up
+undo
+redo
+push Group Items
+redo
+undo
+undo
+limit 3
+redo
+push Paste Items
+limit 4
+push Edit
+redo
+redo
+undo
+redo
+undo
+clear
+limit -3
+redo
+undo
+push Drag & Drop
+redo
+limit 1
+redo
+push Group Items
+undo
+push Remove Items
+redo
+push Move Up
+undo
+push Move Up
+push Paste Items
+undo
+push Group Items
+push Paste Items
+redo
+redo
+undo
+undo
+undo
+redo
+push Drag & Drop
+push Remove Items
+undo
+push Move Up
+redo
+push Paste Items
+redo
+push Remove Items
+push Group Items
+push Move Up
+limit 0
+redo
+push Move Up
+push Drag & Drop
+redo
+push Drag & Drop
+push Add Item
+push Group Items
+undo
+undo
+push Edit
+push Edit
+push Add Item
+undo
+push Drag & Drop
+undo
+redo
+redo
+undo
+push Drag & Drop
+push Group Items
+redo
+undo
+redo
+clear
+limit 2
+undo
+push Move Up
+push Add Item
+undo
+redo
+push Add Item
+push Drag & Drop
+undo
+undo
+push Group Items
+redo
+push Group Items
+push Edit
+redo
+redo
+push Move Up
+push Drag & Drop
+undo
+push Edit
+push Remove Items
+push Drag & Drop
+redo
+redo
+push Paste Items
+push Remove Items
+push Remove Items
+push Edit Opening titles
+undo
+push Move Up
+push Edit Opening titles
+redo
+undo
+undo
+undo
+clear
+limit 0
+push Add Item
+undo
+push Move Up
+limit 4
+push Edit Opening titles
+push Remove Items
+push Add Item
+undo
+push Add Item
+undo
+push Move Up
+undo
+push Group Items
+push Drag & Drop
+push Move Up
+push Drag & Drop
+push Edit
+undo
+redo
+push Move Up
+push Group Items
+push Paste Items
+undo
+limit 6
+push Paste Items
+undo
+redo
+push Paste Items
+push Remove Items
+push Drag & Drop
+push Paste Items
+limit 2
+undo
+undo
+push Edit Opening titles
+push Add Item
+limit 1
+limit 2
+undo
+push Remove Items
+push Paste Items
+push Group Items
+undo
+push Paste Items
+undo
+push Group Items
+push Add Item
+push Add Item
+push Edit
+push Edit Opening titles
+clear
+limit 5
+push Drag & Drop
+push Drag & Drop
+push Paste Items
+redo
+undo
+limit 1
+push Paste Items
+push Paste Items
+undo
+push Edit
+push Group Items
+push Remove Items
+push Edit
+push Drag & Drop
+undo
+push Group Items
+push Remove Items
+limit 7
+push Drag & Drop
+undo
+push Move Up
+undo
+undo
+push Paste Items
+redo
+undo
+undo
+push Drag & Drop
+push Move Up
+push Edit
+push Remove Items
+undo
+redo
+clear
+limit 4
+undo
+limit 7
+redo
+redo
+undo
+redo
+undo
+push Add Item
+redo
+push Edit Opening titles
+limit 1
+redo
+push Edit Opening titles
+undo
+redo
+redo
+limit 2
+undo
+push Remove Items
+redo
+undo
+redo
+push Edit Opening titles
+redo
+undo
+redo
+push Drag & Drop
+redo
+redo
+undo
+undo
+redo
+clear
+limit 50
+redo
+undo
+undo
+push Drag & Drop
+undo
+redo
+push Edit
+undo
+undo
+limit 2
+push Drag & Drop
+undo
+push Paste Items
+redo
+push Group Items
+push Drag & Drop
+push Remove Items
+limit 4
+undo
+limit 1
+push Group Items
+undo
+push Group Items
+push Group Items
+redo
+redo
+undo
+undo
+redo
+undo
+redo
+limit 5
+push Group Items
+redo
+push Add Item
+push Move Up
+limit 4
+redo
+clear
+limit 5
+undo
+undo
+push Drag & Drop
+push Add Item
+undo
+redo
+push Add Item
+undo
+push Group Items
+undo
+push Edit
+push Paste Items
+undo
+redo
+redo
+undo
+redo
+limit 5
+push Add Item
+push Edit Opening titles
+push Remove Items
+push Drag & Drop
+undo
+push Move Up
+push Remove Items
+redo
+limit 3
+undo
+redo
+undo
+push Add Item
+push Edit
+push Drag & Drop
+push Paste Items
+undo
+redo
+limit 4
+undo
+undo
+push Paste Items
+push Drag & Drop
+push Move Up
+push Drag & Drop
+redo
+undo
+push Move Up
+push Drag & Drop
+clear
+limit 4
+push Remove Items
+redo
+push Add Item
+limit 3
+redo
+undo
+undo
+undo
+push Group Items
+undo
+push Move Up
+push Add Item
+limit 4
+undo
+push Edit Opening titles
+redo
+undo
+push Edit
+push Move Up
+undo
+undo
+undo
+push Edit
+redo
+limit 2
+redo
+limit 1
+limit 1
+redo
+redo
+undo
+undo
+undo
+push Move Up
+redo
+redo
+undo
+push Move Up
+undo
+undo
+redo
+push Edit
+push Group Items
+undo
+limit 0
+undo
+redo
+redo
+redo
+push Edit Opening titles
+redo
+redo
+undo
+push Remove Items
+push Edit
+push Group Items
+redo
+undo
+push Edit Opening titles
+clear
+limit 5
+push Edit
+push Paste Items
+limit 4
+limit 5
+push Edit Opening titles
+undo
+undo
+undo
+undo
+redo
+undo
+push Move Up
+push Edit Opening titles
+redo
+undo
+undo
+push Remove Items
+limit 4
+undo
+undo
+undo
+push Drag & Drop
+push Edit Opening titles
+push Edit Opening titles
+undo
+push Edit Opening titles
+redo
+undo
+undo
+push Remove Items
+limit 3
+push Drag & Drop
+push Edit Opening titles
+push Remove Items
+push Group Items
+undo
+limit 3
+undo
+redo
+push Group Items
+push Edit Opening titles
+undo
+undo
+push Edit
+push Edit Opening titles
+undo
+undo
+redo
+limit 0
+limit 7
+redo
+undo
+redo
+undo
+clear
+limit -1
+redo
+redo
+push Edit Opening titles
+push Group Items
+push Edit Opening titles
+push Add Item
+push Remove Items
+push Drag & Drop
+undo
+push Paste Items
+clear
+limit -2
+push Drag & Drop
+undo
+push Drag & Drop
+redo
+push Drag & Drop
+push Drag & Drop
+undo
+redo
+limit 2
+push Add Item
+undo
+push Add Item
+limit 2
+undo
+limit 2
+undo
+undo
+undo
+undo
+push Group Items
+push Add Item
+limit 5
+push Remove Items
+redo
+push Remove Items
+undo
+push Move Up
+undo
+limit 6
+push Move Up
+undo
+push Move Up
+limit 4
+undo
+push Remove Items
+redo
+push Edit
+redo
+push Paste Items
+redo
+push Group Items
+undo
+undo
+redo
+undo
+undo
+undo
+push Drag & Drop
+push Remove Items
+undo
+push Paste Items
+redo
+push Drag & Drop
+clear
+limit -1
+undo
+redo
+limit 3
+push Add Item
+push Remove Items
+undo
+push Group Items
+redo
+limit 7
+redo
+push Move Up
+undo
+push Edit
+limit 0
+undo
+undo
+redo
+push Move Up
+limit 6
+undo
+redo
+undo
+undo
+limit 2
+undo
+push Add Item
+undo
+clear
+limit 50
+push Paste Items
+undo
+push Drag & Drop
+undo
+push Move Up
+undo
+limit 2
+undo
+push Edit Opening titles
+undo
+undo
+redo
+undo
+push Drag & Drop
+push Group Items
+push Drag & Drop
+push Add Item
+push Add Item
+undo
+push Add Item
+push Paste Items
+clear
+limit -2
+push Move Up
+undo
+redo
+undo
+push Group Items
+push Remove Items
+undo
+redo
+undo
+redo
+push Paste Items
+push Paste Items
+push Edit Opening titles
+undo
+undo
+push Move Up
+undo
+push Edit Opening titles
+redo
+push Move Up
+push Remove Items
+limit 2
+undo
+undo
+redo
+push Edit
+redo
+undo
+redo
+push Drag & Drop
+limit 5
+undo
+limit 6
+undo
+push Paste Items
+push Edit Opening titles
+clear
+limit -1
+push Add Item
+limit 6
+push Edit
+push Move Up
+push Paste Items
+push Remove Items
+push Paste Items
+push Edit
+limit 2
+redo
+undo
+undo
+limit 7
+limit 0
+redo
+push Add Item
+redo
+redo
+limit 5
+undo
+push Group Items
+push Edit
+redo
+undo
+push Edit
+limit 3
+limit 0
+redo
+push Drag & Drop
+push Move Up
+redo
+undo
+redo
+undo
+push Remove Items
+push Add Item
+push Edit Opening titles
+undo
+redo
+limit 0
+push Drag & Drop
+undo
+push Paste Items
+redo
+push Paste Items
+push Group Items
+push Edit Opening titles
+limit 7
+undo
+undo
+push Move Up
+redo
+clear
+limit 50
+undo
+push Move Up
+push Edit
+push Edit
+push Group Items
+push Edit Opening titles
+undo
+redo
+limit 0
+push Move Up
+limit 1
+push Add Item
+push Group Items
+push Edit
+push Add Item
+push Edit Opening titles
+push Paste Items
+undo
+clear
+limit 0
+clear
+limit 50
+undo
+undo
+undo
+push Add Item
+clear
+limit -2
+undo
+limit 2
+push Drag & Drop
+push Drag & Drop
+undo
+limit 7
+push Edit Opening titles
+redo
+push Move Up
+push Remove Items
+clear
+limit 50
+undo
+undo
+undo
+limit 5
+undo
+limit 0
+push Edit
+push Move Up
+redo
+push Move Up
+undo
+push Move Up
+undo
+push Group Items
+push Remove Items
+undo
+push Paste Items
+push Drag & Drop
+redo
+undo
+undo
+undo
+push Paste Items
+undo
+push Edit
+undo
+undo
+undo
+push Remove Items
+push Add Item
+push Paste Items
+limit 3
+push Move Up
+undo
+push Move Up
+clear
+limit -3
+push Group Items
+push Move Up
+redo
+undo
+limit 1
+undo
+push Add Item
+limit 6
+push Edit
+push Edit Opening titles
+undo
+push Edit Opening titles
+push Add Item
+push Move Up
+undo
+limit 3
+push Add Item
+redo
+limit 4
+push Drag & Drop
+push Remove Items
+limit 4
+undo
+redo
+redo
+undo
+redo
+undo
+limit 1
+redo
+redo
+redo
+undo
+undo
+push Add Item
+undo
+push Group Items
+push Group Items
+limit 3
+redo
+push Add Item
+undo
+undo
+redo
+limit 6
+limit 4
+undo
+clear
+limit 50
+push Paste Items
+undo
+undo
+push Paste Items
+limit 1
+undo
+undo
+push Edit Opening titles
+undo
+push Edit Opening titles
+limit 4
+push Remove Items
+push Add Item
+push Group Items
+push Drag & Drop
+redo
+undo
+redo
+redo
+undo
+push Drag & Drop
+push Remove Items
+push Edit Opening titles
+limit 0
+undo
+push Group Items
+undo
+undo
+limit 2
+redo
+push Paste Items
+redo
+undo
+push Move Up
+redo
+undo
+push Edit Opening titles
+redo
+undo
+push Group Items
+undo
+push Edit
+push Paste Items
+undo
+redo
+undo
+push Drag & Drop
+redo
+limit 5
+undo
+limit 1
+clear
+limit 50
+undo
+undo
+push Drag & Drop
+push Edit
+redo
+push Group Items
+redo
+undo
+push Edit
+limit 3
+undo
+clear
+limit 0
+push Move Up
+redo
+limit 0
+undo
+limit 1
+undo
+redo
+undo
+limit 5
+push Drag & Drop
+undo
+limit 2
+push Edit Opening titles
+limit 7
+undo
+push Remove Items
+undo
+push Edit Opening titles
+push Group Items
+redo
+undo
+undo
+redo
+undo

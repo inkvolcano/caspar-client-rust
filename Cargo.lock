@@ -1152,6 +1152,7 @@ dependencies = [
  "caspar-commands",
  "caspar-common",
  "flate2",
+ "proptest",
  "qtcompat",
  "uuid",
 ]
@@ -1182,6 +1183,7 @@ dependencies = [
  "caspar-rundown",
  "caspar-rundown-io",
  "caspar-web",
+ "proptest",
  "qtcompat",
  "tempfile",
  "tokio",
