@@ -1137,7 +1137,12 @@ impl SettingsDialog {
     // ── Pages drawn from the catalogue ──────────────────────
 
     fn rows_ui(&mut self, ui: &mut Ui, env: &mut Env, part: &str) {
-        let rows: Vec<&'static Row> = catalog::ROWS.iter().filter(|r| r.part == part).collect();
+        // The OSC output list's Add/Remove rows are the picture buttons under
+        // the list (`osc_ui`), not rows of their own.
+        let rows: Vec<&'static Row> = catalog::ROWS
+            .iter()
+            .filter(|r| r.part == part && !matches!(r.id, "o.add" | "o.remove"))
+            .collect();
         let legacy = env.backend.config("PreviewLegacyMode") != "false";
         egui::Grid::new(("rows", part))
             .num_columns(2)
@@ -1869,22 +1874,25 @@ impl SettingsDialog {
             ));
         }
         ui.horizontal(|ui| {
-            if ui.button("Add CasparCG Server").clicked() {
+            // toolButtonAddDevice / RemoveDevice / ImportDevice: 33x22
+            // pictures from the style sheet, the tool tip is the name.
+            if list_button(ui, true, "Add", "Add CasparCG Server") {
                 self.child = Some(Child::Device(
                     DeviceDialog::new(DeviceForm::default()),
                     None,
                 ));
             }
-            if ui
-                .add_enabled(
-                    self.device_selected.is_some(),
-                    egui::Button::new("Remove CasparCG Server"),
-                )
-                .clicked()
-            {
+            let can_remove = self.device_selected.is_some();
+            if list_button(ui, can_remove, "Remove", "Remove CasparCG Server") {
                 self.remove_device(env);
             }
-            if ui.button("Import CasparCG Servers").clicked() {
+            // Import sits at the page's right edge (x 612 of 655).
+            let import = ui
+                .with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    list_button(ui, true, "Import", "Import CasparCG Servers")
+                })
+                .inner;
+            if import {
                 if let Some(text) = self
                     .import_text
                     .clone()
@@ -1937,19 +1945,14 @@ impl SettingsDialog {
             ));
         }
         ui.horizontal(|ui| {
-            if ui.button("Add OSC Output").clicked() {
+            if list_button(ui, true, "Add", "Add OSC Output") {
                 self.child = Some(Child::Osc(
                     OscOutputDialog::new(OscOutputForm::default()),
                     None,
                 ));
             }
-            if ui
-                .add_enabled(
-                    self.osc_selected.is_some(),
-                    egui::Button::new("Remove OSC Output"),
-                )
-                .clicked()
-            {
+            let can_remove = self.osc_selected.is_some();
+            if list_button(ui, can_remove, "Remove", "Remove OSC Output") {
                 self.remove_osc_output(env);
             }
         });
@@ -2602,6 +2605,23 @@ fn heartbeat_text(minutes: i32) -> String {
     }
 }
 
+/// The server and OSC output lists' `QToolButton`s (33x22): the style
+/// sheet's `image: url(<name>.png)` and `:hover` `<name>Hover.png`, no text.
+/// `tip` is the tool tip and the name screen readers (and tests) find it by.
+fn list_button(ui: &mut Ui, enabled: bool, name: &str, tip: &str) -> bool {
+    let look = caspar_common::images::ToolButtonLook::from_visuals(ui.visuals());
+    caspar_common::images::tool_button(
+        ui,
+        enabled,
+        egui::vec2(33.0, 22.0),
+        &format!("{name}.png"),
+        &format!("{name}Hover.png"),
+        tip,
+        look,
+    )
+    .clicked()
+}
+
 /// `showImportDeviceDialog`: `./CasparCG.xml` when it is there, else the file
 /// the user picks; `None` when the picker is cancelled.
 pub fn import_file_text(services: &mut dyn SettingsServices) -> Option<String> {
@@ -3062,6 +3082,102 @@ mod tests {
             found.len(),
             found.join("\n")
         );
+    }
+
+    /// Item 362: the server and OSC output lists' Add/Remove/Import buttons
+    /// are the original's pictures (Add.png, Remove.png, Import.png), no
+    /// text, named by their tool tips.
+    #[test]
+    fn list_buttons_are_pictures_named_by_their_tips() {
+        let mut f = Fixture::new();
+        for (section, s, p, names) in [
+            (
+                "Servers",
+                7,
+                0,
+                &[
+                    "Add CasparCG Server",
+                    "Remove CasparCG Server",
+                    "Import CasparCG Servers",
+                ][..],
+            ),
+            (
+                "Control",
+                8,
+                0,
+                &["Add OSC Output", "Remove OSC Output"][..],
+            ),
+        ] {
+            assert_eq!(SECTIONS[s].0, section);
+            let mut dialog = SettingsDialog::open(&mut f.env(), section);
+            dialog.section = s;
+            dialog.part = p;
+            let mut env = f.env();
+            let ctx = egui::Context::default();
+            ctx.enable_accesskit();
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000.0, 740.0));
+            let mut last = None;
+            for _ in 0..2 {
+                let input = egui::RawInput {
+                    screen_rect: Some(screen),
+                    ..Default::default()
+                };
+                let mut output = ctx.run_ui(input, |ui| {
+                    let _ = dialog.ui(ui, &mut env);
+                });
+                output.textures_delta.clear();
+                last = Some(output);
+            }
+            let output = last.unwrap();
+            let tree = output
+                .platform_output
+                .accesskit_update
+                .expect("AccessKit is on");
+            let buttons: Vec<(String, egui::Rect)> = tree
+                .nodes
+                .iter()
+                .filter(|(_, n)| n.role() == egui::accesskit::Role::Button)
+                .filter_map(|(_, n)| {
+                    let b = n.bounds()?;
+                    Some((
+                        n.label()?.to_string(),
+                        egui::Rect::from_min_max(
+                            egui::pos2(b.x0 as f32, b.y0 as f32),
+                            egui::pos2(b.x1 as f32, b.y1 as f32),
+                        ),
+                    ))
+                })
+                .collect();
+            let mut texts = Vec::new();
+            let mut pictures = Vec::new();
+            for clipped in &output.shapes {
+                match &clipped.shape {
+                    egui::Shape::Text(t) => texts.push(t.galley.text().to_string()),
+                    egui::Shape::Mesh(m) if m.texture_id != egui::TextureId::default() => {
+                        pictures.push(m.calc_bounds())
+                    }
+                    _ => {}
+                }
+            }
+            for name in names {
+                let (_, rect) = buttons
+                    .iter()
+                    .find(|(n, _)| n == name)
+                    .unwrap_or_else(|| panic!("no button named {name:?}: {buttons:?}"));
+                assert_eq!(rect.size(), egui::vec2(33.0, 22.0), "{name}");
+                assert!(
+                    pictures
+                        .iter()
+                        .any(|p| (p.center() - rect.center()).length() < 1.0
+                            && p.size() == egui::vec2(16.0, 16.0)),
+                    "{name} has no centred 16x16 picture"
+                );
+                assert!(
+                    !texts.iter().any(|t| t == name),
+                    "{name} is painted as text"
+                );
+            }
+        }
     }
 
     #[test]

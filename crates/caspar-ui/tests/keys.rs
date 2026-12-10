@@ -1002,7 +1002,7 @@ fn name_fields_take_no_commas_or_colons() {
     w.press("Ctrl+,");
     w.frames(3);
     w.click_text("Servers", |r| r.min.x < 400.0);
-    w.click_text("Add CasparCG Server", |_| true);
+    w.click_named("Add CasparCG Server");
     w.frames(2);
     w.click_beside("Name", 120.0);
     w.type_text("Studio,A:1");
@@ -1011,7 +1011,7 @@ fn name_fields_take_no_commas_or_colons() {
     w.press("Esc");
     w.frames(2);
     w.click_text("Control", |r| r.min.x < 400.0);
-    w.click_text("Add OSC Output", |_| true);
+    w.click_named("Add OSC Output");
     w.frames(2);
     w.click_beside("Name", 120.0);
     w.type_text("Out,1:2");
@@ -1159,6 +1159,9 @@ mod harness {
         pub app: CasparApp,
         frame: eframe::Frame,
         texts: Vec<(String, Rect)>,
+        /// AccessKit names and boxes of the last frame (buttons that show a
+        /// picture, not text, are found by these).
+        named: Vec<(String, Rect)>,
         frames: u64,
         held: Modifiers,
         _turn: MutexGuard<'static, ()>,
@@ -1229,6 +1232,7 @@ mod harness {
             let path = home.join(format!("rundown-{n}.xml"));
             std::fs::write(&path, rundown).expect("the rundown file");
             let ctx = Context::default();
+            ctx.enable_accesskit();
             let cc = eframe::CreationContext::_new_kittest(ctx.clone());
             let mut app = CasparApp::new(
                 &cc,
@@ -1244,6 +1248,7 @@ mod harness {
                 app,
                 frame: eframe::Frame::_new_kittest(),
                 texts: Vec::new(),
+                named: Vec::new(),
                 frames: 0,
                 held: Modifiers::NONE,
                 _turn: turn,
@@ -1287,6 +1292,22 @@ mod harness {
                 eframe::App::ui(app, ui, frame);
             });
             output.textures_delta.clear();
+            if let Some(update) = output.platform_output.accesskit_update.take() {
+                self.named = update
+                    .nodes
+                    .iter()
+                    .filter_map(|(_, node)| {
+                        let b = node.bounds()?;
+                        Some((
+                            node.label()?.to_string(),
+                            Rect::from_min_max(
+                                Pos2::new(b.x0 as f32, b.y0 as f32),
+                                Pos2::new(b.x1 as f32, b.y1 as f32),
+                            ),
+                        ))
+                    })
+                    .collect();
+            }
             self.texts.clear();
             for clipped in &output.shapes {
                 collect_texts(&clipped.shape, clipped.clip_rect, &mut self.texts);
@@ -1415,6 +1436,24 @@ mod harness {
                     panic!(
                         "no {label:?} on screen: {:?}",
                         self.texts.iter().map(|(t, _)| t).collect::<Vec<_>>()
+                    )
+                });
+            self.click(rect.center());
+        }
+
+        /// Clicks the control screen readers hear as `name` (a tool button
+        /// with a picture and a tool tip, no painted text).
+        pub fn click_named(&mut self, name: &str) {
+            let rect = self
+                .named
+                .iter()
+                .rev()
+                .find(|(n, _)| n == name)
+                .map(|(_, r)| *r)
+                .unwrap_or_else(|| {
+                    panic!(
+                        "nothing named {name:?}: {:?}",
+                        self.named.iter().map(|(n, _)| n).collect::<Vec<_>>()
                     )
                 });
             self.click(rect.center());
