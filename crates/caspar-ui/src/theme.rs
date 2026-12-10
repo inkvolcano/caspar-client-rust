@@ -951,6 +951,7 @@ fn add_qt_monospace(fonts: &mut FontDefinitions) {
 /// switching between light and dark mode does not swap in egui's other
 /// built-in style: like the Qt client, the stylesheet decides.
 pub fn apply(ctx: &egui::Context, theme: Theme, font_px: f32) {
+    crate::qt_file_dialog::set_look(theme.name(), font_px);
     let palette = theme.effective_palette();
     let pref = if palette.dark {
         egui::ThemePreference::Dark

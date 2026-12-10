@@ -11,7 +11,7 @@ Entries under headings that describe no behaviour (method-parity member
 lists, stand-ins, work left to other layers, oracle notes) need no test
 and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
-589 entries: 509 of 516 behaviour entries have a test, 33 cannot be tested in CI, 40 are not behaviour.
+590 entries: 508 of 515 behaviour entries have a test, 35 cannot be tested in CI, 40 are not behaviour.
 
 ## caspar-amcp
 
@@ -88,7 +88,7 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `common/server-config-error-wording` [Server config error wording](../crates/caspar-common/DIFFERENCES.md#L109) | [`random_batch_b_and_c_answers_are_the_originals`](../crates/caspar-common/tests/differential.rs#L251) |
 | `common/as-run-line-refused-command-not-compared` [The as-run line after a refused command](../crates/caspar-common/DIFFERENCES.md#L117) | [`random_batch_a_answers_are_the_originals`](../crates/caspar-common/tests/differential.rs#L243) |
 | `common/tracked-child-drop-waits-briefly` [Letting go of a running program waits 20 ms at most.](../crates/caspar-common/DIFFERENCES.md#L124) | [`drop_and_kill_all_leave_nothing_running`](../crates/caspar-common/src/child_process.rs#L275) |
-| `common/right-click-drawn-title-bar-opens` [A right click on the drawn title bar opens no window menu.](../crates/caspar-common/DIFFERENCES.md#L133) | [`right_click_on_title_does_nothing`](../crates/caspar-common/src/wayland_frame.rs#L614) |
+| `common/right-click-drawn-title-bar-opens` [A right click on the drawn title bar opens no window menu.](../crates/caspar-common/DIFFERENCES.md#L133) | [`right_click_on_title_does_nothing`](../crates/caspar-common/src/wayland_frame.rs#L673) |
 | `common/markdown-raw-html-dropped` [Raw HTML in the notes is dropped.](../crates/caspar-common/DIFFERENCES.md#L149) | [`raw_html_is_dropped_and_the_text_kept`](../crates/caspar-common/src/markdown.rs#L752) |
 | `common/markdown-qt-6-4-slips-not-copied` [Two Qt 6.4 importer slips are not copied.](../crates/caspar-common/DIFFERENCES.md#L153) | [`task_marks_stay_on_task_items_and_a_table_after_a_rule_reads_whole`](../crates/caspar-common/src/markdown.rs#L760) |
 | `common/markdown-links-open` [Links in release notes open in the browser.](../crates/caspar-common/DIFFERENCES.md#L158) | [`a_click_on_a_link_opens_it`](../crates/caspar-common/src/markdown/view.rs#L392) |
@@ -335,7 +335,7 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `panel-rundown/go-top-bottom-buttons` [Go to top / bottom buttons](../crates/caspar-panel-rundown/DIFFERENCES.md#L34) | [`go_to_top_and_bottom_sit_at_the_right_of_the_tab_bar`](../crates/caspar-panel-rundown/src/panel.rs#L3823) |
 | `panel-rundown/tab-close-buttons` [Tab close buttons](../crates/caspar-panel-rundown/DIFFERENCES.md#L37) | [`each_tab_has_a_small_close_button_after_its_title`](../crates/caspar-panel-rundown/src/panel.rs#L3803)<br>[`closing`](../crates/caspar-panel-rundown/src/tabs.rs#L51) |
 | `panel-rundown/tabs-dragged-dropped-not-slid` [Tabs are dragged and dropped, not slid.](../crates/caspar-panel-rundown/DIFFERENCES.md#L39) | [`a_dragged_tab_moves_along_its_bar_or_to_the_other_pane`](../crates/caspar-panel-rundown/src/panel.rs#L2968) |
-| `panel-rundown/selection-alternating-row-colours` [Selection and alternating-row colours](../crates/caspar-panel-rundown/DIFFERENCES.md#L43) | [`rundown_tree_colours_are_each_themes_rules`](../crates/caspar-ui/src/theme.rs#L1276) |
+| `panel-rundown/selection-alternating-row-colours` [Selection and alternating-row colours](../crates/caspar-panel-rundown/DIFFERENCES.md#L43) | [`rundown_tree_colours_are_each_themes_rules`](../crates/caspar-ui/src/theme.rs#L1277) |
 | `panel-rundown/drag-and-timing-log-lines` [Log lines for drags and the timing bar.](../crates/caspar-panel-rundown/DIFFERENCES.md#L50) | [`drags_are_logged_as_the_original`](../crates/caspar-panel-rundown/src/panel.rs#L2922) |
 | `panel-rundown/original-s-markers-simplemodemarker-referenceimagemarker-missingmediascanner` [The original's markers (`SimpleModeMarker`, `ReferenceImageMarker`, `MissingMediaScanner`) are QLabels hung...](../crates/caspar-panel-rundown/DIFFERENCES.md#L57) | [`marks_missing_media_inside_groups`](../crates/caspar-panel-rundown/src/markers.rs#L353)<br>[`marks_in_order`](../crates/caspar-panel-rundown/src/markers.rs#L422) |
 | `panel-rundown/timing-bar-recomputes-every-frame-drawn` [The timing bar recomputes every frame it is drawn instead of every two seconds and on selection change; the...](../crates/caspar-panel-rundown/DIFFERENCES.md#L64) | [`from_selected_starts_at_the_selected_leaf`](../crates/caspar-panel-rundown/src/timing.rs#L326) |
@@ -598,15 +598,15 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
 | Entry | Test |
 | --- | --- |
-| `ui/gradients-egui-widgets-flat` [Gradients in egui widgets are flat.](../crates/caspar-ui/DIFFERENCES.md#L5) | [`curve_flattens_gradients_to_their_middle`](../crates/caspar-ui/src/theme.rs#L1264)<br>[`palettes_match_what_qt_paints`](../crates/caspar-ui/tests/theme_oracle.rs#L102) |
-| `ui/unknown-theme-values-flat` [Unknown `Theme` values are Flat.](../crates/caspar-ui/DIFFERENCES.md#L11) | [`an_unknown_theme_value_is_flat`](../crates/caspar-ui/src/theme.rs#L1167) |
-| `ui/egui-s-ctrl-zoom-off` [egui's Ctrl +/- zoom is off.](../crates/caspar-ui/DIFFERENCES.md#L14) | [`apply_turns_zoom_off_and_pins_the_theme_preference`](../crates/caspar-ui/src/theme.rs#L1186) |
-| `ui/os-light-dark-setting-does-not` [The OS light/dark setting does not change the look.](../crates/caspar-ui/DIFFERENCES.md#L16) | [`apply_turns_zoom_off_and_pins_the_theme_preference`](../crates/caspar-ui/src/theme.rs#L1187) |
-| `ui/text-blended-linearly` [Text is blended linearly](../crates/caspar-ui/DIFFERENCES.md#L19) | [`text_is_blended_linearly_on_every_theme`](../crates/caspar-ui/src/theme.rs#L1214) |
+| `ui/gradients-egui-widgets-flat` [Gradients in egui widgets are flat.](../crates/caspar-ui/DIFFERENCES.md#L5) | [`curve_flattens_gradients_to_their_middle`](../crates/caspar-ui/src/theme.rs#L1265)<br>[`palettes_match_what_qt_paints`](../crates/caspar-ui/tests/theme_oracle.rs#L102) |
+| `ui/unknown-theme-values-flat` [Unknown `Theme` values are Flat.](../crates/caspar-ui/DIFFERENCES.md#L11) | [`an_unknown_theme_value_is_flat`](../crates/caspar-ui/src/theme.rs#L1168) |
+| `ui/egui-s-ctrl-zoom-off` [egui's Ctrl +/- zoom is off.](../crates/caspar-ui/DIFFERENCES.md#L14) | [`apply_turns_zoom_off_and_pins_the_theme_preference`](../crates/caspar-ui/src/theme.rs#L1187) |
+| `ui/os-light-dark-setting-does-not` [The OS light/dark setting does not change the look.](../crates/caspar-ui/DIFFERENCES.md#L16) | [`apply_turns_zoom_off_and_pins_the_theme_preference`](../crates/caspar-ui/src/theme.rs#L1188) |
+| `ui/text-blended-linearly` [Text is blended linearly](../crates/caspar-ui/DIFFERENCES.md#L19) | [`text_is_blended_linearly_on_every_theme`](../crates/caspar-ui/src/theme.rs#L1215) |
 | `ui/windows-high-contrast-followed` [Windows high contrast is followed](../crates/caspar-ui/DIFFERENCES.md#L23) | [`env_values`](../crates/caspar-ui/src/theme/high_contrast.rs#L198)<br>[`schemes_are_high_contrast`](../crates/caspar-ui/src/theme/high_contrast.rs#L208) |
 | `ui/links-read-every-theme` [Links read on every theme.](../crates/caspar-ui/DIFFERENCES.md#L29) | [`every_theme_meets_aa_for_text`](../crates/caspar-ui/src/theme/contrast.rs#L168) |
-| `ui/light-check-box-tick-shows` [A ticked check box shows its tick in Light.](../crates/caspar-ui/DIFFERENCES.md#L32) | [`a_ticked_check_box_shows_its_tick_in_every_theme`](../crates/caspar-ui/src/theme.rs#L1323) |
-| `ui/dock-tab-bar-grows-font-size` [The dock tab bar grows with the font size.](../crates/caspar-ui/DIFFERENCES.md#L37) | [`the_dock_tab_bar_grows_with_the_font_size`](../crates/caspar-ui/src/theme.rs#L1230) |
+| `ui/light-check-box-tick-shows` [A ticked check box shows its tick in Light.](../crates/caspar-ui/DIFFERENCES.md#L32) | [`a_ticked_check_box_shows_its_tick_in_every_theme`](../crates/caspar-ui/src/theme.rs#L1324) |
+| `ui/dock-tab-bar-grows-font-size` [The dock tab bar grows with the font size.](../crates/caspar-ui/DIFFERENCES.md#L37) | [`the_dock_tab_bar_grows_with_the_font_size`](../crates/caspar-ui/src/theme.rs#L1231) |
 | `ui/colour-settings-read-original-reader` [Colour settings are read with the reader the original used for them](../crates/caspar-ui/DIFFERENCES.md#L42) | [`css_rgba_from_global_h_reads_in_style_sheets_only`](../crates/caspar-ui/src/color.rs#L43) |
 | `ui/no-keypad-flag-one-enter` [No keypad flag, one Enter.](../crates/caspar-ui/DIFFERENCES.md#L55) | [`every_enter_is_return_and_no_key_is_the_keypads`](../crates/caspar-ui/src/shortcuts/egui_input.rs#L511)<br>[`a_hotkey_stored_with_num_never_matches`](../crates/caspar-ui/src/shortcuts.rs#L1155) |
 | `ui/ctrl-k-u-never-edit` [Ctrl+K and Ctrl+U never edit a text field.](../crates/caspar-ui/DIFFERENCES.md#L61) | [`ctrl_h_k_u_do_not_edit_a_text_field`](../crates/caspar-ui/tests/keys.rs#L985) |
@@ -619,7 +619,7 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `ui/inspector-edits-what-basiccommand-carries` [Without a running client there is no event bus](../crates/caspar-ui/DIFFERENCES.md#L94) | no test: only the examples run without a client |
 | `ui/stored-data-from-library-one-undo-step` [Stored data added from the Library is one undo step of its own](../crates/caspar-ui/DIFFERENCES.md#L96) | [`stored_data_dropped_on_a_template_row_fills_the_table_with_one_undo_step`](../crates/caspar-ui/src/host/inspector.rs#L1856)<br>[`stored_data_dropped_on_the_inspector_table_is_one_undo_step`](../crates/caspar-ui/src/host/inspector.rs#L1934) |
 | `ui/inspector-network-answers` [Inspector network answers.](../crates/caspar-ui/DIFFERENCES.md#L101) | [`ndi_sources_are_asked_of_the_server_and_polled_until_they_come`](../crates/caspar-ui/src/host/inspector.rs#L2693)<br>[`an_ndi_list_the_server_refuses_or_cannot_take_says_why`](../crates/caspar-ui/src/host/inspector.rs#L2723) |
-| `ui/symbols-emoji-come-from-bundled-fonts` [Symbols and emoji come from bundled fonts.](../crates/caspar-ui/DIFFERENCES.md#L108) | [`the_symbol_fonts_have_their_glyphs`](../crates/caspar-ui/src/theme.rs#L1414)<br>[`every_drawn_character_has_a_glyph`](../crates/caspar-ui/tests/glyphs.rs#L87) |
+| `ui/symbols-emoji-come-from-bundled-fonts` [Symbols and emoji come from bundled fonts.](../crates/caspar-ui/DIFFERENCES.md#L108) | [`the_symbol_fonts_have_their_glyphs`](../crates/caspar-ui/src/theme.rs#L1415)<br>[`every_drawn_character_has_a_glyph`](../crates/caspar-ui/tests/glyphs.rs#L87) |
 | `ui/emoji-sequence-drawn-whole` [An emoji sequence is drawn whole.](../crates/caspar-ui/DIFFERENCES.md#L113) | [`colour_emoji_are_the_ones_qt_draws_in_colour`](../crates/caspar-ui/tests/emoji_fonts.rs#L85) |
 | `ui/server-status-s-process-control-sheet` [Server Status without a database.](../crates/caspar-ui/DIFFERENCES.md#L119) | [`channel_locks_are_the_shells_and_draw_its_border`](../crates/caspar-ui/src/hosted.rs#L2430) |
 | `ui/settings-caspar-panel-settings-dialog-real` [Settings is caspar-panel-settings' dialog on the real database.](../crates/caspar-ui/DIFFERENCES.md#L127) | [`devices_round_trip_through_the_real_database`](../crates/caspar-ui/src/settings_host.rs#L702)<br>[`services_fire_on_the_event_bus`](../crates/caspar-ui/src/settings_host.rs#L793) |
@@ -639,9 +639,9 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `ui/light-open-menu-title-darker-blue` [Light's open menu title is a darker blue.](../crates/caspar-ui/DIFFERENCES.md#L211) | [`every_theme_keeps_menu_text_readable`](../crates/caspar-ui/src/theme/menu_chrome.rs#L348)<br>[`lights_open_title_is_fusions_blue_darkened_to_aa`](../crates/caspar-ui/src/theme/menu_chrome.rs#L368) |
 | `ui/light-menus-wide-enough-shortcuts` [Light's menus are wide enough for their shortcuts.](../crates/caspar-ui/DIFFERENCES.md#L214) | no test: egui sizes a popup to its entries; the window-chrome screenshots, which need the C++ app, show it |
 | `ui/panel-listed-two-layout-columns` [A panel listed in two layout columns](../crates/caspar-ui/DIFFERENCES.md#L216) | [`a_panel_in_two_columns_shows_once_in_the_last`](../crates/caspar-ui/src/dock.rs#L2247) |
-| `ui/holding-shift-asks-safe-start-windows` [Holding Shift asks for a safe start on Windows only.](../crates/caspar-ui/DIFFERENCES.md#L223) | [`shift_asks_for_a_safe_start_on_windows_only`](../crates/caspar-client/src/main.rs#L229) |
+| `ui/holding-shift-asks-safe-start-windows` [Holding Shift asks for a safe start on Windows only.](../crates/caspar-ui/DIFFERENCES.md#L223) | [`shift_asks_for_a_safe_start_on_windows_only`](../crates/caspar-client/src/main.rs#L233) |
 | `ui/safe-start-question-platform-s-message` [The safe start question is the platform's message box](../crates/caspar-ui/DIFFERENCES.md#L227) | no test: a native message box needs a desktop and a person to answer it |
-| `ui/another-running-client-recognised-windows-only` [Another running client is recognised on Windows only](../crates/caspar-ui/DIFFERENCES.md#L230) | [`another_running_client_is_recognised_on_windows_only`](../crates/caspar-client/src/main.rs#L238) |
+| `ui/another-running-client-recognised-windows-only` [Another running client is recognised on Windows only](../crates/caspar-ui/DIFFERENCES.md#L230) | [`another_running_client_is_recognised_on_windows_only`](../crates/caspar-client/src/main.rs#L242) |
 | `ui/one-subscription-per-address-not-per` [One subscription per address, not per row.](../crates/caspar-ui/DIFFERENCES.md#L232) | [`items_and_banks_over_the_registry`](../crates/caspar-ui/tests/remote_triggers.rs#L73) |
 | `ui/help-windows-not-modal` [The Help windows are not modal.](../crates/caspar-ui/DIFFERENCES.md#L240) | [`commands_open_their_windows_once`](../crates/caspar-ui/src/host/help.rs#L808) |
 | `ui/safe-start-native-sound` [The Safe Start box sounds on its own.](../crates/caspar-ui/DIFFERENCES.md#L244) | no test: Windows' own message box |
@@ -703,12 +703,13 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `ui/missing-media-scan-off-window-thread` [The missing-media scan looks at the folders off the window's thread](../crates/caspar-ui/DIFFERENCES.md#L572) | [`the_window_scans_off_its_thread_and_applies_the_marks_when_done`](../crates/caspar-ui/src/host/missing_media.rs#L433) |
 | `ui/as-run-log-written-off-window-thread` [The as-run log is written off the window's thread](../crates/caspar-ui/DIFFERENCES.md#L580) | [`the_thread_writes_what_the_writer_writes`](../crates/caspar-ops/src/as_run_writer.rs#L374) |
 | `ui/frame-watchdog` [`CASPARCG_FRAME_WATCHDOG`](../crates/caspar-ui/DIFFERENCES.md#L585) | [`the_environment_turns_it_on_and_off`](../crates/caspar-log/src/watchdog.rs#L602) |
-| `ui/file-dialogs-desktops-without-qt-6` [**File dialogs on desktops without a Qt 6 platform theme are the portal's.** On Plasma 5 (Kubuntu 24.04) Qt...](../crates/caspar-ui/DIFFERENCES.md#L593) | [`plasma_gets_the_portal_not_a_qt_widget_dialog`](../crates/caspar-ui/src/file_dialog.rs#L322) |
-| `ui/mac-menu-playout-hotkeys-unbound` [macOS: the playout entries show no hotkey in the global menu bar.](../crates/caspar-ui/DIFFERENCES.md#L603) | [`states_follow_the_window`](../crates/caspar-ui/src/native_menu.rs#L539) |
-| `ui/mac-open-recent-read-every-2s` [macOS: Open Recent Rundown is read every 2 s, not as it opens.](../crates/caspar-ui/DIFFERENCES.md#L609) | no test: a timer around a database read; the list itself is the in-window menu's |
-| `ui/no-drag-between-clients` [Rows do not drag between the two clients.](../crates/caspar-ui/DIFFERENCES.md#L611) | no test: winit has no cross-program drag |
-| `ui/shift-wheel-pages-window-height` [Shift+wheel and Ctrl+wheel page by the window's height.](../crates/caspar-ui/DIFFERENCES.md#L617) | [`shift_wheel_pages_a_list`](../crates/caspar-ui/src/pointer.rs#L471) |
-| `ui/one-click-and-drag-distance` [One click distance for clicks and drags.](../crates/caspar-ui/DIFFERENCES.md#L620) | no test: egui setting |
+| `ui/plasma-5-file-dialog-no-context-menu` [The Plasma 5 file dialog has no right-click menu.](../crates/caspar-ui/DIFFERENCES.md#L593) | no test: missing parts, nothing to drive |
+| `ui/x11-gtk-chooser-not-transient` [**On X11 GTK desktops the GTK 3 chooser is not transient for the main window.** Qt's gtk3 theme opens it in...](../crates/caspar-ui/DIFFERENCES.md#L600) | no test: needs a window manager |
+| `ui/mac-menu-playout-hotkeys-unbound` [macOS: the playout entries show no hotkey in the global menu bar.](../crates/caspar-ui/DIFFERENCES.md#L609) | [`states_follow_the_window`](../crates/caspar-ui/src/native_menu.rs#L539) |
+| `ui/mac-open-recent-read-every-2s` [macOS: Open Recent Rundown is read every 2 s, not as it opens.](../crates/caspar-ui/DIFFERENCES.md#L615) | no test: a timer around a database read; the list itself is the in-window menu's |
+| `ui/no-drag-between-clients` [Rows do not drag between the two clients.](../crates/caspar-ui/DIFFERENCES.md#L617) | no test: winit has no cross-program drag |
+| `ui/shift-wheel-pages-window-height` [Shift+wheel and Ctrl+wheel page by the window's height.](../crates/caspar-ui/DIFFERENCES.md#L623) | [`shift_wheel_pages_a_list`](../crates/caspar-ui/src/pointer.rs#L471) |
+| `ui/one-click-and-drag-distance` [One click distance for clicks and drags.](../crates/caspar-ui/DIFFERENCES.md#L626) | no test: egui setting |
 
 ## caspar-updater
 

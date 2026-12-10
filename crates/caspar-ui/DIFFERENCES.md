@@ -588,15 +588,21 @@ the servers. What differs:
   runs (`caspar_log::watchdog`). The C++ client has nothing like it; in a
   release build without the variables nothing changes. <!-- difference: ui/frame-watchdog -->
 
-## Linux desktops (`src/file_dialog.rs`; item 390)
+## Linux desktops (`src/file_dialog.rs`, `src/qt_file_dialog/`; item 390)
 
-- **File dialogs on desktops without a Qt 6 platform theme are the
-  portal's.** On Plasma 5 (Kubuntu 24.04) Qt 6 finds no KDE theme and the
-  C++ client shows Qt's own widget `QFileDialog`; the Rust client shows the
-  desktop portal's dialog (KDE's file dialog), as Qt 6 does on Plasma 6.
-  On GNOME both show GTK 3's chooser (`gtk-dialogs` feature, on in
-  releases; plain builds use the portal everywhere). Porting `QFileDialog`
-  itself is follow-up work (docs/visual/linux-desktops.md). <!-- difference: ui/file-dialogs-desktops-without-qt-6 -->
+- **The Plasma 5 file dialog has no right-click menu.** Where Qt 6 has no
+  native dialog (Plasma 5, plain X11 window managers) both clients show
+  Qt's own widget `QFileDialog`; the Rust port (`qt_file_dialog`) has its
+  layout, keys, warnings and settings, but no context menu (Rename, Delete,
+  Show hidden files, New Folder), no completer popup under the file name, no
+  size grip, and does not write `treeViewHeader` (column widths), which it
+  leaves as the C++ wrote it. <!-- difference: ui/plasma-5-file-dialog-no-context-menu (no test: missing parts, nothing to drive) -->
+- **On X11 GTK desktops the GTK 3 chooser is not transient for the main
+  window.** Qt's gtk3 theme opens it in the client's process and makes it
+  transient for the Qt window (on X11; on GNOME Wayland it cannot either);
+  here it runs in a child process so the window keeps playing, and on XFCE,
+  MATE and other X11 GTK desktops the window manager places it on its own.
+  <!-- difference: ui/x11-gtk-chooser-not-transient (no test: needs a window manager) -->
 
 ## Platform habits (`src/native_menu.rs`, `src/os_clipboard.rs`, `src/pointer.rs`, `src/focus_return.rs`)
 

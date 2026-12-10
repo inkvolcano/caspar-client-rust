@@ -104,6 +104,13 @@ fn wayland_globals() -> Option<Vec<String>> {
         }
     }
 
+    // A compositor that hands its socket over (WAYLAND_SOCKET, one fd for
+    // one connection) leaves nothing to probe with: connecting here would
+    // take the fd and clear the variable, and the window could not
+    // connect. Leave the frame to winit then.
+    if std::env::var_os("WAYLAND_SOCKET").is_some() {
+        return None;
+    }
     let connection = Connection::connect_to_env().ok()?;
     let mut queue = connection.new_event_queue();
     let _registry = connection.display().get_registry(&queue.handle(), ());
@@ -400,7 +407,16 @@ impl Frame {
             )
         });
         let Some(pointer) = pointer else { return };
-        let part = hit(pointer - whole.min.to_vec2(), whole.size());
+        let mut part = hit(pointer - whole.min.to_vec2(), whole.size());
+        // A press over a dialog, menu or popup (any layer above the
+        // window's own panels) is that layer's, as Qt gives a press to the
+        // widget on top; a modal's backdrop covers the frame too.
+        if ctx
+            .layer_id_at(pointer)
+            .is_some_and(|layer| layer.order != egui::Order::Background)
+        {
+            part = Part::Contents;
+        }
         if part == Part::Contents {
             if released {
                 self.pressed = None;
@@ -573,11 +589,20 @@ mod tests {
     }
 
     fn commands_after(button: egui::PointerButton, at: Pos2) -> Vec<ViewportCommand> {
+        commands_after_with(button, at, false)
+    }
+
+    /// With `covered`, a dialog-like area lies over the title bar.
+    fn commands_after_with(
+        button: egui::PointerButton,
+        at: Pos2,
+        covered: bool,
+    ) -> Vec<ViewportCommand> {
         let ctx = egui::Context::default();
         let mut frame = Frame::new(&[]);
         let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(1466.0, 983.0));
         let mut commands = Vec::new();
-        for pressed in [false, true] {
+        for pressed in [false, false, true] {
             let mut raw = egui::RawInput {
                 screen_rect: Some(screen),
                 ..Default::default()
@@ -591,7 +616,17 @@ mod tests {
                     modifiers: egui::Modifiers::NONE,
                 });
             }
-            let mut out = ctx.run_ui(raw, |ui| frame.show(ui, "CasparCG Client"));
+            let mut out = ctx.run_ui(raw, |ui| {
+                frame.show(ui, "CasparCG Client");
+                if covered {
+                    egui::Area::new(egui::Id::unique("dialog"))
+                        .order(egui::Order::Foreground)
+                        .fixed_pos(Pos2::new(600.0, 0.0))
+                        .show(ui.ctx(), |ui| {
+                            ui.allocate_space(Vec2::new(300.0, 200.0));
+                        });
+                }
+            });
             out.textures_delta.clear();
             if let Some(viewport) = out.viewport_output.get(&egui::ViewportId::ROOT) {
                 commands.extend(viewport.commands.iter().cloned());
@@ -609,6 +644,30 @@ mod tests {
         );
         let commands = commands_after(egui::PointerButton::Primary, Pos2::new(700.0, 981.0));
         assert!(commands.contains(&ViewportCommand::BeginResize(ResizeDirection::South)));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn handed_over_socket_is_left_for_the_window() {
+        // Nothing else in these tests reads WAYLAND_SOCKET.
+        std::env::set_var("WAYLAND_SOCKET", "999");
+        assert_eq!(wayland_globals(), None);
+        assert_eq!(
+            std::env::var("WAYLAND_SOCKET").as_deref(),
+            Ok("999"),
+            "the probe must not take the window's connection"
+        );
+        std::env::remove_var("WAYLAND_SOCKET");
+    }
+
+    #[test]
+    fn press_on_a_dialog_over_the_title_is_the_dialogs() {
+        let commands =
+            commands_after_with(egui::PointerButton::Primary, Pos2::new(700.0, 15.0), true);
+        assert!(
+            !commands.contains(&ViewportCommand::StartDrag),
+            "{commands:?}"
+        );
     }
 
     // difference: common/right-click-drawn-title-bar-opens

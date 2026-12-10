@@ -48,6 +48,7 @@ pub mod panels;
 pub mod panic;
 pub mod perf;
 pub mod pointer;
+pub mod qt_file_dialog;
 pub mod remote;
 pub mod repaint;
 #[cfg(test)]

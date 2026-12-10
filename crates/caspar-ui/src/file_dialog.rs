@@ -9,7 +9,14 @@
 //! portal backend asked xdg-desktop-portal-gnome instead, which draws a
 //! GTK 4 chooser with different buttons and layout. So on those desktops
 //! this opens the same GTK 3 dialog with Qt's settings; elsewhere it is
-//! rfd, as before. See `docs/visual/linux-desktops.md`.
+//! Qt's own widget dialog where Qt 6 has no native one (Plasma 5, sway,
+//! ...: `crate::qt_file_dialog`), and rfd's portal dialog on Plasma 6, Windows
+//! and macOS. See `docs/visual/linux-desktops.md`.
+//!
+//! Both the GTK 3 chooser and Qt's widget dialog run in a child process of
+//! the client (`crate::qt_file_dialog::spawn`), waited for on a thread of
+//! their own, so the window keeps playing behind them as the original's
+//! nested event loop did ([`FileDialog::launch`]).
 //!
 //! The builder has rfd's names so the callers only swap the type. The GTK
 //! dialogs are in builds with the `gtk-dialogs` feature (releases); others
@@ -87,13 +94,48 @@ impl FileDialog {
     }
 
     fn show(self, mode: Mode) -> Option<PathBuf> {
-        #[cfg(all(target_os = "linux", feature = "gtk-dialogs"))]
-        if qt_uses_gtk3(&Env::from_process()) {
-            if let Some(answer) = gtk3::show(&self, mode) {
+        if let Some(request) = self.child_request(mode) {
+            if let Some(answer) = crate::qt_file_dialog::run(&request) {
                 return answer;
             }
         }
         self.show_rfd(mode)
+    }
+
+    /// Starts the dialog without waiting when it is Qt's widget dialog or
+    /// GTK 3's chooser (both shown by a child process, so the window keeps
+    /// playing): the answer arrives on the receiver. None for the
+    /// portal's dialog (or no child could start), which the caller opens.
+    pub fn launch(&self, mode: Mode) -> Option<std::sync::mpsc::Receiver<Option<PathBuf>>> {
+        crate::qt_file_dialog::spawn(&self.child_request(mode)?)
+    }
+
+    /// The child's request: Qt's widget dialog where Qt 6 has no native
+    /// one, GTK 3's chooser where Qt loads its gtk3 theme (releases).
+    fn child_request(&self, mode: Mode) -> Option<crate::qt_file_dialog::Request> {
+        let env = Env::from_process();
+        let gtk3 = cfg!(all(target_os = "linux", feature = "gtk-dialogs")) && qt_uses_gtk3(&env);
+        if !gtk3 && !crate::qt_file_dialog::wanted(&env) {
+            return None;
+        }
+        let filters: Vec<String> = self
+            .filters
+            .iter()
+            .map(|(name, extensions)| qt_filter(name, extensions))
+            .collect();
+        let mode = match mode {
+            Mode::Open => crate::qt_file_dialog::Mode::Open,
+            Mode::Save => crate::qt_file_dialog::Mode::Save,
+            Mode::Folder => crate::qt_file_dialog::Mode::Folder,
+        };
+        Some(crate::qt_file_dialog::request(
+            &self.title,
+            mode,
+            self.directory.as_deref(),
+            self.file_name.as_deref(),
+            &filters,
+            gtk3,
+        ))
     }
 
     #[allow(
@@ -126,7 +168,7 @@ impl FileDialog {
         if name.is_empty() {
             extensions
                 .iter()
-                .map(|e| format!("*.{e}"))
+                .map(|e| pattern(e))
                 .collect::<Vec<_>>()
                 .join(", ")
         } else {
@@ -134,6 +176,27 @@ impl FileDialog {
             // space Qt keeps.
             format!("{name} ")
         }
+    }
+}
+
+/// The pattern for one of the callers' extensions: `*` (from Qt's
+/// `All Files (*)`) is every file, not `*.*`, which would leave out files
+/// without a dot.
+pub fn pattern(extension: &str) -> String {
+    if extension == "*" {
+        "*".into()
+    } else {
+        format!("*.{extension}")
+    }
+}
+
+/// The Qt name filter the callers split: `Rundown (*.xml)`.
+pub fn qt_filter(name: &str, extensions: &[String]) -> String {
+    let patterns: Vec<String> = extensions.iter().map(|e| pattern(e)).collect();
+    if name.is_empty() {
+        patterns.join(" ")
+    } else {
+        format!("{name} ({})", patterns.join(" "))
     }
 }
 
@@ -148,6 +211,8 @@ pub struct Env {
     pub kde_full_session: bool,
     /// `DESKTOP_SESSION`.
     pub desktop_session: Option<String>,
+    /// `KDE_SESSION_VERSION` (5 on Plasma 5, 6 on Plasma 6).
+    pub kde_session_version: Option<String>,
     /// Inside a Flatpak or Snap (Qt then prefers the portal).
     pub sandboxed: bool,
 }
@@ -161,6 +226,7 @@ impl Env {
             current_desktop: var("XDG_CURRENT_DESKTOP"),
             kde_full_session: var("KDE_FULL_SESSION").is_some(),
             desktop_session: var("DESKTOP_SESSION"),
+            kde_session_version: var("KDE_SESSION_VERSION"),
             sandboxed: Path::new("/.flatpak-info").exists() || var("SNAP").is_some(),
         }
     }
@@ -199,16 +265,48 @@ pub fn qt_uses_gtk3(env: &Env) -> bool {
     desktop != "KDE" && desktop.split(':').any(|name| gtk_based.contains(&name))
 }
 
+/// In the dialog's child process: GTK 3's chooser for `request`.
+pub(crate) fn show_gtk3_child(request: &crate::qt_file_dialog::Request) -> Option<PathBuf> {
+    #[cfg(all(target_os = "linux", feature = "gtk-dialogs"))]
+    {
+        let mut dialog = FileDialog::new().set_title(request.title.clone());
+        if let Some(directory) = &request.directory {
+            dialog = dialog.set_directory(directory);
+        }
+        if let Some(name) = &request.file_name {
+            dialog = dialog.set_file_name(name.clone());
+        }
+        for filter in &request.filters {
+            for (name, extensions) in crate::settings_host::qt_filters(filter) {
+                dialog = dialog.add_filter(name, &extensions);
+            }
+        }
+        let mode = match request.mode {
+            crate::qt_file_dialog::Mode::Open => Mode::Open,
+            crate::qt_file_dialog::Mode::Save => Mode::Save,
+            crate::qt_file_dialog::Mode::Folder => Mode::Folder,
+        };
+        gtk3::show(&dialog, mode).flatten()
+    }
+    #[cfg(not(all(target_os = "linux", feature = "gtk-dialogs")))]
+    {
+        let _ = request;
+        None
+    }
+}
+
 #[cfg(all(target_os = "linux", feature = "gtk-dialogs"))]
 mod gtk3 {
-    use super::{FileDialog, Mode};
+    use super::{pattern, FileDialog, Mode};
     use gtk::prelude::*;
     use std::path::PathBuf;
 
     /// Shows the dialog as `QGtk3FileDialogHelper` does; None when GTK
     /// cannot start (no display), so the caller falls back to rfd.
     pub(super) fn show(settings: &FileDialog, mode: Mode) -> Option<Option<PathBuf>> {
-        // On this (the window's) thread, as the template preview's GTK.
+        // In the dialog's own process (crate::qt_file_dialog::spawn): the
+        // window's thread keeps running, and its GTK (template preview) is
+        // another process's.
         gtk::init().ok()?;
         let action = match mode {
             Mode::Open => gtk::FileChooserAction::Open,
@@ -247,7 +345,7 @@ mod gtk3 {
             let filter = gtk::FileFilter::new();
             filter.set_name(Some(&FileDialog::gtk_filter_name(name, extensions)));
             for extension in extensions {
-                filter.add_pattern(&format!("*.{extension}"));
+                filter.add_pattern(&pattern(extension));
             }
             dialog.add_filter(filter);
         }
@@ -323,18 +421,31 @@ mod tests {
         assert!(qt_uses_gtk3(&gnome_session));
     }
 
-    // difference: ui/file-dialogs-desktops-without-qt-6
     #[test]
-    fn plasma_gets_the_portal_not_a_qt_widget_dialog() {
-        // Qt 6 on Plasma 5 finds no "kde" theme and shows its own widget
-        // dialog; here the portal's (rfd) is shown.
+    fn plasma_5_gets_qts_own_widget_dialog() {
+        // Qt 6 on Plasma 5 finds no "kde" theme with dialogs and shows its
+        // own widget dialog (crate::qt_file_dialog); Plasma 6's Qt 6 KDE
+        // theme shows KDE's, as the portal does.
         assert!(!qt_uses_gtk3(&env("KDE")));
         let session = Env {
             kde_full_session: true,
+            kde_session_version: Some("5".into()),
             ..Env::default()
         };
         assert_eq!(desktop_environment(&session), "KDE");
         assert!(!qt_uses_gtk3(&session));
+        if cfg!(target_os = "linux") {
+            assert!(crate::qt_file_dialog::wanted(&session));
+            let plasma6 = Env {
+                kde_session_version: Some("6".into()),
+                ..session
+            };
+            assert!(!crate::qt_file_dialog::wanted(&plasma6));
+        }
+        assert_eq!(qt_filter("Rundown", &["xml".into()]), "Rundown (*.xml)");
+        // Qt's "All Files (*)" matches every file, dot or not.
+        assert_eq!(qt_filter("All Files", &["*".into()]), "All Files (*)");
+        assert_eq!(pattern("*"), "*");
     }
 
     #[test]

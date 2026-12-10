@@ -67,6 +67,8 @@ caspar-settings = { path = "../caspar-settings" }
 caspar-web = { path = "../caspar-web" }
 log = { workspace = true }
 chrono = { workspace = true }
+# qt_file_dialog: the request to, and answer from, its process.
+serde_json = { workspace = true }
 # mock: the shell runs the media panels on in-memory services without a database.
 caspar-preview = { path = "../caspar-preview", features = ["mock"] }
 # The window handle: Windows cursor subclass, X11 WM_CLASS (native_cursor.rs).
@@ -85,6 +87,8 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 gtk = { version = "0.19", optional = true }
 # native_cursor.rs: Qt's WM_CLASS and the theme's "dnd-move" cursor.
 x11rb = { version = "0.13", default-features = false, features = ["cursor"] }
+# qt_file_dialog: the icon theme's SVG icons.
+resvg = { workspace = true }
 
 [dev-dependencies]
 # src/row_text_oracle.rs reads patterns in tests/golden/row_text.known.
@@ -95,7 +99,6 @@ uuid = { workspace = true }
 # tests/template_push_settings.rs reuses caspar-updater's mock GitHub.
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "stream"] }
-serde_json = "1"
 sha1 = "0.10"
 hex = "0.4"
 base64 = "0.22"

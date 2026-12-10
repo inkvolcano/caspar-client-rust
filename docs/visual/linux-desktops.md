@@ -65,6 +65,7 @@ Export As-Run Log with nothing aired: a `QMessageBox::information`) and
 | Title bar on GNOME | Qt draws its own: the `bradient` decoration (30 px `#efefef` bar, 22 px window icon, title in Open Sans 14 px centred, 1-2 px black glyph buttons, 3 px borders, 3 px rounded corners), because mutter offers no server-side decorations | winit's fallback frame: a dark bar with square buttons, no title, no icon | The same frame drawn by `caspar_common::wayland_frame` (measured to the pixel: buttons at `width - 26/49/72`, title cap height 10 px), with Qt's hit areas, cursors and click-on-release buttons; only where the compositor has no `zxdg_decoration_manager_v1` (Qt's test), so KDE/Sway keep their own |
 | Wayland app_id, window icon | `casparcg-client`; `Widgets/Images/CasparCG.png` | Already the same on main (item 383, `window_chrome`); this run confirmed both on GNOME and KDE | Uses `window_chrome::WINDOW_ICON_PNG` in the drawn title bar too |
 | File dialogs on GNOME | Qt's `gtk3` platform theme (installed with Qt on Ubuntu) opens GTK 3's `GtkFileChooserDialog` in the process: "Cancel"/"Open" or "Save", filter "Rundown " | The portal's GTK 4 chooser (xdg-desktop-portal-gnome): "Select" button, other layout | GTK 3's chooser with Qt's settings (`caspar_ui::file_dialog`, `gtk-dialogs` feature, on in releases), chosen by Qt 6.4's own rule (`QGenericUnixTheme::themeNames`) |
+| File dialogs on Plasma 5 | Qt 6 has no KDE theme there, so Qt shows its own widget `QFileDialog` (Look in, sidebar, detail view, Qt's built-in pictures; Breeze icons only when Qt's SVG icon plugin, libqt6svg6, is installed) | The portal's KDE dialog (what Qt 6 shows on Plasma 6) | The same dialog ported (`caspar_ui::qt_file_dialog`): its own process and KWin window, transient and modal for the main window, laid out from `oracle/file_dialog` (sizes, labels, buttons, columns, rows, locale sizes and dates, MIME types and icons), the same keys, warnings and overwrite question, and the same `[FileDialog]` settings in `QtProject.conf` (history, last folder, view mode, sidebar width and places) |
 
 Pictures (C++ left, Rust right) are in the project files under
 `rust-rewrite/linux-desktops/`.
@@ -107,10 +108,12 @@ Pictures (C++ left, Rust right) are in the project files under
   re-run the `clipboard` scene after it merges. On KDE the text arrives
   (1017 characters, the same XML); Qt offers `text/plain` as well, the Rust
   client `text/plain;charset=utf-8`.
-- **File dialogs on Plasma 5**: the C++ shows Qt's own widget `QFileDialog`
-  (Qt 6 has no KDE theme there); the Rust client shows the portal's KDE
-  dialog, which is what Qt 6 shows on Plasma 6. Porting `QFileDialog` is
-  its own item. DIFFERENCES `ui/file-dialogs-desktops-without-qt-6`.
+- **The Plasma 5 file dialog** has no right-click menu (Rename, Delete,
+  Show hidden files, New Folder), no file-name completer popup, no size grip,
+  and does not save the column widths (`treeViewHeader`, which it keeps as
+  the C++ left it). DIFFERENCES `ui/plasma-5-file-dialog-no-context-menu`.
+  Re-run `oracle/file_dialog/build.sh <casparcg-client>` inside the KDE
+  desktop (`source` its env) for the measured facts.
 - **Right click on the drawn title bar** opens no window menu (egui has no
   `show_window_menu`). DIFFERENCES `common/right-click-drawn-title-bar-opens`.
 - Panel contents differ in these pictures as they do under Xvfb; they are
