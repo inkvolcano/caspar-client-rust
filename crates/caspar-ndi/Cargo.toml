@@ -17,7 +17,7 @@ playback = ["dep:cpal"]
 
 [dependencies]
 qtcompat = { path = "../qtcompat" }
-libloading = "0.8"
+libloading = "0.9"
 log = { workspace = true }
 cpal = { workspace = true, optional = true }
 
