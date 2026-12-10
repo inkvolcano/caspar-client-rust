@@ -120,6 +120,15 @@ fn mixer(mix: [[f64; 3]; 3]) -> String {
     format!("colorchannelmixer={}", parts.join(":"))
 }
 
+/// Whether a picture is RGB rather than YUV, from what `ffprobe` says: its
+/// `color_space` (`gbr` for every RGB codec FFmpeg tags) or its pixel format.
+pub fn is_rgb(pix_fmt: &str, color_space: &str) -> bool {
+    const RGB: &[&str] = &[
+        "rgb", "bgr", "argb", "abgr", "gbr", "0rgb", "0bgr", "pal8", "x2rgb", "x2bgr",
+    ];
+    color_space == "gbr" || RGB.iter().any(|prefix| pix_fmt.starts_with(prefix))
+}
+
 /// A previewed clip is decoded no wider than this. The panel is a few hundred
 /// pixels wide; a UHD ProRes frame through a pipe at full size would be 33 MB
 /// a picture for nothing.
@@ -133,7 +142,13 @@ pub const PREVIEW_MAX_WIDTH: u32 = 960;
 ///
 /// A full-range BT.601 or BT.2020 picture also gets Qt's colours
 /// ([`qt_full_range_mix`]).
-pub fn clip_filter(matrix: ColourMatrix, range: &str) -> String {
+///
+/// `None` for an RGB picture (PNG, QuickTime Animation, FFV1 RGB): Qt draws
+/// it with no YUV matrix at all, so it is only scaled.
+pub fn clip_filter(matrix: Option<ColourMatrix>, range: &str) -> String {
+    let Some(matrix) = matrix else {
+        return format!("scale='min({PREVIEW_MAX_WIDTH},iw)':-2:flags=bilinear,format=rgba");
+    };
     let mut filter = format!(
         "scale='min({PREVIEW_MAX_WIDTH},iw)':-2:flags=bilinear:in_color_matrix={}:in_range={range},format=rgba",
         matrix.ffmpeg_name()
@@ -150,13 +165,15 @@ pub fn clip_filter(matrix: ColourMatrix, range: &str) -> String {
 /// The Live panel's filter. libVLC ran with `--deinterlace=-1
 /// --deinterlace-mode=yadif`: only frames flagged interlaced, one picture per
 /// frame. It also drew the picture at its display aspect ratio, so non-square
-/// pixels (a PAL or NTSC channel's stream in the Live window) are widened to
-/// square ones here. The server writes video range (`AVCOL_RANGE_MPEG` in its
+/// pixels (a PAL or NTSC channel's stream in the Live window) are made square
+/// here, by making the picture narrower or shorter, never bigger: the window
+/// converts and uploads every picture, and libVLC applied the aspect only when
+/// drawing. The server writes video range (`AVCOL_RANGE_MPEG` in its
 /// stream consumer) and no colour tag reaches the stream, so the matrix
 /// follows the height as libVLC's did.
 pub fn stream_filter(matrix: ColourMatrix) -> String {
     format!(
-        "yadif=deint=interlaced,scale='trunc(iw*sar/2)*2':ih:flags=bilinear:in_color_matrix={}:in_range=tv,setsar=1,format=rgba",
+        "yadif=deint=interlaced,scale='if(gt(sar,1),iw,trunc(iw*sar/2)*2)':'if(gt(sar,1),trunc(ih/sar/2)*2,ih)':flags=bilinear:in_color_matrix={}:in_range=tv,setsar=1,format=rgba",
         matrix.ffmpeg_name()
     )
 }
@@ -196,9 +213,23 @@ mod tests {
         // Red 18 % stronger, blue 18 % weaker: the C++ client's preview of
         // a full-range picture.
         assert!(mix[0][0] > 1.18 && mix[2][2] < 0.83, "{mix:?}");
-        assert!(clip_filter(ColourMatrix::Bt601, "pc").contains(",colorchannelmixer=rr="));
-        assert!(!clip_filter(ColourMatrix::Bt601, "tv").contains("colorchannelmixer"));
-        assert!(!clip_filter(ColourMatrix::Bt709, "pc").contains("colorchannelmixer"));
+        assert!(clip_filter(Some(ColourMatrix::Bt601), "pc").contains(",colorchannelmixer=rr="));
+        assert!(!clip_filter(Some(ColourMatrix::Bt601), "tv").contains("colorchannelmixer"));
+        assert!(!clip_filter(Some(ColourMatrix::Bt709), "pc").contains("colorchannelmixer"));
+        // An RGB picture (PNG: `rgba(pc, gbr)`) has no matrix and no mix.
+        assert!(!clip_filter(None, "pc").contains("colorchannelmixer"));
+        assert!(!clip_filter(None, "pc").contains("in_color_matrix"));
+    }
+
+    #[test]
+    fn rgb_pictures_are_told_from_yuv_ones() {
+        assert!(is_rgb("rgba", "gbr"));
+        assert!(is_rgb("rgb24", ""));
+        assert!(is_rgb("argb", ""));
+        assert!(is_rgb("gbrp10le", "gbr"));
+        assert!(!is_rgb("yuv420p", "bt709"));
+        assert!(!is_rgb("yuvj420p", ""));
+        assert!(!is_rgb("yuva444p10le", ""));
     }
 
     #[test]
@@ -221,7 +252,7 @@ mod tests {
     fn clips_are_scaled_down_to_960_wide_at_most() {
         assert_eq!(PREVIEW_MAX_WIDTH, 960);
         assert_eq!(
-            clip_filter(ColourMatrix::Bt709, "tv"),
+            clip_filter(Some(ColourMatrix::Bt709), "tv"),
             "scale='min(960,iw)':-2:flags=bilinear:in_color_matrix=bt709:in_range=tv,format=rgba"
         );
     }
