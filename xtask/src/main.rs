@@ -27,6 +27,7 @@
 //! | `check-members.py`           | nothing: a Rust struct has no unset fields        |
 //! | `check-loops.py`             | nothing: the borrow checker rejects the dangling temporary |
 //! | `test-*.bat` suites          | Tests (`cargo test --workspace`)                  |
+#![deny(missing_docs)]
 
 mod consumers;
 mod minidump;

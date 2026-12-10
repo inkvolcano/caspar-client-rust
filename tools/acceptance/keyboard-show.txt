@@ -1,0 +1,92 @@
+# A whole show by keyboard only (work item 358).
+#
+# tools/acceptance/keyboard_show.py plays this script against the C++ client
+# and the Rust client with no mouse event at all: keys go in with xdotool,
+# GPI and OSC as in the venue acceptance run. The rundown is last night's
+# (make_seed.py), saved by the C++ client the night before. Rows, as the
+# keyboard walks them after the `library` step has added one:
+#
+#   0 Open bumper  1 Second bumper (new)  2 Logo  3 Segment  4 Ambience
+#   5 Lower third  6 Go
+#
+#   step <id> <title>    the AMCP the client sends until the next step is this step's
+#   key <keys...>        xdotool key names
+#   type <text>          xdotool type
+#   focus <target>       press Tab until <target> has keyboard focus (read
+#                        from AT-SPI, as a screen reader sees it); targets
+#                        are in FOCUS in keyboard_show.py, one way to know
+#                        each per client, since the two windows have their
+#                        own number of Tab stops before it
+#   rows <n>             focus the rundown, Home, then Down <n> times
+#   osc <address> <int>  one OSC message to the client's control port
+#   wait <ms>            let the client work (default after each step: 1200)
+#   expect <amcp line>   a line the C++ client must send in this step
+#   save                 Ctrl+S, then wait for the rundown file to change
+#   title <text>        the main window's title must have <text> in it
+#   exit                 wait for the client to exit
+
+step open "Alt, File, Open Recent Rundown, the first path"
+wait 2000
+key alt Down Down Down Down Right Return
+wait 2500
+title last-night.xml
+expect VERSION SERVER
+expect CLS
+
+step library "Library Tools: Video, Menu key, Add item, after Open bumper"
+rows 0
+focus library
+key Home Down Down Down Down Down Menu Down Return
+wait 800
+
+step inspector "Inspector: Label and Server of the new row"
+focus label
+key ctrl+a
+type Second bumper
+key Return
+focus server
+key Down
+wait 500
+
+step save "Ctrl+S saves the rundown"
+save
+
+step play-new "F2 on the new row"
+rows 1
+key F2
+expect PLAY 1-10 "Video" CUT 0 Linear RIGHT
+
+step load-play "F3 loads Go, F2 plays it"
+rows 6
+key F3
+wait 600
+key F2
+expect LOADBG 2-10 "GO1080P25" CUT 0 Linear RIGHT
+
+step next "F5 (Next) on the Lower third"
+rows 5
+key F5
+expect CG 1-20 NEXT 1
+
+step bank "Ctrl+1 puts Ambience on bank 1; OSC fires the bank"
+rows 4
+key ctrl+1
+wait 500
+osc /control/bank1/play 1
+expect PLAY 1-10 "AMB" CUT 0 Linear RIGHT
+
+step stop "F1 stops Go, F10 clears its layer"
+rows 6
+key F1
+key F10
+expect STOP 2-10
+
+step panic "Esc, Esc with the panic clear switched on (the search bar is always there)"
+rows 0
+key Escape Escape
+
+step quit "File > Quit by keys; Y (Yes) saves the bank assignment"
+key alt Up Up Return
+wait 1000
+key y
+exit

@@ -3,14 +3,13 @@
 
 mod support;
 
-use caspar_sheets::qjson;
+use caspar_common::qt_json::{self, JsonObject};
 use caspar_sheets::relay::{self, NO_PACKS};
 use caspar_sheets::{MemorySettings, Settings};
-use serde_json::{Map, Value};
 use support::*;
 
-fn parse(json: &str) -> Map<String, Value> {
-    qjson::parse_object(json.as_bytes())
+fn parse(json: &str) -> JsonObject {
+    qt_json::parse_object(json.as_bytes())
 }
 
 #[test]
@@ -153,7 +152,7 @@ fn who_decides_which_packs_a_machine_takes() {
 
     // The source says nothing at all
     assert_eq!(
-        relay::packs_for_this_machine(s, &Map::new()),
+        relay::packs_for_this_machine(s, &JsonObject::new()),
         relay::pack_filter(s),
         "an empty source leaves the local setting alone"
     );
