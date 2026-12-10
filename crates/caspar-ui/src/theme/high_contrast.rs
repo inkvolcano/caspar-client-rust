@@ -88,8 +88,10 @@ impl SystemColors {
             link: self.hot_light,
             selected_text: self.highlight_text,
             radius: 0,
+            flat_tabs: false,
             high_contrast: true,
             tabs: super::TabGeometry::FLAT,
+            panel_tabs: [super::TabGeometry::FLAT; super::PANEL_TAB_WIDGETS.len()],
         }
     }
 }

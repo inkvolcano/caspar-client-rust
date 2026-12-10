@@ -48,6 +48,9 @@ pub mod thumbnail_worker;
 pub mod wake;
 
 mod sync;
+#[cfg(caspar_loom)]
+#[doc(hidden)]
+pub use sync::loom_mpsc;
 
 pub use amcp_device::AmcpDevice;
 pub use bus::{Bus, Subscription};

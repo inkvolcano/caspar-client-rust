@@ -256,6 +256,35 @@ pub fn start_detached(program: &str, arguments: &[String], working_dir: Option<&
     }
 }
 
+/// `QDesktopServices::openUrl(url)` for a web address: the desktop's
+/// opener (xdg-open, open, explorer) started and left to run, as Qt starts
+/// it detached; nothing waits for it on the caller's thread. A thread of
+/// its own collects it when it ends. False when it could not be started.
+pub fn open_url(url: &str) -> bool {
+    let program = if cfg!(windows) {
+        "explorer"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    match Command::new(program)
+        .arg(url)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+    {
+        Ok(mut child) => {
+            let _ = std::thread::Builder::new()
+                .name("open-url".into())
+                .spawn(move || child.wait());
+            true
+        }
+        Err(_) => false,
+    }
+}
+
 /// `QDesktopServices::openUrl(QUrl::fromLocalFile(folder))`.
 pub fn open_folder(folder: &str) -> bool {
     let native = to_native_separators(folder);

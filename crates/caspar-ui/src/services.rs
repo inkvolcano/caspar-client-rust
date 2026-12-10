@@ -11,6 +11,7 @@
 // named as ignored here, never fall into a `_` arm.
 #![deny(clippy::wildcard_enum_match_arm)]
 
+use caspar_common::os_window::OsWindow;
 use caspar_core::client::{home_dir, open_database_in, DatabaseSource};
 use caspar_core::events::Event;
 use caspar_core::{ClientCore, ServerState, Subscription};
@@ -180,6 +181,7 @@ impl Services {
             // The database closes when the last handle goes, after the
             // managers that still hold it.
             Stage::Database => {}
+            Stage::SheetCache => self.settings_services.sheets.resolver.stop(),
             Stage::Gpi => {
                 // The worker ends, and the port closes, once no handle to
                 // it is left.
@@ -194,7 +196,6 @@ impl Services {
             Stage::CloseApplication
             | Stage::Markers
             | Stage::Relay
-            | Stage::SheetCache
             | Stage::OscDevices
             | Stage::Children => {}
         }
@@ -217,6 +218,14 @@ impl Services {
     /// icons, `execute_output` / `poll_outputs` for GPI Output items.
     pub fn gpi(&mut self) -> Option<&mut ShellGpi> {
         self.gpi.as_mut()
+    }
+
+    /// Puts `gpi` in place of the GPI box, for tests that pulse a fake GPI
+    /// box through the window.
+    #[doc(hidden)]
+    pub fn replace_gpi(&mut self, gpi: ShellGpi) {
+        self.settings_services.gpi = Some(gpi.handle());
+        self.gpi = Some(gpi);
     }
 
     /// The GPI box's handle, to pulse a GPO from a GPI Output item.
@@ -415,22 +424,26 @@ impl Services {
         };
         let mut open = true;
         let mut outcome = Outcome::Open;
-        let shown = egui::Window::new("Settings")
-            .collapsible(false)
-            // The original's `resize(1000, 740)`.
-            .default_size([1000.0, 740.0])
-            .open(&mut open)
+        let r = OsWindow::new("Settings")
+            // The original's `resize(1000, 740)` and `setMinimumSize(500, 400)`;
+            // `exec()`ed.
+            .behaviour(&caspar_common::dialog_behaviour::SETTINGS)
             .show(ctx, |ui| {
                 outcome = dialog.ui(ui, &mut env);
             });
-        if let Some(shown) = shown {
-            crate::a11y::modal_dialog(ctx, &shown.response, "Settings", Some("Search settings"));
+        open &= !r.close_requested;
+        if !open && outcome == Outcome::Open {
+            // The title bar's close: Qt's closeEvent is reject(), so the
+            // edits are thrown away as Cancel does.
+            outcome = dialog.cancel(&mut env);
+        }
+        if let Some(window) = &r.window {
+            // Drawn inside the main window (no system windows): read as a
+            // QDialog and keep the focus in it.
+            crate::a11y::modal_dialog(ctx, window, "Settings", Some("Search settings"));
         }
         if self.settings_services.testing() {
             ctx.request_repaint_after(std::time::Duration::from_millis(50));
-        }
-        if !open {
-            outcome = Outcome::Cancelled;
         }
         if outcome == Outcome::Open {
             return None;

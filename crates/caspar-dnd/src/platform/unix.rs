@@ -59,6 +59,15 @@ impl Backend {
         }
     }
 
+    pub fn pointer_over_own_window(&self) -> Option<bool> {
+        match self {
+            Self::X11(b) => b.pointer_over_own_window(),
+            // Wayland keeps the pointer on the surface that has the button
+            // and never says what is under it.
+            Self::Wayland(_) => None,
+        }
+    }
+
     pub fn take_source_end(&mut self) -> Option<SourceEnd> {
         match self {
             Self::X11(b) => b.take_source_end(),

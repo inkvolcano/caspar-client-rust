@@ -774,7 +774,7 @@ impl Section for OutputSection {
                     let mut changed = response.changed();
                     let targets = self.targets.clone();
                     ui.add_enabled_ui(self.target_enabled, |ui| {
-                        let menu = ui.menu_button("\u{25be}", |ui| {
+                        let menu = caspar_common::menu::menu_button(ui, "\u{25be}", |ui| {
                             egui::ScrollArea::vertical()
                                 .max_height(300.0)
                                 .show(ui, |ui| {

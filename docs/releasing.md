@@ -17,11 +17,11 @@ The version lives in one place: `pub mod version` in
 | `LAST_CPP_BUILD` | 321, the C++ client's build when the port took over the count. |
 | `BUILD_VERSION`, `BUILD_TIMESTAMP` | The commit (`git rev-parse --short=10`) and its date, from `crates/caspar-ui/build.rs`, worked out as the C++ `src/CMakeLists.txt` does: `GIT_TIMESTAMP`/`GIT_VERSION` from the environment when `GIT_TIMESTAMP` is set, else git, else "" and "N/A". |
 
-Every place shows the same text as the C++ client:
+Every place shows the same text as the C++ client, except the window title, which has " - RUST" after the build number on purpose (`ui/title-says-rust`):
 
 | Where | Text |
 |---|---|
-| Window title | `CasparCG Client v2.3.1 build 322` (`- SAFE START` after it in a safe start) |
+| Window title | `CasparCG Client v2.3.1 build 322 - RUST` (`- SAFE START` after it in a safe start) |
 | About box | `CasparCG Client 2.3.1`, `Built on <commit date>`, `From revision <commit>` |
 | `--version` | `CasparCG Client 2.3.1.<commit>` (Qt's `applicationVersion`) |
 | Bug report about.txt | `CasparCG Client 2.3.1 build 322 (<commit>)` |
@@ -49,8 +49,8 @@ tag whose build number or version is at or below any release already in
 releases moved). Both clients read casparcg-builds and builds are told apart
 by tag, so a second build with the same number would hide one of them. If
 casparcg-builds cannot be read, a tag fails; a dispatch only warns.
-`packaging/test-check-build-number.sh` tests the script (CI job
-`release-scripts`).
+`packaging/test-check-build-number.sh` tests the script (CI job `checks`,
+step "Release scripts").
 
 ### Where releases go
 
