@@ -1319,7 +1319,7 @@ mod tests {
             );
         });
         hosted.rundown.model = vm;
-        let mut check = |shell: &mut Shell, hosted: &mut HostedPanels| {
+        let check = |shell: &mut Shell, hosted: &mut HostedPanels| {
             shell.run(Command::CheckBeforeGoingLive);
             assert!(OpsHost::run(
                 Command::CheckBeforeGoingLive,
