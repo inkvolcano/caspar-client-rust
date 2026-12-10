@@ -1621,7 +1621,11 @@ impl CasparApp {
                 _ => None,
             })
         });
-        bridge.offer_paste(paste.as_deref());
+        // Only on Wayland, where the window's seat is the one source every
+        // compositor serves; elsewhere the system clipboard is read as Qt
+        // reads it (and a test's Paste event may carry other text).
+        let wayland = crate::os_clipboard::wayland_session();
+        bridge.offer_paste(paste.as_deref().filter(|_| wayland));
         if let Some(text) = bridge.take_copied() {
             if crate::os_clipboard::wayland_session() {
                 ctx.copy_text(text);

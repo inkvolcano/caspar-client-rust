@@ -25,13 +25,32 @@ pub struct FocusReturn {
     /// The main window's focus widget: the last widget of the main window's
     /// own layer that had the focus.
     main: Option<Id>,
+    /// A dialog or menu was open last frame.
+    covered: bool,
+    /// Frames left in which to give the focus back after a cover went (the
+    /// closed dialog's widget keeps the focus until egui notices it is gone).
+    pending: u8,
+    /// What had the keys while the dialog or menu was open.
+    cover_focus: Option<Id>,
 }
 
-/// Whether `id` is a widget drawn last frame on the main window itself (not
-/// in a dialog, a window or a popup).
+/// Whether `id` is a widget drawn on the main window itself (not in a
+/// dialog, a window or a popup).
 fn in_main_window(ctx: &egui::Context, id: Id) -> bool {
-    ctx.read_response(id)
-        .is_some_and(|r| r.layer_id.order == Order::Background)
+    layer_order(ctx, id) == Some(Order::Background)
+}
+
+/// The layer order `id` was drawn on, this pass or the last. Not
+/// `Context::read_response`: that one also surrenders the focus of a widget
+/// the pointer just clicked beside.
+fn layer_order(ctx: &egui::Context, id: Id) -> Option<Order> {
+    ctx.viewport(|v| {
+        v.this_pass
+            .widgets
+            .get(id)
+            .or_else(|| v.prev_pass.widgets.get(id))
+            .map(|w| w.layer_id.order)
+    })
 }
 
 impl FocusReturn {
@@ -45,6 +64,17 @@ impl FocusReturn {
     /// popup is open.
     pub fn frame(&mut self, ctx: &egui::Context, dialog: bool, menu: bool) {
         let focused = ctx.memory(|m| m.focused());
+        let was_covered = std::mem::replace(&mut self.covered, dialog || menu);
+        // Only a widget drawn on a dialog's or popup's own layer counts: a
+        // panel's own focus id (the rundown's) need not be a drawn widget.
+        if let Some(id) = focused.filter(|_| dialog || menu) {
+            if layer_order(ctx, id).is_some_and(|o| o != Order::Background) {
+                self.cover_focus = Some(id);
+            }
+        }
+        if was_covered && !(dialog || menu) {
+            self.pending = 3;
+        }
         let focused_main = focused.filter(|id| in_main_window(ctx, *id));
         if dialog {
             // `QDialog::exec` / `show`: the dialog has the keys, not the
@@ -57,18 +87,34 @@ impl FocusReturn {
         }
         if let Some(id) = focused_main {
             self.main = Some(id);
+            self.pending = 0;
             return;
         }
-        if menu || focused.is_some_and(|id| ctx.read_response(id).is_some()) {
-            // A menu is open, or a window of the client's own (not a
-            // dialog: Simple Mode, a detached viewer) has the keys.
+        if menu {
             return;
         }
-        // Nothing has the keys: a dialog or menu has just gone, or a click
-        // landed on nothing that takes the focus. Qt's main window still has
-        // its focus widget.
-        if let Some(main) = self.main.filter(|id| ctx.read_response(*id).is_some()) {
+        if self.pending == 0 {
+            // Nothing covered the main window lately, so whatever left it
+            // without focus was its own doing (Enter in a field, a click on
+            // a bare area): there is nothing to give back later.
+            if focused.is_none() {
+                self.main = None;
+            }
+            return;
+        }
+        self.pending -= 1;
+        // A dialog or menu has just gone. Until egui drops the closed
+        // dialog's widget, that one still seems focused; a window of the
+        // client's own that is still drawn (Simple Mode) keeps the keys.
+        if focused.is_some() && focused != self.cover_focus {
+            self.pending = 0;
+            return;
+        }
+        // Nothing has the keys: Qt's main window still has its focus widget.
+        if let Some(main) = self.main {
             ctx.memory_mut(|m| m.request_focus(main));
+            self.pending = 0;
+            self.cover_focus = None;
         }
     }
 }
