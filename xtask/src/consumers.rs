@@ -9,13 +9,24 @@ use std::path::Path;
 
 /// File (from the workspace root) -> the text proving it reads the registry.
 /// Mirrors `CONSUMERS` in check-panels.py, mapped to where each consumer
-/// lives in the port. When caspar-panel-settings lands, its layout editor
-/// (`panel_registry::offered_ids`) and settings dialog join this list.
+/// lives in the port. caspar-panel-settings reads the registry through its
+/// `PanelCatalog` trait (deps.rs); the shell has to implement it over
+/// `caspar_common::panel_registry` when it hosts the dialog.
 pub const CONSUMERS: &[(&str, &str)] = &[
     // LayoutPreset.h: PanelRegistry::ids()
     (
         "crates/caspar-common/src/layout_preset.rs",
         "panel_registry::ids()",
+    ),
+    // LayoutEditorWidget.cpp: PanelRegistry::offeredIds(
+    (
+        "crates/caspar-panel-settings/src/layout_editor.rs",
+        ".offered_ids(",
+    ),
+    // SettingsDialog.cpp: PanelRegistry::all()
+    (
+        "crates/caspar-panel-settings/src/settings_dialog.rs",
+        "PanelCatalog",
     ),
     // MainWindow.cpp: PanelRegistry::defaultHeight
     (
