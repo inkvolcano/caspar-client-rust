@@ -66,6 +66,10 @@ impl TriggerBanksPanel {
                     } else {
                         unlit_bank_label(ui.visuals().panel_fill)
                     };
+                    // An indicator (a QLabel in the original), not a button:
+                    // read out as text with its state. Banks are assigned
+                    // from the keyboard with the bank hotkeys (Ctrl+1..9).
+                    let lit = self.banks.is_lit(bank);
                     chip(
                         ui,
                         Vec2::new(width, 20.0),
@@ -73,7 +77,8 @@ impl TriggerBanksPanel {
                         &format!("B{bank}"),
                         10.0,
                         text,
-                    );
+                    )
+                    .indicator(bank_indicator_name(bank, lit));
                 }
             });
         }
@@ -91,7 +96,8 @@ impl TriggerBanksPanel {
                     &format!("B{}", entry.bank),
                     sizes.bank_font as f32,
                     egui::Color32::WHITE,
-                );
+                )
+                .indicator(format!("Bank {}", entry.bank));
                 let channel = Vec2::new(sizes.channel_size.0 as f32, sizes.channel_size.1 as f32);
                 // The item's label takes what is left and is cut there.
                 let width = (ui.available_width() - channel.x - 4.0).max(0.0);
@@ -117,10 +123,37 @@ impl TriggerBanksPanel {
                     &entry.channel_text,
                     if self.banks.big_bold { 14.0 } else { 10.0 },
                     egui::Color32::WHITE,
-                );
+                )
+                .indicator(format!("Channel and layer {}", entry.channel_text));
             });
             ui.add_space(1.0);
         }
+    }
+}
+
+/// A painted badge read out as text with this name.
+trait Indicator {
+    fn indicator(self, name: String);
+}
+
+impl Indicator for egui::Response {
+    fn indicator(self, name: String) {
+        self.widget_info(|| egui::WidgetInfo::new(egui::accesskit::Role::Label));
+        // AccessKit reads a label's text from its value (as egui's own
+        // labels carry it), so both are set.
+        self.ctx.accesskit_node_builder(self.id, |node| {
+            node.set_label(name.clone());
+            node.set_value(name);
+        });
+    }
+}
+
+/// What a screen reader says for a B1-B9 indicator.
+pub fn bank_indicator_name(bank: i32, lit: bool) -> String {
+    if lit {
+        format!("Bank {bank}: assigned")
+    } else {
+        format!("Bank {bank}: empty")
     }
 }
 

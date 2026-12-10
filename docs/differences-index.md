@@ -321,21 +321,22 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | --- | --- |
 | `panel-settings/name-fields-filter-however-text-arrives` [Name fields filter `,` and `:` however the text arrives.](../crates/caspar-panel-settings/DIFFERENCES.md#L10) | **missing** |
 | `panel-settings/dialogs-egui-modals-windows` [Dialogs are egui modals and windows](../crates/caspar-panel-settings/DIFFERENCES.md#L13) | **missing** |
-| `panel-settings/settings-rows-data` [Settings rows are data](../crates/caspar-panel-settings/DIFFERENCES.md#L16) | **missing** |
-| `panel-settings/hotkeys-captured-button` [Hotkeys are captured on a button](../crates/caspar-panel-settings/DIFFERENCES.md#L20) | **missing** |
-| `panel-settings/keypad-enter-cannot-captured` [Keypad Enter cannot be captured.](../crates/caspar-panel-settings/DIFFERENCES.md#L24) | **missing** |
-| `panel-settings/osc-input-ports-stream-port-repository` [The OSC input ports, Stream port and Repository port](../crates/caspar-panel-settings/DIFFERENCES.md#L27) | **missing** |
-| `panel-settings/first-ok-fresh-database-rebuilds-layout` [A first OK on a fresh database rebuilds the layout once](../crates/caspar-panel-settings/DIFFERENCES.md#L30) | **missing** |
-| `panel-settings/hotkeys-stored-caspar-ui-s-shortcut` [Hotkeys are stored as `caspar_ui`'s shortcut rules write them](../crates/caspar-panel-settings/DIFFERENCES.md#L33) | **missing** |
-| `panel-settings/saved-layouts-written-layoutpreset-s-json` [Saved layouts are written in `LayoutPreset`'s JSON](../crates/caspar-panel-settings/DIFFERENCES.md#L39) | **missing** |
-| `panel-settings/changing-simple-mode-layout-key-ok` [Changing a Simple Mode layout key on OK rebuilds the window](../crates/caspar-panel-settings/DIFFERENCES.md#L42) | **missing** |
-| `panel-settings/about-says-based-egui-where-original` [About says "Based on egui" where the original names its Qt version.](../crates/caspar-panel-settings/DIFFERENCES.md#L49) | **missing** |
-| `panel-settings/about-adds-line-under-casparcg-com` [About adds a line under the casparcg.com one: "NDI® is a registered trademark of Vizrt NDI AB.](../crates/caspar-panel-settings/DIFFERENCES.md#L50) | **missing** |
-| `panel-settings/what-s-new-renders-release-notes` [What's New renders the release notes as simplified HTML blocks (headings, paragraphs, list items), not a fu...](../crates/caspar-panel-settings/DIFFERENCES.md#L55) | **missing** |
-| `panel-settings/templates-intro-shown-without-bold-markup` [The Templates intro is shown without its bold markup.](../crates/caspar-panel-settings/DIFFERENCES.md#L57) | **missing** |
-| `panel-settings/colour-pickers-egui-s-not-qcolordialog` [Colour pickers are egui's, not `QColorDialog`; the stored text is still `QColor::name(HexArgb)` form, `#aar...](../crates/caspar-panel-settings/DIFFERENCES.md#L58) | **missing** |
-| `panel-settings/importing-servers-keeps-boost-property-tree` [Importing servers keeps boost `property_tree`'s blank entries: comments and attributes under `<servers>` be...](../crates/caspar-panel-settings/DIFFERENCES.md#L63) | **missing** |
-| `panel-settings/sheetswarmspacingms-set-0-reads-back-1500` [`SheetsWarmSpacingMs` set to 0 reads back as 1500 (the original's `toInt() > 0 ? ...](../crates/caspar-panel-settings/DIFFERENCES.md#L65) | **missing** |
+| `panel-settings/layout-editor-keyboard-moves` [The layout editors move from the keyboard too](../crates/caspar-panel-settings/DIFFERENCES.md#L16) | [`the_editor_moves_the_focused_entry_from_the_keyboard`](../crates/caspar-panel-settings/src/layout_editor.rs#L1060) |
+| `panel-settings/settings-rows-data` [Settings rows are data](../crates/caspar-panel-settings/DIFFERENCES.md#L22) | **missing** |
+| `panel-settings/hotkeys-captured-button` [Hotkeys are captured on a button](../crates/caspar-panel-settings/DIFFERENCES.md#L26) | **missing** |
+| `panel-settings/keypad-enter-cannot-captured` [Keypad Enter cannot be captured.](../crates/caspar-panel-settings/DIFFERENCES.md#L30) | **missing** |
+| `panel-settings/osc-input-ports-stream-port-repository` [The OSC input ports, Stream port and Repository port](../crates/caspar-panel-settings/DIFFERENCES.md#L33) | **missing** |
+| `panel-settings/first-ok-fresh-database-rebuilds-layout` [A first OK on a fresh database rebuilds the layout once](../crates/caspar-panel-settings/DIFFERENCES.md#L36) | **missing** |
+| `panel-settings/hotkeys-stored-caspar-ui-s-shortcut` [Hotkeys are stored as `caspar_ui`'s shortcut rules write them](../crates/caspar-panel-settings/DIFFERENCES.md#L39) | **missing** |
+| `panel-settings/saved-layouts-written-layoutpreset-s-json` [Saved layouts are written in `LayoutPreset`'s JSON](../crates/caspar-panel-settings/DIFFERENCES.md#L45) | **missing** |
+| `panel-settings/changing-simple-mode-layout-key-ok` [Changing a Simple Mode layout key on OK rebuilds the window](../crates/caspar-panel-settings/DIFFERENCES.md#L48) | **missing** |
+| `panel-settings/about-says-based-egui-where-original` [About says "Based on egui" where the original names its Qt version.](../crates/caspar-panel-settings/DIFFERENCES.md#L55) | **missing** |
+| `panel-settings/about-adds-line-under-casparcg-com` [About adds a line under the casparcg.com one: "NDI® is a registered trademark of Vizrt NDI AB.](../crates/caspar-panel-settings/DIFFERENCES.md#L56) | **missing** |
+| `panel-settings/what-s-new-renders-release-notes` [What's New renders the release notes as simplified HTML blocks (headings, paragraphs, list items), not a fu...](../crates/caspar-panel-settings/DIFFERENCES.md#L61) | **missing** |
+| `panel-settings/templates-intro-shown-without-bold-markup` [The Templates intro is shown without its bold markup.](../crates/caspar-panel-settings/DIFFERENCES.md#L63) | **missing** |
+| `panel-settings/colour-pickers-egui-s-not-qcolordialog` [Colour pickers are egui's, not `QColorDialog`; the stored text is still `QColor::name(HexArgb)` form, `#aar...](../crates/caspar-panel-settings/DIFFERENCES.md#L64) | **missing** |
+| `panel-settings/importing-servers-keeps-boost-property-tree` [Importing servers keeps boost `property_tree`'s blank entries: comments and attributes under `<servers>` be...](../crates/caspar-panel-settings/DIFFERENCES.md#L69) | **missing** |
+| `panel-settings/sheetswarmspacingms-set-0-reads-back-1500` [`SheetsWarmSpacingMs` set to 0 reads back as 1500 (the original's `toInt() > 0 ? ...](../crates/caspar-panel-settings/DIFFERENCES.md#L71) | **missing** |
 
 ## caspar-panel-status
 
