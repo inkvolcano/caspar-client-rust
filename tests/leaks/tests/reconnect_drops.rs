@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use caspar_amcp::connection::ConnectOptions;
 use caspar_amcp::resolve::SharedResolver;
 use caspar_core::bus::Subscription;
-use caspar_core::deps::CasparDevice;
+use caspar_core::interfaces::CasparDevice;
 use caspar_core::AmcpDevice;
 use caspar_leaks::{cycle, cycles, Limits, Scenario};
 use caspar_resilience::{Behaviour, FakeServer};
