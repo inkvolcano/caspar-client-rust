@@ -719,7 +719,7 @@ impl Engine {
             // and can be forgotten (it stayed in the map for good before).
             *pending = 0;
         }
-        if *pending != 0 && !expired {
+        if *pending != 0 {
             self.process_pending(id);
         }
         self.collect(id);
@@ -1179,13 +1179,30 @@ mod tests {
         r.e.fire(6);
         r.e.fire(6);
         r.drain();
-        let _h7 = pulse_held(&mut r, 7, 6, 50);
+        // Its handle is gone before it is replaced: still kept, so its
+        // pulse can end.
         drop(h6);
+        let _h7 = pulse_held(&mut r, 7, 6, 50);
         assert!(r.e.gpo.contains_key(&6));
         r.e.write_done(r.now); // pulse on written
         r.drain();
         assert!(r.e.gpo.contains_key(&6));
-        settle(&mut r);
+        let mut written = vec![];
+        for _ in 0..20 {
+            r.e.write_done(r.now);
+            written.extend(Rig::writes(&r.drain()));
+            if r.e
+                .next_deadline()
+                .is_some_and(|at| at <= r.now + Duration::from_millis(100))
+            {
+                r.tick();
+                written.extend(Rig::writes(&r.drain()));
+            }
+        }
+        // The old pulse ends (the new setup's silence went out above); no
+        // second pulse.
+        assert_eq!(written, ["60"]);
+        assert!(!written.contains(&"61".to_string()), "{written:?}");
         assert!(!r.e.gpo.contains_key(&6));
     }
 

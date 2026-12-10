@@ -882,6 +882,30 @@ mod tests {
     }
 
     #[test]
+    fn comments_cdata_doctype_and_attributes_are_read_through() {
+        let pt = read_xml(
+            "<!DOCTYPE r [ <!ELEMENT r ANY> [nested] ]>\
+             <r a = \"1\" b='2'><!-- a - b -- c --><k>v</k><![CDATA[x]y]]z]]></r>",
+        )
+        .unwrap();
+        let r = pt.get_child("r").unwrap();
+        assert_eq!(r.get_child("k").unwrap().data, "v");
+        assert_eq!(r.data, "x]y]]z");
+        let attributes = r.get_child("<xmlattr>").unwrap();
+        assert_eq!(attributes.get_child("a").unwrap().data, "1");
+        assert_eq!(attributes.get_child("b").unwrap().data, "2");
+        for broken in [
+            "<!DOCTYPE r [ <!ELEMENT r ANY>",
+            "<!DOCTYPE r",
+            "<r><!-- never closed</r>",
+            "<r><![CDATA[never closed</r>",
+            "<r a=1>t</r>",
+        ] {
+            assert!(read_xml(broken).is_err(), "{broken}");
+        }
+    }
+
+    #[test]
     fn text_next_to_elements_keeps_its_spaces() {
         let pt = read_xml("<r>  a <k>v</k> b  </r>").unwrap();
         assert_eq!(pt.get_child("r").unwrap().data, "  a  b  ");
