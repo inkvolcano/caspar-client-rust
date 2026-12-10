@@ -30,9 +30,11 @@
 //!   limit only reaches a rundown whose stack is still empty
 //!   (`QUndoStack::setUndoLimit` warns and keeps the old one otherwise).
 //!
-//! The shell hosts one rundown today, so the active stack is always its own;
-//! when the tabs workspace is hosted, these take the active tab's rundown
-//! (`caspar_rundown_tabs::Workspace::undo_tab`).
+//! [`undo`], [`redo`] and [`window_menu_state`] act on the undo group's
+//! active stack, [`CoreRundownVm::undo_tab`]
+//! (`caspar_rundown_tabs::Workspace::undo_tab`), which is not always the tab
+//! in front: a rundown made for the other split pane takes it, and so does a
+//! drop or tab move only where the original moved it.
 
 use caspar_panel_inspector::undo::step_description;
 use caspar_rundown::undo::UndoStack;
@@ -41,6 +43,8 @@ use caspar_rundown::{Rundown, RundownCommand};
 use crate::config::Config;
 use crate::menu::Command;
 use crate::rundown_vm::CoreRundownVm;
+
+type Cmd = caspar_commands::Command;
 
 /// The prefix `MainWindow` hands `createUndoAction`.
 pub const UNDO_PREFIX: &str = "Undo";
@@ -117,17 +121,38 @@ pub fn about_to_show_edit_menu(vm: &mut CoreRundownVm) {
     commit_inspector_edit(vm);
 }
 
-/// Edit > Undo on the active rundown. Returns whether a step was taken back.
+/// Edit > Undo on the undo group's active stack. Returns whether a step was
+/// taken back.
 pub fn undo(vm: &mut CoreRundownVm) -> bool {
     commit_inspector_edit(vm);
-    vm.edit(|r| r.undo())
+    on_undo_tab(vm, |r| r.undo())
 }
 
-/// Edit > Redo on the active rundown. Returns whether a step was applied
-/// again.
+/// Edit > Redo on the undo group's active stack. Returns whether a step was
+/// applied again.
 pub fn redo(vm: &mut CoreRundownVm) -> bool {
     commit_inspector_edit(vm);
-    vm.edit(|r| r.redo())
+    on_undo_tab(vm, |r| r.redo())
+}
+
+/// Runs `f` on the undo tab's rundown; false with no undo tab (the group
+/// has no active stack, so the actions are off).
+fn on_undo_tab(vm: &mut CoreRundownVm, f: impl FnOnce(&mut Rundown<Cmd>) -> bool) -> bool {
+    let Some(tab) = vm.undo_tab() else {
+        return false;
+    };
+    let done = vm.rundown_of_mut(tab).is_some_and(f);
+    vm.settle();
+    done
+}
+
+/// Edit > Undo and Redo in the window: the undo tab's stack, or both off
+/// when the group has no active stack.
+pub fn window_menu_state(vm: &CoreRundownVm) -> [(Command, bool, String); 2] {
+    match vm.undo_tab().and_then(|tab| vm.rundown_of(tab)) {
+        Some(r) => menu_state(r.undo_stack()),
+        None => no_rundown_menu_state(),
+    }
 }
 
 #[cfg(test)]
@@ -138,7 +163,7 @@ mod tests {
     use crate::services::{Services, WindowEvent};
     use crate::shell::Shell;
     use caspar_common::drop_rules::Place as ViewPlace;
-    use caspar_panel_inspector::deps::{InspectorHost, Value};
+    use caspar_panel_inspector::host::{InspectorHost, Value};
     use caspar_panel_rundown::keys::KeyCommand;
     use caspar_panel_rundown::model::{DragPayload, ItemId as ViewId};
     use caspar_panel_rundown::{RundownAction, RundownViewModel};

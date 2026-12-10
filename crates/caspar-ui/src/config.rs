@@ -47,6 +47,8 @@ impl Config {
             ("Theme", "Flat"),
             ("ShowPreviewBorder", "true"),
             ("ShowChannelHeaders", "true"),
+            // OscTimeWidget: a rundown row shows no in and out points.
+            ("DisableInAndOutPoints", "true"),
             ("LayoutColumnOrder", "panel1,mainwindow,panel2"),
             ("LayoutPanel1", "AudioLevels,Library,StatusBar"),
             (

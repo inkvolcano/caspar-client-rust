@@ -15,10 +15,11 @@
 //! | Mark > All as Used / Unused | `setAllUsed` | `MarkAllAsUsed`/`MarkAllAsUnused` |
 //! | Go to Top / Bottom | `rundownGoTo(bottom)`; the active tab's `goToEdge` | `RundownAction::GoToEdge` on the focused tab |
 //! | Lock Rundown | `LockRundownEvent(checked)`; the focused tab's `setLocked` | `RundownCommand::Lock(checked)` |
-//! | Disable Commands | `setDisableCommands(checked)` on every server | [`set_disable_commands`](caspar_core::deps::CasparDevice::set_disable_commands) on every server |
+//! | Disable Commands | `setDisableCommands(checked)` on every server | [`set_disable_commands`](caspar_core::interfaces::CasparDevice::set_disable_commands) on every server |
 //! | Edit > Undo / Redo | the active tab's stack in the `QUndoGroup` | `Rundown::undo`/`redo` |
 //! | Copy / Paste Item Properties | `CopyItemPropertiesEvent` / `PasteItemPropertiesEvent` to the active tab | `RundownCommand::CopyItemProperties`/`PasteItemProperties` |
 //! | Allow Remote Triggering | `AllowRemoteTriggeringEvent(checked)`; the active tab's switch and its OSC subscriptions | `RundownCommand::AllowRemoteTriggering(checked)`; `remote_triggers` subscribes from the rundown |
+//! | View > Split Horizontal / Vertical (Ctrl+\\, Ctrl+Shift+\\) | `RundownWidget::splitHorizontal`/`splitVertical` (`toggleSplitView`) | `RundownCommand::SplitHorizontal`/`SplitVertical` |
 //! | View > Compact View | `CompactViewEvent(checked)`; the rundown's dropdown sets the check back | the shell's check, which the rundown panel follows |
 //! | Playout > Stop ... Play Now, and their hotkeys | `MainWindow::executeStop` and friends: `ExecutePlayoutCommandEvent(type)`; the active tab's `executeCommand(type, KeyPress, nullptr, true)` | [`HostedPanels::execute_playout`] with the window's preview redirect |
 //!
@@ -60,7 +61,7 @@ pub fn playout_of(command: Command) -> Option<PlayoutType> {
 }
 
 /// The commands this module runs besides [`PLAYOUT`].
-pub const COMMANDS: [Command; 15] = [
+pub const COMMANDS: [Command; 17] = [
     Command::Undo,
     Command::Redo,
     Command::CopyItemProperties,
@@ -76,6 +77,8 @@ pub const COMMANDS: [Command; 15] = [
     Command::GoToBottom,
     Command::LockRundown,
     Command::DisableCommands,
+    Command::SplitHorizontal,
+    Command::SplitVertical,
 ];
 
 /// Runs `command` if it is one of [`COMMANDS`], after [`Shell::run`] has
@@ -136,6 +139,16 @@ pub fn run(
                 hosted.ops.forget_media_info();
             }
         },
+        // View > Split Horizontal / Split Vertical (Ctrl+\, Ctrl+Shift+\):
+        // `RundownWidget::splitHorizontal` and `splitVertical`, the same
+        // toggle as the rundown's own menu (the same orientation again
+        // closes the split, the other one turns it).
+        Command::SplitHorizontal => {
+            rundown.apply(RundownAction::Rundown(RundownCommand::SplitHorizontal))
+        }
+        Command::SplitVertical => {
+            rundown.apply(RundownAction::Rundown(RundownCommand::SplitVertical))
+        }
         Command::MarkAsUsed => rundown.apply(RundownAction::Rundown(RundownCommand::MarkAsUsed)),
         Command::MarkAsUnused => {
             rundown.apply(RundownAction::Rundown(RundownCommand::MarkAsUnused))
@@ -237,7 +250,7 @@ fn focused_tab(rundown: &impl RundownViewModel) -> Option<caspar_panel_rundown::
 mod tests {
     use std::sync::{Arc, Mutex};
 
-    use caspar_core::deps::{CasparDevice, DeviceEvent, SharedDevice, Store};
+    use caspar_core::interfaces::{CasparDevice, DeviceEvent, SharedDevice, Store};
     use caspar_core::{Bus, Event, Subscription};
     use caspar_db::DeviceModel;
 
@@ -256,6 +269,20 @@ mod tests {
     fn menu(shell: &mut Shell, hosted: &mut HostedPanels, command: Command) -> bool {
         shell.run(command);
         run(command, shell, hosted, None)
+    }
+
+    #[test]
+    fn view_split_entries_toggle_the_rundown_split() {
+        let (mut shell, mut hosted) = setup();
+        assert!(menu(&mut shell, &mut hosted, Command::SplitHorizontal));
+        let split = |hosted: &HostedPanels| hosted.rundown.model.workspace().split();
+        use caspar_rundown_tabs::Orientation;
+        assert_eq!(split(&hosted), Some(Orientation::Horizontal));
+        // The other orientation turns it; the same one again closes it.
+        assert!(menu(&mut shell, &mut hosted, Command::SplitVertical));
+        assert_eq!(split(&hosted), Some(Orientation::Vertical));
+        assert!(menu(&mut shell, &mut hosted, Command::SplitVertical));
+        assert_eq!(split(&hosted), None);
     }
 
     #[test]

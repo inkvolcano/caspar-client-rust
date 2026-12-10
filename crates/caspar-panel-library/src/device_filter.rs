@@ -12,7 +12,7 @@
 //! * When any server is removed the list is rebuilt with "All" *and every
 //!   server* checked, and the text in the box is cleared until the next pick.
 
-use crate::deps::DeviceModel;
+use crate::view_model::DeviceModel;
 
 #[derive(Debug, Clone, PartialEq)]
 /// The server filter box: "All" plus one checkable entry per server.

@@ -15,8 +15,8 @@
 //! `QString::arg`, so a `%1`..`%99` inside a name was replaced by a later
 //! column. The port writes each column as it is.
 
-use crate::deps::LibraryModel;
 use crate::rows::{col, to_int, Row};
+use crate::view_model::LibraryModel;
 
 /// MIME type for dragged library items.
 pub const LIBRARY_ITEM_MIME: &str = "application/library-item";

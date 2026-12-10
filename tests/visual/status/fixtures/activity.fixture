@@ -1,0 +1,9 @@
+# Activity: a clip playing with progress, a looping audio file, a template
+# on air (no progress), channel headers on.
+panel | Activity
+size | 300 | 200
+now | 2026-12-10T12:34:56Z
+config | ShowChannelHeaders | true
+progress | 1 | 10 | Opening titles | MOVIE | 12.5 | 30 | 12.5 | 30 | 25 | false | false
+activity | 1 | 20 | Lower third | TEMPLATE | true
+progress | 2 | 10 | Jingle | AUDIO | 4 | 10 | 4 | 10 | 25 | false | true

@@ -23,7 +23,7 @@ use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 
-use crate::deps::{Devices, Settings};
+use crate::host::{Devices, Settings};
 use crate::http::{self, Http, Request};
 use crate::platform;
 use crate::process_control::{self, Processes};

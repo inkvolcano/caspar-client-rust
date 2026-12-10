@@ -158,12 +158,22 @@ impl LoudnessReadout {
                 );
                 *y = drawn.bottom() + 1.0;
             };
-            line(
+            // `font-size: 9px; font-weight: bold; letter-spacing: 1px`.
+            let mut title = egui::text::LayoutJob::default();
+            title.append(
                 "LOUDNESS",
-                FontId::new(9.0, FontFamily::Proportional),
-                rgba(200, 200, 200, 150),
-                &mut y,
+                0.0,
+                egui::TextFormat {
+                    font_id: caspar_common::panel_tabs::bold_font(ui, 9.0),
+                    extra_letter_spacing: 1.0,
+                    color: rgba(200, 200, 200, 150),
+                    ..Default::default()
+                },
             );
+            let title = painter.layout_job(title);
+            let size = title.size();
+            painter.galley(egui::pos2(x, y), title, Color32::WHITE);
+            y += size.y + 1.0;
             line(
                 &texts.short,
                 FontId::new(22.0, FontFamily::Monospace),

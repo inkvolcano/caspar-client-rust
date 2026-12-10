@@ -790,6 +790,7 @@ name = "caspar-core"
 version = "2.3.1"
 dependencies = [
  "caspar-amcp",
+ "caspar-commands",
  "caspar-common",
  "caspar-db",
  "caspar-gpi",
@@ -860,6 +861,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "caspar-leaks"
+version = "2.3.1"
+dependencies = [
+ "caspar-amcp",
+ "caspar-commands",
+ "caspar-core",
+ "caspar-db",
+ "caspar-preview",
+ "caspar-resilience",
+ "caspar-rundown",
+ "caspar-rundown-io",
+ "caspar-rundown-tabs",
+ "caspar-ui",
+ "eframe",
+ "stats_alloc",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "caspar-log"
 version = "2.3.1"
 dependencies = [
@@ -909,6 +930,7 @@ dependencies = [
 name = "caspar-ops"
 version = "2.3.1"
 dependencies = [
+ "caspar-commands",
  "caspar-common",
  "caspar-db",
  "caspar-ops",
@@ -956,6 +978,7 @@ dependencies = [
  "caspar-common",
  "caspar-db",
  "caspar-panel-inspector",
+ "caspar-sheets",
  "eframe",
  "egui",
  "qtcompat",
@@ -998,6 +1021,7 @@ dependencies = [
  "caspar-web",
  "eframe",
  "egui",
+ "image",
  "md-5",
  "qtcompat",
  "tokio",
@@ -1009,6 +1033,7 @@ version = "2.3.1"
 dependencies = [
  "caspar-common",
  "caspar-db",
+ "caspar-sheets",
  "chrono",
  "chrono-tz",
  "eframe",
@@ -1035,6 +1060,22 @@ dependencies = [
 [[package]]
 name = "caspar-perf"
 version = "2.3.1"
+
+[[package]]
+name = "caspar-perf-gates"
+version = "2.3.1"
+dependencies = [
+ "caspar-commands",
+ "caspar-common",
+ "caspar-core",
+ "caspar-db",
+ "caspar-osc",
+ "caspar-perf",
+ "caspar-rundown",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
 
 [[package]]
 name = "caspar-playout"
@@ -1261,6 +1302,7 @@ dependencies = [
  "flate2",
  "futures-util",
  "hex",
+ "if-addrs",
  "image",
  "log",
  "qtcompat",
@@ -1272,6 +1314,7 @@ dependencies = [
  "sha1",
  "tempfile",
  "tokio",
+ "uuid",
 ]
 
 [[package]]
@@ -1280,6 +1323,7 @@ version = "2.3.1"
 dependencies = [
  "base64 0.23.1",
  "caspar-common",
+ "caspar-db",
  "caspar-ops",
  "chrono",
  "eframe",
@@ -1311,6 +1355,51 @@ dependencies = [
  "egui",
  "egui_dock",
  "image",
+]
+
+[[package]]
+name = "caspar-visual-library"
+version = "2.3.1"
+dependencies = [
+ "caspar-db",
+ "caspar-panel-action",
+ "caspar-panel-library",
+ "caspar-ui",
+ "eframe",
+ "egui_dock",
+ "image",
+]
+
+[[package]]
+name = "caspar-visual-media"
+version = "2.3.1"
+dependencies = [
+ "base64 0.23.1",
+ "caspar-db",
+ "caspar-ndi",
+ "caspar-panel-ndi",
+ "caspar-preview",
+ "caspar-ui",
+ "eframe",
+ "egui",
+ "egui_dock",
+ "image",
+]
+
+[[package]]
+name = "caspar-visual-ops"
+version = "2.3.1"
+dependencies = [
+ "caspar-common",
+ "caspar-core",
+ "caspar-rundown-tabs",
+ "caspar-settings",
+ "caspar-ui",
+ "chrono",
+ "eframe",
+ "egui_dock",
+ "image",
+ "rusqlite",
 ]
 
 [[package]]
@@ -3248,6 +3337,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "if-addrs"
+version = "0.16.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "66e27d2dfde140aa27f47efd755d684f7149e8144084b1ccca0c09870b1fca05"
+dependencies = [
+ "libc",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "image"
 version = "0.25.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4686,6 +4785,7 @@ dependencies = [
  "criterion",
  "flate2",
  "idna",
+ "idna_adapter",
  "libc",
  "socket2",
  "tokio",
@@ -5561,6 +5661,12 @@ name = "static_assertions"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
+
+[[package]]
+name = "stats_alloc"
+version = "0.1.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5c0e04424e733e69714ca1bbb9204c1a57f09f5493439520f9f68c132ad25eec"
 
 [[package]]
 name = "string_cache"

@@ -646,12 +646,7 @@ impl ActivityPanel {
         let now = host.now_ms();
         self.model.tick(now);
 
-        ui.horizontal(|ui| {
-            ui.strong("Activity");
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                style::menu_button(ui, |ui| self.menu(ui, host));
-            });
-        });
+        style::panel_header(ui, "Activity", |ui| self.menu(ui, host));
         if self.collapsed {
             return;
         }
@@ -682,9 +677,11 @@ impl ActivityPanel {
                         ui.label(
                             RichText::new(format!("Channel {channel}"))
                                 .size(if big { 13.0 } else { 10.0 })
-                                .strong()
+                                .family(style::bold_family(ui.ctx()))
                                 .color(colour),
                         );
+                        // `padding: 4px 0 2px 0`.
+                        ui.add_space(2.0);
                     }
                 }
                 Row::Entry(key) => {
@@ -724,7 +721,7 @@ fn badge(ui: &mut egui::Ui, text: &str, fill: Color32, size: f32, height: f32, r
             ui.label(
                 RichText::new(text)
                     .size(size)
-                    .strong()
+                    .family(style::bold_family(ui.ctx()))
                     .color(Color32::WHITE),
             );
         });
@@ -766,6 +763,8 @@ pub fn layer_badge(
 fn draw_entry(ui: &mut egui::Ui, key: &str, entry: &Entry, big: bool, now: i64) {
     match entry.kind {
         Kind::Static => {
+            // The row layout's contents margins: 2 px above and below.
+            ui.add_space(2.0);
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 badge(
@@ -799,6 +798,7 @@ fn draw_entry(ui: &mut egui::Ui, key: &str, entry: &Entry, big: bool, now: i64) 
                 );
                 layer_badge(ui, entry.channel, entry.videolayer, layer, big);
             });
+            ui.add_space(2.0);
         }
         Kind::AutoLoop => {
             ui.horizontal(|ui| {
@@ -895,7 +895,7 @@ fn draw_entry(ui: &mut egui::Ui, key: &str, entry: &Entry, big: bool, now: i64) 
                 ui.label(
                     RichText::new(&entry.time_text)
                         .size(if big { 18.0 } else { 13.0 })
-                        .strong()
+                        .family(style::bold_family(ui.ctx()))
                         .color(rgba(255, 255, 255, 230)),
                 );
                 if !entry.icons.is_empty() {

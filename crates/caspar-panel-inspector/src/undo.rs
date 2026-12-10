@@ -7,7 +7,7 @@
 //! Inspector instead:
 //!
 //! - work on a field starts with a click on it, or with the first key that can
-//!   change it ([`crate::deps::inspector_undo_rules`]). The active rundown is
+//!   change it ([`crate::host::inspector_undo_rules`]). The active rundown is
 //!   captured then;
 //! - it ends when work starts on another field, another item is selected, a
 //!   rundown operation starts, or Undo or Redo is asked for. If the rundown
@@ -20,7 +20,7 @@
 //! rule that a list's popup or a dialog opened from a field still counts as
 //! that field.
 
-use crate::deps::inspector_undo_rules::{key_can_edit, Key};
+use crate::host::inspector_undo_rules::{key_can_edit, Key};
 
 /// A rundown the undo step belongs to. Stands in for `RundownTreeBaseWidget*`.
 pub type TreeId = u64;
@@ -236,7 +236,7 @@ pub fn is_undo_or_redo(ctx: &egui::Context) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::inspector_undo_rules::key;
+    use crate::host::inspector_undo_rules::key;
 
     #[derive(Default)]
     struct Rundown {
