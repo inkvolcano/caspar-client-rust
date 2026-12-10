@@ -4922,8 +4922,10 @@ dependencies = [
  "idna",
  "idna_adapter",
  "libc",
+ "regex",
  "socket2",
  "tokio",
+ "unicode-segmentation",
 ]
 
 [[package]]

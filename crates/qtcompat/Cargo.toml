@@ -17,6 +17,7 @@ idna = { version = "1.1", optional = true }
 # The UTS #46 mapping alone, for QUrl::toAce (which skips the validity checks).
 idna_adapter = { version = "1.2", features = ["compiled_data"], optional = true }
 socket2 = { workspace = true, optional = true }
+unicode-segmentation = { workspace = true }
 tokio = { workspace = true, features = ["net"], optional = true }
 
 [target.'cfg(unix)'.dependencies]
@@ -27,6 +28,7 @@ tokio = { workspace = true, features = ["net", "rt", "macros"] }
 flate2 = { workspace = true }
 criterion = { workspace = true }
 caspar-perf = { path = "../caspar-perf" }
+regex = { workspace = true }
 
 [[bench]]
 name = "qtcompat"

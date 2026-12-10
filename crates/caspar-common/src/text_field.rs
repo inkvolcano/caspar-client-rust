@@ -1,0 +1,740 @@
+//! One text field for the whole client, edited the way `QLineEdit` and
+//! `QPlainTextEdit` edit (item 396).
+//!
+//! egui's `TextEdit` draws the text, the cursor and the selection, follows
+//! the mouse and handles IME; everything else is Qt's: the keys go to
+//! [`qtcompat::line_control::LineControl`] (one line) or
+//! [`qtcompat::text_control::TextControl`] (several), which port Qt's own
+//! editing engines, and egui is handed the result. So Ctrl+Left stops where
+//! Qt stops, Ctrl+Backspace deletes what Qt deletes, undo steps are Qt's,
+//! a double click selects Qt's word, a triple click selects what Qt selects,
+//! and the right-click menu is Qt's (Undo, Redo, Cut, Copy, Paste, Delete,
+//! Select All, enabled as Qt enables them). `maxLength`, validators,
+//! read-only (still selectable), password echo, placeholder text and
+//! `tabChangesFocus` are options of the builder.
+//!
+//! Two habits differ from egui's own text edit and follow Qt: Return does
+//! not take the focus out of a one-line field (it reports
+//! [`TextFieldOutput::return_pressed`] and the key still reaches the dialog's
+//! default button), and Tab in a multi-line field types a tab unless
+//! [`TextField::tab_changes_focus`] is set. Use
+//! [`TextFieldOutput::editing_finished`] where Qt connects
+//! `editingFinished` (Return or the focus leaving).
+
+use std::sync::{Arc, Mutex};
+
+use egui::text::{CCursor, CCursorRange};
+use egui::{Event, EventFilter, Id, Response, TextEdit, Ui, WidgetText};
+use qtcompat::edit_menu::{
+    line_edit_menu, line_edit_trigger, text_edit_menu, text_edit_trigger, EditAction, MenuItem,
+};
+use qtcompat::key_bindings::{Key, Mods, Scheme};
+use qtcompat::line_control::{EchoMode, KeyOutcome, KeyPress, LineControl, Validity};
+use qtcompat::text_control::TextControl;
+
+pub use qtcompat::line_control::Validity as FieldValidity;
+
+/// A validator: Qt's `QValidator::validate` for text that it does not change.
+pub type ValidatorFn = Arc<dyn Fn(&str) -> Validity + Send + Sync>;
+
+/// Reads the system clipboard's text, for the context menu's Paste (whether
+/// it is enabled, and what it inserts). The window installs one with
+/// [`set_clipboard_reader`]; without it Paste stays enabled and asks the
+/// window for the clipboard (`ViewportCommand::RequestPaste`).
+pub type ClipboardReader = Arc<dyn Fn() -> Option<String> + Send + Sync>;
+
+#[derive(Clone)]
+struct ClipboardHook(ClipboardReader);
+
+#[derive(Clone)]
+struct SchemeOverride(Scheme);
+
+/// Installs the clipboard reader for every text field in `ctx`.
+pub fn set_clipboard_reader(ctx: &egui::Context, reader: ClipboardReader) {
+    ctx.data_mut(|d| d.insert_temp(Id::NULL.with("caspar_text_field_clipboard"), ClipboardHook(reader)));
+}
+
+/// Uses `scheme`'s key bindings in every text field of `ctx` (tests; the
+/// default is the platform's, as Qt's).
+pub fn set_key_scheme(ctx: &egui::Context, scheme: Scheme) {
+    ctx.data_mut(|d| d.insert_temp(Id::NULL.with("caspar_text_field_scheme"), SchemeOverride(scheme)));
+}
+
+fn key_scheme(ctx: &egui::Context) -> Scheme {
+    ctx.data(|d| d.get_temp::<SchemeOverride>(Id::NULL.with("caspar_text_field_scheme")))
+        .map_or_else(Scheme::native, |s| s.0)
+}
+
+fn clipboard_reader(ctx: &egui::Context) -> Option<ClipboardReader> {
+    ctx.data(|d| d.get_temp::<ClipboardHook>(Id::NULL.with("caspar_text_field_clipboard")))
+        .map(|h| h.0)
+}
+
+enum Engine {
+    Line(LineControl),
+    Text(TextControl),
+}
+
+impl Engine {
+    fn text(&self) -> String {
+        match self {
+            Engine::Line(c) => c.text(),
+            Engine::Text(c) => c.text(),
+        }
+    }
+
+    fn range(&self) -> (usize, usize) {
+        match self {
+            Engine::Line(c) => (c.anchor(), c.cursor()),
+            Engine::Text(c) => (c.anchor(), c.position()),
+        }
+    }
+
+    fn process(&mut self, scheme: Scheme, press: &KeyPress<'_>, clip: Option<&str>) -> KeyOutcome {
+        match self {
+            Engine::Line(c) => c.process_key(scheme, press, clip),
+            Engine::Text(c) => c.process_key(scheme, press, clip),
+        }
+    }
+
+    /// Moves to what the mouse (or the view) selected.
+    fn select(&mut self, anchor: usize, cursor: usize) {
+        match self {
+            Engine::Line(c) => {
+                c.move_cursor(anchor, false);
+                c.move_cursor(cursor, true);
+            }
+            Engine::Text(c) => {
+                c.set_cursor(anchor, false);
+                c.set_cursor(cursor, true);
+            }
+        }
+    }
+
+    /// Text egui changed by itself (an IME commit, a screen reader's edit):
+    /// replace the changed span through the engine, so it reaches undo and
+    /// the validator.
+    fn absorb(&mut self, new: &str) {
+        let old: Vec<char> = self.text().chars().collect();
+        let new_chars: Vec<char> = new.chars().collect();
+        let prefix = old.iter().zip(&new_chars).take_while(|(a, b)| a == b).count();
+        let suffix = old[prefix..]
+            .iter()
+            .rev()
+            .zip(new_chars[prefix..].iter().rev())
+            .take_while(|(a, b)| a == b)
+            .count();
+        let inserted: String = new_chars[prefix..new_chars.len() - suffix].iter().collect();
+        let end = old.len() - suffix;
+        match self {
+            Engine::Line(c) => {
+                c.move_cursor(prefix, false);
+                c.move_cursor(end, true);
+                c.insert(&inserted);
+            }
+            Engine::Text(c) => {
+                c.set_cursor(prefix, false);
+                c.set_cursor(end, true);
+                c.insert_text(&inserted);
+            }
+        }
+    }
+}
+
+struct FieldState {
+    engine: Engine,
+    /// The text the engine and the caller last agreed on.
+    known: String,
+    max_length: Option<usize>,
+    validator: Option<ValidatorFn>,
+}
+
+type Shared = Arc<Mutex<FieldState>>;
+
+/// What [`TextField::show`] reports.
+pub struct TextFieldOutput {
+    /// The field's response; `changed()` is true when the user edited the
+    /// text this frame (Qt's `textEdited`).
+    pub response: Response,
+    /// Return or Enter was pressed in a one-line field whose text the
+    /// validator accepts (`returnPressed`).
+    pub return_pressed: bool,
+    /// The clear button emptied the field.
+    pub cleared: bool,
+}
+
+impl TextFieldOutput {
+    /// The text changed by typing, pasting, undo or the clear button.
+    pub fn changed(&self) -> bool {
+        self.response.changed() || self.cleared
+    }
+
+    /// Qt's `editingFinished`: Return was pressed or the focus left.
+    pub fn editing_finished(&self) -> bool {
+        self.return_pressed || self.response.lost_focus()
+    }
+}
+
+/// The builder. `TextField::singleline(&mut text)` is a `QLineEdit`,
+/// `TextField::multiline(&mut text)` a `QPlainTextEdit`.
+pub struct TextField<'t> {
+    text: &'t mut String,
+    multiline: bool,
+    id: Option<Id>,
+    id_salt: Option<egui::IdSalt>,
+    hint: Option<WidgetText>,
+    desired_width: Option<f32>,
+    desired_rows: Option<usize>,
+    read_only: bool,
+    selectable: bool,
+    password: bool,
+    max_length: Option<usize>,
+    validator: Option<ValidatorFn>,
+    tab_changes_focus: bool,
+    clear_button: bool,
+    enabled: bool,
+    #[allow(clippy::type_complexity)]
+    configure: Option<Box<dyn FnOnce(TextEdit<'_>) -> TextEdit<'_> + 't>>,
+}
+
+/// Width kept free inside the field for the clear button
+/// (`QLineEdit::setClearButtonEnabled`).
+pub const CLEAR_BUTTON_WIDTH: f32 = 18.0;
+
+impl<'t> TextField<'t> {
+    fn new(text: &'t mut String, multiline: bool) -> Self {
+        TextField {
+            text,
+            multiline,
+            id: None,
+            id_salt: None,
+            hint: None,
+            desired_width: None,
+            desired_rows: None,
+            read_only: false,
+            selectable: true,
+            password: false,
+            max_length: None,
+            validator: None,
+            tab_changes_focus: false,
+            clear_button: false,
+            enabled: true,
+            configure: None,
+        }
+    }
+
+    /// A one-line field (`QLineEdit`).
+    pub fn singleline(text: &'t mut String) -> Self {
+        Self::new(text, false)
+    }
+
+    /// A multi-line plain text field (`QPlainTextEdit`).
+    pub fn multiline(text: &'t mut String) -> Self {
+        Self::new(text, true)
+    }
+
+    /// The widget's id (keeps the field's undo history across frames).
+    pub fn id(mut self, id: Id) -> Self {
+        self.id = Some(id);
+        self
+    }
+
+    /// An id made from `salt` within the parent's id.
+    pub fn id_salt(mut self, salt: impl egui::AsIdSalt) -> Self {
+        self.id_salt = Some(egui::IdSalt::new(salt));
+        self
+    }
+
+    /// Placeholder text (`setPlaceholderText`), shown while the field is empty.
+    pub fn hint_text(mut self, hint: impl Into<WidgetText>) -> Self {
+        self.hint = Some(hint.into());
+        self
+    }
+
+    /// Width.
+    pub fn desired_width(mut self, width: f32) -> Self {
+        self.desired_width = Some(width);
+        self
+    }
+
+    /// Rows shown by a multi-line field.
+    pub fn desired_rows(mut self, rows: usize) -> Self {
+        self.desired_rows = Some(rows);
+        self
+    }
+
+    /// `setReadOnly(true)`: the text can be selected and copied, not changed.
+    pub fn read_only(mut self, read_only: bool) -> Self {
+        self.read_only = read_only;
+        self
+    }
+
+    /// `Qt::NoTextInteraction` on a multi-line field: no selecting either.
+    pub fn selectable(mut self, selectable: bool) -> Self {
+        self.selectable = selectable;
+        self
+    }
+
+    /// `QLineEdit::Password` echo.
+    pub fn password(mut self, password: bool) -> Self {
+        self.password = password;
+        self
+    }
+
+    /// `setMaxLength`.
+    pub fn max_length(mut self, max: usize) -> Self {
+        self.max_length = Some(max);
+        self
+    }
+
+    /// `setValidator`: edits that make the text [`Validity::Invalid`] are
+    /// undone as they happen. Keep the same `Arc` from frame to frame.
+    pub fn validator(mut self, validator: ValidatorFn) -> Self {
+        self.validator = Some(validator);
+        self
+    }
+
+    /// `setTabChangesFocus(true)` on a multi-line field.
+    pub fn tab_changes_focus(mut self, on: bool) -> Self {
+        self.tab_changes_focus = on;
+        self
+    }
+
+    /// `setClearButtonEnabled(true)`: a button inside the right edge that
+    /// empties the field, shown while there is text, never in the Tab order.
+    pub fn clear_button(mut self, on: bool) -> Self {
+        self.clear_button = on;
+        self
+    }
+
+    /// `setEnabled`.
+    pub fn enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        self
+    }
+
+    /// Any other `TextEdit` setting (font, margin, frame, background).
+    pub fn configure(mut self, f: impl FnOnce(TextEdit<'_>) -> TextEdit<'_> + 't) -> Self {
+        self.configure = Some(Box::new(f));
+        self
+    }
+
+    /// Adds the field.
+    pub fn show(self, ui: &mut Ui) -> TextFieldOutput {
+        let id = match (self.id, self.id_salt) {
+            (Some(id), _) => id,
+            (None, Some(salt)) => ui.make_persistent_id(salt),
+            (None, None) => ui.next_auto_id(),
+        };
+        let ctx = ui.ctx().clone();
+        let scheme = key_scheme(&ctx);
+        let multiline = self.multiline;
+        let shared: Shared = ctx.data_mut(|d| {
+            d.get_temp_mut_or_insert_with(id, || {
+                let engine = if multiline {
+                    Engine::Text(TextControl::new(self.text))
+                } else {
+                    Engine::Line(LineControl::new(self.text))
+                };
+                Arc::new(Mutex::new(FieldState {
+                    engine,
+                    known: self.text.clone(),
+                    max_length: None,
+                    validator: None,
+                }))
+            })
+            .clone()
+        });
+        let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
+        let st = &mut *st;
+
+        // Options, applied only when they change (setMaxLength clears undo).
+        match &mut st.engine {
+            Engine::Line(c) => {
+                if st.max_length != self.max_length {
+                    st.max_length = self.max_length;
+                    c.set_max_length(self.max_length.unwrap_or(32767));
+                    st.known = c.text();
+                }
+                let same = match (&st.validator, &self.validator) {
+                    (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+                    (None, None) => true,
+                    _ => false,
+                };
+                if !same {
+                    st.validator = self.validator.clone();
+                    c.set_validator(self.validator.clone().map(|v| {
+                        Box::new(move |t: &str| v(t)) as qtcompat::line_control::Validator
+                    }));
+                }
+                c.set_read_only(self.read_only || !self.enabled);
+                c.set_echo_mode(if self.password { EchoMode::Password } else { EchoMode::Normal });
+            }
+            Engine::Text(c) => {
+                c.set_read_only(self.read_only || !self.enabled);
+                c.set_tab_changes_focus(self.tab_changes_focus);
+            }
+        }
+
+        // The caller replaced the text: Qt's setText/setPlainText.
+        if *self.text != st.known {
+            match &mut st.engine {
+                Engine::Line(c) => c.set_text(self.text),
+                Engine::Text(c) => c.set_text(self.text),
+            }
+            st.known = st.engine.text();
+        }
+
+        let focused = ctx.memory(|m| m.has_focus(id));
+        let mut return_pressed = false;
+        let mut edited = false;
+        let editable = !self.read_only && self.enabled;
+        // While the field has the focus, egui's TextEdit sees only what Qt
+        // would leave to the view (IME, screen reader edits, and in a
+        // multi-line field the moves by laid-out lines); the engine takes the
+        // rest. Keys the engine does not take stay for the window afterwards,
+        // as Qt passes an ignored key to the parent.
+        let mut after: Option<Vec<Event>> = None;
+        if focused && self.enabled {
+            let clip_reader = clipboard_reader(&ctx);
+            let before = st.engine.text();
+            let mut copied: Option<String> = None;
+            let events = ui.input_mut(|i| std::mem::take(&mut i.events));
+            let mods_now = ui.input(|i| i.modifiers);
+            let mut for_egui = Vec::new();
+            let mut rest = Vec::new();
+            for event in events {
+                let (key, mods, paste_text) = match &event {
+                    Event::Key { key, pressed: true, modifiers, .. } => match map_key(*key, *modifiers) {
+                        Some((k, m)) => (k, m, None),
+                        None => {
+                            rest.push(event);
+                            continue;
+                        }
+                    },
+                    Event::Text(t) => {
+                        // Each character is a key press of its own, validated
+                        // on its own.
+                        for ch in t.chars() {
+                            let s = ch.to_string();
+                            let press = KeyPress { key: Key::Other, mods: Mods::default(), text: &s };
+                            st.engine.process(scheme, &press, None);
+                        }
+                        continue;
+                    }
+                    Event::Copy => (Key::Letter('C'), ctrl(mods_now), None),
+                    Event::Cut => (Key::Letter('X'), ctrl(mods_now), None),
+                    Event::Paste(t) => (Key::Letter('V'), ctrl(mods_now), Some(t.clone())),
+                    Event::Ime(_) | Event::AccessKitActionRequest(_) => {
+                        for_egui.push(event);
+                        continue;
+                    }
+                    _ => {
+                        rest.push(event);
+                        continue;
+                    }
+                };
+                let clip = match paste_text {
+                    Some(t) => Some(t),
+                    None => clip_reader.as_ref().and_then(|r| r()),
+                };
+                let press = KeyPress { key, mods, text: "" };
+                let out = st.engine.process(scheme, &press, clip.as_deref());
+                if out.copied.is_some() {
+                    copied = out.copied;
+                }
+                if out.return_pressed {
+                    if let Engine::Line(c) = &st.engine {
+                        return_pressed = c.has_acceptable_input();
+                    }
+                }
+                if out.accepted {
+                    continue;
+                }
+                let view_key = matches!(key, Key::Up | Key::Down | Key::PageUp | Key::PageDown | Key::Home | Key::End);
+                if multiline && view_key && !self.read_only {
+                    for_egui.push(event);
+                } else {
+                    rest.push(event);
+                }
+            }
+            ui.input_mut(|i| i.events = for_egui);
+            after = Some(rest);
+            if let Some(t) = copied {
+                ctx.copy_text(t);
+            }
+            if st.engine.text() != before {
+                edited = true;
+            }
+        }
+
+        // Hand egui the engine's text and selection.
+        if edited {
+            *self.text = st.engine.text();
+            st.known = self.text.clone();
+        }
+        let (anchor, cursor) = st.engine.range();
+        let mut egui_state = TextEdit::load_state(&ctx, id).unwrap_or_default();
+        egui_state
+            .cursor
+            .set_char_range(Some(CCursorRange::two(CCursor::new(anchor), CCursor::new(cursor))));
+        egui_state.store(&ctx, id);
+
+        let margin = ui.spacing().button_padding;
+        let tab_inserts = multiline && editable && !self.tab_changes_focus;
+        let mut ro_text: &str = &self.text.clone();
+        let mut edit = if multiline {
+            if editable {
+                TextEdit::multiline(&mut *self.text)
+            } else {
+                TextEdit::multiline(&mut ro_text)
+            }
+        } else if editable {
+            TextEdit::singleline(&mut *self.text)
+        } else {
+            TextEdit::singleline(&mut ro_text)
+        };
+        edit = edit
+            .id(id)
+            .password(self.password)
+            .return_key(None)
+            .event_filter(EventFilter {
+                tab: tab_inserts,
+                horizontal_arrows: true,
+                vertical_arrows: multiline,
+                escape: false,
+                ..Default::default()
+            })
+            .lock_focus(tab_inserts);
+        if !self.selectable && multiline && !editable {
+            edit = edit.interactive(false);
+        }
+        if let Some(h) = self.hint {
+            edit = edit.hint_text(h);
+        }
+        if let Some(w) = self.desired_width {
+            edit = edit.desired_width(w);
+        }
+        if let Some(r) = self.desired_rows {
+            edit = edit.desired_rows(r);
+        }
+        if self.clear_button {
+            edit = edit.margin(egui::Margin {
+                left: margin.x as i8,
+                right: (margin.x + CLEAR_BUTTON_WIDTH) as i8,
+                top: margin.y as i8,
+                bottom: margin.y as i8,
+            });
+        }
+        if let Some(f) = self.configure {
+            edit = f(edit);
+        }
+        let output = ui.add_enabled_ui(self.enabled, |ui| edit.show(ui)).inner;
+        if let Some(rest) = after {
+            ui.input_mut(|i| i.events = rest);
+        }
+        let mut response = output.response.response;
+        let galley = output.galley;
+        let galley_pos = output.galley_pos;
+
+        // egui changed the text itself (IME, a screen reader): through the engine.
+        let shown: &str = if editable { self.text } else { ro_text };
+        if editable && shown != st.known {
+            let new = shown.to_string();
+            st.engine.absorb(&new);
+            edited = true;
+        }
+
+        // The mouse: egui placed the cursor; Qt's rules for double and triple
+        // clicks replace egui's word and line selection.
+        let pointer_pos = || {
+            ui.input(|i| i.pointer.interact_pos()).map(|p| galley.cursor_from_pos(p - galley_pos).index.0)
+        };
+        if response.triple_clicked() {
+            if let Some(pos) = pointer_pos() {
+                match &mut st.engine {
+                    Engine::Line(c) => c.select_all(),
+                    Engine::Text(c) => c.triple_click(pos),
+                }
+            }
+        } else if response.double_clicked() {
+            if let Some(pos) = pointer_pos() {
+                match &mut st.engine {
+                    Engine::Line(c) => {
+                        c.move_cursor(pos, false);
+                        c.double_click(pos);
+                    }
+                    Engine::Text(c) => {
+                        c.set_cursor(pos, false);
+                        c.double_click(pos);
+                    }
+                }
+            }
+        } else if let Some(range) = output.state.cursor.char_range() {
+            let (a, c) = (range.secondary.index.0, range.primary.index.0);
+            if (a, c) != st.engine.range() && !edited {
+                st.engine.select(a, c);
+            }
+        }
+
+        // The context menu, Qt's.
+        if response.secondary_clicked() && self.enabled {
+            response.request_focus();
+        }
+        let mut menu_action: Option<EditAction> = None;
+        if self.enabled {
+            let reader = clipboard_reader(&ctx);
+            let clip_text = reader.as_ref().and_then(|r| r());
+            let has_clip = reader.is_none() || clip_text.as_deref().is_some_and(|t| !t.is_empty());
+            let items = match &st.engine {
+                Engine::Line(c) => Some(line_edit_menu(c, scheme, has_clip)),
+                Engine::Text(c) => text_edit_menu(c, scheme, has_clip, self.selectable),
+            };
+            if let Some(items) = items {
+                response.context_menu(|ui| {
+                    if let Some(a) = draw_menu(ui, &items) {
+                        menu_action = Some(a);
+                        ui.close();
+                    }
+                });
+            }
+            if let Some(action) = menu_action {
+                if action == EditAction::Paste && reader.is_none() {
+                    // Ask the window for the clipboard; it arrives as a Paste
+                    // event while the field has the focus.
+                    ctx.send_viewport_cmd(egui::ViewportCommand::RequestPaste);
+                } else {
+                    let before = st.engine.text();
+                    let out = match &mut st.engine {
+                        Engine::Line(c) => line_edit_trigger(c, action, clip_text.as_deref()),
+                        Engine::Text(c) => text_edit_trigger(c, action, clip_text.as_deref()),
+                    };
+                    if let Some(t) = out.copied {
+                        ctx.copy_text(t);
+                    }
+                    if st.engine.text() != before {
+                        edited = true;
+                    }
+                }
+                response.request_focus();
+            }
+        }
+
+        // The clear button.
+        let mut cleared = false;
+        if self.clear_button && editable && !self.text.is_empty() {
+            let rect = response.rect;
+            let button = egui::Rect::from_center_size(
+                egui::pos2(rect.right() - margin.x - CLEAR_BUTTON_WIDTH / 2.0, rect.center().y),
+                egui::vec2(CLEAR_BUTTON_WIDTH, CLEAR_BUTTON_WIDTH.min(rect.height())),
+            );
+            // CLICK without FOCUSABLE: not in the Tab order (Qt::NoFocus).
+            let hit = ui.interact(button, id.with("clear"), egui::Sense::CLICK);
+            let visuals = ui.style().interact(&hit);
+            let r = 3.5;
+            let c = button.center();
+            let stroke = egui::Stroke::new(1.5, visuals.fg_stroke.color);
+            ui.painter().line_segment([c + egui::vec2(-r, -r), c + egui::vec2(r, r)], stroke);
+            ui.painter().line_segment([c + egui::vec2(-r, r), c + egui::vec2(r, -r)], stroke);
+            if hit.clicked() {
+                // QLineEdit's button calls clear(): one undo step.
+                if let Engine::Line(c) = &mut st.engine {
+                    c.clear();
+                }
+                cleared = true;
+                edited = true;
+            }
+        }
+
+        if edited {
+            *self.text = st.engine.text();
+            st.known = self.text.clone();
+            response.mark_changed();
+        } else if response.changed() {
+            // egui reported a change we already undid (a refused edit).
+            *self.text = st.known.clone();
+        }
+        let (anchor, cursor) = st.engine.range();
+        let mut egui_state = TextEdit::load_state(&ctx, id).unwrap_or_default();
+        egui_state
+            .cursor
+            .set_char_range(Some(CCursorRange::two(CCursor::new(anchor), CCursor::new(cursor))));
+        egui_state.store(&ctx, id);
+
+        TextFieldOutput { response, return_pressed, cleared }
+    }
+}
+
+impl egui::Widget for TextField<'_> {
+    fn ui(self, ui: &mut Ui) -> Response {
+        self.show(ui).response
+    }
+}
+
+fn ctrl(_now: egui::Modifiers) -> Mods {
+    Mods { ctrl: true, ..Mods::default() }
+}
+
+/// egui's key and modifiers as Qt names them (Qt's Ctrl is the Command key
+/// on a Mac, its Meta the Control key there).
+fn map_key(key: egui::Key, m: egui::Modifiers) -> Option<(Key, Mods)> {
+    use egui::Key as E;
+    let k = match key {
+        E::Backspace => Key::Backspace,
+        E::Delete => Key::Delete,
+        E::Insert => Key::Insert,
+        E::Home => Key::Home,
+        E::End => Key::End,
+        E::ArrowLeft => Key::Left,
+        E::ArrowRight => Key::Right,
+        E::ArrowUp => Key::Up,
+        E::ArrowDown => Key::Down,
+        E::PageUp => Key::PageUp,
+        E::PageDown => Key::PageDown,
+        E::Enter => Key::Return,
+        E::Tab => Key::Tab,
+        other => {
+            let name = other.name();
+            let mut chars = name.chars();
+            match (chars.next(), chars.next()) {
+                (Some(c), None) if c.is_ascii_alphabetic() => Key::Letter(c.to_ascii_uppercase()),
+                _ => return None,
+            }
+        }
+    };
+    let mac = cfg!(target_os = "macos");
+    let mods = Mods {
+        ctrl: m.command,
+        shift: m.shift,
+        alt: m.alt,
+        meta: mac && m.ctrl && !m.command,
+    };
+    // Plain letters arrive as Text events; a letter only matters with Ctrl or Meta.
+    if matches!(k, Key::Letter(_)) && !mods.ctrl && !mods.meta {
+        return None;
+    }
+    Some((k, mods))
+}
+
+/// Draws Qt's menu; returns the entry chosen.
+fn draw_menu(ui: &mut Ui, items: &[MenuItem]) -> Option<EditAction> {
+    let mut chosen = None;
+    for item in items {
+        match item {
+            MenuItem::Separator => {
+                ui.separator();
+            }
+            MenuItem::Action { action, shortcut, enabled } => {
+                let label = action.label().replace('&', "");
+                let mut button = egui::Button::new(label).frame(false);
+                if let Some(s) = shortcut {
+                    button = button.shortcut_text(s.as_str());
+                }
+                if ui.add_enabled(*enabled, button).clicked() {
+                    chosen = Some(*action);
+                }
+            }
+        }
+    }
+    chosen
+}
