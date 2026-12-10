@@ -27,7 +27,11 @@ impl Buttons {
             Buttons::Ok => &[StandardButton::Ok],
             Buttons::YesNo => &[StandardButton::Yes, StandardButton::No],
             Buttons::YesCancel => &[StandardButton::Yes, StandardButton::Cancel],
-            Buttons::SaveDiscardCancel => &[StandardButton::Save, StandardButton::Discard, StandardButton::Cancel],
+            Buttons::SaveDiscardCancel => &[
+                StandardButton::Save,
+                StandardButton::Discard,
+                StandardButton::Cancel,
+            ],
         }
     }
 }
@@ -50,7 +54,7 @@ pub struct Prompt {
     pub default: Option<Answer>,
     /// `setInformativeText`, shown under the text.
     pub informative: String,
-    shown: Option<MessageBox>,
+    shown: Option<Box<MessageBox>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -170,8 +174,14 @@ impl Prompt {
     /// The message box this prompt is, as Qt lays it out here.
     pub fn spec(&self) -> MessageSpec {
         let default = self.default.as_ref().and_then(Answer::standard);
-        MessageSpec::standard(self.icon, self.title.clone(), self.text.clone(), self.buttons.standard(), default)
-            .informative(self.informative.clone())
+        MessageSpec::standard(
+            self.icon,
+            self.title.clone(),
+            self.text.clone(),
+            self.buttons.standard(),
+            default,
+        )
+        .informative(self.informative.clone())
     }
 
     /// Draws the prompt over everything; `Some` once it is answered.
@@ -180,16 +190,26 @@ impl Prompt {
             return input_dialog(ctx, id, &self.title, &self.text, text);
         }
         let spec = self.spec();
-        let shown = self.shown.get_or_insert_with(|| MessageBox::new(spec));
+        let shown = self
+            .shown
+            .get_or_insert_with(|| Box::new(MessageBox::new(spec)));
         let answer = shown.show(ctx, id)?;
         self.shown = None;
-        Some(Answer::from_standard(answer.standard.unwrap_or(StandardButton::Ok)))
+        Some(Answer::from_standard(
+            answer.standard.unwrap_or(StandardButton::Ok),
+        ))
     }
 }
 
 /// `QInputDialog::getText`: a label, a field with focus, and OK/Cancel in a
 /// `QDialogButtonBox` (Enter presses OK, Esc cancels).
-fn input_dialog(ctx: &Context, id: Id, title: &str, label: &str, text: &mut String) -> Option<Answer> {
+fn input_dialog(
+    ctx: &Context,
+    id: Id,
+    title: &str,
+    label: &str,
+    text: &mut String,
+) -> Option<Answer> {
     let mut answer = None;
     Modal::new(id).show(ctx, |ui| {
         ui.set_max_width(460.0);

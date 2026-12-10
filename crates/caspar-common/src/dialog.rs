@@ -8,15 +8,24 @@
 //! laid out on macOS shows Cancel before OK as the C++ client does there.
 
 use crate::button_box::{
-    BoxButton, ButtonBoxSpec, ButtonRole, FixedRow, Icon, Keys, MessageSpec, Settled, Slot, StandardButton, HIDE_DETAILS, MAC_GAP, SHOW_DETAILS,
+    BoxButton, ButtonBoxSpec, ButtonRole, FixedRow, Icon, Keys, MessageSpec, Settled, Slot,
+    StandardButton, HIDE_DETAILS, MAC_GAP, SHOW_DETAILS,
 };
-use egui::{Align, Color32, Context, Id, Key, Layout, Modifiers, RichText, Sense, Stroke, Ui, Vec2};
+use egui::{
+    Align, Color32, Context, Id, Key, Layout, Modifiers, RichText, Sense, Stroke, Ui, Vec2,
+};
 
 /// Draws a button row laid out as `slots` (see [`crate::button_box::arrange`]):
 /// what comes before the stretch from the left, what follows it against the
 /// right edge. The default button gets the selection stroke, as Qt draws the
 /// default button's frame. Returns the index of the button clicked.
-pub fn button_row(ui: &mut Ui, buttons: &[BoxButton], slots: &[Slot], default: Option<usize>, enabled: &dyn Fn(usize) -> bool) -> RowResponse {
+pub fn button_row(
+    ui: &mut Ui,
+    buttons: &[BoxButton],
+    slots: &[Slot],
+    default: Option<usize>,
+    enabled: &dyn Fn(usize) -> bool,
+) -> RowResponse {
     button_row_sized(ui, buttons, slots, default, enabled, Vec2::ZERO)
 }
 
@@ -30,7 +39,10 @@ pub fn button_row_sized(
     enabled: &dyn Fn(usize) -> bool,
     min_size: Vec2,
 ) -> RowResponse {
-    let split = slots.iter().position(|s| *s == Slot::Stretch).unwrap_or(slots.len());
+    let split = slots
+        .iter()
+        .position(|s| *s == Slot::Stretch)
+        .unwrap_or(slots.len());
     let (left, right) = slots.split_at(split);
     let right = right.get(1..).unwrap_or(&[]);
     let mut out = RowResponse::default();
@@ -106,7 +118,12 @@ pub enum DialogKey {
 /// enabled. A focused button is left to egui, which clicks it on Enter and
 /// Space itself (Qt's auto-default button is the default while focused).
 /// Consumes the keys it acts on.
-pub fn dialog_keys(ui: &Ui, row: &RowResponse, default: Option<usize>, enabled: &dyn Fn(usize) -> bool) -> Option<DialogKey> {
+pub fn dialog_keys(
+    ui: &Ui,
+    row: &RowResponse,
+    default: Option<usize>,
+    enabled: &dyn Fn(usize) -> bool,
+) -> Option<DialogKey> {
     if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
         return Some(DialogKey::Reject);
     }
@@ -124,8 +141,17 @@ pub fn dialog_keys(ui: &Ui, row: &RowResponse, default: Option<usize>, enabled: 
 /// window does: true when it opens, false after a click outside it, true
 /// again after a click inside it. Call inside the window with its id.
 pub fn window_is_active(ui: &Ui, id: Id) -> bool {
-    let rect = ui.ctx().memory(|m| m.area_rect(ui.layer_id().id)).unwrap_or_else(|| ui.max_rect());
-    let pressed = ui.input(|i| if i.pointer.any_pressed() { i.pointer.interact_pos() } else { None });
+    let rect = ui
+        .ctx()
+        .memory(|m| m.area_rect(ui.layer_id().id))
+        .unwrap_or_else(|| ui.max_rect());
+    let pressed = ui.input(|i| {
+        if i.pointer.any_pressed() {
+            i.pointer.interact_pos()
+        } else {
+            None
+        }
+    });
     let key = id.with("dialog-active");
     let mut active = ui.data(|d| d.get_temp::<bool>(key)).unwrap_or(true);
     if let Some(pos) = pressed {
@@ -211,7 +237,14 @@ impl<'a> ButtonBox<'a> {
         let keys = self.settled_keys();
         let enabled = |i: usize| self.enabled.get(i).copied().unwrap_or(true);
         let slots = self.spec.slots();
-        let row = button_row_sized(ui, &self.spec.buttons, &slots, keys.default, &enabled, self.min_size);
+        let row = button_row_sized(
+            ui,
+            &self.spec.buttons,
+            &slots,
+            keys.default,
+            &enabled,
+            self.min_size,
+        );
         let mut clicked = row.clicked;
         let mut rejected = false;
         if self.keys {
@@ -242,7 +275,13 @@ pub struct FixedResponse {
 /// Draws a row of plain push buttons (see [`FixedRow`]) and, when `keys` is
 /// set, answers Enter (the default, if the row has one), Esc (reject) and
 /// each button's Alt mnemonic (`&OK` is Alt+O).
-pub fn fixed_row(ui: &mut Ui, row: &FixedRow, enabled: &dyn Fn(usize) -> bool, keys: bool, field_first: bool) -> FixedResponse {
+pub fn fixed_row(
+    ui: &mut Ui,
+    row: &FixedRow,
+    enabled: &dyn Fn(usize) -> bool,
+    keys: bool,
+    field_first: bool,
+) -> FixedResponse {
     let k = row.keys(field_first);
     let drawn = button_row(ui, &row.buttons, &row.slots, k.default, enabled);
     let mut out = FixedResponse {
@@ -341,7 +380,12 @@ impl MessageBox {
             ui.add_space(10.0);
             let mut buttons = settled.buttons.clone();
             if let Some(d) = settled.details {
-                buttons[d].text = if self.details_shown { HIDE_DETAILS } else { SHOW_DETAILS }.into();
+                buttons[d].text = if self.details_shown {
+                    HIDE_DETAILS
+                } else {
+                    SHOW_DETAILS
+                }
+                .into();
             }
             let enabled = |_: usize| true;
             let row = button_row(ui, &buttons, &settled.slots, settled.keys.default, &enabled);
@@ -373,9 +417,11 @@ impl MessageBox {
             if self.details_shown {
                 ui.add_space(6.0);
                 let mut text = self.spec.detailed.as_str();
-                egui::ScrollArea::vertical().max_height(160.0).show(ui, |ui| {
-                    ui.add(egui::TextEdit::multiline(&mut text).desired_width(f32::INFINITY));
-                });
+                egui::ScrollArea::vertical()
+                    .max_height(160.0)
+                    .show(ui, |ui| {
+                        ui.add(egui::TextEdit::multiline(&mut text).desired_width(f32::INFINITY));
+                    });
             }
         });
         let i = pressed?;
@@ -395,7 +441,9 @@ impl MessageBox {
 /// the same spec every frame.
 pub fn message_box(ctx: &Context, id: Id, spec: impl FnOnce() -> MessageSpec) -> Option<Answer> {
     let key = id.with("message-box");
-    let mut shown = ctx.data(|d| d.get_temp::<MessageBox>(key)).unwrap_or_else(|| MessageBox::new(spec()));
+    let mut shown = ctx
+        .data(|d| d.get_temp::<MessageBox>(key))
+        .unwrap_or_else(|| MessageBox::new(spec()));
     let answer = shown.show(ctx, id);
     if answer.is_some() {
         ctx.data_mut(|d| d.remove::<MessageBox>(key));

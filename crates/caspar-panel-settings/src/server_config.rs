@@ -1288,7 +1288,8 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
         }
         if self.save(api, host) && then_restart {
             self.ask(
-                Prompt::question("Restart Server", self.restart_question(host)).with_default(Answer::No),
+                Prompt::question("Restart Server", self.restart_question(host))
+                    .with_default(Answer::No),
                 Pending::Restart,
             );
         }

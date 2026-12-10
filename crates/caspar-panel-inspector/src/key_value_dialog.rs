@@ -200,7 +200,9 @@ impl KeyValueDialog {
             // "&OK" after a spacer, focusable: as the first auto-default
             // button after the fields it is the default, so Enter in a field
             // presses it; Alt+O too, and Esc rejects.
-            let row = caspar_common::button_box::FixedRow::new().stretch().button("&OK");
+            let row = caspar_common::button_box::FixedRow::new()
+                .stretch()
+                .button("&OK");
             let r = caspar_common::dialog::fixed_row(ui, &row, &|_| true, true, true);
             if r.clicked.is_some() {
                 if let Some(result) = self.accept() {

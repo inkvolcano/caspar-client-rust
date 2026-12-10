@@ -649,7 +649,9 @@ impl DeviceDialog {
             Some(true) => match self.form.accept(backend) {
                 Ok(()) => closed = Some(Closed::Accepted),
                 Err(Refused::Silent) => {}
-                Err(Refused::Message(title, text)) => self.prompt = Some(Prompt::warning(&title, text)),
+                Err(Refused::Message(title, text)) => {
+                    self.prompt = Some(Prompt::warning(&title, text))
+                }
             },
             Some(false) => closed = Some(Closed::Rejected),
             None => {}
@@ -774,7 +776,9 @@ impl OscOutputDialog {
             Some(true) => match self.form.accept(backend) {
                 Ok(()) => closed = Some(Closed::Accepted),
                 Err(Refused::Silent) => {}
-                Err(Refused::Message(title, text)) => self.prompt = Some(Prompt::warning(&title, text)),
+                Err(Refused::Message(title, text)) => {
+                    self.prompt = Some(Prompt::warning(&title, text))
+                }
             },
             Some(false) => closed = Some(Closed::Rejected),
             None => {}
@@ -847,6 +851,22 @@ impl ImportDeviceDialog {
             None => {}
         }
         closed
+    }
+}
+
+/// The `.ui` dialogs' OK row: `Some(true)` for OK (click or Alt+O),
+/// `Some(false)` for Esc (`QDialog::reject`), when `keys` is set.
+fn ok_row_keys(ui: &mut Ui, keys: bool) -> Option<bool> {
+    let row = caspar_common::button_box::FixedRow::new()
+        .stretch()
+        .no_focus_button("&OK");
+    let r = caspar_common::dialog::fixed_row(ui, &row, &|_| true, keys, false);
+    if r.clicked.is_some() {
+        Some(true)
+    } else if r.rejected {
+        Some(false)
+    } else {
+        None
     }
 }
 
@@ -1009,19 +1029,5 @@ mod tests {
         dialog.selected[2] = true;
         assert_eq!(dialog.chosen().len(), 1);
         assert_eq!(imported_model(&dialog.chosen()[0]).name, "Backup");
-    }
-}
-
-/// The `.ui` dialogs' OK row: `Some(true)` for OK (click or Alt+O),
-/// `Some(false)` for Esc (`QDialog::reject`), when `keys` is set.
-fn ok_row_keys(ui: &mut Ui, keys: bool) -> Option<bool> {
-    let row = caspar_common::button_box::FixedRow::new().stretch().no_focus_button("&OK");
-    let r = caspar_common::dialog::fixed_row(ui, &row, &|_| true, keys, false);
-    if r.clicked.is_some() {
-        Some(true)
-    } else if r.rejected {
-        Some(false)
-    } else {
-        None
     }
 }

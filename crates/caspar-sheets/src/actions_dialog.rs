@@ -295,7 +295,9 @@ Data format: key=value,key2={COLUMN} \u{2014} sent to the template as componentD
         // Edit Action dialog while it is open.
         use caspar_common::button_box::{ButtonBoxSpec, StandardButton};
         let spec = ButtonBoxSpec::new(&[StandardButton::Save, StandardButton::Cancel]);
-        let r = caspar_common::dialog::ButtonBox::new(&spec).keys(self.form.is_none()).show(ui);
+        let r = caspar_common::dialog::ButtonBox::new(&spec)
+            .keys(self.form.is_none())
+            .show(ui);
         if r.accepted {
             result = Some(DialogResult::Saved(self.actions.clone()));
         } else if r.rejected {
@@ -412,7 +414,9 @@ Data format: key=value,key2={COLUMN} \u{2014} sent to the template as componentD
                 // so Enter presses OK. Esc cancels.
                 use caspar_common::button_box::{ButtonBoxSpec, StandardButton};
                 let spec = ButtonBoxSpec::new(&[StandardButton::Ok, StandardButton::Cancel]);
-                let r = caspar_common::dialog::ButtonBox::new(&spec).field_first(true).show(ui);
+                let r = caspar_common::dialog::ButtonBox::new(&spec)
+                    .field_first(true)
+                    .show(ui);
                 accept |= r.accepted;
                 cancel |= r.rejected;
             });

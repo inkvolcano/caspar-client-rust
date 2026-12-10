@@ -1594,7 +1594,11 @@ impl ServerStatusPanel {
             use caspar_common::button_box::MessageSpec;
             let id = ui.scope_id().with("warning");
             let w = warning.clone();
-            if caspar_common::dialog::message_box(&ctx, id, || MessageSpec::warning(w.title, w.text)).is_some() {
+            if caspar_common::dialog::message_box(&ctx, id, || {
+                MessageSpec::warning(w.title, w.text)
+            })
+            .is_some()
+            {
                 self.model.warnings.remove(0);
             }
             return;
@@ -1609,7 +1613,12 @@ impl ServerStatusPanel {
                 use caspar_common::button_box::{MessageSpec, StandardButton};
                 let id = ui.scope_id().with("confirm");
                 let answer = caspar_common::dialog::message_box(&ctx, id, || {
-                    MessageSpec::question(title, text, &[StandardButton::Yes, StandardButton::No], None)
+                    MessageSpec::question(
+                        title,
+                        text,
+                        &[StandardButton::Yes, StandardButton::No],
+                        None,
+                    )
                 })
                 .map(|a| a.is(StandardButton::Yes));
                 if let Some(yes) = answer {
@@ -1635,7 +1644,9 @@ impl ServerStatusPanel {
                     // order, the spin box has focus, Enter is OK, Esc Cancel.
                     use caspar_common::button_box::{ButtonBoxSpec, StandardButton};
                     let spec = ButtonBoxSpec::new(&[StandardButton::Ok, StandardButton::Cancel]);
-                    let r = caspar_common::dialog::ButtonBox::new(&spec).field_first(true).show(ui);
+                    let r = caspar_common::dialog::ButtonBox::new(&spec)
+                        .field_first(true)
+                        .show(ui);
                     if r.accepted {
                         Some(true)
                     } else if r.rejected {

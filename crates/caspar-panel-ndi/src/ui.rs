@@ -321,7 +321,13 @@ impl NdiPanelView {
                 }
                 for entry in &entries {
                     // Only the connected source is checkable (and checked).
-                    let clicked = caspar_common::menu::check_entry(ui, true, entry.checked, &entry.source.name).clicked();
+                    let clicked = caspar_common::menu::check_entry(
+                        ui,
+                        true,
+                        entry.checked,
+                        &entry.source.name,
+                    )
+                    .clicked();
                     if clicked {
                         actions.push(Action::Connect(index, entry.source.clone()));
                         ui.close();

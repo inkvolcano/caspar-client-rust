@@ -46,7 +46,14 @@ fn said(ui: &mut egui::Ui, said: &Said) {
 
 /// A confirmation over the dialog: `QMessageBox` with the Question icon and
 /// Cancel | OK, Cancel the default, OK renamed to `ok` (Install, Put Back).
-fn confirm(ctx: &egui::Context, id: &str, title: &str, text: &str, informative: &str, ok: &str) -> Option<bool> {
+fn confirm(
+    ctx: &egui::Context,
+    id: &str,
+    title: &str,
+    text: &str,
+    informative: &str,
+    ok: &str,
+) -> Option<bool> {
     use caspar_common::button_box::{Icon, MessageSpec, StandardButton};
     let answer = caspar_common::dialog::message_box(ctx, egui::Id::unique(id), || {
         MessageSpec::new(title)
@@ -61,7 +68,13 @@ fn confirm(ctx: &egui::Context, id: &str, title: &str, text: &str, informative: 
 }
 
 /// `QMessageBox::question(title, text, Yes | No[, default])`.
-fn question(ctx: &egui::Context, id: &str, title: &str, text: &str, default_no: bool) -> Option<bool> {
+fn question(
+    ctx: &egui::Context,
+    id: &str,
+    title: &str,
+    text: &str,
+    default_no: bool,
+) -> Option<bool> {
     use caspar_common::button_box::{MessageSpec, StandardButton};
     let answer = caspar_common::dialog::message_box(ctx, egui::Id::unique(id), || {
         MessageSpec::question(
@@ -243,7 +256,8 @@ impl UpdateDialog {
             i if i == b_reveal => buttons.reveal,
             _ => true,
         };
-        let mut button_box = caspar_common::dialog::ButtonBox::new(&spec).keys(self.confirm.is_none());
+        let mut button_box =
+            caspar_common::dialog::ButtonBox::new(&spec).keys(self.confirm.is_none());
         for i in 0..spec.buttons.len() {
             button_box = button_box.enabled(i, enabled(i));
         }
@@ -592,13 +606,7 @@ impl ServerDownloadDialog {
         }
 
         if let Some(text) = self.ask_install.clone() {
-            match question(
-                &ctx,
-                "server-install",
-                "Download and Install",
-                &text,
-                false,
-            ) {
+            match question(&ctx, "server-install", "Download and Install", &text, false) {
                 Some(true) => {
                     self.ask_install = None;
                     self.install(&ctx);
@@ -702,9 +710,14 @@ impl BugReportDialog {
         // Close, in the platform's order; Esc presses Close.
         use caspar_common::button_box::{ButtonBoxSpec, ButtonRole, StandardButton};
         // Nothing collected: a warning box with the OK Qt adds itself.
-        let close = if shown.warning { StandardButton::Ok } else { StandardButton::Close };
+        let close = if shown.warning {
+            StandardButton::Ok
+        } else {
+            StandardButton::Close
+        };
         let mut spec = ButtonBoxSpec::new(&[close]);
-        let open = (!shown.folder.is_empty()).then(|| spec.add_button("Open Folder", ButtonRole::Action));
+        let open =
+            (!shown.folder.is_empty()).then(|| spec.add_button("Open Folder", ButtonRole::Action));
         let r = caspar_common::dialog::ButtonBox::new(&spec).show(ui);
         if r.clicked.is_some() && r.clicked == open {
             platform::open_folder(&shown.folder);

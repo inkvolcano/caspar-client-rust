@@ -112,7 +112,9 @@ pub fn about_ui(ui: &mut Ui, info: &BuildInfo) -> bool {
 /// The `.ui` dialogs' lone OK: right-aligned, `Qt::NoFocus` (so Enter does
 /// nothing), Alt+O presses it and Esc closes the dialog. True when closed.
 pub fn ok_row(ui: &mut Ui) -> bool {
-    let row = caspar_common::button_box::FixedRow::new().stretch().no_focus_button("&OK");
+    let row = caspar_common::button_box::FixedRow::new()
+        .stretch()
+        .no_focus_button("&OK");
     let r = caspar_common::dialog::fixed_row(ui, &row, &|_| true, true, false);
     r.clicked.is_some() || r.rejected
 }
@@ -533,7 +535,9 @@ impl SimpleIconDialog {
             caspar_common::button_box::StandardButton::Ok,
             caspar_common::button_box::StandardButton::Cancel,
         ]);
-        let r = caspar_common::dialog::ButtonBox::new(&spec).field_first(true).show(ui);
+        let r = caspar_common::dialog::ButtonBox::new(&spec)
+            .field_first(true)
+            .show(ui);
         if r.accepted {
             choice = Some(IconChoice::Chosen(self.icon()));
         } else if r.rejected {

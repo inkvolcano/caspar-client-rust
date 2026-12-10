@@ -193,7 +193,9 @@ impl AsRunExport {
                     // order; the combo box has focus, Enter is OK, Esc cancels.
                     use caspar_common::button_box::{ButtonBoxSpec, StandardButton};
                     let spec = ButtonBoxSpec::new(&[StandardButton::Ok, StandardButton::Cancel]);
-                    let r = caspar_common::dialog::ButtonBox::new(&spec).field_first(true).show(ui);
+                    let r = caspar_common::dialog::ButtonBox::new(&spec)
+                        .field_first(true)
+                        .show(ui);
                     accepted = r.accepted;
                     close = r.rejected;
                 });

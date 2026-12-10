@@ -15,7 +15,9 @@ pub const CHECK_COLUMN: f32 = 16.0;
 /// Returns the click response; the caller toggles or sets what it stands for
 /// and closes the menu.
 pub fn check_entry(ui: &mut Ui, enabled: bool, checked: bool, text: &str) -> Response {
-    let button = egui::Button::new(text).frame(false).min_size(Vec2::new(ui.available_width(), 0.0));
+    let button = egui::Button::new(text)
+        .frame(false)
+        .min_size(Vec2::new(ui.available_width(), 0.0));
     let padding = ui.spacing().button_padding;
     // Room for the check column on the left of the text.
     let response = ui
@@ -26,14 +28,21 @@ pub fn check_entry(ui: &mut Ui, enabled: bool, checked: bool, text: &str) -> Res
         .inner;
     if checked {
         let rect = response.rect;
-        let c = egui::pos2(rect.left() + padding.x + CHECK_COLUMN / 2.0 - 1.0, rect.center().y);
+        let c = egui::pos2(
+            rect.left() + padding.x + CHECK_COLUMN / 2.0 - 1.0,
+            rect.center().y,
+        );
         let colour = if enabled {
             ui.visuals().text_color()
         } else {
             ui.visuals().weak_text_color()
         };
         ui.painter().line(
-            vec![c + Vec2::new(-4.0, 0.0), c + Vec2::new(-1.0, 3.5), c + Vec2::new(5.0, -4.0)],
+            vec![
+                c + Vec2::new(-4.0, 0.0),
+                c + Vec2::new(-1.0, 3.5),
+                c + Vec2::new(5.0, -4.0),
+            ],
             Stroke::new(1.6, colour),
         );
     }

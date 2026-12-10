@@ -327,7 +327,14 @@ impl SimpleModePanel {
                 response.context_menu(|ui| {
                     ui.menu_button("Label Size", |ui| {
                         for (name, value) in LABEL_SIZES {
-                            if caspar_common::menu::check_entry(ui, true, d.simple.label_size == value, name).clicked() {
+                            if caspar_common::menu::check_entry(
+                                ui,
+                                true,
+                                d.simple.label_size == value,
+                                name,
+                            )
+                            .clicked()
+                            {
                                 acts.push(Act::LabelSize(item, value));
                                 ui.close();
                             }
@@ -336,7 +343,14 @@ impl SimpleModePanel {
                     ui.menu_button("Button Size", |ui| {
                         ui.menu_button("Width", |ui| {
                             for (name, value) in WIDTHS {
-                                if caspar_common::menu::check_entry(ui, true, d.simple.width.max(1) == value, name).clicked() {
+                                if caspar_common::menu::check_entry(
+                                    ui,
+                                    true,
+                                    d.simple.width.max(1) == value,
+                                    name,
+                                )
+                                .clicked()
+                                {
                                     acts.push(Act::Width(item, value));
                                     ui.close();
                                 }
@@ -344,7 +358,14 @@ impl SimpleModePanel {
                         });
                         ui.menu_button("Height", |ui| {
                             for (name, value) in HEIGHTS {
-                                if caspar_common::menu::check_entry(ui, true, d.simple.height == value, name).clicked() {
+                                if caspar_common::menu::check_entry(
+                                    ui,
+                                    true,
+                                    d.simple.height == value,
+                                    name,
+                                )
+                                .clicked()
+                                {
                                     acts.push(Act::Height(item, value));
                                     ui.close();
                                 }
@@ -642,7 +663,9 @@ impl SimpleModePanel {
                 caspar_common::button_box::StandardButton::Ok,
                 caspar_common::button_box::StandardButton::Cancel,
             ]);
-            let r = caspar_common::dialog::ButtonBox::new(&spec).field_first(true).show(ui);
+            let r = caspar_common::dialog::ButtonBox::new(&spec)
+                .field_first(true)
+                .show(ui);
             if r.accepted {
                 done = Some(true);
             } else if r.rejected {

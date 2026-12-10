@@ -81,13 +81,21 @@ impl UnsavedPrompt {
         MessageSpec::new(self.kind.title())
             .icon(Icon::Warning)
             .text(self.kind.text(&self.tab_text))
-            .standard_buttons(&[StandardButton::Yes, StandardButton::No, StandardButton::Cancel])
+            .standard_buttons(&[
+                StandardButton::Yes,
+                StandardButton::No,
+                StandardButton::Cancel,
+            ])
             .no_focus()
     }
 
     /// Draws the prompt; `Some` once it is answered.
     pub fn show(&self, ctx: &Context) -> Option<Answer> {
-        let id = egui::Id::NULL.with(("caspar-unsaved-prompt", self.kind.title(), self.tab_text.as_str()));
+        let id = egui::Id::NULL.with((
+            "caspar-unsaved-prompt",
+            self.kind.title(),
+            self.tab_text.as_str(),
+        ));
         let answer = caspar_common::dialog::message_box(ctx, id, || self.spec())?;
         Some(match answer.standard {
             Some(StandardButton::Yes) => Answer::Save,

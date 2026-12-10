@@ -501,7 +501,6 @@ impl PresenterOutputDialog {
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;

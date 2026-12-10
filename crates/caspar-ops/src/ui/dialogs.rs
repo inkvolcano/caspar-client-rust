@@ -1,9 +1,9 @@
 //! Find and Replace, Check Before Going Live, and Rundown Versions, as egui
 //! windows over [`FindReplace`], [`Readiness`] and [`RundownVersions`].
 
-use chrono::NaiveDateTime;
 use caspar_common::button_box::{ButtonBoxSpec, ButtonRole, FixedRow, MessageSpec, StandardButton};
 use caspar_common::dialog::{ButtonBox, MessageBox};
+use chrono::NaiveDateTime;
 use egui::{Color32, Context, RichText, Ui};
 
 use crate::find_replace::{FindReplace, KIND_BOXES};
@@ -251,7 +251,8 @@ impl FindReplaceWindow {
                 let b_find = spec.add_button("Find All", ButtonRole::Action);
                 let b_replace = spec.add_button("Replace All", ButtonRole::Action);
                 let spec = spec.with_default(b_find);
-                let keys = caspar_common::dialog::window_is_active(ui, egui::Id::unique("find-replace"));
+                let keys =
+                    caspar_common::dialog::window_is_active(ui, egui::Id::unique("find-replace"));
                 let r = button_row(ui, "fr-buttons", |ui| {
                     ButtonBox::new(&spec)
                         .enabled(b_replace, m.can_replace)
@@ -406,8 +407,13 @@ impl ReadinessWindow {
                     .selected
                     .and_then(|i| rows.get(i))
                     .is_some_and(|r| r.id >= 0);
-                let row = FixedRow::new().button("Show").button("Check Again").stretch().button("Close");
-                let keys = caspar_common::dialog::window_is_active(ui, egui::Id::unique("readiness"));
+                let row = FixedRow::new()
+                    .button("Show")
+                    .button("Check Again")
+                    .stretch()
+                    .button("Close");
+                let keys =
+                    caspar_common::dialog::window_is_active(ui, egui::Id::unique("readiness"));
                 let r = button_row(ui, "ready-buttons", |ui| {
                     caspar_common::dialog::fixed_row(ui, &row, &|i| i != 0 || can_show, keys, false)
                 });
@@ -532,7 +538,10 @@ impl RundownVersionsWindow {
                     .button("Close");
                 let keys = self.confirm.is_none()
                     && self.warning.is_none()
-                    && caspar_common::dialog::window_is_active(ui, egui::Id::unique("rundown-versions"));
+                    && caspar_common::dialog::window_is_active(
+                        ui,
+                        egui::Id::unique("rundown-versions"),
+                    );
                 let r = button_row(ui, "versions-buttons", |ui| {
                     caspar_common::dialog::fixed_row(ui, &row, &|i| i > 1 || chosen, keys, false)
                 });
@@ -558,7 +567,15 @@ impl RundownVersionsWindow {
                     Column("Saved", Col::Stretch, false),
                     Column("Size", Col::Stretch, true),
                 ];
-                if let Some(c) = list_view(ui, "versions-list", &columns, &rows, &[], self.model.chosen, height) {
+                if let Some(c) = list_view(
+                    ui,
+                    "versions-list",
+                    &columns,
+                    &rows,
+                    &[],
+                    self.model.chosen,
+                    height,
+                ) {
                     self.model.chosen = Some(c.row);
                 }
             });
@@ -589,7 +606,10 @@ impl RundownVersionsWindow {
             let shown = self
                 .warning_box
                 .get_or_insert_with(|| MessageBox::new(MessageSpec::warning("Put Back", w)));
-            if shown.show(ctx, egui::Id::unique("versions-warning")).is_some() {
+            if shown
+                .show(ctx, egui::Id::unique("versions-warning"))
+                .is_some()
+            {
                 self.warning = None;
                 self.warning_box = None;
             }

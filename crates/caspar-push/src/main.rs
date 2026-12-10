@@ -308,15 +308,16 @@ impl App {
         };
         // QMessageBox::question(Yes | No, No).
         use caspar_common::button_box::{MessageSpec, StandardButton};
-        let answer = caspar_common::dialog::message_box(ctx, egui::Id::unique("removal_question"), || {
-            MessageSpec::question(
-                question.title.clone(),
-                question.text.clone(),
-                &[StandardButton::Yes, StandardButton::No],
-                Some(StandardButton::No),
-            )
-        })
-        .map(|a| a.is(StandardButton::Yes));
+        let answer =
+            caspar_common::dialog::message_box(ctx, egui::Id::unique("removal_question"), || {
+                MessageSpec::question(
+                    question.title.clone(),
+                    question.text.clone(),
+                    &[StandardButton::Yes, StandardButton::No],
+                    Some(StandardButton::No),
+                )
+            })
+            .map(|a| a.is(StandardButton::Yes));
         if let Some(yes) = answer {
             self.window.answer_removal(yes);
         }
@@ -453,7 +454,9 @@ impl App {
                 // Enter is OK, Esc cancels.
                 use caspar_common::button_box::{ButtonBoxSpec, StandardButton};
                 let spec = ButtonBoxSpec::new(&[StandardButton::Ok, StandardButton::Cancel]);
-                let r = caspar_common::dialog::ButtonBox::new(&spec).field_first(true).show(ui);
+                let r = caspar_common::dialog::ButtonBox::new(&spec)
+                    .field_first(true)
+                    .show(ui);
                 if r.accepted {
                     done = Some(true);
                 } else if r.rejected {
@@ -474,15 +477,16 @@ impl App {
         if let Some(question) = dialog.save_question.clone() {
             // QMessageBox::question(Yes | No, No).
             use caspar_common::button_box::{MessageSpec, StandardButton};
-            let answer = caspar_common::dialog::message_box(ctx, egui::Id::unique("save_question"), || {
-                MessageSpec::question(
-                    question.title.clone(),
-                    question.text.clone(),
-                    &[StandardButton::Yes, StandardButton::No],
-                    Some(StandardButton::No),
-                )
-            })
-            .map(|a| a.is(StandardButton::Yes));
+            let answer =
+                caspar_common::dialog::message_box(ctx, egui::Id::unique("save_question"), || {
+                    MessageSpec::question(
+                        question.title.clone(),
+                        question.text.clone(),
+                        &[StandardButton::Yes, StandardButton::No],
+                        Some(StandardButton::No),
+                    )
+                })
+                .map(|a| a.is(StandardButton::Yes));
             if let Some(yes) = answer {
                 dialog.answer_save(yes);
             }

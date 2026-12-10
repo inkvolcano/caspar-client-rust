@@ -733,8 +733,15 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
 /// platform's order (macOS: Delete, a gap, Not Now, Open).
 fn recovery_spec(offer: &RecoveryOffer) -> caspar_common::button_box::MessageSpec {
     use caspar_common::button_box::{ButtonRole, Icon, MessageSpec};
-    let mut spec = MessageSpec::new(offer.title).icon(Icon::Warning).text(offer.text.as_str()).informative(offer.informative);
-    let roles = [ButtonRole::Accept, ButtonRole::Destructive, ButtonRole::Reject];
+    let mut spec = MessageSpec::new(offer.title)
+        .icon(Icon::Warning)
+        .text(offer.text.as_str())
+        .informative(offer.informative);
+    let roles = [
+        ButtonRole::Accept,
+        ButtonRole::Destructive,
+        ButtonRole::Reject,
+    ];
     for ((label, _), role) in caspar_rundown_io::recovery::BUTTONS.iter().zip(roles) {
         spec.add_button(*label, role);
     }
@@ -752,7 +759,10 @@ fn recovery_ui(ctx: &egui::Context, offer: &RecoveryOffer) -> Option<RecoveryCho
 /// `QMessageBox::warning`: the text and OK. True once dismissed.
 fn warning_ui(ctx: &egui::Context, title: &str, text: &str) -> bool {
     let id = egui::Id::NULL.with(("caspar-rundown-warning", title));
-    caspar_common::dialog::message_box(ctx, id, || caspar_common::button_box::MessageSpec::warning(title, text)).is_some()
+    caspar_common::dialog::message_box(ctx, id, || {
+        caspar_common::button_box::MessageSpec::warning(title, text)
+    })
+    .is_some()
 }
 
 #[cfg(test)]

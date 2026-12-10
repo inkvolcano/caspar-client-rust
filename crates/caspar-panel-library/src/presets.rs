@@ -125,7 +125,9 @@ impl PresetDialog {
                 // "&OK" is Qt::NoFocus in PresetDialog.ui, so the dialog has no
                 // default button: Enter in the name does nothing, Alt+O and a
                 // click accept, Esc rejects.
-                let row = caspar_common::button_box::FixedRow::new().stretch().no_focus_button("&OK");
+                let row = caspar_common::button_box::FixedRow::new()
+                    .stretch()
+                    .no_focus_button("&OK");
                 let r = caspar_common::dialog::fixed_row(ui, &row, &|_| true, true, true);
                 if r.clicked.is_some() {
                     result = self.accept();

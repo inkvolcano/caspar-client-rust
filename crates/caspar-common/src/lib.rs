@@ -17,9 +17,9 @@ pub mod check_in_target;
 pub mod child_process;
 pub mod client_release;
 pub mod clip_window;
+pub mod contrast;
 #[cfg(feature = "egui")]
 pub mod dialog;
-pub mod contrast;
 pub mod drop_rules;
 pub mod find_replace_rules;
 pub mod frozen_rules;

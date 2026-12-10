@@ -158,7 +158,9 @@ fn custom_delay_dialog(
             // spin box has focus, so Enter is OK; Esc cancels.
             use caspar_common::button_box::{ButtonBoxSpec, StandardButton};
             let spec = ButtonBoxSpec::new(&[StandardButton::Ok, StandardButton::Cancel]);
-            let r = caspar_common::dialog::ButtonBox::new(&spec).field_first(true).show(ui);
+            let r = caspar_common::dialog::ButtonBox::new(&spec)
+                .field_first(true)
+                .show(ui);
             if r.accepted {
                 (done, ok) = (true, true);
             } else if r.rejected {
@@ -1916,7 +1918,9 @@ fn context_menu(
     ui.separator();
     if s.auto_loop_visible {
         ui.menu_button("Auto-Loop", |ui| {
-            if caspar_common::menu::check_entry(ui, true, s.auto_loop_enabled, "Enable Auto-Loop").clicked() {
+            if caspar_common::menu::check_entry(ui, true, s.auto_loop_enabled, "Enable Auto-Loop")
+                .clicked()
+            {
                 actions.push(RundownAction::ContextMenu {
                     tab: tab.id,
                     command: ContextCommand::SetAutoLoop(!s.auto_loop_enabled),
@@ -1926,7 +1930,9 @@ fn context_menu(
             ui.separator();
             for seconds in [5, 10, 30, 60] {
                 let text = format!("Every {seconds} seconds");
-                if caspar_common::menu::check_entry(ui, true, s.auto_loop_delay == seconds, &text).clicked() {
+                if caspar_common::menu::check_entry(ui, true, s.auto_loop_delay == seconds, &text)
+                    .clicked()
+                {
                     actions.push(RundownAction::ContextMenu {
                         tab: tab.id,
                         command: ContextCommand::SetAutoLoopDelay(seconds),

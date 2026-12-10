@@ -4,7 +4,8 @@
 //! (tests/golden/dialogs.golden, written by oracle/dialogs/build.sh).
 
 use caspar_common::button_box::{
-    arrange, keys, message_box_escape, BoxButton, ButtonLayout, ButtonRole, FixedRow, MessageSpec, Slot, StandardButton,
+    arrange, keys, message_box_escape, BoxButton, ButtonLayout, ButtonRole, FixedRow, MessageSpec,
+    Slot, StandardButton,
 };
 
 fn standard(name: &str) -> StandardButton {
@@ -69,11 +70,22 @@ fn parse(line: &str) -> Case {
         name: parts.next().unwrap().into(),
         ..Case::default()
     };
-    for kv in parts.next().unwrap_or("").split(';').filter(|s| !s.is_empty()) {
+    for kv in parts
+        .next()
+        .unwrap_or("")
+        .split(';')
+        .filter(|s| !s.is_empty())
+    {
         let (k, v) = kv.split_once('=').unwrap();
         let (k, v) = (k.trim(), v.trim());
         match k {
-            "std" => c.std = v.split('|').filter(|s| !s.is_empty()).map(String::from).collect(),
+            "std" => {
+                c.std = v
+                    .split('|')
+                    .filter(|s| !s.is_empty())
+                    .map(String::from)
+                    .collect()
+            }
             "custom" => {
                 c.custom = v
                     .split(',')
@@ -112,7 +124,8 @@ fn row_text(buttons: &[BoxButton], slots: &[Slot]) -> String {
 }
 
 fn label(buttons: &[BoxButton], i: Option<usize>, none: &str) -> String {
-    i.map(|i| buttons[i].text.clone()).unwrap_or_else(|| none.into())
+    i.map(|i| buttons[i].text.clone())
+        .unwrap_or_else(|| none.into())
 }
 
 // The oracle prints Qt's generic button texts in every layout (it forces the
@@ -130,7 +143,11 @@ fn line(c: &Case, layout: ButtonLayout) -> String {
             };
         }
         let k = row.keys(c.field);
-        let focus = if c.field { "QLineEdit".to_string() } else { label(&row.buttons, k.focus, "-") };
+        let focus = if c.field {
+            "QLineEdit".to_string()
+        } else {
+            label(&row.buttons, k.focus, "-")
+        };
         return format!(
             "{} {} order={} default={} focus={} enter={} esc=closed",
             c.name,
@@ -150,7 +167,9 @@ fn line(c: &Case, layout: ButtonLayout) -> String {
             sorted.sort();
             for b in sorted {
                 let i = spec.add_standard(b);
-                if spec.default.is_none() && ((default.is_none() && b.role() == ButtonRole::Accept) || default == Some(b)) {
+                if spec.default.is_none()
+                    && ((default.is_none() && b.role() == ButtonRole::Accept) || default == Some(b))
+                {
                     spec.default = Some(i);
                 }
             }
@@ -166,7 +185,11 @@ fn line(c: &Case, layout: ButtonLayout) -> String {
                 spec = spec.rename(standard(b), t.clone());
             }
             let find = |spec: &MessageSpec, name: &str| {
-                customs.iter().find(|(t, _)| t == name).map(|(_, i)| *i).or_else(|| spec.find(standard(name)))
+                customs
+                    .iter()
+                    .find(|(t, _)| t == name)
+                    .map(|(_, i)| *i)
+                    .or_else(|| spec.find(standard(name)))
             };
             if !c.default.is_empty() {
                 spec.default = find(&spec, &c.default);
@@ -209,14 +232,20 @@ fn line(c: &Case, layout: ButtonLayout) -> String {
         let mut buttons: Vec<BoxButton> = {
             let mut std: Vec<_> = c.std.iter().map(|s| standard(s)).collect();
             std.sort();
-            std.into_iter().map(|b| BoxButton::standard(b, texts)).collect()
+            std.into_iter()
+                .map(|b| BoxButton::standard(b, texts))
+                .collect()
         };
         for (t, r) in &c.custom {
             buttons.push(BoxButton::custom(t.clone(), role(r)));
         }
         let slots = arrange(&buttons, layout);
         let k = keys(&buttons, &slots, None, c.field);
-        let focus = if c.field { "QLineEdit".to_string() } else { label(&buttons, k.focus, "-") };
+        let focus = if c.field {
+            "QLineEdit".to_string()
+        } else {
+            label(&buttons, k.focus, "-")
+        };
         // Esc rejects a QDialog whatever its buttons.
         format!(
             "{} {} order={} default={} focus={} enter={} esc=closed",
@@ -235,7 +264,11 @@ fn every_client_button_set_up_matches_qt() {
     let cases = include_str!("golden/dialogs.cases");
     let golden = include_str!("golden/dialogs.golden");
     let mut ours = Vec::new();
-    for l in cases.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
+    for l in cases
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+    {
         let c = parse(l);
         for layout in ButtonLayout::ALL {
             ours.push(line(&c, layout));
@@ -249,24 +282,43 @@ fn every_client_button_set_up_matches_qt() {
             wrong.push(format!("  qt:   {t}\n  rust: {o}"));
         }
     }
-    assert!(wrong.is_empty(), "{} lines differ:\n{}", wrong.len(), wrong.join("\n"));
+    assert!(
+        wrong.is_empty(),
+        "{} lines differ:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
 }
 
 #[test]
 fn escape_rules() {
-    let yes_no = [BoxButton::standard(StandardButton::Yes, ButtonLayout::Win), BoxButton::standard(StandardButton::No, ButtonLayout::Win)];
+    let yes_no = [
+        BoxButton::standard(StandardButton::Yes, ButtonLayout::Win),
+        BoxButton::standard(StandardButton::No, ButtonLayout::Win),
+    ];
     assert_eq!(message_box_escape(&yes_no, None, None), Some(1));
     // Two reject buttons: neither is the escape button.
-    let two = [BoxButton::custom("A", ButtonRole::Reject), BoxButton::custom("B", ButtonRole::Reject)];
+    let two = [
+        BoxButton::custom("A", ButtonRole::Reject),
+        BoxButton::custom("B", ButtonRole::Reject),
+    ];
     assert_eq!(message_box_escape(&two, None, None), None);
 }
 
 #[test]
 fn theme_texts() {
-    let spec = MessageSpec::with_layout("t", ButtonLayout::Gnome).standard_buttons(&[StandardButton::Save, StandardButton::Discard, StandardButton::Cancel]);
+    let spec = MessageSpec::with_layout("t", ButtonLayout::Gnome).standard_buttons(&[
+        StandardButton::Save,
+        StandardButton::Discard,
+        StandardButton::Cancel,
+    ]);
     let texts: Vec<_> = spec.buttons.iter().map(|b| b.text.as_str()).collect();
     assert_eq!(texts, ["Save", "Cancel", "Close without Saving"]);
-    let spec = MessageSpec::with_layout("t", ButtonLayout::Mac).standard_buttons(&[StandardButton::Discard]);
+    let spec = MessageSpec::with_layout("t", ButtonLayout::Mac)
+        .standard_buttons(&[StandardButton::Discard]);
     assert_eq!(spec.buttons[0].text, "Don't Save");
-    assert_eq!(FixedRow::new().stretch().no_focus_button("&OK").mnemonic(0), Some('O'));
+    assert_eq!(
+        FixedRow::new().stretch().no_focus_button("&OK").mnemonic(0),
+        Some('O')
+    );
 }

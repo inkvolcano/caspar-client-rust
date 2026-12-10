@@ -28,7 +28,12 @@ pub enum ButtonLayout {
 
 impl ButtonLayout {
     /// All four, in Qt's enum order.
-    pub const ALL: [ButtonLayout; 4] = [ButtonLayout::Win, ButtonLayout::Mac, ButtonLayout::Kde, ButtonLayout::Gnome];
+    pub const ALL: [ButtonLayout; 4] = [
+        ButtonLayout::Win,
+        ButtonLayout::Mac,
+        ButtonLayout::Kde,
+        ButtonLayout::Gnome,
+    ];
 
     /// The layout the C++ client gets on this machine.
     pub fn current() -> Self {
@@ -81,7 +86,12 @@ impl ButtonLayout {
 /// `DESKTOP_SESSION` (empty when unset). A `DESKTOP_SESSION` path is reduced
 /// to its last part; Qt would first read `DesktopNames` from the `.desktop`
 /// file there, which only display managers of old set as a path.
-pub fn detect_desktop(xdg_current_desktop: &str, kde_full_session: &str, gnome_session: &str, desktop_session: &str) -> String {
+pub fn detect_desktop(
+    xdg_current_desktop: &str,
+    kde_full_session: &str,
+    gnome_session: &str,
+    desktop_session: &str,
+) -> String {
     if !xdg_current_desktop.is_empty() {
         return xdg_current_desktop.to_ascii_uppercase();
     }
@@ -393,14 +403,24 @@ fn horizontal(layout: usize) -> &'static [L] {
 /// from left to right. Only the first accept button takes the accept place;
 /// the others are "alternate" buttons.
 pub fn arrange(buttons: &[BoxButton], layout: ButtonLayout) -> Vec<Slot> {
-    let of = |role: ButtonRole| -> Vec<usize> { (0..buttons.len()).filter(|&i| buttons[i].role == role).collect() };
+    let of = |role: ButtonRole| -> Vec<usize> {
+        (0..buttons.len())
+            .filter(|&i| buttons[i].role == role)
+            .collect()
+    };
     let mut index = match layout {
         ButtonLayout::Win => 0,
         ButtonLayout::Mac => 1,
         ButtonLayout::Kde => 2,
         ButtonLayout::Gnome => 3,
     };
-    let modal = [ButtonRole::Accept, ButtonRole::Reject, ButtonRole::Destructive, ButtonRole::Yes, ButtonRole::No];
+    let modal = [
+        ButtonRole::Accept,
+        ButtonRole::Reject,
+        ButtonRole::Destructive,
+        ButtonRole::Yes,
+        ButtonRole::No,
+    ];
     if layout == ButtonLayout::Mac && !buttons.iter().any(|b| modal.contains(&b.role)) {
         index = 4;
     }
@@ -476,7 +496,12 @@ pub struct Keys {
 ///   default while it has focus); else the explicit default; else the first
 ///   accept-role button (`QDialogButtonBox`'s show event); else none;
 /// - Enter presses the default (`QDialog::keyPressEvent`).
-pub fn keys(buttons: &[BoxButton], slots: &[Slot], explicit_default: Option<usize>, field_first: bool) -> Keys {
+pub fn keys(
+    buttons: &[BoxButton],
+    slots: &[Slot],
+    explicit_default: Option<usize>,
+    field_first: bool,
+) -> Keys {
     let first_focusable = slots.iter().find_map(|s| match s {
         Slot::Button(i) if buttons[*i].focusable => Some(*i),
         _ => None,
@@ -500,11 +525,17 @@ pub fn keys(buttons: &[BoxButton], slots: &[Slot], explicit_default: Option<usiz
 /// `QMessageBoxPrivate::detectEscapeButton`: the button Esc presses in a
 /// message box (`None`: Esc does nothing there). `details` is the index of a
 /// "Show Details..." button, if any.
-pub fn message_box_escape(buttons: &[BoxButton], explicit: Option<usize>, details: Option<usize>) -> Option<usize> {
+pub fn message_box_escape(
+    buttons: &[BoxButton],
+    explicit: Option<usize>,
+    details: Option<usize>,
+) -> Option<usize> {
     if explicit.is_some() {
         return explicit;
     }
-    if let Some(cancel) = (0..buttons.len()).find(|&i| buttons[i].standard == Some(StandardButton::Cancel)) {
+    if let Some(cancel) =
+        (0..buttons.len()).find(|&i| buttons[i].standard == Some(StandardButton::Cancel))
+    {
         return Some(cancel);
     }
     if buttons.len() == 1 {
@@ -517,7 +548,11 @@ pub fn message_box_escape(buttons: &[BoxButton], explicit: Option<usize>, detail
     }
     let order = qt_buttons_order(buttons);
     for role in [ButtonRole::Reject, ButtonRole::No] {
-        let found: Vec<usize> = order.iter().copied().filter(|&i| buttons[i].role == role).collect();
+        let found: Vec<usize> = order
+            .iter()
+            .copied()
+            .filter(|&i| buttons[i].role == role)
+            .collect();
         if found.len() == 1 {
             return Some(found[0]);
         }
@@ -596,7 +631,13 @@ impl MessageSpec {
     /// `QMessageBox::question/information/warning/critical(parent, title,
     /// text, buttons, defaultButton)`: the buttons are added in flag order and,
     /// without `default`, the first accept-role one is the default.
-    pub fn standard(icon: Icon, title: impl Into<String>, text: impl Into<String>, buttons: &[StandardButton], default: Option<StandardButton>) -> Self {
+    pub fn standard(
+        icon: Icon,
+        title: impl Into<String>,
+        text: impl Into<String>,
+        buttons: &[StandardButton],
+        default: Option<StandardButton>,
+    ) -> Self {
         let mut spec = MessageSpec::new(title);
         spec.icon = icon;
         spec.text = text.into();
@@ -617,7 +658,12 @@ impl MessageSpec {
 
     /// `QMessageBox::question(parent, title, text, buttons, default)`; Qt's
     /// own default for `buttons` is Yes | No.
-    pub fn question(title: impl Into<String>, text: impl Into<String>, buttons: &[StandardButton], default: Option<StandardButton>) -> Self {
+    pub fn question(
+        title: impl Into<String>,
+        text: impl Into<String>,
+        buttons: &[StandardButton],
+        default: Option<StandardButton>,
+    ) -> Self {
         Self::standard(Icon::Question, title, text, buttons, default)
     }
 
@@ -788,7 +834,10 @@ impl ButtonBoxSpec {
         sorted.sort();
         sorted.dedup();
         ButtonBoxSpec {
-            buttons: sorted.into_iter().map(|b| BoxButton::standard(b, layout)).collect(),
+            buttons: sorted
+                .into_iter()
+                .map(|b| BoxButton::standard(b, layout))
+                .collect(),
             layout,
             default: None,
         }
@@ -868,7 +917,8 @@ impl FixedRow {
     /// Adds a button; `text` may carry a `&` mnemonic.
     pub fn button(mut self, text: &str) -> Self {
         self.slots.push(Slot::Button(self.buttons.len()));
-        self.buttons.push(BoxButton::custom(text, ButtonRole::Action));
+        self.buttons
+            .push(BoxButton::custom(text, ButtonRole::Action));
         self.mnemonics.push(text.to_string());
         self
     }
@@ -934,13 +984,19 @@ mod tests {
         assert_eq!(ButtonLayout::for_desktop("KDE"), ButtonLayout::Kde);
         // Only the whole string "KDE" picks the KDE theme.
         assert_eq!(ButtonLayout::for_desktop("KDE:PLASMA"), ButtonLayout::Win);
-        assert_eq!(ButtonLayout::for_desktop("UBUNTU:GNOME"), ButtonLayout::Gnome);
+        assert_eq!(
+            ButtonLayout::for_desktop("UBUNTU:GNOME"),
+            ButtonLayout::Gnome
+        );
         assert_eq!(ButtonLayout::for_desktop("X-CINNAMON"), ButtonLayout::Gnome);
         assert_eq!(ButtonLayout::for_desktop("UNKNOWN"), ButtonLayout::Win);
         assert_eq!(detect_desktop("kde", "", "", ""), "KDE");
         assert_eq!(detect_desktop("", "true", "", ""), "KDE");
         assert_eq!(detect_desktop("", "", "x", ""), "GNOME");
-        assert_eq!(detect_desktop("", "", "", "/usr/share/xsessions/xfce"), "XFCE");
+        assert_eq!(
+            detect_desktop("", "", "", "/usr/share/xsessions/xfce"),
+            "XFCE"
+        );
         assert_eq!(detect_desktop("", "", "", "lxqt"), "UNKNOWN");
     }
 
@@ -949,7 +1005,10 @@ mod tests {
         assert_eq!(strip_mnemonic("&Yes"), "Yes");
         assert_eq!(strip_mnemonic("N&o to All"), "No to All");
         assert_eq!(strip_mnemonic("Rock && Roll"), "Rock & Roll");
-        assert_eq!(StandardButton::Discard.text(ButtonLayout::Mac), "Don't Save");
+        assert_eq!(
+            StandardButton::Discard.text(ButtonLayout::Mac),
+            "Don't Save"
+        );
         assert_eq!(StandardButton::Cancel.text(ButtonLayout::Gnome), "Cancel");
     }
 }
