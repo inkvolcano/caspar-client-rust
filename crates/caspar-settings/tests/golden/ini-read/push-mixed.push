@@ -1,0 +1,9 @@
+source /Users/op/Templates
+target checked|Studio A|10.0.0.5:3000|t
+target checked|No send flag|10.0.0.6:3000|
+target checked||github:me/packs|
+target unchecked||https://relay/r.php|
+target checked|port only|:4000|
+target checked||:3000|
+target checked||:3000|
+rows 7

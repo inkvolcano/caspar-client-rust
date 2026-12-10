@@ -1,0 +1,18 @@
+[package]
+name = "caspar-osc"
+description = "OSC 1.0 codec, UDP sender and listeners and the OSC-over-WebSocket listener (port of src/Osc, lib/oscpack and Core/OscSubscription*)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+log = "0.4"
+qtcompat = { path = "../qtcompat" }
+socket2 = { version = "0.5", features = ["all"] }
+tokio = { version = "1", features = ["macros", "net", "rt", "sync", "time"] }
+tokio-tungstenite = { version = "0.24", default-features = false, features = ["handshake"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "net", "rt", "rt-multi-thread", "sync", "time"] }
