@@ -13,15 +13,14 @@
 //! its signals become return values, and `progress` lines go to a broadcast
 //! channel ([`RelayClient::subscribe`]).
 
-use crate::qjson;
 use crate::resolver::percent_encode;
 use crate::settings::Settings;
 use crate::template_packs::{self, TemplatePacks};
 use caspar_common::check_in_target;
 use caspar_common::git_blob_sha::git_blob_sha_of as git_blob_sha;
+use caspar_common::qt_json::{self, Json, JsonObject, JsonValue};
 use caspar_ops::template_installer::{host_name as machine_host_name, pretty_product_name};
 use md5::Md5;
-use serde_json::{json, Map, Value};
 use sha1::{Digest, Sha1};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::{Arc, Mutex};
@@ -225,12 +224,12 @@ fn same_host(a: &str, b: &str) -> bool {
 }
 
 /// Whether the source names this machine, or has a "*" for every machine.
-pub fn source_names_machine(assignments: &Map<String, Value>, me: &str) -> bool {
-    assignments.contains_key("*") || assignments.keys().any(|k| same_host(k, me))
+pub fn source_names_machine(assignments: &JsonObject, me: &str) -> bool {
+    assignments.contains("*") || assignments.keys().any(|k| same_host(k, me))
 }
 
 /// What the source says this machine should have.
-pub fn assigned_packs_for(assignments: &Map<String, Value>, me: &str) -> Vec<String> {
+pub fn assigned_packs_for(assignments: &JsonObject, me: &str) -> Vec<String> {
     if assignments.is_empty() {
         return Vec::new();
     }
@@ -238,13 +237,13 @@ pub fn assigned_packs_for(assignments: &Map<String, Value>, me: &str) -> Vec<Str
         .iter()
         .find(|(k, _)| same_host(k, me))
         .map(|(_, v)| v.clone());
-    if matches!(mine, None | Some(Value::Null)) {
+    if matches!(mine, None | Some(Json::Null)) {
         mine = assignments.get("*").cloned();
     }
     match mine {
-        Some(Value::Array(items)) => items
+        Some(Json::Array(items)) => items
             .iter()
-            .map(|v| qjson::to_string(Some(v)).trim().to_string())
+            .map(|v| v.str().to_string().trim().to_string())
             .filter(|s| !s.is_empty())
             .collect(),
         _ => Vec::new(),
@@ -256,7 +255,7 @@ pub fn assigned_packs_for(assignments: &Map<String, Value>, me: &str) -> Vec<Str
 /// when named with nothing, because empty means every pack.
 pub fn packs_for_machine(
     settings: &dyn Settings,
-    assignments: &Map<String, Value>,
+    assignments: &JsonObject,
     me: &str,
 ) -> Vec<String> {
     if packs_decided_locally(settings) {
@@ -274,20 +273,17 @@ pub fn packs_for_machine(
 }
 
 /// The packs `assignments` give this machine.
-pub fn assigned_packs(assignments: &Map<String, Value>) -> Vec<String> {
+pub fn assigned_packs(assignments: &JsonObject) -> Vec<String> {
     assigned_packs_for(assignments, &machine_host_name())
 }
 
 /// The packs this machine follows: chosen locally or assigned.
-pub fn packs_for_this_machine(
-    settings: &dyn Settings,
-    assignments: &Map<String, Value>,
-) -> Vec<String> {
+pub fn packs_for_this_machine(settings: &dyn Settings, assignments: &JsonObject) -> Vec<String> {
     packs_for_machine(settings, assignments, &machine_host_name())
 }
 
 /// Whether `assignments` names this machine.
-pub fn source_names_this_machine(assignments: &Map<String, Value>) -> bool {
+pub fn source_names_this_machine(assignments: &JsonObject) -> bool {
     source_names_machine(assignments, &machine_host_name())
 }
 
@@ -315,15 +311,17 @@ pub fn pack_of_tree_path(path: &str) -> String {
 
 /// The packs in a relay manifest.
 pub fn packs_in_manifest(manifest_json: &[u8]) -> Vec<PackListing> {
-    let document = qjson::parse_object(manifest_json);
-    qjson::array(document.get("packs"))
+    let document = qt_json::parse_object(manifest_json);
+    document
+        .get("packs")
+        .items()
         .iter()
         .map(|value| {
-            let pack = qjson::object(Some(value));
+            let pack = value.object_or_empty();
             PackListing {
-                name: qjson::to_string(pack.get("name")),
-                version: qjson::to_string(pack.get("version")),
-                files: qjson::array(pack.get("files")).len(),
+                name: pack.get("name").str().to_string(),
+                version: pack.get("version").str().to_string(),
+                files: pack.get("files").items().len(),
             }
         })
         .filter(|p| !p.name.is_empty())
@@ -333,13 +331,13 @@ pub fn packs_in_manifest(manifest_json: &[u8]) -> Vec<PackListing> {
 /// The packs in a GitHub tree listing.
 pub fn packs_in_tree(tree_json: &[u8]) -> Vec<PackListing> {
     let mut packs: Vec<PackListing> = Vec::new();
-    let document = qjson::parse_object(tree_json);
-    for value in qjson::array(document.get("tree")) {
-        let entry = qjson::object(Some(value));
-        if qjson::to_string(entry.get("type")) != "blob" {
+    let document = qt_json::parse_object(tree_json);
+    for value in document.get("tree").items() {
+        let entry = value.object_or_empty();
+        if entry.get("type").str() != "blob" {
             continue;
         }
-        let pack = pack_of_tree_path(&qjson::to_string(entry.get("path")));
+        let pack = pack_of_tree_path(entry.get("path").str());
         if pack.is_empty() {
             continue;
         }
@@ -419,7 +417,8 @@ impl RelayClient {
         Self {
             settings,
             packs,
-            http: reqwest::Client::builder()
+            http: crate::qnam_sockets(reqwest::Client::builder())
+                .proxy(crate::qt_system_proxy())
                 .read_timeout(Duration::from_millis(TIMEOUT_MS))
                 .build()
                 .expect("an HTTP client"),
@@ -647,15 +646,19 @@ impl RelayClient {
 
         // A repository keeps its assignments in a file at its root.
         let tree = reply.body;
-        let document = qjson::parse_object(&tree);
-        let blob = qjson::array(document.get("tree")).iter().find_map(|v| {
-            let entry = qjson::object(Some(v));
-            (qjson::to_string(entry.get("type")) == "blob"
-                && qjson::to_string(entry.get("path")).eq_ignore_ascii_case("assignments.json"))
-            .then(|| qjson::to_string(entry.get("sha")))
+        let document = qt_json::parse_object(&tree);
+        let blob = document.get("tree").items().iter().find_map(|v| {
+            let entry = v.object_or_empty();
+            (entry.get("type").str() == "blob"
+                && entry
+                    .get("path")
+                    .str()
+                    .to_string()
+                    .eq_ignore_ascii_case("assignments.json"))
+            .then(|| entry.get("sha").str().to_string())
         });
 
-        let mut assignments = Map::new();
+        let mut assignments = JsonObject::new();
         if let Some(sha) = blob {
             let url = format!(
                 "{}/repos/{}/git/blobs/{sha}",
@@ -665,8 +668,8 @@ impl RelayClient {
             let reply =
                 Self::send(self.request_accepting(&url, "application/vnd.github.raw")).await;
             if reply.status == 200 {
-                match qjson::parse(&reply.body) {
-                    Some(Value::Object(o)) => assignments = o,
+                match qt_json::document(&reply.body) {
+                    Some(Json::Object(o)) => assignments = o,
                     _ => self
                         .say("  assignments.json is not a JSON object; using the local pack list"),
                 }
@@ -694,16 +697,16 @@ impl RelayClient {
 
         let result = match self.fetch_listing().await {
             Err(why) => Err(why),
-            Ok(Listing::Relay(manifest)) => match qjson::parse(&manifest) {
-                Some(Value::Object(document)) => Ok((
+            Ok(Listing::Relay(manifest)) => match qt_json::document(&manifest) {
+                Some(Json::Object(document)) => Ok((
                     packs_in_manifest(&manifest),
-                    qjson::object(document.get("assignments")),
+                    document.get("assignments").object_or_empty(),
                 )),
                 _ => Err("the relay did not answer with a manifest".to_string()),
             },
-            Ok(Listing::GitHub(tree, assignments)) => match qjson::parse(&tree) {
-                Some(Value::Object(document)) => {
-                    if qjson::to_bool(document.get("truncated")) {
+            Ok(Listing::GitHub(tree, assignments)) => match qt_json::document(&tree) {
+                Some(Json::Object(document)) => {
+                    if document.get("truncated").bool_or(false) {
                         Err("the repository is too large for one tree listing".to_string())
                     } else {
                         Ok((packs_in_tree(&tree), assignments))
@@ -747,20 +750,20 @@ impl RelayClient {
     /// What the relay has, minus what this machine already has. `Some(note)` ends
     /// the poll there.
     fn plan_from(&self, poll: &mut Poll, manifest_json: &[u8]) -> Option<String> {
-        let document = match qjson::parse(manifest_json) {
-            Some(Value::Object(o)) => o,
+        let document = match qt_json::document(manifest_json) {
+            Some(Json::Object(o)) => o,
             _ => return Some("the relay did not answer with a manifest".into()),
         };
         let wanted_packs = packs_for_machine(
             &*self.settings,
-            &qjson::object(document.get("assignments")),
+            &document.get("assignments").object_or_empty(),
             &self.host,
         );
         let mut skipped = 0;
 
-        for value in qjson::array(document.get("packs")) {
-            let pack = qjson::object(Some(value));
-            let name = qjson::to_string(pack.get("name"));
+        for value in document.get("packs").items() {
+            let pack = value.object_or_empty();
+            let name = pack.get("name").str().to_string();
             if name.is_empty() {
                 continue;
             }
@@ -769,24 +772,26 @@ impl RelayClient {
                 continue;
             }
             poll.version_by_pack
-                .insert(name.clone(), qjson::to_string(pack.get("version")));
+                .insert(name.clone(), pack.get("version").str().to_string());
 
             let (described, _) = self.packs.describe_pack(&name);
-            let mine: BTreeMap<String, String> = qjson::array(described.get("files"))
+            let mine: BTreeMap<String, String> = described
+                .get("files")
+                .items()
                 .iter()
                 .map(|f| {
-                    let f = qjson::object(Some(f));
+                    let f = f.object_or_empty();
                     (
-                        qjson::to_string(f.get("path")).replace('\\', "/"),
-                        qjson::to_string(f.get("sha1")),
+                        f.get("path").str().to_string().replace('\\', "/"),
+                        f.get("sha1").str().to_string(),
                     )
                 })
                 .collect();
 
-            for entry in qjson::array(pack.get("files")) {
-                let file = qjson::object(Some(entry));
-                let path = qjson::to_string(file.get("path")).replace('\\', "/");
-                let sha1 = qjson::to_string(file.get("sha1"));
+            for entry in pack.get("files").items() {
+                let file = entry.object_or_empty();
+                let path = file.get("path").str().to_string().replace('\\', "/");
+                let sha1 = file.get("sha1").str().to_string();
                 if path.is_empty() || sha1.is_empty() || template_packs::is_protected(&path) {
                     continue;
                 }
@@ -801,7 +806,7 @@ impl RelayClient {
                     pack: name.clone(),
                     relative_path: path,
                     sha1,
-                    bytes: qjson::to_double(file.get("bytes")) as i64,
+                    bytes: file.get("bytes").double() as i64,
                     attempts: 0,
                 });
             }
@@ -826,13 +831,13 @@ impl RelayClient {
         &self,
         poll: &mut Poll,
         tree_json: &[u8],
-        assignments: &Map<String, Value>,
+        assignments: &JsonObject,
     ) -> Option<String> {
-        let root = match qjson::parse(tree_json) {
-            Some(Value::Object(o)) => o,
+        let root = match qt_json::document(tree_json) {
+            Some(Json::Object(o)) => o,
             _ => return Some("GitHub did not answer with a tree".into()),
         };
-        if qjson::to_bool(root.get("truncated")) {
+        if root.get("truncated").bool_or(false) {
             return Some(
                 "the repository is too large for one tree listing, so this cannot tell what is missing".into(),
             );
@@ -840,12 +845,12 @@ impl RelayClient {
 
         let wanted_packs = packs_for_machine(&*self.settings, assignments, &self.host);
         let mut by_pack: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
-        for value in qjson::array(root.get("tree")) {
-            let entry = qjson::object(Some(value));
-            if qjson::to_string(entry.get("type")) != "blob" {
+        for value in root.get("tree").items() {
+            let entry = value.object_or_empty();
+            if entry.get("type").str() != "blob" {
                 continue;
             }
-            let full = qjson::to_string(entry.get("path"));
+            let full = entry.get("path").str().to_string();
             let pack = pack_of_tree_path(&full);
             if pack.is_empty() {
                 continue;
@@ -857,7 +862,7 @@ impl RelayClient {
             by_pack
                 .entry(pack)
                 .or_default()
-                .push((relative, qjson::to_string(entry.get("sha"))));
+                .push((relative, entry.get("sha").str().to_string()));
         }
         let skipped = if wanted_packs.is_empty() {
             0
@@ -1070,34 +1075,34 @@ impl RelayClient {
         summary: &str,
         failed: i32,
         installed: i32,
-    ) -> Map<String, Value> {
-        let packs: Map<String, Value> = version_by_pack
+    ) -> JsonObject {
+        let packs: JsonObject = version_by_pack
             .iter()
             .filter(|(pack, _)| !excluded.contains(*pack))
-            .map(|(p, v)| (p.clone(), Value::String(v.clone())))
+            .map(|(p, v)| (p.clone(), Json::String(v.clone())))
             .collect();
-        let mut body = Map::new();
-        body.insert("host".into(), json!(*self.host));
-        body.insert("os".into(), json!(pretty_product_name()));
-        body.insert("packs".into(), Value::Object(packs));
+        let mut body = JsonObject::new();
+        body.insert("host", Json::from(&*self.host));
+        body.insert("os", Json::from(pretty_product_name()));
+        body.insert("packs", Json::Object(packs));
         let (version, build) = self.version.lock().unwrap().clone();
         if !version.is_empty() {
-            body.insert("version".into(), json!(version));
+            body.insert("version", Json::from(version));
         }
         if !build.is_empty() {
-            body.insert("build".into(), json!(build));
+            body.insert("build", Json::from(build));
         }
         body.insert(
-            "source".into(),
-            json!(if is_github(&*self.settings) {
+            "source",
+            Json::from(if is_github(&*self.settings) {
                 "github"
             } else {
                 "relay"
             }),
         );
-        body.insert("result".into(), json!(summary));
-        body.insert("failed".into(), json!(failed));
-        body.insert("installed".into(), json!(installed));
+        body.insert("result", Json::from(summary));
+        body.insert("failed", Json::from(failed));
+        body.insert("installed", Json::from(installed));
         body
     }
 
@@ -1128,7 +1133,7 @@ impl RelayClient {
             poll.failed,
             poll.installed,
         );
-        let payload = qjson::compact(&Value::Object(body.clone()));
+        let payload = qt_json::to_compact(&Json::Object(body.clone()));
         let digest = hex::encode(Md5::digest(payload.as_bytes()));
 
         let (last_digest, since_last) = {
@@ -1144,10 +1149,10 @@ impl RelayClient {
         if report == check_in_target::Report::Nothing {
             return;
         }
-        body.insert("state".into(), json!(digest));
+        body.insert("state", Json::from(&digest));
         body.insert(
-            "heartbeat".into(),
-            json!(report == check_in_target::Report::Heartbeat),
+            "heartbeat",
+            Json::from(report == check_in_target::Report::Heartbeat),
         );
 
         let sent = self
@@ -1155,7 +1160,7 @@ impl RelayClient {
             .post(check_in_target::endpoint_for(&target.url))
             .header("X-Relay-Token", target.token)
             .header(reqwest::header::CONTENT_TYPE, "application/json")
-            .body(qjson::compact(&Value::Object(body)))
+            .body(qt_json::to_compact(&Json::Object(body)))
             .send()
             .await;
         // Recorded on success only: a report that did not arrive has not been made.
@@ -1191,13 +1196,13 @@ impl RelayClient {
             };
             format!("Source: {why}")
         } else {
-            let info = qjson::parse_object(&reply.body);
+            let info = qt_json::parse_object(&reply.body);
             if github {
                 format!(
                     "GitHub: reached {}, default branch {}, {}.",
-                    qjson::to_string(info.get("full_name")),
-                    qjson::to_string(info.get("default_branch")),
-                    if qjson::to_bool(info.get("private")) {
+                    info.get("full_name").str(),
+                    info.get("default_branch").str(),
+                    if info.get("private").bool_or(false) {
                         "private"
                     } else {
                         "PUBLIC \u{2014} templates here are visible to anyone"
@@ -1206,8 +1211,8 @@ impl RelayClient {
             } else {
                 format!(
                     "Relay: reached \"{}\", {} pack(s) available.",
-                    qjson::to_string(info.get("relay")),
-                    qjson::to_int(info.get("packs"), 0)
+                    info.get("relay").str(),
+                    info.get("packs").int_or(0)
                 )
             }
         };
@@ -1261,16 +1266,16 @@ impl RelayClient {
                 false,
             );
         }
-        let info = qjson::parse_object(&reply.body);
-        if !info.contains_key("relay") {
+        let info = qt_json::parse_object(&reply.body);
+        if !info.contains("relay") {
             return (
                 "Something answered, but it is not a relay. Check the address ends in relay.php."
                     .into(),
                 false,
             );
         }
-        let relay = qjson::to_string(info.get("relay"));
-        if qjson::to_bool(info.get("canUpload")) {
+        let relay = info.get("relay").str().to_string();
+        if info.get("canUpload").bool_or(false) {
             return (
                 format!(
                     "Reached \"{relay}\", but that is the UPLOAD token. A venue \
@@ -1292,7 +1297,7 @@ impl RelayClient {
 
 enum Listing {
     Relay(Vec<u8>),
-    GitHub(Vec<u8>, Map<String, Value>),
+    GitHub(Vec<u8>, JsonObject),
 }
 
 #[cfg(test)]
@@ -1369,11 +1374,10 @@ mod mutants_tests {
     #[test]
     fn this_machine_is_named_by_its_host_name_or_a_star() {
         let me = machine_host_name();
-        let named: serde_json::Map<String, Value> =
-            [(me.to_uppercase(), json!(["A"]))].into_iter().collect();
+        let named =
+            qt_json::parse_object(format!(r#"{{"{}":["A"]}}"#, me.to_uppercase()).as_bytes());
         assert!(source_names_this_machine(&named));
-        let other: serde_json::Map<String, Value> =
-            [(format!("{me}-not"), json!(["A"]))].into_iter().collect();
+        let other = qt_json::parse_object(format!(r#"{{"{me}-not":["A"]}}"#).as_bytes());
         assert!(!source_names_this_machine(&other));
     }
 }

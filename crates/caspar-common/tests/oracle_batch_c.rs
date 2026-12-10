@@ -210,6 +210,21 @@ pub(crate) fn actual(
         }
         "tag" => json!(server_releases::version_from_tag(s(&r["in"]))),
         "size" => json!(server_releases::listing_size(s(&r["in"])).to_string()),
+        "github-releases" => server_releases::parse_github_releases(s(&r["in"]).as_bytes())
+            .into_iter()
+            .map(|b| {
+                json!({
+                    "kind": if b.kind == server_releases::Kind::PreRelease { "pre" } else { "stable" },
+                    "version": b.version,
+                    "title": b.title,
+                    "date": b.date.map(|d| d.format("%Y-%m-%dT%H:%M:%SZ").to_string()).unwrap_or_default(),
+                    "size": b.size.to_string(),
+                    "url": b.url,
+                    "notes": b.notes,
+                    "sha256": b.sha256,
+                })
+            })
+            .collect(),
         other => panic!("unknown record kind {other}"),
     }
 }

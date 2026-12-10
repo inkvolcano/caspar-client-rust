@@ -15,6 +15,7 @@ use crate::workspace::{Out, Workspace};
 
 /// Where presets are kept: `DatabaseManager::insertPreset`.
 pub trait PresetStore {
+    /// Keeps the rundown text `value` as the preset `name`.
     fn insert_preset(&mut self, name: &str, value: &str);
 }
 

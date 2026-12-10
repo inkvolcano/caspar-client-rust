@@ -27,6 +27,9 @@ use crate::shell::StatusMessage;
 /// The title of every box.
 pub const TITLE: &str = "Export As-Run Log";
 
+/// The save dialog's filter (`QFileDialog::getSaveFileName`).
+pub const FILTER: &str = "CSV files (*.csv)";
+
 /// The information box when there is nothing to export.
 pub const NOTHING_YET: &str =
     "Nothing has gone to air yet, so there is no as-run log to export.\n\n\
@@ -179,9 +182,15 @@ impl AsRunExport {
             }
             State::Picking { days, chosen } => {
                 let mut open = true;
-                boxed(ctx).open(&mut open).show(ctx, |ui| {
+                // QInputDialog lays out label, combo box and buttons in one
+                // column at its size hint (200 px at 100 %, less the 9 px
+                // margins): the combo box takes the whole width.
+                let window = boxed(ctx).open(&mut open).max_width(INPUT_WIDTH);
+                window.show(ctx, |ui| {
+                    ui.set_width(INPUT_WIDTH);
                     ui.label("Day to export:");
                     egui::ComboBox::from_id_salt("as-run-day")
+                        .width(ui.available_width())
                         .selected_text(days.get(*chosen).cloned().unwrap_or_default())
                         .show_ui(ui, |ui| {
                             for (i, day) in days.iter().enumerate() {
@@ -211,6 +220,10 @@ impl AsRunExport {
         None
     }
 }
+
+/// The day picker's content width: `QInputDialog`'s 200 px size hint less
+/// its margins (Fusion, 100 %).
+const INPUT_WIDTH: f32 = 182.0;
 
 fn boxed(_ctx: &egui::Context) -> egui::Window<'static> {
     egui::Window::new(TITLE)

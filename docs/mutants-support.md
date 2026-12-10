@@ -26,7 +26,7 @@ the items named as priorities:
 | caspar-updater | `client_update.rs`, `server_download.rs`, `release_watcher.rs`, `http.rs`, `process_control.rs`, `repo_publisher.rs` |
 | caspar-settings | every file but `registry.rs` (Windows only) |
 | caspar-push | every file but the egui drawing (`main.rs`, `window.rs`, excluded in `mutants.toml`) |
-| caspar-sheets | `relay.rs`, `resolver.rs`, `qjson.rs`, `project.rs`, `rows.rs`, `connection.rs`, `settings.rs` |
+| caspar-sheets | `relay.rs`, `resolver.rs`, `qjson.rs` (since merged into `caspar_common::qt_json`), `project.rs`, `rows.rs`, `connection.rs`, `settings.rs` |
 
 ## Scores (10 December 2026)
 
@@ -43,7 +43,7 @@ missed once the new tests were in. Timeouts count as caught.
 | caspar-updater | 462 | 133 | 79 |
 | caspar-settings | 766 | 157 | 27 |
 | caspar-push | 229 | 42 | 8 |
-| caspar-sheets | 795 | 204 | 11 |
+| caspar-sheets | 795 | 204 | 10 |
 
 Every survivor left is in `known-survivors-support.txt`. Most are equivalent
 mutants (`<` against `<=` where the two values cannot be equal, `|` against
@@ -69,8 +69,12 @@ Real differences from the C++ client, fixed:
 - **caspar-settings**: `QVariant` conversions. `toBool` and `toInt` of a
   double round first (`0.4` is false, `1e10` becomes 1410065408 as Qt's
   conversion wraps), and `toStringList` of anything but a string is empty.
-- **caspar-sheets**: whole numbers above 2^53 are written in exponent form
-  (`1e+16`), as Qt's JSON writer does, not as integers.
+- **caspar-sheets**, then **caspar-common** `qt_json`: `QJsonValue(double)`
+  holds a whole number up to 2^53 as an integer (`4.25e10` is written
+  `42500000000`) and anything larger as a double in Qt's shortest form
+  (`1e+16`). The sheets writer had the first half and not the second; the
+  shared writer it was merged into had the second and not the first. Both
+  now match `json_numbers.golden`.
 - **caspar-common** (`xml_stream.rs`, the server config reader): a stray
   colon in a name (`<a:/>`, `<x:y:z/>`, `<a p:/>`, `</p:>`), `<!DOCTYPE`
   not followed by a blank, and text running into the end of the input are now

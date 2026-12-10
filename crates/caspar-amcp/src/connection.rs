@@ -5,8 +5,10 @@
 //! what it does is the same:
 //!
 //! * once asked to connect, it keeps trying every five seconds until it is
-//!   told to disconnect, and tries again five seconds after a drop - one retry
-//!   pending at most, however often connect is asked for;
+//!   told to disconnect - one retry pending at most, however often connect is
+//!   asked for. After a drop it tries again when the original's one timer,
+//!   started with the attempt that connected, runs out: five seconds after
+//!   that attempt, or five seconds after the drop if that timer already has;
 //! * a message is written only while connected and while commands are not
 //!   disabled, trimmed and ended with `\r\n`; the untrimmed message is then
 //!   reported as written, which is what the as-run log listens to;
@@ -108,9 +110,12 @@ impl Default for Keepalive {
 /// How a connection connects and reconnects.
 #[derive(Clone)]
 pub struct ConnectOptions {
-    /// Between attempts, and after a drop ([`RECONNECT_INTERVAL`]).
+    /// Between attempt starts, and from the attempt that connected (or from
+    /// the drop, if that is later) to the retry after a drop
+    /// ([`RECONNECT_INTERVAL`]).
     pub interval: Duration,
-    /// The longest one attempt may take ([`CONNECT_TIMEOUT`]).
+    /// The longest the lookup, and each address it gave, may take
+    /// ([`CONNECT_TIMEOUT`]).
     pub connect_timeout: Duration,
     /// Keepalive for each connection; `None` leaves it off, as the original.
     pub keepalive: Option<Keepalive>,
@@ -284,41 +289,34 @@ impl AmcpConnection {
         self.shared
             .local_address
             .lock()
-            .expect("not poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .map(|a| a.ip().to_string())
             .unwrap_or_default()
     }
 }
 
-/// The original logs with qDebug; this logs with tracing.
-fn log_received(shared: &Shared, first_line: &str) {
-    tracing::debug!(
-        "Received message from {}:{}: {}\\r\\n",
-        shared.address,
-        shared.port,
-        first_line.trim()
-    );
-}
-
-/// One attempt: look the address up and try each answer in turn, as
-/// `QTcpSocket::connectToHost` does, all within `options.connect_timeout`.
+/// One attempt: look the address up and try each answer in turn, the whole
+/// list twice ([`qtcompat::socket::connect_order`]), as
+/// `QTcpSocket::connectToHost` does, so a refused server sees two SYNs per
+/// attempt from both clients (oracle/wire). The lookup, and each address, may take
+/// up to `options.connect_timeout`: an address whose packets vanish is given
+/// up and the next one tried, as Qt gives one up after `QT_CONNECT_TIMEOUT`
+/// (30 s) and moves on. A host name with a dead first address (an AAAA record
+/// for a server that only answers on IPv4, a second NIC that is unplugged)
+/// is still reached.
 async fn attempt(shared: &Shared, options: &ConnectOptions) -> Option<TcpStream> {
-    let lookup = options.lookup.clone();
-    let host = shared.address.clone();
-    let port = shared.port;
-    let attempt = async move {
-        let addresses = lookup(host, port).await.ok()?;
-        for address in addresses {
-            if let Ok(stream) = TcpStream::connect(address).await {
-                return Some(stream);
-            }
+    let limit = options.connect_timeout;
+    let addresses =
+        tokio::time::timeout(limit, (options.lookup)(shared.address.clone(), shared.port))
+            .await
+            .ok()?
+            .ok()?;
+    for address in qtcompat::socket::connect_order(&addresses) {
+        if let Ok(Ok(stream)) = tokio::time::timeout(limit, TcpStream::connect(address)).await {
+            return Some(stream);
         }
-        None
-    };
-    tokio::time::timeout(options.connect_timeout, attempt)
-        .await
-        .ok()
-        .flatten()
+    }
+    None
 }
 
 fn set_keepalive(stream: &TcpStream, keepalive: &Keepalive) {
@@ -405,11 +403,16 @@ async fn run(
             continue;
         };
 
-        let _ = stream.set_nodelay(true);
+        // Nagle stays on, as on the original's QTcpSocket (no LowDelayOption),
+        // nick's call (item 413): a command written while an earlier one is
+        // unanswered waits for the server's ACK, as in the C++ client.
         if let Some(keepalive) = &options.keepalive {
             set_keepalive(&stream, keepalive);
         }
-        *shared.local_address.lock().expect("not poisoned") = stream.local_addr().ok();
+        *shared
+            .local_address
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = stream.local_addr().ok();
         shared.connected.store(true, Ordering::SeqCst);
         let _ = events.send(ConnectionEvent::Device(
             DeviceEvent::ConnectionStateChanged { connected: true },
@@ -437,8 +440,12 @@ async fn run(
                 Woke::Read(Ok(n)) => {
                     for line in decoder.push(&buffer[..n]) {
                         if let Some(reply) = parser.feed_line(&line) {
+                            // The log line is written by whoever handles
+                            // the replies in order (DeviceEvent::Received).
                             if let Some(first) = reply.lines.first() {
-                                log_received(&shared, first);
+                                let _ = events.send(ConnectionEvent::Device(
+                                    DeviceEvent::Received(first.trim().to_string()),
+                                ));
                             }
                             for event in interpret(&reply) {
                                 let _ = events.send(ConnectionEvent::Device(event));
@@ -506,22 +513,43 @@ async fn run(
         };
 
         shared.connected.store(false, Ordering::SeqCst);
-        *shared.local_address.lock().expect("not poisoned") = None;
+        *shared
+            .local_address
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
         let _ = events.send(ConnectionEvent::Device(
             DeviceEvent::ConnectionStateChanged { connected: false },
         ));
 
+        // The original's one reconnect timer was started with the attempt
+        // that made this connection and is not restarted while it runs
+        // (`AmcpDevice::scheduleReconnect`): a server that drops the client
+        // within an interval of that attempt is tried again when the
+        // interval is up, not an interval after the drop.
         if dropped_by_server
             && !wait_until(
                 &mut control,
                 &events,
-                Instant::now() + options.interval,
+                next_try_after_drop(started, Instant::now(), options.interval),
                 &mut wanted,
             )
             .await
         {
             return;
         }
+    }
+}
+
+/// When to try again after the server dropped a connection made by the
+/// attempt that began at `started`: when the original's reconnect timer,
+/// started with that attempt, runs out, or one interval after the drop if it
+/// already has (it fired while connected, did nothing and was not restarted).
+fn next_try_after_drop(started: Instant, dropped: Instant, interval: Duration) -> Instant {
+    let pending = started + interval;
+    if pending > dropped {
+        pending
+    } else {
+        dropped + interval
     }
 }
 
@@ -554,5 +582,47 @@ async fn wait_until(
                 Some(Control::Connect) | Some(Control::Write(_)) => {}
             },
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn with_interval_also_bounds_each_attempt() {
+        let options = ConnectOptions::with_interval(Duration::from_millis(250));
+        assert_eq!(options.interval, Duration::from_millis(250));
+        assert_eq!(options.connect_timeout, Duration::from_millis(250));
+        assert_eq!(options.keepalive, Some(Keepalive::default()));
+    }
+
+    #[tokio::test]
+    async fn set_keepalive_turns_keepalive_on_with_the_given_times() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        let socket = socket2::SockRef::from(&stream);
+        assert!(!socket.keepalive().unwrap());
+
+        let keepalive = Keepalive {
+            idle: Duration::from_secs(13),
+            interval: Duration::from_secs(3),
+            probes: 4,
+            unacknowledged: Duration::from_secs(21),
+        };
+        set_keepalive(&stream, &keepalive);
+        assert!(socket.keepalive().unwrap());
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        {
+            assert_eq!(socket.tcp_keepalive_time().unwrap(), keepalive.idle);
+            assert_eq!(socket.tcp_keepalive_interval().unwrap(), keepalive.interval);
+            assert_eq!(socket.tcp_keepalive_retries().unwrap(), keepalive.probes);
+        }
+        #[cfg(target_os = "linux")]
+        assert_eq!(
+            socket.tcp_user_timeout().unwrap(),
+            Some(keepalive.unacknowledged)
+        );
     }
 }

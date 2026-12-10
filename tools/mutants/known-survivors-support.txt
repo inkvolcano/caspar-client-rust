@@ -235,10 +235,6 @@ crates/caspar-updater/src/process_control.rs: delete field dwSize from struct PR
 crates/caspar-sheets/src/relay.rs: replace * with + in RelayClient::start
 # Zero and below both turn the heartbeat off: `>` and `>=` give 0 for 0.
 crates/caspar-sheets/src/relay.rs: replace > with >= in heartbeat_minutes
-# decpt == count means a whole number, which the writer prints as an integer
-# before shortest_g is reached; and exponent 0 never takes the exponent form,
-# so its sign is never written (json_numbers.golden, checked against Qt).
-crates/caspar-sheets/src/qjson.rs: replace < with <= in shortest_g
 # A blank device has no template folder either, so it returns empty all the same.
 crates/caspar-sheets/src/project.rs: replace || with && in template_file_path
 # Without a last report there is no last digest either, so the age (-1 or 1)

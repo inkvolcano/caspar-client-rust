@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use crate::datastream;
-use crate::qt::number_shortest;
+use qtcompat::fmt_shortest as number_shortest;
 
 /// A value as QSettings hands it over.
 ///

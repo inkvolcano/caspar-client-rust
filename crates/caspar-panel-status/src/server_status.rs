@@ -1248,6 +1248,7 @@ impl ServerStatusPanel {
         }
 
         style::panel_header(ui, "Server", |ui| {
+            caspar_common::panel_layout_menu::ui::entries(ui, "ServerStatus");
             if ui
                 .button(if self.model.collapsed {
                     "Expand"
@@ -1427,13 +1428,21 @@ impl ServerStatusPanel {
                         })
                         .0;
                     crate::icons::paint(ui.painter(), response.rect.shrink(5.0), crate::icons::Icon::Menu, text_colour);
-                    response.accessible_name(tooltip.clone()).on_hover_text(tooltip);
+                    // Named after its server: with two servers a screen reader
+                    // otherwise reads the same tooltip twice (item 327).
+                    response
+                        .accessible_name(format!("{}: {}", server.name, tooltip))
+                        .on_hover_text(tooltip);
                 });
 
                 if self.model.settings.disconnect_mode != "hidden" {
                     let text = if server.connected { "Disconnect" } else { "Connect" };
                     let button = style::small_button(text, rgba(60, 60, 60, 200), style::ROW_TEXT, 9.0);
-                    if ui.add(button).clicked() {
+                    if ui
+                        .add(button)
+                        .accessible_name(format!("{text} {}", server.name))
+                        .clicked()
+                    {
                         if server.connected {
                             if self.model.settings.disconnect_mode == "ask" {
                                 self.dialog = Some(Dialog::Confirm {

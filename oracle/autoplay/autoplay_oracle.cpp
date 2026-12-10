@@ -22,7 +22,9 @@
 // starting a timer - is Qt's own code doing what it does.
 //
 // One thing is changed on purpose: every coarse timer is made precise when
-// it is started (Qt lets a coarse timer run up to 5% off to share wake-ups;
+// it is started (QTimer::start below; makeTimersPrecise catches Qt's own),
+// so it takes its place among timers due at the same moment as a precise
+// timer would (Qt lets a coarse timer run up to 5% off to share wake-ups;
 // the Auto-Loop's 1 Hz timer is one). The port ticks exactly, a deliberate
 // difference listed in crates/caspar-onair/DIFFERENCES.md and checked on
 // its own by oracle/caspar-onair. Here the C++ is held to the exact tick so
@@ -39,8 +41,10 @@
 // listener hands it on: one message per address, the last value of each, in
 // the order of a QMap of the addresses, through OscSubscriptionRegistry.
 
+#include "CasparDevice.h"
 #include "DatabaseManager.h"
 #include "DeviceManager.h"
+#include "OscDeviceManager.h"
 #include "EventManager.h"
 #include "GpiManager.h"
 #include "OscSubscriptionRegistry.h"
@@ -54,6 +58,11 @@
 #include "Commands/TemplateCommand.h"
 #include "Rundown/AbstractRundownWidget.h"
 #include "Rundown/RundownTreeWidget.h"
+#include "Rundown/RundownTreeBaseWidget.h"
+#include "Rundown/RundownWidgetHelper.h"
+#include "Events/Inspector/TargetChangedEvent.h"
+
+#include <QtGui/QUndoStack>
 
 #include <QtCore/QDir>
 #include <QtCore/QFile>
@@ -70,6 +79,8 @@
 #include <QtNetwork/QTcpSocket>
 #include <QtSql/QSqlDatabase>
 #include <QtWidgets/QApplication>
+#include <QtWidgets/QAbstractButton>
+#include <QtWidgets/QLabel>
 #include <QtWidgets/QTreeWidget>
 
 #include <dlfcn.h>
@@ -78,6 +89,7 @@
 #include <signal.h>
 #include <time.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -206,6 +218,44 @@ extern "C" int poll(pollfd* fds, nfds_t count, int timeoutMs)
     return ppoll(fds, count, &timeout, nullptr);
 }
 
+// The client's QTimers made precise at the moment they are started, which
+// is where a timer's place among those due at the same moment is decided.
+// makeTimersPrecise alone does it only when the pass of the event loop is
+// over: a 1 Hz Auto-Loop timer restarted by a slot then went behind every
+// repeating timer that Qt re-armed later in the same pass for the same
+// millisecond, an order no precise QTimer has (seen as two Auto-Loop rows
+// due together firing the other way round). The client is linked into this
+// executable, so its calls land here; Qt's own come out the same.
+namespace vclock {
+
+template <typename F>
+F realQt(const char* symbol)
+{
+    return reinterpret_cast<F>(dlvsym(RTLD_NEXT, symbol, "Qt_6"));
+}
+
+void precise(QTimer* timer)
+{
+    if (on && timer->timerType() != Qt::PreciseTimer)
+        timer->setTimerType(Qt::PreciseTimer);
+}
+
+} // namespace vclock
+
+void QTimer::start()
+{
+    static auto real = vclock::realQt<void (*)(QTimer*)>("_ZN6QTimer5startEv");
+    vclock::precise(this);
+    real(this);
+}
+
+void QTimer::start(int msec)
+{
+    static auto real = vclock::realQt<void (*)(QTimer*, int)>("_ZN6QTimer5startEi");
+    vclock::precise(this);
+    real(this, msec);
+}
+
 namespace {
 
 QTextStream out(stdout);
@@ -314,6 +364,30 @@ class Server : public QObject
 
         bool connected() const { return !this->sockets.isEmpty(); }
 
+        // The server process ends: every connection closes, the port stops
+        // listening (a connection attempt is refused) and what played is gone.
+        void down()
+        {
+            // A second `down` before `up` keeps the port of the first.
+            if (this->listener.isListening())
+                this->savedPort = this->listener.serverPort();
+            this->listener.close();
+            for (QTcpSocket* socket : this->sockets)
+            {
+                socket->abort();
+                socket->deleteLater();
+            }
+            this->sockets.clear();
+            this->layers.clear();
+        }
+
+        // It starts again on the same port, with nothing playing.
+        void up()
+        {
+            if (!this->listener.isListening())
+                this->listener.listen(QHostAddress::LocalHost, this->savedPort);
+        }
+
         void reset() { this->layers.clear(); }
 
         // Brings every layer up to now: a queued clip with AUTO takes over.
@@ -370,6 +444,7 @@ class Server : public QObject
     private:
         QString name;
         bool plays;
+        quint16 savedPort = 0;
         QTcpServer listener;
         QList<QTcpSocket*> sockets;
         QMap<QPair<int, int>, Layer> layers;
@@ -531,6 +606,8 @@ struct Step
     qint64 at = 0;
     QString action;
     QString row;
+    // What follows the row: an edit's property and value (edits below).
+    QString args;
 };
 
 struct Case
@@ -539,6 +616,9 @@ struct Case
     QString delayType = "Frames";
     QString durationUnit = "Frames";
     QString xml;
+    // `config <name> <value>` lines: Configuration rows set before the
+    // rundown opens (the row text cases, work item 411).
+    QList<QPair<QString, QString>> config;
     QList<Step> steps;
     qint64 end = 0;
 };
@@ -582,12 +662,192 @@ void setAutoLoop(QTreeWidget* tree, QTreeWidgetItem* item, bool enable)
     else if (auto* c = dynamic_cast<GroupCommand*>(command)) c->setAutoLoop(enable);
 }
 
+// ---------------------------------------------------------------------------
+// Editing rows while they are on air (work item 324)
+// ---------------------------------------------------------------------------
+
+// The tree as the operator selects in it: `rows` is one path or several
+// joined by commas; the first is current.
+bool selectRows(QTreeWidget* tree, const QString& rows)
+{
+    tree->clearSelection();
+    bool first = true;
+    for (const QString& path : rows.split(','))
+    {
+        QTreeWidgetItem* item = findRow(tree, path);
+        if (item == nullptr)
+            return false;
+        if (first)
+            tree->setCurrentItem(item);
+        item->setSelected(true);
+        first = false;
+    }
+    return true;
+}
+
+// An Inspector edit: the field's setter on the row's command, as the
+// Inspector's editors call it. The Target (clip) goes through
+// TargetChangedEvent to the selected row, as the Inspector sends it.
+void setProperty(AbstractRundownWidget* row, const QString& property, const QString& value)
+{
+    AbstractCommand* command = row->getCommand();
+    if (property == "channel") command->setChannel(value.toInt());
+    else if (property == "videolayer") command->setVideolayer(value.toInt());
+    else if (property == "delay") command->setDelay(value.toInt());
+    else if (property == "duration") command->setDuration(value.toInt());
+    else if (property == "target") EventManager::getInstance().fireTargetChangedEvent(TargetChangedEvent(value));
+    else if (property == "loop")
+    {
+        if (auto* c = dynamic_cast<MovieCommand*>(command)) c->setLoop(value == "true");
+        else if (auto* c = dynamic_cast<GroupCommand*>(command)) c->setLoop(value == "true");
+    }
+    else if (property == "autoPlay")
+    {
+        if (auto* c = dynamic_cast<MovieCommand*>(command)) c->setAutoPlay(value == "true");
+        else if (auto* c = dynamic_cast<StillCommand*>(command)) c->setAutoPlay(value == "true");
+        else if (auto* c = dynamic_cast<TemplateCommand*>(command)) c->setAutoPlay(value == "true");
+        else if (auto* c = dynamic_cast<GroupCommand*>(command)) c->setAutoPlay(value == "true");
+    }
+}
+
+// The rundown's base tree (undo stack, group/move operations).
+RundownTreeBaseWidget* baseTree(QTreeWidget* tree)
+{
+    return dynamic_cast<RundownTreeBaseWidget*>(tree);
+}
+
+// An edit step. Returns false when the step is not an edit.
+//   set <row> <property> <value>   an Inspector field
+//   delete <rows>                  Delete
+//   group <rows>                   Ctrl+G
+//   ungroup <row>                  Ctrl+U
+//   into <row>                     Ctrl+Right (into the group above)
+//   outof <row>                    Ctrl+Left
+//   copy <rows>                    Ctrl+C
+//   paste <row>                    Ctrl+V (after that row)
+//   pasteprops <rows>              Paste Item Properties onto those rows
+//   undo / redo                    Ctrl+Z / Ctrl+Y
+//   reload                         Reload Rundown
+//   close                          the tab closes (no unsaved changes)
+bool runEdit(RundownTreeWidget*& widget, QTreeWidget*& tree, const Step& step)
+{
+    const QString& a = step.action;
+    if (a == "close")
+    {
+        // RundownWidget::deleteTabFromPane: the tab's widget is deleted.
+        delete widget;
+        widget = nullptr;
+        tree = nullptr;
+        return true;
+    }
+    if (a != "set" && a != "delete" && a != "group" && a != "ungroup" && a != "into" && a != "outof" && a != "copy"
+        && a != "paste" && a != "pasteprops" && a != "undo" && a != "redo" && a != "reload")
+        return false;
+    if (widget == nullptr)
+        return true;
+    RundownTreeBaseWidget* base = baseTree(tree);
+    if (a == "undo") { base->undoStack()->undo(); return true; }
+    if (a == "redo") { base->undoStack()->redo(); return true; }
+    if (a == "reload") { widget->reloadRundown(); return true; }
+    if (!selectRows(tree, step.row))
+        return true;
+    if (a == "set")
+    {
+        auto* row = dynamic_cast<AbstractRundownWidget*>(tree->itemWidget(tree->currentItem(), 0));
+        if (row != nullptr)
+            setProperty(row, step.args.section(' ', 0, 0), step.args.section(' ', 1));
+    }
+    else if (a == "delete") base->removeSelectedItems();
+    else if (a == "group") base->groupItems();
+    else if (a == "ungroup") base->ungroupItems();
+    else if (a == "into") base->moveItemIntoGroup();
+    else if (a == "outof") base->moveItemOutOfGroup();
+    else if (a == "copy") base->copySelectedItems();
+    else if (a == "paste") base->pasteSelectedItems(false);
+    else if (a == "pasteprops") base->pasteItemProperties();
+    return true;
+}
+
+// ---------------------------------------------------------------------------
+// What the rows show (work item 411)
+// ---------------------------------------------------------------------------
+
+// Escapes a text for one transcript line.
+QString escaped(const QString& text)
+{
+    QString result = text;
+    result.replace('\\', "\\\\").replace('\n', "\\n").replace('\r', "\\r").replace('\t', "\\t");
+    return result;
+}
+
+// `texts`: every row that is on screen (its groups open), top to bottom,
+// with each text its item widget shows: the labels and buttons that are
+// visible and say something, and the tooltips, left to right (then top to
+// bottom), as `text <path> <x> <y> <kind> <objectName> <text>`.
+void dumpTexts(QTreeWidget* tree)
+{
+    QList<QPair<QString, QTreeWidgetItem*>> pending;
+    for (int i = tree->topLevelItemCount() - 1; i >= 0; i--)
+        pending.prepend({QString::number(i), tree->topLevelItem(i)});
+    QList<QPair<QString, QTreeWidgetItem*>> rows;
+    while (!pending.isEmpty())
+    {
+        const auto next = pending.takeFirst();
+        rows.append(next);
+        if (next.second->isExpanded())
+            for (int c = next.second->childCount() - 1; c >= 0; c--)
+                pending.prepend({next.first + "." + QString::number(c), next.second->child(c)});
+    }
+    for (const auto& row : rows)
+    {
+        QWidget* widget = tree->itemWidget(row.second, 0);
+        auto* item = dynamic_cast<AbstractRundownWidget*>(widget);
+        if (item == nullptr)
+            continue;
+        out << "row " << caseMs() << " " << row.first << "\n";
+        struct Shown { int x; int y; QString kind; QString name; QString text; };
+        QList<Shown> shown;
+        for (QWidget* child : widget->findChildren<QWidget*>())
+        {
+            if (!child->isVisibleTo(widget))
+                continue;
+            // A label laid out at no size (the group's labelDuration) is
+            // never seen.
+            bool empty = false;
+            for (QWidget* w = child; w != nullptr && w != widget; w = w->parentWidget())
+                empty = empty || w->width() <= 0 || w->height() <= 0;
+            if (empty && qEnvironmentVariableIsSet("ROW_TEXT_DEBUG"))
+                for (QWidget* w = child; w != nullptr && w != widget; w = w->parentWidget())
+                    out << "debug " << w->objectName() << " " << w->width() << "x" << w->height() << "\n";
+            if (empty)
+                continue;
+            const QPoint at = child->mapTo(widget, QPoint(0, 0));
+            if (auto* label = qobject_cast<QLabel*>(child); label != nullptr && !label->text().isEmpty())
+                shown.append({at.x(), at.y(), "label", label->objectName(), label->text()});
+            else if (auto* button = qobject_cast<QAbstractButton*>(child); button != nullptr && !button->text().isEmpty())
+                shown.append({at.x(), at.y(), "button", button->objectName(), button->text()});
+            if (!child->toolTip().isEmpty())
+                shown.append({at.x(), at.y(), "tip", child->objectName(), child->toolTip()});
+        }
+        std::stable_sort(shown.begin(), shown.end(), [](const Shown& a, const Shown& b) {
+            return a.x != b.x ? a.x < b.x : a.y < b.y;
+        });
+        for (const Shown& s : shown)
+            out << "text " << row.first << " " << s.x << " " << s.y << " " << s.kind << " "
+                << (s.name.isEmpty() ? QString("-") : s.name) << " " << escaped(s.text) << "\n";
+    }
+}
+
 void runCase(const Case& c, Server& main, Server& backup, const QString& folder)
 {
     main.reset();
     backup.reset();
     DatabaseManager::getInstance().updateConfiguration(ConfigurationModel(0, "DelayType", c.delayType));
     DatabaseManager::getInstance().updateConfiguration(ConfigurationModel(0, "DurationUnit", c.durationUnit));
+    for (const auto& setting : c.config)
+        DatabaseManager::getInstance().updateConfiguration(ConfigurationModel(0, setting.first, setting.second));
+    // The rows read some settings once per process (ReverseOscTime, ...).
+    RundownWidgetHelper::invalidateConfigCache();
 
     const QString path = QDir(folder).filePath("case.xml");
     {
@@ -599,6 +859,16 @@ void runCase(const Case& c, Server& main, Server& backup, const QString& folder)
     out << "case " << c.name << "\n";
 
     auto* widget = new RundownTreeWidget();
+    // A case that looks at the rows (`texts`) has the rundown on screen, so
+    // its rows are laid out and shown as in the window.
+    bool looks = false;
+    for (const Step& step : c.steps)
+        looks = looks || step.action == "texts";
+    if (looks)
+    {
+        widget->resize(1600, 3000);
+        widget->show();
+    }
     widget->openRundown(path);
     widget->setActive(true);
     // The rows subscribe their OSC addresses from zero timers.
@@ -637,7 +907,30 @@ void runCase(const Case& c, Server& main, Server& backup, const QString& folder)
                 sendOscBatch(main);
                 continue;
             }
-            out << "do " << caseMs() << " " << step.action << " " << step.row << "\n";
+            out << "do " << caseMs() << " " << step.action << " " << step.row;
+            if (!step.args.isEmpty())
+                out << " " << step.args;
+            out << "\n";
+            if (step.action == "down" || step.action == "up")
+            {
+                // A server restart (the row names the server: main or backup).
+                Server& server = step.row == "backup" ? backup : main;
+                if (step.action == "down")
+                    server.down();
+                else
+                    server.up();
+                continue;
+            }
+            if (step.action == "texts")
+            {
+                if (tree != nullptr)
+                    dumpTexts(tree);
+                continue;
+            }
+            if (runEdit(widget, tree, step))
+                continue;
+            if (tree == nullptr)
+                continue;
             QTreeWidgetItem* item = findRow(tree, step.row);
             if (item == nullptr)
                 continue;
@@ -657,8 +950,11 @@ void runCase(const Case& c, Server& main, Server& backup, const QString& folder)
     out.flush();
 
     QObject::disconnect(trace);
-    widget->setActive(false);
-    delete widget;
+    if (widget != nullptr)
+    {
+        widget->setActive(false);
+        delete widget;
+    }
     settle(1000);
 }
 
@@ -704,9 +1000,32 @@ int main(int argc, char* argv[])
     EventManager::getInstance().initialize();
     GpiManager::getInstance().initialize();
     DeviceManager::getInstance().initialize();
+    // As Main.cpp does next: rows in a trigger bank wait for its control
+    // listener (configureBankOscSubscriptions retries on a zero timer until
+    // it is there).
+    OscDeviceManager::getInstance().initialize();
 
-    // Connected, and done asking what a client asks on connect.
-    settle(3000);
+    // What the rows see of each server's connection (CasparDevice::isConnected,
+    // which every executePlay checks): a `state` line when it changes in a case.
+    static QMap<QString, bool> lastState;
+    const QList<QPair<QString, QString>> servers = {{"Studio A", "main"}, {"Backup", "backup"}};
+    for (const auto& server : servers)
+    {
+        const QSharedPointer<CasparDevice> device = DeviceManager::getInstance().getDeviceByName(server.first);
+        const QString tag = server.second;
+        QObject::connect(device.data(), &CasparDevice::connectionStateChanged, [tag](CasparDevice& device) {
+            const bool connected = device.isConnected();
+            if (inCase && lastState.value(tag, true) != connected)
+                out << "state " << caseMs() << " " << tag << " " << (connected ? "up" : "down") << "\n";
+            lastState[tag] = connected;
+        });
+    }
+
+    // Connected, and done asking what a client asks on connect; and the
+    // reconnect timer started with the first attempt has run out (it fires
+    // 5 s after it and does nothing while connected), so a case begins with
+    // none pending.
+    settle(6000);
     if (!main.connected() || !backup.connected())
     {
         fprintf(stderr, "autoplay_oracle: the client did not connect to the servers\n");
@@ -739,10 +1058,13 @@ int main(int argc, char* argv[])
             current.delayType = line.section(' ', 1, 1);
             current.durationUnit = line.section(' ', 2, 2);
         }
+        else if (word == "config")
+            current.config.append({line.section(' ', 1, 1), line.section(' ', 2)});
         else if (word == "xml")
             current.xml = line.mid(4);
         else if (word == "at")
-            current.steps.append(Step{line.section(' ', 1, 1).toLongLong(), line.section(' ', 2, 2), line.section(' ', 3, 3)});
+            current.steps.append(Step{line.section(' ', 1, 1).toLongLong(), line.section(' ', 2, 2), line.section(' ', 3, 3),
+                                      line.section(' ', 4)});
         else if (word == "end")
         {
             current.end = line.section(' ', 1, 1).toLongLong();

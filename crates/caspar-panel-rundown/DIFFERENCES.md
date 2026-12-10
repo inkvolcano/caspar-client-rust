@@ -6,12 +6,10 @@ why.
 
 ## Kept for now, to be closed by other crates
 
-- **Item icons are glyphs**, not the original's PNGs from `:/Graphics/Images`.
-  The images come across with the shell's resources (caspar-ui); `type_glyph`
-  in `panel.rs` is the one place to swap. <!-- difference: panel-rundown/item-icons-glyphs -->
 - **Fonts.** The row texts are the original's, with its symbols (⏳ ⏱ ⧉ ⇥ 🔌
-  🔗). egui's built-in fonts lack several; the shell must load a font that has
-  them (the example loads DejaVu Sans where it is installed). <!-- difference: panel-rundown/fonts -->
+  🔗). egui's built-in fonts lack several; the window bundles fonts that have
+  them (caspar-ui `assets/fonts`), and the example loads DejaVu Sans where it
+  is installed. <!-- difference: panel-rundown/fonts -->
 - **The playing clip's time display** draws what `OscTimeWidget` shows
   (time, in and out points, progress bar, paused colour, loop mark) in the
   row's status strip rather than in its own 220x31 widget layout. The values
@@ -20,13 +18,6 @@ why.
   (`ReverseOscTime`) and Disable in and out points (`DisableInAndOutPoints`)
   apply as in the original. Before a clip plays, the row shows no start time
   (the original shows the Library timecode there). <!-- difference: panel-rundown/playing-clip-s-time-display -->
-  🔗). egui's built-in fonts lack several; the window bundles fonts that have
-  them (caspar-ui `assets/fonts`), and the example loads DejaVu Sans where it
-  is installed. <!-- difference: panel-rundown/fonts -->
-- **The playing clip's time display** is a minimal stand-in for
-  `OscTimeWidget` (time text, progress bar, paused colour, loop mark). Item 18
-  ported the whole widget as `caspar_panel_status::osc_time`; the row does not
-  draw with it yet. <!-- difference: panel-rundown/playing-clip-s-time-display -->
 - **Reference image hover** decodes the stored data URI and shows it with
   `egui::Image`, which needs the app to install egui's image loaders
   (`egui_extras::install_image_loaders`). The original's tooltip is HTML; here
@@ -37,11 +28,6 @@ why.
   difference: the missing-media tooltip now carries `MediaCheck::explain`'s
   full text ("\"clip\" was not found." and which sources were checked)
   instead of the scanner's own short line. <!-- difference: panel-rundown/channel-colours-colorize-menu-row-sizes -->
-- **No Qt stand-ins left.** `QColor::fromHslF` and `name()`, `qRound` and
-  `QString::arg(double, 0, 'f', n)` come from `qtcompat`, whose `fmt_f` now
-  rounds ties away from zero as Qt does (0.25 at one decimal is "0.3"; the
-  oracle caught it in `humanReadableDuration`). `src/qt.rs` keeps only the
-  rundown's own reading of style-sheet colours. <!-- difference: panel-rundown/stand-ins -->
 
 ## Layout
 
@@ -53,16 +39,20 @@ why.
 - **Tabs are dragged and dropped, not slid.** A tab dragged along its bar
   moves when it is let go on another tab (`tab_drop`), where `QTabBar` slid
   it live; dragged onto the other split pane it moves there, as in the
-  original. The remote triggering icon on a tab is a ⚡ glyph in front of
-  the title, shown for every tab whose rundown allows remote triggering. <!-- difference: panel-rundown/tabs-dragged-dropped-not-slid -->
-- **Selection and alternating-row colours** come from the egui theme; the
-  original's came from the application style sheet, which the shell ports. <!-- difference: panel-rundown/selection-alternating-row-colours-2 -->
+  original. <!-- difference: panel-rundown/tabs-dragged-dropped-not-slid -->
 - **Selection and alternating-row colours** are the theme's own rules
   (`DisplaySettings::tree`, which the shell reads from the stylesheets). The
   visual comparison with the original is docs/visual/rundown.md; what it
   accepts as different is listed there. <!-- difference: panel-rundown/selection-alternating-row-colours -->
 
 ## Behaviour that has no counterpart
+
+- **Log lines for drags and the timing bar.** "Tab drag entered/dropped over
+  ..." names the pane's tab widget (`tabWidgetRundown`,
+  `tabWidgetRundownSecondary`), where the original names whichever widget
+  is under the cursor. "Rundown timing took N ms" is written at most once a
+  second: the bar is computed on every frame it is drawn, the original's only
+  when the rundown changed. <!-- difference: panel-rundown/drag-and-timing-log-lines -->
 
 - The original's markers (`SimpleModeMarker`, `ReferenceImageMarker`,
   `MissingMediaScanner`) are QLabels hung on each row and kept in step by
@@ -103,12 +93,9 @@ The listing, row names, selected path, rundown download, MD5 and repository
 subscription match the original byte for byte (oracle/open_from_url runs the
 original dialog against a local server). What differs:
 
-- **The row icon** is a drawn page outline in place of `Rundown.png`, as for
-  the other icons in this crate. <!-- difference: panel-rundown/row-icon -->
 - **The dialog is an egui modal** sized like the .ui file (679x521); the tree's
   hidden Description and Url columns are not drawn. Clicking outside it does
   nothing, as with a Qt dialog; Escape rejects it. <!-- difference: panel-rundown/dialog-egui-modal -->
-- **Page Up/Down move 20 rows**, where Qt moves by the visible height. <!-- difference: panel-rundown/page-up-down-move-20-rows -->
 - Kept, though odd: the listing's last line is always dropped (a listing
   without a trailing newline loses a rundown), the HTTP status is ignored (an
   error page's lines are listed), and accepting with no row selected gives an
@@ -140,3 +127,26 @@ original dialog against a local server). What differs:
   entries stay enabled with nothing selected and in a repository rundown (where
   Remove then removes rows the repository owns). The port disables them where
   the original's comments say it means to. <!-- difference: panel-rundown/colorize-item-save-preset-remove-follow -->
+
+## Row texts against the original (item 411)
+
+`oracle/row_text` dumps every label each C++ row widget shows, for every item
+type in every state; `caspar-ui`'s `row_text_oracle` test draws the same rows
+and compares. Where the original shows something stale or nothing at all, the
+port shows the row's real state; each case is a rule in
+`crates/caspar-ui/tests/golden/row_text.known`.
+
+- **A movie row shows its time display while it plays.** The original's
+  `OscTimeWidget` has no layout, so the `frameStatus` overlay lays it out at
+  zero width and none of it (in point, time, out point, bar) is ever seen
+  (C++ KI 75). The port draws it. <!-- difference: panel-rundown/movie-time-display-shown -->
+- **A row's channel badge reads its channel and layer from the start.** In the
+  original, rows with no channel slot (Custom Command, GPI/OSC Output, HTTP
+  GET/POST, Playout Command, Shell Command) keep the constructor's "1-10", and
+  Clear Output, Commit, File Recorder, Print and Reset keep layer 10, until
+  the row is first deselected and the tree rewrites the badge (C++ KI 76). The
+  port shows the rewritten badge at once. <!-- difference: panel-rundown/badge-channel-from-start -->
+- **A linked clone shows what it was synced to.** The original syncs linked
+  clones with the sibling's signals blocked, so a row keeps showing its old
+  notes and bank badge after its command took the source's (C++ KI 77). The
+  port's rows show the command as it is. <!-- difference: panel-rundown/linked-clone-rows-show-synced -->

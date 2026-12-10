@@ -27,6 +27,7 @@ port changed behaviour, the crate's DIFFERENCES.md has the note.
 | S9 | Template push, relay and run sheet tokens can travel over plain HTTP | Low | Yes | Documented |
 | S10 | The run sheet token has no lockout, and is compared in non-constant time | Low | Yes | Documented; recommendation R8 |
 | S11 | Repository (RRUP) and AMCP connections are plain TCP with no authentication; a hostile server can grow the read buffer without bound | Low | Yes | Documented |
+| S13 | Any machine that can reach the sheet cache server or the OSC WebSocket could hold it with slow or many connections, or make it buffer without bound (huge bodies/messages, endless strain ids, many monitor paths, many token-guessing addresses) | Medium | Yes | **Fixed** in item 371: limits in crates/caspar-sheets and caspar-osc DIFFERENCES.md, slow-client tests, fuzz targets `sheet_cache_request`, `osc_listeners`, `osc_websocket_stream` |
 
 Nothing found allows a remote peer to run a program, read files, or write
 outside the folders the features are meant to write to, with the default

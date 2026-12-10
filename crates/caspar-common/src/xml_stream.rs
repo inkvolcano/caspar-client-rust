@@ -20,6 +20,10 @@
 //! - element, end-tag, attribute and processing-instruction names run to the
 //!   next of Qt's name delimiters (`fastScanName`); only element names are
 //!   then checked ("Invalid XML name.");
+//! - a processing-instruction target also ends at a colon; an element,
+//!   end-tag or attribute name holds at most one, and not as its last
+//!   character: a second colon, or one before a delimiter, ends the name and
+//!   is the unexpected character in Qt's message;
 //! - a `<!DOCTYPE` is taken anywhere, also inside or after the root element.
 //!
 //! Errors carry Qt's message and the line the reader had reached. The common
@@ -312,24 +316,37 @@ impl Reader {
         Ok(name)
     }
 
-    /// A name as Qt's `fastScanName` takes it: every character up to one
-    /// that ends a name, checked (if at all) by the caller.
-    /// Qt reads a name as `NCName (':' NCName)?`: a colon that would leave
-    /// an empty local part, or a second colon, is a token of its own where
-    /// the grammar wanted `what` next (`<a:/>`, `<x:y:z/>`, `<a p:/>`).
-    fn check_qname(&self, name: &str, what: &str) -> Result<(), XmlError> {
-        let Some(first) = name.find(':').filter(|&i| i > 0) else {
-            return Ok(());
-        };
-        if first + 1 == name.len() || name[first + 1..].contains(':') {
-            return self.error(format!("Expected {what}, but got ':'."));
-        }
-        Ok(())
-    }
-
+    /// A plain name (a processing-instruction target) as Qt's `fastScanName`
+    /// without a prefix takes it: every character up to one that ends a name
+    /// or a colon.
     fn scan_name(&mut self) -> String {
         let mut name = String::new();
+        while let Some(c) = self.peek().filter(|&c| !ends_name(c) && c != ':') {
+            name.push(c);
+            self.bump();
+        }
+        name
+    }
+
+    /// A qualified name (element, end tag, attribute) as Qt's `fastScanName`
+    /// with a prefix takes it: every character up to one that ends a name,
+    /// with at most one colon. A second colon ends the name, and a colon
+    /// right before the end is left unread, so the name never has an empty
+    /// prefix or local part and the colon is what the caller trips over
+    /// ("Expected '=', but got ':'."). Checked (if at all) by the caller.
+    fn scan_qualified_name(&mut self) -> String {
+        let mut name = String::new();
+        let mut colon = false;
         while let Some(c) = self.peek().filter(|&c| !ends_name(c)) {
+            if c == ':' {
+                if colon {
+                    break;
+                }
+                if self.peek_at(1).is_none_or(ends_name) {
+                    break;
+                }
+                colon = true;
+            }
             name.push(c);
             self.bump();
         }
@@ -549,8 +566,7 @@ impl Reader {
     fn read_start_tag(&mut self) -> Result<(), XmlError> {
         self.bump(); // <
                      // The caller has seen a "letter" next (starts_scanned_name).
-        let qualified_name = self.scan_name();
-        self.check_qname(&qualified_name, "'>' or '/'")?;
+        let qualified_name = self.scan_qualified_name();
         if !is_valid_qualified_name(&qualified_name) {
             return self.error("Invalid XML name.");
         }
@@ -575,8 +591,7 @@ impl Reader {
                 }
                 c if starts_scanned_name(c) && had_space => {
                     // Qt does not check an attribute's name.
-                    let name = self.scan_name();
-                    self.check_qname(&name, "'='")?;
+                    let name = self.scan_qualified_name();
                     self.skip_space();
                     self.expect('=')?;
                     self.skip_space();
@@ -697,8 +712,7 @@ impl Reader {
         if !starts_scanned_name(self.peek()) {
             return self.unexpected(|got| format!("Expected '[a-zA-Z]', but got '{got}'."));
         }
-        let name = self.scan_name();
-        self.check_qname(&name, "'>'")?;
+        let name = self.scan_qualified_name();
         self.skip_space();
         self.expect('>')?;
         match self.open.last() {

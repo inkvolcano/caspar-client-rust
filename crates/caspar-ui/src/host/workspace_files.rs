@@ -121,6 +121,13 @@ impl RundownTabs for WorkspaceTabs<'_> {
         self.vm.settle();
     }
 
+    fn current_first_after_reload(&mut self, key: &TabId) {
+        if let Some(tab) = self.vm.workspace_mut().tab_mut(*key) {
+            tab.select_first();
+        }
+        self.vm.settle();
+    }
+
     fn set_recent(&mut self, recent: &[String]) {
         self.vm.set_recent(recent.to_vec());
     }

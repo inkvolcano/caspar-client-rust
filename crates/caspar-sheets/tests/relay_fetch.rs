@@ -307,11 +307,12 @@ fn the_check_in_body_names_a_version_only_when_known() {
     let (relay_client, _) = client("http://127.0.0.1:1/relay.php", dir.path());
     let versions = BTreeMap::from([("SEVILLE".to_string(), "v1".to_string())]);
     let body = relay_client.check_in_body(&versions, &BTreeSet::new(), "ok", 0, 0);
-    assert!(!body.contains_key("version") && !body.contains_key("build"));
+    assert!(!body.contains("version") && !body.contains("build"));
     relay_client.set_client_version("2.3.1", "322");
     let body = relay_client.check_in_body(&versions, &BTreeSet::new(), "ok", 0, 0);
-    assert_eq!(body["version"], "2.3.1");
-    assert_eq!(body["build"], "322");
+    use caspar_common::qt_json::JsonValue;
+    assert_eq!(body.get("version").str(), "2.3.1");
+    assert_eq!(body.get("build").str(), "322");
 }
 
 fn answering(status: u16, body: &'static str) -> Answer {

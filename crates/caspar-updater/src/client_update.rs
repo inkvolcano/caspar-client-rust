@@ -332,6 +332,17 @@ pub enum DownloadOutcome {
     Problem(String),
 }
 
+/// How soon a canceled download notices while it waits on the network.
+const CANCEL_POLL: std::time::Duration = std::time::Duration::from_millis(50);
+
+/// A part file name no other download in this process has, so a canceled
+/// job that is still cleaning up never removes the next job's part file.
+fn unique_part_path(final_path: &str) -> String {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let n = NEXT.fetch_add(1, Ordering::SeqCst);
+    format!("{final_path}.{}-{n}.part", std::process::id())
+}
+
 impl DownloadJob {
     /// Stops the download, as closing the original's dialog aborts its reply
     /// (the dialog owns the `QNetworkAccessManager`). What arrived is thrown
@@ -344,17 +355,31 @@ impl DownloadJob {
         self.cancel.load(Ordering::SeqCst)
     }
 
+    /// Resolves once the job is canceled, so a stalled request or body can be
+    /// raced against it: QNetworkReply::abort() does not wait for the server.
+    async fn until_canceled(&self) {
+        while !self.canceled() {
+            tokio::time::sleep(CANCEL_POLL).await;
+        }
+    }
+
+    fn canceled_outcome() -> DownloadOutcome {
+        DownloadOutcome::Problem(format!("The download failed: {}", http::OPERATION_CANCELED))
+    }
+
     /// Fetches SHA256SUMS.txt, then the package into a `.part` file hashed as
     /// it arrives. `event` hears what the dialog would say on the way, and the
     /// percentage when the size is known.
     pub async fn run(self, event: impl Fn(JobEvent) + Send) -> DownloadOutcome {
         // The checksums first: without an entry there is nothing to verify
         // against, and nothing is downloaded.
-        let sums = http::fetch(
-            self.http.as_ref(),
-            octet_headers(Request::get(&self.sums_url), &self.token),
-        )
-        .await;
+        let sums = tokio::select! {
+            sums = http::fetch(
+                self.http.as_ref(),
+                octet_headers(Request::get(&self.sums_url), &self.token),
+            ) => sums,
+            () = self.until_canceled() => return Self::canceled_outcome(),
+        };
         if let Some(error) = sums.error {
             return DownloadOutcome::Problem(format!("Could not fetch the checksums: {error}"));
         }
@@ -377,16 +402,13 @@ impl DownloadJob {
         }
 
         if self.canceled() {
-            return DownloadOutcome::Problem(format!(
-                "The download failed: {}",
-                http::OPERATION_CANCELED
-            ));
+            return Self::canceled_outcome();
         }
 
         event(JobEvent::Say(format!("Downloading {}...", self.asset_name)));
 
         let final_path = platform::file_path(&self.staging, &self.asset_name);
-        let part_path = format!("{final_path}.part");
+        let part_path = unique_part_path(&final_path);
         let mut part = match std::fs::File::create(&part_path) {
             Ok(file) => file,
             Err(_) => {
@@ -399,7 +421,11 @@ impl DownloadJob {
         let mut written = true;
         let mut error: Option<String> = None;
 
-        match self.http.send(request).await {
+        let sent = tokio::select! {
+            sent = self.http.send(request) => sent,
+            () = self.until_canceled() => Err(http::OPERATION_CANCELED.to_string()),
+        };
+        match sent {
             Err(e) => error = Some(e),
             Ok(mut response) => {
                 let total = response.content_length.unwrap_or(0);
@@ -409,7 +435,11 @@ impl DownloadJob {
                         error = Some(http::OPERATION_CANCELED.to_string());
                         break;
                     }
-                    match http::next_chunk(&mut response.body, None).await {
+                    let next = tokio::select! {
+                        next = http::next_chunk(&mut response.body, None) => next,
+                        () = self.until_canceled() => Err(http::OPERATION_CANCELED.to_string()),
+                    };
+                    match next {
                         Ok(Some(chunk)) => {
                             received += chunk.len() as u64;
                             hash.update(&chunk);

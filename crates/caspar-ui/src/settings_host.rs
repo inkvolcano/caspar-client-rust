@@ -224,6 +224,19 @@ pub struct CoreServices {
 impl CoreServices {
     /// Services firing on `events`, running work on `runtime`.
     pub fn new(events: Arc<EventManager>, runtime: Option<tokio::runtime::Handle>) -> Self {
+        Self::with_templates(events, runtime, TemplateServices::detached())
+    }
+
+    /// [`CoreServices::new`] with the client's own Settings > Templates
+    /// services. The window passes them here rather than replacing a detached
+    /// one afterwards: a detached one opens a throwaway in-memory database,
+    /// which logs "Using SQLite in memory database" where the C++ client
+    /// opens only the one database (item 415).
+    pub fn with_templates(
+        events: Arc<EventManager>,
+        runtime: Option<tokio::runtime::Handle>,
+        templates: TemplateServices,
+    ) -> Self {
         Self {
             events,
             runtime,
@@ -237,7 +250,7 @@ impl CoreServices {
             sheets: SheetsServices::in_memory(),
             appearance: AppearanceService::default(),
             updates: UpdateServices::default(),
-            templates: TemplateServices::detached(),
+            templates,
         }
     }
 
@@ -733,6 +746,16 @@ mod tests {
             vec![("CasparCG".to_string(), vec!["xml".to_string()])]
         );
         assert!(qt_filters("").is_empty());
+        // The two export dialogs keep the C++ filter text and still get the
+        // same native filter as before.
+        assert_eq!(
+            qt_filters(crate::host::sheets::EXPORT_FILTER),
+            vec![("PDF".to_string(), vec!["pdf".to_string()])]
+        );
+        assert_eq!(
+            qt_filters(crate::host::as_run_export::FILTER),
+            vec![("CSV files".to_string(), vec!["csv".to_string()])]
+        );
     }
 
     #[test]

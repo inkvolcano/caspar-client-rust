@@ -18,7 +18,11 @@ and adds only the features it needs on top of the workspace's. Rules:
 - The workspace entry turns default features off wherever our crates turned
   them off (`chrono`, `criterion`, `eframe`, `futures-util`, `image`,
   `reqwest`, `tokio`, `tokio-tungstenite`), so members can only add features.
-  `eframe` stays `default_fonts, glow, wayland, x11`: `deny.toml` bans wgpu.
+  `eframe` stays `default_fonts, glow, system_fonts, wayland, x11`: `deny.toml`
+  bans wgpu. `system_fonts` is egui's system font provider (fontique over
+  DirectWrite, CoreText or fontconfig, which it dlopens): characters no
+  bundled font has, such as Japanese, Chinese and Korean, come from the
+  system's fallback, as Qt's do (`crates/caspar-ui/tests/cjk_fonts.rs`).
 - `caspar-preview` keeps its own `egui = { version = "0.38", default-features
   = false }` line because inherited dependencies cannot turn defaults off. The
   version must move with the workspace one.
@@ -97,7 +101,6 @@ module public in every build.
 Still in release builds on purpose, because the shell runs on them until the
 real wiring lands:
 
-- `caspar-ui::mock` (`MockData`, the panels still drawn from example data);
 - `caspar-preview`'s `mock` feature (`deps::mock::Mocks`, `media::mock::MockMedia`),
   which caspar-ui turns on to run the media panels without a database;
 - `caspar-panel-library::mock::MockViewModel` (the Library without a database);
@@ -111,7 +114,7 @@ Gate each behind `mock` once caspar-ui stops using it.
 
 Dependabot (`.github/dependabot.yml`) opens grouped PRs on Mondays: one for
 minor and patch updates of all crates, one for the egui family (egui,
-eframe, egui_extras, egui_dock and egui's support crates, any update type),
+eframe, egui_extras and egui's support crates, any update type),
 one for the fuzz crate's own lockfile, and one for GitHub Actions. Major
 updates outside egui come one PR per crate. The digest family (`sha1`,
 `sha2`, `md-5`) is ignored past 0.10, as above. An egui PR is a port: follow
@@ -119,7 +122,7 @@ updates outside egui come one PR per crate. The digest family (`sha1`,
 
 The workspace declares its minimum supported Rust in the root `Cargo.toml`
 (`rust-version`, inherited by every crate with `rust-version.workspace =
-true`). It is 1.95 because egui 0.38, egui_dock 0.23 and sysinfo 0.40 need
+true`). It is 1.95 because egui 0.38 and sysinfo 0.40 need
 it; our own code builds on it too. The `msrv` job in `ci.yml` runs `cargo
 check --workspace --all-targets --locked` on exactly that toolchain, so:
 

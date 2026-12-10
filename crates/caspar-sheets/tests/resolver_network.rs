@@ -3,6 +3,7 @@
 //! an outage; warming ahead of demand (through the proxy or within half the
 //! budget); the strain report sent out; against a scripted server.
 
+use caspar_common::qt_json;
 use caspar_sheets::connection::TemplateSheetConnection;
 use caspar_sheets::project::{SheetsProject, SheetsProjectRegistry};
 use caspar_sheets::resolver::SheetDataResolver;
@@ -206,7 +207,8 @@ async fn a_cache_miss_reads_the_sheet_and_warms_the_cache() {
     let by_key = resolver.quota_usage_by_key();
     assert_eq!(by_key.len(), 1);
     assert_eq!(by_key[0].key_id, "sheet:S1");
-    assert!(resolver.strain_report()["sheets"][0]["clientReads"] == 1);
+    let strain = qt_json::to_compact(&resolver.strain_report());
+    assert!(strain.contains(r#""clientReads":1"#), "{strain}");
 }
 
 #[tokio::test]

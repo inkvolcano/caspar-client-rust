@@ -167,6 +167,12 @@ pub trait LogViewerHost {
     fn open_folder(&mut self, folder: &Path);
 }
 
+/// The id of the log viewer's window, to raise it by (`LogViewerDialog::openFor`
+/// raises the one open).
+pub fn window_id() -> egui::Id {
+    egui::Id::unique("caspar-log-viewer")
+}
+
 /// The log viewer window.
 pub struct LogViewer {
     /// The log folder.
@@ -257,6 +263,7 @@ impl LogViewer {
 
         let mut open = self.open;
         egui::Window::new("Client Log")
+            .id(window_id())
             .open(&mut open)
             .default_size([980.0, 600.0])
             .show(ctx, |ui| {

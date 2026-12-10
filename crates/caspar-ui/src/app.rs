@@ -1,9 +1,9 @@
 //! The window: menu bar, docked panels, overlays (`MainWindow`).
 
+use crate::color::ToColor32;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Color32, FontId, LayerId, Order, Stroke, StrokeKind, Ui};
-use egui_dock::{DockArea, DockState, TabStyle, TabViewer};
 
 use std::collections::BTreeMap;
 
@@ -16,11 +16,10 @@ use crate::host::workspace_files::{TabFiles, WorkspaceTabs};
 use crate::hosted::{HostedPanels, ShellHost, TimedLocks};
 use crate::layout;
 use crate::menu::{self, Command, Entry, Menu};
-use crate::mock::MockData;
 use crate::panels::{self, PanelContext, PanelKind, Panels};
 use crate::services::{Services, WindowEvent};
 use crate::settings_services::appearance as appearance_service;
-use crate::shell::{Effect, PanicTarget, Shell, StatusMessage};
+use crate::shell::{Effect, Shell, StatusMessage};
 use crate::shortcuts::{self, Action, Keyboard, Situation};
 use crate::theme;
 use crate::theme::menu_chrome::MenuChrome;
@@ -43,7 +42,8 @@ pub struct Options {
     /// Start with a few example rows in the rundown (the example binary).
     pub demo: bool,
     /// Where the database is. With one, the window runs the real client
-    /// (servers, library, Settings on the database); without, the mock data.
+    /// (servers, library, Settings on the database); without, an empty window
+    /// (examples and tests): no servers, no recent rundowns.
     pub database: Option<caspar_core::client::DatabaseSource>,
     /// The startup markers `main` began: swapped for the running marker once
     /// the window has been on screen five seconds.
@@ -58,24 +58,57 @@ pub struct Options {
     /// When `main` began its clock (`startClock`, after the startup guard):
     /// the start time is logged once the window is built.
     pub started_at: Option<Instant>,
+    /// Only the bundled fonts, never the system's colour emoji
+    /// (`crate::emoji_font`): for tests whose pictures must not depend on
+    /// the machine's fonts, or on when the font search ends.
+    pub no_system_emoji: bool,
+}
+
+/// What the window last told the rundowns about its connections: the server
+/// names the rows use (as of a rows generation), whether each was connected,
+/// and the GPI box.
+#[derive(Default)]
+struct ConnectionsSeen {
+    revision: Option<u64>,
+    names: Vec<String>,
+    flags: Vec<bool>,
+    gpi: Option<bool>,
 }
 
 /// The client's window: the shell, its panels and the running client, as an eframe app.
 pub struct CasparApp {
+    /// Rows and Library entries dragged to and from other programs.
+    os_drags: crate::os_dnd::OsDrags,
     shell: Shell,
     menus: Vec<Menu>,
     keyboard: Keyboard,
+    /// Keys after a row move wait a frame ([`crate::key_order`]).
+    key_order: crate::key_order::KeyOrder,
     last_modifiers: egui::Modifiers,
     had_focus: bool,
-    dock: DockState<Tab>,
-    /// Keeps each column of panels sized as its QVBoxLayout would.
-    column_fit: crate::dock::ColumnFit,
-    status_bar_fit: crate::dock::HeightFit,
-    data: MockData,
+    /// The panels, laid out as `rebuildLayout` lays them out.
+    dock: dock::PanelDock,
+    /// The window's minimum size from the layout (`QMainWindow`'s
+    /// `minimumSizeHint`), and the one the window was last given.
+    min_size: egui::Vec2,
+    sent_min_size: Option<egui::Vec2>,
+    /// Qt's own cursor pictures and WM_CLASS on the native window.
+    native_cursors: crate::native_cursor::NativeCursors,
+    /// The layout rows the panels' Size Mode / Anchor / Move / Span entries read.
+    layout_menu_rows: crate::panel_menu::LayoutMenuRows,
+    /// Where every panel was last drawn.
+    places: Vec<(Tab, egui::Rect)>,
+    /// What a dock cell adds to a panel's height, as last drawn.
+    chrome: crate::dock::Chrome,
+    /// The panels' collapsed states the dock was last built with.
+    dock_collapsed: Vec<(&'static str, bool)>,
     started: Instant,
     start_commands: Vec<Command>,
-    selected: Option<usize>,
     hosted: HostedPanels,
+    /// The File menu's Open Recent submenu was open last frame: it reads
+    /// the list again only when it opens (`openRecentMenuHovered`).
+    recent_menu_open: bool,
+    recent_menu_seen: bool,
     /// `constrainToScreen` (#50).
     screen: crate::window::ScreenClamp,
     /// The screen height the dock's panel heights were fitted to.
@@ -85,6 +118,15 @@ pub struct CasparApp {
     /// What's New has still to be offered, [`WHATS_NEW_AFTER`] after start.
     whats_new_pending: bool,
     show_settings: bool,
+    /// The widget that had the keys when the last frame ended. egui drops
+    /// the focus on Esc before the frame's keys are read; an Esc a shortcut
+    /// takes gives it back ([`Self::handle_keys`]).
+    last_focus: Option<egui::Id>,
+    /// A modal dialog was up when the last frame's keys were read.
+    was_modal: bool,
+    /// The shortcut context the last frame's keys were read in.
+    #[cfg(test)]
+    last_context: Option<shortcuts::map::Context>,
     styled: Option<(theme::Theme, f32, Option<theme::Palette>)>,
     /// The theme and section line the Library was last painted for.
     library_styled: Option<(theme::Theme, String)>,
@@ -105,22 +147,27 @@ pub struct CasparApp {
     menu_enabled: BTreeMap<Command, bool>,
     /// The startup line and, when asked for, the per-frame record.
     frame_stats: crate::frame_stats::FrameStats,
-    /// The rundowns' revision the remote trigger subscriptions were last
-    /// brought up to date with.
-    remote_synced: Option<u64>,
     /// The performance gates' first-frame hook ([`crate::perf`]).
     first_frame: crate::perf::FirstFrame,
+    /// The cold-start gate's servers-connected and Library-listed marks.
+    milestones: crate::perf::Milestones,
     /// The title last given to the window.
     window_title: Option<String>,
     /// Asks for a frame when the core has something for the window.
     waker: crate::repaint::RepaintWaker,
     /// The packaged-build smoke test's quit hook, when its variable is set.
     smoke: Option<crate::smoke::Smoke>,
+    /// The rows' server names and which were connected, last frame.
+    connections_seen: ConnectionsSeen,
+    /// The visual sweep harness's area hook, when its variable is set.
+    visual_areas: Option<crate::visual_areas::VisualAreas>,
     /// Menu entries whose text changed since the menus were built
     /// (`QAction::setText`): Undo and Redo name their step.
     menu_labels: BTreeMap<Command, String>,
     /// The menu bar title that was open or hovered on the last frame.
     lit_title: Option<usize>,
+    /// The menu bar by keyboard: the Alt tap and the bar's keys.
+    menu_keys: crate::menu_keys::MenuKeys,
     /// Open, save, auto-save, recovery and the unsaved-changes prompts.
     files: RundownFiles<caspar_rundown_tabs::TabId>,
     /// The file state of every rundown tab.
@@ -130,6 +177,11 @@ pub struct CasparApp {
     /// Events the rundown tabs fired themselves and will hear back on the
     /// bus; they have acted on them already.
     rundown_echo: std::collections::VecDeque<caspar_core::events::Event>,
+    /// The rundown rows the remote-trigger subscriptions were last made
+    /// for ([`CoreRundownVm::rows_generation`](crate::rundown_vm::CoreRundownVm::rows_generation)):
+    /// walking every row of every tab each frame cost a large show
+    /// milliseconds a frame.
+    remote_synced: Option<u64>,
     /// Save as Preset...: the name dialog.
     preset_dialog: caspar_panel_library::PresetDialog,
     dialogs: Box<dyn FileDialogs>,
@@ -197,16 +249,22 @@ fn screen_height(screen: &mut crate::window::ScreenClamp) -> i32 {
         .map_or(ASSUMED_SCREEN_HEIGHT, |h| h.round() as i32)
 }
 
-fn build_dock(
-    config: &Config,
-    height: f32,
-    available_height: i32,
-) -> (DockState<Tab>, dock::ColumnFit) {
-    let layout = layout::build(config, &Panels::new(config), available_height);
-    (
-        dock::to_dock_state(&dock::plan(&layout, height)),
-        dock::ColumnFit::new(&layout),
-    )
+fn build_dock(config: &Config, available_height: i32) -> dock::PanelDock {
+    dock::PanelDock::new(layout::build(
+        config,
+        &Panels::new(config),
+        available_height,
+    ))
+}
+
+/// The window's minimum size for the layout `dock` holds
+/// ([`crate::window_chrome::min_window_size`]).
+fn min_size_for(config: &Config, dock: &dock::PanelDock) -> egui::Vec2 {
+    // ClockSettings::from_config's reading of ClockDualMode/ClockStacked.
+    let dual = config.get("ClockDualMode");
+    let clock_side_by_side =
+        (dual.is_empty() || dual == "true") && config.get("ClockStacked") != "true";
+    crate::window_chrome::min_window_size(dock.layout(), clock_side_by_side)
 }
 
 /// How long after start a different screen height still re-fits the layout
@@ -218,8 +276,28 @@ impl CasparApp {
     /// window's screen, then `constrainToScreen`.
     fn rebuild_dock(&mut self, height: f32) {
         self.fitted_to = screen_height(&mut self.screen);
-        (self.dock, self.column_fit) = build_dock(&self.shell.config, height, self.fitted_to);
+        let _ = height;
+        // What the panels reported about themselves stays: they report it
+        // again only when it changes.
+        let overrides = std::mem::take(&mut self.dock.overrides);
+        self.dock = build_dock(&self.shell.config, self.fitted_to);
+        self.dock.overrides.content = overrides.content;
+        self.dock.overrides.fixed = overrides.fixed;
+        self.min_size = min_size_for(&self.shell.config, &self.dock);
         self.screen.request();
+    }
+
+    /// What a dock cell adds to a panel's height over the C++ panel's
+    /// ([`crate::dock::Chrome::over`]), as last drawn. For tests and tools
+    /// that compare heights with the C++ client.
+    pub fn dock_chrome(&self) -> crate::dock::Chrome {
+        self.chrome
+    }
+
+    /// Where every panel is on screen, as last drawn: the dock's leaves.
+    /// For tests that check the layout the window shows.
+    pub fn panel_places(&self) -> Vec<(Tab, egui::Rect)> {
+        self.places.clone()
     }
 
     /// Builds the window from `options`.
@@ -228,12 +306,17 @@ impl CasparApp {
         let waker = crate::repaint::RepaintWaker::new(cc.egui_ctx.clone());
         waker.install();
         cc.egui_ctx.set_fonts(theme::fonts());
+        // ClearType like Qt on Windows, where the OpenGL context can blend it.
+        theme::cleartype::allow(cc.gl.as_deref());
+        if !options.no_system_emoji {
+            crate::emoji_font::install(&cc.egui_ctx);
+        }
         // The rundown's reference images are PNG, JPEG, BMP or GIF bytes.
         egui_extras::install_image_loaders(&cc.egui_ctx);
         let mut opened = None;
         let mut database_error = None;
         if let Some(source) = &options.database {
-            match Services::start(source) {
+            match Services::open(source) {
                 Ok(services) => opened = Some(services),
                 Err(error) => database_error = Some(error),
             }
@@ -257,7 +340,8 @@ impl CasparApp {
         let keyboard = Keyboard::new(&shell.config, &menus);
         let mut screen = crate::window::ScreenClamp::default();
         let fitted_to = screen_height(&mut screen);
-        let (dock, column_fit) = build_dock(&shell.config, 900.0, fitted_to);
+        let dock = build_dock(&shell.config, fitted_to);
+        let min_size = min_size_for(&shell.config, &dock);
         let mut hosted = HostedPanels::new(&shell.config, opened.as_ref(), options.safe_start);
         if let Some(services) = opened.as_mut() {
             // An OSC trigger takes the next frame now, not the next timed one.
@@ -299,13 +383,8 @@ impl CasparApp {
             cc.egui_ctx
                 .send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
         }
-        if let Some(started_at) = options.started_at {
-            log::debug!(
-                "Starting the client took {} ms, of which the window took {} ms",
-                started_at.elapsed().as_millis(),
-                window_clock.elapsed().as_millis()
-            );
-        }
+        // windowBuilt: the window's construction, before loadConfiguration.
+        let window_built = window_clock.elapsed();
         let files = RundownFiles::new(
             caspar_settings::paths::home_path(),
             opened.is_some(),
@@ -316,22 +395,36 @@ impl CasparApp {
             shell,
             menus,
             keyboard,
+            key_order: Default::default(),
             last_modifiers: egui::Modifiers::NONE,
             had_focus: true,
             dock,
-            column_fit,
-            status_bar_fit: crate::dock::HeightFit,
-            data: MockData::new(),
+            min_size,
+            sent_min_size: None,
+            native_cursors: crate::native_cursor::NativeCursors::install(cc),
+            layout_menu_rows: crate::panel_menu::LayoutMenuRows::default(),
+            places: Vec::new(),
+            chrome: crate::dock::Chrome::DEFAULT,
+            dock_collapsed: Vec::new(),
             started: Instant::now(),
-            start_commands: options.start_commands,
-            selected: None,
+            start_commands: {
+                let mut commands = options.start_commands;
+                commands.extend(crate::smoke::start_commands_from_env());
+                commands
+            },
             hosted,
+            recent_menu_open: false,
+            recent_menu_seen: false,
             screen,
             fitted_to,
             timed_locks: TimedLocks::new(),
             help,
             whats_new_pending: true,
             show_settings: false,
+            last_focus: None,
+            was_modal: false,
+            #[cfg(test)]
+            last_context: None,
             styled: None,
             library_styled: None,
             fullscreen,
@@ -345,9 +438,10 @@ impl CasparApp {
             shut_down: false,
             notices,
             menu_enabled: BTreeMap::new(),
-            frame_stats: crate::frame_stats::FrameStats::new(building.elapsed()),
+            frame_stats: crate::frame_stats::FrameStats::new(),
             remote_synced: None,
             first_frame: crate::perf::FirstFrame::from_env(building.elapsed()),
+            milestones: crate::perf::Milestones::from_env(),
             window_title: None,
             waker,
             files,
@@ -356,8 +450,11 @@ impl CasparApp {
             rundown_echo: std::collections::VecDeque::new(),
             preset_dialog: caspar_panel_library::PresetDialog::new(),
             smoke: crate::smoke::Smoke::from_env(),
+            connections_seen: ConnectionsSeen::default(),
+            visual_areas: crate::visual_areas::VisualAreas::from_env(),
             menu_labels: BTreeMap::new(),
             lit_title: None,
+            menu_keys: Default::default(),
             guard: crate::panel_guard::PanelGuard::new(),
             selection_menu: Default::default(),
             as_run_export: Default::default(),
@@ -366,6 +463,7 @@ impl CasparApp {
             panel_focus: Default::default(),
             key_record: KeyRecord::default(),
             dialogs: Box::new(NativeDialogs),
+            os_drags: Default::default(),
         };
         app.with_files(|files, tabs, store, _| {
             files.apply_settings(store, Instant::now());
@@ -377,6 +475,38 @@ impl CasparApp {
                 files.open(tabs, store, dialogs, &rundown)
             });
             app.hosted.rundown.model.focus_active_tree();
+            // The Inspector hears the open's selection now, before the
+            // servers are known, as the original's does.
+            let mut host = ShellHost {
+                shell: &mut app.shell,
+                services: app.services.as_ref(),
+                writes: Vec::new(),
+                servers: Vec::new(),
+                timed_locks: &mut app.timed_locks,
+                now: chrono::Utc::now(),
+                help: Some(&app.help),
+                server_downloads: Vec::new(),
+                server_configs: Vec::new(),
+                sheets: None,
+            };
+            app.hosted
+                .inspector
+                .follow_selection(&mut app.hosted.rundown.model, &mut host);
+        }
+        // Main.cpp after window.show(): the startup line, then the managers
+        // that connect the servers and open the OSC ports. In this order the
+        // log reads as the original's: the command line's rundown is opened
+        // before any server is known, and the first AMCP comes after the
+        // startup line.
+        if let Some(started_at) = options.started_at {
+            log::debug!(
+                "Starting the client took {} ms, of which the window took {} ms",
+                started_at.elapsed().as_millis(),
+                window_built.as_millis()
+            );
+        }
+        if let Some(services) = app.services.as_mut() {
+            services.start_servers();
         }
         app
     }
@@ -392,15 +522,39 @@ impl CasparApp {
             &mut dyn FileDialogs,
         ) -> R,
     ) -> R {
+        self.with_files_reading_fps(true, f)
+    }
+
+    /// [`with_files`](Self::with_files); `read_fps` false skips reading the
+    /// channel rates from the database, for the every-frame call (the
+    /// auto-save and recovery timers make no rows).
+    fn with_files_reading_fps<R>(
+        &mut self,
+        read_fps: bool,
+        f: impl FnOnce(
+            &mut RundownFiles<caspar_rundown_tabs::TabId>,
+            &mut WorkspaceTabs<'_>,
+            &dyn caspar_rundown_io::Store,
+            &mut dyn FileDialogs,
+        ) -> R,
+    ) -> R {
         let store: &dyn caspar_rundown_io::Store = match &self.services {
             Some(services) => &*services.core.database,
             None => &NoStore,
         };
-        if let Some(services) = &self.services {
+        if let Some(services) = self.services.as_ref().filter(|_| read_fps) {
             // The rows' frame rates, read when rundowns are opened, made or
             // reloaded.
             let table = channel_fps(&services.core.database);
             self.hosted.rundown.model.set_channel_fps(table);
+            let previews = services
+                .core
+                .database
+                .get_devices()
+                .into_iter()
+                .map(|d| (d.name, d.preview_channel))
+                .collect();
+            self.hosted.rundown.model.set_preview_channels(previews);
         }
         let mut tabs = WorkspaceTabs::new(&mut self.tab_files, &mut self.hosted.rundown.model);
         let result = f(&mut self.files, &mut tabs, store, self.dialogs.as_mut());
@@ -421,9 +575,7 @@ impl CasparApp {
         match command {
             Command::ImportPreset => {
                 // QDir::homePath(), with forward slashes.
-                let home = std::env::home_dir()
-                    .map(|h| h.to_string_lossy().replace('\\', "/"))
-                    .unwrap_or_default();
+                let home = caspar_settings::paths::home_path();
                 PresetHost.import(&mut self.hosted.library, self.dialogs.as_mut(), &home);
             }
             Command::ExportPreset => {
@@ -445,8 +597,9 @@ impl CasparApp {
                 self.hosted.rundown.model.focus_active_tree();
             }
             Command::OpenRecent(i) => {
-                // The list as the submenu last showed it.
-                if let Some(path) = self.data.recent.get(i).cloned() {
+                // The list as the submenu last showed it, read from the
+                // database when it opened.
+                if let Some(path) = self.files.recent().get(i).cloned() {
                     self.with_files(|files, tabs, store, dialogs| {
                         files.open(tabs, store, dialogs, &path)
                     });
@@ -455,11 +608,7 @@ impl CasparApp {
             }
             Command::ClearOpenRecent => {
                 // `clearOpenRecent`: the list lives in the database.
-                if let Some(services) = &self.services {
-                    services.core.database.delete_open_recent();
-                }
-                self.data.recent.clear();
-                self.with_files(|files, tabs, store, _| files.refresh_recent(tabs, store));
+                self.with_files(|files, tabs, store, _| files.clear_recent(tabs, store));
             }
             Command::Save | Command::SaveAs => {
                 let save_as = command == Command::SaveAs;
@@ -504,6 +653,9 @@ impl CasparApp {
     /// Open Recent in the rundown's own menu: the chosen path opens as
     /// File > Open Recent opens one.
     fn open_recent_from_rundown(&mut self) {
+        if self.hosted.rundown_vm_mut().take_recent_shown() {
+            self.refresh_recent();
+        }
         for path in self.hosted.rundown_vm_mut().take_recent_opens() {
             self.with_files(|files, tabs, store, dialogs| files.open(tabs, store, dialogs, &path));
             self.hosted.rundown.model.focus_active_tree();
@@ -593,8 +745,9 @@ impl CasparApp {
             }
         }
         self.restart_cancelled();
-        let next =
-            self.with_files(|files, tabs, store, _| files.frame(tabs, store, Instant::now()));
+        let next = self.with_files_reading_fps(false, |files, tabs, store, _| {
+            files.frame(tabs, store, Instant::now())
+        });
         if let Some(next) = next {
             ctx.request_repaint_after(next.saturating_duration_since(Instant::now()));
         }
@@ -603,8 +756,14 @@ impl CasparApp {
     /// The smoke test's quit file has appeared: say what is open and close
     /// the window the normal way ([`crate::smoke`]).
     fn smoke_test(&mut self, ctx: &egui::Context) {
-        if !self.smoke.as_mut().is_some_and(|s| s.due(ctx)) {
-            return;
+        match self.smoke.as_mut().and_then(|s| s.due(ctx)) {
+            None => return,
+            Some(crate::smoke::Step::Run(commands)) => {
+                // Run this frame, after the menu (see `ui`); closed next frame.
+                self.start_commands.extend(commands);
+                return;
+            }
+            Some(crate::smoke::Step::Close) => {}
         }
         let report = crate::smoke::Report {
             rundown: active_rundown_path(&mut self.hosted),
@@ -630,10 +789,10 @@ impl CasparApp {
         let vm = self.hosted.rundown_vm_mut();
         let remote = services.remote_triggers();
         // Every open rundown listens, in front or not.
-        // Only when the rundowns may have changed: at rest this walked
-        // every row of every tab on every frame.
-        if self.remote_synced != Some(vm.revision()) {
-            self.remote_synced = Some(vm.revision());
+        // Only when some tab's rows changed: at rest this walked every row
+        // of every tab on every frame.
+        if self.remote_synced != Some(vm.rows_generation()) {
+            self.remote_synced = Some(vm.rows_generation());
             remote.sync(
                 vm.tab_ids()
                     .into_iter()
@@ -831,55 +990,81 @@ impl CasparApp {
     /// before each frame and, while hidden, whenever a repaint is asked for;
     /// asks for one when the next item timer is due.
     fn playout(&mut self, ctx: &egui::Context) {
-        self.hosted.preview_redirect = self.shell.preview_mode || self.shell.preview_modifier_held;
+        self.hosted.preview_redirect = self.shell.preview_redirect();
+        self.hosted
+            .autostep_mode(self.shell.autostep, self.services.as_ref());
         if let Some(services) = self.services.as_mut() {
             services.pump();
+            crate::frame_stats::section("core-pump");
             let pulses = services
                 .gpi_updates()
                 .iter()
                 .any(|u| matches!(u, caspar_core::GpiUpdate::Pulse { .. }));
             if pulses {
+                let updates = services.gpi_updates().to_vec();
+                let services = &*services;
                 let host = crate::rundown_host::CoreRundownHost {
                     core: &services.core,
                     config: &self.shell.config,
                 };
-                let preview = self.shell.preview_mode || self.shell.preview_modifier_held;
-                let updates = services.gpi_updates();
-                // Every tab's rundown hears the box, as every
-                // `RundownTreeWidget` connects to `gpiTriggered`.
-                let vm = self.hosted.rundown_vm_mut();
-                vm.with_rundowns(|rundowns| {
-                    crate::gpi::ShellGpi::deliver(
-                        updates,
-                        rundowns.iter_mut().map(|r| &mut **r),
-                        &host,
-                        preview,
-                    )
-                });
-                vm.settle();
+                let preview = self.shell.preview_redirect();
+                self.hosted
+                    .gpi_pulses(Some(services), &updates, &host, preview);
             }
         }
+        // Time triggers, watch folders and the as-run log run on their
+        // clocks while hidden too; what they fire plays now.
+        crate::host::ops::OpsHost::background(
+            &mut self.hosted,
+            &self.shell.config,
+            self.services.as_ref(),
+            chrono::Local::now(),
+        );
+        self.hosted.ops_playout(self.services.as_ref());
         if let Some(services) = self.services.as_mut() {
-            // The rows' server and GPI icons follow the connections.
-            let names = self.hosted.rundown_vm_mut().device_names();
-            let servers = names
-                .into_iter()
-                .filter(|name| {
-                    services
-                        .core
-                        .devices
-                        .device_by_name(name)
-                        .is_some_and(|d| d.is_connected())
-                })
-                .collect();
+            // The rows' server and GPI icons follow the connections. The
+            // names the rows use are walked again only when some tab's rows
+            // changed (every row of a large show each frame cost
+            // milliseconds), and the set handed over only when a server or
+            // the box came or went: at rest this allocates nothing.
+            let vm = self.hosted.rundown_vm_mut();
+            let cache = &mut self.connections_seen;
+            if cache.revision != Some(vm.rows_generation()) {
+                cache.revision = Some(vm.rows_generation());
+                cache.names = vm.device_names().into_iter().collect();
+                cache.flags.clear();
+                // Told again after every rebuild, as before.
+                cache.gpi = None;
+            }
+            let mut changed = cache.flags.len() != cache.names.len();
+            cache.flags.resize(cache.names.len(), false);
+            for (name, flag) in cache.names.iter().zip(cache.flags.iter_mut()) {
+                let up = services
+                    .core
+                    .devices
+                    .device_by_name(name)
+                    .is_some_and(|d| d.is_connected());
+                changed |= *flag != up;
+                *flag = up;
+            }
             let gpi = services.gpi().is_some_and(|g| g.is_connected());
-            self.hosted
-                .rundown_vm_mut()
-                .set_connections(crate::rundown_vm::Connections { servers, gpi });
+            changed |= cache.gpi != Some(gpi);
+            if changed {
+                cache.gpi = Some(gpi);
+                let servers = cache
+                    .names
+                    .iter()
+                    .zip(&cache.flags)
+                    .filter(|(_, up)| **up)
+                    .map(|(name, _)| name.clone())
+                    .collect();
+                vm.set_connections(crate::rundown_vm::Connections { servers, gpi });
+            }
         }
         if let Some(tab) = self.hosted.rundown_vm_mut().take_focus() {
             caspar_panel_rundown::panel::focus_tree(ctx, caspar_panel_rundown::model::TabId(tab.0));
         }
+        crate::frame_stats::section("gpi-connections");
         // OSC triggers before the frame's drawing, so what they play goes out
         // first (work item 190), and also while the window is hidden.
         self.remote_triggers();
@@ -922,6 +1107,47 @@ impl CasparApp {
             ctx.request_repaint_after(next - up);
         }
         self.notices = later;
+    }
+
+    /// Has the rundown auto-save timer fire on the next frame, as if its
+    /// interval had just passed (the stress run's auto-save phase).
+    pub fn auto_save_soon(&mut self) {
+        self.files.auto_save_soon(Instant::now());
+    }
+
+    /// Whether an auto-save tick is still copying or writing.
+    pub fn auto_save_busy(&self) -> bool {
+        self.files.auto_save_running()
+    }
+
+    /// Whether the "Recover Rundowns" box is up.
+    pub fn recovery_offered(&self) -> bool {
+        matches!(
+            self.files.dialog(),
+            Some(crate::host::rundown_file::Dialog::Recovery(_))
+        )
+    }
+
+    /// Answers the "Recover Rundowns" box with Open, as the operator's click
+    /// does (the stress run's recovery check). Returns false when the box is
+    /// not up.
+    pub fn recover_auto_saves(&mut self) -> bool {
+        if !self.recovery_offered() {
+            return false;
+        }
+        let reply =
+            crate::host::rundown_file::Reply::Recovery(caspar_rundown_io::RecoveryChoice::Open);
+        self.with_files(|files, tabs, store, dialogs| {
+            files.answer(reply, tabs, store, dialogs);
+        });
+        true
+    }
+
+    /// File > Open with `path` chosen in the dialog (or Open Recent's
+    /// entry), for harnesses that drive the window from outside
+    /// (`examples/stress_show.rs`).
+    pub fn open_rundown_file(&mut self, path: &str) {
+        self.with_files(|files, tabs, store, dialogs| files.open(tabs, store, dialogs, path));
     }
 
     /// Runs `command` in the next frame, as if it were picked from the menu
@@ -972,9 +1198,7 @@ impl CasparApp {
         };
         let tabs: Vec<(Tab, String)> = self
             .dock
-            .iter_all_tabs()
-            .map(|(_, tab)| tab.clone())
-            .collect::<Vec<_>>()
+            .tabs()
             .into_iter()
             .map(|tab| {
                 let title = tab_title(&tab, &mut self.hosted);
@@ -987,11 +1211,9 @@ impl CasparApp {
         let Some(name) = self.panel_focus.step(&names, step, focused) else {
             return;
         };
-        if let Some((tab, _)) = tabs.iter().find(|(_, t)| t == name) {
-            if let Some(path) = self.dock.find_tab(tab) {
-                let _ = self.dock.set_active_tab(path);
-            }
-        }
+        // Every panel is its own tab widget's only page, so it is always
+        // in front; the region marker takes the focus.
+        let _ = name;
         ctx.request_repaint();
     }
 
@@ -1109,6 +1331,15 @@ impl CasparApp {
             theme::apply(ctx, wanted.0, wanted.1);
             self.styled = Some(wanted);
         }
+        // Qt stops hinting once any screen is scaled (docs/visual/text.md).
+        let native = ctx.input(|i| i.viewport().native_pixels_per_point.unwrap_or(1.0));
+        let high_dpi = self
+            .screen
+            .high_dpi_scaling()
+            .unwrap_or((native - 1.0).abs() > f32::EPSILON);
+        theme::set_font_hinting(ctx, theme::font_hinting(high_dpi));
+        // Qt on Windows lays text out with GDI (whole-pixel advances) until then.
+        theme::set_whole_pixel_advances(theme::whole_pixel_advances(high_dpi));
         let library = (
             self.shell.theme,
             self.shell.appearance.library_section_line.clone(),
@@ -1185,6 +1416,20 @@ impl CasparApp {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(self.fullscreen));
             }
             Effect::RebuildLayout => {
+                // View > Simple Mode is stored, as the C++ menu action stores
+                // it, so the next start (in either client) opens in the mode
+                // it was left in.
+                if command == Command::SimpleMode {
+                    if let Some(services) = &self.services {
+                        services.core.database.update_configuration(
+                            &caspar_db::ConfigurationModel::new(
+                                0,
+                                "SimpleMode",
+                                self.shell.config.get("SimpleMode"),
+                            ),
+                        );
+                    }
+                }
                 let height = ctx.content_rect().height();
                 self.rebuild_dock(height);
             }
@@ -1207,6 +1452,15 @@ impl CasparApp {
     /// the focused field, the shortcut map, the window's filter, the widget.
     /// Keys a shortcut took are removed, so no widget sees them as well.
     fn handle_keys(&mut self, ctx: &egui::Context) {
+        // What the rundowns' selection reads as Qt's selection model reads
+        // `keyboardModifiers()`, for every key and click of this frame.
+        let held = ctx.input(|i| caspar_rundown::Held {
+            ctrl: i.modifiers.command,
+            shift: i.modifiers.shift,
+        });
+        if self.hosted.rundown.model.held() != held {
+            self.hosted.rundown.model.set_held(held);
+        }
         // `InspectorUndo`'s `ShortcutOverride` filter: Ctrl+Z / Ctrl+Y first
         // records the Inspector edit in progress. Then Undo and Redo are
         // switched as the stack is now (the panels may have changed it after
@@ -1223,24 +1477,51 @@ impl CasparApp {
         }
         self.had_focus = focused;
 
+        // A modal box shadows the main window: Qt's `tryModalHelper` then
+        // refuses even its application shortcuts, so Esc answers the box and
+        // is never the panic clear's press. Modal here is every egui modal
+        // (`caspar_common::dialog::MessageBox`, the window's own prompts, the
+        // input dialogs; egui knows the top one from the last frame, the
+        // frame the box was drawn in before this key arrived), and every
+        // dialog the original `exec()`s that is drawn as a plain window: the
+        // rundown files' Close/Quit/Recover/warning boxes, Settings (with a
+        // database and without), Help/About/What's New/Update/Bug Report and
+        // the help menu's server dialogs, Open Rundown from Repository and
+        // the As-Run export; and the panels' own `exec()` dialogs, which say
+        // so with `caspar_common::dialog::mark_exec` (the Inspector's
+        // key/value dialog).
+        let modal_open = self.modal_open(ctx);
+        // `WindowDeactivate` (MainWindow::eventFilter): a box coming up
+        // deactivates the main window, which drops a held release hotkey.
+        if modal_open && !self.was_modal {
+            let effects = self.keyboard.focus_lost();
+            self.apply_key_effects(ctx, effects);
+        }
+        self.was_modal = modal_open;
+        // An open menu takes Esc, the arrows and Enter itself (QMenu accepts
+        // their `ShortcutOverride`), so no shortcut sees them.
+        let popup_open = egui::Popup::is_any_open(ctx);
+        // A modeless dialog (Find and Replace, Check Before Going Live,
+        // Rundown Versions; `show()`n in the original) with the keys is the
+        // active window: the main window's window shortcuts stop, the
+        // application ones (the panic clear) still run.
+        let modeless_active = caspar_common::dialog::modeless_active(ctx);
+        // The search bar is never hidden while the rundown is in the window
+        // (in the original either), so its Esc (a window shortcut) is live
+        // whenever the main window is: with the panic clear on, Esc in the
+        // main window is ambiguous and does nothing (difference
+        // ui/panic-double-esc-esc-does-nothing). In Simple Mode the rundown
+        // and its bar are hidden, and Esc is the panic's alone.
+        let search_visible = caspar_panel_rundown::panel::search_bar_shown(ctx);
         let situation = Situation {
             context: shortcuts::map::Context {
-                // A modal dialog is its own window in Qt: the main window's
-                // shortcuts stop while it is up. Settings on the database is
-                // the services' dialog, not `show_settings` (found by
-                // tests/keys.rs: F2 played from behind Settings).
                 main_window_active: focused
-                    && !self.show_settings
-                    && !self.services.as_ref().is_some_and(Services::settings_open)
-                    && self.window_prompt.is_none()
-                    && !self.preset_dialog.is_open()
-                    && !self.help.any_open()
-                    && !self.repository.dialog_open()
-                    && !self.files.dialog_open()
-                    && !self.as_run_export.is_open()
-                    && !egui::Popup::is_any_open(ctx),
-                application_active: focused,
-                search_visible: false,
+                    && !modal_open
+                    && !popup_open
+                    && !modeless_active
+                    && !self.menu_keys.active(),
+                application_active: focused && !modal_open,
+                search_visible,
             },
             // egui says only that a text field has the keys, not which kind.
             // A text field has the keys; the rundown tree, which also takes
@@ -1253,6 +1534,10 @@ impl CasparApp {
             split_view: false,
             now_ms: self.started.elapsed().as_millis() as u64,
         };
+        #[cfg(test)]
+        {
+            self.last_context = Some(situation.context);
+        }
         // eframe sends Ctrl+X/C/V as Cut, Copy and Paste with no key press;
         // outside a text field they are the keys the rundown and the
         // shortcut map read (found by tests/keys.rs: the rundown's Ctrl+C
@@ -1267,6 +1552,22 @@ impl CasparApp {
         let mut taken = vec![false; events.len()];
         let mut effects = Vec::new();
         for (index, event) in events.iter().enumerate() {
+            if popup_open
+                && matches!(
+                    event,
+                    egui::Event::Key {
+                        key: egui::Key::Escape
+                            | egui::Key::Enter
+                            | egui::Key::ArrowUp
+                            | egui::Key::ArrowDown
+                            | egui::Key::ArrowLeft
+                            | egui::Key::ArrowRight,
+                        ..
+                    }
+                )
+            {
+                continue;
+            }
             let key_events =
                 shortcuts::key_events(std::slice::from_ref(event), &mut self.last_modifiers);
             // The last one is the event's own key; any before it are the
@@ -1290,6 +1591,37 @@ impl CasparApp {
                 }
                 effects.extend(out);
             }
+        }
+        // An Esc a shortcut took (the ambiguous Esc with the panic clear on,
+        // the panic's own press) leaves the focus where it was in Qt. egui
+        // dropped it on Esc before these keys were read, so it is given back;
+        // `hideSearch` moves it to the tree itself.
+        let esc_eaten = events.iter().zip(&taken).any(|(event, taken)| {
+            *taken
+                && matches!(
+                    event,
+                    egui::Event::Key {
+                        key: egui::Key::Escape,
+                        pressed: true,
+                        ..
+                    }
+                )
+        });
+        let restore = self
+            .last_focus
+            .filter(|&id| esc_eaten && !ctx.memory(|m| m.has_focus(id)));
+        if let Some(id) = restore.filter(|_| {
+            !effects.iter().any(|e| {
+                matches!(
+                    e,
+                    shortcuts::Effect::Run {
+                        action: Action::HideSearch,
+                        ..
+                    }
+                )
+            })
+        }) {
+            ctx.memory_mut(|m| m.request_focus(id));
         }
         if taken.iter().any(|t| *t) {
             ctx.input_mut(|i| {
@@ -1350,9 +1682,7 @@ impl CasparApp {
                 shortcuts::Effect::Run {
                     action: Action::ShowSearch,
                     ..
-                } => ctx.memory_mut(|m| {
-                    m.request_focus(caspar_panel_rundown::panel::search_field_id())
-                }),
+                } => caspar_panel_rundown::panel::show_search(ctx),
                 shortcuts::Effect::Run { action, .. } => {
                     crate::host::commands::run_action(action, &mut self.hosted, ctx);
                 }
@@ -1374,29 +1704,12 @@ impl CasparApp {
     fn panic(&mut self) {
         let now = self.started.elapsed().as_millis() as u64;
         // With a database the device manager holds the servers and the
-        // locks, and the CLEARs go to the servers.
-        let cleared = if let Some(services) = self.services.as_ref() {
-            crate::panic::panic_clear_all(&mut self.shell, now, &services.core)
+        // locks, and the CLEARs go to the servers. Without one there are no
+        // servers: the first Esc still arms, the second clears nothing.
+        if let Some(services) = self.services.as_ref() {
+            crate::panic::panic_clear_all(&mut self.shell, now, &services.core);
         } else {
-            let targets: Vec<PanicTarget> = self
-                .data
-                .servers
-                .iter()
-                .map(|s| PanicTarget {
-                    name: s.name.to_string(),
-                    connected: s.connected,
-                    channels: s.channels,
-                })
-                .collect();
-            let locked = self.shell.locked.clone();
-            self.shell.panic(now, &targets, &|server, channel| {
-                crate::shell::locked_in(&locked, server, channel)
-            })
-        };
-        for (server, channel) in cleared {
-            self.data
-                .activity
-                .push(format!("CLEAR {channel} on {server}"));
+            self.shell.panic(now, &[], &|_, _| false);
         }
     }
 
@@ -1413,27 +1726,31 @@ impl CasparApp {
                     chrome.separator(ui);
                 }
                 Entry::Submenu { label, entries } => {
-                    ui.menu_button(*label, |ui| self.menu_entries(ui, chrome, entries, fired));
+                    let button =
+                        ui.menu_button(*label, |ui| self.menu_entries(ui, chrome, entries, fired));
+                    self.menu_keys.submenu_button(button.response.id);
                 }
                 Entry::OpenRecent => {
-                    ui.menu_button("Open Recent Rundown", |ui| {
-                        // `openRecentMenuHovered`: the list is read again each
-                        // time the submenu shows.
-                        if let Some(services) = &self.services {
-                            self.data.recent = services.core.database.get_open_recent();
+                    let button = ui.menu_button("Open Recent Rundown", |ui| {
+                        // `openRecentMenuHovered`: the list is read from the
+                        // database again each time the submenu shows.
+                        if !self.recent_menu_open {
+                            self.refresh_recent();
                         }
-                        for (i, path) in self.data.recent.iter().enumerate() {
+                        self.recent_menu_seen = true;
+                        for (i, path) in self.files.recent().iter().enumerate() {
                             if ui.button(path).clicked() {
                                 fired.push(Command::OpenRecent(i));
                             }
                         }
-                        if !self.data.recent.is_empty() {
+                        if !self.files.recent().is_empty() {
                             chrome.separator(ui);
                             if ui.button("Clear Menu").clicked() {
                                 fired.push(Command::ClearOpenRecent);
                             }
                         }
                     });
+                    self.menu_keys.submenu_button(button.response.id);
                 }
                 Entry::Action {
                     label,
@@ -1494,8 +1811,21 @@ impl CasparApp {
         }
     }
 
+    /// `refreshOpenRecent` / `openRecentMenuHovered`: the recent rundowns
+    /// from the database (none without one), into the File menu's list and
+    /// every rundown panel's menu.
+    fn refresh_recent(&mut self) {
+        let store: &dyn caspar_rundown_io::Store = match &self.services {
+            Some(services) => &*services.core.database,
+            None => &NoStore,
+        };
+        let mut tabs = WorkspaceTabs::new(&mut self.tab_files, &mut self.hosted.rundown.model);
+        self.files.refresh_recent(&mut tabs, store);
+    }
+
     fn menu_bar(&mut self, ui: &mut Ui) -> Vec<Command> {
         let mut fired = Vec::new();
+        self.recent_menu_seen = false;
         let menus = self.menus.clone();
         let chrome = MenuChrome::of(self.shell.theme, &self.shell.theme.effective_palette());
         chrome.paint_bar_line(ui, ui.max_rect());
@@ -1504,36 +1834,43 @@ impl CasparApp {
         let config = egui::containers::menu::MenuConfig::new()
             .style(move |style: &mut egui::Style| menu_style.apply_menu(style));
         let mut lit = None;
+        let mut titles = Vec::with_capacity(menus.len());
+        self.menu_keys.before_bar(ui.ctx());
+        let keyboard = self.menu_keys.highlighted();
         egui::MenuBar::new()
             .config(config)
             .style(move |style: &mut egui::Style| bar_style.apply_bar(style))
             .ui(ui, |ui| {
                 for (index, menu) in menus.iter().enumerate() {
-                    let (now, _) =
-                        chrome.title(ui, menu.title, self.lit_title == Some(index), |ui| {
-                            // `editMenu` `aboutToShow` -> `InspectorUndo::commit`:
-                            // the Undo the menu offers is the edit in progress.
-                            if menu.entries.iter().any(|e| {
-                                matches!(
-                                    e,
-                                    Entry::Action {
-                                        command: Command::Undo,
-                                        ..
-                                    }
-                                )
-                            }) {
-                                crate::host::undo::about_to_show_edit_menu(
-                                    &mut self.hosted.rundown.model,
-                                );
-                                self.follow_undo();
-                            }
-                            self.menu_entries(ui, &chrome, &menu.entries, &mut fired);
-                        });
+                    let highlighted = self.lit_title == Some(index) || keyboard == Some(index);
+                    let (now, _, id) = chrome.title(ui, menu.title, highlighted, |ui| {
+                        // `editMenu` `aboutToShow` -> `InspectorUndo::commit`:
+                        // the Undo the menu offers is the edit in progress.
+                        if menu.entries.iter().any(|e| {
+                            matches!(
+                                e,
+                                Entry::Action {
+                                    command: Command::Undo,
+                                    ..
+                                }
+                            )
+                        }) {
+                            crate::host::undo::about_to_show_edit_menu(
+                                &mut self.hosted.rundown.model,
+                            );
+                            self.follow_undo();
+                        }
+                        self.menu_entries(ui, &chrome, &menu.entries, &mut fired);
+                    });
+                    titles.push(id);
                     if now {
                         lit = Some(index);
                     }
                 }
             });
+        self.recent_menu_open = self.recent_menu_seen;
+        self.menu_keys
+            .after_bar(ui.ctx(), titles, !fired.is_empty());
         if lit != self.lit_title {
             self.lit_title = lit;
             ui.ctx().request_repaint();
@@ -1541,8 +1878,8 @@ impl CasparApp {
         fired
     }
 
-    /// The servers the status panel lists: the running client's, or mock
-    /// data without a database.
+    /// The servers the status panel lists: the running client's; none
+    /// without a database.
     fn server_infos(&self) -> Vec<caspar_panel_status::server_status::ServerInfo> {
         if let Some(services) = &self.services {
             return services
@@ -1556,16 +1893,7 @@ impl CasparApp {
                 })
                 .collect();
         }
-        self.data
-            .servers
-            .iter()
-            .map(|s| caspar_panel_status::server_status::ServerInfo {
-                name: s.name.to_string(),
-                channels: s.channels,
-                connected: s.connected,
-                version: s.version.to_string(),
-            })
-            .collect()
+        Vec::new()
     }
 
     /// `updateReleaseHint`'s banner, while a release hotkey is held.
@@ -1698,11 +2026,15 @@ impl CasparApp {
         crate::frame_stats::mark("sheets-dialogs");
         self.window_prompts(ctx);
         if let Some(day) = self.as_run_export.ui(ctx) {
-            let home = std::env::home_dir().unwrap_or_default();
+            let home = std::path::PathBuf::from(caspar_settings::paths::home_path());
             let saved = self.as_run_export.save(&day, &home, |suggested| {
-                let mut dialog = rfd::FileDialog::new()
-                    .set_title(crate::host::as_run_export::TITLE)
-                    .add_filter("CSV files", &["csv"]);
+                let mut dialog =
+                    rfd::FileDialog::new().set_title(crate::host::as_run_export::TITLE);
+                for (name, extensions) in
+                    crate::settings_host::qt_filters(crate::host::as_run_export::FILTER)
+                {
+                    dialog = dialog.add_filter(name, &extensions);
+                }
                 if let Some(name) = suggested.file_name() {
                     dialog = dialog.set_file_name(name.to_string_lossy());
                 }
@@ -1835,71 +2167,101 @@ fn menu_shortcut_text(ui: &Ui, text: &str) -> String {
 
 struct Viewer<'a> {
     cx: PanelContext<'a>,
-    /// The dock's style, for where a tab's bar is.
-    dock_style: &'a egui_dock::Style,
+    /// The panels' frames.
+    style: &'a dock::FrameStyle,
     compact: bool,
     guard: &'a mut crate::panel_guard::PanelGuard,
     focus: &'a mut crate::a11y::PanelFocus,
     /// What the panels that size to their content drew this frame
-    /// (`dock::sizes_to_content`): id and body height.
+    /// (`dock::sizes_to_content`): id and page height.
     content_heights: Vec<(String, f32)>,
 }
 
-/// What a dock tab is called: on its tab, and to a screen reader.
+/// The Appearance header colours for a panel in [`dock::OWN_TAB_WIDGET`]
+/// (it draws its tab bar with `caspar_common::panel_tabs`); none for the
+/// others, whose title tab the dock paints with [`Viewer::tab_look`]. The
+/// high-contrast palette keeps the theme's marking, as `tab_look` does.
+fn own_tab_widget_header(
+    tab: &Tab,
+    cx: &PanelContext<'_>,
+) -> caspar_common::panel_tabs::HeaderColors {
+    let Tab::Panel(id) = tab else {
+        return Default::default();
+    };
+    let shell = &cx.host.shell;
+    if !dock::OWN_TAB_WIDGET.contains(&id.as_str()) || shell.theme.effective_palette().high_contrast
+    {
+        return Default::default();
+    }
+    let colors = shell.appearance.header(HeaderOwner::Panel(id));
+    caspar_common::panel_tabs::HeaderColors {
+        line: colors.line.map(|c| c.to_color32()),
+        block: colors.block.map(|c| c.to_color32()),
+        text: colors.text.map(|c| c.to_color32()),
+        own_block: shell.appearance.block_is_panels_own(id),
+    }
+}
+
+/// What a panel's tab is called: on its tab, and to a screen reader.
 fn tab_title(tab: &Tab, hosted: &mut HostedPanels) -> String {
     match tab {
         Tab::Panel(id) => panel_registry::display_name(id).to_string(),
         Tab::Rundown => rundown_title(hosted),
         Tab::SimpleMode => "Simple Mode".to_string(),
-        Tab::EmptyColumn(_) | Tab::Spacer(_) => String::new(),
     }
 }
 
-impl TabViewer for Viewer<'_> {
-    type Tab = Tab;
-
-    fn id(&mut self, tab: &mut Tab) -> egui::Id {
-        egui::Id::unique(tab.clone())
-    }
-
-    fn title(&mut self, tab: &mut Tab) -> egui::WidgetText {
-        tab_title(tab, self.cx.hosted).into()
-    }
-
-    fn ui(&mut self, ui: &mut Ui, tab: &mut Tab) {
-        let (key, name) = match tab {
-            Tab::Panel(id) => (id.clone(), panel_registry::display_name(id).to_string()),
-            Tab::Rundown => ("Rundown".to_string(), "Rundown".to_string()),
-            Tab::SimpleMode => ("SimpleMode".to_string(), "Simple Mode".to_string()),
-            Tab::EmptyColumn(_) | Tab::Spacer(_) => return,
+impl Viewer<'_> {
+    /// One panel in its `QTabWidget` frame.
+    fn panel(&mut self, ui: &mut Ui, tab: &Tab, frame: &dock::PanelFrame) {
+        let key = tab.key().to_string();
+        let name = match tab {
+            Tab::Panel(id) => panel_registry::display_name(id).to_string(),
+            Tab::Rundown => "Rundown".to_string(),
+            Tab::SimpleMode => "Simple Mode".to_string(),
         };
         let title = tab_title(tab, self.cx.hosted);
+        let look = self.tab_look(tab);
+        frame.paint(
+            ui,
+            egui::Id::unique(("caspar-panel-tab", key.as_str())),
+            &title,
+            self.style,
+            look,
+        );
+        let mut page = frame.page_ui(ui, egui::Id::unique(("caspar-panel", key.as_str())));
+        let ui = &mut page;
         let Viewer {
             cx,
-            dock_style,
             compact,
             guard,
             focus,
             content_heights,
+            ..
         } = self;
         let content_top = ui.min_rect().top();
-        let bar = panels::tab_bar_above(ui, dock_style);
         // Each panel is a named region; Ctrl+F6 lands here (item 120).
         focus.region(ui, &title);
         let _timed = crate::frame_stats::PanelTimer::start(&key);
         // A panic in a panel is caught here: the panel shows the error and
         // the rest of the client, playout included, carries on (#105).
-        caspar_panel_status::style::in_tab(ui, bar, |ui| {
-            guard.show(ui, &key, &name, |ui| match tab {
-                Tab::Panel(id) => match PanelKind::from_id(id) {
-                    Some(kind) => panels::draw(kind, ui, cx),
-                    None => {
-                        ui.label(format!("{id}: no such panel"));
-                    }
-                },
-                Tab::Rundown => panels::rundown(ui, cx, *compact),
-                Tab::SimpleMode => panels::simple_mode(ui, cx),
-                Tab::EmptyColumn(_) | Tab::Spacer(_) => {}
+        // A panel that draws its own tab widget gets the Appearance header
+        // colours for its tab bar (`WidgetHeaderCSS` reaches every
+        // QTabWidget).
+        let header = own_tab_widget_header(tab, cx);
+        let ctx = ui.ctx().clone();
+        caspar_common::panel_tabs::with_header(&ctx, header, || {
+            caspar_panel_status::style::in_tab(ui, frame.bar, |ui| {
+                guard.show(ui, &key, &name, |ui| match tab {
+                    Tab::Panel(id) => match PanelKind::from_id(id) {
+                        Some(kind) => panels::draw(kind, ui, cx),
+                        None => {
+                            ui.label(format!("{id}: no such panel"));
+                        }
+                    },
+                    Tab::Rundown => panels::rundown(ui, cx, *compact),
+                    Tab::SimpleMode => panels::simple_mode(ui, cx),
+                })
             })
         });
         if crate::dock::sizes_to_content(&key) {
@@ -1907,79 +2269,75 @@ impl TabViewer for Viewer<'_> {
         }
     }
 
-    fn is_closeable(&self, _tab: &Tab) -> bool {
-        // Panels are placed by the layout editor, not closed from their tab.
-        false
-    }
-
-    fn tab_style_override(&self, tab: &Tab, global: &TabStyle) -> Option<TabStyle> {
+    /// The title tab's colours: the theme's, the panel's own tab fill
+    /// (`#tabWidgetClock QTabBar::tab`), the Appearance header colours.
+    fn tab_look(&self, tab: &Tab) -> dock::TabLook {
+        let mut look = self.style.tab;
         let owner = match tab {
             Tab::Panel(id) => HeaderOwner::Panel(id),
             Tab::Rundown => HeaderOwner::Rundown,
-            _ => return None,
+            Tab::SimpleMode => return look,
         };
         let colors = self.cx.host.shell.appearance.header(owner);
-        let id = match tab {
-            Tab::Panel(id) => id.as_str(),
-            _ => "Rundown",
-        };
         // Flat's single-tab panels show their title as plain text over the
         // panel (`#tabWidgetClock QTabBar::tab { transparent }`), not in a
         // blue tab. The high-contrast palette keeps every tab marked.
         let theme = self.cx.host.shell.theme;
-        let own_fill = theme
-            .panel_tab_fill(id)
-            .filter(|_| !theme.effective_palette().high_contrast);
-        if colors == Default::default() && own_fill.is_none() {
-            return None;
-        }
-        let mut style = global.clone();
-        if let Some(fill) = own_fill {
-            for s in [
-                &mut style.active,
-                &mut style.focused,
-                &mut style.active_with_kb_focus,
-                &mut style.focused_with_kb_focus,
-            ] {
-                s.bg_fill = fill.to_color32();
-                if fill.a == 0 {
-                    s.outline_color = Color32::TRANSPARENT;
-                }
+        if let Some(fill) = theme
+            .panel_tab_fill(tab.key())
+            .filter(|_| !theme.effective_palette().high_contrast)
+        {
+            look.fill = fill.to_color32();
+            if fill.a == 0 {
+                look.outline = Color32::TRANSPARENT;
             }
         }
-        for s in [
-            &mut style.active,
-            &mut style.focused,
-            &mut style.active_with_kb_focus,
-            &mut style.focused_with_kb_focus,
-        ] {
-            if let Some(block) = colors.block {
-                s.bg_fill = block.to_color32();
-            }
-            if let Some(text) = colors.text {
-                s.text_color = text.to_color32();
-            }
+        if let Some(block) = colors.block {
+            look.fill = block.to_color32();
+        }
+        if let Some(text) = colors.text {
+            look.text = text.to_color32();
         }
         if let Some(line) = colors.line {
-            style.active.outline_color = line.to_color32();
+            look.outline = line.to_color32();
         }
-        Some(style)
+        look
     }
 }
 
 impl eframe::App for CasparApp {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        self.menu_raw_input(ctx, raw_input);
+        self.os_drags.raw_input(ctx, raw_input);
+    }
+
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        crate::frame_stats::watchdog_begin_pass();
+        crate::geometry_dump::enable_if_asked(ctx);
         self.screen.apply(ctx);
-        self.playout(ctx);
+        crate::frame_stats::section("screen");
+        // Runs while the window is hidden too, outside the frame's own
+        // catch: a panic in a GPI pulse, an OSC trigger or a timer is logged
+        // and shown like one in the frame, and playout goes on next time.
+        if let Err(caught) = caspar_log::crash::catch("the window's playout", || self.playout(ctx))
+        {
+            self.guard.record(crate::panel_guard::PLAYOUT, caught);
+            ctx.request_repaint();
+        }
+        crate::frame_stats::section("on-air");
+        crate::frame_stats::watchdog_pause();
     }
 
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         let began = Instant::now();
+        // When the frame had no `logic` call first.
+        crate::frame_stats::watchdog_begin();
         self.waker.frame_began();
         self.frame_stats.begin();
         let ctx = ui.ctx().clone();
         #[cfg(feature = "webview")]
         self.hosted.media.attach_template_view(frame);
+        self.os_drags.attach(frame, &ctx);
         // A panic outside the panels (a menu, a dialog) skips the rest of the
         // frame rather than ending the process and playout with it.
         if let Err(caught) = caspar_log::crash::catch("the window", || self.frame(ui)) {
@@ -1991,14 +2349,39 @@ impl eframe::App for CasparApp {
         // signal handler, not at the start of the next frame, which may be
         // up to 50 ms away (work item 190, docs/performance.md#on-air-latency).
         if !self.shut_down {
-            self.hosted.play(self.services.as_ref());
+            let (hosted, services) = (&mut self.hosted, self.services.as_ref());
+            if let Err(caught) =
+                caspar_log::crash::catch("the window's playout", || hosted.play(services))
+            {
+                self.guard.record(crate::panel_guard::PLAYOUT, caught);
+                ctx.request_repaint();
+            }
             if self.hosted.has_onair_events() {
                 ctx.request_repaint();
             }
         }
+        self.os_drags
+            .after_frame(&ctx, &mut self.hosted.rundown.model);
         self.guard.window_banner(&ctx);
+        // Qt's message box and menu sounds (Windows), after the frame drew
+        // every box and menu.
+        crate::attention::pump(&ctx);
+        if let Some(areas) = self.visual_areas.as_mut() {
+            areas.frame(&ctx);
+        }
         self.frame_stats.frame(&ctx, began, frame.info().cpu_usage);
         self.first_frame.frame_built();
+        if self.milestones.pending() {
+            let servers = self.services.as_ref().map_or((0, 0), |s| {
+                (
+                    s.core.devices.connected_count(),
+                    s.core.devices.device_count(),
+                )
+            });
+            self.milestones
+                .frame(servers, self.hosted.library.listed_clips());
+        }
+        crate::frame_stats::watchdog_end();
     }
 
     /// The window has closed: `main` after `application.exec()`.
@@ -2009,6 +2392,38 @@ impl eframe::App for CasparApp {
 }
 
 impl CasparApp {
+    /// Where the keyboard is in the menu bar (tests).
+    pub fn menu_mode(&self) -> crate::menu_keys::Mode {
+        self.menu_keys.mode()
+    }
+
+    /// The menu bar's keys ([`crate::menu_keys`]), before egui reads the
+    /// input. Not on macOS, where the system's menu bar has them.
+    pub fn menu_raw_input(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        if cfg!(target_os = "macos") {
+            return;
+        }
+        let blocked = !raw_input.focused || self.modal_open(ctx);
+        self.menu_keys.raw_input(ctx, raw_input, blocked);
+    }
+
+    /// A dialog is up that Qt would show as a window of its own (see
+    /// `handle_keys`): the main window's menu bar and shortcuts do not get
+    /// the keys.
+    fn modal_open(&self, ctx: &egui::Context) -> bool {
+        ctx.memory(|m| m.top_modal_layer()).is_some()
+            || caspar_common::dialog::exec_open(ctx)
+            || self.files.dialog_open()
+            || self.window_prompt.is_some()
+            || self.preset_dialog.is_open()
+            || self.show_settings
+            || self.services.as_ref().is_some_and(|s| s.settings_open())
+            || self.help.any_open()
+            || self.repository.dialog_open()
+            || self.as_run_export.is_open()
+            || caspar_common::dialog::modal_box_open(ctx)
+    }
+
     /// Quit ([`crate::shutdown`]): once, after the window agreed to close.
     pub fn shut_down(&mut self) -> Option<crate::shutdown::Report> {
         if std::mem::replace(&mut self.shut_down, true) {
@@ -2024,6 +2439,21 @@ impl CasparApp {
         Some(crate::shutdown::run(&mut parts))
     }
 
+    /// Changes the database file refused (another client holding it longer
+    /// than the busy timeout, a read-only or full disk): said on the status
+    /// bar for ten seconds, where the C++ client only logged them (work item
+    /// 291, `caspar-db/COMPATIBILITY.md`).
+    fn database_failures(&mut self) {
+        let Some(services) = &self.services else {
+            return;
+        };
+        if let Some(failure) = services.core.database.take_write_failures().pop() {
+            self.shell
+                .status
+                .push(StatusMessage::timed(failure.message(), 10000).important());
+        }
+    }
+
     /// One frame of the window.
     fn frame(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
@@ -2037,6 +2467,10 @@ impl CasparApp {
         // Only when it changes: every viewport command asks egui for another
         // frame at once, so sending it each frame kept the window drawing
         // flat out (item 119).
+        if self.sent_min_size != Some(self.min_size) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(self.min_size));
+            self.sent_min_size = Some(self.min_size);
+        }
         if self.window_title.as_deref() != Some(title.as_str()) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
             self.window_title = Some(title);
@@ -2049,13 +2483,17 @@ impl CasparApp {
         {
             self.rebuild_dock(ctx.content_rect().height());
         }
+        self.key_order.apply(&ctx);
         self.handle_keys(&ctx);
         self.panel_keys(&ctx);
         self.startup_timers(&ctx);
+        crate::frame_stats::section("keys");
         self.rundown_files(&ctx);
+        crate::frame_stats::section("rundown-files");
         self.window_events(&ctx);
         self.smoke_test(&ctx);
         self.repository_host();
+        crate::frame_stats::section("repository");
         self.follow_menus();
         crate::frame_stats::mark("pre");
 
@@ -2076,22 +2514,22 @@ impl CasparApp {
             }
         }
 
+        self.database_failures();
         let local_now = chrono::Local::now();
         let messages = std::mem::take(&mut self.shell.status);
         self.hosted.post_status(messages, local_now);
         let palette = self.shell.theme.effective_palette();
-        let dock_style = palette.dock_style(&ctx.global_style());
-        let separator_width = dock_style.separator.width;
-        let chrome = crate::dock::Chrome {
-            tab_bar: dock_style.tab_bar.height,
-            body_margin: dock_style.tab.tab_body.inner_margin.sum().y,
-        };
+        let theme_name = self.shell.theme.name();
+        let frame_style = palette.frame_style(&ctx.global_style());
+        let chrome = frame_style.chrome();
+        self.chrome = chrome;
         let compact = self.shell.is_checked(Command::CompactView);
         let time = self.started.elapsed().as_secs_f64();
         let servers = self.server_infos();
 
         let release_outline = self.release_hint(&ctx).map(|h| h.outline());
         let sheet_status = self.hosted.sheets.status();
+        self.layout_menu_rows.provide(&ctx, &self.shell.config);
         let central = egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
@@ -2114,59 +2552,78 @@ impl CasparApp {
                 host.expire_timed_locks();
                 let mut viewer = Viewer {
                     cx: PanelContext {
-                        data: &self.data,
                         palette: &palette,
                         time,
-                        selected: &mut self.selected,
                         hosted: &mut self.hosted,
                         host,
                         rebuild_layout: false,
                         release_outline: release_outline
                             .map(|[r, g, b]| Color32::from_rgb(r, g, b)),
                     },
-                    dock_style: &dock_style,
+                    style: &frame_style,
                     compact,
                     guard: &mut self.guard,
                     focus: &mut self.panel_focus,
                     content_heights: Vec::new(),
                 };
-                // The Status Bar has no title tab in the original.
-                crate::dock::hide_title_tabs(&mut self.dock);
-                DockArea::new(&mut self.dock)
-                    .style(dock_style.clone())
-                    .hidable_tab_bars(true)
-                    // A Qt panel tab has no context menu (no Eject, Close
-                    // or Hide tab bar).
-                    .tab_context_menus(false)
-                    .show_close_buttons(false)
-                    .show_add_buttons(false)
-                    .show_leaf_close_all_buttons(false)
-                    .show_leaf_collapse_buttons(false)
-                    .draggable_tabs(true)
-                    .show_inside(ui, &mut viewer);
-                // Each column's panels at the heights its QVBoxLayout gives them.
-                for (id, height) in std::mem::take(&mut viewer.content_heights) {
-                    self.column_fit.set_content_height(
-                        &id,
-                        height - chrome.over(&id) + chrome.tab_bar + chrome.body_margin,
-                    );
-                }
-                self.column_fit
-                    .apply(&mut self.dock, separator_width, chrome);
                 // A QSplitter column is never narrower than its panels (#52).
                 let clock = &viewer.cx.hosted.clock.settings;
-                crate::dock::enforce_min_widths_with(&mut self.dock, clock.dual && !clock.stacked);
+                self.dock.clock_side_by_side = clock.dual && !clock.stacked;
+                // The handle between columns is the theme's splitter image.
+                self.dock.column_handle = dock::column_handle(theme_name);
                 // The Status Bar is as tall as its row (collapsed) or its
                 // history (open), as its fixed size policy makes it in Qt.
-                let margin = dock_style.tab.tab_body.inner_margin;
-                let wanted = viewer.cx.hosted.status_bar.wanted_height()
-                    + f32::from(margin.top)
-                    + f32::from(margin.bottom);
-                if self
-                    .status_bar_fit
-                    .apply(&mut self.dock, "StatusBar", wanted)
-                {
+                let wanted = viewer.cx.hosted.status_bar.wanted_height();
+                self.dock.set_fixed_height("StatusBar", Some(wanted));
+                let shown = self.dock.show(ui, &frame_style, &mut |ui, tab, frame| {
+                    viewer.panel(ui, tab, frame)
+                });
+                // The dock's separators show the QSplitter cursors.
+                crate::window_chrome::fix_dock_cursor(ui.ctx());
+                // `PanelResizeHandle::mouseReleaseEvent` stores the height.
+                for (name, value) in &shown.writes {
+                    viewer.cx.host.shell.config.set(name, value);
+                    viewer.cx.host.writes.push((name.clone(), value.clone()));
+                }
+                if shown.moved {
                     ui.ctx().request_repaint();
+                }
+                self.places = shown
+                    .geometry
+                    .tabs()
+                    .into_iter()
+                    .filter_map(|tab| Some((tab.clone(), shown.geometry.rect(&tab)?)))
+                    .collect();
+                // A panel that grows with its rows lays its column out again
+                // (`updateGeometry`).
+                for (id, height) in std::mem::take(&mut viewer.content_heights) {
+                    let cpp = height + frame_style.around(&id) - chrome.over(&id);
+                    if self
+                        .dock
+                        .overrides
+                        .content
+                        .get(&id)
+                        .is_none_or(|h| (h - cpp.round()).abs() >= 1.0)
+                    {
+                        self.dock.set_content_height(&id, cpp.round());
+                        ui.ctx().request_repaint();
+                    }
+                }
+                // CASPAR_LAYOUT_PROBE=<file>: every panel's box, for the
+                // C++ comparison in tests/visual/layouts.
+                static PROBE: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+                if let Some(path) = PROBE.get_or_init(|| std::env::var("CASPAR_LAYOUT_PROBE").ok())
+                {
+                    let window = ui.ctx().content_rect();
+                    let _ = std::fs::write(
+                        path,
+                        format!(
+                            "PROBE window {}x{}\n{}",
+                            window.width().round(),
+                            window.height().round(),
+                            shown.geometry.probe_lines(window.min)
+                        ),
+                    );
                 }
                 (
                     std::mem::take(&mut viewer.cx.host.writes),
@@ -2175,7 +2632,10 @@ impl CasparApp {
                     std::mem::take(&mut viewer.cx.host.server_configs),
                 )
             });
-        let (mut writes, rebuild_layout, server_downloads, server_configs) = central.inner;
+        let (mut writes, mut rebuild_layout, server_downloads, server_configs) = central.inner;
+        // The panels' Size Mode / Anchor / Move / Span entries.
+        rebuild_layout |=
+            crate::panel_menu::apply_requests(&ctx, &mut self.shell.config, &mut writes);
         crate::frame_stats::mark("dock");
         for server in server_downloads {
             self.help.open_server_download(&server);
@@ -2213,12 +2673,55 @@ impl CasparApp {
                     .update_configuration(&caspar_db::ConfigurationModel::new(0, name, value));
             }
         }
-        if rebuild_layout {
+        // A panel collapsed or expanded from its own menu: its cell follows
+        // now (the C++ panel sets its own fixed height), from the settings
+        // as stored, so the next start shows the same. Only the panels that
+        // changed are written: the others' flags are read once at start, as
+        // the C++ widgets read theirs, and a layout applied in Settings since
+        // then keeps its own.
+        let collapsed = self.hosted.collapsed_panels();
+        let changed: Vec<&'static str> = if self.dock_collapsed.is_empty() {
+            Vec::new()
+        } else {
+            collapsed
+                .iter()
+                .filter(|c| !self.dock_collapsed.contains(c))
+                .map(|(id, _)| *id)
+                .collect()
+        };
+        for (id, on) in collapsed.iter().filter(|(id, _)| changed.contains(id)) {
+            self.shell.config.set(
+                format!("PanelCollapsed_{id}"),
+                if *on { "true" } else { "" },
+            );
+        }
+        self.dock_collapsed = collapsed;
+        // Only that panel's column is laid out again, as the C++ panel's own
+        // setFixedHeight does: column widths and separators moved in this
+        // session stay. A layout made up differently (a panel moved by it)
+        // needs the whole dock built again.
+        let mut rebuild = rebuild_layout;
+        if !changed.is_empty() && !rebuild {
+            let layout = layout::build(
+                &self.shell.config,
+                &Panels::new(&self.shell.config),
+                self.fitted_to,
+            );
+            rebuild = !self.dock.refresh(layout, &changed);
+        }
+        if rebuild {
             let height = ctx.content_rect().height();
             self.rebuild_dock(height);
         }
         self.rundown_tabs();
+        crate::frame_stats::mark("rundown-tabs");
         let produced = self.hosted.pump(local_now, self.services.as_ref());
+        // The dock was drawn before the pump: a Library refresh that just
+        // arrived is shown in the next frame, now rather than at the idle
+        // poll (item 427). The C++ list repaints as soon as it is refilled.
+        if self.hosted.library_changed {
+            ctx.request_repaint();
+        }
         crate::frame_stats::mark("hosted-pump");
         self.shell.status.extend(produced);
         crate::host::ops::OpsHost::pump(
@@ -2252,6 +2755,13 @@ impl CasparApp {
         caspar_common::accessible::name_from_neighbours(&ctx);
         // The dock splitters are read out by the panels either side.
         crate::a11y::name_splitters(&ctx);
+        // A drag in flight shows the drop action's cursor where it is taken
+        // and Qt's forbidden cursor elsewhere.
+        caspar_common::cursor::drag_feedback(&ctx);
+        // Qt's cursor pictures where winit has only system ones.
+        self.native_cursors.frame(ctx.output(|o| o.cursor_icon));
+        // CASPAR_GEOMETRY_DUMP: every widget's box for tools/visual/geometry.
+        crate::geometry_dump::write_if_asked(&ctx);
         // Panels ask for their own frames and the core wakes the window when
         // something arrives (crate::repaint); this only catches the rest.
         ctx.request_repaint_after(crate::repaint::IDLE_POLL);
@@ -2259,6 +2769,7 @@ impl CasparApp {
         if let Some(due) = self.hosted.next_due() {
             ctx.request_repaint_after(due);
         }
+        self.last_focus = ctx.memory(|m| m.focused());
     }
 }
 
@@ -2274,15 +2785,23 @@ pub(crate) fn settings_from(services: &Services) -> Config {
 
 /// Opens the window and runs until it closes (`main` after the splash).
 pub fn run(options: Options) -> eframe::Result {
+    let zoom = qt_scale_factor(std::env::var_os("QT_SCALE_FACTOR").as_deref());
     let viewport = egui::ViewportBuilder::default()
         .with_title(crate::shell::window_title(options.safe_start))
-        // MainWindow.ui's size; no minimum beyond the layout's (#50).
-        .with_inner_size(crate::window::DEFAULT_SIZE)
+        // MainWindow.ui's size; the minimum comes from the layout once it is
+        // built (window_chrome::min_window_size, #50).
+        .with_inner_size(crate::window::DEFAULT_SIZE * zoom)
         .with_fullscreen(options.fullscreen)
-        .with_icon(
-            eframe::icon_data::from_png_bytes(include_bytes!("../assets/CasparCG.png"))
-                .unwrap_or_default(),
-        );
+        // MainWindow::setWindowIcon: Widgets/Images/CasparCG.png.
+        .with_icon(crate::window_chrome::window_icon());
+    // The app id Qt gives the window (the executable's base name).
+    let viewport = match std::env::current_exe()
+        .ok()
+        .and_then(|exe| crate::window_chrome::app_id(&exe))
+    {
+        Some(app_id) => viewport.with_app_id(app_id),
+        None => viewport,
+    };
     let native = eframe::NativeOptions {
         viewport,
         ..Default::default()
@@ -2290,8 +2809,47 @@ pub fn run(options: Options) -> eframe::Result {
     eframe::run_native(
         crate::shell::APPLICATION_NAME,
         native,
-        Box::new(|cc| Ok(Box::new(CasparApp::new(cc, options)))),
+        Box::new(move |cc| {
+            if zoom != 1.0 {
+                cc.egui_ctx.set_zoom_factor(zoom);
+            }
+            Ok(Box::new(CasparApp::new(cc, options)))
+        }),
     )
+}
+
+/// The `QT_SCALE_FACTOR` environment variable, which the C++ client (Qt)
+/// multiplies into the screen's own scale: the whole window, its size
+/// included, drawn that much bigger. As Qt reads it
+/// (`QHighDpiScaling::initHighDpiScaling`), a value that is not a number
+/// above zero is ignored (1). The Windows side-by-side pictures use it at
+/// 250 % where the runner's display cannot be scaled (item 373).
+pub(crate) fn qt_scale_factor(value: Option<&std::ffi::OsStr>) -> f32 {
+    value
+        .and_then(|v| v.to_str())
+        .and_then(|v| v.trim().parse::<f64>().ok())
+        .filter(|f| f.is_finite() && *f > 0.0)
+        .map_or(1.0, |f| f as f32)
+}
+
+#[cfg(test)]
+mod qt_scale_factor_tests {
+    use super::qt_scale_factor;
+    use std::ffi::OsStr;
+
+    #[test]
+    fn reads_qt_scale_factor_like_qt() {
+        assert_eq!(qt_scale_factor(None), 1.0);
+        assert_eq!(qt_scale_factor(Some(OsStr::new("2.5"))), 2.5);
+        assert_eq!(qt_scale_factor(Some(OsStr::new(" 2 "))), 2.0);
+        for ignored in ["", "0", "-1", "x", "nan", "inf"] {
+            assert_eq!(
+                qt_scale_factor(Some(OsStr::new(ignored))),
+                1.0,
+                "{ignored:?}"
+            );
+        }
+    }
 }
 
 #[cfg(test)]
@@ -2420,7 +2978,10 @@ mod window_prompt_tests {
         let path = path.to_string_lossy().to_string();
         let (ctx, mut app) = app();
         // The File menu's list was last read before this file was in it.
-        app.data.recent = vec!["/nowhere/Old.xml".into()];
+        app.files.refresh_recent(
+            &mut WorkspaceTabs::new(&mut app.tab_files, &mut app.hosted.rundown.model),
+            &NoStore,
+        );
         let vm = app.hosted.rundown_vm_mut();
         vm.set_recent(vec!["/nowhere/Other.xml".into(), path.clone()]);
         let before = vm.tab_ids().len();
@@ -2431,6 +2992,398 @@ mod window_prompt_tests {
         let vm = app.hosted.rundown_vm_mut();
         assert_eq!(vm.tab_ids().len(), before + 1);
         assert_eq!(vm.path(), path);
+    }
+
+    fn panic_app() -> (egui::Context, CasparApp) {
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut config = Config::schema_defaults();
+        config.set("PanicDoubleEsc", "true");
+        let app = CasparApp::new(
+            &cc,
+            Options {
+                config: Some(config),
+                ..Default::default()
+            },
+        );
+        (ctx, app)
+    }
+
+    fn press_esc(ctx: &egui::Context, app: &mut CasparApp) {
+        let mut frame = eframe::Frame::_new_kittest();
+        let key = |pressed| egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let input = egui::RawInput {
+            events: vec![key(true), key(false)],
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| {
+            eframe::App::logic(app, ui.ctx(), &mut frame);
+            eframe::App::ui(app, ui, &mut frame)
+        });
+        out.textures_delta.clear();
+    }
+
+    /// The original's search bar is never hidden and its Esc is a window
+    /// shortcut, so in the main window Esc is the search's and the panic's
+    /// at once: Qt calls that ambiguous and neither fires, whatever has the
+    /// focus (difference ui/panic-double-esc-esc-does-nothing).
+    #[test]
+    fn esc_in_the_bare_window_is_never_the_panic_clear() {
+        let (ctx, mut app) = panic_app();
+        frame(&ctx, &mut app);
+        for _ in 0..3 {
+            press_esc(&ctx, &mut app);
+            assert!(!app.shell.panic_is_armed());
+        }
+        let context = app.last_context.unwrap();
+        assert!(context.main_window_active && context.application_active);
+        assert!(context.search_visible);
+    }
+
+    /// With the panic clear off, Esc anywhere in the main window is the
+    /// search's `hideSearch`: the search text goes.
+    #[test]
+    fn esc_in_the_main_window_hides_the_search_without_the_panic_clear() {
+        let (ctx, mut app) = app();
+        frame(&ctx, &mut app);
+        ctx.memory_mut(|m| m.request_focus(caspar_panel_rundown::panel::search_field_id()));
+        frame(&ctx, &mut app);
+        let mut f = eframe::Frame::_new_kittest();
+        let input = egui::RawInput {
+            events: vec![egui::Event::Text("clip".into())],
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| {
+            eframe::App::logic(&mut app, ui.ctx(), &mut f);
+            eframe::App::ui(&mut app, ui, &mut f)
+        });
+        out.textures_delta.clear();
+        assert_eq!(app.hosted.rundown.search_text(), "clip");
+        // The focus goes to the tree first; Esc is the search's from there.
+        ctx.memory_mut(|m| m.surrender_focus(caspar_panel_rundown::panel::search_field_id()));
+        frame(&ctx, &mut app);
+        press_esc(&ctx, &mut app);
+        assert_eq!(app.hosted.rundown.search_text(), "");
+        assert!(!app.shell.panic_is_armed());
+    }
+
+    fn key_frame(ctx: &egui::Context, app: &mut CasparApp, key: egui::Key, pressed: bool) {
+        let mut f = eframe::Frame::_new_kittest();
+        let input = egui::RawInput {
+            events: vec![egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| {
+            eframe::App::logic(app, ui.ctx(), &mut f);
+            eframe::App::ui(app, ui, &mut f)
+        });
+        out.textures_delta.clear();
+    }
+
+    /// An open menu takes Esc itself (QMenu accepts its
+    /// `ShortcutOverride`): neither the panic nor the search's Esc sees it.
+    #[test]
+    fn esc_on_an_open_menu_is_the_menus() {
+        let (ctx, mut app) = panic_app();
+        frame(&ctx, &mut app);
+        egui::Popup::open_id(&ctx, egui::Id::unique("a test menu"));
+        assert!(egui::Popup::is_any_open(&ctx));
+        // With the panic on, the search's Esc would make the key ambiguous
+        // and eat it; the menu must get it instead. The map never sees it.
+        let before = app.last_context;
+        key_frame(&ctx, &mut app, egui::Key::Escape, true);
+        let context = app.last_context.unwrap();
+        assert!(!context.main_window_active, "{before:?} {context:?}");
+        // The key was left in the input for the menu.
+        assert!(ctx.input(|i| i.events.iter().any(|e| matches!(
+            e,
+            egui::Event::Key {
+                key: egui::Key::Escape,
+                ..
+            }
+        ))));
+        assert!(!app.shell.panic_is_armed());
+        assert!(app.keyboard.armed_action().is_none());
+    }
+
+    /// `WindowDeactivate`: a box coming up while a release hotkey is held
+    /// drops the hold, so letting go after the box sends nothing.
+    #[test]
+    fn a_box_coming_up_drops_a_held_release_hotkey() {
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut config = Config::schema_defaults();
+        config.set("HotkeyOnRelease", "true");
+        let mut app = CasparApp::new(
+            &cc,
+            Options {
+                config: Some(config),
+                ..Default::default()
+            },
+        );
+        frame(&ctx, &mut app);
+        key_frame(&ctx, &mut app, egui::Key::F2, true);
+        assert!(app.keyboard.armed_action().is_some());
+        app.shell.notices.push(("Title".into(), "Text".into()));
+        frame(&ctx, &mut app);
+        frame(&ctx, &mut app);
+        assert!(app.keyboard.armed_action().is_none());
+    }
+
+    /// Simple Mode hides the rundown and its search bar, so the search's
+    /// Esc is out of context and Esc is the panic's alone: two clear.
+    #[test]
+    fn in_simple_mode_esc_is_the_panic_clear() {
+        let (ctx, mut app) = panic_app();
+        frame(&ctx, &mut app);
+        app.execute(&ctx, Command::SimpleMode);
+        frame(&ctx, &mut app);
+        frame(&ctx, &mut app);
+        press_esc(&ctx, &mut app);
+        assert!(!app.last_context.unwrap().search_visible);
+        assert!(app.shell.panic_is_armed(), "the first Esc arms it");
+        press_esc(&ctx, &mut app);
+        assert!(!app.shell.panic_is_armed(), "the second Esc fired it");
+    }
+
+    /// A modeless dialog with the keys (Find and Replace) is the active
+    /// window: the main window's own shortcuts stop, the application ones
+    /// (the panic clear) still run, and Esc is not the search's.
+    #[test]
+    fn a_modeless_dialog_with_the_keys_leaves_the_panic_clear_live() {
+        let (ctx, mut app) = panic_app();
+        frame(&ctx, &mut app);
+        app.execute(&ctx, Command::FindAndReplace);
+        frame(&ctx, &mut app);
+        frame(&ctx, &mut app);
+        press_esc(&ctx, &mut app);
+        let context = app.last_context.unwrap();
+        assert!(!context.main_window_active, "{context:?}");
+        assert!(context.application_active, "{context:?}");
+        assert!(app.shell.panic_is_armed(), "Esc is the panic's");
+    }
+
+    /// Every dialog the original `exec()`s shadows the main window: no
+    /// window or application shortcut runs behind it.
+    #[test]
+    fn exec_dialogs_refuse_every_shortcut() {
+        type Open = fn(&mut CasparApp);
+        let dialogs: [(&str, Open); 6] = [
+            ("About", |app| app.help.about = true),
+            ("Help", |app| app.help.view_help = true),
+            ("fallback Settings", |app| app.show_settings = true),
+            ("rundown warning", |app| {
+                app.files.warn("Open Rundown", "No.")
+            }),
+            ("window notice", |app| {
+                app.shell.notices.push(("Title".into(), "Text".into()))
+            }),
+            ("Settings", |app| {
+                app.services.as_mut().unwrap().open_settings("")
+            }),
+        ];
+        for (name, open) in dialogs {
+            let ctx = egui::Context::default();
+            let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+            let mut config = Config::schema_defaults();
+            config.set("PanicDoubleEsc", "true");
+            let mut app = CasparApp::new(
+                &cc,
+                Options {
+                    config: Some(config),
+                    database: Some(caspar_core::client::DatabaseSource::Memory),
+                    ..Default::default()
+                },
+            );
+            frame(&ctx, &mut app);
+            open(&mut app);
+            frame(&ctx, &mut app);
+            frame(&ctx, &mut app);
+            let context = app.last_context.unwrap();
+            assert!(
+                !context.main_window_active && !context.application_active,
+                "{name}: {context:?}"
+            );
+        }
+    }
+
+    /// The rundown's Custom Delay... box is `QInputDialog::getInt`, an
+    /// `exec()`: while it is up no shortcut runs behind it, so F2 does not
+    /// play the selected row.
+    #[test]
+    fn the_custom_delay_box_refuses_every_shortcut() {
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut app = CasparApp::new(
+            &cc,
+            Options {
+                config: Some(Config::schema_defaults()),
+                database: Some(caspar_core::client::DatabaseSource::Memory),
+                ..Default::default()
+            },
+        );
+        frame(&ctx, &mut app);
+        app.hosted.rundown.model.edit(|r| {
+            let row = r.insert_item(
+                crate::rundown_vm::new_item("MOVIE", "Clip", "CLIP", "Studio A").unwrap(),
+                caspar_rundown::Place::AfterCurrent,
+            );
+            r.select(Some(row), &[row]);
+        });
+        let tab = app.hosted.rundown.model.active_tab().unwrap();
+        app.hosted
+            .rundown
+            .open_custom_delay(caspar_panel_rundown::model::TabId(tab.0), 10);
+        frame(&ctx, &mut app);
+        frame(&ctx, &mut app);
+        assert!(app.hosted.rundown.custom_delay_open());
+        let context = app.last_context.unwrap();
+        assert!(
+            !context.main_window_active && !context.application_active,
+            "{context:?}"
+        );
+        key_frame(&ctx, &mut app, egui::Key::F2, true);
+        key_frame(&ctx, &mut app, egui::Key::F2, false);
+        frame(&ctx, &mut app);
+        assert!(
+            app.hosted
+                .rundown
+                .model
+                .rundown()
+                .current_playing()
+                .is_empty(),
+            "F2 played behind the box"
+        );
+        // The same press with the box gone plays the row.
+        app.hosted.rundown.close_custom_delay();
+        frame(&ctx, &mut app);
+        frame(&ctx, &mut app);
+        key_frame(&ctx, &mut app, egui::Key::F2, true);
+        key_frame(&ctx, &mut app, egui::Key::F2, false);
+        frame(&ctx, &mut app);
+        assert!(!app
+            .hosted
+            .rundown
+            .model
+            .rundown()
+            .current_playing()
+            .is_empty());
+    }
+
+    /// The rundown files' boxes (Close/Quit/Recover/warnings) are plain
+    /// windows, not egui modals, but `exec()`'d in the original: Esc there
+    /// answers the box and is never the panic clear's press.
+    #[test]
+    fn esc_on_a_rundown_file_box_answers_it_and_is_never_the_panic_clear() {
+        let (ctx, mut app) = panic_app();
+        app.files.warn("Open Rundown", "Cannot read the file.");
+        app.files
+            .warn("Open Rundown", "Cannot read that one either.");
+        frame(&ctx, &mut app);
+        assert!(app.files.dialog_open());
+        for _ in 0..2 {
+            press_esc(&ctx, &mut app);
+            assert!(!app.shell.panic_is_armed());
+        }
+        assert!(!app.files.dialog_open(), "Esc answers the boxes");
+    }
+
+    /// With the rundown search field focused, Esc is both the search's and
+    /// the panic's: Qt calls that ambiguous and nothing fires
+    /// (difference ui/panic-double-esc-esc-does-nothing).
+    #[test]
+    fn esc_in_the_rundown_search_field_is_not_the_panic_clear() {
+        let (ctx, mut app) = panic_app();
+        frame(&ctx, &mut app);
+        ctx.memory_mut(|m| m.request_focus(caspar_panel_rundown::panel::search_field_id()));
+        frame(&ctx, &mut app);
+        assert!(ctx.memory(|m| m.has_focus(caspar_panel_rundown::panel::search_field_id())));
+        app.shell.status.clear();
+        for _ in 0..2 {
+            press_esc(&ctx, &mut app);
+            assert!(!app.shell.panic_is_armed());
+        }
+        assert!(
+            !app.shell
+                .status
+                .iter()
+                .any(|m| m.text.contains("CLEAR ALL")),
+            "{:?}",
+            app.shell.status
+        );
+    }
+
+    /// With the panic clear off, Esc in the search field is the search's
+    /// alone: it leaves the field (`hideSearch`), which keeps no focus.
+    #[test]
+    fn esc_in_the_rundown_search_field_leaves_it_without_the_panic_clear() {
+        let (ctx, mut app) = app();
+        frame(&ctx, &mut app);
+        let field = caspar_panel_rundown::panel::search_field_id();
+        ctx.memory_mut(|m| m.request_focus(field));
+        frame(&ctx, &mut app);
+        press_esc(&ctx, &mut app);
+        frame(&ctx, &mut app);
+        assert!(!ctx.memory(|m| m.has_focus(field)));
+        assert!(!app.shell.panic_is_armed());
+    }
+
+    /// A message box shadows the main window (Qt's `tryModalHelper`): Esc
+    /// answers the box and neither press reaches the panic clear, so closing
+    /// a box with Esc twice in a row never clears every output.
+    #[test]
+    fn esc_on_a_message_box_answers_it_and_is_never_the_panic_clear() {
+        let (ctx, mut app) = panic_app();
+        app.shell
+            .notices
+            .push(("Rundown Versions".into(), "Not saved.".into()));
+        app.shell
+            .notices
+            .push(("Rundown Versions".into(), "Still not saved.".into()));
+        frame(&ctx, &mut app);
+        assert!(app.window_prompt.is_some());
+        app.shell.status.clear();
+
+        // Two presses in two frames, well inside the panic window: the first
+        // answers the first box, the second comes while the next box takes
+        // its place.
+        for _ in 0..2 {
+            press_esc(&ctx, &mut app);
+            assert!(!app.shell.panic_is_armed());
+        }
+        // Answer whatever is still up.
+        for _ in 0..4 {
+            if app.window_prompt.is_none() && app.shell.notices.is_empty() {
+                break;
+            }
+            press_esc(&ctx, &mut app);
+            assert!(!app.shell.panic_is_armed());
+        }
+        assert!(app.window_prompt.is_none() && app.shell.notices.is_empty());
+
+        assert!(!app.shell.panic_is_armed());
+        assert!(
+            !app.shell
+                .status
+                .iter()
+                .any(|m| m.text.contains("CLEAR ALL")),
+            "{:?}",
+            app.shell.status
+        );
+        // Never armed, so nothing was cleared (the window keeps no mock
+        // activity list since item 326: the status line is the record).
     }
 
     #[test]
@@ -2605,5 +3558,455 @@ mod command_line_rundown_tests {
         );
         let active = model.active_tab().unwrap();
         assert_eq!(workspace.tab(active).unwrap().text(), "smoke");
+    }
+}
+
+#[cfg(test)]
+mod open_recent_tests {
+    //! Item 326: Open Recent reads and writes the database's list
+    //! (`DatabaseManager::getOpenRecent` / `insertOpenRecent` /
+    //! `deleteOpenRecent`) from the File menu and the rundown's own menu, as
+    //! `MainWindow::openRecentMenuHovered` and `RundownWidget::refreshOpenRecent` do.
+    use super::*;
+    use caspar_panel_rundown::menus::RundownCommand as MenuCommand;
+    use caspar_panel_rundown::model::RundownAction;
+    use caspar_panel_rundown::RundownViewModel;
+    use caspar_rundown_io::FileDialog;
+
+    /// Answers every file dialog with one path.
+    struct Answer(String);
+
+    impl FileDialogs for Answer {
+        fn open(&mut self, _: &FileDialog) -> String {
+            self.0.clone()
+        }
+        fn save(&mut self, _: &FileDialog) -> String {
+            self.0.clone()
+        }
+    }
+
+    fn app() -> (egui::Context, CasparApp) {
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let app = CasparApp::new(
+            &cc,
+            Options {
+                config: Some(Config::schema_defaults()),
+                database: Some(caspar_core::client::DatabaseSource::Memory),
+                safe_start: true,
+                ..Default::default()
+            },
+        );
+        assert!(app.services.is_some(), "the in-memory database opened");
+        (ctx, app)
+    }
+
+    fn frame(ctx: &egui::Context, app: &mut CasparApp) {
+        let mut frame = eframe::Frame::_new_kittest();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            eframe::App::logic(app, ui.ctx(), &mut frame);
+            eframe::App::ui(app, ui, &mut frame)
+        });
+        out.textures_delta.clear();
+    }
+
+    fn db(app: &CasparApp) -> &caspar_db::Database {
+        &app.services.as_ref().unwrap().core.database
+    }
+
+    fn rundown(dir: &std::path::Path, name: &str) -> String {
+        let path = dir.join(name);
+        std::fs::write(&path, "<items></items>").unwrap();
+        path.to_string_lossy().replace('\\', "/")
+    }
+
+    /// The File menu's submenu opening, as the menu bar runs it.
+    fn hover_file_menu(app: &mut CasparApp) {
+        app.recent_menu_open = false;
+        app.refresh_recent();
+    }
+
+    #[test]
+    fn the_file_menu_lists_the_database_newest_first() {
+        let (ctx, mut app) = app();
+        db(&app).insert_open_recent("/shows/a.xml");
+        db(&app).insert_open_recent("/shows/b.xml");
+        // Read when the submenu opens, not before.
+        assert!(app.files.recent().is_empty());
+        hover_file_menu(&mut app);
+        assert_eq!(app.files.recent(), ["/shows/b.xml", "/shows/a.xml"]);
+        // And the rundown's own menu holds the same list.
+        assert_eq!(
+            app.hosted.rundown_vm_mut().recent(),
+            ["/shows/b.xml", "/shows/a.xml"]
+        );
+        // Another client writes to the same database: the next opening
+        // shows it.
+        db(&app).insert_open_recent("/shows/c.xml");
+        hover_file_menu(&mut app);
+        assert_eq!(app.files.recent()[0], "/shows/c.xml");
+        frame(&ctx, &mut app);
+    }
+
+    #[test]
+    fn file_open_recent_opens_the_entry_shown_at_that_place() {
+        let dir = tempfile::tempdir().unwrap();
+        let (ctx, mut app) = app();
+        let first = rundown(dir.path(), "First.xml");
+        let second = rundown(dir.path(), "Second.xml");
+        db(&app).insert_open_recent(&first);
+        db(&app).insert_open_recent(&second);
+        hover_file_menu(&mut app);
+        let before = app.hosted.rundown_vm_mut().tab_ids().len();
+        assert!(app.file_command(Command::OpenRecent(1)));
+        frame(&ctx, &mut app);
+        let vm = app.hosted.rundown_vm_mut();
+        assert_eq!(vm.tab_ids().len(), before + 1);
+        assert_eq!(vm.path(), first);
+        // An index past the list does nothing.
+        assert!(app.file_command(Command::OpenRecent(7)));
+        assert_eq!(app.hosted.rundown_vm_mut().tab_ids().len(), before + 1);
+    }
+
+    #[test]
+    fn opening_and_saving_put_the_file_on_top_of_every_list() {
+        let dir = tempfile::tempdir().unwrap();
+        let (ctx, mut app) = app();
+        // A rundown with rows: an empty one is not saved (`saveRundown`).
+        let opened = dir
+            .path()
+            .join("Opened.xml")
+            .to_string_lossy()
+            .replace('\\', "/");
+        std::fs::write(
+            &opened,
+            include_str!("../../caspar-e2e/tests/fixtures/smoke.xml"),
+        )
+        .unwrap();
+        app.dialogs = Box::new(Answer(opened.clone()));
+        assert!(app.file_command(Command::OpenRundown));
+        frame(&ctx, &mut app);
+        assert_eq!(db(&app).get_open_recent(), std::slice::from_ref(&opened));
+        assert_eq!(app.files.recent(), std::slice::from_ref(&opened));
+        assert_eq!(
+            app.hosted.rundown_vm_mut().recent(),
+            std::slice::from_ref(&opened)
+        );
+        // Save As under a new name (`saveRundown` -> `insertOpenRecent`).
+        let saved = dir
+            .path()
+            .join("Saved.xml")
+            .to_string_lossy()
+            .replace('\\', "/");
+        app.dialogs = Box::new(Answer(saved.clone()));
+        assert!(app.file_command(Command::SaveAs));
+        frame(&ctx, &mut app);
+        assert!(std::path::Path::new(&saved).exists());
+        assert_eq!(db(&app).get_open_recent(), [saved.clone(), opened.clone()]);
+        assert_eq!(app.files.recent(), [saved.clone(), opened.clone()]);
+        assert_eq!(app.hosted.rundown_vm_mut().recent(), [saved, opened]);
+    }
+
+    #[test]
+    fn clear_menu_empties_the_database_and_both_menus() {
+        let (ctx, mut app) = app();
+        db(&app).insert_open_recent("/shows/a.xml");
+        hover_file_menu(&mut app);
+        assert!(app.file_command(Command::ClearOpenRecent));
+        assert!(db(&app).get_open_recent().is_empty());
+        assert!(app.files.recent().is_empty());
+        assert!(app.hosted.rundown_vm_mut().recent().is_empty());
+        // From the rundown's own menu too.
+        db(&app).insert_open_recent("/shows/b.xml");
+        hover_file_menu(&mut app);
+        app.hosted
+            .rundown_vm_mut()
+            .apply(RundownAction::Rundown(MenuCommand::ClearRecent));
+        frame(&ctx, &mut app);
+        assert!(db(&app).get_open_recent().is_empty());
+        assert!(app.hosted.rundown_vm_mut().recent().is_empty());
+    }
+
+    #[test]
+    fn the_rundown_menu_reads_the_list_again_when_it_opens() {
+        let dir = tempfile::tempdir().unwrap();
+        let (ctx, mut app) = app();
+        frame(&ctx, &mut app);
+        let late = rundown(dir.path(), "Late.xml");
+        db(&app).insert_open_recent(&late);
+        assert!(app.hosted.rundown_vm_mut().recent().is_empty());
+        // `aboutToShow` -> `refreshOpenRecent`.
+        app.hosted
+            .rundown_vm_mut()
+            .apply(RundownAction::Rundown(MenuCommand::RecentShown));
+        frame(&ctx, &mut app);
+        assert_eq!(
+            app.hosted.rundown_vm_mut().recent(),
+            std::slice::from_ref(&late)
+        );
+        let before = app.hosted.rundown_vm_mut().tab_ids().len();
+        app.hosted
+            .rundown_vm_mut()
+            .apply(RundownAction::Rundown(MenuCommand::OpenRecent(
+                late.clone(),
+            )));
+        frame(&ctx, &mut app);
+        let vm = app.hosted.rundown_vm_mut();
+        assert_eq!(vm.tab_ids().len(), before + 1);
+        assert_eq!(vm.path(), late);
+    }
+
+    /// A file in the list that is gone: `RundownWidget::openRundown` adds
+    /// the tab and names it active before `openRundown(path)`'s `file.open`
+    /// fails, so an empty tab comes up and nothing is read; the list keeps
+    /// the path (the original never prunes it). From either menu.
+    #[test]
+    fn a_missing_file_in_the_list_opens_an_empty_tab_and_stays_listed() {
+        let dir = tempfile::tempdir().unwrap();
+        let (ctx, mut app) = app();
+        let gone = dir
+            .path()
+            .join("Gone.xml")
+            .to_string_lossy()
+            .replace('\\', "/");
+        db(&app).insert_open_recent(&gone);
+        hover_file_menu(&mut app);
+        frame(&ctx, &mut app);
+        for from_rundown_menu in [false, true] {
+            let tabs = app.hosted.rundown_vm_mut().tab_ids().len();
+            if from_rundown_menu {
+                app.hosted
+                    .rundown_vm_mut()
+                    .apply(RundownAction::Rundown(MenuCommand::OpenRecent(
+                        gone.clone(),
+                    )));
+            } else {
+                assert!(app.file_command(Command::OpenRecent(0)));
+            }
+            frame(&ctx, &mut app);
+            let vm = app.hosted.rundown_vm_mut();
+            assert_eq!(vm.tab_ids().len(), tabs + 1, "a tab per try");
+            assert!(vm.rundown().tree().top_level().is_empty(), "nothing read");
+            assert_eq!(app.files.dialog().map(|_| ()), None, "no box");
+            assert_eq!(db(&app).get_open_recent(), std::slice::from_ref(&gone));
+            assert_eq!(app.files.recent(), std::slice::from_ref(&gone));
+        }
+    }
+}
+
+#[cfg(test)]
+mod rundown_menu_open_recent_tests {
+    //! Item 273: Open Recent in the rundown panel's own ≡ menu, clicked in
+    //! the window, opens the file as File > Open Recent does: the tab is
+    //! named after the file, its path is the file, nothing is unsaved, and
+    //! the recent list is left as that leaves it.
+
+    use super::*;
+    use crate::config::Config;
+    use egui::accesskit::{Role, TreeUpdate};
+    use egui::{Event, PointerButton, Pos2, Rect};
+
+    const SIZE: egui::Vec2 = egui::vec2(1400.0, 900.0);
+
+    struct Win {
+        ctx: egui::Context,
+        app: CasparApp,
+        seen: Vec<(Role, String, Rect)>,
+    }
+
+    fn seen(update: &TreeUpdate) -> Vec<(Role, String, Rect)> {
+        update
+            .nodes
+            .iter()
+            .filter_map(|(_, node)| {
+                let b = node.bounds()?;
+                let text = node
+                    .label()
+                    .map(str::to_string)
+                    .or_else(|| node.value().map(str::to_string))
+                    .unwrap_or_default();
+                Some((
+                    node.role(),
+                    text.trim().to_string(),
+                    Rect::from_min_max(
+                        Pos2::new(b.x0 as f32, b.y0 as f32),
+                        Pos2::new(b.x1 as f32, b.y1 as f32),
+                    ),
+                ))
+            })
+            .collect()
+    }
+
+    impl Win {
+        fn new() -> Self {
+            let ctx = egui::Context::default();
+            ctx.enable_accesskit();
+            let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+            let app = CasparApp::new(
+                &cc,
+                Options {
+                    config: Some(Config::schema_defaults()),
+                    database: Some(caspar_core::client::DatabaseSource::Memory),
+                    ..Default::default()
+                },
+            );
+            Win {
+                ctx,
+                app,
+                seen: Vec::new(),
+            }
+        }
+
+        fn frame(&mut self, events: Vec<Event>) {
+            let raw = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, SIZE)),
+                events,
+                ..Default::default()
+            };
+            let mut frame = eframe::Frame::_new_kittest();
+            let app = &mut self.app;
+            let mut out = self.ctx.run_ui(raw, |ui| {
+                eframe::App::logic(app, ui.ctx(), &mut frame);
+                eframe::App::ui(app, ui, &mut frame)
+            });
+            out.textures_delta.clear();
+            if let Some(update) = out.platform_output.accesskit_update.take() {
+                self.seen = seen(&update);
+            }
+        }
+
+        fn idle(&mut self, frames: usize) {
+            for _ in 0..frames {
+                self.frame(Vec::new());
+            }
+        }
+
+        fn click(&mut self, at: Pos2) {
+            self.frame(vec![Event::PointerMoved(at)]);
+            for pressed in [true, false] {
+                self.frame(vec![Event::PointerButton {
+                    pos: at,
+                    button: PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                }]);
+            }
+            self.idle(2);
+        }
+
+        fn find(&self, text: &str) -> Option<Rect> {
+            self.seen
+                .iter()
+                .find(|(role, t, _)| *role != Role::Window && t == text)
+                .map(|(_, _, rect)| *rect)
+        }
+
+        /// Opens the rundown panel's ≡ menu: the one whose menu has the
+        /// rundown's entries.
+        fn open_rundown_menu(&mut self) {
+            let menus: Vec<Rect> = self
+                .seen
+                .iter()
+                .filter(|(role, t, _)| *role == Role::Button && (t == "Menu" || t == "\u{2261}"))
+                .map(|(_, _, rect)| *rect)
+                .collect();
+            for menu in menus {
+                self.click(menu.center());
+                if self.find("Open Recent Rundown").is_some() {
+                    return;
+                }
+                self.frame(vec![Event::Key {
+                    key: egui::Key::Escape,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                }]);
+                self.idle(1);
+            }
+            panic!(
+                "no ≡ menu with Open Recent Rundown: {:?}",
+                self.seen
+                    .iter()
+                    .filter(|(r, _, _)| *r == Role::Button || *r == Role::MenuItem)
+                    .map(|(r, t, _)| format!("{r:?} {t}"))
+                    .collect::<Vec<_>>()
+            );
+        }
+    }
+
+    #[test]
+    fn open_recent_in_the_rundown_menu_names_the_tab_after_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let late = dir.path().join("Late show.xml");
+        let early = dir.path().join("Early show.xml");
+        let rundown = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<items>\n    \
+            <item>\n        <type>SEPARATOR</type>\n        <label>Opening</label>\n    \
+            </item>\n</items>\n";
+        // Written as the client writes it, so an open file has nothing unsaved.
+        let mut canonical = crate::rundown_vm::CoreRundownVm::in_memory();
+        canonical.edit(|r| {
+            r.open_xml(rundown).expect("opens");
+        });
+        let rundown = canonical.rundown().save_xml(false, "");
+        std::fs::write(&late, &rundown).unwrap();
+        std::fs::write(&early, &rundown).unwrap();
+        let late = late.to_string_lossy().to_string();
+        let early = early.to_string_lossy().to_string();
+
+        let mut win = Win::new();
+        let db = win
+            .app
+            .services
+            .as_ref()
+            .expect("database")
+            .core
+            .database
+            .clone();
+        // Early show is the most recent; Late show the one below it.
+        db.insert_open_recent(&late);
+        db.insert_open_recent(&early);
+        // As the window reads the list at start (`refreshOpenRecent`).
+        win.app
+            .with_files(|files, tabs, store, _| files.refresh_recent(tabs, store));
+        win.idle(3);
+        let tabs_before = win.app.hosted.rundown_vm_mut().tab_ids().len();
+
+        win.open_rundown_menu();
+        let entry = win.find("Open Recent Rundown").expect("submenu");
+        win.click(entry.center());
+        let file = win.find(&late).unwrap_or_else(|| {
+            panic!(
+                "Late show not in {:?}",
+                win.seen
+                    .iter()
+                    .map(|(r, t, _)| format!("{r:?} {t}"))
+                    .collect::<Vec<_>>()
+            )
+        });
+        win.click(file.center());
+        win.idle(3);
+
+        let vm = win.app.hosted.rundown_vm_mut();
+        assert_eq!(vm.tab_ids().len(), tabs_before + 1, "a new tab");
+        assert_eq!(vm.path(), late);
+        assert_eq!(vm.title(), "Late show");
+        let labels: Vec<String> = vm
+            .rundown()
+            .tree()
+            .top_level()
+            .iter()
+            .map(|&id| vm.rundown().tree().item(id).label.clone())
+            .collect();
+        assert_eq!(labels, ["Opening"]);
+        // The recent list is as File > Open Recent leaves it: a path already
+        // in it keeps its place (`insertOpenRecent` and the table's UNIQUE).
+        assert_eq!(db.get_open_recent(), [early.clone(), late.clone()]);
+        assert_eq!(win.app.files.recent(), [early, late]);
+        // Nothing unsaved: closing it asks nothing.
+        win.app.file_command(Command::CloseRundown);
+        win.idle(2);
+        assert!(!win.app.files.dialog_open(), "no save prompt");
+        assert_eq!(win.app.hosted.rundown_vm_mut().tab_ids().len(), tabs_before);
     }
 }

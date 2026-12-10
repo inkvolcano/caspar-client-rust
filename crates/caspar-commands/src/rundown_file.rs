@@ -202,4 +202,11 @@ mod tests {
         assert_eq!(auto_save_rundown(&bytes), None);
         assert_eq!(auto_save_rundown(b"<items/>"), Some(&b"<items/>"[..]));
     }
+
+    #[test]
+    fn only_a_file_read_to_the_end_counts_as_loaded() {
+        assert!(open_rundown(b"<items></items>").loaded());
+        assert!(!open_rundown(b"<other/>").loaded());
+        assert!(!open_rundown(b"<items><item>").loaded());
+    }
 }

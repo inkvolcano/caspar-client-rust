@@ -1,0 +1,5 @@
+# The rundown search bar (Ctrl+F) with a search typed in.
+key ctrl+f
+type Clip
+wait 0.5
+shot window

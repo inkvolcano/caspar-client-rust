@@ -166,14 +166,22 @@ impl SharedResolver {
         self.state.lock().unwrap_or_else(|p| p.into_inner())
     }
 
-    /// The address as an IP; empty when it does not resolve, or when the
-    /// lookup has not answered within the budget (its answer is kept when it
-    /// comes).
-    pub fn resolve(&self, address: &str) -> String {
+    /// Starts looking `address` up without waiting, so that the first
+    /// [`SharedResolver::resolve`] (on the window's thread, when a panel
+    /// builds its OSC filter) finds the answer kept instead of waiting up
+    /// to the budget for it. Does nothing when the answer is known or a
+    /// lookup of it is under way.
+    pub fn prefetch(&self, address: &str) {
+        let _ = self.slot_for(address);
+    }
+
+    /// The lookup of `address` under way, started if there is none; `None`
+    /// when the answer is known.
+    fn slot_for(&self, address: &str) -> Option<Slot> {
         let (slot, start) = {
             let mut state = self.lock();
-            if let Some(known) = state.resolver.known(address, Instant::now()) {
-                return known;
+            if state.resolver.known(address, Instant::now()).is_some() {
+                return None;
             }
             match &state.pending {
                 Some((name, slot)) if name == address => (slot.clone(), false),
@@ -187,6 +195,20 @@ impl SharedResolver {
         if start {
             self.start(address.to_string(), slot.clone());
         }
+        Some(slot)
+    }
+
+    /// The address as an IP; empty when it does not resolve, or when the
+    /// lookup has not answered within the budget (its answer is kept when it
+    /// comes).
+    pub fn resolve(&self, address: &str) -> String {
+        let Some(slot) = self.slot_for(address) else {
+            return self
+                .lock()
+                .resolver
+                .known(address, Instant::now())
+                .unwrap_or_default();
+        };
 
         let (done, signal) = &*slot;
         let done = done.lock().unwrap_or_else(|p| p.into_inner());
@@ -303,6 +325,66 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_failure_is_retried_at_exactly_thirty_seconds() {
+        let mut r = Resolver::new();
+        let start = Instant::now();
+        assert_eq!(r.resolve_with("gone", start, |_| None), "");
+        assert_eq!(
+            r.resolve_with("gone", start + FAILURE_RETRY, |_| Some(
+                "10.1.1.2".parse().unwrap()
+            )),
+            "10.1.1.2"
+        );
+    }
+
+    #[test]
+    fn resolve_answers_an_ip_as_given() {
+        let mut r = Resolver::new();
+        assert_eq!(r.resolve("10.9.8.7"), "10.9.8.7");
+        assert_eq!(r.resolve("localhost"), "127.0.0.1");
+    }
+
+    #[test]
+    fn a_fresh_resolver_keeps_the_lookup_but_not_the_answers() {
+        let calls = Arc::new(Mutex::new(Vec::<String>::new()));
+        let lookup: BlockingLookup = {
+            let calls = calls.clone();
+            Arc::new(move |name: &str| {
+                calls.lock().unwrap().push(name.to_string());
+                Some("10.20.30.40".parse().unwrap())
+            })
+        };
+        let first = SharedResolver::new(lookup, Duration::from_secs(5));
+        assert_eq!(first.resolve("caspar.invalid"), "10.20.30.40");
+        let second = first.fresh();
+        assert_eq!(second.resolve("caspar.invalid"), "10.20.30.40");
+        assert_eq!(calls.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn a_hanging_lookup_of_one_name_does_not_hold_up_another() {
+        let gate = Arc::new((Mutex::new(false), Condvar::new()));
+        let lookup: BlockingLookup = {
+            let gate = gate.clone();
+            Arc::new(move |name: &str| {
+                if name == "slow.invalid" {
+                    let (open, signal) = &*gate;
+                    let open = open.lock().unwrap();
+                    drop(signal.wait_while(open, |open| !*open).unwrap());
+                    return None;
+                }
+                Some("10.0.0.9".parse().unwrap())
+            })
+        };
+        let r = SharedResolver::new(lookup, Duration::from_millis(100));
+        assert_eq!(r.resolve("slow.invalid"), "");
+        assert_eq!(r.resolve("fast.invalid"), "10.0.0.9");
+        let (open, signal) = &*gate;
+        *open.lock().unwrap() = true;
+        signal.notify_all();
+    }
+
     // difference: amcp/resolveipaddress-waits-most-250-ms
     #[test]
     fn a_lookup_that_hangs_costs_the_caller_only_the_budget() {
@@ -347,5 +429,30 @@ mod tests {
         assert_eq!(r.resolve("playout"), "192.168.7.7");
         assert_eq!(r.resolve("localhost"), "127.0.0.1");
         assert_eq!(r.resolve("127.1"), "127.1");
+    }
+
+    #[test]
+    fn a_prefetched_name_is_answered_without_waiting() {
+        let calls = Arc::new(Mutex::new(0));
+        let lookup: BlockingLookup = {
+            let calls = calls.clone();
+            Arc::new(move |_: &str| {
+                *calls.lock().unwrap() += 1;
+                std::thread::sleep(Duration::from_millis(100));
+                Some("10.9.8.7".parse().unwrap())
+            })
+        };
+        let r = SharedResolver::new(lookup, Duration::from_secs(5));
+        let started = Instant::now();
+        r.prefetch("studio");
+        r.prefetch("studio");
+        assert!(started.elapsed() < Duration::from_millis(50), "no wait");
+        std::thread::sleep(Duration::from_millis(400));
+        let started = Instant::now();
+        assert_eq!(r.resolve("studio"), "10.9.8.7");
+        assert!(started.elapsed() < Duration::from_millis(50), "kept");
+        assert_eq!(*calls.lock().unwrap(), 1);
+        r.prefetch("10.0.0.1");
+        assert_eq!(*calls.lock().unwrap(), 1, "an IP needs no lookup");
     }
 }

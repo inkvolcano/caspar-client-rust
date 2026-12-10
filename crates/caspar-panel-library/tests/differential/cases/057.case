@@ -1,0 +1,13 @@
+config|OgrafEnabled|false
+config|UseDropFrameNotation|true
+config|LibrarySortBy|longest
+server|21|Studio|127.0.0.2|Yes
+server|37|Ünïcode|127.0.0.2|No
+server|11|Ünïcode|127.0.0.3|No
+item|2925|ﬀ1A日本|37|3|26|00:34:46:08|96568777219|\z
+item|2214|ambclip２ⅻ|37|2|30|00:19:05:22|1000|\z
+item|2090|CLIPS/İ١٢ss|37|1|32|01:12:02:20|\z|20251201120000
+preset|22|a b/ＡSS|<items/>
+step|filter|σ
+step|sort|longest
+step|server|0

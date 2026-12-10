@@ -139,46 +139,47 @@ fn sort_newest_first(builds: &mut [Build]) {
 /// `ServerReleases::parseGitHubReleases`: the Windows zip of every non-draft
 /// release, newest first.
 pub fn parse_github_releases(json: &[u8]) -> Vec<Build> {
-    use serde_json::Value;
+    use crate::qt_json::{self, Json, JsonValue};
 
     let mut builds = Vec::new();
-    let Ok(Value::Array(releases)) = serde_json::from_slice::<Value>(json) else {
+    // QJsonDocument::fromJson(json).array(): Qt's reader, so a reply Qt
+    // refuses gives no builds here either.
+    let Some(Json::Array(releases)) = qt_json::document(json) else {
         return builds;
     };
-    let string =
-        |v: &Value, key: &str| v.get(key).and_then(Value::as_str).unwrap_or("").to_string();
-    let boolean = |v: &Value, key: &str| v.get(key).and_then(Value::as_bool).unwrap_or(false);
 
-    for release in releases.iter().filter(|r| r.is_object()) {
-        if boolean(release, "draft") {
+    for release in &releases {
+        // value.toObject(): anything else is an empty object.
+        let release = release.object_or_empty();
+        if release.get("draft").bool_or(false) {
             continue;
         }
-        let assets = release.get("assets").and_then(Value::as_array);
-        for asset in assets.into_iter().flatten() {
-            let name = string(asset, "name").to_lowercase();
+        for asset in release.get("assets").items() {
+            let asset = asset.object_or_empty();
+            let name = asset.get("name").str().to_lowercase();
             if !name.ends_with(".zip") || !name.contains("windows") {
                 continue;
             }
 
-            let version = version_from_tag(&string(release, "tag_name"));
-            let mut title = string(release, "name").trim().to_string();
+            let version = version_from_tag(release.get("tag_name").str());
+            let mut title = release.get("name").str().trim().to_string();
             if title.is_empty() {
                 title = version.clone();
             }
-            let digest = string(asset, "digest");
+            let digest = asset.get("digest").str();
             builds.push(Build {
-                kind: if boolean(release, "prerelease") {
+                kind: if release.get("prerelease").bool_or(false) {
                     Kind::PreRelease
                 } else {
                     Kind::Stable
                 },
                 version,
                 title,
-                date: parse_github_time(&string(release, "published_at")),
+                date: parse_github_time(release.get("published_at").str()),
                 // QJsonValue::toDouble then a cast to qint64.
-                size: asset.get("size").and_then(Value::as_f64).unwrap_or(0.0) as i64,
-                url: string(asset, "browser_download_url"),
-                notes: string(release, "body"),
+                size: asset.get("size").double() as i64,
+                url: asset.get("browser_download_url").str().to_string(),
+                notes: release.get("body").str().to_string(),
                 sha256: digest
                     .strip_prefix("sha256:")
                     .map(str::to_lowercase)

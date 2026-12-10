@@ -4,8 +4,8 @@
 //! handle and reports back through a queue the next frame reads, so the
 //! window keeps drawing while a 300 MB download arrives.
 //!
-//! Release notes are Markdown in the original (QTextEdit::setMarkdown); here
-//! they are shown as text until a Markdown view lands in caspar-ui.
+//! Release notes are Markdown, read as the original's
+//! `QTextEdit::setMarkdown` reads them ([`caspar_common::markdown`]).
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -110,6 +110,8 @@ pub struct UpdateDialog {
     confirm: Option<(Confirm, bool)>,
     /// The download in flight, stopped when the dialog closes.
     download_cancel: Option<Arc<AtomicBool>>,
+    /// The notes, parsed once per text.
+    notes_doc: caspar_common::markdown::Cached,
 }
 
 impl Drop for UpdateDialog {
@@ -130,6 +132,7 @@ impl UpdateDialog {
             events: Arc::default(),
             confirm: None,
             download_cancel: None,
+            notes_doc: Default::default(),
         }
     }
 
@@ -239,11 +242,10 @@ impl UpdateDialog {
         said(ui, &self.updater.said);
 
         if let Some(notes) = &self.updater.notes {
+            let doc = self.notes_doc.get(notes);
             egui::ScrollArea::vertical()
                 .max_height(220.0)
-                .show(ui, |ui| {
-                    ui.label(notes);
-                });
+                .show(ui, |ui| caspar_common::markdown::show(ui, doc));
         }
 
         if self.updater.busy {
@@ -271,6 +273,13 @@ impl UpdateDialog {
         } else {
             (None, None)
         };
+        if let (Some(install), Some(previous)) = (b_install, b_previous) {
+            spec.set_tooltip(
+                install,
+                "Close the client, copy the downloaded build over this installation, and start it again.\n\nOnly available once a download has been verified against the checksum the\nrelease published. The build you are running is kept so it can be put back.",
+            );
+            spec.set_tooltip(previous, self.updater.previous_tooltip());
+        }
         let b_reveal = spec.add_button("Show Download", ButtonRole::Action);
         let enabled = |i: usize| match i {
             i if i == b_check => buttons.check,
@@ -355,6 +364,8 @@ pub struct ServerDownloadDialog {
     processes: Arc<dyn Processes>,
     events: Queue<ServerEvent>,
     notes: String,
+    /// The notes, parsed once per text.
+    notes_doc: caspar_common::markdown::Cached,
     percent: Option<u8>,
     ask_install: Option<String>,
     ask_switch: Option<(String, String)>,
@@ -375,6 +386,7 @@ impl ServerDownloadDialog {
             processes,
             events: Arc::default(),
             notes: String::new(),
+            notes_doc: Default::default(),
             percent: None,
             ask_install: None,
             ask_switch: None,
@@ -491,7 +503,12 @@ impl ServerDownloadDialog {
         }
 
         let busy = self.download.busy;
-        ui.add(egui::Label::new(self.download.current_text()).wrap());
+        // labelCurrent: Qt::TextSelectableByMouse.
+        ui.add(
+            egui::Label::new(self.download.current_text())
+                .wrap()
+                .selectable(true),
+        );
 
         egui::ScrollArea::vertical()
             .id_salt("server-builds")
@@ -553,12 +570,11 @@ impl ServerDownloadDialog {
             self.notes = self.download.choose(self.download.chosen);
         }
 
+        let doc = self.notes_doc.get(&self.notes);
         egui::ScrollArea::vertical()
             .id_salt("server-notes")
             .max_height(160.0)
-            .show(ui, |ui| {
-                ui.label(&self.notes);
-            });
+            .show(ui, |ui| caspar_common::markdown::show(ui, doc));
 
         ui.add_enabled_ui(!busy, |ui| {
             ui.horizontal(|ui| {
@@ -690,6 +706,7 @@ impl ServerDownloadDialog {
 /// it went with a button that opens the folder.
 pub struct BugReportDialog {
     result: Arc<Mutex<Option<Shown>>>,
+    sounded: bool,
 }
 
 impl BugReportDialog {
@@ -710,7 +727,10 @@ impl BugReportDialog {
             *slot.lock().unwrap() = Some(bug_report::shown(&collected));
             ctx.request_repaint();
         });
-        BugReportDialog { result }
+        BugReportDialog {
+            result,
+            sounded: false,
+        }
     }
 
     /// Draws the dialog for one frame.
@@ -720,6 +740,17 @@ impl BugReportDialog {
             ui.add(egui::ProgressBar::new(0.0).animate(true));
             return Action::None;
         };
+        if !std::mem::replace(&mut self.sounded, true) {
+            // The result is a QMessageBox (Warning or Information): Qt plays
+            // its system sound as it appears (item 428).
+            use caspar_common::button_box::Icon;
+            let icon = if shown.warning {
+                Icon::Warning
+            } else {
+                Icon::Information
+            };
+            caspar_common::attention::message_box_shown(ui.ctx(), icon);
+        }
         let text = RichText::new(&shown.text);
         ui.label(if shown.warning {
             text.color(PROBLEM)

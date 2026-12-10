@@ -2,8 +2,7 @@
 //! (oracle/sheets/json_numbers_oracle.cpp). Added by mutation testing
 //! (item 365): the sheets goldens hold few doubles.
 
-use caspar_sheets::qjson;
-use serde_json::{Number, Value};
+use caspar_common::qt_json::{self, Json, JsonValue};
 
 #[test]
 fn doubles_match_qt() {
@@ -12,23 +11,21 @@ fn doubles_match_qt() {
     for line in golden.lines() {
         let parts: Vec<&str> = line.splitn(4, ' ').collect();
         let d = f64::from_bits(u64::from_str_radix(parts[0], 16).unwrap());
-        let value = Number::from_f64(d).map(Value::Number);
+        let value = Json::from(d);
         let got = format!(
-            "[{}] {} {}",
-            qjson::double(d),
-            qjson::to_int(value.as_ref(), 7),
-            value
-                .as_ref()
-                .map(qjson::variant_string)
-                .unwrap_or_default()
+            "{} {} {}",
+            qt_json::to_compact(&Json::Array(vec![value.clone()])),
+            Some(&value).int_or(7),
+            qt_json::variant_string(&value)
         );
         let want = parts[1..].join(" ");
         if got != want {
             diffs.push(format!("{d:e}: qt {want} / port {got}"));
         }
-        assert_eq!(qjson::to_double(value.as_ref()).to_bits(), d.to_bits());
+        // -0.0 is held as the integer 0, as Qt holds it.
+        assert_eq!(Some(&value).double(), d);
     }
-    assert_eq!(qjson::to_double(None), 0.0);
-    assert_eq!(qjson::to_double(Some(&Value::String("1".into()))), 0.0);
+    assert_eq!(None::<&Json>.double(), 0.0);
+    assert_eq!(Some(&Json::from("1")).double(), 0.0);
     assert!(diffs.is_empty(), "{}", diffs.join("\n"));
 }

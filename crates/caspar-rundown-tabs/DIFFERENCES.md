@@ -3,10 +3,19 @@
 The crate is `src/Widgets/Rundown/RundownWidget.{h,cpp}` without its widgets,
 plus the parts of `RundownTreeWidget` and `RundownTreeBaseWidget` that only
 make sense with every tab in hand: the system clipboard, Save as Preset and
-adding a preset, and Open Rundown from repository's tab handling. There is no
-oracle: nothing here writes text to a wire or to disk. The clipboard text and
-a preset's value are written by the command types (`caspar-commands`, checked
-by `oracle/commands`) through `XmlCodec`.
+adding a preset, and Open Rundown from repository's tab handling. The
+clipboard text and a preset's value are written by the command types
+(`caspar-commands`, checked by `oracle/commands`) through `XmlCodec`.
+
+Oracle (work item 221): `oracle/rundown_tabs/build.sh` cuts
+`RundownTreeBaseWidget::copySelectedItems`, `writeProperties` and
+`pasteAsLinkedClones` out of the original unchanged and runs them on
+`tests/golden/clipboard.cases`; `tests/clipboard_oracle.rs` holds Copy and
+Save as Preset to the original's clipboard text byte for byte, and Paste as
+Linked Clones to the clone group ids it gives. It showed that the original
+copies rows in the order they were picked (`selectedItems()` is in selection
+order, not document order); the port did not, and now does
+(`Rundown::selected_in_pick_order`).
 
 ## Deliberate differences
 
@@ -44,6 +53,13 @@ by `oracle/commands`) through `XmlCodec`.
 - **Search matches whose row has gone.** `navigateToSearchResult` checks that
   the tab is still in its pane and then uses the row pointer unchecked. The
   port also checks the row. <!-- difference: rundown-tabs/search-matches-whose-row-has-gone -->
+- **Shift held while landing on a search match, after a selection made
+  some other way.** Qt's selection model keeps the last selection change
+  apart (`currentSelection`) until a command without `Current`, and Shift
+  (`SelectCurrent`) replaces that change. The port keeps it for its own
+  landings and for a plain click or arrow key (one row selected and
+  current); after a Ctrl-click or Shift range made in the tree it keeps
+  every selected row and adds the match. <!-- difference: rundown-tabs/search-shift-after-other-selection -->
 - **Tab drag log lines.** `Tab drag started from <pane>, tab <n>` and
   `Tab drag ended: moved` are logged when a tab is dropped on the other pane.
   The original also logs every drag-enter with the Qt class of the widget
