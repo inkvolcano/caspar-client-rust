@@ -476,12 +476,16 @@ async fn the_group_goes_to_air_on_the_server_and_its_shadow() {
     }
 
     // The Bumper's server reports its first frame, then the frame two from
-    // its end.
-    for message in osc_reports("BUMPERS/OPEN_25.mov", 0.04, 10.0) {
+    // its end. On real sockets the end cannot come before the clip has had
+    // the time to play: a report that says a run has played longer than it
+    // has been since its PLAY is of an earlier run (issue #194). So the
+    // server here plays a 1.2 s cut of the Bumper.
+    for message in osc_reports("BUMPERS/OPEN_25.mov", 0.04, 1.2) {
         on_air.movie_osc(show.bumper, message);
     }
+    tokio::time::sleep_until(pressed + Duration::from_millis(1_160)).await;
     let ending = Instant::now();
-    for message in osc_reports("BUMPERS/OPEN_25.mov", 9.96, 10.0) {
+    for message in osc_reports("BUMPERS/OPEN_25.mov", 1.16, 1.2) {
         on_air.movie_osc(show.bumper, message);
     }
 

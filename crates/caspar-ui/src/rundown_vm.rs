@@ -181,6 +181,12 @@ pub struct CoreRundownVm {
     /// Movie rows whose clip is frozen on air, by tab
     /// (`RundownMovieWidget::frozen`).
     frozen: HashMap<TabId, std::collections::HashSet<ItemId>>,
+    /// The missing-media scan's warning per row (`MissingMediaScanner::mark`),
+    /// by tab and row id, until the next scan of that tab.
+    missing: HashMap<TabId, HashMap<u64, String>>,
+    /// Tabs whose missing-media scan waits for the next frame
+    /// (`checkMissingMedia`'s `QTimer::singleShot(0)`).
+    missing_checks: Vec<TabId>,
     /// Commands the rundown hands to the shell, oldest first.
     shell_commands: Vec<crate::menu::Command>,
     fired: Vec<Event>,
@@ -203,9 +209,47 @@ pub struct CoreRundownVm {
     /// Rows clicked or selected from the panel, counted: a click on the row
     /// that is already current still counts (`itemClicked`).
     selects: u64,
+    /// Frames per second of each server's channels, by server name, channel
+    /// 1 first (`RundownWidgetHelper::getChannelFps`).
+    channel_fps: HashMap<String, Vec<f64>>,
+    /// The servers the rows name that are connected now, and whether the
+    /// GPI box is (`labelDisconnected`, `labelGpiConnected`).
+    connections: Connections,
     /// Stored data dropped on a selected template row
     /// (`RundownTemplateWidget::dropEvent`), for the Inspector.
     template_data: Vec<String>,
+}
+
+/// What the rows' connection icons show.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Connections {
+    /// Connected servers, by name.
+    pub servers: std::collections::BTreeSet<String>,
+    /// The GPI box is connected.
+    pub gpi: bool,
+}
+
+/// What a row reads besides its rundown.
+struct RowEnv<'a> {
+    stopped: Option<&'a HashMap<ItemId, String>>,
+    frozen: Option<&'a std::collections::HashSet<ItemId>>,
+    missing: Option<&'a HashMap<u64, String>>,
+    channel_fps: &'a HashMap<String, Vec<f64>>,
+    connections: &'a Connections,
+}
+
+impl RowEnv<'_> {
+    /// `getChannelFps(deviceName, channel)`: 0 where it is not known.
+    fn fps(&self, device: &str, channel: i32) -> f64 {
+        if device.is_empty() || channel <= 0 {
+            return 0.0;
+        }
+        self.channel_fps
+            .get(device)
+            .and_then(|rates| rates.get(channel as usize - 1))
+            .copied()
+            .unwrap_or(0.0)
+    }
 }
 
 impl Default for CoreRundownVm {
@@ -239,6 +283,8 @@ impl CoreRundownVm {
             },
             messages: Vec::new(),
             frozen: HashMap::new(),
+            missing: HashMap::new(),
+            missing_checks: Vec::new(),
             shell_commands: Vec::new(),
             fired: Vec::new(),
             effects: Vec::new(),
@@ -251,6 +297,8 @@ impl CoreRundownVm {
             focus: None,
             playout: Vec::new(),
             selects: 0,
+            channel_fps: HashMap::new(),
+            connections: Connections::default(),
             library_drop: (1, 10),
             template_data: Vec::new(),
             undo_limit: None,
@@ -347,6 +395,17 @@ impl CoreRundownVm {
     /// The current tab of the focused pane.
     pub fn active_tab(&self) -> Option<TabId> {
         self.workspace.active_tab()
+    }
+
+    /// The tab Edit > Undo and Redo act on: the undo group's active stack
+    /// (`QUndoGroup::activeStack`). Usually the focused pane's current tab,
+    /// but the original moves it only where `RundownWidget` calls
+    /// `setActiveStack`: a new rundown takes it even in the other pane, and a
+    /// closed tab leaves none until another tab becomes current.
+    pub fn undo_tab(&self) -> Option<TabId> {
+        self.workspace
+            .undo_tab()
+            .filter(|&tab| self.workspace.tab(tab).is_some())
     }
 
     /// Every open tab, the primary pane's first.
@@ -492,6 +551,43 @@ impl CoreRundownVm {
         }
     }
 
+    /// `checkMissingMedia()`: scan `tab` on the next frame. A tab already
+    /// waiting is not queued twice.
+    pub fn check_missing_media_later(&mut self, tab: TabId) {
+        if !self.missing_checks.contains(&tab) {
+            self.missing_checks.push(tab);
+        }
+    }
+
+    /// The tabs waiting for a missing-media scan, oldest first.
+    pub fn take_missing_media_checks(&mut self) -> Vec<TabId> {
+        std::mem::take(&mut self.missing_checks)
+    }
+
+    /// The tab's rows as the panel sees them, groups holding their children:
+    /// what the missing-media scan walks.
+    pub fn tab_rows(&self, tab: TabId) -> Vec<RundownItem> {
+        self.view_tab(tab).map(|t| t.items).unwrap_or_default()
+    }
+
+    /// The missing-media marks of `tab` after a scan, keyed by row id
+    /// ([`RundownItem::id`]); rows not listed carry none.
+    pub fn set_missing_media(&mut self, tab: TabId, marks: HashMap<u64, String>) {
+        if self.workspace.tab(tab).is_none() {
+            return;
+        }
+        let before = self.missing.get(&tab);
+        if before.map_or(marks.is_empty(), |b| *b == marks) {
+            return;
+        }
+        if marks.is_empty() {
+            self.missing.remove(&tab);
+        } else {
+            self.missing.insert(tab, marks);
+        }
+        self.rebuild();
+    }
+
     /// Frozen rows whose row or tab is gone, dropped from the set: a row
     /// deleted while frozen must not stay frozen (`FrozenOutputs` forgets a
     /// destroyed widget).
@@ -565,6 +661,41 @@ impl CoreRundownVm {
     pub fn set_compact_view(&mut self, on: bool) {
         self.workspace.toggle_compact_view(on);
         self.settle();
+    }
+
+    /// The servers' channel rates: each server's `ChannelFormats` looked up
+    /// in the Format table. Rows on a channel with no known rate count their
+    /// frames at 0 fps, as the original's do.
+    pub fn set_channel_fps(&mut self, table: HashMap<String, Vec<f64>>) {
+        if table != self.channel_fps {
+            self.channel_fps = table;
+            self.rebuild();
+        }
+    }
+
+    /// The server names the rows of every tab use, for
+    /// [`CoreRundownVm::set_connections`].
+    pub fn device_names(&self) -> std::collections::BTreeSet<String> {
+        let mut names = std::collections::BTreeSet::new();
+        for entry in self.workspace.tabs() {
+            let tree = entry.rundown.tree();
+            for row in tree.all() {
+                let name = &tree.node(row).item.device_name;
+                if !name.is_empty() {
+                    names.insert(name.clone());
+                }
+            }
+        }
+        names
+    }
+
+    /// Which servers are connected and whether the GPI box is; the rows are
+    /// drawn again when it changes.
+    pub fn set_connections(&mut self, connections: Connections) {
+        if connections != self.connections {
+            self.connections = connections;
+            self.rebuild();
+        }
     }
 
     /// Sets the display settings.
@@ -849,6 +980,14 @@ impl CoreRundownVm {
         std::mem::take(&mut self.closed)
     }
 
+    /// Gives the active tab's tree the keyboard focus, as `openRundown`
+    /// does after reading a file (`treeWidgetRundown->setFocus()`).
+    pub fn focus_active_tree(&mut self) {
+        if let Some(tab) = self.active_tab() {
+            self.focus = Some(tab);
+        }
+    }
+
     /// The tab whose rows should take the keyboard focus.
     pub fn take_focus(&mut self) -> Option<TabId> {
         self.focus.take()
@@ -912,12 +1051,7 @@ impl CoreRundownVm {
             .find(|id| id.raw() == view.0)
     }
 
-    fn row(
-        rundown: &Rundown<Cmd>,
-        id: ItemId,
-        stopped: Option<&HashMap<ItemId, String>>,
-        frozen: Option<&std::collections::HashSet<ItemId>>,
-    ) -> RundownItem {
+    fn row(rundown: &Rundown<Cmd>, id: ItemId, env: &RowEnv<'_>) -> RundownItem {
         let tree = rundown.tree();
         let node = tree.node(id);
         let item = &node.item;
@@ -928,18 +1062,37 @@ impl CoreRundownVm {
         row.channel = RundownCommand::channel(c);
         row.videolayer = RundownCommand::videolayer(c);
         row.duration = RundownCommand::duration(c);
+        row.fps = env.fps(&item.device_name, row.channel);
+        // A GPI Output row's "disconnected" icon is the GPI box's
+        // (`RundownGpiOutputWidget`: `GpiManager`'s device).
+        row.device_connected = if item.type_name == "GPIOUTPUT" {
+            env.connections.gpi
+        } else {
+            env.connections.servers.contains(&item.device_name)
+        };
+        row.gpi_connected = env.connections.gpi;
         row.disabled = rundown.effective_disabled(id);
         row.used = node.used;
-        row.stopped_after_error = stopped.and_then(|s| s.get(&id)).cloned();
+        row.stopped_after_error = env.stopped.and_then(|s| s.get(&id)).cloned();
         row.active = node.active;
         row.auto_play = RundownCommand::auto_play(c);
+        // The blue autoplay tint and the purple autostep tint
+        // (`setAutoPlayHighlight`, `setAutostepHighlight`).
+        row.highlight = if rundown.auto_play_highlight() == Some(id) {
+            caspar_panel_rundown::model::Highlight::AutoPlay
+        } else if rundown.autostep_highlight() == Some(id) {
+            caspar_panel_rundown::model::Highlight::Autostep
+        } else {
+            caspar_panel_rundown::model::Highlight::None
+        };
         row.looping = RundownCommand::group_loop(c);
         row.allow_gpi = RundownCommand::allow_gpi(c);
         row.trigger_bank = RundownCommand::trigger_bank(c);
         row.clone_group_id = RundownCommand::clone_group_id(c).to_string();
         row.note = c.base().note().to_string();
         row.reference_image = c.base().reference_image().to_string();
-        row.frozen = frozen.is_some_and(|f| f.contains(&id));
+        row.frozen = env.frozen.is_some_and(|f| f.contains(&id));
+        row.missing_media = env.missing.and_then(|m| m.get(&id.raw())).cloned();
         if !item.color.is_empty() {
             row.color = item.color.clone();
         }
@@ -971,7 +1124,7 @@ impl CoreRundownVm {
                 children: tree
                     .children(Some(id))
                     .iter()
-                    .map(|&c| Self::row(rundown, c, stopped, frozen))
+                    .map(|&c| Self::row(rundown, c, env))
                     .collect(),
             });
         }
@@ -992,7 +1145,16 @@ impl CoreRundownVm {
             .tree()
             .top_level()
             .iter()
-            .map(|&row| Self::row(rundown, row, self.stopped.get(&id), self.frozen.get(&id)))
+            .map(|&row| {
+                let env = RowEnv {
+                    stopped: self.stopped.get(&id),
+                    frozen: self.frozen.get(&id),
+                    missing: self.missing.get(&id),
+                    channel_fps: &self.channel_fps,
+                    connections: &self.connections,
+                };
+                Self::row(rundown, row, &env)
+            })
             .collect();
         tab.current = rundown.current().map(|row| ViewId(row.raw()));
         tab.selected = rundown
@@ -1803,6 +1965,7 @@ mod tests {
         assert_eq!(stopped(&vm), [None, None]);
     }
 
+    // difference: ui/linked-clones-synced-next-frame
     #[test]
     fn a_linked_clone_in_another_tab_follows_its_source() {
         let mut vm = vm_with(&["Intro", "Logo"]);
@@ -2055,6 +2218,280 @@ mod tests {
         });
         assert_eq!(labels_of(&vm, 0, 0), ["Intro", "Jingle"]);
         assert_eq!(labels_of(&vm, 0, 1), ["Weather", "Logo"]);
+    }
+
+    // ----- between rundowns (item 201) -----
+
+    /// The labels of one tab's rundown, top level and group children in
+    /// order.
+    fn labels_in(vm: &CoreRundownVm, tab: TabId) -> Vec<String> {
+        let r = vm.rundown_of(tab).unwrap();
+        r.tree()
+            .all()
+            .into_iter()
+            .map(|id| r.tree().item(id).label.clone())
+            .collect()
+    }
+
+    fn view_id_in(vm: &CoreRundownVm, tab: TabId, label: &str) -> ViewId {
+        let r = vm.rundown_of(tab).unwrap();
+        let id = r
+            .tree()
+            .all()
+            .into_iter()
+            .find(|&id| r.tree().item(id).label == label)
+            .unwrap_or_else(|| panic!("no row {label}"));
+        ViewId(id.raw())
+    }
+
+    fn drag_rows(
+        vm: &mut CoreRundownVm,
+        from: TabId,
+        rows: &[&str],
+        to: TabId,
+        anchor: Option<&str>,
+        linked_clone: bool,
+    ) {
+        let items = rows.iter().map(|l| view_id_in(vm, from, l)).collect();
+        let anchor = anchor.map(|l| view_id_in(vm, to, l));
+        vm.apply(RundownAction::Drop {
+            tab: ViewTab(to.0),
+            payload: DragPayload::RundownItems {
+                source: ViewTab(from.0),
+                items,
+                linked_clone,
+            },
+            anchor,
+            place: DropPlace::After,
+        });
+    }
+
+    fn undo_text(vm: &CoreRundownVm, tab: TabId) -> Option<String> {
+        vm.rundown_of(tab)
+            .unwrap()
+            .undo_stack()
+            .undo_text()
+            .map(str::to_string)
+    }
+
+    /// Two rundowns side by side: "Intro, Logo, Jingle" in the primary
+    /// pane and "Weather" in the secondary one, the primary focused.
+    fn split_with_two() -> (CoreRundownVm, TabId, TabId) {
+        let mut vm = vm_with(&["Intro", "Logo", "Jingle"]);
+        let first = vm.active_tab().unwrap();
+        let second = new_tab(&mut vm);
+        add(&mut vm, &["Weather"]);
+        vm.apply(RundownAction::SelectTab { pane: 0, index: 0 });
+        menu(&mut vm, MenuCommand::SplitHorizontal);
+        assert_eq!(vm.workspace().pane_tabs(PaneId::Secondary), [second]);
+        vm.apply(RundownAction::FocusPane(0));
+        (vm, first, second)
+    }
+
+    #[test]
+    fn rows_dragged_to_the_other_pane_are_one_undo_step_in_each_rundown() {
+        let (mut vm, first, second) = split_with_two();
+        drag_rows(
+            &mut vm,
+            first,
+            &["Logo", "Jingle"],
+            second,
+            Some("Weather"),
+            false,
+        );
+        assert_eq!(labels_in(&vm, first), ["Intro"]);
+        assert_eq!(labels_in(&vm, second), ["Weather", "Logo", "Jingle"]);
+        assert_eq!(undo_text(&vm, first).as_deref(), Some("Drag & Drop"));
+        assert_eq!(undo_text(&vm, second).as_deref(), Some("Drag & Drop"));
+
+        // Each history takes back its own half.
+        assert!(vm.rundown_of_mut(second).unwrap().undo());
+        vm.settle();
+        assert_eq!(labels_in(&vm, second), ["Weather"]);
+        assert!(vm.rundown_of_mut(first).unwrap().undo());
+        vm.settle();
+        assert_eq!(labels_in(&vm, first), ["Intro", "Logo", "Jingle"]);
+    }
+
+    #[test]
+    fn a_locked_rundown_gives_copies_and_refuses_drops() {
+        let (mut vm, first, second) = split_with_two();
+        vm.rundown_of_mut(first).unwrap().set_locked(true);
+        vm.settle();
+        let steps = vm.rundown_of(first).unwrap().undo_stack().count();
+        drag_rows(&mut vm, first, &["Logo"], second, Some("Weather"), false);
+        assert_eq!(labels_in(&vm, first), ["Intro", "Logo", "Jingle"]);
+        assert_eq!(labels_in(&vm, second), ["Weather", "Logo"]);
+        assert_eq!(
+            vm.rundown_of(first).unwrap().undo_stack().count(),
+            steps,
+            "a locked source is not touched"
+        );
+        let notices: Vec<String> = vm.take_messages().into_iter().map(|m| m.text).collect();
+        assert_eq!(notices, [caspar_common::drop_rules::copied_notice(true)]);
+
+        // Dropped on the locked one: nothing lands, the operator is told why.
+        drag_rows(&mut vm, second, &["Weather"], first, Some("Intro"), false);
+        assert_eq!(labels_in(&vm, first), ["Intro", "Logo", "Jingle"]);
+        assert_eq!(labels_in(&vm, second), ["Weather", "Logo"]);
+        let notices: Vec<String> = vm.take_messages().into_iter().map(|m| m.text).collect();
+        assert_eq!(
+            notices,
+            [caspar_common::drop_rules::refusal_reason(true, false, true)]
+        );
+    }
+
+    #[test]
+    fn ctrl_dragged_rows_land_in_the_other_rundown_as_linked_clones() {
+        let (mut vm, first, second) = split_with_two();
+        drag_rows(&mut vm, first, &["Logo"], second, Some("Weather"), true);
+        assert_eq!(labels_in(&vm, first), ["Intro", "Logo", "Jingle"]);
+        assert_eq!(labels_in(&vm, second), ["Weather", "Logo"]);
+        let group_of = |vm: &CoreRundownVm, tab: TabId| {
+            let r = vm.rundown_of(tab).unwrap();
+            let id = r
+                .tree()
+                .all()
+                .into_iter()
+                .find(|&id| r.tree().item(id).label == "Logo")
+                .unwrap();
+            r.tree().item(id).command.clone_group_id().to_string()
+        };
+        let group = group_of(&vm, first);
+        assert!(!group.is_empty());
+        assert_eq!(group_of(&vm, second), group);
+        // One step, in the rundown the clones landed in.
+        assert_eq!(undo_text(&vm, second).as_deref(), Some("Drag & Drop"));
+    }
+
+    #[test]
+    fn a_preset_dropped_from_the_library_is_one_undo_step_at_the_drop() {
+        let mut vm = vm_with(&["Intro", "Outro"]);
+        let tab = vm.active_tab().unwrap();
+        // The preset: two rows copied from another rundown.
+        let mut other = CoreRundownVm::in_memory();
+        add(&mut other, &["Lower third", "Bug"]);
+        let xml = other.edit(|r| {
+            let all = r.tree().top_level().to_vec();
+            r.select(Some(all[0]), &all);
+            r.copy_xml()
+        });
+        let row = caspar_panel_library::rows::Row {
+            cols: vec!["Show open".into(), "7".into(), xml],
+            icon: "",
+            tooltip: None,
+        };
+        let drag = caspar_panel_library::drag::preset_item(&row);
+        let before = vm.rundown().undo_stack().count();
+        vm.apply(RundownAction::Drop {
+            tab: ViewTab(tab.0),
+            payload: DragPayload::LibraryItem(drag.data),
+            anchor: Some(view_id_in(&vm, tab, "Intro")),
+            place: DropPlace::After,
+        });
+        assert_eq!(
+            labels_in(&vm, tab),
+            ["Intro", "Lower third", "Bug", "Outro"]
+        );
+        assert_eq!(vm.rundown().undo_stack().count(), before + 1);
+        assert_eq!(undo_text(&vm, tab).as_deref(), Some("Drag & Drop"));
+        assert!(crate::host::undo::undo(&mut vm));
+        assert_eq!(labels_in(&vm, tab), ["Intro", "Outro"]);
+    }
+
+    #[test]
+    fn library_rows_dropped_on_a_rundown_are_one_undo_step() {
+        let mut vm = vm_with(&["Intro"]);
+        let tab = vm.active_tab().unwrap();
+        let rows: Vec<caspar_panel_library::rows::Row> = ["AMB", "CG1080i50"]
+            .iter()
+            .map(|name| caspar_panel_library::rows::Row {
+                // Name, id, label, device, type, thumbnail, timecode.
+                cols: vec![
+                    name.to_string(),
+                    "1".into(),
+                    name.to_string(),
+                    "Studio".into(),
+                    "MOVIE".into(),
+                    "0".into(),
+                    String::new(),
+                ],
+                icon: "",
+                tooltip: None,
+            })
+            .collect();
+        let refs: Vec<&caspar_panel_library::rows::Row> = rows.iter().collect();
+        let drag = caspar_panel_library::drag::library_items("treeWidgetVideo", &refs);
+        vm.apply(RundownAction::Drop {
+            tab: ViewTab(tab.0),
+            payload: DragPayload::LibraryItem(drag.data),
+            anchor: Some(view_id_in(&vm, tab, "Intro")),
+            place: DropPlace::After,
+        });
+        assert_eq!(labels_in(&vm, tab), ["Intro", "AMB", "CG1080i50"]);
+        assert_eq!(undo_text(&vm, tab).as_deref(), Some("Drag & Drop"));
+        assert!(crate::host::undo::undo(&mut vm));
+        assert_eq!(labels_in(&vm, tab), ["Intro"]);
+    }
+
+    #[test]
+    fn moved_tabs_keep_their_rows_and_histories() {
+        let mut vm = vm_with(&["Intro"]);
+        let first = vm.active_tab().unwrap();
+        let second = new_tab(&mut vm);
+        add(&mut vm, &["Weather"]);
+        let third = new_tab(&mut vm);
+        add(&mut vm, &["Sport"]);
+        vm.apply(RundownAction::MoveTab {
+            pane: 0,
+            from: 2,
+            to: 0,
+        });
+        assert_eq!(
+            vm.workspace().pane_tabs(PaneId::Primary),
+            [third, first, second]
+        );
+        assert_eq!(labels_in(&vm, third), ["Sport"]);
+        assert_eq!(labels_of(&vm, 0, 0), ["Sport"]);
+
+        vm.apply(RundownAction::SelectTab { pane: 0, index: 1 });
+        menu(&mut vm, MenuCommand::SplitHorizontal);
+        vm.apply(RundownAction::FocusPane(0));
+        vm.apply(RundownAction::MoveTabToOtherPane { pane: 0, index: 0 });
+        assert!(vm.workspace().pane_tabs(PaneId::Secondary).contains(&third));
+        assert_eq!(labels_in(&vm, third), ["Sport"]);
+        // The rows it had before the move are still undoable after it.
+        assert!(vm.rundown_of(third).unwrap().undo_stack().can_undo());
+    }
+
+    #[test]
+    fn edit_undo_follows_the_undo_groups_active_stack() {
+        let (mut vm, first, second) = split_with_two();
+        drag_rows(&mut vm, first, &["Logo"], second, Some("Weather"), false);
+        // The primary pane is focused: Edit > Undo is its history.
+        assert_eq!(vm.undo_tab(), Some(first));
+        let state = crate::host::undo::window_menu_state(&vm);
+        assert_eq!(state[0].2, "Undo Drag & Drop");
+        assert!(crate::host::undo::undo(&mut vm));
+        assert_eq!(labels_in(&vm, first), ["Intro", "Logo", "Jingle"]);
+        assert_eq!(labels_in(&vm, second), ["Weather", "Logo"]);
+
+        // A click in the other pane hands it the undo actions.
+        vm.apply(RundownAction::FocusPane(1));
+        assert_eq!(vm.undo_tab(), Some(second));
+        assert!(crate::host::undo::undo(&mut vm));
+        assert_eq!(labels_in(&vm, second), ["Weather"]);
+
+        // A rundown made for the other pane takes the undo group even though
+        // the focus stays where it was (`connectRundownTreeSignals`).
+        let mut vm = vm_with(&["Intro"]);
+        let only = vm.active_tab().unwrap();
+        menu(&mut vm, MenuCommand::SplitHorizontal);
+        let made = vm.workspace().pane_tabs(PaneId::Secondary)[0];
+        assert_ne!(made, only);
+        assert_eq!(vm.undo_tab(), Some(made));
+        assert!(!crate::host::undo::undo(&mut vm));
+        assert_eq!(labels_in(&vm, only), ["Intro"]);
     }
 
     #[test]

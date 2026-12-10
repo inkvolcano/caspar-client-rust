@@ -325,6 +325,7 @@ mod tests {
         assert!(hosted.onair_of(one).is_some());
     }
 
+    // difference: ui/gateway-into-another-tab-next-pass
     #[test]
     fn a_command_gateway_plays_the_row_after_its_exit_in_another_tab() {
         fn gateway(exit: Option<&str>) -> String {

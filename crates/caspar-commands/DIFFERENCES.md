@@ -11,48 +11,48 @@ colours).
   in `RundownItemFactory`, gets a null widget for a type it does not know and
   dereferences it, so a rundown with one (say from a newer client) crashes the
   client. The port leaves the row out and reads the rest, which is what the
-  comment in `pasteXml` says it means to do.
+  comment in `pasteXml` says it means to do. <!-- difference: commands/unknown-item-type-skipped -->
 - **The registries are not global.** `CloneGroupRegistry` and
   `TriggerBankRegistry` are owned by whoever owns the rows and hold the rows'
   keys rather than pointers. `AbstractCommand::setCloneGroupId` registering
   itself is `CloneGroupRegistry::set_clone_group_id`; a command read from a
   file is registered by `register_items` (the original registers inside
-  `readProperties`). `QObject::destroyed` is a call to `unregister`.
+  `readProperties`). `QObject::destroyed` is a call to `unregister`. <!-- difference: commands/registries-not-global -->
 - **Group members sync in the order they joined.** The original iterates a
   `QSet`, so the order is its hash order; it only matters when reading a
-  member fails, which stops the sync of the members after it in both.
+  member fails, which stops the sync of the members after it in both. <!-- difference: commands/group-members-sync-order-they-joined -->
 - **Signals are a queue.** Setters push the signal names a `QSignalSpy` would
   see; the owner takes them with `take_signals()`. `blockSignals` is
   `signals.set_blocked`. A clone of a command starts with no pending signals,
   and signals take no part in equality. Reading a row from a file drains the
-  queue, since nothing listens before the row exists.
+  queue, since nothing listens before the row exists. <!-- difference: commands/signals-queue -->
 - **The parser reads Unicode scalar values.** Boost reads the file as
   `wchar_t`, which is UTF-32 on Linux and macOS and UTF-16 on Windows. The port
   behaves as Linux: on Windows the original sees a character outside the BMP as
   two surrogates, which only changes how a malformed numeric reference next to
-  one reads.
+  one reads. <!-- difference: commands/parser-reads-unicode-scalar-values -->
 - **The active animation is driven by the caller's clock.** `ActiveAnimation`
   returns the stylesheet for a time since start instead of running a
-  `QPropertyAnimation` that writes into a widget.
+  `QPropertyAnimation` that writes into a widget. <!-- difference: commands/active-animation-driven-caller-s-clock -->
 - **`KeyValueModel` is local** to this crate (caspar-db has the database
   side's copy of the same 4 fields); they can merge when a crate depends on
-  both.
+  both. <!-- difference: commands/keyvaluemodel-local -->
 
 Kept on purpose, though they look like bugs:
 
 - `HttpGetCommand`, `HttpPostCommand` and `TemplateCommand` append the rows they
-  read to the rows they have, so a clone-group sync duplicates them.
-- `TemplateCommand` reads `autoplay` without its setter's signals.
+  read to the rows they have, so a clone-group sync duplicates them. <!-- difference: commands/httpgetcommand-httppostcommand-templatecommand-append-rows-they -->
+- `TemplateCommand` reads `autoplay` without its setter's signals. <!-- difference: commands/templatecommand-reads-autoplay-without-setter-s -->
 - Several commands fall back to the misspelt `transtitionDuration` when
   `transitionDuration` is absent, and some do not (as in the original, per
-  command).
+  command). <!-- difference: commands/several-commands-fall-back-misspelt-transtitionduration -->
 - A clone-group sync goes through XML, so floats lose precision past `%g`'s six
-  digits exactly as in the original.
+  digits exactly as in the original. <!-- difference: commands/clone-group-sync-goes-through-xml -->
 - `TemplateCommandTest::xmlRoundtripAllProperties` fails in the original
   (hotkey index 1 with one invoke is refused); the ported test asserts what
-  the original does.
+  the original does. <!-- difference: commands/templatecommandtest-xmlroundtripallproperties-fails-original-hotkey-index -->
 - `-0` and other negative zeros read as `0` (the original's `get<float>`
-  never gives a negative zero).
+  never gives a negative zero). <!-- difference: commands/0-other-negative-zeros-read-0 -->
 - `<grid>` out of `int` range (or NaN) reads as `INT_MIN`. This matches the
   x86-64 builds of the original. The original casts a float to `int`, which is
   undefined out of range: x86-64 (`cvttss2si`) gives `INT_MIN`, while its
@@ -60,7 +60,7 @@ Kept on purpose, though they look like bugs:
   `INT_MAX`/`INT_MIN` by sign and give 0 for NaN. So the original writes
   different files on Intel and Apple Silicon; the port follows x86-64 on every
   platform, where most venues run. The `rundown_diff` oracle golden is
-  written only on x86-64 (item 166).
+  written only on x86-64 (item 166). <!-- difference: commands/grid-out-int-range-or-nan -->
 
 ## Method parity
 
@@ -71,11 +71,11 @@ Rust counterpart, and why:
   global (see above); the owner of the rows holds one. For trigger banks that is
   `caspar_rundown::banks::TriggerBanks`, shared by every open rundown. Nothing in the shell
   holds a `CloneGroupRegistry` yet, so editing one clone does not update its siblings in the
-  running client (`RundownWidgetHelper.h:571`); see `docs/method-parity.md`, *Follow-ups*.
+  running client (`RundownWidgetHelper.h:571`); see `docs/method-parity.md`, *Follow-ups*. <!-- difference: commands/clonegroupregistry-getinstance-triggerbankregistry-getinstance-registries-not -->
 - `AbstractProperties::*`: a two-method interface (`readProperties`, `writeProperties`). Every
-  command type has both as inherent methods and `Command` dispatches them, so no trait is needed.
+  command type has both as inherent methods and `Command` dispatches them, so no trait is needed. <!-- difference: commands/abstractproperties-two-method-interface-readproperties-writeproperties -->
 - `AbstractPlayoutCommand::*`: the interface the rundown *widgets* implement. Its one method,
   `executeCommand(type)`, is `caspar_rundown::Effect::Execute` and each item type's `execute` in
-  caspar-playout.
+  caspar-playout. <!-- difference: commands/abstractplayoutcommand-interface-rundown-widgets-implement-one -->
 - `DeckLinkInputCommand::resetDevice`, `DeckLinkInputCommand::resetFormat`: signals the original
-  declares but never emits or connects.
+  declares but never emits or connects. <!-- difference: commands/decklinkinputcommand-resetdevice-decklinkinputcommand-resetformat-signals-original -->
