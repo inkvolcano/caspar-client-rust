@@ -140,7 +140,10 @@ fn the_older_files_are_not_what_the_current_client_writes() {
             upgraded += 1;
         }
     }
-    assert!(upgraded >= 6, "only {upgraded} builds wrote something older");
+    assert!(
+        upgraded >= 6,
+        "only {upgraded} builds wrote something older"
+    );
 }
 
 /// Named layouts live in the database (LayoutPreset table), as the JSON
