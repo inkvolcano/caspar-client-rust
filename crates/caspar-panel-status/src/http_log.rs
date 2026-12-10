@@ -141,7 +141,7 @@ impl HttpLogPanel {
 
     pub fn ui(&mut self, ui: &mut egui::Ui, host: &mut dyn HttpLogHost) {
         ui.horizontal(|ui| {
-            ui.strong("HTTP Log");
+            ui.strong("Http Log");
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 style::menu_button(ui, |ui| {
                     if ui.button("Clear Log").clicked() {

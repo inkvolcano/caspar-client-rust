@@ -409,7 +409,7 @@ mod tests {
     //! The other half of that script (the files that must keep reading the
     //! registry) is the Panel registry step of `cargo xtask check`.
     use super::*;
-    use crate::pending_common::panel_registry;
+    use caspar_common::panel_registry;
 
     /// Every registered id must map to a widget, or the panel can be placed,
     /// sized and saved in a named layout and then shows nothing.
@@ -468,39 +468,5 @@ mod tests {
                 "{id} is registered more than once"
             );
         }
-    }
-
-    /// The stand-in registry in `pending_common` must stay identical to the
-    /// real one in caspar-common until the shell switches over, or that switch
-    /// changes behaviour.
-    #[test]
-    fn stand_in_registry_matches_caspar_common() {
-        let ours: Vec<_> = panel_registry::ALL
-            .iter()
-            .map(|e| {
-                (
-                    e.id,
-                    e.display_name,
-                    e.default_height,
-                    e.compact_height,
-                    e.default_size_mode,
-                    e.legacy,
-                )
-            })
-            .collect();
-        let real: Vec<_> = caspar_common::panel_registry::all()
-            .iter()
-            .map(|e| {
-                (
-                    e.id,
-                    e.display_name,
-                    e.default_height,
-                    e.compact_height,
-                    e.default_size_mode,
-                    e.legacy,
-                )
-            })
-            .collect();
-        assert_eq!(ours, real);
     }
 }

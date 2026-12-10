@@ -49,6 +49,10 @@ impl Services {
     /// start connecting.
     pub fn start(source: &DatabaseSource) -> Result<Self, String> {
         let database = open_database(source)?;
+        // The client's own logs kept this many days (Settings, 30 unless
+        // set), and today's pruning done now that the number is known.
+        let log_days = database.get_configuration_by_name("LogDays").value;
+        caspar_log::set_keep_days(log_days.trim().parse().unwrap_or(0));
         let mut core = ClientCore::open(database).map_err(|e| e.to_string())?;
         let window_events = core
             .events

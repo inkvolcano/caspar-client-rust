@@ -6,11 +6,13 @@ license.workspace = true
 description = "The client's window: egui + egui_dock shell, theme, layout and panels"
 
 [dependencies]
+caspar-common = { path = "../caspar-common" }
 eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
 egui_dock = "0.23"
 caspar-panel-ndi = { path = "../caspar-panel-ndi" }
 qtcompat = { path = "../qtcompat" }
 caspar-core = { path = "../caspar-core" }
+caspar-log = { path = "../caspar-log" }
 caspar-db = { path = "../caspar-db" }
 caspar-panel-settings = { path = "../caspar-panel-settings" }
 tokio = { version = "1.54.1", features = ["rt"] }

@@ -8,7 +8,7 @@
 //! parameters) are held in [`OkFields`] until then.
 //!
 //! The window that opens it runs the loop `MainWindow::showSettingsDialog`
-//! runs: on [`Outcome::Accepted`] it collects [`Outcome::restart`], and when
+//! runs: on [`Outcome::Accepted`] it collects its `restart` keys, and when
 //! `reopen` is not empty it calls [`Session::apply_pending_reset`] and opens
 //! Settings again on that section. [`restart_question`] is the question asked
 //! at the end.
