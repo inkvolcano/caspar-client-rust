@@ -75,9 +75,10 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   play, loop, dropdown, note and the gateway fields. Other properties read
   as unset and are not kept. The same host runs every property once the rows
   hold caspar-commands' `Command` (`host/inspector.rs` implements `Inspected`
-  for both). The Inspector's Invoke and Update requests wait for the play
-  wiring (`InspectorHosting::take_playout_requests`) and say so in the status
-  bar meanwhile. A new target changes the row's name and media property but
+  for both). The Inspector's Invoke and Update play on the rundown's current
+  row (`HostedPanels::ops_playout`). Stored data dropped on a template row
+  becomes one undo step ("Edit <item>"); the C++ `InspectorUndo` only sees
+  gestures in the Inspector, so there the drop is not undoable. A new target changes the row's name and media property but
   not yet its duration or thumbnail (the Library lookup the row widgets do).
   Without a running client there is no event bus, so a Library selection
   does not reach the Inspector in that mode.
@@ -290,7 +291,7 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
   writes it** (`caspar_web`), as the original logs it; a client without a
   database (the examples) has no network runtime and sends nothing.
 - **The Shotbox plays movies and stills only**: it keeps a copy of the row's
-  basic fields (`caspar_ops::deps::ItemData`), not the whole command, so other
+  basic fields (`caspar_ops::host::ItemData`), not the whole command, so other
   types report that they wait. Transitions of a Shotbox copy are the defaults.
 - **One player per rundown tab**, as each `RundownTreeWidget` runs its own
   items' timers; a closed tab's timers stop with it. The Shotbox has a player
@@ -344,3 +345,10 @@ the servers. What differs:
   open and which servers are connected, then closes as through the window's
   close box. The C++ client has nothing like it; unset (always, outside the
   test) nothing changes.
+
+## Performance-gates hook (`src/perf.rs`)
+
+- **`CASPAR_PERF_FIRST_FRAME_FILE`** makes the first frame write the
+  startup line's two numbers to the file it names, for the CI performance
+  gates (`crates/caspar-perf-gates`, item 189). The C++ client has nothing
+  like it; unset, nothing is written.

@@ -30,5 +30,7 @@ libs=$(pkg-config --libs Qt6Core)
 g++ $flags -I"$client/src" "$here/rules_oracle.cpp" $libs -o "$build/rules_oracle"
 # Local time is UTC, so no daylight-saving change moves a wall-clock time.
 TZ=UTC "$build/rules_oracle" "$here/cases.txt" > "$root/crates/caspar-common/tests/golden/common_rules.txt"
+# The random run sheet, live run sheet and check-in cases (oracle/sheets/gen_cases.py, item 176).
+TZ=UTC "$build/rules_oracle" "$here/sheets_random_cases.txt" > "$root/crates/caspar-common/tests/golden/common_rules_sheets_random.txt"
 git -C "$client" rev-parse HEAD > "$golden/common_rules.ORIGINAL_COMMIT"
 echo "wrote crates/caspar-common/tests/golden/common_rules.txt from $(cat "$golden/common_rules.ORIGINAL_COMMIT")"

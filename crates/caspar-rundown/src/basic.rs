@@ -45,6 +45,9 @@ pub struct BasicCommand {
     pub transforms: Vec<Transform>,
     /// Stands in for everything a real command carries besides.
     pub note: String,
+    /// The row's reference picture (`setReferenceImage`), a `data:` URI or
+    /// empty.
+    pub reference_image: String,
 }
 
 impl Default for BasicCommand {
@@ -68,6 +71,7 @@ impl Default for BasicCommand {
             remote_trigger_id: String::new(),
             transforms: Vec::new(),
             note: String::new(),
+            reference_image: String::new(),
         }
     }
 }

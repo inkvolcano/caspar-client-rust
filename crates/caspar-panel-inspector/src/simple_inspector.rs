@@ -1,7 +1,7 @@
 //! `SimpleInspectorWidget`: Simple Mode's stripped-down inspector. Label,
 //! channel and layer, and for templates the key/value data with Update.
 
-use crate::deps::{InspectorEvent, ItemId, ItemKind, KeyValue, PlayoutType, Value};
+use crate::host::{InspectorEvent, ItemId, ItemKind, KeyValue, PlayoutType, Value};
 use crate::key_value_dialog::{DialogOutcome, KeyValueDialog};
 use crate::section::{self, Ctx, Section};
 

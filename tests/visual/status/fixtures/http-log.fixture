@@ -1,0 +1,10 @@
+# HTTP log: two responses and two playout actions, every line kept.
+panel | HttpLog
+size | 300 | 200
+now | 2026-12-10T12:34:56Z
+config | HttpLogLastOnly | false
+config | LogPlayoutActions | true
+http | GET | http://10.0.0.5:8080/api/status | 200 | {"state":"ready","clips":12}
+playout | PLAY | Opening titles | Studio A | 1 | 10
+playout | STOP | Lower third | Studio A | 1 | 20
+http | POST | http://10.0.0.5:8080/api/cue | 404 | Not Found

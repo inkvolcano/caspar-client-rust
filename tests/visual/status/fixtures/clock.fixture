@@ -1,0 +1,8 @@
+# Clock: two clocks side by side with zone labels, UTC and New York.
+panel | Clock
+size | 300 | 90
+now | 2026-12-10T12:34:56Z
+config | ClockDualMode | true
+config | ClockShowLabels | true
+config | ClockTimezone1 | UTC
+config | ClockTimezone2 | America/New_York

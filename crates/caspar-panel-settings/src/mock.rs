@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::deps::*;
+use crate::host::*;
 
 /// A database in memory. `calls` records what was written, in order.
 #[derive(Clone, Debug, Default)]

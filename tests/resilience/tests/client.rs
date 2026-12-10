@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use caspar_amcp::connection::ConnectOptions;
 use caspar_amcp::resolve::{SharedResolver, LOOKUP_BUDGET};
-use caspar_core::deps::CasparDevice;
+use caspar_core::interfaces::CasparDevice;
 use caspar_core::{AmcpDevice, ClientCore};
 use caspar_db::DeviceModel;
 use caspar_resilience::{Behaviour, FakeServer, GREETING};

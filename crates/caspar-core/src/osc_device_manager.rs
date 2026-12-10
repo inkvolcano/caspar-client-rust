@@ -3,7 +3,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use crate::deps::{osc_defaults, OscControlListener, OscFactory, OscMonitorListener, Store};
+use crate::interfaces::{osc_defaults, OscControlListener, OscFactory, OscMonitorListener, Store};
 use crate::sync::lock;
 use qtcompat::to_int_or_zero as to_int;
 
