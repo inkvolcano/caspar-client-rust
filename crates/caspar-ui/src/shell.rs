@@ -61,6 +61,10 @@ pub fn window_title(safe_start: bool) -> String {
     title
 }
 
+/// `StatusbarEvent`'s default timeout: a message with none given stays three
+/// seconds.
+pub const DEFAULT_STATUS_TIMEOUT_MS: u64 = 3000;
+
 /// A status bar message (`StatusbarEvent`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StatusMessage {
@@ -72,11 +76,27 @@ pub struct StatusMessage {
 }
 
 impl StatusMessage {
+    /// `StatusbarEvent(message)`: up for the default three seconds.
     pub fn new(text: impl Into<String>) -> Self {
+        Self::timed(text, DEFAULT_STATUS_TIMEOUT_MS)
+    }
+
+    /// `StatusbarEvent(message, 0)`: up until the next message replaces it.
+    pub fn sticky(text: impl Into<String>) -> Self {
         Self {
             text: text.into(),
             timeout: None,
             important: false,
+        }
+    }
+
+    /// A message with the timeout a `StatusbarEvent` carries: 0 or less stays
+    /// until replaced.
+    pub fn with_timeout_ms(text: impl Into<String>, ms: i64) -> Self {
+        if ms > 0 {
+            Self::timed(text, ms as u64)
+        } else {
+            Self::sticky(text)
         }
     }
 
@@ -410,6 +430,26 @@ mod tests {
         assert_eq!(
             s.status.last().map(|m| m.text.as_str()),
             Some("STEP toggle: 0 \u{2192} 1")
+        );
+        // StatusbarEvent's default: both go after three seconds, as in the
+        // original, rather than staying until the next message.
+        assert!(s
+            .status
+            .iter()
+            .all(|m| m.timeout == Some(Duration::from_millis(3000)) && !m.important));
+    }
+
+    #[test]
+    fn a_message_without_a_timeout_stays_three_seconds() {
+        assert_eq!(
+            StatusMessage::new("Opening rundown...").timeout,
+            Some(Duration::from_millis(DEFAULT_STATUS_TIMEOUT_MS))
+        );
+        assert_eq!(StatusMessage::with_timeout_ms("x", 0).timeout, None);
+        assert_eq!(StatusMessage::with_timeout_ms("x", -1).timeout, None);
+        assert_eq!(
+            StatusMessage::with_timeout_ms("x", 4000).timeout,
+            Some(Duration::from_millis(4000))
         );
     }
 
