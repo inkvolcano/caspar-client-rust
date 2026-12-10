@@ -62,9 +62,12 @@ chrono = { workspace = true }
 caspar-preview = { path = "../caspar-preview", features = ["mock"] }
 raw-window-handle = { workspace = true, optional = true }
 caspar-updater = { path = "../caspar-updater", features = ["ui"] }
+if-addrs = "0.16"
 
 [dev-dependencies]
 tempfile = { workspace = true }
+# tests/settings_misc.rs checks Generate makes a v4 UUID.
+uuid = { workspace = true }
 # tests/template_push_settings.rs reuses caspar-updater's mock GitHub.
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "stream"] }

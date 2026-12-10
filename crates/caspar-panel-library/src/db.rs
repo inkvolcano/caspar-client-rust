@@ -13,8 +13,8 @@ use std::sync::Arc;
 
 use caspar_db::{ConfigurationModel, Database};
 
-use crate::deps::{DeviceModel, LibraryModel, LibraryViewModel, OgrafManifest, PresetModel};
 use crate::events::LibraryEvent;
+use crate::view_model::{DeviceModel, LibraryModel, LibraryViewModel, OgrafManifest, PresetModel};
 
 /// Where the device list comes from: `DeviceManager::getDeviceModels()`.
 type DeviceSource = Box<dyn Fn() -> Vec<DeviceModel> + Send>;

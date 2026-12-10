@@ -10,10 +10,10 @@ use egui::{Align, Color32, Layout, Rect, Sense, Stroke, StrokeKind, Ui, Vec2};
 
 use caspar_common::text_fit;
 
-use crate::deps::LibraryViewModel;
 use crate::drag::LibraryDrag;
 use crate::panel::{LibraryPanel, MenuAction, MenuEntry, Modifiers};
 use crate::rows::{col, Page};
+use crate::view_model::LibraryViewModel;
 
 const ROW_HEIGHT: f32 = 20.0;
 const HEADER_HEIGHT: f32 = 22.0;

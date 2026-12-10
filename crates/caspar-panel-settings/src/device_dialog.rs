@@ -6,7 +6,7 @@
 
 use egui::{Color32, Ui};
 
-use crate::deps::{DeviceModel, OscOutputModel, SettingsBackend, SettingsServices};
+use crate::host::{DeviceModel, OscOutputModel, SettingsBackend, SettingsServices};
 use crate::modal::Prompt;
 
 /// The name fields take neither ',' nor ':' - names end up in comma- and

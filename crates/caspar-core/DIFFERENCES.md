@@ -126,8 +126,9 @@ of each type starts with) and `rundown_types.golden`.
 
 - `src/qt.rs`: `QtKey` (a `QMap<QString, _>` key ordered by UTF-16 code unit) and `to_int`
   (`QString::toInt()` without `ok`) belong in `qtcompat`.
-- `CommandRef` stands in for caspar-commands' command type. `deps::rundown` and
-  `deps::osc_defaults` are caspar-common's (`global::rundown`, `global::osc`). The database, server, GPI and OSC traits in `deps` are
+- `CommandRef` is a shared, lockable caspar-commands `Command` (the original's `AbstractCommand*`).
+  `interfaces::rundown` and `interfaces::osc_defaults` are caspar-common's (`global::rundown`,
+  `global::osc`). The database, server, GPI and OSC traits in `interfaces` are
   implemented for the real crates (`caspar_db::Database`, `AmcpDevice`, `caspar_gpi::GpiDevice`,
   `osc::OscListeners`); `tests/end_to_end.rs` runs all of them together.
 

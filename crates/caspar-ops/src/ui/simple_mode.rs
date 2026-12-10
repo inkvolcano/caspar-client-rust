@@ -7,7 +7,7 @@ use egui::{
 };
 
 use super::{active_color, badge_text, channel_color, parse_color, rgba, EguiMeasure};
-use crate::deps::{ConfigStore, ItemId, OpsEvent, PlayoutType, Rundown};
+use crate::host::{ConfigStore, ItemId, OpsEvent, PlayoutType, Rundown};
 use crate::simple_mode::{
     collect_invoke_buttons, grid_size, set_grid_size, CellKind, SimpleMode, BADGE_HEIGHT,
     CELL_MARGIN, CELL_SPACING, GRID_SPACING, HEIGHTS, LABEL_SIZES, NO_ITEMS_HINT, TALLY_HEIGHT,

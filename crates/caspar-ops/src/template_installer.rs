@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, SecondsFormat, Utc};
 use serde_json::{json, Map, Value};
 
-use crate::deps::{ConfigStore, DeviceInfo};
+use crate::host::{ConfigStore, DeviceInfo};
 use crate::rules::qt::{first_section, is_letter_or_number, trimmed};
 use caspar_common::git_blob_sha::git_blob_sha_of;
 use sha1::{Digest, Sha1};
@@ -514,7 +514,7 @@ pub fn sha1_hex(content: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::MemoryConfig;
+    use crate::host::MemoryConfig;
 
     #[test]
     fn new_tokens_are_random_uuids() {

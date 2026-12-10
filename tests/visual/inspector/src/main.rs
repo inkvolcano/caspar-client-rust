@@ -26,7 +26,7 @@ use std::sync::{Arc, Mutex};
 use caspar_commands::rundown_xml::{read_items, ItemData};
 use caspar_db::Database;
 use caspar_panel_inspector::command_props;
-use caspar_panel_inspector::deps::{
+use caspar_panel_inspector::host::{
     DeviceInfo, FormatInfo, InspectorEvent, InspectorHost, ItemId, ItemKind, LibraryItem, ListKind,
     Value,
 };

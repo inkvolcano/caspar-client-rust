@@ -34,14 +34,14 @@ use caspar_commands::Command as RowCommand;
 use caspar_core::events::ChannelActivityEvent as ChannelActivity;
 use caspar_core::events::Event;
 use caspar_core::{DeviceManagerEvent, Subscription};
-use caspar_ops::deps::{
+use caspar_ops::host::{
     CommandKind, ConfigStore, DeviceInfo, Devices, GroupData, ItemData, ItemId as OpsId,
     LibraryEntry, MissingMedia, OpsEvent, PlayoutType, Rundown as OpsRundown, SheetConnection,
     Sheets, SheetsProject, TriggerBankSource,
 };
 use caspar_ops::media_info_client::MediaInfoClient;
 use caspar_ops::rundown_versions::{RundownVersions, NOT_SAVED};
-use caspar_ops::shotbox::{PlainFactory, ShotItem, ShotPlayout, Shotbox};
+use caspar_ops::shotbox::{CommandFactory, ShotItem, ShotPlayout, Shotbox};
 use caspar_ops::time_triggers::TimeTriggers;
 use caspar_ops::trigger_banks::TriggerBanks;
 use caspar_ops::ui::dialogs::{FindReplaceWindow, ReadinessWindow, RundownVersionsWindow};
@@ -71,7 +71,7 @@ pub const COMMANDS: [Command; 6] = [
 ];
 
 /// Something an operation fired, for the playout wiring to execute.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum OpsPlayout {
     /// `executeCommand(kind, KeyPress, item, allowPreviewRedirect)` on a
     /// rundown row (Simple Mode, time triggers).
@@ -94,6 +94,8 @@ pub enum OpsPlayout {
     Shot {
         /// The item.
         data: Box<ItemData>,
+        /// The copy's row, its channel override set: what plays.
+        row: Option<Box<caspar_commands::rundown_xml::ItemData>>,
         /// What to do.
         kind: PlayoutType,
     },
@@ -504,6 +506,7 @@ impl ShotPlayout for ShotQueue<'_> {
     fn execute(&mut self, item: &mut ShotItem, kind: PlayoutType) {
         self.0.push(OpsPlayout::Shot {
             data: Box::new(item.data.clone()),
+            row: item.row.clone(),
             kind,
         });
     }
@@ -553,7 +556,7 @@ impl OpsHost {
     pub fn new(config: &Config, services: Option<&Services>, safe_start: bool) -> Self {
         safe_start::set_active(safe_start);
         keep_awake::apply(config);
-        let shotbox = Shotbox::load(config, &PlainFactory);
+        let shotbox = Shotbox::load(config, &CommandFactory::from_config(config));
         let collapsed = config.get("PanelCollapsed_Shotbox") == "true";
         let mut host = OpsHost {
             shotbox: ShotboxPanel::new(shotbox, collapsed),
@@ -591,7 +594,7 @@ impl OpsHost {
         host
     }
 
-    fn listen_written(&mut self, device: &caspar_core::deps::SharedDevice) {
+    fn listen_written(&mut self, device: &caspar_core::interfaces::SharedDevice) {
         if let Some(subscription) = device.subscribe_written() {
             self.written
                 .push((device.address(), device.port(), subscription));
@@ -635,10 +638,11 @@ impl OpsHost {
         preview: bool,
     ) {
         let mut config = config;
+        let factory = CommandFactory::from_config(&config);
         let mut queue = ShotQueue(&mut self.playout);
         let mut cx = ShotboxContext {
             config: &mut config,
-            factory: &PlainFactory,
+            factory: &factory,
             playout: &mut queue,
             devices: &ShellDevices(services),
             preview,
@@ -992,14 +996,14 @@ mod tests {
         hosted
             .ops
             .events
-            .push(caspar_ops::deps::status("Version put back", 4000));
+            .push(caspar_ops::host::status("Version put back", 4000));
         assert_eq!(
             hosted.ops.take_open_requests(),
             vec!["/shows/Show 2026-11-16 143205.xml".to_string()]
         );
         assert_eq!(
             hosted.ops.events,
-            vec![caspar_ops::deps::status("Version put back", 4000)]
+            vec![caspar_ops::host::status("Version put back", 4000)]
         );
     }
 
@@ -1034,7 +1038,7 @@ mod tests {
         let mut extras = Extras::new();
         {
             let mut rundown = ShellRundown::new(vm, &mut extras, &mut playout);
-            caspar_ops::deps::with_undo(&mut rundown, "Replace", |r| {
+            caspar_ops::host::with_undo(&mut rundown, "Replace", |r| {
                 let data = r.item_mut(first.raw()).unwrap();
                 data.label = "Titles".into();
                 data.note = "check".into();

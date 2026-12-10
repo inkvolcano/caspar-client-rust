@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 
 use caspar_common::{layout_preset, panel_placement, panel_registry};
 
-use crate::deps::{LayoutRules, PanelCatalog, PanelEntry};
+use crate::host::{LayoutRules, PanelCatalog, PanelEntry};
 
 /// `PanelRegistry` and `PanelPlacement`.
 #[derive(Clone, Copy, Debug, Default)]

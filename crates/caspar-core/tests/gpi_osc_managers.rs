@@ -6,7 +6,7 @@ mod common;
 
 use std::sync::{Arc, Mutex};
 
-use caspar_core::deps::{
+use caspar_core::interfaces::{
     GpiDevice, GpiPortModel, GpoPortModel, OscControlListener, OscFactory, OscMonitorListener,
     OscWebSocketListener, PlayoutType, Store,
 };

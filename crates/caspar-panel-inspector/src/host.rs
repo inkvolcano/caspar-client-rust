@@ -290,7 +290,7 @@ impl fmt::Display for Value {
 }
 
 /// The database lists the Inspector fills its combo boxes from
-/// (`DatabaseManager::getTween()` and friends). Stands in for caspar-db.
+/// (`DatabaseManager::getTween()` and friends); the host answers from caspar-db.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ListKind {
     /// Tweens.
@@ -319,7 +319,7 @@ pub use caspar_db::models::FormatModel as FormatInfo;
 
 /// `FormatModel::getFramesPerSecond().toDouble()`: 0 when it is not a number.
 pub fn format_fps(format: &FormatInfo) -> f64 {
-    qtcompat::to_double(&format.frames_per_second).unwrap_or(0.0)
+    qtcompat::to_double_or_zero(&format.frames_per_second)
 }
 
 /// Things the Inspector tells the rest of the client (`EventManager::fire...`).
@@ -373,43 +373,11 @@ pub struct MediaInfo {
     pub known: bool,
 }
 
-/// A template's `window.sheetConnection` (`TemplateSheetConnection`). Stands in
-/// for caspar-sheets.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct SheetConnection {
-    /// The sheet tab the template reads.
-    pub tab: String,
-    /// (field name, line count), in declared order.
-    pub blocks: Vec<(String, i32)>,
-    /// A declaration exists, valid or not.
-    pub declared: bool,
-    /// The column that counts sets, if any.
-    pub sets_column: String,
-    /// Whether sets are counted by a digit in that column.
-    pub sets_digit: bool,
-}
-
-impl SheetConnection {
-    /// Whether the template counts sets.
-    pub fn counts_sets(&self) -> bool {
-        !self.sets_column.is_empty()
-    }
-    /// Whether it names a tab.
-    pub fn is_valid(&self) -> bool {
-        !self.tab.is_empty()
-    }
-    /// Whether it declares field blocks.
-    pub fn has_blocks(&self) -> bool {
-        !self.blocks.is_empty()
-    }
-    /// The declared fields' names, in order.
-    pub fn fields(&self) -> Vec<String> {
-        self.blocks.iter().map(|(f, _)| f.clone()).collect()
-    }
-}
+/// A template's `window.sheetConnection`: caspar-sheets' `TemplateSheetConnection`.
+pub use caspar_sheets::connection::TemplateSheetConnection as SheetConnection;
 
 /// One sheet row (`SheetRow`, a `QMap<QString, QString>`: keys sorted).
-pub type SheetRow = std::collections::BTreeMap<String, String>;
+pub use caspar_sheets::rows::SheetRow;
 
 /// Where a set of rows came from (`SheetRowsOrigin`).
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -424,19 +392,8 @@ pub struct SheetRowsOrigin {
     pub columns: Vec<String>,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-/// Where sheet rows came from.
-pub enum SheetSource {
-    /// This client's memory.
-    Memory,
-    /// The sheet cache service.
-    Cache,
-    #[default]
-    /// Google Sheets.
-    Sheet,
-    /// The proxy.
-    Proxy,
-}
+/// Where sheet rows came from: caspar-sheets' `SheetRowsOrigin::Source`.
+pub use caspar_sheets::rows::Source as SheetSource;
 
 impl SheetRowsOrigin {
     /// Whether the rows are a held copy rather than a fresh read.
@@ -466,20 +423,8 @@ pub struct OgrafManifest {
     pub fields: Vec<OgrafField>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
-/// One editable field of an OGraf manifest.
-pub struct OgrafField {
-    /// The field's key.
-    pub key: String,
-    /// Its default value.
-    pub value: String,
-    /// Its label.
-    pub label: String,
-    /// Its edit mode (see `KeyValue`).
-    pub mode: i32,
-    /// The values a cycle goes through.
-    pub cycle_values: String,
-}
+/// One editable field of an OGraf manifest: caspar-common's `Ograf::fieldsFor` row.
+pub use caspar_common::ograf_manifest::Field as OgrafField;
 
 /// What reading a template file for its function names found
 /// (`TemplateScan` in src/Common, by interface).
