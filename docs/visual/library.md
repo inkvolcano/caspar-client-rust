@@ -27,11 +27,13 @@ RUST_ONLY=1 tests/visual/library/run.sh /tmp/casparcg-client   # Rust side only,
   (`returnPressed`, `itemPressed`, `QToolBox::setCurrentIndex`) and grabbed
   with `QWidget::grab`. Pinned commit: `library/cpp/ORIGINAL_COMMIT`.
 - **Rust:** `tests/visual/library` (`cargo run -p caspar-visual-library`) draws the
-  Library the way `hosted::Library` puts it in the window (one-tab dock with
-  the shell's dock style, theme colours from `host::library_style`, the ≡
-  menu in the tab bar) and the Action panel as `HostedAction` does, then
+  Library the way `hosted::Library` puts it in the window (the bare box the
+  dock gives a panel that draws its own tab widget, theme colours from
+  `host::library_style`) and the Action panel as `HostedAction` does, then
   saves egui's own screenshot.
-- **Size:** 290 x 640, the Library column's minimum width.
+- **Size:** 290 x 640, `LibraryWidget.ui`'s minimum width (the harness
+  shows the widget alone; in the window the C++ column is 200 px, see
+  `dock::min_width`).
 - **States:** every tool box page open (Tools, Audio, Images, Templates,
   Videos, Stored Data, Presets), a filter applied ("clip"), the device filter
   on one server, a selected row, and the Action panel empty and with the
@@ -45,7 +47,7 @@ RUST_ONLY=1 tests/visual/library/run.sh /tmp/casparcg-client   # Rust side only,
 
 | What a user saw | Before | Now |
 |---|---|---|
-| Two headers on the Library: the dock tab "Library" and, under it, the panel's own "Library ≡" row | 35 px of extra header | One header. The panel's row is off in the window (`LibraryPanel::set_own_header`) and the ≡ menu sits at the right end of the dock tab bar (`dock::tab_bar_corner`), where Qt's `setCornerWidget` puts it |
+| Two headers on the Library: the dock tab "Library" and, under it, the panel's own "Library ≡" row | 35 px of extra header | One header: the panel's own `tabWidgetLibrary` bar ("Library" tab, ≡ corner button, as `setCornerWidget` puts it), with no dock tab or page margins round it in the window (item 418, `dock::OWN_TAB_WIDGET`) |
 | No icons in any tree | text only | The original's 43 `*Small.png` resources are embedded in caspar-panel-library (`icons.rs`) and drawn as Qt does |
 | Rows too tall | 24 px rows (20 + egui spacing) | 17 px in Tools, 19 px elsewhere, as measured in Qt; still grow with large fonts |
 | Tree and tool box colours were egui's | window grey, egui selection blue, hover highlight | `#treeWidget…`, `QTreeView::item:selected`, `QToolBox` and `QToolBox::tab` rules of the theme (`host::library_style`): 35 grey trees, translucent blue selection with white text, no hover highlight, header lines with the green `LibrarySectionLineColor` under the open page, Curve/Light gradients and 20 px title padding |
@@ -54,11 +56,6 @@ RUST_ONLY=1 tests/visual/library/run.sh /tmp/casparcg-client   # Rust side only,
 
 ## Accepted differences
 
-- **Dock tab and margin (whole window).** The Rust tab is egui_dock's: a
-  21 px bar with a filled blue tab, where Qt's `QTabWidget` has a 22 px tab
-  with a blue underline; and egui_dock pads every tab body by 6 px, where
-  the Qt panels start at the pane's edge. This is the window chrome of every
-  panel (item 188), not the Library's.
 - **CH and L spin boxes** are egui drag values (type, drag or arrow keys)
   without Qt's up/down arrow buttons.
 - **The sort combo** is shown in the filter row, so the filter field is

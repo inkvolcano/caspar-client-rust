@@ -342,10 +342,13 @@ impl DeviceManager {
 
     /// The connection to the server named `name`, if there is one.
     pub fn device_by_name(&self, name: &str) -> Option<SharedDevice> {
+        // A handful of servers: looked through rather than looked up, so
+        // the window's every-frame questions build no key.
         lock(&self.inner.state)
             .devices
-            .get(&QtKey(name.to_string()))
-            .cloned()
+            .iter()
+            .find(|(key, _)| key.0 == name)
+            .map(|(_, device)| device.clone())
     }
 
     /// Whether this very connection is one of the manager's servers.
@@ -583,6 +586,10 @@ impl DeviceManager {
         runtime.spawn(async move {
             let mut ticks =
                 tokio::time::interval_at(Instant::now() + TIMED_LOCK_TICK, TIMED_LOCK_TICK);
+            // After the process was stopped or the machine slept, a QTimer
+            // fires once and carries on from then; tokio's default would
+            // fire every missed second at once.
+            ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             loop {
                 ticks.tick().await;
                 let Some(inner) = inner.upgrade() else {

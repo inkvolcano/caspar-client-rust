@@ -33,6 +33,18 @@ Ported from `src/Core` at inkvolcano/casparcg-client `073ece65`: `EventManager`,
 
 ## Behaviour
 
+- **Fixed: library timers due at the same moment fire in Qt's order.** `LibraryManager` fired
+  every due `singleShot` refresh, then the automatic refresh timer, then the thumbnail
+  workers, whatever their deadlines. Qt fires due timers by deadline, and of two with one
+  deadline the one started first; a refresh then clears the workers, so a worker due with it
+  asked for its thumbnail in the original and not in the port (found by the bus differential,
+  item 350). The port now fires them in that order. <!-- difference: core/fixed-library-timers-due-at-once-fire-in-qt-order -->
+- **Kept: a server that reports no channels stores `''` as its channel formats.** The
+  original joins an empty list into a null `QString`, which SQLite stores as NULL; the port
+  stores an empty string. Both read back as no formats. Same as caspar-db's timecode entry
+  (`db/kept-timecode-clip-without-length-c`); the bus differential compares both columns with
+  NULL read as `''`. <!-- difference: core/kept-channel-formats-null-when-no-channels -->
+
 - **`AmcpDevice::resolve_ip_address` never blocks for long.** It is
   `caspar_amcp::resolve::SharedResolver`: the lookup runs on its own thread
   and the caller waits at most 250 ms (the original blocked the GUI thread
@@ -82,6 +94,18 @@ Ported from `src/Core` at inkvolcano/casparcg-client `073ece65`: `EventManager`,
 - **A removed server is let go of by hand.** The original's connections end when the removed
   `CasparDevice` is destroyed. Here something else may still hold it, so `LibraryManager`
   stops listening when `DeviceRemoved` arrives; signals from it still queued are dropped. <!-- difference: core/removed-server-let-go-hand -->
+- **A server's `THUMBNAIL LIST` is compared without the stored pictures.**
+  Only the name, date and size of each stored thumbnail are read
+  (`Store::get_thumbnail_keys_by_device_address`). The original reads every
+  stored picture of the server to compare the lists, on every answer: with
+  50,000 clips that is about 2 GB read (4 GB as `QString`) each refresh of
+  each server. What is stored and fetched is unchanged. <!-- difference: core/thumbnail-list-compared-without-pictures -->
+- **One thumbnail worker per server.** A list that comes while the server's
+  worker is still fetching (its connection came back up between refreshes)
+  joins that worker: the thumbnails it has not queued are added behind the
+  rest, and a stopped worker starts again. The original started a second
+  worker, which asked for the same thumbnails again; both took each answer
+  as theirs, so one picture was stored under two names. <!-- difference: core/one-thumbnail-worker-per-server -->
 
 ## Kept on purpose
 

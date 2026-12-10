@@ -291,7 +291,19 @@ pub fn clipboard_keys_on(events: &mut Vec<egui::Event>, start: Modifiers, window
             _ => None,
         };
         index += 1;
-        if let Some(key) = key {
+        // Already given its key (the row-key hold in `key_order` does this
+        // a frame early): leave it, so it does not fire twice.
+        let given = key.is_some()
+            && matches!(
+                events.get(index),
+                Some(egui::Event::Key { key: k, pressed: true, .. })
+                    if matches!(
+                        k,
+                        Key::X | Key::C | Key::V | Key::Insert | Key::Delete
+                            | Key::Cut | Key::Copy | Key::Paste
+                    )
+            );
+        if let Some(key) = key.filter(|_| !given) {
             events.insert(
                 index,
                 egui::Event::Key {
@@ -403,6 +415,19 @@ mod tests {
                 Some(Key::Escape)
             ]
         );
+    }
+
+    /// A Copy held back a frame by the row-key hold already has its key;
+    /// a second pass in `handle_keys` adds no second one.
+    #[test]
+    fn a_second_pass_gives_no_second_key() {
+        let ctrl = Modifiers::CTRL | Modifiers::COMMAND;
+        let mut events = vec![egui::Event::Copy];
+        clipboard_keys_on(&mut events, ctrl, false);
+        let once = events.clone();
+        clipboard_keys_on(&mut events, Modifiers::NONE, false);
+        assert_eq!(events, once);
+        assert_eq!(events.len(), 2);
     }
 
     /// Ctrl down, C, C up, Ctrl up, Ctrl down, V, ... all in one frame:

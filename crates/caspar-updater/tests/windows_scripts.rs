@@ -83,6 +83,9 @@ fn run(i: &Install, text: String, name: &str) -> (i32, String) {
     std::fs::write(&script, text).unwrap();
     let mut child = Command::new("cmd.exe")
         .args(["/c", &native(&script)])
+        // As a client started from Explorer: no PowerShell 7 module path for
+        // the script's Windows PowerShell (Expand-Archive fails with it).
+        .env_remove("PSModulePath")
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::null())
         .spawn()

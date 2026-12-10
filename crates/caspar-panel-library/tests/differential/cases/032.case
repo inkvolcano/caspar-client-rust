@@ -1,0 +1,19 @@
+config|OgrafEnabled|false
+config|LibrarySortBy| Newest 
+server|37|S 1|127.0.0.3|No
+server|23|a,b|127.0.0.7|yes
+item|900|_/NEWS|23|5|39||9223372036854775807|\z
+item|732|éNEWS|37|3|\z||170563825082|
+item|2541|NEWS/2025/ﬀЖ|23|2|35|00:00:10|\z|20251202120000
+item|4941|😀SSCLIP|23|3|21|88:28:21:10|0|20120518072209
+item|1394|カ1|37|4|27|02:14:10:17|1|2025
+item|1120|ǄSS|23|4|27|00:45:21:19|0|
+item|3482|news007A|37|1|\z|02:39:47:10|\z|20251202120000
+item|4705|a b/ǆ10ClipǄ|37|3|46|96:17:57:04|4000|20110824080153
+item|2009|0|23|4|9|01:11:04:16|2000|20050913221518
+preset|20|%/aǄａ|<items><item/></items>
+preset|42|𝔄/ⅻCLIPÉǆ|<items><item/></items>
+preset|22|clips/|
+preset|55|Openerb١٢opener|<items><item/></items>
+preset|27|жÉé|<items/>
+step|server|2

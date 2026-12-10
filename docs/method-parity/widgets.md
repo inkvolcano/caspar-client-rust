@@ -17,143 +17,38 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 
 | Status | Count |
 |---|---:|
-| Gap | 1 |
-| Being ported elsewhere | 103 |
-| Ported, host to call | 11 |
+| Gap | 12 |
+| Being ported elsewhere | 0 |
+| Ported, host to call | 0 |
 | Differs (stated) | 13 |
 | Qt only | 396 |
-| Ported | 2789 |
+| Ported | 2892 |
 | **Total** | **3313** |
 
-## Gap (1)
+## Gap (12)
 
 | C++ | Kind | Rust / reason |
 |---|---|---|
-| `RundownTreeWidget::sendItemSelected` | private | the 500 ms duplicate-selection filter before RundownItemSelectedEvent is not ported; the inspector host must not re-select on an unchanged selection |
+| `RundownAudioWidget::timeSubscriptionReceived` | private slot | audio rows: the OSC time/clip/fps/name/paused/loop of the layer is not subscribed in caspar-ui onair_host.rs (only movies are), so no PlaybackProgressEvent ("AUDIO") reaches the Activity panel and the live run sheet has no clip time for audio |
+| `RundownAudioWidget::clipTime` | public | audio rows: the OSC time/clip/fps/name/paused/loop of the layer is not subscribed in caspar-ui onair_host.rs (only movies are), so no PlaybackProgressEvent ("AUDIO") reaches the Activity panel and the live run sheet has no clip time for audio |
+| `RundownAudioWidget::clipSubscriptionReceived` | private slot | audio rows: the OSC time/clip/fps/name/paused/loop of the layer is not subscribed in caspar-ui onair_host.rs (only movies are), so no PlaybackProgressEvent ("AUDIO") reaches the Activity panel and the live run sheet has no clip time for audio |
+| `RundownAudioWidget::fpsSubscriptionReceived` | private slot | audio rows: the OSC time/clip/fps/name/paused/loop of the layer is not subscribed in caspar-ui onair_host.rs (only movies are), so no PlaybackProgressEvent ("AUDIO") reaches the Activity panel and the live run sheet has no clip time for audio |
+| `RundownAudioWidget::nameSubscriptionReceived` | private slot | audio rows: the OSC time/clip/fps/name/paused/loop of the layer is not subscribed in caspar-ui onair_host.rs (only movies are), so no PlaybackProgressEvent ("AUDIO") reaches the Activity panel and the live run sheet has no clip time for audio |
+| `RundownAudioWidget::pausedSubscriptionReceived` | private slot | audio rows: the OSC time/clip/fps/name/paused/loop of the layer is not subscribed in caspar-ui onair_host.rs (only movies are), so no PlaybackProgressEvent ("AUDIO") reaches the Activity panel and the live run sheet has no clip time for audio |
+| `RundownAudioWidget::loopOscSubscriptionReceived` | private slot | audio rows: the OSC time/clip/fps/name/paused/loop of the layer is not subscribed in caspar-ui onair_host.rs (only movies are), so no PlaybackProgressEvent ("AUDIO") reaches the Activity panel and the live run sheet has no clip time for audio |
+| `RundownAudioWidget::fireProgressEvent` | private | audio rows: the OSC time/clip/fps/name/paused/loop of the layer is not subscribed in caspar-ui onair_host.rs (only movies are), so no PlaybackProgressEvent ("AUDIO") reaches the Activity panel and the live run sheet has no clip time for audio |
+| `RundownFileRecorderWidget::updateOscWidget` | private | file recorder rows: the FILERECORDER frame/fps/path OSC is not subscribed in caspar-ui, so the row shows no recording time and no PlaybackProgressEvent reaches the Activity panel |
+| `RundownFileRecorderWidget::frameSubscriptionReceived` | private slot | file recorder rows: the FILERECORDER frame/fps/path OSC is not subscribed in caspar-ui, so the row shows no recording time and no PlaybackProgressEvent reaches the Activity panel |
+| `RundownFileRecorderWidget::fpsSubscriptionReceived` | private slot | file recorder rows: the FILERECORDER frame/fps/path OSC is not subscribed in caspar-ui, so the row shows no recording time and no PlaybackProgressEvent reaches the Activity panel |
+| `RundownFileRecorderWidget::pathSubscriptionReceived` | private slot | file recorder rows: the FILERECORDER frame/fps/path OSC is not subscribed in caspar-ui, so the row shows no recording time and no PlaybackProgressEvent reaches the Activity panel |
 
-## Being ported elsewhere (103)
+## Being ported elsewhere (0)
 
-| C++ | Kind | Rust / reason |
-|---|---|---|
-| `AbstractRundownWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownAnchorWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownAudioWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownAudioWidget::timeSubscriptionReceived` | private slot | caspar-onair osc.rs: movie/audio/recorder OSC feeds into the engine (PR #91, open) |
-| `RundownAudioWidget::clipSubscriptionReceived` | private slot | caspar-onair osc.rs: movie/audio/recorder OSC feeds into the engine (PR #91, open) |
-| `RundownAudioWidget::fpsSubscriptionReceived` | private slot | caspar-onair osc.rs: movie/audio/recorder OSC feeds into the engine (PR #91, open) |
-| `RundownAudioWidget::nameSubscriptionReceived` | private slot | caspar-onair osc.rs: movie/audio/recorder OSC feeds into the engine (PR #91, open) |
-| `RundownAudioWidget::pausedSubscriptionReceived` | private slot | caspar-onair osc.rs: movie/audio/recorder OSC feeds into the engine (PR #91, open) |
-| `RundownAudioWidget::loopOscSubscriptionReceived` | private slot | caspar-onair osc.rs: movie/audio/recorder OSC feeds into the engine (PR #91, open) |
-| `RundownAudioWidget::fireProgressEvent` | private | caspar-onair: playback progress of clips and stills (PR #91, open) |
-| `RundownAutoPlayGatewayWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownBlendModeWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownBrightnessWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownChromaWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownClearOutputWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownClipWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownCommandGatewayWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownCommitWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownContrastWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownCropWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownCustomCommandWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownDeckLinkInputWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownFadeToBlackWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownFileRecorderWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownFileRecorderWidget::updateOscWidget` | private | caspar-onair: the recorder's OSC progress (PR #91, open) |
-| `RundownFileRecorderWidget::frameSubscriptionReceived` | private slot | caspar-onair osc.rs: movie/audio/recorder OSC feeds into the engine (PR #91, open) |
-| `RundownFileRecorderWidget::fpsSubscriptionReceived` | private slot | caspar-onair osc.rs: movie/audio/recorder OSC feeds into the engine (PR #91, open) |
-| `RundownFileRecorderWidget::pathSubscriptionReceived` | private slot | caspar-onair osc.rs: movie/audio/recorder OSC feeds into the engine (PR #91, open) |
-| `RundownFillWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownFocusGatewayWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownGpiOutputWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownGridWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownGroupWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownHtmlWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownHttpGetWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownHttpPostWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownImageScrollerWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownKeyerWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownLevelsWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownMovieWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownMovieWidget::timeSubscriptionReceived` | private slot | caspar-onair osc.rs: movie/audio/recorder OSC feeds into the engine (PR #91, open) |
-| `RundownMovieWidget::clipSubscriptionReceived` | private slot | caspar-onair osc.rs: movie/audio/recorder OSC feeds into the engine (PR #91, open) |
-| `RundownMovieWidget::fpsSubscriptionReceived` | private slot | caspar-onair osc.rs: movie/audio/recorder OSC feeds into the engine (PR #91, open) |
-| `RundownMovieWidget::nameSubscriptionReceived` | private slot | caspar-onair osc.rs: movie/audio/recorder OSC feeds into the engine (PR #91, open) |
-| `RundownMovieWidget::pausedSubscriptionReceived` | private slot | caspar-onair osc.rs: movie/audio/recorder OSC feeds into the engine (PR #91, open) |
-| `RundownMovieWidget::loopSubscriptionReceived` | private slot | caspar-onair osc.rs: movie/audio/recorder OSC feeds into the engine (PR #91, open) |
-| `RundownNdiInputWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownOpacityWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownOscOutputWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownPerspectiveWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownPlayoutCommandWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownPrintWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownResetWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownRotationWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownRouteChannelWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownRouteVideolayerWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownSaturationWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownSeparatorWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownShellCommandWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownSolidColorWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownStillWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownStillWidget::updateProgress` | private slot | caspar-onair: playback progress of clips and stills (PR #91, open) |
-| `RundownStopAutoLoopsWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownTemplateWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownTreeWidget::openRundown` | public | rundown file open/save/reload and autosave (caspar-rundown-io) (item 49, thread "Port rundown saving, autosave and recovery") |
-| `RundownTreeWidget::saveRundown` | public | rundown file open/save/reload and autosave (caspar-rundown-io) (item 49, thread "Port rundown saving, autosave and recovery") |
-| `RundownTreeWidget::reloadRundown` | public | rundown file open/save/reload and autosave (caspar-rundown-io) (item 49, thread "Port rundown saving, autosave and recovery") |
-| `RundownTreeWidget::checkForSave` | public | rundown file open/save/reload and autosave (caspar-rundown-io) (item 49, thread "Port rundown saving, autosave and recovery") |
-| `RundownTreeWidget::writeAutoSaveCopy` | public | rundown file open/save/reload and autosave (caspar-rundown-io) (item 49, thread "Port rundown saving, autosave and recovery") |
-| `RundownTreeWidget::autoSaveStemFor` | public | rundown file open/save/reload and autosave (caspar-rundown-io) (item 49, thread "Port rundown saving, autosave and recovery") |
-| `RundownTreeWidget::openAutoSaveCopy` | public | rundown file open/save/reload and autosave (caspar-rundown-io) (item 49, thread "Port rundown saving, autosave and recovery") |
-| `RundownTreeWidget::saveAsPreset` | private slot | Save as Preset: the menu entry exists (ContextCommand::SaveAsPreset), the preset write is that thread's (thread "Port rundown tabs and presets") |
-| `RundownTreeWidget::repositoryConnectionStateChanged` | private slot | the Repository in the shell: live changes and Insert (PR #94, open) |
-| `RundownTreeWidget::repositoryChanged` | private slot | the Repository in the shell: live changes and Insert (PR #94, open) |
-| `RundownTreeWidget::insertRepositoryChanges` | private slot | the Repository in the shell: live changes and Insert (PR #94, open) |
-| `RundownTreeWidget::clearDelayedCommands` | private slot | clear_delayed on every row of the tab (PR #91, open) |
-| `RundownVolumeWidget::clearDelayedCommands` | public | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
-| `RundownWidget::checkForSaveBeforeQuit` | public | autosave and the quit prompt (prompt drawing is unsaved.rs) (item 49, thread "Port rundown saving, autosave and recovery") |
-| `RundownWidget::autoSaveDirectory` | public | autosave and the quit prompt (prompt drawing is unsaved.rs) (item 49, thread "Port rundown saving, autosave and recovery") |
-| `RundownWidget::pendingAutoSaves` | public | autosave and the quit prompt (prompt drawing is unsaved.rs) (item 49, thread "Port rundown saving, autosave and recovery") |
-| `RundownWidget::autoSaveEnabled` | public | autosave and the quit prompt (prompt drawing is unsaved.rs) (item 49, thread "Port rundown saving, autosave and recovery") |
-| `RundownWidget::autoSaveMinutes` | public | autosave and the quit prompt (prompt drawing is unsaved.rs) (item 49, thread "Port rundown saving, autosave and recovery") |
-| `RundownWidget::autoSaveOriginalPath` | public | autosave and the quit prompt (prompt drawing is unsaved.rs) (item 49, thread "Port rundown saving, autosave and recovery") |
-| `RundownWidget::clearAutoSaves` | public | autosave and the quit prompt (prompt drawing is unsaved.rs) (item 49, thread "Port rundown saving, autosave and recovery") |
-| `RundownWidget::applyAutoSaveSettings` | public | autosave and the quit prompt (prompt drawing is unsaved.rs) (item 49, thread "Port rundown saving, autosave and recovery") |
-| `RundownWidget::autoSaveTick` | private slot | autosave and the quit prompt (prompt drawing is unsaved.rs) (item 49, thread "Port rundown saving, autosave and recovery") |
-| `RundownWidget::repositoryRundown` | private slot | repository rundowns in the shell (PR #94, open) |
-| `RundownTreeWidget::Save as Preset...` | menu | menu entry exists (ContextCommand::SaveAsPreset); the preset write (thread "Port rundown tabs and presets") |
-| `RundownWidget::Move Left` | menu | menu entry exists; the shell has one tab today (thread "Port rundown tabs and presets") |
-| `RundownWidget::Move Right` | menu | menu entry exists; the shell has one tab today (thread "Port rundown tabs and presets") |
-| `RundownWidget::Move to Other Pane` | menu | menu entry exists; the shell has one tab today (thread "Port rundown tabs and presets") |
-| `RundownWidget::New Rundown` | menu | menu entry exists; rundown_vm.rs answers it with a status line (item 49 and thread "Port rundown tabs and presets") |
-| `RundownWidget::Open Rundown...` | menu | menu entry exists; rundown_vm.rs answers it with a status line (item 49 and thread "Port rundown tabs and presets") |
-| `RundownWidget::Open Rundown from repository...` | menu | menu entry exists; the shell wiring (PR #94, open) |
-| `RundownWidget::Save` | menu | menu entry exists; rundown_vm.rs answers it with a status line (item 49 and thread "Port rundown tabs and presets") |
-| `RundownWidget::Save As...` | menu | menu entry exists; rundown_vm.rs answers it with a status line (item 49 and thread "Port rundown tabs and presets") |
-| `RundownWidget::Insert Repository Changes` | menu | menu entry exists; the shell wiring (PR #94, open) |
-| `RundownWidget::Reload Rundown` | menu | menu entry exists; rundown_vm.rs answers it with a status line (item 49 and thread "Port rundown tabs and presets") |
-| `RundownWidget::Close Rundown` | menu | menu entry exists; rundown_vm.rs answers it with a status line (item 49 and thread "Port rundown tabs and presets") |
-| `RundownWidget::Split Horizontal` | menu | menu entry exists; the shell has one tab today (thread "Port rundown tabs and presets") |
-| `RundownWidget::Split Vertical` | menu | menu entry exists; the shell has one tab today (thread "Port rundown tabs and presets") |
-| `RundownWidget::Close Split` | menu | menu entry exists; the shell has one tab today (thread "Port rundown tabs and presets") |
-| `RundownWidget::Clear Menu` | menu | menu entry exists; rundown_vm.rs answers it with a status line (item 49 and thread "Port rundown tabs and presets") |
+None.
 
-## Ported, host to call (11)
+## Ported, host to call (0)
 
-| C++ | Kind | Rust / reason |
-|---|---|---|
-| `AbstractRundownWidget::clipTime` | public | `ClipTime` in caspar-sheets - the live run sheet's clip countdown; the LiveRundowns host fills it from the clip's OSC time |
-| `RundownAudioWidget::clipTime` | public | `ClipTime` in caspar-sheets - the live run sheet's clip countdown; the LiveRundowns host fills it from the clip's OSC time |
-| `RundownMovieWidget::clipTime` | public | `ClipTime` in caspar-sheets - the live run sheet's clip countdown; the LiveRundowns host fills it from the clip's OSC time |
-| `RundownTreeWidget::Add Gateway Exit` | menu | `add_gateway_exit` in caspar-rundown - rundown_vm.rs stub; rundown host threads |
-| `RundownTreeWidget::Enable Auto-Loop` | menu | `SetAutoLoop`, `SetAutoLoopDelay`, `custom_delay_dialog` in caspar-panel-rundown - rundown_vm.rs applies them; auto-loop runs in caspar-onair |
-| `RundownTreeWidget::Every 5 seconds` | menu | `SetAutoLoop`, `SetAutoLoopDelay`, `custom_delay_dialog` in caspar-panel-rundown - rundown_vm.rs applies them; auto-loop runs in caspar-onair |
-| `RundownTreeWidget::Every 10 seconds` | menu | `SetAutoLoop`, `SetAutoLoopDelay`, `custom_delay_dialog` in caspar-panel-rundown - rundown_vm.rs applies them; auto-loop runs in caspar-onair |
-| `RundownTreeWidget::Every 30 seconds` | menu | `SetAutoLoop`, `SetAutoLoopDelay`, `custom_delay_dialog` in caspar-panel-rundown - rundown_vm.rs applies them; auto-loop runs in caspar-onair |
-| `RundownTreeWidget::Every 60 seconds` | menu | `SetAutoLoop`, `SetAutoLoopDelay`, `custom_delay_dialog` in caspar-panel-rundown - rundown_vm.rs applies them; auto-loop runs in caspar-onair |
-| `RundownTreeWidget::Custom Delay...` | menu | `SetAutoLoop`, `SetAutoLoopDelay`, `custom_delay_dialog` in caspar-panel-rundown - rundown_vm.rs applies them; auto-loop runs in caspar-onair |
-| `RundownWidget::Allow Remote Triggering` | menu | `set_allow_remote_triggering` in caspar-rundown - rundown_vm.rs stub |
+None.
 
 ## Everything, by class
 
@@ -173,11 +68,11 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `setColor` | public | Ported | `color` in caspar-commands - ItemData.color, saved with the row; panel-rundown draws RundownItem.color |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
 | `setExpanded` | public | Ported | `set_expanded` in caspar-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
-| `clipTime` | public | Ported, host to call | `ClipTime` in caspar-sheets - the live run sheet's clip countdown; the LiveRundowns host fills it from the clip's OSC time |
+| `clipTime` | public | Ported | `ClipTime` in caspar-ui - caspar-ui host/live_run_sheet.rs fills the live run sheet's clip countdown from the movie's OSC |
 
 ### Rundown/MissingMediaScanner
 
@@ -235,7 +130,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -287,7 +182,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -324,17 +219,17 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `clearControlSubscriptionReceived` | private slot | Ported | `item_remote_trigger`, `from_address` in caspar-rundown |
 | `clearVideolayerControlSubscriptionReceived` | private slot | Ported | `item_remote_trigger`, `from_address` in caspar-rundown |
 | `clearChannelControlSubscriptionReceived` | private slot | Ported | `item_remote_trigger`, `from_address` in caspar-rundown |
-| `timeSubscriptionReceived` | private slot | Being ported elsewhere | caspar-onair osc.rs: movie/audio/recorder OSC feeds into the engine (PR #91, open) |
-| `clipTime` | public | Ported, host to call | `ClipTime` in caspar-sheets - the live run sheet's clip countdown; the LiveRundowns host fills it from the clip's OSC time |
-| `clipSubscriptionReceived` | private slot | Being ported elsewhere | caspar-onair osc.rs: movie/audio/recorder OSC feeds into the engine (PR #91, open) |
-| `fpsSubscriptionReceived` | private slot | Being ported elsewhere | caspar-onair osc.rs: movie/audio/recorder OSC feeds into the engine (PR #91, open) |
-| `nameSubscriptionReceived` | private slot | Being ported elsewhere | caspar-onair osc.rs: movie/audio/recorder OSC feeds into the engine (PR #91, open) |
-| `pausedSubscriptionReceived` | private slot | Being ported elsewhere | caspar-onair osc.rs: movie/audio/recorder OSC feeds into the engine (PR #91, open) |
-| `loopOscSubscriptionReceived` | private slot | Being ported elsewhere | caspar-onair osc.rs: movie/audio/recorder OSC feeds into the engine (PR #91, open) |
+| `timeSubscriptionReceived` | private slot | Gap | audio rows: the OSC time/clip/fps/name/paused/loop of the layer is not subscribed in caspar-ui onair_host.rs (only movies are), so no PlaybackProgressEvent ("AUDIO") reaches the Activity panel and the live run sheet has no clip time for audio |
+| `clipTime` | public | Gap | audio rows: the OSC time/clip/fps/name/paused/loop of the layer is not subscribed in caspar-ui onair_host.rs (only movies are), so no PlaybackProgressEvent ("AUDIO") reaches the Activity panel and the live run sheet has no clip time for audio |
+| `clipSubscriptionReceived` | private slot | Gap | audio rows: the OSC time/clip/fps/name/paused/loop of the layer is not subscribed in caspar-ui onair_host.rs (only movies are), so no PlaybackProgressEvent ("AUDIO") reaches the Activity panel and the live run sheet has no clip time for audio |
+| `fpsSubscriptionReceived` | private slot | Gap | audio rows: the OSC time/clip/fps/name/paused/loop of the layer is not subscribed in caspar-ui onair_host.rs (only movies are), so no PlaybackProgressEvent ("AUDIO") reaches the Activity panel and the live run sheet has no clip time for audio |
+| `nameSubscriptionReceived` | private slot | Gap | audio rows: the OSC time/clip/fps/name/paused/loop of the layer is not subscribed in caspar-ui onair_host.rs (only movies are), so no PlaybackProgressEvent ("AUDIO") reaches the Activity panel and the live run sheet has no clip time for audio |
+| `pausedSubscriptionReceived` | private slot | Gap | audio rows: the OSC time/clip/fps/name/paused/loop of the layer is not subscribed in caspar-ui onair_host.rs (only movies are), so no PlaybackProgressEvent ("AUDIO") reaches the Activity panel and the live run sheet has no clip time for audio |
+| `loopOscSubscriptionReceived` | private slot | Gap | audio rows: the OSC time/clip/fps/name/paused/loop of the layer is not subscribed in caspar-ui onair_host.rs (only movies are), so no PlaybackProgressEvent ("AUDIO") reaches the Activity panel and the live run sheet has no clip time for audio |
 | `labelChanged` | private slot | Qt only | the row copies an Inspector edit into its labels; panel-rundown draws RundownItem, which the host fills from the command, every frame |
 | `targetChanged` | private slot | Ported | `target_edited` in caspar-panel-inspector - the Inspector writes the media name to the command |
 | `deviceChanged` | private slot | Qt only | the row copies an Inspector edit into its labels; panel-rundown draws RundownItem, which the host fills from the command, every frame |
-| `fireProgressEvent` | private | Being ported elsewhere | caspar-onair: playback progress of clips and stills (PR #91, open) |
+| `fireProgressEvent` | private | Gap | audio rows: the OSC time/clip/fps/name/paused/loop of the layer is not subscribed in caspar-ui onair_host.rs (only movies are), so no PlaybackProgressEvent ("AUDIO") reaches the Activity panel and the live run sheet has no clip time for audio |
 
 ### Rundown/RundownAutoPlayGatewayWidget
 
@@ -355,7 +250,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -385,7 +280,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -436,7 +331,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -487,7 +382,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -538,7 +433,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -586,7 +481,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -636,7 +531,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setExpanded` | public | Ported | `set_expanded` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
@@ -667,7 +562,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -714,7 +609,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -765,7 +660,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -816,7 +711,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -875,7 +770,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -927,7 +822,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -980,11 +875,11 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
-| `updateOscWidget` | private | Being ported elsewhere | caspar-onair: the recorder's OSC progress (PR #91, open) |
+| `updateOscWidget` | private | Gap | file recorder rows: the FILERECORDER frame/fps/path OSC is not subscribed in caspar-ui, so the row shows no recording time and no PlaybackProgressEvent reaches the Activity panel |
 | `checkEmptyDevice` | private | Qt only | dead in the original: compares the device label with "Device: ", which it never holds |
 | `checkGpiConnection` | private | Ported | `status_icons`, `gpi_connected` in caspar-panel-rundown |
 | `checkDeviceConnection` | private | Ported | `status_icons`, `device_connected` in caspar-panel-rundown |
@@ -1000,9 +895,9 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `gpiConnectionStateChanged` | private slot | Ported | `status_icons`, `gpi_connected` in caspar-panel-rundown |
 | `deviceConnectionStateChanged` | private slot | Ported | `status_icons`, `device_connected` in caspar-panel-rundown |
 | `deviceAdded` | private slot | Ported | `status_icons`, `device_connected` in caspar-panel-rundown |
-| `frameSubscriptionReceived` | private slot | Being ported elsewhere | caspar-onair osc.rs: movie/audio/recorder OSC feeds into the engine (PR #91, open) |
-| `fpsSubscriptionReceived` | private slot | Being ported elsewhere | caspar-onair osc.rs: movie/audio/recorder OSC feeds into the engine (PR #91, open) |
-| `pathSubscriptionReceived` | private slot | Being ported elsewhere | caspar-onair osc.rs: movie/audio/recorder OSC feeds into the engine (PR #91, open) |
+| `frameSubscriptionReceived` | private slot | Gap | file recorder rows: the FILERECORDER frame/fps/path OSC is not subscribed in caspar-ui, so the row shows no recording time and no PlaybackProgressEvent reaches the Activity panel |
+| `fpsSubscriptionReceived` | private slot | Gap | file recorder rows: the FILERECORDER frame/fps/path OSC is not subscribed in caspar-ui, so the row shows no recording time and no PlaybackProgressEvent reaches the Activity panel |
+| `pathSubscriptionReceived` | private slot | Gap | file recorder rows: the FILERECORDER frame/fps/path OSC is not subscribed in caspar-ui, so the row shows no recording time and no PlaybackProgressEvent reaches the Activity panel |
 | `stopControlSubscriptionReceived` | private slot | Ported | `item_remote_trigger`, `from_address` in caspar-rundown |
 | `playControlSubscriptionReceived` | private slot | Ported | `item_remote_trigger`, `from_address` in caspar-rundown |
 | `playNowControlSubscriptionReceived` | private slot | Ported | `item_remote_trigger`, `from_address` in caspar-rundown |
@@ -1032,7 +927,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -1084,7 +979,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -1114,7 +1009,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -1155,7 +1050,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -1206,7 +1101,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -1255,7 +1150,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -1310,7 +1205,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -1351,7 +1246,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -1392,7 +1287,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -1454,7 +1349,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -1504,7 +1399,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -1555,12 +1450,12 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
 | `requestEndOfClipAutoPlay` | public | Ported | `request_end_of_clip` in caspar-rundown |
-| `clipTime` | public | Ported, host to call | `ClipTime` in caspar-sheets - the live run sheet's clip countdown; the LiveRundowns host fills it from the clip's OSC time |
+| `clipTime` | public | Ported | `ClipTime` in caspar-ui - caspar-ui host/live_run_sheet.rs fills the live run sheet's clip countdown from the movie's OSC |
 | `checkFrozen` | private | Ported | `frozen`, `FROZEN` in caspar-panel-rundown - the host sets RundownItem.frozen from caspar_common::frozen_rules |
 | `setFrozen` | private | Ported | `frozen`, `FROZEN` in caspar-panel-rundown - the host sets RundownItem.frozen from caspar_common::frozen_rules |
 | `updateOscWidget` | private | Ported | `osc_update` in caspar-rundown - item_state.rs: end-of-clip autoplay; the time display is Playback |
@@ -1588,12 +1483,12 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `remoteTriggerIdChanged` | private slot | Ported | `item_controls` in caspar-rundown - caspar-ui RemoteTriggers subscribes to the rows' current addresses |
 | `deviceConnectionStateChanged` | private slot | Ported | `status_icons`, `device_connected` in caspar-panel-rundown |
 | `deviceAdded` | private slot | Ported | `status_icons`, `device_connected` in caspar-panel-rundown |
-| `timeSubscriptionReceived` | private slot | Being ported elsewhere | caspar-onair osc.rs: movie/audio/recorder OSC feeds into the engine (PR #91, open) |
-| `clipSubscriptionReceived` | private slot | Being ported elsewhere | caspar-onair osc.rs: movie/audio/recorder OSC feeds into the engine (PR #91, open) |
-| `fpsSubscriptionReceived` | private slot | Being ported elsewhere | caspar-onair osc.rs: movie/audio/recorder OSC feeds into the engine (PR #91, open) |
-| `nameSubscriptionReceived` | private slot | Being ported elsewhere | caspar-onair osc.rs: movie/audio/recorder OSC feeds into the engine (PR #91, open) |
-| `pausedSubscriptionReceived` | private slot | Being ported elsewhere | caspar-onair osc.rs: movie/audio/recorder OSC feeds into the engine (PR #91, open) |
-| `loopSubscriptionReceived` | private slot | Being ported elsewhere | caspar-onair osc.rs: movie/audio/recorder OSC feeds into the engine (PR #91, open) |
+| `timeSubscriptionReceived` | private slot | Ported | `movie_osc`, `MovieOscMessage` in caspar-onair - caspar-ui onair_host.rs subscribes each movie row's layer; Engine::movie_osc |
+| `clipSubscriptionReceived` | private slot | Ported | `movie_osc`, `MovieOscMessage` in caspar-onair - caspar-ui onair_host.rs subscribes each movie row's layer; Engine::movie_osc |
+| `fpsSubscriptionReceived` | private slot | Ported | `movie_osc`, `MovieOscMessage` in caspar-onair - caspar-ui onair_host.rs subscribes each movie row's layer; Engine::movie_osc |
+| `nameSubscriptionReceived` | private slot | Ported | `movie_osc`, `MovieOscMessage` in caspar-onair - caspar-ui onair_host.rs subscribes each movie row's layer; Engine::movie_osc |
+| `pausedSubscriptionReceived` | private slot | Ported | `movie_osc`, `MovieOscMessage` in caspar-onair - caspar-ui onair_host.rs subscribes each movie row's layer; Engine::movie_osc |
+| `loopSubscriptionReceived` | private slot | Ported | `movie_osc`, `MovieOscMessage` in caspar-onair - caspar-ui onair_host.rs subscribes each movie row's layer; Engine::movie_osc |
 | `autoPlayChanged` | private slot | Qt only | the row copies an Inspector edit into its labels; panel-rundown draws RundownItem, which the host fills from the command, every frame |
 | `autoLoopChanged` | private slot | Ported | `set_delay_seconds`, `restart_countdown`, `stop` in caspar-rundown - autoloop.rs; the timers run in caspar-onair (PR #91) |
 | `autoLoopDelayChanged` | private slot | Ported | `set_delay_seconds`, `restart_countdown`, `stop` in caspar-rundown - autoloop.rs; the timers run in caspar-onair (PR #91) |
@@ -1631,7 +1526,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -1684,7 +1579,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -1736,7 +1631,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -1776,7 +1671,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -1828,7 +1723,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -1874,7 +1769,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -1920,7 +1815,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -1966,7 +1861,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -2017,7 +1912,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -2071,7 +1966,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -2125,7 +2020,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -2176,7 +2071,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -2201,7 +2096,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -2244,7 +2139,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -2298,7 +2193,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -2336,7 +2231,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `clearControlSubscriptionReceived` | private slot | Ported | `item_remote_trigger`, `from_address` in caspar-rundown |
 | `clearVideolayerControlSubscriptionReceived` | private slot | Ported | `item_remote_trigger`, `from_address` in caspar-rundown |
 | `clearChannelControlSubscriptionReceived` | private slot | Ported | `item_remote_trigger`, `from_address` in caspar-rundown |
-| `updateProgress` | private slot | Being ported elsewhere | caspar-onair: playback progress of clips and stills (PR #91, open) |
+| `updateProgress` | private slot | Ported | `StartProgress`, `MovieProgress` in caspar-onair - Output::Progress (stills) and Output::MovieProgress, to the Activity panel |
 | `labelChanged` | private slot | Qt only | the row copies an Inspector edit into its labels; panel-rundown draws RundownItem, which the host fills from the command, every frame |
 | `targetChanged` | private slot | Ported | `target_edited` in caspar-panel-inspector - the Inspector writes the media name to the command |
 | `deviceChanged` | private slot | Qt only | the row copies an Inspector edit into its labels; panel-rundown draws RundownItem, which the host fills from the command, every frame |
@@ -2360,7 +2255,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -2385,7 +2280,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -2554,21 +2449,21 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 |---|---|---|---|
 | `RundownTreeWidget` | ctor | Ported | `new`, `Rundown` in caspar-rundown |
 | `setActive` | public | Ported | `focused_pane`, `SelectTab` in caspar-panel-rundown |
-| `openRundown` | public | Being ported elsewhere | rundown file open/save/reload and autosave (caspar-rundown-io) (item 49, thread "Port rundown saving, autosave and recovery") |
+| `openRundown` | public | Ported | `open`, `save_to`, `reload`, `check_for_save`, `write_auto_save_copy`, `auto_save_stem_for`, `open_auto_save_copy` in caspar-rundown-io - caspar-rundown-io; caspar-ui host/rundown_file.rs RundownFiles calls it |
 | `openRundownFromUrl` | public | Ported | `open`, `download_rundown` in caspar-panel-rundown - open_from_url.rs |
-| `saveRundown` | public | Being ported elsewhere | rundown file open/save/reload and autosave (caspar-rundown-io) (item 49, thread "Port rundown saving, autosave and recovery") |
-| `reloadRundown` | public | Being ported elsewhere | rundown file open/save/reload and autosave (caspar-rundown-io) (item 49, thread "Port rundown saving, autosave and recovery") |
+| `saveRundown` | public | Ported | `open`, `save_to`, `reload`, `check_for_save`, `write_auto_save_copy`, `auto_save_stem_for`, `open_auto_save_copy` in caspar-rundown-io - caspar-rundown-io; caspar-ui host/rundown_file.rs RundownFiles calls it |
+| `reloadRundown` | public | Ported | `open`, `save_to`, `reload`, `check_for_save`, `write_auto_save_copy`, `auto_save_stem_for`, `open_auto_save_copy` in caspar-rundown-io - caspar-rundown-io; caspar-ui host/rundown_file.rs RundownFiles calls it |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setAllUsed` | public | Ported | `set_all_used` in caspar-rundown |
 | `checkMissingMedia` | public | Ported | `scan`, `apply_scan` in caspar-panel-rundown |
 | `markSimpleModeItems` | public | Ported | `marks`, `show_in_simple_mode` in caspar-panel-rundown |
-| `checkForSave` | public | Being ported elsewhere | rundown file open/save/reload and autosave (caspar-rundown-io) (item 49, thread "Port rundown saving, autosave and recovery") |
+| `checkForSave` | public | Ported | `open`, `save_to`, `reload`, `check_for_save`, `write_auto_save_copy`, `auto_save_stem_for`, `open_auto_save_copy` in caspar-rundown-io - caspar-rundown-io; caspar-ui host/rundown_file.rs RundownFiles calls it |
 | `serialiseRundown` | public | Ported | `serialize_tree`, `serialise_rundown`, `read_items` in caspar-commands |
-| `writeAutoSaveCopy` | public | Being ported elsewhere | rundown file open/save/reload and autosave (caspar-rundown-io) (item 49, thread "Port rundown saving, autosave and recovery") |
-| `autoSaveStemFor` | public | Being ported elsewhere | rundown file open/save/reload and autosave (caspar-rundown-io) (item 49, thread "Port rundown saving, autosave and recovery") |
+| `writeAutoSaveCopy` | public | Ported | `open`, `save_to`, `reload`, `check_for_save`, `write_auto_save_copy`, `auto_save_stem_for`, `open_auto_save_copy` in caspar-rundown-io - caspar-rundown-io; caspar-ui host/rundown_file.rs RundownFiles calls it |
+| `autoSaveStemFor` | public | Ported | `open`, `save_to`, `reload`, `check_for_save`, `write_auto_save_copy`, `auto_save_stem_for`, `open_auto_save_copy` in caspar-rundown-io - caspar-rundown-io; caspar-ui host/rundown_file.rs RundownFiles calls it |
 | `getActiveRundown` | public | Ported | `focused_pane`, `SelectTab` in caspar-panel-rundown |
 | `getTimingBar` | public | Ported | `compute` in caspar-panel-rundown - timing.rs |
-| `openAutoSaveCopy` | public | Being ported elsewhere | rundown file open/save/reload and autosave (caspar-rundown-io) (item 49, thread "Port rundown saving, autosave and recovery") |
+| `openAutoSaveCopy` | public | Ported | `open`, `save_to`, `reload`, `check_for_save`, `write_auto_save_copy`, `auto_save_stem_for`, `open_auto_save_copy` in caspar-rundown-io - caspar-rundown-io; caspar-ui host/rundown_file.rs RundownFiles calls it |
 | `getAllowRemoteTriggering` | public | Ported | `allow_remote_triggering` in caspar-rundown |
 | `isLocked` | public | Ported | `is_locked` in caspar-rundown |
 | `appendToGroup` | public | Ported | `append_to_group` in caspar-rundown |
@@ -2588,7 +2483,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `requestCrossTabGateway` | signal | Ported | `CrossTabGateway`, `CrossTabGatewayRelay`, `CrossTabFocusGateway` in caspar-rundown - Effect values for whoever holds every tab |
 | `requestCrossTabGatewayRelay` | signal | Ported | `CrossTabGateway`, `CrossTabGatewayRelay`, `CrossTabFocusGateway` in caspar-rundown - Effect values for whoever holds every tab |
 | `requestCrossTabFocusGateway` | signal | Ported | `CrossTabGateway`, `CrossTabGatewayRelay`, `CrossTabFocusGateway` in caspar-rundown - Effect values for whoever holds every tab |
-| `sendItemSelected` | private | Gap | the 500 ms duplicate-selection filter before RundownItemSelectedEvent is not ported; the inspector host must not re-select on an unchanged selection |
+| `sendItemSelected` | private | Ported | `rundown_selection`, `RESEND_MS` in caspar-ui - caspar-ui host/inspector.rs: the same selection again within 500 ms (and the same inspector target generation) is not sent |
 | `findGatewayExitInTree` | private | Ported | `find_gateway_exit` in caspar-rundown |
 | `findGatewayPartnerInTree` | private | Ported | `find_gateway_partner` in caspar-rundown |
 | `findAllGatewayExitsInTree` | private | Ported | `find_all_gateway_exits` in caspar-rundown |
@@ -2663,7 +2558,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `contextMenuRundownTriggered` | private slot | Ported | `ContextCommand` in caspar-panel-rundown |
 | `autoLoopEnableTriggered` | private slot | Ported | `SetAutoLoop` in caspar-panel-rundown |
 | `autoLoopDelayPresetTriggered` | private slot | Ported | `SetAutoLoopDelay` in caspar-panel-rundown |
-| `autoLoopDelayCustomTriggered` | private slot | Ported | `custom_delay_dialog` in caspar-panel-rundown |
+| `autoLoopDelayCustomTriggered` | private slot | Ported | `custom_delay_dialog`, `SetAutoLoopDelay` in caspar-panel-rundown - the QInputDialog::getInt; OK sends SetAutoLoopDelay |
 | `customContextMenuRequested` | private slot | Ported | `context_menu_state` in caspar-panel-rundown |
 | `gpiPortTriggered` | private slot | Ported | `deliver` in caspar-ui - caspar-ui ShellGpi::deliver -> Rundown::execute_command (GpiPulse) |
 | `currentItemChanged` | private slot | Ported | `select` in caspar-rundown - panel-rundown RundownAction::Select |
@@ -2674,7 +2569,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `selectItemBelow` | private slot | Ported | `select_item_below` in caspar-rundown |
 | `executePreview` | private slot | Ported | `Preview` in caspar-rundown - F8 path: PlayoutType::Preview through execute_command |
 | `removeSelectedItems` | private slot | Ported | `remove_selected_items` in caspar-rundown |
-| `saveAsPreset` | private slot | Being ported elsewhere | Save as Preset: the menu entry exists (ContextCommand::SaveAsPreset), the preset write is that thread's (thread "Port rundown tabs and presets") |
+| `saveAsPreset` | private slot | Ported | `save_as_preset`, `finish_save_as_preset` in caspar-rundown-tabs - ContextCommand::SaveAsPreset -> Workspace::save_as_preset |
 | `addOscOutputItem` | private slot | Ported | `AddItem`, `TOOLS_LIBRARY` in caspar-panel-rundown - Tools menu -> ContextCommand::AddItem(type) |
 | `removeItemFromAutoPlayQueue` | private slot | Ported | `remove_item_from_auto_play_queue` in caspar-rundown |
 | `clearCurrentPlayingItem` | private slot | Ported | `clear_current_playing_item` in caspar-rundown |
@@ -2716,10 +2611,10 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `unlinkClone` | private slot | Ported | `unlink_clone` in caspar-rundown |
 | `absorbTransforms` | private slot | Ported | `absorb_transforms` in caspar-rundown |
 | `extractTransforms` | private slot | Ported | `extract_transforms` in caspar-rundown |
-| `repositoryConnectionStateChanged` | private slot | Being ported elsewhere | the Repository in the shell: live changes and Insert (PR #94, open) |
-| `repositoryChanged` | private slot | Being ported elsewhere | the Repository in the shell: live changes and Insert (PR #94, open) |
-| `insertRepositoryChanges` | private slot | Being ported elsewhere | the Repository in the shell: live changes and Insert (PR #94, open) |
-| `clearDelayedCommands` | private slot | Being ported elsewhere | clear_delayed on every row of the tab (PR #91, open) |
+| `repositoryConnectionStateChanged` | private slot | Ported | `pump_changes`, `insert_changes`, `is_connected` in caspar-ui - caspar-ui host/repository.rs RepositorySource |
+| `repositoryChanged` | private slot | Ported | `pump_changes`, `insert_changes`, `is_connected` in caspar-ui - caspar-ui host/repository.rs RepositorySource |
+| `insertRepositoryChanges` | private slot | Ported | `pump_changes`, `insert_changes`, `is_connected` in caspar-ui - caspar-ui host/repository.rs RepositorySource |
+| `clearDelayedCommands` | private slot | Ported | `clear_delayed_commands` in caspar-onair - the original's slot hangs off EventManager::clearDelayedCommands, which nothing fires |
 | `assignBank` | private slot | Ported | `assign_bank` in caspar-rundown |
 | `bankTriggered` | private slot | Ported | `bank_triggered` in caspar-rundown |
 | `autostepModeChanged` | private slot | Ported | `autostep_mode_changed` in caspar-rundown |
@@ -2815,14 +2710,14 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `Unlink Clone` | menu | Ported | `"Unlink Clone"` in caspar-panel-rundown - menus.rs / panel.rs context menu |
 | `Absorb Transforms` | menu | Ported | `"Absorb Transforms"` in caspar-panel-rundown - menus.rs / panel.rs context menu |
 | `Extract Transforms` | menu | Ported | `"Extract Transforms"` in caspar-panel-rundown - menus.rs / panel.rs context menu |
-| `Add Gateway Exit` | menu | Ported, host to call | `add_gateway_exit` in caspar-rundown - rundown_vm.rs stub; rundown host threads |
-| `Enable Auto-Loop` | menu | Ported, host to call | `SetAutoLoop`, `SetAutoLoopDelay`, `custom_delay_dialog` in caspar-panel-rundown - rundown_vm.rs applies them; auto-loop runs in caspar-onair |
-| `Every 5 seconds` | menu | Ported, host to call | `SetAutoLoop`, `SetAutoLoopDelay`, `custom_delay_dialog` in caspar-panel-rundown - rundown_vm.rs applies them; auto-loop runs in caspar-onair |
-| `Every 10 seconds` | menu | Ported, host to call | `SetAutoLoop`, `SetAutoLoopDelay`, `custom_delay_dialog` in caspar-panel-rundown - rundown_vm.rs applies them; auto-loop runs in caspar-onair |
-| `Every 30 seconds` | menu | Ported, host to call | `SetAutoLoop`, `SetAutoLoopDelay`, `custom_delay_dialog` in caspar-panel-rundown - rundown_vm.rs applies them; auto-loop runs in caspar-onair |
-| `Every 60 seconds` | menu | Ported, host to call | `SetAutoLoop`, `SetAutoLoopDelay`, `custom_delay_dialog` in caspar-panel-rundown - rundown_vm.rs applies them; auto-loop runs in caspar-onair |
-| `Custom Delay...` | menu | Ported, host to call | `SetAutoLoop`, `SetAutoLoopDelay`, `custom_delay_dialog` in caspar-panel-rundown - rundown_vm.rs applies them; auto-loop runs in caspar-onair |
-| `Save as Preset...` | menu | Being ported elsewhere | menu entry exists (ContextCommand::SaveAsPreset); the preset write (thread "Port rundown tabs and presets") |
+| `Add Gateway Exit` | menu | Ported | `add_gateway_exit` in caspar-rundown - rundown_vm.rs ContextCommand::AddGatewayExit (item 151) |
+| `Enable Auto-Loop` | menu | Ported | `SetAutoLoop`, `SetAutoLoopDelay`, `custom_delay_dialog` in caspar-panel-rundown - caspar-ui rundown_vm.rs hands them to caspar-rundown auto_loop_menu and on-air (item 151) |
+| `Every 5 seconds` | menu | Ported | `SetAutoLoop`, `SetAutoLoopDelay`, `custom_delay_dialog` in caspar-panel-rundown - caspar-ui rundown_vm.rs hands them to caspar-rundown auto_loop_menu and on-air (item 151) |
+| `Every 10 seconds` | menu | Ported | `SetAutoLoop`, `SetAutoLoopDelay`, `custom_delay_dialog` in caspar-panel-rundown - caspar-ui rundown_vm.rs hands them to caspar-rundown auto_loop_menu and on-air (item 151) |
+| `Every 30 seconds` | menu | Ported | `SetAutoLoop`, `SetAutoLoopDelay`, `custom_delay_dialog` in caspar-panel-rundown - caspar-ui rundown_vm.rs hands them to caspar-rundown auto_loop_menu and on-air (item 151) |
+| `Every 60 seconds` | menu | Ported | `SetAutoLoop`, `SetAutoLoopDelay`, `custom_delay_dialog` in caspar-panel-rundown - caspar-ui rundown_vm.rs hands them to caspar-rundown auto_loop_menu and on-air (item 151) |
+| `Custom Delay...` | menu | Ported | `SetAutoLoop`, `SetAutoLoopDelay`, `custom_delay_dialog` in caspar-panel-rundown - caspar-ui rundown_vm.rs hands them to caspar-rundown auto_loop_menu and on-air (item 151) |
+| `Save as Preset...` | menu | Ported | `save_as_preset` in caspar-rundown-tabs |
 | `Remove` | menu | Ported | `"Remove"` in caspar-panel-rundown - menus.rs / panel.rs context menu |
 | `F1` | key | Ported | `execute_command` in caspar-rundown - F-key playout comes in as PlayoutType (caspar-ui shortcuts) |
 | `Shift+F2` | key | Ported | `execute_command` in caspar-rundown - F-key playout comes in as PlayoutType (caspar-ui shortcuts) |
@@ -2871,7 +2766,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `readProperties` | public | Ported | `read_items`, `read_properties` in caspar-commands |
 | `writeProperties` | public | Ported | `serialise_rundown`, `write_properties` in caspar-commands |
 | `setCompactView` | public | Ported | `row_height`, `compact_view` in caspar-panel-rundown |
-| `clearDelayedCommands` | public | Being ported elsewhere | caspar-playout clear_delayed.rs, one per item type (PR #91, open) |
+| `clearDelayedCommands` | public | Ported | `clear_delayed_commands` in caspar-playout - clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands |
 | `setUsed` | public | Ported | `set_used` in caspar-rundown |
 | `setSelected` | public | Ported | `select`, `selected` in caspar-rundown |
 | `setRundownDisabled` | public | Ported | `effective_disabled` in caspar-rundown |
@@ -2907,15 +2802,15 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | C++ | Kind | Status | Rust / reason |
 |---|---|---|---|
 | `RundownWidget` | ctor | Ported | `RundownPanel` in caspar-panel-rundown |
-| `checkForSaveBeforeQuit` | public | Being ported elsewhere | autosave and the quit prompt (prompt drawing is unsaved.rs) (item 49, thread "Port rundown saving, autosave and recovery") |
+| `checkForSaveBeforeQuit` | public | Ported | `quit_prompt`, `directory`, `pending`, `enabled`, `minutes`, `original_path`, `clear`, `apply`, `tick` in caspar-rundown-io - caspar-rundown-io AutoSave; caspar-ui host/rundown_file.rs drives it |
 | `undoGroup` | public | Ported | `undo`, `redo` in caspar-rundown - one undo stack per Rundown; the shell's Edit menu picks the active tab's |
-| `autoSaveDirectory` | public | Being ported elsewhere | autosave and the quit prompt (prompt drawing is unsaved.rs) (item 49, thread "Port rundown saving, autosave and recovery") |
-| `pendingAutoSaves` | public | Being ported elsewhere | autosave and the quit prompt (prompt drawing is unsaved.rs) (item 49, thread "Port rundown saving, autosave and recovery") |
-| `autoSaveEnabled` | public | Being ported elsewhere | autosave and the quit prompt (prompt drawing is unsaved.rs) (item 49, thread "Port rundown saving, autosave and recovery") |
-| `autoSaveMinutes` | public | Being ported elsewhere | autosave and the quit prompt (prompt drawing is unsaved.rs) (item 49, thread "Port rundown saving, autosave and recovery") |
-| `autoSaveOriginalPath` | public | Being ported elsewhere | autosave and the quit prompt (prompt drawing is unsaved.rs) (item 49, thread "Port rundown saving, autosave and recovery") |
-| `clearAutoSaves` | public | Being ported elsewhere | autosave and the quit prompt (prompt drawing is unsaved.rs) (item 49, thread "Port rundown saving, autosave and recovery") |
-| `applyAutoSaveSettings` | public | Being ported elsewhere | autosave and the quit prompt (prompt drawing is unsaved.rs) (item 49, thread "Port rundown saving, autosave and recovery") |
+| `autoSaveDirectory` | public | Ported | `quit_prompt`, `directory`, `pending`, `enabled`, `minutes`, `original_path`, `clear`, `apply`, `tick` in caspar-rundown-io - caspar-rundown-io AutoSave; caspar-ui host/rundown_file.rs drives it |
+| `pendingAutoSaves` | public | Ported | `quit_prompt`, `directory`, `pending`, `enabled`, `minutes`, `original_path`, `clear`, `apply`, `tick` in caspar-rundown-io - caspar-rundown-io AutoSave; caspar-ui host/rundown_file.rs drives it |
+| `autoSaveEnabled` | public | Ported | `quit_prompt`, `directory`, `pending`, `enabled`, `minutes`, `original_path`, `clear`, `apply`, `tick` in caspar-rundown-io - caspar-rundown-io AutoSave; caspar-ui host/rundown_file.rs drives it |
+| `autoSaveMinutes` | public | Ported | `quit_prompt`, `directory`, `pending`, `enabled`, `minutes`, `original_path`, `clear`, `apply`, `tick` in caspar-rundown-io - caspar-rundown-io AutoSave; caspar-ui host/rundown_file.rs drives it |
+| `autoSaveOriginalPath` | public | Ported | `quit_prompt`, `directory`, `pending`, `enabled`, `minutes`, `original_path`, `clear`, `apply`, `tick` in caspar-rundown-io - caspar-rundown-io AutoSave; caspar-ui host/rundown_file.rs drives it |
+| `clearAutoSaves` | public | Ported | `quit_prompt`, `directory`, `pending`, `enabled`, `minutes`, `original_path`, `clear`, `apply`, `tick` in caspar-rundown-io - caspar-rundown-io AutoSave; caspar-ui host/rundown_file.rs drives it |
+| `applyAutoSaveSettings` | public | Ported | `quit_prompt`, `directory`, `pending`, `enabled`, `minutes`, `original_path`, `clear`, `apply`, `tick` in caspar-rundown-io - caspar-rundown-io AutoSave; caspar-ui host/rundown_file.rs drives it |
 | `activeTreeWidget` | public | Ported | `focused_pane`, `SelectTab`, `FocusPane` in caspar-panel-rundown |
 | `eventFilter` | protected | Qt only | Qt event/mime plumbing; egui reads input and paints each frame |
 | `startTabDrag` | private | Ported | `MoveTab` in caspar-panel-rundown - tabs move by their context menu; see DIFFERENCES.md |
@@ -2937,7 +2832,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `handleCrossTabFocusGateway` | private slot | Ported | `handle_cross_tab_gateway`, `handle_cross_tab_gateway_relay`, `handle_cross_tab_focus_gateway` in caspar-rundown-tabs - Workspace::pump; the window follows them in the same call (HostedPanels::follow_gateways, item 264) |
 | `refreshOpenRecent` | private slot | Ported | `OpenRecent`, `ClearRecent` in caspar-panel-rundown |
 | `openRecentMenuActionTriggered` | private slot | Ported | `OpenRecent`, `ClearRecent` in caspar-panel-rundown |
-| `autoSaveTick` | private slot | Being ported elsewhere | autosave and the quit prompt (prompt drawing is unsaved.rs) (item 49, thread "Port rundown saving, autosave and recovery") |
+| `autoSaveTick` | private slot | Ported | `quit_prompt`, `directory`, `pending`, `enabled`, `minutes`, `original_path`, `clear`, `apply`, `tick` in caspar-rundown-io - caspar-rundown-io AutoSave; caspar-ui host/rundown_file.rs drives it |
 | `clearOpenRecent` | private slot | Ported | `OpenRecent`, `ClearRecent` in caspar-panel-rundown |
 | `openRundownFromDisk` | private slot | Ported | `New`, `Open`, `Save`, `SaveAs`, `Reload` in caspar-panel-rundown - menu entries exist; file I/O is item 49's |
 | `openRundownFromRepo` | private slot | Ported | `OpenFromRepository`, `open` in caspar-panel-rundown - open_from_url.rs |
@@ -2968,7 +2863,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `openRundownFromUrlMenu` | private slot | Ported | `OpenFromRepository`, `open` in caspar-panel-rundown - open_from_url.rs |
 | `newRundown` | private slot | Ported | `New`, `Open`, `Save`, `SaveAs`, `Reload` in caspar-panel-rundown - menu entries exist; file I/O is item 49's |
 | `allowRemoteTriggering` | private slot | Ported | `AllowRemoteTriggering` in caspar-panel-rundown |
-| `repositoryRundown` | private slot | Being ported elsewhere | repository rundowns in the shell (PR #94, open) |
+| `repositoryRundown` | private slot | Ported | `set_repository_rundown`, `is_repository_rundown` in caspar-rundown-tabs |
 | `closeRundown` | private slot | Ported | `close_effect`, `CloseTab` in caspar-panel-rundown |
 | `deleteRundown` | private slot | Ported | `close_effect`, `CloseTab` in caspar-panel-rundown |
 | `openRundown` | private slot | Ported | `New`, `Open`, `Save`, `SaveAs`, `Reload` in caspar-panel-rundown - menu entries exist; file I/O is item 49's |
@@ -2985,31 +2880,31 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `searchTextChanged` | private slot | Ported | `find`, `next`, `prev` in caspar-panel-rundown - search.rs |
 | `searchNext` | private slot | Ported | `find`, `next`, `prev` in caspar-panel-rundown - search.rs |
 | `searchPrev` | private slot | Ported | `find`, `next`, `prev` in caspar-panel-rundown - search.rs |
-| `Move Left` | menu | Being ported elsewhere | menu entry exists; the shell has one tab today (thread "Port rundown tabs and presets") |
-| `Move Right` | menu | Being ported elsewhere | menu entry exists; the shell has one tab today (thread "Port rundown tabs and presets") |
-| `Move to Other Pane` | menu | Being ported elsewhere | menu entry exists; the shell has one tab today (thread "Port rundown tabs and presets") |
+| `Move Left` | menu | Ported | `split_horizontal`, `split_vertical`, `close_split_view`, `move_tab`, `move_tab_to_other_pane` in caspar-rundown-tabs |
+| `Move Right` | menu | Ported | `split_horizontal`, `split_vertical`, `close_split_view`, `move_tab`, `move_tab_to_other_pane` in caspar-rundown-tabs |
+| `Move to Other Pane` | menu | Ported | `split_horizontal`, `split_vertical`, `close_split_view`, `move_tab`, `move_tab_to_other_pane` in caspar-rundown-tabs |
 | `As Used` | menu | Ported | `"As Used"` in caspar-panel-rundown - the panel's dropdown menu |
 | `As Unused` | menu | Ported | `"As Unused"` in caspar-panel-rundown - the panel's dropdown menu |
 | `All as Used` | menu | Ported | `"All as Used"` in caspar-panel-rundown - the panel's dropdown menu |
 | `All as Unused` | menu | Ported | `"All as Unused"` in caspar-panel-rundown - the panel's dropdown menu |
-| `New Rundown` | menu | Being ported elsewhere | menu entry exists; rundown_vm.rs answers it with a status line (item 49 and thread "Port rundown tabs and presets") |
-| `Open Rundown...` | menu | Being ported elsewhere | menu entry exists; rundown_vm.rs answers it with a status line (item 49 and thread "Port rundown tabs and presets") |
-| `Open Rundown from repository...` | menu | Being ported elsewhere | menu entry exists; the shell wiring (PR #94, open) |
-| `Save` | menu | Being ported elsewhere | menu entry exists; rundown_vm.rs answers it with a status line (item 49 and thread "Port rundown tabs and presets") |
-| `Save As...` | menu | Being ported elsewhere | menu entry exists; rundown_vm.rs answers it with a status line (item 49 and thread "Port rundown tabs and presets") |
+| `New Rundown` | menu | Ported | `NewRundown`, `OpenRundown`, `Save`, `SaveAs`, `ReloadRundown`, `CloseRundown`, `ClearOpenRecent` in caspar-ui - rundown_vm.rs and app.rs run them on caspar-rundown-tabs/-io |
+| `Open Rundown...` | menu | Ported | `NewRundown`, `OpenRundown`, `Save`, `SaveAs`, `ReloadRundown`, `CloseRundown`, `ClearOpenRecent` in caspar-ui - rundown_vm.rs and app.rs run them on caspar-rundown-tabs/-io |
+| `Open Rundown from repository...` | menu | Ported | `OpenRundownFromRepository`, `InsertRepositoryChanges` in caspar-ui - host/repository.rs |
+| `Save` | menu | Ported | `NewRundown`, `OpenRundown`, `Save`, `SaveAs`, `ReloadRundown`, `CloseRundown`, `ClearOpenRecent` in caspar-ui - rundown_vm.rs and app.rs run them on caspar-rundown-tabs/-io |
+| `Save As...` | menu | Ported | `NewRundown`, `OpenRundown`, `Save`, `SaveAs`, `ReloadRundown`, `CloseRundown`, `ClearOpenRecent` in caspar-ui - rundown_vm.rs and app.rs run them on caspar-rundown-tabs/-io |
 | `Copy Item Properties` | menu | Ported | `"Copy Item Properties"` in caspar-panel-rundown - the panel's dropdown menu |
 | `Paste Item Properties` | menu | Ported | `"Paste Item Properties"` in caspar-panel-rundown - the panel's dropdown menu |
 | `Paste Item Properties (No Data)` | menu | Ported | `"Paste Item Properties (No Data)"` in caspar-panel-rundown - the panel's dropdown menu |
 | `Compact View` | menu | Ported | `"Compact View"` in caspar-panel-rundown - the panel's dropdown menu |
-| `Allow Remote Triggering` | menu | Ported, host to call | `set_allow_remote_triggering` in caspar-rundown - rundown_vm.rs stub |
+| `Allow Remote Triggering` | menu | Ported | `set_allow_remote_triggering` in caspar-rundown - rundown_vm.rs MenuCommand::AllowRemoteTriggering -> Workspace::toggle_allow_remote_triggering |
 | `Lock Rundown` | menu | Ported | `"Lock Rundown"` in caspar-panel-rundown - the panel's dropdown menu |
-| `Insert Repository Changes` | menu | Being ported elsewhere | menu entry exists; the shell wiring (PR #94, open) |
-| `Reload Rundown` | menu | Being ported elsewhere | menu entry exists; rundown_vm.rs answers it with a status line (item 49 and thread "Port rundown tabs and presets") |
-| `Close Rundown` | menu | Being ported elsewhere | menu entry exists; rundown_vm.rs answers it with a status line (item 49 and thread "Port rundown tabs and presets") |
-| `Split Horizontal` | menu | Being ported elsewhere | menu entry exists; the shell has one tab today (thread "Port rundown tabs and presets") |
-| `Split Vertical` | menu | Being ported elsewhere | menu entry exists; the shell has one tab today (thread "Port rundown tabs and presets") |
-| `Close Split` | menu | Being ported elsewhere | menu entry exists; the shell has one tab today (thread "Port rundown tabs and presets") |
-| `Clear Menu` | menu | Being ported elsewhere | menu entry exists; rundown_vm.rs answers it with a status line (item 49 and thread "Port rundown tabs and presets") |
+| `Insert Repository Changes` | menu | Ported | `OpenRundownFromRepository`, `InsertRepositoryChanges` in caspar-ui - host/repository.rs |
+| `Reload Rundown` | menu | Ported | `NewRundown`, `OpenRundown`, `Save`, `SaveAs`, `ReloadRundown`, `CloseRundown`, `ClearOpenRecent` in caspar-ui - rundown_vm.rs and app.rs run them on caspar-rundown-tabs/-io |
+| `Close Rundown` | menu | Ported | `NewRundown`, `OpenRundown`, `Save`, `SaveAs`, `ReloadRundown`, `CloseRundown`, `ClearOpenRecent` in caspar-ui - rundown_vm.rs and app.rs run them on caspar-rundown-tabs/-io |
+| `Split Horizontal` | menu | Ported | `split_horizontal`, `split_vertical`, `close_split_view`, `move_tab`, `move_tab_to_other_pane` in caspar-rundown-tabs |
+| `Split Vertical` | menu | Ported | `split_horizontal`, `split_vertical`, `close_split_view`, `move_tab`, `move_tab_to_other_pane` in caspar-rundown-tabs |
+| `Close Split` | menu | Ported | `split_horizontal`, `split_vertical`, `close_split_view`, `move_tab`, `move_tab_to_other_pane` in caspar-rundown-tabs |
+| `Clear Menu` | menu | Ported | `NewRundown`, `OpenRundown`, `Save`, `SaveAs`, `ReloadRundown`, `CloseRundown`, `ClearOpenRecent` in caspar-ui - rundown_vm.rs and app.rs run them on caspar-rundown-tabs/-io |
 | `Left` | key | Ported | `double_tap_pane` in caspar-panel-rundown - double-tap Left/Right in split view moves to the other pane |
 | `Right` | key | Ported | `double_tap_pane` in caspar-panel-rundown - double-tap Left/Right in split view moves to the other pane |
 | `Escape` | key | Ported | `egui::Key::Escape` in caspar-panel-rundown |
@@ -3517,7 +3412,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `captureReference` | private | Ported | `capture_reference` in caspar-panel-inspector |
 | `showNote` | private | Ported | `show_note` in caspar-panel-inspector |
 | `saveFireAt` | private | Ported | `save_fire_at` in caspar-panel-inspector |
-| `showReference` | private | Ported | `reference_preview`, `reference_tooltip` in caspar-panel-inspector |
+| `showReference` | private | Ported | `reference_preview`, `hover_size` in caspar-panel-inspector - the hover shows the picture again, fitted by caspar_common::reference_image::hover_size |
 | `chooseReference` | private | Ported | `choose_reference` in caspar-panel-inspector |
 | `blockAllSignals` | private | Qt only | blocks Qt signals while a form loads; egui has no signals |
 | `labelChanged` | private slot | Ported | `label_changed` in caspar-panel-inspector |

@@ -17,12 +17,18 @@ updates:
       # line. These upgrades need the visual check in docs/developer-guide.md.
       egui:
         patterns: ["egui", "egui_*", "eframe", "epaint", "emath", "ecolor"]
+      # The digest family (sha1, sha2, md-5) moves as one, and with
+      # tungstenite, which picks the sha1 line: two lines of it in the tree
+      # mean two digest stacks (docs/dependencies.md).
+      digest:
+        patterns: ["sha1", "sha2", "md-5", "digest", "tungstenite", "tokio-tungstenite"]
       cargo-minor-patch:
         patterns: ["*"]
-        exclude-patterns: ["egui", "egui_*", "eframe", "epaint", "emath", "ecolor"]
+        exclude-patterns: ["egui", "egui_*", "eframe", "epaint", "emath", "ecolor", "sha1", "sha2", "md-5", "digest", "tungstenite", "tokio-tungstenite"]
         update-types: [minor, patch]
-    # Pinned on purpose (docs/dependencies.md): the digest family stays on
-    # 0.10 while tungstenite needs sha1 0.10.
+    # A new sha1/sha2/md-5 line is bumped by hand, together with
+    # tokio-tungstenite once it uses that line: alone it brings back a second
+    # digest stack, which CI would not notice (deny.toml allows duplicates).
     ignore:
       - dependency-name: sha1
         update-types: [version-update:semver-major, version-update:semver-minor]

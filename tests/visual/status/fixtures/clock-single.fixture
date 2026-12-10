@@ -1,0 +1,7 @@
+# Clock: one clock, no zone label.
+panel | Clock
+size | 300 | 79
+now | 2026-12-10T01:20:03Z
+config | ClockDualMode | false
+config | ClockShowLabels | false
+config | ClockTimezone1 | UTC

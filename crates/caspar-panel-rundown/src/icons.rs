@@ -29,6 +29,8 @@ images!(
     "Chroma",
     "Clear",
     "Clip",
+    "Close",
+    "CloseHover",
     "Commit",
     "Contrast",
     "Crop",
@@ -56,6 +58,7 @@ images!(
     "OscOutput",
     "Perspective",
     "PlayoutCommand",
+    "RemoteTriggeringSmall",
     "Reset",
     "Rotation",
     "RouteChannel",
@@ -166,7 +169,13 @@ mod tests {
     fn every_image_decodes() {
         for (name, bytes) in IMAGES {
             let image = decode(bytes).unwrap_or_else(|| panic!("{name} does not decode"));
-            assert!(image.width() >= 16 && image.height() >= 16, "{name}");
+            // The tab icon is the original's 12 x 13.
+            let least = if *name == "RemoteTriggeringSmall" {
+                12
+            } else {
+                16
+            };
+            assert!(image.width() >= least && image.height() >= least, "{name}");
         }
     }
 

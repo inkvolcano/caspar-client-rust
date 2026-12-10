@@ -16,16 +16,43 @@ Details for each line are in the `DIFFERENCES.md` of the crate named, in
 [known-issues-in-cpp-client.md](known-issues-in-cpp-client.md) (written "KI
 n" below) and in [user/migrating.md](user/migrating.md).
 
+## Decided (nick, 2026-12-10)
+
+nick answered every question below. The tables keep the original wording for
+the record; this list wins where they differ.
+
+| # | Decision | Work it needs |
+|---|---|---|
+| Q1 | **Match C++**: Esc stays as it is (no panic change). | None. |
+| Q2a | **Fix in both clients.** | Rust clone sync clears template/HTTP data before reading; same fix in C++ `readProperties`. |
+| Q2b | **Fix in C++ too.** | C++ `CloneGroupRegistry::unregisterCommand`. |
+| Q3 | **Keep Basic auth only.** | None. |
+| Q4 | **Fix (a), (b), (c) in both; keep (d).** | caspar-playout/caspar-onair and the C++ Clip, Crop, Grid and Commit widgets. |
+| Q5 | **Fire at both moments** (as Rust does now). | None in Rust. |
+| Q6 | **Keep Light; fix the C++ CMake list.** | C++ `Widgets/CMakeLists.txt`. |
+| Q7 | **Fire at 03:00 (end of the gap) in both.** | `caspar_common::time_trigger_rules` and C++ `TimeTriggerRules.h`. |
+| Q8 | **Keep.** | None. |
+| Q9 | **Keep.** | None. |
+| Q10 | **Keep for the first release.** | None now. |
+| Q11 | **Keep Rust; fix C++.** | C++ `RundownMovieWidget`/`RundownAudioWidget` frame rate. |
+| Q12 | **Fix in both.** | Missing `DurationUnit` reads as Milliseconds; new databases get the row; one line in the release notes. |
+| Q13 | **Keep running.** | None. |
+| Known issue 72 (FROZEN at clip end, item 412) | **Fix in both** (16:17 UTC). | None in Rust (`onair/finished-clip-is-not-frozen`); C++ `RundownMovieWidget` keeps `lastTotal` for `checkFrozen` (`oracle/decided_fixes/apply.py`). |
+| On-air edits (PR #299 rows) | **Keep Rust.** | None. |
+| Part 2 | **Keep all.** | None. |
+
+Also decided: Auto-Loop on open waits for Play; latency budgets kept.
+
 ## Part 1: questions already waiting on nick
 
 | # | Question | Today (C++ and Rust) | Recommendation | Consequence |
 |---|---|---|---|---|
-| Q1 | **Panic double-Esc while the rundown search bar is open** (caspar-ui) | Esc does nothing in both: Qt calls the two Esc shortcuts ambiguous, and the port copies that. The C++ search bar is never hidden and its Esc is a window shortcut, so in practice **the double-Esc panic never fires from the main window in either client** (PR #282 made Rust match). | **Change in Rust:** the first Esc closes the search bar, and a double Esc fires Panic whether or not the bar was open. | Panic can never be blocked by an open search bar; an operator who only meant to close search with two quick taps clears the outputs. |
+| Q1 | **Panic double-Esc while the rundown search bar is open** (caspar-ui) | Esc does nothing in both: Qt calls the two Esc shortcuts ambiguous, and the port copies that. The C++ search bar is never hidden and its Esc is a window shortcut, so in practice **the double-Esc panic fires only in Simple Mode or with a modeless dialog (Find and Replace, Check Before Going Live, Rundown Versions) in front, in either client** (PR #282 made Rust match). | **Change in Rust:** the first Esc closes the search bar, and a double Esc fires Panic whether or not the bar was open. | Panic can never be blocked by an open search bar; an operator who only meant to close search with two quick taps clears the outputs. |
 | Q2a | **Linked-clone rows duplicate their template data / HTTP rows** (KI 29) | Kept in Rust on purpose so files match: each edit to a linked Template or HTTP clone, and opening a rundown with linked clones, adds another copy of the siblings' data rows. | **Fix both:** clear the data before reading it during a clone sync (`readProperties` in C++, `caspar_rundown::clone_sync` in Rust). | Linked clones stop sending the same template fields and HTTP pairs several times; rundowns already saved with duplicate rows keep them until edited. |
 | Q2b | **Deleting a linked row can crash the C++ client** (KI "39. Rundown: deleting a linked row") | C++ segfaults when another clone group has one member; Rust deletes safely. | **Fix in C++ too** (collect the groups to dissolve, clear survivors after the loop). | Anyone who goes back to a C++ build keeps a client that does not crash on that delete. Small, contained change. |
 | Q3 | **HTTP GET/POST items: cookies, Digest/NTLM/Negotiate, `file:`/`data:` URLs** (caspar-web) | C++ (Qt) keeps cookies per item, does Digest/NTLM/Negotiate, reads `file:` and `data:`. Rust: no cookies, Basic auth only, `file:`/`data:` refused (logged as status 0). | **Keep**, unless one of your shows uses them: tell us which and it is a contained addition. | An HTTP item that relies on a login cookie, a Windows-auth endpoint or a local file stops working in the Rust client. |
 | Q4 | **Playout shadow quirks** (caspar-playout, caspar-onair, KI 8, 17) | Kept in both so the on-air output is byte for byte the same: (a) Clip and Crop send shadows the item's *duration* as the transition time; (b) Grid's clear goes to the main server once per shadow and never to the shadows; (c) Commit's preview sends each shadow the main server's preview channel; (d) a server that is its own shadow gets every command twice. | **Fix both** for (a), (b) and (c); **keep** (d) (it is a configuration mistake, and the doubled command is harmless). | Shadow servers start matching the main server for those three items. Any show that has come to rely on the shadow's odd output will look different on the shadow. |
-| Q5 | **The repeated autumn hour** (KI 45) | C++: a "Fire at" time in the hour the clock shows twice fires twice or once, depending on hidden C library state; different on Windows. Rust: fires at both moments, every second of the hour alike, on every OS. | **Change to fire once**, at the first moment, in both clients. | A Fire at item at 02:30 on the last Sunday of October plays once on air, not twice an hour apart. |
+| Q5 | **The repeated autumn hour** (KI 45) | C++: a "Fire at" time in the hour the clock shows twice fires twice or once, depending on hidden C library state; different on Windows. Rust: fires at both moments, every second of the hour alike, on every OS. | **Decided by nick (2026-12-10): fire at both moments**, as Rust does now. | Nothing changes in Rust; a Fire at item at 02:30 on the last Sunday of October plays twice, an hour apart. |
 | Q6 | **Light theme stylesheets missing from CMake builds** (KI 54) | C++ release builds draw Theme = Light as plain Fusion (the Light CSS is not in `Widgets/CMakeLists.txt`). Rust draws the real Light theme. | **Keep** in Rust and **fix the C++ CMake list** (add the three `Stylesheets/Light/*.css`). | Light users see the Light theme in Rust, and the same in a C++ build they go back to. Nobody on Light today has ever seen it, so it will look new to them. |
 
 ### Related, already decided "kept" until you say otherwise
@@ -52,7 +79,7 @@ unless marked otherwise.
 | Curve/Light buttons and tabs | gradient | one flat colour (the gradient's middle) | egui widgets take one fill | Keep |
 | Unknown or empty `Theme` | unstyled Qt | Flat | there is no unstyled look | Keep |
 | Item icons, menu symbols | pictures | drawn glyphs (▶ ⏸ ■ ≡ 🔒 ⏱ ⚡) | same meaning, scale with font | Keep |
-| Dialogs | separate system windows | windows inside the client with egui title bar | egui viewports | Keep |
+| Dialogs | separate system windows | separate system windows (since item 381) | matched | Done |
 | Spin boxes, check boxes, combos | Qt arrows and chevrons | egui drag values (type, drag, arrows), egui ticks and ▼ | toolkit | Keep |
 | Dock tabs | 22-24 px tab, ≡ in the tab bar corner, no body margin | 21 px filled tab, 6 px body margin, a panel title row with ≡ under the tab | egui_dock; the doubled title is being removed (item 208) | Keep (title row: fix) |
 | Text | FreeType hinting | egui rasteriser, a pixel or two off | toolkit | Keep |
@@ -83,7 +110,7 @@ unless marked otherwise.
 | Rundown badges | gateway badge overwritten; group/separator badges change later | badge as first set up, kept | C++ signal order | Keep |
 | Performance (CPU, memory) | Windows only | all OSes | new | Keep |
 | Unknown clock time zone | blank | UTC | readable | Keep |
-| Help windows | modal | not modal (hotkeys still stand aside) | egui | Keep |
+| Help windows | modal | modal (since item 381) | matched | Done |
 | Moving/grouping rows | drops disabled, clone link, note, story id, bank | keeps everything | C++ bug | Keep |
 | Absorb/Extract Transforms | no undo, loses some properties | undoable, keeps them | C++ bug | Keep |
 | Row of unknown type in a file | client closes | row left out | robustness | Keep |

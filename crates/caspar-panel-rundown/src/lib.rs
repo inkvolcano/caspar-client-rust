@@ -8,6 +8,7 @@
 #![deny(missing_docs)]
 
 pub mod animation;
+pub mod colours;
 pub mod format;
 pub mod icons;
 pub mod keys;
@@ -17,8 +18,8 @@ pub mod model;
 pub mod open_from_url;
 pub mod palette;
 pub mod panel;
-pub mod qt;
 pub mod rows;
+pub mod scroll_bar;
 pub mod search;
 pub mod tabs;
 pub mod timing;

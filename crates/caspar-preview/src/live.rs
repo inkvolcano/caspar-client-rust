@@ -232,6 +232,11 @@ impl LivePanel {
             network_cache_ms: settings.get("NetworkCache"),
             no_audio: settings.get("DisableAudioInStream") == "true",
             muted: self.muted,
+            height_hint: if self.window_mode {
+                0
+            } else {
+                global::STREAM_COMPACT_HEIGHT as u32
+            },
         };
         // Listening first, then asking: nothing of the stream's start is lost.
         self.player = Some(self.media.open_stream(&options));
@@ -400,6 +405,7 @@ impl LivePanel {
         // `#tabWidgetLive QTabBar::tab` is transparent, selected or not.
         TabBar::new(&["Live".to_string()], 0)
             .plain_selected()
+            .live_button()
             .show(ui, |ui| {
                 caspar_common::panel_layout_menu::ui::entries(ui, "Live");
                 ui.menu_button("Connect to", |ui| {
@@ -465,6 +471,7 @@ impl LivePanel {
     fn dialog_window(&mut self, ctx: &egui::Context) {
         let builder = egui::ViewportBuilder::default()
             .with_title("Live")
+            .with_app_id(caspar_common::DESKTOP_APP_ID)
             .with_inner_size([1280.0, 720.0])
             .with_fullscreen(self.dialog.is_fullscreen());
         let surface = &self.surface;
@@ -661,7 +668,8 @@ mod tests {
                 log_level: "2".into(),
                 network_cache_ms: "300".into(),
                 no_audio: true,
-                muted: true
+                muted: true,
+                height_hint: 162,
             }
         );
         let sent = mocks.devices.take_sent();

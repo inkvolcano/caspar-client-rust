@@ -3,7 +3,9 @@
 //! channel count), TLS with the system's root certificates, redirects under
 //! Qt 6's default `NoLessSafeRedirectPolicy` (at most 50), Basic
 //! authentication as Qt's channels and credential cache do it (see
-//! DIFFERENCES.md), and gzip/deflate decoding. A request may carry
+//! DIFFERENCES.md), gzip/deflate decoding, and the system proxy Qt 6 uses
+//! by default (`qtcompat::proxy`: plain HTTP with the full URL as target,
+//! HTTPS through `CONNECT`, or SOCKS 5). A request may carry
 //! `QNetworkRequest::setTransferTimeout` ([`Client::execute_raw`]).
 
 use std::collections::HashMap;
@@ -17,6 +19,7 @@ use tokio::net::TcpStream;
 use tokio::sync::Notify;
 
 use crate::http::{self, Method, ResponseParser};
+use qtcompat::proxy::{Proxy, ProxyKind, Query};
 use qtcompat::url::{qurl, recode, QUrl};
 
 /// `QHttpNetworkConnectionPrivate::defaultHttpChannelCount`.
@@ -128,6 +131,110 @@ struct PoolKey {
     tls: bool,
     host: String,
     port: u16,
+    /// The proxy the connection goes through (`QHttpNetworkConnection` is
+    /// cached per host and proxy).
+    proxy: Option<Proxy>,
+}
+
+impl PoolKey {
+    /// Plain HTTP to an HTTP proxy: the request names the whole URL.
+    fn absolute_target(&self) -> bool {
+        !self.tls
+            && self
+                .proxy
+                .as_ref()
+                .is_some_and(|p| p.kind == ProxyKind::Http)
+    }
+}
+
+/// Picks the proxy for a request; [`qtcompat::proxy::system_proxy`] unless a
+/// test sets another.
+pub type ProxyPicker = Arc<dyn Fn(Query<'_>) -> Option<Proxy> + Send + Sync>;
+
+/// `QAbstractSocket`'s `QT_CONNECT_TIMEOUT`: a try of an address that has
+/// not answered after 30 s is given up, the last one included
+/// (`_q_connectToNextAddress` starts the timer for every address).
+pub const QT_CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// How long QNAM waits before it starts the second address family's
+/// channel (`QHttpNetworkConnectionPrivate::startNetworkLayerStateLookup`).
+pub const QNAM_SECOND_FAMILY_DELAY: Duration = Duration::from_millis(300);
+
+/// Connects to `host:port` as a `QNetworkAccessManager` channel does.
+///
+/// A name with addresses of one family goes to one socket, as
+/// `QTcpSocket::connectToHost`: every address, then the whole list again
+/// ([`qtcompat::socket::connect_order`]), each try given up after
+/// `per_address`. A name with both IPv4 and IPv6 addresses gets one socket
+/// per family (`_q_hostLookupFinished`, `startNetworkLayerStateLookup`): the
+/// family of the first address starts at once, the other 300 ms later, and
+/// whichever connects first is used.
+pub async fn connect_in_order(
+    host: &str,
+    port: u16,
+    per_address: Duration,
+) -> std::io::Result<TcpStream> {
+    let addresses: Vec<_> = tokio::net::lookup_host((host, port)).await?.collect();
+    let (first, second) = qnam_families(&addresses);
+    if second.is_empty() {
+        return connect_list(&first, per_address).await;
+    }
+    let first = connect_list(&first, per_address);
+    let second = async {
+        tokio::time::sleep(QNAM_SECOND_FAMILY_DELAY).await;
+        connect_list(&second, per_address).await
+    };
+    tokio::pin!(first);
+    tokio::pin!(second);
+    let (mut first_error, mut second_error) = (None, None);
+    loop {
+        tokio::select! {
+            result = &mut first, if first_error.is_none() => match result {
+                Ok(stream) => return Ok(stream),
+                Err(error) => first_error = Some(error),
+            },
+            result = &mut second, if second_error.is_none() => match result {
+                Ok(stream) => return Ok(stream),
+                Err(error) => second_error = Some(error),
+            },
+        }
+        if let (Some(error), Some(_)) = (&first_error, &second_error) {
+            return Err(std::io::Error::new(error.kind(), error.to_string()));
+        }
+    }
+}
+
+/// The addresses QNAM's channels try: those of the first address's family,
+/// and those of the other family (empty when the name has only one).
+pub fn qnam_families(
+    addresses: &[std::net::SocketAddr],
+) -> (Vec<std::net::SocketAddr>, Vec<std::net::SocketAddr>) {
+    let Some(first) = addresses.first() else {
+        return (Vec::new(), Vec::new());
+    };
+    addresses
+        .iter()
+        .copied()
+        .partition(|address| address.is_ipv6() == first.is_ipv6())
+}
+
+/// One socket's attempt: the list twice, each try at most `per_address`.
+async fn connect_list(
+    addresses: &[std::net::SocketAddr],
+    per_address: Duration,
+) -> std::io::Result<TcpStream> {
+    let mut last = std::io::Error::new(std::io::ErrorKind::NotFound, "host not found");
+    for address in qtcompat::socket::connect_order(addresses) {
+        let result = match tokio::time::timeout(per_address, TcpStream::connect(address)).await {
+            Ok(result) => result,
+            Err(_) => Err(std::io::ErrorKind::TimedOut.into()),
+        };
+        match result {
+            Ok(stream) => return Ok(stream),
+            Err(error) => last = error,
+        }
+    }
+    Err(last)
 }
 
 /// `QAuthenticatorPrivate::Phase`, as far as Basic authentication uses it.
@@ -393,6 +500,7 @@ pub struct Client {
     /// domain "/" (Qt's only domain).
     credentials: Mutex<HashMap<CredentialKey, (String, String)>>,
     accept_language: String,
+    proxies: ProxyPicker,
 }
 
 impl Default for Client {
@@ -409,10 +517,10 @@ fn tls_config() -> Arc<rustls::ClientConfig> {
             for cert in rustls_native_certs::load_native_certs().certs {
                 let _ = roots.add(cert);
             }
-            // ring rather than aws-lc-rs: no C toolchain beyond the system
-            // compiler is needed on Windows and macOS
-            #[allow(deprecated)]
-            let provider = Arc::new(rustls::crypto::ring::default_provider());
+            // aws-lc-rs, the provider reqwest (updater, sheets) builds in, so
+            // the binary carries one provider; rustls deprecates ring (no
+            // post-quantum key exchange).
+            let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
             let config = rustls::ClientConfig::builder_with_provider(provider)
                 .with_safe_default_protocol_versions()
                 .expect("TLS protocol versions")
@@ -442,7 +550,14 @@ impl Client {
             channel_freed: Notify::new(),
             credentials: Mutex::new(HashMap::new()),
             accept_language,
+            proxies: Arc::new(qtcompat::proxy::system_proxy),
         }
+    }
+
+    /// Returns it picking proxies with `proxies` instead of the system's.
+    pub fn with_proxies(mut self, proxies: ProxyPicker) -> Self {
+        self.proxies = proxies;
+        self
     }
 
     /// Wait for a free channel of `key`'s connection, as
@@ -628,8 +743,25 @@ impl Client {
     }
 
     async fn connect(key: &PoolKey) -> std::io::Result<Connection> {
-        let tcp = TcpStream::connect((key.host.as_str(), key.port)).await?;
-        tcp.set_nodelay(true).ok();
+        let tcp = match &key.proxy {
+            None => connect_in_order(&key.host, key.port, QT_CONNECT_TIMEOUT).await?,
+            Some(proxy) => {
+                let mut tcp = connect_in_order(&proxy.host, proxy.port, QT_CONNECT_TIMEOUT).await?;
+                match proxy.kind {
+                    ProxyKind::Http if key.tls => {
+                        http_connect(&mut tcp, proxy, &key.host, key.port).await?
+                    }
+                    ProxyKind::Http => {}
+                    ProxyKind::Socks5 => {
+                        socks5_connect(&mut tcp, proxy, &key.host, key.port).await?
+                    }
+                }
+                tcp
+            }
+        };
+        // QHttpNetworkConnectionChannel::_q_connected: keepalive on with the
+        // system's timings, LowDelayOption left off (commented out in Qt).
+        socket2::SockRef::from(&tcp).set_keepalive(true).ok();
         if !key.tls {
             return Ok(Connection {
                 stream: Box::new(tcp),
@@ -764,12 +896,17 @@ impl Client {
                 });
             }
             let authorization = self.authorization(key, channel, url);
-            let request = http::encode_request(
+            let request = http::encode_request_to(
                 method,
                 url,
                 body,
                 &self.accept_language,
                 authorization.as_deref(),
+                key.absolute_target(),
+                key.absolute_target()
+                    .then(|| key.proxy.as_ref().and_then(Proxy::basic_authorization))
+                    .flatten()
+                    .as_deref(),
             );
             match Self::exchange(conn.as_mut().unwrap(), &request, progress).await {
                 Ok((head, body_bytes, reusable)) => {
@@ -872,10 +1009,16 @@ impl Client {
             if host.is_empty() {
                 return failed(status);
             }
+            let proxy = (self.proxies)(Query::Url {
+                scheme: &scheme,
+                host: &host,
+                port: u16::try_from(url.port()).ok(),
+            });
             let key = PoolKey {
                 tls,
                 host,
                 port: url.port_or(if tls { 443 } else { 80 }),
+                proxy,
             };
             let (head, raw_body) = match self
                 .send_once(
@@ -944,12 +1087,407 @@ impl Client {
     }
 }
 
+/// `QHttpSocketEngine`'s tunnel: `CONNECT host:port`, with the headers Qt
+/// writes (the Host header carries no port), and a 200 to go on.
+async fn http_connect(
+    tcp: &mut TcpStream,
+    proxy: &Proxy,
+    host: &str,
+    port: u16,
+) -> std::io::Result<()> {
+    let target = if host.contains(':') {
+        format!("[{host}]")
+    } else {
+        host.to_string()
+    };
+    let mut request = format!(
+        "CONNECT {target}:{port} HTTP/1.1\r\nProxy-Connection: keep-alive\r\nHost: {target}\r\nUser-Agent: {}\r\n",
+        http::USER_AGENT
+    );
+    if let Some(auth) = proxy.basic_authorization() {
+        request.push_str(&format!("Proxy-Authorization: {auth}\r\n"));
+    }
+    request.push_str("\r\n");
+    tcp.write_all(request.as_bytes()).await?;
+    let mut head = Vec::new();
+    let mut byte = [0u8; 1];
+    while !head.ends_with(b"\r\n\r\n") {
+        if tcp.read(&mut byte).await? == 0 || head.len() > 16 * 1024 {
+            return Err(std::io::ErrorKind::ConnectionAborted.into());
+        }
+        head.push(byte[0]);
+    }
+    let status = String::from_utf8_lossy(&head)
+        .split_whitespace()
+        .nth(1)
+        .and_then(|s| s.parse::<u16>().ok());
+    match status {
+        Some(200) => Ok(()),
+        _ => Err(std::io::Error::other("proxy refused the tunnel")),
+    }
+}
+
+/// SOCKS 5, the host name sent for the proxy to resolve (Qt's
+/// `HostNameLookupCapability`). Like `QSocks5SocketEngine`, one method is
+/// offered: user name and password (RFC 1929, Latin-1) when the proxy has
+/// credentials, none otherwise; a proxy that picks "none" anyway is fine.
+async fn socks5_connect(
+    tcp: &mut TcpStream,
+    proxy: &Proxy,
+    host: &str,
+    port: u16,
+) -> std::io::Result<()> {
+    let refused = || std::io::Error::other("SOCKS 5 proxy refused");
+    let method = if proxy.has_credentials() { 2 } else { 0 };
+    tcp.write_all(&[5, 1, method]).await?;
+    let mut reply = [0u8; 2];
+    tcp.read_exact(&mut reply).await?;
+    if reply[0] != 5 {
+        return Err(refused());
+    }
+    match reply[1] {
+        0 => {}
+        2 if method == 2 => {
+            let latin1 = |text: &str| -> Vec<u8> {
+                text.chars()
+                    .map(|c| u8::try_from(u32::from(c)).unwrap_or(b'?'))
+                    .collect()
+            };
+            let (user, password) = (latin1(&proxy.user), latin1(&proxy.password));
+            let mut auth = vec![1u8, user.len() as u8];
+            auth.extend(&user);
+            auth.push(password.len() as u8);
+            auth.extend(&password);
+            tcp.write_all(&auth).await?;
+            let mut status = [0u8; 2];
+            tcp.read_exact(&mut status).await?;
+            if status[1] != 0 {
+                return Err(refused());
+            }
+        }
+        _ => return Err(refused()),
+    }
+    let mut request = vec![5, 1, 0];
+    match host.parse::<std::net::IpAddr>() {
+        Ok(std::net::IpAddr::V4(ip)) => {
+            request.push(1);
+            request.extend(ip.octets());
+        }
+        Ok(std::net::IpAddr::V6(ip)) => {
+            request.push(4);
+            request.extend(ip.octets());
+        }
+        Err(_) => {
+            let name = host.as_bytes();
+            let len = u8::try_from(name.len()).map_err(|_| refused())?;
+            request.push(3);
+            request.push(len);
+            request.extend(name);
+        }
+    }
+    request.extend(port.to_be_bytes());
+    tcp.write_all(&request).await?;
+    let mut head = [0u8; 4];
+    tcp.read_exact(&mut head).await?;
+    if head[0] != 5 || head[1] != 0 {
+        return Err(refused());
+    }
+    let rest = match head[3] {
+        1 => 4,
+        4 => 16,
+        3 => {
+            let mut len = [0u8; 1];
+            tcp.read_exact(&mut len).await?;
+            usize::from(len[0])
+        }
+        _ => return Err(refused()),
+    };
+    let mut bound = vec![0u8; rest + 2];
+    tcp.read_exact(&mut bound).await?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tls_tests {
+
+    #[test]
+    fn qnam_puts_each_address_family_on_its_own_channel_first_family_first() {
+        let v4: std::net::SocketAddr = "192.0.2.1:80".parse().unwrap();
+        let v4b: std::net::SocketAddr = "192.0.2.2:80".parse().unwrap();
+        let v6: std::net::SocketAddr = "[2001:db8::1]:80".parse().unwrap();
+        assert_eq!(
+            super::qnam_families(&[v6, v4, v4b]),
+            (vec![v6], vec![v4, v4b])
+        );
+        assert_eq!(
+            super::qnam_families(&[v4, v6, v4b]),
+            (vec![v4, v4b], vec![v6])
+        );
+        assert_eq!(super::qnam_families(&[v4, v4b]), (vec![v4, v4b], vec![]));
+        assert_eq!(super::qnam_families(&[]), (vec![], vec![]));
+    }
+
     // difference: web/http-1-1-over-tls
     #[test]
     fn tls_offers_no_alpn_so_https_stays_http_1_1() {
         // No ALPN list: the server cannot pick h2, which Qt 6 would offer.
         assert!(super::tls_config().alpn_protocols.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod auth_tests {
+    //! Unit checks added for mutation testing (docs/mutants.md): the
+    //! authenticator bookkeeping that the Qt differential only reaches
+    //! through whole requests.
+    use super::*;
+
+    #[test]
+    fn authenticator_getters_read_what_was_set() {
+        let mut auth = Authenticator::default();
+        assert_eq!((auth.user(), auth.password(), auth.realm()), ("", "", ""));
+        auth.set_user("ops");
+        auth.set_password("secret");
+        auth.data().realm = "caspar".to_string();
+        assert_eq!(auth.user(), "ops");
+        assert_eq!(auth.password(), "secret");
+        assert_eq!(auth.realm(), "caspar");
+    }
+
+    #[test]
+    fn detach_starts_a_finished_exchange_again() {
+        let mut auth = Authenticator::default();
+        auth.data().phase = Phase::Done;
+        auth.detach();
+        assert_eq!(auth.phase(), Phase::Start);
+        // QAuthenticator::detach leaves any other phase alone.
+        let mut fresh = Authenticator::default();
+        fresh.detach();
+        assert_eq!(fresh.phase(), Phase::Start);
+    }
+
+    #[test]
+    fn copy_credentials_fills_every_other_channel() {
+        let mut host = HostConnection::new();
+        host.channels[0].authenticator.set_user("first");
+        host.channels[2].authenticator.set_user("ops");
+        host.channels[2].authenticator.set_password("old");
+        host.copy_credentials(Some(0), "ops", "secret");
+        assert_eq!(
+            host.channels[0].authenticator.user(),
+            "first",
+            "the source is skipped"
+        );
+        assert_eq!(host.channels[0].authenticator.password(), "");
+        for channel in &host.channels[1..] {
+            assert_eq!(channel.authenticator.user(), "ops");
+            assert_eq!(channel.authenticator.password(), "secret");
+        }
+        // A channel whose phase was Done keeps it when nothing changes:
+        // setUser/setPassword only detach on a real change.
+        host.channels[3].authenticator.data().phase = Phase::Done;
+        host.copy_credentials(None, "ops", "secret");
+        assert_eq!(host.channels[3].authenticator.phase(), Phase::Done);
+        assert_eq!(host.channels[0].authenticator.user(), "ops");
+    }
+
+    #[test]
+    fn key_user_encodes_like_qurl_set_user_name() {
+        assert_eq!(key_user(""), "");
+        assert_eq!(key_user("ops"), "ops");
+        assert_eq!(key_user("a:b@c/d?e#f[g]"), "a%3Ab%40c%2Fd%3Fe%23f%5Bg%5D");
+        // A valid escape stays; a broken one gets its % encoded.
+        assert_eq!(key_user("a%41"), "a%41");
+        assert_eq!(key_user("a%4"), "a%254");
+        assert_eq!(key_user("a%4g"), "a%254g");
+        assert_eq!(key_user("a%g4"), "a%25g4");
+        assert_eq!(key_user("%"), "%25");
+        assert_eq!(key_user("x%%41"), "x%25%41");
+    }
+    #[test]
+    fn challenge_realm_reads_like_qt() {
+        let realm = |s: &[u8]| challenge_realm(s);
+        assert_eq!(realm(b""), "");
+        assert_eq!(realm(br#"realm="caspar""#), "caspar");
+        assert_eq!(realm(b" \r\n realm=\"caspar\""), "caspar");
+        assert_eq!(realm(b"realm=caspar, charset=UTF-8"), "caspar");
+        assert_eq!(realm(b"realm=caspar"), "caspar");
+        assert_eq!(realm(br#"charset="UTF-8", realm="a\"b""#), "a\"b");
+        assert_eq!(realm(br#"realm=a\,b,x=1"#), "a,b");
+        // A backslash as the very last byte is kept.
+        assert_eq!(realm(br#"realm="ab\"#), "ab\\");
+        assert_eq!(realm(b"realm="), "");
+        assert_eq!(realm(b"realm=\""), "");
+        assert_eq!(realm(br#"realm="x" junk, nonce=1"#), "x");
+        assert_eq!(realm(br#"realm="x",realm="y""#), "y");
+        assert_eq!(realm(br#"nonce="1",realm="x""#), "x");
+        assert_eq!(realm(b"realm=\"\xe9t\xe9\""), "\u{e9}t\u{e9}");
+        // qop without "auth" means Qt will not answer the challenge.
+        assert_eq!(realm(br#"realm="x", qop="auth-int""#), "");
+        assert_eq!(realm(br#"realm="x", qop="auth-int,auth""#), "x");
+        assert_eq!(realm(br#"realm="x", qop="auth""#), "x");
+        assert_eq!(realm(br#"realm="x", qop="""#), "x");
+        assert_eq!(realm(br#"realm="x", qop=auth"#), "x");
+        // Trailing blanks, or a last name with no '=', end the options.
+        assert_eq!(realm(b"realm=x, "), "x");
+        assert_eq!(realm(b"realm=x,\r\n"), "x");
+        assert_eq!(realm(b"realm=x, stale"), "x");
+    }
+}
+
+#[cfg(test)]
+mod pool_tests {
+    //! Added by mutation testing (item 364): which channel a request takes.
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tokio::net::TcpListener;
+
+    /// A keep-alive server that answers every request after `delay` and
+    /// counts the connections it accepted.
+    async fn slow_server(delay: Duration) -> (u16, Arc<AtomicUsize>) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let accepted = Arc::new(AtomicUsize::new(0));
+        let count = accepted.clone();
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                count.fetch_add(1, Ordering::SeqCst);
+                tokio::spawn(async move {
+                    let mut pending = Vec::new();
+                    let mut buf = [0u8; 4096];
+                    loop {
+                        while let Some(end) = pending.windows(4).position(|w| w == b"\r\n\r\n") {
+                            let close = pending.starts_with(b"GET /close ");
+                            // answers as if it kept the connection, then drops it
+                            let drop_after = pending.starts_with(b"GET /drop ");
+                            pending.drain(..end + 4);
+                            tokio::time::sleep(delay).await;
+                            let reply: &[u8] = if close {
+                                b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 2\r\n\r\nok"
+                            } else {
+                                b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok"
+                            };
+                            if socket.write_all(reply).await.is_err() || close || drop_after {
+                                return;
+                            }
+                        }
+                        match socket.read(&mut buf).await {
+                            Ok(0) | Err(_) => return,
+                            Ok(n) => pending.extend_from_slice(&buf[..n]),
+                        }
+                    }
+                });
+            }
+        });
+        (port, accepted)
+    }
+
+    /// Two requests at once take two channels; the next two reuse both
+    /// connections, as QHttpNetworkConnection prefers an idle connected channel.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn parallel_requests_use_and_keep_one_connection_each() {
+        let (port, accepted) = slow_server(Duration::from_millis(300)).await;
+        let client = Arc::new(Client::with_accept_language("en".into()));
+        let url = QUrl::parse(&format!("http://127.0.0.1:{port}/x"));
+        for _ in 0..2 {
+            let (a, b) = tokio::join!(
+                client.execute(Method::Get, url.clone(), None),
+                client.execute(Method::Get, url.clone(), None)
+            );
+            assert_eq!((a.status, b.status), (200, 200));
+        }
+        assert_eq!(accepted.load(Ordering::SeqCst), 2);
+        let reply = client.execute(Method::Get, url, None).await;
+        assert_eq!(reply.body, "ok");
+        assert_eq!(
+            accepted.load(Ordering::SeqCst),
+            2,
+            "a sequential request reuses one"
+        );
+    }
+
+    /// A request takes an idle channel that is still connected before an
+    /// idle one whose connection was closed.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn an_idle_connected_channel_comes_first() {
+        let (port, accepted) = slow_server(Duration::from_millis(300)).await;
+        let client = Arc::new(Client::with_accept_language("en".into()));
+        let url = |path: &str| QUrl::parse(&format!("http://127.0.0.1:{port}{path}"));
+        let (a, b) = tokio::join!(
+            client.execute(Method::Get, url("/close"), None),
+            client.execute(Method::Get, url("/x"), None)
+        );
+        assert_eq!((a.status, b.status), (200, 200));
+        assert_eq!(accepted.load(Ordering::SeqCst), 2);
+        client.execute(Method::Get, url("/x"), None).await;
+        assert_eq!(
+            accepted.load(Ordering::SeqCst),
+            2,
+            "the kept connection is reused"
+        );
+    }
+
+    /// A kept connection the server has since dropped is retried once on a
+    /// new one, as Qt's channel reconnect does; the caller sees no error.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_dropped_kept_connection_is_retried_on_a_new_one() {
+        let (port, accepted) = slow_server(Duration::ZERO).await;
+        let client = Client::with_accept_language("en".into());
+        let url = |path: &str| QUrl::parse(&format!("http://127.0.0.1:{port}{path}"));
+        assert_eq!(
+            client.execute(Method::Get, url("/drop"), None).await.status,
+            200
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let reply = client.execute(Method::Get, url("/x"), None).await;
+        assert_eq!((reply.status, reply.body.as_str()), (200, "ok"));
+        assert_eq!(accepted.load(Ordering::SeqCst), 2);
+    }
+
+    /// Only http and https are fetched (Qt 6 has no ftp); nothing is sent.
+    #[tokio::test]
+    async fn other_schemes_fail_without_connecting() {
+        let (port, accepted) = slow_server(Duration::ZERO).await;
+        let client = Client::with_accept_language("en".into());
+        for scheme in ["ftp", "file", "ws"] {
+            let url = QUrl::parse(&format!("{scheme}://127.0.0.1:{port}/x"));
+            let reply = client.execute(Method::Get, url, None).await;
+            assert_eq!((reply.status, reply.body.as_str()), (0, ""), "{scheme}");
+        }
+        assert_eq!(accepted.load(Ordering::SeqCst), 0);
+    }
+
+    /// `HttpRequest::with_client` really uses the client it is given: its
+    /// Accept-Language goes on the wire.
+    #[tokio::test]
+    async fn a_given_client_s_accept_language_is_sent() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let seen = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut request = Vec::new();
+            let mut buf = [0u8; 4096];
+            while !request.windows(4).any(|w| w == b"\r\n\r\n") {
+                let n = socket.read(&mut buf).await.unwrap();
+                request.extend_from_slice(&buf[..n]);
+            }
+            let _ = socket
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+                .await;
+            String::from_utf8_lossy(&request).into_owned()
+        });
+        let request = crate::HttpRequest::with_client(Client::with_accept_language("zz-QQ".into()));
+        let reply = request
+            .send_get(
+                &format!("http://127.0.0.1:{port}/x"),
+                &crate::UrlQuery::new(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(reply.status, 200);
+        assert!(seen
+            .await
+            .unwrap()
+            .contains("\r\nAccept-Language: zz-QQ\r\n"));
     }
 }

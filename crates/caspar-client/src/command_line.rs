@@ -304,10 +304,7 @@ pub fn help_text(program: &str) -> String {
 
 /// `QCommandLineParser::showVersion`'s text: application name and version.
 pub fn version_text(application_version: &str) -> String {
-    format!(
-        "{} {application_version}\n",
-        caspar_ui::shell::APPLICATION_NAME
-    )
+    format!("{} {application_version}\n", crate::APPLICATION_NAME)
 }
 
 /// The options `QApplication` takes out of `argv` before anything else sees
@@ -510,7 +507,7 @@ mod windows {
     pub fn message_box(text: &str, usage: bool) {
         let wide = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
         let text = wide(text);
-        let title = wide(caspar_ui::shell::APPLICATION_NAME);
+        let title = wide(crate::APPLICATION_NAME);
         let flags = MB_OK
             | MB_TOPMOST
             | MB_SETFOREGROUND
