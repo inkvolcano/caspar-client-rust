@@ -16,10 +16,12 @@ started:
 The run warms up for 50 cycles first (caches, fonts, the first allocation
 of every pool), then reads a baseline, runs the cycles with a reading every
 tenth of the way, and reads again once threads and sockets have had up to
-ten seconds to go. A reading that also grew by more than a quarter of its
-limit in each of the last two quarters of the run fails as "still climbing",
-so a slow leak shows before it reaches the limit, while a single step part
-way through (a timer firing once) does not. The table of readings is printed and written to
+ten seconds to go. Within its limit a reading still fails as "still
+climbing" when, over the five tenths of the second half (500 to 1,000), two
+or more tenths each grew by more than an eighth of the limit (a leak that
+starts late, a staircase), or every tenth grew by more than a sixteenth (a
+steady leak: about 41 heap bytes a cycle or more). A single step part way
+through (a timer firing once) lands in one tenth and passes. The table of readings is printed and written to
 `target/leaks/<scenario>.md` (the CI job puts it in the run's summary).
 
 | Test | What opens and closes |
