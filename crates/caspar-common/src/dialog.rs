@@ -11,7 +11,7 @@ use crate::button_box::{
     BoxButton, ButtonBoxSpec, ButtonRole, FixedRow, Icon, Keys, MessageSpec, Settled, Slot,
     StandardButton, HIDE_DETAILS, MAC_GAP, SHOW_DETAILS,
 };
-use egui::{Align, Color32, Context, Id, Key, Layout, Modifiers, Sense, Stroke, Ui, Vec2};
+use egui::{Align, Context, Id, Key, Layout, Modifiers, Sense, Ui, Vec2};
 
 /// Draws a button row laid out as `slots` (see [`crate::button_box::arrange`]):
 /// what comes before the stretch from the left, what follows it against the
@@ -175,7 +175,25 @@ pub fn window_is_active(ui: &Ui, id: Id) -> bool {
         active = rect.contains(pos);
     }
     ui.data_mut(|d| d.insert_temp(key, active));
+    if active {
+        let pass = ui.ctx().cumulative_pass_nr();
+        ui.data_mut(|d| d.insert_temp(modeless_key(), pass));
+    }
     active
+}
+
+fn modeless_key() -> Id {
+    Id::NULL.with("caspar-common-modeless-active")
+}
+
+/// A modeless dialog (one the original `show()`s) had the keyboard in this
+/// pass or the one before, by [`window_is_active`]. The main window is then
+/// not the active window: its window shortcuts stop, its application
+/// shortcuts (the panic clear) still run.
+pub fn modeless_active(ctx: &Context) -> bool {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data(|d| d.get_temp::<u64>(modeless_key()))
+        .is_some_and(|marked| marked + 1 >= pass)
 }
 
 /// Forgets a window's active state, so it is active again when it next opens.
@@ -391,7 +409,8 @@ impl MessageBox {
                 ui.horizontal_top(|ui| {
                     if self.spec.icon != Icon::None {
                         draw_icon(ui, self.spec.icon);
-                        ui.add_space(8.0);
+                        // QMessageBox puts the text 19 px right of its icon.
+                        ui.add_space(19.0 - ui.spacing().item_spacing.x);
                     }
                     ui.vertical(|ui| {
                         ui.add(egui::Label::new(&self.spec.text).wrap());
@@ -401,8 +420,12 @@ impl MessageBox {
                         }
                     });
                 });
-                ui.add_space(10.0);
                 let mut buttons = settled.buttons.clone();
+                // The button row is as wide as the text above it, or as its
+                // buttons if they need more (QMessageBox's grid), not the
+                // widest a box may be.
+                let row_width = ui.min_rect().width().max(buttons.len() as f32 * 86.0);
+                ui.set_max_width(row_width);
                 if let Some(d) = settled.details {
                     buttons[d].text = if self.details_shown {
                         HIDE_DETAILS
@@ -476,7 +499,7 @@ pub fn input_box(
     id: Id,
     title: &str,
     label: &str,
-    field: impl FnOnce(&mut Ui) -> egui::Response,
+    mut field: impl FnMut(&mut Ui) -> egui::Response,
 ) -> Option<bool> {
     let window = crate::os_window::OsWindow::new(title)
         .id(id)
@@ -486,8 +509,12 @@ pub fn input_box(
         .modal(true)
         .show(ctx, |ui| {
             let margins = 2.0 * f32::from(crate::os_window::TOP_LEVEL_MARGIN);
-            ui.set_min_width(INPUT_BOX_MIN_WIDTH - margins);
             ui.label(label);
+            // As wide as the label, at least Qt's 200 px: the field and the
+            // buttons take that width, not the widest a box may be.
+            let width = ui.min_rect().width().max(INPUT_BOX_MIN_WIDTH - margins);
+            ui.set_max_width(width);
+            ui.set_min_width(width);
             let response = field(ui);
             let focus_key = id.with("input-box-focused");
             if !ui.data(|d| d.get_temp::<bool>(focus_key).unwrap_or(false)) {
@@ -534,27 +561,58 @@ pub fn message_box(ctx: &Context, id: Id, spec: impl FnOnce() -> MessageSpec) ->
     answer
 }
 
-/// Paints a message box icon: a filled disc with its sign, in the colours
-/// Qt's standard icons use (blue information, amber warning, red critical,
-/// blue question).
+/// Draws a message box icon: the client's own picture for the
+/// `setIconPixmap` icons, otherwise Qt's own 32 px standard pictures
+/// (`QStyle::SP_MessageBox*` of the Fusion style the client runs, taken
+/// from Qt 6.4's `qt-project.org/styles/commonstyle` resources).
 pub fn draw_icon(ui: &mut Ui, icon: Icon) {
-    let (fill, sign) = match icon {
-        Icon::None => return,
-        Icon::Information => (Color32::from_rgb(0x2b, 0x6c, 0xc4), "i"),
-        Icon::Question => (Color32::from_rgb(0x2b, 0x6c, 0xc4), "?"),
-        Icon::Warning => (Color32::from_rgb(0xe8, 0xa3, 0x17), "!"),
-        Icon::Critical => (Color32::from_rgb(0xd0, 0x2b, 0x2b), "×"),
+    let picture = match icon {
+        Icon::Attention => Some("Attention.png"),
+        Icon::InformationPicture => Some("Information.png"),
+        _ => None,
     };
-    let (rect, _) = ui.allocate_exact_size(Vec2::splat(32.0), Sense::hover());
-    let painter = ui.painter();
-    painter.circle(rect.center(), 15.0, fill, Stroke::NONE);
-    painter.text(
-        rect.center(),
-        egui::Align2::CENTER_CENTER,
-        sign,
-        egui::FontId::proportional(20.0),
-        Color32::WHITE,
-    );
+    if let Some(name) = picture {
+        // Both pictures are 32x32, the size of the standard icons' cell.
+        if let Some(image) = crate::images::image(ui.ctx(), name) {
+            ui.add(image);
+        }
+        return;
+    }
+    let (name, rgba): (&str, &[u8]) = match icon {
+        Icon::None | Icon::Attention | Icon::InformationPicture => return,
+        Icon::Information => (
+            "information",
+            include_bytes!("../assets/message-box/information-32.rgba"),
+        ),
+        Icon::Question => (
+            "question",
+            include_bytes!("../assets/message-box/question-32.rgba"),
+        ),
+        Icon::Warning => (
+            "warning",
+            include_bytes!("../assets/message-box/warning-32.rgba"),
+        ),
+        Icon::Critical => (
+            "critical",
+            include_bytes!("../assets/message-box/critical-32.rgba"),
+        ),
+    };
+    let key = Id::NULL.with(("caspar-message-box-icon", name));
+    let texture = match ui.data(|d| d.get_temp::<egui::TextureHandle>(key)) {
+        Some(texture) => texture,
+        None => {
+            let image = egui::ColorImage::from_rgba_unmultiplied([32, 32], rgba);
+            // Qt scales its 32 px picture up at high DPI: so does this.
+            let texture = ui.ctx().load_texture(
+                format!("message-box-{name}"),
+                image,
+                egui::TextureOptions::LINEAR,
+            );
+            ui.data_mut(|d| d.insert_temp(key, texture.clone()));
+            texture
+        }
+    };
+    ui.add(egui::Image::new((texture.id(), Vec2::splat(32.0))));
 }
 
 /// Where [`mark_exec`] keeps the pass it was last called in.

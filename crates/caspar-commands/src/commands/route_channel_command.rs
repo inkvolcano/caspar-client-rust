@@ -58,7 +58,7 @@ impl RouteChannelCommand {
     }
 
     pub(crate) fn write_own(&self, writer: &mut XmlWriter) {
-        writer.write_text_element("fromchannel", &qt::number_i32(self.from_channel));
-        writer.write_text_element("outputdelay", &qt::number_i32(self.output_delay));
+        writer.write_text_element("fromchannel", &self.from_channel.to_string());
+        writer.write_text_element("outputdelay", &self.output_delay.to_string());
     }
 }

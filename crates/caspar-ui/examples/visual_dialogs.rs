@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 
 use caspar_common::button_box::{MessageSpec, StandardButton};
 use caspar_common::dialog::{self, MessageBox};
-use caspar_common::os_window::{self, OsWindow};
+use caspar_common::os_window::OsWindow;
 use caspar_core::client::DatabaseSource;
 use caspar_panel_inspector::key_value_dialog::KeyValueDialog;
 use caspar_panel_library::presets::PresetDialog;
@@ -70,15 +70,40 @@ struct Capture {
     frame: u32,
     open: Open,
     window: Id,
+    title: String,
+    name: String,
+    warmup: u32,
     pending: Arc<Mutex<bool>>,
 }
 
 impl Capture {
     fn start(&mut self) {
         let name = self.scenes[self.at].clone();
+        self.name = name.clone();
         self.help = Help::new(Some(&self.services));
         self.open = Open::None;
         let title_id = |title: &str| Id::unique(Some(title));
+        let server = self.services.core.database.get_devices()[0].name.clone();
+        self.title = match name.as_str() {
+            "about" => caspar_panel_settings::info_dialogs::ABOUT_TITLE.to_string(),
+            "help" => "Help".into(),
+            "whats-new" => "What's New".into(),
+            "update" => caspar_updater::ui::UpdateDialog::title().into(),
+            "log-viewer" => "Client Log".into(),
+            "preset" => "Save Preset".into(),
+            "import-servers" => "Import CasparCG Servers".into(),
+            "key-value" => "New HTTP GET Data".into(),
+            "open-from-repository" => caspar_panel_rundown::open_from_url::WINDOW_TITLE.into(),
+            "server-download" => format!("Download CasparCG Server - {server}"),
+            "input-auto-loop-delay" => "Auto-Loop Delay".into(),
+            "input-timed-lock" => "Timed Channel Lock".into(),
+            "input-save-layout" => "Save Layout".into(),
+            "input-as-run-day" => "Export As-Run Log".into(),
+            "box-information" => "Rundown Versions".into(),
+            "box-warning" => "Put Back".into(),
+            "box-question" => "Stop Download".into(),
+            _ => "Server Config".into(),
+        };
         self.window = match name.as_str() {
             "about" => {
                 self.help.about = true;
@@ -128,7 +153,6 @@ impl Capture {
                 Id::unique("open_rundown_from_url_dialog")
             }
             "server-download" => {
-                let server = self.services.core.database.get_devices()[0].name.clone();
                 self.help.open_server_download(&server);
                 Id::unique(("server-download", server.as_str()))
             }
@@ -170,7 +194,7 @@ impl Capture {
     }
 
     fn draw(&mut self, ctx: &egui::Context) {
-        let name = self.scenes[self.at.min(self.scenes.len() - 1)].clone();
+        let name = self.name.clone();
         let _ = self.help.ui(ctx);
         let window = self.window;
         match &mut self.open {
@@ -261,6 +285,12 @@ impl eframe::App for Capture {
             ctx.request_repaint();
             return;
         }
+        if self.warmup > 0 {
+            // The main window's first frames: it is shown after the first.
+            self.warmup -= 1;
+            ctx.request_repaint();
+            return;
+        }
         if self.frame == 0 {
             if self.at == self.scenes.len() {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -270,32 +300,34 @@ impl eframe::App for Capture {
         }
         self.draw(&ctx);
         self.frame += 1;
-        if self.frame == 20 {
+        if self.frame == frames() {
             let path = self.out.join(format!("{}.png", self.scenes[self.at]));
-            let title = self.scenes[self.at].clone();
             let pending = self.pending.clone();
             *pending.lock().unwrap() = true;
-            ctx.send_viewport_cmd_to(
-                os_window::viewport_id(self.window),
-                egui::ViewportCommand::Screenshot(egui::ScreenshotCallback::new(move |image| {
-                    let mut buf = image::RgbImage::new(image.width() as u32, image.height() as u32);
-                    for (i, px) in image.pixels().iter().enumerate() {
-                        buf.put_pixel(
-                            (i % image.width()) as u32,
-                            (i / image.width()) as u32,
-                            image::Rgb([px.r(), px.g(), px.b()]),
-                        );
+            let title = self.title.clone();
+            // The window's client area as X has it (eframe does not take
+            // pictures of immediate viewports): `import` of the window the
+            // window manager-less Xvfb shows under that title.
+            std::thread::spawn(move || {
+                let id = std::process::Command::new("xdotool")
+                    .args(["search", "--onlyvisible", "--name"])
+                    .arg(format!("^{}$", regex_escape(&title)))
+                    .output()
+                    .ok()
+                    .and_then(|o| String::from_utf8(o.stdout).ok())
+                    .and_then(|s| s.lines().last().map(str::to_string));
+                match id {
+                    Some(id) => {
+                        let _ = std::process::Command::new("import")
+                            .args(["-window", &id])
+                            .arg(&path)
+                            .status();
+                        println!("{} {title}", path.display());
                     }
-                    buf.save(&path).expect("write picture");
-                    println!(
-                        "{} {}x{} {title}",
-                        path.display(),
-                        image.width(),
-                        image.height()
-                    );
-                    *pending.lock().unwrap() = false;
-                })),
-            );
+                    None => eprintln!("no window titled {title}"),
+                }
+                *pending.lock().unwrap() = false;
+            });
             self.frame = 0;
             self.at += 1;
         }
@@ -314,6 +346,7 @@ fn main() -> eframe::Result {
         .collect();
     std::fs::create_dir_all(&out).expect("out dir");
     let home = std::env::var("HOME").expect("HOME");
+    caspar_log::logger::init(&PathBuf::from(&home).join(".CasparCG/Client"));
     let database = PathBuf::from(home).join(".CasparCG/Client/Database.s3db");
     let services = Services::start(&DatabaseSource::File(database)).expect("database");
     let db = services.core.database.clone();
@@ -334,6 +367,7 @@ fn main() -> eframe::Result {
         native,
         Box::new(move |cc| {
             cc.egui_ctx.set_fonts(theme::fonts());
+            caspar_ui::install_image_loaders(&cc.egui_ctx);
             theme::apply(
                 &cc.egui_ctx,
                 Theme::from_config(&theme_name),
@@ -350,8 +384,34 @@ fn main() -> eframe::Result {
                 frame: 0,
                 open: Open::None,
                 window: Id::NULL,
+                title: String::new(),
+                name: String::new(),
+                warmup: std::env::var("VISUAL_WARMUP")
+                    .ok()
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or(0),
                 pending: Arc::new(Mutex::new(false)),
             }))
         }),
     )
+}
+
+fn regex_escape(text: &str) -> String {
+    text.chars()
+        .flat_map(|c| {
+            if "\\.^$|?*+()[]{}".contains(c) {
+                vec!['\\', c]
+            } else {
+                vec![c]
+            }
+        })
+        .collect()
+}
+
+/// Frames each dialog is drawn before its picture (`VISUAL_FRAMES`, 20).
+fn frames() -> u32 {
+    std::env::var("VISUAL_FRAMES")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(20)
 }

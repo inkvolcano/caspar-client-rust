@@ -61,7 +61,7 @@ impl GpiOutputCommand {
     }
 
     pub(crate) fn write_own(&self, writer: &mut XmlWriter) {
-        writer.write_text_element("gpoport", &qt::number_i32(self.gpo_port));
-        writer.write_text_element("triggeronnext", qt::bool_text(self.trigger_on_next));
+        writer.write_text_element("gpoport", &self.gpo_port.to_string());
+        writer.write_text_element("triggeronnext", text::bool_text(self.trigger_on_next));
     }
 }

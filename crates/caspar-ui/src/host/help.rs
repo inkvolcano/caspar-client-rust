@@ -309,7 +309,8 @@ impl Help {
             let mut ok = false;
             let info = about_info();
             let r = OsWindow::new(info_dialogs::ABOUT_TITLE)
-                .default_size([541.0, 278.0])
+                .default_size(info_dialogs::ABOUT_SIZE)
+                .margin(0)
                 .resizable(false)
                 .modal(true)
                 .show(ctx, |ui| ok = info_dialogs::about_ui(ui, &info));
@@ -333,8 +334,10 @@ impl Help {
         if let Some(dialog) = self.update.as_mut() {
             let mut action = Action::None;
             let r = OsWindow::new(UpdateDialog::title())
-                .default_size([600.0, 420.0])
-                .min_size([600.0, 300.0])
+                // `setMinimumWidth(600)`, as tall as its layout.
+                .default_size([600.0, 160.0])
+                .min_size([600.0, 100.0])
+                .fit_content(true)
                 .modal(true)
                 .show(ctx, |ui| action = dialog.ui(ui));
             // The title bar's close is the dialog's reject, as its Close:
@@ -379,6 +382,16 @@ impl Help {
                 .close_requested;
             if close && action == Action::None {
                 action = dialog.reject();
+            }
+            if let Some(start) = dialog.take_choose_parent() {
+                // `QFileDialog::getExistingDirectory(this, "Install Into", ...)`.
+                if let Some(folder) = rfd::FileDialog::new()
+                    .set_title(caspar_updater::ui::INSTALL_INTO_TITLE)
+                    .set_directory(&start)
+                    .pick_folder()
+                {
+                    dialog.set_parent_folder(&folder.display().to_string());
+                }
             }
             match action {
                 Action::None => {}
@@ -754,7 +767,6 @@ mod tests {
         assert!(control.running_from("").is_empty());
     }
 
-    // difference: ui/help-windows-not-modal
     #[test]
     fn commands_open_their_windows_once() {
         let ctx = egui::Context::default();

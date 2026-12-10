@@ -55,7 +55,12 @@ caspar-repository's.
 - Commands written while a server is disconnected are dropped, not kept for
   the next connection. <!-- difference: amcp/commands-written-while-server-disconnected-dropped -->
 - After a drop the next attempt is five seconds later; Connect pressed again
-  while retrying does not start a second chain. <!-- difference: amcp/after-drop-next-attempt-five-seconds -->
+  while retrying does not start a second chain. "Five seconds later" is the
+  original's one reconnect timer, started with each attempt and not
+  restarted while it runs: when a server drops the client less than five
+  seconds after the attempt that connected, the next attempt comes five
+  seconds after that attempt, not five seconds after the drop (seen by the
+  autoplay oracle's restart cases, work item 325). <!-- difference: amcp/after-drop-next-attempt-five-seconds -->
 
 - `resolveIpAddress()` returns anything `QHostAddress` accepts as it was
   written (`127.1`, ` 10.0.0.5 `, `fe80::1%eth0`) without a lookup, and

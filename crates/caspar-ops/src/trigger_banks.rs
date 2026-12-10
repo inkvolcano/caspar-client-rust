@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use crate::host::{ConfigStore, TriggerBankSource};
-use crate::rules::qt::to_int;
+use qtcompat::to_int_or_zero as to_int;
 
 /// How many banks there are.
 pub const BANK_COUNT: i32 = 9;
