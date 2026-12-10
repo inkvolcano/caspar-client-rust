@@ -313,6 +313,7 @@ mod tests {
         );
     }
 
+    // difference: ndi/loads-on-every-platform
     #[test]
     fn elsewhere_the_system_loader_is_asked_for_the_library() {
         assert_eq!(

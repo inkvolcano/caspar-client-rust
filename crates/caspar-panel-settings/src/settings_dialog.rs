@@ -210,6 +210,20 @@ pub fn slider_stored(position: i32, divisor: f64) -> String {
     qt::number(position as f64 / divisor)
 }
 
+/// `updateGpiDevice`'s `qDebug() <<` line: QDebug puts a space between the
+/// pieces and quotes a QString.
+pub fn log_gpi_device(backend: &dyn SettingsBackend) {
+    let serial_port = backend.config("GpiSerialPort").trim().to_string();
+    let baud_rate = qtcompat::to_int(&backend.config("GpiBaudRate")).unwrap_or(0);
+    log::debug!("GPO Device changed -- Serial port:  \"{serial_port}\"  Baud rate:  {baud_rate}");
+}
+
+/// `updateGpo`'s `qDebug() <<` line, spaced as QDebug spaces it.
+pub fn log_gpo(port: GpoPortModel) {
+    let (gpo, rising_edge, pulse) = (port.port, port.rising_edge, port.pulse_length_millis);
+    log::debug!("GPO  {gpo}  changed -- rising edge:  {rising_edge}  pulse length:  {pulse} ms");
+}
+
 /// What a setting drives besides the database, run after it is written
 /// (the slots and `applied` callbacks of the original).
 pub fn after_write(key: &str, backend: &dyn SettingsBackend, services: &mut dyn SettingsServices) {
@@ -239,7 +253,10 @@ pub fn after_write(key: &str, backend: &dyn SettingsBackend, services: &mut dyn 
             let value = backend.config(key);
             services.set_reference_source(&value);
         }
-        "GpiSerialPort" | "GpiBaudRate" => services.reinitialize_gpi(),
+        "GpiSerialPort" | "GpiBaudRate" => {
+            log_gpi_device(backend);
+            services.reinitialize_gpi();
+        }
         "WebServerAddress" => services.restart_web_server(),
         "CustomizeWidgetHeaders" => services.appearance_changed(),
         _ if key.starts_with("Header") => services.appearance_changed(),
@@ -775,6 +792,7 @@ impl SettingsDialog {
             return;
         }
         self.gpo[index] = port;
+        log_gpo(port);
         env.backend.update_gpo_port(port);
         env.services.setup_gpo_port(port.port, pulse, rising_edge);
     }
@@ -2691,6 +2709,27 @@ mod tests {
                 panels: &self.panels,
             }
         }
+    }
+
+    #[test]
+    fn gpio_changes_are_logged_as_qdebug_spaces_them() {
+        caspar_log::capture::start();
+        let mut backend = MemoryBackend::new();
+        backend.set_config("GpiSerialPort", " COM3 ");
+        backend.set_config("GpiBaudRate", "9600");
+        log_gpi_device(&backend);
+        log_gpo(GpoPortModel {
+            port: 2,
+            rising_edge: true,
+            pulse_length_millis: 100,
+        });
+        assert_eq!(
+            caspar_log::capture::taken(),
+            [
+                "[D] GPO Device changed -- Serial port:  \"COM3\"  Baud rate:  9600",
+                "[D] GPO  2  changed -- rising edge:  true  pulse length:  100 ms",
+            ]
+        );
     }
 
     #[test]

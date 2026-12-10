@@ -147,6 +147,8 @@ impl KeyValueDialog {
 
     /// Draws the dialog for one frame.
     pub fn show(&mut self, ctx: &egui::Context) -> DialogOutcome {
+        // `exec()`'d in the original: the window's shortcuts stop behind it.
+        caspar_common::dialog::mark_exec(ctx);
         let mut outcome = DialogOutcome::Open;
         let mut open = true;
         let mut window = egui::Window::new(self.title.clone())
@@ -202,8 +204,8 @@ impl KeyValueDialog {
             // "&OK" after a spacer, focusable: as the first auto-default
             // button after the fields it is the default, so Enter in a field
             // presses it; Alt+O too, and Esc rejects.
-            // Enter in the value box is a new line (a QTextEdit eats
-            // Return), not the default button.
+            // A QTextEdit takes Return itself (a new line), so the dialog never
+            // sees it: the value box has already used this frame's Enter.
             if value_focused {
                 ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
             }

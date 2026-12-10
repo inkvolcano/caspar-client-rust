@@ -69,6 +69,9 @@ impl AmcpDevice {
             }
         });
 
+        // Panels ask for the address as an IP on the window's thread when
+        // they build their OSC filters; look it up now so they find it.
+        resolver.prefetch(address);
         Arc::new(Self {
             connection,
             port,

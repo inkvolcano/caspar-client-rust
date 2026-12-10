@@ -122,10 +122,6 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   shell bundles a FreeSerif symbol subset and Noto Emoji (see
   `assets/fonts/README`); `tests/glyphs.rs` fails if a panel draws a
   character no font has. <!-- difference: ui/symbols-emoji-come-from-bundled-fonts -->
-- **Without a database the window keeps Server Status's Connect, Disconnect
-  and channel locks.** With one they belong to the device manager, as in the
-  original, and the lock border is redrawn from it each frame; the examples
-  have no device manager, so the shell holds them. <!-- difference: ui/server-status-s-process-control-sheet -->
 - **Server Status without a database.** With one, its process control,
   sheet cache, relay, release checks and per-server listing refresh are the
   running client's (`hosted.rs`), and Connect, Disconnect and the channel
@@ -270,6 +266,17 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   `host/missing_media.rs` sweeps on the next frame). Off, or with no row in the database, a refresh does what the C++ does:
   re-reads the lists only. Template lists need nothing: they follow
   `TemplateChangedEvent` as in the C++. <!-- difference: ui/rescan-after-library-refresh-option -->
+## Log lines (`src/host/inspector.rs`, `src/panel_guard.rs`)
+
+- **"Selecting a rundown item took N ms in its listeners" times the Inspector
+  and Simple Mode.** The original times every listener of
+  `fireRundownItemSelectedEvent` at once; the window has no single send, each
+  panel reads the selection in its own host, so the Inspector's (the one that
+  does the most) is timed. Same 40 ms threshold. <!-- difference: ui/selection-timing-inspector-only (no test: only written when a selection is slow) -->
+- **"Exception thrown: ..." follows a caught panic's report.** The original
+  writes it when an event handler throws; the port writes it, at the same
+  level, when a panel or the frame panics and is caught, after the `[C]`
+  report with the place and backtrace. <!-- difference: ui/exception-thrown-after-panic-report -->
 
 ## Drag and drop (`src/host/drag_drop.rs`)
 
@@ -296,9 +303,26 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   again rather than opening a second box; the original's modal box made a
   second close request impossible. <!-- difference: ui/close-box-during-quit-prompts -->
 - **Auto-save and the recovery offer need the database.** The mock shell
-  (`--example shell` without a database) never writes to or offers from
-  `~/.CasparCG/Client/AutoSave`, so a demo cannot disturb a real session's
-  recovery copies. <!-- difference: ui/auto-save-recovery-offer-need-database -->
+  (`--example shell` without a database) never writes to, offers from or
+  clears `~/.CasparCG/Client/AutoSave` (not even on quit), so a demo cannot
+  disturb a real session's recovery copies. <!-- difference: ui/auto-save-recovery-offer-need-database -->
+- **A crashed run's recovery copies stay until Open or Delete.** The
+  original's clean quit removes every copy, so Not Now ("keeps the copies
+  and asks again at the next start"), a safe start ("the auto-saves stay
+  where they are, for the next normal one") and copies that would not open
+  or had no tab lost their work at the first normal quit. The copies found
+  at startup are kept through a clean quit, through Auto-save being off,
+  and while the Recover Rundowns box is up when the window is closed (the
+  original's modal box made that impossible; here the offer comes back if
+  the quit is cancelled). This run's auto-saves take the next free name
+  rather than write over one of them. Only Open (for the copies it opened)
+  and Delete remove them. <!-- difference: ui/crash-copies-kept-until-dealt-with -->
+- **Yes to save before closing or quitting closes only once saved.** The
+  original closes the rundown, or goes on quitting, whatever came of the
+  save, so a cancelled Save dialog or a file that could not be written lost
+  the changes. Here the rundown stays open (and a New/Open waiting on it is
+  dropped), or the quit stops as if Cancel was pressed; the warning about
+  the failed save stays up, and the recovery copies are untouched. <!-- difference: ui/unsaved-yes-not-saved-stays-open -->
 
 ## Menu enabling, Export As-Run Log, sheet cache and relay (`src/host/main_menu.rs`, `src/host/as_run_export.rs`, `src/host/sheets.rs`)
 
@@ -459,3 +483,24 @@ the servers. What differs:
   startup line's two numbers to the file it names, for the CI performance
   gates (`crates/caspar-perf-gates`, item 189). The C++ client has nothing
   like it; unset, nothing is written. <!-- difference: ui/caspar-perf-first-frame-file -->
+
+## Nothing blocks the window's thread (item 268, `docs/ui-thread.md`)
+
+- **The missing-media scan looks at the folders off the window's thread**
+  (`src/host/missing_media.rs`, `MissingMediaScans`). The original scanned
+  on the GUI thread, stat'ing every row's file in its server's media folder
+  (often a share), so a large rundown on a slow share held the window. Here
+  the marks and the status line come in the frame after a `missing-media`
+  thread ends, usually the next one; a newer request for the same tab
+  replaces one still running. Check Before Going Live still scans before it
+  opens, as the dialog needs the answer. <!-- difference: ui/missing-media-scan-off-window-thread -->
+- **The as-run log is written off the window's thread** (`caspar_ops::as_run_writer::AsRunThread`).
+  The original wrote and flushed each line on the GUI thread, and opened the
+  day's file and pruned old ones there; the folder may be a NAS. The lines,
+  their times (when the command was sent) and the files are the same; they
+  reach the disk a moment later, in order. <!-- difference: ui/as-run-log-written-off-window-thread -->
+- **`CASPARCG_FRAME_WATCHDOG`** (on in debug builds; `_FILE`, `_MS`): any
+  frame over 50 ms is logged with the part of the frame and the panel that
+  ran long, and a frame still running after a second is logged while it
+  runs (`caspar_log::watchdog`). The C++ client has nothing like it; in a
+  release build without the variables nothing changes. <!-- difference: ui/frame-watchdog -->
