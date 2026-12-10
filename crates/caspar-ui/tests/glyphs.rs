@@ -62,7 +62,11 @@ fn drawn_characters() -> Vec<char> {
         .into_iter()
         // Spacing, joiners and control characters (separators in keys) draw
         // nothing; a test's smiley is not drawn.
-        .filter(|c| !c.is_whitespace() && !c.is_control() && !matches!(c, '\u{200b}' | '\u{feff}' | '\u{fe0f}' | '😀'))
+        .filter(|c| {
+            !c.is_whitespace()
+                && !c.is_control()
+                && !matches!(c, '\u{200b}' | '\u{feff}' | '\u{fe0f}' | '😀')
+        })
         .collect()
 }
 
