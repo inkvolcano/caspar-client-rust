@@ -11,14 +11,14 @@ they copy.
 
 - **Out-of-range channel lookups are guarded.** The original indexes
   `getChannelFormats().split(",")` with the item's channel, which crashes for a
-  channel past the server's list; the port treats it as no format.
+  channel past the server's list; the port treats it as no format. <!-- difference: panel-inspector/out-range-channel-lookups-guarded -->
 - **`deviceChanged` no longer leaves signals blocked** after its early return
-  for an unknown server, which left the section dead until reselection.
+  for an unknown server, which left the section dead until reselection. <!-- difference: panel-inspector/devicechanged-no-longer-leaves-signals-blocked -->
 - **The dead `reset*` slots are not ported.** They are wired to
-  `linkActivated` on labels that hold plain text, so they never run.
+  `linkActivated` on labels that hold plain text, so they never run. <!-- difference: panel-inspector/dead-reset-slots-not-ported -->
 - **The template's expected-result box** keeps a QMap's rule (with a key in
   the table twice, the later row answers), but `%N` in field names or values is
-  not substituted again (the project-wide `QString::arg` rule).
+  not substituted again (the project-wide `QString::arg` rule). <!-- difference: panel-inspector/template-s-expected-result-box -->
 
 ## Different because of the toolkit
 
@@ -26,7 +26,7 @@ they copy.
   panel draws reports its presses and keys through `undo::probe`; the panel
   hands them to `InspectorUndo`. Presses outside the Inspector are never seen,
   which is the original's rule that a popup or dialog opened from a field still
-  belongs to that field.
+  belongs to that field. <!-- difference: panel-inspector/undo-finds-field-probes-not-event -->
 - **The rundown keeps the undo capture, not the watcher.** `serializeTree()`
   text is replaced by `UndoTarget::begin_capture` / `commit_capture`, which the
   shell backs with caspar-rundown's own edit capture
@@ -34,44 +34,44 @@ they copy.
   operation started mid-edit records the edit first, as `s_beforeUndoStep` does.
   The shell hands the watcher the field events reported before each write, so a
   new field's capture is taken before its first change (egui reports an input
-  in the same frame that changes the value).
+  in the same frame that changes the value). <!-- difference: panel-inspector/rundown-keeps-undo-capture-not-watcher -->
 - **Properties are read by name.** The C++ widgets call the command's getters
   and setters directly; here a section asks for `"transitionDuration"` and
   `command_props` (generated from caspar-commands by
   `tools/gen-inspector-props.py`) maps it onto `Command`. Two getters were
   renamed in Rust and answer to the C++ names: `"loop"` (`looping()`) and the
-  OSC output's `"type"` (`osc_type()`).
+  OSC output's `"type"` (`osc_type()`). <!-- difference: panel-inspector/properties-read-name -->
 - **Keypad Enter does not accept the key/value dialog.** egui reports one Enter
-  for both keys; Enter in the value box still accepts, as Return did.
+  for both keys; Enter in the value box still accepts, as Return did. <!-- difference: panel-inspector/keypad-enter-does-not-accept-key -->
 - **Named colours are a subset of Qt's** (`parse_qcolor`): `#RGB`, `#RRGGBB`,
   `#AARRGGBB` and the common SVG names. A name Qt knows and the port does not
-  draws the "no colour" swatch.
+  draws the "no colour" swatch. <!-- difference: panel-inspector/named-colours-subset-qt-s -->
 - **The invoke Function column is a text box with a dropdown arrow** listing
-  the discovered functions; egui has no editable combo box.
+  the discovered functions; egui has no editable combo box. <!-- difference: panel-inspector/invoke-function-column-text-box-dropdown -->
 - **Simple Inspector values are edited inline in the Value column** and the key
   by double click; the original's tree did both on a double click (inline
-  editor and the dialog at once).
+  editor and the dialog at once). <!-- difference: panel-inspector/simple-inspector-values-edited-inline-value -->
 - **The template table does not reorder by drag.** Neither does the original:
   its rows drag out under `<treeWidgetTemplateData>`, which its own drop handler
-  refuses. The HTTP tables do reorder, as in the original.
+  refuses. The HTTP tables do reorder, as in the original. <!-- difference: panel-inspector/template-table-does-not-reorder-drag -->
 - **Server lists come from the host** (`ListKind::Device`) instead of a
   `DeviceManager` singleton, and every other database or singleton read goes
-  through `InspectorHost`.
+  through `InspectorHost`. <!-- difference: panel-inspector/server-lists-come-from-host -->
 - **Metadata notes hide when nothing is selected** rather than keeping the last
-  item's text greyed out.
+  item's text greyed out. <!-- difference: panel-inspector/metadata-notes-hide-when-nothing-selected -->
 - **The panel's move/size/anchor menu entries belong to the shell**
   (`PanelHelper::addMoveActions`); the panel menu here has Collapse/Expand.
-  The collapsed height is the shell's to apply.
-- The hidden Flash layer row of the template section is not drawn.
+  The collapsed height is the shell's to apply. <!-- difference: panel-inspector/panel-s-move-size-anchor-menu -->
+- The hidden Flash layer row of the template section is not drawn. <!-- difference: panel-inspector/hidden-flash-layer-row-template-section -->
 
 ## Kept on purpose, although odd
 
-- SolidColor and FadeToBlack never load "Use auto" on selection.
+- SolidColor and FadeToBlack never load "Use auto" on selection. <!-- difference: panel-inspector/solidcolor-fadetoblack-never-load-use-auto -->
 - A pasted HTTP or template row is not written to the item until the current
-  row changes.
-- A resolution of 0 writes `inf` into the width/height ratios.
-- A new invoke row (+) is not written to the item until a row's text changes.
+  row changes. <!-- difference: panel-inspector/pasted-http-or-template-row-not -->
+- A resolution of 0 writes `inf` into the width/height ratios. <!-- difference: panel-inspector/resolution-0-writes-inf-into-width -->
+- A new invoke row (+) is not written to the item until a row's text changes. <!-- difference: panel-inspector/new-invoke-row-not-written-item -->
 - The Simple Inspector appends a new key at the end; the full inspector puts it
-  after the current row.
+  after the current row. <!-- difference: panel-inspector/simple-inspector-appends-new-key-end -->
 - The template section's Import Fields reports "Imported N fields" counting
-  every parsed pair, duplicates included.
+  every parsed pair, duplicates included. <!-- difference: panel-inspector/template-section-s-import-fields-reports -->

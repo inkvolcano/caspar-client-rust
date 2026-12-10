@@ -22,7 +22,7 @@ webview = ["dep:wry", "dep:raw-window-handle", "dep:gtk"]
 
 [dependencies]
 base64 = { workspace = true }
-caspar-common = { path = "../caspar-common" }
+caspar-common = { path = "../caspar-common", features = ["egui"] }
 caspar-ndi = { path = "../caspar-ndi" }
 cpal = { workspace = true, optional = true }
 egui = { version = "0.38", default-features = false }

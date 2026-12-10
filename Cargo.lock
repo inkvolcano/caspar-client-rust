@@ -861,6 +861,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "caspar-leaks"
+version = "2.3.1"
+dependencies = [
+ "caspar-amcp",
+ "caspar-commands",
+ "caspar-core",
+ "caspar-db",
+ "caspar-preview",
+ "caspar-resilience",
+ "caspar-rundown",
+ "caspar-rundown-io",
+ "caspar-rundown-tabs",
+ "caspar-ui",
+ "eframe",
+ "stats_alloc",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "caspar-log"
 version = "2.3.1"
 dependencies = [
@@ -1279,6 +1299,7 @@ dependencies = [
  "eframe",
  "egui_dock",
  "egui_extras",
+ "egui_kittest",
  "flate2",
  "futures-util",
  "hex",
@@ -1290,6 +1311,7 @@ dependencies = [
  "read-fonts",
  "reqwest",
  "rfd",
+ "rusqlite",
  "serde_json",
  "sha1",
  "tempfile",
@@ -1346,6 +1368,22 @@ dependencies = [
  "caspar-panel-library",
  "caspar-ui",
  "eframe",
+ "egui_dock",
+ "image",
+]
+
+[[package]]
+name = "caspar-visual-media"
+version = "2.3.1"
+dependencies = [
+ "base64 0.23.1",
+ "caspar-db",
+ "caspar-ndi",
+ "caspar-panel-ndi",
+ "caspar-preview",
+ "caspar-ui",
+ "eframe",
+ "egui",
  "egui_dock",
  "image",
 ]
@@ -2190,6 +2228,19 @@ dependencies = [
  "log",
  "profiling",
  "winit",
+]
+
+[[package]]
+name = "egui_kittest"
+version = "0.38.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e17972e71994772bd2be825ab57b6578b3d8d133878d703034fb0e7fc3b4f354"
+dependencies = [
+ "egui",
+ "kittest",
+ "log",
+ "serde",
+ "toml",
 ]
 
 [[package]]
@@ -3512,6 +3563,16 @@ name = "khronos_api"
 version = "3.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
+
+[[package]]
+name = "kittest"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0bb81a721ba76aa095b7f45deb180504f786904e56ca4b8e141f66eb89a78b75"
+dependencies = [
+ "accesskit",
+ "accesskit_consumer",
+]
 
 [[package]]
 name = "kurbo"
@@ -5625,6 +5686,12 @@ name = "static_assertions"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
+
+[[package]]
+name = "stats_alloc"
+version = "0.1.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5c0e04424e733e69714ca1bbb9204c1a57f09f5493439520f9f68c132ad25eec"
 
 [[package]]
 name = "string_cache"

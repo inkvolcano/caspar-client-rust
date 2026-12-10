@@ -49,6 +49,7 @@ fn golden(name: &str) -> serde_json::Value {
 }
 
 #[test]
+// difference: preview/web-view-system-s-wry-not
 fn the_panel_runs_the_scripts_the_cpp_client_ran() {
     let scenarios = scenario::load();
     assert!(

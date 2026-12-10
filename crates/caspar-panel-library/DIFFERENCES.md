@@ -7,34 +7,34 @@ Each was checked against the original source (`src/Widgets/Library`,
 - **Drag payloads keep `%N` in names.** The original builds the
   `application/library-item` text with chained `QString::arg`, so a clip named
   `50%2 off.mov` was dragged as `501 off` with the columns after it shifted.
-  The port writes each column as it is.
+  The port writes each column as it is. <!-- difference: panel-library/drag-payloads-keep-n-names -->
 - **The sort control is shown.** `LibraryWidget::buildSortControl` looks for a
   `QGridLayout` after the constructor has already replaced it with a
   `QVBoxLayout`, so it returns early and the combo box never appears, although
   the stored `LibrarySortBy` is still applied. The port shows it in the filter
-  row, as the code's own comments intend.
+  row, as the code's own comments intend. <!-- difference: panel-library/sort-control-shown -->
 - **A malformed drag payload is refused** instead of indexing past the end
-  (`dataSplit.at(7)`), which crashes the original.
+  (`dataSplit.at(7)`), which crashes the original. <!-- difference: panel-library/malformed-drag-payload-refused -->
 - **A device filter name the device manager no longer knows is skipped**
-  instead of dereferencing a null model in `getDeviceFilter`.
+  instead of dereferencing a null model in `getDeviceFilter`. <!-- difference: panel-library/device-filter-name-device-manager-no -->
 - **A preset drag with nothing selected does nothing** instead of
-  `selectedItems().at(0)` on an empty list.
+  `selectedItems().at(0)` on an empty list. <!-- difference: panel-library/preset-drag-nothing-selected-does-nothing -->
 
 Kept on purpose, although odd:
 
 - The filter applies on Enter only; clearing the box with its clear button does
-  not refresh the lists until Enter.
+  not refresh the lists until Enter. <!-- difference: panel-library/filter-applies-enter-only-clearing-box -->
 - When any server is removed, the device filter is rebuilt with "All" and every
-  server checked and its text cleared; a newly connected server joins unchecked.
+  server checked and its text cleared; a newly connected server joins unchecked. <!-- difference: panel-library/when-any-server-removed-device-filter -->
 - A click on a Tools category selects it for the Inspector (an empty item)
   before the selection is cleared, and a double click on one adds an item with
-  no type, as the original does; the rundown ignores it.
+  no type, as the original does; the rundown ignores it. <!-- difference: panel-library/click-tools-category-selects-inspector-empty -->
 - Panel move actions (`PanelHelper::addMoveActions`) are not in the panel menu:
-  docking is the shell's (egui_dock).
+  docking is the shell's (egui_dock). <!-- difference: panel-library/panel-move-actions-panelhelper-addmoveactions-not -->
 - The OGraf walk's rules are `caspar_common::ograf_library` and
   `ograf_manifest` (no copy here). Their depth and count limits are `i32`, as
   in the original, and are compared against the walk's counters widened to
-  `i64`; a manifest name is trimmed with Qt's `trimmed` (Unicode spaces too).
+  `i64`; a manifest name is trimmed with Qt's `trimmed` (Unicode spaces too). <!-- difference: panel-library/ograf-walk-s-rules-caspar-common -->
 
 ## Visual parity (item 183)
 
@@ -56,4 +56,4 @@ Checked against Qt renders of the original in `docs/visual/library.md`.
   box headers (22 px), the header and CH/L rows and the CH/L spin boxes
   (45x22, 50x22) keep the original's sizes at the 12 px default and grow
   with the text above it (`caspar_common::text_fit`), so rows do not overlap
-  at large font sizes.
+  at large font sizes. <!-- difference: panel-library/fixed-sizes-grow-font-size-setting -->
