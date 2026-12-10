@@ -567,6 +567,7 @@ dependencies = [
  "caspar-common",
  "caspar-core",
  "caspar-db",
+ "caspar-log",
  "caspar-playout",
  "caspar-rundown",
  "chrono",

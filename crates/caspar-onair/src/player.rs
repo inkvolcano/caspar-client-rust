@@ -44,6 +44,13 @@ pub enum Event {
     /// progress, and what control items ask for. Never `Send`, `AutoPlay`
     /// or `GroupPlay`, which the player has dealt with.
     Item(Output<ItemId>),
+    /// Something in the on-air engine panicked and was caught; playout
+    /// carries on. `item` is the row whose timer or report failed, when
+    /// known. The panic itself is in the client log.
+    Fault {
+        item: Option<ItemId>,
+        message: String,
+    },
 }
 
 /// The commands among `events`, as `(device, text)`.
@@ -299,6 +306,32 @@ impl<C: PlayoutSource> Player<C> {
         events: &mut Vec<Event>,
     ) {
         for output in outputs {
+            let item = output_item(&output);
+            let before = events.len();
+            let handled = caspar_log::crash::catch("the on-air engine", || {
+                self.handle_one(output, host, env, now_ms, events)
+            });
+            if let Err(caught) = handled {
+                // What this output had added is dropped with it; the
+                // outputs after it are still handled.
+                events.truncate(before);
+                events.push(Event::Fault {
+                    item,
+                    message: caught.to_string(),
+                });
+            }
+        }
+    }
+
+    fn handle_one(
+        &mut self,
+        output: Output<ItemId>,
+        host: &dyn Host,
+        env: &dyn Env,
+        now_ms: u64,
+        events: &mut Vec<Event>,
+    ) {
+        {
             match output {
                 Output::Send { device, command } => events.push(Event::Send { device, command }),
                 Output::AutoPlay { item } => {
@@ -322,9 +355,27 @@ impl<C: PlayoutSource> Player<C> {
                     }
                     events.push(Event::Item(Output::MarkUsed { item }));
                 }
+                Output::TimerFailed { item, message } => events.push(Event::Fault {
+                    item: Some(item),
+                    message,
+                }),
                 other => events.push(Event::Item(other)),
             }
         }
+    }
+}
+
+/// The row an output is about, if it names one.
+fn output_item(output: &Output<ItemId>) -> Option<ItemId> {
+    match output {
+        Output::Send { .. } | Output::AutoLoopCountdown(_) => None,
+        Output::AutoPlay { item }
+        | Output::GroupPlay { item }
+        | Output::MarkUsed { item }
+        | Output::Progress { item, .. }
+        | Output::MovieProgress { item, .. }
+        | Output::Control { item, .. }
+        | Output::TimerFailed { item, .. } => Some(*item),
     }
 }
 
