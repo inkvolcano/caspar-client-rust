@@ -117,6 +117,11 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         });
         if response.gained_focus() {
             self.focus = Some(page);
+            // Tab (not a click) into a tree with no current row: its first
+            // row becomes current, unselected (`focusInEvent`).
+            if !std::mem::take(&mut self.focus_by_click) {
+                self.focus_in(page);
+            }
         }
         if response.lost_focus() {
             self.focus = None;
@@ -371,6 +376,9 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         );
 
         if clicked.is_some() || double_clicked.is_some() || secondary.is_some() {
+            if !ui.memory(|m| m.has_focus(tree_focus_id(page))) {
+                self.focus_by_click = true;
+            }
             ui.memory_mut(|m| m.request_focus(tree_focus_id(page)));
         }
         if let Some((row, modifiers)) = clicked {
@@ -623,28 +631,14 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         {
             return;
         }
-        let (up, down, home, end, delete) = ui.input(|i| {
-            (
-                i.key_pressed(egui::Key::ArrowUp),
-                i.key_pressed(egui::Key::ArrowDown),
-                i.key_pressed(egui::Key::Home),
-                i.key_pressed(egui::Key::End),
-                i.key_pressed(egui::Key::Delete),
-            )
-        });
-        if up {
-            self.step(page, false);
-        }
-        if down {
-            self.step(page, true);
-        }
-        // QAbstractItemView's MoveHome / MoveEnd (found by the keyboard-only
-        // show, work item 358: the C++ show walks the Tools list from Home).
-        if home {
-            self.move_current(page, crate::panel::Move::Home);
-        }
-        if end {
-            self.move_current(page, crate::panel::Move::End);
+        // Every key `QTreeView::keyPressEvent` takes (work item 395): the
+        // arrows, Home/End, Left/Right and + - * on the Tools categories,
+        // Shift/Ctrl selection, Space, Ctrl+A and type-ahead. Delete is the
+        // Presets tree's own (`PresetTreeBaseWidget::keyPressEvent`).
+        let now = ui.input(|i| i.time);
+        let delete = ui.input(|i| i.key_pressed(egui::Key::Delete));
+        for (key, mods) in caspar_common::item_view::take_keys(ui) {
+            self.key(page, &key, mods, now);
         }
         if delete {
             self.delete_key(page);
@@ -892,7 +886,6 @@ mod tests {
             assert_eq!(panel.tree(Page::Movie).current(), Some(0));
         }
     }
-
 
     fn key(key: egui::Key) -> egui::Event {
         page_key(key, egui::Modifiers::NONE)

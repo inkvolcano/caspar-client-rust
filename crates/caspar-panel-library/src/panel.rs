@@ -7,6 +7,7 @@
 use std::io;
 use std::path::Path;
 
+use caspar_common::item_view::{self, Config, ItemView, Key, Outcome};
 use caspar_common::media_listing::SortBy;
 
 use crate::device_filter::DeviceFilter;
@@ -82,7 +83,8 @@ pub enum MenuEntry {
 
 /// One tree: its rows, which are selected (in the order they were selected,
 /// as `selectedItems()` returns them), the current row and the anchor for
-/// shift-click.
+/// Shift: a [`caspar_common::item_view::ItemView`], which handles keys and
+/// clicks as `QTreeWidget` does (work item 395).
 #[derive(Debug, Clone, Default)]
 pub struct Tree {
     /// The rows, in tree order.
@@ -91,9 +93,44 @@ pub struct Tree {
     parents: Vec<Option<usize>>,
     /// For the Tools tree: whether each category row is expanded.
     expanded: Vec<bool>,
-    selection: Vec<usize>,
-    current: Option<usize>,
-    anchor: Option<usize>,
+    view: ItemView<usize>,
+}
+
+/// A tree's rows as [`item_view::Model`] sees them: keyed by row index (a
+/// reload clears the view, as `clear()` does).
+struct TreeRows<'a> {
+    rows: &'a [Row],
+    parents: &'a [Option<usize>],
+    expanded: &'a mut Vec<bool>,
+}
+
+impl item_view::Model for TreeRows<'_> {
+    type Key = usize;
+    fn len(&self) -> usize {
+        self.rows.len()
+    }
+    fn key(&self, i: usize) -> usize {
+        i
+    }
+    fn find(&self, key: &usize) -> Option<usize> {
+        (*key < self.rows.len()).then_some(*key)
+    }
+    fn depth(&self, i: usize) -> usize {
+        usize::from(self.parents.get(i).copied().flatten().is_some())
+    }
+    /// Column 0, the name the tree shows.
+    fn text(&self, i: usize) -> &str {
+        self.rows[i].text(col::NAME)
+    }
+    fn expanded(&self, i: usize) -> bool {
+        self.expanded.get(i).copied().unwrap_or(false)
+    }
+    fn set_expanded(&mut self, i: usize, expanded: bool) {
+        if self.expanded.len() < self.rows.len() {
+            self.expanded.resize(self.rows.len(), false);
+        }
+        self.expanded[i] = expanded;
+    }
 }
 
 impl Tree {
@@ -119,9 +156,18 @@ impl Tree {
         self.rows = rows;
         self.parents.clear();
         self.expanded.clear();
-        self.selection.clear();
-        self.current = None;
-        self.anchor = None;
+        self.view.clear();
+    }
+
+    fn model(&mut self) -> (TreeRows<'_>, &mut ItemView<usize>) {
+        (
+            TreeRows {
+                rows: &self.rows,
+                parents: &self.parents,
+                expanded: &mut self.expanded,
+            },
+            &mut self.view,
+        )
     }
 
     /// Whether `row` is a category (or any row of a flat list).
@@ -151,59 +197,77 @@ impl Tree {
 
     /// The selected rows, in the order they were selected.
     pub fn selection(&self) -> &[usize] {
-        &self.selection
+        self.view.selected()
     }
 
     /// Whether `row` is selected.
     pub fn is_selected(&self, row: usize) -> bool {
-        self.selection.contains(&row)
+        self.view.is_selected(&row)
     }
 
     /// The current (focused) row.
     pub fn current(&self) -> Option<usize> {
-        self.current
+        self.view.current().copied()
     }
 
     /// The selected rows' data, in selection order.
     pub fn selected_rows(&self) -> Vec<&Row> {
-        self.selection.iter().map(|&i| &self.rows[i]).collect()
+        self.view
+            .selected()
+            .iter()
+            .map(|&i| &self.rows[i])
+            .collect()
     }
 
-    fn select_only(&mut self, row: usize) {
-        self.selection = vec![row];
-        self.anchor = Some(row);
+    /// A left click (press and release). Returns whether the current row
+    /// changed.
+    fn click(&mut self, row: usize, modifiers: Modifiers, cfg: &Config) -> bool {
+        let (model, view) = self.model();
+        view.click(&model, cfg, Some(&row), modifiers.into())
+            .current_changed
     }
 
-    /// Applies a click's selection change. Returns whether the current row changed.
-    fn click(&mut self, row: usize, modifiers: Modifiers, extended: bool) -> bool {
-        if extended && modifiers.shift {
-            let anchor = self.anchor.unwrap_or(row);
-            let visible = self.visible();
-            let from = visible.iter().position(|&r| r == anchor);
-            let to = visible.iter().position(|&r| r == row);
-            if let (Some(from), Some(to)) = (from, to) {
-                let (low, high) = if from <= to { (from, to) } else { (to, from) };
-                self.selection = visible[low..=high].to_vec();
-            } else {
-                self.select_only(row);
-            }
-        } else if extended && modifiers.command {
-            if let Some(at) = self.selection.iter().position(|&r| r == row) {
-                self.selection.remove(at);
-            } else {
-                self.selection.push(row);
-            }
-            self.anchor = Some(row);
-        } else {
-            self.select_only(row);
+    /// A right press: an unselected row becomes the selection (with no
+    /// modifiers), and the row becomes current. Returns whether the current
+    /// row changed.
+    fn right_press(&mut self, row: usize, modifiers: Modifiers, cfg: &Config) -> bool {
+        let (model, view) = self.model();
+        view.right_press(&model, cfg, Some(&row), modifiers.into())
+            .current_changed
+    }
+
+    /// The press that starts a drag (its release never comes).
+    fn press(&mut self, row: usize, cfg: &Config) -> bool {
+        let (model, view) = self.model();
+        view.press(&model, cfg, Some(&row), item_view::Mods::NONE)
+            .current_changed
+    }
+
+    /// A key on the focused tree.
+    fn key(&mut self, cfg: &Config, key: &Key, mods: item_view::Mods, now: f64) -> Outcome<usize> {
+        let (mut model, view) = self.model();
+        view.key(&mut model, cfg, key, mods, now)
+    }
+
+    /// The keyboard focus came to the tree (not by a click).
+    fn focus_in(&mut self, cfg: &Config) -> bool {
+        let (model, view) = self.model();
+        view.focus_in(&model, cfg, false).current_changed
+    }
+
+    /// `clearSelection()`.
+    fn clear_selection(&mut self) {
+        self.view.clear_selection();
+    }
+}
+
+impl From<Modifiers> for item_view::Mods {
+    fn from(m: Modifiers) -> Self {
+        item_view::Mods {
+            shift: m.shift,
+            ctrl: m.command,
+            alt: false,
         }
-        self.set_current(row)
-    }
-
-    fn set_current(&mut self, row: usize) -> bool {
-        let changed = self.current != Some(row);
-        self.current = Some(row);
-        changed
     }
 }
 
@@ -255,6 +319,8 @@ pub struct LibraryPanel<V: LibraryViewModel> {
     /// A row (page, index among the visible rows) the tree must scroll into
     /// view on its next frame (`scrollTo` after a keyboard move).
     pub(crate) reveal: Option<(Page, usize)>,
+    /// The tree focus the next frame gives was asked for by a click.
+    pub(crate) focus_by_click: bool,
 }
 
 impl<V: LibraryViewModel> LibraryPanel<V> {
@@ -294,6 +360,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             loaded: false,
             tree_views: [(0.0, 0.0); 7],
             reveal: None,
+            focus_by_click: false,
         }
     }
 
@@ -387,10 +454,10 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
     /// `None` when nothing is selected and there is nothing to export.
     pub fn export_preset_name(&self) -> Option<String> {
         let tree = self.tree(Page::Preset);
-        if tree.selection.is_empty() {
+        if tree.selection().is_empty() {
             return None;
         }
-        tree.current
+        tree.current()
             .map(|row| tree.rows[row].text(col::NAME).to_string())
     }
 
@@ -398,10 +465,10 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
     /// current preset's XML; does nothing when no preset is selected.
     pub fn export_preset(&mut self, path: &Path) -> io::Result<()> {
         let tree = self.tree(Page::Preset);
-        if tree.selection.is_empty() {
+        if tree.selection().is_empty() {
             return Ok(());
         }
-        let Some(row) = tree.current else {
+        let Some(row) = tree.current() else {
             return Ok(());
         };
         presets::write_preset_file(path, tree.rows[row].text(col::PRESET_VALUE))
@@ -617,7 +684,8 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             return;
         }
         self.focus = Some(page);
-        let changed = self.trees[page.index()].click(row, modifiers, page.extended_selection());
+        let cfg = page.view_config();
+        let changed = self.trees[page.index()].click(row, modifiers, &cfg);
         if changed {
             self.current_item_changed(page);
         }
@@ -626,36 +694,61 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         }
     }
 
-    /// Up or down in the focused tree: the next visible row becomes current
-    /// and the only selection.
+    /// Up or down in the focused tree (no modifiers).
     pub fn step(&mut self, page: Page, down: bool) {
         self.move_current(page, if down { Move::Down } else { Move::Up });
     }
 
     /// The current row moved by a key of `QAbstractItemView::moveCursor`:
-    /// Up, Down, Home (the first row) or End (the last one). With no
-    /// current row, any of them makes the first row current.
+    /// Up, Down, Home or End, with no modifiers (see [`Self::key`]).
     pub fn move_current(&mut self, page: Page, to: Move) {
+        let key = match to {
+            Move::Up => Key::Up,
+            Move::Down => Key::Down,
+            Move::Home => Key::Home,
+            Move::End => Key::End,
+        };
+        self.key(page, &key, item_view::Mods::NONE, 0.0);
+    }
+
+    /// A key on `page`'s focused tree, at `now` seconds, as
+    /// `QTreeView::keyPressEvent` takes it: arrows, Home/End, Left/Right and
+    /// `+ - *` on the Tools categories, Shift/Ctrl selection, Space, Ctrl+A
+    /// and type-ahead (work item 395). Enter emits `activated`, which the
+    /// Library does not use. Returns what the key did.
+    pub fn key(
+        &mut self,
+        page: Page,
+        key: &Key,
+        mods: item_view::Mods,
+        now: f64,
+    ) -> Outcome<usize> {
+        if self.lock {
+            return Outcome::default();
+        }
+        let cfg = page.view_config();
+        let out = self.trees[page.index()].key(&cfg, key, mods, now);
+        if out.current_changed {
+            self.current_item_changed(page);
+            let tree = self.tree(page);
+            if let Some(at) = tree
+                .current()
+                .and_then(|c| tree.visible().iter().position(|&r| r == c))
+            {
+                self.reveal = Some((page, at));
+            }
+        }
+        out
+    }
+
+    /// The keyboard focus came to `page`'s tree by Tab: with no current row
+    /// yet, the first becomes current, unselected (`focusInEvent`).
+    pub fn focus_in(&mut self, page: Page) {
         if self.lock {
             return;
         }
-        let tree = &self.trees[page.index()];
-        let visible = tree.visible();
-        if visible.is_empty() {
-            return;
-        }
-        let at = tree
-            .current
-            .and_then(|c| visible.iter().position(|&r| r == c));
-        let next = match (at, to) {
-            (None, _) | (_, Move::Home) => visible[0],
-            (_, Move::End) => visible[visible.len() - 1],
-            (Some(i), Move::Down) => visible[(i + 1).min(visible.len() - 1)],
-            (Some(i), Move::Up) => visible[i.saturating_sub(1)],
-        };
-        let tree = &mut self.trees[page.index()];
-        tree.select_only(next);
-        if tree.set_current(next) {
+        let cfg = page.view_config();
+        if self.trees[page.index()].focus_in(&cfg) {
             self.current_item_changed(page);
         }
     }
@@ -672,7 +765,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         let tree = &self.trees[page.index()];
         let visible = tree.visible();
         let at = tree
-            .current
+            .current()
             .and_then(|c| visible.iter().position(|&r| r == c));
         let heights = vec![row_height; visible.len()];
         let viewport = self.tree_views[page.index()].0;
@@ -685,24 +778,11 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         ) else {
             return;
         };
-        let next = visible[to];
-        let tree = &mut self.trees[page.index()];
-        let changed = if shift && page.extended_selection() {
-            tree.click(
-                next,
-                Modifiers {
-                    command: false,
-                    shift: true,
-                },
-                true,
-            )
-        } else {
-            tree.select_only(next);
-            tree.set_current(next)
+        let mods = item_view::Mods {
+            shift,
+            ..item_view::Mods::NONE
         };
-        if changed {
-            self.current_item_changed(page);
-        }
+        self.key(page, &Key::Page(to), mods, 0.0);
         self.reveal = Some((page, to));
     }
 
@@ -716,13 +796,15 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         if let Some(expanded) = tree.expanded.get_mut(row) {
             *expanded = !*expanded;
         }
-        tree.selection.clear();
+        tree.clear_selection();
     }
 
     /// `currentItemChanged`.
     fn current_item_changed(&mut self, page: Page) {
         let tree = self.tree(page);
-        let Some(current) = tree.current else { return };
+        let Some(current) = tree.current() else {
+            return;
+        };
 
         if page == Page::Preset {
             self.vm.fire(LibraryEvent::ExportPresetMenu(true));
@@ -762,12 +844,9 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             return;
         }
         self.focus = Some(page);
-        if !self.tree(page).is_selected(row) {
-            let tree = &mut self.trees[page.index()];
-            tree.select_only(row);
-            if tree.set_current(row) {
-                self.current_item_changed(page);
-            }
+        let cfg = page.view_config();
+        if self.trees[page.index()].right_press(row, Modifiers::NONE, &cfg) {
+            self.current_item_changed(page);
         }
     }
 
@@ -778,13 +857,13 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             return None;
         }
         let tree = self.tree(page);
-        if tree.selection.is_empty() {
+        if tree.selection().is_empty() {
             return None;
         }
         use MenuAction::*;
         let entries = match page {
             Page::Tools => {
-                if tree.selection.iter().any(|&r| tree.is_top_level(r)) {
+                if tree.selection().iter().any(|&r| tree.is_top_level(r)) {
                     return None;
                 }
                 vec![MenuEntry::Action(AddItem)]
@@ -890,9 +969,8 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         if !self.tree(page).is_selected(row) {
             // The press, without the click that follows only a release.
             self.focus = Some(page);
-            let tree = &mut self.trees[page.index()];
-            tree.select_only(row);
-            if tree.set_current(row) {
+            let cfg = page.view_config();
+            if self.trees[page.index()].press(row, &cfg) {
                 self.current_item_changed(page);
             }
         }
