@@ -517,10 +517,10 @@ fn tls_config() -> Arc<rustls::ClientConfig> {
             for cert in rustls_native_certs::load_native_certs().certs {
                 let _ = roots.add(cert);
             }
-            // ring rather than aws-lc-rs: no C toolchain beyond the system
-            // compiler is needed on Windows and macOS
-            #[allow(deprecated)]
-            let provider = Arc::new(rustls::crypto::ring::default_provider());
+            // aws-lc-rs, the provider reqwest (updater, sheets) builds in, so
+            // the binary carries one provider; rustls deprecates ring (no
+            // post-quantum key exchange).
+            let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
             let config = rustls::ClientConfig::builder_with_provider(provider)
                 .with_safe_default_protocol_versions()
                 .expect("TLS protocol versions")

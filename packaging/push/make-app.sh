@@ -34,6 +34,9 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BINARY" "$APP/Contents/MacOS/$NAME"
 chmod 755 "$APP/Contents/MacOS/$NAME"
+# As package.sh strips the client: debug map and local symbols out, before
+# codesign.
+strip -S -x "$APP/Contents/MacOS/$NAME"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 if [ -n "$NOTICES" ]; then
     cp "$NOTICES" "$APP/Contents/Resources/THIRD-PARTY-NOTICES.txt"
