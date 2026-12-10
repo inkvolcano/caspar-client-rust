@@ -8,12 +8,13 @@
 //! The numbers follow the C++ exactly: a ratio row shows
 //! `QString("%1").arg(value * 100).toFloat()` truncated into an `int` spin box
 //! and writes `float(spin) / 100`; a row tied to the channel's resolution
-//! writes `float(spin) / width`. See [`crate::qt`].
+//! writes `float(spin) / width`. See [`crate::widget_values`].
 
 use crate::host::{InspectorEvent, ItemId, ItemKind, ListKind, Value};
-use crate::qt::{bound, int_from_float_arg, round_decimals};
 use crate::section::{self, Ctx, Section, FIREBRICK};
+use crate::widget_values::{int_from_float_arg, round_decimals};
 use caspar_common::tool_tip::QtToolTip;
+use qtcompat::q_bound as bound;
 
 /// Where a combo box's items come from.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -970,7 +971,7 @@ const H264_PRESET: &str =
 /// What the file recorder does when the codec is picked: the output keeps its
 /// base name with the codec's container, and the preset is the codec's default.
 pub fn file_recorder_codec(codec: &str, output: &str) -> Option<(String, &'static str)> {
-    let base = crate::qt::complete_base_name(output);
+    let base = qtcompat::file_info::complete_base_name(output);
     match codec {
         "dnxhd" => Some((format!("{base}.mxf"), DNXHD_PRESET)),
         "h264" => Some((format!("{base}.mp4"), H264_PRESET)),
@@ -1398,7 +1399,7 @@ impl FormSection {
                     section::line_edit(ui, &mut st.text, true, None, "").changed()
                 });
                 let (a, r, g, b) =
-                    crate::qt::parse_argb_hex(&st.text).unwrap_or((255, 255, 255, 255));
+                    crate::widget_values::parse_argb_hex(&st.text).unwrap_or((255, 255, 255, 255));
                 let mut colour = egui::Color32::from_rgba_unmultiplied(r, g, b, a);
                 let response = egui::color_picker::color_edit_button_srgba(
                     ui,
@@ -1408,7 +1409,7 @@ impl FormSection {
                 crate::undo::probe(ui, &response);
                 if response.changed() {
                     let [r, g, b, a] = colour.to_srgba_unmultiplied();
-                    st.text = crate::qt::argb_hex(a, r, g, b);
+                    st.text = crate::widget_values::argb_hex(a, r, g, b);
                     changed = true;
                 }
             }

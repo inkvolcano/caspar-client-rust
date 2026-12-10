@@ -239,7 +239,7 @@ impl SimpleModePanel {
                 } else {
                     12
                 };
-                let text = crate::rules::qt::trimmed(&d.label).to_string();
+                let text = qtcompat::string::trimmed(&d.label).to_string();
                 if !text.is_empty() {
                     painter.text(
                         rect.center(),

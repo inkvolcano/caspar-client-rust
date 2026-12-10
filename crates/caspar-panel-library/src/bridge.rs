@@ -89,6 +89,7 @@ pub fn pump(
     bus: &mut Subscription<Event>,
     devices: &mut Subscription<DeviceManagerEvent>,
 ) {
+    panel.poll_media();
     for event in devices.drain() {
         deliver_device(panel, &event);
     }

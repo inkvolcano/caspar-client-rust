@@ -221,6 +221,6 @@ impl CustomCommand {
         writer.write_text_element("clearCommand", &self.clear_command);
         writer.write_text_element("clearVideolayerCommand", &self.clear_videolayer_command);
         writer.write_text_element("clearChannelCommand", &self.clear_channel_command);
-        writer.write_text_element("triggeronnext", qt::bool_text(self.trigger_on_next));
+        writer.write_text_element("triggeronnext", text::bool_text(self.trigger_on_next));
     }
 }

@@ -1,0 +1,24 @@
+config|OgrafEnabled|false
+config|UseDropFrameNotation|
+config|LibrarySortBy| Newest 
+server|24|x|127.0.0.2|No
+server|9|studio|127.0.0.3|No
+server|40|Ｓtudio|127.0.0.3|Yes
+item|3004|２İ|9|2|36|01:17:08:10|-1|
+item|3947|_news|24|1|15|00:57:14:12|4000|20251201120000
+item|782|-opener|40|4|\z|01:06:42:09|210880190010|20251200120000
+item|3989|Ünï/'éOpener|40|4|47|00:31:24:10|2000|20071107050043
+item|3303|ıSSωж|9|0|45|02:39:32:11|\z|\z
+item|1983|Ünï/Iopener𝔄|40|3|25|01:47:02:13|0|20120420202242
+item|3439|OPENERéZ|40|5|25|02:33:49:04|383761710422|20220125111317
+item|1528|ẞ𐐨|40|2|33|01:48:26:29|-9223372036854775808|20150127120324
+item|331|Iカ日本Z|24|1|\z|00:59:35:14|1024|20291211063646
+item|2779| 007|24|2|38||1024|20200225094904
+item|3316|z10|9|2|39|01:24:58:10|4000|20250330023000
+preset|100|CLIPS/ж|<items><item/></items>
+step|server|3
+step|sort|longest
+step|sort|largest
+step|server|2
+step|filter|ws
+step|filter|NER

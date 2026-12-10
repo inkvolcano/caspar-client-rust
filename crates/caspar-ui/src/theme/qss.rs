@@ -13,7 +13,8 @@
 //! wins, whether it is later in the same rule (`QScrollBar:horizontal` in
 //! Flat says `background-color` twice) or in a later rule or file.
 
-use crate::color::{self, Rgba};
+use crate::color::Rgba;
+use qtcompat::color::from_style_sheet;
 
 /// One `selector, selector { property: value; ... }` block.
 #[derive(Clone, Debug, PartialEq)]
@@ -212,7 +213,7 @@ impl Stylesheet {
 
     /// The colour `property` of `selector` has, if any.
     pub fn color(&self, selector: &str, property: &str) -> Option<Rgba> {
-        self.get(selector, property).and_then(color::parse)
+        self.get(selector, property).and_then(from_style_sheet)
     }
 
     /// The fill `property` of `selector` has, if any.
@@ -270,7 +271,7 @@ pub fn parse_fill(value: &str) -> Option<Fill> {
                 "y2" => end[1] = val.parse().ok()?,
                 "stop" => {
                     let (pos, colour) = val.split_once(char::is_whitespace)?;
-                    stops.push((pos.trim().parse().ok()?, color::parse(colour.trim())?));
+                    stops.push((pos.trim().parse().ok()?, from_style_sheet(colour.trim())?));
                 }
                 _ => {}
             }
@@ -281,7 +282,7 @@ pub fn parse_fill(value: &str) -> Option<Fill> {
         stops.sort_by(|a: &(f32, Rgba), b| a.0.total_cmp(&b.0));
         return Some(Fill::Linear { start, end, stops });
     }
-    color::parse(v).map(Fill::Solid)
+    from_style_sheet(v).map(Fill::Solid)
 }
 
 #[cfg(test)]

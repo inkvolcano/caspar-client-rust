@@ -15,9 +15,9 @@
 //!
 //! Needs `php`; without it the tests say so and pass, as relay_pull.rs does.
 
+use caspar_common::qt_json::{self, Json, JsonObject, JsonValue};
 use caspar_sheets::cache_server::{CacheContext, SheetCacheServer};
 use caspar_sheets::project::{SheetsProject, SheetsProjectRegistry};
-use caspar_sheets::qjson;
 use caspar_sheets::resolver::{quota_limit, ResolverState, SheetDataResolver};
 use caspar_sheets::{InstallerPacks, MemorySettings, Settings, TemplatePacks};
 use serde_json::{json, Value};
@@ -94,31 +94,31 @@ fn text(rng: &mut Rng) -> String {
         .collect::<String>()
 }
 
-fn sheet(rng: &mut Rng) -> Value {
+fn sheet(rng: &mut Rng) -> Json {
     let columns: Vec<String> = (0..1 + rng.below(6))
         .map(|n| format!("C{n}{}", text(rng)))
         .collect();
-    let rows: Vec<Value> = (0..rng.below(8))
+    let rows: Vec<Json> = (0..rng.below(8))
         .map(|_| {
-            let mut row = serde_json::Map::new();
+            let mut row = JsonObject::new();
             for c in &columns {
                 match rng.below(10) {
                     0 => {}
                     1 => {
-                        row.insert(c.clone(), json!(rng.below(1000)));
+                        row.insert(c, Json::from(rng.below(1000) as i64));
                     }
                     2 => {
-                        row.insert(c.clone(), Value::Null);
+                        row.insert(c, Json::Null);
                     }
                     _ => {
-                        row.insert(c.clone(), json!(text(rng)));
+                        row.insert(c, Json::from(text(rng)));
                     }
                 }
             }
-            Value::Object(row)
+            Json::Object(row)
         })
         .collect();
-    Value::Array(rows)
+    Json::Array(rows)
 }
 
 fn php_available() -> bool {
@@ -319,7 +319,7 @@ async fn the_client_cache_and_sheet_cache_php_keep_the_same_contract() {
                 0 => (Vec::new(), false),
                 1 => (text(&mut rng).into_bytes(), false),
                 2 => (b"not json".to_vec(), false),
-                _ => (qjson::compact(&sheet(&mut rng)).into_bytes(), true),
+                _ => (qt_json::to_compact(&sheet(&mut rng)).into_bytes(), true),
             };
             // PHP's json_decode reads a bare string or number as JSON too.
             let is_json = is_json || serde_json::from_slice::<Value>(&body).is_ok();
@@ -331,9 +331,9 @@ async fn the_client_cache_and_sheet_cache_php_keep_the_same_contract() {
             if accepted && !body.is_empty() && is_json {
                 assert_eq!(php.0, 200, "{what}: the PHP stores it");
                 for (side, reply) in [("php", &php.1), ("client", &client.1)] {
-                    let reply = qjson::parse_object(reply);
+                    let reply = qt_json::parse_object(reply);
                     assert_eq!(
-                        qjson::to_string(reply.get("success")),
+                        reply.get("success").str().to_string(),
                         "Sheet updated",
                         "{what}: {side} says so"
                     );
@@ -420,7 +420,7 @@ async fn the_strain_collector_adds_up_to_the_clients_own_count() {
             port,
             "POST",
             "/strain_collector.php",
-            qjson::compact(&report).as_bytes(),
+            qt_json::to_compact(&report).as_bytes(),
         )
         .await;
         assert_eq!(

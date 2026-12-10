@@ -188,19 +188,19 @@ impl GatewayCommand {
 
     /// Sets the hour of the time condition.
     pub fn set_condition_hour(&mut self, value: i32) {
-        self.props.condition_hour = qt::bound(0, value, 23);
+        self.props.condition_hour = qtcompat::q_bound(0, value, 23);
         self.base.signals.emit("conditionHourChanged");
     }
 
     /// Sets the minute of the time condition.
     pub fn set_condition_minute(&mut self, value: i32) {
-        self.props.condition_minute = qt::bound(0, value, 59);
+        self.props.condition_minute = qtcompat::q_bound(0, value, 59);
         self.base.signals.emit("conditionMinuteChanged");
     }
 
     /// Sets the second of the time condition.
     pub fn set_condition_second(&mut self, value: i32) {
-        self.props.condition_second = qt::bound(0, value, 59);
+        self.props.condition_second = qtcompat::q_bound(0, value, 59);
         self.base.signals.emit("conditionSecondChanged");
     }
 
@@ -264,26 +264,20 @@ impl GatewayCommand {
 
     pub(crate) fn write_own(&self, writer: &mut XmlWriter) {
         writer.write_text_element("gatewayid", &self.props.gateway_id);
-        writer.write_text_element("isexit", qt::bool_text(self.props.is_exit));
+        writer.write_text_element("isexit", text::bool_text(self.props.is_exit));
         writer.write_text_element("exitlabel", &self.props.exit_label);
         writer.write_text_element("selectedexitlabel", &self.props.selected_exit_label);
         writer.write_text_element(
             "conditionenabled",
-            qt::bool_text(self.props.condition_enabled),
+            text::bool_text(self.props.condition_enabled),
         );
         writer.write_text_element(
             "conditionoperator",
-            &qt::number_i32(self.props.condition_operator),
+            &self.props.condition_operator.to_string(),
         );
-        writer.write_text_element("conditionhour", &qt::number_i32(self.props.condition_hour));
-        writer.write_text_element(
-            "conditionminute",
-            &qt::number_i32(self.props.condition_minute),
-        );
-        writer.write_text_element(
-            "conditionsecond",
-            &qt::number_i32(self.props.condition_second),
-        );
+        writer.write_text_element("conditionhour", &self.props.condition_hour.to_string());
+        writer.write_text_element("conditionminute", &self.props.condition_minute.to_string());
+        writer.write_text_element("conditionsecond", &self.props.condition_second.to_string());
         writer.write_text_element("conditionexitlabel", &self.props.condition_exit_label);
     }
 }

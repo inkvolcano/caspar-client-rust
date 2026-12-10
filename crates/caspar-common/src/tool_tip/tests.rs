@@ -36,8 +36,18 @@ impl Window {
         };
         let mut ids = Vec::new();
         let mut rects = Vec::new();
-        // About 560 px: past egui's 500 px wrap, inside the 800 px window.
-        let long = "word ".repeat(14);
+        // About 600 px at the tooltip font, whichever font is installed:
+        // past egui's 500 px wrap, inside the 800 px window.
+        let word = self.ctx.fonts_mut(|f| {
+            f.layout_no_wrap(
+                "word ".to_string(),
+                egui::FontId::proportional(12.0),
+                Color32::BLACK,
+            )
+            .size()
+            .x
+        });
+        let long = "word ".repeat((600.0 / word.max(1.0)).ceil() as usize);
         let first = if self.long {
             long.as_str()
         } else {
