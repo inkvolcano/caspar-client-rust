@@ -157,6 +157,28 @@ pub fn kept_on_cancel(key: &str) -> bool {
         || key.starts_with("SheetsHiddenCols_")
 }
 
+/// A row's tooltip as shown: a setting read only at startup says so on its row
+/// (`registerSetting`).
+pub fn tip(row: &Row) -> String {
+    let mut tip = row.tip.to_string();
+    if RESTART_KEYS.contains(&row.id) {
+        if !tip.is_empty() {
+            tip.push('\n');
+        }
+        tip.push_str("Takes effect when the client starts again.");
+    }
+    tip
+}
+
+/// A label with a tooltip of its own, where the original gives the label and
+/// its editor different ones.
+pub fn label_tip(id: &str) -> Option<&'static str> {
+    match id {
+        "ReferencePictureSource" => Some("The Inspector's From Preview button takes an item's reference picture from the server's preview channel."),
+        _ => None,
+    }
+}
+
 /// Keys whose restore on Cancel has to restart the web server.
 pub fn restarts_web_server(key: &str) -> bool {
     matches!(
@@ -837,6 +859,18 @@ pub fn row(id: &str) -> &'static Row {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn startup_settings_say_so_in_their_tooltip() {
+        assert_eq!(
+            tip(row("LogDays")).lines().last(),
+            Some("Takes effect when the client starts again.")
+        );
+        assert!(!tip(row("DelayType")).contains("starts again"));
+        assert!(label_tip("ReferencePictureSource")
+            .unwrap()
+            .starts_with("The Inspector's From Preview"));
+    }
 
     #[test]
     fn every_part_belongs_to_a_section() {
