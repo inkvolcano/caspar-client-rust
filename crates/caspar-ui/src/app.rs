@@ -5,9 +5,12 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, Color32, FontId, LayerId, Order, Stroke, StrokeKind, Ui};
 use egui_dock::{DockArea, DockState, TabStyle, TabViewer};
 
+use std::collections::BTreeMap;
+
 use crate::appearance::HeaderOwner;
 use crate::config::Config;
 use crate::dock::{self, Tab};
+use crate::host::repository::{Handled, RepositoryHost};
 use crate::hosted::{HostedPanels, ShellHost, TimedLocks};
 use crate::layout;
 use crate::menu::{self, Command, Entry, Menu};
@@ -63,6 +66,11 @@ pub struct CasparApp {
     startup: Option<crate::startup::StartupGuard>,
     /// Status bar lines due once the window has been up a while.
     notices: Vec<(Duration, StatusMessage)>,
+    /// Rundowns opened from the repository ([`crate::host::repository`]).
+    repository: RepositoryHost,
+    /// Menu entries switched on or off since the menus were built
+    /// (`QAction::setEnabled`).
+    menu_enabled: BTreeMap<Command, bool>,
 }
 
 /// The screen height the layout fits panels to before the window knows its
@@ -143,9 +151,14 @@ impl CasparApp {
             show_settings: false,
             styled: None,
             fullscreen: options.fullscreen,
+            repository: match opened.as_ref().and_then(|s| s.core.handle()) {
+                Some(handle) => RepositoryHost::on_runtime(handle),
+                None => RepositoryHost::new(),
+            },
             services: opened,
             startup: options.startup,
             notices,
+            menu_enabled: BTreeMap::new(),
         }
     }
 
@@ -238,6 +251,19 @@ impl CasparApp {
         }
     }
 
+    /// The repository rundowns' downloads and changes, and the menu entries
+    /// a repository rundown switches (`MainWindow::repositoryRundown`).
+    fn repository_host(&mut self) {
+        let messages = self.repository.pump(self.hosted.rundown_vm_mut());
+        self.shell.status.extend(messages);
+        if let Some(states) = self.repository.take_menu_state() {
+            for (command, enabled) in states {
+                self.menu_enabled.insert(command, enabled);
+                self.keyboard.set_enabled(Action::Command(command), enabled);
+            }
+        }
+    }
+
     fn restyle(&mut self, ctx: &egui::Context) {
         let wanted = (self.shell.theme, self.shell.font_px);
         if self.styled != Some(wanted) {
@@ -262,6 +288,12 @@ impl CasparApp {
                 return;
             }
             _ => {}
+        }
+        let handled =
+            self.repository
+                .run(command, &self.shell.config, self.hosted.rundown_vm_mut());
+        if handled == Handled::Yes {
+            return;
         }
         match self.shell.run(command) {
             Effect::None => {
@@ -319,6 +351,7 @@ impl CasparApp {
                 main_window_active: focused
                     && !self.show_settings
                     && !self.help.any_open()
+                    && !self.repository.dialog_open()
                     && !egui::Popup::is_any_open(ctx),
                 application_active: focused,
                 search_visible: false,
@@ -491,7 +524,8 @@ impl CasparApp {
                     } else if let Some(s) = shortcut.and_then(menu::parse_shortcut) {
                         button = button.shortcut_text(ui.ctx().format_shortcut(&s));
                     }
-                    let mut response = ui.add_enabled(*enabled, button);
+                    let enabled = self.menu_enabled.get(command).copied().unwrap_or(*enabled);
+                    let mut response = ui.add_enabled(enabled, button);
                     if let Some(tip) = tooltip {
                         response = response.on_hover_text(*tip).on_disabled_hover_text(*tip);
                     }
@@ -823,6 +857,7 @@ impl eframe::App for CasparApp {
         self.handle_keys(&ctx);
         self.startup_timers(&ctx);
         self.window_events(&ctx);
+        self.repository_host();
 
         let fired = egui::Panel::top("menu-bar")
             .show(ui, |ui| self.menu_bar(ui))
@@ -912,6 +947,13 @@ impl eframe::App for CasparApp {
         crate::host::commands::sync_checks(&mut self.shell, &self.hosted);
         self.overlays(&ctx, central.response.rect);
         self.dialogs(&ctx);
+        let opened = self.repository.ui(&ctx, self.hosted.rundown_vm_mut());
+        self.shell.status.extend(opened);
+        // The rundown's own menu and keys (Open Rundown from repository...,
+        // Insert Repository Changes) run as the window's menu entries.
+        for command in self.hosted.rundown_vm_mut().take_shell_commands() {
+            self.execute(&ctx, command);
+        }
         // The meters and the clock move.
         ctx.request_repaint_after(Duration::from_millis(50));
     }

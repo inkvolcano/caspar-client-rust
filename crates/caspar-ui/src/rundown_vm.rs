@@ -40,6 +40,11 @@ pub struct CoreRundownVm {
     view: RundownView,
     /// Status bar messages for the shell to show, oldest first.
     messages: Vec<String>,
+    /// Commands the rundown hands to the shell (the repository's), oldest
+    /// first.
+    shell_commands: Vec<crate::menu::Command>,
+    /// Opened from the repository, and whether changes are waiting.
+    repository: (bool, bool),
 }
 
 impl Default for CoreRundownVm {
@@ -66,6 +71,8 @@ impl CoreRundownVm {
                 recent: Vec::new(),
             },
             messages: Vec::new(),
+            shell_commands: Vec::new(),
+            repository: (false, false),
         };
         vm.rebuild();
         vm
@@ -150,6 +157,12 @@ impl CoreRundownVm {
         self.view.recent = recent;
     }
 
+    /// Commands the rundown's own menus and keys gave to the shell since the
+    /// last call.
+    pub fn take_shell_commands(&mut self) -> Vec<crate::menu::Command> {
+        std::mem::take(&mut self.shell_commands)
+    }
+
     /// The status bar messages since the last call.
     pub fn take_messages(&mut self) -> Vec<String> {
         std::mem::take(&mut self.messages)
@@ -208,6 +221,7 @@ impl CoreRundownVm {
     fn rebuild(&mut self) {
         let mut tab = RundownTab::new(TAB.0, &self.path);
         tab.locked = self.rundown.is_locked();
+        (tab.repository, tab.repository_changes_pending) = self.repository;
         tab.compact_view = self.compact_view;
         tab.hard_out = self.hard_out.clone();
         tab.items = self
@@ -311,7 +325,9 @@ impl CoreRundownVm {
             }
             KeyCommand::GoToTop => r.select_edge_item(false),
             KeyCommand::GoToBottom => r.select_edge_item(true),
-            KeyCommand::ApplyRepositoryChanges => self.waits("Insert Repository Changes"),
+            KeyCommand::ApplyRepositoryChanges => self
+                .shell_commands
+                .push(crate::menu::Command::InsertRepositoryChanges),
         }
     }
 
@@ -383,6 +399,12 @@ impl CoreRundownVm {
             MenuCommand::CompactView(on) => self.compact_view = on,
             MenuCommand::Lock(on) => r.set_locked(on),
             MenuCommand::AllowRemoteTriggering(_) => self.waits("Allow Remote Triggering"),
+            MenuCommand::OpenFromRepository => self
+                .shell_commands
+                .push(crate::menu::Command::OpenRundownFromRepository),
+            MenuCommand::InsertRepositoryChanges => self
+                .shell_commands
+                .push(crate::menu::Command::InsertRepositoryChanges),
             other => self.waits(&format!("{other:?}")),
         }
     }
@@ -429,6 +451,25 @@ impl CoreRundownVm {
             DragPayload::LibraryItem(_) => self.waits("Dropping Library items"),
             DragPayload::ImageFile(_) => {}
         }
+    }
+}
+
+/// One tab: a repository rundown opens into it.
+impl crate::host::repository::RundownTabs for CoreRundownVm {
+    fn open_repository_tab(&mut self, url: &str) {
+        self.rundown.remove_all_items();
+        self.colors.clear();
+        self.path = url.to_string();
+        self.rebuild();
+    }
+
+    fn active_rundown(&mut self) -> &mut Rundown<BasicCommand> {
+        &mut self.rundown
+    }
+
+    fn repository_state(&mut self, repository: bool, changes_pending: bool) {
+        self.repository = (repository, changes_pending);
+        self.rebuild();
     }
 }
 
