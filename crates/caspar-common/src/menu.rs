@@ -636,7 +636,8 @@ pub fn submenu<R>(
         return InnerResponse::new(None, response);
     }
 
-    let rested = rested_for(ui, &response);
+    let rest = rested_for(ui, &response);
+    let rested = rest.map(|(t, _)| t);
     let delay = submenu_popup_delay(ui.ctx());
     let held_back =
         !open && rested.is_some_and(|s| s < delay) && !response.clicked() && !response.has_focus();
@@ -656,14 +657,16 @@ pub fn submenu<R>(
         });
     });
     if held_back {
-        let left = delay - rested.unwrap_or(0.0);
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_secs_f64(left.max(0.0)));
+        if rest.is_some_and(|(_, counting)| counting) {
+            let left = delay - rested.unwrap_or(0.0);
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_secs_f64(left.max(0.0)));
+        }
         return InnerResponse::new(None, response);
     }
     // Our delay is over (or we were clicked): we replace the sibling's
     // submenu, which egui would otherwise keep while it is open.
-    if !open && rested.is_some() {
+    if !open && rest.is_some_and(|(_, counting)| counting) {
         MenuState::from_id(ui.ctx(), menu, |state| {
             if state.open_item.is_some_and(|o| o != sub_id) {
                 state.open_item = None;
@@ -731,27 +734,39 @@ fn keep_open_for_sibling_entry(
     });
 }
 
-/// How long the pointer has rested on `response` (since it came onto it),
-/// or `None` if it is elsewhere.
-fn rested_for(ui: &Ui, response: &Response) -> Option<f64> {
+/// How long the pointer has rested on `response` since it moved onto it
+/// (and whether that clock has started), or `None` if it is elsewhere. A
+/// pointer that is over the entry but has not moved since it got there (a
+/// menu or submenu opened from the keyboard under a resting pointer) has
+/// rested for no time at all, however long it stays: QMenu acts on the mouse
+/// only once it moves (`hasMouseMoved`, and the delayed popup is started by
+/// `mouseMoveEvent` only). A key press (keyboard navigation) stops the clock
+/// until the pointer moves again.
+fn rested_for(ui: &Ui, response: &Response) -> Option<(f64, bool)> {
     let key = response.id.with("qt-submenu-hover-since");
-    let now = ui.input(|i| i.time);
+    let (now, moved, key_pressed) = ui.input(|i| {
+        (
+            i.time,
+            i.pointer.delta() != Vec2::ZERO,
+            i.events
+                .iter()
+                .any(|e| matches!(e, egui::Event::Key { pressed: true, .. })),
+        )
+    });
     if response.hovered() {
-        // Qt ignores a pointer that has not moved: the delay starts when the
-        // pointer moves on the entry, so a resting pointer cannot replace a
-        // submenu opened from the keyboard.
-        let moving = ui.input(|i| i.pointer.delta() != Vec2::ZERO);
-        let since = ui.data_mut(|d| match d.get_temp::<f64>(key) {
-            Some(since) => Some(since),
-            None if moving => {
-                d.insert_temp(key, now);
-                Some(now)
+        let since = ui.data_mut(|d| {
+            let since = d.get_temp_mut_or_default::<Option<f64>>(key);
+            if key_pressed {
+                *since = None;
             }
-            None => None,
+            if since.is_none() && moved {
+                *since = Some(now);
+            }
+            *since
         });
-        since.map(|since| now - since)
+        Some(since.map_or((0.0, false), |since| (now - since, true)))
     } else {
-        ui.data_mut(|d| d.remove::<f64>(key));
+        ui.data_mut(|d| d.remove::<Option<f64>>(key));
         None
     }
 }
@@ -1333,5 +1348,52 @@ mod timing_tests {
         h.time += 1.0 / 120.0;
         assert!(!h.frame(vec![]), "B replaced A");
         assert!(h.second_open);
+    }
+
+    fn key(key: egui::Key) -> Event {
+        Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    // Qt: QMenu::mouseMoveEvent starts the delayed popup; a pointer that
+    // rests (after keyboard navigation, or under a menu that opened beneath
+    // it) does nothing until it moves (hasMouseMoved).
+    #[test]
+    fn a_resting_pointer_opens_nothing_until_it_moves() {
+        let mut h = harness_with(true);
+        let b = h.second.expect("two entries").center();
+        h.time += 0.01;
+        h.frame(vec![Event::PointerMoved(b)]);
+        // Keyboard navigation before B's delay is over stops its clock.
+        h.time += 0.05;
+        h.frame(vec![key(egui::Key::ArrowLeft)]);
+        for _ in 0..120 {
+            h.time += 1.0 / 120.0;
+            h.frame(vec![]);
+            assert!(!h.second_open, "a still pointer opened B");
+        }
+        // A move starts it again: B opens after the delay.
+        h.time += 1.0 / 120.0;
+        let start = h.time;
+        h.frame(vec![Event::PointerMoved(b + egui::vec2(1.0, 0.0))]);
+        let mut opened = None;
+        for _ in 0..60 {
+            h.time += 1.0 / 120.0;
+            h.frame(vec![]);
+            if h.second_open {
+                opened = Some(h.time - start);
+                break;
+            }
+        }
+        let opened = opened.expect("B opens after a move");
+        assert!(
+            (0.225..0.225 + 2.0 / 120.0 + 1e-9).contains(&opened),
+            "after {opened} s"
+        );
     }
 }

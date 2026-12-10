@@ -308,6 +308,19 @@ fn min_size_for(config: &Config, dock: &dock::PanelDock) -> egui::Vec2 {
     crate::window_chrome::min_window_size(dock.layout(), clock_side_by_side)
 }
 
+/// The window's minimum, no larger than the room its inside has once the
+/// title bar and borders are counted in the work area (`max`,
+/// [`ScreenClamp::max_inner`](crate::window::ScreenClamp::max_inner)). The C++ minimum wins over its maximum, so
+/// on a screen smaller than the layout's minimum the C++ window runs off the
+/// screen; the Rust one stays inside it and its columns are squeezed (nick's
+/// choice, item 409).
+fn fitting_min_size(min: egui::Vec2, max: Option<egui::Vec2>) -> egui::Vec2 {
+    match max {
+        Some(max) => min.min(max),
+        None => min,
+    }
+}
+
 /// How long after start a different screen height still re-fits the layout
 /// on its own; later, only a layout rebuild does, as in the original.
 const STARTUP_REFIT: Duration = Duration::from_secs(2);
@@ -374,17 +387,15 @@ impl CasparApp {
                 .unwrap_or_else(Config::schema_defaults)
         });
         // Main.cpp loadConfiguration: `-f`, or Settings > Start in fullscreen.
+        // The screen clamp makes the window fullscreen on its first frame,
+        // after putting it where Qt creates the C++ window, so that it fills
+        // that screen and comes back there (ScreenClamp::start_fullscreen).
         let fullscreen = options.fullscreen || config.get("StartFullscreen") == "true";
-        if fullscreen && !options.fullscreen {
-            cc.egui_ctx
-                .send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
-        }
         let mut shell = Shell::new(config, options.safe_start);
         let menus = menu::menu_bar();
         let keyboard = Keyboard::new(&shell.config, &menus);
         let mut screen = crate::window::ScreenClamp::default();
         if fullscreen {
-            // Not placed until it leaves fullscreen, as the C++ window.
             screen.start_fullscreen();
         }
         let fitted_to = screen_height(&mut screen);
@@ -426,11 +437,8 @@ impl CasparApp {
         }
         // loadConfiguration: the command line, then Settings > General >
         // Start in fullscreen.
+        // (Made fullscreen by the screen clamp, above.)
         let fullscreen = options.fullscreen || shell.config.get("StartFullscreen") == "true";
-        if fullscreen && !options.fullscreen {
-            cc.egui_ctx
-                .send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
-        }
         // windowBuilt: the window's construction, before loadConfiguration.
         let window_built = window_clock.elapsed();
         let files = RundownFiles::new(
@@ -799,6 +807,14 @@ impl CasparApp {
             _ => return false,
         }
         true
+    }
+
+    /// Tabs a part of the window asked to read again (Rundown Versions' Put
+    /// Back for its own tab when another is in front).
+    fn reload_requested_tabs(&mut self) {
+        for tab in self.hosted.rundown_vm_mut().take_tab_reloads() {
+            self.with_files(|files, tabs, store, _| files.reload_tab(tabs, store, &tab));
+        }
     }
 
     /// Open Recent in the rundown's own menu: the chosen path opens as
@@ -2656,6 +2672,7 @@ impl CasparApp {
                     .settings
                     .clone();
                 settings.tree = self.shell.theme.rundown_tree_colors();
+                settings.tab_row = self.shell.theme.rundown_tab_row();
                 vm.set_settings(settings);
             }
         }
@@ -3142,15 +3159,16 @@ impl CasparApp {
         // Only when it changes: every viewport command asks egui for another
         // frame at once, so sending it each frame kept the window drawing
         // flat out (item 119).
-        if self.sent_min_size != Some(self.min_size) {
+        let min_size = fitting_min_size(self.min_size, self.screen.max_inner());
+        if self.sent_min_size != Some(min_size) {
             // The drawn Wayland frame sits inside the window's surface.
             let min = if caspar_common::wayland_frame::drawn() {
-                caspar_common::wayland_frame::outer_size(self.min_size)
+                caspar_common::wayland_frame::outer_size(min_size)
             } else {
-                self.min_size
+                min_size
             };
             ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(min));
-            self.sent_min_size = Some(self.min_size);
+            self.sent_min_size = Some(min_size);
         }
         if self.window_title.as_deref() != Some(title.as_str()) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
@@ -3231,7 +3249,6 @@ impl CasparApp {
         let messages = std::mem::take(&mut self.shell.status);
         self.hosted.post_status(messages, local_now);
         let palette = self.shell.theme.effective_palette();
-        let theme_name = self.shell.theme.name();
         // Curve and Light box each panel (`QTabWidget::pane`).
         let frame_style = palette
             .frame_style(&ctx.global_style())
@@ -3284,8 +3301,6 @@ impl CasparApp {
                 // A QSplitter column is never narrower than its panels (#52).
                 let clock = &viewer.cx.hosted.clock.settings;
                 self.dock.clock_side_by_side = clock.dual && !clock.stacked;
-                // The handle between columns is the theme's splitter image.
-                self.dock.column_handle = dock::column_handle(theme_name);
                 // The Status Bar is as tall as its row (collapsed) or its
                 // history (open), as its fixed size policy makes it in Qt.
                 let wanted = viewer.cx.hosted.status_bar.wanted_height();
@@ -3375,6 +3390,7 @@ impl CasparApp {
         for command in self.hosted.rundown_vm_mut().take_shell_commands() {
             self.execute(&ctx, command);
         }
+        self.reload_requested_tabs();
         self.open_recent_from_rundown();
         for path in self.hosted.ops.take_open_requests() {
             self.with_files(|files, tabs, store, dialogs| files.open(tabs, store, dialogs, &path));
@@ -3464,6 +3480,7 @@ impl CasparApp {
         for command in self.hosted.rundown_vm_mut().take_shell_commands() {
             self.execute(&ctx, command);
         }
+        self.reload_requested_tabs();
         self.open_recent_from_rundown();
         // A field with a label just left of it is read out by that label's
         // text, as Qt's form layouts name their fields.
@@ -3475,6 +3492,9 @@ impl CasparApp {
         if crate::picker::busy() {
             block_input(&ctx);
         }
+        // A modal box shown from a dialog (Put Back's question over Rundown
+        // Versions) blocks this window too, as Qt's exec() does.
+        caspar_common::os_window::block_behind_nested_modal(&ctx);
         crate::picker::end_pass();
         // A screen reader names the window by its title, as Qt's
         // QAccessibleWidget for a top-level window does (item 357).
@@ -3548,7 +3568,6 @@ pub fn run(options: Options) -> eframe::Result {
         // MainWindow.ui's size; the minimum comes from the layout once it is
         // built (window_chrome::min_window_size, #50).
         .with_inner_size(inner)
-        .with_fullscreen(options.fullscreen)
         // MainWindow::setWindowIcon: Widgets/Images/CasparCG.png.
         .with_icon(crate::window_chrome::window_icon());
     // The app id Qt gives the window (the executable's base name).
@@ -5197,5 +5216,27 @@ fn mark_taken_text(events: &[egui::Event], taken: &mut [bool]) {
             }
             pending = false;
         }
+    }
+}
+
+#[cfg(test)]
+mod min_size_tests {
+    use super::*;
+
+    // difference: ui/window-fits-screen-below-layout-minimum
+    #[test]
+    fn the_minimum_never_outgrows_the_work_area() {
+        // The default layout's C++ minimum on a 1366x768 Windows laptop at
+        // 100 %: a 728 px work area, less 16x39 of borders and title bar.
+        let min = egui::vec2(685.0, 762.0);
+        let room = egui::vec2(1366.0 - 16.0, 728.0 - 39.0);
+        assert_eq!(fitting_min_size(min, Some(room)), egui::vec2(685.0, 689.0));
+        assert_eq!(
+            fitting_min_size(min, Some(egui::vec2(512.0, 258.0))),
+            egui::vec2(512.0, 258.0)
+        );
+        // Work area not known yet, or big enough: the layout's own.
+        assert_eq!(fitting_min_size(min, None), min);
+        assert_eq!(fitting_min_size(min, Some(egui::vec2(1904.0, 1001.0))), min);
     }
 }
