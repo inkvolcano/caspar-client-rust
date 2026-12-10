@@ -125,20 +125,21 @@ pub fn fontconfig_fallbacks() -> Option<Vec<(String, FontData)>> {
     let mut cache = fontique::SourceCache::new(fontique::SourceCacheOptions::default());
     let mut chain = Vec::new();
     for entry in entries {
+        let index = face_index(entry.index);
         let source = fontique::SourceInfo::new(
             fontique::SourceId::new(),
             fontique::SourceKind::Path(std::path::Path::new(&entry.file).into()),
         );
-        let Some(info) = fontique::FontInfo::from_source(source, entry.index) else {
+        let Some(info) = fontique::FontInfo::from_source(source, index) else {
             continue;
         };
         let Some(blob) = info.load(Some(&mut cache)) else {
             continue;
         };
-        let bitmap = has_table(blob.data(), entry.index, b"CBDT");
+        let bitmap = has_table(blob.data(), index, b"CBDT");
         let (blob, _id) = blob.into_raw_parts();
         let blob: Arc<dyn AsRef<[u8]> + Send + Sync> = blob;
-        let mut data = FontData::from_blob(blob, entry.index);
+        let mut data = FontData::from_blob(blob, index);
         if bitmap {
             data.tweak.scale = BITMAP_EMOJI_SCALE;
         }
@@ -149,6 +150,15 @@ pub fn fontconfig_fallbacks() -> Option<Vec<(String, FontData)>> {
         chain.iter().map(|(name, _)| name).collect::<Vec<_>>()
     );
     (!chain.is_empty()).then_some(chain)
+}
+
+/// The face in a font file from fontconfig's `index`: its low 16 bits.
+/// The high bits name a variable font's named instance (fontconfig's
+/// `FC_INDEX`: `instance << 16 | face`), which the font file itself does not
+/// count, so a family listed by one of its instances (index 262144 is face
+/// 0, instance 4) would otherwise fail to open and drop out of the chain.
+fn face_index(index: u32) -> u32 {
+    index & 0xFFFF
 }
 
 /// The fonts of `fc-match -s "Open Sans"`, one per family
@@ -336,6 +346,15 @@ fn has_table(data: &[u8], index: u32, tag: &[u8; 4]) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_named_instance_opens_its_face() {
+        assert_eq!(super::face_index(0), 0);
+        assert_eq!(super::face_index(3), 3);
+        // Face 0, named instance 4, as fc-match lists variable fonts.
+        assert_eq!(super::face_index(262_144), 0);
+        assert_eq!(super::face_index((2 << 16) | 1), 1);
+    }
+
     use super::has_colour_tables;
 
     /// Only what both fonts have is left to the text font; neighbours merge

@@ -1105,7 +1105,8 @@ fn tab_bar(
             .on_hover_text(&tab.path);
         response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, selected, &name));
         let response = response.accessible_name(name);
-        let hovered = response.hovered();
+        // Over the × too: the tab keeps its hover look under its close button.
+        let hovered = response.contains_pointer();
         look.paint_tab(&painter, &colors, rect, selected, hovered);
         if icon {
             // `setTabIcon(RemoteTriggeringSmall.png)`: QIcon draws the
@@ -1148,7 +1149,11 @@ fn tab_bar(
             ),
             vec2(TAB_CLOSE, TAB_CLOSE),
         );
-        let close = ui.interact(close_rect, id.with("close"), Sense::click());
+        // It takes drags too, so a press on it that moves does not drag the
+        // tab (Qt's CloseButton is a child widget that keeps its press).
+        let close = ui
+            .interact(close_rect, id.with("close"), Sense::CLICK | Sense::DRAG)
+            .on_hover_text("Close Tab");
         close.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Close Tab"));
         paint_icon(
             &painter,
@@ -1211,7 +1216,9 @@ fn tab_bar(
         }
         let menu = tabs::tab_menu(index, pane.tabs.len(), split);
         if menu != tabs::TabMenu::default() {
-            response.context_menu(|ui| {
+            // Qt's CloseButton ignores a right press: the bar's menu opens
+            // for the tab under it.
+            response.union(close.clone()).context_menu(|ui| {
                 if menu.move_left && ui.button("Move Left").clicked() {
                     actions.push(RundownAction::MoveTab {
                         pane: pane_index,
@@ -2900,7 +2907,7 @@ fn row_ui(
         };
         let r = Rect::from_min_size(pos2(x, top), vec2(w, icon.min(height - 4.0)));
         match status {
-            StatusIcon::OscTime => osc_time(&painter, r, item, row_text),
+            StatusIcon::OscTime => osc_time(&painter, r, item, row_text, settings, compact),
             StatusIcon::Gpi { connected } => {
                 let name = if connected {
                     "GpiConnected"
@@ -3175,10 +3182,31 @@ fn mouse(
     }
 }
 
-/// `OscTimeWidget` on the row: what the shell's `OscTime` worked out.
-fn osc_time(painter: &egui::Painter, r: Rect, item: &RundownItem, text: Color32) {
-    let Some(playback) = &item.playback else {
-        return;
+/// `OscTimeWidget` on the row: what the shell's `OscTime` worked out, or,
+/// before the clip plays, the start time (`setStartTime`): the Library's
+/// timecode between the in and out points' zero labels, no progress bar.
+/// Compact view hides the labels, so then nothing shows.
+fn osc_time(
+    painter: &egui::Painter,
+    r: Rect,
+    item: &RundownItem,
+    text: Color32,
+    settings: &DisplaySettings,
+    compact: bool,
+) {
+    let start;
+    let (playback, bar) = match &item.playback {
+        Some(playback) => (playback, true),
+        None => {
+            let Some(time) = rows::start_time(item) else {
+                return;
+            };
+            if compact {
+                return;
+            }
+            start = start_time_display(time, item.stopped_in_out.as_ref(), settings);
+            (&start, false)
+        }
     };
     if playback.record_only {
         // A File Recorder: the time alone at the right, red while it
@@ -3241,6 +3269,9 @@ fn osc_time(painter: &egui::Painter, r: Rect, item: &RundownItem, text: Color32)
         FontId::monospace(size),
         color,
     );
+    if !bar {
+        return;
+    }
     let bar = Rect::from_min_size(
         pos2(r.left() + 4.0, r.bottom() - 5.0),
         vec2(r.width() - 8.0, 3.0),
@@ -3259,6 +3290,37 @@ fn osc_time(painter: &egui::Painter, r: Rect, item: &RundownItem, text: Color32)
             FontId::proportional(11.0),
             text,
         );
+    }
+}
+
+/// What `OscTimeWidget` reads after `setStartTime` and before any OSC: the
+/// start time, and the in and out labels as the constructor set them
+/// ("00:00:00:00", or "00:00:00.00" in drop-frame notation), hidden by
+/// Settings > Disable in and out points. After a play, `reset` puts the
+/// start time back but leaves the in and out labels as the play set them
+/// (`stopped_in_out`).
+fn start_time_display(
+    time: &str,
+    stopped_in_out: Option<&(String, String)>,
+    settings: &DisplaySettings,
+) -> crate::model::Playback {
+    let zero = if settings.use_drop_frame_notation {
+        "00:00:00.00".to_string()
+    } else {
+        "00:00:00:00".to_string()
+    };
+    let (in_text, out_text) = if settings.disable_in_and_out_points {
+        (String::new(), String::new())
+    } else {
+        stopped_in_out
+            .cloned()
+            .unwrap_or_else(|| (zero.clone(), zero))
+    };
+    crate::model::Playback {
+        time_text: time.to_string(),
+        in_text,
+        out_text,
+        ..crate::model::Playback::default()
     }
 }
 
@@ -3859,6 +3921,102 @@ mod tests {
         assert_eq!(a, reference_image_uri("data:image/png;base64,AAAA", "png"));
         assert_ne!(a, reference_image_uri("data:image/png;base64,BBBB", "png"));
         assert!(!a.contains("rundown-reference-1"), "no row id in it: {a}");
+    }
+
+    /// What `osc_time` paints for `item`: the texts and how many filled
+    /// rectangles (the progress bar's).
+    fn osc_time_paint(
+        item: &RundownItem,
+        settings: &DisplaySettings,
+        compact: bool,
+    ) -> (Vec<String>, usize) {
+        let ctx = egui::Context::default();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let r = Rect::from_min_size(pos2(10.0, 10.0), vec2(220.0, 31.0));
+            osc_time(ui.painter(), r, item, Color32::WHITE, settings, compact);
+        });
+        output.textures_delta.clear();
+        let mut texts = Vec::new();
+        let mut rects = 0;
+        for clipped in &output.shapes {
+            match &clipped.shape {
+                egui::Shape::Text(t) => texts.push(t.galley.text().to_string()),
+                egui::Shape::Rect(_) => rects += 1,
+                _ => {}
+            }
+        }
+        (texts, rects)
+    }
+
+    // difference: panel-rundown/playing-clip-s-time-display
+    #[test]
+    fn before_playing_a_movie_row_shows_its_library_timecode() {
+        let mut movie = RundownItem::new(1, "MOVIE", "clip");
+        movie.clip = Some(crate::model::ClipTiming {
+            timecode: "00:00:12:10".into(),
+            ..Default::default()
+        });
+        assert_eq!(rows::status_icons(&movie)[0], StatusIcon::OscTime);
+        // `setStartTime`: the time label, the constructor's zero in and
+        // out points, no progress bar (it shows from the first OSC).
+        let shown = DisplaySettings {
+            disable_in_and_out_points: false,
+            ..DisplaySettings::default()
+        };
+        let (texts, bars) = osc_time_paint(&movie, &shown, false);
+        assert_eq!(texts, ["00:00:00:00", "00:00:00:00", "00:00:12:10"]);
+        assert_eq!(bars, 0);
+        let drop_frame = DisplaySettings {
+            use_drop_frame_notation: true,
+            ..shown.clone()
+        };
+        let (texts, _) = osc_time_paint(&movie, &drop_frame, false);
+        assert_eq!(texts, ["00:00:00.00", "00:00:00.00", "00:00:12:10"]);
+        // Disable in and out points hides the two.
+        let (texts, _) = osc_time_paint(&movie, &DisplaySettings::default(), false);
+        assert_eq!(texts, ["00:00:12:10"]);
+        // Compact view hides the labels; the bar is not up yet.
+        assert_eq!(osc_time_paint(&movie, &shown, true), (Vec::new(), 0));
+        // No timecode: `setStartTime("")` leaves the display hidden.
+        movie.clip = None;
+        assert!(!rows::status_icons(&movie).contains(&StatusIcon::OscTime));
+        // Only a movie has a start time.
+        let mut recorder = RundownItem::new(2, "FILERECORDER", "rec");
+        recorder.clip = Some(crate::model::ClipTiming {
+            timecode: "00:00:12:10".into(),
+            ..Default::default()
+        });
+        assert!(!rows::status_icons(&recorder).contains(&StatusIcon::OscTime));
+        // After a play stops, `reset` puts the start time back and leaves the
+        // in and out labels as the play set them.
+        movie.clip = Some(crate::model::ClipTiming {
+            timecode: "00:00:12:10".into(),
+            ..Default::default()
+        });
+        movie.stopped_in_out = Some(("00:00:02:00".into(), "00:00:12:00".into()));
+        let (texts, bars) = osc_time_paint(&movie, &shown, false);
+        assert_eq!(texts, ["00:00:02:00", "00:00:12:00", "00:00:12:10"]);
+        assert_eq!(bars, 0);
+        let (texts, _) = osc_time_paint(&movie, &DisplaySettings::default(), false);
+        assert_eq!(texts, ["00:00:12:10"], "still hidden by the setting");
+    }
+
+    /// Once the clip plays, the OSC display replaces the start time.
+    #[test]
+    fn a_playing_movie_shows_its_osc_time_over_the_start_time() {
+        let mut movie = RundownItem::new(1, "MOVIE", "clip");
+        movie.clip = Some(crate::model::ClipTiming {
+            timecode: "00:00:12:10".into(),
+            ..Default::default()
+        });
+        movie.playback = Some(crate::model::Playback {
+            time_text: "00:00:03:00".into(),
+            progress: 0.25,
+            ..Default::default()
+        });
+        let (texts, bars) = osc_time_paint(&movie, &DisplaySettings::default(), false);
+        assert_eq!(texts, ["00:00:03:00"]);
+        assert_eq!(bars, 2, "the bar and its filled part");
     }
 
     #[test]
@@ -5283,6 +5441,256 @@ mod tree_keys {
         row.gateway = Some(crate::model::Gateway::default());
         let texts = row_texts(vec![row]);
         assert!(!texts.iter().any(|t| t.contains('\u{1f517}')), "{texts:?}");
+    }
+
+    /// Runs the tab bar of `tab_bar_texts`' two-tab pane once per event
+    /// list and returns the last frame's shapes and every action.
+    fn tab_bar_frames(frames: Vec<Vec<egui::Event>>) -> (Vec<egui::Shape>, Vec<RundownAction>) {
+        let pane = Pane {
+            tabs: vec![
+                RundownTab::new(1, "/shows/a.xml"),
+                RundownTab::new(2, "/shows/b.xml"),
+            ],
+            current: 0,
+        };
+        let view = RundownView {
+            panes: vec![pane.clone()],
+            split: None,
+            focused_pane: 0,
+            settings: DisplaySettings::default(),
+            recent: Vec::new(),
+            menu: Default::default(),
+        };
+        let ctx = egui::Context::default();
+        let mut actions = Vec::new();
+        let mut shapes = Vec::new();
+        let mut state = ViewState::default();
+        for events in frames {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, vec2(800.0, 100.0))),
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                tab_bar(ui, &view, &pane, 0, 2, &mut state, &mut actions);
+            });
+            output.textures_delta.clear();
+            shapes = output.shapes.into_iter().map(|c| c.shape).collect();
+        }
+        (shapes, actions)
+    }
+
+    /// The 16 x 16 pictures (Close.png / CloseHover.png) among `shapes`.
+    fn close_pictures(shapes: &[egui::Shape]) -> Vec<Rect> {
+        let mut closes = shapes
+            .iter()
+            .filter_map(|s| match s {
+                egui::Shape::Mesh(m) if m.texture_id != egui::TextureId::default() => {
+                    Some(m.calc_bounds())
+                }
+                egui::Shape::Rect(r) if r.fill_texture_id() != egui::TextureId::default() => {
+                    Some(r.rect)
+                }
+                _ => None,
+            })
+            .filter(|r| (r.width() - 16.0).abs() < 0.5 && (r.height() - 16.0).abs() < 0.5)
+            .collect::<Vec<_>>();
+        // Left to right: the current tab is painted last.
+        closes.sort_by(|a, b| a.left().total_cmp(&b.left()));
+        closes
+    }
+
+    #[test]
+    fn each_tab_has_its_close_button_inside_at_its_right_edge() {
+        let (shapes, _) = tab_bar_frames(vec![Vec::new(), Vec::new()]);
+        let texts: Vec<(String, egui::Rect)> = shapes
+            .iter()
+            .filter_map(|s| match s {
+                egui::Shape::Text(t) => Some((
+                    t.galley.text().to_string(),
+                    t.galley.rect.translate(t.pos.to_vec2()),
+                )),
+                _ => None,
+            })
+            .collect();
+        let rect_of = |text: &str| texts.iter().find(|(t, _)| t == text).map(|(_, r)| *r);
+        let closes = close_pictures(&shapes);
+        assert_eq!(closes.len(), 2, "{texts:?}");
+        let (a, b) = (rect_of("a").unwrap(), rect_of("b").unwrap());
+        assert!(a.right() < closes[0].left() && closes[0].right() < b.left());
+        assert!(b.right() < closes[1].left(), "{texts:?}");
+        // The selected tab's background holds its title and its ×, as in
+        // QTabBar, where the button sits inside the tab.
+        let selected_bg = shapes
+            .iter()
+            .filter_map(|s| match s {
+                egui::Shape::Rect(r) if r.fill.a() > 0 => Some(r.rect),
+                _ => None,
+            })
+            .find(|r| r.contains(a.center()))
+            .expect("the selected tab's background");
+        assert!(
+            selected_bg.contains(closes[0].center()),
+            "{selected_bg:?} {closes:?}"
+        );
+        assert!(!selected_bg.contains(b.center()));
+        assert!(
+            selected_bg.right() - closes[0].right() < 16.0,
+            "the × sits at the tab's right edge: {selected_bg:?} {closes:?}"
+        );
+    }
+
+    #[test]
+    fn clicking_the_x_inside_a_tab_closes_it_without_selecting_it() {
+        let (shapes, _) = tab_bar_frames(vec![Vec::new(), Vec::new()]);
+        let second_close = close_pictures(&shapes)
+            .get(1)
+            .expect("the second tab's ×")
+            .center();
+        let press = |pressed| egui::Event::PointerButton {
+            pos: second_close,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let (_, actions) = tab_bar_frames(vec![
+            Vec::new(),
+            vec![egui::Event::PointerMoved(second_close)],
+            vec![press(true)],
+            vec![press(false)],
+            Vec::new(),
+        ]);
+        assert!(
+            actions
+                .iter()
+                .any(|a| matches!(a, RundownAction::CloseTab { pane: 0, index: 1 })),
+            "{actions:?}"
+        );
+        assert!(
+            !actions
+                .iter()
+                .any(|a| matches!(a, RundownAction::SelectTab { .. })),
+            "{actions:?}"
+        );
+        // Qt's CloseButton takes the press: one that moves off the × does
+        // not slide, select or close the tab.
+        let away = second_close + vec2(-60.0, 0.0);
+        let (_, actions) = tab_bar_frames(vec![
+            Vec::new(),
+            vec![egui::Event::PointerMoved(second_close)],
+            vec![press(true)],
+            vec![egui::Event::PointerMoved(second_close + vec2(-20.0, 0.0))],
+            vec![egui::Event::PointerMoved(away)],
+            vec![egui::Event::PointerButton {
+                pos: away,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            Vec::new(),
+        ]);
+        assert!(actions.is_empty(), "{actions:?}");
+        // The × takes its 16 x 16 slot only: a click just left of it, at the
+        // end of the title, selects the tab.
+        let beside = second_close + vec2(-11.0, 0.0);
+        let at = |pressed| egui::Event::PointerButton {
+            pos: beside,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let (_, actions) = tab_bar_frames(vec![
+            Vec::new(),
+            vec![egui::Event::PointerMoved(beside)],
+            vec![at(true)],
+            vec![at(false)],
+            Vec::new(),
+        ]);
+        assert!(
+            actions
+                .iter()
+                .any(|a| matches!(a, RundownAction::SelectTab { pane: 0, index: 1 })),
+            "{actions:?}"
+        );
+        assert!(
+            !actions
+                .iter()
+                .any(|a| matches!(a, RundownAction::CloseTab { .. })),
+            "{actions:?}"
+        );
+    }
+
+    #[test]
+    fn a_right_click_on_the_x_opens_the_tab_s_menu() {
+        // Qt's CloseButton ignores a right press; the bar's context menu
+        // opens for the tab under it.
+        let (shapes, _) = tab_bar_frames(vec![Vec::new(), Vec::new()]);
+        let second_close = close_pictures(&shapes)[1].center();
+        let right = |pressed| egui::Event::PointerButton {
+            pos: second_close,
+            button: egui::PointerButton::Secondary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let (shapes, actions) = tab_bar_frames(vec![
+            Vec::new(),
+            vec![egui::Event::PointerMoved(second_close)],
+            vec![right(true)],
+            vec![right(false)],
+            Vec::new(),
+            Vec::new(),
+        ]);
+        assert!(actions.is_empty(), "{actions:?}");
+        assert!(
+            shapes
+                .iter()
+                .any(|s| matches!(s, egui::Shape::Text(t) if t.galley.text() == "Move Left")),
+            "the second tab's menu"
+        );
+    }
+
+    #[test]
+    fn the_x_is_a_close_tab_button_for_screen_readers() {
+        let pane = Pane {
+            tabs: vec![RundownTab::new(1, "/shows/a.xml")],
+            current: 0,
+        };
+        let view = RundownView {
+            panes: vec![pane.clone()],
+            split: None,
+            focused_pane: 0,
+            settings: DisplaySettings::default(),
+            recent: Vec::new(),
+            menu: Default::default(),
+        };
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            tab_bar(
+                ui,
+                &view,
+                &pane,
+                0,
+                1,
+                &mut ViewState::default(),
+                &mut Vec::new(),
+            );
+        });
+        output.textures_delta.clear();
+        let update = output.platform_output.accesskit_update.expect("a tree");
+        let close = update
+            .nodes
+            .iter()
+            .map(|(_, n)| n)
+            .find(|n| n.label() == Some("Close Tab"))
+            .expect("a Close Tab node");
+        assert_eq!(close.role(), egui::accesskit::Role::Button);
+        assert!(close.supports_action(egui::accesskit::Action::Click));
+        assert!(
+            !close.supports_action(egui::accesskit::Action::Focus),
+            "Qt::NoFocus"
+        );
+        assert!(close.bounds().is_some());
     }
 
     #[test]

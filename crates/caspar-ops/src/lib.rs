@@ -28,6 +28,7 @@ pub mod rundown_versions;
 pub mod safe_start;
 pub mod shotbox;
 pub mod simple_mode;
+pub mod sysinfo;
 pub mod template_installer;
 pub mod time_triggers;
 pub mod trigger_banks;
