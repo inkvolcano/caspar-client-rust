@@ -132,6 +132,33 @@ impl crate::layout::PanelSource for Panels {
     }
 }
 
+/// [`Panels`] with the heights panels give themselves from the settings
+/// (`panelFixedHeight`): the Clock's `expandedHeight`, which depends on its
+/// labels and a second stacked clock. Without it the Clock was laid out at
+/// the registry's default instead (58 px against the C++'s 93 by default).
+pub struct PanelsWith<'a>(pub &'a crate::config::Config);
+
+impl crate::layout::PanelSource for PanelsWith<'_> {
+    fn exists(&self, id: &str) -> bool {
+        PanelKind::from_id(id).is_some()
+    }
+
+    fn fixed_height(&self, id: &str) -> i32 {
+        match id {
+            "Clock" => caspar_panel_status::clock::ClockSettings::from_config(
+                self.0.get("ClockTimezone1"),
+                self.0.get("ClockTimezone2"),
+                self.0.get("ClockDualMode"),
+                self.0.get("ClockShowLabels"),
+                self.0.get("ClockStacked"),
+                [None; 3],
+            )
+            .expanded_height(),
+            _ => 0,
+        }
+    }
+}
+
 /// What a panel needs to draw itself.
 pub struct PanelContext<'a> {
     /// Data for the panels not ported yet.

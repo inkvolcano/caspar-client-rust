@@ -450,6 +450,10 @@ impl Palette {
         v
     }
 
+    /// The smallest a side of a dock split may be made by dragging: a
+    /// collapsed panel's height (`Panel::COMPACT_HEIGHT`).
+    pub const SPLIT_FLOOR: f32 = 25.0;
+
     /// The dock's tab bars, separators and drop overlay in the theme's colours.
     pub fn dock_style(&self, style: &egui::Style) -> egui_dock::Style {
         let c = |c: Rgba| c.to_color32();
@@ -458,7 +462,14 @@ impl Palette {
         dock.tab_bar.hline_color = c(self.pane_line);
         dock.tab_bar.corner_radius = CornerRadius::ZERO;
         dock.tab_bar.height = tab_bar_height(style);
-        dock.separator.width = 4.0;
+        dock.separator.width = crate::dock::SEPARATOR;
+        // egui_dock keeps each side of a split at least `extra` (175) tall
+        // every frame, which made every panel under 175 px that tall (the
+        // Clock's 58, a collapsed panel's 25) and moved the others to make
+        // room: the stored heights never showed. Qt lets a panel be as small
+        // as its own fixed height; the floor here is only so a split side
+        // cannot be dragged away entirely (a tab row).
+        dock.separator.extra = Self::SPLIT_FLOOR;
         dock.separator.color_idle = c(self.window);
         dock.separator.color_hovered = c(self.border);
         dock.separator.color_dragged = c(self.accent);

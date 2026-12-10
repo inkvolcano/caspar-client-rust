@@ -66,6 +66,14 @@ pub struct CasparApp {
     had_focus: bool,
     dock: DockState<Tab>,
     status_bar_fit: crate::dock::HeightFit,
+    /// The panels' heights when the mouse went down, to see which one a drag
+    /// on a dock separator resized (`PanelResizeHandle`).
+    drag_heights: Option<BTreeMap<String, f32>>,
+    /// The panels' collapsed states the dock was last built with.
+    dock_collapsed: Vec<(&'static str, bool)>,
+    /// The dock area's height last frame: what the layout's heights are
+    /// shares of, so a stored `<id>PanelHeight` comes back as that many points.
+    dock_height: Option<f32>,
     data: MockData,
     started: Instant,
     start_commands: Vec<Command>,
@@ -166,8 +174,61 @@ fn screen_height(screen: &mut crate::window::ScreenClamp) -> i32 {
         .map_or(ASSUMED_SCREEN_HEIGHT, |h| h.round() as i32)
 }
 
+/// `PanelResizeHandle::mouseReleaseEvent`: when a drag on a dock separator
+/// ends, every panel with a resize handle whose height it changed stores its
+/// new height as `<id>PanelHeight` (at least 80, the handle's floor), so the
+/// next start, and the C++ client, lay it out the same.
+fn store_dragged_heights(
+    ctx: &egui::Context,
+    drag: &mut Option<BTreeMap<String, f32>>,
+    dock: &DockState<Tab>,
+    fitted_to: i32,
+    host: &mut ShellHost<'_>,
+) {
+    let (pressed, released) = ctx.input(|i| (i.pointer.any_pressed(), i.pointer.any_released()));
+    if pressed {
+        *drag = Some(panel_heights(dock));
+    }
+    if !released {
+        return;
+    }
+    let Some(before) = drag.take() else {
+        return;
+    };
+    let after = panel_heights(dock);
+    let layout = layout::build(
+        &host.shell.config,
+        &panels::PanelsWith(&host.shell.config),
+        fitted_to,
+    );
+    let moved: Vec<(String, i32)> = layout
+        .resize_handles()
+        .into_iter()
+        .filter_map(|id| {
+            let (was, now) = (before.get(id)?, after.get(id)?);
+            ((now - was).abs() >= 0.5).then(|| (id.to_string(), (now.round() as i32).max(80)))
+        })
+        .collect();
+    for (id, height) in moved {
+        caspar_panel_ndi::ConfigStore::set(host, &format!("{id}PanelHeight"), &height.to_string());
+    }
+}
+
+/// Each panel's height in the dock, by id.
+fn panel_heights(dock: &DockState<Tab>) -> BTreeMap<String, f32> {
+    dock.iter_leaves()
+        .flat_map(|(_, leaf)| {
+            let height = leaf.rect().height();
+            leaf.tabs().iter().filter_map(move |tab| match tab {
+                Tab::Panel(id) => Some((id.clone(), height)),
+                _ => None,
+            })
+        })
+        .collect()
+}
+
 fn build_dock(config: &Config, height: f32, available_height: i32) -> DockState<Tab> {
-    let layout = layout::build(config, &Panels, available_height);
+    let layout = layout::build(config, &panels::PanelsWith(config), available_height);
     dock::to_dock_state(&dock::plan(&layout, height))
 }
 
@@ -180,8 +241,21 @@ impl CasparApp {
     /// window's screen, then `constrainToScreen`.
     fn rebuild_dock(&mut self, height: f32) {
         self.fitted_to = screen_height(&mut self.screen);
+        let height = self.dock_height.unwrap_or(height);
         self.dock = build_dock(&self.shell.config, height, self.fitted_to);
         self.screen.request();
+    }
+
+    /// Where every panel is on screen, as last drawn: the dock's leaves.
+    /// For tests that check the layout the window shows.
+    pub fn panel_places(&self) -> Vec<(Tab, egui::Rect)> {
+        self.dock
+            .iter_leaves()
+            .flat_map(|(_, leaf)| {
+                let rect = leaf.rect();
+                leaf.tabs().iter().map(move |tab| (tab.clone(), rect))
+            })
+            .collect()
     }
 
     /// Builds the window from `options`.
@@ -259,6 +333,9 @@ impl CasparApp {
             had_focus: true,
             dock,
             status_bar_fit: crate::dock::HeightFit::default(),
+            drag_heights: None,
+            dock_collapsed: Vec::new(),
+            dock_height: None,
             data: MockData::new(),
             started: Instant::now(),
             start_commands: options.start_commands,
@@ -1083,6 +1160,20 @@ impl CasparApp {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(self.fullscreen));
             }
             Effect::RebuildLayout => {
+                // View > Simple Mode is stored, as the C++ menu action stores
+                // it, so the next start (in either client) opens in the mode
+                // it was left in.
+                if command == Command::SimpleMode {
+                    if let Some(services) = &self.services {
+                        services.core.database.update_configuration(
+                            &caspar_db::ConfigurationModel::new(
+                                0,
+                                "SimpleMode",
+                                self.shell.config.get("SimpleMode"),
+                            ),
+                        );
+                    }
+                }
                 let height = ctx.content_rect().height();
                 self.rebuild_dock(height);
             }
@@ -1927,6 +2018,15 @@ impl CasparApp {
                     .inner_margin(4.0),
             )
             .show(ui, |ui| {
+                // The first frame tells how tall the dock really is; the
+                // layout built before it guessed, so it is built again once.
+                let dock_height = ui.available_height();
+                if self.dock_height.is_none() {
+                    self.dock_height = Some(dock_height);
+                    self.dock = build_dock(&self.shell.config, dock_height, self.fitted_to);
+                } else {
+                    self.dock_height = Some(dock_height);
+                }
                 let mut host = ShellHost {
                     shell: &mut self.shell,
                     services: self.services.as_ref(),
@@ -1963,7 +2063,10 @@ impl CasparApp {
                     .show_add_buttons(false)
                     .show_leaf_close_all_buttons(false)
                     .show_leaf_collapse_buttons(false)
-                    .draggable_tabs(true)
+                    // The C++ panels cannot be dragged to another place: the
+                    // layout is Settings > Layout's, and a panel moved here
+                    // would be back where the settings put it next start.
+                    .draggable_tabs(false)
                     .show_inside(ui, &mut viewer);
                 // A QSplitter column is never narrower than its panels (#52).
                 let clock = &viewer.cx.hosted.clock.settings;
@@ -1976,6 +2079,13 @@ impl CasparApp {
                     .then(|| status_bar.wanted_height());
                 self.status_bar_fit
                     .apply(&mut self.dock, "StatusBar", wanted);
+                store_dragged_heights(
+                    ui.ctx(),
+                    &mut self.drag_heights,
+                    &self.dock,
+                    self.fitted_to,
+                    &mut viewer.cx.host,
+                );
                 (
                     std::mem::take(&mut viewer.cx.host.writes),
                     viewer.cx.rebuild_layout,
@@ -2020,7 +2130,21 @@ impl CasparApp {
                     .update_configuration(&caspar_db::ConfigurationModel::new(0, name, value));
             }
         }
-        if rebuild_layout {
+        // A panel collapsed or expanded from its own menu: the dock follows
+        // now (the C++ panel sets its own fixed height), from the settings
+        // as stored, so the next start shows the same.
+        let collapsed = self.hosted.collapsed_panels();
+        let collapse_changed = !self.dock_collapsed.is_empty() && collapsed != self.dock_collapsed;
+        if collapse_changed {
+            for (id, on) in &collapsed {
+                let key = format!("PanelCollapsed_{id}");
+                if (self.shell.config.get(&key) == "true") != *on {
+                    self.shell.config.set(&key, if *on { "true" } else { "" });
+                }
+            }
+        }
+        self.dock_collapsed = collapsed;
+        if rebuild_layout || collapse_changed {
             let height = ctx.content_rect().height();
             self.rebuild_dock(height);
         }

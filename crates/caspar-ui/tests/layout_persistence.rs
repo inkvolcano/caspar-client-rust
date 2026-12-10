@@ -1,0 +1,407 @@
+//! Arrange the panels, quit, start again: the same layout (item 235).
+//!
+//! Everything here goes through the real window ([`CasparApp`] on a database
+//! file, driven with pointer events and menu commands) rather than through
+//! `caspar-settings` or the layout code alone: a panel collapsed from its ≡
+//! menu, a panel dragged taller on its dock separator, View > Simple Mode and
+//! a named layout applied in Settings must all be in the database when the
+//! window closes, written as the C++ client writes them, and must give the
+//! same dock when the window is opened again on that database.
+//!
+//! The same database then opens in the C++ client: tools/layout-carryover
+//! (docs/parity/layout-carryover.md) dumps both clients' layouts and compares
+//! them. `LAYOUT_CARRYOVER_OUT=<dir>` makes these tests leave their
+//! databases there for it.
+
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::Duration;
+
+use caspar_core::client::DatabaseSource;
+use caspar_ui::dock::Tab;
+use caspar_ui::menu::Command;
+use caspar_ui::{CasparApp, Options};
+use eframe::egui::{Pos2, Rect, Vec2};
+use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::Harness;
+
+/// MainWindow.ui's size (`caspar_ui::window::DEFAULT_SIZE`).
+const SIZE: Vec2 = Vec2::new(1460.0, 950.0);
+
+/// One window at a time: the client keeps a few process-wide settings
+/// (meter clip, colours), and `HOME` is the process's.
+static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
+/// A database the C++ client could open, in a temporary home.
+struct Venue {
+    home: tempfile::TempDir,
+}
+
+impl Venue {
+    fn new() -> Self {
+        let home = tempfile::tempdir().expect("a temporary home");
+        std::env::set_var("HOME", home.path());
+        std::env::set_var("USERPROFILE", home.path());
+        for var in ["DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET"] {
+            std::env::remove_var(var);
+        }
+        let venue = Venue { home };
+        let db = caspar_db::Database::open(venue.database()).expect("a database");
+        db.initialize().expect("the database initializes");
+        // What's New would open over the panels ten seconds in.
+        db.update_configuration(&caspar_db::ConfigurationModel::new(
+            0,
+            "HideWhatsNew",
+            "true",
+        ));
+        venue
+    }
+
+    fn database(&self) -> PathBuf {
+        self.home.path().join("Database.s3db")
+    }
+
+    fn config(&self, name: &str) -> String {
+        let db = caspar_db::Database::open(self.database()).expect("the database");
+        db.get_configuration_by_name(name).value
+    }
+
+    fn set(&self, name: &str, value: &str) {
+        let db = caspar_db::Database::open(self.database()).expect("the database");
+        db.update_configuration(&caspar_db::ConfigurationModel::new(0, name, value));
+    }
+
+    fn all_config(&self) -> Vec<(String, String)> {
+        let db = caspar_db::Database::open(self.database()).expect("the database");
+        let mut rows: Vec<(String, String)> = db.get_all_configurations().into_iter().collect();
+        rows.sort();
+        rows
+    }
+
+    /// Leaves the database for tools/layout-carryover when asked to.
+    fn keep(&self, name: &str) {
+        if let Ok(dir) = std::env::var("LAYOUT_CARRYOVER_OUT") {
+            std::fs::create_dir_all(&dir).expect("the output folder");
+            std::fs::copy(
+                self.database(),
+                Path::new(&dir).join(format!("{name}.s3db")),
+            )
+            .expect("the database copied");
+        }
+    }
+
+    fn open(&self) -> Window {
+        let database = self.database();
+        let mut harness = Harness::builder()
+            .with_size(SIZE)
+            .with_max_steps(8)
+            // egui_dock's splitters have no names (the accessibility audits own that).
+            .with_accessibility_check(false)
+            .build_eframe(move |cc| {
+                CasparApp::new(
+                    cc,
+                    Options {
+                        database: Some(DatabaseSource::File(database)),
+                        ..Default::default()
+                    },
+                )
+            });
+        harness.run_steps(3);
+        // Queued menu commands run once the window has been up half a second.
+        std::thread::sleep(Duration::from_millis(550));
+        harness.run_steps(3);
+        Window { harness }
+    }
+}
+
+struct Window {
+    harness: Harness<'static, CasparApp>,
+}
+
+/// What the dock shows: each tab with its place, rounded to whole points.
+type Places = Vec<(String, [i32; 4])>;
+
+fn tab_name(tab: &Tab) -> String {
+    match tab {
+        Tab::Panel(id) => id.clone(),
+        Tab::Rundown => "<rundown>".into(),
+        Tab::SimpleMode => "<simple mode>".into(),
+        Tab::EmptyColumn(name) => format!("<empty {name}>"),
+        Tab::Spacer(_) => "<spacer>".into(),
+    }
+}
+
+impl Window {
+    fn app(&mut self) -> &mut CasparApp {
+        self.harness.state_mut()
+    }
+
+    fn frames(&mut self, n: usize) {
+        self.harness.run_steps(n);
+    }
+
+    fn places(&mut self) -> Places {
+        self.frames(10);
+        let mut places: Places = self
+            .app()
+            .panel_places()
+            .into_iter()
+            .map(|(tab, r)| {
+                (
+                    tab_name(&tab),
+                    [
+                        r.min.x.round() as i32,
+                        r.min.y.round() as i32,
+                        r.width().round() as i32,
+                        r.height().round() as i32,
+                    ],
+                )
+            })
+            .collect();
+        places.sort_by_key(|(_, r)| (r[0], r[1]));
+        places
+    }
+
+    fn rect_of(&mut self, id: &str) -> Rect {
+        self.app()
+            .panel_places()
+            .into_iter()
+            .find(|(tab, _)| matches!(tab, Tab::Panel(p) if p == id))
+            .map(|(_, r)| r)
+            .unwrap_or_else(|| panic!("{id} is not in the dock"))
+    }
+
+    fn command(&mut self, command: Command) {
+        self.app().queue_command(command);
+        self.frames(3);
+    }
+
+    /// The panel's ≡ menu, then the entry.
+    fn panel_menu(&mut self, id: &str, entry: &str) {
+        let panel = self.rect_of(id);
+        let menu = self
+            .harness
+            .query_all_by_label("\u{2261}")
+            .chain(self.harness.query_all_by_label("Menu"))
+            .filter_map(|n| {
+                let r = n.accesskit_node().bounding_box()?;
+                let centre = Pos2::new(((r.x0 + r.x1) / 2.0) as f32, ((r.y0 + r.y1) / 2.0) as f32);
+                panel.contains(centre).then_some(centre)
+            })
+            .next()
+            .unwrap_or_else(|| panic!("{id} has no \u{2261} menu"));
+        self.click_at(menu);
+        self.frames(2);
+        // The entry of the menu just opened: the one nearest its button.
+        let distance = |n: &egui_kittest::Node<'_>| {
+            n.accesskit_node().bounding_box().map_or(f64::MAX, |r| {
+                (r.x0 - f64::from(menu.x)).abs() + (r.y0 - f64::from(menu.y)).abs()
+            })
+        };
+        self.harness
+            .query_all_by_label(entry)
+            .min_by(|a, b| distance(a).total_cmp(&distance(b)))
+            .unwrap_or_else(|| panic!("{id}'s menu has no {entry}"))
+            .click();
+        self.frames(3);
+    }
+
+    fn click_at(&mut self, at: Pos2) {
+        self.harness.hover_at(at);
+        self.frames(1);
+        self.harness.drag_at(at);
+        self.frames(1);
+        self.harness.drop_at(at);
+        self.frames(1);
+    }
+
+    /// Drags the dock separator under `id` down by `by` points.
+    fn drag_bottom_edge(&mut self, id: &str, by: f32) {
+        let panel = self.rect_of(id);
+        let from = Pos2::new(panel.center().x, panel.max.y + 1.0);
+        self.harness.hover_at(from);
+        self.frames(1);
+        self.harness.drag_at(from);
+        self.frames(1);
+        for step in 1..=8 {
+            self.harness
+                .hover_at(from + Vec2::new(0.0, by * step as f32 / 8.0));
+            self.frames(1);
+        }
+        self.harness.drop_at(from + Vec2::new(0.0, by));
+        self.frames(3);
+    }
+
+    /// File > Exit as the client quits: everything stored, the database
+    /// closed.
+    fn quit(mut self) {
+        self.app().shut_down();
+        drop(self);
+    }
+}
+
+#[test]
+fn an_untouched_layout_comes_back_the_same() {
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let venue = Venue::new();
+    let mut window = venue.open();
+    let first = window.places();
+    window.quit();
+    let mut window = venue.open();
+    assert_eq!(window.places(), first);
+    window.quit();
+    venue.keep("untouched");
+}
+
+/// Moving and resizing the window is not stored, in either client: both
+/// open at MainWindow.ui's size (fitted to the screen), and only Settings >
+/// Start in fullscreen survives a restart.
+#[test]
+fn a_session_that_only_resizes_the_window_stores_nothing() {
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let venue = Venue::new();
+    let mut window = venue.open();
+    let first = window.places();
+    window.quit();
+    let before = venue.all_config();
+    let mut window = venue.open();
+    window.harness.set_size(Vec2::new(1200.0, 800.0));
+    window.frames(4);
+    window.harness.set_size(SIZE);
+    window.quit();
+    assert_eq!(venue.all_config(), before);
+    let mut window = venue.open();
+    assert_eq!(window.places(), first);
+    window.quit();
+}
+
+#[test]
+fn panels_collapsed_from_their_menus_come_back_collapsed() {
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let venue = Venue::new();
+    let mut window = venue.open();
+    let open = window.places();
+    window.panel_menu("Library", "Collapse");
+    window.panel_menu("Clock", "Collapse");
+    let collapsed = window.places();
+    assert_ne!(collapsed, open, "collapsing changes the dock at once");
+    window.quit();
+    assert_eq!(venue.config("PanelCollapsed_Library"), "true");
+    assert_eq!(venue.config("PanelCollapsed_Clock"), "true");
+    let mut window = venue.open();
+    assert_eq!(window.places(), collapsed);
+    // Expanded again: PanelHelper::setPanelCollapsed writes "" back.
+    window.panel_menu("Library", "Expand");
+    window.quit();
+    assert_eq!(venue.config("PanelCollapsed_Library"), "");
+    venue.keep("collapsed");
+}
+
+#[test]
+fn a_panel_dragged_taller_comes_back_at_that_height() {
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let venue = Venue::new();
+    assert_eq!(venue.config("PanelSizeMode_Preview"), "resizable");
+    // Preview placed in Settings > Layout on an earlier day, in a column
+    // that fits the screen: in one that does not, both clients shrink every
+    // stored height by the column's share when the layout is built
+    // (`fitPanelHeight`), so a dragged height comes back smaller, the same
+    // in each (tools/layout-carryover checks that case against the C++).
+    venue.set("LayoutPanel1", "AudioLevels,Preview,StatusBar");
+    let mut window = venue.open();
+    let before = window.rect_of("Preview").height();
+    window.drag_bottom_edge("Preview", 60.0);
+    let after = window.rect_of("Preview").height();
+    assert!(after > before + 40.0, "Preview {before} -> {after}");
+    window.quit();
+    let stored = venue.config("PreviewPanelHeight");
+    assert_eq!(stored, format!("{}", after.round() as i32));
+    // Built again from what was stored, as `rebuildLayout` builds it:
+    // `fitPanelHeight` shrinks the column's stored heights by its share of
+    // the screen (1080 here) when they add up to more than it has room for,
+    // the same in the C++ (tools/layout-carryover compares the two).
+    let config: caspar_ui::config::Config = venue.all_config().into_iter().collect();
+    let layout = caspar_ui::layout::build(&config, &caspar_ui::panels::PanelsWith(&config), 1080);
+    let slot = layout
+        .slots()
+        .into_iter()
+        .find(|s| s.id == "Preview")
+        .expect("Preview placed")
+        .clone();
+    let mut window = venue.open();
+    let again = window.places();
+    window.quit();
+    let reopened = again.iter().find(|(id, _)| id == "Preview").unwrap().1[3];
+    let expected = slot.height.expect("a stored height is used");
+    assert!(
+        (reopened - expected).abs() <= 1,
+        "Preview reopened at {reopened}, the layout gives {expected} (stored {stored})"
+    );
+    // And it stays that way from one start to the next.
+    let mut window = venue.open();
+    assert_eq!(window.places(), again);
+    window.quit();
+    venue.keep("dragged");
+}
+
+#[test]
+fn simple_mode_comes_back_on() {
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let venue = Venue::new();
+    let mut window = venue.open();
+    window.command(Command::SimpleMode);
+    let simple = window.places();
+    assert!(simple.iter().any(|(t, _)| t == "<simple mode>"));
+    window.quit();
+    assert_eq!(venue.config("SimpleMode"), "true");
+    let mut window = venue.open();
+    assert_eq!(window.places(), simple);
+    window.command(Command::SimpleMode);
+    window.quit();
+    assert_eq!(venue.config("SimpleMode"), "false");
+}
+
+/// A named layout with four side columns, applied in Settings > Layout.
+#[test]
+fn a_layout_preset_applied_in_settings_comes_back() {
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let venue = Venue::new();
+    {
+        let db = caspar_db::Database::open(venue.database()).expect("the database");
+        db.save_layout_preset("Four columns", "panel", FOUR_COLUMNS);
+    }
+    let mut window = venue.open();
+    let start = window.places();
+    window.command(Command::Settings);
+    for section in ["Panels", "Layout"] {
+        let found = window
+            .harness
+            .query_all_by_label(section)
+            .next()
+            .map(|node| {
+                node.click();
+            });
+        if found.is_some() {
+            window.frames(3);
+        }
+    }
+    // The only saved layout is the one shown (LayoutPresetBar::refresh).
+    window.harness.get_by_label("Apply").click();
+    window.frames(3);
+    window.harness.get_by_label("OK").click();
+    window.frames(6);
+    let four = window.places();
+    assert_ne!(four, start);
+    window.quit();
+    assert_eq!(
+        venue.config("LayoutColumnOrder"),
+        "panel1,panel2,mainwindow,panel3,panel4"
+    );
+    let mut window = venue.open();
+    assert_eq!(window.places(), four);
+    window.quit();
+    venue.keep("four-columns");
+}
+
+/// `LayoutPreset::serialise` of a four-column arrangement.
+const FOUR_COLUMNS: &str = r#"{"LayoutColumnOrder":"panel1,panel2,mainwindow,panel3,panel4","LayoutPanel1":"AudioLevels,Preview","LayoutPanel2":"Library,StatusBar","LayoutPanel3":"Inspector","LayoutPanel4":"ServerStatus,Activity,Clock","PanelCollapsed_Clock":"true","PanelSizeMode_Preview":"resizable","PreviewPanelHeight":"320","ShowEmptyPanels":"false"}"#;

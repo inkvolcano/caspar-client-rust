@@ -61,7 +61,10 @@ fn collect(shape: &Shape, clip: Rect, texts: &mut BTreeMap<String, Vec<Rect>>) {
             // Only what is actually visible: the middle of the text inside
             // its clip, so a line cut by the window's edge does not count at
             // one scale and not the other for a fraction of a point.
-            if !text.is_empty() && clip.contains(rect.center()) {
+            // A text right at its panel's edge (panels drawn at their own
+            // height can overflow it) is left out at every scale: pixel
+            // rounding of the edge moves it in or out.
+            if !text.is_empty() && clip.shrink(3.0).contains(rect.center()) {
                 texts.entry(text).or_default().push(rect);
             }
         }

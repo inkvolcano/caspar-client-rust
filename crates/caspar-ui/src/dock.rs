@@ -79,6 +79,9 @@ pub enum Plan {
 /// registry entry has no default height.
 const NATURAL_HEIGHT: f32 = 150.0;
 
+/// The width of the dock's separators (`Palette::dock_style`).
+pub const SEPARATOR: f32 = 4.0;
+
 fn natural_height(id: &str) -> f32 {
     match id {
         "StatusBar" => 50.0,
@@ -137,6 +140,33 @@ fn stack(items: &[ColumnItem], reference: f32, spacer: &mut usize) -> Plan {
         }
     } else if let Some(owner) = stretch_owner {
         weights[owner] += spare;
+    }
+    // egui_dock takes half a separator from each side of a split, so a panel
+    // given `h` showed `h - 2` (or `h - 4` between two): a stored height did
+    // not come back as itself. The fixed panels get it back from whoever
+    // takes the spare height.
+    let n = weights.len();
+    let flexible: Vec<usize> = if expanding > 0 {
+        (0..n).filter(|&i| parts[i].0.is_none()).collect()
+    } else {
+        stretch_owner.into_iter().collect()
+    };
+    if n > 1 {
+        let mut added = 0.0;
+        for (i, w) in weights.iter_mut().enumerate() {
+            if flexible.contains(&i) {
+                continue;
+            }
+            let sides = if i == 0 || i == n - 1 { 1.0 } else { 2.0 };
+            *w += SEPARATOR / 2.0 * sides;
+            added += SEPARATOR / 2.0 * sides;
+        }
+        if !flexible.is_empty() {
+            let each = added / flexible.len() as f32;
+            for &i in &flexible {
+                weights[i] = (weights[i] - each).max(1.0);
+            }
+        }
     }
     let tabs: Vec<Tab> = parts.into_iter().map(|(_, t)| t).collect();
     if tabs.len() == 1 {
@@ -616,8 +646,9 @@ mod tests {
         else {
             panic!()
         };
-        assert_eq!(column[0].0, 58.0);
-        assert_eq!(column[1].0, 842.0);
+        // Half a separator each, so the Clock is drawn 58 px tall.
+        assert_eq!(column[0].0, 58.0 + SEPARATOR / 2.0);
+        assert_eq!(column[1].0, 842.0 - SEPARATOR / 2.0);
     }
 
     #[test]
@@ -635,8 +666,8 @@ mod tests {
         let Plan::Split { parts: column, .. } = &parts[1].1 else {
             panic!()
         };
-        assert_eq!(column[0].0, 58.0);
-        assert_eq!(column[1].0, 900.0 - 58.0);
+        assert_eq!(column[0].0, 58.0 + SEPARATOR / 2.0);
+        assert_eq!(column[1].0, 900.0 - 58.0 - SEPARATOR / 2.0);
     }
 
     #[test]
