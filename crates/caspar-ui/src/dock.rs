@@ -903,11 +903,13 @@ pub fn to_dock_state(plan: &Plan) -> DockState<Tab> {
     state
 }
 
-/// The narrowest a panel may be. MainWindow.ui gives every panel a 200 px
-/// minimum; LibraryWidget.ui's own is 290 px, which wins.
+/// The narrowest a panel may be: MainWindow.ui gives every panel a 200 px
+/// minimum. LibraryWidget.ui asks for 290 px, but MainWindow's `setupUi`
+/// sets the promoted `widgetLibrary`'s 200 after the Library's own
+/// constructor has applied it, so 200 is what the C++ window keeps (the
+/// four-column preset picture: the Library column is 200 px wide).
 pub fn min_width(tab: &Tab) -> f32 {
     match tab {
-        Tab::Panel(id) if id == "Library" => 290.0,
         Tab::Panel(_) => 200.0,
         Tab::Rundown | Tab::SimpleMode | Tab::EmptyColumn(_) | Tab::Spacer(_) => 0.0,
     }
@@ -940,6 +942,17 @@ fn subtree_min_width(
 /// never squeezes, plus the dock body's 4 px margins.
 pub const CLOCK_SIDE_BY_SIDE_MIN_WIDTH: f32 = 130.0 * 2.0 + 1.0 + 2.0 + 8.0;
 
+/// [`min_width`], with the Clock as wide as its cards need when
+/// `clock_side_by_side` (two clocks, not stacked).
+pub fn column_min_width(tab: &Tab, clock_side_by_side: bool) -> f32 {
+    match tab {
+        Tab::Panel(id) if clock_side_by_side && id == "Clock" => {
+            CLOCK_SIDE_BY_SIDE_MIN_WIDTH.max(min_width(tab))
+        }
+        _ => min_width(tab),
+    }
+}
+
 /// QSplitter never makes a column narrower than its widest panel's minimum.
 /// `egui_dock` has no minimum, so after each frame every side-by-side split's
 /// fraction is pulled back into the range that keeps both sides at their
@@ -952,12 +965,7 @@ pub fn enforce_min_widths(state: &mut DockState<Tab>) {
 /// [`enforce_min_widths`], with the Clock as wide as its cards need when
 /// `clock_side_by_side` (two clocks, not stacked).
 pub fn enforce_min_widths_with(state: &mut DockState<Tab>, clock_side_by_side: bool) {
-    let min_width = |tab: &Tab| match tab {
-        Tab::Panel(id) if clock_side_by_side && id == "Clock" => {
-            CLOCK_SIDE_BY_SIDE_MIN_WIDTH.max(min_width(tab))
-        }
-        _ => min_width(tab),
-    };
+    let min_width = |tab: &Tab| column_min_width(tab, clock_side_by_side);
     let tree = state.main_surface_mut();
     for index in 0..tree.len() {
         let node = NodeIndex(index);
@@ -1040,6 +1048,151 @@ impl HeightFit {
             split.fraction - delta
         };
         split.fraction = fraction.clamp(0.02, 0.98);
+    }
+}
+
+/// The widths of the window's columns, as `MainWindow::setupUiLayout`'s
+/// `splitterVertical` sizes them.
+///
+/// The original hands the splitter 1038 for the main column and 200 for each
+/// side column (`200 * n` for a column spanning n), then gives only the main
+/// column a stretch factor. With a stretch factor set, `QSplitter` lays a
+/// column without one at its requested width (never under its minimum, the
+/// widest panel's) and the main column takes whatever is left, now and on
+/// every later window resize. The requested sizes are not shares of the
+/// width, which is how [`plan`]'s weights alone would read them: with four
+/// columns in a 1460 px window that would shrink the side columns to 178 px
+/// and leave the rundown 925 px, where the original keeps them at their 200
+/// (wider where a column's panels need more, as two clocks side by side do)
+/// and the rundown gets the rest.
+///
+/// `egui_dock` only knows fractions, so after each frame [`ColumnWidthFit::apply`]
+/// turns the pixel widths into fractions: the requested ones on the first
+/// frame the dock has a size, and on a window resize the side columns' widths
+/// as they were (an operator may have dragged them), with the difference
+/// going to the main column. Between resizes the fractions are left alone,
+/// so dragging a separator works as before. Without a stretching column (a
+/// layout with no main column) Qt shares out by the requested sizes, which
+/// the weights already do.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ColumnWidthFit {
+    /// Requested width and whether it stretches, per column, left to right.
+    columns: Vec<(f32, bool)>,
+    /// The dock width the fractions were last set for.
+    fitted: Option<f32>,
+    /// Each column's width at that dock width.
+    widths: Vec<f32>,
+}
+
+impl ColumnWidthFit {
+    /// The columns of `layout`, not yet fitted.
+    pub fn new(layout: &Layout) -> ColumnWidthFit {
+        ColumnWidthFit {
+            columns: layout
+                .columns
+                .iter()
+                .map(|c| (c.width as f32, c.stretch))
+                .collect(),
+            fitted: None,
+            widths: Vec::new(),
+        }
+    }
+
+    /// Fits the column splits of `state` (laid out at least once) with
+    /// separators `separator` px wide. Returns true when a fraction changed;
+    /// the new widths show on the next frame.
+    pub fn apply(
+        &mut self,
+        state: &mut DockState<Tab>,
+        separator: f32,
+        min_width: &dyn Fn(&Tab) -> f32,
+    ) -> bool {
+        let n = self.columns.len();
+        if n < 2 || !self.columns.iter().any(|(_, stretch)| *stretch) {
+            return false;
+        }
+        let tree = state.main_surface_mut();
+        // `place` lays the columns as a chain: each split's left side is a
+        // column, its right side the rest. A tab dragged out of place breaks
+        // the chain; then the operator's arrangement is left as it is.
+        let mut splits = Vec::with_capacity(n - 1);
+        let mut node = NodeIndex::root();
+        for _ in 0..n - 1 {
+            if node.0 >= tree.len() || !matches!(tree[node], Node::Horizontal(_)) {
+                return false;
+            }
+            splits.push(node);
+            node = node.right();
+        }
+        if node.0 >= tree.len() {
+            return false;
+        }
+        let mut column_nodes: Vec<NodeIndex> = splits.iter().map(|s| s.left()).collect();
+        column_nodes.push(node);
+        let Some(total) = tree[NodeIndex::root()].rect().map(|r| r.width()) else {
+            return false;
+        };
+        if !total.is_finite() || total <= 0.0 {
+            return false;
+        }
+        let measured: Option<Vec<f32>> = column_nodes
+            .iter()
+            .map(|&c| tree[c].rect().map(|r| r.width()).filter(|w| w.is_finite()))
+            .collect();
+        let wanted: Vec<f32> = match self.fitted {
+            // Not resized: remember the widths, dragged ones included.
+            Some(fitted) if (fitted - total).abs() < 0.5 => {
+                if let Some(measured) = measured {
+                    self.widths = measured;
+                }
+                return false;
+            }
+            // A resize: the side columns keep the widths they had before it
+            // (this frame's are already stretched by the old fractions).
+            Some(_) if self.widths.len() == n => self.widths.clone(),
+            Some(_) => match measured {
+                Some(measured) => measured,
+                None => return false,
+            },
+            // First fit: what the original asks for, at least the minimum.
+            None => self
+                .columns
+                .iter()
+                .zip(&column_nodes)
+                .map(|((w, _), &c)| w.max(subtree_min_width(tree, c, min_width)))
+                .collect(),
+        };
+        let stretching = self.columns.iter().filter(|(_, s)| *s).count() as f32;
+        let fixed: f32 = wanted
+            .iter()
+            .zip(&self.columns)
+            .filter(|(_, (_, s))| !*s)
+            .map(|(w, _)| *w)
+            .sum();
+        let room = total - separator * (n - 1) as f32;
+        let share = ((room - fixed) / stretching).max(0.0);
+        let widths: Vec<f32> = wanted
+            .iter()
+            .zip(&self.columns)
+            .map(|(w, (_, s))| if *s { share } else { *w })
+            .collect();
+        let mut changed = false;
+        for (k, &split) in splits.iter().enumerate() {
+            let rest: f32 = widths[k..].iter().sum::<f32>() + separator * (n - 1 - k) as f32;
+            if rest <= 0.0 {
+                continue;
+            }
+            let fraction = ((widths[k] + separator / 2.0) / rest).clamp(0.0, 1.0);
+            if let Node::Horizontal(s) = &mut tree[split] {
+                if (s.fraction - fraction).abs() > f32::EPSILON {
+                    s.fraction = fraction;
+                    changed = true;
+                }
+            }
+        }
+        self.fitted = Some(total);
+        self.widths = widths;
+        changed
     }
 }
 
@@ -1208,6 +1361,149 @@ mod tests {
         assert!(tabs.iter().any(|t| matches!(t, Tab::Spacer(_))));
     }
 
+    /// Sets every node's rect from `rect` and the split fractions, as
+    /// egui_dock lays them out: the separator centred on the fraction.
+    fn lay_out(state: &mut DockState<Tab>, node: NodeIndex, rect: eframe::egui::Rect, sep: f32) {
+        let tree = state.main_surface_mut();
+        if node.0 >= tree.len() {
+            return;
+        }
+        tree[node].set_rect(rect);
+        let (left, right) = match &tree[node] {
+            Node::Horizontal(split) => {
+                let mid = rect.left() + rect.width() * split.fraction;
+                let mut l = rect;
+                l.set_right(mid - sep / 2.0);
+                let mut r = rect;
+                r.set_left(mid + sep / 2.0);
+                (l, r)
+            }
+            Node::Vertical(split) => {
+                let mid = rect.top() + rect.height() * split.fraction;
+                let mut l = rect;
+                l.set_bottom(mid - sep / 2.0);
+                let mut r = rect;
+                r.set_top(mid + sep / 2.0);
+                (l, r)
+            }
+            _ => return,
+        };
+        lay_out(state, node.left(), left, sep);
+        lay_out(state, node.right(), right, sep);
+    }
+
+    fn column_widths(state: &DockState<Tab>, n: usize) -> Vec<f32> {
+        let tree = state.main_surface();
+        let mut node = NodeIndex::root();
+        let mut widths = Vec::new();
+        for _ in 0..n - 1 {
+            widths.push(tree[node.left()].rect().unwrap().width());
+            node = node.right();
+        }
+        widths.push(tree[node].rect().unwrap().width());
+        widths
+    }
+
+    fn four_columns() -> Layout {
+        let mut config = Config::schema_defaults();
+        for (k, v) in [
+            ("LayoutColumnOrder", "panel1,mainwindow,panel2,panel3"),
+            ("LayoutPanel3", "Live,Performance,Clock"),
+        ] {
+            config.set(k, v);
+        }
+        layout::build(&config, &AllPanels, 0)
+    }
+
+    fn window(width: f32) -> eframe::egui::Rect {
+        eframe::egui::Rect::from_min_size(
+            eframe::egui::Pos2::ZERO,
+            eframe::egui::vec2(width, 900.0),
+        )
+    }
+
+    #[test]
+    fn side_columns_keep_their_width_and_the_rundown_takes_the_rest() {
+        // MainWindow::setupUiLayout: sizes 200, 1038, 200, 200 with only the
+        // main column stretching; in the 1460 px window (1452 px of dock)
+        // that is 200 px per side column, not 1452 * 200 / 1638 = 177.
+        let layout = four_columns();
+        assert_eq!(layout.columns.len(), 4);
+        let mut state = to_dock_state(&plan(&layout, 900.0));
+        let mut fit = ColumnWidthFit::new(&layout);
+        const SEP: f32 = 4.0;
+        // Not laid out yet: nothing to fit against.
+        assert!(!fit.apply(&mut state, SEP, &min_width));
+        lay_out(&mut state, NodeIndex::root(), window(1452.0), SEP);
+        let before = column_widths(&state, 4);
+        assert!(before[0] < 190.0, "weights alone: {before:?}");
+        assert!(fit.apply(&mut state, SEP, &min_width));
+        lay_out(&mut state, NodeIndex::root(), window(1452.0), SEP);
+        let widths = column_widths(&state, 4);
+        let main = 1452.0 - 3.0 * SEP - 600.0;
+        for (got, want) in widths.iter().zip([200.0, main, 200.0, 200.0]) {
+            assert!((got - want).abs() < 0.01, "{widths:?}");
+        }
+        // Same size again: left alone.
+        assert!(!fit.apply(&mut state, SEP, &min_width));
+
+        // The operator drags the last column wider ...
+        if let Node::Horizontal(split) =
+            &mut state.main_surface_mut()[NodeIndex::root().right().right()]
+        {
+            split.fraction = 0.3;
+        }
+        lay_out(&mut state, NodeIndex::root(), window(1452.0), SEP);
+        assert!(!fit.apply(&mut state, SEP, &min_width));
+        let dragged = column_widths(&state, 4);
+        // ... then the window grows by 200 px: only the rundown grows.
+        lay_out(&mut state, NodeIndex::root(), window(1652.0), SEP);
+        assert!(fit.apply(&mut state, SEP, &min_width));
+        lay_out(&mut state, NodeIndex::root(), window(1652.0), SEP);
+        let grown = column_widths(&state, 4);
+        for i in [0, 2, 3] {
+            assert!(
+                (grown[i] - dragged[i]).abs() < 0.01,
+                "{dragged:?} -> {grown:?}"
+            );
+        }
+        assert!(
+            (grown[1] - dragged[1] - 200.0).abs() < 0.01,
+            "{dragged:?} -> {grown:?}"
+        );
+    }
+
+    #[test]
+    fn a_side_column_is_at_least_its_panels_minimum() {
+        let layout = four_columns();
+        let mut state = to_dock_state(&plan(&layout, 900.0));
+        let mut fit = ColumnWidthFit::new(&layout);
+        lay_out(&mut state, NodeIndex::root(), window(1452.0), 4.0);
+        // Two clocks side by side need 271 px.
+        let min = |tab: &Tab| column_min_width(tab, true);
+        assert!(fit.apply(&mut state, 4.0, &min));
+        lay_out(&mut state, NodeIndex::root(), window(1452.0), 4.0);
+        let widths = column_widths(&state, 4);
+        assert!(
+            (widths[3] - CLOCK_SIDE_BY_SIDE_MIN_WIDTH).abs() < 0.01,
+            "{widths:?}"
+        );
+        assert!((widths[0] - 200.0).abs() < 0.01, "{widths:?}");
+    }
+
+    #[test]
+    fn a_tab_dragged_out_of_the_columns_is_left_alone() {
+        let layout = four_columns();
+        let mut state = to_dock_state(&plan(&layout, 900.0));
+        let mut fit = ColumnWidthFit::new(&layout);
+        // A single leaf where the column chain was.
+        let mut other = DockState::new(vec![Tab::Rundown]);
+        lay_out(&mut other, NodeIndex::root(), window(1452.0), 4.0);
+        assert!(!fit.apply(&mut other, 4.0, &min_width));
+        lay_out(&mut state, NodeIndex::root(), window(1452.0), 4.0);
+        assert!(fit.apply(&mut state, 4.0, &min_width));
+    }
+
     // difference: ui/no-panelresizehandle
     #[test]
     fn side_columns_keep_their_panel_minimums() {
@@ -1239,8 +1535,8 @@ mod tests {
             Node::Horizontal(split) => split.fraction,
             _ => unreachable!(),
         };
-        // Library: at least 290 of 1000 px.
-        assert_eq!(fraction(&state, NodeIndex::root()), 0.29);
+        // Library: at least 200 of 1000 px.
+        assert_eq!(fraction(&state, NodeIndex::root()), 0.2);
         // Duration on the right: at least 200 of 900 px.
         assert!((fraction(&state, main) - (1.0 - 200.0 / 900.0)).abs() < 1e-6);
     }

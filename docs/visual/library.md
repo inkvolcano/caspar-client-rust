@@ -31,7 +31,7 @@ RUST_ONLY=1 tests/visual/library/run.sh /tmp/casparcg-client   # Rust side only,
   the shell's dock style, theme colours from `host::library_style`, the ≡
   menu in the tab bar) and the Action panel as `HostedAction` does, then
   saves egui's own screenshot.
-- **Size:** 290 x 640, the Library column's minimum width.
+- **Size:** 290 x 640, LibraryWidget.ui's own minimum width (in the window MainWindow.ui overrides it to 200, item 226).
 - **States:** every tool box page open (Tools, Audio, Images, Templates,
   Videos, Stored Data, Presets), a filter applied ("clip"), the device filter
   on one server, a selected row, and the Action panel empty and with the

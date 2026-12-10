@@ -55,6 +55,7 @@ Pictures: [Flat window](window-chrome/Flat-window.png),
 [Curve menus](window-chrome/Curve-menus.png),
 [Light menus](window-chrome/Light-menus.png),
 [four-column preset](window-chrome/Flat-preset-four-columns.png),
+[four-column preset, Curve](window-chrome/Curve-preset-four-columns.png),
 [reordered columns, Library collapsed](window-chrome/Flat-preset-reordered.png),
 [Library spanning two columns](window-chrome/Flat-preset-span.png),
 [Simple Mode, Flat](window-chrome/Flat-simple-mode.png),
@@ -101,12 +102,21 @@ they are listed rather than fixed here.
    hide a leaf's tab bar (`set_tab_bar_hidden`), but the header colours of
    Settings > Appearance are painted on that tab today, so they would have to
    move into those panels first.
-3. **Curve and Light frame each panel.** The C++ panes have a 1 px border box
-   (`QTabWidget::pane`) and Curve/Light's tabs are raised with rounded tops;
-   the Rust tabs are flat and the panes unframed.
-4. **Column widths of extra columns.** With four columns the C++ client gives
-   the side columns more room and the rundown less than the Rust window does
-   (four-column preset picture).
+3. ~~**Curve and Light frame each panel.**~~ Done (item 225):
+   `theme::PaneFrame` reads `QTabWidget::pane` and `QTabBar::tab` from the
+   theme's sheet; Curve and Light now box each panel 1 px with 2 px corners
+   and draw the dock tabs boxed with rounded tops and the sheet's 20 px
+   padding either side of the title. The tab fill is the gradient's middle
+   colour (egui_dock fills tabs flat). Flat is unchanged: its pane border is
+   transparent.
+4. ~~**Column widths of extra columns.**~~ Done (item 226): the side
+   columns keep their requested 200 px (`200 * n` when spanning, more where
+   a column's panels need it, two clocks side by side 271 px) and only the
+   main column takes up the rest, as `splitterVertical`'s stretch factors do,
+   also when the window is resized (`dock::ColumnFit`). The Library column
+   is 200 px, not 290: MainWindow.ui sets the promoted `widgetLibrary`'s
+   200 px minimum after LibraryWidget.ui's own 290 px. Column edges now
+   match the C++ pictures within 2 px.
 5. **Rundown > Allow Remote Triggering was not ticked after opening a rundown
    that allows it.** Fixed: the tab's player took the rundown's effects first
    and the window dropped this one (`hosted.rs` now hands it back).
