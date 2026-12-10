@@ -343,8 +343,32 @@ impl ShellHost<'_> {
             .is_some_and(|s| s.iter().any(|n| n == server))
     }
 
-    /// Drops timed locks that ran out, and their entry in the lock list.
+    /// With a database, redraws the shell's lock list (the lock border)
+    /// from the device manager, which owns the locks and ends timed ones.
+    pub fn sync_locks(&mut self) {
+        let Some(services) = self.services else {
+            return;
+        };
+        let devices = &services.core.devices;
+        let mut locked: BTreeMap<i32, Vec<String>> = BTreeMap::new();
+        for channel in devices.global_locked_channels() {
+            locked.entry(channel).or_default().push(ALL.to_string());
+        }
+        for server in &self.servers {
+            for channel in devices.locked_channels(&server.name) {
+                locked.entry(channel).or_default().push(server.name.clone());
+            }
+        }
+        self.shell.locked = locked;
+    }
+
+    /// Drops timed locks that ran out, and their entry in the lock list
+    /// (without a database; with one the device manager ends them).
     pub fn expire_timed_locks(&mut self) {
+        if self.services.is_some() {
+            self.sync_locks();
+            return;
+        }
         let now = self.now_ms();
         let gone: Vec<(String, i32)> = self
             .timed_locks
@@ -381,29 +405,53 @@ impl ServerStatusHost for ShellHost<'_> {
     fn servers(&self) -> Vec<ServerInfo> {
         self.servers.clone()
     }
+    // With a database the device manager owns the locks (the ones playout
+    // obeys); the shell's lock list is only redrawn from it each frame
+    // (`sync_locks`). Without one, the shell keeps them itself.
     fn is_channel_locked(&self, server: &str, channel: i32) -> bool {
-        self.has_lock(server, channel) || self.has_lock(ALL, channel)
+        match self.services {
+            Some(services) => services.core.devices.is_channel_locked(server, channel),
+            None => self.has_lock(server, channel) || self.has_lock(ALL, channel),
+        }
     }
     fn is_timed_lock(&self, server: &str, channel: i32) -> bool {
-        self.timed_locks
-            .get(&(server.to_string(), channel))
-            .is_some_and(|&until| until > ShellHost::now_ms(self))
+        match self.services {
+            Some(services) => services.core.devices.is_timed_lock(server, channel),
+            None => self
+                .timed_locks
+                .get(&(server.to_string(), channel))
+                .is_some_and(|&until| until > ShellHost::now_ms(self)),
+        }
     }
     fn remaining_lock_seconds(&self, server: &str, channel: i32) -> i32 {
-        self.timed_locks
-            .get(&(server.to_string(), channel))
-            .map_or(0, |&until| {
-                ((until - ShellHost::now_ms(self)) / 1000).max(0) as i32
-            })
+        match self.services {
+            Some(services) => services
+                .core
+                .devices
+                .remaining_lock_seconds(server, channel),
+            None => self
+                .timed_locks
+                .get(&(server.to_string(), channel))
+                .map_or(0, |&until| {
+                    ((until - ShellHost::now_ms(self)) / 1000).max(0) as i32
+                }),
+        }
     }
     fn is_global_locked(&self, channel: i32) -> bool {
-        self.has_lock(ALL, channel)
+        match self.services {
+            Some(services) => services
+                .core
+                .devices
+                .global_locked_channels()
+                .contains(&channel),
+            None => self.has_lock(ALL, channel),
+        }
     }
-    // With a database the device manager keeps the locks that playout
-    // obeys; the shell keeps its own copy for the lock border.
     fn toggle_channel_lock(&mut self, server: &str, channel: i32) {
         if let Some(services) = self.services {
             services.core.devices.toggle_channel_lock(server, channel);
+            self.sync_locks();
+            return;
         }
         let on = !self.has_lock(server, channel);
         self.timed_locks.remove(&(server.to_string(), channel));
@@ -415,6 +463,8 @@ impl ServerStatusHost for ShellHost<'_> {
                 .core
                 .devices
                 .set_timed_channel_lock(server, channel, seconds);
+            self.sync_locks();
+            return;
         }
         let until = ShellHost::now_ms(self) + i64::from(seconds) * 1000;
         self.timed_locks
@@ -424,6 +474,8 @@ impl ServerStatusHost for ShellHost<'_> {
     fn toggle_global_channel_lock(&mut self, channel: i32) {
         if let Some(services) = self.services {
             services.core.devices.toggle_global_channel_lock(channel);
+            self.sync_locks();
+            return;
         }
         let on = !self.has_lock(ALL, channel);
         self.set_lock(ALL, channel, on);
@@ -657,6 +709,12 @@ mod tests {
         h.services = Some(&services);
         h.toggle_global_channel_lock(3);
         assert!(h.is_global_locked(3));
+        assert!(services.core.devices.global_locked_channels().contains(&3));
+        // The lock playout obeys is the device manager's; the border follows it.
+        assert_eq!(h.shell.locked.get(&3), Some(&vec![ALL.to_string()]));
+        services.core.devices.toggle_global_channel_lock(3);
+        h.sync_locks();
+        assert!(h.shell.locked.is_empty());
         // No servers in a new database: connecting one that does not exist
         // is a no-op, not a status-bar note.
         h.connect("Nowhere");

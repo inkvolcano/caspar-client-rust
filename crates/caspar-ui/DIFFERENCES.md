@@ -60,8 +60,9 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
 - **Server Status's process control, sheet cache, relay and release checks
   are empty** in the shell host until those services are wired in, and its
   per-server listing refresh says so in the status bar. Connect, Disconnect
-  and the channel locks go to the device manager when a database is open;
-  the window keeps a copy of the locks for the lock border.
+  and the channel locks belong to the device manager when a database is open
+  (the lock border is redrawn from it each frame); without one the window
+  keeps them.
 ## Settings and the running client (`src/services.rs`, `src/settings_host.rs`)
 
 - **Settings is caspar-panel-settings' dialog on the real database.** `DbBackend` is its
