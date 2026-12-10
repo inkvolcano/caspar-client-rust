@@ -674,6 +674,13 @@ fn rundown_tab_keys_cycle_the_tabs() {
     assert!(w.ctx().text_edit_focused());
     w.press("Ctrl+]");
     assert_eq!(w.active_tab(), next, "Ctrl+] from the Library's filter");
+    // QStackedLayout moves the focus only when it was on the old page: the
+    // filter keeps it (deep review of #436).
+    w.frames(2);
+    assert!(
+        w.ctx().text_edit_focused(),
+        "the Library's filter kept the focus"
+    );
 }
 
 #[test]

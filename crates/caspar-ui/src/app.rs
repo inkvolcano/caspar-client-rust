@@ -1312,6 +1312,26 @@ impl CasparApp {
         }
     }
 
+    /// Ctrl+] / Ctrl+[ (`Qt::ApplicationShortcut`, so from any widget).
+    /// `QStackedLayout::setCurrentIndex` moves the focus to the new page only
+    /// when it was on the old one (`focusWasOnOldPage`): a field outside the
+    /// rundown keeps it.
+    fn cycle_rundown_tab(&mut self, ctx: &egui::Context, forward: bool) {
+        let old = self.hosted.rundown_vm_mut().active_tab();
+        let focused = ctx.memory(|m| m.focused());
+        let was_on_old_page = old.is_some_and(|tab| {
+            focused
+                == Some(caspar_panel_rundown::panel::tree_focus_id(
+                    caspar_panel_rundown::model::TabId(tab.0),
+                ))
+        });
+        let vm = self.hosted.rundown_vm_mut();
+        vm.cycle_tab(forward);
+        if !was_on_old_page {
+            vm.take_focus();
+        }
+    }
+
     /// `App::logic`: before each frame, and the only thing eframe runs while
     /// the window is minimized or hidden. What the frame would otherwise do
     /// for playout runs here then ([`Self::hidden_pass`]).
@@ -2055,11 +2075,11 @@ impl CasparApp {
                 shortcuts::Effect::Run {
                     action: Action::NextRundownTab,
                     ..
-                } => self.hosted.rundown_vm_mut().cycle_tab(true),
+                } => self.cycle_rundown_tab(ctx, true),
                 shortcuts::Effect::Run {
                     action: Action::PreviousRundownTab,
                     ..
-                } => self.hosted.rundown_vm_mut().cycle_tab(false),
+                } => self.cycle_rundown_tab(ctx, false),
                 // `RundownWidget::showSearch`: the window took Ctrl+F, so the
                 // rundown's search field is focused from here.
                 shortcuts::Effect::Run {
