@@ -2,8 +2,8 @@
 //! order, shows the ones the selected item uses, and delivers events between
 //! the sections and the rest of the client.
 
-use crate::deps::{InspectorEvent, InspectorHost, ItemKind, LibraryItem};
 use crate::form::{specs, FormSection};
+use crate::host::{InspectorEvent, InspectorHost, ItemKind, LibraryItem};
 use crate::invoke::InvokeSection;
 use crate::output::OutputSection;
 use crate::section::{Ctx, Section, Selection};

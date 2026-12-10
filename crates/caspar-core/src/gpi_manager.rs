@@ -3,7 +3,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use crate::deps::{GpiDevice, Store};
+use crate::interfaces::{GpiDevice, Store};
 use crate::sync::lock;
 use qtcompat::to_int_or_zero as to_int;
 

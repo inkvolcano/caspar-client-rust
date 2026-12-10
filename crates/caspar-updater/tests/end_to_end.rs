@@ -39,7 +39,7 @@ use std::sync::{Arc, Mutex};
 
 use caspar_common::client_release as cr;
 use caspar_updater::client_update::{ClientUpdater, UpdaterEnv};
-use caspar_updater::deps::Settings;
+use caspar_updater::host::Settings;
 use caspar_updater::http::ReqwestHttp;
 use release_server::{sha256sums, Asset, Release, ReleaseServer, Serve, TOKEN};
 
@@ -739,7 +739,7 @@ mod windows_case {
         let mut archive = zip::ZipArchive::new(std::io::Cursor::new(zip)).unwrap();
         for i in 0..archive.len() {
             let mut file = archive.by_index(i).unwrap();
-            if file.name().replace('\\', "/").ends_with(suffix) {
+            if file.name().unwrap().replace('\\', "/").ends_with(suffix) {
                 let mut out = Vec::new();
                 std::io::Read::read_to_end(&mut file, &mut out).unwrap();
                 return out;

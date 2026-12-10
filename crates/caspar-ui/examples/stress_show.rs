@@ -222,7 +222,7 @@ impl Opener {
             return;
         }
         if !self.empty_closed && self.pending.len() + 1 == stress::TABS {
-            let model = &mut app.hosted_mut().rundown.model;
+            let model = &mut app.hosted().rundown.model;
             if model.tab_ids().len() < 2 {
                 ctx.request_repaint();
                 return;
@@ -237,7 +237,7 @@ impl Opener {
             ctx.request_repaint();
             return;
         }
-        let model = &mut app.hosted_mut().rundown.model;
+        let model = &mut app.hosted().rundown.model;
         let full = model
             .tab_ids()
             .into_iter()
@@ -451,7 +451,7 @@ impl Stress {
 
     fn library_clips(&mut self) -> usize {
         use caspar_ui::hosted::Library;
-        match &mut self.app.hosted_mut().library {
+        match &mut self.app.hosted().library {
             Library::Db { panel, .. } => {
                 use caspar_panel_library::Page;
                 [Page::Audio, Page::Still, Page::Movie]
@@ -599,7 +599,7 @@ impl Stress {
         self.phase = self.phase.next();
         self.phase_started = Instant::now();
         if self.phase == Phase::Keys {
-            if let Some(tab) = self.app.hosted_mut().rundown.model.active_tab() {
+            if let Some(tab) = self.app.hosted().rundown.model.active_tab() {
                 ctx.memory_mut(|m| m.request_focus(egui::Id::NULL.with(("rundown-tree", tab.0))));
             }
         }
@@ -647,7 +647,7 @@ impl Stress {
                 use caspar_ui::hosted::Library;
                 self.filter_on = !self.filter_on;
                 let text = if self.filter_on { "OPENER" } else { "" };
-                if let Library::Db { panel, .. } = &mut self.app.hosted_mut().library {
+                if let Library::Db { panel, .. } = &mut self.app.hosted().library {
                     panel.set_filter_text(text);
                     panel.filter_library();
                 }
@@ -655,7 +655,7 @@ impl Stress {
             Phase::Tabs => {
                 // A click on the next tab, as the panel hands it on.
                 use caspar_panel_rundown::RundownViewModel;
-                let model = &mut self.app.hosted_mut().rundown.model;
+                let model = &mut self.app.hosted().rundown.model;
                 let pane = &model.view().panes[0];
                 let next = (pane.current + 1) % pane.tabs.len();
                 model.apply(caspar_panel_rundown::model::RundownAction::SelectTab {
@@ -666,7 +666,7 @@ impl Stress {
             Phase::Collapse => {
                 self.collapsed = !self.collapsed;
                 let expanded = !self.collapsed;
-                self.app.hosted_mut().rundown.model.edit(|r| {
+                self.app.hosted().rundown.model.edit(|r| {
                     for i in [0usize, 3, 50] {
                         if let Some(&id) = r.tree().top_level().get(i) {
                             r.set_expanded(id, expanded);
@@ -738,7 +738,7 @@ impl eframe::App for Stress {
         self.measured.frames += 1;
         let current = self
             .app
-            .hosted_mut()
+            .hosted()
             .rundown
             .model
             .rundown()

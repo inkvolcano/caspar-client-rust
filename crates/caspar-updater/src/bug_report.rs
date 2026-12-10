@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use chrono::{Local, NaiveDateTime};
 
-use crate::deps::{ClientFacts, Devices};
+use crate::host::{ClientFacts, Devices};
 use crate::platform;
 use caspar_common::bug_report_rules as rules;
 

@@ -93,6 +93,11 @@ behind it are checked through their own examples. Each panel crate has one
 `-ndi`, `caspar-ops`, `caspar-sheets`, `caspar-preview`, `caspar-screens`,
 `caspar-updater`); screenshot them the same way.
 
+For the status panels there is a scripted comparison with the C++ client:
+`tests/visual/status/run.sh ../casparcg-client` renders each fixture with
+both and writes side-by-side and difference images (see
+[visual/status.md](visual/status.md)). Run it before and after.
+
 Look in particular at:
 
 - tab bars and the dock (tab height, selected-tab colour, the drop overlay

@@ -9,6 +9,7 @@
 
 pub mod animation;
 pub mod format;
+pub mod icons;
 pub mod keys;
 pub mod markers;
 pub mod menus;

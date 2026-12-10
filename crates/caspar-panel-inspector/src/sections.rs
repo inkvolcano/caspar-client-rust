@@ -1,7 +1,7 @@
 //! The sections with logic of their own: metadata, simple mode, embedded
 //! transform, gateway, group, HTTP GET/POST and NDI input.
 
-use crate::deps::{
+use crate::host::{
     rundown_type, watch_folder_rules, InspectorEvent, ItemId, ItemKind, KeyValue, LibraryItem,
     ListKind, MediaInfo, Pending, TransformAnchor, TransformClip, TransformCrop, TransformData,
     TransformEntrance, TransformFill, Value,
@@ -64,6 +64,8 @@ pub struct MetadataSection {
     note: String,
     fire_at: String,
     fire_at_invalid: bool,
+    /// The stored Fire at value last copied into `fire_at`.
+    fire_at_shown: Option<String>,
     reference: Option<String>,
     reference_texture: Option<egui::TextureHandle>,
     capturing: bool,
@@ -133,8 +135,14 @@ impl MetadataSection {
 
     fn show_note(&mut self, cx: &Ctx) {
         if let Some(item) = cx.alive(self.item) {
-            self.fire_at_invalid = false;
-            self.fire_at = cx.get(item, "fireAt").as_text();
+            // Reload Fire at only when the stored value changes (selection, undo), so a
+            // time being typed is not wiped by this per-frame refresh.
+            let fire_at = cx.get(item, "fireAt").as_text();
+            if self.fire_at_shown.as_deref() != Some(fire_at.as_str()) {
+                self.fire_at_invalid = false;
+                self.fire_at = fire_at.clone();
+                self.fire_at_shown = Some(fire_at);
+            }
             let note = cx.get(item, "note").as_text();
             // Set only when it differs, so typing is never interrupted by its own echo.
             if self.note != note {
@@ -184,6 +192,7 @@ impl Section for MetadataSection {
         self.item = Some(sel.item);
         self.reference = None;
         self.note.clear();
+        self.fire_at_shown = None;
         self.show_note(cx);
     }
 
@@ -1403,7 +1412,8 @@ impl Section for GroupSection {
                 if section::check(ui, &mut self.auto_loop, "", true) {
                     cx.set(item, "autoLoop", Value::Bool(self.auto_loop));
                 }
-                let rest = layout.field_w - ui.spacing().icon_width - ui.spacing().item_spacing.x;
+                // What the tick box really took (it is at least the field's height).
+                let rest = ui.available_width();
                 if section::field_of_width(ui, rest, |ui| section::spin(ui, &mut self.auto_loop_delay, 1, 3600, " sec", true)) {
                     cx.set(item, "autoLoopDelay", Value::Int(self.auto_loop_delay));
                 }
@@ -2166,10 +2176,17 @@ impl Section for NdiInputSection {
             }
         }
         let item = cx.alive(self.item);
-        egui::Grid::new("inspector-ndi").num_columns(3).show(ui, |ui| {
+        // Two columns, "frm" beside its spin box: a third column after the
+        // full-width combo boxes made the grid wider each frame.
+        egui::Grid::new("inspector-ndi").num_columns(2).show(ui, |ui| {
             ui.label("Source");
             ui.horizontal(|ui| {
-                let r = section::line_edit(ui, &mut self.source, true, None, "MACHINE (Source)").on_hover_text(
+                // Room is left for the list and Find buttons, so the row
+                // never pushes the grid wider than the panel.
+                let r = section::leaving(ui, 80.0, |ui| {
+                    section::line_edit(ui, &mut self.source, true, None, "MACHINE (Source)")
+                })
+                .on_hover_text(
                     "The NDI source to play, as the server lists it: MACHINE (Source).\nPick one the server found, or type a name for a source that is not up yet.",
                 );
                 // A typed name is taken when the field is left or Enter is pressed,
@@ -2193,7 +2210,6 @@ impl Section for NdiInputSection {
                     self.find_sources(cx);
                 }
             });
-            ui.label("");
             ui.end_row();
             ui.label("");
             ui.colored_label(egui::Color32::from_rgb(0x9a, 0x9a, 0x9a), &self.status);
@@ -2217,12 +2233,14 @@ impl Section for NdiInputSection {
             for (n, (label, prop, items, mut index)) in rows.into_iter().enumerate() {
                 if n == 1 {
                     ui.label("Duration");
-                    if section::spin(ui, &mut self.duration, 0, 999, "", true) {
-                        if let Some(item) = item {
-                            cx.set(item, "transitionDuration", Value::Int(self.duration));
+                    ui.horizontal(|ui| {
+                        if section::spin(ui, &mut self.duration, 0, 999, "", true) {
+                            if let Some(item) = item {
+                                cx.set(item, "transitionDuration", Value::Int(self.duration));
+                            }
                         }
-                    }
-                    ui.label("frm");
+                        ui.label("frm");
+                    });
                     ui.end_row();
                 }
                 ui.label(label);

@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 use chrono::{NaiveDate, NaiveDateTime};
 
-use crate::deps::{ConfigStore, Devices};
+use crate::host::{ConfigStore, Devices};
 use crate::rules::qt::{to_int, trimmed};
 use caspar_common::as_run_log as as_run;
 
@@ -146,7 +146,7 @@ fn matches_glob(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::MemoryConfig;
+    use crate::host::MemoryConfig;
     use chrono::NaiveDate;
 
     fn at(d: u32, h: u32, m: u32, s: u32, ms: u32) -> NaiveDateTime {

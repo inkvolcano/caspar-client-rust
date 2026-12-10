@@ -1,0 +1,245 @@
+ANCHOR | Anchor Point | Position X | spin | 37
+ANCHOR | Anchor Point | Position Y | spin | 37
+ANCHOR | Anchor Point | Duration | spin | 12
+ANCHOR | Anchor Point | Tween | combo | EaseInQuad
+ANCHOR | Anchor Point | Trigger on next | check | flip
+ANCHOR | Anchor Point | Defer | check | flip
+AUDIO | Audio | Transition | combo | MIX
+AUDIO | Audio | Duration | spin | 12
+AUDIO | Audio | Tween | combo | EaseInQuad
+AUDIO | Audio | Direction | combo | LEFT
+AUDIO | Audio | Loop | check | flip
+AUDIO | Audio | Use auto | check | flip
+AUDIO | Audio | Trigger on next | check | flip
+BLENDMODE | Blend Mode | Blend Mode | combo | Multiply
+BRIGHTNESS | Brightness | Brightness | spin | 37
+BRIGHTNESS | Brightness | Duration | spin | 12
+BRIGHTNESS | Brightness | Tween | combo | EaseInQuad
+BRIGHTNESS | Brightness | Defer | check | flip
+CHROMAKEY | Chroma Key | Key | combo | Green
+CHROMAKEY | Chroma Key | Threshold | spin | 37
+CHROMAKEY | Chroma Key | Softness | spin | 37
+CHROMAKEY | Chroma Key | Spill | spin | 37
+CLEAROUTPUT | Clear Output | Clear Channel | check | flip
+CLEAROUTPUT | Clear Output | Trigger on next | check | flip
+CLIP | Clipping | Left | spin | 37
+CLIP | Clipping | Width | spin | 37
+CLIP | Clipping | Top | spin | 37
+CLIP | Clipping | Height | spin | 37
+CLIP | Clipping | Duration | spin | 12
+CLIP | Clipping | Tween | combo | EaseInQuad
+CLIP | Clipping | Defer | check | flip
+CONTRAST | Contrast | Contrast | spin | 37
+CONTRAST | Contrast | Duration | spin | 12
+CONTRAST | Contrast | Tween | combo | EaseInQuad
+CONTRAST | Contrast | Defer | check | flip
+CROP | Crop | Left | spin | 37
+CROP | Crop | Top | spin | 37
+CROP | Crop | Right | spin | 37
+CROP | Crop | Bottom | spin | 37
+CROP | Crop | Duration | spin | 12
+CROP | Crop | Tween | combo | EaseInQuad
+CROP | Crop | Defer | check | flip
+CUSTOMCOMMAND | Custom Command | Stop | text | edited text
+CUSTOMCOMMAND | Custom Command | Play | text | edited text
+CUSTOMCOMMAND | Custom Command | Load | text | edited text
+CUSTOMCOMMAND | Custom Command | Pause | text | edited text
+CUSTOMCOMMAND | Custom Command | Next | text | edited text
+CUSTOMCOMMAND | Custom Command | Update | text | edited text
+CUSTOMCOMMAND | Custom Command | Invoke | text | edited text
+CUSTOMCOMMAND | Custom Command | Preview | text | edited text
+CUSTOMCOMMAND | Custom Command | Clear | text | edited text
+CUSTOMCOMMAND | Custom Command | Clear Video layer | text | edited text
+CUSTOMCOMMAND | Custom Command | Clear Channel | text | edited text
+CUSTOMCOMMAND | Custom Command | Trigger on next | check | flip
+DECKLINKINPUT | DeckLink Input | Device | spin | 3
+DECKLINKINPUT | DeckLink Input | Format | combo | 1080i5000
+DECKLINKINPUT | DeckLink Input | Transition | combo | MIX
+DECKLINKINPUT | DeckLink Input | Duration | spin | 12
+DECKLINKINPUT | DeckLink Input | Tween | combo | EaseInQuad
+DECKLINKINPUT | DeckLink Input | Direction | combo | LEFT
+FADETOBLACK | Fade Out | Transition | combo | MIX
+FADETOBLACK | Fade Out | Duration | spin | 12
+FADETOBLACK | Fade Out | Tween | combo | EaseInQuad
+FADETOBLACK | Fade Out | Direction | combo | LEFT
+FADETOBLACK | Fade Out | Use auto | check | flip
+FADETOBLACK | Fade Out | Trigger on next | check | flip
+FILERECORDER | File Recorder | Output | text | edited text
+FILERECORDER | File Recorder | Codec | combo | h264
+FILERECORDER | File Recorder | Preset | text | edited text
+FILERECORDER | File Recorder | With alpha | check | flip
+FILL | Transform | Position X | spin | 37
+FILL | Transform | Position Y | spin | 37
+FILL | Transform | Size X | spin | 37
+FILL | Transform | Size Y | spin | 37
+FILL | Transform | Duration | spin | 12
+FILL | Transform | Tween | combo | EaseInQuad
+FILL | Transform | Trigger on next | check | flip
+FILL | Transform | Use Mipmapping | check | flip
+FILL | Transform | Defer | check | flip
+GPIOUTPUT | GPI Output | GPO Port | spin | 3
+GPIOUTPUT | GPI Output | Trigger on next | check | flip
+GRID | Grid | Grid | spin | 3
+GRID | Grid | Duration | spin | 12
+GRID | Grid | Tween | combo | EaseInQuad
+GRID | Grid | Defer | check | flip
+GROUP | Group | Notes | plain | first line\nsecond line
+GROUP | Group | Auto play | check | flip
+GROUP | Group | Loop | check | flip
+HTML | HTML Page | URL | text | edited text
+HTML | HTML Page | Transition | combo | MIX
+HTML | HTML Page | Duration | spin | 12
+HTML | HTML Page | Tween | combo | EaseInQuad
+HTML | HTML Page | Direction | combo | LEFT
+HTML | HTML Page | Use auto | check | flip
+HTML | HTML Page | Trigger on next | check | flip
+HTTPGET | HTTP GET Request | URL | text | edited text
+HTTPGET | HTTP GET Request | Trigger on next | check | flip
+HTTPPOST | HTTP POST Request | URL | text | edited text
+HTTPPOST | HTTP POST Request | Trigger on next | check | flip
+IMAGESCROLLER | Image Scroller | Blur | spin | 4
+IMAGESCROLLER | Image Scroller | Speed | spin | 9
+IMAGESCROLLER | Image Scroller | Premultiply | check | flip
+IMAGESCROLLER | Image Scroller | Progressive | check | flip
+KEYER | Mask | Defer | check | flip
+LEVELS | Levels | Min in | spin | 37
+LEVELS | Levels | Max in | spin | 37
+LEVELS | Levels | Min out | spin | 37
+LEVELS | Levels | Max out | spin | 37
+LEVELS | Levels | Gamma | spin | 37
+LEVELS | Levels | Duration | spin | 12
+LEVELS | Levels | Tween | combo | EaseInQuad
+LEVELS | Levels | Defer | check | flip
+MOVIE | Video | Transition | combo | MIX
+MOVIE | Video | Duration | spin | 12
+MOVIE | Video | Tween | combo | EaseInQuad
+MOVIE | Video | Direction | combo | LEFT
+MOVIE | Video | Seek | spin | 250
+MOVIE | Video | Length | spin | 500
+MOVIE | Video | Loop | check | flip
+MOVIE | Video | Freeze on load | check | flip
+MOVIE | Video | Trigger on next | check | flip
+MOVIE | Video | Auto play | check | flip
+OPACITY | Opacity | Opacity | spin | 37
+OPACITY | Opacity | Duration | spin | 12
+OPACITY | Opacity | Tween | combo | EaseInQuad
+OPACITY | Opacity | Trigger on next | check | flip
+OPACITY | Opacity | Defer | check | flip
+OSCOUTPUT | OSC Output | Output | combo | Localhost
+OSCOUTPUT | OSC Output | Path | text | edited text
+OSCOUTPUT | OSC Output | Message | text | edited text
+OSCOUTPUT | OSC Output | Type | combo | Integer
+OSCOUTPUT | OSC Output | Trigger on next | check | flip
+OSCOUTPUT | OSC Output | Use bundle | check | flip
+PERSPECTIVE | Free Transform | Upper Left X | spin | 37
+PERSPECTIVE | Free Transform | Upper Left Y | spin | 37
+PERSPECTIVE | Free Transform | Upper Right X | spin | 37
+PERSPECTIVE | Free Transform | Upper Right Y | spin | 37
+PERSPECTIVE | Free Transform | Lower Right X | spin | 37
+PERSPECTIVE | Free Transform | Lower Right Y | spin | 37
+PERSPECTIVE | Free Transform | Lower Left X | spin | 37
+PERSPECTIVE | Free Transform | Lower Left Y | spin | 37
+PERSPECTIVE | Free Transform | Duration | spin | 12
+PERSPECTIVE | Free Transform | Tween | combo | EaseInQuad
+PERSPECTIVE | Free Transform | Trigger on next | check | flip
+PERSPECTIVE | Free Transform | Use Mipmapping | check | flip
+PERSPECTIVE | Free Transform | Defer | check | flip
+PLAYOUTCOMMAND | Playout Command | Playout | combo | Pause / Resume
+PRINT | Channel Snapshot | Output | text | edited text
+ROTATION | Rotation | Rotation | spin | 37
+ROTATION | Rotation | Duration | spin | 12
+ROTATION | Rotation | Tween | combo | EaseInQuad
+ROTATION | Rotation | Trigger on next | check | flip
+ROTATION | Rotation | Defer | check | flip
+ROUTECHANNEL | Route Channel | Channel | spin | 2
+ROUTECHANNEL | Route Channel | Output delay | spin | 3
+ROUTEVIDEOLAYER | Route Video Layer | Channel | spin | 2
+ROUTEVIDEOLAYER | Route Video Layer | Video layer | spin | 20
+ROUTEVIDEOLAYER | Route Video Layer | Output delay | spin | 3
+SATURATION | Saturation | Saturation | spin | 37
+SATURATION | Saturation | Duration | spin | 12
+SATURATION | Saturation | Tween | combo | EaseInQuad
+SATURATION | Saturation | Defer | check | flip
+SHELLCOMMAND | Shell Command | Command | text | edited text
+SHELLCOMMAND | Shell Command | Run in | text | edited text
+SHELLCOMMAND | Shell Command | Trigger on next | check | flip
+SHELLCOMMAND | Shell Command | Wait for it | check | flip
+SHELLCOMMAND | Shell Command | Wait for it | check | flip
++ Shell Command | Give up after | spin | 45
+SOLIDCOLOR | Solid Color | Color | text | edited text
+SOLIDCOLOR | Solid Color | Transition | combo | MIX
+SOLIDCOLOR | Solid Color | Duration | spin | 12
+SOLIDCOLOR | Solid Color | Tween | combo | EaseInQuad
+SOLIDCOLOR | Solid Color | Direction | combo | LEFT
+SOLIDCOLOR | Solid Color | Use auto | check | flip
+SOLIDCOLOR | Solid Color | Trigger on next | check | flip
+STILL | Image | Transition | combo | MIX
+STILL | Image | Duration | spin | 12
+STILL | Image | Tween | combo | EaseInQuad
+STILL | Image | Direction | combo | LEFT
+STILL | Image | Use auto | check | flip
+STILL | Image | Trigger on next | check | flip
+STILL | Image | Auto play | check | flip
+TEMPLATE | Template Settings | Use stored data | check | flip
+TEMPLATE | Template Settings | Use uppercase data | check | flip
+TEMPLATE | Template Settings | Trigger on next | check | flip
+TEMPLATE | Template Settings | Send as JSON | check | flip
+TEMPLATE | Template Settings | Newline behavior | combo | innerText
+VOLUME | Volume | Volume | spin | 37
+VOLUME | Volume | Duration | spin | 12
+VOLUME | Volume | Tween | combo | EaseInQuad
+VOLUME | Volume | Defer | check | flip
+# The sections every item has.
+MOVIE | Metadata | Label | text | Opening titles
+MOVIE | Metadata | Notes | plain | Check the audio\nwith the director
+MOVIE | Metadata | Fire at | text | 18:30:00
+MOVIE | Output | Server | combo | Studio B
+MOVIE | Output | Channel | spin | 2
+MOVIE | Output | Video layer | spin | 20
+MOVIE | Output | Delay | spin | 40
+MOVIE | Output | Duration | spin | 75
+MOVIE | Output | Allow GPI | check | flip
+MOVIE | Output | Allow Remote Triggering | check | flip
+MOVIE | Output | Allow Remote Triggering | check | flip
++ Output | ⇥ | text | cue-7
+BRIGHTNESS | Output | Channel | spin | 2
+TEMPLATE | Output | Channel | spin | 2
+GROUP | Metadata | Label | text | Block A
+# Simple Mode.
+MOVIE | Simple Mode | Show as button | check | flip
+MOVIE | Simple Mode | Show next button | check | flip
+GROUP | Simple Mode | Treat as dropdown | check | flip
+GROUP | Simple Mode | Treat as shotbox | check | flip
+TEMPLATE | Simple Mode | Show invokes on group button | check | flip
+# The embedded transform.
+MOVIE | Embedded Transform | Fill | check | flip
+MOVIE | Embedded Transform | Fill | check | flip
++ Embedded Transform | X | spin | 0.25
+MOVIE | Embedded Transform | Fill | check | flip
++ Embedded Transform | W | spin | 0.5
+MOVIE | Embedded Transform | Opacity | check | flip
++ Embedded Transform | Opacity#1 | spin | 0.4
+MOVIE | Embedded Transform | Rotation | check | flip
+MOVIE | Embedded Transform | Anchor | check | flip
+MOVIE | Embedded Transform | Crop | check | flip
+MOVIE | Embedded Transform | Clip | check | flip
+STILL | Embedded Transform | Fill | check | flip
+TEMPLATE | Embedded Transform | Fill | check | flip
+# Gateways.
+AUTOPLAYGATEWAY | Gateway | Enable time condition | check | flip
+AUTOPLAYGATEWAY | Gateway | Enable time condition | check | flip
++ Gateway | this time#1 | spin | 18
+FOCUSGATEWAY | Gateway | Enable time condition | check | flip
+# NDI input.
+NDIINPUT | NDI Input | Source | text | STUDIO (Camera 1)
+NDIINPUT | NDI Input | Low bandwidth | check | flip
+NDIINPUT | NDI Input | Transition | combo | MIX
+NDIINPUT | NDI Input | Duration | spin | 12
+NDIINPUT | NDI Input | Tween | combo | EaseInQuad
+NDIINPUT | NDI Input | Direction | combo | LEFT
+MOVIE | Output | Target | combo | CG1080I50
+MOVIE | Output | Target | text | NOT-IN-LIBRARY
+MOVIE | Metadata | Label | text | Kept label
++ Output | Target | combo | GO1080P25
+STILL | Output | Target | combo | LOGO
+TEMPLATE | Output | Target | combo | LOWER-THIRD

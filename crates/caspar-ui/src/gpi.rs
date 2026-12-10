@@ -19,7 +19,7 @@
 
 use std::sync::Arc;
 
-use caspar_core::deps::Store;
+use caspar_core::interfaces::Store;
 use caspar_core::{GpiHandle, GpiOutputFields, GpiOutputs, GpiRuntime, GpiUpdate};
 use caspar_rundown::playout_engine::Host;
 use caspar_rundown::{ActionSource, Rundown, RundownCommand, RundownId};
@@ -64,6 +64,7 @@ pub type OutputKey = (RundownId, ItemId);
 pub struct ShellGpi {
     runtime: GpiRuntime,
     outputs: GpiOutputs<OutputKey>,
+    binding_changes: usize,
 }
 
 impl ShellGpi {
@@ -73,6 +74,7 @@ impl ShellGpi {
         Self {
             runtime,
             outputs: GpiOutputs::new(),
+            binding_changes: 0,
         }
     }
 
@@ -104,7 +106,14 @@ impl ShellGpi {
 
     /// `SettingsDialog::gpiBindingChanged` → `RundownWidget::gpiBindingChanged`.
     pub fn binding_changed(&mut self, port: i32, action: caspar_db::PlayoutType) {
+        self.binding_changes += 1;
         self.runtime.binding_changed(port, action);
+    }
+
+    /// How many `gpiBindingChanged` calls arrived, including those that
+    /// left the binding as it was (a new edge on the same action).
+    pub fn binding_changes(&self) -> usize {
+        self.binding_changes
     }
 
     /// What each GPI port triggers.

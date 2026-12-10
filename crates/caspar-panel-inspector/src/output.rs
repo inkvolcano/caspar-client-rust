@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use crate::deps::{InspectorEvent, ItemId, ItemKind, LibraryItem, ListKind, Value};
+use crate::host::{InspectorEvent, ItemId, ItemKind, LibraryItem, ListKind, Value};
 use crate::qt::{bound, q_round};
 use crate::section::{self, Ctx, Section, DARKORANGE, FIREBRICK};
 
@@ -207,7 +207,7 @@ pub fn output_rules(kind: ItemKind) -> OutputRules {
 /// The library kind an item type draws its target names from. An image
 /// scroller offers stills; anything else offers nothing.
 pub fn target_kind(item_type: &str) -> Option<&'static str> {
-    use crate::deps::rundown_type as R;
+    use crate::host::rundown_type as R;
     match item_type {
         R::MOVIE => Some(R::MOVIE),
         R::AUDIO => Some(R::AUDIO),
@@ -324,7 +324,7 @@ impl OutputSection {
         if self.channel as usize > formats.len() {
             return 50.0;
         }
-        let fps = crate::deps::format_fps(&cx.host.format(formats[self.channel as usize - 1]));
+        let fps = crate::host::format_fps(&cx.host.format(formats[self.channel as usize - 1]));
         if fps > 0.0 {
             fps
         } else {
@@ -478,8 +478,14 @@ impl OutputSection {
                 cx.set(item, property, value.clone());
             }
         }
+        // `allCommands` holds the shown item too when it is selected; only a
+        // primary already written is skipped. (Skipping it always left Allow
+        // GPI and Allow Remote Triggering unset on a single selected item.)
         for other in self.all.clone() {
-            if Some(other) != primary && cx.host.kind(other).is_some() {
+            if include_primary && Some(other) == primary {
+                continue;
+            }
+            if cx.host.kind(other).is_some() {
                 cx.set(other, property, value.clone());
             }
         }
@@ -668,6 +674,14 @@ impl Section for OutputSection {
         self.allow_remote = false;
         self.remote_id.clear();
         self.bank.clear();
+    }
+
+    fn label_changed(&mut self, _cx: &mut Ctx, label: &str) {
+        // The C++ widgets share one LibraryModel, so a label typed in Metadata
+        // is what targetChanged compares against; keep this copy in step.
+        if let Some(model) = &mut self.model {
+            model.label = label.to_string();
+        }
     }
 
     fn device_changed(&mut self, cx: &mut Ctx, device: &str) {

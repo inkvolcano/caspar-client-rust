@@ -11,11 +11,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use caspar_core::bus::Subscription;
-use caspar_core::deps::{
+use caspar_core::events::{AutoRefreshLibraryEvent, Event, RefreshLibraryEvent};
+use caspar_core::interfaces::{
     CasparData, CasparMedia, CasparTemplate, CasparThumbnail, DeviceEvent, LibraryModel,
     SharedDevice, ThumbnailModel,
 };
-use caspar_core::events::{AutoRefreshLibraryEvent, Event, RefreshLibraryEvent};
 use caspar_core::library_manager::LibraryManager;
 use common::{server, FakeDevice, Rig};
 
@@ -408,7 +408,7 @@ async fn media_new_on_the_server_is_inserted_and_media_gone_is_deleted() {
 
 #[tokio::test(start_paused = true)]
 async fn an_inserted_media_row_carries_what_the_server_said() {
-    use caspar_core::deps::Store;
+    use caspar_core::interfaces::Store;
     use std::sync::Mutex;
 
     // A database that keeps the rows it is handed.
@@ -424,18 +424,18 @@ async fn an_inserted_media_row_carries_what_the_server_said() {
         fn get_all_configurations(&self) -> std::collections::BTreeMap<String, String> {
             self.inner.get_all_configurations()
         }
-        fn get_gpi_ports(&self) -> Vec<caspar_core::deps::GpiPortModel> {
+        fn get_gpi_ports(&self) -> Vec<caspar_core::interfaces::GpiPortModel> {
             Vec::new()
         }
-        fn get_gpo_ports(&self) -> Vec<caspar_core::deps::GpoPortModel> {
+        fn get_gpo_ports(&self) -> Vec<caspar_core::interfaces::GpoPortModel> {
             Vec::new()
         }
-        fn get_devices(&self) -> Vec<caspar_core::deps::DeviceModel> {
+        fn get_devices(&self) -> Vec<caspar_core::interfaces::DeviceModel> {
             Vec::new()
         }
-        fn update_device_version(&self, _: &caspar_core::deps::DeviceModel) {}
-        fn update_device_channels(&self, _: &caspar_core::deps::DeviceModel) {}
-        fn update_device_channel_formats(&self, _: &caspar_core::deps::DeviceModel) {}
+        fn update_device_version(&self, _: &caspar_core::interfaces::DeviceModel) {}
+        fn update_device_channels(&self, _: &caspar_core::interfaces::DeviceModel) {}
+        fn update_device_channel_formats(&self, _: &caspar_core::interfaces::DeviceModel) {}
         fn get_library_media_by_device_address(&self, _: &str) -> Vec<LibraryModel> {
             Vec::new()
         }

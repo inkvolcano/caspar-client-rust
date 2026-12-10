@@ -54,11 +54,11 @@ C++ at `073ece65` built Release with g++ 13.
 | Client | CPU, OSC only | CPU, arrow keys | Memory | Arrow key to pixels (median / p95 / max) | Keys over 1 s | Tabs | Opening a 2,000-item rundown |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | C++ | 103 % | 107 % | 11,681 MB | 216 / 359 / 422 ms | 14 of 60 | 9 files beside the empty tab (its limit is ten tabs) | 17 s for the first, 41 s median over nine |
-| Rust | 109 % | 139 % | 308 MB | 78 / 106 / 135 ms | 0 of 60 | 10 files (the empty tab closed first, same limit) | 1.9 s for all ten, one a frame through File > Open |
+| Rust | 144 % | 158 % | 322 MB | 99 / 139 / 168 ms | 0 of 60 | 10 files (the empty tab closed first, same limit) | 3.1 s for all ten, one a frame through File > Open |
 
 * **Memory** is the largest difference: the original builds a widget per
   row, about 1.27 GB per 2,000-item rundown, so nine tabs take 11.7 GB. The
-  Rust window holds all ten, the Library and the OSC state in about 310 MB.
+  Rust window holds all ten, the Library and the OSC state in about 320 MB.
 * **The C++ client is saturated**: one core flat out on the OSC stream alone
   (its UI thread), so an arrow key waits a fifth of a second and one in four
   waits more than a second.
@@ -78,14 +78,14 @@ window as it was on `main` when this work started; "after" is this branch.
 
 | Phase | Window ui ms, before (med / p95) | After (med / p95) | Input latency ms, before (med / p95) | After (med / p95) | Budget (ui p95 / latency p95) |
 |---|---:|---:|---:|---:|---:|
-| OSC only | 245 / 314 | 3.8 / 7.1 | - | - | 16.7 / - |
-| Down arrow every 120 ms | 334 / 403 (the row moved 21 times for 64 keys) | 3.5 / 17.2 | 532 / 728 | 15.0 / 29.0 | 33.3 / 50 |
-| Library filter (Enter) every 400 ms | 429 / 518 | 6.8 / 143 | 661 / 895 | 77 / 111 | 250 / 250 |
-| Next rundown tab every 400 ms | 283 / 341 | 2.5 / 9.1 | 453 / 551 | 9.2 / 21.7 | 33.3 / 50 |
-| Groups collapsed and expanded every 200 ms | 283 / 335 | 3.4 / 18.2 | 452 / 618 | 15.8 / 32.1 | 33.3 / 50 |
+| OSC only | 245 / 314 | 4.4 / 12.9 | - | - | 16.7 / - |
+| Down arrow every 120 ms | 334 / 403 (the row moved 21 times for 64 keys) | 4.4 / 18.3 | 532 / 728 | 16.7 / 34.6 | 33.3 / 50 |
+| Library filter (Enter) every 400 ms | 429 / 518 | 4.6 / 76.5 | 661 / 895 | 77 / 109 | 250 / 250 |
+| Next rundown tab every 400 ms | 283 / 341 | 4.2 / 12.9 | 453 / 551 | 16.6 / 42.3 | 33.3 / 50 |
+| Groups collapsed and expanded every 200 ms | 283 / 335 | 4.9 / 15.9 | 452 / 618 | 19.5 / 39.5 | 33.3 / 50 |
 
-All 50,000 clips are listed, and the ten rundowns open, under two seconds
-after the window opens; memory stays at 300-340 MB throughout.
+All 50,000 clips are listed, and the ten rundowns open, about three seconds
+after the window opens; memory stays at 320-345 MB throughout.
 
 ## What the stress found, and this PR fixed
 
@@ -98,6 +98,13 @@ after the window opens; memory stays at 300-340 MB throughout.
   gateway, the rundown menu); a selection changes no row and rebuilds
   nothing. Tabs with gateway rows are rebuilt once a second for the clock
   in their exit buttons.
+* **Bus events rebuilt every row of every tab.** Each event on the bus
+  settled the whole workspace, though most (the Library's filter alone
+  fires six a keypress: filter, media, template, data, preset changed)
+  never reach a rundown. `Workspace::handles` now says which events the
+  rundowns act on, and the rest pass by: Library filter p95 313 to 77 ms.
+* **Every frame looked up the server name of every row** for the rows'
+  connection icons; the names are now kept until some tab's rows change.
 * **The on-air engine ran on every tab every frame** while OSC was coming
   in for its movie rows, and each run marked the tab changed. It now goes
   through `CoreRundownVm::play_on`, which rebuilds a tab only when the run
@@ -114,11 +121,11 @@ after the window opens; memory stays at 300-340 MB throughout.
 * **The rundown drew every row on every frame.** All 2,000 rows were laid
   out, their text shaped and painted (then clipped) each frame. Rows off
   screen now only take their height (`caspar-panel-rundown` `tree_ui`).
-* **The arrow keys did nothing in the rundown** with a real keyboard. The
-  tree registered its focus id with two widgets (the focus keeper and the
-  accessibility Tab stop); with both, a real Down arrow never reached the
-  tree. It is one widget now. Found by the outside probe; the in-window
-  driver also checks that the current row really moves.
+* **The arrow keys did nothing in the rundown** with a real keyboard: the
+  tree registered its focus id with two widgets. Found by the outside probe
+  and fixed here, then fixed the same way on `main` (one widget, before the
+  rows); the in-window driver also checks that the current row really
+  moves.
 * **The current row was not followed.** Moving it past the bottom of the
   window (arrow keys, Next, a search hit) left it off screen; the panel now
   scrolls to it at once when it changes, as `QTreeWidget` does
@@ -132,9 +139,8 @@ after the window opens; memory stays at 300-340 MB throughout.
 
 ## Not fixed here (follow-ups)
 
-* **Filtering the Library** takes 140 ms at p95 with 50,000 clips (inside
-  its 250 ms budget, and the C++ client's own filter is slower), mostly
-  rebuilding the Library tree.
+* **Filtering the Library** takes 77 ms at p95 with 50,000 clips (inside
+  its 250 ms budget), mostly rebuilding the Library tree.
 * **Selecting a group reads the whole Library from the database.** The
   Inspector's `GroupSection::fill_folders` asks the host for the library's
   names (`watch_library_names` -> `Database::get_library_by_device_id`) on

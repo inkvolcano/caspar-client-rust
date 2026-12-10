@@ -1,7 +1,7 @@
 //! What every Inspector section shares: the selection it reads, the events it
 //! receives and sends, and the small input helpers that report to undo.
 
-use crate::deps::{InspectorEvent, InspectorHost, ItemId, ItemKind, LibraryItem, Value};
+use crate::host::{InspectorEvent, InspectorHost, ItemId, ItemKind, LibraryItem, Value};
 use crate::undo::probe;
 
 /// The rundown selection the Inspector shows (`RundownItemSelectedEvent`).
@@ -402,6 +402,16 @@ pub fn check(ui: &mut egui::Ui, value: &mut bool, text: &str, enabled: bool) -> 
     let response = ui.add_enabled(enabled, egui::Checkbox::new(value, text));
     probe(ui, &response);
     response.changed()
+}
+
+/// Lays out `add` in the width left on the row after `room` points, so a
+/// full-width field leaves space for the buttons that follow it in a
+/// horizontal row. Filled to the end instead, the buttons are pushed past the
+/// panel's edge, out of reach, and the panel grows wider every frame.
+pub fn leaving<R>(ui: &mut egui::Ui, room: f32, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let width = (ui.available_width() - room).max(40.0);
+    ui.allocate_ui(egui::vec2(width, ui.spacing().interact_size.y), add)
+        .inner
 }
 
 /// A line edit; `warn` draws the firebrick border.

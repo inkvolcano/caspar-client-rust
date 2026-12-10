@@ -1,6 +1,6 @@
 //! What the Library puts on the event bus (`EventManager::fire*` in the original).
 
-use crate::deps::LibraryModel;
+use crate::view_model::LibraryModel;
 
 #[derive(Debug, Clone, PartialEq)]
 /// An event the Library fires.

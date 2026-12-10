@@ -10,7 +10,7 @@
 //! and writes `float(spin) / 100`; a row tied to the channel's resolution
 //! writes `float(spin) / width`. See [`crate::qt`].
 
-use crate::deps::{InspectorEvent, ItemId, ItemKind, ListKind, Value};
+use crate::host::{InspectorEvent, ItemId, ItemKind, ListKind, Value};
 use crate::qt::{bound, int_from_float_arg, round_decimals};
 use crate::section::{self, Ctx, Section, FIREBRICK};
 
@@ -1313,7 +1313,6 @@ impl FormSection {
                         changed |= section::spin(ui, &mut st.int, st.min, st.max, "", true);
                     });
                 });
-                ui.label("");
             }
             Row::Rotation { prop, .. } => {
                 let st = &mut self.state[i];
@@ -1328,7 +1327,6 @@ impl FormSection {
                             section::double_spin(ui, &mut st.float, -360.0, 360.0, 2, 0.1, "");
                     });
                 });
-                ui.label("");
                 if let Some(item) = cx.alive(self.item) {
                     if slider_moved {
                         cx.set(item, prop, Value::Float(st.int as f32 / 100.0));
@@ -1370,7 +1368,6 @@ impl FormSection {
                     response.on_hover_text(tip)
                 };
                 changed = response.changed();
-                ui.label("");
             }
             Row::Color { .. } => {
                 let st = &mut self.state[i];
@@ -1399,9 +1396,8 @@ impl FormSection {
                 let st = &mut self.state[i];
                 layout.wide(ui, |ui| {
                     changed |= section::check(ui, &mut st.on, "", true);
-                    let rest = layout.field_w + layout.unit_span
-                        - ui.spacing().icon_width
-                        - ui.spacing().item_spacing.x;
+                    // What the tick box really took (it is at least the field's height).
+                    let rest = ui.available_width();
                     section::field_of_width(ui, rest, |ui| {
                         changed |= section::spin(ui, &mut st.int, st.min, st.max, " sec", true);
                     });
