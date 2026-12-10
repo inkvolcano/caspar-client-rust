@@ -46,6 +46,7 @@ use wayland_client::protocol::wl_pointer::{self, WlPointer};
 use wayland_client::protocol::wl_registry::{self, WlRegistry};
 use wayland_client::protocol::wl_seat::{self, WlSeat};
 use wayland_client::protocol::wl_surface::WlSurface;
+use wayland_client::protocol::wl_touch::{self, WlTouch};
 use wayland_client::{
     event_created_child, Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum,
 };
@@ -64,8 +65,13 @@ pub struct Backend {
 }
 
 /// How long dropping the backend waits for its thread to let go of winit's
-/// display (one round trip to the compositor).
-const STOP_WAIT: Duration = Duration::from_secs(1);
+/// display: longer than a drop's read can take, plus a round trip.
+const STOP_WAIT: Duration = Duration::from_secs(DATA_WAIT.as_secs() + 2);
+/// The most one format of a drag may bring (a rundown of thousands of rows
+/// is a few MB); a source that sends more is cut off.
+const MAX_DATA: usize = 64 << 20;
+/// How often a wait on a drop's data looks whether the backend is stopping.
+const SLICE: Duration = Duration::from_millis(50);
 
 #[derive(Default)]
 struct Shared {
@@ -141,6 +147,7 @@ impl Backend {
             manager: None,
             device: None,
             pointer: None,
+            touch: None,
             press_serial: None,
             offers: HashMap::new(),
             incoming: None,
@@ -259,8 +266,10 @@ struct State {
     manager: Option<WlDataDeviceManager>,
     device: Option<WlDataDevice>,
     pointer: Option<WlPointer>,
-    /// The last button press on the backend's pointer: what `start_drag`
-    /// needs.
+    touch: Option<WlTouch>,
+    /// The last button press on the backend's pointer, or finger down on
+    /// its touch screen: what `start_drag` needs (Qt keeps one serial for
+    /// both, `QWaylandInputDevice::serial`).
     press_serial: Option<u32>,
     /// MIME types of each offer, as they are announced.
     offers: HashMap<ObjectId, Vec<String>>,
@@ -284,6 +293,11 @@ impl State {
                 if let Some(pointer) = self.pointer.take() {
                     if pointer.version() >= 3 {
                         pointer.release();
+                    }
+                }
+                if let Some(touch) = self.touch.take() {
+                    if touch.version() >= 3 {
+                        touch.release();
                     }
                 }
                 let _ = queue.flush();
@@ -434,18 +448,14 @@ impl State {
             && !types.iter().any(|t| CLIENT_FORMATS.contains(&t.as_str()));
         if files_only && !own {
             if let Some(offer) = offer.as_ref() {
-                if let Some(rx) = self.receive(offer, URI_LIST) {
-                    let shared = self.shared.clone();
-                    let waker = self.waker.clone();
-                    std::thread::spawn(move || {
-                        if let Ok(Some(data)) = rx.recv_timeout(DATA_WAIT) {
-                            let paths = crate::uri_list_paths(&data);
-                            if !paths.is_empty() {
-                                shared.push(&waker, TargetEvent::Files(paths));
-                            }
-                        }
-                    });
-                }
+                let shared = self.shared.clone();
+                let waker = self.waker.clone();
+                self.receive(offer, URI_LIST, move |data| {
+                    let paths = data.map(|d| crate::uri_list_paths(&d)).unwrap_or_default();
+                    if !paths.is_empty() {
+                        shared.push(&waker, TargetEvent::Files(paths));
+                    }
+                });
             }
         }
     }
@@ -461,26 +471,30 @@ impl State {
         }
     }
 
-    /// Asks the source for one format; the bytes come on the receiver once
-    /// the source closed its end (`None` on a read error).
-    fn receive(&self, offer: &WlDataOffer, mime: &str) -> Option<mpsc::Receiver<Option<Vec<u8>>>> {
-        let (reader, writer) = std::io::pipe().ok()?;
+    /// Asks the source for one format and reads it on a thread of its own
+    /// until the source closes its end, `DATA_WAIT` passes, `MAX_DATA` is
+    /// reached or the backend stops (as Qt's `QWaylandMimeData::readData`
+    /// polls with a time limit); `done` gets the bytes, or `None`.
+    fn receive(
+        &self,
+        offer: &WlDataOffer,
+        mime: &str,
+        done: impl FnOnce(Option<Vec<u8>>) + Send + 'static,
+    ) -> bool {
+        let Ok((reader, writer)) = std::io::pipe() else {
+            return false;
+        };
         offer.receive(mime.to_string(), writer.as_fd());
         // The source must hear the request before we wait on it, and our
         // copy of the write end must be closed for the read to end.
         let _ = self.conn.flush();
         drop(writer);
-        let (tx, rx) = mpsc::channel();
+        let shared = self.shared.clone();
+        let until = Instant::now() + DATA_WAIT;
         std::thread::Builder::new()
             .name("caspar-dnd-read".into())
-            .spawn(move || {
-                let mut reader = reader;
-                let mut data = Vec::new();
-                let read = reader.read_to_end(&mut data).ok().map(|_| data);
-                let _ = tx.send(read);
-            })
-            .ok()?;
-        Some(rx)
+            .spawn(move || done(read_pipe(reader, until, &shared.stop)))
+            .is_ok()
     }
 
     fn drop_here(&mut self) {
@@ -515,15 +529,32 @@ impl State {
                 .collect();
             let pending: Vec<_> = wanted
                 .iter()
-                .filter_map(|m| self.receive(&offer, m).map(|rx| (m.clone(), rx)))
+                .filter_map(|m| {
+                    let (tx, rx) = mpsc::channel();
+                    self.receive(&offer, m, move |d| {
+                        let _ = tx.send(d);
+                    })
+                    .then(|| (m.clone(), rx))
+                })
                 .collect();
-            let until = Instant::now() + DATA_WAIT;
             let mut data = DragData::default();
             for (mime, rx) in pending {
-                let left = until.saturating_duration_since(Instant::now());
-                match rx.recv_timeout(left) {
-                    Ok(Some(bytes)) => data.set(&mime, bytes),
-                    _ => log::debug!("Wayland: no {mime} from the drag's source"),
+                // The readers end by themselves (deadline, size, stop);
+                // waiting in slices lets a closing window go at once.
+                let got = loop {
+                    if self.shared.stop.load(Ordering::Acquire) {
+                        offer.destroy();
+                        return;
+                    }
+                    match rx.recv_timeout(SLICE) {
+                        Ok(got) => break got,
+                        Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                        Err(mpsc::RecvTimeoutError::Disconnected) => break None,
+                    }
+                };
+                match got {
+                    Some(bytes) => data.set(&mime, bytes),
+                    None => log::debug!("Wayland: no {mime} from the drag's source"),
                 }
             }
             let files = data
@@ -606,6 +637,17 @@ impl Dispatch<WlSeat, ()> for State {
                 }
                 state.press_serial = None;
             }
+            // egui-winit makes the first finger the primary pointer, so
+            // rows are dragged by touch too.
+            if caps.contains(wl_seat::Capability::Touch) {
+                if state.touch.is_none() {
+                    state.touch = Some(seat.get_touch(qh, ()));
+                }
+            } else if let Some(touch) = state.touch.take() {
+                if touch.version() >= 3 {
+                    touch.release();
+                }
+            }
         }
     }
 }
@@ -625,6 +667,21 @@ impl Dispatch<WlPointer, ()> for State {
             ..
         } = event
         {
+            state.press_serial = Some(serial);
+        }
+    }
+}
+
+impl Dispatch<WlTouch, ()> for State {
+    fn event(
+        state: &mut Self,
+        _: &WlTouch,
+        event: wl_touch::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let wl_touch::Event::Down { serial, .. } = event {
             state.press_serial = Some(serial);
         }
     }
@@ -774,5 +831,111 @@ fn write_format(data: &DragData, mime: &str, fd: OwnedFd) {
         if let Err(e) = file.write_all(bytes) {
             log::debug!("Wayland: writing {mime} to the drop target: {e}");
         }
+    }
+}
+
+/// Reads a pipe to its end, or `None` once `until` passes, `MAX_DATA` is
+/// passed or `stop` is set; the pipe is closed either way.
+fn read_pipe(
+    mut reader: std::io::PipeReader,
+    until: Instant,
+    stop: &AtomicBool,
+) -> Option<Vec<u8>> {
+    use rustix::event::{poll, PollFd, PollFlags, Timespec};
+    let mut data = Vec::new();
+    let mut chunk = [0u8; 64 * 1024];
+    loop {
+        if stop.load(Ordering::Acquire) {
+            return None;
+        }
+        let left = until.checked_duration_since(Instant::now())?;
+        let wait = left.min(SLICE);
+        let timeout = Timespec {
+            tv_sec: 0,
+            tv_nsec: i64::from(wait.subsec_nanos()),
+        };
+        let ready = {
+            let mut fds = [PollFd::new(&reader, PollFlags::IN)];
+            match poll(&mut fds, Some(&timeout)) {
+                Ok(n) => n > 0,
+                Err(rustix::io::Errno::INTR) => false,
+                Err(_) => return None,
+            }
+        };
+        if !ready {
+            continue;
+        }
+        // Readable (or closed): one read takes what is there without
+        // waiting.
+        match reader.read(&mut chunk) {
+            Ok(0) => return Some(data),
+            Ok(n) => {
+                if data.len() + n > MAX_DATA {
+                    log::debug!("Wayland: a drag's data passed {MAX_DATA} bytes: dropped");
+                    return None;
+                }
+                data.extend_from_slice(&chunk[..n]);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(_) => return None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_pipe_is_read_to_its_end() {
+        let (reader, mut writer) = std::io::pipe().unwrap();
+        writer.write_all(b"file:///tmp/a.png\r\n").unwrap();
+        drop(writer);
+        let stop = AtomicBool::new(false);
+        let got = read_pipe(reader, Instant::now() + DATA_WAIT, &stop);
+        assert_eq!(got.as_deref(), Some(&b"file:///tmp/a.png\r\n"[..]));
+    }
+
+    // Review of #414: a source that never closes its end left a reader
+    // blocked for ever.
+    #[test]
+    fn a_stalled_source_is_given_up_at_the_deadline() {
+        let (reader, mut writer) = std::io::pipe().unwrap();
+        writer.write_all(b"half").unwrap();
+        let stop = AtomicBool::new(false);
+        let began = Instant::now();
+        let got = read_pipe(reader, began + Duration::from_millis(200), &stop);
+        assert_eq!(got, None);
+        assert!(began.elapsed() < Duration::from_secs(2));
+        drop(writer);
+    }
+
+    #[test]
+    fn a_stopping_backend_ends_the_read() {
+        let (reader, writer) = std::io::pipe().unwrap();
+        let stop = AtomicBool::new(true);
+        let began = Instant::now();
+        assert_eq!(read_pipe(reader, began + DATA_WAIT, &stop), None);
+        assert!(began.elapsed() < Duration::from_secs(1));
+        drop(writer);
+    }
+
+    #[test]
+    fn a_source_that_sends_too_much_is_cut_off() {
+        let (reader, mut writer) = std::io::pipe().unwrap();
+        let feeder = std::thread::spawn(move || {
+            let block = vec![b'x'; 1 << 20];
+            for _ in 0..(MAX_DATA >> 20) + 2 {
+                if writer.write_all(&block).is_err() {
+                    return;
+                }
+            }
+        });
+        let stop = AtomicBool::new(false);
+        assert_eq!(
+            read_pipe(reader, Instant::now() + Duration::from_secs(30), &stop),
+            None
+        );
+        feeder.join().unwrap();
     }
 }

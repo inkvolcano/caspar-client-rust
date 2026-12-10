@@ -38,6 +38,8 @@ x11rb = { version = "0.13", default-features = false }
 # connection (`client_system` shares winit's libwayland `wl_display`).
 wayland-client = "0.31"
 wayland-backend = { version = "0.3", features = ["client_system"] }
+# poll(2) on the pipes a drop is read from (a deadline, as Qt's readData).
+rustix = { version = "1", default-features = false, features = ["std", "event"] }
 
 [target.'cfg(all(unix, not(target_os = "macos")))'.dev-dependencies]
 x11rb = { version = "0.13", default-features = false, features = ["xtest"] }
