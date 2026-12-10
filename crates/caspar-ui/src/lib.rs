@@ -25,9 +25,11 @@ pub mod emoji_font;
 pub mod frame_stats;
 #[cfg(test)]
 mod gateway_parity;
+pub mod geometry_dump;
 pub mod gpi;
 pub mod host;
 pub mod hosted;
+pub mod key_order;
 pub mod layout;
 pub mod menu;
 pub mod menu_keys;
