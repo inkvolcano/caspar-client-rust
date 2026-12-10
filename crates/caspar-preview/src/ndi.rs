@@ -1,9 +1,11 @@
 //! `caspar-ndi` behind this crate's [`NdiRuntime`] trait, so the panels run on
 //! the real NDI runtime and on a mock alike.
 
-use crate::deps::loudness_meter;
-use crate::deps::{NdiBandwidth, NdiEvent, NdiReceiver, NdiReceiverOptions, NdiRuntime, Scaling};
 use crate::media::Frame;
+use crate::services::loudness_meter;
+use crate::services::{
+    NdiBandwidth, NdiEvent, NdiReceiver, NdiReceiverOptions, NdiRuntime, Scaling,
+};
 use caspar_ndi::{NdiManager, NdiSourceInfo, ReceiverEvent, ReceiverHandle, RecvBandwidth};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};

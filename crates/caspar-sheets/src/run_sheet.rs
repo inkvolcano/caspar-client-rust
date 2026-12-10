@@ -12,8 +12,8 @@
 //! rich-text engine lay it out, so the pages look alike but are not the same
 //! bytes - DIFFERENCES.md).
 
-use crate::deps::{run_sheet_rules, rundown_timing};
 use crate::pdf::{self, Document, Font, Page, Picture};
+use caspar_common::{run_sheet_rules, rundown_timing};
 
 /// One item of the rundown, in tree order (depth first).
 #[derive(Debug, Clone)]
@@ -74,7 +74,7 @@ impl RunSheetSource {
         if self.path == crate::live_run_sheet::DEFAULT_RUNDOWN_NAME {
             "Untitled rundown".to_string()
         } else {
-            crate::deps::complete_base_name(&self.path)
+            qtcompat::file_info::complete_base_name(&self.path).to_string()
         }
     }
 

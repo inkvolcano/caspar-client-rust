@@ -12,7 +12,8 @@
 //! `caspar_common::live_run_sheet_rules` and `run_sheet_rules`.
 
 use crate::cache_server::RunSheetPages;
-use crate::deps::{live_run_sheet_rules as rules, run_sheet_rules, rundown_timing, Settings};
+use crate::settings::Settings;
+use caspar_common::{live_run_sheet_rules as rules, run_sheet_rules, rundown_timing};
 use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
@@ -352,7 +353,7 @@ fn rundown_json(
     let name = if rundown.path == DEFAULT_RUNDOWN_NAME {
         "Untitled rundown".to_string()
     } else {
-        crate::deps::complete_base_name(&rundown.path)
+        qtcompat::file_info::complete_base_name(&rundown.path).to_string()
     };
     entry.insert("name".into(), Value::from(name));
     entry.insert("onScreen".into(), Value::from(on_screen));
@@ -397,7 +398,7 @@ impl RunSheetPages for LiveRunSheet {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::MemorySettings;
+    use crate::settings::MemorySettings;
 
     fn item(id: u64, label: &str, length: f64) -> ItemView {
         ItemView {
