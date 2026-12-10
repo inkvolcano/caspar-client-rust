@@ -48,10 +48,10 @@ is the run after the fixes below.
 - **Columns.** `splitterVertical` asks for 200 px per side column and gives
   only the main column a stretch factor, so the side columns stay at 200 (or
   their minimum, if wider) on every screen and the rundown gets every other
-  pixel, up to 4K. The handle between columns is 5 px in Flat and Curve: the
-  stylesheet's `QSplitter::handle:horizontal` image is 5 px wide and
-  `QStyleSheetStyle` takes it as `PM_SplitterWidth`. Light sets no image, so
-  the style's 6 stays. Spanned columns' own splitters call `setHandleWidth(6)`.
+  pixel, up to 4K. The handle between columns is 5 px in all three themes:
+  each stylesheet (Flat, Curve and Light) sets the 5 px wide
+  `SplitterHorizontal.png` as the `QSplitter::handle:horizontal` image and
+  `QStyleSheetStyle` takes it as `PM_SplitterWidth`. Spanned columns' own splitters call `setHandleWidth(6)`.
 - **Minimum widths** (each panel alone in a column, the column's
   `minimumSizeHint`): Audio Levels, Preview, Library, Duration, Live and
   Inspector 200 (MainWindow.ui; the Library's own 290 is overwritten by
@@ -78,7 +78,7 @@ is the run after the fixes below.
 
 ## Fixed here (`crates/caspar-ui/src/dock.rs`)
 
-- The column handle is 5 px in Flat and Curve, 6 in Light (`column_handle`).
+- The column handle is 5 px in every theme (`COLUMN_HANDLE`).
 - Every panel's minimum width is the measured C++ one (`min_width`): the
   Library column is 200 px wide, not 290; a Shotbox column no longer forces
   500; the Clock column is 267 with two cards, not 271.
