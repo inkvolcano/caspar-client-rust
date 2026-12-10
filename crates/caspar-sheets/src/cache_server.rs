@@ -563,6 +563,10 @@ pub fn handle(ctx: &CacheContext, request: &Request, peer: IpAddr) -> Response {
                     "{\"error\":\"Bypass can only be changed from this machine, or with the template push token\"}",
                 );
             }
+            if !this_machine {
+                // The right token clears the count, as on /templates.
+                ctx.packs.note_good_token(&from);
+            }
             let value = query.value("on").to_lowercase();
             set_bypassing(settings, value == "1" || value == "true" || value == "yes");
         }
