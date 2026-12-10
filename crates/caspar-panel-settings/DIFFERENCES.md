@@ -68,7 +68,6 @@ Where the port does not do exactly what `SettingsDialog`, `DeviceDialog`,
   paragraphs, list items), not a full `QTextBrowser`. Its links work as in a
   `QTextBrowser`: a line of the contents scrolls to its section; a web
   address opens in the browser. <!-- difference: panel-settings/what-s-new-renders-release-notes -->
-- The Templates intro is shown without its bold markup. <!-- difference: panel-settings/templates-intro-shown-without-bold-markup -->
 - Colour pickers are egui's, not `QColorDialog`; the stored text is still
   `QColor::name(HexArgb)` form, `#aarrggbb` in lower case. <!-- difference: panel-settings/colour-pickers-egui-s-not-qcolordialog -->
 

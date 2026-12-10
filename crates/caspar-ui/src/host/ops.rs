@@ -888,7 +888,7 @@ pub struct OpsHost {
     devices: Option<Subscription<DeviceManagerEvent>>,
     /// Ops-only item fields, by row.
     pub extras: Extras,
-    playout: Vec<OpsPlayout>,
+    pub(crate) playout: Vec<OpsPlayout>,
     events: Vec<OpsEvent>,
 }
 
@@ -1751,7 +1751,6 @@ mod tests {
         );
     }
 
-    // difference: ui/simple-mode-s-invoke-override-dropped
     #[test]
     fn a_simple_mode_invoke_button_leaves_no_override_behind() {
         let (_, mut hosted) = setup();

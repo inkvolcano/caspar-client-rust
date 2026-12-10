@@ -15,8 +15,6 @@ MediaInfoClient and TemplateInstaller (work item 22).
 - **Template installer, listings.** Pack files and digests are listed in
   sorted order. The original uses filesystem order, which differs between
   platforms. Hidden files are skipped, as QDir does by default. <!-- difference: ops/template-installer-listings -->
-- **I/O error texts.** Error messages that carry an OS error come from
-  `std::io::Error`, not `QFile::errorString()`, so the wording differs. <!-- difference: ops/i-o-error-texts -->
 - **Time trigger badges and watch-folder "gone" state** are keyed by
   (rundown index, item id) instead of by widget pointer. <!-- difference: ops/time-trigger-badges-watch-folder-gone -->
 - **Simple Mode draws one grid.** In the window-chrome pictures (item 188)
@@ -30,8 +28,6 @@ MediaInfoClient and TemplateInstaller (work item 22).
 - **Simple mode icon picker** is a text field. The original's
   `SimpleIconDialog` is ported (`caspar_panel_settings::info_dialogs`, item
   19), but Simple Mode's Set Icon... does not open it yet. <!-- difference: ops/simple-mode-icon-picker -->
-- **Channel badge colours** use the default HSL parameters; the configurable
-  ones belong to caspar-common batch C. <!-- difference: ops/channel-badge-colours -->
 - **KeepAwake** calls `SetThreadExecutionState` on Windows and does nothing
   elsewhere, like the original. `pretty_product_name` (as-run header) is an
   approximation on Windows and macOS. <!-- difference: ops/keepawake -->

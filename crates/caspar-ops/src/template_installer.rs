@@ -372,6 +372,30 @@ pub fn install_file(
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_default();
+    // QSaveFile::open's own refusals, before it makes its temporary.
+    if destination.is_dir() {
+        return refuse(
+            500,
+            format!(
+                "Cannot write {}: Filename refers to a directory",
+                destination.display()
+            ),
+        );
+    }
+    if destination.exists()
+        && fs::OpenOptions::new()
+            .write(true)
+            .open(&destination)
+            .is_err()
+    {
+        return refuse(
+            500,
+            format!(
+                "Cannot write {0}: Existing file {0} is not writable",
+                destination.display()
+            ),
+        );
+    }
     let temp = folder.join(format!(".{file_name}.{}.part", std::process::id()));
     let written = fs::File::create(&temp).and_then(|mut f| {
         f.write_all(body)?;
@@ -379,16 +403,38 @@ pub fn install_file(
     });
     if let Err(e) = written {
         let _ = fs::remove_file(&temp);
-        return refuse(500, format!("Cannot write {}: {e}", destination.display()));
+        return refuse(
+            500,
+            format!(
+                "Cannot write {}: {}",
+                destination.display(),
+                error_string(&e)
+            ),
+        );
     }
     if let Err(e) = fs::rename(&temp, &destination) {
         let _ = fs::remove_file(&temp);
         return refuse(
             500,
-            format!("Cannot finish writing {}: {e}", destination.display()),
+            format!(
+                "Cannot finish writing {}: {}",
+                destination.display(),
+                error_string(&e)
+            ),
         );
     }
     Ok(())
+}
+
+/// `QFileDevice::errorString()` for an OS error: the system's text
+/// (`qt_error_string`), which `std::io::Error` prints with " (os error N)"
+/// after it.
+fn error_string(e: &std::io::Error) -> String {
+    let text = e.to_string();
+    match (e.raw_os_error(), text.rfind(" (os error ")) {
+        (Some(_), Some(at)) => text[..at].to_string(),
+        _ => text,
+    }
 }
 
 /// The status `installFile` answered: 200, or the refusal's.
@@ -608,27 +654,59 @@ mod tests {
         assert_eq!(digests, ["a/y.css", "z.html"]);
     }
 
-    // difference: ops/i-o-error-texts
+    /// `QSaveFile`'s refusals and `QFileDevice::errorString()`, as Qt 6.4
+    /// words them (checked with a QSaveFile on Linux, run as a user).
     #[cfg(unix)]
     #[test]
-    fn io_errors_carry_the_std_io_error_text() {
+    fn io_errors_read_as_qt_words_them() {
+        use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().to_str().unwrap();
-        // A folder where the file should go: the rename over it fails.
+        // A folder where the file should go.
         fs::create_dir_all(dir.path().join("P/a.html/inside")).unwrap();
         let err = install_file(root, "P", "a.html", b"x", "").unwrap_err();
         assert_eq!(err.status, 500);
-        let probe = dir.path().join("probe");
-        fs::write(&probe, b"x").unwrap();
-        let os = fs::rename(&probe, dir.path().join("P/a.html")).unwrap_err();
+        let target = dir.path().join("P/a.html");
         assert_eq!(
             err.message,
             format!(
-                "Cannot finish writing {}: {os}",
-                dir.path().join("P/a.html").display()
+                "Cannot write {}: Filename refers to a directory",
+                target.display()
             )
         );
-        assert!(err.message.contains("(os error "), "{}", err.message);
+        // Root may write anywhere; the rest needs an ordinary user.
+        let probe = dir.path().join("probe");
+        fs::write(&probe, b"x").unwrap();
+        fs::set_permissions(&probe, fs::Permissions::from_mode(0o400)).unwrap();
+        let root_user = fs::OpenOptions::new().write(true).open(&probe).is_ok();
+        if !root_user {
+            fs::write(dir.path().join("P/ro.html"), b"old").unwrap();
+            let ro = dir.path().join("P/ro.html");
+            fs::set_permissions(&ro, fs::Permissions::from_mode(0o400)).unwrap();
+            let err = install_file(root, "P", "ro.html", b"x", "").unwrap_err();
+            assert_eq!(
+                err.message,
+                format!(
+                    "Cannot write {0}: Existing file {0} is not writable",
+                    ro.display()
+                )
+            );
+            fs::create_dir_all(dir.path().join("Q")).unwrap();
+            fs::set_permissions(dir.path().join("Q"), fs::Permissions::from_mode(0o500)).unwrap();
+            let err = install_file(root, "Q", "a.html", b"x", "").unwrap_err();
+            assert_eq!(
+                err.message,
+                format!(
+                    "Cannot write {}: Permission denied",
+                    dir.path().join("Q/a.html").display()
+                )
+            );
+            fs::set_permissions(dir.path().join("Q"), fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        let os = std::io::Error::from_raw_os_error(13);
+        assert_eq!(error_string(&os), "Permission denied");
+        let plain = std::io::Error::new(std::io::ErrorKind::WriteZero, "short write");
+        assert_eq!(error_string(&plain), "short write");
     }
 
     // difference: ops/template-installer-clean-path-turned-into
