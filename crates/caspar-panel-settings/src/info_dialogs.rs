@@ -169,8 +169,13 @@ pub const HELP_TEXT: &str = include_str!("help.txt");
 
 /// Returns true when OK is pressed.
 pub fn help_ui(ui: &mut Ui) -> bool {
+    // HelpDialog.ui's QVBoxLayout: the text view takes what the OK row
+    // (23 px, 6 px above it) leaves.
+    let button = caspar_common::dialog::push_button_metrics(ui.ctx()).map_or(23.0, |m| m.height);
+    let ok_row_height = button + caspar_common::dialog::QT_LAYOUT_SPACING;
     egui::ScrollArea::vertical()
-        .max_height(480.0)
+        .max_height((ui.available_height() - ok_row_height).max(60.0))
+        .auto_shrink([false, false])
         .show(ui, |ui| {
             let mut text = HELP_TEXT;
             ui.add(
@@ -179,6 +184,7 @@ pub fn help_ui(ui: &mut Ui) -> bool {
                     .font(egui::TextStyle::Monospace),
             );
         });
+    ui.add_space(caspar_common::dialog::QT_LAYOUT_SPACING - ui.spacing().item_spacing.y);
     ok_row(ui)
 }
 

@@ -297,6 +297,7 @@ impl OsWindow {
         let fit = self.fit;
         let grow = self.grow;
         let esc = self.esc;
+        let dump_title = crate::geometry_dump::enabled().then(|| self.title.clone());
         // A fitted window with a minimum width (`setMinimumWidth`) lays out
         // at that width and takes the height it needs.
         let fit_width = self
@@ -347,6 +348,9 @@ impl OsWindow {
                     })
                     .inner;
                 set_opening(ui.ctx(), false);
+                if let Some(title) = &dump_title {
+                    crate::geometry_dump::record(ui.ctx(), title);
+                }
                 let close = close || esc && esc_pressed(ui, None);
                 let (inner, used) = inner;
                 if grow && !fit {

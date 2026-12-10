@@ -798,6 +798,42 @@ pub fn apply(ctx: &egui::Context, theme: Theme, font_px: f32) {
         style.spacing.button_padding = egui::vec2(10.0, 3.0);
     });
     caspar_common::panel_tabs::set_colors(ctx, tab_bar_colors(theme));
+    caspar_common::dialog::set_push_button_metrics(ctx, push_button_metrics(theme, font_px));
+}
+
+/// The height Qt gives a line of Open Sans at `font_px` (`QFontMetrics::height`,
+/// 17 px at the default 12 px).
+pub fn qt_line_height(font_px: f32) -> f32 {
+    (font_px * 1.3618).ceil()
+}
+
+/// How the theme's `QPushButton` rule sizes a push button (item 408): the
+/// content box (`min-width`, `min-height`/`max-height`, else the text's own
+/// size) plus padding and the 1 px border. Measured from the C++ dialogs:
+/// Flat 77 x 23 at least, Curve text + 22 x 26, message box buttons at least
+/// `QMessageBox QPushButton { min-width }` + 22.
+pub fn push_button_metrics(theme: Theme, font_px: f32) -> caspar_common::dialog::PushButtonMetrics {
+    let sheet = theme.stylesheet();
+    let px = |selector: &str, property: &str| sheet.px(selector, property);
+    let border = 2.0 * px("QPushButton", "border-width").unwrap_or(1.0);
+    let extra_width = px("QPushButton", "padding-left").unwrap_or(0.0)
+        + px("QPushButton", "padding-right").unwrap_or(0.0)
+        + border;
+    let content_height = px("QPushButton", "max-height")
+        .or(px("QPushButton", "min-height"))
+        .unwrap_or_else(|| qt_line_height(font_px));
+    let height = content_height
+        + px("QPushButton", "padding-top").unwrap_or(0.0)
+        + px("QPushButton", "padding-bottom").unwrap_or(0.0)
+        + border;
+    let min_width = px("QPushButton", "min-width").map_or(0.0, |w| w + extra_width);
+    let box_min_width = px("QMessageBox QPushButton", "min-width").map_or(0.0, |w| w + extra_width);
+    caspar_common::dialog::PushButtonMetrics {
+        extra_width,
+        min_width,
+        box_min_width,
+        height,
+    }
 }
 
 /// The colours of a side panel's own tab bar and tab page (Live, Preview,
