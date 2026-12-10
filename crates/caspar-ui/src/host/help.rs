@@ -24,14 +24,14 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use caspar_db::Database;
-use caspar_panel_settings::deps::SettingsBackend;
+use caspar_panel_settings::host::SettingsBackend;
 use caspar_panel_settings::info_dialogs::{self, BuildInfo, WhatsNewDialog};
 use caspar_panel_settings::mock::MemoryBackend;
 use caspar_panel_status::log_viewer::{LogViewer, LogViewerHost};
 use caspar_panel_status::server_status::ProcessControl;
 use caspar_updater::bug_report::BugReportEnv;
 use caspar_updater::client_update::{ClientUpdater, UpdaterEnv};
-use caspar_updater::deps::{ClientFacts, Device, Devices, Settings};
+use caspar_updater::host::{ClientFacts, DeviceModel, Devices, Settings};
 use caspar_updater::http::{Http, ReqwestHttp};
 use caspar_updater::process_control::Running;
 use caspar_updater::process_control::{self as pc, Processes};
@@ -142,7 +142,8 @@ impl Help {
                 Box::new(MemoryBackend::new()),
             ),
         };
-        let facts: Arc<dyn ClientFacts> = Arc::new(SettingsFacts(settings.clone()));
+        let relay = services.map(|s| s.relay().client().clone());
+        let facts: Arc<dyn ClientFacts> = Arc::new(SettingsFacts(settings.clone(), relay));
         let watcher = ServerReleaseWatcher::new(settings.clone(), http.clone());
         if services.is_some() {
             // `MainWindow` starts the watcher with the window; it waits a
@@ -494,18 +495,6 @@ impl Settings for MemorySettings {
     }
 }
 
-fn device_from_db(m: caspar_db::DeviceModel) -> Device {
-    Device {
-        name: m.name,
-        address: m.address,
-        port: m.port,
-        version: m.version,
-        template_path: m.template_path,
-        media_path: m.media_path,
-        server_path: m.server_path,
-    }
-}
-
 /// The Device table and the device manager.
 pub struct CoreDevices {
     /// The database.
@@ -517,16 +506,12 @@ pub struct CoreDevices {
 }
 
 impl Devices for CoreDevices {
-    fn all(&self) -> Vec<Device> {
-        self.database
-            .get_devices()
-            .into_iter()
-            .map(device_from_db)
-            .collect()
+    fn all(&self) -> Vec<DeviceModel> {
+        self.database.get_devices()
     }
-    fn by_name(&self, name: &str) -> Option<Device> {
+    fn by_name(&self, name: &str) -> Option<DeviceModel> {
         let model = self.database.get_device_by_name(name);
-        (!model.name.is_empty()).then(|| device_from_db(model))
+        (!model.name.is_empty()).then_some(model)
     }
     fn set_server_path(&self, name: &str, path: &str) {
         let mut model = self.database.get_device_by_name(name);
@@ -552,7 +537,7 @@ impl Devices for CoreDevices {
 pub struct NoDevices;
 
 impl Devices for NoDevices {
-    fn all(&self) -> Vec<Device> {
+    fn all(&self) -> Vec<DeviceModel> {
         Vec::new()
     }
     fn set_server_path(&self, _: &str, _: &str) {}
@@ -560,9 +545,27 @@ impl Devices for NoDevices {
 }
 
 /// What the bug report says about the client, read from the settings the
-/// owning parts read. The relay's last poll is "never" until the relay runs
-/// in the shell.
-pub struct SettingsFacts(pub Arc<dyn Settings>);
+/// owning parts read, and the running relay client's last poll (when the
+/// window has one).
+pub struct SettingsFacts(
+    pub Arc<dyn Settings>,
+    pub Option<caspar_sheets::relay::RelayClient>,
+);
+
+/// The updater's settings as the relay's, for `RelayClient`'s readers.
+struct RelaySettings<'a>(&'a dyn Settings);
+
+impl caspar_sheets::Settings for RelaySettings<'_> {
+    fn get(&self, name: &str) -> String {
+        self.0.get(name)
+    }
+    fn set(&self, name: &str, value: &str) {
+        self.0.set(name, value)
+    }
+    fn devices(&self) -> Vec<caspar_sheets::Device> {
+        Vec::new()
+    }
+}
 
 impl SettingsFacts {
     fn on(&self, name: &str) -> bool {
@@ -593,25 +596,23 @@ impl ClientFacts for SettingsFacts {
         self.on("OgrafEnabled")
     }
     fn relay_enabled(&self) -> bool {
-        self.on("RelayEnabled")
+        caspar_sheets::relay::is_enabled(&RelaySettings(&*self.0))
     }
     fn relay_url(&self) -> String {
-        self.0.get("RelayUrl").trim().to_string()
+        caspar_sheets::relay::url(&RelaySettings(&*self.0))
     }
     fn relay_source_label(&self) -> String {
-        self.relay_url()
+        caspar_sheets::relay::source_label(&RelaySettings(&*self.0))
     }
     fn relay_pack_filter(&self) -> Vec<String> {
-        self.0
-            .get("RelayPacks")
-            .split(',')
-            .map(str::trim)
-            .filter(|p| !p.is_empty())
-            .map(str::to_string)
-            .collect()
+        caspar_sheets::relay::pack_filter(&RelaySettings(&*self.0))
     }
+    /// `RelayClient::getInstance().lastSummary()`: empty before a poll.
     fn relay_last_summary(&self) -> String {
-        "never".to_string()
+        self.1
+            .as_ref()
+            .map(caspar_sheets::relay::RelayClient::last_summary)
+            .unwrap_or_default()
     }
     fn template_push_enabled(&self) -> bool {
         self.on("TemplatePushEnabled")
@@ -719,11 +720,15 @@ mod tests {
         settings.set("PreviewLegacyMode", "true");
         settings.set("RelayPacks", "news, sport,,");
         settings.set("RelayUrl", " https://relay.example/ ");
-        let facts = SettingsFacts(settings);
+        let facts = SettingsFacts(settings.clone(), None);
         assert!(facts.preview_legacy());
         assert!(!facts.preview_movies());
         assert_eq!(facts.relay_pack_filter(), ["news", "sport"]);
         assert_eq!(facts.relay_url(), "https://relay.example/");
+        assert_eq!(facts.relay_source_label(), "https://relay.example/");
+        assert_eq!(facts.relay_last_summary(), "");
+        settings.set("RelayUrl", "GitHub:owner/repo@main");
+        assert_eq!(facts.relay_source_label(), "github.com/owner/repo (main)");
     }
 
     #[test]

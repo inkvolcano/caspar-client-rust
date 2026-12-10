@@ -61,6 +61,9 @@ done
 run common_rules "$ROOT/oracle/common_rules/run.sh"
 run db_oracle "$ROOT/oracle/db_oracle.sh" "$CLIENT"
 run gpi sh -c '"$1" "$2" > "$3"' sh "$ROOT/oracle/gpi/run.sh" "$CLIENT" "$ROOT/oracle/gpi/golden.txt"
+# Builds oracle/build/gpi/differential_oracle, which the nightly tests run on
+# fresh seeds (GPI_ORACLE).
+run gpi_differential "$ROOT/oracle/gpi/differential.sh" "$CLIENT"
 
 {
     echo "### Oracles against casparcg-client $(git -C "$CLIENT" rev-parse --short HEAD 2>/dev/null || echo '(unknown commit)')"

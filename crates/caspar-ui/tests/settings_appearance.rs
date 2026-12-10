@@ -17,7 +17,7 @@ use caspar_common::global::{channel_color, color_cache};
 use caspar_common::meter_ballistics;
 use caspar_core::client::DatabaseSource;
 use caspar_panel_rundown::RundownViewModel;
-use caspar_panel_settings::deps::SettingsBackend;
+use caspar_panel_settings::host::SettingsBackend;
 use caspar_panel_settings::rules::CommonLayoutRules;
 use caspar_panel_settings::session::Session;
 use caspar_panel_settings::settings_dialog::after_write;

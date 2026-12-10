@@ -113,7 +113,7 @@ pub fn timecode_to_seconds(timecode: &str) -> f64 {
     if parts.len() < 3 {
         return 0.0;
     }
-    let number = |s: &str| qtcompat::to_double(s).unwrap_or(0.0);
+    let number = |s: &str| qtcompat::to_double_or_zero(s);
     number(parts[0]) * 3600.0 + number(parts[1]) * 60.0 + number(parts[2])
 }
 

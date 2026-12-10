@@ -20,7 +20,7 @@ use qtcompat::string::trimmed;
 /// ffprobe writes numbers as strings in some fields and as numbers in others.
 fn number(value: Option<&Json>) -> f64 {
     match value {
-        Some(Json::String(text)) => qtcompat::to_double(text).unwrap_or(0.0),
+        Some(Json::String(text)) => qtcompat::to_double_or_zero(text),
         other => other.double(),
     }
 }

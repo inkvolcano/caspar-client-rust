@@ -80,7 +80,9 @@ impl GridCommand {
     }
 
     pub(crate) fn read_own(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
-        self.set_grid((pt.get_f32("grid", defaults::mixer::DEFAULT_GRID)) as i32);
+        self.set_grid(float_to_int(
+            pt.get_f32("grid", defaults::mixer::DEFAULT_GRID),
+        ));
         self.set_transition_duration(
             pt.get_i32("transitionDuration", defaults::mixer::DEFAULT_DURATION),
         );
@@ -97,5 +99,19 @@ impl GridCommand {
         );
         writer.write_text_element("tween", &self.tween);
         writer.write_text_element("defer", qt::bool_text(self.defer));
+    }
+}
+
+/// `setGrid(pt.get(L"grid", DEFAULT_GRID))`: the default is a float, so Boost
+/// reads a float and C++ converts it to `int`. Out of range that conversion
+/// is undefined; on x86-64 (`cvttss2si`), where the client ships, it gives
+/// `INT_MIN`, where Rust's `as` would saturate. The original's arm64 builds
+/// saturate; the port follows x86-64 everywhere (DIFFERENCES.md). Found by the rundown XML
+/// differential test (item 166) with `<grid>2147483648</grid>`.
+fn float_to_int(value: f32) -> i32 {
+    if (-2_147_483_648.0..2_147_483_648.0).contains(&value) {
+        value as i32
+    } else {
+        i32::MIN
     }
 }

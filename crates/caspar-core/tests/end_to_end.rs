@@ -6,10 +6,10 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use caspar_core::deps::{
+use caspar_core::events::Event;
+use caspar_core::interfaces::{
     DeviceModel, OscFactory, OscSubscription, OscSubscriptionRegistry, OscValue, Store,
 };
-use caspar_core::events::Event;
 use caspar_core::library_manager::Services;
 use caspar_core::osc::{UdpControlListener, UdpMonitorListener, WebSocketListener};
 use caspar_core::{
@@ -397,7 +397,7 @@ async fn every_listener_a_factory_makes_feeds_its_dispatcher() {
     let (listeners, mut dispatcher) = OscListeners::new(Arc::clone(&registry));
     let (first, second) = (listeners.control_listener(), listeners.control_listener());
     {
-        use caspar_core::deps::OscControlListener;
+        use caspar_core::interfaces::OscControlListener;
         first.start(0, 400);
         second.start(0, 400);
     }

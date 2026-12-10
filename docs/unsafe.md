@@ -35,6 +35,7 @@ page lists every place that does, what each relies on, and what tests it.
 | `crates/caspar-ndi/src/receiver.rs` | receiver instance, capture/free, audio conversion, `frame_bytes` | Every captured frame is freed exactly once before the next capture; a video frame is read only within `(yres - 1) * stride + min(xres * 4, stride)` bytes, before its free; conversion buffers hold `samples * channels` values | `receiver.rs` unit tests (padded, tight, short-stride frames), `fake_runtime.rs` (the fake panics on a second capture while a frame is held, on a free of a frame not held, on destroying the receiver holding one, and frees the pixels so a late read is a use-after-free), Miri |
 | `crates/caspar-log/src/line.rs` | `pthread_self` / `GetCurrentThreadId` | None: no arguments, cannot fail | `thread_ids_are_per_thread_and_stable`, Miri |
 | `crates/caspar-log/src/crash.rs` | Windows minidumps and the unhandled-exception filter | The file and exception pointers outlive `MiniDumpWriteDump`; the filter accepts null and returns `EXCEPTION_CONTINUE_SEARCH` | `a_dump_without_an_exception_is_a_minidump`, `the_filter_copes_with_null_and_lets_windows_go_on` (Windows CI) |
+| `crates/caspar-log/src/frames.rs` | Stack frames for crash reports: `_Unwind_Backtrace`/`_Unwind_GetIP` and `dladdr` (Unix), `RtlCaptureStackBackTrace`, `GetModuleHandleExW`, `GetModuleFileNameW` (Windows) | The walk's callback only pushes into a `Vec` allocated beforehand (no allocation, no panic, inside the unwinder) and stops at its capacity; `dladdr`'s name is read only when non-null; the Windows buffers are passed with their lengths, and `UNCHANGED_REFCOUNT` leaves no handle to release | `frames_are_in_this_executable`, `block_shape`, `symbols.yml` (all three OSes) |
 | `crates/caspar-ops/src/keep_awake.rs` | `SetThreadExecutionState` | Flags only, no pointers | `windows_holds_the_request_until_it_is_switched_off` (Windows CI) |
 | `crates/caspar-client/src/main.rs` | `GetAsyncKeyState` for Shift at start-up; allows it in `app_nap` | A key code by value, no pointers | Windows CI build |
 | `crates/caspar-client/src/app_nap.rs` | `endActivity:` | Only the token `beginActivityWithOptions:reason:` returned, ended once, on drop | `begin_and_end` (macOS CI) |
@@ -50,7 +51,8 @@ page lists every place that does, what each relies on, and what tests it.
 
 Test code also has a little: `crates/caspar-ndi/tests/fake_runtime.rs` is a fake
 NDI runtime made of `unsafe extern "C"` functions, and
-`crates/caspar-gpi/tests/pty_oracle.rs` opens a pseudo-terminal with
+`crates/caspar-gpi/tests/common/mod.rs` (used by the pty oracle and
+differential tests) opens a pseudo-terminal with
 `openpty`/`termios` and hands the fds to `OwnedFd`/`File` at once.
 
 ## Miri

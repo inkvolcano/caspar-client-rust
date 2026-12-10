@@ -364,7 +364,7 @@ impl TemplateCommand {
                 invokes
                     .children
                     .iter()
-                    .map(|(_, v)| v.data.clone())
+                    .map(|(_, v)| crate::ptree::from_std_wstring(&v.data))
                     .collect(),
             );
             self.set_invoke_hotkey_index(pt.get_i32("invokehotkeyindex", 0));
@@ -380,7 +380,7 @@ impl TemplateCommand {
                 labels
                     .children
                     .iter()
-                    .map(|(_, v)| v.data.clone())
+                    .map(|(_, v)| crate::ptree::from_std_wstring(&v.data))
                     .collect(),
             );
         }

@@ -51,7 +51,7 @@ impl OscValue {
             OscValue::LongLong(l) => *l as f64,
             OscValue::Float(f) => f64::from(*f),
             OscValue::Double(d) => *d,
-            OscValue::String(s) => qtcompat::to_double(s).unwrap_or(0.0),
+            OscValue::String(s) => qtcompat::to_double_or_zero(s),
         }
     }
 

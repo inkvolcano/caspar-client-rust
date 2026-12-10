@@ -138,15 +138,24 @@ mod tests {
     use crate::services::{Services, WindowEvent};
     use crate::shell::Shell;
     use caspar_common::drop_rules::Place as ViewPlace;
-    use caspar_panel_inspector::deps::{InspectorHost, Value};
+    use caspar_panel_inspector::host::{InspectorHost, Value};
     use caspar_panel_rundown::keys::KeyCommand;
     use caspar_panel_rundown::model::{DragPayload, ItemId as ViewId};
     use caspar_panel_rundown::{RundownAction, RundownViewModel};
-    use caspar_rundown::{BasicCommand, Item, ItemData, ItemId, Place};
+    use caspar_rundown::{Item, ItemData, ItemId, Place};
     use chrono::TimeZone;
     use eframe::egui;
 
-    const TAB: caspar_panel_rundown::model::TabId = crate::rundown_vm::TAB;
+    type Cmd = caspar_commands::Command;
+
+    /// The panel's id of the tab in front.
+    fn tab(hosted: &HostedPanels) -> caspar_panel_rundown::model::TabId {
+        caspar_panel_rundown::model::TabId(hosted.rundown.model.active_tab().expect("a tab").0)
+    }
+
+    fn row(kind: &str, label: &str, device: &str) -> Item<Cmd> {
+        crate::rundown_vm::new_item(kind, label, label, device).expect("a known type")
+    }
 
     fn host<'a>(shell: &'a mut Shell, timed: &'a mut TimedLocks) -> ShellHost<'a> {
         ShellHost {
@@ -177,10 +186,7 @@ mod tests {
             let ids: Vec<ItemId> = rows
                 .iter()
                 .map(|(kind, label)| {
-                    r.insert_item(
-                        Item::new(kind, label, label, "Studio A", BasicCommand::default()),
-                        Place::AfterCurrent,
-                    )
+                    r.insert_item(row(kind, label, "Studio A"), Place::AfterCurrent)
                 })
                 .collect();
             r.select(Some(ids[0]), &ids[..1]);
@@ -194,7 +200,7 @@ mod tests {
         commands::run(command, shell, hosted, None)
     }
 
-    fn stack(hosted: &HostedPanels) -> &UndoStack<caspar_rundown::Snapshot<BasicCommand>> {
+    fn stack(hosted: &HostedPanels) -> &UndoStack<caspar_rundown::Snapshot<Cmd>> {
         hosted.rundown.model.rundown().undo_stack()
     }
 
@@ -214,7 +220,7 @@ mod tests {
             .into_iter()
             .find(|&id| tree.item(id).label == label)
             .expect("row");
-        tree.command(id).videolayer
+        caspar_rundown::RundownCommand::videolayer(tree.command(id))
     }
 
     fn select_label(hosted: &mut HostedPanels, label: &str) {
@@ -230,10 +236,11 @@ mod tests {
     }
 
     fn key(hosted: &mut HostedPanels, command: KeyCommand) {
+        let tab = tab(hosted);
         hosted
             .rundown
             .model
-            .apply(RundownAction::Key { tab: TAB, command });
+            .apply(RundownAction::Key { tab, command });
     }
 
     /// One Inspector gesture on a field: a press on it, then the writes.
@@ -276,12 +283,10 @@ mod tests {
                 (Command::Redo, false, "Redo".to_string()),
             ]
         );
-        hosted2.rundown.model.edit(|r| {
-            r.insert_item(
-                Item::new("MOVIE", "A", "A", "", BasicCommand::default()),
-                Place::AfterCurrent,
-            )
-        });
+        hosted2
+            .rundown
+            .model
+            .edit(|r| r.insert_item(row("MOVIE", "A", ""), Place::AfterCurrent));
         assert_eq!(
             menu_state(stack(&hosted2)),
             [
@@ -330,13 +335,7 @@ mod tests {
 
         // A preset from the Library is pasted into the rundown
         // (`insertPresetItem` -> `pasteXml`): the edit is recorded first.
-        let preset = vec![ItemData::leaf(Item::new(
-            "STILL",
-            "Bug",
-            "Bug",
-            "",
-            BasicCommand::default(),
-        ))];
+        let preset = vec![ItemData::leaf(row("STILL", "Bug", ""))];
         hosted
             .rundown
             .model
@@ -458,10 +457,11 @@ mod tests {
             .map(|id| id.raw())
             .collect();
         let before = stack(&hosted).count();
+        let tab = tab(&hosted);
         hosted.rundown.model.apply(RundownAction::Drop {
-            tab: TAB,
+            tab,
             payload: DragPayload::RundownItems {
-                source: TAB,
+                source: tab,
                 items: vec![ViewId(ids[0])],
                 linked_clone: false,
             },
@@ -497,12 +497,10 @@ mod tests {
         let mut hosted = HostedPanels::new(&shell.config, None, false);
         for i in 0..11 {
             let label = format!("Row {i}");
-            hosted.rundown.model.edit(|r| {
-                r.insert_item(
-                    Item::new("MOVIE", &label, &label, "", BasicCommand::default()),
-                    Place::AfterCurrent,
-                )
-            });
+            hosted
+                .rundown
+                .model
+                .edit(|r| r.insert_item(row("MOVIE", &label, ""), Place::AfterCurrent));
         }
         assert_eq!(stack(&hosted).count(), 10);
         let mut shell = shell;
@@ -524,7 +522,7 @@ mod tests {
         let events = services.window_events();
         assert!(events.contains(&WindowEvent::UndoLimit(30)), "{events:?}");
 
-        let mut empty = Rundown::<BasicCommand>::default();
+        let mut empty = Rundown::<Cmd>::default();
         assert!(set_limit(&mut empty, 30));
         assert_eq!(empty.undo_stack().limit(), 30);
         assert!(set_limit(&mut empty, -1));

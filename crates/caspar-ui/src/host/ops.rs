@@ -30,17 +30,18 @@
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 
+use caspar_commands::Command as RowCommand;
 use caspar_core::events::ChannelActivityEvent as ChannelActivity;
 use caspar_core::events::Event;
 use caspar_core::{DeviceManagerEvent, Subscription};
-use caspar_ops::deps::{
+use caspar_ops::host::{
     CommandKind, ConfigStore, DeviceInfo, Devices, GroupData, ItemData, ItemId as OpsId,
     LibraryEntry, MissingMedia, OpsEvent, PlayoutType, Rundown as OpsRundown, SheetConnection,
     Sheets, SheetsProject, TriggerBankSource,
 };
 use caspar_ops::media_info_client::MediaInfoClient;
 use caspar_ops::rundown_versions::{RundownVersions, NOT_SAVED};
-use caspar_ops::shotbox::{PlainFactory, ShotItem, ShotPlayout, Shotbox};
+use caspar_ops::shotbox::{CommandFactory, ShotItem, ShotPlayout, Shotbox};
 use caspar_ops::time_triggers::TimeTriggers;
 use caspar_ops::trigger_banks::TriggerBanks;
 use caspar_ops::ui::dialogs::{FindReplaceWindow, ReadinessWindow, RundownVersionsWindow};
@@ -48,7 +49,7 @@ use caspar_ops::ui::shotbox::{ShotboxContext, ShotboxPanel};
 use caspar_ops::ui::simple_mode::{SimpleModeContext, SimpleModePanel};
 use caspar_ops::ui::trigger_banks::TriggerBanksPanel;
 use caspar_ops::{as_run_writer::AsRunWriter, keep_awake, safe_start};
-use caspar_rundown::{BasicCommand, Item, ItemId, RundownCommand};
+use caspar_rundown::{ItemId, RundownCommand};
 use chrono::{DateTime, Local};
 use eframe::egui;
 
@@ -70,7 +71,7 @@ pub const COMMANDS: [Command; 6] = [
 ];
 
 /// Something an operation fired, for the playout wiring to execute.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum OpsPlayout {
     /// `executeCommand(kind, KeyPress, item, allowPreviewRedirect)` on a
     /// rundown row (Simple Mode, time triggers).
@@ -93,6 +94,8 @@ pub enum OpsPlayout {
     Shot {
         /// The item.
         data: Box<ItemData>,
+        /// The copy's row, its channel override set: what plays.
+        row: Option<Box<caspar_commands::rundown_xml::ItemData>>,
         /// What to do.
         kind: PlayoutType,
     },
@@ -232,17 +235,17 @@ pub fn item_data(vm: &CoreRundownVm, extras: &Extras, id: ItemId) -> ItemData {
     data.label = item.label.clone();
     data.name = item.name.clone();
     data.device_name = item.device_name.clone();
-    data.channel = command.channel();
-    data.base_channel = command.channel;
-    data.videolayer = command.videolayer;
-    data.disabled = command.disabled;
-    data.note = command.note.clone();
-    data.auto_play = command.auto_play;
-    data.color = vm.color(id).unwrap_or_default().to_string();
+    data.channel = RundownCommand::channel(command);
+    data.base_channel = command.base().base_channel();
+    data.videolayer = command.base().videolayer();
+    data.disabled = command.base().disabled();
+    data.note = command.base().note().to_string();
+    data.auto_play = RundownCommand::auto_play(command);
+    data.color = item.color.clone();
     if item.is_group() {
         let group = data.group.get_or_insert_with(GroupData::default);
-        group.treat_as_dropdown = command.treat_as_dropdown;
-        group.dropdown_index = command.dropdown_index;
+        group.treat_as_dropdown = RundownCommand::treat_as_dropdown(command);
+        group.dropdown_index = RundownCommand::dropdown_index(command);
     } else {
         data.group = None;
     }
@@ -317,27 +320,40 @@ impl<'a> ShellRundown<'a> {
                 item.label = data.label.clone();
                 item.name = data.name.clone();
                 item.device_name = data.device_name.clone();
+                item.color = data.color.clone();
                 let command = &mut item.command;
-                command.channel = data.base_channel;
-                command.channel_override = if data.channel != data.base_channel {
-                    data.channel
+                let base = command.base_mut();
+                if base.base_channel() != data.base_channel {
+                    base.set_channel(data.base_channel);
+                }
+                if data.channel != data.base_channel {
+                    base.set_channel_override(data.channel);
                 } else {
-                    0
-                };
-                command.videolayer = data.videolayer;
-                command.disabled = data.disabled;
-                command.note = data.note.clone();
-                command.auto_play = data.auto_play;
-                if let Some(group) = &data.group {
-                    command.treat_as_dropdown = group.treat_as_dropdown;
-                    command.dropdown_index = group.dropdown_index;
+                    base.clear_channel_override();
+                }
+                if base.videolayer() != data.videolayer {
+                    base.set_videolayer(data.videolayer);
+                }
+                if base.disabled() != data.disabled {
+                    base.set_disabled(data.disabled);
+                }
+                if base.note() != data.note {
+                    base.set_note(&data.note);
+                }
+                if RundownCommand::auto_play(command) != data.auto_play {
+                    command.set_auto_play(data.auto_play);
+                }
+                if let (Some(group), RowCommand::Group(g)) = (&data.group, &mut *command) {
+                    if g.treat_as_dropdown() != group.treat_as_dropdown {
+                        g.set_treat_as_dropdown(group.treat_as_dropdown);
+                    }
+                    if g.dropdown_index() != group.dropdown_index {
+                        g.set_dropdown_index(group.dropdown_index);
+                    }
                 }
             }
         });
         for (id, data) in changes {
-            if self.vm.color(id).unwrap_or_default() != data.color {
-                self.vm.set_color(id, &data.color);
-            }
             self.extras.insert(id.raw(), data);
         }
     }
@@ -358,6 +374,12 @@ impl Drop for ShellRundown<'_> {
 impl OpsRundown for ShellRundown<'_> {
     fn path(&self) -> String {
         self.vm.path().to_string()
+    }
+    /// `reloadRundown()` (Rundown Versions' Put Back): Rundown > Reload
+    /// Rundown, run by the shell.
+    fn reload(&mut self) {
+        self.vm
+            .push_shell_command(crate::menu::Command::ReloadRundown);
     }
     fn is_locked(&self) -> bool {
         self.vm.rundown().is_locked()
@@ -425,17 +447,16 @@ impl OpsRundown for ShellRundown<'_> {
         let Some(group) = self.id(group) else {
             return false;
         };
-        let item = Item::new(
+        let Some(mut item) = crate::rundown_vm::new_item(
             &entry.item_type,
             &entry.label,
             &entry.name,
             &entry.device_name,
-            BasicCommand {
-                channel,
-                videolayer: layer,
-                ..BasicCommand::default()
-            },
-        );
+        ) else {
+            return false;
+        };
+        item.command.base_mut().set_channel(channel);
+        item.command.base_mut().set_videolayer(layer);
         self.commit();
         let Some(id) = self.vm.edit(|r| r.append_to_group(group, item)) else {
             return false;
@@ -485,6 +506,7 @@ impl ShotPlayout for ShotQueue<'_> {
     fn execute(&mut self, item: &mut ShotItem, kind: PlayoutType) {
         self.0.push(OpsPlayout::Shot {
             data: Box::new(item.data.clone()),
+            row: item.row.clone(),
             kind,
         });
     }
@@ -534,7 +556,7 @@ impl OpsHost {
     pub fn new(config: &Config, services: Option<&Services>, safe_start: bool) -> Self {
         safe_start::set_active(safe_start);
         keep_awake::apply(config);
-        let shotbox = Shotbox::load(config, &PlainFactory);
+        let shotbox = Shotbox::load(config, &CommandFactory::from_config(config));
         let collapsed = config.get("PanelCollapsed_Shotbox") == "true";
         let mut host = OpsHost {
             shotbox: ShotboxPanel::new(shotbox, collapsed),
@@ -572,7 +594,7 @@ impl OpsHost {
         host
     }
 
-    fn listen_written(&mut self, device: &caspar_core::deps::SharedDevice) {
+    fn listen_written(&mut self, device: &caspar_core::interfaces::SharedDevice) {
         if let Some(subscription) = device.subscribe_written() {
             self.written
                 .push((device.address(), device.port(), subscription));
@@ -585,6 +607,21 @@ impl OpsHost {
         if let Ok(mut client) = self.media_info.lock() {
             client.forget();
         }
+    }
+
+    /// `fireOpenRundownEvent(path)` from the windows (Rundown Versions' Open
+    /// in a New Tab), oldest first, for the shell to open as Open Recent
+    /// does. The other events stay for [`OpsHost::pump`].
+    pub fn take_open_requests(&mut self) -> Vec<String> {
+        let mut paths = Vec::new();
+        self.events.retain(|event| match event {
+            OpsEvent::OpenRundown { path } => {
+                paths.push(path.clone());
+                false
+            }
+            _ => true,
+        });
+        paths
     }
 
     /// What the operations fired since the last call, for the playout wiring.
@@ -601,10 +638,11 @@ impl OpsHost {
         preview: bool,
     ) {
         let mut config = config;
+        let factory = CommandFactory::from_config(&config);
         let mut queue = ShotQueue(&mut self.playout);
         let mut cx = ShotboxContext {
             config: &mut config,
-            factory: &PlainFactory,
+            factory: &factory,
             playout: &mut queue,
             devices: &ShellDevices(services),
             preview,
@@ -668,7 +706,10 @@ impl OpsHost {
                 let rundown = ShellRundown::new(vm, &mut ops.extras, &mut ops.playout);
                 match RundownVersions::open_for(&rundown, &shell.config) {
                     Some(model) => ops.versions = Some(RundownVersionsWindow::new(model)),
-                    None => shell.status.push(StatusMessage::timed(NOT_SAVED, 5000)),
+                    // `QMessageBox::information(parent, "Rundown Versions", ...)`.
+                    None => shell
+                        .notices
+                        .push(("Rundown Versions".to_string(), NOT_SAVED.to_string())),
                 }
             }
             Command::CheckBeforeGoingLive => {
@@ -708,6 +749,11 @@ impl OpsHost {
         services: Option<&Services>,
         now: DateTime<Local>,
     ) {
+        // Seeing the rundown as caspar-ops does copies every row: only for a
+        // window that is up (item 119; a 2,000-item rundown cost 3 ms a frame).
+        if self.find.is_none() && self.readiness.is_none() && self.versions.is_none() {
+            return;
+        }
         let mut config = config;
         let mut rundown = ShellRundown::new(vm, &mut self.extras, &mut self.playout);
         if let Some(window) = self.find.as_mut() {
@@ -838,10 +884,9 @@ impl OpsHost {
                     }
                     shell.status.push(message);
                 }
-                OpsEvent::OpenRundown { path } => shell.status.push(StatusMessage::timed(
-                    format!("Opening {path} needs the rundown file port; not opened."),
-                    8000,
-                )),
+                // Taken by `take_open_requests` before the pump; one that
+                // is still here has nowhere to open.
+                OpsEvent::OpenRundown { .. } => {}
                 OpsEvent::ExecuteItem { kind, item } => {
                     if let Some(id) = find_id(&hosted.rundown.model, item) {
                         hosted.ops.playout.push(OpsPlayout::Item {
@@ -933,6 +978,36 @@ mod tests {
     }
 
     #[test]
+    fn put_back_reloads_and_open_in_a_new_tab_goes_to_the_shell() {
+        let (_, mut hosted) = setup();
+        let mut playout = Vec::new();
+        let mut extras = Extras::new();
+        let vm = &mut hosted.rundown.model;
+        vm.take_shell_commands();
+        {
+            let mut rundown = ShellRundown::new(vm, &mut extras, &mut playout);
+            OpsRundown::reload(&mut rundown);
+        }
+        assert_eq!(vm.take_shell_commands(), vec![Command::ReloadRundown]);
+
+        hosted.ops.events.push(OpsEvent::OpenRundown {
+            path: "/shows/Show 2026-11-16 143205.xml".into(),
+        });
+        hosted
+            .ops
+            .events
+            .push(caspar_ops::host::status("Version put back", 4000));
+        assert_eq!(
+            hosted.ops.take_open_requests(),
+            vec!["/shows/Show 2026-11-16 143205.xml".to_string()]
+        );
+        assert_eq!(
+            hosted.ops.events,
+            vec![caspar_ops::host::status("Version put back", 4000)]
+        );
+    }
+
+    #[test]
     fn the_rundown_reads_through_to_caspar_ops() {
         let (_, mut hosted) = setup();
         let mut playout = Vec::new();
@@ -963,7 +1038,7 @@ mod tests {
         let mut extras = Extras::new();
         {
             let mut rundown = ShellRundown::new(vm, &mut extras, &mut playout);
-            caspar_ops::deps::with_undo(&mut rundown, "Replace", |r| {
+            caspar_ops::host::with_undo(&mut rundown, "Replace", |r| {
                 let data = r.item_mut(first.raw()).unwrap();
                 data.label = "Titles".into();
                 data.note = "check".into();
@@ -973,7 +1048,7 @@ mod tests {
         assert!(extras.get(&first.raw()).unwrap().simple.show);
         let item = &vm.rundown().tree().node(first).item;
         assert_eq!(item.label, "Titles");
-        assert_eq!(item.command.note, "check");
+        assert_eq!(item.command.base().note(), "check");
         assert_eq!(vm.rundown().undo_stack().count(), steps + 1);
     }
 
@@ -992,7 +1067,10 @@ mod tests {
         let (mut shell, mut hosted) = setup();
         assert!(menu(&mut shell, &mut hosted, Command::RundownVersions));
         assert!(hosted.ops.versions.is_none());
-        assert!(shell.status.iter().any(|m| m.text == NOT_SAVED));
+        assert_eq!(
+            shell.notices,
+            vec![("Rundown Versions".to_string(), NOT_SAVED.to_string())]
+        );
     }
 
     #[test]
@@ -1020,6 +1098,29 @@ mod tests {
                 allow_preview_redirect: false
             }]
         );
+    }
+
+    #[test]
+    fn a_simple_mode_invoke_button_leaves_no_override_behind() {
+        let (_, mut hosted) = setup();
+        let tree = hosted.rundown.model.rundown().tree();
+        let template = tree
+            .all()
+            .into_iter()
+            .find(|&id| tree.item(id).type_name == "TEMPLATE")
+            .unwrap();
+        hosted.ops.playout.push(OpsPlayout::Invoke {
+            item: template,
+            function: "next".into(),
+        });
+        hosted.ops_playout(None);
+        // Playing the row takes the override off the command again
+        // (`takePendingInvokeOverride`), so it does not stick to the row.
+        let tree = hosted.rundown.model.rundown().tree();
+        let caspar_commands::Command::Template(t) = tree.command(template) else {
+            panic!("not a template");
+        };
+        assert_eq!(t.pending_invoke_override(), "");
     }
 
     #[test]

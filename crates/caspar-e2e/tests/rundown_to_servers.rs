@@ -39,7 +39,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use caspar_commands::Command;
-use caspar_core::deps::{DeviceModel, Store};
+use caspar_core::interfaces::{DeviceModel, Store};
 use caspar_core::{AmcpDevice, DeviceManager, EventManager};
 use caspar_db::ConfigurationModel;
 use caspar_onair::{CoreEnv, CoreHost, Env, Event, MovieOscMessage, OnAir, Player, Settings};

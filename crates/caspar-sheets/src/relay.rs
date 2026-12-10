@@ -665,8 +665,8 @@ impl RelayClient {
             let reply =
                 Self::send(self.request_accepting(&url, "application/vnd.github.raw")).await;
             if reply.status == 200 {
-                match serde_json::from_slice::<Value>(&reply.body) {
-                    Ok(Value::Object(o)) => assignments = o,
+                match qjson::parse(&reply.body) {
+                    Some(Value::Object(o)) => assignments = o,
                     _ => self
                         .say("  assignments.json is not a JSON object; using the local pack list"),
                 }
@@ -694,25 +694,23 @@ impl RelayClient {
 
         let result = match self.fetch_listing().await {
             Err(why) => Err(why),
-            Ok(Listing::Relay(manifest)) => match serde_json::from_slice::<Value>(&manifest) {
-                Ok(Value::Object(document)) => Ok((
+            Ok(Listing::Relay(manifest)) => match qjson::parse(&manifest) {
+                Some(Value::Object(document)) => Ok((
                     packs_in_manifest(&manifest),
                     qjson::object(document.get("assignments")),
                 )),
                 _ => Err("the relay did not answer with a manifest".to_string()),
             },
-            Ok(Listing::GitHub(tree, assignments)) => {
-                match serde_json::from_slice::<Value>(&tree) {
-                    Ok(Value::Object(document)) => {
-                        if qjson::to_bool(document.get("truncated")) {
-                            Err("the repository is too large for one tree listing".to_string())
-                        } else {
-                            Ok((packs_in_tree(&tree), assignments))
-                        }
+            Ok(Listing::GitHub(tree, assignments)) => match qjson::parse(&tree) {
+                Some(Value::Object(document)) => {
+                    if qjson::to_bool(document.get("truncated")) {
+                        Err("the repository is too large for one tree listing".to_string())
+                    } else {
+                        Ok((packs_in_tree(&tree), assignments))
                     }
-                    _ => Err("GitHub did not answer with a tree".to_string()),
                 }
-            }
+                _ => Err("GitHub did not answer with a tree".to_string()),
+            },
         };
 
         self.status.lock().unwrap().busy = false;
@@ -749,8 +747,8 @@ impl RelayClient {
     /// What the relay has, minus what this machine already has. `Some(note)` ends
     /// the poll there.
     fn plan_from(&self, poll: &mut Poll, manifest_json: &[u8]) -> Option<String> {
-        let document = match serde_json::from_slice::<Value>(manifest_json) {
-            Ok(Value::Object(o)) => o,
+        let document = match qjson::parse(manifest_json) {
+            Some(Value::Object(o)) => o,
             _ => return Some("the relay did not answer with a manifest".into()),
         };
         let wanted_packs = packs_for_machine(
@@ -830,8 +828,8 @@ impl RelayClient {
         tree_json: &[u8],
         assignments: &Map<String, Value>,
     ) -> Option<String> {
-        let root = match serde_json::from_slice::<Value>(tree_json) {
-            Ok(Value::Object(o)) => o,
+        let root = match qjson::parse(tree_json) {
+            Some(Value::Object(o)) => o,
             _ => return Some("GitHub did not answer with a tree".into()),
         };
         if qjson::to_bool(root.get("truncated")) {

@@ -5,7 +5,7 @@
 //! `MainWindow::widgetById`. A placeholder is deliberately plain: enough to
 //! see the layout, the theme and the header colours working.
 
-use eframe::egui::{Color32, Ui};
+use eframe::egui::{self, Color32, Ui};
 
 use crate::color::Rgba;
 use crate::hosted::{HostedPanels, HttpLogHostOf, PerformanceHostOf, ShellHost};
@@ -159,6 +159,22 @@ impl PanelContext<'_> {
     }
 }
 
+/// The dock tab bar above a tab body drawn in `ui`: egui_dock lays the body
+/// out under the bar, inside the body's inner margin. The status panels put
+/// their ≡ in its corner (`caspar_panel_status::style::in_tab`).
+pub fn tab_bar_above(ui: &Ui, dock: &egui_dock::Style) -> egui::Rect {
+    let margin = dock.tab.tab_body.inner_margin;
+    let body = ui.max_rect();
+    let bottom = body.top() - f32::from(margin.top);
+    egui::Rect::from_min_max(
+        egui::pos2(
+            body.left() - f32::from(margin.left),
+            bottom - dock.tab_bar.height,
+        ),
+        egui::pos2(body.right() + f32::from(margin.right), bottom),
+    )
+}
+
 /// Draws panel `kind`.
 pub fn draw(kind: PanelKind, ui: &mut Ui, cx: &mut PanelContext<'_>) {
     match kind {
@@ -265,6 +281,7 @@ pub fn rundown(ui: &mut Ui, cx: &mut PanelContext<'_>, compact: bool) {
         cx.hosted.rundown_vm_mut().set_compact_view(compact);
     }
     let hosted = &mut *cx.hosted;
+    hosted.rundown.set_release_outline(cx.release_outline);
     hosted.action.below(ui, |ui| hosted.rundown.ui(ui));
 }
 

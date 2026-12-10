@@ -10,7 +10,7 @@
 use caspar_core::client::{home_dir, open_database_in, DatabaseSource};
 use caspar_core::events::Event;
 use caspar_core::{ClientCore, ServerState, Subscription};
-use caspar_panel_settings::deps::SettingsServices;
+use caspar_panel_settings::host::SettingsServices;
 use caspar_panel_settings::rules::{CommonLayoutRules, CommonPanels};
 use caspar_panel_settings::settings_dialog::{Env, Outcome, SettingsDialog};
 use eframe::egui;
@@ -20,6 +20,7 @@ use crate::remote::RemoteTriggers;
 use crate::server_status_feed::ServerStatusFeed;
 use crate::settings_host::{CoreServices, DbBackend};
 use crate::settings_services::appearance::AppearanceChanges;
+use crate::settings_services::relay::RelayService;
 use crate::settings_services::sheets::SheetsServices;
 use crate::settings_services::templates::TemplateServices;
 use caspar_core::GpiUpdate;
@@ -85,11 +86,15 @@ impl Services {
         });
         let backend = DbBackend::new(core.database.clone());
         let mut settings_services = CoreServices::new(core.events.clone(), core.handle());
+        settings_services.relay = RelayService::new(core.database.clone(), core.handle());
         // One sheet cache, project registry and live run sheet for Settings
         // and the Sheets panel, as the original's singletons are.
-        settings_services.sheets = Some(SheetsServices::new(core.database.clone(), core.handle()));
+        settings_services.sheets = SheetsServices::new(core.database.clone(), core.handle());
         settings_services.updates =
             crate::settings_services::updates::UpdateServices::on_database(core.database.clone());
+        settings_services.misc =
+            crate::settings_services::misc::MiscServices::for_database(core.database.clone());
+        settings_services.misc.projects = settings_services.sheets.registry.clone();
         // The panel is built before any server connects, so it hears every
         // server's first signals.
         let server_status = ServerStatusFeed::new(&core.devices);
@@ -100,8 +105,7 @@ impl Services {
             .handle()
             .map(|runtime| ShellGpi::start(&runtime, core.database.clone()));
         settings_services.gpi = gpi.as_ref().map(ShellGpi::handle);
-        settings_services.templates =
-            Some(TemplateServices::new(core.database.clone(), core.handle()));
+        settings_services.templates = TemplateServices::new(core.database.clone(), core.handle());
         Ok(Self {
             core,
             window_events,
@@ -115,6 +119,12 @@ impl Services {
             gpi_updates: Vec::new(),
             server_status,
         })
+    }
+
+    /// The relay client the Settings dialog drives; the Sheets host polls
+    /// with the same one.
+    pub fn relay(&self) -> &RelayService {
+        &self.settings_services.relay
     }
 
     /// The servers that have a connection, in the order Settings lists them.
@@ -212,8 +222,8 @@ impl Services {
 
     /// The sheet cache, projects and live run sheet the Settings dialog
     /// acts on; the Sheets panel is built over the same ones.
-    pub fn sheets(&self) -> Option<&SheetsServices> {
-        self.settings_services.sheets.as_ref()
+    pub fn sheets(&self) -> &SheetsServices {
+        &self.settings_services.sheets
     }
 
     /// Settings > `section` ("" for the first).
@@ -225,6 +235,12 @@ impl Services {
             panels: &self.panels,
         };
         self.settings = Some(SettingsDialog::open(&mut env, section));
+    }
+
+    /// Whether the Preview panel can render templates, which Settings shows
+    /// (`PreviewWidget::templateRenderingAvailable`).
+    pub fn set_template_rendering(&mut self, available: bool) {
+        self.settings_services.misc.template_rendering = available;
     }
 
     /// Settings changed a hotkey since the last call (`hotkeyChanged()`).
@@ -241,6 +257,23 @@ impl Services {
     /// ([`crate::settings_services::appearance::apply`] puts it in place).
     pub fn take_appearance_changes(&mut self) -> AppearanceChanges {
         self.settings_services.appearance.take()
+    }
+
+    /// The open Settings dialog and what it draws with, for tools that drive
+    /// it or draw its child dialogs on their own (`tests/visual/settings`
+    /// picks sections and parts, and draws the server and OSC output
+    /// dialogs, over the real database and services).
+    pub fn with_settings<R>(
+        &mut self,
+        f: impl FnOnce(&mut Env, Option<&mut SettingsDialog>) -> R,
+    ) -> R {
+        let mut env = Env {
+            backend: &mut self.backend,
+            services: &mut self.settings_services,
+            rules: &self.rules,
+            panels: &self.panels,
+        };
+        f(&mut env, self.settings.as_mut())
     }
 
     /// Whether the Settings dialog is open.
@@ -262,7 +295,8 @@ impl Services {
         let mut outcome = Outcome::Open;
         egui::Window::new("Settings")
             .collapsible(false)
-            .default_size([980.0, 680.0])
+            // The original's `resize(1000, 740)`.
+            .default_size([1000.0, 740.0])
             .open(&mut open)
             .show(ctx, |ui| {
                 outcome = dialog.ui(ui, &mut env);

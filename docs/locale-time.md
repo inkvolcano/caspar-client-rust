@@ -65,3 +65,27 @@ match; `tests/locale_time.rs` checks the outputs byte for byte.
 - As-run lines, logs, version and backup names are local wall time and repeat
   in the autumn hour, as in the original (names carry no offset).
 - The clocks and their GMT labels follow the change at the instant it happens.
+
+## Random cases across the change (item 172)
+
+`oracle/dst_triggers/build.sh <casparcg-client>` replays 150 seeded random
+cases (`gen_cases.py`) through the original's rules with `TZ=` set, and
+`crates/caspar-ops/tests/dst_differential.rs` replays them through the port:
+
+- Europe/Amsterdam, Australia/Sydney, America/Santiago (change at midnight),
+  Pacific/Auckland and Australia/Lord_Howe (half hour), both 2026 changes.
+- Time triggers: twelve "Fire at" times per case, most in or at the edges of
+  the skipped or repeated stretch, both spellings (`H:mm:ss`, `HH:mm`);
+  `TimeTriggers` armed and ticked for three hours by a timer that is late,
+  ticks twice, sleeps past the one-minute catch-up and sees the clock stepped
+  back. Every badge countdown and fire is compared.
+- As-run: 40 commands across the change through `AsRunWriter`: the file each
+  goes to and the line written.
+- Rundown versions: names around the change, ones in the skipped and repeated
+  stretches and the same name twice: read back, newest first, and Keep N.
+- Auto-save copies are named after the rundown only and their timer counts
+  real minutes, so a change does not reach them.
+
+Everything matches except where Qt asks glibc which of two moments a repeated
+wall time is (`crates/caspar-ops/DIFFERENCES.md`). What the C++ client gets
+wrong on those nights is `docs/known-issues-in-cpp-client.md` #45-#47.

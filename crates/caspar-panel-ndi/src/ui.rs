@@ -414,7 +414,9 @@ fn menu_button(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui)) -> egui::Respons
     let button = egui::Button::new("").min_size(Vec2::splat(22.0));
     let response = egui::containers::menu::MenuButton::from_button(button)
         .ui(ui, add_contents)
-        .0;
+        .0
+        // The bars are painted, so the button has no text to read out.
+        .accessible_name("Menu");
     // U+2261 is missing from egui's fonts: three bars.
     let colour = ui.style().interact(&response).fg_stroke.color;
     let r = response.rect.shrink(6.0);

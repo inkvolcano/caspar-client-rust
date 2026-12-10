@@ -8,8 +8,18 @@ use support::*;
 
 #[test]
 fn panel_data_and_extensions_match_the_original() {
+    replay_panel("panel");
+}
+
+/// Random cases from `oracle/sheets/gen_cases.py` (item 176).
+#[test]
+fn panel_data_and_extensions_match_the_original_on_random_cases() {
+    replay_panel("random/panel");
+}
+
+fn replay_panel(mode: &str) {
     let mut out = String::new();
-    for line in cases("panel") {
+    for line in cases(mode) {
         let (kind, rest) = line.split_once('|').unwrap_or((&line, ""));
         let rest = String::from_utf8(unescape(rest)).unwrap();
         out += &format!("case {}\n", shows(&line));
@@ -22,7 +32,7 @@ fn panel_data_and_extensions_match_the_original() {
             _ => {}
         }
     }
-    assert_golden("panel", &out);
+    assert_golden(mode, &out);
 }
 
 #[test]

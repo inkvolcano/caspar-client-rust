@@ -7,8 +7,9 @@ use std::collections::BTreeMap;
 
 use egui::Ui;
 
-use crate::deps::{
+use crate::host::{
     LayoutPresetModel, LayoutRules, PanelCatalog, SettingsBackend, SettingsServices,
+    DEFAULT_STATUS_TIMEOUT_MS,
 };
 use crate::modal::{Answer, Buttons, Prompt};
 
@@ -223,6 +224,14 @@ impl LayoutEditor {
                         egui::Button::new(column_display_name(column)).sense(egui::Sense::hover()),
                     );
                 });
+                // The drag handle is read out as the column it carries.
+                response.response.widget_info(|| {
+                    egui::WidgetInfo::labeled(
+                        egui::accesskit::Role::ListItem,
+                        true,
+                        column_display_name(column),
+                    )
+                });
                 if let Some(payload) = response.response.dnd_release_payload::<ColumnDrag>() {
                     column_move = Some((payload.0, i));
                 }
@@ -307,6 +316,14 @@ fn panel_list(
                                 },
                             )
                             .response;
+                        // The drag handle is read out as the panel it carries.
+                        response.widget_info(|| {
+                            egui::WidgetInfo::labeled(
+                                egui::accesskit::Role::ListItem,
+                                true,
+                                catalog.display_name(id),
+                            )
+                        });
                         if let Some(payload) = response.dnd_release_payload::<PanelDrag>() {
                             dropped = Some((payload.0.clone(), i));
                         }
@@ -447,7 +464,7 @@ impl LayoutPresetBar {
         }
         services.status(
             &format!("Saved layout \"{}\" ({} settings)", name, values.len()),
-            0,
+            DEFAULT_STATUS_TIMEOUT_MS,
             false,
         );
         BarOutcome::Changed
@@ -485,7 +502,11 @@ impl LayoutPresetBar {
         for key in rules.keys_for(&self.scope) {
             backend.set_config(&key, values.get(&key).map(String::as_str).unwrap_or(""));
         }
-        services.status(&format!("Applied layout \"{}\"", selected.name), 0, false);
+        services.status(
+            &format!("Applied layout \"{}\"", selected.name),
+            DEFAULT_STATUS_TIMEOUT_MS,
+            false,
+        );
         BarOutcome::Applied
     }
 
@@ -655,7 +676,7 @@ impl LayoutPresetBar {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::{SCOPE_PANEL, SCOPE_SIMPLE};
+    use crate::host::{SCOPE_PANEL, SCOPE_SIMPLE};
     use crate::mock::{MemoryBackend, RecordingServices};
     use crate::rules::{CommonLayoutRules, CommonPanels};
 
@@ -799,6 +820,8 @@ mod tests {
             services.calls.last().unwrap(),
             "status Saved layout \"Show A\" (2 settings)"
         );
+        // `StatusbarEvent(text)`: the three-second default, not "until replaced".
+        assert_eq!(services.status_timeouts.last(), Some(&3000));
 
         // The same name again asks first.
         match bar.save_as("show a", false, &mut backend, &rules, &mut services) {
@@ -831,6 +854,7 @@ mod tests {
             services.calls.last().unwrap(),
             "status Applied layout \"A\""
         );
+        assert_eq!(services.status_timeouts.last(), Some(&3000));
 
         backend.presets[0].data = "Unknown=1".into();
         match bar.apply(&mut backend, &rules, &mut services) {

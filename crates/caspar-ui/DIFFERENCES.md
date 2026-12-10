@@ -58,6 +58,12 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   that ambiguous. Changing it would change which of the two an operator gets.
 - In split view, holding Left or Right switches panes over and over (the
   double tap does not skip auto-repeat).
+- **The rundown's own playout keys, reference images and drops from the
+  Library** still say in the status bar that they wait for the part of the
+  client that does them (`rundown_vm.rs`). Tabs, split view, the clipboard,
+  presets and files are hosted: the model holds a
+  `caspar_rundown_tabs::Workspace` of rundowns whose rows are
+  `caspar_commands::Command`.
 - **The hosted rundown runs on `caspar_rundown::BasicCommand`** until the
   real command types (caspar-commands) are joined on. Row colours, which the
   original keeps on each command, are kept beside the rundown by item
@@ -69,9 +75,10 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   play, loop, dropdown, note and the gateway fields. Other properties read
   as unset and are not kept. The same host runs every property once the rows
   hold caspar-commands' `Command` (`host/inspector.rs` implements `Inspected`
-  for both). The Inspector's Invoke and Update requests wait for the play
-  wiring (`InspectorHosting::take_playout_requests`) and say so in the status
-  bar meanwhile. A new target changes the row's name and media property but
+  for both). The Inspector's Invoke and Update play on the rundown's current
+  row (`HostedPanels::ops_playout`). Stored data dropped on a template row
+  becomes one undo step ("Edit <item>"); the C++ `InspectorUndo` only sees
+  gestures in the Inspector, so there the drop is not undoable. A new target changes the row's name and media property but
   not yet its duration or thumbnail (the Library lookup the row widgets do).
   Without a running client there is no event bus, so a Library selection
   does not reach the Inspector in that mode.
@@ -122,18 +129,6 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
 
 ## Repository rundowns (`src/host/repository.rs`)
 
-- **A repository rundown opens into the rundown tab.** The original adds a
-  new tab for it. The hosted rundown has one tab until rundown tabs are
-  ported, so the tab is emptied and takes the URL as its path; the host keeps
-  one `RepositorySource` for it. With tabs, keep one source per tab.
-- **Rows carry the shared command fields only.** Until the rundown runs on
-  `caspar_commands::Command`, the rundown and the stories are read with
-  `caspar_commands::rundown_xml::read_items` into `BasicCommand` (channel,
-  layer, duration, GPI, disabled, clone group, trigger bank, story id, note).
-  Swap `StoryItems` for the real command type when the rundown takes it.
-- **The rundown limit is not checked.** `RundownWidget` turns New/Open/Open
-  from repository off at `Rundown::MAX_NUMBER_OF_RUNDONWS` tabs; that belongs
-  with the tabs.
 - **A rundown that is not rundown data says so in the status bar.** The
   original's `pasteXml` returns false and the URL open ignores it, leaving an
   empty tab without a word.
@@ -150,8 +145,8 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   dereferences a null tab.
 - Edit > Undo/Redo, Rundown > Copy/Paste Item Properties and View > Compact
   View (work item 94) also run on the hosted rundown directly. Undo and Redo
-  act on its own stack; the original's `QUndoGroup` follows whichever tab is
-  active, which is the same while the shell hosts one rundown. The two entries
+  act on the stack of the rundown in front, as the original's `QUndoGroup`
+  follows whichever tab is active. The two entries
   are enabled and labelled ("Undo Move Up") from that stack each frame
   (`host/undo.rs`), and an Inspector edit in progress is recorded before
   Undo, Redo or the Edit menu opening, as `InspectorUndo` does. The rundown's
@@ -245,7 +240,8 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
 - **A drop and the rows it takes from the same rundown are one undo step**
   ("Drag & Drop"), as in the original. A drop from another rundown is one step
   in each of the two rundowns, since each has its own history.
-## Rundown files (`src/host/rundown_file.rs`, `src/host/one_rundown.rs`)
+
+## Rundown files (`src/host/rundown_file.rs`, `src/host/workspace_files.rs`)
 
 - **Prompts do not block.** `QMessageBox::exec()` runs its own event loop;
   an egui frame cannot. The Close Rundown, Quit Application, Recover
@@ -260,26 +256,14 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   (`--example shell` without a database) never writes to or offers from
   `~/.CasparCG/Client/AutoSave`, so a demo cannot disturb a real session's
   recovery copies.
-- **One rundown tab, until the tab port lands.** File > New Rundown and
-  Open Rundown... reuse the one tab: an empty, never saved tab is reused at
-  once; anything else is closed first with the Close Rundown prompt, as a
-  closing tab is. Recover Rundowns opens the first copy and keeps the others
-  on disk (said on the status bar) for the next start. Close Rundown does
-  nothing with one tab, as in the original.
-- **Rows keep what they were read as.** Until the rows hold the real
-  commands, each row read from a file is written back from what was read,
-  with the shell's edits (label, colour, channel, layer and the other common
-  properties) laid over it, so a file the original saved reads back as saved
-  (checked against every clean rundown in caspar-commands' golden file). A
-  row added or duplicated in the shell is written with its type's defaults.
 
 ## Menu enabling, Export As-Run Log, sheet cache and relay (`src/host/main_menu.rs`, `src/host/as_run_export.rs`, `src/host/sheets.rs`)
 
-- **Save as Preset follows the hosted rundown's state, not its signals**, until the shell hosts
-  `caspar_rundown_tabs::Workspace` (which fires `SaveAsPresetMenuEvent` itself).
-  `SelectionFollower` turns it on while there is a current item and a selection and off
-  otherwise, which is the state at every point `RundownTreeWidget` fires; it changes the menu
-  only and puts nothing on the bus.
+- **Save as Preset also follows the rundown in front's state.** The tabs workspace fires
+  `SaveAsPresetMenuEvent` and `EmptyRundownEvent` as `RundownTreeWidget` does; beside that,
+  `SelectionFollower` turns the entry on while there is a current item and a selection and off
+  otherwise, which is the state at every point the original fires, so the entry is also right
+  after a change of tab. It changes the menu only and puts nothing on the bus.
 - **Sheet Cache Bypass is greyed from the setting every frame**, not only as the Other menu
   opens (`aboutToShow`): egui draws an open menu every frame, so the two cannot be told apart.
 - **The Export As-Run Log boxes are egui windows**, not modal `QInputDialog`/`QMessageBox`. The
@@ -322,14 +306,24 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   writes it** (`caspar_web`), as the original logs it; a client without a
   database (the examples) has no network runtime and sends nothing.
 - **The Shotbox plays movies and stills only**: it keeps a copy of the row's
-  basic fields (`caspar_ops::deps::ItemData`), not the whole command, so other
+  basic fields (`caspar_ops::host::ItemData`), not the whole command, so other
   types report that they wait. Transitions of a Shotbox copy are the defaults.
-- **Until the shell's rundown holds `caspar_commands::Command`**, its rows are
-  `BasicCommand`s, which play nothing (`PlayoutSource` returns `None`):
-  Play/Stop/... run the rundown's own rules (current playing row, autoplay
-  queue, activity) and no command is sent. Simple Mode's invoke override is
-  dropped for the same reason.
+- **One player per rundown tab**, as each `RundownTreeWidget` runs its own
+  items' timers; a closed tab's timers stop with it. The Shotbox has a player
+  of its own.
+- **Simple Mode's invoke override is dropped**: the row's own invoke runs.
 
+## Accessibility (`src/a11y.rs`)
+
+- **Item 120.** The window is built with AccessKit, so screen
+  readers see the egui widgets as Qt's accessibility bridge showed the Qt ones.
+  Where Qt would have read a glyph or nothing, the Rust client names the
+  control: the ≡ corner menus ("Menu"), Find previous/next, Close Tab, the
+  lock buttons ("Studio A channel 1: unlocked"), the hotkey buttons ("Play
+  Primary Hotkey: F2"), the rundown rows and the Simple Mode keys. Fields are
+  named after the label left of them (`name_from_neighbours`), as QFormLayout
+  does. Ctrl+F6 / Ctrl+Shift+F6 between panels is new; the C++ client had no
+  panel key. See docs/accessibility.md.
 ## Quitting (`src/shutdown.rs`)
 
 The order is `Main.cpp`'s (`CloseApplicationEvent`, the markers, then the
@@ -358,3 +352,10 @@ the servers. What differs:
   open and which servers are connected, then closes as through the window's
   close box. The C++ client has nothing like it; unset (always, outside the
   test) nothing changes.
+
+## Performance-gates hook (`src/perf.rs`)
+
+- **`CASPAR_PERF_FIRST_FRAME_FILE`** makes the first frame write the
+  startup line's two numbers to the file it names, for the CI performance
+  gates (`crates/caspar-perf-gates`, item 189). The C++ client has nothing
+  like it; unset, nothing is written.

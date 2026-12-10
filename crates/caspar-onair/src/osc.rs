@@ -49,6 +49,14 @@ pub struct MovieOsc {
     name: String,
 }
 
+/// Whether the file a layer reports (`.../foreground/file/name`) is the
+/// item's (`LibraryModel::getName`): compared without the extension and
+/// without case. Every reader of a movie's OSC goes through this one rule.
+pub fn names_file(osc_name: &str, item_name: &str) -> bool {
+    let stem = osc_name.rfind('.').map_or(osc_name, |dot| &osc_name[..dot]);
+    stem.to_lowercase() == item_name.to_lowercase()
+}
+
 impl MovieOsc {
     /// Takes one message. `item_name` is the item's file name
     /// (`LibraryModel::getName`): a name message for another file is
@@ -65,8 +73,7 @@ impl MovieOsc {
             }
             MovieOscMessage::FramesPerSecond(fps) => self.frames_per_second = fps,
             MovieOscMessage::Name(name) => {
-                let stem = name.rfind('.').map_or(name.as_str(), |dot| &name[..dot]);
-                if stem.to_lowercase() != item_name.to_lowercase() {
+                if !names_file(&name, item_name) {
                     return None;
                 }
                 self.name = name;
