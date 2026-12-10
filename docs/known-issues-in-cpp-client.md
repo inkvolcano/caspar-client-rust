@@ -60,14 +60,14 @@ Severity:
 | 36 | Packaging | Minor | CasparCG Template Push is in no release package, though the docs say it sits beside the client | every release |
 | 33 | DB | On-air | A damaged database, or one another program has locked, closes the client at startup with only a log line, and the next start offers Safe Start, which does not help | a disk error, a copy taken mid-write, two clients started on one file |
 | 34 | Rundown | On-air | On a full disk, File > Save marks the rundown saved and leaves an empty file, and auto-save replaces the last good recovery copy with an empty one | a full disk or quota |
-| 39 | DB | Minor | Reopening a rundown already in Open Recent logs a critical SQL error every time | daily use: any recent rundown opened again |
+| 40 | DB | Minor | Reopening a rundown already in Open Recent logs a critical SQL error every time | daily use: any recent rundown opened again |
 | 45 | Time triggers | On-air | In the repeated autumn hour a "Fire at" time fires twice, an hour apart, or once, depending on hidden C library state | a Fire at time inside the hour the clock shows twice |
 | 46 | Time triggers | Degraded | A "Fire at" time inside the skipped spring hour does not fire that night (kept in the port) | a Fire at time inside the hour the clock skips |
 | 47 | Versions | Minor | Rundown versions saved in the repeated autumn hour are ordered by wall clock, so Keep N can delete the version just saved | saves in the hour the clock shows twice |
 | 51 | Activity | Minor | "No Activity" stays on screen above the rows that are playing | playing anything after a start or a clear |
 | 52 | Duration | Degraded | The Duration (iNews) counter never counts down; its total reads `:00` | any item with a duration |
 | 53 | OSC | Degraded | On 59.94/29.97 channels the frame rate is read as 60000/30000, so end-of-clip AutoPlay waits for the clip's last report | any AutoPlay chain after a clip on a 59.94 or 29.97 channel |
-| 55 | DB | Degraded | A new database has no `DurationUnit` row: rows show a Duration in frames that plays in milliseconds | every new install, until the unit is chosen once |
+| 59 | DB | Degraded | A new database has no `DurationUnit` row: rows show a Duration in frames that plays in milliseconds | every new install, until the unit is chosen once |
 
 ## 1. AMCP: the client goes deaf to a server after a `400` reply
 
@@ -576,7 +576,6 @@ Severity:
   and the tab stays unsaved; the auto-save keeps the old copy
   (`caspar-e2e/tests/failure_modes/disk_full.rs`).
 
-## 39. Database: reopening a recent rundown logs a critical error
 ## 45. Time triggers: the repeated autumn hour fires twice, or once
 
 - **Where:** `src/Common/TimeTriggerRules.h` (`due`, `next`), called from
@@ -637,7 +636,7 @@ Severity:
 - **Rust:** the same as the C++ client (names are read back by other
   installations).
 
-## 37. Database: reopening a recent rundown logs a critical error
+## 40. Database: reopening a recent rundown logs a critical error
 
 - **Where:** `DatabaseManager::insertOpenRecent` runs a plain
   `INSERT INTO OpenRecent (Value) VALUES(:Value)`; `OpenRecent.Value` is
@@ -815,7 +814,7 @@ Severity:
   Tools category labels white on white (`docs/visual/library.md`). Found by
   the visual parity run (item 183).
 
-## 55. Library: a refresh holds back hotkeys and OSC triggers for up to half a second
+## 57. Library: a refresh holds back hotkeys and OSC triggers for up to half a second
 
 - **Where:** `CasparDevice::sendNotification` parses the `CLS` reply on the
   GUI thread, line by line through `MediaListing::parseLine`, which builds a
@@ -833,7 +832,8 @@ Severity:
   (`amcp/cls_10k_clips_to_media_list`) and a refresh does not hold up a
   play: 95th percentile 39 ms (F2) and 22 ms (OSC) on the same machine.
   Found by item 190.
-## 55. Recover Rundowns: Not Now loses the copies at the next quit
+
+## 58. Recover Rundowns: Not Now loses the copies at the next quit
 
 - **Where:** `MainWindow::offerAutoSaveRecovery` (Not Now returns and keeps
   the files) and `RundownWidget::checkForSaveBeforeQuit`, which ends with
@@ -862,7 +862,8 @@ Severity:
   keep the tab, or return `false` from `checkForSaveBeforeQuit`, when not.
 - **Rust:** the tab stays, the quit stops (caspar-ui
   `ui/unsaved-yes-not-saved-stays-open`).
-## 55. Database: a new install has no DurationUnit, so durations read in frames
+
+## 59. Database: a new install has no DurationUnit, so durations read in frames
 
 - **Where:** `src/Core/Sql/Schema.sql` says version 239 (line 211) but has no
   `DurationUnit` row; `ChangeScript-232.sql` adds it, and a new database
@@ -885,6 +886,7 @@ Severity:
   `formatDuration` treat an empty unit as milliseconds as the scheduler does.
 - **Rust:** kept, to match the C++ database and display (rule 3); the
   operator tests save "Milliseconds" first.
+
 ## 55. Auto-Loop: an item starts looping as soon as the rundown opens
 
 - **Where:** `RundownGroupWidget` (and the movie, still and template

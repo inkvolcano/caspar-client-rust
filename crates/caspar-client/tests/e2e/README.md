@@ -86,4 +86,4 @@ actions; use those only where the default layout hides the control.
   click on a row was added in `caspar-panel-rundown`.
 - A new database has no `DurationUnit` setting, in the C++ client too: rows
   show a duration in frames that plays in milliseconds
-  (`docs/known-issues-in-cpp-client.md`, 55).
+  (`docs/known-issues-in-cpp-client.md`, 59).
