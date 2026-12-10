@@ -111,7 +111,7 @@ impl MetadataSection {
             Err(problem) => self.warning = Some(("Reference Image", problem)),
         }
     }
-    fn show_media(&mut self, device: &str, name: &str, kind: &str) {
+    fn show_media(&mut self, cx: &mut Ctx, device: &str, name: &str, kind: &str) {
         if kind != rundown_type::MOVIE && kind != rundown_type::STILL {
             self.hide_media();
             return;
@@ -123,6 +123,28 @@ impl MetadataSection {
             still: kind == rundown_type::STILL,
         });
         self.media_text = Some(("Asking the server's scanner...".into(), false));
+        // Asked now, as `MediaInfoClient::request` is called from the slot:
+        // its server lookup (and the log line when there is no such server)
+        // happens with the selection, not on the next frame.
+        self.poll_media(cx);
+    }
+
+    /// The scanner's answer to the last question, once it is in.
+    fn poll_media(&mut self, cx: &mut Ctx) {
+        if let Some(request) = self.media.clone() {
+            if let Pending::Ready(answer) =
+                cx.host
+                    .media_info(&request.device, &request.name, request.still)
+            {
+                self.media = None;
+                match answer {
+                    Some(MediaInfo { text, known }) if !text.is_empty() => {
+                        self.media_text = Some((text, known))
+                    }
+                    _ => self.hide_media(),
+                }
+            }
+        }
     }
 
     fn hide_media(&mut self) {
@@ -186,6 +208,7 @@ impl Section for MetadataSection {
             .unwrap_or("")
             .to_string();
         self.show_media(
+            cx,
             &sel.library.device_name,
             &sel.library.name,
             &sel.library.r#type,
@@ -219,37 +242,24 @@ impl Section for MetadataSection {
         }
     }
 
-    fn target_changed(&mut self, _cx: &mut Ctx, target: &str) {
+    fn target_changed(&mut self, cx: &mut Ctx, target: &str) {
         if let Some(model) = self.model.clone() {
             if self.media_visible() {
-                self.show_media(&model.device_name, target, &model.r#type);
+                self.show_media(cx, &model.device_name, target, &model.r#type);
             }
         }
     }
 
-    fn device_changed(&mut self, _cx: &mut Ctx, device: &str) {
+    fn device_changed(&mut self, cx: &mut Ctx, device: &str) {
         if let Some(model) = self.model.clone() {
             if self.media_visible() && !device.is_empty() {
-                self.show_media(device, &model.name, &model.r#type);
+                self.show_media(cx, device, &model.name, &model.r#type);
             }
         }
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut Ctx) {
-        if let Some(request) = self.media.clone() {
-            if let Pending::Ready(answer) =
-                cx.host
-                    .media_info(&request.device, &request.name, request.still)
-            {
-                self.media = None;
-                match answer {
-                    Some(MediaInfo { text, known }) if !text.is_empty() => {
-                        self.media_text = Some((text, known))
-                    }
-                    _ => self.hide_media(),
-                }
-            }
-        }
+        self.poll_media(cx);
         let item = cx.alive(self.item);
         let layout =
             section::FormLayout::new(ui, ["Label", "Media", "Reference", "Notes", "Fire at"], 0.0);

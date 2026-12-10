@@ -96,6 +96,35 @@ pub struct FontTweak {
     ///
     /// Default: `4.0`.
     pub tab_size: f32,
+
+    /// Patch (CasparCG client): colour emoji where Qt draws them (item 421).
+    ///
+    /// Chars this face is passed over for while a family's fallback chain is
+    /// searched, as sorted, non-overlapping ranges: the chars a font earlier in
+    /// the system's own fallback order draws (Qt takes the first font that has
+    /// a char), so a colour emoji font in front of the bundled text symbols
+    /// leaves those to them. A grapheme whose first char resolves to this face
+    /// is still shaped whole by it.
+    ///
+    /// Default: empty (the face is used for every char it has).
+    pub skip_in_fallback: alloc::vec::Vec<core::ops::RangeInclusive<char>>,
+}
+
+impl FontTweak {
+    /// Patch (CasparCG client): is `c` in [`Self::skip_in_fallback`]?
+    pub fn skips_in_fallback(&self, c: char) -> bool {
+        self.skip_in_fallback
+            .binary_search_by(|range| {
+                if *range.end() < c {
+                    core::cmp::Ordering::Less
+                } else if *range.start() > c {
+                    core::cmp::Ordering::Greater
+                } else {
+                    core::cmp::Ordering::Equal
+                }
+            })
+            .is_ok()
+    }
 }
 
 impl Default for FontTweak {
@@ -110,6 +139,8 @@ impl Default for FontTweak {
             coords: VariationCoords::default(),
             thin_space_width: 0.5,
             tab_size: 4.0,
+            // Patch (CasparCG client): colour emoji where Qt draws them (item 421).
+            skip_in_fallback: alloc::vec::Vec::new(),
         }
     }
 }

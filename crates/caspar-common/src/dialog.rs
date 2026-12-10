@@ -393,7 +393,10 @@ impl MessageBox {
     pub fn show(&mut self, ctx: &Context, id: Id) -> Option<Answer> {
         let settled = self.spec.settle();
         let mut pressed = None;
-        egui::Modal::new(id).show(ctx, |ui| {
+        // A QMessageBox is modal but leaves the window behind it as it is:
+        // no darkened backdrop (item 391).
+        let modal = egui::Modal::new(id).backdrop_color(egui::Color32::TRANSPARENT);
+        modal.show(ctx, |ui| {
             ui.set_max_width(520.0);
             ui.label(RichText::new(&self.spec.title).strong());
             ui.add_space(6.0);
