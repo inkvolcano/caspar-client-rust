@@ -850,6 +850,21 @@ name = "caspar-docs"
 version = "0.1.0"
 
 [[package]]
+name = "caspar-e2e"
+version = "0.1.0"
+dependencies = [
+ "caspar-amcp",
+ "caspar-commands",
+ "caspar-core",
+ "caspar-db",
+ "caspar-onair",
+ "caspar-playout",
+ "caspar-rundown",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "caspar-gpi"
 version = "0.1.0"
 dependencies = [
@@ -889,6 +904,7 @@ name = "caspar-onair"
 version = "0.1.0"
 dependencies = [
  "caspar-amcp",
+ "caspar-commands",
  "caspar-common",
  "caspar-core",
  "caspar-db",
@@ -1030,6 +1046,7 @@ name = "caspar-playout"
 version = "0.1.0"
 dependencies = [
  "caspar-amcp",
+ "caspar-commands",
  "caspar-common",
  "qtcompat",
 ]

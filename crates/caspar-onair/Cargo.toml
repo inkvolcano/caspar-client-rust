@@ -8,6 +8,7 @@ license.workspace = true
 tokio = { version = "1.54.1", features = ["sync", "time", "rt", "macros"] }
 tracing = "0.1.44"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+caspar-commands = { path = "../caspar-commands" }
 caspar-common = { path = "../caspar-common" }
 caspar-playout = { path = "../caspar-playout" }
 caspar-rundown = { path = "../caspar-rundown" }
