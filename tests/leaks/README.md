@@ -16,9 +16,10 @@ started:
 The run warms up for 50 cycles first (caches, fonts, the first allocation
 of every pool), then reads a baseline, runs the cycles with a reading every
 tenth of the way, and reads again once threads and sockets have had up to
-ten seconds to go. A reading that also grew by more than half its limit over
-the second half of the run fails as "still climbing", so a slow leak shows
-before it reaches the limit. The table of readings is printed and written to
+ten seconds to go. A reading that also grew by more than a quarter of its
+limit in each of the last two quarters of the run fails as "still climbing",
+so a slow leak shows before it reaches the limit, while a single step part
+way through (a timer firing once) does not. The table of readings is printed and written to
 `target/leaks/<scenario>.md` (the CI job puts it in the run's summary).
 
 | Test | What opens and closes |

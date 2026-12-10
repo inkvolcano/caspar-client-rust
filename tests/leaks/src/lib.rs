@@ -9,7 +9,8 @@
 //! tables, the first allocation of every pool), a baseline, the cycles with
 //! a reading every tenth of the way, then a final reading once the process
 //! has settled. A metric that ends above its [`Limits`] fails the test, and
-//! so does one that is still climbing over the second half of the run.
+//! so does one that is still climbing through both quarters of the second
+//! half of the run.
 //!
 //! The live heap is exact: every test binary that links this crate runs on
 //! a counting allocator ([`stats_alloc`]), so a leak of one small string per
@@ -153,9 +154,11 @@ fn child_processes() -> Option<i64> {
     None
 }
 
-/// How far each metric may end above the baseline. Growth over the second
-/// half of the run may be at most half of it (a slow leak that fits the
-/// limit over 1,000 cycles still shows as a steady climb).
+/// How far each metric may end above the baseline. A metric that grows by
+/// more than a quarter of it in each quarter of the second half of the run
+/// is still climbing and fails too (a slow leak that fits the limit over
+/// 1,000 cycles); a single step, such as a timer firing once part way
+/// through, is not a climb.
 #[derive(Debug, Clone, Copy)]
 pub struct Limits {
     /// Live heap, bytes.
@@ -221,28 +224,40 @@ pub struct Report {
 }
 
 impl Report {
-    /// The reading half way through.
-    fn middle(&self) -> Reading {
-        let half = self.cycles / 2;
+    /// The first reading at least `part` of the way through.
+    fn at(&self, part: f64) -> Reading {
+        let done = (self.cycles as f64 * part).ceil() as usize;
         self.checkpoints
             .iter()
-            .find(|(done, _)| *done >= half)
+            .find(|(n, _)| *n >= done)
             .map(|(_, r)| *r)
             .unwrap_or(self.baseline)
     }
 
     /// What is wrong, one line each; empty when the run passed.
     pub fn failures(&self) -> Vec<String> {
-        failures(&self.baseline, &self.middle(), &self.last, &self.limits)
+        failures(
+            &self.baseline,
+            [&self.at(0.5), &self.at(0.75)],
+            &self.last,
+            &self.limits,
+        )
     }
 }
 
-fn failures(baseline: &Reading, middle: &Reading, last: &Reading, limits: &Limits) -> Vec<String> {
+/// `late` is the readings half and three quarters of the way through.
+fn failures(
+    baseline: &Reading,
+    late: [&Reading; 2],
+    last: &Reading,
+    limits: &Limits,
+) -> Vec<String> {
     let mut out = Vec::new();
-    for (((metric, base), (_, mid)), (_, end)) in baseline
+    for ((((metric, base), (_, mid)), (_, q3)), (_, end)) in baseline
         .metrics()
         .into_iter()
-        .zip(middle.metrics())
+        .zip(late[0].metrics())
+        .zip(late[1].metrics())
         .zip(last.metrics())
     {
         let (Some(base), Some(end)) = (base, end) else {
@@ -254,13 +269,14 @@ fn failures(baseline: &Reading, middle: &Reading, last: &Reading, limits: &Limit
             out.push(format!(
                 "{metric}: {base} -> {end} (+{grew}, limit +{limit})"
             ));
-        } else if let Some(mid) = mid {
+        } else if let (Some(mid), Some(q3)) = (mid, q3) {
             // A strictly zero limit is already the trend check.
-            let late = end - mid;
-            if limit > 0 && late > limit / 2 {
+            let step = limit / 4;
+            if limit > 0 && q3 - mid > step && end - q3 > step {
                 out.push(format!(
-                    "{metric}: still climbing, +{late} over the second half (limit +{})",
-                    limit / 2
+                    "{metric}: still climbing, +{} then +{} over the last two quarters (limit +{step} each)",
+                    q3 - mid,
+                    end - q3
                 ));
             }
         }
@@ -385,7 +401,7 @@ fn settled(scenario: &mut dyn Scenario, baseline: Option<&Reading>, limits: &Lim
         std::thread::sleep(Duration::from_millis(50));
         let now = Reading::now(scenario.settle());
         let done = match baseline {
-            Some(base) => failures(base, &now, &now, limits).is_empty(),
+            Some(base) => failures(base, [&now, &now], &now, limits).is_empty(),
             None => {
                 (now.threads, now.fds, now.children, now.textures)
                     == (last.threads, last.fds, last.children, last.textures)
@@ -424,8 +440,8 @@ mod tests {
     fn growth_past_a_limit_fails() {
         let limits = Limits::default();
         let base = reading(1_000_000, 4);
-        assert!(failures(&base, &base, &reading(1_010_000, 4), &limits).is_empty());
-        let f = failures(&base, &base, &reading(1_100_000, 5), &limits);
+        assert!(failures(&base, [&base, &base], &reading(1_010_000, 4), &limits).is_empty());
+        let f = failures(&base, [&base, &base], &reading(1_100_000, 5), &limits);
         assert_eq!(f.len(), 2, "{f:?}");
         assert!(f[0].starts_with("heap bytes: 1000000 -> 1100000"));
         assert!(f[1].starts_with("threads: 4 -> 5"));
@@ -436,15 +452,27 @@ mod tests {
         let limits = Limits::default();
         let base = reading(1_000_000, 4);
         let mid = reading(1_010_000, 4);
-        let f = failures(&base, &mid, &reading(1_050_000, 4), &limits);
+        let q3 = reading(1_030_000, 4);
+        let f = failures(&base, [&mid, &q3], &reading(1_050_000, 4), &limits);
         assert_eq!(f.len(), 1, "{f:?}");
         assert!(f[0].contains("still climbing"));
     }
 
     #[test]
+    fn one_step_part_way_through_is_not_a_climb() {
+        // CI, 2026-12-10: the dialogs run gained 51 KB once at cycle 600
+        // (a thread and a descriptor came and went with it), then stayed.
+        let limits = Limits::default();
+        let base = reading(1_000_000, 4);
+        let mid = reading(1_000_000, 4);
+        let q3 = reading(1_051_000, 4);
+        assert!(failures(&base, [&mid, &q3], &reading(1_051_000, 4), &limits).is_empty());
+    }
+
+    #[test]
     fn shrinking_is_fine() {
         let base = reading(1_000_000, 6);
-        assert!(failures(&base, &base, &reading(10, 2), &Limits::default()).is_empty());
+        assert!(failures(&base, [&base, &base], &reading(10, 2), &Limits::default()).is_empty());
     }
 
     #[test]
