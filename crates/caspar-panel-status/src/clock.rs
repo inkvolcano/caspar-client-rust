@@ -144,13 +144,21 @@ pub fn timezone_menu() -> Vec<(String, String)> {
 /// The clock panel's settings.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ClockSettings {
+    /// The first clock's time zone.
     pub zone1: Zone,
+    /// The second clock's time zone.
     pub zone2: Zone,
+    /// Whether two clocks are shown.
     pub dual: bool,
+    /// Whether two clocks are stacked rather than side by side.
     pub stacked: bool,
+    /// Whether zone labels are shown.
     pub show_labels: bool,
+    /// The first clock's colour.
     pub colour1: Color32,
+    /// The second clock's colour.
     pub colour2: Color32,
+    /// The text shadow's colour.
     pub shadow: Color32,
 }
 
@@ -195,18 +203,24 @@ impl ClockSettings {
 
 /// What the Clock panel asks of the rest of the client.
 pub trait ClockHost {
+    /// The time now.
     fn now_utc(&self) -> DateTime<Utc>;
+    /// Saves setting `name` as `value`.
     fn save_setting(&mut self, name: &str, value: &str);
+    /// Saves whether the panel is collapsed.
     fn save_collapsed(&mut self, collapsed: bool);
 }
 
 /// The Clock panel.
 pub struct ClockPanel {
+    /// The panel's settings.
     pub settings: ClockSettings,
+    /// Whether the panel is collapsed.
     pub collapsed: bool,
 }
 
 impl ClockPanel {
+    /// A panel with `settings`.
     pub fn new(settings: ClockSettings, collapsed: bool) -> Self {
         ClockPanel {
             settings,
@@ -240,6 +254,7 @@ impl ClockPanel {
         }
     }
 
+    /// Draws the panel for one frame.
     pub fn ui(&mut self, ui: &mut egui::Ui, host: &mut dyn ClockHost) {
         ui.horizontal(|ui| {
             ui.strong("Clock");

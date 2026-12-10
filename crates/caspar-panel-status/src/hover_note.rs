@@ -14,6 +14,7 @@ use crate::style::rgba;
 pub trait HoverSource {
     /// The reference picture as a `data:image/...` URI, empty for none.
     fn reference_image(&self) -> &str;
+    /// The item's note, empty for none.
     fn note(&self) -> &str;
 }
 

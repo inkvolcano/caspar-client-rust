@@ -26,12 +26,14 @@ pub fn time_of_day(ms: i64) -> TimeOfDay {
 /// The countdown.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Duration {
+    /// Whether timecodes use drop-frame notation.
     pub use_drop_frame_notation: bool,
     duration: i64,
     started: Option<i64>,
 }
 
 impl Duration {
+    /// A countdown that is not running.
     pub fn new(use_drop_frame_notation: bool) -> Self {
         Duration {
             use_drop_frame_notation,

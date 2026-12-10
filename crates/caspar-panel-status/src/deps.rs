@@ -9,22 +9,29 @@ pub mod log_lines {
     use std::sync::OnceLock;
 
     #[derive(Debug, Clone, Default, PartialEq, Eq)]
+    /// One log entry.
     pub struct Entry {
         /// "2026-11-15 09:38:20.246", empty for text before the first entry.
         pub time: String,
         /// D, I, W, C, F; '?' when the line has none.
         pub level: char,
+        /// The message, continuation lines included.
         pub text: String,
     }
 
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    /// Which entries the log viewer shows.
     pub enum Filter {
         #[default]
+        /// Every entry.
         Everything,
+        /// Warnings, criticals and fatals.
         WarningsAndErrors,
+        /// Criticals and fatals.
         Errors,
     }
 
+    /// Whether `entry` passes `filter` and contains `search` (case-insensitive).
     pub fn passes(entry: &Entry, filter: Filter, search: &str) -> bool {
         let level = entry.level;
         if filter == Filter::WarningsAndErrors && !matches!(level, 'W' | 'C' | 'F') {
@@ -56,6 +63,7 @@ pub mod log_lines {
     }
 
     impl Reader {
+        /// Reads `piece`, returning the entries it completes.
         pub fn feed(&mut self, piece: &str) -> Vec<Entry> {
             let mut done = Vec::new();
             self.rest.push_str(piece);
@@ -96,10 +104,12 @@ pub mod log_lines {
             done
         }
 
+        /// The entry still open (more lines may follow).
         pub fn peek(&self) -> Option<Entry> {
             self.has_open.then(|| self.open.clone())
         }
 
+        /// Ends the open entry and returns it.
         pub fn flush(&mut self) -> Vec<Entry> {
             let mut done = Vec::new();
             if !self.rest.is_empty() {
@@ -113,6 +123,7 @@ pub mod log_lines {
         }
     }
 
+    /// Every entry in `text`.
     pub fn parse(text: &str) -> Vec<Entry> {
         let mut reader = Reader::default();
         let mut entries = reader.feed(text);
@@ -120,6 +131,7 @@ pub mod log_lines {
         entries
     }
 
+    /// The entry as the log file writes it.
     pub fn format(entry: &Entry) -> String {
         if entry.time.is_empty() {
             return entry.text.clone();
@@ -214,9 +226,13 @@ pub mod log_lines {
 /// Stands in for `caspar_common::channel_badge` and `Global.h`'s
 /// `ChannelColor` (wave 1, item 3).
 pub mod channel_badge {
+    /// Golden angle between channel hues, in degrees.
     pub const DEFAULT_ANGLE: f64 = 137.508;
+    /// Hue of channel 1, in degrees.
     pub const DEFAULT_OFFSET: f64 = 120.0;
+    /// Badge saturation.
     pub const DEFAULT_SATURATION: f64 = 0.65;
+    /// Badge lightness.
     pub const DEFAULT_LIGHTNESS: f64 = 0.30;
 
     /// `ChannelColor::hue`: degrees in [0, 360).
@@ -315,16 +331,22 @@ pub mod process_control {
     /// A running process whose executable has a given file name. `path` is
     /// empty when this client may not read it.
     #[derive(Debug, Clone, PartialEq, Eq)]
+    /// A running process.
     pub struct Running {
+        /// Its process id.
         pub pid: u32,
+        /// Its executable's path.
         pub path: String,
     }
 
     /// What the menu may offer for one executable, and what to say about it.
     #[derive(Debug, Clone, Default, PartialEq, Eq)]
     pub struct Availability {
+        /// Whether Start may be offered.
         pub can_start: bool,
+        /// Whether Stop may be offered.
         pub can_stop: bool,
+        /// What to say about it.
         pub note: String,
     }
 
@@ -366,14 +388,23 @@ pub mod process_control {
 
     /// The process functions the Server Status panel calls.
     pub trait ProcessControl {
+        /// Whether processes can be found and stopped here.
         fn supported(&self) -> bool;
+        /// The scanner next to `server_executable`.
         fn scanner_path_for(&self, server_executable: &str) -> String;
+        /// Processes whose executable is called `file_name`.
         fn running_named(&self, file_name: &str) -> Vec<Running>;
+        /// The ids of the processes running `executable`.
         fn running_from(&self, executable: &str) -> Vec<u32>;
+        /// Whether two paths name the same file.
         fn same_path(&self, left: &str, right: &str) -> bool;
+        /// Whether `path` is a file.
         fn is_file(&self, path: &str) -> bool;
+        /// Whether process `pid` is running.
         fn is_running(&self, pid: u32) -> bool;
+        /// Asks process `pid` to end; false when it could not be asked.
         fn terminate(&self, pid: u32) -> bool;
+        /// Starts `executable` on its own; false when it did not start.
         fn start_detached(&self, executable: &str) -> bool;
         /// `QDir::toNativeSeparators`.
         fn native_separators(&self, path: &str) -> String {
@@ -392,52 +423,79 @@ pub mod events {
     /// `ChannelActivityEvent`: an item was played (active) or taken off.
     #[derive(Debug, Clone, Default, PartialEq)]
     pub struct ChannelActivity {
+        /// The channel.
         pub channel: i32,
+        /// The video layer.
         pub videolayer: i32,
+        /// The item's label.
         pub label: String,
+        /// The item type.
         pub item_type: String,
+        /// Played (true) or taken off (false).
         pub active: bool,
     }
 
     /// `PlaybackProgressEvent`: one per playing layer at the OSC rate.
     #[derive(Debug, Clone, Default, PartialEq)]
     pub struct PlaybackProgress {
+        /// The channel.
         pub channel: i32,
+        /// The video layer.
         pub videolayer: i32,
+        /// The item's label.
         pub label: String,
+        /// The item type.
         pub item_type: String,
+        /// Seconds played of the whole item.
         pub time: f64,
+        /// The item's length in seconds.
         pub total_time: f64,
+        /// Seconds played of the clip.
         pub clip: f64,
+        /// The clip's length in seconds.
         pub total_clip: f64,
+        /// The clip's frame rate.
         pub fps: f64,
+        /// Whether it is paused.
         pub paused: bool,
+        /// Whether it loops.
         pub looping: bool,
     }
 
     /// `AutoLoopCountdownEvent`.
     #[derive(Debug, Clone, Default, PartialEq)]
     pub struct AutoLoopCountdown {
+        /// The channel.
         pub channel: i32,
+        /// The video layer.
         pub videolayer: i32,
+        /// The item's label.
         pub label: String,
+        /// The item type.
         pub item_type: String,
+        /// Seconds to the next go.
         pub remaining_seconds: i32,
+        /// The loop's length in seconds.
         pub total_seconds: i32,
+        /// Whether the loop is running.
         pub active: bool,
     }
 
     /// `StatusbarEvent`. `timeout` is in milliseconds; 0 keeps the message.
     #[derive(Debug, Clone, Default, PartialEq, Eq)]
     pub struct Statusbar {
+        /// The message.
         pub message: String,
+        /// How long it shows, in milliseconds.
         pub timeout: i32,
+        /// Whether it is an error.
         pub is_error: bool,
     }
 
     /// `DurationChangedEvent`, in milliseconds.
     #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
     pub struct DurationChanged {
+        /// The duration, in milliseconds.
         pub duration: i32,
     }
 }
