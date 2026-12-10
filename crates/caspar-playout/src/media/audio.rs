@@ -28,14 +28,14 @@ impl Default for AudioCommand {
     fn default() -> Self {
         AudioCommand {
             channel: 1,
-            videolayer: 10,
+            videolayer: 30,
             delay: 0,
             duration: 0,
             disabled: false,
             trigger_on_next: false,
             audio_name: String::new(),
             transition: "CUT".into(),
-            transition_duration: 1,
+            transition_duration: 0,
             tween: "Linear".into(),
             direction: "RIGHT".into(),
             looping: false,
@@ -205,19 +205,19 @@ mod tests {
         a.command.use_auto = true;
         assert_eq!(
             lines(&a.execute(PlayoutType::PlayNow, &ctx(&t)))[0],
-            "main: LOADBG 1-10 \"BED\" CUT 1 Linear RIGHT LOOP AUTO"
+            "main: LOADBG 1-30 \"BED\" CUT 0 Linear RIGHT LOOP AUTO"
         );
         assert_eq!(
             lines(&a.execute(PlayoutType::Load, &ctx(&t)))[0],
-            "main: LOADBG 1-10 \"BED\" CUT 1 Linear RIGHT LOOP AUTO"
+            "main: LOADBG 1-30 \"BED\" CUT 0 Linear RIGHT LOOP AUTO"
         );
         assert_eq!(
             lines(&a.execute(PlayoutType::PlayNow, &ctx(&t)))[0],
-            "main: PLAY 1-10"
+            "main: PLAY 1-30"
         );
         assert_eq!(
             lines(&a.execute(PlayoutType::Preview, &ctx(&t))),
-            ["main: PLAY 2-10 \"BED\" CUT 1 Linear RIGHT LOOP"]
+            ["main: PLAY 2-30 \"BED\" CUT 0 Linear RIGHT LOOP"]
         );
     }
 
@@ -241,11 +241,11 @@ mod tests {
         a.execute(PlayoutType::PlayNow, &ctx(&t));
         assert_eq!(
             lines(&a.execute(PlayoutType::PauseResume, &ctx(&t)))[0],
-            "main: PAUSE 1-10"
+            "main: PAUSE 1-30"
         );
         assert_eq!(
             lines(&a.execute(PlayoutType::PauseResume, &ctx(&t)))[0],
-            "main: RESUME 1-10"
+            "main: RESUME 1-30"
         );
         let out = a.execute(PlayoutType::ClearChannel, &ctx(&t));
         assert_eq!(

@@ -1,0 +1,16 @@
+================================================================================
+NDI
+================================================================================
+
+NDI® is a registered trademark of Vizrt NDI AB. https://ndi.video/
+
+The client sends and receives NDI video through the NDI runtime library, which
+it loads at run time and does not link. The Windows package carries that
+library (Processing.NDI.Lib.x64.dll, from the NDI 6 Runtime) beside the
+executable; on macOS and Linux the client uses the NDI Runtime installed on the
+machine (https://ndi.video/for-developers/ndi-sdk/). The NDI runtime is not
+covered by the GNU General Public License: it is distributed under the NDI
+SDK licence terms
+(https://docs.ndi.video/all/developing-with-ndi/sdk/licensing), and its own
+third-party notices are in Processing.NDI.Lib.Licenses.txt beside it where the
+NDI Runtime provides that file.

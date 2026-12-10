@@ -47,6 +47,11 @@ Where the port does not do exactly what `SettingsDialog`, `DeviceDialog`,
 ## Look
 
 - About says "Based on egui" where the original names its Qt version.
+- About adds a line under the casparcg.com one: "NDI® is a registered
+  trademark of Vizrt NDI AB. See ndi.video." with the link. NDI's SDK licence
+  asks for that line in the About box of any application that uses NDI, and
+  the Windows package ships the NDI runtime; the original's About box has only
+  the GPL and casparcg.com lines (`AboutDialog.ui`).
 - What's New renders the release notes as simplified HTML blocks (headings,
   paragraphs, list items), not a full `QTextBrowser`.
 - The Templates intro is shown without its bold markup.

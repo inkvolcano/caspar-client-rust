@@ -202,3 +202,21 @@ fn projects_and_api_keys_are_the_panels() {
     let seen = registry.read().unwrap().project_by_name("NEWS");
     assert_eq!(seen.api_key, "K2");
 }
+
+#[test]
+fn nothing_listens_until_asked() {
+    // A safe start never asks (HostedSheets::new skips start_cache_server),
+    // so making the services must not start the server on its own.
+    let mut c = client();
+    let port = free_port();
+    c.backend
+        .set_config("SheetsHostCachePort", &port.to_string());
+    c.backend.set_config("SheetsHostCache", "true");
+    let fresh = SheetsServices::new(c.sheets.settings.clone(), c.sheets.runtime());
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(fresh.listening_port(), 0);
+    assert!(TcpStream::connect(("127.0.0.1", port)).is_err());
+    fresh.start_web_server();
+    wait_for("the server", || fresh.listening_port() == port);
+    fresh.server.stop();
+}
