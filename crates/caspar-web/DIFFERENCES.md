@@ -17,6 +17,16 @@ original compiled with Qt.
   always speaks HTTP/1.1. The request is the same; only its framing inside
   TLS differs. Plain `http` is unaffected.
 
+- **Control characters in the Host header are percent-encoded**
+  (`http::host_header`). `QUrl::host()` fully decodes an IPv6 zone id, so
+  `http://[::1%25lo%0D%0AX:%201]/` has a line break in its host. Qt 6.4 copies
+  that into the header but never sends it, because connecting with such a
+  scope id fails ("Protocol type not supported", checked against Qt 6.4.2).
+  The port encodes those characters, so the request can never carry an extra
+  header whatever the connection layer does. A real interface name has no
+  control characters, so nothing that works in Qt changes. Found by the `qurl`
+  fuzz target.
+
 ## Not ported (yet)
 
 Things `QNetworkAccessManager` would do that no rundown HTTP item is known to

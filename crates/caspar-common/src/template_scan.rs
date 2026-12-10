@@ -145,7 +145,7 @@ pub fn skipped_notice(file_size: i64) -> String {
     format!(
         "This template is {} MB, so its functions were not scanned on selection. \
          Press Discover Functions to scan it.",
-        crate::qt_extra::fmt_f(file_size as f64 / (1024.0 * 1024.0), 1)
+        qtcompat::fmt_f(file_size as f64 / (1024.0 * 1024.0), 1)
     )
 }
 

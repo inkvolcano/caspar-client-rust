@@ -3,9 +3,9 @@
 
 mod support;
 
-use caspar_sheets::deps::{MemorySettings, Settings};
 use caspar_sheets::qjson;
 use caspar_sheets::relay::{self, NO_PACKS};
+use caspar_sheets::{MemorySettings, Settings};
 use serde_json::{Map, Value};
 use support::*;
 
@@ -105,7 +105,7 @@ fn the_pure_functions_answer_as_the_original_does() {
 fn who_decides_which_packs_a_machine_takes() {
     let settings = MemorySettings::new();
     let s: &dyn Settings = &settings;
-    let me = caspar_sheets::deps::machine_host_name();
+    let me = caspar_ops::template_installer::host_name();
     let other = format!("{me}-SOMEWHERE-ELSE");
 
     // This machine is named
