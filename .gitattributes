@@ -1,2 +1,5 @@
 # Golden files are compared byte for byte; never convert their line endings.
 **/tests/golden/** -text
+
+# cmd.exe misreads labels and gotos in a batch file with LF endings.
+packaging/windows/*.cmd text eol=crlf

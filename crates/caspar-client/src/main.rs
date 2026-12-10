@@ -1,3 +1,4 @@
+#![cfg_attr(windows, windows_subsystem = "windows")]
 //! CasparCG Client: the application entry (`src/Shell/Main.cpp`).
 //!
 //! Ported so far: the command line, the window and the fullscreen start.

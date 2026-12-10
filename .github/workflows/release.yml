@@ -1,7 +1,7 @@
 # Release packages for every platform, on a version tag.
 #
-# Owned by work item 34 (Windows packaging), which adds the `windows` job; the
-# macOS and Linux jobs live in release-unix.yml (item 35). Every packaging job
+# Owned by work item 34 (Windows packaging). The Windows job lives in
+# release-windows.yml, the macOS and Linux jobs in release-unix.yml (item 35). Every packaging job
 # uploads its assets as an artifact named `release-*`; `publish` collects them,
 # writes one SHA256SUMS.txt over all of them (the format
 # ClientRelease::sha256For reads) and creates the GitHub release.
@@ -31,6 +31,30 @@ jobs:
           RAW: ${{ inputs.version || github.ref_name }}
         run: echo "version=${RAW#v}" >> "$GITHUB_OUTPUT"
 
+      # The tag has to name the build that is compiled, as publish-build.ps1
+      # insisted for the C++ client: a release tagged 322 holding a binary that
+      # says 321 is offered to every venue again after it installs. The
+      # numbers are caspar-ui's shell::version (the port of Version.h).
+      - uses: actions/checkout@v4
+      - name: Tag matches the source
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          v() { sed -n "s/^ *pub const $1: [^=]*= \"\{0,1\}\([0-9]*\)\"\{0,1\};/\1/p" crates/caspar-ui/src/shell.rs; }
+          SOURCE="$(v MAJOR).$(v MINOR).$(v REVISION)"
+          BUILD="$(v DEV_BUILD_ID)"
+          case "$VERSION" in
+            "$SOURCE" | "$SOURCE-$BUILD") echo "v$VERSION is $SOURCE build $BUILD" ;;
+            *) echo "::error::v$VERSION does not match the source, which is $SOURCE build $BUILD (v$SOURCE-$BUILD)"; exit 1 ;;
+          esac
+
+  windows:
+    needs: meta
+    uses: ./.github/workflows/release-windows.yml
+    with:
+      version: ${{ needs.meta.outputs.version }}
+    secrets: inherit
+
   unix:
     needs: meta
     uses: ./.github/workflows/release-unix.yml
@@ -39,7 +63,7 @@ jobs:
     secrets: inherit
 
   publish:
-    needs: [meta, unix]
+    needs: [meta, windows, unix]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     permissions:
@@ -57,7 +81,13 @@ jobs:
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
+      # How to install, as publish-build.ps1 wrote it for the C++ releases.
+      - uses: actions/checkout@v4
+        with:
+          path: src
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --verify-tag
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" \
+            --notes-file src/packaging/release-notes.md --verify-tag
