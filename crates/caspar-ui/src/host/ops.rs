@@ -49,7 +49,7 @@ use caspar_ops::ui::simple_mode::{SimpleModeContext, SimpleModePanel};
 use caspar_ops::ui::trigger_banks::TriggerBanksPanel;
 use caspar_ops::{as_run_writer::AsRunWriter, keep_awake, safe_start};
 use caspar_rundown::{BasicCommand, Item, ItemId, RundownCommand};
-use chrono::{NaiveDateTime, Timelike};
+use chrono::{DateTime, Local};
 use eframe::egui;
 
 use crate::config::Config;
@@ -517,7 +517,7 @@ pub struct OpsHost {
     /// Time triggers.
     pub time_triggers: TimeTriggers,
     /// The second the time triggers last looked at the clock.
-    last_second: Option<NaiveDateTime>,
+    last_second: Option<i64>,
     /// As-run log writer.
     pub as_run: AsRunWriter,
     /// Every server's written commands: (address, port, subscription).
@@ -669,7 +669,7 @@ impl OpsHost {
         shell: &mut Shell,
         hosted: &mut HostedPanels,
         services: Option<&Services>,
-        now: NaiveDateTime,
+        now: DateTime<Local>,
     ) -> bool {
         if !COMMANDS.contains(&command) {
             return false;
@@ -700,7 +700,7 @@ impl OpsHost {
                     &ShellDevices(services),
                     &NoMissingMedia,
                     &mut NoSheets,
-                    now.and_utc().timestamp_millis(),
+                    now.timestamp_millis(),
                 );
                 drop(rundown);
                 ops.readiness = Some(window);
@@ -727,7 +727,7 @@ impl OpsHost {
         vm: &mut CoreRundownVm,
         config: OpsConfig<'_>,
         services: Option<&Services>,
-        now: NaiveDateTime,
+        now: DateTime<Local>,
     ) {
         let mut config = config;
         let mut rundown = ShellRundown::new(vm, &mut self.extras, &mut self.playout);
@@ -754,7 +754,7 @@ impl OpsHost {
                     &ShellDevices(services),
                     &NoMissingMedia,
                     &mut NoSheets,
-                    now.and_utc().timestamp_millis(),
+                    now.timestamp_millis(),
                 );
             }
             if !window.open {
@@ -762,7 +762,13 @@ impl OpsHost {
             }
         }
         if let Some(window) = self.versions.as_mut() {
-            if let Some(folder) = window.show(ctx, &mut rundown, &config, now, &mut self.events) {
+            if let Some(folder) = window.show(
+                ctx,
+                &mut rundown,
+                &config,
+                now.naive_local(),
+                &mut self.events,
+            ) {
                 ctx.open_url(egui::OpenUrl::new_tab(format!(
                     "file://{}",
                     folder.display()
@@ -781,7 +787,7 @@ impl OpsHost {
         hosted: &mut HostedPanels,
         shell: &mut Shell,
         services: Option<&Services>,
-        now: NaiveDateTime,
+        now: DateTime<Local>,
     ) {
         let ops = &mut hosted.ops;
         if let Some(refreshes) = ops.refreshes.as_mut() {
@@ -817,10 +823,10 @@ impl OpsHost {
                 u16::try_from(port).unwrap_or(0),
             );
             ops.as_run
-                .command_sent(&shell.config, &server, &message, now);
+                .command_sent(&shell.config, &server, &message, now.naive_local());
         }
         // TimeTriggers: the clock is looked at once a second.
-        let second = now.with_nanosecond(0).unwrap_or(now);
+        let second = now.timestamp();
         if ops.last_second != Some(second) {
             let first = ops.last_second.is_none();
             ops.last_second = Some(second);
@@ -835,7 +841,7 @@ impl OpsHost {
             }
         }
         let events = std::mem::take(&mut hosted.ops.events);
-        let now_ms = now.and_utc().timestamp_millis();
+        let now_ms = now.timestamp_millis();
         let time = now.format("%H:%M:%S").to_string();
         for event in events {
             match event {
@@ -928,10 +934,16 @@ mod tests {
         (shell, hosted)
     }
 
-    fn now() -> NaiveDateTime {
-        chrono::NaiveDate::from_ymd_opt(2026, 12, 10)
-            .unwrap()
-            .and_hms_opt(12, 0, 0)
+    fn now() -> DateTime<Local> {
+        use chrono::TimeZone;
+        Local
+            .from_local_datetime(
+                &chrono::NaiveDate::from_ymd_opt(2026, 12, 10)
+                    .unwrap()
+                    .and_hms_opt(12, 0, 0)
+                    .unwrap(),
+            )
+            .earliest()
             .unwrap()
     }
 
