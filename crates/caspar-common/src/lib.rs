@@ -7,8 +7,11 @@ pub mod media_listing;
 pub mod stream_command;
 pub mod timecode;
 pub mod xml;
+
+mod qchar;
 pub mod bug_report_rules;
 pub mod channel_badge;
+pub mod client_release;
 pub mod git_blob_sha;
 pub mod global;
 pub mod hotkey_release;
