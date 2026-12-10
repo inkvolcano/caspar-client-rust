@@ -248,7 +248,14 @@ impl HostedSheets {
                 },
             ),
         };
-        let hosted = Self::with(sheets, Arc::new(host), effects);
+        let mut hosted = Self::with(sheets, Arc::new(host), effects);
+        // One relay client, as `RelayClient::getInstance()`: the one the
+        // Settings dialog tests, checks and lists packs with.
+        if let Some(services) = services {
+            if hosted.relay.is_some() {
+                hosted.relay = Some(services.relay().client().clone());
+            }
+        }
         if !safe_start {
             hosted.start_cache_server();
             hosted.start_relay();
@@ -582,7 +589,7 @@ pub fn run_with(
         Command::ExportRunSheet => {
             let source = run_sheet_source(&hosted.rundown.model);
             let home = std::env::home_dir().unwrap_or_default();
-            let suggested = suggested_run_sheet_path(hosted.rundown.model.path(), &home);
+            let suggested = suggested_run_sheet_path(&hosted.rundown.model.path(), &home);
             if source.is_some() {
                 if let Some(path) = pick(&suggested) {
                     match export_run_sheet(source.as_ref(), &path) {

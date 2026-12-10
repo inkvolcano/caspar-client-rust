@@ -5,6 +5,8 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+#[cfg(feature = "egui")]
+pub mod accessible;
 pub mod as_run_log;
 pub mod audio_level_track;
 pub mod auto_save_naming;
