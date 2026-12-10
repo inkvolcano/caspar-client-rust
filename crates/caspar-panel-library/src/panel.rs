@@ -80,6 +80,16 @@ pub enum MenuEntry {
     Separator,
 }
 
+/// How [`LibraryPanel::scroll_to`] brings a row into view, as Qt's
+/// `QAbstractItemView::ScrollHint`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScrollHint {
+    /// The least scrolling that shows the whole row.
+    EnsureVisible,
+    /// The row becomes the first in view.
+    PositionAtTop,
+}
+
 /// One tree: its rows, which are selected (in the order they were selected,
 /// as `selectedItems()` returns them), the current row and the anchor for
 /// shift-click.
@@ -239,9 +249,9 @@ pub struct LibraryPanel<V: LibraryViewModel> {
     /// Each tree's visible height and scroll offset when last drawn: what
     /// Page Up/Down move by, and where a row is out of view.
     pub(crate) tree_views: [(f32, f32); 7],
-    /// A row (page, index among the visible rows) the tree must scroll into
-    /// view on its next frame (`scrollTo` after a keyboard move).
-    pub(crate) reveal: Option<(Page, usize)>,
+    /// A row (page, row index) the tree must scroll to on its next frame,
+    /// and how (`scrollTo` after a keyboard move, or [`LibraryPanel::scroll_to`]).
+    pub(crate) reveal: Option<(Page, usize, ScrollHint)>,
 }
 
 impl<V: LibraryViewModel> LibraryPanel<V> {
@@ -713,7 +723,14 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         if changed {
             self.current_item_changed(page);
         }
-        self.reveal = Some((page, to));
+        self.reveal = Some((page, next, ScrollHint::EnsureVisible));
+    }
+
+    /// `QAbstractItemView::scrollTo`: on its next frame, `page`'s tree
+    /// scrolls so `row` (an index into its rows) is in view as `hint` asks.
+    /// A row inside a collapsed category is not revealed.
+    pub fn scroll_to(&mut self, page: Page, row: usize, hint: ScrollHint) {
+        self.reveal = Some((page, row, hint));
     }
 
     /// `toggleExpandItem`: a click on a category opens or closes it and

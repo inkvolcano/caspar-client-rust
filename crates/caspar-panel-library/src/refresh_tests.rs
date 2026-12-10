@@ -1,0 +1,394 @@
+//! What the Library keeps across a refresh, against the original (work item
+//! 427).
+//!
+//! `oracle/library_refresh/harness.cpp` runs the original `LibraryWidget`
+//! through `oracle/library_refresh/script.txt` (operator moves, then the
+//! `*Changed` events `LibraryManager` fires when a server's lists come back)
+//! and writes `tests/golden/library_refresh.golden`. This test replays the
+//! same script on the panel in a headless egui frame and writes the same
+//! transcript. What the original does, and the panel must too:
+//!
+//! * a rebuilt list loses its selection and current row (`clear()`); a list
+//!   whose event did not fire keeps both, and Tools is never rebuilt, so its
+//!   collapsed categories stay;
+//! * the scroll position stays where it was, by row: the same row index is
+//!   first in view (so when rows are added above, the view shows one row
+//!   earlier), clamped when the list got shorter;
+//! * the search text, the open page and the keyboard focus stay;
+//! * the very first frame after the event already shows the new rows at the
+//!   kept position, with no frame in between (the original's
+//!   `setUpdatesEnabled(false)` around the insert): no flicker.
+//!
+//! The harness drives Qt with calls, not real clicks, so where focus lands
+//! after a page switch or a search is a harness artefact; focus is compared
+//! after refresh steps only, as "a list" or "elsewhere".
+
+use egui::{Pos2, Rect, Vec2};
+
+use crate::events::LibraryEvent;
+use crate::mock::MockViewModel;
+use crate::panel::{LibraryPanel, Modifiers, ScrollHint};
+use crate::rows::Page;
+use crate::view::{row_height, tree_focus_id};
+use crate::view_model::{DeviceModel, LibraryModel, PresetModel};
+
+const SCRIPT: &str = include_str!("../../../oracle/library_refresh/script.txt");
+const GOLDEN: &str = include_str!("../tests/golden/library_refresh.golden");
+
+/// The harness's lists, in its order, with the original's widget names.
+const LISTS: [(&str, Page, &str); 7] = [
+    ("tools", Page::Tools, "treeWidgetTool"),
+    ("audio", Page::Audio, "treeWidgetAudio"),
+    ("images", Page::Still, "treeWidgetImage"),
+    ("templates", Page::Template, "treeWidgetTemplate"),
+    ("videos", Page::Movie, "treeWidgetVideo"),
+    ("data", Page::Data, "treeWidgetData"),
+    ("presets", Page::Preset, "treeWidgetPreset"),
+];
+
+/// Rows in view in the harness's 290x640 widget: its Videos list shows rows
+/// 279-300 of 301 when scrolled to the end.
+const ROWS_IN_VIEW: f32 = 22.0;
+
+fn page_of(name: &str) -> Page {
+    LISTS
+        .iter()
+        .find(|(n, _, _)| *n == name)
+        .unwrap_or_else(|| panic!("no list {name}"))
+        .1
+}
+
+fn type_name(id: &str) -> &'static str {
+    match id {
+        "1" => "AUDIO",
+        "2" => "DATA",
+        "3" => "MOVIE",
+        "4" => "STILL",
+        "5" => "TEMPLATE",
+        other => panic!("type {other}"),
+    }
+}
+
+struct Run {
+    ctx: egui::Context,
+    panel: LibraryPanel<MockViewModel>,
+    height: f32,
+    row_height: f32,
+    next_id: i32,
+}
+
+impl Run {
+    fn new() -> Run {
+        let mut vm = MockViewModel::new();
+        vm.devices = vec![DeviceModel {
+            name: "Server".into(),
+            address: "127.0.0.9".into(),
+            shadow: "No".into(),
+            ..DeviceModel::default()
+        }];
+        let mut run = Run {
+            ctx: egui::Context::default(),
+            panel: LibraryPanel::new(vm),
+            height: 640.0,
+            row_height: 0.0,
+            next_id: 1,
+        };
+        for i in 0..300 {
+            run.add(&format!("CLIP{i:03}"), "MOVIE");
+        }
+        for i in 0..60 {
+            run.add(&format!("IMAGE{i:02}"), "STILL");
+        }
+        for i in 0..40 {
+            run.add(&format!("TEMPLATE{i:02}"), "TEMPLATE");
+        }
+        for i in 0..12 {
+            run.add(&format!("DATA{i:02}"), "DATA");
+        }
+        for i in 0..8 {
+            let id = run.id();
+            run.panel.view_model_mut().presets.push(PresetModel::new(
+                id,
+                format!("PRESET{i}"),
+                "<items/>",
+            ));
+        }
+        run.panel.load_library();
+        MockViewModel::deliver(&mut run.panel);
+
+        let mut rh = 0.0;
+        let mut out = run.ctx.run_ui(egui::RawInput::default(), |ui| {
+            rh = row_height(ui, Page::Movie);
+        });
+        out.textures_delta.clear();
+        run.row_height = rh;
+
+        // Size the window so a media list shows exactly as many rows as the
+        // harness's: the scroll range then ends on the same row.
+        run.panel.set_page(Page::Movie);
+        run.frame();
+        run.frame();
+        let viewport = run.panel.tree_views[Page::Movie.index()].0;
+        run.height += ROWS_IN_VIEW * rh - viewport;
+        run.frame();
+        let viewport = run.panel.tree_views[Page::Movie.index()].0;
+        assert!(
+            (viewport - ROWS_IN_VIEW * rh).abs() < 0.01,
+            "{viewport} for {} rows of {rh}",
+            ROWS_IN_VIEW
+        );
+        run.panel.set_page(Page::Tools);
+        run.frame();
+        run
+    }
+
+    fn id(&mut self) -> i32 {
+        self.next_id += 1;
+        self.next_id - 1
+    }
+
+    fn add(&mut self, name: &str, kind: &str) {
+        let id = self.id();
+        self.panel.view_model_mut().library.push(LibraryModel::new(
+            id,
+            name,
+            name,
+            "Server",
+            kind,
+            0,
+            "00:00:10:00",
+        ));
+    }
+
+    fn frame(&mut self) {
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(
+                Pos2::ZERO,
+                Vec2::new(290.0, self.height),
+            )),
+            ..Default::default()
+        };
+        let panel = &mut self.panel;
+        let mut out = self.ctx.run_ui(input, |ui| panel.ui(ui));
+        out.textures_delta.clear();
+    }
+
+    fn row(&self, page: Page, name: &str) -> usize {
+        self.panel
+            .tree(page)
+            .rows
+            .iter()
+            .position(|r| r.cols[0] == name)
+            .unwrap_or_else(|| panic!("no row {name} in {page:?}"))
+    }
+
+    /// The first visible row index in view, and its name.
+    fn top(&self, page: Page) -> (usize, String) {
+        let offset = self.panel.tree_views[page.index()].1;
+        let at = (offset / self.row_height + 0.01).floor() as usize;
+        let visible = self.panel.tree(page).visible();
+        let name = visible
+            .get(at)
+            .map(|&r| self.panel.tree(page).rows[r].cols[0].clone())
+            .unwrap_or_else(|| "-".into());
+        (at, name)
+    }
+
+    fn dump(&self, label: &str, out: &mut String) {
+        use std::fmt::Write as _;
+        let open = self.panel.page();
+        let name = LISTS.iter().find(|l| l.1 == open).unwrap().0;
+        writeln!(out, "== {label}").unwrap();
+        writeln!(out, "page|{name}").unwrap();
+        writeln!(out, "filter|{}", self.panel.filter_text()).unwrap();
+        let focused = self.ctx.memory(|m| m.focused());
+        let focus = LISTS
+            .iter()
+            .find(|(_, p, _)| focused == Some(tree_focus_id(*p)))
+            .map_or("elsewhere", |l| l.2);
+        writeln!(out, "focus|{focus}").unwrap();
+        for (name, page, _) in LISTS {
+            let tree = self.panel.tree(page);
+            let rows = (0..tree.rows.len())
+                .filter(|&r| tree.is_top_level(r))
+                .count();
+            let current = tree
+                .current()
+                .map_or("-".to_string(), |c| tree.rows[c].cols[0].clone());
+            let mut selected: Vec<_> = tree
+                .selected_rows()
+                .iter()
+                .map(|r| r.cols[0].clone())
+                .collect();
+            selected.sort();
+            let selected = if selected.is_empty() {
+                "-".to_string()
+            } else {
+                selected.join(",")
+            };
+            let (at, top) = self.top(page);
+            let top = if page == open {
+                top
+            } else {
+                "hidden".to_string()
+            };
+            write!(
+                out,
+                "{name}|rows={rows}|current={current}|selected={selected}|top={top}|scroll={at}"
+            )
+            .unwrap();
+            if page == Page::Tools {
+                let collapsed: Vec<_> = (0..tree.rows.len())
+                    .filter(|&r| tree.has_children(r) && !tree.is_expanded(r))
+                    .map(|r| tree.rows[r].cols[0].clone())
+                    .collect();
+                let collapsed = if collapsed.is_empty() {
+                    "-".to_string()
+                } else {
+                    collapsed.join(",")
+                };
+                write!(out, "|collapsed={collapsed}").unwrap();
+            }
+            writeln!(out).unwrap();
+        }
+    }
+
+    fn step(&mut self, line: &str) {
+        let f: Vec<&str> = line.split('|').collect();
+        match f[0] {
+            "page" => self.panel.set_page(page_of(f[1])),
+            "click" | "ctrl-click" => {
+                let page = page_of(f[1]);
+                let row = self.row(page, f[2]);
+                let command = f[0] == "ctrl-click";
+                if page == Page::Tools && self.panel.tree(page).is_top_level(row) {
+                    panic!("a click on a category toggles it");
+                }
+                self.panel.click(
+                    page,
+                    row,
+                    Modifiers {
+                        command,
+                        shift: false,
+                    },
+                );
+                // As the view does for a click on a row.
+                self.ctx
+                    .memory_mut(|m| m.request_focus(tree_focus_id(page)));
+            }
+            "top" => {
+                let page = page_of(f[1]);
+                let row = self.row(page, f[2]);
+                self.panel.scroll_to(page, row, ScrollHint::PositionAtTop);
+            }
+            "bottom" => {
+                let page = page_of(f[1]);
+                let last = self.panel.tree(page).rows.len() - 1;
+                self.panel.scroll_to(page, last, ScrollHint::EnsureVisible);
+            }
+            "collapse" => {
+                let row = self.row(Page::Tools, f[1]);
+                // A click on the category row (`toggleExpandItem`).
+                self.panel.click(Page::Tools, row, Modifiers::default());
+            }
+            "filter" => {
+                self.panel.set_filter_text(f[1]);
+                self.panel.filter_library();
+                MockViewModel::deliver(&mut self.panel);
+            }
+            "add" => self.add(f[1], type_name(f[2])),
+            "remove" => self
+                .panel
+                .view_model_mut()
+                .library
+                .retain(|m| m.name != f[1]),
+            "fire" => {
+                for event in &f[1..] {
+                    let event = match *event {
+                        "media" => LibraryEvent::MediaChanged,
+                        "template" => LibraryEvent::TemplateChanged,
+                        "data" => LibraryEvent::DataChanged,
+                        "preset" => LibraryEvent::PresetChanged,
+                        other => panic!("event {other}"),
+                    };
+                    self.panel.handle(&event);
+                }
+                MockViewModel::deliver(&mut self.panel);
+            }
+            other => panic!("unknown step {other}"),
+        }
+    }
+}
+
+/// The C++ transcript with focus kept only where the test compares it.
+fn comparable(transcript: &str) -> String {
+    let mut out = String::new();
+    let mut compare_focus = false;
+    for line in transcript.lines() {
+        if let Some(label) = line.strip_prefix("== ") {
+            compare_focus = label.starts_with("fire|");
+        }
+        if let Some(focus) = line.strip_prefix("focus|") {
+            let focus = if !compare_focus {
+                "(not compared)"
+            } else if focus.starts_with("treeWidget") {
+                focus
+            } else {
+                "elsewhere"
+            };
+            out.push_str("focus|");
+            out.push_str(focus);
+            out.push('\n');
+            continue;
+        }
+        out.push_str(line);
+        out.push('\n');
+    }
+    out
+}
+
+#[test]
+fn refresh_keeps_what_the_original_keeps() {
+    let mut run = Run::new();
+    let mut out = String::new();
+    run.dump("loaded", &mut out);
+    for line in SCRIPT.lines() {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let before = run.panel.page();
+        let before_top = run.top(before);
+        run.step(line);
+        if line.starts_with("add|") || line.starts_with("remove|") {
+            continue;
+        }
+        run.frame();
+        if line.starts_with("fire|") {
+            // No flicker: the first frame after the refresh already shows the
+            // kept position (or the clamped end), never the top or a blank list.
+            let (at, _) = run.top(before);
+            let visible = run.panel.tree(before).visible().len();
+            let viewport_rows = ROWS_IN_VIEW as usize;
+            let expected = before_top.0.min(visible.saturating_sub(viewport_rows));
+            assert_eq!(at, expected, "first frame after {line}");
+        }
+        run.frame();
+        run.dump(line, &mut out);
+    }
+
+    let expected = comparable(GOLDEN);
+    let actual = comparable(&out);
+    if expected != actual {
+        let first = expected
+            .lines()
+            .zip(actual.lines())
+            .enumerate()
+            .find(|(_, (e, a))| e != a);
+        let dir = std::env::temp_dir();
+        let _ = std::fs::write(dir.join("library_refresh.rust"), &out);
+        panic!(
+            "differs from the original (Rust transcript in {}): {first:?}",
+            dir.join("library_refresh.rust").display()
+        );
+    }
+}
