@@ -120,6 +120,7 @@ mod os {
     }
 
     const SPI_GETHIGHCONTRAST: u32 = 0x0042;
+    const SPI_GETKEYBOARDCUES: u32 = 0x100A;
     const HCF_HIGHCONTRASTON: u32 = 0x0001;
 
     #[link(name = "user32")]
@@ -132,6 +133,17 @@ mod os {
         // SAFETY: GetSysColor takes any index and returns a COLORREF.
         let c = unsafe { GetSysColor(index) };
         Rgba::opaque(c as u8, (c >> 8) as u8, (c >> 16) as u8)
+    }
+
+    /// "Underline access keys" (Ease of Access > Keyboard): Qt's
+    /// `QWindowsStyle` reads it for `SH_UnderlineShortcut`.
+    pub fn keyboard_cues() -> bool {
+        let mut cues: i32 = 0;
+        // SAFETY: SPI_GETKEYBOARDCUES writes one BOOL to the pointer.
+        let ok = unsafe {
+            SystemParametersInfoW(SPI_GETKEYBOARDCUES, 0, (&mut cues as *mut i32).cast(), 0)
+        };
+        ok != 0 && cues != 0
     }
 
     pub fn system() -> Option<SystemColors> {
@@ -169,6 +181,26 @@ mod os {
     pub fn system() -> Option<super::SystemColors> {
         None
     }
+
+    pub fn keyboard_cues() -> bool {
+        false
+    }
+}
+
+/// Windows' "Underline access keys" setting (always false elsewhere), read
+/// again every [`RECHECK`]: with it on, Qt underlines mnemonics without
+/// waiting for Alt (caspar_common::mnemonic).
+pub fn keyboard_cues() -> bool {
+    static CACHE: Mutex<Option<(Instant, bool)>> = Mutex::new(None);
+    let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((at, on)) = *cache {
+        if at.elapsed() < RECHECK {
+            return on;
+        }
+    }
+    let on = os::keyboard_cues();
+    *cache = Some((Instant::now(), on));
+    on
 }
 
 /// How often the OS setting is read again: it can be switched while the

@@ -21,17 +21,17 @@ What changed:
 - Server Status, Activity and Trigger Banks pages take `#tabServer,
   #tabActivity, #tabBanks { background-color }` (35 in Flat, against the
   window's 45).
-- The rundown's tab row is laid out as `QTabBar` (10 px padding, icon,
-  title, close box, the current tab filled, the line under the row) instead
-  of egui buttons with boxed close buttons.
+- The rundown's tab row laid out as `QTabBar` (10 px padding, icon, title,
+  close box, the current tab filled, the line under the row) was in the
+  pictures; it now lives in PR #422, rebuilt on main's sliding tabs (#417).
 - The rundown tree's colour fills the tree under the last row.
 - The dock no longer wraps the rundown and Simple Mode in its own scroll
   area, whose bar drew a light line down the rundown column's right edge.
 - Curve and Light box each panel (`QTabWidget::pane`: 1 px, 2 px corners)
   and draw its title tab boxed with rounded tops and the sheet's 20 px
-  padding (PR #281, `theme::PaneFrame` in `dock::FrameStyle::pane`).
+  padding (PR #281, `theme::PaneFrame` in `dock::FrameStyle::pane_frame`).
 - The Library column's minimum is 200 px, as MainWindow.ui leaves it.
 
-Left for other work: the rundown tab row in Curve and Light should follow
-the raised pane tabs; panels that still draw a second title row (Trigger
+Left for other work: the rundown's Qt tab row (PR #422), which in Curve and
+Light should then follow the raised pane tabs; panels that still draw a second title row (Trigger
 Banks, Inspector: PR #272); Library tool box and tree borders (PR #216).

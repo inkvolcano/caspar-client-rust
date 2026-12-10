@@ -4,7 +4,7 @@
 //! perf-gates run --out head.json [--client target/release/caspar-client]
 //!                [--label head] [--commit abc1234] [--rounds 5]
 //!                [--quick-rounds 15] [--osc-seconds 10] [--idle-seconds 30]
-//!                [--only rundown,library,osc,startup,idle]
+//!                [--only rundown,library,osc,startup,idle,coldstart,size]
 //! perf-gates compare --head head.json [--head head2.json]
 //!                    [--base base.json ...] [--summary report.md]
 //!                    [--failed-workloads failed.txt]
@@ -27,7 +27,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use caspar_perf_gates::gates::{compare, failed_workloads, report};
 use caspar_perf_gates::history;
 use caspar_perf_gates::results::Results;
-use caspar_perf_gates::work::{alloc, library, osc, rundown, window};
+use caspar_perf_gates::work::{alloc, library, osc, rundown, size, window};
 
 /// Counts allocations per thread for the `alloc` workload
 /// (`caspar_perf::counting_alloc`); costs two thread-local adds per
@@ -44,6 +44,7 @@ const WORKLOADS: &[&str] = &[
     "idle",
     "coldstart",
     "alloc",
+    "size",
 ];
 
 /// `--name value` options; a name may repeat.
@@ -181,6 +182,14 @@ fn run(options: &Options) -> Result<(), String> {
             );
             results.add("osc_50hz_dropped", [o.dropped as f64]);
             results.add("osc_50hz_cpu_ms_per_s", [o.cpu_ms_per_s]);
+        }
+    }
+    if wanted("size") {
+        if client.exists() {
+            eprintln!("perf-gates: measuring {} stripped", client.display());
+            results.add("client_binary_mib", size::run(&client, dir)?);
+        } else {
+            eprintln!("perf-gates: size skipped, {} not found", client.display());
         }
     }
     if wanted("alloc") {

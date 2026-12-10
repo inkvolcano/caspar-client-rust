@@ -18,9 +18,9 @@ windows-sys = { version = "0.61", features = [
 ] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-objc2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSEnumerator", "NSString", "NSGeometry"] }
+objc2 = { workspace = true }
+objc2-foundation = { workspace = true, features = ["NSArray", "NSEnumerator", "NSGeometry"] }
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSScreen", "objc2-core-foundation"] }
 
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
-x11rb = { version = "0.13", default-features = false, features = ["randr"] }
+x11rb = { workspace = true, features = ["randr"] }

@@ -34,4 +34,23 @@ exclude_re = [
     # commands: extract_float collects only signs, digits, '.' and 'e', where
     # Rust's float parse already refuses what strtod's grammar refuses.
     "in valid_float_text",
+    # --- support crates (items 363-365, docs/mutants-support.md) ---
+    # updater: a relative server path makes the Server Download tests install
+    # into the working directory, inside cargo-mutants' scratch copy of the
+    # workspace ("crates/CasparCG Server 2.5.1" then breaks every later build
+    # there, reported as "unviable").
+    'replace server_executable_for -> String with "xyzzy"',
+    # settings: macOS-only CFPreferences glue is not compiled on the Linux
+    # runner, so its mutants always survive; reverse-native.yml runs it.
+    'caspar-settings/src/mac\.rs:.*native::',
+    # updater: the Windows process table (snapshot, open, wait, terminate) is
+    # not compiled on the Linux runner; windows-scripts CI exercises it.
+    'caspar-updater/src/process_control\.rs:.*win::',
+    'caspar-updater/src/platform\.rs:.*windows::',
+]
+
+# egui drawing code: checked by the visual parity pictures, not unit tests.
+exclude_globs = [
+    "crates/caspar-push/src/main.rs",
+    "crates/caspar-push/src/window.rs",
 ]

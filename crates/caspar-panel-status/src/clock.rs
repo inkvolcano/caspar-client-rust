@@ -285,23 +285,35 @@ impl ClockPanel {
         let painter = ui.painter_at(content.expand2(egui::vec2(0.0, 4.0)));
         let layout = card_layout(&s, content.width(), content.height());
         let label_font = egui::FontId::proportional(12.0);
-        for (card, (zone, colour)) in layout
+        for (index, (card, (zone, colour))) in layout
             .cards
             .iter()
             .zip([(s.zone1, s.colour1), (s.zone2, s.colour2)])
+            .enumerate()
         {
             let at = |r: egui::Rect| r.translate(content.min.to_vec2());
             if let Some(label) = card.label {
                 let label = at(label);
+                let text = gmt_offset_string(zone.offset_at(now));
                 painter
                     .with_clip_rect(label.intersect(painter.clip_rect()))
                     .text(
                         label.center(),
                         egui::Align2::CENTER_CENTER,
-                        gmt_offset_string(zone.offset_at(now)),
+                        &text,
                         label_font.clone(),
                         rgba(140, 140, 140, 200),
                     );
+                // The C++ zone labels are QLabels, read out by screen
+                // readers with their text.
+                ui.interact(
+                    label,
+                    ui.scope_id().with(("clock-zone", index)),
+                    egui::Sense::hover(),
+                )
+                .widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::accesskit::Role::Label, true, &text)
+                });
             }
             lcd::clock_card(
                 &painter.with_clip_rect(at(card.clip).intersect(painter.clip_rect())),
@@ -359,9 +371,11 @@ const LABEL_HEIGHT: f32 = 17.0;
 /// `createClockCard`'s frame.
 const FRAME: egui::Vec2 = egui::vec2(130.0, 52.0);
 
-/// `ClockWidget::rebuildLayout` for a content area `width` x `height` (the
-/// widget below its tab bar): `widgetClockContent` at x 1 with 1 px layout
-/// margins left and right. Side by side, the two cards share the width
+/// `ClockWidget::rebuildLayout` for a content area `width` x `height`: the
+/// tab page inside its 1 px pane frame and the 1 px left and right margins
+/// of `widgetClockContent`'s layout, which the dock already takes off
+/// (`caspar_ui::dock::qt_page("Clock")`), so the cards start 2 px from the
+/// panel's sides. Side by side, the two cards share the width
 /// (stretch 1 each, the odd pixel to the first) around a 1 px divider, each
 /// frame centred in its card under a label as wide as the card. Stacked, each
 /// card is centred at its hint (130 px wide) and the two share the height.
@@ -369,8 +383,8 @@ const FRAME: egui::Vec2 = egui::vec2(130.0, 52.0);
 /// labels the frame is centred in its card. Measured against the C++ client
 /// at 200, 300 and 520 px (tests/visual/status/fixtures/clock-*.fixture).
 pub fn card_layout(settings: &ClockSettings, width: f32, height: f32) -> ClockLayout {
-    let inner_left = 2.0;
-    let inner_width = (width - 4.0).max(0.0);
+    let inner_left = 0.0;
+    let inner_width = width.max(0.0);
     let card = |cell: egui::Rect| -> CardRects {
         let frame_width = FRAME.x.min(cell.width());
         let frame_left = cell.left() + ((cell.width() - frame_width) / 2.0).floor();
@@ -501,5 +515,51 @@ mod tests {
         s.show_labels = false;
         s.dual = false;
         assert_eq!(s.expanded_height(), 25 + 52 + 2);
+    }
+
+    /// The zone labels are painted, but screen readers still find them, as
+    /// they find the C++ QLabels.
+    #[test]
+    fn screen_readers_read_the_zone_labels() {
+        struct Host;
+        impl ClockHost for Host {
+            fn now_utc(&self) -> DateTime<Utc> {
+                chrono::TimeZone::with_ymd_and_hms(&Utc, 2026, 1, 15, 12, 0, 0).unwrap()
+            }
+            fn save_setting(&mut self, _: &str, _: &str) {}
+            fn save_collapsed(&mut self, _: bool) {}
+        }
+        let mut panel = ClockPanel::new(
+            ClockSettings::from_config("UTC", "UTC-5", "", "", "", [None; 3]),
+            false,
+        );
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(300.0, 93.0),
+            )),
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| panel.ui(ui, &mut Host));
+        output.textures_delta.clear();
+        let update = output
+            .platform_output
+            .accesskit_update
+            .take()
+            .expect("accesskit");
+        let labels: Vec<String> = update
+            .nodes
+            .iter()
+            .filter(|(_, node)| node.role() == egui::accesskit::Role::Label)
+            .filter_map(|(_, node)| node.value().map(str::to_string))
+            .collect();
+        for text in [
+            gmt_offset_string(panel.settings.zone1.offset_at(Host.now_utc())),
+            gmt_offset_string(panel.settings.zone2.offset_at(Host.now_utc())),
+        ] {
+            assert!(labels.contains(&text), "{text} not in {labels:?}");
+        }
     }
 }
