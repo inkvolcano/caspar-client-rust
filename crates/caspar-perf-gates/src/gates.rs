@@ -111,8 +111,8 @@ pub const GATES: &[Gate] = &[
         better: Better::Lower,
         margin: 0.15,
         slack: 5.0,
-        budget: 75.0,
-        source: "no C++ figure; under Xvfb every frame is drawn in software (llvmpipe), so this is about 30 % today (item 119's repaint waker); a GPU draws the same frames for far less",
+        budget: 150.0,
+        source: "C++ logs \"Building N rundown items took M ms\" at 150 ms or more (build 269)",
     },
     Gate {
         metric: "library_load_10k_ms",
@@ -171,8 +171,8 @@ pub const GATES: &[Gate] = &[
         better: Better::Lower,
         margin: 0.25,
         slack: 5.0,
-        budget: 150.0,
-        source: "no C++ figure; under Xvfb every frame is drawn in software (llvmpipe) and the window redraws every 50 ms, so this is 80-100 % today; a GPU draws the same frames for a few %",
+        budget: 75.0,
+        source: "no C++ figure; under Xvfb every frame is drawn in software (llvmpipe), so this is about 30 % today (item 119's repaint waker); a GPU draws the same frames for far less",
     },
     Gate {
         metric: "idle_rss_mb",
