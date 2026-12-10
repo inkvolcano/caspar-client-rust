@@ -18,10 +18,14 @@
 #![deny(clippy::wildcard_enum_match_arm)]
 
 use caspar_common::mnemonic;
+use caspar_common::qt_chrome::QtScrollArea as _;
+use caspar_common::tool_tip::QtToolTip;
 use std::collections::BTreeMap;
 use std::time::Instant;
 
+use crate::host::{DeviceModel, OscOutputModel};
 use caspar_common::item_view;
+use caspar_common::qt_table::{Header, ItemView};
 use caspar_common::os_window::OsWindow;
 use caspar_widgets::SpinBox;
 use egui::{Color32, RichText, ScrollArea, Ui};
@@ -134,6 +138,222 @@ pub const DEVICE_COLUMNS: &[&str] = &[
 ];
 /// OSC output table columns.
 pub const OSC_OUTPUT_COLUMNS: &[&str] = &["Name", "Address", "Port", "Description"];
+
+/// Every column of the Servers tree (SettingsDialog.ui), the hidden Id and
+/// the untitled icon column first.
+pub const DEVICE_TABLE_TITLES: [&str; 14] = [
+    "Id",
+    "",
+    "Name",
+    "Address",
+    "Port",
+    "Description",
+    "Username",
+    "Password",
+    "Version",
+    "Shadow",
+    "Channels",
+    "Channel Formats",
+    "Preview Channel",
+    "Locked Channel",
+];
+/// Section sizes: `headerDefaultSectionSize` 150, `setColumnWidth(1, 25)`
+/// (raised to the 36 px minimum section size), `setColumnWidth(4, 50)`.
+pub const DEVICE_TABLE_SIZES: [i32; 14] = [
+    150, 25, 150, 150, 50, 150, 150, 150, 150, 150, 150, 150, 150, 150,
+];
+/// Every column of the OSC outputs tree.
+pub const OSC_TABLE_TITLES: [&str; 6] = ["Id", "", "Name", "Address", "Port", "Description"];
+/// Its section sizes, as the Servers tree's.
+pub const OSC_TABLE_SIZES: [i32; 6] = [150, 25, 150, 150, 50, 150];
+
+/// A server's row as `loadDevice` fills it: the id, no text under the icon,
+/// the password as stars, zero channel numbers left empty.
+pub fn device_cells(d: &DeviceModel) -> Vec<String> {
+    let number = |n: i32| if n > 0 { n.to_string() } else { String::new() };
+    vec![
+        d.id.to_string(),
+        String::new(),
+        d.name.clone(),
+        d.address.clone(),
+        d.port.to_string(),
+        d.description.clone(),
+        d.username.clone(),
+        "*".repeat(d.password.chars().count()),
+        d.version.clone(),
+        d.shadow.clone(),
+        number(d.channels),
+        d.channel_formats.clone(),
+        number(d.preview_channel),
+        number(d.locked_channel),
+    ]
+}
+
+/// An OSC output's row as `loadOscOutput` fills it.
+pub fn osc_cells(o: &OscOutputModel) -> Vec<String> {
+    vec![
+        o.id.to_string(),
+        String::new(),
+        o.name.clone(),
+        o.address.clone(),
+        o.port.to_string(),
+        o.description.clone(),
+    ]
+}
+
+/// What a Settings table's view is kept for: the rows' ids. A server's
+/// version or channels stored after a connect change only cells and must not
+/// clear the current row (the original reloads only on open, add, edit,
+/// remove and import; [`reload`]).
+fn table_key(cells: &[Vec<String>]) -> Vec<String> {
+    cells
+        .iter()
+        .map(|c| c.first().cloned().unwrap_or_default())
+        .collect()
+}
+
+/// `loadDevice` / `loadOscOutput` on the next frame: the rows are read again
+/// and nothing is current or selected; the header stays as the user left it.
+fn reload(state: &mut Option<(ItemView, Vec<String>)>) {
+    if let Some((_, key)) = state {
+        *key = vec!["\u{0}reload".to_owned()];
+    }
+}
+
+/// A Settings list (Servers, OSC outputs) as the C++ QTreeWidget: the hidden
+/// Id column, Qt's keys and mouse ([`caspar_common::qt_table`]), a firebrick
+/// frame when empty. Returns the row double clicked (the edit dialog opens).
+/// Enter only activates (nothing is connected to it) and Esc goes on to the
+/// dialog, which closes.
+#[allow(clippy::too_many_arguments)]
+fn settings_table(
+    ui: &mut Ui,
+    id: &str,
+    state: &mut Option<(ItemView, Vec<String>)>,
+    cells: &[Vec<String>],
+    titles: &[&str],
+    sizes: &[i32],
+    size: egui::Vec2,
+    empty: bool,
+) -> Option<usize> {
+    use caspar_common::qt_table_ui::{self as view_ui, TableLook};
+    let key = table_key(cells);
+    // loadDevice / loadOscOutput clear the tree: a new list is a new view,
+    // with the header as the user left it.
+    let header = state.as_ref().map(|(v, _)| v.header.clone());
+    if state.as_ref().is_none_or(|(_, k)| *k != key) {
+        let mut header = header
+            .unwrap_or_else(|| Header::new(sizes, caspar_common::qt_table::MINIMUM_SECTION_SIZE));
+        // Every load: setColumnHidden(0), setColumnWidth(1, 25) (36, the
+        // minimum section size) and setColumnWidth(4, 50); the other columns
+        // keep what the user made of them.
+        header.set_hidden(0, true);
+        header.resize_section(1, 25);
+        header.resize_section(4, 50);
+        let mut view = ItemView::new(header, cells.len(), 18);
+        // Only the icon column and the numbers left out at 0 are never set.
+        view.unset_when_empty = if id == "settings-servers" {
+            vec![1, 10, 12, 13]
+        } else {
+            vec![1]
+        };
+        *state = Some((view, key));
+    }
+    let (view, _) = state.as_mut().expect("made above");
+    let look = TableLook {
+        row_height: 18.0,
+        header_height: 19.0,
+        alternating: false,
+        delegate_columns: Vec::new(),
+        frame: empty.then_some(egui::Color32::from_rgb(178, 34, 34)),
+        name: if id == "settings-servers" {
+            "CasparCG Servers"
+        } else {
+            "OSC Outputs"
+        }
+        .into(),
+    };
+    // The tree is a stretch widget in the page's layout: 561 (251) is its
+    // height in the 1000 x 740 dialog; a smaller dialog shrinks it so the
+    // tool buttons (22 px) under it stay on the page.
+    let below = 22.0 + ui.spacing().item_spacing.y;
+    let size = egui::vec2(
+        size.x.min(ui.available_width()),
+        size.y.min((ui.available_height() - below).max(60.0)),
+    );
+    let text = |r: usize, c: usize| {
+        cells
+            .get(r)
+            .and_then(|row| row.get(c))
+            .cloned()
+            .unwrap_or_default()
+    };
+    let out = view_ui::table(
+        ui,
+        egui::Id::unique(id),
+        view,
+        titles,
+        size,
+        &look,
+        &text,
+        &mut |painter, cell| {
+            if cell.column == 1 {
+                // setIcon(1, ServerSmall.png): 16 x 16 at the cell's left,
+                // after Qt's 3 px decoration margin.
+                let icon = egui::Rect::from_min_size(
+                    egui::pos2(cell.rect.left() + 3.0, cell.rect.center().y - 8.0),
+                    egui::vec2(16.0, 16.0),
+                );
+                if let Some(texture) = server_small(painter.ctx()) {
+                    let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+                    painter.image(texture, icon, uv, egui::Color32::WHITE);
+                } else {
+                    // No image loaders installed (headless tests): an outline.
+                    let colour = egui::Color32::from_gray(170);
+                    painter.rect_stroke(
+                        icon.shrink(3.0),
+                        1.0,
+                        egui::Stroke::new(1.0, colour),
+                        egui::StrokeKind::Inside,
+                    );
+                }
+                return true;
+            }
+            false
+        },
+        &mut |_, _| false,
+        &mut |_, _| {},
+    );
+    out.reply.double_clicked.map(|(row, _)| row)
+}
+
+/// The original's `:/Graphics/Images/ServerSmall.png`, copied unchanged from
+/// the C++ client's `src/Widgets/Images` (same licence, GPLv3).
+const SERVER_SMALL_PNG: &[u8] = include_bytes!("../assets/images/ServerSmall.png");
+
+/// ServerSmall.png as a texture, once the host's image loaders have it.
+fn server_small(ctx: &egui::Context) -> Option<egui::TextureId> {
+    const URI: &str = "bytes://caspar-panel-settings/ServerSmall.png";
+    let loaded = ctx
+        .data(|d| d.get_temp::<bool>(egui::Id::unique(URI)))
+        .unwrap_or(false);
+    if !loaded {
+        ctx.include_bytes(URI, SERVER_SMALL_PNG);
+        ctx.data_mut(|d| d.insert_temp(egui::Id::unique(URI), true));
+    }
+    match ctx.try_load_texture(
+        URI,
+        egui::TextureOptions::LINEAR,
+        egui::SizeHint::Size {
+            width: 16,
+            height: 16,
+            maintain_aspect_ratio: true,
+        },
+    ) {
+        Ok(egui::load::TexturePoll::Ready { texture }) => Some(texture.id),
+        _ => None,
+    }
+}
 
 /// The question the main window asks after Settings closes with settings that
 /// are read only at startup changed.
@@ -583,8 +803,12 @@ pub struct SettingsDialog {
     hotkey_capture: Option<String>,
     gpi: Vec<GpiPortModel>,
     gpo: Vec<GpoPortModel>,
-    device_selected: Option<i32>,
-    osc_selected: Option<i32>,
+    /// The Servers table's Qt view (current row, selection, columns), and
+    /// the rows it was made for: `loadDevice` clears the tree whenever the
+    /// list is loaded again.
+    device_view: Option<(ItemView, Vec<String>)>,
+    /// The OSC outputs table's view, as `device_view`.
+    osc_view: Option<(ItemView, Vec<String>)>,
     child: Option<Child>,
     layout_editor: LayoutEditor,
     simple_editor: LayoutEditor,
@@ -667,8 +891,8 @@ impl SettingsDialog {
             hotkey_capture: None,
             gpi: backend.gpi_ports(),
             gpo: backend.gpo_ports(),
-            device_selected: None,
-            osc_selected: None,
+            device_view: None,
+            osc_view: None,
             child: None,
             layout_editor,
             simple_editor,
@@ -685,6 +909,31 @@ impl SettingsDialog {
         };
         dialog.rescan_sheet_projects(env);
         dialog
+    }
+
+    /// The title of the dialog opened from the window (server, OSC output,
+    /// import), if one is open.
+    pub fn child_title(&self) -> Option<&'static str> {
+        match self.child.as_ref()? {
+            Child::Device(dialog, _) => Some(dialog.form.title()),
+            Child::Osc(dialog, _) => Some(dialog.form.title()),
+            Child::Import(_) => Some("Import CasparCG Servers"),
+        }
+    }
+
+    /// Closes the dialog opened from the window as its Cancel does.
+    pub fn reject_child(&mut self) {
+        self.child = None;
+    }
+
+    /// The Servers table's view (for tests).
+    pub fn device_view(&self) -> Option<&ItemView> {
+        self.device_view.as_ref().map(|(v, _)| v)
+    }
+
+    /// The OSC outputs table's view (for tests).
+    pub fn osc_view(&self) -> Option<&ItemView> {
+        self.osc_view.as_ref().map(|(v, _)| v)
     }
 
     /// Name of the selected section.
@@ -825,17 +1074,33 @@ impl SettingsDialog {
 
     /// Remove CasparCG Server.
     pub fn remove_device(&mut self, env: &mut Env) {
-        if let Some(id) = self.device_selected.take() {
-            env.backend.delete_device(id);
-            env.services.fire_refresh_library();
+        // removeDevice: nothing without a selected row, then the current
+        // row's server is deleted and the list loaded again.
+        let devices = env.backend.devices();
+        let Some((view, _)) = &self.device_view else {
+            return;
+        };
+        if let (Some(_), Some((row, _))) = (view.selected, view.current) {
+            if let Some(d) = devices.get(row) {
+                env.backend.delete_device(d.id);
+                env.services.fire_refresh_library();
+                reload(&mut self.device_view);
+            }
         }
     }
 
     /// Removes the selected OSC output.
     pub fn remove_osc_output(&mut self, env: &mut Env) {
-        if let Some(id) = self.osc_selected.take() {
-            env.backend.delete_osc_output(id);
-            env.services.fire_osc_output_changed();
+        let outputs = env.backend.osc_outputs();
+        let Some((view, _)) = &self.osc_view else {
+            return;
+        };
+        if let (Some(_), Some((row, _))) = (view.selected, view.current) {
+            if let Some(o) = outputs.get(row) {
+                env.backend.delete_osc_output(o.id);
+                env.services.fire_osc_output_changed();
+                reload(&mut self.osc_view);
+            }
         }
     }
 
@@ -954,8 +1219,7 @@ impl SettingsDialog {
                 caspar_common::dialog::push_button(ui, "Reset Section to Defaults...");
             let reset = ui
                 .add_enabled(question.is_some(), reset_button)
-                .on_hover_text("Puts the settings in the section on screen back to how a new installation has them.")
-                .on_disabled_hover_text("Puts the settings in the section on screen back to how a new installation has them.");
+                .qt_tooltip("Puts the settings in the section on screen back to how a new installation has them.");
             if reset.clicked() {
                 if let Some(q) = question {
                     self.prompt = Some((
@@ -1052,7 +1316,7 @@ impl SettingsDialog {
                                 ui.ctx(),
                                 caspar_common::wheel::per_item_factor(17.0),
                             ))
-                            .show(ui, |ui| {
+                            .show_qt(ui, |ui| {
                                 if !self.hits.is_empty() {
                                     let mut chosen = None;
                                     // Another `QListWidget`: three hits a notch.
@@ -1065,7 +1329,7 @@ impl SettingsDialog {
                                             ui.ctx(),
                                             caspar_common::wheel::per_item_factor(hit_row),
                                         ))
-                                        .show(ui, |ui| {
+                                        .show_qt(ui, |ui| {
                                             let list_id =
                                                 egui::Id::unique("settings-search-results");
                                             if std::mem::take(&mut self.lists_refilled.0) {
@@ -1079,7 +1343,7 @@ impl SettingsDialog {
                                                         view.is_selected(&i),
                                                         &hit.line,
                                                     )
-                                                    .on_hover_text(&hit.line);
+                                                    .qt_tooltip(&hit.line);
                                                 if row.clicked() {
                                                     chosen = Some(hit.clone());
                                                 }
@@ -1177,7 +1441,7 @@ impl SettingsDialog {
                 ScrollArea::vertical()
                     .id_salt(("page", self.section, self.part))
                     .max_height((height - used).max(50.0))
-                    .show(ui, |ui| {
+                    .show_qt(ui, |ui| {
                         // Each page's grid: setContentsMargins(10, 10, 10, 10).
                         egui::Frame::new().inner_margin(10).show(ui, |ui| {
                             self.page_ui(ui, env);
@@ -1227,6 +1491,7 @@ impl SettingsDialog {
                         }
                     }
                     env.services.fire_refresh_library();
+                    reload(&mut self.device_view);
                 }
                 let done = closed.is_some() || !open;
                 if done {
@@ -1250,6 +1515,7 @@ impl SettingsDialog {
                         Some(id) => env.backend.update_osc_output(&dialog.form.model(*id)),
                     }
                     env.services.fire_osc_output_changed();
+                    reload(&mut self.osc_view);
                 }
                 closed.is_some() || !open
             }
@@ -1269,6 +1535,7 @@ impl SettingsDialog {
                             .insert_device(&crate::device_dialog::imported_model(&model));
                     }
                     env.services.fire_refresh_library();
+                    reload(&mut self.device_view);
                 }
                 closed.is_some() || !open
             }
@@ -1393,8 +1660,9 @@ impl SettingsDialog {
         if let Some(key) = row.key() {
             if let Some(def) = self.changed(env, key) {
                 rich = rich.color(CHANGED_COLOR);
+                // `tip + "\n" + note` (markChangedSettings).
                 if !tip.is_empty() {
-                    tip.push_str("\n\n");
+                    tip.push('\n');
                 }
                 tip.push_str(&Session::changed_note(&def));
             }
@@ -1426,19 +1694,21 @@ impl SettingsDialog {
             | Kind::Color { .. }
             | Kind::Slider { .. }
             | Kind::Custom => {
-                let (text, mut tip) = self.styled(env, row, Self::label_text(row));
-                if let Some(own) = catalog::label_tip(row.id) {
-                    tip = tip.replacen(&catalog::tip(row), own, 1);
-                }
+                // The label's own tooltip, which most rows' labels lack: the
+                // restart line and the changed note go on the editor only
+                // (registerSetting, markChangedSettings).
+                let (text, _) = self.styled(env, row, Self::label_text(row));
+                let tip = catalog::label_tip(row).unwrap_or_default();
+                // labelInterval follows its spin box (autoSynchronizeChanged).
+                let enabled = row.id != "RefreshLibraryInterval"
+                    || env.backend.config("AutoRefreshLibrary") == "true";
                 // `addLabel`: right-aligned against the editors.
                 let response = ui
                     .with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(text)
+                        ui.add_enabled(enabled, egui::Label::new(text))
                     })
                     .inner;
-                if !tip.is_empty() {
-                    response.on_hover_text(tip);
-                }
+                response.qt_tooltip(tip);
             }
         }
     }
@@ -1480,7 +1750,7 @@ impl SettingsDialog {
                     self.write(env, row.id, if checked { on } else { off });
                 }
                 if !tip.is_empty() {
-                    response.on_hover_text(&tip).on_disabled_hover_text(&tip);
+                    response.qt_tooltip(&tip);
                 }
             }
             Kind::Int {
@@ -1520,13 +1790,15 @@ impl SettingsDialog {
                     return;
                 }
                 let mut value = int_value(&env.backend.config(row.id), min, max, read);
-                let response = spin(&mut value, ui);
+                // The interval is only editable while the Library refreshes
+                // on its own (autoSynchronizeChanged).
+                let enabled = row.id != "RefreshLibraryInterval"
+                    || env.backend.config("AutoRefreshLibrary") == "true";
+                let response = ui.add_enabled_ui(enabled, |ui| spin(&mut value, ui)).inner;
                 if response.changed() {
                     self.write(env, row.id, &value.to_string());
                 }
-                if !catalog::tip(row).is_empty() {
-                    response.on_hover_text(catalog::tip(row));
-                }
+                response.qt_tooltip(self.styled(env, row, String::new()).1);
             }
             Kind::Double {
                 min,
@@ -1543,6 +1815,8 @@ impl SettingsDialog {
                         .decimals(1)
                         .suffix(suffix),
                 );
+                // `setSingleStep(0.5)` (SettingsDialog.cpp addDoubleSetting);
+                // the SpinBox's field menu steps by it too.
                 if response.changed() {
                     let text = qtcompat::fmt_f(value, 1);
                     self.write(env, row.id, &text);
@@ -1550,9 +1824,7 @@ impl SettingsDialog {
                         // The standard combo follows (`showPreset`).
                     }
                 }
-                if !catalog::tip(row).is_empty() {
-                    response.on_hover_text(catalog::tip(row));
-                }
+                response.qt_tooltip(self.styled(env, row, String::new()).1);
             }
             Kind::Text { placeholder } => {
                 let placeholder = text_placeholder(env.services, row.id, placeholder);
@@ -1590,9 +1862,7 @@ impl SettingsDialog {
                     }
                     self.texts.insert(row.id.to_string(), value);
                 }
-                if !catalog::tip(row).is_empty() {
-                    response.on_hover_text(catalog::tip(row));
-                }
+                response.qt_tooltip(self.styled(env, row, String::new()).1);
             }
             Kind::Combo(items) => {
                 let stored = env.backend.config(row.id);
@@ -1604,7 +1874,9 @@ impl SettingsDialog {
                         for (i, (shown, _)) in items.iter().enumerate() {
                             ui.selectable_value(&mut index, i, *shown);
                         }
-                    });
+                    })
+                    .response
+                    .qt_tooltip(self.styled(env, row, String::new()).1);
                 if index != before {
                     self.write(env, row.id, items[index].1);
                 }
@@ -1679,7 +1951,7 @@ impl SettingsDialog {
                 let mut on = env.services.keep_awake_enabled();
                 let (text, tip) = self.styled(env, row, row.label.to_string());
                 if caspar_widgets::checkbox(ui, &mut on, text)
-                    .on_hover_text(tip)
+                    .qt_tooltip(tip)
                     .changed()
                 {
                     env.services.set_keep_awake(on);
@@ -1693,7 +1965,7 @@ impl SettingsDialog {
                 );
                 let (text, _) = self.styled(env, row, row.label.to_string());
                 if caspar_widgets::checkbox(ui, &mut on, text)
-                    .on_hover_text(tip)
+                    .qt_tooltip(tip)
                     .changed()
                 {
                     env.services.set_live_run_sheet(on);
@@ -1706,7 +1978,7 @@ impl SettingsDialog {
                 let mut on = env.services.server_release_notice_enabled();
                 if ui
                     .add(caspar_widgets::CheckBox::new(&mut on, row.label))
-                    .on_hover_text(catalog::tip(row))
+                    .qt_tooltip(catalog::tip(row))
                     .changed()
                 {
                     env.services.set_server_release_notice(on);
@@ -1724,7 +1996,9 @@ impl SettingsDialog {
                         for (i, (shown, _)) in items.iter().enumerate() {
                             ui.selectable_value(&mut index, i, shown);
                         }
-                    });
+                    })
+                    .response
+                    .qt_tooltip(catalog::tip(row));
                 if index != before {
                     let value = items[index].1.clone();
                     self.write(env, "WebServerAddress", &value);
@@ -1854,7 +2128,7 @@ impl SettingsDialog {
                         for (index, (name, parameters, note)) in presets.iter().enumerate() {
                             if ui
                                 .selectable_label(index == self.stream_preset, name)
-                                .on_hover_text(note)
+                                .qt_tooltip(note)
                                 .clicked()
                             {
                                 self.stream_preset = index;
@@ -2026,10 +2300,11 @@ impl SettingsDialog {
                     .step(100.0)
                     .suffix(" ms"),
             );
+            // `setSingleStep(100)` (SettingsDialog.cpp); the field menu too.
             if response.changed() {
                 env.backend.set_config("PanicDoubleEscMs", &ms.to_string());
             }
-            response.on_hover_text(catalog::row("PanicDoubleEscMs").tip);
+            response.qt_tooltip(catalog::row("PanicDoubleEscMs").tip);
         });
         ui.label(RichText::new(catalog::row("h.panichelp").label).color(HELP_COLOR));
     }
@@ -2037,63 +2312,18 @@ impl SettingsDialog {
     fn servers_ui(&mut self, ui: &mut Ui, env: &mut Env) {
         ui.label(RichText::new("CasparCG").strong());
         let devices = env.backend.devices();
-        let mut open = None;
-        let mut device_rows = Vec::with_capacity(devices.len());
-        ScrollArea::horizontal().id_salt("devices").show(ui, |ui| {
-            egui::Grid::new("device list")
-                .striped(true)
-                .num_columns(DEVICE_COLUMNS.len() + 1)
-                .show(ui, |ui| {
-                    // Column 1 of the original's tree: no header text, 25 px,
-                    // `ServerSmall.png` on every row.
-                    ui.label("");
-                    for column in DEVICE_COLUMNS {
-                        ui.label(RichText::new(*column).strong());
-                    }
-                    ui.end_row();
-                    for d in &devices {
-                        crate::device_dialog::server_icon(ui);
-                        let selected = self.device_selected == Some(d.id);
-                        let response = ui.selectable_label(selected, &d.name);
-                        if response.clicked() {
-                            self.device_selected = Some(d.id);
-                        }
-                        device_rows.push(response.clone());
-                        if response.double_clicked() {
-                            open = Some(d.clone());
-                        }
-                        ui.label(&d.address);
-                        ui.label(d.port.to_string());
-                        ui.label(&d.description);
-                        ui.label(&d.username);
-                        ui.label("*".repeat(d.password.chars().count()));
-                        ui.label(&d.version);
-                        ui.label(&d.shadow);
-                        ui.label(if d.channels > 0 {
-                            d.channels.to_string()
-                        } else {
-                            String::new()
-                        });
-                        ui.label(&d.channel_formats);
-                        ui.label(if d.preview_channel > 0 {
-                            d.preview_channel.to_string()
-                        } else {
-                            String::new()
-                        });
-                        ui.label(if d.locked_channel > 0 {
-                            d.locked_channel.to_string()
-                        } else {
-                            String::new()
-                        });
-                        ui.end_row();
-                    }
-                });
-        });
-        // A QTreeWidget: the keys move the current row (and type ahead).
-        let names: Vec<&str> = devices.iter().map(|d| d.name.as_str()).collect();
-        if let Some((Some(i), _)) = table_keys(ui, "settings-devices", &device_rows, &names) {
-            self.device_selected = Some(devices[i].id);
-        }
+        let cells: Vec<Vec<String>> = devices.iter().map(device_cells).collect();
+        let open = settings_table(
+            ui,
+            "settings-servers",
+            &mut self.device_view,
+            &cells,
+            &DEVICE_TABLE_TITLES,
+            &DEVICE_TABLE_SIZES,
+            egui::vec2(535.0, 561.0),
+            devices.is_empty(),
+        )
+        .and_then(|row| devices.get(row).cloned());
         if let Some(model) = open {
             self.child = Some(Child::Device(
                 DeviceDialog::new(DeviceForm::edit(&model)),
@@ -2109,8 +2339,9 @@ impl SettingsDialog {
                     None,
                 ));
             }
-            let can_remove = self.device_selected.is_some();
-            if list_button(ui, can_remove, "Remove", "Remove CasparCG Server") {
+            // The tool button is always enabled; removeDevice does nothing
+            // without a selected row.
+            if list_button(ui, true, "Remove", "Remove CasparCG Server") {
                 self.remove_device(env);
             }
             // Import sits at the page's right edge (x 612 of 655).
@@ -2140,38 +2371,19 @@ impl SettingsDialog {
     fn osc_ui(&mut self, ui: &mut Ui, env: &mut Env) {
         self.rows_ui(ui, env, "OSC");
         let outputs = env.backend.osc_outputs();
-        let mut open = None;
-        let mut output_rows = Vec::with_capacity(outputs.len());
-        egui::Grid::new("osc outputs")
-            .striped(true)
-            .num_columns(5)
-            .show(ui, |ui| {
-                // As for the servers: an icon column first.
-                ui.label("");
-                for column in OSC_OUTPUT_COLUMNS {
-                    ui.label(RichText::new(*column).strong());
-                }
-                ui.end_row();
-                for o in &outputs {
-                    crate::device_dialog::server_icon(ui);
-                    let response = ui.selectable_label(self.osc_selected == Some(o.id), &o.name);
-                    if response.clicked() {
-                        self.osc_selected = Some(o.id);
-                    }
-                    output_rows.push(response.clone());
-                    if response.double_clicked() {
-                        open = Some(o.clone());
-                    }
-                    ui.label(&o.address);
-                    ui.label(o.port.to_string());
-                    ui.label(&o.description);
-                    ui.end_row();
-                }
-            });
-        let names: Vec<&str> = outputs.iter().map(|o| o.name.as_str()).collect();
-        if let Some((Some(i), _)) = table_keys(ui, "settings-osc-outputs", &output_rows, &names) {
-            self.osc_selected = Some(outputs[i].id);
-        }
+        let cells: Vec<Vec<String>> = outputs.iter().map(osc_cells).collect();
+        // checkEmptyOscOutputList: a firebrick frame with no outputs.
+        let open = settings_table(
+            ui,
+            "settings-osc-outputs",
+            &mut self.osc_view,
+            &cells,
+            &OSC_TABLE_TITLES,
+            &OSC_TABLE_SIZES,
+            egui::vec2(535.0, 251.0),
+            outputs.is_empty(),
+        )
+        .and_then(|row| outputs.get(row).cloned());
         if let Some(model) = open {
             // The original looks the row up again by address.
             let model = env
@@ -2190,8 +2402,8 @@ impl SettingsDialog {
                     None,
                 ));
             }
-            let can_remove = self.osc_selected.is_some();
-            if list_button(ui, can_remove, "Remove", "Remove OSC Output") {
+            // Always enabled; removeOscOutput does nothing without a selected row.
+            if list_button(ui, true, "Remove", "Remove OSC Output") {
                 self.remove_osc_output(env);
             }
         });
@@ -2331,7 +2543,7 @@ impl SettingsDialog {
         let mut legacy = env.backend.config("ShowLegacyPanels") == "true";
         if ui
             .add(caspar_widgets::CheckBox::new(&mut legacy, row.label))
-            .on_hover_text(catalog::tip(row))
+            .qt_tooltip(catalog::tip(row))
             .changed()
         {
             env.backend
@@ -2356,7 +2568,7 @@ impl SettingsDialog {
                 let mut on = self.ok_fields.check.get(key).copied().unwrap_or(true);
                 let mut response = caspar_widgets::checkbox(ui, &mut on, row.label);
                 if !catalog::tip(row).is_empty() {
-                    response = response.on_hover_text(catalog::tip(row));
+                    response = response.qt_tooltip(catalog::tip(row));
                 }
                 if response.changed() {
                     self.ok_fields.check.insert(key, on);
@@ -2375,7 +2587,7 @@ impl SettingsDialog {
         );
         if let Some(row) = row {
             if !catalog::tip(row).is_empty() {
-                response = response.on_hover_text(catalog::tip(row));
+                response = response.qt_tooltip(catalog::tip(row));
             }
         }
         let _ = response;
@@ -2391,12 +2603,15 @@ impl SettingsDialog {
         suffix: &str,
     ) {
         let value = self.ok_fields.int.entry(key).or_insert(min);
-        ui.add(
+        let response = ui.add(
             SpinBox::new(value)
                 .range(min..=max)
                 .step(f64::from(step).max(1.0))
                 .suffix(suffix),
         );
+        if let Some(row) = catalog::ROWS.iter().find(|r| r.id == key) {
+            response.qt_tooltip(catalog::tip(row));
+        }
     }
 
     fn ok_check(&mut self, ui: &mut Ui, key: &'static str) {
@@ -2404,7 +2619,7 @@ impl SettingsDialog {
         let on = self.ok_fields.check.entry(key).or_insert(false);
         let response = caspar_widgets::checkbox(ui, on, row.label);
         if !catalog::tip(row).is_empty() {
-            response.on_hover_text(catalog::tip(row));
+            response.qt_tooltip(catalog::tip(row));
         }
     }
 
@@ -2460,8 +2675,7 @@ impl SettingsDialog {
             let tip = "Deletes the cached sheet files. Nothing is lost that a read will not fetch again \u{2014}\nthe next request for each tab goes to the sheet and warms it back up.";
             clear = ui
                 .add_enabled(enabled, egui::Button::new(button_text))
-                .on_hover_text(tip)
-                .on_disabled_hover_text(tip)
+                .qt_tooltip(tip)
                 .clicked();
         });
         if clear {
@@ -2502,12 +2716,12 @@ impl SettingsDialog {
             }
             for (i, (project, key, local, found)) in self.sheet_projects.iter_mut().enumerate() {
                 ui.horizontal(|ui| {
-                    ui.label(&project.name).on_hover_text(&project.folder);
+                    ui.label(&project.name).qt_tooltip(&project.folder);
                     let key_tip = format!(
                         "The API key in {}/project.js. Written as you type, so a half-typed key is a half-typed key on disk. Templates pick it up the next time they load.",
                         project.folder
                     );
-                    if ui.add(caspar_common::text_field::TextField::singleline(key).hint_text("Google API key")).on_hover_text(key_tip).changed() {
+                    if ui.add(caspar_common::text_field::TextField::singleline(key).hint_text("Google API key")).qt_tooltip(key_tip).changed() {
                         writes.push((i, Some(key.trim().to_string()), None));
                     }
                     let tip = if *found {
@@ -2522,7 +2736,7 @@ impl SettingsDialog {
                         )
                     };
                     let mut on = *local;
-                    if ui.add_enabled(*found, caspar_widgets::CheckBox::new(&mut on, "Use cache")).on_hover_text(tip).changed() {
+                    if ui.add_enabled(*found, caspar_widgets::CheckBox::new(&mut on, "Use cache")).qt_tooltip(tip).changed() {
                         writes.push((i, None, Some(on)));
                     }
                 });
@@ -2641,7 +2855,7 @@ impl SettingsDialog {
                     ScrollArea::vertical()
                         .id_salt("packs")
                         .max_height(120.0)
-                        .show(ui, |ui| {
+                        .show_qt(ui, |ui| {
                             let rows: Vec<egui::Response> = self
                                 .ok_fields
                                 .relay_packs
@@ -2668,7 +2882,7 @@ impl SettingsDialog {
                         });
                     get_packs = ui
                         .button("Get packs")
-                        .on_hover_text("Ask the source which packs it has. Installs nothing.")
+                        .qt_tooltip("Ask the source which packs it has. Installs nothing.")
                         .clicked();
                 });
                 ui.end_row();
@@ -2680,11 +2894,11 @@ impl SettingsDialog {
             ui.horizontal(|ui| {
                 test = ui
                     .button("Test")
-                    .on_hover_text("Reach the source and say what it is. Writes nothing.")
+                    .qt_tooltip("Reach the source and say what it is. Writes nothing.")
                     .clicked();
                 check_now = ui
                     .button("Check now")
-                    .on_hover_text("Check now and install anything that differs.")
+                    .qt_tooltip("Check now and install anything that differs.")
                     .clicked();
             });
             ui.label(RichText::new(catalog::row("x.private").label).strong());
@@ -2719,23 +2933,20 @@ impl SettingsDialog {
                     "a second GitHub token with Contents: read and write - not the pull token",
                 );
             });
-            let master = self
-                .ok_fields
-                .check
-                .get("RelayMaster")
-                .copied()
-                .unwrap_or(false);
+            // Always enabled, as the original's: RepoPublisher says what is
+            // missing when this machine is not the master.
             let push_tip =
                 "Read the repository, show what differs, ask for a commit message, then send.";
             push = ui
-                .add_enabled(master, egui::Button::new("Push my changes..."))
-                .on_hover_text(push_tip)
-                .on_disabled_hover_text(push_tip)
+                .button("Push my changes...")
+                .qt_tooltip(push_tip)
                 .clicked();
             ui.label(RichText::new(catalog::row("x.masterhelp").label).color(HELP_COLOR));
             ui.label(&self.push_status);
         });
         if push {
+            // applyRelayFields, then applyMasterFields.
+            self.ok_fields.apply_relay_fields(env.backend);
             env.backend
                 .set_config("RelayMaster", self.ok_fields.flag("RelayMaster"));
             env.backend
@@ -2764,11 +2975,11 @@ impl SettingsDialog {
                 ui.label("Report at least every:");
                 ui.horizontal(|ui| {
                     let value = self.ok_fields.int.entry("RelayCheckInHeartbeat").or_insert(0);
-                    ui.add(heartbeat_spin(value))
-                        .on_hover_text(catalog::row("RelayCheckInHeartbeat").tip);
+                    let response = ui.add(heartbeat_spin(value));
+                    response.qt_tooltip(catalog::row("RelayCheckInHeartbeat").tip);
                     test_check_in = ui
                         .button("Test")
-                        .on_hover_text("Reach the address above with the token above and say what answered.\nWrites nothing, and tells you if the token is the wrong one of the two.")
+                        .qt_tooltip("Reach the address above with the token above and say what answered.\nWrites nothing, and tells you if the token is the wrong one of the two.")
                         .clicked();
                 });
                 ui.end_row();
@@ -2803,7 +3014,9 @@ impl SettingsDialog {
                                 source,
                             );
                         }
-                    });
+                    })
+                    .response
+                    .qt_tooltip(catalog::tip(catalog::row("UpdateSource")));
                 ui.end_row();
                 ui.label("Update token:");
                 self.ok_text(
@@ -2815,7 +3028,7 @@ impl SettingsDialog {
             });
             check_updates = ui
                 .button("Check for Updates...")
-                .on_hover_text("The same as Help -> Check for Updates.")
+                .qt_tooltip("The same as Help -> Check for Updates.")
                 .clicked();
             ui.label(RichText::new(catalog::row("x.updatehelp").label).color(HELP_COLOR));
         });
@@ -2969,38 +3182,6 @@ fn bold_runs_job(ui: &Ui, html: &str, colour: egui::Color32) -> egui::text::Layo
 
 /// A `QListWidget`, single selection.
 const LIST: item_view::Config = item_view::Config::list(item_view::Mode::Single);
-
-/// The server and OSC output tables' keys (`QTreeWidget`, single
-/// selection). Column 0 (the id) is hidden and column 1 holds only the
-/// icon, so from the keyboard alone the current column is the icon's and
-/// type-ahead finds nothing; once a click on a name made the name column
-/// current, typing searches the names (as Qt does with the C++ dialog).
-fn table_keys(
-    ui: &Ui,
-    salt: &str,
-    rows: &[egui::Response],
-    names: &[&str],
-) -> Option<(Option<usize>, item_view::Outcome<usize>)> {
-    let id = egui::Id::unique(salt);
-    let clicked_id = id.with("name-column");
-    let mut on_names: bool = ui.data(|d| d.get_temp(clicked_id).unwrap_or(false));
-    if rows.iter().any(|r| r.clicked()) {
-        on_names = true;
-        ui.data_mut(|d| d.insert_temp(clicked_id, true));
-    }
-    let mut model = item_view::Rows::list(names.iter().enumerate().map(|(i, n)| {
-        (
-            i,
-            if on_names {
-                n.to_string()
-            } else {
-                String::new()
-            },
-        )
-    }));
-    let tree = item_view::Config::tree(item_view::Mode::Single);
-    item_view::focused_rows(ui, id, rows, &mut model, &tree)
-}
 
 #[cfg(test)]
 #[allow(

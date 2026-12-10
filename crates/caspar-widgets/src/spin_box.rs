@@ -505,6 +505,14 @@ impl Widget for SpinBox<'_> {
                 editing.anchor = prefix;
             }
         }
+        // The line edit's context menu: Step up / Step down
+        // (`QAbstractSpinBox::contextMenuEvent`), enabled as `stepEnabled`.
+        if enabled {
+            let (u, d) = config.step_enabled(editing.edit.value);
+            if let Some(up) = crate::spin_menu::spin(ui.ctx(), edit_id, u, d) {
+                stepped |= arrow_step(if up { Arrow::Up } else { Arrow::Down }, &mut editing);
+            }
+        }
         // ---- the wheel ----
         let over = ui.rect_contains_pointer(rect);
         let swallow_id = id.with("wheel-swallow");
