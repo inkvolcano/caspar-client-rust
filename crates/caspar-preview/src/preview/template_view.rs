@@ -1,0 +1,174 @@
+//! The page that renders a template in the Preview panel: Qt WebEngine's
+//! `QWebEngineView` in the original.
+//!
+//! The panel talks to the [`TemplateView`] trait. The implementation the
+//! client ships is [`wry`](https://crates.io/crates/wry) (the system web
+//! view: WebView2 on Windows, WKWebView on macOS, WebKitGTK on Linux), behind
+//! the `webview` cargo feature. Without the feature the panel has no view and
+//! says so, exactly as the original does when built without
+//! `CASPARCG_HAS_WEBENGINE`.
+
+use std::path::Path;
+
+pub trait TemplateView {
+    /// `load(QUrl::fromLocalFile(path))`.
+    fn load_file(&mut self, path: &Path);
+    /// `setHtml(QString())`: a blank page, so a template left loaded does not
+    /// keep running its timers and animations behind the panel.
+    fn clear(&mut self);
+    /// `page()->runJavaScript(script)`.
+    fn run_script(&mut self, script: &str);
+    fn set_visible(&mut self, visible: bool);
+    /// Where the view sits in the window, in egui points.
+    fn set_bounds(&mut self, rect: egui::Rect);
+    /// `loadFinished(ok)` for each page asked for with `load_file` that
+    /// finished since the last call. The blank page of `clear` is not reported.
+    fn poll_load_finished(&mut self) -> Vec<bool>;
+}
+
+#[cfg(feature = "webview")]
+pub use self::wry_view::WryTemplateView;
+
+#[cfg(feature = "webview")]
+mod wry_view {
+    use super::TemplateView;
+    use std::path::Path;
+    use std::sync::mpsc;
+
+    /// A wry web view made as a child of the client's window.
+    ///
+    /// Black behind the page (templates are keyed over black on air), local
+    /// files may read local files, as the original sets
+    /// `LocalContentCanAccessFileUrls`.
+    pub struct WryTemplateView {
+        view: wry::WebView,
+        finished: mpsc::Receiver<String>,
+        wanted: Option<String>,
+    }
+
+    impl WryTemplateView {
+        /// Make the view inside `window`. On Linux this needs an X11 window
+        /// and GTK, which is initialised here.
+        pub fn new(window: &impl raw_window_handle::HasWindowHandle) -> Result<Self, String> {
+            #[cfg(target_os = "linux")]
+            gtk::init().map_err(|e| e.to_string())?;
+
+            let (sender, finished) = mpsc::channel();
+            let view = wry::WebViewBuilder::new()
+                .with_background_color((0, 0, 0, 255))
+                .with_visible(false)
+                .with_on_page_load_handler(move |event, url| {
+                    if matches!(event, wry::PageLoadEvent::Finished) {
+                        let _ = sender.send(url);
+                    }
+                })
+                .build_as_child(window)
+                .map_err(|e| e.to_string())?;
+            Ok(Self {
+                view,
+                finished,
+                wanted: None,
+            })
+        }
+
+        fn pump(&self) {
+            #[cfg(target_os = "linux")]
+            while gtk::events_pending() {
+                gtk::main_iteration_do(false);
+            }
+        }
+    }
+
+    impl TemplateView for WryTemplateView {
+        fn load_file(&mut self, path: &Path) {
+            let url = file_url(path);
+            self.wanted = Some(url.clone());
+            let _ = self.view.load_url(&url);
+        }
+
+        fn clear(&mut self) {
+            self.wanted = None;
+            let _ = self.view.load_html("");
+        }
+
+        fn run_script(&mut self, script: &str) {
+            let _ = self.view.evaluate_script(script);
+        }
+
+        fn set_visible(&mut self, visible: bool) {
+            let _ = self.view.set_visible(visible);
+        }
+
+        fn set_bounds(&mut self, rect: egui::Rect) {
+            let _ = self.view.set_bounds(wry::Rect {
+                position: wry::dpi::LogicalPosition::new(
+                    f64::from(rect.left()),
+                    f64::from(rect.top()),
+                )
+                .into(),
+                size: wry::dpi::LogicalSize::new(f64::from(rect.width()), f64::from(rect.height()))
+                    .into(),
+            });
+        }
+
+        fn poll_load_finished(&mut self) -> Vec<bool> {
+            self.pump();
+            let mut out = Vec::new();
+            while let Ok(url) = self.finished.try_recv() {
+                if self
+                    .wanted
+                    .as_deref()
+                    .is_some_and(|wanted| same_page(wanted, &url))
+                {
+                    out.push(true);
+                }
+            }
+            out
+        }
+    }
+
+    /// `QUrl::fromLocalFile`.
+    pub(super) fn file_url(path: &Path) -> String {
+        let text = path.to_string_lossy().replace('\\', "/");
+        let encoded = text
+            .split('/')
+            .map(|segment| crate::qt::percent_encode(segment).replace("%3A", ":"))
+            .collect::<Vec<_>>()
+            .join("/");
+        if encoded.starts_with('/') {
+            format!("file://{encoded}")
+        } else {
+            format!("file:///{encoded}")
+        }
+    }
+
+    fn same_page(wanted: &str, reported: &str) -> bool {
+        let strip = |url: &str| {
+            url.split('#')
+                .next()
+                .unwrap_or(url)
+                .trim_end_matches('/')
+                .to_ascii_lowercase()
+        };
+        strip(wanted) == strip(reported)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn local_files_become_file_urls() {
+            assert_eq!(
+                file_url(Path::new("/srv/templates/lower third.html")),
+                "file:///srv/templates/lower%20third.html"
+            );
+            assert_eq!(
+                file_url(Path::new("C:\\caspar\\templates\\a.html")),
+                "file:///C:/caspar/templates/a.html"
+            );
+            assert!(same_page("file:///srv/a.html", "file:///srv/a.html#x"));
+            assert!(!same_page("file:///srv/a.html", "about:blank"));
+        }
+    }
+}
