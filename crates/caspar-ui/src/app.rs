@@ -4903,6 +4903,48 @@ mod rundown_menu_open_recent_tests {
         }
     }
 
+    /// QMenuBar opens a menu on the press, not the click: press on Help,
+    /// and the menu is there before the button comes up; letting go on the
+    /// title keeps it open; press on the title, drag to an entry and let go
+    /// triggers it (QMenu::mouseReleaseEvent). Found by #368's timing
+    /// measurements (egui opened on the release).
+    #[test]
+    fn a_menu_bar_menu_opens_on_the_press_and_takes_press_drag_release() {
+        let mut win = Win::new();
+        win.idle(3);
+        let help = win.find("Help").expect("the Help title");
+        let press = |pressed, at| Event::PointerButton {
+            pos: at,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        win.frame(vec![Event::PointerMoved(help.center())]);
+        win.frame(vec![press(true, help.center())]);
+        win.idle(2);
+        let about = win
+            .find("About CasparCG Client...")
+            .expect("the Help menu is open while the button is still down");
+        win.frame(vec![press(false, help.center())]);
+        win.idle(2);
+        assert!(
+            win.find("About CasparCG Client...").is_some(),
+            "letting go on the title keeps the menu open"
+        );
+        assert!(!win.app.help.about);
+        // Shut it (a press on the open title) and do it again by dragging.
+        win.click(help.center());
+        assert!(win.find("About CasparCG Client...").is_none(), "shut again");
+        win.frame(vec![press(true, help.center())]);
+        win.idle(2);
+        let mid = Pos2::new(about.center().x, (help.bottom() + about.top()) / 2.0);
+        win.frame(vec![Event::PointerMoved(mid)]);
+        win.frame(vec![Event::PointerMoved(about.center())]);
+        win.frame(vec![press(false, about.center())]);
+        win.idle(2);
+        assert!(win.app.help.about, "let go over About: it ran");
+    }
+
     #[test]
     fn open_recent_in_the_rundown_menu_names_the_tab_after_the_file() {
         let dir = tempfile::tempdir().unwrap();
