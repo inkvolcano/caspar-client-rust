@@ -78,10 +78,10 @@ pub fn parse_duration(text: &str) -> Result<Duration, String> {
         };
         rest = next;
     }
-    if !(seconds > 0.0 && seconds.is_finite()) {
+    if seconds.is_nan() || seconds <= 0.0 {
         return Err(format!("a duration must be more than zero: {text:?}"));
     }
-    Ok(Duration::from_secs_f64(seconds))
+    Duration::try_from_secs_f64(seconds).map_err(|_| format!("a duration too long: {text:?}"))
 }
 
 /// Reads the command line (without the program name). `program` is this
@@ -169,6 +169,8 @@ mod tests {
         assert_eq!(parse_duration("90"), Ok(Duration::from_secs(90)));
         assert!(parse_duration("5h30").is_err());
         assert!(parse_duration("").is_err());
+        assert!(parse_duration("99999999999999999999").is_err());
+        assert!(parse_duration("99999999999999999999h1s").is_err());
     }
 
     #[test]

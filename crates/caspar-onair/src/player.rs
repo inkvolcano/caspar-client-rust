@@ -24,12 +24,6 @@ pub trait PlayoutSource: RundownCommand {
     /// applied). `None` for a type that does nothing when executed.
     fn play_item(item: &Item<Self>) -> Option<PlayItem>;
 
-    /// Whether [`play_item`](Self::play_item) is a movie, without building
-    /// it: the window asks this of every row twice a second.
-    fn is_movie(item: &Item<Self>) -> bool {
-        matches!(Self::play_item(item), Some(PlayItem::Movie(_)))
-    }
-
     /// Called on the row's own command right after an Invoke was executed
     /// on it. `play_item` copies, so anything the widget consumes from the
     /// command while it executes has to be consumed here: a template's

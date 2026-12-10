@@ -218,7 +218,7 @@ pub fn window_child(sample: u64) -> Result<Outcome, String> {
 
     let playing = playing_layers(&std::fs::read_to_string(&rundown).map_err(|e| e.to_string())?);
     for _ in 0..WARM_UP_FRAMES {
-        window.frame(Vec::new());
+        window.frame(Vec::new(), false);
     }
     let over_rundown = window
         .find_text(ROW_TEXT)
@@ -249,7 +249,7 @@ pub fn window_child(sample: u64) -> Result<Outcome, String> {
     };
     // A second of OSC first, so every playing row has had its first update.
     for _ in 0..25 {
-        window.frame(Vec::new());
+        window.frame(Vec::new(), false);
     }
     let osc = window.phase("osc", |_| Vec::new());
     sending.store(false, Ordering::Relaxed);
@@ -272,9 +272,9 @@ struct Headless {
 
 impl Headless {
     /// One frame: the input, the app's logic and ui, the shapes tessellated.
-    /// Returns the shapes for a caller that wants to look at them. Waits for
-    /// the frame's turn first.
-    fn frame(&mut self, events: Vec<Event>) -> Vec<egui::epaint::ClippedShape> {
+    /// Returns the shapes when `keep` (empty otherwise). Waits for the
+    /// frame's turn first.
+    fn frame(&mut self, events: Vec<Event>, keep: bool) -> Vec<egui::epaint::ClippedShape> {
         let due = self.started + FRAME * (self.frames as u32);
         if let Some(wait) = due.checked_duration_since(Instant::now()) {
             std::thread::sleep(wait);
@@ -298,10 +298,13 @@ impl Headless {
             eframe::App::logic(app, ui.ctx(), frame);
             eframe::App::ui(app, ui, frame);
         });
-        let shapes = output.shapes;
-        let primitives = self.ctx.tessellate(shapes.clone(), output.pixels_per_point);
+        // Only a caller that looks at the shapes (not counted) gets a copy:
+        // eframe hands them to the tessellator by value, and a clone in the
+        // counted frame would charge the harness's allocations to the window.
+        let kept = keep.then(|| output.shapes.clone());
+        let primitives = self.ctx.tessellate(output.shapes, output.pixels_per_point);
         std::hint::black_box(&primitives);
-        shapes
+        kept.unwrap_or_default()
     }
 
     /// [`FRAMES`] frames with `events(n)` as input, counted.
@@ -312,8 +315,7 @@ impl Headless {
             let input = events(n);
             let (calls, bytes) = counting_alloc::this_thread();
             counting_alloc::sample_this_thread(self.sample);
-            let shapes = self.frame(input);
-            drop(shapes);
+            self.frame(input, false);
             counting_alloc::sample_this_thread(0);
             let (calls_after, bytes_after) = counting_alloc::this_thread();
             let calls = calls_after - calls;
@@ -344,7 +346,7 @@ impl Headless {
             }
         }
         let screen = Rect::from_min_size(Pos2::ZERO, SIZE);
-        let shapes = self.frame(Vec::new());
+        let shapes = self.frame(Vec::new(), true);
         shapes
             .iter()
             .find_map(|c| walk(&c.shape, start, c.clip_rect.intersect(screen)))

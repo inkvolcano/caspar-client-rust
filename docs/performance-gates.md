@@ -150,6 +150,8 @@ PERF_ALLOC_SITE=1 target/release/perf-gates alloc-window --sample 2000   # three
 When the gate was added, an idle frame made 15,400 allocations (3.3 MB)
 and a frame with OSC 140,000 (25 MB): every OSC progress update rebuilt
 the whole rundown view, the movie OSC subscriptions were worked out again
-every 500 ms, the time triggers rebuilt every row's data each second, two
-database queries ran every frame for the channel frame rates, and the
-rundown's timing walked each row's parents.
+every 500 ms, two database queries ran every frame for the channel frame
+rates, and the rundown's timing walked each row's parents. The time
+triggers still copy every row's label, name and Fire at once a second
+(`TabTriggers::all`, about 6,000 allocations a second with the 2,000-row
+rundown, some 250 a frame in these figures).
