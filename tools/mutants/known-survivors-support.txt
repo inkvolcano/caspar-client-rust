@@ -28,3 +28,48 @@ crates/caspar-common/src/client_release.rs: replace > with >= in parse_record
 crates/caspar-common/src/client_release.rs: replace || with && in sha256_for
 # ".asc" and ".txt" names never end in a platform's archive extension.
 crates/caspar-common/src/client_release.rs: replace || with && in asset_for
+
+# ---- caspar-settings ----
+# A type id Qt does not know is read the same way as Invalid (a null QString
+# follows), so the `_` arm gives the same value.
+crates/caspar-settings/src/datastream.rs: delete match arm INVALID in Reader<'_>::variant
+# The BTreeMap orders keys with Ord; PartialOrd is never called.
+crates/caspar-settings/src/ini.rs: replace <impl PartialOrd for Key>::partial_cmp -> Option<Ordering> with None
+# u16::from_str_radix refuses an empty or non-hex string as well.
+crates/caspar-settings/src/ini.rs: replace || with && in to_ushort_hex
+# Keys and values are Rust strings, so their UTF-16 never has a lone high
+# surrogate: one is always followed by a low one.
+crates/caspar-settings/src/ini.rs: replace && with || in escape_string
+crates/caspar-settings/src/ini.rs: replace < with <= in escape_string
+crates/caspar-settings/src/ini.rs: replace + with * in escape_string
+# SPACE | SPECIAL and SPACE ^ SPECIAL are both 3.
+crates/caspar-settings/src/ini.rs: replace | with ^ in traits
+# Blank lines are skipped before the scan starts, so the scan never meets a
+# line break right at the line start; these arms and sums never matter.
+crates/caspar-settings/src/ini.rs: delete match arm b'\n' | b'\r' in read_ini_line
+crates/caspar-settings/src/ini.rs: replace + with * in read_ini_line
+crates/caspar-settings/src/ini.rs: replace += with -= in read_ini_line
+crates/caspar-settings/src/ini.rs: replace += with *= in read_ini_line
+# After a comment the scan stands on a line break, so the blank skip that
+# follows ends at once whatever its test; the next line skips blanks itself.
+crates/caspar-settings/src/ini.rs: replace < with == in read_ini_line
+crates/caspar-settings/src/ini.rs: replace < with > in read_ini_line
+crates/caspar-settings/src/ini.rs: replace != with == in read_ini_line
+# A section chunk always ends with its line break, so the extra one between
+# two chunks of the same section changes no line.
+crates/caspar-settings/src/ini.rs: delete ! in parse
+# U+00FF is not a space and simplified() already trimmed the ends.
+crates/caspar-settings/src/layout.rs: replace > with >= in is_qt_space
+crates/caspar-settings/src/layout.rs: replace > with >= in sanitise_name
+# The `_` arm gives the same empty string.
+crates/caspar-settings/src/value.rs: delete match arm Value::Invalid in Value::to_qstring
+# Windows-only (home_path, user_config_dir) and macOS-only branches: not
+# compiled on the Linux runner; tests/paths_env.rs runs them on those OSes.
+crates/caspar-settings/src/paths.rs: delete ! in home_path
+crates/caspar-settings/src/paths.rs: delete match arm (Some(d), Some(p)) in home_path
+crates/caspar-settings/src/paths.rs: replace && with || in home_path
+crates/caspar-settings/src/paths.rs: replace > with == in home_path
+crates/caspar-settings/src/paths.rs: replace > with < in home_path
+crates/caspar-settings/src/paths.rs: replace > with >= in home_path
+crates/caspar-settings/src/paths.rs: delete ! in user_config_dir
+crates/caspar-settings/src/paths.rs: replace match guard !x.is_empty() && cfg!(target_os = "macos") with false in user_config_dir

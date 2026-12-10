@@ -168,6 +168,8 @@ fn conversions_match_qvariant() {
 #[test]
 fn reads_comments_like_qt() {
     let parsed = parse(include_bytes!("golden/mutants/comments.ini"));
+    // QSettings::status() is NoError for this file
+    assert!(!parsed.file_format_error && !parsed.section_format_error);
     assert_eq!(
         String::from_utf8_lossy(&write(&parsed.map, "\n")),
         String::from_utf8_lossy(include_bytes!("golden/mutants/comments_read_by_qt.ini"))
@@ -208,4 +210,12 @@ fn colliding_keys_are_written_once() {
         1,
         "{text}"
     );
+}
+
+/// A comment on the last line, with no line break after it.
+#[test]
+fn a_comment_can_end_the_file() {
+    let parsed = parse(b"a=1\n;end");
+    assert_eq!(parsed.map.len(), 1);
+    assert!(!parsed.section_format_error);
 }
