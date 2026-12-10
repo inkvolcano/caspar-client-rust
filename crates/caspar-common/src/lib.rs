@@ -81,6 +81,9 @@ pub mod presenter_output_rules;
 #[cfg(feature = "egui")]
 pub mod qt_grid;
 pub mod qt_json;
+pub mod qt_table;
+#[cfg(feature = "egui")]
+pub mod qt_table_ui;
 pub mod qt_timing;
 pub mod readiness_rules;
 pub mod reference_capture_rules;
