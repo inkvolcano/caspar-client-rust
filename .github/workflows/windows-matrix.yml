@@ -27,9 +27,13 @@ on:
       - crates/caspar-preview/src/preview/template_view.rs
       - crates/caspar-ui/src/host/preview.rs
 
+# A newer push to the same pull request cancels the run it replaces, so the
+# runner queue only holds runs of current code. Runs on main, schedules and
+# dispatches are never cancelled: every merge commit gets a result
+# (docs/testing/flakes.md).
 concurrency:
-  group: windows-matrix-${{ github.ref }}
-  cancel-in-progress: true
+  group: windows-matrix-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always

@@ -40,6 +40,12 @@
   Effects: the Key / Value dialog cannot be accepted with the keypad's Enter
   (use OK), and a hotkey stored with `Num+` (only possible by editing the
   database) never matches. Nothing else in the original tells the two apart. <!-- difference: ui/no-keypad-flag-one-enter -->
+- **Ctrl+K and Ctrl+U never edit a text field.** Qt binds them to delete to
+  the end and clear the line only on its plain X11 keyboard scheme (Linux
+  with no desktop theme); on Windows and GNOME, and in the Rust client
+  everywhere, they do nothing in a field. egui's own Emacs keys (Ctrl+H,
+  Ctrl+K, Ctrl+U, Ctrl+W) are switched off to match; on macOS Control+H stays
+  Backspace, as it is in Qt there (`shortcuts::egui_input::is_emacs_edit_key`). <!-- difference: ui/ctrl-k-u-never-edit -->
 - **Text fields are treated as one-line fields.** egui says that a text field
   has the keyboard, not which kind, so the window uses `QLineEdit`'s rules for
   which keys the field keeps (`shortcuts::field`). A multi-line field also
@@ -74,6 +80,9 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   or a drop on the Inspector's template data table. The C++ `InspectorUndo`
   only sees presses and keys in the Inspector, so there the change joined the
   field edit in progress, or was not undoable at all. <!-- difference: ui/stored-data-from-library-one-undo-step -->
+  row (`HostedPanels::ops_playout`). Stored data dropped on a template row
+  becomes one undo step ("Edit <item>"); the C++ `InspectorUndo` only sees
+  gestures in the Inspector, so there the drop is not undoable. <!-- difference: ui/inspector-edits-what-basiccommand-carries -->
 - **Inspector network answers.** The Media line, NDI LIST and the
   expected-row box answer on worker threads and the panel polls them each
   frame; the original's callbacks arrive on the GUI thread instead, with the
@@ -309,12 +318,20 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
 - **One player per rundown tab**, as each `RundownTreeWidget` runs its own
   items' timers; a closed tab's timers stop with it. The Shotbox has a player
   of its own. <!-- difference: ui/one-player-per-rundown-tab -->
-- **A gateway into another tab plays there on the window's next pass.** The
-  original's cross-tab signals are direct connections, so the other tab
-  played inside the call that reached the gateway. Here the tab's player
-  hands the gateway to the tabs (`HostedPanels::played`), which execute it in
-  the other tab at the frame's pump, and that tab's own player plays it. The
-  commands go out in the same order. <!-- difference: ui/gateway-into-another-tab-next-pass -->
+- **A gateway into another tab plays there after the call that reached it.**
+  The original's cross-tab signals are direct
+  connections, so the other tab played inside the call that reached the
+  gateway. Here the tab's player hands the gateway to the tabs, which
+  execute it in the other tab, and that tab's own player plays what came of
+  it before anything else runs (`HostedPanels::follow_gateways`), round
+  after round as `caspar_onair::TabsPlayout` does, also while the window is
+  hidden. The rundown emits a cross-tab gateway as the last thing it does
+  for that action, so the commands go out in the same order. The window
+  keeps one player per tab (`OnAirHost`) rather than a `TabsPlayout`,
+  because that player also carries the movie OSC subscriptions, the panic
+  guard and the live run sheet's feed; `src/gateway_parity.rs` plays every
+  cross-tab case through both and checks they send the same commands at the
+  same moment. <!-- difference: ui/gateway-into-another-tab-after-call -->
 - **Linked clones are synced in the frame after a change** (`CoreRundownVm::sync_clones`),
   as the original queues the sync for the next pass of the event loop. <!-- difference: ui/linked-clones-synced-next-frame -->
 - **Simple Mode's invoke override is dropped**: the row's own invoke runs. <!-- difference: ui/simple-mode-s-invoke-override-dropped -->

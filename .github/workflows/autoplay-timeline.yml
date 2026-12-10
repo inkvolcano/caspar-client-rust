@@ -1,0 +1,100 @@
+# Autoplay timeline oracle (work item 205).
+#
+# Builds the original client's rundown widgets headless
+# (oracle/autoplay/build.sh) and plays random rundowns (groups, autoplay,
+# Auto-Loop, delays, gateways) on them and on caspar-onair's Player against
+# the same fake servers and OSC, comparing the AMCP timelines to the
+# millisecond: 60 cases on a pull request, 2,000 at night, with a fresh seed
+# every run. A failure prints DIFF_SEED and each differing case's text;
+# replay one with AUTOPLAY_CASES=<file> (oracle/autoplay/README.md).
+
+name: Autoplay timeline
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "crates/caspar-onair/**"
+      - "crates/caspar-playout/**"
+      - "crates/caspar-rundown/**"
+      - "crates/caspar-commands/**"
+      - "oracle/autoplay/**"
+      - "Cargo.lock"
+      - ".github/workflows/autoplay-timeline.yml"
+  pull_request:
+    paths:
+      - "crates/caspar-onair/**"
+      - "crates/caspar-playout/**"
+      - "crates/caspar-rundown/**"
+      - "crates/caspar-commands/**"
+      - "oracle/autoplay/**"
+      - "Cargo.lock"
+      - ".github/workflows/autoplay-timeline.yml"
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      cases:
+        description: "Random cases"
+        default: "2000"
+      seed:
+        description: "DIFF_SEED to replay (empty for a fresh one)"
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: autoplay-timeline-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  timeline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      # The random cases run against the commit the golden files came from,
+      # so a failure is the port's (the oracle nightly watches main).
+      - name: Pinned original commit
+        id: pin
+        run: echo "commit=$(cat crates/caspar-onair/tests/golden/timeline.ORIGINAL_COMMIT)" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the original client
+        uses: actions/checkout@v4
+        with:
+          repository: inkvolcano/casparcg-client
+          ref: ${{ steps.pin.outputs.commit }}
+          path: original
+          submodules: true
+          token: ${{ secrets.ORACLE_SOURCE_TOKEN || github.token }}
+
+      - name: Install the original's build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build g++ pkg-config \
+            qt6-base-dev qt6-base-dev-tools qt6-base-private-dev qt6-5compat-dev \
+            qt6-multimedia-dev qt6-websockets-dev libqt6sql6-sqlite \
+            libboost-dev libboost-thread-dev libboost-chrono-dev \
+            libvlc-dev libvlccore-dev libxkbcommon-x11-0
+
+      - name: Build the oracle
+        run: BUILD="$RUNNER_TEMP/autoplay" oracle/autoplay/build.sh original --no-golden
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Golden and random timelines against the original
+        env:
+          AUTOPLAY_ORACLE: ${{ runner.temp }}/autoplay/autoplay_oracle
+          DIFF_REQUIRE_ORACLE: "1"
+          DIFF_CASES: ${{ inputs.cases || (github.event_name == 'schedule' && '2000') || '60' }}
+          DIFF_SEED: ${{ inputs.seed }}
+        run: |
+          # An empty DIFF_SEED means a fresh seed; the test prints it.
+          [ -n "$DIFF_SEED" ] || unset DIFF_SEED
+          cargo test -p caspar-onair --test timeline_oracle -- --nocapture

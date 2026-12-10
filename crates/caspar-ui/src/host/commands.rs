@@ -349,7 +349,7 @@ mod tests {
         assert!(hosted.onair_of(one).is_some());
     }
 
-    // difference: ui/gateway-into-another-tab-next-pass
+    // difference: ui/gateway-into-another-tab-after-call
     #[test]
     fn a_command_gateway_plays_the_row_after_its_exit_in_another_tab() {
         fn gateway(exit: Option<&str>) -> String {
@@ -396,11 +396,9 @@ mod tests {
             Some(entrance),
             false,
         );
-        // The window's frame: the workspace takes the gateway to the other
-        // tab, whose own player plays the row after the exit.
-        let config = Config::schema_defaults();
-        let host = crate::rundown_host::IdleRundownHost { config: &config };
-        hosted.rundown.model.pump(&host);
+        // In the same call the workspace took the gateway to the other tab,
+        // whose own player played the row after the exit; the Play goes out
+        // from its zero-length timer in the next pass.
         hosted.play(None);
         let there = hosted.rundown.model.rundown_of(two).unwrap();
         assert_eq!(there.current(), Some(target));

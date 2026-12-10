@@ -26,9 +26,13 @@ permissions:
   # The golden-drift issue (tools/ci/golden-drift-issue.py).
   issues: write
 
+# A newer push to the same pull request cancels the run it replaces, so the
+# runner queue only holds runs of current code. Runs on main, schedules and
+# dispatches are never cancelled: every merge commit gets a result
+# (docs/testing/flakes.md).
 concurrency:
-  group: oracle-nightly-${{ github.ref }}
-  cancel-in-progress: true
+  group: oracle-nightly-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   ORIGINAL_REF: ${{ inputs.original_ref || 'main' }}
