@@ -248,3 +248,31 @@ edit(
     question="Q12",
 )
 print("decided fixes applied to", client)
+
+# Known issue 72 (item 412, nick 2026-12-10: fix both): the frozen check uses
+# the last total time the server reported. updateOscWidget sets the file
+# model's total to 0 after each update, so FrozenRules' "not at its end"
+# rule never applied and a clip that ended on its last frame raised FROZEN.
+edit(
+    "Widgets/Rundown/RundownMovieWidget.h",
+    "        double lastTime = -1;\n",
+    "        double lastTime = -1;\n"
+    "        double lastTotal = 0; // the last total time reported, for checkFrozen (known issue 72)\n",
+    count=1,
+    question="KI 72",
+)
+edit(
+    "Widgets/Rundown/RundownMovieWidget.cpp",
+    "    this->fileModel.setTotalTime(arguments.at(1).toDouble());\n\n    // A time that moved",
+    "    this->fileModel.setTotalTime(arguments.at(1).toDouble());\n"
+    "    this->lastTotal = arguments.at(1).toDouble();\n\n    // A time that moved",
+    count=1,
+    question="KI 72",
+)
+edit(
+    "Widgets/Rundown/RundownMovieWidget.cpp",
+    "this->lastTime,\n                                           this->fileModel.getTotalTime(), this->playing",
+    "this->lastTime,\n                                           this->lastTotal, this->playing",
+    count=1,
+    question="KI 72",
+)
