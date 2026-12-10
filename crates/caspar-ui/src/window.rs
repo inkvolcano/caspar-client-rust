@@ -85,6 +85,9 @@ pub struct ScreenClamp {
     shrunk: Option<Shrunk>,
     /// The window was brought back from a screen that went away.
     stranded: Option<Stranded>,
+    /// The window's frame has been fitted inside its screen's work area
+    /// since it opened or since the screens last changed.
+    placed: bool,
 }
 
 /// A size the clamp set because the screen was too small.
@@ -154,6 +157,7 @@ impl ScreenClamp {
             available_height: None,
             shrunk: None,
             stranded: None,
+            placed: false,
         }
     }
 
@@ -193,6 +197,7 @@ impl ScreenClamp {
             read => {
                 if std::mem::take(&mut self.lost) {
                     self.pending = true;
+                    self.placed = false;
                 }
                 self.screens = read;
             }
@@ -235,6 +240,7 @@ impl ScreenClamp {
                 // Another monitor, or the scale changed: the maximum belongs
                 // to the screen, so work it out again.
                 self.pending = true;
+                self.placed = false;
             }
             self.read_for = Some((monitor, ppp));
             self.read_screens();
@@ -307,6 +313,7 @@ impl ScreenClamp {
         });
         self.available_height = Some(available_size.y);
         if fullscreen {
+            self.placed = true;
             return;
         }
         if self.applied_max != Some(available_size) {
@@ -315,10 +322,34 @@ impl ScreenClamp {
         }
         if maximized {
             self.pending = false;
+            self.placed = true;
             return;
         }
-        if let Some(inner) = inner.map(|r| r.size()) {
-            self.fit_size(ctx, inner, available_size);
+        // The title bar and borders: the work area has to hold them too, or
+        // at 250% the frame runs ~90 px over the task bar.
+        let decorations = inner
+            .zip(outer)
+            .map_or(Vec2::ZERO, |(i, o)| (o.size() - i.size()).max(Vec2::ZERO));
+        let resized = inner.is_some_and(|inner| {
+            self.fit_size(
+                ctx,
+                inner.size(),
+                (available_size - decorations).max(Vec2::ZERO),
+            )
+        });
+        if !self.placed && !resized {
+            // Just opened, or the screens changed: Windows opens a window at
+            // its default spot without checking that it fits.
+            if let (Some(frame), Some(available)) = (frame, available) {
+                self.placed = true;
+                if let Some(to) = caspar_screens::fit_inside(frame, available) {
+                    ctx.send_viewport_cmd(ViewportCommand::OuterPosition(
+                        Pos2::new(to.x as f32, to.y as f32) / per_point,
+                    ));
+                    self.pending = false;
+                    return;
+                }
+            }
         }
         if !std::mem::take(&mut self.pending) {
             return;
@@ -333,9 +364,10 @@ impl ScreenClamp {
         }
     }
 
-    /// Shrinks a window larger than `available`, and grows a window it
-    /// shrank back towards its old size when there is room again.
-    fn fit_size(&mut self, ctx: &Context, inner: Vec2, available: Vec2) {
+    /// Shrinks a window larger than `available` (the room its inside has),
+    /// and grows a window it shrank back towards its old size when there is
+    /// room again. Returns whether it asked for another size.
+    fn fit_size(&mut self, ctx: &Context, inner: Vec2, available: Vec2) -> bool {
         if let Some(shrunk) = &mut self.shrunk {
             if near(inner, shrunk.set) {
                 shrunk.seen = true;
@@ -352,10 +384,10 @@ impl ScreenClamp {
                 set: size,
                 seen: false,
             });
-            return;
+            return true;
         }
         let Some(shrunk) = self.shrunk.filter(|s| s.seen) else {
-            return;
+            return false;
         };
         let target = shrunk.wanted.min(available);
         if target.x > shrunk.set.x + SLACK || target.y > shrunk.set.y + SLACK {
@@ -365,7 +397,9 @@ impl ScreenClamp {
                 set: target,
                 seen: false,
             });
+            return true;
         }
+        false
     }
 
     /// Puts a window brought back from a screen that went away back where
@@ -948,5 +982,80 @@ mod tests {
         // One the laptop shows is left where it is.
         let shown = Rect::from_min_size(Pos2::new(1500.0, 200.0), Vec2::new(1280.0, 750.0));
         assert!(stranded_viewports(&viewports(shown, false), &screens).is_empty());
+    }
+
+    /// nick's PC: 3840x2400 at 250% (240 DPI), a 48 px task bar (120 px),
+    /// physical pixels.
+    fn uhd_250() -> Screens {
+        let mut screen = Screen::whole("\\\\.\\DISPLAY1", SRect::new(0, 0, 3840, 2400), 2.5, true);
+        screen.available = SRect::new(0, 0, 3840, 2280);
+        Screens {
+            screens: vec![screen],
+            units: Units::Physical,
+        }
+    }
+
+    /// One frame of a window whose inside is `inner` with Windows 11's
+    /// frame around it at `ppp`, its frame's top-left at `at` (physical).
+    fn framed(clamp: &mut ScreenClamp, at: Pos2, inner: Vec2, ppp: f32) -> Vec<ViewportCommand> {
+        // 16 px of borders across, 94 px of title bar and borders down.
+        let decorations = Vec2::new(32.0, 94.0) / ppp;
+        let ctx = Context::default();
+        let mut input = RawInput::default();
+        let info = input.viewports.entry(ViewportId::ROOT).or_default();
+        info.native_pixels_per_point = Some(ppp);
+        info.monitor_size = Some(Vec2::new(3840.0, 2400.0) / ppp);
+        let outer = Rect::from_min_size(at / ppp, inner + decorations);
+        info.outer_rect = Some(outer);
+        info.inner_rect = Some(Rect::from_min_size(
+            outer.min + Vec2::new(16.0, 78.0) / ppp,
+            inner,
+        ));
+        let mut out = ctx.run_ui(input, |ui| clamp.apply(ui.ctx()));
+        out.textures_delta.clear();
+        out.viewport_output
+            .get(&ViewportId::ROOT)
+            .map(|v| v.commands.clone())
+            .unwrap_or_default()
+    }
+
+    // difference: ui/new-window-frame-fitted-work-area
+    #[test]
+    fn a_window_opening_at_250_percent_fits_its_frame_on_the_screen() {
+        let mut clamp = clamp_on(Rc::new(RefCell::new(uhd_250())));
+        let ppp = 2.5;
+        // eframe opens 1460x950 points at Windows' default spot, 488,488.
+        let commands = framed(&mut clamp, Pos2::new(488.0, 488.0), DEFAULT_SIZE, ppp);
+        // The work area is 1536x912 points; the frame takes 12.8x37.6.
+        let fitted = Vec2::new(1460.0, 912.0 - 94.0 / ppp);
+        let sent = sizes(&commands);
+        assert!(sent.len() == 1 && near(sent[0], fitted), "{commands:?}");
+        assert!(positions(&commands).is_empty(), "{commands:?}");
+        // The size has landed: now the frame is moved inside, 3682 px wide
+        // and 2280 tall in a 3840x2280 work area.
+        let commands = framed(&mut clamp, Pos2::new(488.0, 488.0), fitted, ppp);
+        assert!(sizes(&commands).is_empty(), "{commands:?}");
+        assert_eq!(positions(&commands), [Pos2::new(158.0, 0.0) / ppp]);
+        // Where it fits, it is left alone.
+        let commands = framed(&mut clamp, Pos2::new(158.0, 0.0), fitted, ppp);
+        assert!(
+            sizes(&commands).is_empty() && positions(&commands).is_empty(),
+            "{commands:?}"
+        );
+        // Dragged partly off the right edge later: kept, as in the C++.
+        let commands = framed(&mut clamp, Pos2::new(900.0, 0.0), fitted, ppp);
+        assert!(positions(&commands).is_empty(), "{commands:?}");
+    }
+
+    #[test]
+    fn a_window_that_fits_where_it_opens_is_not_moved() {
+        let mut clamp = clamp_on(Rc::new(RefCell::new(uhd_250())));
+        // 2500x1500 px inside: 488 + 2532 < 3840 and 488 + 1594 < 2280.
+        let inner = Vec2::new(1000.0, 600.0);
+        let commands = framed(&mut clamp, Pos2::new(488.0, 488.0), inner, 2.5);
+        assert!(
+            sizes(&commands).is_empty() && positions(&commands).is_empty(),
+            "{commands:?}"
+        );
     }
 }

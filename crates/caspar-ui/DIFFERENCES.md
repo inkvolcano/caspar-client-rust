@@ -372,6 +372,12 @@ Remote Desktop session or a monitor coming and going:
   the width each column had before the window narrowed and give it back when the window widens, as
   a QSplitter column with no stretch keeps its width. A column dragged meanwhile keeps where it was
   dropped (within its minimum). <!-- difference: ui/columns-come-back-after-narrow-window -->
+- **A new window's frame is fitted inside the work area.** The window shrinks so that its frame
+  (title bar and borders) fits, not only its inside, and a window that opens past the right or
+  bottom edge (Windows' default spot, 488,488 at 250%) is moved in, once after it opens and once
+  after each display change. Later, as `constrainToScreen`, only the top and left edges are
+  enforced. `constrainToScreen` caps only the inside (`QWidget::size`), so the C++ frame can run
+  over the task bar; Qt centres a new window only when it fits. <!-- difference: ui/new-window-frame-fitted-work-area -->
 - **Not tested on real hardware here:** a GPU driver reset or an OpenGL context lost across a
   Remote Desktop switch. eframe's glow renderer does not recreate a lost context; Windows 10 and
   later keep the session's GPU context across RDP, which is what the port relies on. <!-- difference: ui/gl-context-across-rdp (no test: needs a Windows RDP session and a GPU) -->
