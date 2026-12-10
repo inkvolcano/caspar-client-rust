@@ -207,7 +207,7 @@ pub fn rundown_xml(items: usize, pictures: usize) -> String {
 pub fn frame_1080p() -> Vec<u8> {
     let mut rng = Lcg::new(0x00F1_A3E0);
     let mut frame = vec![0u8; 1920 * 1080 * 4];
-    for (i, px) in frame.chunks_exact_mut(4).enumerate() {
+    for (i, px) in frame.as_chunks_mut::<4>().0.iter_mut().enumerate() {
         let (x, y) = ((i % 1920) as u32, (i / 1920) as u32);
         px[0] = (x / 8) as u8;
         px[1] = (y / 5) as u8;
