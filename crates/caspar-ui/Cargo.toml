@@ -32,7 +32,7 @@ caspar-core = { path = "../caspar-core" }
 caspar-log = { path = "../caspar-log" }
 caspar-db = { path = "../caspar-db" }
 caspar-panel-settings = { path = "../caspar-panel-settings" }
-tokio = { version = "1.54.1", features = ["rt", "rt-multi-thread"] }
+tokio = { version = "1.54.1", features = ["rt", "rt-multi-thread", "sync"] }
 rfd = "0.18"
 caspar-gpi = { path = "../caspar-gpi" }
 caspar-rundown = { path = "../caspar-rundown" }
@@ -49,5 +49,12 @@ caspar-updater = { path = "../caspar-updater", features = ["ui"] }
 
 [dev-dependencies]
 tempfile = "3.27.0"
+# tests/template_push_settings.rs reuses caspar-updater's mock GitHub.
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "stream"] }
+serde_json = "1"
+sha1 = "0.10"
+hex = "0.4"
+base64 = "0.22"
 read-fonts = "0.46"
 tokio = { version = "1.54.1", features = ["rt", "sync"] }

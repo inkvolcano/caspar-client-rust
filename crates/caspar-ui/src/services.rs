@@ -19,6 +19,7 @@ use crate::gpi::ShellGpi;
 use crate::remote::RemoteTriggers;
 use crate::server_status_feed::ServerStatusFeed;
 use crate::settings_host::{CoreServices, DbBackend};
+use crate::settings_services::templates::TemplateServices;
 use caspar_core::GpiUpdate;
 
 /// What the window has to act on, from the core's event bus.
@@ -76,6 +77,8 @@ impl Services {
             .handle()
             .map(|runtime| ShellGpi::start(&runtime, core.database.clone()));
         settings_services.gpi = gpi.as_ref().map(ShellGpi::handle);
+        settings_services.templates =
+            Some(TemplateServices::new(core.database.clone(), core.handle()));
         Ok(Self {
             core,
             window_events,
