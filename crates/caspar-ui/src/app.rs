@@ -1251,7 +1251,8 @@ impl CasparApp {
             || self.files.dialog_open()
             || self.window_prompt.is_some()
             || self.show_settings
-            || self.services.as_ref().is_some_and(Services::settings_open);
+            || self.services.as_ref().is_some_and(Services::settings_open)
+            || caspar_common::dialog::modal_box_open(ctx);
         // The search bar is always drawn in the Rust panel; it counts as
         // open (`RundownSearch`'s Esc is live) while its field has the keys.
         let search_visible = self.search_focused;

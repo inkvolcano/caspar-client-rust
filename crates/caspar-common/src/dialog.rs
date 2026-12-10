@@ -137,6 +137,15 @@ pub fn dialog_keys(
     None
 }
 
+/// Whether a modal box ([`MessageBox`], [`message_box`] or any other
+/// `egui::Modal`) was open last frame. A window's shortcut handling must treat
+/// its own window as inactive then, application-wide shortcuts included: Qt's
+/// `QShortcutMap` does not fire an `ApplicationShortcut` while a modal dialog
+/// blocks the window, so the box gets Esc as its escape button.
+pub fn modal_box_open(ctx: &Context) -> bool {
+    ctx.memory(|m| m.top_modal_layer()).is_some()
+}
+
 /// Whether a modeless dialog window has the keyboard, as an activated Qt
 /// window does: true when it opens, false after a click outside it, true
 /// again after a click inside it. Call inside the window with its id.
@@ -474,4 +483,38 @@ pub fn draw_icon(ui: &mut Ui, icon: Icon) {
         egui::FontId::proportional(20.0),
         Color32::WHITE,
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::button_box::{MessageSpec, StandardButton};
+
+    #[test]
+    fn an_open_message_box_counts_as_modal() {
+        let ctx = Context::default();
+        let frame = |open: bool| {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                if open {
+                    message_box(ui.ctx(), Id::NULL.with("test-box"), || {
+                        MessageSpec::question(
+                            "Close",
+                            "Save changes?",
+                            &[StandardButton::Yes, StandardButton::No],
+                            None,
+                        )
+                    });
+                }
+            });
+            out.textures_delta.clear();
+        };
+        frame(false);
+        assert!(!modal_box_open(&ctx));
+        frame(true);
+        frame(true);
+        assert!(modal_box_open(&ctx), "the box keeps the keys");
+        frame(false);
+        frame(false);
+        assert!(!modal_box_open(&ctx));
+    }
 }
