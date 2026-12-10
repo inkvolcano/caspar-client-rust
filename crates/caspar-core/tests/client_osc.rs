@@ -7,7 +7,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use caspar_core::client::{open_database, DatabaseSource};
-use caspar_core::deps::Store;
+use caspar_core::interfaces::Store;
 use caspar_core::ClientCore;
 use caspar_db::ConfigurationModel;
 use caspar_osc::{OscSubscription, OscValue};

@@ -1,0 +1,20 @@
+[package]
+name = "caspar-visual-media"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Visual parity: renders the Rust Live, Preview, Audio Levels and NDI panels and the Presenter View dialog, for comparison with the C++ client's"
+
+[dependencies]
+caspar-db = { path = "../../../crates/caspar-db" }
+caspar-ndi = { path = "../../../crates/caspar-ndi" }
+caspar-panel-ndi = { path = "../../../crates/caspar-panel-ndi" }
+caspar-preview = { path = "../../../crates/caspar-preview", features = ["mock"] }
+caspar-ui = { path = "../../../crates/caspar-ui" }
+base64 = { workspace = true }
+eframe = { workspace = true }
+egui = { workspace = true }
+egui_dock = { workspace = true }
+image = { workspace = true }

@@ -17,15 +17,19 @@ use tokio::runtime::Runtime;
 
 use crate::amcp_device::AmcpDevice;
 use crate::bus::Subscription;
-use crate::deps::{DeviceModel, SharedDevice, Store};
 use crate::device_manager::DeviceManager;
 use crate::event_manager::EventManager;
 use crate::events::{Event, StatusbarEvent};
+use crate::interfaces::{DeviceModel, SharedDevice, Store};
 use crate::library_manager::{LibraryManager, Services};
 use crate::osc::{OscListeners, WebSocketListener};
 use crate::osc_device_manager::OscDeviceManager;
 use crate::osc_websocket_manager::OscWebSocketManager;
 use caspar_osc::OscSubscriptionRegistry;
+
+/// How long quitting waits for the server connections to close (each has
+/// `caspar_amcp`'s flush budget, and they close side by side).
+const DISCONNECT_WAIT: std::time::Duration = std::time::Duration::from_millis(500);
 
 /// The user's home folder, as `QDir::homePath` gives it.
 pub fn home_dir() -> PathBuf {
@@ -326,6 +330,15 @@ impl ClientCore {
         let _guard = self.runtime.as_ref().map(|r| r.enter());
         if self.runtime.is_some() {
             self.devices.uninitialize();
+            // The connections close on the runtime, which the next stage
+            // shuts down, cancelling every task it still has. Wait for them
+            // (each writes what it still holds first, the Live panel's
+            // REMOVE among it), as `disconnectFromHost` let the event loop
+            // write it out.
+            let end = std::time::Instant::now() + DISCONNECT_WAIT;
+            while self.devices.connected_count() > 0 && std::time::Instant::now() < end {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
         }
     }
 

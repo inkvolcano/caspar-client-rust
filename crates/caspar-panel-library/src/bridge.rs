@@ -12,18 +12,18 @@
 //! [`to_core`], [`deliver`] and [`deliver_device`] are the pieces, for a
 //! shell that routes events itself.
 
-use caspar_core::deps::LibraryModelRef;
 use caspar_core::events::{
     AddPresetItemEvent, AddRundownItemEvent, AddTemplateDataEvent, DataChangedEvent,
     ExportPresetMenuEvent, LibraryFilterChangedEvent, LibraryItemSelectedEvent, MediaChangedEvent,
     PresetChangedEvent, TemplateChangedEvent,
 };
+use caspar_core::interfaces::LibraryModelRef;
 use caspar_core::{DeviceManagerEvent, Event, EventManager, Subscription};
 
 use crate::db::DbViewModel;
-use crate::deps::LibraryViewModel;
 use crate::events::LibraryEvent;
 use crate::panel::LibraryPanel;
+use crate::view_model::LibraryViewModel;
 
 /// The core event the original fires for this one (`EventManager::fire*`).
 /// The `*Changed` events carry the C++ default ids: 0, every server.

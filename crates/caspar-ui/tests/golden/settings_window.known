@@ -1,0 +1,9 @@
+# Settings changes whose result in the Rust window differs from the original's.
+# One line each: <case id as the test prints it> :: <reason>. A reason that
+# starts with "pending" names the open pull request that closes it: the line
+# may then match or differ, and is removed once that request has merged.
+# docs/parity/settings-window.md explains every line.
+
+Look / Look / Color offset (slider) :: deliberate: the original sets all four channel colour statics from the slider positions, so the angle runs at 137.5 until restart; Rust reads what is stored (137.508)
+Look / Look / Saturation (slider) :: deliberate: as Color offset
+Look / Look / Lightness (slider) :: deliberate: as Color offset

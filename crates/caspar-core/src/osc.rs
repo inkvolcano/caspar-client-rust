@@ -21,7 +21,7 @@ use std::time::Duration;
 use caspar_osc::{ListenerHandle, OscEvent, OscSender, OscSubscriptionRegistry};
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 
-use crate::deps::{OscControlListener, OscFactory, OscMonitorListener, OscWebSocketListener};
+use crate::interfaces::{OscControlListener, OscFactory, OscMonitorListener, OscWebSocketListener};
 use crate::sync::lock;
 
 /// A port as the socket calls take it. The setting is `toInt()` of free

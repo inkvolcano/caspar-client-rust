@@ -24,59 +24,59 @@ by `oracle/commands`) through `XmlCodec`.
   primary pane. This was found by reading the source, not by running the
   original. The port deactivates every other rundown before it activates the
   primary pane's current one. Test:
-  `closing_the_split_leaves_exactly_one_rundown_active`.
+  `closing_the_split_leaves_exactly_one_rundown_active`. <!-- difference: rundown-tabs/closing-split-leaves-one-rundown-active -->
 - **Cross-tab gateway loops are cut.** Two autoplay or command gateways that
   lead into each other across tabs call each other without end in the
   original (direct signal connections) until the stack overflows.
-  `Workspace::pump` follows 64 hand-overs and then stops with a warning.
+  `Workspace::pump` follows 64 hand-overs and then stops with a warning. <!-- difference: rundown-tabs/cross-tab-gateway-loops-cut -->
 - **A focus jump to a tab that was closed is dropped.** The original's
   `QTimer::singleShot(0, ...)` lambda holds raw pointers to the pane and tab
-  and would use them after free. The window for it is one event loop turn.
+  and would use them after free. The window for it is one event loop turn. <!-- difference: rundown-tabs/focus-jump-tab-closed-dropped -->
 - **Paste as Linked Clones rewrites the clipboard in the copy format.** The
   original writes the clipboard back with Boost's `write_xml` (no
   indentation), the port with the same writer Copy uses. Both read back the
-  same; only the text's layout differs.
+  same; only the text's layout differs. <!-- difference: rundown-tabs/paste-linked-clones-rewrites-clipboard-copy -->
 - **A damaged row inside pasted data.** The original stops at the row whose
   value cannot be read, keeps the rows before it, and skips the trigger bank
   restore, `checkEmptyRundown` and `itemsChanged` for that paste. The port
   pastes the rows before the damaged one as a normal paste (banks restored,
-  `ItemsChanged` sent) and then reports the same error.
+  `ItemsChanged` sent) and then reports the same error. <!-- difference: rundown-tabs/damaged-row-inside-pasted-data -->
 - **Search matches whose row has gone.** `navigateToSearchResult` checks that
   the tab is still in its pane and then uses the row pointer unchecked. The
-  port also checks the row.
+  port also checks the row. <!-- difference: rundown-tabs/search-matches-whose-row-has-gone -->
 - **Tab drag log lines.** `Tab drag started from <pane>, tab <n>` and
   `Tab drag ended: moved` are logged when a tab is dropped on the other pane.
   The original also logs every drag-enter with the Qt class of the widget
-  under the cursor and drags that end nowhere; those belong to the view.
+  under the cursor and drags that end nowhere; those belong to the view. <!-- difference: rundown-tabs/tab-drag-log-lines -->
 
 ## Kept on purpose, though odd
 
 - An `OpenRundownFromUrlEvent` that carries a path opens nothing: the slot
   only shows the dialog for an empty path and never reads the event's path
-  otherwise. Nothing in the original fires one with a path.
+  otherwise. Nothing in the original fires one with a path. <!-- difference: rundown-tabs/openrundownfromurlevent-carries-path-opens-nothing-slot -->
 - A tab made by New Rundown has no tooltip; the first tab and the one a split
-  creates have "New Rundown".
+  creates have "New Rundown". <!-- difference: rundown-tabs/tab-made-new-rundown-has-no -->
 - A rundown downloaded from the repository is not pasted as a repository
   paste (`pasteXml(data, false, true)`), so it is locked when it next becomes
-  active (which announces `RepositoryRundownEvent(true)`), not on arrival.
+  active (which announces `RepositoryRundownEvent(true)`), not on arrival. <!-- difference: rundown-tabs/rundown-downloaded-from-repository-not-pasted -->
 - `AllowRemoteTriggeringEvent` and the Compact View toggle act on whichever
   rundown is active when they are delivered, not on the rundown whose paste
   or menu caused them. Compact View is a toggle whatever the event carries,
-  and does nothing for a rundown with no rows.
+  and does nothing for a rundown with no rows. <!-- difference: rundown-tabs/allowremotetriggeringevent-compact-view-toggle-act-whichever -->
 - The tab is renamed after a file before the file has been read
   (`ActiveRundownChangedEvent(path)` precedes `openRundown(path)`), so a file
-  that cannot be opened still leaves its name on the tab.
+  that cannot be opened still leaves its name on the tab. <!-- difference: rundown-tabs/tab-renamed-after-file-before-file -->
 - Closing a tab re-enables New and Open whenever the count is at or under
-  the maximum (`<=`), that is, always.
+  the maximum (`<=`), that is, always. <!-- difference: rundown-tabs/closing-tab-re-enables-new-open -->
 - A split's new rundown takes the undo group's active stack although the
-  focus stays in the primary pane, until the focus next settles.
+  focus stays in the primary pane, until the focus next settles. <!-- difference: rundown-tabs/split-s-new-rundown-takes-undo -->
 - Activating and deactivating a tab both announce its current row
-  (`RundownItemSelectedEvent`) or `EmptyRundownEvent`.
+  (`RundownItemSelectedEvent`) or `EmptyRundownEvent`. <!-- difference: rundown-tabs/activating-deactivating-tab-both-announce-current -->
 - Duplicate leaves the clipboard text as it was but not the window's memory
   of the last copy, so Paste as Linked Clones after a Duplicate links to the
-  duplicated rows.
+  duplicated rows. <!-- difference: rundown-tabs/duplicate-leaves-clipboard-text-but-not -->
 - Save as Preset replaces what the operator had on the clipboard. (Adding a
-  preset does not: the original fixed that one.)
+  preset does not: the original fixed that one.) <!-- difference: rundown-tabs/save-preset-replaces-what-operator-had -->
 
 ## Left to other layers
 
@@ -85,22 +85,22 @@ by `oracle/commands`) through `XmlCodec`.
   unsaved-changes questions (`Out::CloseRequested` is answered with
   `Workspace::finish_close`), the Open dialog's start folder and the recent
   list. After a file has opened, or was saved under a new name, call
-  `Tab::set_active_rundown`.
+  `Tab::set_active_rundown`. <!-- difference: rundown-tabs/files -->
 - **The view** (`caspar-panel-rundown`): drawing the panes and tabs, the tab
   context menu (`tabs::tab_menu`), which keys mean copy or paste and the lock
   check in front of them, the tab drag itself, equal splitter sizes on a new
   split, and the search field. The panel's `RundownAction`s map onto
-  `Workspace` methods one to one.
+  `Workspace` methods one to one. <!-- difference: rundown-tabs/view -->
 - **The shell**: registering `Workspace::gateway_entrances` and
   `gateway_exit_labels` with `caspar_core::EventManager`'s providers, firing
   every `Out::Fire` on the bus, building `RundownItemSelectedEvent` for
   `Out::ItemSelected`, showing the dialogs (`Out::ShowOpenFromUrlDialog`,
   `Out::ShowPresetDialog` with `caspar_panel_library::presets::PresetDialog`),
   the repository device for `Out::OpenUrl`, and an OS clipboard behind
-  `SystemClipboard`.
+  `SystemClipboard`. <!-- difference: rundown-tabs/shell -->
 - **GPI**: `Workspace::gpi_binding_changed` keeps the binding on every tab;
-  executing a pulse on every rundown is `caspar_ui::gpi::ShellGpi`.
+  executing a pulse on every rundown is `caspar_ui::gpi::ShellGpi`. <!-- difference: rundown-tabs/gpi -->
 - `XmlCodec<caspar_commands::Command>`: one small impl once
   `caspar_rundown::file` (item 28) is on main: `read` = `file::read`,
   `write_items` = `rundown_xml::copy_items`, `write_rundown` =
-  `rundown_xml::serialise_rundown`.
+  `rundown_xml::serialise_rundown`. <!-- difference: rundown-tabs/xmlcodec-caspar-commands-command-one-small -->

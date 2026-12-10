@@ -6,6 +6,7 @@ use crate::loudness_monitor::LoudnessMonitors;
 use crate::loudness_readout::{self, LoudnessReadout};
 use crate::services::{global, is_panel_collapsed, now_ms, set_panel_collapsed, Services};
 use crate::widgets;
+use caspar_common::panel_tabs::{self, TabBar};
 use egui::Ui;
 use std::sync::Arc;
 
@@ -154,22 +155,14 @@ impl AudioLevelsPanel {
         self.pump();
 
         let mut toggle = false;
-        ui.horizontal(|ui| {
-            for (index, tab) in self.tabs.iter().enumerate() {
-                if ui
-                    .selectable_label(index == self.current, &tab.label)
-                    .clicked()
-                {
-                    self.current = index;
-                }
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let collapsed = self.collapsed;
-                widgets::panel_menu_button(ui, |ui| {
-                    toggle = widgets::expand_collapse_entry(ui, collapsed);
-                });
-            });
+        let collapsed = self.collapsed;
+        let labels: Vec<String> = self.tabs.iter().map(|t| t.label.clone()).collect();
+        let bar = TabBar::new(&labels, self.current).show(ui, |ui| {
+            toggle = widgets::expand_collapse_entry(ui, collapsed);
         });
+        if let Some(index) = bar.clicked {
+            self.current = index;
+        }
         if toggle {
             self.toggle_expand_collapse();
         }
@@ -177,6 +170,12 @@ impl AudioLevelsPanel {
             return;
         }
 
+        // The tab page: `#tabWidgetAudioLevels::pane` around the page widget
+        // `rebuildTabs` makes, which has the window's background.
+        let page = panel_tabs::pane(ui);
+        ui.painter()
+            .rect_filled(page, 0.0, panel_tabs::colors(ui.ctx()).window);
+        let ui = &mut ui.new_child(egui::UiBuilder::new().max_rect(page));
         let Some(tab) = self.tabs.get_mut(self.current) else {
             return;
         };
@@ -185,7 +184,10 @@ impl AudioLevelsPanel {
         }
         // Margins of 4, no spacing, the row centred between two stretches.
         let row = audio_meter::SIZE.x * tab.meters.len() as f32 + loudness_readout::WIDTH;
-        ui.add_space(4.0);
+        // The fixed-size meters sit in the middle of the row's height, as
+        // QHBoxLayout places them.
+        let free = (ui.available_height() - 8.0 - audio_meter::SIZE.y).max(0.0);
+        ui.add_space(4.0 + (free / 2.0).floor());
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
             ui.add_space(((ui.available_width() - row) / 2.0).max(4.0));

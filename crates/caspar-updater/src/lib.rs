@@ -14,7 +14,7 @@
 
 pub mod bug_report;
 pub mod client_update;
-pub mod deps;
+pub mod host;
 pub mod http;
 mod json;
 pub mod platform;

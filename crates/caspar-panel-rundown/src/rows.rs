@@ -161,6 +161,16 @@ pub fn duration_text(item: &RundownItem, settings: &DisplaySettings) -> String {
     )
 }
 
+/// Whether the channel badge names the layer. Every row's badge reads
+/// `channel-layer`, the control rows' too although they have no layer
+/// column: 41 forms call `setupChannelBadge(..., getChannel(),
+/// getVideolayer())`, and the five that pass channel 0 (separator, the three
+/// gateways, Stop auto-loops) have it put back to the command's channel and
+/// layer by the channel signal on reading. Only the separator keeps "0".
+pub fn badge_shows_videolayer(item_type: &str) -> bool {
+    item_type != "SEPARATOR"
+}
+
 /// The status icons at the right of a row, left to right as the form orders
 /// them. The active strip always ends the row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -15,7 +15,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use crate::deps::{with_undo, CommandKind, ConfigStore, ItemId, OpsEvent, PlayoutType, Rundown};
+use crate::host::{with_undo, CommandKind, ConfigStore, ItemId, OpsEvent, PlayoutType, Rundown};
 use crate::rules::qt::{last_part, to_int};
 
 /// A shotbox key holds this many rows.
@@ -873,7 +873,7 @@ impl TextMeasure for EstimateMeasure {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::{GroupData, ItemData, MemoryConfig, SimpleModeProps, TemplateData};
+    use crate::host::{GroupData, ItemData, MemoryConfig, SimpleModeProps, TemplateData};
     use crate::mock::MockRundown;
 
     fn key(label: &str, slot: i32) -> ItemData {
