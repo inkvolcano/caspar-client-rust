@@ -787,8 +787,10 @@ impl CoreRundownVm {
     pub fn release_items(&self) -> Vec<String> {
         let rundown = self.rundown();
         let tree = rundown.tree();
+        // `selectedItems()` in pick order: updateReleaseHint names the first
+        // row picked.
         rundown
-            .selected()
+            .selected_in_pick_order()
             .iter()
             .map(|&id| {
                 let item = tree.item(id);
@@ -3063,6 +3065,10 @@ mod tests {
             release_banner(&vm),
             "Play 'Lower third' and 1 more to PROGRAM - let go of F2 to send, Esc cancels, hold Shift for preview"
         );
+        // The first row picked, not the topmost (updateReleaseHint names
+        // `selectedItems().first()`).
+        vm.edit(|r| r.select(Some(all[1]), &[all[2], all[1]]));
+        assert_eq!(vm.release_items(), ["Logo", "Lower third"]);
     }
 
     #[test]

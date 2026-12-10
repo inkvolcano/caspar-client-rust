@@ -375,15 +375,20 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
 
     /// `applyAutoSaveSettings()`: at startup and after Settings is closed.
     pub fn apply_settings(&mut self, store: &dyn Store, now: Instant) {
-        // Turned off, the timer clears the copies: not while one is written.
-        // The original's tick ran to its end (copies recorded in the tabs,
-        // closed tabs' copies removed) before Settings could close, so what
-        // the thread wrote is kept and taken into the tabs on the next
-        // frame, not dropped.
-        if let Some(AutoSaveJob::Writing { keys, thread }) = self.auto_save_job.take() {
+        // Turned off, the timer clears the copies: not while one is written,
+        // so only then does the write have to end first. Otherwise the job
+        // finishes on its own thread, and playout is not held up while it
+        // writes every tab. The original's tick ran to its end (copies
+        // recorded in the tabs, closed tabs' copies removed) before Settings
+        // could close, so what the thread wrote is always taken into the
+        // tabs on a later frame, never dropped.
+        let turning_off = self.real && !autosave::enabled(store);
+        if !turning_off {
+            // The job finishes on its own.
+        } else if let Some(AutoSaveJob::Writing { keys, thread }) = self.auto_save_job.take() {
             #[allow(
                 clippy::disallowed_methods,
-                reason = "after Settings closes, the auto-save write in flight (one rundown file) ends first"
+                reason = "auto-save turned off in Settings: the write in flight ends before its copies are cleared"
             )]
             let joined = thread.join();
             if let Ok(outcome) = joined {
@@ -1831,6 +1836,8 @@ mod tests {
     /// always ran to its end first, left things (deep review of #374).
     #[test]
     fn closing_settings_during_a_tick_keeps_what_it_wrote() {
+        // Auto-save still on: Settings closing does not wait for the write
+        // (playout goes on); a later frame takes it in.
         let mut s = setup(true, true);
         s.store.0.insert("AutoSaveMinutes", "2");
         s.files.apply_settings(&s.store, s.now);
@@ -1841,14 +1848,20 @@ mod tests {
         assert!(s.files.auto_save_running());
         s.files
             .apply_settings(&s.store, s.now + Duration::from_secs(120));
-        s.files
-            .frame(&mut s.tabs, &s.store, s.now + Duration::from_secs(121));
-        assert!(!s.files.auto_save_running());
+        let started = Instant::now();
+        while s.files.auto_save_running() {
+            assert!(started.elapsed() < Duration::from_secs(10));
+            std::thread::sleep(Duration::from_millis(5));
+            s.files
+                .frame(&mut s.tabs, &s.store, s.now + Duration::from_secs(121));
+        }
         let pending = autosave::pending(&s.home);
         assert_eq!(pending.len(), 1);
         assert_eq!(s.tabs.tabs[0].1.auto_save_path(), pending[0]);
 
-        // A tab closed during the write: its copy goes once taken in.
+        // Turned off with a tab closed during the write: the write ends
+        // first, the copies are cleared, and the next frame takes the
+        // result in without leaving anything behind.
         let mut s = setup(true, true);
         s.store.0.insert("AutoSaveMinutes", "2");
         s.files.apply_settings(&s.store, s.now);
@@ -1858,10 +1871,13 @@ mod tests {
             .frame(&mut s.tabs, &s.store, s.now + Duration::from_secs(120));
         assert!(s.files.auto_save_running());
         s.tabs.tabs.clear();
+        s.store.0.insert("AutoSaveEnabled", "false");
         s.files
             .apply_settings(&s.store, s.now + Duration::from_secs(120));
+        assert!(autosave::pending(&s.home).is_empty());
         s.files
             .frame(&mut s.tabs, &s.store, s.now + Duration::from_secs(121));
+        assert!(!s.files.auto_save_running());
         assert!(autosave::pending(&s.home).is_empty());
     }
 
