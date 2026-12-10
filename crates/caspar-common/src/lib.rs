@@ -61,13 +61,11 @@ pub mod undo_snapshot;
 pub mod watch_folder_rules;
 pub mod xml;
 
-mod qt_extra;
 mod xml_stream;
 
 /// Qt's number formatting with Qt's rounding (an exact tie goes away from
-/// zero), for crates that show numbers the way the original did.
-/// `qtcompat::fmt_f` and `fmt_g` still round ties half-to-even; these replace
-/// them until qtcompat is fixed.
+/// zero). Kept as a path for existing callers; it is `qtcompat`'s now, so new
+/// code calls `qtcompat::fmt_f` / `fmt_g` directly.
 pub mod qt_number {
-    pub use crate::qt_extra::{fmt_f, fmt_g, fmt_g_precision};
+    pub use qtcompat::{fmt_f, fmt_g, fmt_g_precision};
 }

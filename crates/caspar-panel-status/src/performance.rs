@@ -28,7 +28,7 @@ pub fn threshold_colour(percent: f64) -> Color32 {
 
 /// `QString("%1%").arg(value, 0, 'f', 1)`.
 pub fn percent_text(value: f64) -> String {
-    format!("{}%", crate::qt::fmt_f(value, 1))
+    format!("{}%", qtcompat::fmt_f(value, 1))
 }
 
 /// One cell: its text and the percentage that colours it.

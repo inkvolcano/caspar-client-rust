@@ -88,7 +88,7 @@ merge wave and wins where the two disagree.
 | Crate | Ports (C++ `src/`) | Status | Notes |
 |---|---|---|---|
 | `qtcompat` | Qt formatting used on the wire | main | `fmt_g`, CRC-16, UTF-16 compare, `toLongLong`. Shared: changes go through its owner. |
-| `caspar-common` | `Common/` rules headers | main (batches A, B), batch C in progress | One module per header. `src/qt.rs` and `qt_extra.rs` hold Qt stand-ins that move into `qtcompat`. |
+| `caspar-common` | `Common/` rules headers | main (batches A, B), batch C in progress | One module per header. Number formatting is `qtcompat::fmt_f`/`fmt_g` (Qt's ties away from zero). |
 | `caspar-amcp` | `Caspar/` (AmcpDevice, CasparDevice, Models) | main | Sans-IO parser, command builders, tokio connection with the five-second reconnect. |
 | `caspar-db` | `Core/Sql`, `DatabaseManager`, `Core/Models` | main | Owns the model types. Opens and upgrades a C++ database unchanged. |
 | `caspar-gpi` | `Gpi/` | main | Serial GPI/GPO boxes; `GpiManager` glue is `caspar-core`'s. |

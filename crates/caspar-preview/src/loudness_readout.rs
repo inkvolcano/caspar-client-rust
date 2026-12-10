@@ -7,7 +7,6 @@
 use crate::deps::loudness_meter as loudness;
 use crate::deps::{now_ms, Settings};
 use crate::loudness_monitor::{LoudnessMonitor, SharedMonitor};
-use crate::qt;
 use crate::widgets::{rgb, rgba};
 use egui::{Color32, FontFamily, FontId, Sense, Ui, Vec2};
 use std::sync::Arc;
@@ -88,7 +87,7 @@ pub fn texts(monitor: &LoudnessMonitor, settings: &dyn Settings, now: i64) -> Te
         "{}\nS short-term (3 s), I integrated since the start, M momentary (400 ms). Target {} LUFS \
          (Settings > Loudness).\nDouble-click to start the integrated reading again.",
         monitor.source_text(),
-        qt::fmt_f(target, 1)
+        qtcompat::fmt_f(target, 1)
     );
     Texts {
         short,
