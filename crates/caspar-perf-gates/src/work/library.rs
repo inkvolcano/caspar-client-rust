@@ -13,7 +13,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use caspar_core::deps::{SharedDevice, Store};
+use caspar_core::interfaces::{SharedDevice, Store};
 use caspar_core::events::Event;
 use caspar_core::library_manager::Services;
 use caspar_core::{AmcpDevice, DeviceManager, EventManager, LibraryManager};

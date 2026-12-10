@@ -21,7 +21,7 @@ use caspar_panel_settings::device_dialog::{
 use caspar_ui::host::server_config::{ServerConfigWindow, ShellServerHost};
 use caspar_ui::services::Services;
 use caspar_ui::theme::{self, Theme};
-use caspar_updater::deps::{Device, Devices};
+use caspar_updater::host::{Device, Devices};
 use caspar_updater::process_control::System;
 use eframe::egui;
 

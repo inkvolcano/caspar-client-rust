@@ -16,7 +16,7 @@ use caspar_commands::item_factory::{self, FactorySettings, LibraryItem};
 use caspar_commands::rundown_xml::ItemData as Row;
 use caspar_common::shotbox_rules;
 use caspar_onair::{Env, Settings};
-use caspar_ops::deps::{ConfigStore, DeviceInfo, MemoryConfig, PlayoutType as OpsPlayoutType};
+use caspar_ops::host::{ConfigStore, DeviceInfo, MemoryConfig, PlayoutType as OpsPlayoutType};
 use caspar_ops::mock::MockDevices;
 use caspar_ops::shotbox::{CommandFactory, ShotItem, ShotPlayout, Shotbox, SETTING};
 use caspar_osc::OscSubscriptionRegistry;

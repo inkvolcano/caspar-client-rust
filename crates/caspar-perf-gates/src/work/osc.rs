@@ -27,7 +27,7 @@ use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use caspar_core::deps::{OscFactory, OscMonitorListener};
+use caspar_core::interfaces::{OscFactory, OscMonitorListener};
 use caspar_core::osc::OscListeners;
 use caspar_osc::outbound::OutboundPacketStream;
 use caspar_osc::{OscSubscription, OscSubscriptionRegistry, OscValue};

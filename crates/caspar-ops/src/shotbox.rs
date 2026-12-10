@@ -664,7 +664,7 @@ impl CommandFactory {
 
 /// What the panel and its checks read, taken from the row.
 pub fn data_of(row: &Row) -> ItemData {
-    use crate::deps::CommandKind;
+    use crate::host::CommandKind;
     let base = row.command.base();
     let kind = match &row.command {
         Command::Movie(_) => CommandKind::Movie,
