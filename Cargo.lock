@@ -519,6 +519,7 @@ dependencies = [
  "caspar-onair",
  "caspar-playout",
  "caspar-rundown",
+ "caspar-rundown-tabs",
  "tempfile",
  "tokio",
 ]
@@ -569,6 +570,7 @@ dependencies = [
  "caspar-db",
  "caspar-playout",
  "caspar-rundown",
+ "caspar-rundown-tabs",
  "chrono",
  "tempfile",
  "tokio",

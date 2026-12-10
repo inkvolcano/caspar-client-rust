@@ -172,6 +172,20 @@ impl<C: RundownCommand> Rundown<C> {
         }
     }
 
+    /// `handleFocusJumpToEntrance`: the "← Return" button of a gateway
+    /// exit (any of the three kinds) moves the selection back to the
+    /// gateway's entrance, here or, when it is not in this rundown, in
+    /// another tab.
+    pub fn focus_jump_to_entrance(&mut self, gateway_id: &str) {
+        if !self.execute_focus_jump(gateway_id, true, "") {
+            self.effects.push(Effect::CrossTabFocusGateway {
+                gateway_id: gateway_id.to_string(),
+                from_is_exit: true,
+                exit_label: String::new(),
+            });
+        }
+    }
+
     /// An autoplay or focus gateway was executed: from an entrance to its
     /// effective exit, from an exit back to the entrance. A partner that is
     /// not in this rundown is asked for across the tabs.
