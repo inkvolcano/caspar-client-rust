@@ -2,9 +2,14 @@
 #
 # Owned by work item 34 (Windows packaging). The Windows job lives in
 # release-windows.yml, the macOS and Linux jobs in release-unix.yml (item 35). Every packaging job
-# uploads its assets as an artifact named `release-*`; `publish` collects them,
-# writes one SHA256SUMS.txt over all of them (the format
-# ClientRelease::sha256For reads) and creates the GitHub release.
+# uploads its assets as an artifact named `release-*`; `assemble` collects them
+# and writes one SHA256SUMS.txt over all of them (the format
+# ClientRelease::sha256For reads), `updater` has a build 321 updater on every
+# platform find, download and verify that release, and only then does
+# `publish` create the GitHub release from exactly those files.
+#
+# A dispatch is the dry run (docs/release.md): everything but `publish`, no tag
+# pushed, the assembled release kept as the `release-dist` artifact.
 name: release
 
 on:
@@ -13,7 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Version to package, e.g. v2.3.1-321 (a dispatch builds and uploads artifacts but publishes nothing)
+        description: Version to package, e.g. v2.3.1-322 (a dispatch is a dry run - it builds, packages and checks, and publishes nothing)
         required: true
         type: string
 
@@ -47,6 +52,13 @@ jobs:
             "$SOURCE" | "$SOURCE-$BUILD") echo "v$VERSION is $SOURCE build $BUILD" ;;
             *) echo "::error::v$VERSION does not match the source, which is $SOURCE build $BUILD (v$SOURCE-$BUILD)"; exit 1 ;;
           esac
+          # 321 is the last C++ build. A release numbered 321 or lower is
+          # never offered to a venue on it (ClientRelease compares build
+          # numbers), so publishing one would reach nobody.
+          if [ "$BUILD" -le 321 ]; then
+            echo "::error::build $BUILD is not above the last C++ build (321): no venue would be offered it. Raise DEV_BUILD_ID in crates/caspar-ui/src/shell.rs."
+            exit 1
+          fi
 
   windows:
     needs: meta
@@ -62,12 +74,11 @@ jobs:
       version: ${{ needs.meta.outputs.version }}
     secrets: inherit
 
-  publish:
+  # Every asset in one place with SHA256SUMS.txt over them: what `publish`
+  # uploads, byte for byte, and what the dry run leaves behind.
+  assemble:
     needs: [meta, windows, unix]
-    if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -80,6 +91,78 @@ jobs:
         run: |
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
+          ls -l
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-dist
+          path: dist/*
+          if-no-files-found: error
+
+  # The updater of a build before this one, on each platform, against the
+  # assembled release served as GitHub serves a published one: it must be
+  # offered this build, pick its platform's package, download it and verify it
+  # against SHA256SUMS.txt (crates/caspar-updater/tests/end_to_end.rs,
+  # release_dry_run). On Windows the real package is then installed over a C++
+  # client installation, restarted and put back.
+  updater:
+    needs: [meta, assemble]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-2022, macos-15]
+    runs-on: ${{ matrix.os }}
+    env:
+      CARGO_TERM_COLOR: always
+      CASPAR_DRY_RUN_VERSION: ${{ needs.meta.outputs.version }}
+      CASPAR_UPDATE_SOURCE: ${{ vars.RELEASE_REPO || github.repository }},inkvolcano/casparcg-builds,inkvolcano/caspar-client-rust
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-updater
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-dist
+          path: ${{ runner.temp }}/dist
+
+      - name: Find, download and verify
+        shell: bash
+        run: CASPAR_DRY_RUN_DIST="$RUNNER_TEMP/dist" cargo test --locked -p caspar-updater --test end_to_end -- release_dry_run
+
+      - name: Install, restart and put back (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem "$env:RUNNER_TEMP\dist" -Filter *-windows.zip | Select-Object -First 1
+          $env:CASPAR_E2E_PACKAGE = $zip.FullName
+          $env:CASPAR_E2E_VERSION = $env:CASPAR_DRY_RUN_VERSION
+          cargo test --locked -p caspar-updater --test end_to_end -- cpp_install_to_rust_and_back
+
+      # A venue upgrades with apt: the deb goes over the installed one and the
+      # binary reports the new build.
+      - name: Install the deb (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q "$RUNNER_TEMP"/dist/*-linux-amd64.deb
+          /usr/bin/casparcg-client --version | tee version.txt
+          grep -q "^CasparCG Client ${CASPAR_DRY_RUN_VERSION%%-*}" version.txt
+          dpkg-query -W -f='${Version}\n' casparcg-client | grep -qx "$CASPAR_DRY_RUN_VERSION"
+
+  publish:
+    needs: [meta, assemble, updater]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-dist
+          path: dist
 
       # How to install, as publish-build.ps1 wrote it for the C++ releases.
       - uses: actions/checkout@v4
