@@ -715,24 +715,38 @@ impl HostedPanels {
     /// The GPI box's pulses (`RundownWidget::gpiPortTriggered`): every tab's
     /// rundown hears them, as every `RundownTreeWidget` connects to
     /// `gpiTriggered`, and runs `executeCommand(binding, GpiPulse, nullptr)`
-    /// on its current row. What that plays, a gateway into another tab
-    /// included, is played by the next [`play`](Self::play).
+    /// on its current row. Each pulse reaches the tabs one by one, in tab
+    /// order (the order the trees connected to the box), and what a tab
+    /// plays is played before the next tab hears the pulse
+    /// ([`play`](Self::play)): a Command Gateway's relay into another tab is
+    /// a direct connection in the original, so it has moved that tab's
+    /// current row by the time that tab's own slot runs.
     pub fn gpi_pulses(
         &mut self,
+        services: Option<&Services>,
         updates: &[caspar_core::GpiUpdate],
         host: &dyn caspar_rundown::Host,
         preview_redirect: bool,
     ) {
-        let vm = &mut self.rundown.model;
-        vm.with_rundowns(|rundowns| {
-            crate::gpi::ShellGpi::deliver(
-                updates,
-                rundowns.iter_mut().map(|r| &mut **r),
-                host,
-                preview_redirect,
-            )
-        });
-        vm.settle();
+        let pulses = updates
+            .iter()
+            .filter(|update| matches!(update, caspar_core::GpiUpdate::Pulse { .. }));
+        for pulse in pulses {
+            for tab in self.rundown.model.tab_ids() {
+                let vm = &mut self.rundown.model;
+                let Some(rundown) = vm.rundown_of_mut(tab) else {
+                    continue;
+                };
+                crate::gpi::ShellGpi::deliver(
+                    std::slice::from_ref(pulse),
+                    [rundown],
+                    host,
+                    preview_redirect,
+                );
+                vm.settle();
+                self.play(services);
+            }
+        }
     }
 
     /// What a tab's player reported: a gateway that leads into another tab
