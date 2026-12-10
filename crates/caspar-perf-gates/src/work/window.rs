@@ -66,6 +66,7 @@ fn start(
     rundown: Option<&Path>,
     quit_hook: bool,
     round: usize,
+    env: &[(&str, String)],
 ) -> Result<Started, String> {
     let first_frame = home.join(format!("first-frame-{round}"));
     let watchdog = home.join(format!("frame-watchdog-{round}"));
@@ -93,6 +94,9 @@ fn start(
         .stderr(Stdio::null());
     if let Some(quit) = &quit {
         command.env(QUIT_FILE_VAR, quit);
+    }
+    for (name, value) in env {
+        command.env(name, value);
     }
     let spawned = Instant::now();
     let child = command
@@ -165,7 +169,7 @@ fn prepared_home(client: &Path, parent: &Path, name: &str) -> Result<PathBuf, St
     let home = parent.join(name);
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).map_err(|e| e.to_string())?;
-    let mut first = start(client, &home, None, true, 0)?;
+    let mut first = start(client, &home, None, true, 0, &[])?;
     first.first_frame()?;
     first.close()?;
     for leftover in ["first-frame-0", "quit-0", "frame-watchdog-0"] {
@@ -199,7 +203,7 @@ fn timed_start(
     let home = template.with_file_name(format!("home-round-{round}"));
     let _ = std::fs::remove_dir_all(&home);
     copy_dir(template, &home).map_err(|e| e.to_string())?;
-    let mut started = start(client, &home, rundown, false, round)?;
+    let mut started = start(client, &home, rundown, false, round, &[])?;
     let ms = started.first_frame();
     let _ = started.close();
     let _ = std::fs::remove_dir_all(&home);
@@ -256,7 +260,7 @@ fn long_frames_since(file: &Path, from: usize) -> (usize, usize) {
 /// One idle run of `seconds`, with the rundown open.
 pub fn idle(client: &Path, dir: &Path, rundown: &Path, seconds: u64) -> Result<Idle, String> {
     let home = prepared_home(client, dir, "home-idle")?;
-    let mut started = start(client, &home, Some(rundown), false, 1)?;
+    let mut started = start(client, &home, Some(rundown), false, 1, &[])?;
     let outcome = (|| {
         started.first_frame()?;
         std::thread::sleep(SETTLE);
@@ -279,6 +283,170 @@ pub fn idle(client: &Path, dir: &Path, rundown: &Path, seconds: u64) -> Result<I
     started.close()?;
     let _ = std::fs::remove_dir_all(&home);
     outcome
+}
+
+/// The variable naming the milestones file (caspar-ui `src/perf.rs`).
+const MILESTONES_FILE_VAR: &str = "CASPAR_PERF_MILESTONES_FILE";
+/// How many clips make the Library "listed" (caspar-ui `src/perf.rs`).
+const LIBRARY_CLIPS_VAR: &str = "CASPAR_PERF_LIBRARY_CLIPS";
+/// The longest a cold start may take to list the Library.
+const LISTED_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// What one cold start of the big show measured, in ms from spawning.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ColdStart {
+    /// The first frame.
+    pub first_frame_ms: f64,
+    /// Every server connected.
+    pub servers_ms: f64,
+    /// The Library listing every clip.
+    pub library_ms: f64,
+}
+
+/// Items 287: the window started on the stress show's database (item 149):
+/// eight servers listing 50,000 clips between them, all of them already in
+/// the database from an earlier start, and ten 2,000-item rundowns in Open
+/// Recent. `servers` are the addresses and ports the fake servers listen on.
+pub fn cold_start(
+    client: &Path,
+    dir: &Path,
+    servers: &[(String, u16)],
+    rounds: usize,
+) -> Result<Vec<ColdStart>, String> {
+    use caspar_perf::stress;
+    let template = prepared_home(client, dir, "home-coldstart")?;
+    // The show: its servers, Open Recent, no What's New over the window.
+    {
+        let path = template
+            .join(".CasparCG")
+            .join("Client")
+            .join("Database.s3db");
+        let db =
+            caspar_db::Database::open(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        for (server, (address, port)) in servers.iter().enumerate() {
+            let formats = vec!["1080p5000"; stress::OSC_CHANNELS as usize].join(",");
+            db.insert_device(&caspar_db::DeviceModel::new(
+                0,
+                stress::server_name(server),
+                address.as_str(),
+                i32::from(*port),
+                "",
+                "",
+                "",
+                "2.4.0",
+                "No",
+                stress::OSC_CHANNELS,
+                formats,
+                0,
+                0,
+            ))
+            .map_err(|e| e.to_string())?;
+        }
+        for tab in 0..stress::TABS {
+            let file = dir.join(format!("coldstart-tab-{tab}.xml"));
+            std::fs::write(&file, stress::rundown_xml(tab)).map_err(|e| e.to_string())?;
+            db.insert_open_recent(&file.to_string_lossy());
+        }
+        let mut hide = db.get_configuration_by_name("HideWhatsNew");
+        hide.value = "true".into();
+        db.update_configuration(&hide);
+    }
+    // One start that fills the database's Library from the servers, closed
+    // the normal way: the timed starts find it all there, as a venue does
+    // every morning.
+    let mut first = start(
+        client,
+        &template,
+        None,
+        true,
+        0,
+        &milestone_env(&template, 0),
+    )?;
+    let filled = first.milestones(&template.join("milestones-0"));
+    first.close()?;
+    filled?;
+    for leftover in ["first-frame-0", "quit-0", "milestones-0"] {
+        let _ = std::fs::remove_file(template.join(leftover));
+    }
+    let mut samples = Vec::new();
+    // One untimed: the program and fonts into the file cache.
+    for round in 0..=rounds {
+        let home = template.with_file_name(format!("home-coldstart-{round}"));
+        let _ = std::fs::remove_dir_all(&home);
+        copy_dir(&template, &home).map_err(|e| e.to_string())?;
+        let mut started = start(
+            client,
+            &home,
+            None,
+            false,
+            round,
+            &milestone_env(&home, round),
+        )?;
+        let outcome = started.first_frame().and_then(|first_frame_ms| {
+            let (servers_ms, library_ms) =
+                started.milestones(&home.join(format!("milestones-{round}")))?;
+            Ok(ColdStart {
+                first_frame_ms,
+                servers_ms,
+                library_ms,
+            })
+        });
+        let _ = started.close();
+        let _ = std::fs::remove_dir_all(&home);
+        if round > 0 {
+            samples.push(outcome?);
+        }
+    }
+    let _ = std::fs::remove_dir_all(&template);
+    Ok(samples)
+}
+
+fn milestone_env(home: &Path, round: usize) -> Vec<(&'static str, String)> {
+    vec![
+        (
+            MILESTONES_FILE_VAR,
+            home.join(format!("milestones-{round}"))
+                .to_string_lossy()
+                .into_owned(),
+        ),
+        (
+            LIBRARY_CLIPS_VAR,
+            caspar_perf::stress::LIBRARY_CLIPS.to_string(),
+        ),
+    ]
+}
+
+impl Started {
+    /// Waits for both milestones; ms from spawning to when each was reached,
+    /// as the client measured it from its own start (the spawn is a few ms
+    /// earlier, as for the first frame).
+    fn milestones(&mut self, file: &Path) -> Result<(f64, f64), String> {
+        loop {
+            let text = std::fs::read_to_string(file).unwrap_or_default();
+            let at = |name: &str| {
+                text.lines()
+                    .find_map(|l| l.strip_prefix(name)?.trim().parse::<f64>().ok())
+            };
+            if let (Some(servers), Some(library)) =
+                (at("servers_connected "), at("library_listed "))
+            {
+                return Ok((servers, library));
+            }
+            if let Ok(Some(status)) = self.child.try_wait() {
+                return Err(format!(
+                    "the client exited before the show was up ({status})"
+                ));
+            }
+            if self.spawned.elapsed() > LISTED_TIMEOUT {
+                return Err(format!(
+                    "servers and Library not up within {} s ({})",
+                    LISTED_TIMEOUT.as_secs(),
+                    text.trim().replace('\n', ", ")
+                ));
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
 }
 
 #[cfg(test)]

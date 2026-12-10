@@ -87,3 +87,33 @@ heights the C++ client uses come from `tools/layout-probe/`.
   have Auto Play too; for a still, also a duration. The move happens when the
   movie's OSC `file/time` comes within two frames of the end, and `file/clip`
   is `[in point, length]`.
+
+## A whole show by keyboard only
+
+`keyboard_show.py` (work item 358) plays
+[`keyboard-show.txt`](keyboard-show.txt) on the C++ client and then on the
+Rust client with keys alone: open from Open Recent, add a row from the
+Library with the Menu key, edit it in the Inspector, save, play with the
+F-keys, fill and fire a trigger bank, panic, quit. It writes
+[`docs/keyboard-show.md`](../../docs/keyboard-show.md).
+
+```sh
+apt-get install at-spi2-core python3-pyatspi dbus-x11 xvfb xdotool
+dbus-run-session -- python3 tools/acceptance/keyboard_show.py \
+    --cpp <casparcg-client>/build/Shell/casparcg-client --rust target/debug/caspar-client
+```
+
+- A `focus <target>` step presses Tab until AT-SPI says the focus is there
+  (`focus_watch.py`, run with `/usr/bin/python3.12`, where pyatspi imports).
+  The tool switches the session's accessibility on (`IsEnabled`,
+  `ScreenReaderEnabled`; AccessKit builds its tree only then) and starts Qt
+  with `QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1`. The C++ widgets have no
+  accessible names, so the targets are matched by role and x position in
+  the window; the Rust ones by name.
+- Facts the C++ client showed: Alt alone lights File (titles have no `&`
+  letters); the Library toolbox page buttons are `Qt::NoFocus`, so only the
+  Tools page is reachable by keys; the Shotbox has no keyboard path at all;
+  trigger banks fire only by OSC (`/control/bank<N>/play`); Esc, Esc with
+  the panic clear on does nothing, because the search bar is always there
+  (decision Q1); the Quit box has no default button, so Return does
+  nothing and Y answers Yes.
