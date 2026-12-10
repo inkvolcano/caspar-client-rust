@@ -801,6 +801,7 @@ name = "caspar-db"
 version = "2.3.1"
 dependencies = [
  "caspar-common",
+ "caspar-log",
  "caspar-perf",
  "criterion",
  "log",
@@ -891,6 +892,7 @@ dependencies = [
 name = "caspar-ndi"
 version = "2.3.1"
 dependencies = [
+ "caspar-log",
  "caspar-perf",
  "cpal",
  "criterion",
@@ -946,6 +948,7 @@ dependencies = [
 name = "caspar-osc"
 version = "2.3.1"
 dependencies = [
+ "caspar-log",
  "futures-util",
  "log",
  "qtcompat",
@@ -973,6 +976,7 @@ dependencies = [
  "caspar-sheets",
  "eframe",
  "egui",
+ "log",
  "qtcompat",
  "regex",
 ]
@@ -1009,11 +1013,13 @@ name = "caspar-panel-rundown"
 version = "2.3.1"
 dependencies = [
  "caspar-common",
+ "caspar-log",
  "caspar-panel-library",
  "caspar-web",
  "eframe",
  "egui",
  "image",
+ "log",
  "md-5",
  "qtcompat",
  "tokio",
@@ -1025,11 +1031,13 @@ version = "2.3.1"
 dependencies = [
  "caspar-common",
  "caspar-db",
+ "caspar-log",
  "caspar-sheets",
  "chrono",
  "chrono-tz",
  "eframe",
  "egui",
+ "log",
  "qtcompat",
  "roxmltree",
 ]
@@ -1040,11 +1048,13 @@ version = "2.3.1"
 dependencies = [
  "caspar-common",
  "caspar-core",
+ "caspar-log",
  "caspar-updater",
  "chrono",
  "chrono-tz",
  "eframe",
  "egui",
+ "log",
  "qtcompat",
  "sysinfo",
 ]
@@ -1149,7 +1159,9 @@ version = "2.3.1"
 dependencies = [
  "caspar-commands",
  "caspar-common",
+ "caspar-log",
  "flate2",
+ "log",
  "qtcompat",
  "uuid",
 ]
@@ -1217,6 +1229,7 @@ version = "2.3.1"
 dependencies = [
  "caspar-common",
  "caspar-db",
+ "caspar-log",
  "caspar-ops",
  "caspar-updater",
  "chrono",
@@ -1225,6 +1238,7 @@ dependencies = [
  "flate2",
  "hex",
  "image",
+ "log",
  "md-5",
  "percent-encoding",
  "qtcompat",

@@ -228,6 +228,18 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   Without a database (the examples), the Server Status panel gets no process
   control, so pretend servers never start anything on this machine. <!-- difference: ui/server-start-stop-offered-only-real -->
 
+## Log lines (`src/host/inspector.rs`, `src/panel_guard.rs`)
+
+- **"Selecting a rundown item took N ms in its listeners" times the Inspector
+  and Simple Mode.** The original times every listener of
+  `fireRundownItemSelectedEvent` at once; the window has no single send, each
+  panel reads the selection in its own host, so the Inspector's (the one that
+  does the most) is timed. Same 40 ms threshold. <!-- difference: ui/selection-timing-inspector-only (no test: only written when a selection is slow) -->
+- **"Exception thrown: ..." follows a caught panic's report.** The original
+  writes it when an event handler throws; the port writes it, at the same
+  level, when a panel or the frame panics and is caught, after the `[C]`
+  report with the place and backtrace. <!-- difference: ui/exception-thrown-after-panic-report -->
+
 ## Drag and drop (`src/host/drag_drop.rs`)
 
 - **Several Library rows dropped on the upper half of a row keep their

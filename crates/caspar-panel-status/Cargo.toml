@@ -14,8 +14,10 @@ caspar-updater = { path = "../caspar-updater" }
 chrono = { workspace = true }
 chrono-tz = { workspace = true }
 egui = { workspace = true }
+log = { workspace = true }
 qtcompat = { path = "../qtcompat" }
 sysinfo = "0.40.5"
 
 [dev-dependencies]
+caspar-log = { path = "../caspar-log" }
 eframe = { workspace = true }

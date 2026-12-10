@@ -19,6 +19,7 @@ caspar-commands = { path = "../caspar-commands" }
 caspar-db = { path = "../caspar-db" }
 caspar-sheets = { path = "../caspar-sheets" }
 egui = { workspace = true }
+log = { workspace = true }
 regex = { workspace = true }
 qtcompat = { path = "../qtcompat" }
 

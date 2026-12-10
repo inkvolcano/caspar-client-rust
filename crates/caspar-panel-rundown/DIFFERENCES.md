@@ -54,6 +54,13 @@ why.
 
 ## Behaviour that has no counterpart
 
+- **Log lines for drags and the timing bar.** "Tab drag entered/dropped over
+  ..." names the pane's tab widget (`tabWidgetRundown`,
+  `tabWidgetRundownSecondary`), where the original names whichever widget
+  is under the cursor. "Rundown timing took N ms" is written at most once a
+  second: the bar is computed on every frame it is drawn, the original's only
+  when the rundown changed. <!-- difference: panel-rundown/drag-and-timing-log-lines -->
+
 - The original's markers (`SimpleModeMarker`, `ReferenceImageMarker`,
   `MissingMediaScanner`) are QLabels hung on each row and kept in step by
   sweeps, signal connections and timers, with a history of those getting out

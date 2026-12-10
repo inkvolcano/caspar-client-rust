@@ -490,6 +490,17 @@ impl DragPayload {
         }
     }
 
+    /// The drag's MIME type, as the original's log lines name it
+    /// (`mimeData()->formats()`).
+    pub fn formats(&self) -> &'static str {
+        match self {
+            DragPayload::RundownItems { .. } => "application/rundown-item",
+            DragPayload::LibraryItem(_) => caspar_panel_library::drag::LIBRARY_ITEM_MIME,
+            DragPayload::LibraryData(_) => caspar_panel_library::drag::LIBRARY_DATA_ITEM_MIME,
+            DragPayload::ImageFile(_) => "text/uri-list",
+        }
+    }
+
     /// `RundownTemplateWidget::dropEvent`: the stored data's name, when the
     /// payload is stored data.
     pub fn template_data(&self) -> Option<String> {

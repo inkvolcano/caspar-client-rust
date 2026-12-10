@@ -714,7 +714,19 @@ impl SheetCacheServer {
         // QHostAddress(bind): 127.1, padded and scoped (fe80::1%eth0) forms
         // included; anything it rejects means every network.
         let address = qtcompat::ip::HostAddress::parse(&bind);
-        let listener = qtcompat::net::listen(address.as_ref(), port)?;
+        let listener = match qtcompat::net::listen(address.as_ref(), port) {
+            Ok(listener) => {
+                log::debug!(
+                    "Hosting the sheet cache on port {port}, files in {}",
+                    cache_directory(&*ctx.settings)
+                );
+                listener
+            }
+            Err(error) => {
+                log::warn!("Unable to host the sheet cache on port {port}: {error}");
+                return Err(error);
+            }
+        };
         *self.port.lock().unwrap() = listener.local_addr()?.port();
 
         let task = tokio::spawn(async move {
