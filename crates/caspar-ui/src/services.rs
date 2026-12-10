@@ -70,6 +70,8 @@ impl Services {
         });
         let backend = DbBackend::new(core.database.clone());
         let mut settings_services = CoreServices::new(core.events.clone(), core.handle());
+        settings_services.updates =
+            crate::settings_services::updates::UpdateServices::on_database(core.database.clone());
         // The panel is built before any server connects, so it hears every
         // server's first signals.
         let server_status = ServerStatusFeed::new(&core.devices);
