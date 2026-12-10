@@ -80,10 +80,12 @@ fn copy_out(ctx: &egui::Context, text: String) {
     let hook = ctx.data(|d| {
         d.get_temp::<ClipboardWriteHook>(Id::NULL.with("caspar_text_field_clipboard_write"))
     });
-    match hook {
-        Some(w) => (w.0)(&text),
-        None => ctx.copy_text(text),
+    // The shell's clipboard and egui's both: a Paste event egui-winit
+    // makes from its own clipboard then holds the copied text too.
+    if let Some(w) = hook {
+        (w.0)(&text);
     }
+    ctx.copy_text(text);
 }
 
 /// Uses `scheme`'s key bindings in every text field of `ctx` (tests; the
@@ -131,6 +133,14 @@ impl Engine {
         match self {
             Engine::Line(c) => c.process_key(scheme, press, clip),
             Engine::Text(c) => c.process_key(scheme, press, clip),
+        }
+    }
+
+    /// An input method's committed text, inserted as one edit.
+    fn commit(&mut self, text: &str) {
+        match self {
+            Engine::Line(c) => c.insert(text),
+            Engine::Text(c) => c.insert_text(text),
         }
     }
 
@@ -188,6 +198,8 @@ struct FieldState {
     known: String,
     max_length: Option<usize>,
     validator: Option<ValidatorFn>,
+    /// The field had the focus at the end of its last draw.
+    focused: bool,
 }
 
 type Shared = Arc<Mutex<FieldState>>;
@@ -500,6 +512,7 @@ impl<'t> TextField<'t> {
                     known: self.text.as_str().to_string(),
                     max_length: None,
                     validator: None,
+                    focused: false,
                 }));
                 (state, pass)
             });
@@ -605,6 +618,16 @@ impl<'t> TextField<'t> {
                     Event::Copy => (Key::Letter('C'), ctrl(mods_now), None),
                     Event::Cut => (Key::Letter('X'), ctrl(mods_now), None),
                     Event::Paste(t) => (Key::Letter('V'), ctrl(mods_now), Some(t.clone())),
+                    // Only committed text goes in, as one insert (Qt's
+                    // `commitString`); the composition in progress is the
+                    // input method's own, never the field's text.
+                    Event::Ime(egui::ImeEvent::Commit(t)) => {
+                        if editable {
+                            st.engine.commit(t);
+                        }
+                        continue;
+                    }
+                    Event::Ime(egui::ImeEvent::Preedit { .. }) => continue,
                     Event::Ime(_) => {
                         for_egui.push(event);
                         continue;
@@ -897,6 +920,31 @@ impl<'t> TextField<'t> {
                 }
             }
         }
+
+        // QLineEdit::focusInEvent: focus that came by Tab or Backtab
+        // selects all of the text, unless some of it is selected already.
+        let tabbed_in = !st.focused
+            && response.has_focus()
+            && ui.input(|i| {
+                i.events.iter().any(|e| {
+                    matches!(
+                        e,
+                        Event::Key {
+                            key: egui::Key::Tab,
+                            pressed: true,
+                            ..
+                        }
+                    )
+                })
+            });
+        if tabbed_in {
+            if let Engine::Line(c) = &mut st.engine {
+                if !c.has_selected_text() {
+                    c.select_all();
+                }
+            }
+        }
+        st.focused = response.has_focus();
 
         if edited {
             self.text.set(st.engine.text());

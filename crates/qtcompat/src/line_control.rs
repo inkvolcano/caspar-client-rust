@@ -493,6 +493,7 @@ impl LineControl {
                 }
             }
         }
+        self.clamp_to_text();
         self.text_dirty = true;
     }
 
@@ -536,7 +537,22 @@ impl LineControl {
                 }
             }
         }
+        self.clamp_to_text();
         self.text_dirty = true;
+    }
+
+    /// Keeps the cursor and the selection inside the text after a redo or an
+    /// undo. Qt can leave them past the end: a separator records the cursor
+    /// after `Command(Insert, m_cursor++, ..)` already moved it, so redoing a
+    /// paste ends one past the text, where Qt's next insert pads the string
+    /// (difference qtcompat/line-control-redo-cursor-clamped).
+    fn clamp_to_text(&mut self) {
+        let len = self.text.len() as i32;
+        self.cursor = self.cursor.clamp(0, len);
+        if self.sel_start < 0 || self.sel_end > len || self.sel_start >= self.sel_end {
+            self.sel_start = 0;
+            self.sel_end = 0;
+        }
     }
 
     /// `insert`: replaces the selection with `text` (cut to `maxLength`),
