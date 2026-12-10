@@ -33,6 +33,6 @@ fn send_errors_say_what_failed() {
         SendError::Resolve("caspar.invalid".into()).to_string(),
         "unable to resolve caspar.invalid"
     );
-    let io = std::io::Error::new(std::io::ErrorKind::Other, "network unreachable");
+    let io = std::io::Error::other("network unreachable");
     assert_eq!(SendError::Io(io).to_string(), "network unreachable");
 }

@@ -195,7 +195,7 @@ mod tests {
             if plain == moved {
                 same.push(format!("{item_type}: channel"));
             }
-            if ["MOVIE", "STILL", "TEMPLATE", "GROUP"].contains(&item_type.as_ref())
+            if ["MOVIE", "STILL", "TEMPLATE", "GROUP"].contains(&item_type)
                 && moved == renamed
             {
                 same.push(format!("{item_type}: label"));
