@@ -94,12 +94,12 @@ fn the_panel_menu_holds_collapse_alone() {
     let mut at = None;
     let texts = draw(&mut panel, &mut host, 6, |frame, texts| {
         if at.is_none() {
-            // The ≡ is text, or (caspar-widgets' panel header) a painted
-            // icon at the right end of the title row.
+            // The ≡ (painted bars, caspar_widgets::menu_button) sits at the
+            // right end of the title row, 22 px wide.
             at = texts
                 .iter()
-                .find(|(t, p)| t == "\u{2261}" || (t.is_empty() && p.y < 20.0 && p.x > 450.0))
-                .map(|(_, p)| *p);
+                .find(|(t, _)| t == "Inspector")
+                .map(|(_, p)| egui::pos2(500.0 - 11.0, p.y));
         }
         let Some(p) = at else { return vec![] };
         match frame {

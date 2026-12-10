@@ -27,6 +27,9 @@ Xvfb $display -noreset -screen 0 1600x1200x24 >/dev/null 2>&1 &
 xvfb=$!
 sleep 1
 export DISPLAY=$display
+# The pointer starts in the middle of the screen, over the dialog: a hovered
+# field draws its tooltip and hover colours into the picture. Park it.
+command -v xdotool >/dev/null && xdotool mousemove 0 0 || true
 unset WAYLAND_DISPLAY WAYLAND_SOCKET
 export LANG=C.UTF-8 TZ=UTC
 

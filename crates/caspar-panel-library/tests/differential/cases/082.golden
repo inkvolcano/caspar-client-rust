@@ -1,0 +1,69 @@
+== loaded
+servers|All|0|All=1
+filter||0
+sort|name
+page|Audio (0)
+page|Images (0)
+page|Templates (0)
+page|Videos (0)
+page|Stored Data (0)
+page|Presets (5)
+row|ß|17|<items/>
+row|clip|31|<items><item/></items>
+row|clips/ǅ|32|<items/>
+row|σ�|67|<items/>
+row|'29OPENER|94|
+== filter\p２
+servers|All|0|All=1
+filter|２|1
+sort|name
+page|Audio (0)
+page|Images (0)
+page|Templates (0)
+page|Videos (0)
+page|Stored Data (0)
+page|Presets (0)
+== filter\pOPENER
+servers|All|0|All=1
+filter|OPENER|1
+sort|name
+page|Audio (0)
+page|Images (0)
+page|Templates (0)
+page|Videos (0)
+page|Stored Data (0)
+page|Presets (1)
+row|'29OPENER|94|
+== server\p1
+servers|All|0|All=1
+filter|OPENER|1
+sort|name
+page|Audio (0)
+page|Images (0)
+page|Templates (0)
+page|Videos (0)
+page|Stored Data (0)
+page|Presets (1)
+row|'29OPENER|94|
+== sort\plargest
+servers|All|0|All=1
+filter|OPENER|1
+sort|largest
+page|Audio (0)
+page|Images (0)
+page|Templates (0)
+page|Videos (0)
+page|Stored Data (0)
+page|Presets (1)
+row|'29OPENER|94|
+== sort\pnewest
+servers|All|0|All=1
+filter|OPENER|1
+sort|newest
+page|Audio (0)
+page|Images (0)
+page|Templates (0)
+page|Videos (0)
+page|Stored Data (0)
+page|Presets (1)
+row|'29OPENER|94|

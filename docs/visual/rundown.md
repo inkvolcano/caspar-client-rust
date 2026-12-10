@@ -53,6 +53,7 @@ What the first shots showed, and what the Rust panel does now:
 | No disconnected icon on a row whose server is missing or down, nor on a GPI Output row without a GPI box | Shown, and the GPI icons follow the box |
 | The separator's badge read "1"; the File Recorder's and the control rows' "1" | "0" on the separator; channel-layer on every other row |
 | A group's status icons sat at the top of its row | Centred in the row |
+| A rundown allowing remote triggering showed ⚡ before its tab title; the Tools menu had no icons; Open Rundown from URL drew a page outline | The original's `RemoteTriggeringSmall.png` on the tab, each Tools entry's `*Small.png` (with the original's reuses), `Rundown.png` on the dialog's rows (item 339; the four scenes above show none of these, so their pictures are unchanged) |
 
 ## Accepted, with a note
 
