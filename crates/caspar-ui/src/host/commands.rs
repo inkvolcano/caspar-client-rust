@@ -290,6 +290,7 @@ mod tests {
                 .unwrap()
                 .push((self.address.clone(), disable));
         }
+        fn write(&self, _: &str) {}
         fn subscribe(&self) -> Subscription<DeviceEvent> {
             self.signals.subscribe()
         }
