@@ -51,6 +51,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 
 import fake_caspar  # noqa: E402
+import home_diff  # noqa: E402
 
 TITLE = 'CasparCG Client'
 OSC_CONTROL_PORT = 3250
@@ -69,6 +70,9 @@ WIRED_BY = {
 
 # Where to click, relative to the main window, for the steps the keyboard
 # can't reach. None: this client has no such place yet; the step says so.
+# Template Push's Identify button on screen (the window opens centred on the 1600x1000 screen).
+PUSH_IDENTIFY = {'cpp': (896, 474), 'rust': (932, 390)}
+
 PROFILES = {
     'cpp': {'rundown_empty': (700, 760), 'inspector_label': (1345, 835)},
     'rust': {'rundown_empty': (840, 760), 'inspector_label': (1350, 898)},
@@ -170,12 +174,12 @@ def x(*args, check=False):
     return subprocess.run(['xdotool', *args], capture_output=True, text=True, check=check).stdout.strip()
 
 
-def main_window(timeout=40.0):
+def main_window(timeout=40.0, title=TITLE):
     end = time.monotonic() + timeout
     while time.monotonic() < end:
-        for wid in x('search', '--onlyvisible', '--name', TITLE).split():
+        for wid in x('search', '--onlyvisible', '--name', title).split():
             name = x('getwindowname', wid)
-            if name.startswith(TITLE):
+            if name.startswith(title):
                 return wid
         time.sleep(0.25)
     return None
@@ -231,7 +235,7 @@ class Session:
         self.notes.setdefault(step, []).append(text)
 
     def start(self, args):
-        env = dict(os.environ, HOME=self.home, XDG_CONFIG_HOME=os.path.join(self.home, '.config'))
+        env = client_env(self.home)
         log = open(os.path.join(self.out, '%s-client.log' % self.phase), 'w')
         self.process = subprocess.Popen([self.binary, *args], env=env, stdout=log, stderr=subprocess.STDOUT,
                                         start_new_session=True)
@@ -359,6 +363,45 @@ def sha(path):
         return None
 
 
+def client_env(home):
+    """The environment a client runs in: its home, and its temp and runtime folders inside that home
+    so that the home diff (item 415) sees every temp file it leaves."""
+    tmp, runtime = os.path.join(home, '.tmp'), os.path.join(home, '.runtime')
+    for path in (tmp, runtime):
+        os.makedirs(path, mode=0o700, exist_ok=True)
+    return dict(os.environ, HOME=home, XDG_CONFIG_HOME=os.path.join(home, '.config'), TMPDIR=tmp,
+                XDG_RUNTIME_DIR=runtime)
+
+
+def template_push(binary, kind, home, out):
+    """Start Template Push on home, press Identify (which saves its settings, as Compare and
+    Assignments do: closing doesn't), and close it. Item 415 then diffs the settings it left."""
+    if not binary or not os.path.exists(binary):
+        return 'no Template Push binary at %s' % binary
+    log = open(os.path.join(out, '%s-push.log' % kind), 'w')
+    process = subprocess.Popen([binary], env=client_env(home), stdout=log, stderr=subprocess.STDOUT,
+                               start_new_session=True)
+    window = main_window(title='CasparCG Template Push')
+    if window is None:
+        os.killpg(process.pid, signal.SIGKILL)
+        process.wait()
+        return 'no Template Push window within 40 s'
+    time.sleep(1.0)
+    x('windowactivate', '--sync', window)
+    x('mousemove', *map(str, PUSH_IDENTIFY[kind]))
+    x('click', '1')
+    time.sleep(2.0)
+    subprocess.run(['import', '-window', 'root', os.path.join(out, '%s-push.png' % kind)], capture_output=True)
+    subprocess.run(['wmctrl', '-i', '-c', window], capture_output=True)
+    try:
+        process.wait(15)
+    except subprocess.TimeoutExpired:
+        os.killpg(process.pid, signal.SIGKILL)
+        process.wait()
+        return 'Template Push did not close within 15 s; killed'
+    return None
+
+
 # --------------------------------------------------------------------------
 # What the server heard
 
@@ -409,12 +452,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--cpp', required=True, help='the C++ casparcg-client binary')
     parser.add_argument('--rust', required=True, help='the Rust caspar-client binary')
+    parser.add_argument('--push-cpp', help='the C++ Template Push binary (default: next to --cpp\'s build)')
+    parser.add_argument('--push-rust', help='the Rust caspar-push binary (default: next to --rust)')
     parser.add_argument('--script', default=os.path.join(HERE, 'show-day.txt'))
     parser.add_argument('--out', default=os.path.join(ROOT, 'target', 'acceptance'))
     parser.add_argument('--report', default=os.path.join(ROOT, 'docs', 'acceptance.md'))
     parser.add_argument('--display', default=':93')
     args = parser.parse_args()
 
+    if not args.push_cpp:
+        build = os.path.dirname(os.path.dirname(os.path.abspath(args.cpp)))
+        args.push_cpp = os.path.join(build, 'Push', 'CasparCG Template Push')
+    if not args.push_rust:
+        args.push_rust = os.path.join(os.path.dirname(os.path.abspath(args.rust)), 'caspar-push')
     steps = read_script(args.script)
     if os.path.exists(args.out):
         shutil.rmtree(args.out)
@@ -489,6 +539,7 @@ def run_phases(args, steps, server, box):
         shutil.copytree(homes[sources[phase]], homes[phase], symlinks=True)
         home = homes[phase]
         configure(os.path.join(home, rel_db), box.path)
+        results['home_before_' + phase] = home_diff.snapshot(home)
         log = os.path.join(out, '%s-amcp.jsonl' % phase)
         switch_log(server, log)
         kind, binary = kinds[phase]
@@ -500,6 +551,16 @@ def run_phases(args, steps, server, box):
         results['files'][phase] = sha(path)
         shutil.copy(path, os.path.join(out, '%s-rundown.xml' % phase))
         results['db_' + phase] = database_facts(os.path.join(home, rel_db))
+        if phase in ('cpp', 'rust'):
+            problem = template_push(args.push_cpp if phase == 'cpp' else args.push_rust, kind, home, out)
+            if problem:
+                session.note('quit', problem)
+        results['home_after_' + phase] = home_diff.snapshot(home)
+    # Everything written to disk (item 415): the C++ and Rust homes after the same show and quit.
+    results['home_diff'] = home_diff.compare(results['home_after_cpp'], results['home_after_rust'],
+                                             results['home_before_cpp'])
+    results['home_written'] = (home_diff.written(results['home_before_cpp'], results['home_after_cpp']),
+                               home_diff.written(results['home_before_rust'], results['home_after_rust']))
     results['gpo_wire'] = list(box.wire)
     judge(results, steps)
     return results
@@ -531,6 +592,8 @@ def judge(results, steps):
         saved = os.path.join(results['out'], '%s-rundown.xml' % phase)
         with open(saved, encoding='utf-8', errors='replace') as f:
             results['file_checks'].append(('%s saved the Inspector edit' % label, INSPECTOR_EDIT in f.read()))
+    results['file_checks'].append(('The Rust home after the show equals the C++ home (item 415)',
+                                   not any(not f['excused'] for f in results.get('home_diff', []))))
     passed &= all(ok for _, ok in results['file_checks'])
     night, rust = results['db_night']['config'], results['db_rust']['config']
     results['config_changes'] = sorted(
@@ -611,6 +674,14 @@ def write_report(args, steps, results):
                 notes += ['- %s, `%s`: %s' % (phase, step, t) for t in texts]
         elif phase_notes:
             notes += ['- %s: %s' % (phase, t) for t in phase_notes]
+    if 'home_diff' in results:
+        lines += ['', '## Everything written to disk', '',
+                  'The whole home folder of each client after the show day and the quit, compared by',
+                  '[`home_diff.py`](../tools/acceptance/home_diff.py): database schema and rows, auto-save and',
+                  'recovery files, as-run logs, settings, logs, file names and permissions. Clock values and the home',
+                  'path are masked. Kept differences are listed in',
+                  '[`home-differences.txt`](../tools/acceptance/home-differences.txt).', '']
+        lines += home_diff.report(results['home_diff'], *results['home_written'])
     if notes:
         lines += ['', '## Harness notes', ''] + notes
     lines += ['', '## Differences', '']
