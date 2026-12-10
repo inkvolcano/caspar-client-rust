@@ -199,7 +199,11 @@ impl Window {
         for _ in 0..4 {
             self.frame_with(Vec::new());
         }
-        assert!(self.app.services_mut().expect("the window runs the client").settings_open());
+        assert!(self
+            .app
+            .services_mut()
+            .expect("the window runs the client")
+            .settings_open());
         for _ in 0..3 {
             self.frame_with(Vec::new());
         }
@@ -479,7 +483,11 @@ fn appearance_changed_while_running_paints_as_a_fresh_start() {
         window.cancel_settings();
         let reloaded = window.picture();
         drop(window);
-        assert_same("theme Flat -> Light, then Settings > Cancel", &reloaded, &before);
+        assert_same(
+            "theme Flat -> Light, then Settings > Cancel",
+            &reloaded,
+            &before,
+        );
         let restarted = Window::open(&[("Theme", "Light")], &file).picture();
         assert!(
             !differences(&before, &restarted).is_empty(),
