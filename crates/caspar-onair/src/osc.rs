@@ -3,6 +3,8 @@
 //!
 //! `RundownMovieWidget` subscribes to four addresses for its channel and
 //! layer ([`filters`]) and keeps the last value of each in a `FileModel`.
+//! It also listens on the layer's `foreground/loop` ([`loop_filter`]),
+//! whose value completes no set but goes with every progress report.
 //! Once a set is complete - a time, a frame rate and the name of *this*
 //! file - `updateOscWidget` runs, and the set is cleared for the next one.
 //! That is where a movie with AutoPlay tells the rundown that it has
@@ -74,6 +76,32 @@ impl MovieOscUpdate {
     /// measured against the length that plays.
     pub fn progress_time(&self) -> f64 {
         self.time - self.clip
+    }
+}
+
+/// A channel format's frame rate, the unit Seek counts in, from its name
+/// and its Format table rate. An interlaced format named `<lines>i<rate>`
+/// is named by its field rate (`1080i5000`: 50 fields, 25 frames a
+/// second), so its frame rate is half that, 30000/1001 for `1080i5994`.
+/// The table has 25 and 30 for 1080i5000 and 1080i6000 but 59.94, the
+/// field rate, for 1080i5994. Any other format keeps the table's rate.
+pub fn format_frame_rate(format: &str, table_fps: f64) -> f64 {
+    let Some((lines, rate)) = format.split_once('i') else {
+        return table_fps;
+    };
+    if lines.is_empty()
+        || !lines.bytes().all(|b| b.is_ascii_digit())
+        || rate.len() != 4
+        || !rate.bytes().all(|b| b.is_ascii_digit())
+    {
+        return table_fps;
+    }
+    match rate {
+        "5994" => 30_000.0 / 1_001.0,
+        "2997" => 15_000.0 / 1_001.0,
+        _ => rate
+            .parse::<f64>()
+            .map_or(table_fps, |fields| fields / 200.0),
     }
 }
 
@@ -427,6 +455,24 @@ mod tests {
         );
         let update = feed(&mut osc, 6.5).expect("a set");
         assert_eq!(update.progress_time(), 2.5);
+    }
+
+    #[test]
+    fn interlaced_formats_count_frames_not_fields() {
+        assert_eq!(format_frame_rate("1080i5000", 25.0), 25.0);
+        assert_eq!(format_frame_rate("1080i6000", 30.0), 30.0);
+        // The table says 59.94: the field rate.
+        assert_eq!(format_frame_rate("1080i5994", 59.94), 30_000.0 / 1_001.0);
+        for (format, fps) in [
+            ("PAL", 25.0),
+            ("NTSC", 29.97),
+            ("720p5994", 59.94),
+            ("1080p5000", 50.0),
+            ("dci1080p2500", 25.0),
+            ("4kDCIp5994", 59.94),
+        ] {
+            assert_eq!(format_frame_rate(format, fps), fps, "{format}");
+        }
     }
 
     #[test]
