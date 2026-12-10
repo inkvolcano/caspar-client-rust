@@ -1510,7 +1510,7 @@ impl CasparApp {
                     crate::a11y::menu_role(
                         ui.ctx(),
                         shown.response.id,
-                        egui::accesskit::Role::Menu,
+                        egui::accesskit::Role::MenuItem,
                         None,
                     );
                 }
@@ -1537,7 +1537,7 @@ impl CasparApp {
                     crate::a11y::menu_role(
                         ui.ctx(),
                         shown.response.id,
-                        egui::accesskit::Role::Menu,
+                        egui::accesskit::Role::MenuItem,
                         None,
                     );
                 }

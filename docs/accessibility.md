@@ -162,11 +162,15 @@ by role alone ("layered pane", "tree", "1 spin button").
 | Scene | Rust | Qt (C++ client) |
 |---|---|---|
 | Where Am I (Orca+KP_Enter) | the window title | the window title |
-| File menu (click File, Down x3) | "File menu", "New Rundown Ctrl+N", "Open Rundown... Ctrl+O", "Open Rundown from repository... Ctrl+Shift+O" | see `tools/a11y/orca/report.md` of a run |
-| Rundown, arrows | each row: "Card, still, Server, channel 1, layer 20" | each row's text |
-| Inspector, Tab from Label | "Label entry Red", "Choose... push button" and its tooltip, ... "Channel 1 spin button", "Video layer 5 spin button" | "Label: text", "1 spin button", "10 spin button", "layered pane" |
-| Settings (Ctrl+,) | "Settings dialog" and its note, then "Search settings entry", the section buttons | "Settings dialog" and its note, then the Servers page |
+| File menu (click File, Down x3) | "File menu", "New Rundown", "Open Rundown...", "Open Rundown from repository..." | "File", "New Rundown", "Open Rundown...", "Open Rundown from repository..." |
+| Rundown, Home then Down x3 | each row: "Opener, movie, Server, channel 1, layer 10", "Card, still, Server, channel 1, layer 20", ... | "layered pane", "tree" (rows are item widgets: nothing per row) |
+| Inspector, Tab x8 from Label | "Label entry Red", "Choose... push button" and its tooltip, "Notes entry", ..., "Channel 1 spin button" | "text", "Audio Levels page tab list", "≡ push button", "layered pane", "1 spin button", "10 spin button" |
+| Settings (Ctrl+,), Tab x8 | "Settings dialog" and its note, "Search settings entry", "General toggle button pressed", "Rundown toggle button not pressed", ... | "Settings dialog" and its note, "tree", "Remove CasparCG Server push button", ..., "layered pane" |
 | Status bar (Orca+KP_Enter twice) | the window title (no status bar role) | the window title (no status bar role) |
+
+Where the two differ, the port reads more: Qt reads the Inspector and the
+rundown by role alone because the C++ client names nothing. The full log of
+a run is `report.md` and `<kind>-orca.debug` in the output folder.
 
 Fixed in this pass (each was wrong before):
 
@@ -179,10 +183,12 @@ Fixed in this pass (each was wrong before):
   descendant, which Orca reads as the arrows move (as a QTreeView reports its
   current index).
 - **Menus read as push buttons.** "New Rundown Ctrl+N push button" and two
-  bare "menu"s for the bar and the open menu. The bar is a menu bar, its
-  titles and submenus menus ("File menu"), the entries menu items, and
-  View's toggles check menu items with their state (`a11y::menu_role`,
-  `a11y::name_menu`).
+  bare "menu"s for the bar and the open menu. The bar is a menu bar, the open
+  menu is named after its title, titles and entries are menu items named
+  without their shortcut (the shortcut is their key binding), and the
+  checkable entries are check menu items with their state
+  (`a11y::menu_role`, `a11y::name_menu`). Orca now reads the File menu word
+  for word as in the C++ client.
 - **Settings opened without the focus.** The focus stayed on the main window,
   so Tab walked the menu bar behind the dialog and Orca never read it. The
   Settings window is now a modal dialog named "Settings" that takes the focus

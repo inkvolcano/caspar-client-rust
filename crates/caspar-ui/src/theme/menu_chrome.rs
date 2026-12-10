@@ -230,8 +230,8 @@ impl MenuChrome {
             crate::a11y::name_menu(ui, text);
             content(ui)
         });
-        // A QMenuBar entry reads as a menu ("File menu"), not a push button.
-        crate::a11y::menu_role(ui.ctx(), response.id, egui::accesskit::Role::Menu, None);
+        // A QMenuBar entry reads as a menu item ("File"), not a push button.
+        crate::a11y::menu_role(ui.ctx(), response.id, egui::accesskit::Role::MenuItem, None);
         let now = inner.is_some() || response.hovered();
         if now {
             let r = response.rect;

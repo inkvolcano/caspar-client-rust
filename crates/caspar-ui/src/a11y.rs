@@ -223,10 +223,11 @@ fn splitter_name(rect: egui::Rect, panes: &[(egui::Rect, String)]) -> String {
     }
 }
 
-/// Gives a menu bar or menu entry the role Qt's menus have: a title or a
-/// submenu is a menu ("File menu"), an action a menu item, a checkable
-/// action a check menu item with its state. egui draws them all as push
-/// buttons, so Orca read "New Rundown Ctrl+N push button".
+/// Gives a menu bar or menu entry the role Qt's menus have: a bar title, a
+/// submenu and an action are menu items (Orca reads "File", "New Rundown"
+/// as it does in the C++ client), a checkable action a check menu item with
+/// its state. egui draws them all as push buttons, so Orca read
+/// "New Rundown Ctrl+N push button".
 pub fn menu_role(ctx: &egui::Context, id: egui::Id, role: Role, checked: Option<bool>) {
     ctx.accesskit_node_builder(id, |node| {
         node.set_role(role);
