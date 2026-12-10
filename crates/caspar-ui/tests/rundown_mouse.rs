@@ -16,6 +16,11 @@
 //! (found from the rows' AccessKit nodes), and must write the same. Set
 //! `RUNDOWN_MOUSE_OUT=<file>` to keep what the Rust window wrote.
 
+#![allow(
+    clippy::disallowed_methods,
+    reason = "the Inspector's 500 ms resend guard runs on the wall clock"
+)]
+
 use std::fmt::Write as _;
 use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
@@ -40,11 +45,11 @@ const CHILDREN: [&str; 2] = ["G1", "G2"];
 struct Cancel;
 
 impl FileDialogs for Cancel {
-    fn open(&mut self, _: &FileDialog) -> String {
-        String::new()
+    fn open(&mut self, _: &FileDialog) -> std::task::Poll<String> {
+        std::task::Poll::Ready(String::new())
     }
-    fn save(&mut self, _: &FileDialog) -> String {
-        String::new()
+    fn save(&mut self, _: &FileDialog) -> std::task::Poll<String> {
+        std::task::Poll::Ready(String::new())
     }
 }
 

@@ -4,12 +4,14 @@
 use std::collections::HashSet;
 use std::fs;
 use std::io::{BufRead, BufReader, Read};
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use caspar_common::auto_save_naming;
 
 use crate::env::{Env, Store, Tab};
 use crate::file::RundownFile;
+use crate::session;
 
 /// `RundownWidget::autoSaveDirectory()`: `<home>/.CasparCG/Client/AutoSave`,
 /// on every operating system.
@@ -39,9 +41,15 @@ pub fn minutes(store: &dyn Store) -> u32 {
 /// `RundownWidget::pendingAutoSaves()`: the recovery copies waiting in the
 /// folder, by name. Finding any at startup means the last session ended
 /// badly.
+///
+/// Copies another running client wrote are left out (work item 292): they
+/// are that client's live work, not a crash's leftovers
+/// ([`Session`](crate::Session)).
 pub fn pending(home: &str) -> Vec<String> {
     let directory = directory(home);
+    let held = session::held_by_others(home);
     let mut names = qtcompat::dir::entry_list(&directory, &[".xml"]);
+    names.retain(|name| !session::is_held(&held, name));
     names.sort_by(|a, b| qtcompat::compare_utf16(a, b));
     names
         .into_iter()
@@ -70,6 +78,10 @@ pub fn original_path(auto_save_path: &str) -> Option<String> {
 /// a clean quit, because after one there is nothing to recover - anything
 /// unsaved was offered and declined. `.part` files are half-written copies
 /// from a crash mid-write; they go too.
+///
+/// Copies another running client wrote stay (work item 292), and so do
+/// those of another client that crashed, for the next start to offer; the
+/// original removed them too.
 pub fn clear(home: &str) {
     clear_except(home, &[]);
 }
@@ -80,13 +92,26 @@ pub fn clear(home: &str) {
 /// those too on a clean quit, although the offer said Not Now would keep
 /// them (DIFFERENCES.md).
 pub fn clear_except(home: &str, keep: &[String]) {
+    clear_keeping(home, keep, session::others(home).all());
+}
+
+/// Delete in the recovery offer: [`clear`], but the copies a crashed client
+/// listed go too (they were what was offered); a running client's stay.
+pub(crate) fn clear_offered(home: &str) {
+    clear_keeping(home, &[], session::held_by_others(home));
+    // Tidies away the sessions whose copies were just removed.
+    let _ = session::others(home);
+}
+
+fn clear_keeping(home: &str, keep: &[String], held: HashSet<String>) {
     let directory = directory(home);
     for name in qtcompat::dir::entry_list(&directory, &[".xml", ".xml.part"]) {
         let path = format!("{directory}/{name}");
-        if !keep.iter().any(|kept| same_path(kept, &path)) {
+        if !session::is_held(&held, &name) && !keep.iter().any(|kept| same_path(kept, &path)) {
             let _ = fs::remove_file(&path);
         }
     }
+    session::disown_all(home);
 }
 
 fn same_path(a: &str, b: &str) -> bool {
@@ -125,6 +150,28 @@ where
 
     // Each tab with unsaved changes gets a stem of its own, in tab order.
     let mut taken: HashSet<String> = HashSet::new();
+    // With another client on the same home (work item 292), a copy this
+    // client did not write is never written over: it is the other
+    // client's, or a crash's that was not recovered yet. Without a session
+    // of its own (a home without locks), the copies other sessions list are
+    // still left alone.
+    let others = session::others(env.home).all();
+    let active = session::active(env.home);
+    let mine = session::mine(env.home);
+    if active {
+        for name in qtcompat::dir::entry_list(&directory, &[".xml"]) {
+            if !mine.contains(&name.to_lowercase()) {
+                if let Some(stem) = name.get(..name.len() - 4) {
+                    taken.insert(stem.to_lowercase());
+                }
+            }
+        }
+    }
+    for name in &others {
+        if let Some(stem) = name.strip_suffix(".xml") {
+            taken.insert(stem.to_string());
+        }
+    }
     for kept in keep {
         let name = kept.replace('\\', "/").to_lowercase();
         let name = name.rsplit('/').next().unwrap_or_default();
@@ -156,19 +203,31 @@ where
     let mut written = 0;
     for (file, stem, rundown, content_hash) in unsaved {
         let previous = file.auto_save_path().to_string();
+        let name = format!("{stem}.xml");
+        session::own(env.home, &name);
         if file.write_unsaved_rundown(&directory, &stem, &rundown, content_hash) {
             written += 1;
+            session::wrote(env.home, &name);
 
             // A tab whose stem changed (the tab that had it was saved or
             // closed, or this one was saved under a new name) leaves its old
-            // copy behind; remove it unless it is now another tab's.
+            // copy behind; remove it unless it is now another tab's, or is
+            // not this client's any more (cleared, and since written by
+            // another client).
+            let previous_name = previous.rsplit('/').next().unwrap_or_default();
             if !previous.is_empty()
                 && previous != file.auto_save_path()
                 && previous.starts_with(&format!("{directory}/"))
                 && !claimed.contains(&previous.to_lowercase())
+                && (!active || mine.contains(&previous_name.to_lowercase()))
+                && !session::is_held(&others, previous_name)
             {
                 let _ = fs::remove_file(&previous);
+                session::disown(env.home, previous_name);
             }
+        } else if !Path::new(&format!("{directory}/{name}")).exists() {
+            // Nothing of this client's is under that name after all.
+            session::disown(env.home, &name);
         }
     }
 
@@ -257,6 +316,7 @@ pub fn tick_detached(
             Vec::new()
         }
         fn insert_open_recent(&self, _: &str) {}
+        fn delete_open_recent(&self) {}
     }
     #[derive(Default)]
     struct Said(Vec<String>);
@@ -421,6 +481,7 @@ mod tests {
             Vec::new()
         }
         fn insert_open_recent(&self, _path: &str) {}
+        fn delete_open_recent(&self) {}
     }
 
     /// `writeAutoSaveFile` of the original test: a file shaped like a real
@@ -535,6 +596,7 @@ mod tests {
             start,
         );
         assert_eq!(timer.interval(), Some(Duration::from_secs(120)));
+        assert_eq!(timer.next(), Some(start + Duration::from_secs(120)));
         assert!(!timer.due(start + Duration::from_secs(119)));
         assert!(timer.due(start + Duration::from_secs(120)));
         // Started over from when it fired.

@@ -289,6 +289,72 @@ mod tests {
     }
 
     #[test]
+    fn every_command_name_is_recognised_exactly() {
+        use AmcpCommand::*;
+        let table = [
+            ("LOAD", Load),
+            ("LOADBG", LoadBg),
+            ("PLAY", Play),
+            ("STOP", Stop),
+            ("CG", Cg),
+            ("CLS", Cls),
+            ("CINF", Cinf),
+            ("VERSION", Version),
+            ("TLS", Tls),
+            ("INFO", Info),
+            ("INFO SYSTEM", InfoSystem),
+            ("DATA LIST", DataList),
+            ("DATA RETRIEVE", DataRetrieve),
+            ("CLEAR", Clear),
+            ("SET", Set),
+            ("MIXER", Mixer),
+            ("CALL", Call),
+            ("REMOVE", Remove),
+            ("ADD", Add),
+            ("SWAP", Swap),
+            ("STATUS", Status),
+            ("ERROR", Error),
+            ("THUMBNAIL LIST", ThumbnailList),
+            ("THUMBNAIL RETRIEVE", ThumbnailRetrieve),
+        ];
+        for (name, command) in table {
+            assert_eq!(AmcpCommand::translate(name), command, "{name}");
+            // Exact and case-sensitive, as translateCommand compares.
+            assert_eq!(AmcpCommand::translate(&name.to_lowercase()), None, "{name}");
+        }
+        assert_eq!(AmcpCommand::translate(""), None);
+    }
+
+    #[test]
+    fn mid_reply_is_true_only_between_header_and_end() {
+        let mut p = ReplyParser::new();
+        assert!(!p.is_mid_reply());
+        assert!(p.feed_line("200 CLS OK").is_none());
+        assert!(p.is_mid_reply());
+        assert!(p
+            .feed_line("\"AMB\" MOVIE 1 20170413141413 1 1/25")
+            .is_none());
+        assert!(p.is_mid_reply());
+        assert!(p.feed_line("").is_some());
+        assert!(!p.is_mid_reply());
+        assert!(p.feed_line("202 PLAY OK").is_some());
+        assert!(!p.is_mid_reply());
+        assert!(p.feed_line("201 VERSION OK").is_none());
+        assert!(p.is_mid_reply());
+        p.reset();
+        assert!(!p.is_mid_reply());
+    }
+
+    #[test]
+    fn a_bare_failure_code_answers_no_command() {
+        let mut p = ReplyParser::new();
+        let replies = feed(&mut p, &["500"]);
+        assert_eq!(replies.len(), 1);
+        assert_eq!(replies[0].code, 500);
+        assert_eq!(replies[0].command, AmcpCommand::None);
+    }
+
+    #[test]
     fn a_one_line_reply_is_complete_at_once() {
         let mut p = ReplyParser::new();
         let replies = feed(&mut p, &["202 PLAY OK"]);

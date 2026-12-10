@@ -288,6 +288,26 @@ mod tests {
     }
 
     #[test]
+    fn relays_and_repositories_store_their_whole_address() {
+        let rows = rows();
+        assert_eq!(rows[0].stored().host, "10.0.0.5");
+        assert_eq!(rows[0].stored().port, 3000);
+        assert_eq!(rows[1].stored().host, "https://example.com/relay.php");
+        assert_eq!(rows[2].stored().host, "github:acme/templates@dev");
+    }
+
+    #[test]
+    fn legacy_ini_lives_under_home() {
+        match std::env::var_os("HOME").filter(|h| !h.is_empty()) {
+            Some(home) => assert_eq!(
+                legacy_ini_path(),
+                Some(PathBuf::from(home).join("Library/Preferences/CasparCG/TemplatePush.conf"))
+            ),
+            None => assert_eq!(legacy_ini_path(), None),
+        }
+    }
+
+    #[test]
     fn targets_round_trip() {
         let json = targets_json(&rows());
         assert!(String::from_utf8_lossy(&json).starts_with(

@@ -38,10 +38,21 @@ use chrono::{DateTime, Duration, LocalResult, NaiveDate, NaiveDateTime, NaiveTim
 /// an hour of one or two ASCII digits (`HH` wants exactly two, `H` one or two,
 /// and the original tries both), then two-digit minutes and seconds.
 fn read(text: &str, with_seconds: bool) -> Option<NaiveTime> {
-    let fields: Vec<&str> = text.split(':').collect();
-    if fields.len() != if with_seconds { 3 } else { 2 } {
+    // At most three fields, without a Vec: every row's time is read every
+    // second.
+    let mut fields = [""; 3];
+    let mut count = 0;
+    for field in text.split(':') {
+        if count == 3 {
+            return None;
+        }
+        fields[count] = field;
+        count += 1;
+    }
+    if count != if with_seconds { 3 } else { 2 } {
         return None;
     }
+    let fields = &fields[..count];
     let all_digits = |field: &str, min: usize, max: usize| {
         (min..=max).contains(&field.len()) && field.bytes().all(|b| b.is_ascii_digit())
     };
