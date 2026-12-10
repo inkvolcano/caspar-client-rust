@@ -151,6 +151,8 @@ size 386 147
 device Studio A|2
 levels 2147483647 1518500249 1073741824 760318634 536870912 268435456 2147483647 1073741824
 levels-after 700 214748364 107374182 67882551 21474836 6788255 2147483 0 0
+# The C++ readout redraws on its monitor's 250 ms tick: wait for one.
+wait 400
 
 scene 22-levels-two-servers-reading
 panel levels

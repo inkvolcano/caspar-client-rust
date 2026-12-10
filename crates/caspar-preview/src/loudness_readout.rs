@@ -145,18 +145,20 @@ impl LoudnessReadout {
         }
         if ui.is_rect_visible(rect) {
             let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
-            // Margins 8, 2, 4, 2 and one pixel between the lines.
+            // Margins 8, 2, 4, 2 and one pixel between the lines; each
+            // QLabel is as tall as Qt measured it (13, 26, 12, 13 px at these
+            // sizes) and centres its text in that height.
             let x = rect.left() + 8.0;
             let mut y = rect.top() + 2.0;
-            let line = |text: &str, font: FontId, colour: Color32, y: &mut f32| {
-                let drawn = painter.text(
-                    egui::pos2(x, *y),
-                    egui::Align2::LEFT_TOP,
+            let line = |text: &str, font: FontId, colour: Color32, height: f32, y: &mut f32| {
+                painter.text(
+                    egui::pos2(x, *y + height / 2.0),
+                    egui::Align2::LEFT_CENTER,
                     text,
                     font,
                     colour,
                 );
-                *y = drawn.bottom() + 1.0;
+                *y += height + 1.0;
             };
             // `font-size: 9px; font-weight: bold; letter-spacing: 1px`.
             let mut title = egui::text::LayoutJob::default();
@@ -172,24 +174,27 @@ impl LoudnessReadout {
             );
             let title = painter.layout_job(title);
             let size = title.size();
-            painter.galley(egui::pos2(x, y), title, Color32::WHITE);
-            y += size.y + 1.0;
+            painter.galley(egui::pos2(x, y + (13.0 - size.y) / 2.0), title, Color32::WHITE);
+            y += 13.0 + 1.0;
             line(
                 &texts.short,
-                FontId::new(22.0, FontFamily::Monospace),
+                caspar_common::panel_tabs::qt_mono_font(ui, 22.0, true),
                 texts.tone.colour(),
+                26.0,
                 &mut y,
             );
             line(
                 &texts.detail,
-                FontId::new(10.0, FontFamily::Monospace),
+                caspar_common::panel_tabs::qt_mono_font(ui, 10.0, false),
                 rgba(220, 220, 220, 200),
+                12.0,
                 &mut y,
             );
             line(
                 &texts.source,
                 FontId::new(9.0, FontFamily::Proportional),
                 rgba(200, 200, 200, 150),
+                13.0,
                 &mut y,
             );
         }

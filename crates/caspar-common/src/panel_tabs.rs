@@ -290,8 +290,29 @@ impl<'a> TabBar<'a> {
 
         let mut response = TabBarResponse::default();
         let font = egui::TextStyle::Body.resolve(ui.style());
-        let mut x = bar.left();
+        let widths: Vec<f32> = self
+            .labels
+            .iter()
+            .map(|label| {
+                ui.painter()
+                    .layout_no_wrap(label.clone(), font.clone(), Color32::WHITE)
+                    .size()
+                    .x
+                    + 2.0 * TAB_PADDING
+            })
+            .collect();
+        let scroll = Scroll::new(ui, &widths, 0.0, bar.width() - BUTTON_SIZE, self.current);
+        let tabs_clip = Rect::from_min_max(
+            bar.min,
+            egui::pos2(bar.left() + scroll.visible, bar.bottom()),
+        );
+        let painter = painter.with_clip_rect(tabs_clip);
+        let mut x = bar.left() - scroll.offset;
         for (index, label) in self.labels.iter().enumerate() {
+            if index < scroll.first {
+                x += widths[index];
+                continue;
+            }
             let selected = index == self.current;
             let text_colour = if selected {
                 colors.selected_text
@@ -306,7 +327,7 @@ impl<'a> TabBar<'a> {
                 Vec2::new(galley.size().x + 2.0 * TAB_PADDING, self.height),
             );
             let tab_response = ui.interact(
-                tab,
+                tab.intersect(tabs_clip),
                 ui.scope_id().with(("panel_tab", index)),
                 Sense::click(),
             );
@@ -331,6 +352,7 @@ impl<'a> TabBar<'a> {
             }
             x = tab.right();
         }
+        scroll.buttons(ui, &colors, bar.left(), bar.top(), self.height - 1.0);
 
         // The corner button: flush right, its bottom border on the line.
         let button = Rect::from_min_size(
@@ -428,15 +450,35 @@ impl TabBar<'_> {
         let mut response = TabBarResponse::default();
         let font = egui::TextStyle::Body.resolve(ui.style());
         let top = bar.top() + 1.0;
-        let mut x = bar.left();
+        let galleys: Vec<_> = self
+            .labels
+            .iter()
+            .map(|label| {
+                ui.painter()
+                    .layout_no_wrap(label.clone(), font.clone(), Color32::WHITE)
+            })
+            .collect();
+        let widths: Vec<f32> = galleys
+            .iter()
+            .map(|g| g.size().x.round() + 2.0 * boxed.pad_x + 2.0)
+            .collect();
+        let scroll = Scroll::new(ui, &widths, 1.0, bar.width() - BUTTON_SIZE, self.current);
+        let tabs_clip = Rect::from_min_max(
+            bar.min,
+            egui::pos2(bar.left() + scroll.visible, bar.bottom()),
+        );
+        let full_painter = painter.clone();
+        let painter = painter.with_clip_rect(tabs_clip);
+        let mut x = bar.left() - scroll.offset;
         let mut tabs = Vec::new();
-        for (index, label) in self.labels.iter().enumerate() {
-            let galley = ui
-                .painter()
-                .layout_no_wrap(label.clone(), font.clone(), Color32::WHITE);
-            let w = galley.size().x.round() + 2.0 * boxed.pad_x + 2.0;
+        for (index, galley) in galleys.into_iter().enumerate() {
+            let w = widths[index];
             if index > 0 {
                 x -= 1.0; // margin-left: -1px
+            }
+            if index < scroll.first {
+                x += w;
+                continue;
             }
             let tab = Rect::from_min_size(egui::pos2(x, top), Vec2::new(w, tab_h));
             x = tab.right();
@@ -447,7 +489,7 @@ impl TabBar<'_> {
         for (index, tab, galley) in tabs {
             let selected = index == self.current;
             let tab_response = ui.interact(
-                tab,
+                tab.intersect(tabs_clip),
                 ui.scope_id().with(("panel_tab", index)),
                 Sense::click(),
             );
@@ -490,6 +532,9 @@ impl TabBar<'_> {
                 response.clicked = Some(index);
             }
         }
+
+        scroll.buttons(ui, colors, bar.left(), top, tab_h - 1.0);
+        let painter = full_painter;
 
         // The corner button: flush right, its bottom on the pane's line.
         let button = Rect::from_min_size(
@@ -548,6 +593,130 @@ impl TabBar<'_> {
             ui.add_space(line.bottom() - ui.cursor().top());
         }
         response
+    }
+}
+
+/// `QTabBar`'s scroll buttons: when the tabs do not fit beside the corner
+/// button, the bar shows them from `first` on, cut 32 px before its end,
+/// where two 16 px wide arrow buttons scroll a tab at a time. The first
+/// tab shown is kept per bar; the current tab is scrolled into view as Qt's
+/// `makeVisible` does.
+struct Scroll {
+    id: egui::Id,
+    first: usize,
+    /// Width of the tabs before `first`.
+    offset: f32,
+    /// Where the tabs are cut, from the bar's left.
+    visible: f32,
+    overflow: bool,
+    can_right: bool,
+}
+
+const SCROLL_BUTTON: f32 = 16.0;
+
+impl Scroll {
+    fn new(ui: &Ui, widths: &[f32], overlap: f32, room: f32, current: usize) -> Self {
+        let id = ui.scope_id().with("panel_tab_scroll");
+        let span = |from: usize, to: usize| -> f32 {
+            widths[from..to].iter().sum::<f32>() - overlap * (to - from).saturating_sub(1) as f32
+        };
+        let n = widths.len();
+        let overflow = n > 1 && span(0, n) > room;
+        if !overflow {
+            return Self {
+                id,
+                first: 0,
+                offset: 0.0,
+                visible: room,
+                overflow,
+                can_right: false,
+            };
+        }
+        let visible = room - 2.0 * SCROLL_BUTTON;
+        let (first, shown_current): (usize, usize) =
+            ui.data(|d| d.get_temp(id)).unwrap_or((0, usize::MAX));
+        let mut first = first.min(n - 1);
+        if current != shown_current {
+            // A newly selected tab is scrolled into view.
+            if current < first {
+                first = current;
+            }
+            while first < current && span(first, current + 1) > visible {
+                first += 1;
+            }
+        }
+        ui.data_mut(|d| d.insert_temp(id, (first, current)));
+        let offset = if first == 0 {
+            0.0
+        } else {
+            span(0, first) - overlap
+        };
+        let can_right = span(first, n) > visible;
+        Self {
+            id,
+            first,
+            offset,
+            visible,
+            overflow,
+            can_right,
+        }
+    }
+
+    /// Draws the two buttons (rows `top`..`top + height`) and scrolls on a
+    /// click.
+    fn buttons(&self, ui: &Ui, colors: &TabBarColors, left: f32, top: f32, height: f32) {
+        if !self.overflow {
+            return;
+        }
+        for (k, towards_right) in [(0.0, false), (1.0, true)] {
+            let rect = Rect::from_min_size(
+                egui::pos2(left + self.visible + k * SCROLL_BUTTON, top),
+                Vec2::new(SCROLL_BUTTON, height),
+            );
+            let enabled = if towards_right { self.can_right } else { self.first > 0 };
+            let response = ui.interact(rect, self.id.with(k as i32), Sense::click());
+            let response = response.named(if towards_right { "Scroll right" } else { "Scroll left" });
+            if enabled {
+                tool_button_face(ui, rect, response.hovered());
+            } else {
+                let painter = ui.painter_at(rect);
+                painter.rect_filled(rect, 0.0, colors.window);
+                let border = colors.boxed.map_or(colors.button_border, |b| b.border);
+                boxed_border(&painter, rect, border, colors.window, true);
+            }
+            let colour = if enabled {
+                colors.button_glyph
+            } else {
+                colors.text_dim.gamma_multiply(0.6)
+            };
+            // Qt's arrow: a chevron 4 px wide, 9 px high, in the middle.
+            let c = rect.center();
+            let (tip, back) = if towards_right {
+                (c.x + 2.0, c.x - 2.0)
+            } else {
+                (c.x - 2.0, c.x + 2.0)
+            };
+            ui.painter().add(egui::Shape::line(
+                vec![
+                    egui::pos2(back, c.y - 4.5),
+                    egui::pos2(tip, c.y),
+                    egui::pos2(back, c.y + 4.5),
+                ],
+                Stroke::new(1.2, colour),
+            ));
+            if enabled && response.clicked() {
+                let first = if towards_right {
+                    self.first + 1
+                } else {
+                    self.first - 1
+                };
+                ui.data_mut(|d| {
+                    let (_, current) = d.get_temp::<(usize, usize)>(self.id).unwrap_or((0, 0));
+                    d.insert_temp(self.id, (first, current));
+                });
+                ui.ctx().request_repaint();
+            }
+        }
     }
 }
 
@@ -758,6 +927,17 @@ pub fn slider(ui: &mut Ui, rect: Rect, value: &mut i64, max: i64, id: egui::Id) 
     let fill = if hovered { colors.handle_hover } else { colors.handle };
     fill.paint(&painter, handle.shrink(1.0));
     response
+}
+
+/// Qt's "Consolas, monospace" at `size` (`QtMono` / `QtMonoBold`, which the
+/// theme loads from the system), or egui's monospace where it is not loaded.
+pub fn qt_mono_font(ui: &Ui, size: f32, bold: bool) -> egui::FontId {
+    let family = egui::FontFamily::Name(if bold { "QtMonoBold" } else { "QtMono" }.into());
+    if ui.fonts(|f| f.definitions().families.contains_key(&family)) {
+        egui::FontId::new(size, family)
+    } else {
+        egui::FontId::monospace(size)
+    }
 }
 
 /// The window's bold face ("OpenSans-Bold", which the theme loads) at

@@ -760,7 +760,52 @@ pub fn fonts() -> FontDefinitions {
             fonts.families.insert(family(weight, italic), chain);
         }
     }
+    add_qt_monospace(&mut fonts);
     fonts
+}
+
+/// "Consolas, monospace" as Qt resolves it (the loudness readout): Consolas
+/// on Windows, fontconfig's monospace (DejaVu Sans Mono) on Linux, Menlo on
+/// macOS; regular as `QtMono`, bold as `QtMonoBold`, each falling back to
+/// egui's monospace chain where the system face is missing.
+fn add_qt_monospace(fonts: &mut FontDefinitions) {
+    const REGULAR: &[&str] = &[
+        "C:\\Windows\\Fonts\\consola.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+        "/usr/share/fonts/TTF/DejaVuSansMono.ttf",
+        "/usr/share/fonts/dejavu/DejaVuSansMono.ttf",
+        "/usr/share/fonts/dejavu-sans-mono-fonts/DejaVuSansMono.ttf",
+        "/System/Library/Fonts/Menlo.ttc",
+    ];
+    const BOLD: &[&str] = &[
+        "C:\\Windows\\Fonts\\consolab.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
+        "/usr/share/fonts/TTF/DejaVuSansMono-Bold.ttf",
+        "/usr/share/fonts/dejavu/DejaVuSansMono-Bold.ttf",
+        "/usr/share/fonts/dejavu-sans-mono-fonts/DejaVuSansMono-Bold.ttf",
+        "/System/Library/Fonts/Menlo.ttc",
+    ];
+    let mono = fonts
+        .families
+        .get(&FontFamily::Monospace)
+        .cloned()
+        .unwrap_or_default();
+    for (name, paths, ttc_index) in [("QtMono", REGULAR, 0), ("QtMonoBold", BOLD, 1)] {
+        let mut chain = Vec::new();
+        if let Some((path, bytes)) = paths
+            .iter()
+            .find_map(|path| std::fs::read(path).ok().map(|b| (*path, b)))
+        {
+            let mut data = FontData::from_owned(bytes);
+            if path.ends_with(".ttc") {
+                data.index = ttc_index;
+            }
+            fonts.font_data.insert(name.into(), Arc::new(data));
+            chain.push(name.to_string());
+        }
+        chain.extend(mono.iter().cloned());
+        fonts.families.insert(FontFamily::Name(name.into()), chain);
+    }
 }
 
 /// Applies a theme and font size to the whole UI.

@@ -386,7 +386,7 @@ impl eframe::App for App {
             self.give_ndi_tiles();
         }
         if let Some((after, _)) = self.readings.front() {
-            if self.last_reading.elapsed() >= Duration::from_millis(*after) {
+            if self.frames >= 2 && self.last_reading.elapsed() >= Duration::from_millis(*after) {
                 let (_, values) = self.readings.pop_front().expect("a reading");
                 self.send_reading(&values);
                 // A few more frames for the meters to draw it.
@@ -526,12 +526,13 @@ fn main() {
         .into_iter()
         .find(|f| f.contains("/channel/1/"))
         .unwrap_or_default();
-    let mut readings: VecDeque<_> = scene.levels.iter().cloned().collect();
-    if let Some((_, first)) = readings.pop_front() {
-        assert!(!filter.is_empty(), "a meter listening on channel 1");
-        let arguments = first.iter().map(|v| OscValue::Int(*v)).collect();
-        mocks.osc.send(&filter, arguments);
-    }
+    // Sent once the panel has been drawn (shown), as the C++ harness sends
+    // them after show(): the loudness readout starts listening when shown.
+    let readings: VecDeque<_> = scene.levels.iter().cloned().collect();
+    assert!(
+        readings.is_empty() || !filter.is_empty(),
+        "a meter listening on channel 1"
+    );
     if scene.collapse {
         match &mut panel {
             Panel::Live(p) => p.toggle_expand_collapse(),
