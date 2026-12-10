@@ -190,11 +190,26 @@ pub enum StatusIcon {
     Disconnected,
 }
 
+/// What a movie row's time display shows before the clip plays and after it
+/// stops: the Library's timecode the row keeps (`OscTimeWidget::setStartTime`
+/// from `RundownMovieWidget::readProperties` and `setTimecode`, and `reset`
+/// going back to it). `None` when the row has none, as `setStartTime`
+/// ignores an empty one and the display stays hidden.
+pub fn start_time(item: &RundownItem) -> Option<&str> {
+    if item.item_type != "MOVIE" {
+        return None;
+    }
+    item.clip
+        .as_ref()
+        .map(|c| c.timecode.as_str())
+        .filter(|t| !t.is_empty())
+}
+
 /// The status icons for `item`, in order.
 pub fn status_icons(item: &RundownItem) -> Vec<StatusIcon> {
     let f = form(&item.item_type);
     let mut icons = Vec::new();
-    if f.osc_time && item.playback.is_some() {
+    if f.osc_time && (item.playback.is_some() || start_time(item).is_some()) {
         icons.push(StatusIcon::OscTime);
     }
     if f.gpi_icon && item.allow_gpi {

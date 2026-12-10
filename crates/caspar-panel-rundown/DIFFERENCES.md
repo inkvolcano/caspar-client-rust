@@ -18,8 +18,8 @@ why.
   come from caspar-panel-status's `OscTime` port, fed by the shell
   (`CoreRundownVm::movie_progress`): Settings > Count video progress down
   (`ReverseOscTime`) and Disable in and out points (`DisableInAndOutPoints`)
-  apply as in the original. Before a clip plays, the row shows no start time
-  (the original shows the Library timecode there). <!-- difference: panel-rundown/playing-clip-s-time-display -->
+  apply as in the original. Before a clip plays and after it stops, the row
+  shows the Library timecode as the original's start time does. <!-- difference: panel-rundown/playing-clip-s-time-display -->
   🔗). egui's built-in fonts lack several; the window bundles fonts that have
   them (caspar-ui `assets/fonts`), and the example loads DejaVu Sans where it
   is installed. <!-- difference: panel-rundown/fonts -->

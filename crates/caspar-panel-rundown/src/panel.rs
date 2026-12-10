@@ -1607,7 +1607,7 @@ fn row_ui(
         };
         let r = Rect::from_min_size(pos2(x, top), vec2(w, icon.min(height - 4.0)));
         match status {
-            StatusIcon::OscTime => osc_time(&painter, r, item, row_text),
+            StatusIcon::OscTime => osc_time(&painter, r, item, row_text, settings, compact),
             StatusIcon::Gpi { connected } => {
                 let name = if connected {
                     "GpiConnected"
@@ -1768,10 +1768,31 @@ fn row_ui(
     full
 }
 
-/// `OscTimeWidget` on the row: what the shell's `OscTime` worked out.
-fn osc_time(painter: &egui::Painter, r: Rect, item: &RundownItem, text: Color32) {
-    let Some(playback) = &item.playback else {
-        return;
+/// `OscTimeWidget` on the row: what the shell's `OscTime` worked out, or,
+/// before the clip plays, the start time (`setStartTime`): the Library's
+/// timecode between the in and out points' zero labels, no progress bar.
+/// Compact view hides the labels, so then nothing shows.
+fn osc_time(
+    painter: &egui::Painter,
+    r: Rect,
+    item: &RundownItem,
+    text: Color32,
+    settings: &DisplaySettings,
+    compact: bool,
+) {
+    let start;
+    let (playback, bar) = match &item.playback {
+        Some(playback) => (playback, true),
+        None => {
+            let Some(time) = rows::start_time(item) else {
+                return;
+            };
+            if compact {
+                return;
+            }
+            start = start_time_display(time, settings);
+            (&start, false)
+        }
     };
     let color = if playback.paused {
         Color32::from_rgb(255, 190, 60)
@@ -1817,6 +1838,9 @@ fn osc_time(painter: &egui::Painter, r: Rect, item: &RundownItem, text: Color32)
         FontId::monospace(size),
         color,
     );
+    if !bar {
+        return;
+    }
     let bar = Rect::from_min_size(
         pos2(r.left() + 4.0, r.bottom() - 5.0),
         vec2(r.width() - 8.0, 3.0),
@@ -1835,6 +1859,26 @@ fn osc_time(painter: &egui::Painter, r: Rect, item: &RundownItem, text: Color32)
             FontId::proportional(11.0),
             text,
         );
+    }
+}
+
+/// What `OscTimeWidget` reads after `setStartTime` and before any OSC: the
+/// start time, and the in and out labels as the constructor set them
+/// ("00:00:00:00", or "00:00:00.00" in drop-frame notation), hidden by
+/// Settings > Disable in and out points.
+fn start_time_display(time: &str, settings: &DisplaySettings) -> crate::model::Playback {
+    let zero = if settings.disable_in_and_out_points {
+        String::new()
+    } else if settings.use_drop_frame_notation {
+        "00:00:00.00".to_string()
+    } else {
+        "00:00:00:00".to_string()
+    };
+    crate::model::Playback {
+        time_text: time.to_string(),
+        in_text: zero.clone(),
+        out_text: zero,
+        ..crate::model::Playback::default()
     }
 }
 
@@ -2337,6 +2381,90 @@ mod tests {
             reference_image_uri(TabId(1), &item, "png"),
             "another picture"
         );
+    }
+
+    /// What `osc_time` paints for `item`: the texts and how many filled
+    /// rectangles (the progress bar's).
+    fn osc_time_paint(
+        item: &RundownItem,
+        settings: &DisplaySettings,
+        compact: bool,
+    ) -> (Vec<String>, usize) {
+        let ctx = egui::Context::default();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let r = Rect::from_min_size(pos2(10.0, 10.0), vec2(220.0, 31.0));
+            osc_time(ui.painter(), r, item, Color32::WHITE, settings, compact);
+        });
+        output.textures_delta.clear();
+        let mut texts = Vec::new();
+        let mut rects = 0;
+        for clipped in &output.shapes {
+            match &clipped.shape {
+                egui::Shape::Text(t) => texts.push(t.galley.text().to_string()),
+                egui::Shape::Rect(_) => rects += 1,
+                _ => {}
+            }
+        }
+        (texts, rects)
+    }
+
+    // difference: panel-rundown/playing-clip-s-time-display
+    #[test]
+    fn before_playing_a_movie_row_shows_its_library_timecode() {
+        let mut movie = RundownItem::new(1, "MOVIE", "clip");
+        movie.clip = Some(crate::model::ClipTiming {
+            timecode: "00:00:12:10".into(),
+            ..Default::default()
+        });
+        assert_eq!(rows::status_icons(&movie)[0], StatusIcon::OscTime);
+        // `setStartTime`: the time label, the constructor's zero in and
+        // out points, no progress bar (it shows from the first OSC).
+        let shown = DisplaySettings {
+            disable_in_and_out_points: false,
+            ..DisplaySettings::default()
+        };
+        let (texts, bars) = osc_time_paint(&movie, &shown, false);
+        assert_eq!(texts, ["00:00:00:00", "00:00:00:00", "00:00:12:10"]);
+        assert_eq!(bars, 0);
+        let drop_frame = DisplaySettings {
+            use_drop_frame_notation: true,
+            ..shown.clone()
+        };
+        let (texts, _) = osc_time_paint(&movie, &drop_frame, false);
+        assert_eq!(texts, ["00:00:00.00", "00:00:00.00", "00:00:12:10"]);
+        // Disable in and out points hides the two.
+        let (texts, _) = osc_time_paint(&movie, &DisplaySettings::default(), false);
+        assert_eq!(texts, ["00:00:12:10"]);
+        // Compact view hides the labels; the bar is not up yet.
+        assert_eq!(osc_time_paint(&movie, &shown, true), (Vec::new(), 0));
+        // No timecode: `setStartTime("")` leaves the display hidden.
+        movie.clip = None;
+        assert!(!rows::status_icons(&movie).contains(&StatusIcon::OscTime));
+        // Only a movie has a start time.
+        let mut recorder = RundownItem::new(2, "FILERECORDER", "rec");
+        recorder.clip = Some(crate::model::ClipTiming {
+            timecode: "00:00:12:10".into(),
+            ..Default::default()
+        });
+        assert!(!rows::status_icons(&recorder).contains(&StatusIcon::OscTime));
+    }
+
+    /// Once the clip plays, the OSC display replaces the start time.
+    #[test]
+    fn a_playing_movie_shows_its_osc_time_over_the_start_time() {
+        let mut movie = RundownItem::new(1, "MOVIE", "clip");
+        movie.clip = Some(crate::model::ClipTiming {
+            timecode: "00:00:12:10".into(),
+            ..Default::default()
+        });
+        movie.playback = Some(crate::model::Playback {
+            time_text: "00:00:03:00".into(),
+            progress: 0.25,
+            ..Default::default()
+        });
+        let (texts, bars) = osc_time_paint(&movie, &DisplaySettings::default(), false);
+        assert_eq!(texts, ["00:00:03:00"]);
+        assert_eq!(bars, 2, "the bar and its filled part");
     }
 
     // difference: panel-rundown/tabs-dragged-dropped-not-slid
