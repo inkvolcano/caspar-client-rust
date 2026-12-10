@@ -283,6 +283,7 @@ mod tests {
         fn refresh_template(&self) {}
         fn refresh_data(&self) {}
         fn refresh_thumbnail(&self) {}
+        fn write(&self, _: &str) {}
         fn retrieve_thumbnail(&self, _: &str) {}
         fn set_disable_commands(&self, disable: bool) {
             self.log
@@ -290,7 +291,6 @@ mod tests {
                 .unwrap()
                 .push((self.address.clone(), disable));
         }
-        fn write(&self, _: &str) {}
         fn subscribe(&self) -> Subscription<DeviceEvent> {
             self.signals.subscribe()
         }

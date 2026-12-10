@@ -104,6 +104,7 @@ merge wave and wins where the two disagree.
 | `caspar-onair` | `Widgets/Utils/ItemScheduler`, `AutoLoopController`, the widgets' device calls | in progress | Plays rundown items on the servers: `Player` (no clock, no sockets) and `OnAir` (tokio, real devices). Timers fire in Qt's order; see its DIFFERENCES.md. |
 | `caspar-panel-*` | `Widgets/<panel>` | in progress | One crate per panel: inspector, library, rundown, status, settings. |
 | `caspar-preview`, `caspar-sheets`, `caspar-ops`, `caspar-updater` | Live/Preview, Sheets, Simple Mode, updates | in progress | |
+| `caspar-rundown-io` | file handling in `Widgets/Rundown`, `MainWindow::offerAutoSaveRecovery` | PR | Open, save, save as, recent files, auto-save recovery copies, the recovery offer and the unsaved-changes prompts, without widgets. |
 | `caspar-push` | `Push/` | in progress | The push/assignments tool, a second binary. |
 | `caspar-docs` | `tools/check-changelog.py`, `tools/release-notes.py` | this guide's PR | Checks that keep `docs/` honest; the `release-notes` tool. |
 
