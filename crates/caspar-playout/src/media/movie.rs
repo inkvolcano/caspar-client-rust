@@ -43,7 +43,7 @@ impl Default for MovieCommand {
             auto_play: false,
             video_name: String::new(),
             transition: "CUT".into(),
-            transition_duration: 1,
+            transition_duration: 0,
             tween: "Linear".into(),
             direction: "RIGHT".into(),
             seek: 0,

@@ -176,6 +176,23 @@ fn a_pasted_bank_is_taken_when_free_and_dropped_when_held() {
 }
 
 #[test]
+fn a_row_inside_an_inner_group_keeps_a_duplicate_bank() {
+    // pasteXml settles banks on top-level rows and their children only.
+    let banks = TriggerBanks::new();
+    let mut r = build_with("", banks.clone());
+    let mut rows = data("a G[b H[c]]");
+    rows[0].item.command.trigger_bank = 3;
+    rows[1].children[0].item.command.trigger_bank = 3;
+    rows[1].children[1].children[0].item.command.trigger_bank = 3;
+    r.paste(&rows, Place::AfterCurrent, plain());
+
+    assert_eq!(r.tree().command(id(&r, "a")).trigger_bank, 3);
+    assert_eq!(r.tree().command(id(&r, "b")).trigger_bank, 0);
+    assert_eq!(r.tree().command(id(&r, "c")).trigger_bank, 3);
+    assert_eq!(banks.holder(3), Some((r.id(), id(&r, "a"))));
+}
+
+#[test]
 fn a_bank_held_in_another_rundown_is_not_taken() {
     let banks = TriggerBanks::new();
     let mut first = build_with("a", banks.clone());

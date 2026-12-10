@@ -1,0 +1,85 @@
+# The venue acceptance run's show day (work item 108).
+#
+# tools/acceptance/run.py plays this script against each client in turn,
+# with the fake server, a GPI box on a pty and OSC over UDP. Rows are counted
+# as the keyboard walks them; see make_seed.py for the rundown.
+#
+#   step <id> <title>       starts a step; the AMCP the client sends until the
+#                           next step belongs to this one
+#   select <row>            focus the rundown, Home, then Down <row> times
+#   key <keys...>           xdotool key names (F2, ctrl+s, ...)
+#   gpi <port>              the GPI box pulses a port (0-based, as GpiPort.Id - 1)
+#   osc <address> <int>     one OSC message to the client's control port
+#   inspector-label <text>  type a new Label into the Inspector, then Return
+#   wait <ms>               let the client work (default after each step: 1200)
+#   expect <amcp line>      a line the C++ client must send in this step: checks
+#                           the script does what it says, before any comparison
+#   save                    Ctrl+S, then wait for the rundown file to change
+#   quit                    close the main window (wmctrl -c) and wait for exit
+
+step open "Open last night's rundown and connect"
+wait 3000
+expect VERSION SERVER
+expect CLS
+expect TLS
+
+step autoplay "F2 on the bumper; Auto Play takes the Logo when it ends"
+select 0
+key F2
+wait 6500
+expect PLAY 1-10 "BUMPERS/OPEN" CUT 0 Linear RIGHT
+expect PLAY 1-30 "LOGO" MIX 12 Linear RIGHT
+
+step group "F2 on the Segment group plays its children"
+select 2
+key F2
+expect PLAY 1-10 "AMB" CUT 0 Linear RIGHT
+
+step osc-item "OSC /control/amb/stop stops Ambience"
+osc /control/amb/stop 1
+expect STOP 1-10
+
+step gpi "GPI port 1 (Play) on the selected Ambience"
+select 3
+gpi 1
+expect PLAY 1-10 "AMB" CUT 0 Linear RIGHT
+
+step hotkey-next "F5 (Next) on the Lower third"
+select 4
+key F5
+expect CG 1-20 NEXT 1
+
+step inspector "Inspector: rename the Lower third, F6 updates it"
+select 4
+inspector-label Lower third (guest)
+select 4
+key F6
+
+step osc-rundown "OSC /control/stop stops the selected row"
+osc /control/stop 1
+expect CG 1-20 STOP 1
+
+step load-play "F3 loads Go, F2 plays it"
+select 5
+key F3
+wait 600
+key F2
+expect LOADBG 2-10 "GO1080P25" CUT 0 Linear RIGHT
+
+step library "Ctrl+R refreshes the Library"
+key ctrl+r
+wait 2000
+expect CLS
+expect TLS
+
+step stop "F1 stops Go, F10 clears its layer"
+select 5
+key F1
+key F10
+expect STOP 2-10
+
+step save "Ctrl+S saves the rundown"
+save
+
+step quit "Quit"
+quit

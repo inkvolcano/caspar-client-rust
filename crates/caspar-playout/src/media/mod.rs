@@ -1,10 +1,10 @@
 //! Media items: the ones that put something on a layer.
 //!
-//! One module per item widget. Each holds the item's data (a local copy of
-//! the fields its `*Command` class exposes - the commands crate, item 8 of
-//! the plan, owns the real ones), the play state the widget kept in member
-//! variables, and the `execute*` methods of the widget with every Qt and UI
-//! part taken out. What is left is what goes to the devices and to the
+//! One module per item widget. Each holds what the widget reads from its
+//! `*Command` when it acts (a plain struct, built from the real command of
+//! `caspar-commands` by [`crate::from_commands`]), the play state the widget
+//! kept in member variables, and the `execute*` methods of the widget with
+//! every Qt and UI part taken out. What is left is what goes to the devices and to the
 //! timers, returned as [`Effect`]s.
 //!
 //! The scheduler and the auto-loop controller live outside: when one of

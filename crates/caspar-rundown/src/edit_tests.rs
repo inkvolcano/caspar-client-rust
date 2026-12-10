@@ -763,3 +763,15 @@ fn a_command_trait_duplicate_drops_the_bank() {
     assert_eq!(copy.note, "n");
     assert_eq!(copy.clone_group_id, "g");
 }
+
+#[test]
+fn an_inspector_edit_takes_its_description_when_it_ends() {
+    let mut r = build("a");
+    r.begin_edit_capture("Edit");
+    cmd(&mut r, "a").channel = 4;
+    r.commit_edit_capture_as("Edit Opening titles");
+    assert!(!r.has_edit_capture());
+    assert_eq!(r.undo_stack().undo_text(), Some("Edit Opening titles"));
+    r.commit_edit_capture_as("Edit again");
+    assert_eq!(r.undo_stack().count(), 1, "no capture, no step");
+}
