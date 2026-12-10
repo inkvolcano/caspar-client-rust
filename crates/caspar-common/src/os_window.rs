@@ -1461,7 +1461,7 @@ mod tests {
         assert!(crate::dialog::exec_open(&ctx));
     }
 
-    // A stand-in for eframe's native windows: each dialog window runs its
+    // A test double for eframe's native windows: each dialog window runs its
     // own pass with the input the test gives that window, as eframe runs
     // an immediate viewport with its winit window's input.
     mod native {
@@ -1473,7 +1473,7 @@ mod tests {
             static INPUT: RefCell<HashMap<ViewportId, egui::RawInput>> = RefCell::default();
         }
 
-        /// A context whose dialogs open in (stand-in) system windows,
+        /// A context whose dialogs open in (simulated) system windows,
         /// three frames on (eframe shows the main window first).
         pub fn context() -> Context {
             let ctx = Context::default();
