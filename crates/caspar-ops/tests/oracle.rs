@@ -132,7 +132,7 @@ fn time_triggers_match_qt() {
     for line in s["time_trigger_countdown"].iter().filter(|l| !l.is_empty()) {
         let (input, want) = line.split_once(' ').unwrap();
         assert_eq!(
-            time_trigger::countdown(time_trigger::parse(input), now),
+            time_trigger::countdown(time_trigger::parse(input), &now.and_utc()),
             want,
             "countdown {input}"
         );
