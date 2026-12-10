@@ -889,7 +889,18 @@ impl InspectorHost for Bridge<'_, '_> {
         };
         self.begin_change();
         self.vm.edit(|r| {
-            r.tree_mut().command_mut(id).set(property, &value);
+            // The Auto-Loop box and delay: the row's widget hears
+            // `autoLoopChanged`/`autoLoopDelayChanged` and starts, stops or
+            // retimes its loop, so the on-air layer is told through the
+            // rundown's effects.
+            let told = match property {
+                "autoLoop" => r.set_item_auto_loop(id, value.as_bool()),
+                "autoLoopDelay" => r.set_item_auto_loop_delay(id, value.as_int()),
+                _ => false,
+            };
+            if !told {
+                r.tree_mut().command_mut(id).set(property, &value);
+            }
         });
     }
 
@@ -1457,6 +1468,38 @@ mod tests {
         let movie = r.tree().top_level()[0];
         assert_eq!(r.tree().command(movie).base().channel(), 1);
         assert_eq!(r.tree().command(movie).base().videolayer(), 10);
+    }
+
+    /// The Auto-Loop box and delay reach the row's loop on air: they come
+    /// out as the rundown's auto-loop effects, as the context menu's do.
+    #[test]
+    fn the_auto_loop_box_and_delay_tell_the_on_air_layer() {
+        let (mut vm, ids) = rundown();
+        vm.take_effects();
+        let mut shell = Shell::new(Config::schema_defaults(), false);
+        let mut timed = TimedLocks::new();
+        let mut h = host(&mut shell, &mut timed);
+        let mut kept = Kept::default();
+        let mut bridge = Bridge::new(&mut vm, &mut h, &mut kept, None);
+        InspectorHost::set(&mut bridge, ids[2].raw(), "autoLoopDelay", Value::Int(9));
+        InspectorHost::set(&mut bridge, ids[2].raw(), "autoLoop", Value::Bool(true));
+        assert_eq!(
+            InspectorHost::get(&bridge, ids[2].raw(), "autoLoop"),
+            Value::Bool(true)
+        );
+        let effects: Vec<Effect> = vm.take_effects().into_iter().map(|(_, e)| e).collect();
+        assert!(effects.contains(&Effect::AutoLoopDelayChanged {
+            item: ids[2],
+            seconds: 9
+        }));
+        assert!(effects.contains(&Effect::AutoLoopChanged {
+            item: ids[2],
+            auto_loop: true
+        }));
+        assert_eq!(
+            vm.rundown().tree().command(ids[2]).auto_loop(),
+            Some((true, 9))
+        );
     }
 
     #[test]
