@@ -16,7 +16,8 @@
 //! | `ConfigStore` | [`OpsConfig`] (the shell's settings, written to the database) |
 //! | `Devices` | [`ShellDevices`], over `caspar_core::DeviceManager` and the Library tables |
 //! | `TriggerBankSource` | [`ShellBanks`], over `caspar_rundown::TriggerBanks` |
-//! | `MissingMedia`, `Sheets` | off until the rundown markers and Sheets are hosted |
+//! | `MissingMedia` | [`ReadinessScan`](crate::host::missing_media::ReadinessScan): the rundown's own scan of the active tab |
+//! | `Sheets` | off until Sheets is hosted |
 //!
 //! Menu commands: Edit > Find and Replace, File > Rundown Versions, Rundown >
 //! Arm Time Triggers and Check Before Going Live, View > Simple Mode and
@@ -36,8 +37,8 @@ use caspar_core::events::Event;
 use caspar_core::{DeviceManagerEvent, Subscription};
 use caspar_ops::deps::{
     CommandKind, ConfigStore, DeviceInfo, Devices, GroupData, ItemData, ItemId as OpsId,
-    LibraryEntry, MissingMedia, OpsEvent, PlayoutType, Rundown as OpsRundown, SheetConnection,
-    Sheets, SheetsProject, TriggerBankSource,
+    LibraryEntry, OpsEvent, PlayoutType, Rundown as OpsRundown, SheetConnection, Sheets,
+    SheetsProject, TriggerBankSource,
 };
 use caspar_ops::media_info_client::MediaInfoClient;
 use caspar_ops::rundown_versions::{RundownVersions, NOT_SAVED};
@@ -54,6 +55,7 @@ use chrono::{DateTime, Local};
 use eframe::egui;
 
 use crate::config::Config;
+use crate::host::missing_media::ReadinessScan;
 use crate::hosted::HostedPanels;
 use crate::menu::Command;
 use crate::rundown_vm::CoreRundownVm;
@@ -171,19 +173,6 @@ impl Devices for ShellDevices<'_> {
                     .collect()
             })
             .unwrap_or_default()
-    }
-}
-
-/// Missing media is reported by the rundown's own markers; the readiness
-/// check does not ask a second scanner yet.
-pub struct NoMissingMedia;
-
-impl MissingMedia for NoMissingMedia {
-    fn is_enabled(&self) -> bool {
-        false
-    }
-    fn scan(&self, _: &dyn OpsRundown) -> Vec<(OpsId, String)> {
-        Vec::new()
     }
 }
 
@@ -378,6 +367,13 @@ impl OpsRundown for ShellRundown<'_> {
     fn reload(&mut self) {
         self.vm
             .push_shell_command(crate::menu::Command::ReloadRundown);
+    }
+    /// `rundown->checkMissingMedia()` (a watch folder's missing files
+    /// changed): scanned on the next frame ([`crate::host::missing_media`]).
+    fn check_missing_media(&mut self) {
+        if let Some(tab) = self.vm.active_tab() {
+            self.vm.check_missing_media_later(tab);
+        }
     }
     fn is_locked(&self) -> bool {
         self.vm.rundown().is_locked()
@@ -710,11 +706,12 @@ impl OpsHost {
             }
             Command::CheckBeforeGoingLive => {
                 let mut window = ReadinessWindow::default();
+                let missing = ReadinessScan::of(vm, services);
                 let rundown = ShellRundown::new(vm, &mut ops.extras, &mut ops.playout);
                 window.run(
                     Some(&rundown),
                     &ShellDevices(services),
-                    &NoMissingMedia,
+                    &missing,
                     &mut NoSheets,
                     now.timestamp_millis(),
                 );
@@ -770,10 +767,12 @@ impl OpsHost {
                 self.simple.grid.item_selected(Some(item));
             }
             if again {
+                rundown.commit();
+                let missing = ReadinessScan::of(rundown.vm, services);
                 window.run(
                     Some(&rundown),
                     &ShellDevices(services),
-                    &NoMissingMedia,
+                    &missing,
                     &mut NoSheets,
                     now.timestamp_millis(),
                 );

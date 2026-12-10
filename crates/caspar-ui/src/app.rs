@@ -325,6 +325,10 @@ impl CasparApp {
         let result = f(&mut self.files, &mut tabs, store, self.dialogs.as_mut());
         let status = self.files.take_status();
         self.shell.status.extend(status);
+        // `openRundown` ends with `checkMissingMedia()`: scanned next frame.
+        for tab in self.files.take_read() {
+            self.hosted.rundown.model.check_missing_media_later(tab);
+        }
         result
     }
 
