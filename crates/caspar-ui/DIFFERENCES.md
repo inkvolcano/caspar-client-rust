@@ -91,7 +91,7 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   as unset and are not kept. The same host runs every property once the rows
   hold caspar-commands' `Command` (`host/inspector.rs` implements `Inspected`
   for both). The Inspector's Invoke and Update play on the rundown's current
-  row (`HostedPanels::ops_playout`). A new target changes the row's name and media property but
+  row (`HostedPanels::ops_playout`). A new target changes the row's name and media property but <!-- difference: ui/inspector-edits-what-basiccommand-carries-2 -->
 - **The Inspector edits the row's `caspar_commands::Command`**
   (`host/inspector.rs` implements `Inspected` for it, and still for
   `caspar_rundown::BasicCommand`). The Inspector's Invoke and Update play on
