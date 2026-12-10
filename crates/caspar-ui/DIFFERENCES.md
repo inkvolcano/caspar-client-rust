@@ -70,9 +70,7 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
 - **Stored data dropped on a template row is one undo step** ("Edit
   <item>"); the C++ `InspectorUndo` only sees gestures in the Inspector, so
   there the drop is not undoable. The Inspector's Invoke and Update play on
-  the rundown's current row (`HostedPanels::ops_playout`). A new target
-  changes the row's name and media property but not its duration or
-  thumbnail (the Library lookup the row widgets do). <!-- difference: ui/stored-data-drop-template-row-one-undo -->
+  the rundown's current row (`HostedPanels::ops_playout`). <!-- difference: ui/stored-data-drop-template-row-one-undo -->
 - **The rundown's own playout keys, reference images and drops from the
   Library** still say in the status bar that they wait for the part of the
   client that does them (`rundown_vm.rs`). Tabs, split view, the clipboard,
