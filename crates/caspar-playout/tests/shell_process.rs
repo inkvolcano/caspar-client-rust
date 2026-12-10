@@ -4,7 +4,7 @@
 //! `finished` when the program itself dies.
 #![cfg(unix)]
 
-use caspar_playout::control::shell_command::{self, ShellProcess, ShellRun, OUTPUT_GRACE};
+use caspar_playout::control::shell_command::{self, ShellProcess, ShellRun};
 use caspar_playout::control::ControlEffect;
 use caspar_playout::Effect;
 use std::time::{Duration, Instant};
@@ -71,7 +71,7 @@ fn waiting_for_such_a_program_ends_with_the_program() {
     let (effects, left) = shell_command::run(&run(LEAVES_PIPE_OPEN, Some(10)));
     assert!(left.is_none());
     assert!(
-        started.elapsed() < OUTPUT_GRACE + Duration::from_secs(3),
+        started.elapsed() < Duration::from_secs(3),
         "waited {:?} for the grandchild",
         started.elapsed()
     );
