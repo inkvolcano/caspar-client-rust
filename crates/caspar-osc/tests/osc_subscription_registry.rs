@@ -155,6 +155,7 @@ fn the_suffix_starts_at_the_first_slash() {
     assert_eq!(spy.count(), 0);
 }
 
+// difference: osc/subscription-handlers-run-snapshot-subscribers
 #[test]
 fn a_handler_may_unsubscribe_during_dispatch() {
     let registry = registry();
@@ -171,6 +172,7 @@ fn a_handler_may_unsubscribe_during_dispatch() {
     assert_eq!(registry.subscriber_count("/once"), 0);
 }
 
+// difference: osc/subscription-handlers-run-snapshot-subscribers
 #[test]
 fn a_subscription_dropped_by_an_earlier_handler_is_not_called() {
     // A /control handler that deletes another rundown item: that item's

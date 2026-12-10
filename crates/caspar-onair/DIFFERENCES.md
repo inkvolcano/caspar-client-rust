@@ -157,7 +157,7 @@ timers. See `src/lib.rs` for how the pieces map.
   whose time came while the layer named another file (the clip before, until this file's name
   arrives in the same batch) is not of an earlier run of this file and moves the chain as in
   the original. `tests/autoplay_handover.rs` pins it; `tests/timeline_oracle.rs` excuses a
-  case that parts from the original after such a report, and only then.
+  case that parts from the original after such a report, and only then. <!-- difference: onair/report-earlier-run-does-not-move -->
 
 ## The oracle
 
@@ -173,7 +173,7 @@ the same scenarios on the engine with a counted clock. It needs only
   replaced by another file on the same layer is neither flagged nor cleared by its own clip. The
   engine counts a time only while the layer's last name message names the item's file
   (`osc::names_file`, the same rule the movie's progress and autoplay use), and another file taking
-  the layer clears the row's FROZEN state.
+  the layer clears the row's FROZEN state. <!-- difference: onair/frozen-clips-follow-item-s-own-2 -->
 
 - **The frame rate is the server's fraction.** `RundownMovieWidget::fpsSubscriptionReceived` reads
   only the first value of `/channel/N/framerate`, which a 2.x server sends as

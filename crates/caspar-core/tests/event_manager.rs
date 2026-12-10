@@ -222,6 +222,7 @@ fn the_inspector_target_has_moved_by_the_time_the_event_is_heard() {
     assert_eq!(em.inspector_target_generation(), 1);
 }
 
+// difference: core/signals-queued-not-called
 #[test]
 fn events_are_heard_in_the_order_they_were_fired() {
     let em = EventManager::new();
@@ -323,6 +324,7 @@ fn a_new_item_of_each_type_has_the_label_the_original_gives_it() {
     assert!(spy.is_empty());
 }
 
+// difference: core/rundown-item-type-focusgateway-cannot-added
 #[test]
 fn every_item_type_but_the_focus_gateway_can_be_added_by_type() {
     let all: BTreeSet<&str> = include_str!("golden/rundown_types.golden")

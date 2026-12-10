@@ -1005,6 +1005,7 @@ const GOLDEN_CASES: usize = 60;
 // difference: onair/movie-osc-followed-from-open
 // difference: onair/autoplay-flags-written-after-handler
 // difference: onair/slot-runs-to-end-before-next-timer
+// difference: onair/report-earlier-run-does-not-move
 #[test]
 fn golden_timelines_match_the_original() {
     let cases = parse_cases(&std::fs::read_to_string(golden("timeline.cases")).unwrap());

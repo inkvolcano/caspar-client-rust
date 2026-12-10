@@ -142,16 +142,20 @@ fn check(name: &str, keep: i32, fatal: bool) {
     );
 }
 
+// difference: log/retention-nothing-pruned-until-logdays-setting
 #[test]
 fn keep_days_unknown_prunes_nothing() {
     check("keep0.txt", 0, false);
 }
 
+// difference: log/line-format-yyyy-mm-dd-hh
+// difference: log/retention-nothing-pruned-until-logdays-setting
 #[test]
 fn keep_thirty_days() {
     check("keep30.txt", 30, false);
 }
 
+// difference: log/qfatal-caspar-log-fatal-writes-f
 #[test]
 fn fatal_line() {
     check("fatal.txt", 0, true);
