@@ -164,8 +164,10 @@ pub fn encode(value: &Value) -> (RegType, Vec<u8>) {
 }
 
 fn units(data: &[u8]) -> Vec<u16> {
-    data.chunks_exact(2)
-        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+    data.as_chunks::<2>()
+        .0
+        .iter()
+        .map(|c| u16::from_le_bytes(*c))
         .collect()
 }
 
