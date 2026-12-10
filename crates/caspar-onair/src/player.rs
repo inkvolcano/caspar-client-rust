@@ -799,6 +799,9 @@ impl Playout {
                     channel,
                     videolayer,
                 })),
+                Output::DurationChanged { duration } => {
+                    events.push(Event::Rundown(Effect::DurationChanged { duration }))
+                }
                 Output::TimerFailed { item, message } => events.push(Event::Fault {
                     item: Some(item),
                     message,
@@ -812,7 +815,10 @@ impl Playout {
 /// The row an output is about, if it names one.
 fn output_item(output: &Output<ItemId>) -> Option<ItemId> {
     match output {
-        Output::Send { .. } | Output::AutoLoopCountdown(_) | Output::ChannelCleared { .. } => None,
+        Output::Send { .. }
+        | Output::AutoLoopCountdown(_)
+        | Output::ChannelCleared { .. }
+        | Output::DurationChanged { .. } => None,
         Output::AutoPlay { item, .. }
         | Output::GroupPlay { item }
         | Output::MarkUsed { item }

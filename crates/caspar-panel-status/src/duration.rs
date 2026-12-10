@@ -269,48 +269,56 @@ pub fn block_layout(width: f32, height: f32) -> egui::Rect {
 }
 
 /// `horizontalLayout` across a `width` px row: (x, width) of the zero label,
-/// the bar and the duration label. When the labels' and the bar's minimums
-/// do not fit, `qGeomCalc` takes the room from the biggest first, so the
-/// three end up the same width (at the 200 px minimum: 54, 53 and 53).
+/// the bar and the duration label, with the fixed 20 px spacers either side
+/// of the bar. When the five items' minimums do not fit, `qGeomCalc` takes
+/// the room from the biggest first, so the labels and the bar end up the
+/// same width (at the 200 px minimum: 54, 53 and 53).
 pub fn row_layout(width: f32, zero: f32, total: f32) -> [(f32, f32); 3] {
-    let room = (width - 2.0 * BAR_SPACER).max(0.0);
-    let mins = [zero, BAR_MIN_WIDTH, total];
-    let sizes: [f32; 3] = if mins.iter().sum::<f32>() <= room {
-        [zero, room - zero - total, total]
+    let mins = [zero, BAR_SPACER, BAR_MIN_WIDTH, BAR_SPACER, total].map(|m| m as i32);
+    let space = width.max(0.0) as i32;
+    let sizes: [i32; 5] = if mins.iter().sum::<i32>() <= space {
+        let bar = space - mins[0] - mins[1] - mins[3] - mins[4];
+        [mins[0], mins[1], bar, mins[3], mins[4]]
     } else {
-        // The level h with min(m, h) summed over the three equal to room,
-        // then whole pixels, the remainder going to the first items.
-        let mut sorted = mins;
-        sorted.sort_by(f32::total_cmp);
-        let mut level = room / 3.0;
-        let mut rest = room;
-        for (i, m) in sorted.iter().enumerate() {
-            let share = rest / (3 - i) as f32;
-            if *m <= share {
-                rest -= m;
-            } else {
-                level = share;
-                break;
-            }
-        }
-        let mut sizes = mins.map(|m| m.min(level).floor());
-        let mut left = (room - sizes.iter().sum::<f32>()).round() as usize;
-        for size in sizes.iter_mut() {
-            if left == 0 {
-                break;
-            }
-            if *size >= level.floor() {
-                *size += 1.0;
-                left -= 1;
-            }
-        }
-        sizes
+        squeeze(&mins, space)
     };
+    let x = |i: usize| sizes[..i].iter().sum::<i32>() as f32;
     [
-        (0.0, sizes[0]),
-        (sizes[0] + BAR_SPACER, sizes[1]),
-        (sizes[0] + BAR_SPACER + sizes[1] + BAR_SPACER, sizes[2]),
+        (x(0), sizes[0] as f32),
+        (x(2), sizes[2] as f32),
+        (x(4), sizes[4] as f32),
     ]
+}
+
+/// Qt's `qGeomCalc` when `space` is under the items' minimums (no spacing):
+/// every item is cut to a common `maxval`, and the pixels that leaves over
+/// are taken one at a time from the items, spread across the whole chain.
+fn squeeze<const N: usize>(mins: &[i32; N], space: i32) -> [i32; N] {
+    let n = N as i32;
+    let mut list = *mins;
+    list.sort_unstable();
+    let (mut sum, mut idx, mut used, mut current) = (0, 0usize, 0, 0);
+    while idx < N && used < space {
+        current = list[idx];
+        used = sum + current * (n - idx as i32);
+        sum += current;
+        idx += 1;
+    }
+    let idx = idx as i32 - 1;
+    let deficit = used - space;
+    let items = n - idx;
+    let maxval = current - deficit / items;
+    let remainder = deficit % items;
+    let mut rest = 0;
+    mins.map(|min| {
+        let mut maxv = maxval;
+        rest += remainder;
+        if rest >= items {
+            maxv -= 1;
+            rest -= items;
+        }
+        min.min(maxv)
+    })
 }
 
 /// `frameDuration`'s fixed size.
@@ -422,6 +430,8 @@ mod tests {
         // px wide (190 high: the frame's top at 25).
         for (width, zero, total) in [
             (200.0, (0.0, 54.0), (147.0, 53.0)),
+            // qGeomCalc's remainder: the pixel comes off the bar.
+            (201.0, (0.0, 54.0), (147.0, 54.0)),
             (300.0, (0.0, 70.0), (230.0, 70.0)),
             (460.0, (4.0, 70.0), (385.0, 70.0)),
             (640.0, (95.0, 70.0), (476.0, 70.0)),

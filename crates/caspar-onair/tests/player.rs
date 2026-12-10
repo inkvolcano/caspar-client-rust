@@ -1667,4 +1667,45 @@ fn stopping_a_shell_command_kills_its_program_only_while_it_runs() {
     assert_eq!(kills(&mut playout), 1);
     playout.set_shell_running(s, false);
     assert_eq!(kills(&mut playout), 0);
+/// `RundownGroupWidget::executeCommand`: a group with a duration played
+/// from the rundown starts the Duration (iNews) panel's count; its Stop
+/// resets it, and every clear resets it, duration or not. A group without
+/// a duration never starts it and its Stop leaves the count alone.
+#[test]
+fn a_group_drives_the_duration_panel_on_play_stop_and_clear() {
+    fn durations(stage: &mut Stage) -> Vec<i32> {
+        std::mem::take(&mut stage.other)
+            .into_iter()
+            .filter_map(|(_, event)| match event {
+                Event::Rundown(Effect::DurationChanged { duration }) => Some(duration),
+                _ => None,
+            })
+            .collect()
+    }
+    let mut stage = Stage::new(FakeEnv::new());
+    let timed = stage.add(None, group("Story", |_, item| item.duration = 90_000));
+    stage.add(Some(timed), movie("a", |_| {}));
+    let plain = stage.add(None, group("Plain", |_, _| {}));
+    stage.add(Some(plain), movie("a", |_| {}));
+
+    stage.press(PlayoutType::Play, timed);
+    assert_eq!(durations(&mut stage), [90_000]);
+    stage.press(PlayoutType::PlayNow, timed);
+    assert_eq!(durations(&mut stage), [90_000]);
+    stage.press(PlayoutType::Stop, timed);
+    assert_eq!(durations(&mut stage), [0]);
+    for clear in [
+        PlayoutType::Clear,
+        PlayoutType::ClearVideoLayer,
+        PlayoutType::ClearChannel,
+    ] {
+        stage.press(clear, timed);
+        assert_eq!(durations(&mut stage), [0], "{clear:?}");
+        stage.press(clear, plain);
+        assert_eq!(durations(&mut stage), [0], "{clear:?} without a duration");
+    }
+
+    stage.press(PlayoutType::Play, plain);
+    stage.press(PlayoutType::Stop, plain);
+    assert_eq!(durations(&mut stage), Vec::<i32>::new());
 }
