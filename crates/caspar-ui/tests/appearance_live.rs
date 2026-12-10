@@ -21,6 +21,11 @@
 //!
 //! Set `APPEARANCE_LIVE_REPORT=1` to print every difference found.
 
+#![allow(
+    clippy::disallowed_methods,
+    reason = "tests and examples may wait for threads, servers and clocks"
+)]
+
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 

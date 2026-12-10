@@ -1945,9 +1945,12 @@ impl CasparApp {
             return;
         };
         let paste = ctx.input(|i| {
-            i.events.iter().find_map(|e| match e {
-                egui::Event::Paste(text) => Some(text.clone()),
-                _ => None,
+            i.events.iter().find_map(|e| {
+                if let egui::Event::Paste(text) = e {
+                    Some(text.clone())
+                } else {
+                    None
+                }
             })
         });
         // Only on Wayland, where the window's seat is the one source every

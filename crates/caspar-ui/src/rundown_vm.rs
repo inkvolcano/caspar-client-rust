@@ -3466,6 +3466,10 @@ mod tests {
         child
     }
 
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "test: the Qt clipboard tool exits at once"
+    )]
     fn qt_gets(tool: &std::path::Path) -> String {
         let out = std::process::Command::new(tool)
             .arg("get")
@@ -3478,6 +3482,10 @@ mod tests {
     /// paste in this one, and rows copied here paste there, through the real
     /// system clipboard. `xvfb-run` with `CASPAR_QT_CLIPBOARD` set to the
     /// tool from `oracle/clipboard/build.sh` (the `clipboard` CI job).
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "test: the Qt clipboard tool exits at once"
+    )]
     #[test]
     fn rows_cross_the_system_clipboard_to_qt_and_back() {
         let _one_at_a_time = SYSTEM_CLIPBOARD.lock();
