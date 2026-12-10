@@ -324,14 +324,28 @@ fn modal_titles() -> Vec<String> {
         .collect()
 }
 
-/// Open message boxes (`Role::AlertDialog`, or `Role::Dialog` for the
-/// window's own boxes: title, then text) as `title | text`.
+/// Open message boxes (`Role::AlertDialog`, or a `Role::Dialog` of its own:
+/// title, then text) as `title | text`. A dialog drawn inside a titled
+/// window (Settings) is that window's, found by its title.
 fn message_boxes(op: &Operator) -> Vec<String> {
+    let main = op
+        .harness
+        .state()
+        .window_title()
+        .unwrap_or_default()
+        .to_string();
     op.harness
-        .query_all(
-            egui_kittest::kittest::By::new()
-                .predicate(|n| matches!(n.role(), Role::Dialog | Role::AlertDialog)),
-        )
+        .query_all(egui_kittest::kittest::By::new().predicate(|n| {
+            let mut parent = n.parent();
+            while let Some(p) = parent {
+                let label = p.label().unwrap_or_default();
+                if p.role() == Role::Window && !label.is_empty() && label != main {
+                    return false;
+                }
+                parent = p.parent();
+            }
+            matches!(n.role(), Role::AlertDialog | Role::Dialog)
+        }))
         .map(|d| {
             fn labels(n: egui_kittest::kittest::AccessKitNode<'_>, out: &mut Vec<String>) {
                 for c in n.children() {
