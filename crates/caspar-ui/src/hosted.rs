@@ -166,7 +166,10 @@ impl HostedPanels {
             Some(services) => Library::over(services),
             None => Library::Mock(LibraryPanel::new(MockViewModel::new())),
         };
-        let rundown = RundownPanel::new(CoreRundownVm::default());
+        let mut rundown = RundownPanel::new(CoreRundownVm::default());
+        // `RundownTreeBaseWidget`: the stack's limit is `UndoHistoryLimit`.
+        let limit = crate::host::undo::limit_from_config(config);
+        rundown.model.edit(|r| r.set_undo_limit(limit));
         let activity = ActivityPanel::new(ActivitySettings::from_config(
             config.get("ShowChannelHeaders"),
             config.get("ShowNoActivity"),
@@ -372,6 +375,8 @@ impl HostedPanels {
         let time = clock_text(now);
         let mut status = Vec::new();
         self.library.pump(services);
+        let (channel, videolayer) = self.library.drop_target();
+        self.rundown.model.set_library_drop(channel, videolayer);
         self.media.pump(&self.rundown.model);
         let messages = self.rundown.model.take_messages();
         self.play(services);

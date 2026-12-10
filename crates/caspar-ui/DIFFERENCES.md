@@ -128,7 +128,10 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
 - Edit > Undo/Redo, Rundown > Copy/Paste Item Properties and View > Compact
   View (work item 94) also run on the hosted rundown directly. Undo and Redo
   act on its own stack; the original's `QUndoGroup` follows whichever tab is
-  active, which is the same while the shell hosts one rundown. The rundown's
+  active, which is the same while the shell hosts one rundown. The two entries
+  are enabled and labelled ("Undo Move Up") from that stack each frame
+  (`host/undo.rs`), and an Inspector edit in progress is recorded before
+  Undo, Redo or the Edit menu opening, as `InspectorUndo` does. The rundown's
   own Compact View sets the menu's check, as `compactView(CompactViewEvent)`
   does.
 
@@ -191,6 +194,19 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
 - **Server start and stop are offered only for the real client's servers.**
   Without a database (the examples), the Server Status panel gets no process
   control, so pretend servers never start anything on this machine.
+
+## Drag and drop (`src/host/drag_drop.rs`)
+
+- **Several Library rows dropped on the upper half of a row keep their
+  order.** `insertRundownItem` placed each one at the anchor's row with paste
+  offset 0 after making the previous one current, so they landed reversed.
+  Every other place already kept the order.
+- **A linked clone moved by dragging stays linked.** `dropMimeData` pasted
+  the moved rows without `preserveCloneLinks`, which cleared their clone
+  group ids; a move is not a copy, so the port keeps them.
+- **A drop and the rows it takes from the same rundown are one undo step**
+  ("Drag & Drop"), as in the original. A drop from another rundown is one step
+  in each of the two rundowns, since each has its own history.
 
 ## Menu enabling, Export As-Run Log, sheet cache and relay (`src/host/main_menu.rs`, `src/host/as_run_export.rs`, `src/host/sheets.rs`)
 

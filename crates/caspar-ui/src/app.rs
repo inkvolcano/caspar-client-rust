@@ -78,6 +78,9 @@ pub struct CasparApp {
     /// Menu entries switched on or off since the menus were built
     /// (`QAction::setEnabled`).
     menu_enabled: BTreeMap<Command, bool>,
+    /// Menu entries whose text changed since the menus were built
+    /// (`QAction::setText`): Undo and Redo name their step.
+    menu_labels: BTreeMap<Command, String>,
     /// Panels that panicked, shown as errors while playout carries on
     /// ([`crate::panel_guard`]).
     guard: crate::panel_guard::PanelGuard,
@@ -203,6 +206,7 @@ impl CasparApp {
             startup: options.startup,
             notices,
             menu_enabled: BTreeMap::new(),
+            menu_labels: BTreeMap::new(),
             guard: crate::panel_guard::PanelGuard::new(),
             selection_menu: Default::default(),
             as_run_export: Default::default(),
@@ -344,6 +348,12 @@ impl CasparApp {
                 WindowEvent::MenuEnabled(command, enabled) => {
                     self.set_menu_enabled(command, enabled);
                 }
+                WindowEvent::UndoLimit(limit) => {
+                    self.hosted
+                        .rundown
+                        .model
+                        .edit(|r| crate::host::undo::set_limit(r, limit));
+                }
             }
         }
     }
@@ -362,6 +372,7 @@ impl CasparApp {
     /// (`otherMenu` `aboutToShow`; egui draws the menu every frame it is
     /// open, so it is read every frame).
     fn follow_menus(&mut self) {
+        self.follow_undo();
         let rundown = self.hosted.rundown.model.rundown();
         let events = self.selection_menu.follow(
             rundown.current().is_some(),
@@ -375,6 +386,16 @@ impl CasparApp {
         }
         let bypass = self.hosted.sheets.bypass_menu_enabled();
         self.set_menu_enabled(Command::SheetCacheBypass, bypass);
+    }
+
+    /// Edit > Undo and Redo follow the active rundown's stack, as the
+    /// actions `QUndoGroup::createUndoAction` / `createRedoAction` made do.
+    fn follow_undo(&mut self) {
+        let state = crate::host::undo::menu_state(self.hosted.rundown.model.rundown().undo_stack());
+        for (command, enabled, label) in state {
+            self.set_menu_enabled(command, enabled);
+            self.menu_labels.insert(command, label);
+        }
     }
 
     /// The repository rundowns' downloads and changes, and the menu entries
@@ -491,6 +512,15 @@ impl CasparApp {
     /// the focused field, the shortcut map, the window's filter, the widget.
     /// Keys a shortcut took are removed, so no widget sees them as well.
     fn handle_keys(&mut self, ctx: &egui::Context) {
+        // `InspectorUndo`'s `ShortcutOverride` filter: Ctrl+Z / Ctrl+Y first
+        // records the Inspector edit in progress. Then Undo and Redo are
+        // switched as the stack is now (the panels may have changed it after
+        // the last frame's menus), so the shortcut finds its action enabled
+        // as Qt's does once `canUndoChanged` has run.
+        if caspar_panel_inspector::undo::is_undo_or_redo(ctx) {
+            crate::host::undo::commit_inspector_edit(&mut self.hosted.rundown.model);
+        }
+        self.follow_undo();
         let focused = ctx.input(|i| i.focused);
         if self.had_focus && !focused {
             let effects = self.keyboard.focus_lost();
@@ -665,7 +695,13 @@ impl CasparApp {
                                     .map(|s| s.to_portable()),
                             ),
                         },
-                        None => (label.to_string(), None),
+                        None => (
+                            self.menu_labels
+                                .get(command)
+                                .cloned()
+                                .unwrap_or_else(|| label.to_string()),
+                            None,
+                        ),
                     };
                     let mut button = if *checkable {
                         let mark = if self.shell.is_checked(*command) {
@@ -702,6 +738,20 @@ impl CasparApp {
             for menu in &menus {
                 ui.menu_button(menu.title, |ui| {
                     ui.set_min_width(220.0);
+                    // `editMenu` `aboutToShow` -> `InspectorUndo::commit`:
+                    // the Undo the menu offers is the edit in progress.
+                    if menu.entries.iter().any(|e| {
+                        matches!(
+                            e,
+                            Entry::Action {
+                                command: Command::Undo,
+                                ..
+                            }
+                        )
+                    }) {
+                        crate::host::undo::about_to_show_edit_menu(&mut self.hosted.rundown.model);
+                        self.follow_undo();
+                    }
                     self.menu_entries(ui, &menu.entries, &mut fired);
                 });
             }
