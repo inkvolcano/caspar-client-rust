@@ -39,7 +39,7 @@ impl Default for HtmlCommand {
             trigger_on_next: false,
             url: String::new(),
             transition: "CUT".into(),
-            transition_duration: 1,
+            transition_duration: 0,
             tween: "Linear".into(),
             direction: "RIGHT".into(),
             freeze_on_load: false,
@@ -211,15 +211,15 @@ mod tests {
         let mut h = page();
         assert_eq!(
             lines(&h.execute(PlayoutType::PlayNow, &ctx(&t)))[0],
-            "main: PLAY 1-10 [HTML] \"http://x/\" CUT 1 Linear RIGHT"
+            "main: PLAY 1-10 [HTML] \"http://x/\" CUT 0 Linear RIGHT"
         );
         assert_eq!(
             lines(&h.execute(PlayoutType::Load, &ctx(&t)))[0],
-            "main: LOADBG 1-10 [HTML] \"http://x/\" CUT 1 Linear RIGHT "
+            "main: LOADBG 1-10 [HTML] \"http://x/\" CUT 0 Linear RIGHT "
         );
         assert_eq!(
             lines(&h.execute(PlayoutType::Preview, &ctx(&t))),
-            ["main: LOAD 2-10 [HTML] \"http://x/\" CUT 1 Linear RIGHT "]
+            ["main: LOAD 2-10 [HTML] \"http://x/\" CUT 0 Linear RIGHT "]
         );
     }
 

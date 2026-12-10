@@ -85,6 +85,12 @@ impl PlayoutSource for TestCommand {
     fn play_item(item: &Item<Self>) -> Option<PlayItem> {
         item.command.play.clone()
     }
+
+    fn invoke_executed(&mut self) {
+        if let Some(PlayItem::Template(template)) = &mut self.play {
+            template.command.take_pending_invoke_override();
+        }
+    }
 }
 
 pub const SERVER: &str = "main";

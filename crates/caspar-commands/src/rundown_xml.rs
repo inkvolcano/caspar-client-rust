@@ -79,6 +79,9 @@ impl ItemData {
             item.device_name = pt.get_str("devicename", "");
             item.label = pt.get_str("label", "");
             item.name = pt.get_str("name", "");
+            // The widget is built from the library model before anything is
+            // read, and its constructor names the command after the model.
+            item.command.set_media_name(&item.name);
         }
         item.command.read_properties(pt)?;
         // Reading is not an edit: nobody has listened yet.
