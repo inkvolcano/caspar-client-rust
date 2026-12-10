@@ -56,7 +56,9 @@ Entries, order, separators and wording match `setupMenus` (see also docs/strings
 `QKeySequence::Find` (`showSearch`) took the key in the window's shortcut map, which then answered
 "ShowSearch: waits for the part of the client that does it"; the rundown's search field never saw it.
 **FIXED**: the window focuses `caspar_panel_rundown::panel::search_field_id()`. The search bar is always
-shown in the Rust panel (caspar-panel-rundown DIFFERENCES.md), so Esc only leaves the field.
+shown in the Rust panel (caspar-panel-rundown DIFFERENCES.md) and, as in the original, its Esc
+(`hideSearch`, a window shortcut) is live wherever the focus is in the main window; with the panic
+double-Esc on, Esc there is ambiguous and does nothing (`ui/panic-double-esc-esc-does-nothing`).
 
 ## Clipboard (copy/paste between tabs and between the two clients)
 

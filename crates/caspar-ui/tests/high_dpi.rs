@@ -29,7 +29,9 @@ fn texts_at(pixels_per_point: f32) -> BTreeMap<String, Vec<(Rect, bool)>> {
     );
     let mut frame = eframe::Frame::_new_kittest();
     let mut texts = BTreeMap::new();
-    for _ in 0..4 {
+    // Enough frames for the layout to settle: the first frame re-plans the
+    // dock for the real height and the side columns fit their panels after.
+    for _ in 0..8 {
         let mut input = RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, WINDOW)),
             ..Default::default()
@@ -57,8 +59,10 @@ fn texts_at(pixels_per_point: f32) -> BTreeMap<String, Vec<(Rect, bool)>> {
 /// hide it at another, as rows drift by up to [`DRIFT`] points.
 const EDGE: f32 = DRIFT + 1.0;
 
-/// The most a text may move between scales (see the test).
-const DRIFT: f32 = 5.0;
+/// The most a text may move between scales (see the test). Once the layout
+/// has settled, the Server Status rows sit 3.3-3.6 points lower at 150 %
+/// than at 100 % (five device pixels of rounding through the panels above).
+const DRIFT: f32 = 4.0;
 
 /// Whether a text is well inside its clip ([`EDGE`]): every place it was
 /// drawn.
@@ -150,10 +154,9 @@ fn the_window_lays_out_the_same_at_100_150_and_200_percent() {
             worst.0
         );
         // Every row snaps to whole device pixels on its own, so the further
-        // down a panel a text sits, the more it can drift. The column also
-        // sizes the Server Status to what it drew (as Qt follows its size
-        // hint), a few points more at 150%, and the panels under it move
-        // with it: up to 4.7 points for the Inspector's Label at 150%.
+        // down a panel a text sits, the more it can drift. The Server Status
+        // and Activity panels are sized to what they drew, so the panels
+        // under them move with their rounding too.
         assert!(
             worst.0 <= DRIFT,
             "{scale}: {:?} moved {} points",
