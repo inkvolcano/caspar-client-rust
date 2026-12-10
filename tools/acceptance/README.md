@@ -98,6 +98,13 @@ dbus-run-session -- tools/acceptance/with_atspi.sh /usr/bin/python3.12 tools/acc
     --cpp ../casparcg-client/build/Shell/casparcg-client --rust target/release/caspar-client
 ```
 
+Build the C++ client with nick's decided fixes (`oracle/decided_fixes/apply.py`,
+or the shared `cpp-decided-fixes` copy) first: every status line is then
+compared as it is, FROZEN alarms included. For a C++ build without them, add
+`--cpp-without-decided-fixes`: the C++ client's FROZEN lines (known issue 72,
+an alarm on a clip that ended) are then read as cleared, on the C++ side
+only, so a Rust FROZEN line is always compared.
+
 About four minutes. `--phases cpp,rust` leaves out Put Back; the AMCP report
 for a script other than `show-day.txt` goes to `<out>/acceptance.md`, not
 `docs/acceptance.md`. pyatspi is built for the system Python (3.12 on Ubuntu

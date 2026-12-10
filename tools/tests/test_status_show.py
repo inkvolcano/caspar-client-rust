@@ -49,6 +49,21 @@ class Excused(unittest.TestCase):
         cpp = [("", 3.0), (None, 0.2), ("FROZEN: Go on Venue channel 2 has not moved for three seconds", None)]
         self.assertEqual(surfaces.without_excused(cpp), [("", 3.0), (None, None)])
 
+    def test_frozen_lines_are_compared_unless_the_cpp_build_is_unpatched(self):
+        cpp = [("FROZEN: Open bumper on Venue channel 1 has not moved for three seconds", 2.5), (None, None)]
+        rust = [(None, None)]
+        self.assertEqual(surfaces.compare_status(cpp, rust), (False, []))
+        self.assertEqual(surfaces.compare_status(cpp, rust, unpatched_cpp=True), (True, ["C++ known issue 72"]))
+
+    def test_a_rust_frozen_line_is_never_excused(self):
+        # A false Rust alarm on a clip still playing must fail the step.
+        cpp = [("Playing Go", 3.0), (None, None)]
+        rust = [("FROZEN: Go on Venue channel 2 has not moved for three seconds", 8.0), (None, None)]
+        self.assertFalse(surfaces.compare_status(cpp, rust)[0])
+        self.assertFalse(surfaces.compare_status(cpp, rust, unpatched_cpp=True)[0])
+        # Nor is a C++ alarm the Rust client misses when the C++ build is patched.
+        self.assertFalse(surfaces.compare_status(rust, cpp)[0])
+
     def test_other_messages_are_not_excused(self):
         self.assertFalse(surfaces.excused("Channel 1 is locked on Venue"))
         self.assertFalse(surfaces.excused(None))
