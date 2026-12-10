@@ -66,6 +66,7 @@ impl Default for WatchFolderPoller {
 }
 
 impl WatchFolderPoller {
+    /// A poller whose timer starts on its first frame.
     pub fn new() -> Self {
         WatchFolderPoller {
             folders: WatchFolders::new(),
