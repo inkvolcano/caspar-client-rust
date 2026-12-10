@@ -290,14 +290,17 @@ Data format: key=value,key2={COLUMN} \u{2014} sent to the template as componentD
             .size(10.0)
             .color(Color32::from_rgba_unmultiplied(170, 170, 170, 200)),
         );
-        ui.horizontal(|ui| {
-            if ui.button("Save").clicked() {
-                result = Some(DialogResult::Saved(self.actions.clone()));
-            }
-            if ui.button("Cancel").clicked() {
-                result = Some(DialogResult::Cancelled);
-            }
-        });
+        // QDialogButtonBox(Save | Cancel), in the platform's order. Save is
+        // the default (first accept button); Esc cancels. Keys go to the
+        // Edit Action dialog while it is open.
+        use caspar_common::button_box::{ButtonBoxSpec, StandardButton};
+        let spec = ButtonBoxSpec::new(&[StandardButton::Save, StandardButton::Cancel]);
+        let r = caspar_common::dialog::ButtonBox::new(&spec).keys(self.form.is_none()).show(ui);
+        if r.accepted {
+            result = Some(DialogResult::Saved(self.actions.clone()));
+        } else if r.rejected {
+            result = Some(DialogResult::Cancelled);
+        }
         result
     }
 
@@ -405,14 +408,13 @@ Data format: key=value,key2={COLUMN} \u{2014} sent to the template as componentD
                             });
                         ui.end_row();
                     });
-                ui.horizontal(|ui| {
-                    if ui.button("OK").clicked() {
-                        accept = true;
-                    }
-                    if ui.button("Cancel").clicked() {
-                        cancel = true;
-                    }
-                });
+                // QDialogButtonBox(Ok | Cancel); the label field has focus,
+                // so Enter presses OK. Esc cancels.
+                use caspar_common::button_box::{ButtonBoxSpec, StandardButton};
+                let spec = ButtonBoxSpec::new(&[StandardButton::Ok, StandardButton::Cancel]);
+                let r = caspar_common::dialog::ButtonBox::new(&spec).field_first(true).show(ui);
+                accept |= r.accepted;
+                cancel |= r.rejected;
             });
         if accept {
             self.accept_form();

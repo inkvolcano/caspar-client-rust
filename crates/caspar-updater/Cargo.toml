@@ -11,7 +11,7 @@ description = "Client updates, CasparCG Server downloads and process control, te
 default = []
 # The egui dialogs over the logic. Off by default so the logic builds and tests
 # without a window system.
-ui = ["dep:egui"]
+ui = ["dep:egui", "caspar-common/egui"]
 
 [dependencies]
 caspar-common = { path = "../caspar-common" }

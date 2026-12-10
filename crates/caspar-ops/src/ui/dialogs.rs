@@ -2,6 +2,8 @@
 //! windows over [`FindReplace`], [`Readiness`] and [`RundownVersions`].
 
 use chrono::NaiveDateTime;
+use caspar_common::button_box::{ButtonBoxSpec, ButtonRole, FixedRow, MessageSpec, StandardButton};
+use caspar_common::dialog::{ButtonBox, MessageBox};
 use egui::{Color32, Context, RichText, Ui};
 
 use crate::find_replace::{FindReplace, KIND_BOXES};
@@ -241,31 +243,34 @@ impl FindReplaceWindow {
             .show(ctx, |ui| {
                 let m = &mut self.model;
                 let mut changed = false;
-                // QDialogButtonBox: Show, Find All, Replace All, then Close.
-                button_row(ui, "fr-buttons", |ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button("Close").clicked() {
-                            close = true;
-                        }
-                        if ui
-                            .add_enabled(m.can_replace, egui::Button::new("Replace All"))
-                            .clicked()
-                        {
-                            m.replace_all(rundowns, on_screen, events);
-                            self.selected = None;
-                        }
-                        if ui.button("Find All").clicked() {
-                            m.find_all(rundowns, on_screen);
-                            self.selected = None;
-                        }
-                        if ui
-                            .add_enabled(self.selected.is_some(), egui::Button::new("Show"))
-                            .clicked()
-                        {
-                            show = self.selected.and_then(|i| m.target_of_row(i));
-                        }
-                    });
+                // QDialogButtonBox: Show, Find All, Replace All (action role)
+                // and Close, in the platform's order; Find All is the default
+                // (setDefault), so Enter in a field finds. Esc closes.
+                let mut spec = ButtonBoxSpec::new(&[StandardButton::Close]);
+                let b_show = spec.add_button("Show", ButtonRole::Action);
+                let b_find = spec.add_button("Find All", ButtonRole::Action);
+                let b_replace = spec.add_button("Replace All", ButtonRole::Action);
+                let spec = spec.with_default(b_find);
+                let keys = caspar_common::dialog::window_is_active(ui, egui::Id::unique("find-replace"));
+                let r = button_row(ui, "fr-buttons", |ui| {
+                    ButtonBox::new(&spec)
+                        .enabled(b_replace, m.can_replace)
+                        .enabled(b_show, self.selected.is_some())
+                        .field_first(true)
+                        .keys(keys)
+                        .show(ui)
                 });
+                if r.rejected {
+                    close = true;
+                } else if r.clicked == Some(b_replace) {
+                    m.replace_all(rundowns, on_screen, events);
+                    self.selected = None;
+                } else if r.clicked == Some(b_find) {
+                    m.find_all(rundowns, on_screen);
+                    self.selected = None;
+                } else if r.clicked == Some(b_show) {
+                    show = self.selected.and_then(|i| m.target_of_row(i));
+                }
                 // QFormLayout: the fields take the width beside their labels.
                 egui::Grid::new("fr-form").num_columns(2).show(ui, |ui| {
                     ui.label("Find");
@@ -394,30 +399,30 @@ impl ReadinessWindow {
             .default_size([760.0, 420.0])
             .show(ctx, |ui| {
                 let rows = self.model.rows();
-                // Show and Check Again on the left, Close on the right.
-                button_row(ui, "ready-buttons", |ui| {
-                    let can_show = self
-                        .selected
-                        .and_then(|i| rows.get(i))
-                        .is_some_and(|r| r.id >= 0);
-                    if ui
-                        .add_enabled(can_show, egui::Button::new("Show"))
-                        .on_hover_text("Select the item in the rundown")
-                        .clicked()
-                    {
+                // Plain QPushButtons: Show and Check Again on the left, Close
+                // on the right. Show, the first, is the dialog's default; Esc
+                // closes.
+                let can_show = self
+                    .selected
+                    .and_then(|i| rows.get(i))
+                    .is_some_and(|r| r.id >= 0);
+                let row = FixedRow::new().button("Show").button("Check Again").stretch().button("Close");
+                let keys = caspar_common::dialog::window_is_active(ui, egui::Id::unique("readiness"));
+                let r = button_row(ui, "ready-buttons", |ui| {
+                    caspar_common::dialog::fixed_row(ui, &row, &|i| i != 0 || can_show, keys, false)
+                });
+                match r.clicked {
+                    Some(0) => {
                         let id = rows[self.selected.unwrap()].id;
                         show = rundown.and_then(|rd| self.model.item_to_show(id, rd));
                     }
-                    if ui.button("Check Again").clicked() {
+                    Some(1) => {
                         *check_again = true;
                         self.selected = None;
                     }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button("Close").clicked() {
-                            close = true;
-                        }
-                    });
-                });
+                    Some(_) => close = true,
+                    None => close |= r.rejected,
+                }
                 let colour = if self.model.summary_is_ready() {
                     Color32::from_rgb(110, 200, 120)
                 } else {
@@ -483,6 +488,8 @@ pub struct RundownVersionsWindow {
     pub model: RundownVersions,
     confirm: Option<String>,
     warning: Option<String>,
+    confirm_box: Option<MessageBox>,
+    warning_box: Option<MessageBox>,
 }
 
 impl RundownVersionsWindow {
@@ -493,6 +500,8 @@ impl RundownVersionsWindow {
             model,
             confirm: None,
             warning: None,
+            confirm_box: None,
+            warning_box: None,
         }
     }
 
@@ -512,32 +521,28 @@ impl RundownVersionsWindow {
             .open(&mut open)
             .default_size([560.0, 380.0])
             .show(ctx, |ui| {
-                // Open in a New Tab, Put Back..., a stretch, Open Folder, Close.
-                button_row(ui, "versions-buttons", |ui| {
-                    let chosen = self.model.chosen.is_some();
-                    if ui
-                        .add_enabled(chosen, egui::Button::new("Open in a New Tab"))
-                        .on_hover_text("Open this version on its own, to look at it or copy items from it. The rundown is not changed.")
-                        .clicked()
-                    {
-                        self.model.open_chosen(events);
-                    }
-                    if ui
-                        .add_enabled(chosen, egui::Button::new("Put Back..."))
-                        .on_hover_text("Make this version the rundown again. The rundown as it is now is kept as a version first.")
-                        .clicked()
-                    {
-                        self.confirm = self.model.put_back_question();
-                    }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button("Close").clicked() {
-                            close = true;
-                        }
-                        if ui.button("Open Folder").clicked() {
-                            folder = Some(self.model.folder_to_open());
-                        }
-                    });
+                // Plain QPushButtons: Open in a New Tab, Put Back..., a stretch,
+                // Open Folder, Close. Esc closes.
+                let chosen = self.model.chosen.is_some();
+                let row = FixedRow::new()
+                    .button("Open in a New Tab")
+                    .button("Put Back...")
+                    .stretch()
+                    .button("Open Folder")
+                    .button("Close");
+                let keys = self.confirm.is_none()
+                    && self.warning.is_none()
+                    && caspar_common::dialog::window_is_active(ui, egui::Id::unique("rundown-versions"));
+                let r = button_row(ui, "versions-buttons", |ui| {
+                    caspar_common::dialog::fixed_row(ui, &row, &|i| i > 1 || chosen, keys, false)
                 });
+                match r.clicked {
+                    Some(0) => self.model.open_chosen(events),
+                    Some(1) => self.confirm = self.model.put_back_question(),
+                    Some(2) => folder = Some(self.model.folder_to_open()),
+                    Some(_) => close = true,
+                    None => close |= r.rejected,
+                }
                 ui.add(egui::Label::new(&self.model.info).wrap());
                 let height = list_height(ui, 0.0);
                 let rows: Vec<Vec<&str>> = self
@@ -561,22 +566,19 @@ impl RundownVersionsWindow {
             open = false;
         }
         if let Some(question) = self.confirm.clone() {
-            let mut answer = None;
-            egui::Modal::new(egui::Id::unique("versions-put-back")).show(ctx, |ui| {
-                ui.heading("Put Back");
-                ui.label(&question);
-                ui.horizontal(|ui| {
-                    if ui.button("Yes").clicked() {
-                        answer = Some(true);
-                    }
-                    if ui.button("No").clicked() {
-                        answer = Some(false);
-                    }
-                });
+            // QMessageBox::question(Yes | No, No).
+            let shown = self.confirm_box.get_or_insert_with(|| {
+                MessageBox::new(MessageSpec::question(
+                    "Put Back",
+                    question,
+                    &[StandardButton::Yes, StandardButton::No],
+                    Some(StandardButton::No),
+                ))
             });
-            if let Some(yes) = answer {
+            if let Some(answer) = shown.show(ctx, egui::Id::unique("versions-put-back")) {
                 self.confirm = None;
-                if yes {
+                self.confirm_box = None;
+                if answer.is(StandardButton::Yes) {
                     if let Err(w) = self.model.put_back(rundown, config, now, events) {
                         self.warning = Some(w);
                     }
@@ -584,13 +586,13 @@ impl RundownVersionsWindow {
             }
         }
         if let Some(w) = self.warning.clone() {
-            egui::Modal::new(egui::Id::unique("versions-warning")).show(ctx, |ui| {
-                ui.heading("Put Back");
-                ui.label(&w);
-                if ui.button("OK").clicked() {
-                    self.warning = None;
-                }
-            });
+            let shown = self
+                .warning_box
+                .get_or_insert_with(|| MessageBox::new(MessageSpec::warning("Put Back", w)));
+            if shown.show(ctx, egui::Id::unique("versions-warning")).is_some() {
+                self.warning = None;
+                self.warning_box = None;
+            }
         }
         self.open = open;
         folder

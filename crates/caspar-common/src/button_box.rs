@@ -772,6 +772,8 @@ pub struct ButtonBoxSpec {
     pub buttons: Vec<BoxButton>,
     /// The layout.
     pub layout: ButtonLayout,
+    /// A button made the default with `QPushButton::setDefault(true)`.
+    pub default: Option<usize>,
 }
 
 impl ButtonBoxSpec {
@@ -788,6 +790,7 @@ impl ButtonBoxSpec {
         ButtonBoxSpec {
             buttons: sorted.into_iter().map(|b| BoxButton::standard(b, layout)).collect(),
             layout,
+            default: None,
         }
     }
 
@@ -816,7 +819,24 @@ impl ButtonBoxSpec {
     /// The keys when the dialog opens; `field_first` when a field before the
     /// box takes the focus.
     pub fn keys(&self, field_first: bool) -> Keys {
-        keys(&self.buttons, &self.slots(), None, field_first)
+        match self.default {
+            // setDefault(true) leaves the focus where it is.
+            Some(d) => {
+                let k = keys(&self.buttons, &self.slots(), None, field_first);
+                Keys {
+                    default: k.focus.or(Some(d)),
+                    focus: k.focus,
+                    enter: k.focus.or(Some(d)),
+                }
+            }
+            None => keys(&self.buttons, &self.slots(), None, field_first),
+        }
+    }
+
+    /// `button->setDefault(true)`.
+    pub fn with_default(mut self, index: usize) -> Self {
+        self.default = Some(index);
+        self
     }
 }
 
@@ -835,6 +855,8 @@ pub struct FixedRow {
     pub slots: Vec<Slot>,
     /// The texts with their `&` mnemonics.
     pub mnemonics: Vec<String>,
+    /// A button made the default with `setDefault(true)`.
+    pub default: Option<usize>,
 }
 
 impl FixedRow {
@@ -866,9 +888,24 @@ impl FixedRow {
         self
     }
 
-    /// The keys when the dialog opens.
+    /// Makes the last button added the default (`setDefault(true)`).
+    pub fn as_default(mut self) -> Self {
+        self.default = self.buttons.len().checked_sub(1);
+        self
+    }
+
+    /// The keys when the dialog opens. A focused button is the default while
+    /// it has focus; `setDefault` leaves focus where it is.
     pub fn keys(&self, field_first: bool) -> Keys {
-        keys(&self.buttons, &self.slots, None, field_first)
+        let k = keys(&self.buttons, &self.slots, None, field_first);
+        match self.default {
+            Some(d) => Keys {
+                default: k.focus.or(Some(d)),
+                focus: k.focus,
+                enter: k.focus.or(Some(d)),
+            },
+            None => k,
+        }
     }
 
     /// The mnemonic letter of a button (`&OK` -> 'O'), upper case.

@@ -636,14 +636,18 @@ impl SimpleModePanel {
         egui::Modal::new(egui::Id::unique("simple-icon")).show(ui.ctx(), |ui| {
             ui.heading("Button Icon");
             ui.text_edit_singleline(&mut icon);
-            ui.horizontal(|ui| {
-                if ui.button("OK").clicked() {
-                    done = Some(true);
-                }
-                if ui.button("Cancel").clicked() {
-                    done = Some(false);
-                }
-            });
+            // SimpleIconDialog's QDialogButtonBox(Ok | Cancel): the field has
+            // focus, Enter presses OK, Esc cancels.
+            let spec = caspar_common::button_box::ButtonBoxSpec::new(&[
+                caspar_common::button_box::StandardButton::Ok,
+                caspar_common::button_box::StandardButton::Cancel,
+            ]);
+            let r = caspar_common::dialog::ButtonBox::new(&spec).field_first(true).show(ui);
+            if r.accepted {
+                done = Some(true);
+            } else if r.rejected {
+                done = Some(false);
+            }
         });
         match done {
             Some(true) => {

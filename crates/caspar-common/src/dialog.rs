@@ -17,6 +17,19 @@ use egui::{Align, Color32, Context, Id, Key, Layout, Modifiers, RichText, Sense,
 /// right edge. The default button gets the selection stroke, as Qt draws the
 /// default button's frame. Returns the index of the button clicked.
 pub fn button_row(ui: &mut Ui, buttons: &[BoxButton], slots: &[Slot], default: Option<usize>, enabled: &dyn Fn(usize) -> bool) -> RowResponse {
+    button_row_sized(ui, buttons, slots, default, enabled, Vec2::ZERO)
+}
+
+/// [`button_row`] with a minimum size for every button (a dialog whose
+/// stylesheet or code fixes the button size).
+pub fn button_row_sized(
+    ui: &mut Ui,
+    buttons: &[BoxButton],
+    slots: &[Slot],
+    default: Option<usize>,
+    enabled: &dyn Fn(usize) -> bool,
+    min_size: Vec2,
+) -> RowResponse {
     let split = slots.iter().position(|s| *s == Slot::Stretch).unwrap_or(slots.len());
     let (left, right) = slots.split_at(split);
     let right = right.get(1..).unwrap_or(&[]);
@@ -24,14 +37,15 @@ pub fn button_row(ui: &mut Ui, buttons: &[BoxButton], slots: &[Slot], default: O
     let draw = |ui: &mut Ui, slot: &Slot, out: &mut RowResponse| match *slot {
         Slot::Button(i) => {
             let b = &buttons[i];
-            let mut button = egui::Button::new(&b.text);
+            let mut button = egui::Button::new(&b.text).min_size(min_size);
             if default == Some(i) {
                 button = button.stroke(ui.visuals().selection.stroke);
             }
-            let response = ui.add_enabled(enabled(i), button);
-            if !b.focusable && response.has_focus() {
-                response.surrender_focus();
+            if !b.focusable {
+                // Qt::NoFocus: clickable, never a Tab stop.
+                button = button.sense(Sense::CLICK);
             }
+            let response = ui.add_enabled(enabled(i), button);
             if response.has_focus() {
                 out.focused = Some(i);
             }
@@ -135,6 +149,7 @@ pub struct ButtonBox<'a> {
     enabled: Vec<bool>,
     keys: bool,
     field_first: bool,
+    min_size: Vec2,
 }
 
 /// What a [`ButtonBox`] reports.
@@ -156,7 +171,14 @@ impl<'a> ButtonBox<'a> {
             enabled: vec![true; spec.buttons.len()],
             keys: true,
             field_first: false,
+            min_size: Vec2::ZERO,
         }
+    }
+
+    /// A minimum size for every button.
+    pub fn min_size(mut self, size: Vec2) -> Self {
+        self.min_size = size;
+        self
     }
 
     /// Enables or disables a button.
@@ -189,7 +211,7 @@ impl<'a> ButtonBox<'a> {
         let keys = self.settled_keys();
         let enabled = |i: usize| self.enabled.get(i).copied().unwrap_or(true);
         let slots = self.spec.slots();
-        let row = button_row(ui, &self.spec.buttons, &slots, keys.default, &enabled);
+        let row = button_row_sized(ui, &self.spec.buttons, &slots, keys.default, &enabled, self.min_size);
         let mut clicked = row.clicked;
         let mut rejected = false;
         if self.keys {
@@ -366,6 +388,21 @@ impl MessageBox {
             role: b.role,
         })
     }
+}
+
+/// Shows the message box `spec` under `id` until it is answered, keeping its
+/// state in egui's memory, so a caller need not hold a [`MessageBox`]. Pass
+/// the same spec every frame.
+pub fn message_box(ctx: &Context, id: Id, spec: impl FnOnce() -> MessageSpec) -> Option<Answer> {
+    let key = id.with("message-box");
+    let mut shown = ctx.data(|d| d.get_temp::<MessageBox>(key)).unwrap_or_else(|| MessageBox::new(spec()));
+    let answer = shown.show(ctx, id);
+    if answer.is_some() {
+        ctx.data_mut(|d| d.remove::<MessageBox>(key));
+    } else {
+        ctx.data_mut(|d| d.insert_temp(key, shown));
+    }
+    answer
 }
 
 /// Paints a message box icon: a filled disc with its sign, in the colours
