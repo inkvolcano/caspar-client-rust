@@ -437,6 +437,7 @@ const PAGE_ROWS: usize = 20;
 mod tests {
     use super::*;
 
+    // difference: panel-rundown/kept-though-odd-listing-s-last
     #[test]
     fn last_line_is_dropped() {
         let rows = parse_listing("http://h/p/a.xml\nhttp://h/p/b.xml");
@@ -473,6 +474,7 @@ mod tests {
         );
     }
 
+    // difference: panel-rundown/kept-though-odd-listing-s-last
     #[test]
     fn keyboard_and_path() {
         let mut d = OpenRundownFromUrlDialog::new("");
@@ -497,5 +499,56 @@ mod tests {
             Some(DialogResult::Accepted)
         );
         assert_eq!(d.key(egui::Key::Escape, none), Some(DialogResult::Rejected));
+    }
+
+    // difference: panel-rundown/page-up-down-move-20-rows
+    #[test]
+    fn page_up_and_down_move_twenty_rows() {
+        let mut d = OpenRundownFromUrlDialog::new("");
+        let listing: String = (0..30).map(|i| format!("http://h/p/r{i}.xml\n")).collect();
+        d.finished(&listing);
+        let none = egui::Modifiers::NONE;
+        d.key(egui::Key::Home, none);
+        assert_eq!(d.path(), "http://h/p/r0.xml");
+        d.key(egui::Key::PageDown, none);
+        assert_eq!(d.path(), "http://h/p/r20.xml");
+        d.key(egui::Key::PageDown, none);
+        assert_eq!(d.path(), "http://h/p/r29.xml");
+        d.key(egui::Key::PageUp, none);
+        assert_eq!(d.path(), "http://h/p/r9.xml");
+    }
+
+    // difference: panel-rundown/dialog-egui-modal
+    #[test]
+    fn the_dialog_is_sized_like_the_ui_file_and_escape_rejects() {
+        assert_eq!(DEFAULT_SIZE, [679.0, 521.0]);
+        let mut d = OpenRundownFromUrlDialog::new("");
+        assert_eq!(
+            d.key(egui::Key::Escape, egui::Modifiers::NONE),
+            Some(DialogResult::Rejected)
+        );
+    }
+
+    // difference: panel-rundown/row-icon
+    #[test]
+    fn the_row_icon_is_a_drawn_page_outline() {
+        let ctx = egui::Context::default();
+        let row = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(300.0, ROW_HEIGHT));
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            paint_rundown_icon(ui.painter(), row, egui::Color32::WHITE);
+        });
+        output.textures_delta.clear();
+        let shapes: Vec<&egui::Shape> = output.shapes.iter().map(|c| &c.shape).collect();
+        let outlines = shapes
+            .iter()
+            .filter(|s| matches!(s, egui::Shape::Rect(r) if r.rect.width() == 9.0 && r.rect.height() == 12.0))
+            .count();
+        let lines = shapes
+            .iter()
+            .filter(|s| matches!(s, egui::Shape::LineSegment { .. }))
+            .count();
+        assert_eq!((outlines, lines), (1, 3));
+        // No image: nothing textured.
+        assert!(!shapes.iter().any(|s| matches!(s, egui::Shape::Mesh(_))));
     }
 }

@@ -44,13 +44,10 @@ why.
   it live; dragged onto the other split pane it moves there, as in the
   original. The remote triggering icon on a tab is a ⚡ glyph in front of
   the title, shown for every tab whose rundown allows remote triggering. <!-- difference: panel-rundown/tabs-dragged-dropped-not-slid -->
-- **Selection and alternating-row colours** come from the egui theme; the
-  original's came from the application style sheet, which the shell ports.
 - **Selection and alternating-row colours** are the theme's own rules
   (`DisplaySettings::tree`, which the shell reads from the stylesheets). The
   visual comparison with the original is docs/visual/rundown.md; what it
-  accepts as different is listed there.
-  original's came from the application style sheet, which the shell ports. <!-- difference: panel-rundown/selection-alternating-row-colours -->
+  accepts as different is listed there. <!-- difference: panel-rundown/selection-alternating-row-colours -->
 
 ## Behaviour that has no counterpart
 

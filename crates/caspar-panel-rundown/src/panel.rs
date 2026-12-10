@@ -972,6 +972,27 @@ struct RowContext<'a> {
     focused: bool,
 }
 
+/// The channel a plain row's badge shows. While plays go to preview, a
+/// selected row of the active rundown shows the server's preview channel
+/// (`updatePreviewChannelBadgeForSelection`); drawn from the selection every
+/// frame, so a row that leaves it goes back at once.
+fn badge_channel(item: &RundownItem, selected: bool, settings: &DisplaySettings) -> i32 {
+    if item.item_type == "SEPARATOR" {
+        // `setupChannelBadge(frameItem, labelColor, 0)`.
+        0
+    } else if selected && item.active && settings.preview_redirect && item.preview_channel > 0 {
+        item.preview_channel
+    } else {
+        item.channel
+    }
+}
+
+/// Whether a row is outlined while `payload` hovers it: stored data over the
+/// selected template row, which takes it (the original gave no sign).
+fn outlines_stored_data(item: &RundownItem, selected: bool, payload: &DragPayload) -> bool {
+    item.item_type == "TEMPLATE" && selected && payload.template_data().is_some()
+}
+
 /// A colour faded by the row's opacity effects.
 fn faded(color: Color32, opacity: f32) -> Color32 {
     color.gamma_multiply(opacity)
@@ -1125,16 +1146,7 @@ fn row_ui(
         };
         (fill, badge.text(), badge.font_size())
     } else {
-        // While plays go to preview, a selected row of the active rundown
-        // shows the server's preview channel (`updatePreviewChannelBadgeForSelection`).
-        let channel = if item.item_type == "SEPARATOR" {
-            // `setupChannelBadge(frameItem, labelColor, 0)`.
-            0
-        } else if selected && item.active && settings.preview_redirect && item.preview_channel > 0 {
-            item.preview_channel
-        } else {
-            item.channel
-        };
+        let channel = badge_channel(item, selected, settings);
         (
             rgba(colors.channel_color(channel)),
             format::badge_text(
@@ -1616,7 +1628,7 @@ fn row_ui(
     // Stored data dropped on the selected template row goes to the
     // Inspector's template data (`RundownTemplateWidget::dropEvent`).
     let template_target = item.item_type == "TEMPLATE" && selected;
-    if template_target && dnd_hover(ui, &response).is_some_and(|p| p.template_data().is_some()) {
+    if dnd_hover(ui, &response).is_some_and(|p| outlines_stored_data(item, selected, &p)) {
         painter.rect_stroke(full, 0.0, Stroke::new(2.0, DROP_LINE), StrokeKind::Inside);
     }
     let released = dnd_release(ui, &response);
@@ -2083,6 +2095,94 @@ fn named_font(ui: &Ui, name: &str, size: f32) -> FontId {
 
 #[cfg(test)]
 mod tests {
+    // difference: panel-rundown/preview-channel-badge-goes-back-soon
+    #[test]
+    fn the_preview_badge_follows_the_selection_each_frame() {
+        let mut item = super::RundownItem::new(1, "MOVIE", "clip");
+        item.channel = 1;
+        item.preview_channel = 2;
+        item.active = true;
+        let mut settings = super::DisplaySettings::default();
+        settings.preview_redirect = true;
+        assert_eq!(super::badge_channel(&item, true, &settings), 2);
+        // Deselected while the Preview Modifier is still held: back at once.
+        assert_eq!(super::badge_channel(&item, false, &settings), 1);
+        settings.preview_redirect = false;
+        assert_eq!(super::badge_channel(&item, true, &settings), 1);
+        let separator = super::RundownItem::new(2, "SEPARATOR", "");
+        assert_eq!(super::badge_channel(&separator, true, &settings), 0);
+    }
+
+    // difference: panel-rundown/stored-data-dropped-template-row
+    #[test]
+    fn stored_data_outlines_the_selected_template_row_only() {
+        use super::{outlines_stored_data, DragPayload, RundownItem};
+        let template = RundownItem::new(1, "TEMPLATE", "lower3rd");
+        let movie = RundownItem::new(2, "MOVIE", "clip");
+        let data = DragPayload::LibraryData("<treeWidgetData>,,scores".into());
+        assert!(outlines_stored_data(&template, true, &data));
+        assert!(!outlines_stored_data(&template, false, &data));
+        assert!(!outlines_stored_data(&movie, true, &data));
+        let clip = DragPayload::LibraryItem("x".into());
+        assert!(!outlines_stored_data(&template, true, &clip));
+    }
+
+    // difference: panel-rundown/library-drags-reach-rundown
+    #[test]
+    fn a_library_drag_is_read_by_the_rundown() {
+        use caspar_panel_library::drag::{LibraryDrag, LIBRARY_DATA_ITEM_MIME, LIBRARY_ITEM_MIME};
+        let ctx = egui::Context::default();
+        assert_eq!(super::DragPayload::from_dnd(&ctx), None);
+        egui::DragAndDrop::set_payload(
+            &ctx,
+            LibraryDrag {
+                mime: LIBRARY_ITEM_MIME,
+                data: "<treeWidgetVideo>,,1,,AMB".into(),
+            },
+        );
+        assert_eq!(
+            super::DragPayload::from_dnd(&ctx),
+            Some(super::DragPayload::LibraryItem(
+                "<treeWidgetVideo>,,1,,AMB".into()
+            ))
+        );
+        egui::DragAndDrop::set_payload(
+            &ctx,
+            LibraryDrag {
+                mime: LIBRARY_DATA_ITEM_MIME,
+                data: "<treeWidgetData>,,scores".into(),
+            },
+        );
+        let data = super::DragPayload::from_dnd(&ctx).unwrap();
+        assert_eq!(data.template_data().as_deref(), Some("scores"));
+    }
+
+    // difference: panel-rundown/row-text-follows-theme-contrast
+    #[test]
+    fn row_text_keeps_the_theme_colour_unless_it_is_unreadable() {
+        use caspar_common::contrast::readable_text_egui;
+        use egui::Color32;
+        let light_text = Color32::from_rgb(34, 34, 34);
+        let white_row = Color32::from_rgb(255, 255, 255);
+        // Readable on its own row: the theme's colour as it is.
+        assert_eq!(
+            readable_text_egui(light_text, white_row, white_row),
+            light_text
+        );
+        // On a dark item colour it switches to white.
+        let dark_row = Color32::from_rgb(20, 30, 90);
+        assert_eq!(
+            readable_text_egui(light_text, dark_row, dark_row),
+            Color32::WHITE
+        );
+        // And the old fixed light grey on Light switches to black.
+        let grey = Color32::from_rgb(200, 200, 200);
+        assert_eq!(
+            readable_text_egui(grey, white_row, white_row),
+            Color32::BLACK
+        );
+    }
+
     #[test]
     fn the_release_outline_is_on_the_selected_rows_of_the_rundown_in_front() {
         let red = Some(egui::Color32::from_rgb(230, 70, 55));
@@ -2097,6 +2197,7 @@ mod tests {
 
     use super::*;
 
+    // difference: panel-rundown/tabs-dragged-dropped-not-slid
     #[test]
     fn a_dragged_tab_moves_along_its_bar_or_to_the_other_pane() {
         let drag = TabDrag { pane: 0, index: 2 };
@@ -2308,6 +2409,7 @@ mod tree_keys {
             .collect()
     }
 
+    // difference: panel-rundown/tree-one-tab-stop-rows-not
     #[test]
     fn the_tree_keeps_the_keyboard_and_walks_rows_like_qt() {
         let mut tab = RundownTab::new(1, "");
@@ -2345,5 +2447,120 @@ mod tree_keys {
         assert_eq!(selected(&down), [ItemId(3)], "the arrows stay in the tree");
         let end = frame(&ctx, &tab, &mut state, vec![key(egui::Key::End)]);
         assert_eq!(selected(&end), [ItemId(3)], "End: the last row");
+    }
+
+    /// The texts the tab bar of a two-tab pane paints, with their centres.
+    fn tab_bar_texts() -> Vec<(String, Pos2)> {
+        let mut first = RundownTab::new(1, "/shows/a.xml");
+        first.allow_remote_triggering = true;
+        let pane = Pane {
+            tabs: vec![first, RundownTab::new(2, "/shows/b.xml")],
+            current: 0,
+        };
+        let view = RundownView {
+            panes: vec![pane.clone()],
+            split: None,
+            focused_pane: 0,
+            settings: DisplaySettings::default(),
+            recent: Vec::new(),
+            menu: Default::default(),
+        };
+        let ctx = egui::Context::default();
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, vec2(800.0, 100.0))),
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| {
+            let mut actions = Vec::new();
+            tab_bar(ui, &view, &pane, 0, 2, &mut actions);
+        });
+        output.textures_delta.clear();
+        output
+            .shapes
+            .iter()
+            .filter_map(|c| match &c.shape {
+                egui::Shape::Text(t) => Some((
+                    t.galley.text().to_string(),
+                    t.pos + t.galley.rect.center().to_vec2(),
+                )),
+                _ => None,
+            })
+            .collect()
+    }
+
+    // difference: panel-rundown/tab-close-buttons
+    #[test]
+    fn each_tab_has_a_small_close_button_after_its_title() {
+        let texts = tab_bar_texts();
+        let x_of = |text: &str| {
+            texts
+                .iter()
+                .find(|(t, _)| t.contains(text))
+                .map(|(_, p)| p.x)
+        };
+        let closes: Vec<f32> = texts
+            .iter()
+            .filter(|(t, _)| t == "\u{00d7}")
+            .map(|(_, p)| p.x)
+            .collect();
+        assert_eq!(closes.len(), 2, "{texts:?}");
+        let (a, b) = (x_of("a").unwrap(), x_of("b").unwrap());
+        assert!(a < closes[0] && closes[0] < b && b < closes[1], "{texts:?}");
+    }
+
+    // difference: panel-rundown/go-top-bottom-buttons
+    #[test]
+    fn go_to_top_and_bottom_sit_at_the_right_of_the_tab_bar() {
+        let texts = tab_bar_texts();
+        let x_of = |text: &str| texts.iter().find(|(t, _)| t == text).map(|(_, p)| p.x);
+        let top = x_of("\u{2912}").expect("top");
+        let bottom = x_of("\u{2913}").expect("bottom");
+        let last_close = texts
+            .iter()
+            .filter(|(t, _)| t == "\u{00d7}")
+            .map(|(_, p)| p.x)
+            .fold(0.0, f32::max);
+        assert!(top > last_close && bottom > last_close, "{texts:?}");
+        assert!(top > 400.0 && bottom > 400.0, "right-aligned: {texts:?}");
+    }
+
+    // difference: panel-rundown/tabs-dragged-dropped-not-slid
+    #[test]
+    fn a_remote_triggering_tab_has_the_lightning_glyph() {
+        let texts = tab_bar_texts();
+        assert!(texts.iter().any(|(t, _)| t == "\u{26a1}a"), "{texts:?}");
+        assert!(texts.iter().any(|(t, _)| t == "b"), "{texts:?}");
+    }
+
+    // difference: panel-rundown/hard-out-field-s-none-hint
+    #[test]
+    fn the_hard_out_hint_keeps_the_bars_font_at_a_large_font_size() {
+        let tab = RundownTab::new(1, "/shows/a.xml");
+        let timing = crate::timing::compute(&tab, &DisplaySettings::default());
+        let ctx = egui::Context::default();
+        ctx.global_style_mut(|s| {
+            s.text_styles
+                .insert(egui::TextStyle::Body, FontId::proportional(30.0));
+        });
+        let mut state = ViewState::default();
+        let mut sizes = Vec::new();
+        for _ in 0..2 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let mut actions = Vec::new();
+                timing_bar(ui, &tab, &timing, &mut state, &mut actions, 0);
+            });
+            output.textures_delta.clear();
+            sizes = output
+                .shapes
+                .iter()
+                .filter_map(|c| match &c.shape {
+                    egui::Shape::Text(t) if t.galley.text() == "none" => {
+                        Some(t.galley.job.sections[0].format.font_id.size)
+                    }
+                    _ => None,
+                })
+                .collect();
+        }
+        assert_eq!(sizes, [11.0]);
     }
 }

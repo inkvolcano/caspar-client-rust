@@ -557,6 +557,7 @@ mod tests {
         );
     }
 
+    // difference: panel-rundown/gateway-exit-buttons-drawn-from-row
     #[test]
     fn gateway_rows_have_their_buttons_and_grow_with_them() {
         use crate::palette::DEFAULT_ITEM_HEIGHT;
