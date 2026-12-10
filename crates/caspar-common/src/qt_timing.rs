@@ -320,7 +320,10 @@ mod tests {
         // showText: tipChanged is false for the same widget and text, so no
         // reuseTip and no new expiry.
         c.step(shown + 1000.0, active(), Some(1));
-        assert!(!c.visible(), "expires 10 s (here 1 s) after it first showed");
+        assert!(
+            !c.visible(),
+            "expires 10 s (here 1 s) after it first showed"
+        );
     }
 
     #[test]
