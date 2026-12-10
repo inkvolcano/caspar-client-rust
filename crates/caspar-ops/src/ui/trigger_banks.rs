@@ -39,7 +39,7 @@ impl TriggerBanksPanel {
     /// The ≡ menu's entries.
     fn menu(&mut self, ui: &mut Ui, config: &mut dyn ConfigStore) {
         caspar_common::panel_layout_menu::ui::entries(ui, "TriggerBanks");
-        ui.menu_button("Minimum Height", |ui| {
+        caspar_common::menu::menu_button(ui, "Minimum Height", |ui| {
             for h in MIN_HEIGHTS {
                 let text = if h == 0 {
                     "None".to_string()

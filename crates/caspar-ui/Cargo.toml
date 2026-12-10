@@ -19,6 +19,10 @@ webview = ["caspar-preview/webview"]
 # Play the Live stream's and a previewed clip's sound (Linux needs
 # libasound2-dev).
 audio-out = ["caspar-preview/audio-out"]
+# File dialogs on GNOME and the other GTK desktops are GTK 3's own chooser,
+# as the C++ client's (Qt's gtk3 platform theme); without it they are the
+# desktop portal's (Linux needs libgtk-3-dev, which WebKit already needs).
+gtk-dialogs = ["dep:gtk"]
 
 [dependencies]
 caspar-widgets = { path = "../caspar-widgets" }
@@ -64,6 +68,8 @@ caspar-settings = { path = "../caspar-settings" }
 caspar-web = { path = "../caspar-web" }
 log = { workspace = true }
 chrono = { workspace = true }
+# qt_file_dialog: the request to, and answer from, its process.
+serde_json = { workspace = true }
 # mock: the shell runs the media panels on in-memory services without a database.
 caspar-preview = { path = "../caspar-preview", features = ["mock"] }
 # The window handle: Windows cursor subclass, X11 WM_CLASS (native_cursor.rs).
@@ -81,8 +87,12 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSLocale", "NSString"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+# file_dialog: GTK 3's file chooser where Qt's gtk3 theme shows it.
+gtk = { version = "0.19", optional = true }
 # native_cursor.rs: Qt's WM_CLASS and the theme's "dnd-move" cursor.
 x11rb = { version = "0.13", default-features = false, features = ["cursor"] }
+# qt_file_dialog: the icon theme's SVG icons.
+resvg = { workspace = true }
 
 [dev-dependencies]
 # src/row_text_oracle.rs reads patterns in tests/golden/row_text.known.
@@ -93,7 +103,6 @@ uuid = { workspace = true }
 # tests/template_push_settings.rs reuses caspar-updater's mock GitHub.
 futures-util = { workspace = true }
 reqwest = { workspace = true, features = ["stream"] }
-serde_json = { workspace = true }
 sha1 = { workspace = true }
 hex = { workspace = true }
 base64 = { workspace = true }
@@ -115,6 +124,19 @@ egui_system_font_provider = "0.38"
 rusqlite = { workspace = true }
 # examples/stress_show.rs
 caspar-perf = { path = "../caspar-perf" }
+
+# tests/native_dialog_window.rs reads the dialog's X11 hints back.
+[target.'cfg(all(unix, not(target_os = "macos")))'.dev-dependencies]
+x11rb = { version = "0.13", default-features = false }
+
+# tests/native_dialog_window.rs reads the dialog's owner and the main
+# window's enabled state back.
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+
+[[test]]
+name = "native_dialog_window"
+harness = false
 
 # Only an example names it; in the library it turns on the PNG/JPEG/BMP/GIF
 # decoders behind egui_extras' image loaders.
