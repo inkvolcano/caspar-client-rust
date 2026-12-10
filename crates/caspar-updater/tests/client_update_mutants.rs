@@ -156,6 +156,10 @@ fn paths_and_texts() {
     let updater = u.updater_script_text();
     let restore = u.restore_script_text();
     assert!(!updater.is_empty() && !restore.is_empty() && updater != restore);
+    assert!(
+        restore.contains("title CasparCG Client - put back the previous build\r\n"),
+        "{restore}"
+    );
     let db = u.env.database_file().replace('/', "\\");
     assert!(
         updater.contains(&db) || updater.contains(&u.env.database_file()),

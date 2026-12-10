@@ -43,6 +43,9 @@ exclude_re = [
     # settings: macOS-only CFPreferences glue is not compiled on the Linux
     # runner, so its mutants always survive; reverse-native.yml runs it.
     'caspar-settings/src/mac\.rs:.*native::',
+    # updater: the Windows process table (snapshot, open, wait, terminate) is
+    # not compiled on the Linux runner; windows-scripts CI exercises it.
+    'caspar-updater/src/process_control\.rs:.*win::',
 ]
 
 # egui drawing code: checked by the visual parity pictures, not unit tests.

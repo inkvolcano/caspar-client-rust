@@ -142,3 +142,50 @@ crates/caspar-common/src/xml_stream.rs: replace || with && in is_name_start
 crates/caspar-common/src/xml_stream.rs: replace && with || in is_valid_qualified_name
 # U+0020 is a blank, which never reaches the "what did we get" description.
 crates/caspar-common/src/xml_stream.rs: replace < with <= in describe_char
+
+# ---- caspar-updater ----
+# Finding and stopping processes is Windows only: on the Linux runner these
+# are stubs (no process is ever found), so the trait's System calls and the
+# stubs' results cannot change a Linux test. stop_then_start itself is tested
+# with pretend processes (tests/server_download.rs).
+replace supported -> bool with false
+replace running_named -> Vec<Running> with vec![]
+replace running_named -> Vec<Running> with vec![Default::default()]
+replace running_from -> Vec<u32> with vec![]
+replace running_from -> Vec<u32> with vec![0]
+replace running_from -> Vec<u32> with vec![1]
+replace is_running -> bool with true
+replace is_running -> bool with false
+replace terminate -> bool with true
+replace terminate -> bool with false
+replace start_detached -> bool with true
+replace start_detached -> bool with false
+delete ! in start_detached
+replace <impl Processes for System>::running_from -> Vec<u32> with vec![0]
+replace <impl Processes for System>::running_from -> Vec<u32> with vec![]
+replace <impl Processes for System>::running_from -> Vec<u32> with vec![1]
+replace <impl Processes for System>::is_running -> bool with true
+replace <impl Processes for System>::is_running -> bool with false
+replace <impl Processes for System>::terminate -> bool with true
+replace <impl Processes for System>::terminate -> bool with false
+replace <impl Processes for System>::is_file -> bool with true
+replace <impl Processes for System>::is_file -> bool with false
+replace <impl Processes for System>::start_detached -> bool with false
+replace <impl Processes for System>::start_detached -> bool with true
+replace <impl Processes for System>::supported -> bool with true
+replace <impl Processes for System>::supported -> bool with false
+# The ten-second limit: `<` and `<=` differ only at the exact instant.
+replace < with <= in stop_then_start
+# The size of a file just written: -1 only when its metadata cannot be read.
+delete - in DownloadJob::run
+# An empty body puts nothing on the wire either way (reqwest sends no
+# Content-Length: 0), see tests/http_mutants.rs.
+replace != with == in <impl Http for ReqwestHttp>::send
+# Which word reqwest's debug text uses for a DNS failure ("dns", "resolve",
+# "lookup") depends on the resolver; every one gives "Host ... not found".
+replace || with && in describe_error
+# A test helper (ScriptedHttp); routes added later still win.
+replace scripted::ScriptedHttp::clear_routes with ()
+# Only true while prepare() or push() holds the publisher mutably, so no
+# caller can ask then; both refuse a second run from inside.
+replace RepoPublisher::is_busy -> bool with false

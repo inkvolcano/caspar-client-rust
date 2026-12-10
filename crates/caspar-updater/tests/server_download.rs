@@ -526,3 +526,69 @@ fn sizes_read_as_the_original_writes_them() {
         "a half rounds up, as qRound64 does"
     );
 }
+
+/// Added by mutation testing (item 364): a server that takes one poll to
+/// stop is waited for, and the new one started.
+#[tokio::test]
+async fn a_server_that_stops_after_a_poll_is_replaced() {
+    struct Slow {
+        polls: Mutex<u32>,
+        started: Mutex<Vec<String>>,
+    }
+    impl Processes for Slow {
+        fn running_from(&self, executable: &str) -> Vec<u32> {
+            if executable.contains("/old/") {
+                vec![7]
+            } else {
+                Vec::new()
+            }
+        }
+        fn is_running(&self, _: u32) -> bool {
+            let mut polls = self.polls.lock().unwrap();
+            *polls += 1;
+            *polls == 1
+        }
+        fn terminate(&self, _: u32) -> bool {
+            true
+        }
+        fn is_file(&self, _: &str) -> bool {
+            true
+        }
+        fn start_detached(&self, executable: &str) -> bool {
+            self.started.lock().unwrap().push(executable.to_string());
+            true
+        }
+        fn supported(&self) -> bool {
+            true
+        }
+    }
+    let processes = Slow {
+        polls: Mutex::new(0),
+        started: Mutex::new(Vec::new()),
+    };
+    let problem = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        caspar_updater::process_control::stop_then_start(
+            &processes,
+            &["/srv/old/casparcg.exe".into()],
+            &["/srv/new/casparcg.exe".into()],
+        ),
+    )
+    .await
+    .expect("started as soon as the old one stopped");
+    assert_eq!(problem, "");
+    assert_eq!(*processes.polls.lock().unwrap(), 2);
+    assert_eq!(
+        *processes.started.lock().unwrap(),
+        ["/srv/new/casparcg.exe"]
+    );
+}
+
+#[test]
+fn blank_paths_are_never_the_same_file() {
+    use caspar_updater::process_control::same_path;
+    assert!(!same_path("", ""));
+    assert!(!same_path("  ", "  "));
+    assert!(!same_path("", "C:/x.exe"));
+    assert!(same_path("C:/X.EXE.", "c:/x.exe"));
+}
