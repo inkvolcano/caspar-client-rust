@@ -1,3 +1,4 @@
 /target
 /oracle/build
-/oracle/perf/build
+/oracle/push/build
+/oracle/*/build/

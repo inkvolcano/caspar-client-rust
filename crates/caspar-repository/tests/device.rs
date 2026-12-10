@@ -1,0 +1,125 @@
+//! Behaviour of `RepositoryDevice` the oracle script does not reach. The
+//! original has no unit tests for src/Repository.
+
+use std::time::Duration;
+
+use caspar_repository::{RepositoryChange, RepositoryDevice, RepositoryEvent};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
+
+async fn next(
+    events: &mut tokio::sync::mpsc::UnboundedReceiver<RepositoryEvent>,
+) -> RepositoryEvent {
+    tokio::time::timeout(Duration::from_secs(5), events.recv())
+        .await
+        .expect("event")
+        .expect("open")
+}
+
+#[tokio::test]
+async fn keeps_retrying_until_the_repository_comes_up() {
+    // reserve a port, then free it so the first attempts are refused
+    let port = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let (device, mut events) =
+        RepositoryDevice::with_reconnect_interval("127.0.0.1", port, Duration::from_millis(100));
+    device.connect_device();
+    device.connect_device(); // a second press adds no second retry chain
+    tokio::time::sleep(Duration::from_millis(250)).await;
+    assert!(
+        events.try_recv().is_err(),
+        "a refused attempt reports nothing"
+    );
+    let listener = TcpListener::bind(("127.0.0.1", port)).await.unwrap();
+    let (_sock, _) = tokio::time::timeout(Duration::from_secs(5), listener.accept())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        next(&mut events).await,
+        RepositoryEvent::ConnectionStateChanged { connected: true }
+    );
+    assert!(device.is_connected());
+}
+
+#[tokio::test]
+async fn a_message_cut_off_by_a_lost_connection_is_dropped() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (device, mut events) =
+        RepositoryDevice::with_reconnect_interval("127.0.0.1", port, Duration::from_millis(50));
+    device.connect_device();
+    let (mut first, _) = listener.accept().await.unwrap();
+    assert_eq!(
+        next(&mut events).await,
+        RepositoryEvent::ConnectionStateChanged { connected: true }
+    );
+    first.write_all(b"ADD\r\nhalf").await.unwrap();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    drop(first);
+    assert_eq!(
+        next(&mut events).await,
+        RepositoryEvent::ConnectionStateChanged { connected: false }
+    );
+    let (mut second, _) = listener.accept().await.unwrap();
+    assert_eq!(
+        next(&mut events).await,
+        RepositoryEvent::ConnectionStateChanged { connected: true }
+    );
+    second.write_all(b"REMOVE\r\nwhole\r\n\r\n").await.unwrap();
+    assert_eq!(
+        next(&mut events).await,
+        RepositoryEvent::RepositoryChanged(RepositoryChange::remove("whole"))
+    );
+}
+
+#[tokio::test]
+async fn malformed_add_is_dropped_and_the_stream_continues() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (device, mut events) = RepositoryDevice::new("127.0.0.1", port);
+    device.connect_device();
+    let (mut sock, _) = listener.accept().await.unwrap();
+    assert_eq!(
+        next(&mut events).await,
+        RepositoryEvent::ConnectionStateChanged { connected: true }
+    );
+    sock.write_all(b"ADD\r\nno-data\r\n\r\nREMOVE\r\n\r\nADD\r\nok\r\n<x/>\r\n\r\n")
+        .await
+        .unwrap();
+    // both malformed messages would crash the original; the port skips them
+    assert_eq!(
+        next(&mut events).await,
+        RepositoryEvent::RepositoryChanged(RepositoryChange::add("ok", "<x/>"))
+    );
+}
+
+#[tokio::test]
+async fn writes_only_while_connected_and_disconnect_reports_itself() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (device, mut events) = RepositoryDevice::new("127.0.0.1", port);
+    assert_eq!(device.port(), port);
+    device.subscribe("dropped", "before connecting");
+    device.connect_device();
+    let (mut sock, _) = listener.accept().await.unwrap();
+    assert_eq!(
+        next(&mut events).await,
+        RepositoryEvent::ConnectionStateChanged { connected: true }
+    );
+    device.subscribe("show", "profile");
+    let mut buf = [0u8; 64];
+    let n = sock.read(&mut buf).await.unwrap();
+    assert_eq!(&buf[..n], b"SUBSCRIBE show profile\r\n");
+    device.disconnect_device();
+    assert!(!device.is_connected());
+    assert_eq!(
+        next(&mut events).await,
+        RepositoryEvent::ConnectionStateChanged { connected: false }
+    );
+    assert_eq!(sock.read(&mut buf).await.unwrap(), 0, "socket closed");
+}
