@@ -33,7 +33,7 @@ use caspar_ui::shortcuts::field::{self, Focus};
 use caspar_ui::shortcuts::keys::{KeySequence, Mods};
 use caspar_ui::shortcuts::Action;
 use caspar_ui::KeyRecording;
-use eframe::egui::Key;
+use eframe::egui::{Event, Key, Modifiers};
 
 use harness::Window;
 
@@ -304,6 +304,43 @@ fn play_now_has_no_key() {
     w.app.record_keys(KeyRecording::RecordOnly);
     w.press("F9");
     assert_eq!(w.ran(), [Action::Command(Command::PlayNow)]);
+}
+
+/// A plain-letter hotkey with the Library's tree focused runs the hotkey
+/// and does not also type ahead in the tree: Qt's shortcut map eats the
+/// press before the view's `keyboardSearch` sees it. eframe sends the key
+/// and then its text for one press.
+#[test]
+fn a_letter_hotkey_does_not_type_ahead_in_the_library() {
+    let mut w = Window::open(RUNDOWN, &[("HotkeyPlayNow", "A")]);
+    Place::LibraryTree.focus(&mut w);
+    w.frames(2);
+    let before = w.app.hosted().library.current_row();
+    assert!(before.is_some(), "the click made a row current");
+    w.app.record_keys(KeyRecording::RecordOnly);
+    let down = Event::Key {
+        key: Key::A,
+        physical_key: Some(Key::A),
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    };
+    w.frame_with(vec![down, Event::Text("a".into())]);
+    w.frames(2);
+    assert_eq!(w.ran(), [Action::Command(Command::PlayNow)]);
+    assert_eq!(
+        w.app.hosted().library.current_row(),
+        before,
+        "the hotkey's letter moved the Library's current row"
+    );
+    // Without the hotkey the tree types ahead (to Template).
+    w.frame_with(vec![Event::Text("t".into())]);
+    w.frames(2);
+    assert_ne!(
+        w.app.hosted().library.current_row(),
+        before,
+        "type-ahead works"
+    );
 }
 
 // ---------------------------------------------------------------------------

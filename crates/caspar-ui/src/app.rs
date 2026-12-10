@@ -1514,6 +1514,12 @@ impl CasparApp {
                 effects.extend(out);
             }
         }
+        // A press a shortcut took never reaches the focused view in Qt (the
+        // shortcut map eats it in ShortcutOverride), so neither may the text
+        // egui sends right after that key for the same press: a list would
+        // otherwise also type ahead on a plain-letter hotkey. Paired by
+        // order, not by character (keyboard layouts, Shift).
+        mark_taken_text(&events, &mut taken);
         // An Esc a shortcut took (the ambiguous Esc with the panic clear on,
         // the panic's own press) leaves the focus where it was in Qt. egui
         // dropped it on Esc before these keys were read, so it is given back;
@@ -3536,5 +3542,23 @@ mod rundown_menu_open_recent_tests {
         win.idle(2);
         assert!(!win.app.files.dialog_open(), "no save prompt");
         assert_eq!(win.app.hosted.rundown_vm_mut().tab_ids().len(), tabs_before);
+    }
+}
+
+/// Marks the `Event::Text` that egui sends after a taken key press (same
+/// press, same frame) as taken too. Any other key event in between ends the
+/// pairing.
+fn mark_taken_text(events: &[egui::Event], taken: &mut [bool]) {
+    let mut pending = false;
+    for (index, event) in events.iter().enumerate() {
+        match event {
+            egui::Event::Key { pressed: true, .. } => pending = taken[index],
+            egui::Event::Key { .. } => {}
+            egui::Event::Text(_) if pending => {
+                taken[index] = true;
+                pending = false;
+            }
+            _ => pending = false,
+        }
     }
 }
