@@ -129,7 +129,7 @@ impl RecoveryOffer {
                     }
                 }
                 let directory = autosave::directory(home);
-                for name in crate::qt::entry_list(&directory, &[".xml.part"]) {
+                for name in qtcompat::dir::entry_list(&directory, &[".xml.part"]) {
                     let _ = fs::remove_file(format!("{directory}/{name}"));
                 }
             }

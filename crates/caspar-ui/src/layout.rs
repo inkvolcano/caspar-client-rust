@@ -701,10 +701,25 @@ fn compound_column<P: PanelSource>(
 impl Layout {
     /// Every panel placed, in reading order.
     pub fn panel_ids(&self) -> Vec<&str> {
-        fn items<'a>(items: &'a [ColumnItem], out: &mut Vec<&'a str>) {
+        self.slots().into_iter().map(|p| p.id.as_str()).collect()
+    }
+
+    /// The panels with a `PanelResizeHandle` under them: dragging it stores
+    /// `<id>PanelHeight` when the mouse is let go.
+    pub fn resize_handles(&self) -> Vec<&str> {
+        self.slots()
+            .into_iter()
+            .filter(|p| p.resize_handle)
+            .map(|p| p.id.as_str())
+            .collect()
+    }
+
+    /// Every placed panel's slot, in reading order.
+    pub fn slots(&self) -> Vec<&PanelSlot> {
+        fn items<'a>(items: &'a [ColumnItem], out: &mut Vec<&'a PanelSlot>) {
             for item in items {
                 if let ColumnItem::Panel(p) = item {
-                    out.push(&p.id);
+                    out.push(p);
                 }
             }
         }
@@ -715,7 +730,7 @@ impl Layout {
                 ColumnContent::Compound { rows } => {
                     for row in rows {
                         match row {
-                            CompoundRow::Span { panel: Some(p), .. } => out.push(&p.id),
+                            CompoundRow::Span { panel: Some(p), .. } => out.push(p),
                             CompoundRow::Segment { columns, .. } => {
                                 columns.iter().for_each(|c| items(c, &mut out))
                             }

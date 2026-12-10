@@ -41,8 +41,8 @@ pub fn move_near_cursor(
     let mut y = cursor.1 - height - 10;
 
     if let Some(available) = screen {
-        x = crate::qt::bound(available.left, x, available.right() - width);
-        y = crate::qt::bound(available.top, y, available.bottom() - height);
+        x = qtcompat::q_bound(available.left, x, available.right() - width);
+        y = qtcompat::q_bound(available.top, y, available.bottom() - height);
     }
 
     (x, y)
