@@ -294,7 +294,10 @@ impl OsWindow {
                             inner,
                             outer.map_or(Vec2::ZERO, |outer| inner.min - outer.min),
                             size,
-                            desk(ctx),
+                            // Qt: the opener's own screen (`w->screen()`),
+                            // which for a dialog opened from a dialog may
+                            // not be the main window's.
+                            desk_of(ctx, outer.unwrap_or(inner)).or_else(|| desk(ctx)),
                         ),
                         None => centred(outer, size),
                     },
@@ -680,6 +683,48 @@ pub fn set_desk(ctx: &Context, desk: Option<Rect>) {
 
 fn desk_key() -> Id {
     Id::unique("caspar-os-window-desk")
+}
+
+fn screens_key() -> Id {
+    Id::unique("caspar-os-window-screens")
+}
+
+/// Records every screen, in points, as (whole screen, work area), for
+/// [`desk_of`]. The window sets it with [`set_desk`].
+pub fn set_screens(ctx: &Context, screens: Vec<(Rect, Rect)>) {
+    ctx.data_mut(|d| d.insert_temp(screens_key(), screens));
+}
+
+/// The work area of the screen `window` (a window's frame, in points) is
+/// on, as Qt's `QWidget::screen()`: the one it overlaps most, else the
+/// nearest. `None` when the window has not told the screens
+/// ([`set_screens`]).
+pub fn desk_of(ctx: &Context, window: Rect) -> Option<Rect> {
+    let screens = ctx.data(|d| d.get_temp::<Vec<(Rect, Rect)>>(screens_key()))?;
+    let overlap = |s: &Rect| {
+        let i = s.intersect(window);
+        if i.is_positive() {
+            i.area()
+        } else {
+            0.0
+        }
+    };
+    let best = screens
+        .iter()
+        .map(|(screen, available)| (overlap(screen), *available))
+        .filter(|(area, _)| *area > 0.0)
+        .max_by(|a, b| a.0.total_cmp(&b.0));
+    if let Some((_, available)) = best {
+        return Some(available);
+    }
+    let centre = window.center();
+    screens
+        .iter()
+        .min_by(|a, b| {
+            a.0.distance_sq_to_pos(centre)
+                .total_cmp(&b.0.distance_sq_to_pos(centre))
+        })
+        .map(|(_, available)| *available)
 }
 
 /// Qt's `QDialog::adjustPosition`, which places every dialog of the
@@ -1107,6 +1152,32 @@ mod tests {
         assert!(ctx
             .memory(|m| m.area_rect(Id::unique(Some("About CasparCG Client"))))
             .is_some());
+    }
+
+    /// A dialog is kept inside the screen of the window that opens it, as
+    /// Qt's `adjustPosition` takes `desk` from the parent's screen.
+    #[test]
+    fn the_openers_screen_is_the_one_it_overlaps_most() {
+        let ctx = Context::default();
+        let left = Rect::from_min_size(Pos2::ZERO, Vec2::new(1920.0, 1080.0));
+        let right = Rect::from_min_size(Pos2::new(1920.0, 0.0), Vec2::new(1920.0, 1080.0));
+        let work = |r: Rect| Rect::from_min_max(r.min, r.max - Vec2::new(0.0, 40.0));
+        assert_eq!(desk_of(&ctx, left), None);
+        set_screens(&ctx, vec![(left, work(left)), (right, work(right))]);
+        // Settings dragged mostly onto the right screen.
+        let settings = Rect::from_min_size(Pos2::new(1700.0, 100.0), Vec2::new(1000.0, 740.0));
+        assert_eq!(desk_of(&ctx, settings), Some(work(right)));
+        // Off every screen: the nearest.
+        let lost = Rect::from_min_size(Pos2::new(-900.0, 100.0), Vec2::new(500.0, 400.0));
+        assert_eq!(desk_of(&ctx, lost), Some(work(left)));
+        // The Device dialog opened from it stays on the right screen.
+        let at = adjust_position(
+            Rect::from_min_size(settings.min + Vec2::new(10.0, 40.0), settings.size()),
+            Vec2::new(10.0, 40.0),
+            Vec2::new(472.0, 370.0),
+            desk_of(&ctx, settings),
+        );
+        assert!(at.x >= 1920.0, "{at:?}");
     }
 
     fn vp(name: &str) -> ViewportId {
