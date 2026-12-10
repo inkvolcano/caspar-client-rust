@@ -805,4 +805,19 @@ mod mutants_tests {
         );
         assert_eq!(carried.changed.len(), 1);
     }
+
+    #[test]
+    fn a_second_comment_far_from_the_first_is_still_a_comment() {
+        let xml = "<!--a--><paths><media-path>media/</media-path></paths>\n\
+                   <!--<data-path>data/</data-path>--><font-path>fonts/</font-path>";
+        let carried = carry_config(xml, "C:/old");
+        assert_eq!(
+            carried.changed,
+            [
+                "media-path: media/ -> C:/old/media/",
+                "font-path: fonts/ -> C:/old/fonts/"
+            ]
+        );
+        assert!(carried.xml.contains("<!--<data-path>data/</data-path>-->"));
+    }
 }

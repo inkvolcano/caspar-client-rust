@@ -1,0 +1,30 @@
+# Known survivors in the support crates (items 363-365, docs/mutants-support.md).
+# Each one cannot change what the code does, or runs only on another OS.
+# Names as cargo-mutants gives them, without line and column.
+
+# ---- caspar-push ----
+# A test helper's time limit: `<` and `<=` differ only at the exact instant.
+crates/caspar-push/src/assignments.rs: replace < with <= in AssignmentsDialog::wait_idle
+# ANY is pushed first, so `key != ANY` is already implied by `!contains(key)`.
+crates/caspar-push/src/assignments.rs: replace && with || in AssignmentsDialog::build_grid
+# The `_` arm gives the same text for an I/O error reqwest wraps.
+crates/caspar-push/src/http.rs: delete match arm ErrorKind::Io in transport_message
+# An empty pack path is never a folder, so either test alone returns early.
+crates/caspar-push/src/job.rs: replace || with && in local_files
+# For relay and GitHub targets parsed.host already holds the trimmed address.
+crates/caspar-push/src/settings.rs: replace || with && in TargetRow::stored
+# After "http://" the last slash is never at 0, nor the owner's slash.
+crates/caspar-push/src/target.rs: replace match guard last > 0 with true in PushTarget::read_address
+crates/caspar-push/src/target.rs: replace > with >= in PushTarget::read_address
+
+# ---- caspar-common release rules ----
+# A trimmed line never starts with the separator, so the `> 0` guards and
+# `>= 0` read the same lines (checked against the C++ oracle cases).
+crates/caspar-common/src/client_release.rs: replace match guard i > 0 with true in sha256_for
+crates/caspar-common/src/client_release.rs: replace > with >= in sha256_for
+crates/caspar-common/src/client_release.rs: replace match guard i > 0 with true in parse_record
+crates/caspar-common/src/client_release.rs: replace > with >= in parse_record
+# An empty or "#" line has no valid 64-hex hash either, so it is skipped later.
+crates/caspar-common/src/client_release.rs: replace || with && in sha256_for
+# ".asc" and ".txt" names never end in a platform's archive extension.
+crates/caspar-common/src/client_release.rs: replace || with && in asset_for

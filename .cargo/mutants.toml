@@ -1,11 +1,52 @@
 # cargo-mutants settings (items 351-353, docs/mutants.md).
-# Only the library code of each crate is mutated; tests of the mutated package are run.
+# Tests of the mutated package are run (not the whole workspace).
 profile = "mutants"
-examine_globs = ["crates/*/src/**/*.rs"]
-exclude_re = [
-    # Debug/Display output and log text are checked by goldens elsewhere, not worth a mutant each.
-    "impl Debug",
-    "impl (std::)?fmt::Debug",
-]
 timeout_multiplier = 3.0
 minimum_test_timeout = 60
+
+# Mutants that cannot change behaviour (equivalent mutants), each with why.
+# Patterns match the mutant's name as `cargo mutants --list` prints it; keep
+# them to one function so a real gap elsewhere still shows.
+exclude_re = [
+    # Debug output is checked by goldens elsewhere, not worth a mutant each.
+    "impl Debug",
+    "impl (std::)?fmt::Debug",
+    # amcp: a debug log line only.
+    "replace log_received with \\(\\)",
+    # gpi: the stored -1 is never read; opened() resets the count first.
+    "delete - in Engine::disconnected",
+    # gpi: the forward task ends with the device's driver anyway.
+    "replace <impl Drop for GpiDevice>::drop with \\(\\)",
+    # osc: the two halves have no bits in common, so | and ^ agree.
+    "replace \\| with \\^ in u64_at",
+    "replace \\| with \\^ in Parser<'_>::scan_escape",
+    # osc: with exactly four bytes left the string is unterminated either way.
+    "replace > with >= in Parser<'_>::scan_escape",
+    # osc: a document of only a BOM is an error whether or not it is eaten.
+    "replace > with >= in Parser<'_>::parse$",
+    # osc: BTreeMap orders by Ord; partial_cmp is never called.
+    "replace <impl PartialOrd for QtKey>::partial_cmp",
+    # osc: an empty datagram fails process_packet and is dropped the same way.
+    "replace match guard size > 0 with true in receive",
+    "replace > with >= in receive",
+    # onair: the trait's default is Default::default() already.
+    "replace Env::osc_output -> OscOutputTarget with Default::default\\(\\)",
+    # commands: extract_float collects only signs, digits, '.' and 'e', where
+    # Rust's float parse already refuses what strtod's grammar refuses.
+    "in valid_float_text",
+    # --- support crates (items 363-365, docs/mutants-support.md) ---
+    # updater: a relative server path makes the Server Download tests install
+    # into the working directory, inside cargo-mutants' scratch copy of the
+    # workspace ("crates/CasparCG Server 2.5.1" then breaks every later build
+    # there, reported as "unviable").
+    'replace server_executable_for -> String with "xyzzy"',
+    # settings: macOS-only CFPreferences glue is not compiled on the Linux
+    # runner, so its mutants always survive; reverse-native.yml runs it.
+    'caspar-settings/src/mac\.rs:.*native::',
+]
+
+# egui drawing code: checked by the visual parity pictures, not unit tests.
+exclude_globs = [
+    "crates/caspar-push/src/main.rs",
+    "crates/caspar-push/src/window.rs",
+]
