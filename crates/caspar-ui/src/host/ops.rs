@@ -781,6 +781,14 @@ impl OpsHost {
     ) {
         let mut config = config;
         let mut rundown = ShellRundown::new(vm, &mut self.extras, &mut self.playout);
+        // `SimpleModeWidget::rundownItemSelected`: the grid follows the
+        // rundown's current row however it changed (opening a rundown makes
+        // the first row current). The rundown does not put
+        // `RundownItemSelectedEvent` on the bus, so it is read each frame.
+        let current = caspar_ops::host::Rundown::current(&rundown);
+        if current != self.simple.grid.selected {
+            self.simple.grid.item_selected(current);
+        }
         let mut cx = SimpleModeContext {
             rundown: Some(&mut rundown),
             config: &mut config,
@@ -1070,6 +1078,36 @@ mod tests {
         let mut hosted = HostedPanels::new(&shell.config, None, false);
         hosted.rundown.model = CoreRundownVm::demo();
         (shell, hosted)
+    }
+
+    /// `SimpleModeWidget::rundownItemSelected`: the grid's selection follows
+    /// the rundown's current row however it changed, so the key of the row a
+    /// freshly opened rundown makes current shows selected, as in the C++.
+    #[test]
+    fn the_simple_mode_grid_follows_the_rundown_current_row() {
+        let (mut shell, mut hosted) = setup();
+        let top = hosted.rundown.model.rundown().tree().top_level();
+        let (first, second) = (top[0], top[1]);
+        hosted.rundown.model.edit(|r| r.set_current(Some(first)));
+        let ctx = egui::Context::default();
+        let frame = |hosted: &mut HostedPanels, shell: &mut Shell| {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let mut writes = Vec::new();
+                let config = OpsConfig {
+                    config: &mut shell.config,
+                    writes: &mut writes,
+                };
+                hosted
+                    .ops
+                    .simple_mode_ui(ui, &mut hosted.rundown.model, config);
+            });
+            out.textures_delta.clear();
+        };
+        frame(&mut hosted, &mut shell);
+        assert_eq!(hosted.ops.simple.grid.selected, Some(first.raw()));
+        hosted.rundown.model.edit(|r| r.set_current(Some(second)));
+        frame(&mut hosted, &mut shell);
+        assert_eq!(hosted.ops.simple.grid.selected, Some(second.raw()));
     }
 
     /// Item 187: the Flat theme's `QPushButton { min-width: 55px;
