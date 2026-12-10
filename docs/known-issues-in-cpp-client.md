@@ -52,15 +52,15 @@ Severity:
 | 28 | DB | Minor | `getTypeByValue` always returns an empty name | no caller today |
 | 29 | Rundown | Degraded | Each edit to a linked clone duplicates the template data / HTTP key-value rows of its siblings | clone groups with Template, HTTP GET or HTTP POST items |
 | 30 | Rundown | Minor | A carriage return inside a saved value is lost the next time the file opens | a value containing `&#13;` or a pasted CR |
-| 30 | Server config | Minor | Saving a server config turns tabs and line breaks written as `&#9;`/`&#10;`/`&#13;` in attribute values (and `&#13;` in text) into spaces or line feeds | a hand-edited config |
-| 31 | Server config | Minor | Saving a server config that uses a namespace prefix writes a file that no longer opens | a config with `xmlns:` declarations |
+| 31 | Server config | Minor | Saving a server config turns tabs and line breaks written as `&#9;`/`&#10;`/`&#13;` in attribute values (and `&#13;` in text) into spaces or line feeds | a hand-edited config |
+| 32 | Server config | Minor | Saving a server config that uses a namespace prefix writes a file that no longer opens | a config with `xmlns:` declarations |
 | 35 | Updater | Degraded | Update, Put Back and Restart scripts cannot find a client, download or profile under a non-ASCII folder name | a user name such as Jürgen, or a show folder in another script |
 | 37 | Updater | Degraded | `%`, `&` or `'` in the installation, download or profile path breaks the update scripts | a folder such as `100% Show` or `O'Brien` |
 | 38 | Rundown | Minor | A rundown named close to the 255-character limit never gets a recovery copy | a very long rundown name |
 | 36 | Packaging | Minor | CasparCG Template Push is in no release package, though the docs say it sits beside the client | every release |
 | 33 | DB | On-air | A damaged database, or one another program has locked, closes the client at startup with only a log line, and the next start offers Safe Start, which does not help | a disk error, a copy taken mid-write, two clients started on one file |
 | 34 | Rundown | On-air | On a full disk, File > Save marks the rundown saved and leaves an empty file, and auto-save replaces the last good recovery copy with an empty one | a full disk or quota |
-| 37 | DB | Minor | Reopening a rundown already in Open Recent logs a critical SQL error every time | daily use: any recent rundown opened again |
+| 39 | DB | Minor | Reopening a rundown already in Open Recent logs a critical SQL error every time | daily use: any recent rundown opened again |
 
 ## 1. AMCP: the client goes deaf to a server after a `400` reply
 
@@ -569,7 +569,7 @@ Severity:
   and the tab stays unsaved; the auto-save keeps the old copy
   (`caspar-e2e/tests/failure_modes/disk_full.rs`).
 
-## 37. Database: reopening a recent rundown logs a critical error
+## 39. Database: reopening a recent rundown logs a critical error
 
 - **Where:** `DatabaseManager::insertOpenRecent` runs a plain
   `INSERT INTO OpenRecent (Value) VALUES(:Value)`; `OpenRecent.Value` is
