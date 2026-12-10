@@ -1178,6 +1178,37 @@ Severity:
 - **Rust:** fixed (`playout/play-after-load-on-another-channel-sends-full-play`).
   Found by item 160.
 
+## 64. Database: a save that times out locks the other client out
+
+- **Where:** `DatabaseManager` runs each change in a transaction and ignores
+  a failed `COMMIT`. When another program (such as a second client) is
+  reading the database for longer than the 5 s busy timeout, `COMMIT`
+  fails with "database is locked" and the transaction stays open, holding
+  SQLite's PENDING lock.
+- **Effect:** the change is not saved and only the log says so. Until this
+  client's next change, the other client cannot even read the database:
+  its own reads and writes fail.
+- **Reproduce:** `oracle/two_clients_db/build.sh <client>` (`cpp-cpp.txt`).
+- **Fix in C++:** check `commit()`, and on failure roll back and tell the
+  operator.
+- **Rust:** rolled back at once and shown on the status bar
+  (caspar-db `db/failed-commit-rolled-back-shown`).
+
+## 65. Two clients on one home: a clean quit deletes the other's recovery copies
+
+- **Where:** `RundownWidget::checkForSaveBeforeQuit` ends with
+  `clearAutoSaves()`, which deletes every file in
+  `~/.CasparCG/Client/AutoSave`; `autoSaveTick()` names a copy after the
+  rundown alone; `offerAutoSaveRecovery` offers every copy it finds.
+- **Effect:** with two clients running for one user, quitting one deletes
+  the other's recovery copies; two rundowns of the same name overwrite each
+  other's copy; a client started next to a running one offers that client's
+  live copies for recovery and deletes them after Open.
+- **Fix in C++:** mark each running client's copies (a lock file per
+  session) and leave those of a client that is still running.
+- **Rust:** each client claims its copies with a locked session file
+  (caspar-rundown-io `rundown-io/two-clients-keep-their-copies`, PR #292).
+
 ## Kept up to date
 
 Add a note here whenever a crate's deliberate differences (in its

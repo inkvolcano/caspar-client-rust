@@ -1209,12 +1209,14 @@ dependencies = [
 name = "caspar-rundown-io"
 version = "2.3.1"
 dependencies = [
+ "caspar-commands",
  "caspar-common",
  "caspar-core",
  "caspar-db",
  "caspar-ops",
  "caspar-settings",
  "chrono",
+ "flate2",
  "log",
  "qtcompat",
  "tempfile",

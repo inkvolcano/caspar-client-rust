@@ -234,6 +234,10 @@ pub struct RundownFiles<K> {
     /// Tabs a rundown file was read into (`openRundown` got as far as
     /// `checkMissingMedia()`), oldest first.
     read: Vec<K>,
+    /// This client's claim on the recovery folder, so that another client
+    /// running on the same home leaves its copies alone and it leaves theirs
+    /// (work item 292). Let go when the window goes.
+    _session: Option<caspar_rundown_io::Session>,
     /// An auto-save tick running on another thread.
     auto_save_job: Option<AutoSaveJob<K>>,
     /// Recovery copies a crashed run left that this run has not recovered
@@ -268,8 +272,12 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
     /// `real` with a database; `safe_start` leaves the recovery copies for the
     /// next normal start. `now` is when the window came up.
     pub fn new(home: impl Into<String>, real: bool, safe_start: bool, now: Instant) -> Self {
+        let home = home.into();
         RundownFiles {
-            home: home.into(),
+            _session: real
+                .then(|| caspar_rundown_io::Session::claim(&home))
+                .flatten(),
+            home,
             real,
             timer: AutoSaveTimer::new(),
             recovery_at: (real && !safe_start).then(|| now + RECOVERY_AFTER),
@@ -1782,6 +1790,57 @@ mod tests {
         s.files.apply_settings(&s.store, s.now);
         assert_eq!(s.files.timer().interval(), None);
         assert!(autosave::pending(&s.home).is_empty());
+    }
+
+    /// Two windows on one home (work item 292): the second spells it
+    /// `<home>/.`, as a process holds one session per home. A clean quit of
+    /// one leaves the other's recovery copy, and a window starting after the
+    /// other crashed offers only that one's.
+    // difference: rundown-io/two-clients-keep-their-copies
+    #[test]
+    fn two_windows_on_one_home_keep_each_others_recovery_copies() {
+        let mut first = setup(true, false);
+        let other_home = format!("{}/.", first.home);
+        let mut second = Setup {
+            files: RundownFiles::new(other_home.clone(), true, false, first.now),
+            home: other_home,
+            _dir: tempfile::tempdir().unwrap(),
+            tabs: Tabs::new(8),
+            store: store(),
+            answers: Answers::default(),
+            now: first.now,
+        };
+        for s in [&mut first, &mut second] {
+            s.files.apply_settings(&s.store, s.now);
+            s.tabs.edit(1, ROWS);
+            let later = s.now + Duration::from_secs(181);
+            s.files.frame(&mut s.tabs, &s.store, later);
+        }
+        let copies = |home: &str| {
+            let mut names: Vec<String> = std::fs::read_dir(autosave::directory(home))
+                .unwrap()
+                .flatten()
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .filter(|n| n.ends_with(".xml"))
+                .collect();
+            names.sort();
+            names
+        };
+        // Both windows' rundowns are "New Rundown": two copies, not one.
+        assert_eq!(copies(&first.home), ["Untitled 2.xml", "Untitled.xml"]);
+
+        // The second quits cleanly, abandoning its rundown.
+        assert!(!second.close_requested());
+        assert_eq!(
+            second.answer(Reply::Prompt(Answer::No)),
+            Outcome { close_window: true }
+        );
+        drop(second);
+        assert_eq!(copies(&first.home), ["Untitled.xml"]);
+
+        // A third window starting now offers nothing: the first runs.
+        let third = RundownFiles::<u32>::new(format!("{}/./.", first.home), true, false, first.now);
+        assert!(RecoveryOffer::pending(third.home()).is_none());
     }
 
     // difference: ui/auto-save-recovery-offer-need-database
