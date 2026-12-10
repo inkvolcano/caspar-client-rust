@@ -1763,6 +1763,23 @@ fn osc_time(painter: &egui::Painter, r: Rect, item: &RundownItem, text: Color32)
     let Some(playback) = &item.playback else {
         return;
     };
+    if playback.record_only {
+        // A File Recorder: the time alone at the right, red while it
+        // records (`setRecordOnly`, `setRecording`).
+        let color = if playback.recording {
+            Color32::RED
+        } else {
+            text
+        };
+        painter.text(
+            pos2(r.right() - 4.0, r.top() + 2.0),
+            Align2::RIGHT_TOP,
+            &playback.time_text,
+            FontId::monospace(14.0),
+            color,
+        );
+        return;
+    }
     let color = if playback.paused {
         Color32::from_rgb(255, 190, 60)
     } else {

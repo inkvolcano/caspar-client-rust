@@ -48,5 +48,5 @@ pub use gateway::{TabsPlayout, WindowEvent};
 pub use group::GroupItem;
 pub use item::PlayItem;
 pub use onair::{OnAir, OnAirEvents};
-pub use osc::{MovieOscMessage, MovieOscUpdate};
+pub use osc::{MovieOscMessage, MovieOscUpdate, RecorderOscMessage, RecorderOscUpdate};
 pub use player::{Event, Player, Playout, PlayoutSource};

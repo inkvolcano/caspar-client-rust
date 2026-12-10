@@ -152,6 +152,12 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   Countdowns start from every `Execute`/`ExecutePlay` the on-air player acts on
   (`caspar_onair::Playout::take_executed` -> `note_executed`); the item is looked up by id in the
   open tabs, the first tab holding it wins. <!-- difference: ui/live-run-sheet-reads-copy-open -->
+- **An audio row's clip time on the live run sheet lasts between OSC sets.** `RundownAudioWidget::clipTime`
+  reads `oscTime`/`oscTotalTime`, which `fireProgressEvent` zeroes after every complete set, so the
+  original shows an audio clip's countdown only when a request lands between a `file/time` and the
+  message that completes the set. Here the last set heard while the row plays is kept for half a
+  second (`CoreRundownVm::audio_progress`, the same check as a movie row's time display), so the
+  countdown shows for the whole clip, as a movie's does. <!-- difference: ui/audio-clip-time-lasts-between-sets -->
 - **The window follows the database after OK.** The configuration is reread, the appearance
   reloaded and the layout rebuilt, where the original reloads its style sheet and layout. <!-- difference: ui/window-follows-database-after-ok -->
 - **File and folder pickers are the platform's** (rfd), with the original's titles and Qt

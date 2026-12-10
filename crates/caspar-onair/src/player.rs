@@ -14,7 +14,7 @@ use caspar_rundown::{ActionSource, Effect, Host, Item, ItemId, Rundown, RundownC
 use crate::engine::{Engine, Output};
 use crate::env::Env;
 use crate::item::PlayItem;
-use crate::osc::MovieOscMessage;
+use crate::osc::{MovieOscMessage, RecorderOscMessage};
 
 /// A command type the playout layer can play: the bridge from the commands
 /// crate (`Core/Commands`) to the item types of `caspar-playout`.
@@ -172,6 +172,11 @@ impl<C: PlayoutSource> Player<C> {
     ) -> Vec<Event> {
         self.playout
             .movie_osc(&mut self.rundown, host, env, now_ms, item, message)
+    }
+
+    /// One OSC value for a File Recorder row.
+    pub fn recorder_osc(&mut self, item: ItemId, message: RecorderOscMessage) -> Vec<Event> {
+        self.playout.recorder_osc(&mut self.rundown, item, message)
     }
 
     /// `EventManager::stopAllAutoLoops`, from another rundown or a panel.
@@ -348,6 +353,27 @@ impl Playout {
         let mut events = Vec::new();
         self.handle(rundown, outputs, host, env, now_ms, &mut events);
         events
+    }
+
+    /// One OSC value for a File Recorder row. Like a movie row, the
+    /// original's recorder listens from the moment the rundown is open,
+    /// recorded or not.
+    pub fn recorder_osc<C: PlayoutSource>(
+        &mut self,
+        rundown: &mut Rundown<C>,
+        item: ItemId,
+        message: RecorderOscMessage,
+    ) -> Vec<Event> {
+        if !self.engine.contains(item) {
+            if let Some((device, fresh)) = current(rundown, item) {
+                self.engine.set_item(item, &device, fresh);
+            }
+        }
+        self.engine
+            .recorder_osc(item, message)
+            .into_iter()
+            .map(Event::Item)
+            .collect()
     }
 
     /// `EventManager::stopAllAutoLoops`, from another rundown or a panel.
@@ -602,6 +628,9 @@ fn output_item(output: &Output<ItemId>) -> Option<ItemId> {
         | Output::MarkUsed { item }
         | Output::Progress { item, .. }
         | Output::MovieProgress { item, .. }
+        | Output::AudioProgress { item, .. }
+        | Output::RecorderProgress { item, .. }
+        | Output::Recording { item, .. }
         | Output::Frozen { item, .. }
         | Output::Control { item, .. }
         | Output::TimerFailed { item, .. } => Some(*item),

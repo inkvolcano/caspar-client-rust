@@ -1,8 +1,9 @@
 //! The window's on-air host ([`caspar_ui::onair_host`]) against fake servers:
 //! a playout action writes the item's commands to its server, a timer due
 //! later is run by the frame, a GPI Output item pulses the GPI box, a
-//! Playout Command item presses its key on the rundown, and a movie row
-//! hears its server's OSC. Shotbox copies: tests/shotbox_types.rs.
+//! Playout Command item presses its key on the rundown, and movie, audio
+//! and File Recorder rows hear their server's OSC. Shotbox copies:
+//! tests/shotbox_types.rs.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -427,6 +428,191 @@ fn a_movie_row_hears_its_server() {
     let effects = rundown_effects(&mut rundown);
     onair.frame(&mut rundown, &outside, effects);
     assert!(onair.movie_addresses().is_empty());
+}
+
+fn audio(name: &str) -> Item<TestCommand> {
+    use caspar_playout::media::audio::{Audio, AudioCommand};
+    let command = AudioCommand {
+        audio_name: name.to_string(),
+        channel: 1,
+        videolayer: 30,
+        ..AudioCommand::default()
+    };
+    row("AUDIO", name, 1, 30, Audio::new(command).into())
+}
+
+fn recorder(output: &str) -> Item<TestCommand> {
+    use caspar_playout::media::file_recorder::{FileRecorder, FileRecorderCommand};
+    let command = FileRecorderCommand {
+        output: output.to_string(),
+        channel: 2,
+        ..FileRecorderCommand::default()
+    };
+    row(
+        "FILERECORDER",
+        "Rec",
+        2,
+        0,
+        FileRecorder::new(command).into(),
+    )
+}
+
+#[test]
+fn an_audio_row_hears_its_server_with_its_paused_and_loop_flags() {
+    let servers = FakeServers::default();
+    let outside = outside(&servers, None);
+    let registry = Arc::new(OscSubscriptionRegistry::new());
+    let mut onair = OnAirHost::with_registry(registry.clone());
+    let (mut rundown, ids) = rundown(vec![audio("BED")]);
+    rundown.select(Some(ids[0]), &ids[..1]);
+    // Listening starts with the rundown, before any play
+    // (`configureOscSubscriptions` from the constructor).
+    onair.frame(&mut rundown, &outside, Vec::new());
+    let filters = caspar_onair::osc::filters("127.0.0.1", 1, 30);
+    assert_eq!(onair.movie_addresses(), {
+        let mut f = filters.to_vec();
+        f.push(caspar_onair::osc::paused_filter("127.0.0.1", 1, 30));
+        f.push(caspar_onair::osc::loop_filter("127.0.0.1", 1, 30));
+        f.sort();
+        f
+    });
+
+    onair.execute(
+        &mut rundown,
+        &outside,
+        PlayoutType::Play,
+        ActionSource::KeyPress,
+        None,
+        false,
+    );
+    onair.frame(&mut rundown, &outside, Vec::new());
+    assert!(servers.take()[0].starts_with("PLAY 1-30 \"BED\""));
+
+    let set = |time: f64| {
+        registry.dispatch(&filters[2], &[OscValue::Int(50), OscValue::Int(1)]);
+        registry.dispatch(&filters[1], &[OscValue::Double(2.0), OscValue::Double(8.0)]);
+        registry.dispatch(
+            &filters[0],
+            &[OscValue::Double(time), OscValue::Double(12.0)],
+        );
+        registry.dispatch(&filters[3], &[OscValue::String("bed.wav".into())]);
+    };
+    registry.dispatch(
+        &caspar_onair::osc::loop_filter("127.0.0.1", 1, 30),
+        &[OscValue::Bool(true)],
+    );
+    registry.dispatch(
+        &caspar_onair::osc::paused_filter("127.0.0.1", 1, 30),
+        &[OscValue::Int(1)],
+    );
+    set(5.0);
+    // Another file on the layer completes nothing.
+    registry.dispatch(&filters[3], &[OscValue::String("other.wav".into())]);
+    let events = onair.frame(&mut rundown, &outside, Vec::new());
+    let heard: Vec<_> = events
+        .iter()
+        .filter_map(|e| match e {
+            Event::Item(Output::AudioProgress {
+                item,
+                update,
+                playing,
+                paused,
+            }) => Some((*item, *update, *playing, *paused)),
+            Event::Item(Output::MovieProgress { .. }) => panic!("an audio row is no movie"),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(heard.len(), 1, "{events:?}");
+    let (item, update, playing, paused) = heard[0];
+    assert_eq!(item, ids[0]);
+    assert!(playing && !paused, "the row's own state");
+    assert_eq!((update.time, update.total_time), (5.0, 12.0));
+    // `oscTime - oscClip` for the Activity panel.
+    assert_eq!(update.progress_time(), 3.0);
+    assert!(update.paused && update.looping, "the server's flags");
+    assert_eq!(update.frames_per_second, 50.0);
+}
+
+#[test]
+fn a_file_recorder_row_hears_its_file_and_turns_red_while_it_records() {
+    let servers = FakeServers::default();
+    let outside = outside(&servers, None);
+    let registry = Arc::new(OscSubscriptionRegistry::new());
+    let mut onair = OnAirHost::with_registry(registry.clone());
+    let (mut rundown, ids) = rundown(vec![recorder("Show.mxf")]);
+    rundown.select(Some(ids[0]), &ids[..1]);
+    onair.frame(&mut rundown, &outside, Vec::new());
+    let filters = caspar_onair::osc::recorder_filters("127.0.0.1", 2, "Show.mxf");
+    let port = caspar_amcp::commands::file_recorder_index("Show.mxf");
+    assert_eq!(
+        filters[0],
+        format!("127.0.0.1/channel/2/output/port/{port}/file/frame")
+    );
+    assert_eq!(onair.movie_addresses(), {
+        let mut f = filters.to_vec();
+        f.sort();
+        f
+    });
+
+    let recording = |events: &[Event]| {
+        events
+            .iter()
+            .filter_map(|e| match e {
+                Event::Item(Output::Recording { on, .. }) => Some(*on),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let events = onair.execute(
+        &mut rundown,
+        &outside,
+        PlayoutType::PlayNow,
+        ActionSource::KeyPress,
+        None,
+        false,
+    );
+    assert_eq!(recording(&events), [true]);
+    assert!(servers.take()[0].starts_with(&format!("ADD 2-{port} FILE \"Show.mxf\"")));
+
+    registry.dispatch(&filters[1], &[OscValue::Double(25.0)]);
+    registry.dispatch(&filters[0], &[OscValue::LongLong(250)]);
+    // Another recorder's file on the same port number would not count.
+    registry.dispatch(&filters[2], &[OscValue::String("other.mxf".into())]);
+    registry.dispatch(&filters[2], &[OscValue::String("SHOW.MXF".into())]);
+    let events = onair.frame(&mut rundown, &outside, Vec::new());
+    let heard: Vec<_> = events
+        .iter()
+        .filter_map(|e| match e {
+            Event::Item(Output::RecorderProgress { item, update }) => Some((*item, *update)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(heard.len(), 1, "{events:?}");
+    assert_eq!(heard[0].0, ids[0]);
+    assert_eq!(
+        (heard[0].1.frames, heard[0].1.frames_per_second),
+        (250, 25.0)
+    );
+
+    let events = onair.execute(
+        &mut rundown,
+        &outside,
+        PlayoutType::Stop,
+        ActionSource::KeyPress,
+        None,
+        false,
+    );
+    assert_eq!(recording(&events), [false]);
+    // Stopping again changes nothing.
+    let events = onair.execute(
+        &mut rundown,
+        &outside,
+        PlayoutType::Stop,
+        ActionSource::KeyPress,
+        None,
+        false,
+    );
+    assert_eq!(recording(&events), Vec::<bool>::new());
 }
 
 fn rundown_effects(rundown: &mut Rundown<TestCommand>) -> Vec<caspar_rundown::Effect> {

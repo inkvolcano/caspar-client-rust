@@ -463,6 +463,98 @@ fn a_shotbox_movie_hears_its_server_and_reports_progress_and_a_freeze() {
 /// The hidden widget's `AutoLoopController` fires `AutoLoopCountdownEvent`
 /// for a Shotbox copy as for a rundown row, so the Activity panel shows its
 /// countdown.
+/// The Shotbox's hidden audio and File Recorder widgets subscribe from
+/// their constructors too, so their `PlaybackProgressEvent`s reach the
+/// Activity panel whoever played them.
+#[test]
+fn shotbox_audio_and_recorder_copies_report_their_progress() {
+    let servers = FakeServers::default();
+    let outside = outside(&servers);
+    let registry = Arc::new(OscSubscriptionRegistry::new());
+    let mut onair = OnAirHost::with_registry(registry.clone());
+    let mut nothing: Rundown<caspar_commands::Command> = Rundown::default();
+    let audio = new_row("AUDIO");
+    let recorder = new_row("FILERECORDER");
+    let (channel, layer) = (
+        audio.command.base().base_channel(),
+        audio.command.base().videolayer(),
+    );
+    let output = match &recorder.command {
+        caspar_commands::Command::FileRecorder(r) => r.output().to_string(),
+        other => panic!("{other:?}"),
+    };
+    let rec_channel = recorder.command.base().base_channel();
+    onair.sync_shots([&audio, &recorder]);
+    onair.frame(&mut nothing, &outside, Vec::new());
+    let filters = caspar_onair::osc::filters("127.0.0.1", channel, layer);
+    let rec_filters = caspar_onair::osc::recorder_filters("127.0.0.1", rec_channel, &output);
+    let mut want = filters.to_vec();
+    want.push(caspar_onair::osc::loop_filter("127.0.0.1", channel, layer));
+    want.push(caspar_onair::osc::paused_filter(
+        "127.0.0.1",
+        channel,
+        layer,
+    ));
+    want.extend(rec_filters.iter().cloned());
+    want.sort();
+    let mut listening = onair.movie_addresses();
+    listening.sort();
+    assert_eq!(listening, want);
+
+    let [time, clip, fps, name] = &filters;
+    registry.dispatch(
+        &caspar_onair::osc::paused_filter("127.0.0.1", channel, layer),
+        &[OscValue::Bool(true)],
+    );
+    registry.dispatch(fps, &[OscValue::Double(25.0)]);
+    registry.dispatch(clip, &[OscValue::Double(1.0), OscValue::Double(9.0)]);
+    registry.dispatch(time, &[OscValue::Double(3.0), OscValue::Double(10.0)]);
+    registry.dispatch(name, &[OscValue::String("clip.wav".into())]);
+    registry.dispatch(&rec_filters[0], &[OscValue::Int(40)]);
+    registry.dispatch(&rec_filters[1], &[OscValue::Double(50.0)]);
+    registry.dispatch(&rec_filters[2], &[OscValue::String(output.clone())]);
+    onair.frame(&mut nothing, &outside, Vec::new());
+    let reports = onair.take_shot_reports();
+    let heard_audio = reports.iter().find_map(|r| match r {
+        ShotReport::AudioProgress {
+            channel,
+            videolayer,
+            shown,
+            update,
+        } => Some((
+            *channel,
+            *videolayer,
+            shown.clone(),
+            update.progress_time(),
+            update.paused,
+        )),
+        _ => None,
+    });
+    assert_eq!(
+        heard_audio,
+        Some((channel, layer, "AUDIO label".to_string(), 2.0, true)),
+        "{reports:?}"
+    );
+    let heard_recorder = reports.iter().find_map(|r| match r {
+        ShotReport::RecorderProgress {
+            channel,
+            shown,
+            update,
+        } => Some((
+            *channel,
+            shown.clone(),
+            update.frames,
+            update.frames_per_second,
+        )),
+        _ => None,
+    });
+    assert_eq!(
+        heard_recorder,
+        Some((rec_channel, "FILERECORDER label".to_string(), 40, 50.0)),
+        "{reports:?}"
+    );
+}
+
 #[test]
 fn a_shotbox_still_with_auto_loop_reports_its_countdown() {
     let servers = FakeServers::default();
