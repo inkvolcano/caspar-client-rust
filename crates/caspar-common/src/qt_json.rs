@@ -427,16 +427,31 @@ struct Parser<'a> {
     json: &'a [u8],
     at: usize,
     nesting: usize,
+    /// What a lone UTF-16 surrogate in a string becomes.
+    lone_surrogate: char,
 }
 
 type Parsed<T> = Result<T, ParseError>;
 
 /// `QJsonDocument::fromJson`: an object or an array, or Qt's error.
 pub fn parse(bytes: &[u8]) -> Parsed<Json> {
+    parse_with(bytes, '\u{FFFD}')
+}
+
+/// [`parse`], with each string as `QString::toUtf8()` hands it on: a lone
+/// UTF-16 surrogate (`"\ud800"`) becomes `?`, as Qt's UTF-8 encoder writes
+/// it. For C++ that reads the parsed strings only to send them out as UTF-8
+/// (the OSC-over-WebSocket listener).
+pub fn parse_as_utf8(bytes: &[u8]) -> Parsed<Json> {
+    parse_with(bytes, '?')
+}
+
+fn parse_with(bytes: &[u8], lone_surrogate: char) -> Parsed<Json> {
     let mut p = Parser {
         json: bytes,
         at: 0,
         nesting: 0,
+        lone_surrogate,
     };
     // eatBOM
     if bytes.len() > 3 && bytes[..3] == [0xef, 0xbb, 0xbf] {
@@ -710,7 +725,10 @@ impl Parser<'_> {
         if bom {
             units.remove(0);
         }
-        Ok((String::from_utf16_lossy(&units), bom))
+        let text = char::decode_utf16(units)
+            .map(|unit| unit.unwrap_or(self.lone_surrogate))
+            .collect();
+        Ok((text, bom))
     }
 
     fn escape(&mut self) -> Option<u32> {

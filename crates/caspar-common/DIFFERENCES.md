@@ -10,7 +10,10 @@
   smooth transformation. Pictures written by either client read in both, and
   the hover HTML around them is byte-identical (checked by the oracle). <!-- difference: common/reference-images-encoded-image-crate-not -->
 - **A lone UTF-16 surrogate in JSON reads as U+FFFD** (`qt_json`). Qt keeps
-  `"\ud800"` as that code unit; a Rust `String` cannot hold one. Everything else
+  `"\ud800"` as that code unit; a Rust `String` cannot hold one.
+  `qt_json::parse_as_utf8` reads it as the `?` that `QString::toUtf8` writes,
+  for callers that only send the strings on (the OSC WebSocket listener, whose
+  oracle checks it). Everything else
   about Qt's JSON reader and compact writer (lenient escapes, sorted keys, last
   duplicate wins, integer/double split, number formatting, error wording) is
   ported and checked against Qt 6.4.2. <!-- difference: common/lone-utf-16-surrogate-json-reads -->

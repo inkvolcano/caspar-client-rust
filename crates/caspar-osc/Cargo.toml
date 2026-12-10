@@ -9,6 +9,7 @@ publish = false
 repository.workspace = true
 
 [dependencies]
+caspar-common = { path = "../caspar-common" }
 futures-util = { workspace = true, features = ["sink"] }
 log = { workspace = true }
 qtcompat = { path = "../qtcompat", features = ["net"] }
