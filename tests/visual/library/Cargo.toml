@@ -13,5 +13,4 @@ caspar-panel-action = { path = "../../../crates/caspar-panel-action" }
 caspar-panel-library = { path = "../../../crates/caspar-panel-library" }
 caspar-ui = { path = "../../../crates/caspar-ui" }
 eframe = { workspace = true }
-egui_dock = { workspace = true }
 image = { workspace = true }

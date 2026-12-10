@@ -129,11 +129,10 @@ impl PanelFocus {
     }
 }
 
-/// Names the dock splitters (egui_dock's resize handles between panels) after
-/// the panels either side, "Between Library and Rundown", so a screen reader
-/// does not announce a bare separator. egui_dock already makes them focusable
-/// splitters that the arrow keys and AccessKit's increment, decrement and
-/// set-value actions move; only the name was missing. The sides are the
+/// Names the splitters (the handles between columns and the panels'
+/// resize handles, [`crate::dock::Handle`]) after the panels either side,
+/// "Between Library and Rundown", so a screen reader does not announce a
+/// bare separator. The sides are the
 /// nearest panel region markers ([`PanelFocus::region`]) left and right of a
 /// vertical splitter, above and below a horizontal one. Call once per frame
 /// after the panels have drawn.
@@ -644,36 +643,33 @@ mod tests {
         assert_eq!(focus.step(&[], Step::Next, true), None);
     }
 
-    /// A dock as the window lays one out: Library left, Rundown right over
-    /// Inspector, each panel drawing its region marker.
-    struct Tabs<'a>(&'a mut PanelFocus);
-
-    impl egui_dock::TabViewer for Tabs<'_> {
-        type Tab = String;
-        fn id(&mut self, tab: &mut String) -> egui::Id {
-            egui::Id::unique(("a11y-test-tab", tab.as_str()))
-        }
-        fn title(&mut self, tab: &mut String) -> egui::WidgetText {
-            tab.as_str().into()
-        }
-        fn ui(&mut self, ui: &mut egui::Ui, tab: &mut String) {
-            self.0.region(ui, tab);
-            let _ = ui.button(format!("{tab} button"));
-        }
-    }
-
     #[test]
     fn dock_splitters_are_named_after_the_panels_beside_them() {
-        use egui_dock::{DockArea, DockState, NodeIndex};
+        struct Registry;
+        impl crate::layout::PanelSource for Registry {
+            fn exists(&self, id: &str) -> bool {
+                caspar_common::panel_registry::contains(id)
+            }
+        }
+        let mut config = crate::config::Config::schema_defaults();
+        config.set("LayoutColumnOrder", "panel1,mainwindow,panel2");
+        config.set("LayoutPanel1", "Library");
+        config.set("LayoutPanel2", "Inspector");
+        let mut dock = crate::dock::PanelDock::new(crate::layout::build(&config, &Registry, 0));
         let ctx = context();
-        let mut dock = DockState::new(vec!["Library".to_owned()]);
-        let tree = dock.main_surface_mut();
-        let [_, right] = tree.split_right(NodeIndex::root(), 0.3, vec!["Rundown".to_owned()]);
-        tree.split_below(right, 0.6, vec!["Inspector".to_owned()]);
         let mut focus = PanelFocus::default();
         let mut draw = |ctx: &egui::Context| {
             frame(ctx, |ui| {
-                DockArea::new(&mut dock).show_inside(ui, &mut Tabs(&mut focus));
+                let style = crate::dock::FrameStyle::plain(ui.style());
+                dock.show(ui, &style, &mut |ui, tab, frame| {
+                    let name = match tab {
+                        crate::dock::Tab::Rundown => "Rundown",
+                        other => other.key(),
+                    };
+                    let mut page = frame.page_ui(ui, egui::Id::unique(("a11y-test-tab", name)));
+                    focus.region(&mut page, name);
+                    let _ = page.button(format!("{name} button"));
+                });
                 name_splitters(ui.ctx());
             })
         };

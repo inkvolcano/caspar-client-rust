@@ -118,10 +118,18 @@ impl SimpleModePanel {
                     self.cell_ui(ui, rect, index, rundown, &mut acts);
                 }
                 if g.slot_entries.is_empty() {
-                    ui.label(
-                        RichText::new(NO_ITEMS_HINT)
-                            .size(12.0)
-                            .color(rgba(150, 150, 150, 200)),
+                    // A grid row of its own under the slots, spanning every
+                    // column, each line centred (`Qt::AlignCenter`).
+                    ui.allocate_ui_with_layout(
+                        Vec2::new(size.x, 0.0),
+                        egui::Layout::top_down(egui::Align::Center),
+                        |ui| {
+                            ui.label(
+                                RichText::new(NO_ITEMS_HINT)
+                                    .size(12.0)
+                                    .color(rgba(150, 150, 150, 200)),
+                            );
+                        },
                     );
                 }
             });
