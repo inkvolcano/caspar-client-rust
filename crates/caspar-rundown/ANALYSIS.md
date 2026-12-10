@@ -50,7 +50,7 @@ no widget, device or event bus under it.
 | `RundownGroupWidget::updateGroupInfo` | `group_info.rs` |
 | `addRepositoryChange`, `applyRepositoryChanges` | `repository.rs` |
 | `/control/...` OSC controls, Allow Remote Triggering | `remote.rs` |
-| `Playout::PlayoutType`, `logPlayoutAction` names | `playout.rs` (local copy until `caspar-common` has it) |
+| `Playout::PlayoutType`, `logPlayoutAction` names | `playout.rs` (`caspar_common::playout::PlayoutType` plus `PlayoutTypeExt`) |
 
 ## Left for the layers above
 

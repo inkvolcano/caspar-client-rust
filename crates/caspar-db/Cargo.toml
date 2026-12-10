@@ -6,6 +6,7 @@ license.workspace = true
 description = "The client's SQLite database: schema, change scripts and every query DatabaseManager makes, with the Core/Models types"
 
 [dependencies]
+caspar-common = { path = "../caspar-common" }
 log = "0.4"
 qtcompat = { path = "../qtcompat" }
 rusqlite = { version = "0.37", features = ["bundled"] }

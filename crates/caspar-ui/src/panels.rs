@@ -340,7 +340,7 @@ pub fn simple_mode(ui: &mut Ui, cx: &mut PanelContext<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pending_common::panel_registry;
+    use caspar_common::panel_registry;
 
     /// tools/check-panels.py: every registered id must map to a widget in
     /// `widgetById`, or the panel places nothing.

@@ -12,9 +12,9 @@ use crate::layout;
 use crate::menu::{self, Command, Entry, Menu};
 use crate::mock::MockData;
 use crate::panels::{self, PanelContext, PanelKind, Panels};
-use crate::pending_common::panel_registry;
 use crate::shell::{Effect, PanicTarget, Shell, StatusMessage};
 use crate::theme;
+use caspar_common::panel_registry;
 
 /// What the binary hands the window (`CommandLineArgs` and the safe start).
 #[derive(Clone, Debug, Default)]

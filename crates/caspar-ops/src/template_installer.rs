@@ -103,7 +103,7 @@ pub fn is_safe_relative_path(relative_path: &str) -> bool {
     segments.iter().all(|s| is_safe_segment(s))
 }
 
-/// sha1("blob <size>\0" + content): how Git names a file's contents.
+/// `sha1("blob <size>\0" + content)`: how Git names a file's contents.
 pub fn git_blob_sha(content: &[u8]) -> String {
     git_blob_sha_of(content)
 }

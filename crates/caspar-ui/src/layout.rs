@@ -19,8 +19,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::config::Config;
-use crate::pending_common::panel_fit::{fit_panel_height, panel_column_scale};
-use crate::pending_common::panel_registry;
+use caspar_common::panel_fit::{fit_panel_height, panel_column_scale};
+use caspar_common::panel_registry;
 
 /// Width the C++ gives the main column and each side column (`QSplitter::setSizes`).
 pub const MAIN_COLUMN_WIDTH: i32 = 1038;
