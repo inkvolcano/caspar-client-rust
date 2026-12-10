@@ -574,13 +574,48 @@ pub fn font_size(value: &str) -> f32 {
     }
 }
 
-/// Whether glyph outlines are hinted (snapped to the pixel grid), as Qt
-/// draws them where the client runs: hinted on Windows (Qt 6.5's GDI engine)
-/// and on Linux desktops (fontconfig's default `hintslight`), unhinted on
-/// macOS (Core Text never hints). Measured against Qt glyph by glyph in
-/// `docs/visual/text.md`; egui's other text options (hinting target,
-/// sub-pixel binning) are closest to Qt at their defaults.
+/// Whether glyph outlines are hinted (snapped to the pixel grid) when no
+/// screen is scaled, as Qt draws them where the client runs: hinted on
+/// Windows (Qt 6.5's GDI engine) and on Linux desktops (fontconfig's default
+/// `hintslight`), unhinted on macOS (Core Text never hints). Measured against
+/// Qt glyph by glyph in `docs/visual/text.md`; egui's other text options
+/// (hinting target, sub-pixel binning) are closest to Qt at their defaults.
+/// With a scaled screen, [`font_hinting`] decides.
 pub const FONT_HINTING: bool = !cfg!(target_os = "macos");
+
+/// Whether glyphs are hinted, as Qt 6.5 decides it:
+///
+/// - `high_dpi`: `QHighDpiScaling::isActive()`, true as soon as any screen's
+///   scale factor is not 1 (with Qt 6's `PassThrough` rounding, 125 % counts),
+///   for every window, also one on a 100 % screen;
+/// - Linux: fontconfig's hint style is replaced by none while high DPI
+///   scaling is active (`defaultHintStyleFromMatch`);
+/// - Windows: GDI (hinted) without high DPI scaling; with it, DirectWrite in
+///   `CLEARTYPE_NATURAL` (hinted vertically, which is what egui's hinting
+///   does) up to 16 device pixels and `CLEARTYPE_NATURAL_SYMMETRIC`
+///   (unhinted) above (`hintingPreferenceToRenderingMode`). Qt decides that
+///   per font size; egui has one switch, so the body font size
+///   (`font_px` × `pixels_per_point`) decides for all text;
+/// - macOS: never.
+///
+/// Measured at 100 % and 250 % in `docs/visual/text.md`.
+pub fn font_hinting(high_dpi: bool, font_px: f32, pixels_per_point: f32) -> bool {
+    if !FONT_HINTING {
+        return false;
+    }
+    if !high_dpi {
+        return true;
+    }
+    cfg!(windows) && font_px * pixels_per_point <= 16.0
+}
+
+/// Sets egui's hinting to [`font_hinting`] if it is not that already
+/// (changing it clears the glyph cache, so only on a change).
+pub fn set_font_hinting(ctx: &egui::Context, hinted: bool) {
+    if ctx.global_style().visuals.text_options.font_hinting != hinted {
+        ctx.all_styles_mut(|style| style.visuals.text_options.font_hinting = hinted);
+    }
+}
 
 /// The ten Open Sans faces `loadFonts` registers, by file stem.
 pub const FACES: [(&str, &[u8]); 10] = [
@@ -839,6 +874,31 @@ pub fn color(c: Rgba) -> Color32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hinting_follows_qt_at_100_and_250_percent() {
+        // No scaled screen: as FONT_HINTING (hinted except on macOS).
+        assert_eq!(font_hinting(false, 12.0, 1.0), FONT_HINTING);
+        // 250 %: Qt draws unhinted on Linux (fontconfig) and Windows
+        // (DirectWrite above 16 device pixels).
+        assert!(!font_hinting(true, 12.0, 2.5));
+        // A 100 % window while another screen is at 125 %: Windows'
+        // DirectWrite still hints 12 device pixels, fontconfig does not.
+        assert_eq!(font_hinting(true, 12.0, 1.0), cfg!(windows));
+        assert_eq!(font_hinting(true, 12.0, 1.25), cfg!(windows));
+        assert!(!font_hinting(true, 12.0, 1.5));
+    }
+
+    #[test]
+    fn set_font_hinting_changes_both_styles() {
+        let ctx = egui::Context::default();
+        set_font_hinting(&ctx, false);
+        assert!(!ctx.global_style().visuals.text_options.font_hinting);
+        ctx.set_theme(egui::Theme::Light);
+        assert!(!ctx.global_style().visuals.text_options.font_hinting);
+        set_font_hinting(&ctx, true);
+        assert!(ctx.global_style().visuals.text_options.font_hinting);
+    }
 
     // difference: ui/unknown-theme-values-flat
     #[test]

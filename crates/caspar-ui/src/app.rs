@@ -1125,6 +1125,13 @@ impl CasparApp {
             theme::apply(ctx, wanted.0, wanted.1);
             self.styled = Some(wanted);
         }
+        // Qt stops hinting once any screen is scaled (docs/visual/text.md).
+        let native = ctx.input(|i| i.viewport().native_pixels_per_point.unwrap_or(1.0));
+        let high_dpi = self
+            .screen
+            .high_dpi_scaling()
+            .unwrap_or((native - 1.0).abs() > f32::EPSILON);
+        theme::set_font_hinting(ctx, theme::font_hinting(high_dpi, wanted.1, native));
         let library = (
             self.shell.theme,
             self.shell.appearance.library_section_line.clone(),

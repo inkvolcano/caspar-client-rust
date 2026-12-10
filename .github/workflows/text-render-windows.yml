@@ -24,8 +24,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: text-render-windows-${{ github.ref }}
-  cancel-in-progress: true
+  group: text-render-windows-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   qt:
