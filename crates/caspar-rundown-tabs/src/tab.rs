@@ -27,6 +27,9 @@ pub struct Tab<C> {
     pub(crate) compact_view: bool,
     pub(crate) gpi_bindings: BTreeMap<i32, PlayoutType>,
     pub(crate) parse_error: String,
+    /// The timing bar's hard out ("HH:MM:SS" or empty). It is saved with
+    /// the rundown.
+    pub hard_out: String,
 }
 
 impl<C: RundownCommand> Tab<C> {
@@ -43,6 +46,7 @@ impl<C: RundownCommand> Tab<C> {
             compact_view: false,
             gpi_bindings: BTreeMap::new(),
             parse_error: String::new(),
+            hard_out: String::new(),
         }
     }
 

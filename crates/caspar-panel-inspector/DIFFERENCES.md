@@ -27,6 +27,20 @@ they copy.
   hands them to `InspectorUndo`. Presses outside the Inspector are never seen,
   which is the original's rule that a popup or dialog opened from a field still
   belongs to that field.
+- **The rundown keeps the undo capture, not the watcher.** `serializeTree()`
+  text is replaced by `UndoTarget::begin_capture` / `commit_capture`, which the
+  shell backs with caspar-rundown's own edit capture
+  (`Rundown::begin_edit_capture` / `commit_edit_capture_as`). A rundown
+  operation started mid-edit records the edit first, as `s_beforeUndoStep` does.
+  The shell hands the watcher the field events reported before each write, so a
+  new field's capture is taken before its first change (egui reports an input
+  in the same frame that changes the value).
+- **Properties are read by name.** The C++ widgets call the command's getters
+  and setters directly; here a section asks for `"transitionDuration"` and
+  `command_props` (generated from caspar-commands by
+  `tools/gen-inspector-props.py`) maps it onto `Command`. Two getters were
+  renamed in Rust and answer to the C++ names: `"loop"` (`looping()`) and the
+  OSC output's `"type"` (`osc_type()`).
 - **Keypad Enter does not accept the key/value dialog.** egui reports one Enter
   for both keys; Enter in the value box still accepts, as Return did.
 - **Named colours are a subset of Qt's** (`parse_qcolor`): `#RGB`, `#RRGGBB`,

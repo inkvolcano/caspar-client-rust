@@ -1,0 +1,10 @@
+"q"Key%=string:
+%General\u{1}F3AC[x]=string:A@Rect\u{28}1 2\u{29}
+%ZZ=stringlist[3]:xycaf\u{e9}a|b|c
+%u20ac[x]x y=string:h
+//%a=invalid
+Key\u{e9}=invalid
+key=string:A
+groups:
+keys:"q"Key%|%General\u{1}F3AC[x]|%ZZ|%u20ac[x]x y|Key\u{e9}|key
+status:ok

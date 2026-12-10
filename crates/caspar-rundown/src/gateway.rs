@@ -15,6 +15,7 @@ use crate::tree::ItemId;
 /// `GatewayExitLocation`: a gateway row and where it sits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GatewayLocation {
+    /// The gateway row.
     pub item: ItemId,
     /// The group the row is in; `None` at the top level.
     pub container: Option<ItemId>,
@@ -169,6 +170,50 @@ impl<C: RundownCommand> Rundown<C> {
                 true
             }
             None => false,
+        }
+    }
+
+    /// The buttons a gateway row shows under its label
+    /// (`Rundown*GatewayWidget::rebuildExitButtons`): `None` for a row that is
+    /// not a gateway, an empty list for an exit (it shows only "Return"), and
+    /// for an entrance its gateway's exit labels in order (the selected exit
+    /// alone when this rundown has no exit for it) with the one it takes now,
+    /// time condition included, as the second value.
+    pub fn gateway_exit_buttons(&self, item: ItemId, now_ms: u32) -> Option<(Vec<String>, String)> {
+        let props = self.tree.command(item).gateway()?;
+        if props.is_exit {
+            return Some((Vec::new(), String::new()));
+        }
+        let mut labels = self.gateway_exit_labels(&props.gateway_id);
+        if labels.is_empty() {
+            labels.push(props.selected_exit_label.clone());
+        }
+        Some((labels, props.effective_exit_label(now_ms).to_string()))
+    }
+
+    /// A click on one of an entrance's exit buttons: the entrance takes that
+    /// exit from now on (`setSelectedExitLabel`). Like the original, not an
+    /// undo step. False when the row is not a gateway entrance.
+    pub fn select_gateway_exit(&mut self, item: ItemId, label: &str) -> bool {
+        match self.tree.command_mut(item).gateway_mut() {
+            Some(props) if !props.is_exit => {
+                props.selected_exit_label = label.to_string();
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// "\u{2190} Return" on a gateway exit (`handleFocusJumpToEntrance`): the
+    /// entrance of that gateway becomes the current row, or, when it is not in
+    /// this rundown, the other tabs are asked for it.
+    pub fn focus_jump_to_entrance(&mut self, gateway_id: &str) {
+        if !self.execute_focus_jump(gateway_id, true, "") {
+            self.effects.push(Effect::CrossTabFocusGateway {
+                gateway_id: gateway_id.to_string(),
+                from_is_exit: true,
+                exit_label: String::new(),
+            });
         }
     }
 

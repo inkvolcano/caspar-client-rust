@@ -16,6 +16,27 @@ installed, and are skipped when it is not.
 
 ## Behaviour
 
+- **Reading JSON** (sheets from Google, the cache, a proxy or a relay,
+  strain reports, extensions.json) goes through `caspar_common::qt_json`,
+  the port of Qt 6.4's own parser, not serde_json. The random cases
+  (item 176, `oracle/sheets/gen_cases.py`) showed serde_json reading sheet
+  data differently: it refused raw control characters and lone surrogates
+  in strings, refused a document starting with a byte order mark, kept a
+  byte order mark at the start of a string (Qt drops it when the string has
+  no escapes), and could read a long decimal as the neighbouring double
+  (`-932964.0651076521` came back as `...652`). All now as Qt reads them.
+  Two of Qt's habits are not copied, and the random cases avoid them:
+  - a *key* that starts with a byte order mark loses the mark but is filed
+    where the marked text sorts, so Qt's object cannot find its own key
+    (the cell reads as empty). The port reads the cell.
+  - object keys read without escapes are ordered by code point, with
+    escapes by UTF-16, so a key holding U+E000..U+FFFF (U+FFFD, full-width
+    forms) and one holding an emoji can come out in either order when Qt
+    writes the object back. The port always uses UTF-16 order. Rows are not
+    affected: their column order comes from the sheet's own text.
+  - a lone surrogate (`"\ud800"`) reads as U+FFFD, as everywhere in the
+    port: a Rust string cannot hold one.
+
 - **Error texts from the network.** Where the original showed
   `QNetworkReply::errorString()` (DNS failure, refused connection, TLS),
   the port shows reqwest's error text. HTTP errors keep the original's
@@ -33,6 +54,17 @@ installed, and are skipped when it is not.
   announces more than 256 MiB, and a connection that sends nothing for 60
   seconds, without an answer (as the original does for a header block over
   64 KB). The server listens on every network, so this is cheap hardening.
+- **Bypass from a web page needs the token, and guesses are throttled.**
+  The original let any request from loopback flip `/bypass?on=`, and checked
+  the template push token from other addresses with no limit on tries. A
+  web page open in this machine's browser reaches the server from loopback
+  too (by script, `<img>`, prefetch or a link), so only a request that no page
+  started counts as this machine: no `Origin` header, and `Sec-Fetch-Site`
+  absent (curl, tools) or `none` (a typed URL or a bookmark). Any other
+  request is treated like one from the network. Wrong tokens sent to `/bypass` now count towards the same
+  five-tries lockout as `/templates`, so it is no quicker way to guess the
+  token. A typed URL, curl or a tool on this machine still needs no token.
+  See docs/security.md.
 - **Listening on every network** is dual stack on every platform, as Qt's
   `QHostAddress::Any` is (a plain `::` socket would be IPv6-only on Windows).
 - **The run sheet PDF** is drawn by the port's own small PDF writer

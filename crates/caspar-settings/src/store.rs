@@ -10,6 +10,7 @@
 //! have used, so a setting the C++ tool saved is there when the Rust one
 //! starts, and the other way round.
 
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -20,8 +21,11 @@ use crate::value::Value;
 /// `QSettings::Status`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
+    /// `QSettings::NoError`.
     NoError,
+    /// `QSettings::AccessError`.
     AccessError,
+    /// `QSettings::FormatError`.
     FormatError,
 }
 
@@ -29,12 +33,15 @@ pub enum Status {
 pub trait Backend {
     /// Every key, in the order `QSettings::allKeys()` gives them.
     fn all_keys(&self) -> Vec<String>;
+    /// The entry for the key, if any.
     fn get(&self, key: &str) -> Option<Value>;
+    /// Sets `key` to `value`.
     fn set(&mut self, key: &str, value: Value);
     /// Removes the key and every key below it.
     fn remove(&mut self, key: &str);
     /// Writes pending changes and picks up changes made by others.
     fn sync(&mut self) -> io::Result<()>;
+    /// The status.
     fn status(&self) -> Status;
     /// `QSettings::fileName()`: a path, or a registry path on Windows.
     fn location(&self) -> String;
@@ -71,18 +78,22 @@ impl Settings {
         Ok(Settings::with_backend(Box::new(IniSettings::open(path)?)))
     }
 
+    /// Returns it with the backend set.
     pub fn with_backend(backend: Box<dyn Backend>) -> Settings {
         Settings { backend }
     }
 
     /// `QSettings::value(key)`; `None` where Qt returns its default.
+    ///
+    /// As in Qt, only a key that is empty as given is refused: `"/"`
+    /// normalises to `""` and finds an entry stored under an empty key (an
+    /// INI line such as `=x` or `\=x`).
     pub fn value(&self, key: &str) -> Option<Value> {
-        let key = normalized_key(key);
         if key.is_empty() {
             // "QSettings::value: Empty key passed"
             return None;
         }
-        self.backend.get(&key)
+        self.backend.get(&normalized_key(key))
     }
 
     /// `QSettings::value(key).toString()`.
@@ -90,23 +101,39 @@ impl Settings {
         self.value(key).map(|v| v.to_qstring()).unwrap_or_default()
     }
 
+    /// Sets the value.
+    ///
+    /// As in Qt, only a key that is empty as given is refused; `"/"` sets the
+    /// entry with the empty key.
     pub fn set_value(&mut self, key: &str, value: impl Into<Value>) {
-        let key = normalized_key(key);
         if key.is_empty() {
+            // "QSettings::setValue: Empty key passed"
             return;
         }
-        self.backend.set(&key, value.into());
+        self.backend.set(&normalized_key(key), value.into());
     }
 
+    /// Removes an entry.
+    ///
+    /// An empty key (after normalising) removes every entry, as
+    /// `QSettings::remove("")` does at the top level.
     pub fn remove(&mut self, key: &str) {
         let key = normalized_key(key);
+        if key.is_empty() {
+            for key in self.backend.all_keys() {
+                self.backend.remove(&key);
+            }
+            return;
+        }
         self.backend.remove(&key);
     }
 
+    /// Whether the key is present.
     pub fn contains(&self, key: &str) -> bool {
         self.value(key).is_some()
     }
 
+    /// Every key, in the order `QSettings::allKeys()` gives them.
     pub fn all_keys(&self) -> Vec<String> {
         self.backend.all_keys()
     }
@@ -132,14 +159,17 @@ impl Settings {
             .collect()
     }
 
+    /// The sync.
     pub fn sync(&mut self) -> io::Result<()> {
         self.backend.sync()
     }
 
+    /// The status.
     pub fn status(&self) -> Status {
         self.backend.status()
     }
 
+    /// The location.
     pub fn location(&self) -> String {
         self.backend.location()
     }
@@ -159,18 +189,24 @@ pub struct IniSettings {
     original: SettingsMap,
     added: SettingsMap,
     removed: BTreeSet<Key>,
-    status: Status,
+    /// Sections QSettings would not have parsed yet, and whether each parses
+    /// cleanly: a format error inside one shows in the status only once a
+    /// lookup makes Qt parse it.
+    unparsed: RefCell<Vec<ini::Section>>,
+    status: Cell<Status>,
     eol: &'static str,
 }
 
 impl IniSettings {
+    /// Opens the INI file at `path`, reading it if it exists.
     pub fn open(path: impl Into<PathBuf>) -> io::Result<IniSettings> {
         let mut s = IniSettings {
             path: path.into(),
             original: SettingsMap::new(),
             added: SettingsMap::new(),
             removed: BTreeSet::new(),
-            status: Status::NoError,
+            unparsed: RefCell::new(Vec::new()),
+            status: Cell::new(Status::NoError),
             eol: if cfg!(windows) { "\r\n" } else { "\n" },
         };
         s.reread()?;
@@ -182,8 +218,39 @@ impl IniSettings {
         self.eol = eol;
     }
 
+    /// The path.
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    /// `QSettingsPrivate::setStatus`: the first error sticks.
+    fn set_status(&self, status: Status) {
+        if self.status.get() == Status::NoError {
+            self.status.set(status);
+        }
+    }
+
+    /// `ensureSectionParsed` for `key`.
+    fn parse_section_for(&self, key: &str) {
+        let mut unparsed = self.unparsed.borrow_mut();
+        let Some(section) =
+            ini::section_for_key(unparsed.iter().map(|s| s.name.as_str()), key).map(str::to_string)
+        else {
+            return;
+        };
+        if let Some(i) = unparsed.iter().position(|s| s.name == section) {
+            if !unparsed.remove(i).ok {
+                self.set_status(Status::FormatError);
+            }
+        }
+    }
+
+    /// `ensureAllSectionsParsed`.
+    fn parse_all_sections(&self) {
+        let failed = self.unparsed.borrow_mut().drain(..).any(|s| !s.ok);
+        if failed {
+            self.set_status(Status::FormatError);
+        }
     }
 
     fn reread(&mut self) -> io::Result<()> {
@@ -191,13 +258,17 @@ impl IniSettings {
             Ok(data) => {
                 let parsed = ini::parse(&data);
                 if parsed.file_format_error {
-                    self.status = Status::FormatError;
+                    self.set_status(Status::FormatError);
                 }
                 self.original = parsed.map;
+                *self.unparsed.borrow_mut() = parsed.sections;
             }
-            Err(e) if e.kind() == io::ErrorKind::NotFound => self.original.clear(),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                self.original.clear();
+                self.unparsed.borrow_mut().clear();
+            }
             Err(e) => {
-                self.status = Status::AccessError;
+                self.set_status(Status::AccessError);
                 return Err(e);
             }
         }
@@ -218,10 +289,12 @@ impl IniSettings {
 
 impl Backend for IniSettings {
     fn all_keys(&self) -> Vec<String> {
+        self.parse_all_sections();
         self.merged().into_keys().map(|k| k.0).collect()
     }
 
     fn get(&self, key: &str) -> Option<Value> {
+        self.parse_section_for(key);
         let key = Key(key.to_string());
         if let Some(v) = self.added.get(&key) {
             return Some(v.clone());
@@ -240,10 +313,20 @@ impl Backend for IniSettings {
 
     fn remove(&mut self, key: &str) {
         let prefix = format!("{key}/");
+        self.parse_section_for(key);
+        self.parse_section_for(&prefix);
+        // Qt removes only what it has parsed: keys of a section it has not
+        // parsed yet (an `[a/b]` header when removing "a") stay.
+        let unparsed: BTreeSet<Key> = self
+            .unparsed
+            .borrow()
+            .iter()
+            .flat_map(|s| s.keys.iter().cloned())
+            .collect();
         self.added
             .retain(|k, _| k.0 != key && !k.0.starts_with(&prefix));
         for k in self.original.keys() {
-            if k.0 == key || k.0.starts_with(&prefix) {
+            if (k.0 == key || k.0.starts_with(&prefix)) && !unparsed.contains(k) {
                 self.removed.insert(k.clone());
             }
         }
@@ -255,6 +338,7 @@ impl Backend for IniSettings {
         }
         // Pick up what another writer saved since, as Qt does under its lock.
         self.reread()?;
+        self.parse_all_sections();
         let merged = self.merged();
         let bytes = ini::write(&merged, self.eol);
         if let Some(dir) = self.path.parent() {
@@ -273,7 +357,7 @@ impl Backend for IniSettings {
     }
 
     fn status(&self) -> Status {
-        self.status
+        self.status.get()
     }
 
     fn location(&self) -> String {

@@ -18,6 +18,7 @@ use caspar_common::shotbox_rules as rules;
 
 use crate::deps::{status, ConfigStore, Devices, ItemData, LibraryEntry, OpsEvent, PlayoutType};
 
+/// The setting the Shotbox's items are saved in.
 pub const SETTING: &str = "ShotboxItems";
 /// Drag of a row inside the panel.
 pub const ROW_MIME: &str = "application/shotbox-row";
@@ -30,9 +31,11 @@ pub type ItemXml = Vec<(String, String)>;
 /// One copy in the Shotbox.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShotItem {
+    /// The item.
     pub data: ItemData,
     /// The command's own properties, written back as they were read.
     pub properties: ItemXml,
+    /// Whether it is playing.
     pub playing: bool,
 }
 
@@ -53,11 +56,16 @@ pub trait ItemFactory {
 /// Stand-in for `AbstractPlayoutCommand::executeCommand` on a copy
 /// (caspar-playout, items 13/14).
 pub trait ShotPlayout {
+    /// Plays, stops or otherwise runs the copy.
     fn execute(&mut self, item: &mut ShotItem, kind: PlayoutType);
+    /// Drops the copy's delayed commands.
     fn clear_delayed_commands(&mut self, _item: &mut ShotItem) {}
 }
 
-/// `QXmlStreamWriter` text escaping, as Qt 6 writes element text.
+/// `QXmlStreamWriter` text escaping, as Qt 6.4 writes element text. A
+/// character XML 1.0 cannot hold (a control other than tab, line feed and
+/// carriage return, or U+FFFE/U+FFFF) is left out, as Qt leaves it out (it
+/// also flags an error, which the panel never reads).
 fn escape_text(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
@@ -66,6 +74,8 @@ fn escape_text(s: &str) -> String {
             '<' => out.push_str("&lt;"),
             '>' => out.push_str("&gt;"),
             '"' => out.push_str("&quot;"),
+            '\t' | '\n' | '\r' => out.push(c),
+            c if (c as u32) < 0x20 || c == '\u{fffe}' || c == '\u{ffff}' => {}
             c => out.push(c),
         }
     }
@@ -74,9 +84,18 @@ fn escape_text(s: &str) -> String {
 
 /// The stored document, byte for byte as `QXmlStreamWriter` writes it to a
 /// `QString` (checked against Qt 6.4 in `oracle/ops`).
+/// An element with nothing in it is closed in its start tag (`<item/>`), as
+/// `QXmlStreamWriter` closes one; a text element is never empty that way.
 pub fn write_items_envelope(items: &[ItemXml]) -> String {
+    if items.is_empty() {
+        return String::from("<?xml version=\"1.0\"?><items/>\n");
+    }
     let mut xml = String::from("<?xml version=\"1.0\"?><items>");
     for item in items {
+        if item.is_empty() {
+            xml.push_str("<item/>");
+            continue;
+        }
         xml.push_str("<item>");
         for (name, value) in item {
             xml.push_str(&format!("<{name}>{}</{name}>", escape_text(value)));
@@ -123,8 +142,11 @@ fn field<'a>(xml: &'a ItemXml, name: &str) -> &'a str {
 /// What a drop offered, what went in, and how many were refused by type.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct DropCounts {
+    /// Items offered.
     pub offered: i32,
+    /// Items added.
     pub added: i32,
+    /// Items refused for their type.
     pub refused: i32,
 }
 
@@ -156,15 +178,19 @@ fn action_name(kind: PlayoutType) -> &'static str {
 }
 
 #[derive(Debug, Clone, Default)]
+/// The Shotbox: copies of rundown items to fire on their own.
 pub struct Shotbox {
+    /// The copies, in order.
     pub rows: Vec<ShotItem>,
 }
 
 impl Shotbox {
+    /// An empty Shotbox.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// The Shotbox saved in `config`.
     pub fn load(config: &dyn ConfigStore, factory: &dyn ItemFactory) -> Self {
         let mut shotbox = Self::new();
         let xml = config.get(SETTING);
@@ -182,6 +208,7 @@ impl Shotbox {
         shotbox
     }
 
+    /// Saves the Shotbox to `config`.
     pub fn save(&self, config: &mut dyn ConfigStore, factory: &dyn ItemFactory) {
         let items: Vec<ItemXml> = self
             .rows
@@ -336,6 +363,7 @@ impl Shotbox {
         }
     }
 
+    /// Removes row `index`, stopping its delayed commands, and saves.
     pub fn remove_row(
         &mut self,
         index: usize,
@@ -351,6 +379,7 @@ impl Shotbox {
         self.save(config, factory);
     }
 
+    /// Moves a row and saves.
     pub fn move_row(
         &mut self,
         from: usize,
@@ -374,6 +403,7 @@ impl Shotbox {
         )
     }
 
+    /// Removes every row and saves.
     pub fn clear(
         &mut self,
         playout: &mut dyn ShotPlayout,
@@ -634,10 +664,7 @@ mod tests {
         assert!(s.clear_question().is_some());
         s.clear(&mut rec, &mut config, &PlainFactory);
         assert!(s.rows.is_empty() && s.clear_question().is_none());
-        assert_eq!(
-            config.get(SETTING),
-            "<?xml version=\"1.0\"?><items></items>\n"
-        );
+        assert_eq!(config.get(SETTING), "<?xml version=\"1.0\"?><items/>\n");
     }
 
     #[test]

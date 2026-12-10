@@ -57,6 +57,7 @@ pub struct NdiPanelView {
 }
 
 impl NdiPanelView {
+    /// See [`NdiPanel::new`].
     pub fn new(backend: Box<dyn NdiBackend>, safe_start: bool, config: &dyn ConfigStore) -> Self {
         Self {
             panel: NdiPanel::new(backend, safe_start, config),
@@ -65,10 +66,12 @@ impl NdiPanelView {
         }
     }
 
+    /// The panel's state.
     pub fn panel(&self) -> &NdiPanel {
         &self.panel
     }
 
+    /// The panel's state, to change.
     pub fn panel_mut(&mut self) -> &mut NdiPanel {
         &mut self.panel
     }
@@ -411,7 +414,9 @@ fn menu_button(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui)) -> egui::Respons
     let button = egui::Button::new("").min_size(Vec2::splat(22.0));
     let response = egui::containers::menu::MenuButton::from_button(button)
         .ui(ui, add_contents)
-        .0;
+        .0
+        // The bars are painted, so the button has no text to read out.
+        .accessible_name("Menu");
     // U+2261 is missing from egui's fonts: three bars.
     let colour = ui.style().interact(&response).fg_stroke.color;
     let r = response.rect.shrink(6.0);

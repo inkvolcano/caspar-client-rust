@@ -58,12 +58,19 @@ fn q_bound(min: f64, value: f64, max: f64) -> f64 {
 /// Where the meters go inside the drawn frame.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MeterLayout {
+    /// The dark backing behind the meters.
     pub backing: Rect,
+    /// One bar's width.
     pub bar_width: f32,
+    /// The space between bars.
     pub gap: f32,
+    /// The first bar's left edge.
     pub left: f32,
+    /// The bars' top.
     pub top: f32,
+    /// The bars' bottom.
     pub bottom: f32,
+    /// The bars' height.
     pub height: f32,
 }
 
@@ -148,6 +155,7 @@ pub fn meter_layout(frame: Rect, channels: usize) -> Option<MeterLayout> {
 }
 
 #[derive(Default)]
+/// What the Preview panel shows: a picture or a placeholder, with audio meters.
 pub struct PreviewContent {
     image: Option<Arc<Frame>>,
     texture: Option<TextureHandle>,
@@ -159,15 +167,18 @@ pub struct PreviewContent {
 }
 
 impl PreviewContent {
+    /// Nothing shown.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Shows `image`.
     pub fn set_image(&mut self, image: Arc<Frame>) {
         self.image = Some(image);
         self.texture_stale = true;
     }
 
+    /// Clears the picture and the zoom.
     pub fn clear_content(&mut self) {
         self.image = None;
         self.texture = None;
@@ -175,10 +186,12 @@ impl PreviewContent {
         self.pan = Vec2::ZERO;
     }
 
+    /// The picture shown.
     pub fn image(&self) -> Option<&Arc<Frame>> {
         self.image.as_ref()
     }
 
+    /// Whether the picture is zoomed to fill.
     pub fn is_zoomed(&self) -> bool {
         self.zoomed
     }
@@ -190,20 +203,24 @@ impl PreviewContent {
         }
     }
 
+    /// Removes the meters.
     pub fn clear_audio_levels(&mut self) {
         self.audio_levels.clear();
     }
 
+    /// The meters' levels in dBFS.
     pub fn audio_levels(&self) -> &[f64] {
         &self.audio_levels
     }
 
+    /// Sets the text shown when there is no picture.
     pub fn set_placeholder(&mut self, text: &str) {
         if self.placeholder != text {
             self.placeholder = text.to_string();
         }
     }
 
+    /// The text shown when there is no picture.
     pub fn placeholder(&self) -> &str {
         &self.placeholder
     }
@@ -217,7 +234,11 @@ impl PreviewContent {
     /// Draw into everything `ui` has left. True when it was double-clicked.
     pub fn ui(&mut self, ui: &mut Ui) -> bool {
         let size = ui.available_size().max(Vec2::splat(1.0));
-        let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
+        // Not a Tab stop, as the original's picture was not.
+        let (rect, response) = ui.allocate_exact_size(size, Sense::CLICK | Sense::DRAG);
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::accesskit::Role::Image, true, "Preview picture")
+        });
 
         let double_clicked = response.double_clicked();
         if double_clicked {

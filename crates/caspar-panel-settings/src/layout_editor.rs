@@ -9,12 +9,15 @@ use egui::Ui;
 
 use crate::deps::{
     LayoutPresetModel, LayoutRules, PanelCatalog, SettingsBackend, SettingsServices,
+    DEFAULT_STATUS_TIMEOUT_MS,
 };
 use crate::modal::{Answer, Buttons, Prompt};
 
+/// The layout columns, in order.
 pub const ALL_COLUMNS: [&str; 5] = ["panel1", "panel2", "panel3", "panel4", "mainwindow"];
 const PANEL_COLUMNS: [&str; 4] = ["panel1", "panel2", "panel3", "panel4"];
 
+/// The name shown for a column id.
 pub fn column_display_name(id: &str) -> String {
     match id {
         "panel1" => "Panel 1".into(),
@@ -30,7 +33,9 @@ pub fn column_display_name(id: &str) -> String {
 /// column. Nothing is written until [`LayoutEditor::save`].
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LayoutEditor {
+    /// Prefix of the configuration keys edited.
     pub key_prefix: String,
+    /// Column ids shown.
     pub columns: Vec<String>,
     /// Panel ids in each column, keyed by column id ("panel1".."panel4").
     pub panels: BTreeMap<String, Vec<String>>,
@@ -39,6 +44,7 @@ pub struct LayoutEditor {
 }
 
 impl LayoutEditor {
+    /// An editor over keys with this prefix.
     pub fn new(key_prefix: &str) -> Self {
         LayoutEditor {
             key_prefix: key_prefix.to_string(),
@@ -206,6 +212,7 @@ impl LayoutEditor {
         target.insert(index, id.to_string());
     }
 
+    /// Draws the editor.
     pub fn ui(&mut self, ui: &mut Ui, catalog: &dyn PanelCatalog) {
         ui.label("Column Order (drag to reorder):");
         let mut column_move = None;
@@ -216,6 +223,14 @@ impl LayoutEditor {
                     ui.add(
                         egui::Button::new(column_display_name(column)).sense(egui::Sense::hover()),
                     );
+                });
+                // The drag handle is read out as the column it carries.
+                response.response.widget_info(|| {
+                    egui::WidgetInfo::labeled(
+                        egui::accesskit::Role::ListItem,
+                        true,
+                        column_display_name(column),
+                    )
                 });
                 if let Some(payload) = response.response.dnd_release_payload::<ColumnDrag>() {
                     column_move = Some((payload.0, i));
@@ -301,6 +316,14 @@ fn panel_list(
                                 },
                             )
                             .response;
+                        // The drag handle is read out as the panel it carries.
+                        response.widget_info(|| {
+                            egui::WidgetInfo::labeled(
+                                egui::accesskit::Role::ListItem,
+                                true,
+                                catalog.display_name(id),
+                            )
+                        });
                         if let Some(payload) = response.dnd_release_payload::<PanelDrag>() {
                             dropped = Some((payload.0.clone(), i));
                         }
@@ -328,7 +351,9 @@ enum Waiting {
 
 /// The saved-layouts row: one widget for both scopes.
 pub struct LayoutPresetBar {
+    /// The preset scope.
     pub scope: String,
+    /// The presets in the scope.
     pub presets: Vec<LayoutPresetModel>,
     /// The id of the selected preset, -1 for "(none saved yet)".
     pub selected: i32,
@@ -338,6 +363,7 @@ pub struct LayoutPresetBar {
 /// What a bar action did.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BarOutcome {
+    /// Nothing happened.
     Nothing,
     /// Saved, renamed or deleted: the list changed.
     Changed,
@@ -348,6 +374,7 @@ pub enum BarOutcome {
 }
 
 impl LayoutPresetBar {
+    /// A bar for a scope, loaded from the backend.
     pub fn new(scope: &str, backend: &dyn SettingsBackend) -> Self {
         let mut bar = LayoutPresetBar {
             scope: scope.to_string(),
@@ -368,10 +395,12 @@ impl LayoutPresetBar {
         }
     }
 
+    /// Whether a preset is selected.
     pub fn has_selection(&self) -> bool {
         self.selected > 0
     }
 
+    /// The selected preset's name ("" for none).
     pub fn selected_name(&self) -> String {
         if !self.has_selection() {
             return String::new();
@@ -435,7 +464,7 @@ impl LayoutPresetBar {
         }
         services.status(
             &format!("Saved layout \"{}\" ({} settings)", name, values.len()),
-            0,
+            DEFAULT_STATUS_TIMEOUT_MS,
             false,
         );
         BarOutcome::Changed
@@ -473,10 +502,15 @@ impl LayoutPresetBar {
         for key in rules.keys_for(&self.scope) {
             backend.set_config(&key, values.get(&key).map(String::as_str).unwrap_or(""));
         }
-        services.status(&format!("Applied layout \"{}\"", selected.name), 0, false);
+        services.status(
+            &format!("Applied layout \"{}\"", selected.name),
+            DEFAULT_STATUS_TIMEOUT_MS,
+            false,
+        );
         BarOutcome::Applied
     }
 
+    /// Renames the selected preset.
     pub fn rename(
         &mut self,
         typed: &str,
@@ -506,6 +540,7 @@ impl LayoutPresetBar {
         BarOutcome::Changed
     }
 
+    /// The question asked before deleting.
     pub fn delete_question(&self) -> Prompt {
         Prompt::question(
             "Delete Layout",
@@ -516,6 +551,7 @@ impl LayoutPresetBar {
         )
     }
 
+    /// Deletes the selected preset.
     pub fn delete(&mut self, backend: &mut dyn SettingsBackend) -> BarOutcome {
         if !self.has_selection() {
             return BarOutcome::Nothing;
@@ -784,6 +820,8 @@ mod tests {
             services.calls.last().unwrap(),
             "status Saved layout \"Show A\" (2 settings)"
         );
+        // `StatusbarEvent(text)`: the three-second default, not "until replaced".
+        assert_eq!(services.status_timeouts.last(), Some(&3000));
 
         // The same name again asks first.
         match bar.save_as("show a", false, &mut backend, &rules, &mut services) {
@@ -816,6 +854,7 @@ mod tests {
             services.calls.last().unwrap(),
             "status Applied layout \"A\""
         );
+        assert_eq!(services.status_timeouts.last(), Some(&3000));
 
         backend.presets[0].data = "Unknown=1".into();
         match bar.apply(&mut backend, &rules, &mut services) {

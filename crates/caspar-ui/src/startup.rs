@@ -52,10 +52,12 @@ impl StartupGuard {
         self
     }
 
+    /// The marker written while starting.
     pub fn starting_path(&self) -> &Path {
         &self.starting
     }
 
+    /// The marker written once running.
     pub fn running_path(&self) -> &Path {
         &self.running
     }

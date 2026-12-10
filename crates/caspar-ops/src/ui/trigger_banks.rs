@@ -6,15 +6,19 @@ use super::{channel_color, rgba};
 use crate::deps::ConfigStore;
 use crate::trigger_banks::{row_sizes, TriggerBanks, BANK_COUNT, MIN_HEIGHTS};
 
+/// The Trigger Banks panel.
 pub struct TriggerBanksPanel {
+    /// The banks.
     pub banks: TriggerBanks,
 }
 
 impl TriggerBanksPanel {
+    /// A panel over `banks`.
     pub fn new(banks: TriggerBanks) -> Self {
         Self { banks }
     }
 
+    /// Draws the panel for one frame.
     pub fn ui(&mut self, ui: &mut Ui, config: &mut dyn ConfigStore) {
         ui.horizontal(|ui| {
             ui.label(RichText::new("Trigger Banks").strong());
@@ -38,7 +42,9 @@ impl TriggerBanksPanel {
                         self.banks.toggle_collapse();
                         ui.close();
                     }
-                });
+                })
+                .response
+                .accessible_name("Menu");
             });
         });
         if self.banks.collapsed {
@@ -54,7 +60,17 @@ impl TriggerBanksPanel {
                     let (fill, text) = if self.banks.is_lit(bank) {
                         (rgba(255, 165, 0, 220), egui::Color32::WHITE)
                     } else {
-                        (rgba(60, 60, 60, 200), rgba(100, 100, 100, 200))
+                        // The original's grey on grey (100 on 60) vanishes
+                        // on the Light theme; the unlit label stays dim but
+                        // readable (item 121).
+                        let fill = rgba(60, 60, 60, 200);
+                        let under = ui.visuals().panel_fill;
+                        let text = caspar_common::contrast::readable_text_egui(
+                            egui::Color32::from_gray(170),
+                            fill,
+                            under,
+                        );
+                        (fill, text)
                     };
                     ui.add_sized(
                         Vec2::new(width, 20.0),

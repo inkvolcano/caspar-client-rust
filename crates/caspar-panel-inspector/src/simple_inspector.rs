@@ -18,6 +18,7 @@ pub fn short_label(label: &str) -> &str {
 }
 
 #[derive(Default)]
+/// The Simple Inspector panel: the selected template's fields, for operators.
 pub struct SimpleInspector {
     item: Option<ItemId>,
     template: bool,
@@ -33,6 +34,7 @@ pub struct SimpleInspector {
 }
 
 impl SimpleInspector {
+    /// An empty panel.
     pub fn new() -> Self {
         Self {
             channel: 1,
@@ -40,6 +42,7 @@ impl SimpleInspector {
         }
     }
 
+    /// Whether the panel is collapsed.
     pub fn is_collapsed(&self) -> bool {
         self.collapsed
     }
@@ -53,10 +56,12 @@ impl SimpleInspector {
         }
     }
 
+    /// The template field rows.
     pub fn rows(&self) -> &[KeyValue] {
         &self.rows
     }
 
+    /// The selected item's label.
     pub fn label(&self) -> &str {
         &self.label
     }
@@ -142,7 +147,9 @@ impl Section for SimpleInspector {
                         toggle = true;
                         ui.close();
                     }
-                });
+                })
+                .response
+                .accessible_name("Menu");
             });
         });
         if toggle {
@@ -165,12 +172,13 @@ impl Section for SimpleInspector {
                 ui.end_row();
                 ui.label("Ch / Layer:");
                 ui.horizontal(|ui| {
-                    if section::spin(ui, &mut self.channel, 1, 99, "", enabled) {
+                    if section::spin_named(ui, &mut self.channel, 1, 99, enabled, "Channel") {
                         if let Some(item) = cx.alive(self.item) {
                             cx.set(item, "channel", Value::Int(self.channel));
                         }
                     }
-                    if section::spin(ui, &mut self.videolayer, 0, 999, "", enabled) {
+                    if section::spin_named(ui, &mut self.videolayer, 0, 999, enabled, "Video layer")
+                    {
                         if let Some(item) = cx.alive(self.item) {
                             cx.set(item, "videolayer", Value::Int(self.videolayer));
                         }

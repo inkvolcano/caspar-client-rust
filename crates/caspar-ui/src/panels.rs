@@ -5,7 +5,7 @@
 //! `MainWindow::widgetById`. A placeholder is deliberately plain: enough to
 //! see the layout, the theme and the header colours working.
 
-use eframe::egui::{self, Color32, RichText, Ui};
+use eframe::egui::{Color32, Ui};
 
 use crate::color::Rgba;
 use crate::hosted::{HostedPanels, HttpLogHostOf, PerformanceHostOf, ShellHost};
@@ -13,23 +13,41 @@ use crate::mock::MockData;
 use crate::theme::Palette;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// Every panel the window can place.
 pub enum PanelKind {
+    /// Audio Levels.
     AudioLevels,
+    /// Preview.
     Preview,
+    /// Library.
     Library,
+    /// Duration.
     Duration,
+    /// Server Status.
     ServerStatus,
+    /// Activity.
     Activity,
+    /// Trigger Banks.
     TriggerBanks,
+    /// Live.
     Live,
+    /// NDI.
     Ndi,
+    /// Performance.
     Performance,
+    /// HTTP Log.
     HttpLog,
+    /// Sheets.
     Sheets,
+    /// Shotbox.
     Shotbox,
+    /// Simple Inspector.
     SimpleInspector,
+    /// Inspector.
     Inspector,
+    /// Status Bar.
     StatusBar,
+    /// Clock.
     Clock,
 }
 
@@ -116,10 +134,13 @@ impl crate::layout::PanelSource for Panels {
 
 /// What a panel needs to draw itself.
 pub struct PanelContext<'a> {
+    /// Data for the panels not ported yet.
     pub data: &'a MockData,
+    /// The theme's colours.
     pub palette: &'a Palette,
     /// Seconds since start, for the moving placeholders.
     pub time: f64,
+    /// The selected mock row.
     pub selected: &'a mut Option<usize>,
     /// The ported panels.
     pub hosted: &'a mut HostedPanels,
@@ -138,10 +159,7 @@ impl PanelContext<'_> {
     }
 }
 
-fn placeholder_note(ui: &mut Ui, text: &str) {
-    ui.label(RichText::new(text).small().weak());
-}
-
+/// Draws panel `kind`.
 pub fn draw(kind: PanelKind, ui: &mut Ui, cx: &mut PanelContext<'_>) {
     match kind {
         PanelKind::AudioLevels | PanelKind::Preview | PanelKind::Live => {
@@ -161,7 +179,22 @@ pub fn draw(kind: PanelKind, ui: &mut Ui, cx: &mut PanelContext<'_>) {
             cx.rebuild_layout |= requests.rebuild_layout;
         }
         PanelKind::Library => cx.hosted.library.ui(ui),
-        PanelKind::Inspector | PanelKind::SimpleInspector => inspector(ui, cx),
+        PanelKind::Inspector => {
+            let hosted = &mut *cx.hosted;
+            let (channel, layer) = hosted.library.drop_target();
+            hosted.inspector.set_drop_target(channel, layer);
+            hosted
+                .inspector
+                .ui(ui, &mut hosted.rundown.model, &mut cx.host);
+        }
+        PanelKind::SimpleInspector => {
+            let hosted = &mut *cx.hosted;
+            let (channel, layer) = hosted.library.drop_target();
+            hosted.inspector.set_drop_target(channel, layer);
+            hosted
+                .inspector
+                .simple_ui(ui, &mut hosted.rundown.model, &mut cx.host);
+        }
         PanelKind::Clock => cx.hosted.clock.ui(ui, &mut cx.host),
         PanelKind::ServerStatus => cx.hosted.server_status.ui(ui, &mut cx.host),
         PanelKind::Activity => cx.hosted.activity.ui(ui, &mut cx.host),
@@ -223,31 +256,6 @@ fn duration_colours(config: &crate::config::Config) -> (Color32, Color32) {
     )
 }
 
-fn inspector(ui: &mut Ui, cx: &PanelContext<'_>) {
-    let Some(item) = cx.selected.and_then(|i| cx.data.rundown.get(i)) else {
-        placeholder_note(ui, "Select a rundown item to inspect it.");
-        return;
-    };
-    egui::Grid::new("inspector")
-        .num_columns(2)
-        .striped(true)
-        .show(ui, |ui| {
-            for (k, v) in [
-                ("Type", item.kind.to_string()),
-                ("Label", item.label.to_string()),
-                ("Device", item.device.to_string()),
-                ("Channel", item.channel.to_string()),
-                ("Video layer", item.layer.to_string()),
-                ("Delay", item.delay.to_string()),
-                ("Duration", item.duration.to_string()),
-            ] {
-                ui.label(k);
-                ui.label(v);
-                ui.end_row();
-            }
-        });
-}
-
 /// The main column: the rundown panel.
 pub fn rundown(ui: &mut Ui, cx: &mut PanelContext<'_>, compact: bool) {
     // View > Compact View sets the rundown's own Compact View when it
@@ -257,6 +265,7 @@ pub fn rundown(ui: &mut Ui, cx: &mut PanelContext<'_>, compact: bool) {
         cx.hosted.rundown_vm_mut().set_compact_view(compact);
     }
     let hosted = &mut *cx.hosted;
+    hosted.rundown.set_release_outline(cx.release_outline);
     hosted.action.below(ui, |ui| hosted.rundown.ui(ui));
 }
 

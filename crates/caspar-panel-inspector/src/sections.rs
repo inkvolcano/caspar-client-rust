@@ -3,7 +3,8 @@
 
 use crate::deps::{
     rundown_type, watch_folder_rules, InspectorEvent, ItemId, ItemKind, KeyValue, LibraryItem,
-    ListKind, MediaInfo, Pending, TransformData, TransformEntrance, TransformFill, Value,
+    ListKind, MediaInfo, Pending, TransformAnchor, TransformClip, TransformCrop, TransformData,
+    TransformEntrance, TransformFill, Value,
 };
 use crate::key_value_dialog::{DialogOutcome, KeyValueDialog};
 use crate::qt::bound;
@@ -80,6 +81,7 @@ struct MediaRequest {
     still: bool,
 }
 
+/// The "Fire at" field's tooltip.
 pub const FIRE_AT_TOOLTIP: &str =
     "A time of day this item plays at, every day - only while Rundown > Arm Time Triggers is on.";
 
@@ -177,7 +179,7 @@ impl Section for MetadataSection {
         self.show_media(
             &sel.library.device_name,
             &sel.library.name,
-            &sel.library.kind,
+            &sel.library.r#type,
         );
         self.item = Some(sel.item);
         self.reference = None;
@@ -210,7 +212,7 @@ impl Section for MetadataSection {
     fn target_changed(&mut self, _cx: &mut Ctx, target: &str) {
         if let Some(model) = self.model.clone() {
             if self.media_visible() {
-                self.show_media(&model.device_name, target, &model.kind);
+                self.show_media(&model.device_name, target, &model.r#type);
             }
         }
     }
@@ -218,7 +220,7 @@ impl Section for MetadataSection {
     fn device_changed(&mut self, _cx: &mut Ctx, device: &str) {
         if let Some(model) = self.model.clone() {
             if self.media_visible() && !device.is_empty() {
-                self.show_media(device, &model.name, &model.kind);
+                self.show_media(device, &model.name, &model.r#type);
             }
         }
     }
@@ -239,24 +241,27 @@ impl Section for MetadataSection {
             }
         }
         let item = cx.alive(self.item);
+        let layout =
+            section::FormLayout::new(ui, ["Label", "Media", "Reference", "Notes", "Fire at"], 0.0);
         egui::Grid::new("inspector-metadata").num_columns(2).show(ui, |ui| {
-            ui.label("Label");
-            let response = section::line_edit(ui, &mut self.label, self.label_enabled, None, "");
+            layout.label(ui, "Label", true);
+            let response = layout.field(ui, |ui| section::line_edit(ui, &mut self.label, self.label_enabled, None, ""));
             if response.changed() {
                 cx.fire(InspectorEvent::LabelChanged(self.label.clone()));
             }
             ui.end_row();
 
             if let Some((text, known)) = &self.media_text {
-                ui.label("Media");
+                layout.label(ui, "Media", true);
                 let colour = if *known { ui.visuals().text_color() } else { DIM };
                 ui.colored_label(colour, text).on_hover_text("What the server's media scanner found for this file.");
                 ui.end_row();
             }
 
             if let Some(item) = item {
-                ui.label("Reference").on_hover_text("A picture of what this item puts on air, shown when you hover its row in the rundown.");
-                ui.horizontal(|ui| {
+                layout.label(ui, "Reference", true).on_hover_text("A picture of what this item puts on air, shown when you hover its row in the rundown.");
+                ui.allocate_ui_with_layout(egui::vec2(layout.field_w, 72.0), egui::Layout::left_to_right(egui::Align::Min), |ui| {
+                    ui.set_min_width(layout.field_w);
                     let picture = cx.get(item, "referenceImage").as_text();
                     if self.reference.as_deref() != Some(picture.as_str()) {
                         self.reference = Some(picture.clone());
@@ -266,27 +271,62 @@ impl Section for MetadataSection {
                     let size = egui::vec2(128.0, 72.0);
                     match &self.reference_texture {
                         Some(texture) => {
-                            let tip = cx.host.reference_tooltip(&picture);
-                            ui.add(egui::Image::new(texture).fit_to_exact_size(size - egui::vec2(2.0, 2.0))).on_hover_text(tip);
+                            // `ReferenceImage::tooltip`: the picture again, fitted into the hover frame.
+                            let [w, h] = texture.resolution();
+                            let (hw, hh) = caspar_common::reference_image::hover_size(Some((w as i32, h as i32)));
+                            ui.add(egui::Image::new(texture).fit_to_exact_size(size - egui::vec2(2.0, 2.0)))
+                                .on_hover_ui(|ui| {
+                                    ui.add(egui::Image::new(texture).fit_to_exact_size(egui::vec2(hw as f32, hh as f32)));
+                                });
                         }
                         None => {
-                            ui.add_sized(size, egui::Label::new("No picture"))
-                                .on_hover_text("Choose a picture, or drop a picture file onto the row in the rundown.");
+                            // The picture's frame, empty: QLabel with a border in the .ui file.
+                            let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
+                            let stroke = ui.visuals().widgets.noninteractive.bg_stroke;
+                            ui.painter().rect_stroke(rect, 0.0, stroke, egui::StrokeKind::Inside);
+                            ui.painter().text(
+                                rect.center(),
+                                egui::Align2::CENTER_CENTER,
+                                "No picture",
+                                egui::TextStyle::Small.resolve(ui.style()),
+                                DIM,
+                            );
+                            response.on_hover_text("Choose a picture, or drop a picture file onto the row in the rundown.");
                         }
                     }
-                    if section::button_tip(ui, "Choose...", "Pick a picture file. You can also drop a picture file onto the row in the rundown.", true) {
+                    // The three buttons share what the picture leaves, as a
+                    // QHBoxLayout squeezes them.
+                    let gap = ui.spacing().item_spacing.x;
+                    let button_w = ((layout.field_w - size.x - gap * 3.0) / 3.0).floor().max(20.0);
+                    let sized = |ui: &mut egui::Ui, add: &mut dyn FnMut(&mut egui::Ui) -> bool| {
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(button_w, section::FIELD_HEIGHT),
+                            egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
+                            |ui| {
+                                // Squeezed buttons cut their text, as Qt's do.
+                                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+                                add(ui)
+                            },
+                        )
+                        .inner
+                    };
+                    if sized(ui, &mut |ui| section::button_tip(ui, "Choose...", "Pick a picture file. You can also drop a picture file onto the row in the rundown.", true)) {
                         self.choose_reference(cx, item);
                     }
                     let capture_text = if self.capturing { "Taking..." } else { "From Preview" };
-                    if section::button_tip(
-                        ui,
-                        capture_text,
-                        "Take the picture from the server's preview channel - by NDI, or a still the server writes (Settings > General > Reference picture from preview).",
-                        !self.capturing,
-                    ) {
+                    let capturing = self.capturing;
+                    if sized(ui, &mut |ui| {
+                        section::button_tip(
+                            ui,
+                            capture_text,
+                            "Take the picture from the server's preview channel - by NDI, or a still the server writes (Settings > General > Reference picture from preview).",
+                            !capturing,
+                        )
+                    }) {
                         self.capturing = true;
                     }
-                    if section::button(ui, "Clear", self.reference_texture.is_some()) {
+                    let has_picture = self.reference_texture.is_some();
+                    if sized(ui, &mut |ui| section::button(ui, "Clear", has_picture)) {
                         cx.set(item, "referenceImage", Value::Text(String::new()));
                     }
                 });
@@ -306,13 +346,16 @@ impl Section for MetadataSection {
                     }
                 }
 
-                ui.label("Notes").on_hover_text("A note for whoever runs this rundown, shown when you hover the row.");
+                ui.vertical(|ui| {
+                    ui.add_space(4.0);
+                    layout.label(ui, "Notes", true).on_hover_text("A note for whoever runs this rundown, shown when you hover the row.");
+                });
                 self.show_note(cx);
                 let response = ui.add(
                     egui::TextEdit::multiline(&mut self.note)
                         .hint_text("A note for the operator, e.g. wait for the applause")
                         .desired_rows(3)
-                        .desired_width(f32::INFINITY),
+                        .desired_width(layout.field_w - 8.0),
                 );
                 crate::undo::probe(ui, &response);
                 if response.changed() {
@@ -320,10 +363,10 @@ impl Section for MetadataSection {
                 }
                 ui.end_row();
 
-                ui.label("Fire at").on_hover_text(FIRE_AT_TOOLTIP);
+                layout.label(ui, "Fire at", true).on_hover_text(FIRE_AT_TOOLTIP);
                 let warn = self.fire_at_invalid.then_some(egui::Color32::from_rgb(220, 60, 60));
                 let tip = if self.fire_at_invalid { "Not a time of day - write it as hh:mm:ss or hh:mm, e.g. 19:59:50." } else { FIRE_AT_TOOLTIP };
-                let response = section::line_edit(ui, &mut self.fire_at, true, warn, "hh:mm:ss - plays at that time while time triggers are armed").on_hover_text(tip);
+                let response = layout.field(ui, |ui| section::line_edit(ui, &mut self.fire_at, true, warn, "hh:mm:ss - plays at that time while time triggers are armed")).on_hover_text(tip);
                 if response.lost_focus() {
                     self.save_fire_at(cx);
                 }
@@ -383,8 +426,10 @@ impl Section for SimpleModeSection {
         let any = item.is_some();
         let template = self.kind == Some(ItemKind::Template);
         let group = self.kind == Some(ItemKind::Group);
+        let layout =
+            section::FormLayout::new(ui, ["Button", "Invokes", "Dropdown", "Shotbox"], 0.0);
         egui::Grid::new("inspector-simple-mode").num_columns(2).show(ui, |ui| {
-            ui.label("Button");
+            layout.label(ui, "Button", true);
             let r = ui.add_enabled(any, egui::Checkbox::new(&mut self.show_as_button, "Show as button")).on_hover_text("Show this item as a button on the Simple Mode grid");
             crate::undo::probe(ui, &r);
             if r.changed() {
@@ -393,7 +438,7 @@ impl Section for SimpleModeSection {
                 }
             }
             ui.end_row();
-            ui.label("");
+            layout.label(ui, "", true);
             let r = ui.add_enabled(any, egui::Checkbox::new(&mut self.next_button, "Show next button")).on_hover_text("Add a Next control to this item's button");
             crate::undo::probe(ui, &r);
             if r.changed() {
@@ -402,7 +447,7 @@ impl Section for SimpleModeSection {
                 }
             }
             ui.end_row();
-            ui.label("Invokes");
+            layout.label(ui, "Invokes", true);
             let r = ui
                 .add_enabled(any && template, egui::Checkbox::new(&mut self.group_invokes, "Show invokes on group button"))
                 .on_hover_text("When this template sits inside a group, show its labeled invokes as sub-buttons on the group's button");
@@ -413,7 +458,7 @@ impl Section for SimpleModeSection {
                 }
             }
             ui.end_row();
-            ui.label("Dropdown");
+            layout.label(ui, "Dropdown", true);
             let r = ui
                 .add_enabled(any && group, egui::Checkbox::new(&mut self.dropdown, "Treat as dropdown"))
                 .on_hover_text("Treat this group as a list to choose from: playing the group fires only the selected child");
@@ -429,7 +474,7 @@ impl Section for SimpleModeSection {
                 }
             }
             ui.end_row();
-            ui.label("Shotbox");
+            layout.label(ui, "Shotbox", true);
             let r = ui.add_enabled(any && group, egui::Checkbox::new(&mut self.shotbox, "Treat as shotbox")).on_hover_text(
                 "Show this group as one key holding a row per child: the child's label on the\nleft, its own controls on the right.\n\n\
                  The group itself never fires. Each row fires its own child, on that child's\nchannel and layer. Put an item in with the Move button on the grid.",
@@ -499,6 +544,7 @@ pub const ENTRANCE_TWEENS: [&str; 42] = [
     "EaseOutInBounce",
 ];
 
+/// The properties an entrance can animate.
 pub const ENTRANCE_PROPERTIES: [&str; 6] = [
     "opacity",
     "rotation",
@@ -620,17 +666,17 @@ impl TransformSection {
         if let Some(v) = data.rotation {
             self.set(5, v as f64);
         }
-        if let Some((x, y)) = data.anchor {
-            self.set(6, x as f64);
-            self.set(7, y as f64);
+        if let Some(a) = data.anchor {
+            self.set(6, a.x as f64);
+            self.set(7, a.y as f64);
         }
         if let Some(c) = data.crop {
-            for (i, v) in c.into_iter().enumerate() {
+            for (i, v) in [c.left, c.top, c.right, c.bottom].into_iter().enumerate() {
                 self.set(8 + i, v as f64);
             }
         }
         if let Some(c) = data.clip {
-            for (i, v) in c.into_iter().enumerate() {
+            for (i, v) in [c.x, c.y, c.width, c.height].into_iter().enumerate() {
                 self.set(12 + i, v as f64);
             }
         }
@@ -655,54 +701,75 @@ impl TransformSection {
         }
     }
 
-    /// `syncToData`: the checked parts from the boxes, the rest cleared.
-    pub fn data(&self) -> TransformData {
+    /// `syncToData`: the parts this section shows are written from the
+    /// boxes (unticked ones cleared); the parts it does not show
+    /// (perspective, levels, blend mode, keyer) are left as they are.
+    pub fn sync_to(&self, td: &mut TransformData) {
         let v = |i: usize| self.values[i].value as f32;
         let on = |i: usize| self.checks[i];
-        TransformData {
-            fill: on(0).then(|| TransformFill {
-                x: v(0),
-                y: v(1),
-                scale_x: v(2),
-                scale_y: v(3),
-                flag: false,
-            }),
-            opacity: on(1).then(|| v(4)),
-            rotation: on(2).then(|| v(5)),
-            anchor: on(3).then(|| (v(6), v(7))),
-            crop: on(4).then(|| [v(8), v(9), v(10), v(11)]),
-            clip: on(5).then(|| [v(12), v(13), v(14), v(15)]),
-            brightness: on(6).then(|| v(16)),
-            contrast: on(7).then(|| v(17)),
-            saturation: on(8).then(|| v(18)),
-            volume: on(9).then(|| v(19)),
-            entrance: on(10).then(|| TransformEntrance {
-                property: ENTRANCE_PROPERTIES[self.entrance_property].to_string(),
-                from: self.entrance_from as f32,
-                to: self.entrance_to as f32,
-                duration: self.entrance_duration,
-                tween: ENTRANCE_TWEENS[self.entrance_tween].to_string(),
-            }),
-        }
+        td.fill = on(0).then(|| TransformFill {
+            x: v(0),
+            y: v(1),
+            scale_x: v(2),
+            scale_y: v(3),
+            mipmap: false,
+        });
+        td.opacity = on(1).then(|| v(4));
+        td.rotation = on(2).then(|| v(5));
+        td.anchor = on(3).then(|| TransformAnchor { x: v(6), y: v(7) });
+        td.crop = on(4).then(|| TransformCrop {
+            left: v(8),
+            top: v(9),
+            right: v(10),
+            bottom: v(11),
+        });
+        td.clip = on(5).then(|| TransformClip {
+            x: v(12),
+            y: v(13),
+            width: v(14),
+            height: v(15),
+        });
+        td.brightness = on(6).then(|| v(16));
+        td.contrast = on(7).then(|| v(17));
+        td.saturation = on(8).then(|| v(18));
+        td.volume = on(9).then(|| v(19));
+        td.entrance = on(10).then(|| TransformEntrance {
+            property: ENTRANCE_PROPERTIES[self.entrance_property].to_string(),
+            from: self.entrance_from as f32,
+            to: self.entrance_to as f32,
+            duration: self.entrance_duration,
+            tween: ENTRANCE_TWEENS[self.entrance_tween].to_string(),
+        });
     }
 
-    fn pair(&mut self, ui: &mut egui::Ui, i: usize, suffix: &str) -> bool {
+    /// The parts this section shows, over an empty transform.
+    pub fn data(&self) -> TransformData {
+        let mut td = TransformData::default();
+        self.sync_to(&mut td);
+        td
+    }
+
+    /// A value's slider and spin box, `width` wide between them.
+    fn pair(&mut self, ui: &mut egui::Ui, i: usize, suffix: &str, width: f32) -> bool {
         const STEPS: i32 = 1000;
+        const SPIN_W: f32 = 64.0;
         let n = self.values[i];
         let mut slider = ((n.value - n.min) / (n.max - n.min) * STEPS as f64) as i32;
         let mut changed = false;
-        ui.horizontal(|ui| {
-            if section::slider(ui, &mut slider, 0, STEPS, true) {
-                let v = n.min + (n.max - n.min) * slider as f64 / STEPS as f64;
-                self.set(i, v);
-                changed = true;
-            }
-            let mut value = self.values[i].value;
-            if section::double_spin(ui, &mut value, n.min, n.max, 3, 0.01, suffix) {
-                self.values[i].value = value;
-                changed = true;
-            }
-        });
+        let gap = ui.spacing().item_spacing.x;
+        ui.spacing_mut().slider_width = (width - SPIN_W - gap).max(20.0);
+        if section::slider(ui, &mut slider, 0, STEPS, true) {
+            let v = n.min + (n.max - n.min) * slider as f64 / STEPS as f64;
+            self.set(i, v);
+            changed = true;
+        }
+        let mut value = self.values[i].value;
+        if section::field_of_width(ui, SPIN_W, |ui| {
+            section::double_spin(ui, &mut value, n.min, n.max, 3, 0.01, suffix)
+        }) {
+            self.values[i].value = value;
+            changed = true;
+        }
         changed
     }
 }
@@ -725,96 +792,161 @@ impl Section for TransformSection {
 
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut Ctx) {
         let mut changed = false;
-        egui::Grid::new("inspector-transform")
-            .num_columns(3)
-            .show(ui, |ui| {
-                let rows: [(usize, &[(usize, &str)]); 10] = [
-                    (0, &[(0, "X"), (1, "Y"), (2, "W"), (3, "H")]),
-                    (1, &[(4, "")]),
-                    (2, &[(5, "")]),
-                    (3, &[(6, "X"), (7, "Y")]),
-                    (4, &[(8, "L"), (9, "T"), (10, "R"), (11, "B")]),
-                    (5, &[(12, "X"), (13, "Y"), (14, "W"), (15, "H")]),
-                    (6, &[(16, "")]),
-                    (7, &[(17, "")]),
-                    (8, &[(18, "")]),
-                    (9, &[(19, "")]),
-                ];
-                for (check, pairs) in rows {
-                    let mut on = self.checks[check];
-                    if section::check(ui, &mut on, CHECK_NAMES[check], true) {
-                        self.checks[check] = on;
-                        // Rotation needs a pivot: ticking it ticks Anchor too.
-                        if check == 2 && on && !self.checks[3] {
-                            self.checks[3] = true;
-                        }
-                        changed = true;
-                    }
-                    ui.vertical(|ui| {
-                        for (i, name) in pairs.iter() {
-                            ui.horizontal(|ui| {
-                                ui.label(*name);
-                                let suffix = if *i == 5 { "\u{b0}" } else { "" };
-                                changed |= self.pair(ui, *i, suffix);
-                            });
-                        }
-                    });
-                    ui.end_row();
+        // InspectorTransformWidget.ui: a tick box per part on the left, then
+        // its values two to a line (X and Y, W and H), each a short name, a
+        // slider and a spin box; a part with one value has the whole line.
+        let gap = ui.spacing().item_spacing.x;
+        let right = ui
+            .ctx()
+            .data(|d| d.get_temp::<f32>(section::content_right_id()))
+            .unwrap_or_else(|| ui.max_rect().right());
+        let total = right - ui.cursor().left() - 6.0;
+        let check_w = CHECK_NAMES
+            .iter()
+            .map(|name| section::text_width(ui, name))
+            .fold(0.0, f32::max)
+            + ui.spacing().icon_width
+            + ui.spacing().icon_spacing
+            + gap;
+        let name_w = ["X", "Y", "W", "H", "L", "T", "R", "B"]
+            .iter()
+            .map(|name| section::text_width(ui, name))
+            .fold(0.0, f32::max)
+            .ceil();
+        let values_w = total - check_w - gap;
+        let half = ((values_w - gap) / 2.0).floor();
+        let rows: [(usize, &[(usize, &str)]); 10] = [
+            (0, &[(0, "X"), (1, "Y"), (2, "W"), (3, "H")]),
+            (1, &[(4, "")]),
+            (2, &[(5, "")]),
+            (3, &[(6, "X"), (7, "Y")]),
+            (4, &[(8, "L"), (9, "T"), (10, "R"), (11, "B")]),
+            (5, &[(12, "X"), (13, "Y"), (14, "W"), (15, "H")]),
+            (6, &[(16, "")]),
+            (7, &[(17, "")]),
+            (8, &[(18, "")]),
+            (9, &[(19, "")]),
+        ];
+        let check_cell = |ui: &mut egui::Ui, add: &mut dyn FnMut(&mut egui::Ui)| {
+            let size = egui::vec2(check_w, section::FIELD_HEIGHT);
+            ui.allocate_ui_with_layout(
+                size,
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    ui.set_min_size(size);
+                    add(ui);
+                },
+            );
+        };
+        let checked = |ui: &mut egui::Ui, this: &mut Self, check: usize, changed: &mut bool| {
+            let mut on = this.checks[check];
+            if section::check(ui, &mut on, CHECK_NAMES[check], true) {
+                this.checks[check] = on;
+                // Rotation needs a pivot: ticking it ticks Anchor too.
+                if check == 2 && on && !this.checks[3] {
+                    this.checks[3] = true;
                 }
-                let mut on = self.checks[10];
-                if section::check(ui, &mut on, CHECK_NAMES[10], true) {
-                    self.checks[10] = on;
-                    changed = true;
-                }
-                ui.vertical(|ui| {
-                    let props: Vec<String> =
-                        ENTRANCE_PROPERTIES.iter().map(|s| s.to_string()).collect();
-                    let mut index = self.entrance_property as i32;
-                    if section::combo(ui, "entrance-property", &props, &mut index, true).is_some() {
-                        self.entrance_property = index as usize;
-                        changed = true;
-                    }
-                    ui.horizontal(|ui| {
-                        ui.label("From");
-                        changed |= section::double_spin(
-                            ui,
-                            &mut self.entrance_from,
-                            -360.0,
-                            360.0,
-                            3,
-                            0.01,
-                            "",
-                        );
-                        ui.label("To");
-                        changed |= section::double_spin(
-                            ui,
-                            &mut self.entrance_to,
-                            -360.0,
-                            360.0,
-                            3,
-                            0.01,
-                            "",
-                        );
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label("Dur");
-                        changed |=
-                            section::spin(ui, &mut self.entrance_duration, 0, 9999, " fr", true);
-                        let tweens: Vec<String> =
-                            ENTRANCE_TWEENS.iter().map(|s| s.to_string()).collect();
-                        let mut index = self.entrance_tween as i32;
-                        if section::combo(ui, "entrance-tween", &tweens, &mut index, true).is_some()
-                        {
-                            self.entrance_tween = index as usize;
-                            changed = true;
+                *changed = true;
+            }
+        };
+        for (check, pairs) in rows {
+            for (line, chunk) in pairs.chunks(2).enumerate() {
+                ui.horizontal(|ui| {
+                    check_cell(ui, &mut |ui| {
+                        if line == 0 {
+                            checked(ui, self, check, &mut changed);
                         }
                     });
+                    if chunk.len() == 1 && chunk[0].1.is_empty() {
+                        let suffix = if chunk[0].0 == 5 { "\u{b0}" } else { "" };
+                        changed |= self.pair(ui, chunk[0].0, suffix, values_w);
+                    } else {
+                        for (i, name) in chunk {
+                            let size = egui::vec2(name_w, section::FIELD_HEIGHT);
+                            ui.allocate_ui_with_layout(
+                                size,
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    ui.set_min_size(size);
+                                    ui.label(*name);
+                                },
+                            );
+                            changed |= self.pair(ui, *i, "", half - name_w - gap);
+                        }
+                    }
                 });
-                ui.end_row();
+            }
+        }
+        ui.horizontal(|ui| {
+            check_cell(ui, &mut |ui| checked(ui, self, 10, &mut changed));
+            let props: Vec<String> = ENTRANCE_PROPERTIES.iter().map(|s| s.to_string()).collect();
+            let mut index = self.entrance_property as i32;
+            if section::field_of_width(ui, values_w, |ui| {
+                section::combo(ui, "entrance-property", &props, &mut index, true)
+            })
+            .is_some()
+            {
+                self.entrance_property = index as usize;
+                changed = true;
+            }
+        });
+        // From and To, then Dur and the tween, each pair over half the line
+        // with its name right-aligned before it.
+        let tag_w = ["From", "To", "Dur"]
+            .iter()
+            .map(|name| section::text_width(ui, name))
+            .fold(0.0, f32::max)
+            .ceil();
+        let tagged = |ui: &mut egui::Ui, tag: &str| {
+            let size = egui::vec2(tag_w, section::FIELD_HEIGHT);
+            ui.allocate_ui_with_layout(
+                size,
+                egui::Layout::right_to_left(egui::Align::Center),
+                |ui| {
+                    ui.set_min_size(size);
+                    ui.label(tag);
+                },
+            );
+        };
+        let first_w = half - tag_w - gap;
+        ui.horizontal(|ui| {
+            check_cell(ui, &mut |_| {});
+            tagged(ui, "From");
+            changed |= section::field_of_width(ui, first_w, |ui| {
+                section::double_spin(ui, &mut self.entrance_from, -360.0, 360.0, 3, 0.01, "")
             });
+            ui.label("To");
+            let rest = values_w - half - section::text_width(ui, "To") - gap * 2.0;
+            changed |= section::field_of_width(ui, rest, |ui| {
+                section::double_spin(ui, &mut self.entrance_to, -360.0, 360.0, 3, 0.01, "")
+            });
+        });
+        ui.horizontal(|ui| {
+            check_cell(ui, &mut |_| {});
+            tagged(ui, "Dur");
+            changed |= section::field_of_width(ui, first_w, |ui| {
+                section::spin(ui, &mut self.entrance_duration, 0, 9999, " fr", true)
+            });
+            let tweens: Vec<String> = ENTRANCE_TWEENS.iter().map(|s| s.to_string()).collect();
+            let mut index = self.entrance_tween as i32;
+            let rest = values_w - half - gap;
+            if section::field_of_width(ui, rest, |ui| {
+                section::combo(ui, "entrance-tween", &tweens, &mut index, true)
+            })
+            .is_some()
+            {
+                self.entrance_tween = index as usize;
+                changed = true;
+            }
+        });
         if changed {
             if let Some(item) = cx.alive(self.item) {
-                cx.set(item, "transform", Value::Transform(Box::new(self.data())));
+                let mut td = match cx.get(item, "transform") {
+                    Value::Transform(td) => *td,
+                    _ => TransformData::default(),
+                };
+                self.sync_to(&mut td);
+                cx.set(item, "transform", Value::Transform(Box::new(td)));
             }
         }
     }
@@ -824,6 +956,7 @@ impl Section for TransformSection {
 // Gateway
 // ---------------------------------------------------------------------------
 
+/// The condition operators.
 pub const CONDITION_OPERATORS: [&str; 5] = [
     "is after",
     "is before",
@@ -876,7 +1009,7 @@ impl Section for GatewaySection {
         }
         let item = sel.item;
         self.item = Some(item);
-        self.item_type = sel.library.kind.clone();
+        self.item_type = sel.library.r#type.clone();
         self.is_exit = cx.get(item, "isExit").as_bool();
         let find =
             |list: &[String], text: &str| list.iter().position(|t| t == text).map(|i| i as i32);
@@ -1058,6 +1191,7 @@ impl Section for GatewaySection {
 // Group
 // ---------------------------------------------------------------------------
 
+/// Auto-loop's delay when none is set, in seconds.
 pub const AUTO_LOOP_DEFAULT_DELAY: i32 = 5;
 
 /// `InspectorGroupWidget`: notes, auto play, loop, auto-loop and the watch folder.
@@ -1229,39 +1363,54 @@ impl Section for GroupSection {
         let Some(item) = cx.alive(self.item) else {
             return;
         };
+        let layout = section::FormLayout::new(
+            ui,
+            [
+                "Notes",
+                "Auto play",
+                "Loop",
+                "Auto-Loop",
+                "Watch Folder",
+                "Server",
+                "Folder",
+                "New items on",
+            ],
+            0.0,
+        );
         egui::Grid::new("inspector-group").num_columns(2).show(ui, |ui| {
-            ui.label("Notes");
-            let r = ui.add(egui::TextEdit::multiline(&mut self.notes).desired_rows(3).desired_width(f32::INFINITY));
+            layout.label(ui, "Notes", true);
+            let r = ui.add(egui::TextEdit::multiline(&mut self.notes).desired_rows(3).desired_width(layout.field_w - 8.0));
             crate::undo::probe(ui, &r);
             if r.changed() {
                 cx.set(item, "notes", Value::Text(self.notes.clone()));
             }
             ui.end_row();
             if self.osc {
-                ui.label("Auto play");
+                layout.label(ui, "Auto play", true);
                 if section::check(ui, &mut self.auto_play, "", true) {
                     cx.set(item, "autoPlay", Value::Bool(self.auto_play));
                     cx.fire(InspectorEvent::AutoPlayChanged(self.auto_play));
                 }
                 ui.end_row();
-                ui.label("Loop");
+                layout.label(ui, "Loop", true);
                 if section::check(ui, &mut self.looping, "", true) {
                     cx.set(item, "loop", Value::Bool(self.looping));
                 }
                 ui.end_row();
             }
-            ui.label("Auto-Loop");
-            ui.horizontal(|ui| {
+            layout.label(ui, "Auto-Loop", true);
+            layout.field(ui, |ui| {
                 if section::check(ui, &mut self.auto_loop, "", true) {
                     cx.set(item, "autoLoop", Value::Bool(self.auto_loop));
                 }
-                if section::spin(ui, &mut self.auto_loop_delay, 1, 3600, " sec", true) {
+                let rest = layout.field_w - ui.spacing().icon_width - ui.spacing().item_spacing.x;
+                if section::field_of_width(ui, rest, |ui| section::spin(ui, &mut self.auto_loop_delay, 1, 3600, " sec", true)) {
                     cx.set(item, "autoLoopDelay", Value::Int(self.auto_loop_delay));
                 }
             });
             ui.end_row();
 
-            ui.label("Watch Folder");
+            layout.label(ui, "Watch Folder", true);
             let r = ui.checkbox(&mut self.watch, "Add new files from a media folder").on_hover_text(
                 "New clips, stills and audio files in a folder inside the server's media become items at\n\
                  the end of this group. Deleted items are not put back; a file that disappears leaves\n\
@@ -1271,16 +1420,17 @@ impl Section for GroupSection {
             let mut changed = r.changed();
             ui.end_row();
             let on = self.watch;
-            ui.label("Server");
+            layout.label(ui, "Server", true);
             let servers = self.servers.clone();
-            if section::combo(ui, "group-watch-server", &servers, &mut self.server, on).is_some() {
+            if layout.field(ui, |ui| section::combo(ui, "group-watch-server", &servers, &mut self.server, on)).is_some() {
                 self.fill_folders(cx);
                 changed = true;
             }
             ui.end_row();
-            ui.label("Folder");
-            ui.horizontal(|ui| {
-                let r = section::line_edit(ui, &mut self.folder, on, None, "")
+            layout.label(ui, "Folder", true);
+            layout.field(ui, |ui| {
+                let edit_w = layout.field_w - 22.0 - ui.spacing().item_spacing.x;
+                let r = section::field_of_width(ui, edit_w, |ui| section::line_edit(ui, &mut self.folder, on, None, ""))
                     .on_hover_text("A folder inside the server's media folder, e.g. INCOMING. Its subfolders count too.");
                 if r.lost_focus() {
                     changed = true;
@@ -1295,17 +1445,20 @@ impl Section for GroupSection {
                                 ui.close();
                             }
                         }
-                    });
+                    })
+.response
+.accessible_name("Folders the server has");
                 });
             });
             ui.end_row();
-            ui.label("New items on");
-            ui.horizontal(|ui| {
-                changed |= section::spin_prefixed(ui, &mut self.channel, 1, 99, "channel ", on);
-                changed |= section::spin_prefixed(ui, &mut self.layer, 0, 9999, "layer ", on);
+            layout.label(ui, "New items on", true);
+            layout.field(ui, |ui| {
+                let half = ((layout.field_w - ui.spacing().item_spacing.x) / 2.0).floor();
+                changed |= section::field_of_width(ui, half, |ui| section::spin_prefixed(ui, &mut self.channel, 1, 99, "channel ", on));
+                changed |= section::field_of_width(ui, half, |ui| section::spin_prefixed(ui, &mut self.layer, 0, 9999, "layer ", on));
             });
             ui.end_row();
-            ui.label("");
+            layout.label(ui, "", true);
             let r = ui
                 .add_enabled(on, egui::Checkbox::new(&mut self.existing, "Also add the files already there"))
                 .on_hover_text("When the watch starts or its folder changes. Off: only files that arrive from now on.");
@@ -1314,8 +1467,11 @@ impl Section for GroupSection {
             if changed {
                 self.watch_changed(cx);
             }
-            ui.label("");
-            ui.colored_label(egui::Color32::from_rgba_unmultiplied(160, 160, 160, 220), self.watch_status(cx, item));
+            layout.label(ui, "", true);
+            ui.add_sized(
+                [layout.field_w, 0.0],
+                egui::Label::new(egui::RichText::new(self.watch_status(cx, item)).color(egui::Color32::from_rgba_unmultiplied(160, 160, 160, 220))).wrap(),
+            );
             ui.end_row();
         });
     }
@@ -1330,7 +1486,9 @@ impl Section for GroupSection {
 /// edits, Ctrl+D duplicates, Ctrl+C / Ctrl+V copy and paste as `key#value`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct KeyValueTable {
+    /// The rows.
     pub rows: Vec<KeyValue>,
+    /// The current row.
     pub current: Option<usize>,
 }
 
@@ -1346,6 +1504,7 @@ impl KeyValueTable {
         at
     }
 
+    /// Removes the current row; false when there is none.
     pub fn remove_current(&mut self) -> bool {
         match self.current {
             Some(i) if i < self.rows.len() => {
@@ -1420,16 +1579,25 @@ impl KeyValueTable {
 /// What a table frame asked for.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TableActions {
+    /// Add (Enter).
     pub add: bool,
+    /// Edit (Shift+Enter or double click).
     pub edit: bool,
+    /// Remove (Delete).
     pub remove: bool,
+    /// Duplicate (Ctrl+D).
     pub duplicate: bool,
+    /// Copy (Ctrl+C).
     pub copy: bool,
+    /// Paste (Ctrl+V).
     pub paste: bool,
+    /// The current row changed.
     pub current_changed: bool,
+    /// A row was dragged to a new place.
     pub moved: bool,
     /// (row, up) for a click on the stepper column.
     pub step: Option<(usize, bool)>,
+    /// (row, colour) chosen with a colour button.
     pub colour: Option<(usize, String)>,
 }
 
@@ -1444,10 +1612,33 @@ pub fn key_value_table(
     let mut actions = TableActions::default();
     let row_height = 20.0;
     let visible = (table.rows.len() + 1).min(max_rows);
-    let frame = egui::Frame::group(ui.style());
+    let frame = egui::Frame::group(ui.style()).inner_margin(2.0);
+    // The columns share the table's width as the QTreeWidget's do: Key a
+    // third, Value the rest, less the stepper column.
+    let inner_w = ui.available_width() - 6.0;
+    let stepper_w = if stepper { 24.0 } else { 0.0 };
+    let key_w = ((inner_w - stepper_w) / 3.0).floor();
+    let value_w = inner_w - stepper_w - key_w - 2.0 * ui.spacing().item_spacing.x;
     let response = frame
         .show(ui, |ui| {
-            ui.set_min_height(row_height * visible as f32);
+            ui.set_width(inner_w);
+            // The header (`QTreeWidget` column titles in the .ui files).
+            ui.horizontal(|ui| {
+                for (title, width) in [("Key", key_w), ("Value", value_w)] {
+                    let (rect, _) =
+                        ui.allocate_exact_size(egui::vec2(width, row_height), egui::Sense::hover());
+                    ui.painter()
+                        .rect_filled(rect, 0.0, ui.visuals().faint_bg_color);
+                    ui.painter().text(
+                        rect.left_center() + egui::vec2(4.0, 0.0),
+                        egui::Align2::LEFT_CENTER,
+                        title,
+                        egui::TextStyle::Body.resolve(ui.style()),
+                        ui.visuals().text_color(),
+                    );
+                }
+            });
+            ui.set_min_height(row_height * (visible + 1) as f32);
             egui::ScrollArea::vertical()
                 .id_salt(id)
                 .max_height(row_height * max_rows as f32)
@@ -1458,14 +1649,16 @@ pub fn key_value_table(
                         .show(ui, |ui| {
                             for i in 0..table.rows.len() {
                                 let selected = table.current == Some(i);
-                                let key = ui.add(
-                                    egui::Button::selectable(selected, table.rows[i].key.clone())
-                                        .sense(egui::Sense::click_and_drag()),
-                                );
-                                let value = ui.add(
-                                    egui::Button::selectable(selected, table.rows[i].value.clone())
-                                        .sense(egui::Sense::click_and_drag()),
-                                );
+                                let cell = |ui: &mut egui::Ui, text: String, width: f32| {
+                                    ui.add_sized(
+                                        [width, row_height - 2.0],
+                                        egui::Button::selectable(selected, text)
+                                            .truncate()
+                                            .sense(egui::Sense::click_and_drag()),
+                                    )
+                                };
+                                let key = cell(ui, table.rows[i].key.clone(), key_w);
+                                let value = cell(ui, table.rows[i].value.clone(), value_w);
                                 for r in [&key, &value] {
                                     crate::undo::probe(ui, r);
                                     if r.clicked() || r.drag_started() {
@@ -1646,6 +1839,7 @@ pub struct HttpSection {
 }
 
 impl HttpSection {
+    /// An empty section for an HTTP GET or POST item.
     pub fn new(kind: ItemKind) -> Self {
         Self {
             kind,
@@ -1709,18 +1903,37 @@ impl Section for HttpSection {
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut Ctx) {
         let item = cx.alive(self.item);
         let mut actions = TableActions::default();
-        egui::Grid::new(("inspector-http", self.kind))
-            .num_columns(2)
-            .show(ui, |ui| {
-                ui.label("URL");
-                let warn = self.url.is_empty().then_some(FIREBRICK);
-                if section::line_edit(ui, &mut self.url, true, warn, "").changed() {
-                    if let Some(item) = item {
-                        cx.set(item, "url", Value::Text(self.url.clone()));
-                    }
+        // InspectorHttpGetWidget.ui: URL, Trigger on next, then the data
+        // table with its add and remove buttons beside it.
+        let layout = section::FormLayout::new(ui, ["URL", "Trigger on next"], 0.0);
+        ui.horizontal(|ui| {
+            layout.label(ui, "URL", true);
+            let warn = self.url.is_empty().then_some(FIREBRICK);
+            if layout
+                .field(ui, |ui| {
+                    section::line_edit(ui, &mut self.url, true, warn, "")
+                })
+                .changed()
+            {
+                if let Some(item) = item {
+                    cx.set(item, "url", Value::Text(self.url.clone()));
                 }
-                ui.end_row();
-                ui.vertical(|ui| {
+            }
+        });
+        ui.horizontal(|ui| {
+            layout.label(ui, "Trigger on next", true);
+            if section::check(ui, &mut self.trigger_on_next, "", true) {
+                if let Some(item) = item {
+                    cx.set(item, "triggerOnNext", Value::Bool(self.trigger_on_next));
+                }
+            }
+        });
+        ui.horizontal_top(|ui| {
+            ui.allocate_ui_with_layout(
+                egui::vec2(layout.label_w, 0.0),
+                egui::Layout::top_down(egui::Align::Max),
+                |ui| {
+                    ui.set_min_width(layout.label_w);
                     // The .ui files' tooltips, word for word.
                     if section::button_tip(ui, "+", "Add new device", true) {
                         actions.add = true;
@@ -1728,7 +1941,10 @@ impl Section for HttpSection {
                     if section::button_tip(ui, "-", "Remove device", true) {
                         actions.remove = true;
                     }
-                });
+                },
+            );
+            ui.vertical(|ui| {
+                ui.set_max_width(layout.field_w);
                 let table = key_value_table(
                     ui,
                     &format!("http-data-{:?}", self.kind),
@@ -1741,15 +1957,8 @@ impl Section for HttpSection {
                     remove: actions.remove || table.remove,
                     ..table
                 };
-                ui.end_row();
-                ui.label("Trigger on next");
-                if section::check(ui, &mut self.trigger_on_next, "", true) {
-                    if let Some(item) = item {
-                        cx.set(item, "triggerOnNext", Value::Bool(self.trigger_on_next));
-                    }
-                }
-                ui.end_row();
             });
+        });
 
         if actions.current_changed && self.table.current.is_some() {
             self.update_models(cx);
@@ -1977,7 +2186,9 @@ impl Section for NdiInputSection {
                             ui.close();
                         }
                     }
-                });
+                })
+.response
+.accessible_name("NDI sources the server found");
                 if ui.add_enabled(self.asking.is_none(), egui::Button::new("Find")).on_hover_text("Ask this item's server which NDI sources it can see").clicked() {
                     self.find_sources(cx);
                 }
@@ -2114,11 +2325,28 @@ mod tests {
         section.checks[3] = true;
         let data = section.data();
         assert_eq!(data.opacity, Some(1.0));
-        assert_eq!(data.anchor, Some((0.5, 0.5)));
+        assert_eq!(data.anchor, Some(TransformAnchor { x: 0.5, y: 0.5 }));
         assert!(data.fill.is_none());
         let mut loaded = TransformSection::default();
         loaded.load(&data);
         assert_eq!(loaded.data(), data);
+    }
+
+    #[test]
+    fn transform_sync_leaves_the_parts_it_does_not_show() {
+        let mut section = TransformSection::default();
+        section.checks[1] = true;
+        let mut td = TransformData {
+            blend_mode: Some(3),
+            keyer: Some(true),
+            rotation: Some(45.0),
+            ..TransformData::default()
+        };
+        section.sync_to(&mut td);
+        assert_eq!(td.opacity, Some(1.0));
+        assert_eq!(td.rotation, None, "shown and unticked: cleared");
+        assert_eq!(td.blend_mode, Some(3), "not shown: kept");
+        assert_eq!(td.keyer, Some(true));
     }
 
     #[test]

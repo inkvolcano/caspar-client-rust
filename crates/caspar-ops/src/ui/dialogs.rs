@@ -32,7 +32,9 @@ fn table_row(ui: &mut Ui, cells: &[&str], selected: bool) -> egui::Response {
 
 /// Edit > Find and Replace.
 pub struct FindReplaceWindow {
+    /// Whether the window is open.
     pub open: bool,
+    /// The window's state.
     pub model: FindReplace,
     selected: Option<usize>,
 }
@@ -51,6 +53,7 @@ impl Default for FindReplaceWindow {
 }
 
 impl FindReplaceWindow {
+    /// Draws the window; returns the row Show asks for.
     pub fn show(
         &mut self,
         ctx: &Context,
@@ -155,7 +158,9 @@ impl FindReplaceWindow {
 
 /// Rundown > Check Before Going Live.
 pub struct ReadinessWindow {
+    /// Whether the window is open.
     pub open: bool,
+    /// The window's state.
     pub model: Readiness,
     selected: Option<usize>,
 }
@@ -252,13 +257,16 @@ impl ReadinessWindow {
 
 /// File > Rundown Versions...
 pub struct RundownVersionsWindow {
+    /// Whether the window is open.
     pub open: bool,
+    /// The window's state.
     pub model: RundownVersions,
     confirm: Option<String>,
     warning: Option<String>,
 }
 
 impl RundownVersionsWindow {
+    /// A window over `model`.
     pub fn new(model: RundownVersions) -> Self {
         Self {
             open: true,

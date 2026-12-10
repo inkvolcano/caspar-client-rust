@@ -12,15 +12,20 @@ use caspar_ndi::{
 /// How a viewer's receiver is set up when it starts (`startReceiver`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReceiverSettings {
+    /// The source to receive.
     pub source: NdiSourceInfo,
+    /// Whether the receiver starts muted.
     pub muted: bool,
+    /// The bandwidth to ask the sender for.
     pub bandwidth: RecvBandwidth,
+    /// The frame-rate cap; 0 means none.
     pub fps_limit: i32,
 }
 
 /// A receiver running on its own thread. Dropping it stops the thread and
 /// waits for it (`stopReceiver`).
 pub trait RunningReceiver {
+    /// The receiver's live controls (mute, bandwidth, frame-rate cap).
     fn controls(&self) -> &ReceiverControls;
     /// The events sent since the last call, without waiting.
     fn poll(&mut self) -> Vec<ReceiverEvent>;
@@ -56,10 +61,12 @@ pub struct ManagerBackend {
 }
 
 impl ManagerBackend {
+    /// A backend over the process-wide [`NdiManager::instance`].
     pub fn new() -> Self {
         Self::with_manager(NdiManager::instance())
     }
 
+    /// A backend over `manager` (tests pass their own).
     pub fn with_manager(manager: &'static NdiManager) -> Self {
         Self {
             manager,

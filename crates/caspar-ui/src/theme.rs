@@ -23,6 +23,8 @@
 //! belong to the shortcut table.
 
 pub mod channel;
+pub mod contrast;
+pub mod high_contrast;
 pub mod qss;
 pub mod semantic;
 
@@ -36,9 +38,13 @@ use crate::color::Rgba;
 use qss::{Fill, Stylesheet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// The three themes the original ships.
 pub enum Theme {
+    /// `Curve`.
     Curve,
+    /// `Flat`.
     Flat,
+    /// `Light`.
     Light,
 }
 
@@ -100,6 +106,7 @@ impl Theme {
     /// The names Settings offers and stores in the `Theme` row.
     pub const ALL: [Theme; 3] = [Theme::Curve, Theme::Flat, Theme::Light];
 
+    /// The name Settings shows and stores.
     pub fn name(self) -> &'static str {
         match self {
             Theme::Curve => "Curve",
@@ -136,6 +143,13 @@ impl Theme {
         sheet
     }
 
+    /// The palette to paint with: the OS high-contrast colours while they
+    /// are on ([`high_contrast::palette`]), otherwise the theme's.
+    pub fn effective_palette(self) -> Palette {
+        high_contrast::palette().unwrap_or_else(|| self.palette())
+    }
+
+    /// The theme's colours, read from its stylesheets.
     pub fn palette(self) -> Palette {
         static PALETTES: [OnceLock<Palette>; 3] =
             [OnceLock::new(), OnceLock::new(), OnceLock::new()];
@@ -185,8 +199,17 @@ pub struct Palette {
     pub menu_selection: Rgba,
     /// `QLineEdit { background-color }`.
     pub line_edit: Rgba,
+    /// Links: the accent, mixed toward the text colour until it reads as
+    /// text on dialogs (WCAG AA). The original paints links in Qt's default
+    /// link blue, which no stylesheet sets.
+    pub link: Rgba,
+    /// `QTreeWidget::item:selected { color }`: text on the selection, the
+    /// selected tab and the highlighted menu entry.
+    pub selected_text: Rgba,
     /// `QWidget { border-radius }`: 2 px in Curve and Light, square in Flat.
     pub radius: u8,
+    /// The OS high-contrast colours ([`high_contrast`]), not a theme's.
+    pub high_contrast: bool,
 }
 
 /// The middle colour of a rule's brush, or transparent where the rule sets none.
@@ -198,6 +221,16 @@ fn mid(sheet: &Stylesheet, selectors: &[&str], property: &str) -> Option<Rgba> {
 }
 
 impl Palette {
+    /// Sets [`Palette::link`] from the accent and the dialog background.
+    pub fn with_readable_link(mut self) -> Palette {
+        let c = |c: Rgba| [c.r, c.g, c.b, c.a];
+        let shown = caspar_common::contrast::over(c(self.dialog), c(self.window));
+        let [r, g, b, _] =
+            caspar_common::contrast::adjusted(c(self.accent), shown, contrast::AA_TEXT);
+        self.link = Rgba::opaque(r, g, b);
+        self
+    }
+
     /// Derives the palette from a theme's rules. Every theme's sheets set all
     /// of these; the fallbacks only matter for a sheet edited by hand.
     pub fn from_stylesheet(sheet: &Stylesheet) -> Palette {
@@ -253,12 +286,19 @@ impl Palette {
             menu_selection: mid(sheet, &["QMenu::item:selected"], "background-color")
                 .unwrap_or(accent),
             line_edit: mid(sheet, &["QLineEdit"], "background-color").unwrap_or(base),
+            link: Rgba::opaque(0, 0, 0),
+            selected_text: sheet
+                .color("QTreeWidget::item:selected", "color")
+                .unwrap_or(text),
             radius: sheet
                 .px("QWidget", "border-radius")
                 .map_or(0, |r| r.clamp(0.0, 255.0) as u8),
+            high_contrast: false,
         }
+        .with_readable_link()
     }
 
+    /// egui's visuals for the theme.
     pub fn visuals(&self) -> egui::Visuals {
         let c = |c: Rgba| c.to_color32();
         let mut v = if self.dark {
@@ -279,8 +319,8 @@ impl Palette {
         v.text_edit_bg_color = Some(c(self.line_edit));
         v.faint_bg_color = c(self.window);
         v.selection.bg_fill = c(self.selection);
-        v.selection.stroke = Stroke::new(1.0, c(self.text));
-        v.hyperlink_color = c(self.accent);
+        v.selection.stroke = Stroke::new(1.0, c(self.selected_text));
+        v.hyperlink_color = c(self.link);
         v.window_corner_radius = CornerRadius::ZERO;
         v.menu_corner_radius = CornerRadius::ZERO;
 
@@ -306,6 +346,22 @@ impl Palette {
             state.corner_radius = radius;
             state.expansion = 0.0;
         }
+        if self.high_contrast {
+            // As Windows draws its own controls in high contrast: the
+            // highlight behind the hovered control, its text in
+            // the highlight text colour, and every control outlined.
+            // `active` stays as it is: egui's strong text takes its colour.
+            w.hovered.bg_fill = c(self.accent);
+            w.hovered.weak_bg_fill = c(self.accent);
+            w.hovered.fg_stroke = Stroke::new(1.0, c(self.selected_text));
+            // One text colour for everything would also paint it on the
+            // highlight (dock tabs, hovered entries), where it cannot be read.
+            v.override_text_color = None;
+            w.inactive.bg_stroke = Stroke::new(1.0, c(self.border));
+            w.open.bg_stroke = Stroke::new(1.0, c(self.border));
+            w.noninteractive.fg_stroke = Stroke::new(1.0, c(self.text));
+            v.window_stroke = Stroke::new(1.0, c(self.border));
+        }
         v
     }
 
@@ -316,7 +372,11 @@ impl Palette {
         dock.tab_bar.bg_fill = c(self.window);
         dock.tab_bar.hline_color = c(self.pane_line);
         dock.tab_bar.corner_radius = CornerRadius::ZERO;
-        dock.tab_bar.height = 21.0;
+        // 21 px at the default 12 px font, as the original's tab bar; taller
+        // with a larger font so the titles are not cut (Open Sans' line
+        // height is 1.36 em).
+        let body = TextStyle::Body.resolve(style).size;
+        dock.tab_bar.height = (body * 1.37 + 5.0).round().max(21.0);
         dock.separator.width = 4.0;
         dock.separator.color_idle = c(self.window);
         dock.separator.color_hovered = c(self.border);
@@ -326,7 +386,11 @@ impl Palette {
         dock.tab.tab_body.corner_radius = CornerRadius::ZERO;
         dock.tab.hline_below_active_tab_name = false;
         dock.tab.active.bg_fill = c(self.tab_selected);
-        dock.tab.active.text_color = c(self.text);
+        dock.tab.active.text_color = c(if self.high_contrast {
+            self.selected_text
+        } else {
+            self.text
+        });
         dock.tab.active.outline_color = c(self.border);
         dock.tab.active.corner_radius = CornerRadius::ZERO;
         dock.tab.focused = dock.tab.active.clone();
@@ -457,10 +521,15 @@ pub const FACES: [(&str, &[u8]); 10] = [
 /// Open Sans weights, as a stylesheet's `font-weight` picks them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Weight {
+    /// 300.
     Light,
+    /// 400.
     Regular,
+    /// 600.
     Semibold,
+    /// 700.
     Bold,
+    /// 800.
     ExtraBold,
 }
 
@@ -592,7 +661,7 @@ pub fn fonts() -> FontDefinitions {
 /// switching between light and dark mode does not swap in egui's other
 /// built-in style: like the Qt client, the stylesheet decides.
 pub fn apply(ctx: &egui::Context, theme: Theme, font_px: f32) {
-    let palette = theme.palette();
+    let palette = theme.effective_palette();
     let pref = if palette.dark {
         egui::ThemePreference::Dark
     } else {

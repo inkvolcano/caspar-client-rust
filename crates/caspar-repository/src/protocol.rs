@@ -17,8 +17,11 @@ use crate::model::RepositoryChange;
 /// `RrupDevice::RrupDeviceCommand`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RrupCommand {
+    /// Not a command it knows.
     None,
+    /// `ADD`.
     Add,
+    /// `REMOVE`.
     Remove,
 }
 
@@ -44,6 +47,7 @@ pub struct RrupParser {
 }
 
 impl RrupParser {
+    /// Creates a `RrupParser` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
@@ -58,6 +62,12 @@ impl RrupParser {
             self.fragments.drain(..pos + 4);
         }
         responses
+    }
+
+    /// Whether part of a message is waiting for more bytes: text without its
+    /// terminating empty line, or a UTF-8 sequence cut off by the last read.
+    pub fn holds_partial(&self) -> bool {
+        !self.fragments.is_empty() || self.decoder.has_pending()
     }
 
     /// Drop a partial message (used when a new connection starts).
@@ -75,6 +85,7 @@ fn trimmed(s: &str) -> String {
 /// What `RepositoryDevice::sendNotification` makes of one message.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Notification {
+    /// A story changed.
     Changed(RepositoryChange),
     /// Not ADD or REMOVE: the original ignores it.
     Ignored,
@@ -84,6 +95,7 @@ pub enum Notification {
     Malformed,
 }
 
+/// What one message from the repository server says.
 pub fn notification(response: &str) -> Notification {
     let lines: Vec<&str> = response.split("\r\n").collect();
     match translate_command(lines[0]) {

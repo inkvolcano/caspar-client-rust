@@ -11,9 +11,15 @@
 //! `oracle/`, which compiles the original C++ and prints what it produces.
 
 #![deny(missing_docs)]
+#![deny(
+    unsafe_code,
+    unsafe_op_in_unsafe_fn,
+    clippy::undocumented_unsafe_blocks
+)]
 
 use std::cmp::Ordering;
 
+pub mod case;
 pub mod color;
 pub mod file_info;
 pub mod ip;
@@ -291,14 +297,25 @@ pub fn compare_case_insensitive(left: &str, right: &str) -> Ordering {
     string::compare_case_insensitive(left, right)
 }
 
-/// `QString::toLongLong(&ok)` in base 10: surrounding whitespace allowed, a
-/// sign allowed, nothing else.
+/// `QString::toLongLong(&ok)` in base 10: surrounding ASCII whitespace
+/// allowed, a sign allowed, nothing else.
+///
+/// Qt 6.4 parses a C string here, so the text ends at the first NUL
+/// (`"6\0x"` is 6) and only C `isspace` whitespace is skipped (a no-break
+/// space or U+2003 makes it fail, unlike in [`to_double`]). Both were found
+/// by caspar-playout's `tests/differential.rs` against the compiled Qt.
 pub fn to_long_long(text: &str) -> Option<i64> {
-    let trimmed = text.trim();
+    let text = text.split('\0').next().unwrap_or("");
+    let trimmed = text.trim_matches(is_c_space);
     if trimmed.is_empty() {
         return None;
     }
     trimmed.parse::<i64>().ok()
+}
+
+/// C `isspace` in the C locale: the whitespace `QString::toInt` skips.
+fn is_c_space(c: char) -> bool {
+    matches!(c, ' ' | '\t' | '\n' | '\x0b' | '\x0c' | '\r')
 }
 
 /// `QString::toInt(&ok)` in base 10.
@@ -330,6 +347,22 @@ pub fn to_double(text: &str) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn to_int_and_to_double_whitespace_and_nul_as_qt() {
+        // What Qt 6.4.2 returned for QString::toInt(&ok) / toDouble(&ok).
+        assert_eq!(to_int("1\0"), Some(1));
+        assert_eq!(to_int("6\0🎬true"), Some(6));
+        assert_eq!(to_int("\u{0}1"), None);
+        assert_eq!(to_int("\u{a0}1"), None);
+        assert_eq!(to_int("1\u{2003}"), None);
+        assert_eq!(to_int("\u{b}1"), Some(1));
+        assert_eq!(to_int(" 1 "), Some(1));
+        assert_eq!(to_double("\u{a0}1.5"), Some(1.5));
+        assert_eq!(to_double("1\u{2028}"), Some(1.0));
+        assert_eq!(to_double("1.5\0zz"), None);
+        assert_eq!(to_double("1\0"), None);
+    }
 
     #[test]
     #[allow(clippy::approx_constant)] // 3.14159 is a test value, not pi.

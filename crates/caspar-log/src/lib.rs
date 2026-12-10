@@ -16,9 +16,16 @@
 //! `info!` `qInfo`, `debug!` `qDebug`. `qFatal` is [`fatal`]. A panic is
 //! written as an `[F]` line by [`crash::install`], which on Windows also
 //! writes a crash dump where Windows would.
+#![deny(
+    unsafe_code,
+    unsafe_op_in_unsafe_fn,
+    clippy::undocumented_unsafe_blocks
+)]
+#![deny(missing_docs)]
 
 pub mod crash;
 pub mod file;
+pub mod frames;
 pub mod line;
 pub mod logger;
 

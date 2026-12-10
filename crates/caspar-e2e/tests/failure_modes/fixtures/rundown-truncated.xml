@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<items>
+    <allowremotetriggering>false</allowremotetriggering>
+    <item>
+        <type>COMMIT</type>
+        <label>Before</label>
+    </item>
+    <item>
+        <type>HOLOGRAM</type>
+        <label>From a newer build</label>
+    </item>
+    <item>
+        <

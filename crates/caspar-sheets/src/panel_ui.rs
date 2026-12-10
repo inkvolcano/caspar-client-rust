@@ -7,12 +7,16 @@ use crate::actions_dialog::{parse_color, DialogResult, SheetsActionsDialog};
 use crate::panel::{SheetsActionDef, SheetsPanelModel, POLL_CHOICES};
 use egui::{Color32, RichText, Stroke};
 
+/// The Sheets panel: the model and its dialog, drawn with egui.
 pub struct SheetsPanel {
+    /// The panel's state.
     pub model: SheetsPanelModel,
+    /// The actions dialog, while it is open.
     pub dialog: Option<SheetsActionsDialog>,
 }
 
 impl SheetsPanel {
+    /// A panel over `model`.
     pub fn new(model: SheetsPanelModel) -> Self {
         Self {
             model,
@@ -30,6 +34,7 @@ impl SheetsPanel {
         }
     }
 
+    /// Draws the panel for one frame.
     pub fn ui(&mut self, ui: &mut egui::Ui) {
         self.model.pump();
         if self.model.poll_seconds > 0 {
@@ -92,7 +97,9 @@ impl SheetsPanel {
                 self.model.toggle_collapsed();
                 ui.close();
             }
-        });
+        })
+        .response
+        .accessible_name("Menu");
     }
 
     fn toolbar(&mut self, ui: &mut egui::Ui) {
@@ -111,7 +118,10 @@ impl SheetsPanel {
                             picked = Some(i);
                         }
                     }
-                });
+                })
+                .response
+                .on_hover_text("Project (folder with project.js in a device template path)")
+                .accessible_name("Project (folder with project.js in a device template path)");
             if let Some(i) = picked {
                 self.model.select_project(i);
             }
@@ -129,12 +139,19 @@ impl SheetsPanel {
                             picked = Some(i);
                         }
                     }
-                });
+                })
+                .response
+                .on_hover_text("Sheet tab")
+                .accessible_name("Sheet tab");
             if let Some(i) = picked {
                 self.model.select_tab(i);
             }
 
-            if ui.button("Refresh").clicked() {
+            if ui
+                .button("Refresh")
+                .on_hover_text("Refresh sheet data")
+                .clicked()
+            {
                 self.model.refresh();
             }
 
@@ -156,7 +173,10 @@ impl SheetsPanel {
                             poll = Some(seconds);
                         }
                     }
-                });
+                })
+                .response
+                .on_hover_text("Auto-refresh interval")
+                .accessible_name("Auto-refresh interval");
             if let Some(seconds) = poll {
                 self.model.set_poll_seconds(seconds);
             }

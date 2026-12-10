@@ -1,18 +1,23 @@
 [package]
 name = "caspar-amcp"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+publish = false
 
 [dependencies]
-tokio = { version = "1.54.1", features = ["net", "io-util", "time", "sync", "rt", "macros"] }
-tracing = "0.1.44"
+tokio = { workspace = true, features = ["net", "io-util", "time", "sync", "rt", "macros"] }
+socket2 = { workspace = true }
+tracing = { workspace = true }
 qtcompat = { path = "../qtcompat" }
 caspar-common = { path = "../caspar-common" }
 
 [dev-dependencies]
-criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
+criterion = { workspace = true }
 caspar-perf = { path = "../caspar-perf" }
+proptest = { workspace = true }
+tempfile = { workspace = true }
 
 [[bench]]
 name = "amcp"
