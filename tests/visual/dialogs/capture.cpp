@@ -25,6 +25,10 @@
 #include "../Widgets/Inspector/KeyValueDialog.h"
 #include "../Widgets/Rundown/OpenRundownFromUrlDialog.h"
 #include "../Widgets/ServerDownloadDialog.h"
+#include "../Widgets/FindReplaceDialog.h"
+#include "../Widgets/ReadinessDialog.h"
+
+#include "qt_geometry.h"
 
 #include <QtCore/QThread>
 #include <QtWidgets/QInputDialog>
@@ -52,6 +56,7 @@ static void save(QWidget* widget, const QString& name)
     widget->show();
     settle();
     const QString path = QDir(outDir).filePath(name + ".png");
+    geometryDump(widget, name);
     const QPixmap pixmap = widget->grab();
     pixmap.save(path);
     printf("%s %dx%d %s\n", qPrintable(path), pixmap.width(), pixmap.height(), qPrintable(widget->windowTitle()));
@@ -106,6 +111,11 @@ int main(int argc, char* argv[])
         ServerDownloadDialog d(devices.first().getName());
         save(&d, "server-download");
     }
+
+    // Edit > Find and Replace and Rundown > Check Before Going Live, with
+    // no rundown open.
+    if (wanted("find-replace")) { FindReplaceDialog d(nullptr); save(&d, "find-replace"); }
+    if (wanted("readiness")) { ReadinessDialog d(nullptr); save(&d, "readiness"); }
 
     // QInputDialog::getInt / getText / getItem, as the client calls them.
     if (wanted("input-auto-loop-delay"))
@@ -171,6 +181,21 @@ int main(int argc, char* argv[])
         QMessageBox b(QMessageBox::Question, "Server Config", "Save the changes to casparcg.config?", QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel);
         b.setDefaultButton(QMessageBox::Save);
         save(&b, "box-question-three");
+    }
+
+    // BugReport::show after a collection that worked.
+    if (wanted("box-bug-report"))
+    {
+        QMessageBox box;
+        box.setWindowTitle("Bug Report");
+        box.setIcon(QMessageBox::Information);
+        box.setText("Collected to\n/tmp/CasparCG Bug Report/bug-report.zip");
+        box.setInformativeText("Send that file with a line on what you were doing when it happened.\n\n"
+                               "Tokens, API keys and passwords were removed from the database copy.\n\n"
+                               "zipped");
+        box.addButton("Open Folder", QMessageBox::ActionRole);
+        box.addButton(QMessageBox::Close);
+        save(&box, "box-bug-report");
     }
 
     DeviceManager::getInstance().uninitialize();

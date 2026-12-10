@@ -429,17 +429,15 @@ impl FindReplaceWindow {
                 ui.horizontal(|ui| {
                     changed |= ui.checkbox(&mut m.match_case, "Match case").changed();
                     changed |= ui.checkbox(&mut m.whole_words, "Whole words").changed();
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        // Laid out left to right inside, so Tab meets This
-                        // rundown before All open rundowns, as in Qt.
-                        ui.horizontal(|ui| {
-                            changed |= ui
-                                .radio_value(&mut m.all_rundowns, false, "This rundown")
-                                .changed();
-                            changed |= ui
-                                .radio_value(&mut m.all_rundowns, true, "All open rundowns")
-                                .changed();
-                        });
+                    // Laid out left to right, so Tab meets This rundown
+                    // before All open rundowns, as in Qt.
+                    caspar_common::dialog::trailing(ui, |ui| {
+                        changed |= ui
+                            .radio_value(&mut m.all_rundowns, false, "This rundown")
+                            .changed();
+                        changed |= ui
+                            .radio_value(&mut m.all_rundowns, true, "All open rundowns")
+                            .changed();
                     });
                 });
                 // The Look in group box, its 3 x 2 grid in equal columns.
