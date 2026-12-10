@@ -71,3 +71,51 @@ fn device_paths_missing_from_an_old_database_are_added_back() {
         );
     }
 }
+
+#[test]
+fn a_library_refresh_with_a_failed_statement_keeps_the_rows_it_had() {
+    use caspar_db::{DeviceModel, LibraryModel};
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("Database.s3db");
+    let database = Database::open(&path).unwrap();
+    database.initialize().unwrap();
+    database
+        .insert_device(&DeviceModel::new(
+            0, "main", "10.0.0.1", 5250, "", "", "", "", "No", 1, "PAL", 0, 0,
+        ))
+        .unwrap();
+    let device_id = database.get_device_by_name("main").id;
+    let clip = |name: &str| LibraryModel::new(0, name, name, "main", "MOVIE", 0, "");
+    database.update_library_media("10.0.0.1", &[], &[clip("A"), clip("B")]);
+    let a = database.get_library_by_name_and_device_id("A", device_id);
+    assert_eq!(a.len(), 1);
+
+    // The server's listing drops A and brings C and a row the database refuses.
+    rusqlite::Connection::open(&path)
+        .unwrap()
+        .execute_batch(
+            "CREATE TRIGGER refuse BEFORE INSERT ON Library WHEN NEW.Name = 'BAD' \
+             BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+        )
+        .unwrap();
+    database.update_library_media("10.0.0.1", &a, &[clip("C"), clip("BAD")]);
+    let has = |name: &str| {
+        !database
+            .get_library_by_name_and_device_id(name, device_id)
+            .is_empty()
+    };
+    assert!(has("A") && has("B"), "the old rows are kept");
+    assert!(!has("C"), "nothing of the refused refresh is kept");
+
+    // A delete the database refuses is a failure too.
+    rusqlite::Connection::open(&path)
+        .unwrap()
+        .execute_batch(
+            "CREATE TRIGGER keep BEFORE DELETE ON Library WHEN OLD.Name = 'B' \
+             BEGIN SELECT RAISE(ABORT, 'kept'); END;",
+        )
+        .unwrap();
+    let b = database.get_library_by_name_and_device_id("B", device_id);
+    database.update_library_media("10.0.0.1", &b, &[clip("D")]);
+    assert!(has("B") && !has("D"));
+}
