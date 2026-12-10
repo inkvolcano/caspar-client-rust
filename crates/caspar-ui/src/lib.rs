@@ -17,6 +17,8 @@ pub mod color;
 pub mod config;
 pub mod dock;
 pub mod frame_stats;
+#[cfg(test)]
+mod gateway_parity;
 pub mod gpi;
 pub mod host;
 pub mod hosted;

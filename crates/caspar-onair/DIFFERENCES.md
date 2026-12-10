@@ -114,8 +114,11 @@ timers. See `src/lib.rs` for how the pieces map.
   `Effect::CrossTabGateway*` on untouched. `gateway::TabsPlayout` (item 139)
   is the layer that answers them: one `Playout` per tab of a
   `caspar_rundown_tabs::Workspace`, which finds the other tab; what that
-  tab then plays goes through its own `Playout`. A window should drive its
-  rundowns through `TabsPlayout`, not one `Player` per tab. <!-- difference: onair/cross-tab-autoplay-gateways -->
+  tab then plays goes through its own `Playout`. The window (caspar-ui)
+  keeps a player of its own per tab, which also carries movie OSC, the panic
+  guard and the run sheet's feed, and runs the same loop over those
+  (`HostedPanels::follow_gateways`); its tests (`gateway_parity.rs`) check
+  it against `TabsPlayout` for every cross-tab case. <!-- difference: onair/cross-tab-autoplay-gateways -->
 
 - **A report of an earlier run does not move the AutoPlay chain** (issue #194).
   `RundownMovieWidget::updateOscWidget` takes any complete set for the item's file as the
