@@ -941,15 +941,6 @@ fn tab_bar(
             let press_on_close = on_close(ui.input(|i| i.pointer.press_origin()));
             let over_close = on_close(ui.input(|i| i.pointer.hover_pos()));
             let close_node = ui.scope_id().with(("rundown-tab-close", tab.id.0));
-            // The tab's tooltip is its file; Qt's CloseButton is a widget of
-            // its own with the tooltip "Close Tab" (qtabbar.cpp).
-            let response = if let (true, Some(rect)) = (over_close, close_rect) {
-                ui.interact(rect, close_node.with("tip"), Sense::hover())
-                    .qt_tooltip("Close Tab");
-                response
-            } else {
-                response.qt_tooltip(&tab.path)
-            };
             // egui forgets where the press was once it is released: the tab
             // remembers whether its last press was on the ×.
             let pressed_on_close = close_node.with("pressed");
@@ -986,9 +977,9 @@ fn tab_bar(
                 });
             }
             let response = if over_close {
-                response.on_hover_text("Close Tab")
+                response.qt_tooltip("Close Tab")
             } else {
-                response.on_hover_text(&tab.path)
+                response.qt_tooltip(&tab.path)
             };
             // `QTabBar` selects a tab on the press
             // (`SH_TabBar_SelectMouseType`), and a press is where a slide
