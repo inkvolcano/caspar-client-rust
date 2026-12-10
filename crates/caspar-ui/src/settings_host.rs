@@ -34,8 +34,8 @@ use caspar_panel_settings::deps::{
 };
 use caspar_panel_settings::mock::RecordingServices;
 
-use crate::settings_services::sheets::SheetsServices;
 use crate::settings_services::appearance::AppearanceService;
+use crate::settings_services::sheets::SheetsServices;
 use crate::settings_services::templates::TemplateServices;
 use crate::settings_services::updates::UpdateServices;
 

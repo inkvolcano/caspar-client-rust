@@ -19,8 +19,8 @@ use crate::gpi::ShellGpi;
 use crate::remote::RemoteTriggers;
 use crate::server_status_feed::ServerStatusFeed;
 use crate::settings_host::{CoreServices, DbBackend};
-use crate::settings_services::sheets::SheetsServices;
 use crate::settings_services::appearance::AppearanceChanges;
+use crate::settings_services::sheets::SheetsServices;
 use crate::settings_services::templates::TemplateServices;
 use caspar_core::GpiUpdate;
 
