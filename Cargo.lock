@@ -775,13 +775,16 @@ dependencies = [
 name = "caspar-client"
 version = "0.1.0"
 dependencies = [
+ "caspar-common",
  "caspar-core",
  "caspar-log",
  "caspar-ui",
+ "caspar-updater",
  "embed-resource",
  "log",
  "objc2 0.6.5",
  "objc2-foundation 0.3.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1056,6 +1059,7 @@ dependencies = [
 name = "caspar-rundown"
 version = "0.1.0"
 dependencies = [
+ "caspar-commands",
  "caspar-common",
  "qtcompat",
  "uuid",
@@ -1096,7 +1100,6 @@ dependencies = [
  "serde_json",
  "sha1 0.11.0",
  "sha2 0.11.3",
- "socket2 0.5.10",
  "tempfile",
  "tokio",
 ]
@@ -1110,12 +1113,14 @@ dependencies = [
  "caspar-db",
  "caspar-gpi",
  "caspar-log",
+ "caspar-osc",
  "caspar-panel-library",
  "caspar-panel-ndi",
  "caspar-panel-rundown",
  "caspar-panel-settings",
  "caspar-panel-status",
  "caspar-rundown",
+ "caspar-updater",
  "chrono",
  "eframe",
  "egui_dock",
@@ -4657,6 +4662,9 @@ dependencies = [
  "criterion",
  "flate2",
  "idna",
+ "libc",
+ "socket2 0.5.10",
+ "tokio",
 ]
 
 [[package]]

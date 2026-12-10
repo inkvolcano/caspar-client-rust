@@ -31,7 +31,7 @@ use std::net::IpAddr;
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::TcpStream;
 
 /// The live run sheet as the server needs it (`LiveRunSheet`).
 pub trait RunSheetPages: Send + Sync {
@@ -240,37 +240,6 @@ fn after_colon(line: &[u8]) -> &[u8] {
 pub const MAX_BODY: i64 = 256 * 1024 * 1024;
 /// How long a connection may send nothing before it is dropped.
 pub const IDLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
-
-/// `QHostAddress::Any`: every network, IPv4 and IPv6. A `::` socket is
-/// IPv6-only by default on Windows, so dual stack is asked for explicitly;
-/// where IPv6 is missing, IPv4 alone.
-fn bind_any(port: u16) -> std::io::Result<TcpListener> {
-    use socket2::{Domain, Protocol, Socket, Type};
-    use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6};
-    let dual = (|| {
-        let socket = Socket::new(Domain::IPV6, Type::STREAM, Some(Protocol::TCP))?;
-        socket.set_only_v6(false)?;
-        #[cfg(unix)]
-        socket.set_reuse_address(true)?;
-        socket
-            .bind(&SocketAddr::V6(SocketAddrV6::new(Ipv6Addr::UNSPECIFIED, port, 0, 0)).into())?;
-        socket.listen(128)?;
-        Ok::<_, std::io::Error>(socket)
-    })();
-    let socket = match dual {
-        Ok(socket) => socket,
-        Err(_) => {
-            let socket = Socket::new(Domain::IPV4, Type::STREAM, Some(Protocol::TCP))?;
-            #[cfg(unix)]
-            socket.set_reuse_address(true)?;
-            socket.bind(&SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, port)).into())?;
-            socket.listen(128)?;
-            socket
-        }
-    };
-    socket.set_nonblocking(true)?;
-    TcpListener::from_std(socket.into())
-}
 
 /// `readFromSocket`: headers to the blank line, then the body the length announced.
 pub fn parse_request(buffer: &[u8]) -> Parsed {
@@ -679,10 +648,10 @@ impl SheetCacheServer {
 
         let port = configured_port(&*ctx.settings);
         let bind = ctx.settings.get("WebServerAddress").trim().to_string();
-        let listener = match bind.parse::<IpAddr>() {
-            Ok(address) => TcpListener::bind((address, port)).await?,
-            Err(_) => bind_any(port)?,
-        };
+        // QHostAddress(bind): 127.1, padded and scoped (fe80::1%eth0) forms
+        // included; anything it rejects means every network.
+        let address = qtcompat::ip::HostAddress::parse(&bind);
+        let listener = qtcompat::net::listen(address.as_ref(), port)?;
         *self.port.lock().unwrap() = listener.local_addr()?.port();
 
         let task = tokio::spawn(async move {
@@ -744,7 +713,7 @@ mod bind_tests {
 
     #[tokio::test]
     async fn every_network_takes_ipv4_too() {
-        let listener = bind_any(0).unwrap();
+        let listener = qtcompat::net::listen_any(0).unwrap();
         let port = listener.local_addr().unwrap().port();
         let accept =
             tokio::spawn(async move { listener.accept().await.map(|(_, peer)| peer.ip()) });

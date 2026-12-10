@@ -16,6 +16,7 @@ use caspar_panel_settings::settings_dialog::{Env, Outcome, SettingsDialog};
 use eframe::egui;
 
 use crate::gpi::ShellGpi;
+use crate::remote::RemoteTriggers;
 use crate::server_status_feed::ServerStatusFeed;
 use crate::settings_host::{CoreServices, DbBackend};
 use caspar_core::GpiUpdate;
@@ -37,6 +38,8 @@ pub struct Services {
     rules: SimpleLayoutRules,
     panels: FixedPanels,
     settings: Option<SettingsDialog>,
+    /// The `/control/...` OSC subscriptions of the open rundowns.
+    remote: RemoteTriggers,
     /// The GPI box (`GpiManager`), when the core has a runtime.
     gpi: Option<ShellGpi>,
     /// What the box reported on the last [`Services::pump`]: GPI pulses for
@@ -81,6 +84,7 @@ impl Services {
             rules: SimpleLayoutRules,
             panels: FixedPanels,
             settings: None,
+            remote: RemoteTriggers::new(ClientCore::osc_registry().clone()),
             gpi,
             gpi_updates: Vec::new(),
             server_status,
@@ -124,6 +128,13 @@ impl Services {
         &self.gpi_updates
     }
 
+    /// Remote triggering over OSC for the open rundowns: once a frame,
+    /// `sync` them, then `deliver` each message `take` returns
+    /// (`crate::remote`).
+    pub fn remote_triggers(&mut self) -> &mut RemoteTriggers {
+        &mut self.remote
+    }
+
     /// What arrived for the window since the last frame.
     pub fn window_events(&mut self) -> Vec<WindowEvent> {
         self.window_events
@@ -151,6 +162,11 @@ impl Services {
     /// Settings changed a hotkey since the last call (`hotkeyChanged()`).
     pub fn take_hotkeys_changed(&mut self) -> bool {
         self.settings_services.take_hotkeys_changed()
+    }
+
+    /// Settings > Check for Updates... was pressed since the last call.
+    pub fn take_update_requested(&mut self) -> bool {
+        self.settings_services.take_update_requested()
     }
 
     pub fn settings_open(&self) -> bool {

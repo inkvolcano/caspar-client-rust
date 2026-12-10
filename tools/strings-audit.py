@@ -58,13 +58,6 @@ EXTRA_OWNERS = {
 # Rows of the report checked by hand (2026-12-10, item 55), and what was found. Keep this list short:
 # remove an entry once the owning crate is fixed and the row reads "exact".
 FINDINGS = [
-    ("caspar-panel-settings", "src/Widgets/SettingsDialog.cpp:2556",
-     "The Loudness standard combo has no \"Custom\" entry, and `LOUDNESS_PRESETS[index]` in settings_dialog.rs "
-     "indexes one past the end (a panic) whenever LoudnessTarget is not one of the four presets, which is "
-     "exactly when the C++ shows Custom."),
-    ("caspar-panel-settings", "src/Widgets/SettingsDialog.cpp:175",
-     "The button reads \"Reset Section to Defaults\" without the \"...\" (it opens a question), and its tooltip "
-     "\"Puts the settings in the section on screen back to how a new installation has them.\" is missing."),
     ("caspar-push", "src/Push/PushWindow.cpp:273",
      "TARGETS_TOOLTIP in main.rs uses `\\` line continuations, which strip the next line's leading spaces, so "
      "the aligned address table loses its two-space indent and the continuation line its 32-space indent."),
@@ -85,6 +78,22 @@ FINDINGS = [
      "The FROZEN badge and its tooltip, the gateway rows' \"← Return\" button and the shell-command-disabled "
      "tooltip are not drawn by the rundown view yet."),
 ]
+# Texts the original never puts on screen, or that the port draws with widgets rather than as one literal,
+# checked by hand (item 72). (C++ file, text prefix) -> why. Reported as "not shown", not "missing".
+NOT_SHOWN = {
+    ("src/Widgets/Inspector/InspectorTemplateWidget.ui", "Flash layer"):
+        "hidden in the constructor (labelFlashlayerField->hide())",
+    ("src/Widgets/SettingsDialog.ui", "Id"): "column 0 of the device and OSC output trees is hidden",
+    ("src/Widgets/SettingsDialog.ui", "Icon"): "header text replaced with \"\" in the constructor",
+    ("src/Widgets/ImportDeviceDialog.ui", "Icon"): "header text replaced with \"\" in the constructor",
+    ("src/Widgets/SettingsDialog.ui", "* It is recommended"):
+        "labelSettingsInformation's text is replaced in the constructor (INFO_LINE in settings_dialog.rs)",
+    ("src/Widgets/AboutDialog.ui", "<!DOCTYPE HTML"):
+        "Qt rich text; info_dialogs.rs::about_ui draws the same sentences and links as labels",
+    ("src/Widgets/StatusBarWidget.cpp", "<span style="):
+        "rich-text markup around time and message; status_bar.rs draws them as two labels",
+}
+
 SKIP_DIRS = ("src/lib", "src/Tests", "src/CMakeModules")
 
 UI_PROPS = {"text", "title", "toolTip", "windowTitle", "placeholderText", "statusTip", "whatsThis",
@@ -656,6 +665,10 @@ def main():
                 if res:
                     break
         if not res:
+            why = next((w for (f, t), w in NOT_SHOWN.items() if f == rel and s.startswith(t)), None)
+            if why and ported:
+                res = ("not shown", None, why)
+        if not res:
             res = ("missing" if ported else "not ported", None, None)
         results.append((rel, line, ctx, s, item, crates, ported) + res)
 
@@ -675,7 +688,9 @@ def main():
     w("")
     w("Status: **exact**/**mnemonic**/**format** are the same wording (mnemonic: Qt's `&` accelerator removed;")
     w("format: `%1` vs `{}`); **case** differs only in case or spacing; **fragments** is a template whose")
-    w("fixed parts all appear; **similar** is a near miss (the Rust text is shown and needs checking);")
+    w("fixed parts all appear; **not shown** is a text the original never puts on screen, or one the port")
+    w("draws from widgets rather than one literal (`NOT_SHOWN` in the tool gives the reason, checked by hand);")
+    w("**similar** is a near miss (the Rust text is shown and needs checking);")
     w("**missing** means the owning crate exists but has no such text; **not ported** means the owning")
     w("crate does not exist yet.")
     w("")
@@ -696,7 +711,7 @@ def main():
     w("")
 
     # Summary by crate.
-    statuses = ["exact", "mnemonic", "format", "case", "fragments", "similar", "missing", "not ported"]
+    statuses = ["exact", "mnemonic", "format", "case", "fragments", "not shown", "similar", "missing", "not ported"]
     by_owner = defaultdict(lambda: defaultdict(int))
     for r in results:
         owner = ", ".join(r[5]) or "(unowned)"
@@ -709,15 +724,15 @@ def main():
     for owner in sorted(by_owner):
         d = by_owner[owner]
         n = sum(d.values())
-        same = sum(d[s] for s in statuses[:3] + ["fragments"])
+        same = sum(d[s] for s in statuses[:3] + ["fragments", "not shown"])
         for s in statuses:
             tot[s] += d[s]
         w(f"| {owner} | " + " | ".join(str(d[s] or "") for s in statuses) + f" | {n} | {100 * same // n}% |")
     n = sum(tot.values())
-    same = sum(tot[s] for s in statuses[:3] + ["fragments"])
+    same = sum(tot[s] for s in statuses[:3] + ["fragments", "not shown"])
     w("| **all** | " + " | ".join(str(tot[s]) for s in statuses) + f" | {n} | {100 * same // n}% |")
     w("")
-    w("\"Same wording\" counts exact, mnemonic, format and fragments. Strings found only in another crate count")
+    w("\"Same wording\" counts exact, mnemonic, format, fragments and not shown. Strings found only in another crate count")
     w("as ported (the column \"Found in\" below names that crate); a host crate often draws text that the")
     w("original keeps in the widget's own file.")
     w("")
@@ -786,7 +801,7 @@ def main():
         by_file[r[0]].append(r)
     for f in sorted(by_file):
         rs = by_file[f]
-        ok = sum(1 for r in rs if r[7] in ("exact", "mnemonic", "format", "fragments"))
+        ok = sum(1 for r in rs if r[7] in ("exact", "mnemonic", "format", "fragments", "not shown"))
         w(f"<details><summary><code>{f}</code>: {ok}/{len(rs)} same wording ({', '.join(rs[0][5]) or 'unowned'})</summary>")
         w("")
         w("| Line | Where | Text | Status | Found in |")
@@ -795,6 +810,8 @@ def main():
             loc = ""
             if r[8]:
                 loc = f"`{r[8][1]}:{r[8][2]}`"
+            elif r[7] == "not shown":
+                loc = md(r[9])
             w(f"| {r[1]} | {r[2]} | {md(r[3])} | {r[7]} | {loc} |")
         w("")
         w("</details>")
