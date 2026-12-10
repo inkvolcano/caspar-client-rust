@@ -50,6 +50,9 @@ Severity:
 | 26 | AMCP | Kept | `loadStill` never sends `AUTO` | always (kept on purpose in the port too) |
 | 27 | NDI | Minor | A runtime missing an expected function is called through a null pointer | an old or partial NDI runtime |
 | 28 | DB | Minor | `getTypeByValue` always returns an empty name | no caller today |
+| 29 | DB | Fixed | Releases 243-257 could not create a new database (fixed 2026-09-10) | first start of those builds |
+| 30 | DB | Minor | Databases first made by releases 240-256 store up to 23 settings twice | databases from those builds |
+| 31 | DB | Minor | The 2015 release at version 208 wrote no `DatabaseVersion` row | databases from that release only |
 
 ## 1. AMCP: the client goes deaf to a server after a `400` reply
 
@@ -101,15 +104,23 @@ Severity:
     `UpdateSource`, `UpdateToken` rows are missing. The code that reads them
     falls back to the same defaults, and saving inserts the row, so these are
     harmless today.
+  - script 260's indexes `IX_Configuration_Name`, `IX_Library_DeviceId_Name`
+    and `IX_Library_Name` are missing, so settings and Library lookups do full
+    table scans on every new install.
 - **Reproduce:** delete the client database, start the client, open
   Settings > Preview: legacy mode is off and templates are on. Without the
   client: build an SQLite database from `Schema.sql`, and another from
   `Schema.sql` plus scripts 240-262, and compare `Configuration`.
-- **Fix in C++:** either run the change scripts from 240 on a new database (as
-  the comment says), or bring `Schema.sql`'s rows up to date and stamp 262.
-- **Rust:** `caspar-db` currently matches the C++ byte for byte (its oracle
-  test compares fresh databases). Whatever is decided for the C++ should be
-  done in both.
+- **Fix in C++:** bring `Schema.sql` up to date for new installs, and add a
+  `ChangeScript-263.sql` for databases that already exist: create the three
+  indexes, insert the missing rows, apply 259's preview defaults where the
+  value is still the untouched `Schema.sql` default, and delete the duplicate
+  rows from item 30. It changes what is on disk, so it has to land in the C++
+  client first and be copied byte for byte into `caspar-db`, so that a
+  database stamped 263 means the same thing to both clients.
+- **Rust:** `caspar-db` currently matches the C++ exactly
+  (`crates/caspar-db/tests/compat.rs::a_new_database_skips_change_scripts_240_to_262`
+  pins it). See `crates/caspar-db/COMPATIBILITY.md`.
 
 ## 4. OSC: one UDP datagram hangs all OSC input
 
@@ -382,6 +393,48 @@ Severity:
 - **Where:** `src/Core/DatabaseManager.cpp:865-880` selects only `t.Id` and
   reads `value(1)`.
 - **Effect:** none today; nothing calls it.
+
+## 29. DB: releases 243-257 could not create a new database (fixed)
+
+- **Where:** those releases' `Schema.sql` had a comment containing `;`
+  (`-- Empty means every pack the relay carries; a list means ...`). The
+  split on `;` in `createDatabase()` made a piece that is only a comment, Qt
+  refuses it ("No query") and the client `qFatal`s.
+- **Effect:** on a machine with no database, those builds exited on first
+  start. Fixed in the C++ on 2026-09-10 (`1a96642b`). Venues that installed one
+  of them got their database from another release.
+- **Reproduce:** check out any release from 243 to 257, delete the database,
+  start the client. `oracle/db/` (PR #30) builds each release's schema.
+- **Fix in C++:** done. Keeping it fixed: the port's
+  `no_statement_is_only_a_comment` test checks every script; the C++ has no
+  such check.
+
+## 30. DB: settings stored twice
+
+- **Where:** `Configuration.Name` has no unique index
+  (`src/Core/Sql/Schema.sql:2`), so the `INSERT OR IGNORE INTO Configuration`
+  in change scripts 241-255 never ignores anything.
+- **Effect:** a database first made by a release from 240 to 256 and upgraded
+  since holds a second row for each setting the scripts add that its
+  `Schema.sql` already had: up to 23 names, such as `AutoSaveMinutes` and
+  `PreviewLegacyMode`. Both rows always hold the same value, because
+  `updateConfiguration` updates by name, so nothing visible goes wrong today;
+  `getConfigurationByName` returns the first and `getAllConfigurations` the
+  last, so it would show as soon as the two ever differed.
+- **Reproduce:** `SELECT Name, COUNT(*) FROM Configuration GROUP BY Name HAVING COUNT(*) > 1`
+  on a venue database that started on one of those releases.
+- **Fix in C++:** delete the duplicates in `ChangeScript-263.sql` (see item 3)
+  and make the index unique.
+- **Rust:** matches the C++.
+
+## 31. DB: the 2015 release at version 208 wrote no version row
+
+- **Where:** that release's `Schema.sql` did not insert `DatabaseVersion`.
+- **Effect:** its databases read as version 0 and the upgrade stops at
+  script 208 (`qFatal`). Together with item 20, no database from 208 or older
+  can be upgraded; every release from 209 on upgrades cleanly to 262.
+- **Fix in C++:** probably not worth it; databases that old are unlikely to
+  still be in use.
 
 ## Kept up to date
 
