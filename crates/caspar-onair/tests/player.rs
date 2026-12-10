@@ -519,6 +519,25 @@ fn an_auto_loop_plays_the_item_again_every_delay_until_it_is_stopped() {
     assert_eq!(stage.player.next_deadline(), None);
 }
 
+/// DIFFERENCES.md, "An Auto-Loop starts when the item is played, not when
+/// the rundown is opened": a row read with Auto-Loop on stays silent until
+/// it is played. The original starts looping it while the file opens
+/// (known C++ issue #53).
+#[test]
+fn a_row_read_with_auto_loop_on_waits_for_play() {
+    let mut stage = Stage::new(FakeEnv::new());
+    let a = stage.add(
+        None,
+        movie("a", |c| {
+            c.auto_loop = true;
+            c.auto_loop_delay = 1;
+        }),
+    );
+    stage.run_until(5000);
+    assert_eq!(stage.take_sent(), timeline(&[]));
+    assert!(!stage.player.engine().auto_loop_active(a));
+}
+
 /// The rundown's context menu: Enable Auto-Loop on a row that is not
 /// playing starts its countdown at once (`autoLoopChanged` ->
 /// `restartCountdown`); a new delay is taken at the next restart; switching

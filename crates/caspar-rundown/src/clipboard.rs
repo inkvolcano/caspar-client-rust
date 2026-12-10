@@ -46,7 +46,7 @@ impl<C: RundownCommand> Rundown<C> {
     pub fn copy_selected_items(&self) -> Clipboard<C> {
         let mut source_rows = Vec::new();
         let mut items = Vec::new();
-        for &id in &self.selected {
+        for id in self.selected_in_pick_order() {
             items.push(self.tree.to_data(id));
             source_rows.push(id);
             if self.tree.is_group(id) {

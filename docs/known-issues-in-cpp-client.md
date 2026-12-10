@@ -766,6 +766,23 @@ Severity:
 - **Rust:** counts down from the duration and shows the total
   (`caspar_panel_status::duration`).
 
+## 53. Auto-Loop: an item starts looping as soon as the rundown opens
+
+- **Where:** `RundownGroupWidget` (and the movie, still and template
+  widgets) connect `autoLoopChanged(bool)` to a slot that calls
+  `autoLoopController.restartCountdown()`. Reading the rundown file sets
+  Auto-Loop through the same setter, so the slot runs while the file opens.
+- **Effect:** a rundown with an Auto-Loop group plays that group to air by
+  itself, every Delay seconds, from the moment it is opened, before anyone
+  presses Play. Stop ends it.
+- **Reproduce:** a rundown with one GROUP (Auto-Loop on, Delay 1) of a
+  still and a movie, opened in the client under `oracle/smoke/capture.py`
+  against the fake server: `PLAY 1-40 ...` and `PLAY 1-41 ...` arrive about
+  once a second with no key pressed (seen in item 221, 2026-12-10).
+- **Fix in C++:** start the countdown in `autoLoopChanged` only when the
+  item is playing, or not while reading properties.
+- **Rust:** the loop starts on Play (`crates/caspar-onair/DIFFERENCES.md`).
+
 ## Kept up to date
 
 Add a note here whenever a crate's deliberate differences (in its

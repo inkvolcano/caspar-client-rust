@@ -28,10 +28,13 @@ use crate::osc_websocket_manager::OscWebSocketManager;
 use caspar_osc::OscSubscriptionRegistry;
 
 /// The user's home folder, as `QDir::homePath` gives it.
+///
+/// The database (and in it the recent-rundowns list), the logs and the
+/// recovery copies are all found from this, so it must be the folder the
+/// C++ client uses even when `$HOME` is empty, unset or untidy (item 221:
+/// it used to fall back to the working folder where Qt uses `/`).
 pub fn home_dir() -> PathBuf {
-    std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("."))
+    PathBuf::from(caspar_settings::paths::home_path())
 }
 
 /// `loadDatabase`: `~/.CasparCG/Client`, made if it is not there.

@@ -339,9 +339,7 @@ impl CasparApp {
         match command {
             Command::ImportPreset => {
                 // QDir::homePath(), with forward slashes.
-                let home = std::env::home_dir()
-                    .map(|h| h.to_string_lossy().replace('\\', "/"))
-                    .unwrap_or_default();
+                let home = caspar_settings::paths::home_path();
                 PresetHost.import(&mut self.hosted.library, self.dialogs.as_mut(), &home);
             }
             Command::ExportPreset => {
@@ -1457,7 +1455,7 @@ impl CasparApp {
         crate::frame_stats::mark("sheets-dialogs");
         self.window_prompts(ctx);
         if let Some(day) = self.as_run_export.ui(ctx) {
-            let home = std::env::home_dir().unwrap_or_default();
+            let home = std::path::PathBuf::from(caspar_settings::paths::home_path());
             let saved = self.as_run_export.save(&day, &home, |suggested| {
                 let mut dialog = rfd::FileDialog::new()
                     .set_title(crate::host::as_run_export::TITLE)

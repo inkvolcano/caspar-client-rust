@@ -796,6 +796,7 @@ dependencies = [
  "caspar-gpi",
  "caspar-osc",
  "caspar-repository",
+ "caspar-settings",
  "futures-util",
  "qtcompat",
  "rusqlite",
@@ -1146,8 +1147,10 @@ name = "caspar-rundown-io"
 version = "2.3.1"
 dependencies = [
  "caspar-common",
+ "caspar-core",
  "caspar-db",
  "caspar-ops",
+ "caspar-settings",
  "chrono",
  "log",
  "md-5",

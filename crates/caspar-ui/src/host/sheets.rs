@@ -595,7 +595,7 @@ pub fn run_with(
         }
         Command::ExportRunSheet => {
             let source = run_sheet_source(&hosted.rundown.model);
-            let home = std::env::home_dir().unwrap_or_default();
+            let home = std::path::PathBuf::from(caspar_settings::paths::home_path());
             let suggested = suggested_run_sheet_path(&hosted.rundown.model.path(), &home);
             if source.is_some() {
                 if let Some(path) = pick(&suggested) {

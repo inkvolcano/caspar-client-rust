@@ -6,6 +6,15 @@ timers. See `src/lib.rs` for how the pieces map.
 
 ## Deliberate differences
 
+- **An Auto-Loop starts when the item is played, not when the rundown is
+  opened.** In the original, reading a group (or movie, still or template)
+  with Auto-Loop on calls its `autoLoopChanged(true)` slot, which starts the
+  loop's countdown: the moment the rundown is opened, the item starts playing
+  to air by itself, again and again, before anyone presses Play
+  (`docs/known-issues-in-cpp-client.md` #53, captured from the C++ app in
+  item 221). The port starts the loop on Play only. Waiting for nick's
+  decision (keep, or match the original).
+
 - **The Auto-Loop ticks exactly once a second.** `AutoLoopController`'s 1 Hz
   timer is a default (coarse) `QTimer`, which Qt lets run up to 5% off so it
   can share wake-ups: on the oracle's run a two second loop fired after

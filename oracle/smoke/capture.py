@@ -39,6 +39,8 @@ import tty
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIXTURES = os.path.join(HERE, "..", "..", "crates", "caspar-e2e", "tests", "fixtures")
 WINDOW = os.environ.get("WINDOW_TITLE", "CasparCG Client v")
+# Which show to play: fixtures/<SHOW>.xml and fixtures/<SHOW>.scenario.
+SHOW = os.environ.get("SHOW", "smoke")
 POLLING = ("VERSION", "INFO", "CLS", "TLS", "DATA LIST", "THUMBNAIL")
 
 
@@ -95,7 +97,7 @@ def osc_message(address, value):
 
 def read_scenario():
     steps = []
-    with open(os.path.join(FIXTURES, "smoke.scenario"), encoding="utf-8") as f:
+    with open(os.path.join(FIXTURES, SHOW + ".scenario"), encoding="utf-8") as f:
         for raw in f:
             line = raw.split("#", 1)[0].strip()
             if line:
@@ -137,8 +139,8 @@ def main():
     home = os.path.join(work, "home")
     os.makedirs(home, exist_ok=True)
     db_path = os.path.join(work, "Database.s3db")
-    rundown = os.path.join(work, "smoke.xml")
-    shutil.copy(os.path.join(FIXTURES, "smoke.xml"), rundown)
+    rundown = os.path.join(work, SHOW + ".xml")
+    shutil.copy(os.path.join(FIXTURES, SHOW + ".xml"), rundown)
     server_log = os.path.join(work, "server.log")
 
     amcp_port = free_port()
