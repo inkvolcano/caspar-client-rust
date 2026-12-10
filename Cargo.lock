@@ -938,6 +938,7 @@ dependencies = [
  "caspar-common",
  "caspar-db",
  "caspar-ops",
+ "caspar-settings",
  "caspar-web",
  "chrono",
  "chrono-tz",

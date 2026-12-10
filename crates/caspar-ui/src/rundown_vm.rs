@@ -1583,7 +1583,9 @@ impl CoreRundownVm {
         let Some(rundown) = self.rundown_of_mut(tab) else {
             return;
         };
-        let mut selected = rundown.selected().to_vec();
+        // In the order the rows were picked: Copy writes them in that order,
+        // as QTreeWidget::selectedItems() lists them.
+        let mut selected = rundown.selected_in_pick_order();
         if toggle {
             if let Some(at) = selected.iter().position(|&s| s == item) {
                 selected.remove(at);
@@ -2225,6 +2227,31 @@ mod tests {
             toggle: false,
             extend: false,
         });
+    }
+
+    /// Ctrl+click keeps the order the rows were picked in, which is the
+    /// order Copy writes them in (`QTreeWidget::selectedItems()`; checked
+    /// against the original by caspar-rundown-tabs/tests/clipboard_oracle.rs).
+    #[test]
+    fn ctrl_clicks_keep_the_order_they_were_made_in() {
+        let mut vm = vm_with(&["r0", "r1", "r2", "r3"]);
+        select(&mut vm, "r3");
+        for label in ["r0", "r2"] {
+            let (tab, item) = (view_tab(&vm), view_id(&vm, label));
+            vm.apply(RundownAction::Select {
+                tab,
+                item,
+                toggle: true,
+                extend: false,
+            });
+        }
+        let r = vm.rundown();
+        let picked: Vec<String> = r
+            .selected_in_pick_order()
+            .into_iter()
+            .map(|id| r.tree().item(id).label.clone())
+            .collect();
+        assert_eq!(picked, ["r3", "r0", "r2"]);
     }
 
     fn key(vm: &mut CoreRundownVm, command: KeyCommand) {
