@@ -1813,10 +1813,16 @@ mod tests {
             .iter()
             .map(|m| (m.key().to_string(), m.value().to_string()))
             .collect();
-        assert_eq!(rows, [("f0".to_string(), "stored/lower-third-1".to_string())]);
+        assert_eq!(
+            rows,
+            [("f0".to_string(), "stored/lower-third-1".to_string())]
+        );
         let xml = String::from_utf8(r.save_xml(false, "")).unwrap();
         let compact: String = xml.split_whitespace().collect();
-        assert!(compact.contains("<usestoreddata>true</usestoreddata>"), "{xml}");
+        assert!(
+            compact.contains("<usestoreddata>true</usestoreddata>"),
+            "{xml}"
+        );
         assert!(
             compact.contains("<templatedata><componentdata><id>f0</id><value>stored/lower-third-1</value></componentdata></templatedata>"),
             "{xml}"
@@ -1824,7 +1830,10 @@ mod tests {
         // The step is recorded at the drop, not left open for a later edit.
         assert!(!r.has_edit_capture());
         assert_eq!(r.undo_stack().count(), steps + 1);
-        assert!(r.undo_stack().undo_text().is_some_and(|t| t.starts_with("Edit")));
+        assert!(r
+            .undo_stack()
+            .undo_text()
+            .is_some_and(|t| t.starts_with("Edit")));
         hosted.rundown.model.edit(|r| r.undo());
         let tree = hosted.rundown.model.rundown().tree();
         let restored = tree

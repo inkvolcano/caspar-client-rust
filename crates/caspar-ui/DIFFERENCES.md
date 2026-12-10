@@ -216,6 +216,17 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
   Without a database (the examples), the Server Status panel gets no process
   control, so pretend servers never start anything on this machine.
 
+## Rescan after a Library refresh (`src/host/rescan.rs`)
+
+- **An option the C++ client lacks, off by default.** With
+  `RescanAfterLibraryRefresh` on (Settings > General > Library), a Library
+  refresh also rediscovers the Sheets projects at once, and asks for a
+  missing-media sweep of every open rundown once the refreshed lists have
+  settled (`CoreRundownVm::take_missing_media_checks`, for the missing-media
+  host). Off, or with no row in the database, a refresh does what the C++ does:
+  re-reads the lists only. Template lists need nothing: they follow
+  `TemplateChangedEvent` as in the C++.
+
 ## Drag and drop (`src/host/drag_drop.rs`)
 
 - **Several Library rows dropped on the upper half of a row keep their

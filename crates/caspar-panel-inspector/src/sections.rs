@@ -2339,13 +2339,19 @@ mod tests {
         table_frame(&ctx, &mut table, true, inside, false);
         let dropped = table_frame(&ctx, &mut table, true, inside, true);
         assert_eq!(dropped.library_data.as_deref(), Some("scores"));
-        assert!(!egui::DragAndDrop::has_any_payload(&ctx), "the drag ends here");
+        assert!(
+            !egui::DragAndDrop::has_any_payload(&ctx),
+            "the drag ends here"
+        );
 
         // Only the template table (the HTTP tables are not
         // TemplateDataTreeBaseWidgets), and only stored data.
         egui::DragAndDrop::set_payload(&ctx, data);
         table_frame(&ctx, &mut table, false, inside, false);
-        assert_eq!(table_frame(&ctx, &mut table, false, inside, true).library_data, None);
+        assert_eq!(
+            table_frame(&ctx, &mut table, false, inside, true).library_data,
+            None
+        );
         egui::DragAndDrop::set_payload(
             &ctx,
             LibraryDrag {
@@ -2354,7 +2360,10 @@ mod tests {
             },
         );
         table_frame(&ctx, &mut table, true, inside, false);
-        assert_eq!(table_frame(&ctx, &mut table, true, inside, true).library_data, None);
+        assert_eq!(
+            table_frame(&ctx, &mut table, true, inside, true).library_data,
+            None
+        );
     }
 
     #[test]
