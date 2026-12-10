@@ -32,6 +32,7 @@ pub mod key_bindings;
 pub mod line_control;
 #[cfg(feature = "net")]
 pub mod net;
+pub mod network;
 pub mod percent;
 pub mod proxy;
 pub mod qchar;

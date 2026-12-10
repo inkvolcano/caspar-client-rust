@@ -162,17 +162,24 @@ pub fn deliver<M: LibraryViewModel>(panel: &mut LibraryPanel<M>, event: &Event) 
     }
 }
 
-/// `DeviceFilterWidget`'s `DeviceManager` connections.
+/// `DeviceFilterWidget`'s `DeviceManager` connections. Returns whether the
+/// event was one of them (the server filter changed).
 pub fn deliver_device<M: LibraryViewModel>(
     panel: &mut LibraryPanel<M>,
     event: &DeviceManagerEvent,
-) {
+) -> bool {
     match event {
-        DeviceManagerEvent::DeviceAdded(device) => panel.on_device_added(&device.address()),
-        DeviceManagerEvent::DeviceRemoved => panel.on_device_removed(),
+        DeviceManagerEvent::DeviceAdded(device) => {
+            panel.on_device_added(&device.address());
+            true
+        }
+        DeviceManagerEvent::DeviceRemoved => {
+            panel.on_device_removed();
+            true
+        }
         // Ignored: channel locks do not change the Library.
         DeviceManagerEvent::ChannelLockChanged { .. }
-        | DeviceManagerEvent::TimedLockTick { .. } => {}
+        | DeviceManagerEvent::TimedLockTick { .. } => false,
     }
 }
 
@@ -192,8 +199,7 @@ pub fn pump(
 ) -> bool {
     let mut changed = panel.poll_media();
     for event in devices.drain() {
-        deliver_device(panel, &event);
-        changed = true;
+        changed |= deliver_device(panel, &event);
     }
     // The panel's handlers only re-read lists, so this settles in two or
     // three rounds. The cap turns a handler that starts re-firing into a
@@ -217,4 +223,33 @@ pub fn pump(
         }
     }
     changed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mock::MockViewModel;
+
+    /// Channel lock traffic (a tick a second per timed lock) does not
+    /// change the Library, so it does not ask the window for a frame.
+    #[test]
+    fn lock_ticks_are_not_library_changes() {
+        let mut panel = LibraryPanel::new(MockViewModel::new());
+        let tick = DeviceManagerEvent::TimedLockTick {
+            device_name: "Studio".into(),
+            channel: 1,
+            remaining_secs: 9,
+        };
+        assert!(!deliver_device(&mut panel, &tick));
+        let lock = DeviceManagerEvent::ChannelLockChanged {
+            device_name: "Studio".into(),
+            channel: 1,
+            locked: true,
+        };
+        assert!(!deliver_device(&mut panel, &lock));
+        assert!(deliver_device(
+            &mut panel,
+            &DeviceManagerEvent::DeviceRemoved
+        ));
+    }
 }
