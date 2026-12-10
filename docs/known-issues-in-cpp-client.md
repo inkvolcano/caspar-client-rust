@@ -77,8 +77,8 @@ Severity:
 | 71 | Shadow | On-air | Route Video Layer sends shadow servers `PLAY <layer>-<layer>` on Play after Load | any loaded Route Video Layer row with a shadow server |
 | 73 | Preview | On-air | With PVW on, an auto-play group plays its later rows on program, and Stop leaves them there | F2 on an auto-play group in preview mode |
 | 74 | Preview | On-air | Load on the preview channel, then Play, sends a bare `PLAY` to an empty program layer | Shift+F3 then F2 on a media row |
-| 71 | Network | Degraded | On Linux with `http_proxy` set, server connections are tunnelled through the web proxy and usually never connect | a proxy in the environment |
-| 72 | Rundown | Degraded | A clock set back while a clip plays hides its frozen-clip alarm | NTP correction, setting the time |
+| 78 | Network | Degraded | On Linux with `http_proxy` set, server connections are tunnelled through the web proxy and usually never connect | a proxy in the environment |
+| 79 | Rundown | Degraded | A clock set back while a clip plays hides its frozen-clip alarm | NTP correction, setting the time |
 | 75 | Rundown | Degraded | A movie row never shows its time display (in point, time, out point, bar): it is laid out at zero width | every movie that plays |
 | 76 | Rundown | Minor | Output and control rows show channel badge 1-10 (or layer 10) until first deselected | opening any rundown with those rows |
 | 77 | Rundown | Minor | A linked clone keeps showing its old notes and bank badge after it was synced | linked clones that differ, e.g. after open |
@@ -1186,7 +1186,7 @@ Severity:
 - **Rust:** fixed (`playout/play-after-load-on-another-channel-sends-full-play`).
   Found by item 160.
 
-## 64. Database: a save that times out locks the other client out
+## 80. Database: a save that times out locks the other client out
 
 - **Where:** `DatabaseManager` runs each change in a transaction and ignores
   a failed `COMMIT`. When another program (such as a second client) is
@@ -1202,7 +1202,7 @@ Severity:
 - **Rust:** rolled back at once and shown on the status bar
   (caspar-db `db/failed-commit-rolled-back-shown`).
 
-## 65. Two clients on one home: a clean quit deletes the other's recovery copies
+## 81. Two clients on one home: a clean quit deletes the other's recovery copies
 
 - **Where:** `RundownWidget::checkForSaveBeforeQuit` ends with
   `clearAutoSaves()`, which deletes every file in
@@ -1217,7 +1217,7 @@ Severity:
 - **Rust:** each client claims its copies with a locked session file
   (caspar-rundown-io `rundown-io/two-clients-keep-their-copies`, PR #292).
 
-## 71. Linux proxy: server connections go through the web proxy
+## 78. Linux proxy: server connections go through the web proxy
 
 - **Where:** Qt 6 asks the system for a proxy for every `QTcpSocket`
   (`QT_USE_SYSTEM_PROXIES`, on by default). With the distribution's Qt on
@@ -1236,7 +1236,7 @@ Severity:
 - **Rust:** server, repository and NDI LIST connections never use a proxy;
   web requests use the system proxy as Qt does (`docs/network-environment.md`).
 
-## 72. Frozen-clip alarm: a clock set back hides a freeze
+## 79. Frozen-clip alarm: a clock set back hides a freeze
 
 - **Where:** `RundownMovieWidget::checkFrozen` compares
   `QDateTime::currentMSecsSinceEpoch()` with the wall time of the clip's last

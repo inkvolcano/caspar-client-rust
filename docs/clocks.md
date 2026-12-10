@@ -24,7 +24,7 @@ Daylight saving changes are `docs/locale-time.md`; sleep and resume are
 | Duration (iNews) countdown | `DurationWidget`, `QElapsedTimer` | monotonic | `caspar_panel_status::Duration`, fed `HostedPanels::mono` | monotonic (**fixed**: was wall, twice: when it started and when drawn) |
 | Timed channel locks | `DeviceManager`, `QElapsedTimer` + 1 s `QTimer` | monotonic | `caspar_core::DeviceManager`, tokio `Instant` + interval | monotonic |
 | Item Delay / Duration / Auto Play timers | the item widgets' `QTimer`s | monotonic | `caspar-onair` timers (`OnAirHost::now_ms`, `Instant`) | monotonic |
-| Frozen-clip alarm | `RundownMovieWidget::checkFrozen`: monotonic `QTimer`, but compares `QDateTime::currentMSecsSinceEpoch()` with the wall time of the last change | wall difference | `caspar-onair` engine: both times on its monotonic clock | monotonic (**differs**: a clock set back hid the alarm in C++, known issue 72) |
+| Frozen-clip alarm | `RundownMovieWidget::checkFrozen`: monotonic `QTimer`, but compares `QDateTime::currentMSecsSinceEpoch()` with the wall time of the last change | wall difference | `caspar-onair` engine: both times on its monotonic clock | monotonic (**differs**: a clock set back hid the alarm in C++, known issue 79) |
 | Clip time display (OSC time widget) | `OscTimeWidget`, `currentMSecsSinceEpoch()` | wall | `caspar_panel_status::OscTime`, `now_ms` from the wall clock | wall |
 | Activity panel ages, live run sheet | `ActivityPanelWidget`, `LiveRunSheet`, `currentMSecsSinceEpoch()` | wall | `hosted.rs` `now_ms` | wall |
 | Auto-save interval | `RundownWidget::autoSaveTimer`, `QTimer` | monotonic | `host/rundown_file.rs`, `Instant` | monotonic |
