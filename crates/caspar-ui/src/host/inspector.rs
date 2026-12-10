@@ -2241,3 +2241,7 @@ mod tests {
         assert_eq!((bridge.drop_channel(), bridge.drop_videolayer()), (3, 25));
     }
 }
+
+#[cfg(test)]
+#[path = "inspector_window_tests.rs"]
+mod window_tests;
