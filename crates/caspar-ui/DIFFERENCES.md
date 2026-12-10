@@ -89,3 +89,41 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   the hosted rundown instead of through `EventManager` events. The rundown
   ends up the same; with no rundown open they do nothing where the original
   dereferences a null tab.
+## Startup guard and OSC remote triggering (`src/startup.rs`, `src/remote.rs`)
+
+- **Holding Shift asks for a safe start on Windows only.** Qt asks the window system for the
+  keyboard modifiers before any window exists; the port reads `GetAsyncKeyState(VK_SHIFT)` on
+  Windows. On macOS and Linux there is no window yet to ask, so only the "did not finish
+  starting" question offers a safe start there.
+- **The safe start question is the platform's message box** (rfd). Where the native box cannot
+  name its buttons (Windows without common controls v6) it shows OK and Cancel, and OK is the
+  safe start.
+- **Another running client is recognised on Windows only**, as in the original: its process
+  list comes from `ServerProcessControl::runningNamed`, which only Windows implements.
+- **One subscription per address, not per row.** Each C++ row widget subscribed its own
+  `/control/<id>/<verb>` handlers; the shell keeps one subscription per address that any open
+  row listens on and hands each message to every row that answers it, in row order, then to
+  the rows holding the bank it names. Handlers for the same address therefore run rows first,
+  banks second, rather than in the order the widgets happened to be built.
+- **Item OSC triggers execute through the rundown's effects.** A row's own control makes an
+  `Effect::Execute` and a "Play (OSC)" log line; the device calls behind `Effect::Execute` wait
+  for the commands port, as the rundown's own playout does.
+
+## Help menu and server tools (`src/host/help.rs`)
+
+- **The Help windows are not modal.** Check for Updates, Download CasparCG
+  Server, the bug report and What's New are egui windows over the main window
+  rather than modal `QDialog`s. The main window's shortcuts stand aside while
+  one is open, as they do for a modal dialog, but the panels stay clickable.
+  One Download window per server can be open at a time.
+- **What's New reads the change list built into the binary**
+  (`docs/user/CHANGES.html`), as the original reads its Qt resource. It is not
+  shown on startup from here: `Help::whats_new_on_startup` is for the startup
+  sequence to call.
+- **The bug report's about.txt reads the client's facts from Settings**
+  (preview, OGraf, relay, template push and master flags). The relay's last
+  poll says "never" until the relay runs in the shell, and the toolkit line
+  names egui instead of Qt.
+- **Server start and stop are offered only for the real client's servers.**
+  Without a database (the examples), the Server Status panel gets no process
+  control, so pretend servers never start anything on this machine.

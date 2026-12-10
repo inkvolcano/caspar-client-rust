@@ -20,11 +20,13 @@ caspar-core = { path = "../caspar-core" }
 caspar-log = { path = "../caspar-log" }
 caspar-db = { path = "../caspar-db" }
 caspar-panel-settings = { path = "../caspar-panel-settings" }
-tokio = { version = "1.54.1", features = ["rt"] }
+tokio = { version = "1.54.1", features = ["rt", "rt-multi-thread"] }
 rfd = "0.18"
 caspar-gpi = { path = "../caspar-gpi" }
 caspar-rundown = { path = "../caspar-rundown" }
+caspar-osc = { path = "../caspar-osc" }
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+caspar-updater = { path = "../caspar-updater", features = ["ui"] }
 
 [dev-dependencies]
 read-fonts = "0.46"

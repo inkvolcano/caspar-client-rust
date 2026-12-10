@@ -352,9 +352,13 @@ impl CoreRundownVm {
                 }
             }
             ContextCommand::Remove => r.remove_selected_items(),
-            ContextCommand::AbsorbTransforms
-            | ContextCommand::ExtractTransforms
-            | ContextCommand::AddGatewayExit
+            ContextCommand::AbsorbTransforms => {
+                r.absorb_transforms();
+            }
+            ContextCommand::ExtractTransforms => {
+                r.extract_transforms();
+            }
+            ContextCommand::AddGatewayExit
             | ContextCommand::SetAutoLoop(_)
             | ContextCommand::SetAutoLoopDelay(_)
             | ContextCommand::CustomAutoLoopDelay
@@ -651,6 +655,52 @@ mod tests {
         assert_eq!(tab.items.len(), 4);
         assert!(tab.items.iter().any(|i| i.children().len() == 2));
         assert_eq!(tab.items[0].color, "rgba(70, 150, 210, 112)");
+    }
+
+    #[test]
+    fn absorb_and_extract_transforms_from_the_context_menu() {
+        let mut vm = CoreRundownVm::default();
+        vm.edit(|r| {
+            let opacity = BasicCommand {
+                transforms: vec![caspar_rundown::Transform::Opacity(0.5)],
+                ..BasicCommand::default()
+            };
+            r.insert_item(
+                Item::new("OPACITY", "Fade", "", "Studio", opacity),
+                Place::AfterCurrent,
+            );
+            r.insert_item(
+                Item::new("MOVIE", "Clip", "Clip", "Studio", BasicCommand::default()),
+                Place::AfterCurrent,
+            );
+            let all = r.tree().top_level().to_vec();
+            r.select(all.first().copied(), &all);
+            r.group_items(BasicCommand::default());
+            let clip = r
+                .tree()
+                .all()
+                .into_iter()
+                .find(|&id| r.tree().item(id).label == "Clip");
+            r.set_current(clip);
+        });
+        vm.take_effects();
+
+        vm.apply(RundownAction::ContextMenu {
+            tab: TAB,
+            command: ContextCommand::AbsorbTransforms,
+        });
+        assert_eq!(labels(&vm), ["Group", "Clip"]);
+        assert!(vm.take_messages().is_empty());
+        let effects = vm.take_effects();
+        assert!(effects.iter().any(|e| matches!(e,
+            caspar_rundown::Effect::Statusbar { message, .. }
+                if message == "Absorbed 1 transform(s) into item")));
+
+        vm.apply(RundownAction::ContextMenu {
+            tab: TAB,
+            command: ContextCommand::ExtractTransforms,
+        });
+        assert_eq!(labels(&vm), ["Group", "OPACITY", "COMMIT", "Clip"]);
     }
 
     #[test]
