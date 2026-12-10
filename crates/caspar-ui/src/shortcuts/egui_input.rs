@@ -231,6 +231,7 @@ mod tests {
 
     /// What the Settings dialog stores for a captured hotkey (moved here from
     /// caspar-panel-settings, whose copy of these rules is gone).
+    // difference: panel-settings/hotkeys-stored-caspar-ui-s-shortcut
     #[test]
     fn key_sequences_read_like_qt() {
         assert_eq!(portable_text(Key::F1, Modifiers::NONE), "F1");
@@ -250,6 +251,15 @@ mod tests {
         );
         // QKeySequenceEdit records Shift+Tab as Key_Backtab with Shift held.
         assert_eq!(portable_text(Key::Tab, Modifiers::SHIFT), "Shift+Backtab");
+    }
+
+    // difference: panel-settings/keypad-enter-cannot-captured
+    #[test]
+    fn enter_is_captured_as_return_and_a_saved_keypad_enter_is_kept() {
+        assert_eq!(portable_text(Key::Enter, Modifiers::NONE), "Return");
+        // A keypad-Enter hotkey the C++ client saved reads back unchanged.
+        let saved = super::super::keys::KeySequence::from_portable("Ctrl+Enter");
+        assert_eq!(saved.to_portable(), "Ctrl+Enter");
     }
 
     /// On a Mac, Command+S is Qt's Ctrl+S and Control+S is Qt's Meta+S.

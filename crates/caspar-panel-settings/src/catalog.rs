@@ -927,6 +927,7 @@ mod tests {
         }
     }
 
+    // difference: panel-settings/settings-rows-data
     #[test]
     fn ids_are_unique() {
         let mut seen = std::collections::HashSet::new();

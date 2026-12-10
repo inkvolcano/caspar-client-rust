@@ -1647,6 +1647,31 @@ impl SettingsDialog {
 
     // ── Hand-built pages ────────────────────────────────────
 
+    /// A key pressed while the button of setting `key` says "Press a key...":
+    /// Esc keeps the old value, Backspace clears it, anything else is stored
+    /// as the shortcut rules write it.
+    fn capture_hotkey(
+        &mut self,
+        env: &mut Env,
+        key: &str,
+        k: egui::Key,
+        modifiers: egui::Modifiers,
+    ) {
+        let text = if k == egui::Key::Escape && modifiers.is_none() {
+            env.backend.config(key)
+        } else if k == egui::Key::Backspace && modifiers.is_none() {
+            String::new()
+        } else {
+            env.services.key_sequence_text(modifiers, k)
+        };
+        // A key Qt has no code for is not taken: keep listening.
+        if !text.is_empty() || k == egui::Key::Backspace {
+            env.backend.set_config(key, &text);
+            env.services.hotkeys_changed();
+            self.hotkey_capture = None;
+        }
+    }
+
     fn hotkeys_ui(&mut self, ui: &mut Ui, env: &mut Env) {
         if let Some(key) = self.hotkey_capture.clone() {
             let pressed = ui.input(|i| {
@@ -1661,19 +1686,7 @@ impl SettingsDialog {
                 })
             });
             if let Some((k, modifiers)) = pressed {
-                let text = if k == egui::Key::Escape && modifiers.is_none() {
-                    env.backend.config(&key)
-                } else if k == egui::Key::Backspace && modifiers.is_none() {
-                    String::new()
-                } else {
-                    env.services.key_sequence_text(modifiers, k)
-                };
-                // A key Qt has no code for is not taken: keep listening.
-                if !text.is_empty() || k == egui::Key::Backspace {
-                    env.backend.set_config(&key, &text);
-                    env.services.hotkeys_changed();
-                    self.hotkey_capture = None;
-                }
+                self.capture_hotkey(env, &key, k, modifiers);
             }
         }
         egui::Grid::new("hotkeys")
@@ -2689,6 +2702,7 @@ mod tests {
         assert_eq!(slider_stored(1200, 10.0), "120");
     }
 
+    // difference: panel-settings/osc-input-ports-stream-port-repository
     #[test]
     fn empty_ports_write_their_defaults() {
         assert_eq!(osc_port_text("OscMonitorPort", "  "), "6250");
@@ -2717,6 +2731,7 @@ mod tests {
         );
     }
 
+    // difference: panel-settings/sheetswarmspacingms-set-0-reads-back-1500
     #[test]
     fn ok_fields_fall_back_when_not_above_zero() {
         let mut f = Fixture::new();
@@ -2730,6 +2745,8 @@ mod tests {
         assert!(!fields.check["ShowEmptyPanels"]);
     }
 
+    // difference: panel-settings/first-ok-fresh-database-rebuilds-layout
+    // difference: panel-settings/changing-simple-mode-layout-key-ok
     #[test]
     fn ok_writes_the_ok_only_fields_and_rebuilds_only_for_layout() {
         let mut f = Fixture::new();
@@ -2813,6 +2830,7 @@ mod tests {
         assert_eq!(f.backend.config("UndoHistoryLimit"), "50");
     }
 
+    // difference: panel-settings/dialogs-egui-modals-windows
     #[test]
     fn reset_section_accepts_and_names_the_section() {
         let mut f = Fixture::new();
@@ -2828,6 +2846,39 @@ mod tests {
                 reopen: "Audio".into()
             }
         );
+    }
+
+    // difference: panel-settings/hotkeys-captured-button
+    #[test]
+    fn a_hotkey_button_captures_keeps_on_esc_and_clears_on_backspace() {
+        let mut f = Fixture::new();
+        f.backend.set_config("HotkeyStop", "F9");
+        let mut env = f.env();
+        let mut dialog = SettingsDialog::open(&mut env, "Hotkeys");
+        let none = egui::Modifiers::NONE;
+
+        dialog.hotkey_capture = Some("HotkeyStop".into());
+        dialog.capture_hotkey(&mut env, "HotkeyStop", egui::Key::Escape, none);
+        assert_eq!(env.backend.config("HotkeyStop"), "F9");
+        assert_eq!(dialog.hotkey_capture, None);
+
+        dialog.hotkey_capture = Some("HotkeyStop".into());
+        dialog.capture_hotkey(
+            &mut env,
+            "HotkeyStop",
+            egui::Key::F5,
+            egui::Modifiers::COMMAND,
+        );
+        assert_eq!(
+            env.backend.config("HotkeyStop"),
+            env.services
+                .key_sequence_text(egui::Modifiers::COMMAND, egui::Key::F5)
+        );
+
+        dialog.hotkey_capture = Some("HotkeyStop".into());
+        dialog.capture_hotkey(&mut env, "HotkeyStop", egui::Key::Backspace, none);
+        assert_eq!(env.backend.config("HotkeyStop"), "");
+        assert_eq!(dialog.hotkey_capture, None);
     }
 
     #[test]
@@ -2905,6 +2956,7 @@ mod tests {
         );
     }
 
+    // difference: panel-settings/templates-intro-shown-without-bold-markup
     #[test]
     fn the_intro_loses_its_tags() {
         assert_eq!(

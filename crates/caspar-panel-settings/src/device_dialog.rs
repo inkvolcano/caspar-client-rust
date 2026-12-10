@@ -948,9 +948,12 @@ mod tests {
         assert_eq!(updated.shadow, "Yes");
     }
 
+    // difference: panel-settings/name-fields-filter-however-text-arrives
     #[test]
     fn names_lose_commas_and_colons() {
         assert_eq!(filter_name("a,b:c"), "abc");
+        // Pasted text too, not only typing.
+        assert_eq!(filter_name("Studio, A:1"), "Studio A1");
     }
 
     #[test]
@@ -981,6 +984,7 @@ mod tests {
         );
     }
 
+    // difference: panel-settings/importing-servers-keeps-boost-property-tree
     #[test]
     fn import_reads_servers_with_defaults() {
         let xml = r#"<?xml version="1.0"?>

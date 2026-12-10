@@ -794,6 +794,7 @@ mod tests {
         (backend, RecordingServices::default())
     }
 
+    // difference: panel-settings/saved-layouts-written-layoutpreset-s-json
     #[test]
     fn saving_a_layout_keeps_only_set_keys() {
         let (mut backend, mut services) = setup();
