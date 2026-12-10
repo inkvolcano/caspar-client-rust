@@ -15,6 +15,10 @@
 //! [`Services::pump`](crate::services::Services::pump) and before the panel is
 //! drawn.
 
+// Item 321: a new variant of an event or effect enum must be handled or
+// named as ignored here, never fall into a `_` arm.
+#![deny(clippy::wildcard_enum_match_arm)]
+
 use std::sync::{Arc, Mutex};
 
 use caspar_core::interfaces::{DeviceEvent, SharedDevice};
@@ -114,7 +118,13 @@ pub fn apply(model: &mut ServerStatusModel, server: &str, event: &DeviceEvent, n
         DeviceEvent::DataChanged(_) => model.listing_succeeded(server, "DATA LIST", now),
         DeviceEvent::ThumbnailChanged(_) => model.listing_succeeded(server, "THUMBNAIL LIST", now),
         DeviceEvent::CommandFailed { code, line } => model.command_failed(server, *code, line, now),
-        _ => {}
+        // Ignored: Server Status shows connection, listings and failures.
+        DeviceEvent::InfoChanged(_)
+        | DeviceEvent::InfoSystemChanged(_)
+        | DeviceEvent::VersionChanged(_)
+        | DeviceEvent::ResponseChanged(_)
+        | DeviceEvent::ThumbnailRetrieveChanged(_)
+        | DeviceEvent::Received(_) => {}
     }
 }
 

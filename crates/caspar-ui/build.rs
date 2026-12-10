@@ -73,6 +73,10 @@ fn watch_head(root: &Path) {
     }
 }
 
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a build script, not the UI thread"
+)]
 fn git(dir: &Path, args: &[&str]) -> Option<String> {
     Command::new("git")
         .args(args)

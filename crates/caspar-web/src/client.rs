@@ -3,9 +3,13 @@
 //! channel count), TLS with the system's root certificates, redirects under
 //! Qt 6's default `NoLessSafeRedirectPolicy` (at most 50), Basic
 //! authentication as Qt's channels and credential cache do it (see
-//! DIFFERENCES.md), and gzip/deflate decoding.
+//! DIFFERENCES.md), gzip/deflate decoding, and the system proxy Qt 6 uses
+//! by default (`qtcompat::proxy`: plain HTTP with the full URL as target,
+//! HTTPS through `CONNECT`, or SOCKS 5). A request may carry
+//! `QNetworkRequest::setTransferTimeout` ([`Client::execute_raw`]).
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -15,6 +19,7 @@ use tokio::net::TcpStream;
 use tokio::sync::Notify;
 
 use crate::http::{self, Method, ResponseParser};
+use qtcompat::proxy::{Proxy, ProxyKind, Query};
 use qtcompat::url::{qurl, recode, QUrl};
 
 /// `QHttpNetworkConnectionPrivate::defaultHttpChannelCount`.
@@ -35,6 +40,85 @@ pub struct Reply {
     pub body: String,
 }
 
+/// A finished reply as bytes, for callers that read `readAll()` themselves
+/// rather than as text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RawReply {
+    /// `HttpStatusCodeAttribute`: 0 when no HTTP response arrived.
+    pub status: i32,
+    /// `readAll()`, decompressed. Empty when the request failed.
+    pub body: Vec<u8>,
+    /// The transfer timeout ran out (Qt's `OperationCanceledError`).
+    pub timed_out: bool,
+}
+
+/// What `QNetworkReplyHttpImplPrivate`'s transfer timer watches: when data
+/// last came in, and the status of the last response head seen, which a
+/// reply cancelled by the timer still reports.
+struct Progress {
+    last: Mutex<Instant>,
+    status: AtomicI32,
+}
+
+impl Progress {
+    fn new() -> Self {
+        Progress {
+            last: Mutex::new(Instant::now()),
+            status: AtomicI32::new(0),
+        }
+    }
+
+    /// `setupTransferTimeout` restarts the timer when data arrives.
+    fn touch(&self) {
+        *self.last.lock().unwrap_or_else(|p| p.into_inner()) = Instant::now();
+    }
+
+    fn set_status(&self, status: i32) {
+        self.status.store(status, Ordering::Relaxed);
+    }
+
+    fn status(&self) -> i32 {
+        self.status.load(Ordering::Relaxed)
+    }
+
+    /// Resolves once `timeout` has passed with nothing coming in.
+    async fn idle_for(&self, timeout: Duration) {
+        loop {
+            let deadline = *self.last.lock().unwrap_or_else(|p| p.into_inner()) + timeout;
+            if Instant::now() >= deadline {
+                return;
+            }
+            tokio::time::sleep_until(deadline.into()).await;
+        }
+    }
+}
+
+/// A channel taken by [`Client::acquire`]. Dropping it unreleased (the
+/// request was cancelled, by its transfer timeout or by dropping the future)
+/// frees the channel and closes its connection, as `QNetworkReply::abort`
+/// does, so a cancelled request never holds one of the host's six.
+struct Lease<'a> {
+    client: &'a Client,
+    key: &'a PoolKey,
+    channel: usize,
+    released: bool,
+}
+
+impl Lease<'_> {
+    fn release(mut self, conn: Option<Connection>) {
+        self.released = true;
+        self.client.release(self.key, self.channel, conn);
+    }
+}
+
+impl Drop for Lease<'_> {
+    fn drop(&mut self) {
+        if !self.released {
+            self.client.release(self.key, self.channel, None);
+        }
+    }
+}
+
 trait Stream: AsyncRead + AsyncWrite + Unpin + Send {}
 impl<T: AsyncRead + AsyncWrite + Unpin + Send> Stream for T {}
 
@@ -47,6 +131,110 @@ struct PoolKey {
     tls: bool,
     host: String,
     port: u16,
+    /// The proxy the connection goes through (`QHttpNetworkConnection` is
+    /// cached per host and proxy).
+    proxy: Option<Proxy>,
+}
+
+impl PoolKey {
+    /// Plain HTTP to an HTTP proxy: the request names the whole URL.
+    fn absolute_target(&self) -> bool {
+        !self.tls
+            && self
+                .proxy
+                .as_ref()
+                .is_some_and(|p| p.kind == ProxyKind::Http)
+    }
+}
+
+/// Picks the proxy for a request; [`qtcompat::proxy::system_proxy`] unless a
+/// test sets another.
+pub type ProxyPicker = Arc<dyn Fn(Query<'_>) -> Option<Proxy> + Send + Sync>;
+
+/// `QAbstractSocket`'s `QT_CONNECT_TIMEOUT`: a try of an address that has
+/// not answered after 30 s is given up, the last one included
+/// (`_q_connectToNextAddress` starts the timer for every address).
+pub const QT_CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// How long QNAM waits before it starts the second address family's
+/// channel (`QHttpNetworkConnectionPrivate::startNetworkLayerStateLookup`).
+pub const QNAM_SECOND_FAMILY_DELAY: Duration = Duration::from_millis(300);
+
+/// Connects to `host:port` as a `QNetworkAccessManager` channel does.
+///
+/// A name with addresses of one family goes to one socket, as
+/// `QTcpSocket::connectToHost`: every address, then the whole list again
+/// ([`qtcompat::socket::connect_order`]), each try given up after
+/// `per_address`. A name with both IPv4 and IPv6 addresses gets one socket
+/// per family (`_q_hostLookupFinished`, `startNetworkLayerStateLookup`): the
+/// family of the first address starts at once, the other 300 ms later, and
+/// whichever connects first is used.
+pub async fn connect_in_order(
+    host: &str,
+    port: u16,
+    per_address: Duration,
+) -> std::io::Result<TcpStream> {
+    let addresses: Vec<_> = tokio::net::lookup_host((host, port)).await?.collect();
+    let (first, second) = qnam_families(&addresses);
+    if second.is_empty() {
+        return connect_list(&first, per_address).await;
+    }
+    let first = connect_list(&first, per_address);
+    let second = async {
+        tokio::time::sleep(QNAM_SECOND_FAMILY_DELAY).await;
+        connect_list(&second, per_address).await
+    };
+    tokio::pin!(first);
+    tokio::pin!(second);
+    let (mut first_error, mut second_error) = (None, None);
+    loop {
+        tokio::select! {
+            result = &mut first, if first_error.is_none() => match result {
+                Ok(stream) => return Ok(stream),
+                Err(error) => first_error = Some(error),
+            },
+            result = &mut second, if second_error.is_none() => match result {
+                Ok(stream) => return Ok(stream),
+                Err(error) => second_error = Some(error),
+            },
+        }
+        if let (Some(error), Some(_)) = (&first_error, &second_error) {
+            return Err(std::io::Error::new(error.kind(), error.to_string()));
+        }
+    }
+}
+
+/// The addresses QNAM's channels try: those of the first address's family,
+/// and those of the other family (empty when the name has only one).
+pub fn qnam_families(
+    addresses: &[std::net::SocketAddr],
+) -> (Vec<std::net::SocketAddr>, Vec<std::net::SocketAddr>) {
+    let Some(first) = addresses.first() else {
+        return (Vec::new(), Vec::new());
+    };
+    addresses
+        .iter()
+        .copied()
+        .partition(|address| address.is_ipv6() == first.is_ipv6())
+}
+
+/// One socket's attempt: the list twice, each try at most `per_address`.
+async fn connect_list(
+    addresses: &[std::net::SocketAddr],
+    per_address: Duration,
+) -> std::io::Result<TcpStream> {
+    let mut last = std::io::Error::new(std::io::ErrorKind::NotFound, "host not found");
+    for address in qtcompat::socket::connect_order(addresses) {
+        let result = match tokio::time::timeout(per_address, TcpStream::connect(address)).await {
+            Ok(result) => result,
+            Err(_) => Err(std::io::ErrorKind::TimedOut.into()),
+        };
+        match result {
+            Ok(stream) => return Ok(stream),
+            Err(error) => last = error,
+        }
+    }
+    Err(last)
 }
 
 /// `QAuthenticatorPrivate::Phase`, as far as Basic authentication uses it.
@@ -312,6 +500,7 @@ pub struct Client {
     /// domain "/" (Qt's only domain).
     credentials: Mutex<HashMap<CredentialKey, (String, String)>>,
     accept_language: String,
+    proxies: ProxyPicker,
 }
 
 impl Default for Client {
@@ -361,7 +550,14 @@ impl Client {
             channel_freed: Notify::new(),
             credentials: Mutex::new(HashMap::new()),
             accept_language,
+            proxies: Arc::new(qtcompat::proxy::system_proxy),
         }
+    }
+
+    /// Returns it picking proxies with `proxies` instead of the system's.
+    pub fn with_proxies(mut self, proxies: ProxyPicker) -> Self {
+        self.proxies = proxies;
+        self
     }
 
     /// Wait for a free channel of `key`'s connection, as
@@ -547,8 +743,25 @@ impl Client {
     }
 
     async fn connect(key: &PoolKey) -> std::io::Result<Connection> {
-        let tcp = TcpStream::connect((key.host.as_str(), key.port)).await?;
-        tcp.set_nodelay(true).ok();
+        let tcp = match &key.proxy {
+            None => connect_in_order(&key.host, key.port, QT_CONNECT_TIMEOUT).await?,
+            Some(proxy) => {
+                let mut tcp = connect_in_order(&proxy.host, proxy.port, QT_CONNECT_TIMEOUT).await?;
+                match proxy.kind {
+                    ProxyKind::Http if key.tls => {
+                        http_connect(&mut tcp, proxy, &key.host, key.port).await?
+                    }
+                    ProxyKind::Http => {}
+                    ProxyKind::Socks5 => {
+                        socks5_connect(&mut tcp, proxy, &key.host, key.port).await?
+                    }
+                }
+                tcp
+            }
+        };
+        // QHttpNetworkConnectionChannel::_q_connected: keepalive on with the
+        // system's timings, LowDelayOption left off (commented out in Qt).
+        socket2::SockRef::from(&tcp).set_keepalive(true).ok();
         if !key.tls {
             return Ok(Connection {
                 stream: Box::new(tcp),
@@ -567,6 +780,7 @@ impl Client {
     async fn exchange(
         conn: &mut Connection,
         request: &[u8],
+        progress: &Progress,
     ) -> Result<(http::ResponseHead, Vec<u8>, bool), bool> {
         // Err(true): nothing came back, the request may be retried
         if conn.stream.write_all(request).await.is_err() || conn.stream.flush().await.is_err() {
@@ -585,8 +799,12 @@ impl Client {
                     return Err(!had_data);
                 }
                 Ok(n) => {
+                    progress.touch();
                     if parser.feed(&buf[..n]).is_err() {
                         return Err(false);
+                    }
+                    if let Some(head) = parser.head() {
+                        progress.set_status(head.status as i32);
                     }
                     if parser.is_done() {
                         let head = parser.head().cloned().unwrap();
@@ -640,8 +858,15 @@ impl Client {
         url: &QUrl,
         body: Option<&[u8]>,
         url_for_last_authentication: &mut Option<QUrl>,
+        progress: &Progress,
     ) -> Outcome {
         let (channel, existed) = self.acquire(key).await;
+        let lease = Lease {
+            client: self,
+            key,
+            channel,
+            released: false,
+        };
         if existed {
             // QHttpThreadDelegate::startRequest on a cached connection
             if let Some((user, password)) = self.fetch_cached_credentials(url, "") {
@@ -659,7 +884,7 @@ impl Client {
                 match Self::connect(key).await {
                     Ok(c) => conn = Some(c),
                     Err(_) => {
-                        self.release(key, channel, None);
+                        lease.release(None);
                         return Outcome::Failed;
                     }
                 }
@@ -671,14 +896,19 @@ impl Client {
                 });
             }
             let authorization = self.authorization(key, channel, url);
-            let request = http::encode_request(
+            let request = http::encode_request_to(
                 method,
                 url,
                 body,
                 &self.accept_language,
                 authorization.as_deref(),
+                key.absolute_target(),
+                key.absolute_target()
+                    .then(|| key.proxy.as_ref().and_then(Proxy::basic_authorization))
+                    .flatten()
+                    .as_deref(),
             );
-            match Self::exchange(conn.as_mut().unwrap(), &request).await {
+            match Self::exchange(conn.as_mut().unwrap(), &request, progress).await {
                 Ok((head, body_bytes, reusable)) => {
                     if !reusable {
                         conn = None;
@@ -696,7 +926,7 @@ impl Client {
                             Challenge::Unsupported => {}
                         }
                     }
-                    self.release(key, channel, conn);
+                    lease.release(conn);
                     return Outcome::Done(head, body_bytes);
                 }
                 Err(retryable) => {
@@ -704,7 +934,7 @@ impl Client {
                     if reused && retryable && attempts < 3 {
                         continue;
                     }
-                    self.release(key, channel, None);
+                    lease.release(None);
                     return Outcome::Failed;
                 }
             }
@@ -713,6 +943,48 @@ impl Client {
 
     /// Perform a GET or POST and follow it to its final reply.
     pub async fn execute(&self, method: Method, url: QUrl, body: Option<Vec<u8>>) -> Reply {
+        let raw = self.execute_raw(method, url, body, None).await;
+        Reply {
+            status: raw.status,
+            body: http::body_text(&raw.body),
+        }
+    }
+
+    /// [`Client::execute`] with the body as bytes and, when given, Qt's
+    /// transfer timeout (`QNetworkRequest::setTransferTimeout`): the request
+    /// is abandoned once that long passes with no data coming in, counted
+    /// from the start (so a host that never accepts, or accepts and never
+    /// answers, ends after `timeout`). A cancelled reply keeps the status of
+    /// a response head that had already arrived, with an empty body.
+    pub async fn execute_raw(
+        &self,
+        method: Method,
+        url: QUrl,
+        body: Option<Vec<u8>>,
+        transfer_timeout: Option<Duration>,
+    ) -> RawReply {
+        let progress = Progress::new();
+        let work = self.follow(method, url, body, &progress);
+        match transfer_timeout {
+            None => work.await,
+            Some(timeout) => tokio::select! {
+                reply = work => reply,
+                _ = progress.idle_for(timeout) => RawReply {
+                    status: progress.status(),
+                    body: Vec::new(),
+                    timed_out: true,
+                },
+            },
+        }
+    }
+
+    async fn follow(
+        &self,
+        method: Method,
+        url: QUrl,
+        body: Option<Vec<u8>>,
+        progress: &Progress,
+    ) -> RawReply {
         let mut method = method;
         let mut url = url;
         let mut body = body;
@@ -722,9 +994,10 @@ impl Client {
         // A reply that fails after a redirect keeps the redirect's status
         // (HttpStatusCodeAttribute is not cleared), with no body.
         let mut status = 0;
-        let failed = |status: i32| Reply {
+        let failed = |status: i32| RawReply {
             status,
-            body: String::new(),
+            body: Vec::new(),
+            timed_out: false,
         };
         loop {
             let scheme = url.scheme().to_string();
@@ -736,10 +1009,16 @@ impl Client {
             if host.is_empty() {
                 return failed(status);
             }
+            let proxy = (self.proxies)(Query::Url {
+                scheme: &scheme,
+                host: &host,
+                port: u16::try_from(url.port()).ok(),
+            });
             let key = PoolKey {
                 tls,
                 host,
                 port: url.port_or(if tls { 443 } else { 80 }),
+                proxy,
             };
             let (head, raw_body) = match self
                 .send_once(
@@ -748,6 +1027,7 @@ impl Client {
                     &url,
                     body.as_deref(),
                     &mut url_for_last_authentication,
+                    progress,
                 )
                 .await
             {
@@ -790,16 +1070,155 @@ impl Client {
                 },
                 None => raw_body,
             };
-            return Reply {
+            return RawReply {
                 status,
-                body: http::body_text(&decoded),
+                body: decoded,
+                timed_out: false,
             };
         }
     }
 }
 
+/// `QHttpSocketEngine`'s tunnel: `CONNECT host:port`, with the headers Qt
+/// writes (the Host header carries no port), and a 200 to go on.
+async fn http_connect(
+    tcp: &mut TcpStream,
+    proxy: &Proxy,
+    host: &str,
+    port: u16,
+) -> std::io::Result<()> {
+    let target = if host.contains(':') {
+        format!("[{host}]")
+    } else {
+        host.to_string()
+    };
+    let mut request = format!(
+        "CONNECT {target}:{port} HTTP/1.1\r\nProxy-Connection: keep-alive\r\nHost: {target}\r\nUser-Agent: {}\r\n",
+        http::USER_AGENT
+    );
+    if let Some(auth) = proxy.basic_authorization() {
+        request.push_str(&format!("Proxy-Authorization: {auth}\r\n"));
+    }
+    request.push_str("\r\n");
+    tcp.write_all(request.as_bytes()).await?;
+    let mut head = Vec::new();
+    let mut byte = [0u8; 1];
+    while !head.ends_with(b"\r\n\r\n") {
+        if tcp.read(&mut byte).await? == 0 || head.len() > 16 * 1024 {
+            return Err(std::io::ErrorKind::ConnectionAborted.into());
+        }
+        head.push(byte[0]);
+    }
+    let status = String::from_utf8_lossy(&head)
+        .split_whitespace()
+        .nth(1)
+        .and_then(|s| s.parse::<u16>().ok());
+    match status {
+        Some(200) => Ok(()),
+        _ => Err(std::io::Error::other("proxy refused the tunnel")),
+    }
+}
+
+/// SOCKS 5, the host name sent for the proxy to resolve (Qt's
+/// `HostNameLookupCapability`). Like `QSocks5SocketEngine`, one method is
+/// offered: user name and password (RFC 1929, Latin-1) when the proxy has
+/// credentials, none otherwise; a proxy that picks "none" anyway is fine.
+async fn socks5_connect(
+    tcp: &mut TcpStream,
+    proxy: &Proxy,
+    host: &str,
+    port: u16,
+) -> std::io::Result<()> {
+    let refused = || std::io::Error::other("SOCKS 5 proxy refused");
+    let method = if proxy.has_credentials() { 2 } else { 0 };
+    tcp.write_all(&[5, 1, method]).await?;
+    let mut reply = [0u8; 2];
+    tcp.read_exact(&mut reply).await?;
+    if reply[0] != 5 {
+        return Err(refused());
+    }
+    match reply[1] {
+        0 => {}
+        2 if method == 2 => {
+            let latin1 = |text: &str| -> Vec<u8> {
+                text.chars()
+                    .map(|c| u8::try_from(u32::from(c)).unwrap_or(b'?'))
+                    .collect()
+            };
+            let (user, password) = (latin1(&proxy.user), latin1(&proxy.password));
+            let mut auth = vec![1u8, user.len() as u8];
+            auth.extend(&user);
+            auth.push(password.len() as u8);
+            auth.extend(&password);
+            tcp.write_all(&auth).await?;
+            let mut status = [0u8; 2];
+            tcp.read_exact(&mut status).await?;
+            if status[1] != 0 {
+                return Err(refused());
+            }
+        }
+        _ => return Err(refused()),
+    }
+    let mut request = vec![5, 1, 0];
+    match host.parse::<std::net::IpAddr>() {
+        Ok(std::net::IpAddr::V4(ip)) => {
+            request.push(1);
+            request.extend(ip.octets());
+        }
+        Ok(std::net::IpAddr::V6(ip)) => {
+            request.push(4);
+            request.extend(ip.octets());
+        }
+        Err(_) => {
+            let name = host.as_bytes();
+            let len = u8::try_from(name.len()).map_err(|_| refused())?;
+            request.push(3);
+            request.push(len);
+            request.extend(name);
+        }
+    }
+    request.extend(port.to_be_bytes());
+    tcp.write_all(&request).await?;
+    let mut head = [0u8; 4];
+    tcp.read_exact(&mut head).await?;
+    if head[0] != 5 || head[1] != 0 {
+        return Err(refused());
+    }
+    let rest = match head[3] {
+        1 => 4,
+        4 => 16,
+        3 => {
+            let mut len = [0u8; 1];
+            tcp.read_exact(&mut len).await?;
+            usize::from(len[0])
+        }
+        _ => return Err(refused()),
+    };
+    let mut bound = vec![0u8; rest + 2];
+    tcp.read_exact(&mut bound).await?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tls_tests {
+
+    #[test]
+    fn qnam_puts_each_address_family_on_its_own_channel_first_family_first() {
+        let v4: std::net::SocketAddr = "192.0.2.1:80".parse().unwrap();
+        let v4b: std::net::SocketAddr = "192.0.2.2:80".parse().unwrap();
+        let v6: std::net::SocketAddr = "[2001:db8::1]:80".parse().unwrap();
+        assert_eq!(
+            super::qnam_families(&[v6, v4, v4b]),
+            (vec![v6], vec![v4, v4b])
+        );
+        assert_eq!(
+            super::qnam_families(&[v4, v6, v4b]),
+            (vec![v4, v4b], vec![v6])
+        );
+        assert_eq!(super::qnam_families(&[v4, v4b]), (vec![v4, v4b], vec![]));
+        assert_eq!(super::qnam_families(&[]), (vec![], vec![]));
+    }
+
     // difference: web/http-1-1-over-tls
     #[test]
     fn tls_offers_no_alpn_so_https_stays_http_1_1() {

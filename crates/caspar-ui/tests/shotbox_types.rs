@@ -239,6 +239,56 @@ fn a_still_from_the_shotbox_stops_after_its_duration() {
     assert_eq!(servers.take(), ["STOP 1-30"]);
 }
 
+/// A copy's Auto-Loop reports its countdown for the Activity panel, as
+/// the hidden widget's `AutoLoopController` fires
+/// `AutoLoopCountdownEvent`; a clear on its channel stops it and reports
+/// that too. A Clear Output copy's clear comes out for the rundowns.
+#[test]
+fn a_shotbox_copys_auto_loop_reports_its_countdown_and_a_clear_stops_it() {
+    use caspar_onair::Event;
+    let servers = FakeServers::default();
+    let outside = outside(&servers);
+    let mut onair = host();
+    let mut nothing: Rundown<caspar_commands::Command> = Rundown::default();
+    let mut row = new_row("STILL");
+    if let caspar_commands::Command::Still(still) = &mut row.command {
+        still.set_auto_loop(true);
+    }
+    // The countdowns wait as Shotbox reports for the next frame (only the
+    // latest per layer is kept, #302), which the window gives the Activity
+    // panel.
+    let countdowns = |onair: &mut caspar_ui::onair_host::OnAirHost| -> Vec<bool> {
+        onair
+            .take_shot_reports()
+            .into_iter()
+            .filter_map(|r| match r {
+                caspar_ui::onair_host::ShotReport::AutoLoopCountdown(c) => Some(c.active),
+                _ => None,
+            })
+            .collect()
+    };
+    let _ = onair.execute_shot(&row, PlayoutType::Play, &outside);
+    let _ = onair.frame(&mut nothing, &outside, Vec::new());
+    assert_eq!(countdowns(&mut onair), [true]);
+    let _ = onair.shot_channel_cleared(&outside, SERVER, 1, -1);
+    assert_eq!(countdowns(&mut onair), [false]);
+
+    let mut clear = new_row("CLEAROUTPUT");
+    if let caspar_commands::Command::ClearOutput(c) = &mut clear.command {
+        c.set_clear_channel(true);
+    }
+    let mut events = onair.execute_shot(&clear, PlayoutType::Play, &outside);
+    events.extend(onair.frame(&mut nothing, &outside, Vec::new()));
+    assert!(events.iter().any(|e| matches!(
+        e,
+        Event::Rundown(caspar_rundown::Effect::ChannelCleared {
+            channel: 1,
+            videolayer: -1,
+            ..
+        })
+    )));
+}
+
 #[test]
 fn a_playout_command_copy_asks_the_rundowns_for_its_key() {
     let servers = FakeServers::default();
@@ -460,9 +510,168 @@ fn a_shotbox_movie_hears_its_server_and_reports_progress_and_a_freeze() {
     assert_eq!(onair.take_gone_shots(), [0]);
 }
 
+/// Item 321: a channel cleared elsewhere (F12 in a rundown) stops a looping
+/// Shotbox still's loop as it stops a row's; a clear on another server
+/// leaves it running.
+#[test]
+fn a_looping_shot_stops_when_its_channel_is_cleared() {
+    let countdowns = |onair: &mut OnAirHost| -> Vec<bool> {
+        onair
+            .take_shot_reports()
+            .into_iter()
+            .filter_map(|report| match report {
+                ShotReport::AutoLoopCountdown(c) => Some(c.active),
+                _ => None,
+            })
+            .collect()
+    };
+    let servers = FakeServers::default();
+    let outside = outside(&servers);
+    let mut onair = host();
+    let mut row = new_row("STILL");
+    row.command.base_mut().set_videolayer(30);
+    if let caspar_commands::Command::Still(still) = &mut row.command {
+        still.set_auto_loop(true);
+    }
+    row.command.take_signals();
+    onair.sync_shots([&row]);
+    let mut nothing: Rundown<caspar_commands::Command> = Rundown::default();
+    onair.execute_shot(&row, PlayoutType::Play, &outside);
+    for _ in 0..20 {
+        onair.advance(100);
+        onair.frame(&mut nothing, &outside, Vec::new());
+    }
+    assert!(countdowns(&mut onair).contains(&true));
+    // Another server's channel: nothing stops.
+    onair.shot_channel_cleared(&outside, "other", 1, -1);
+    assert!(countdowns(&mut onair).is_empty());
+    onair.shot_channel_cleared(&outside, SERVER, 1, -1);
+    assert_eq!(countdowns(&mut onair), [false]);
+}
+
 /// The hidden widget's `AutoLoopController` fires `AutoLoopCountdownEvent`
 /// for a Shotbox copy as for a rundown row, so the Activity panel shows its
 /// countdown.
+/// The Shotbox's hidden audio and File Recorder widgets subscribe from
+/// their constructors too, so their `PlaybackProgressEvent`s reach the
+/// Activity panel whoever played them.
+#[test]
+fn shotbox_audio_and_recorder_copies_report_their_progress() {
+    let servers = FakeServers::default();
+    let outside = outside(&servers);
+    let registry = Arc::new(OscSubscriptionRegistry::new());
+    let mut onair = OnAirHost::with_registry(registry.clone());
+    let mut nothing: Rundown<caspar_commands::Command> = Rundown::default();
+    let audio = new_row("AUDIO");
+    let recorder = new_row("FILERECORDER");
+    let (channel, layer) = (
+        audio.command.base().base_channel(),
+        audio.command.base().videolayer(),
+    );
+    let output = match &recorder.command {
+        caspar_commands::Command::FileRecorder(r) => r.output().to_string(),
+        other => panic!("{other:?}"),
+    };
+    let rec_channel = recorder.command.base().base_channel();
+    onair.sync_shots([&audio, &recorder]);
+    onair.frame(&mut nothing, &outside, Vec::new());
+    let filters = caspar_onair::osc::filters("127.0.0.1", channel, layer);
+    let rec_filters = caspar_onair::osc::recorder_filters("127.0.0.1", rec_channel, &output);
+    let mut want = filters.to_vec();
+    want.push(caspar_onair::osc::loop_filter("127.0.0.1", channel, layer));
+    want.push(caspar_onair::osc::paused_filter(
+        "127.0.0.1",
+        channel,
+        layer,
+    ));
+    want.extend(rec_filters.iter().cloned());
+    want.sort();
+    let mut listening = onair.movie_addresses();
+    listening.sort();
+    assert_eq!(listening, want);
+
+    let [time, clip, fps, name] = &filters;
+    registry.dispatch(
+        &caspar_onair::osc::paused_filter("127.0.0.1", channel, layer),
+        &[OscValue::Bool(true)],
+    );
+    registry.dispatch(fps, &[OscValue::Double(25.0)]);
+    registry.dispatch(clip, &[OscValue::Double(1.0), OscValue::Double(9.0)]);
+    registry.dispatch(time, &[OscValue::Double(3.0), OscValue::Double(10.0)]);
+    registry.dispatch(name, &[OscValue::String("clip.wav".into())]);
+    registry.dispatch(&rec_filters[0], &[OscValue::Int(40)]);
+    registry.dispatch(&rec_filters[1], &[OscValue::Double(50.0)]);
+    registry.dispatch(&rec_filters[2], &[OscValue::String(output.clone())]);
+    onair.frame(&mut nothing, &outside, Vec::new());
+    let reports = onair.take_shot_reports();
+    let heard_audio = reports.iter().find_map(|r| match r {
+        ShotReport::AudioProgress {
+            channel,
+            videolayer,
+            shown,
+            update,
+        } => Some((
+            *channel,
+            *videolayer,
+            shown.clone(),
+            update.progress_time(),
+            update.paused,
+        )),
+        _ => None,
+    });
+    assert_eq!(
+        heard_audio,
+        Some((channel, layer, "AUDIO label".to_string(), 2.0, true)),
+        "{reports:?}"
+    );
+    let heard_recorder = reports.iter().find_map(|r| match r {
+        ShotReport::RecorderProgress {
+            channel,
+            shown,
+            update,
+        } => Some((
+            *channel,
+            shown.clone(),
+            update.frames,
+            update.frames_per_second,
+        )),
+        _ => None,
+    });
+    assert_eq!(
+        heard_recorder,
+        Some((rec_channel, "FILERECORDER label".to_string(), 40, 50.0)),
+        "{reports:?}"
+    );
+
+    // Two more sets of each before the window draws (it may be minimized):
+    // only the newest of each kind waits.
+    for (t, frames) in [(4.0, 80), (5.0, 120)] {
+        registry.dispatch(fps, &[OscValue::Double(25.0)]);
+        registry.dispatch(time, &[OscValue::Double(t), OscValue::Double(10.0)]);
+        registry.dispatch(name, &[OscValue::String("clip.wav".into())]);
+        registry.dispatch(&rec_filters[0], &[OscValue::Int(frames)]);
+        registry.dispatch(&rec_filters[1], &[OscValue::Double(50.0)]);
+        registry.dispatch(&rec_filters[2], &[OscValue::String(output.clone())]);
+        onair.frame(&mut nothing, &outside, Vec::new());
+    }
+    let reports = onair.take_shot_reports();
+    let audio: Vec<f64> = reports
+        .iter()
+        .filter_map(|r| match r {
+            ShotReport::AudioProgress { update, .. } => Some(update.progress_time()),
+            _ => None,
+        })
+        .collect();
+    let recorder: Vec<i32> = reports
+        .iter()
+        .filter_map(|r| match r {
+            ShotReport::RecorderProgress { update, .. } => Some(update.frames),
+            _ => None,
+        })
+        .collect();
+    assert_eq!((audio, recorder), (vec![4.0], vec![120]), "{reports:?}");
+}
+
 #[test]
 fn a_shotbox_still_with_auto_loop_reports_its_countdown() {
     let servers = FakeServers::default();
@@ -531,4 +740,32 @@ fn waiting_progress_reports_keep_only_the_latest_per_layer() {
         })
         .collect();
     assert_eq!(progress, [5.0]);
+}
+
+/// A cell deleted from the Shotbox takes its copy's timers with it, as the
+/// hidden widget is destroyed: the still's Duration STOP never goes out,
+/// and nothing is sent for the removal. A cell still there keeps its own.
+#[test]
+fn a_deleted_shotbox_cell_takes_its_timers_with_it() {
+    let servers = FakeServers::default();
+    let outside = outside(&servers);
+    let mut onair = host();
+    let mut nothing: Rundown<caspar_commands::Command> = Rundown::default();
+    let mut gone = new_row("STILL");
+    gone.command.base_mut().set_videolayer(30);
+    let mut kept = new_row("STILL");
+    kept.command.base_mut().set_videolayer(31);
+    onair.sync_shots([&gone, &kept]);
+    onair.execute_shot(&gone, PlayoutType::Play, &outside);
+    onair.execute_shot(&kept, PlayoutType::Play, &outside);
+    onair.frame(&mut nothing, &outside, Vec::new());
+    assert_eq!(servers.take().len(), 2);
+
+    onair.sync_shots([&kept]);
+    onair.advance(1000);
+    onair.frame(&mut nothing, &outside, Vec::new());
+    assert_eq!(servers.take(), ["STOP 1-31"]);
+    onair.advance(10_000);
+    onair.frame(&mut nothing, &outside, Vec::new());
+    assert!(servers.take().is_empty());
 }

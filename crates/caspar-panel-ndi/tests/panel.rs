@@ -176,6 +176,28 @@ fn notices_are_the_originals_word_for_word() {
 }
 
 #[test]
+fn the_drawn_parts_are_the_notice_texts_pieces() {
+    // The panel draws title, body and link as egui labels; each must be the
+    // HTML's own text, in the HTML's order.
+    for notice in [Notice::SafeStart, Notice::RuntimeMissing] {
+        let html = notice.rich_text();
+        let title = html
+            .find(&format!("<b>{}</b>", notice.title()))
+            .expect("title");
+        let body = html
+            .find(&format!("<br><br>{}", notice.body()))
+            .expect("body");
+        assert!(title < body, "{notice:?}");
+        if let Some((text, href)) = notice.link() {
+            let link = html
+                .find(&format!("<a href='{href}' style='color: #6af;'>{text}</a>"))
+                .expect("link");
+            assert!(body < link);
+        }
+    }
+}
+
+#[test]
 fn the_real_manager_without_a_runtime_shows_the_runtime_notice() {
     // This container has no NDI Runtime; where one is installed the panel
     // starts instead, which is also right.
@@ -465,55 +487,4 @@ fn collapsing_is_saved_and_rebuilds_a_spanned_panel() {
 
     let cfg = config(&[("PanelCollapsed_NDI", "true")]);
     assert!(NdiPanel::new(Box::new(fake), false, &cfg).is_collapsed());
-}
-
-// difference: panel-ndi/layout-entries-menu
-#[test]
-fn the_shells_layout_entries_open_the_menu() {
-    let fake = Fake::available();
-    let mut cfg = config(&[]);
-    let mut view = caspar_panel_ndi::NdiPanelView::new(Box::new(fake), false, &cfg);
-    let ctx = egui::Context::default();
-    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(400.0, 300.0));
-    // The ≡ button sits flush right in the 22 px tab bar.
-    let button = egui::pos2(400.0 - 11.0, 11.0);
-    let inputs = [
-        vec![],
-        vec![egui::Event::PointerMoved(button)],
-        vec![egui::Event::PointerButton {
-            pos: button,
-            button: egui::PointerButton::Primary,
-            pressed: true,
-            modifiers: Default::default(),
-        }],
-        vec![egui::Event::PointerButton {
-            pos: button,
-            button: egui::PointerButton::Primary,
-            pressed: false,
-            modifiers: Default::default(),
-        }],
-        vec![],
-        vec![],
-    ];
-    let mut calls = Vec::new();
-    for (frame, events) in inputs.into_iter().enumerate() {
-        let input = egui::RawInput {
-            screen_rect: Some(screen),
-            events,
-            ..Default::default()
-        };
-        let mut drawn = false;
-        let mut output = ctx.run_ui(input, |ui| {
-            let mut entries = |ui: &mut egui::Ui| {
-                drawn = true;
-                ui.label("Size Mode");
-            };
-            view.ui(ui, &mut cfg, Some(&mut entries));
-        });
-        output.textures_delta.clear();
-        calls.push((frame, drawn));
-    }
-    // Closed: the entries are not drawn. Open: drawn at the top of the menu.
-    assert!(!calls[0].1, "{calls:?}");
-    assert!(calls.last().unwrap().1, "{calls:?}");
 }

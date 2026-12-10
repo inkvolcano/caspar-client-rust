@@ -82,6 +82,32 @@ Qt gave (`variants.txt.gz`).
   request still sends the credentials. `tests/http_oracle.rs` applies the
   same masking to the original's logged URL and compares everything else
   byte for byte. See docs/security.md. <!-- difference: web/password-item-s-url-not-logged -->
+- **System proxy: environment, registry and scutil settings only.** Qt's
+  system proxy (on by default) comes from libproxy on Linux distro builds,
+  WinHTTP on Windows and CFNetwork on macOS, which can also run a WPAD or PAC
+  script. The port (`qtcompat::proxy`) reads the same settings those use
+  without a script (`http_proxy`/`https_proxy`/`ftp_proxy`/`no_proxy` on
+  Linux, pinned by 85 oracle cases; Internet Settings on Windows, with Qt's
+  server-list order and `<local>` interface subnets; `scutil --proxy` on
+  macOS, root dictionary only, re-read at most every 5 s) and goes direct
+  when only a script is configured. HTTP proxies use absolute-form GETs and
+  CONNECT for https, as Qt does; SOCKS5 proxies are supported. See
+  docs/network-environment.md. <!-- difference: web/system-proxy-without-pac (no test: needs a WPAD/PAC host) -->
+- **A proxy's user name and password go with the first request.** Qt keeps
+  the credentials of the proxy setting (`http://user:pw@proxy:3128`) and
+  answers the proxy's 407 with them, in whatever scheme the proxy asks
+  (Basic, Digest, NTLM). The port sends them as Basic
+  `Proxy-Authorization` on the first request and on `CONNECT`, without
+  waiting for a 407; a proxy that accepts only Digest or NTLM is not
+  supported, as for servers (`web/digest-ntlm-negotiate-authentication`).
+  SOCKS 5 logs in with them as Qt does (only the password method offered).
+  Tests: `tests/proxy.rs`, caspar-updater `tests/proxy_login.rs`. <!-- difference: web/proxy-credentials-sent-first -->
+- **The transfer timeout restarts on any bytes read**
+  (`Client::execute_raw`). Qt's `setTransferTimeout` timer restarts when the
+  response head is complete and on each body chunk; the port restarts it on
+  every read that brings bytes, head included. Only a server that trickles
+  its head slower than the timeout behaves differently (the port keeps
+  waiting). The media scanner requests are the only user. <!-- difference: web/transfer-timeout-restarts-any-bytes -->
 
 ## Not ported (yet)
 

@@ -51,6 +51,9 @@ pub const COMMANDS: [Command; 2] = [Command::SheetCacheBypass, Command::ExportRu
 /// The title of Export Run Sheet's file dialog and of its warning.
 pub const EXPORT_TITLE: &str = "Export Run Sheet";
 
+/// Export Run Sheet's file dialog filter (`QFileDialog::getSaveFileName`).
+pub const EXPORT_FILTER: &str = "PDF (*.pdf)";
+
 /// What the panel reported for the rest of the window, in order.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SheetsEffect {
@@ -102,7 +105,10 @@ pub struct ShellSheetsHost {
 
 impl ShellSheetsHost {
     fn push(&self, effect: SheetsEffect) {
-        self.effects.lock().unwrap().push(effect);
+        self.effects
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(effect);
     }
 
     fn write(&self, device: &str, command: String) {
@@ -322,6 +328,15 @@ impl HostedSheets {
         }
     }
 
+    /// The resolver, runtime and settings Check Before Going Live reads
+    /// sheets through.
+    pub fn ops_link(&self) -> crate::host::ops::OpsSheetsLink {
+        crate::host::ops::OpsSheetsLink {
+            link: self.inspector_link(),
+            settings: self.settings.clone(),
+        }
+    }
+
     /// The Sheets projects the resolver reads (`SheetsProjectRegistry::getInstance()`),
     /// the same registry Settings writes to.
     pub fn projects(
@@ -371,7 +386,12 @@ impl HostedSheets {
 
     /// Takes what the panel reported since the last frame.
     pub fn take_effects(&self) -> Vec<SheetsEffect> {
-        std::mem::take(&mut *self.effects.lock().unwrap())
+        std::mem::take(
+            &mut *self
+                .effects
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        )
     }
 
     /// Hands the panel's reports to the Activity and HTTP Log panels.
@@ -421,6 +441,15 @@ impl HostedSheets {
                 } => http_log.log.response(time, &method, &url, status, &body),
             }
         }
+    }
+
+    /// A template row played (`SheetDataResolver::noteTemplatePlayed`): a
+    /// sheet template's tab is read ahead for its next play.
+    pub fn note_template_played(&self, device: &str, template: &str) {
+        self.panel
+            .model
+            .resolver
+            .note_template_played(device, template);
     }
 
     /// Sheets reads by key for the Performance panel, and the per-minute
@@ -529,11 +558,16 @@ impl SheetStatus {
 /// Runs `command` if it is one of [`COMMANDS`], after [`Shell::run`] has
 /// flipped its check mark, and takes it off `shell.queued`. Returns whether
 /// it ran. Export Run Sheet asks for the file with the system dialog.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a native file dialog; PR #291 (Keep playout running behind file dialogs) moves it off the frame"
+)]
 pub fn run(command: Command, shell: &mut Shell, hosted: &mut HostedPanels) -> bool {
     run_with(command, shell, hosted, |suggested| {
-        let mut dialog = rfd::FileDialog::new()
-            .set_title(EXPORT_TITLE)
-            .add_filter("PDF", &["pdf"]);
+        let mut dialog = rfd::FileDialog::new().set_title(EXPORT_TITLE);
+        for (name, extensions) in crate::settings_host::qt_filters(EXPORT_FILTER) {
+            dialog = dialog.add_filter(name, &extensions);
+        }
         if let Some(name) = suggested.file_name() {
             dialog = dialog.set_file_name(name.to_string_lossy());
         }
@@ -591,7 +625,7 @@ pub fn run_with(
         }
         Command::ExportRunSheet => {
             let source = run_sheet_source(&hosted.rundown.model);
-            let home = std::env::home_dir().unwrap_or_default();
+            let home = std::path::PathBuf::from(caspar_settings::paths::home_path());
             let suggested = suggested_run_sheet_path(&hosted.rundown.model.path(), &home);
             if source.is_some() {
                 if let Some(path) = pick(&suggested) {
@@ -682,6 +716,10 @@ pub fn source_of(
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "tests may wait for threads, servers and clocks"
+)]
 mod tests {
     use super::*;
     use crate::config::Config;
@@ -860,10 +898,13 @@ mod tests {
             true
         }
         fn play_template(&self, d: &str, c: i32, l: i32, f: i32, t: &str, x: &str) {
-            self.0.lock().unwrap().push(format!(
-                "{d}: {}",
-                commands::play_template_data(c, l, f, t, x)
-            ));
+            self.0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push(format!(
+                    "{d}: {}",
+                    commands::play_template_data(c, l, f, t, x)
+                ));
         }
         fn update_template(&self, _: &str, _: i32, _: i32, _: i32, _: &str) {}
         fn stop_template(&self, _: &str, _: i32, _: i32, _: i32) {}
@@ -932,7 +973,11 @@ mod tests {
             ..SheetsActionDef::default()
         };
         model.execute_action(&def, 0, "k");
-        let sent = recorder.0.lock().unwrap().clone();
+        let sent = recorder
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
         assert!(
             sent[0].starts_with("Studio A: CG 1-20 ADD 1 \"LT\" 1 \""),
             "{sent:?}"

@@ -151,6 +151,7 @@ impl Show {
     }
 }
 
+// difference: onair/report-earlier-run-does-not-move
 #[test]
 fn a_report_of_an_earlier_run_read_with_the_new_play_does_not_hand_over() {
     let mut show = Show::chain();
@@ -359,6 +360,18 @@ fn an_interlaced_channel_counts_seek_in_frames_not_fields() {
     let mut env = FakeEnv::new();
     env.fps = vec![25.0];
     let sent = start_report_on(env, 50.0, 750, 30.04, |_, _, _| Vec::new());
+    assert!(loads_next(&sent), "{sent:?}");
+}
+
+/// 1080i5994: OSC `framerate` is [60000, 1001], 59.94 fields, while Seek
+/// counts 29.97 frames a second (`Env::seek_fps`, which reads 30000/1001
+/// for that format although its Format row says 59.94). Seek 900 is
+/// 30.03 s in; read at 59.94 it was 15 s, and the chain stopped.
+#[test]
+fn a_1080i5994_channel_counts_seek_in_frames_not_fields() {
+    let mut env = FakeEnv::new();
+    env.fps = vec![30_000.0 / 1_001.0];
+    let sent = start_report_on(env, 60_000.0 / 1_001.0, 900, 30.07, |_, _, _| Vec::new());
     assert!(loads_next(&sent), "{sent:?}");
 }
 

@@ -164,9 +164,7 @@ impl<C: RundownCommand> Rundown<C> {
         match self.find_gateway_partner(gateway_id, !from_is_exit, exit_label) {
             Some(location) => {
                 self.set_current(Some(location.item));
-                self.effects.push(Effect::ScrollTo {
-                    item: location.item,
-                });
+                self.scroll_to(location.item);
                 true
             }
             None => false,
@@ -180,7 +178,7 @@ impl<C: RundownCommand> Rundown<C> {
     /// alone when this rundown has no exit for it) with the one it takes now,
     /// time condition included, as the second value.
     pub fn gateway_exit_buttons(&self, item: ItemId, now_ms: u32) -> Option<(Vec<String>, String)> {
-        let props = self.tree.command(item).gateway()?;
+        let props = self.tree.get(item)?.item.command.gateway()?;
         if props.is_exit {
             return Some((Vec::new(), String::new()));
         }
@@ -193,9 +191,13 @@ impl<C: RundownCommand> Rundown<C> {
 
     /// A click on one of an entrance's exit buttons: the entrance takes that
     /// exit from now on (`setSelectedExitLabel`). Like the original, not an
-    /// undo step. False when the row is not a gateway entrance.
+    /// undo step. False when the row is not a gateway entrance, or is gone
+    /// (a click that arrives after the row was removed).
     pub fn select_gateway_exit(&mut self, item: ItemId, label: &str) -> bool {
-        match self.tree.command_mut(item).gateway_mut() {
+        let Some(node) = self.tree.get_mut(item) else {
+            return false;
+        };
+        match node.item.command.gateway_mut() {
             Some(props) if !props.is_exit => {
                 props.selected_exit_label = label.to_string();
                 true
@@ -286,8 +288,34 @@ impl<C: RundownCommand> Rundown<C> {
             }
         }
         if let Some(&target) = exit.or(first_exit).and_then(|at| rows.get(at + 1)) {
+            if self.following_gateways.contains(&gateway) {
+                // The row after the exit leads back here: the original
+                // (`RundownTreeWidget::executeCommand`, which calls itself on
+                // the row after the exit) recursed until the stack overflowed
+                // and the client crashed. The chain stops at the second visit.
+                // Named by its row: gateway ids are UUIDs nobody can read.
+                let label = self.tree.item(gateway).label.trim().to_string();
+                let name = if label.is_empty() {
+                    props.gateway_id.clone()
+                } else {
+                    label
+                };
+                self.effects.push(Effect::Statusbar {
+                    message: format!("Gateway \"{name}\" leads back to itself; stopped"),
+                    timeout_ms: 3000,
+                    error: true,
+                });
+                return true;
+            }
             self.set_current(Some(target));
-            return self.execute_command(host, playout, source, Some(target), false);
+            // `setCurrentItem` on the shown tree scrolls to the row
+            // (`QAbstractItemView::currentChanged`), which opens the
+            // collapsed groups above it.
+            self.expand_parents(target);
+            self.following_gateways.push(gateway);
+            let result = self.execute_command_following(host, playout, source, Some(target), false);
+            self.following_gateways.pop();
+            return result;
         }
 
         // No exit here, or nothing after it: another rundown may have it.
@@ -313,7 +341,10 @@ impl<C: RundownCommand> Rundown<C> {
         };
         match self.tree.child(location.container, location.index + 1) {
             Some(target) => {
+                // The tab was brought to the front first, so its tree is
+                // shown and `setCurrentItem` opens the groups above the row.
                 self.set_current(Some(target));
+                self.expand_parents(target);
                 self.execute_command(host, playout, ActionSource::KeyPress, Some(target), false)
             }
             None => false,
@@ -385,6 +416,7 @@ impl<C: RundownCommand> Rundown<C> {
                 group: Some(group),
                 pending_end_of_clip: false,
                 is_top_level_chain: self.tree.parent(group).is_none(),
+                preview: false,
             });
         }
         true

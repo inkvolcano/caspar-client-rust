@@ -11,6 +11,7 @@ use crate::button_box::{
     BoxButton, ButtonBoxSpec, ButtonRole, FixedRow, Icon, Keys, MessageSpec, Settled, Slot,
     StandardButton, HIDE_DETAILS, MAC_GAP, SHOW_DETAILS,
 };
+use crate::mnemonic::{Fire, Kind, Place};
 use egui::{
     Align, Color32, Context, Id, Key, Layout, Modifiers, RichText, Sense, Stroke, Ui, Vec2,
 };
@@ -39,6 +40,20 @@ pub fn button_row_sized(
     enabled: &dyn Fn(usize) -> bool,
     min_size: Vec2,
 ) -> RowResponse {
+    button_row_keys(ui, buttons, slots, default, enabled, min_size, true)
+}
+
+/// [`button_row_sized`]; `mnemonics` false leaves the buttons' Alt+letter
+/// keys out (another dialog has the keyboard).
+fn button_row_keys(
+    ui: &mut Ui,
+    buttons: &[BoxButton],
+    slots: &[Slot],
+    default: Option<usize>,
+    enabled: &dyn Fn(usize) -> bool,
+    min_size: Vec2,
+    mnemonics: bool,
+) -> RowResponse {
     let split = slots
         .iter()
         .position(|s| *s == Slot::Stretch)
@@ -49,7 +64,9 @@ pub fn button_row_sized(
     let draw = |ui: &mut Ui, slot: &Slot, out: &mut RowResponse| match *slot {
         Slot::Button(i) => {
             let b = &buttons[i];
-            let mut button = egui::Button::new(&b.text).min_size(min_size);
+            // Qt draws the `&` mnemonic underlined (crate::mnemonic).
+            let label = crate::mnemonic::text(ui, &b.label, egui::TextStyle::Button, Place::Widget);
+            let mut button = egui::Button::new(label).min_size(min_size);
             if default == Some(i) {
                 button = button.stroke(ui.visuals().selection.stroke);
             }
@@ -57,12 +74,32 @@ pub fn button_row_sized(
                 // Qt::NoFocus: clickable, never a Tab stop.
                 button = button.sense(Sense::CLICK);
             }
-            let response = ui.add_enabled(enabled(i), button);
+            let on = enabled(i);
+            let mut response = ui.add_enabled(on, button);
+            if !b.tooltip.is_empty() {
+                response = if on {
+                    response.on_hover_text(&b.tooltip)
+                } else {
+                    response.on_disabled_hover_text(&b.tooltip)
+                };
+            }
             if response.has_focus() {
                 out.focused = Some(i);
             }
             if response.clicked() {
                 out.clicked = Some(i);
+            }
+            if on && mnemonics {
+                // Alt+letter: pressed, or focused when another button of
+                // the window has the same letter (QShortcutMap).
+                let kind = Kind::Button {
+                    focusable: b.focusable,
+                };
+                match crate::mnemonic::register(ui, response.id, &b.label, kind) {
+                    Some(Fire::Click) => out.clicked = Some(i),
+                    Some(Fire::Focus) => response.request_focus(),
+                    _ => {}
+                }
             }
             out.ids.push((i, response.id));
         }
@@ -137,6 +174,15 @@ pub fn dialog_keys(
     None
 }
 
+/// Whether a modal box ([`MessageBox`], [`message_box`] or any other
+/// `egui::Modal`) was open last frame. A window's shortcut handling must treat
+/// its own window as inactive then, application-wide shortcuts included: Qt's
+/// `QShortcutMap` does not fire an `ApplicationShortcut` while a modal dialog
+/// blocks the window, so the box gets Esc as its escape button.
+pub fn modal_box_open(ctx: &Context) -> bool {
+    ctx.memory(|m| m.top_modal_layer()).is_some()
+}
+
 /// Whether a modeless dialog window has the keyboard, as an activated Qt
 /// window does: true when it opens, false after a click outside it, true
 /// again after a click inside it. Call inside the window with its id.
@@ -158,7 +204,36 @@ pub fn window_is_active(ui: &Ui, id: Id) -> bool {
         active = rect.contains(pos);
     }
     ui.data_mut(|d| d.insert_temp(key, active));
+    if active {
+        let pass = ui.ctx().cumulative_pass_nr();
+        ui.data_mut(|d| d.insert_temp(modeless_key(), pass));
+    }
     active
+}
+
+/// The dialog `id` loses the keyboard to the main window, as
+/// `activateWindow()` on the main window takes it from a modeless Qt
+/// dialog: [`window_is_active`] is false until the next click inside it, and
+/// [`modeless_active`] no longer holds the main window's shortcuts back.
+pub fn deactivate_window(ctx: &Context, id: Id) {
+    ctx.data_mut(|d| {
+        d.insert_temp(id.with("dialog-active"), false);
+        d.remove::<u64>(modeless_key());
+    });
+}
+
+fn modeless_key() -> Id {
+    Id::NULL.with("caspar-common-modeless-active")
+}
+
+/// A modeless dialog (one the original `show()`s) had the keyboard in this
+/// pass or the one before, by [`window_is_active`]. The main window is then
+/// not the active window: its window shortcuts stop, its application
+/// shortcuts (the panic clear) still run.
+pub fn modeless_active(ctx: &Context) -> bool {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data(|d| d.get_temp::<u64>(modeless_key()))
+        .is_some_and(|marked| marked + 1 >= pass)
 }
 
 /// Forgets a window's active state, so it is active again when it next opens.
@@ -237,13 +312,15 @@ impl<'a> ButtonBox<'a> {
         let keys = self.settled_keys();
         let enabled = |i: usize| self.enabled.get(i).copied().unwrap_or(true);
         let slots = self.spec.slots();
-        let row = button_row_sized(
+        // An inactive dialog (`keys(false)`) has no Alt+letter keys either.
+        let row = button_row_keys(
             ui,
             &self.spec.buttons,
             &slots,
             keys.default,
             &enabled,
             self.min_size,
+            self.keys,
         );
         let mut clicked = row.clicked;
         let mut rejected = false;
@@ -283,7 +360,15 @@ pub fn fixed_row(
     field_first: bool,
 ) -> FixedResponse {
     let k = row.keys(field_first);
-    let drawn = button_row(ui, &row.buttons, &row.slots, k.default, enabled);
+    let drawn = button_row_keys(
+        ui,
+        &row.buttons,
+        &row.slots,
+        k.default,
+        enabled,
+        Vec2::ZERO,
+        keys,
+    );
     let mut out = FixedResponse {
         clicked: drawn.clicked,
         rejected: false,
@@ -294,17 +379,8 @@ pub fn fixed_row(
     match dialog_keys(ui, &drawn, k.enter, enabled) {
         Some(DialogKey::Button(i)) => out.clicked = Some(i),
         Some(DialogKey::Reject) => out.rejected = true,
-        None => {
-            for i in 0..row.buttons.len() {
-                let Some(key) = row.mnemonic(i).and_then(|c| Key::from_name(&c.to_string())) else {
-                    continue;
-                };
-                if enabled(i) && ui.input_mut(|inp| inp.consume_key(Modifiers::ALT, key)) {
-                    out.clicked = Some(i);
-                    break;
-                }
-            }
-        }
+        // The buttons' Alt mnemonics answered in button_row.
+        None => {}
     }
     out
 }
@@ -336,6 +412,7 @@ pub struct MessageBox {
     pub spec: MessageSpec,
     details_shown: bool,
     focused_once: bool,
+    sounded: bool,
 }
 
 impl MessageBox {
@@ -345,6 +422,7 @@ impl MessageBox {
             spec,
             details_shown: false,
             focused_once: false,
+            sounded: false,
         }
     }
 
@@ -358,9 +436,21 @@ impl MessageBox {
     /// does nothing in a box without an escape button, as in Qt, and a click
     /// outside the box does nothing either.
     pub fn show(&mut self, ctx: &Context, id: Id) -> Option<Answer> {
+        if !std::mem::replace(&mut self.sounded, true) {
+            // `QMessageBox::showEvent`: Qt plays the icon's system sound.
+            crate::attention::message_box_shown(ctx, self.spec.icon);
+        }
         let settled = self.spec.settle();
         let mut pressed = None;
-        egui::Modal::new(id).show(ctx, |ui| {
+        // A QMessageBox is modal but leaves the window behind it as it is:
+        // no darkened backdrop (item 391). `QAccessibleMessageBox` is an
+        // `AlertMessage`: screen readers announce the box as an alert, as
+        // they do the C++ client's (item 428).
+        let area = egui::Modal::default_area(id).role(egui::accesskit::Role::AlertDialog);
+        let modal = egui::Modal::new(id)
+            .area(area)
+            .backdrop_color(egui::Color32::TRANSPARENT);
+        modal.show(ctx, |ui| {
             ui.set_max_width(520.0);
             ui.label(RichText::new(&self.spec.title).strong());
             ui.add_space(6.0);
@@ -386,6 +476,7 @@ impl MessageBox {
                     SHOW_DETAILS
                 }
                 .into();
+                buttons[d].label = buttons[d].text.clone();
             }
             let enabled = |_: usize| true;
             let row = button_row(ui, &buttons, &settled.slots, settled.keys.default, &enabled);
@@ -407,6 +498,9 @@ impl MessageBox {
                     }
                 }
             }
+            if hit.is_none() {
+                hit = box_mnemonic(ui, &settled.buttons, self.spec.layout);
+            }
             if let Some(i) = hit {
                 if Some(i) == settled.details {
                     self.details_shown = !self.details_shown;
@@ -416,11 +510,14 @@ impl MessageBox {
             }
             if self.details_shown {
                 ui.add_space(6.0);
-                let mut text = self.spec.detailed.as_str();
+                let text = self.spec.detailed.as_str();
                 egui::ScrollArea::vertical()
                     .max_height(160.0)
                     .show(ui, |ui| {
-                        ui.add(egui::TextEdit::multiline(&mut text).desired_width(f32::INFINITY));
+                        ui.add(
+                            crate::text_field::TextField::multiline_read_only(text)
+                                .desired_width(f32::INFINITY),
+                        );
                     });
             }
         });
@@ -434,6 +531,61 @@ impl MessageBox {
             role: b.role,
         })
     }
+}
+
+/// `QMessageBox::keyPressEvent`: a letter key, with no Alt, Ctrl or Meta,
+/// presses the button whose `&` mnemonic it is, and Alt with the letter
+/// does too (the button's own shortcut). The standard buttons carry the
+/// platform theme's mnemonics (`&Yes`, `&No`): with them the unsaved-changes
+/// boxes, whose buttons take no focus and have no default, answer Y and N
+/// (found by the keyboard-only show, work item 358: Quit's box could only
+/// be answered with the mouse in Rust). None on macOS, as in Qt there.
+fn box_mnemonic(
+    ui: &Ui,
+    buttons: &[crate::button_box::BoxButton],
+    layout: crate::button_box::ButtonLayout,
+) -> Option<usize> {
+    // macOS: Qt makes no mnemonic shortcuts, so letters press nothing.
+    if !crate::mnemonic::os(ui.ctx()).mnemonics_on() {
+        return None;
+    }
+    for (index, button) in buttons.iter().enumerate() {
+        let Some(letter) = button
+            .standard
+            .and_then(|s| crate::button_box::mnemonic_of(s.text_with_mnemonic(layout)))
+        else {
+            continue;
+        };
+        let Some(key) = Key::from_name(&letter.to_string()) else {
+            continue;
+        };
+        let pressed = ui.input_mut(|i| take_key_and_text(i, key));
+        if pressed {
+            return Some(index);
+        }
+    }
+    None
+}
+
+/// Takes a press of `key` with no modifier, Shift or Alt, and the text egui
+/// sends right after it for the same press: the box has the keyboard in Qt,
+/// so the letter is not typed into a field that kept egui's focus under it.
+fn take_key_and_text(input: &mut egui::InputState, key: Key) -> bool {
+    let at = input.events.iter().position(|e| {
+        matches!(e, egui::Event::Key { key: k, pressed: true, modifiers, .. }
+            if *k == key
+                && [Modifiers::NONE, Modifiers::SHIFT, Modifiers::ALT]
+                    .iter()
+                    .any(|m| modifiers.matches_exact(*m)))
+    });
+    let Some(at) = at else {
+        return false;
+    };
+    input.events.remove(at);
+    if matches!(input.events.get(at), Some(egui::Event::Text(_))) {
+        input.events.remove(at);
+    }
+    true
 }
 
 /// Shows the message box `spec` under `id` until it is answered, keeping its
@@ -453,12 +605,25 @@ pub fn message_box(ctx: &Context, id: Id, spec: impl FnOnce() -> MessageSpec) ->
     answer
 }
 
-/// Paints a message box icon: a filled disc with its sign, in the colours
-/// Qt's standard icons use (blue information, amber warning, red critical,
-/// blue question).
+/// Paints a message box icon: the client's own picture for the
+/// `setIconPixmap` icons, otherwise a filled disc with its sign, in the
+/// colours Qt's standard icons use (blue information, amber warning, red
+/// critical, blue question).
 pub fn draw_icon(ui: &mut Ui, icon: Icon) {
+    let picture = match icon {
+        Icon::Attention => Some("Attention.png"),
+        Icon::InformationPicture => Some("Information.png"),
+        _ => None,
+    };
+    if let Some(name) = picture {
+        // Both pictures are 32x32, the size of the standard icons' cell.
+        if let Some(image) = crate::images::image(ui.ctx(), name) {
+            ui.add(image);
+        }
+        return;
+    }
     let (fill, sign) = match icon {
-        Icon::None => return,
+        Icon::None | Icon::Attention | Icon::InformationPicture => return,
         Icon::Information => (Color32::from_rgb(0x2b, 0x6c, 0xc4), "i"),
         Icon::Question => (Color32::from_rgb(0x2b, 0x6c, 0xc4), "?"),
         Icon::Warning => (Color32::from_rgb(0xe8, 0xa3, 0x17), "!"),
@@ -474,4 +639,210 @@ pub fn draw_icon(ui: &mut Ui, icon: Icon) {
         egui::FontId::proportional(20.0),
         Color32::WHITE,
     );
+}
+
+/// Where [`mark_exec`] keeps the pass it was last called in.
+fn exec_key() -> Id {
+    Id::NULL.with("caspar-common-exec-dialog")
+}
+
+/// Says that a dialog the original `exec()`s, drawn as a plain window, is up
+/// this pass. Call it from the dialog's `show` every pass it is drawn. The
+/// window then counts it as modal ([`exec_open`]): Qt's `tryModalHelper`
+/// refuses every shortcut of the main window behind such a dialog, so its
+/// keys (Esc above all, which is the panic clear's) go to the dialog. An
+/// `egui::Modal` needs no mark: egui reports it as the top modal layer.
+pub fn mark_exec(ctx: &Context) {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data_mut(|d| d.insert_temp(exec_key(), pass));
+}
+
+/// A dialog called [`mark_exec`] in this pass or the one before: true while
+/// the keys of a pass are read, before the dialog is drawn again.
+pub fn exec_open(ctx: &Context) -> bool {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data(|d| d.get_temp::<u64>(exec_key()))
+        .is_some_and(|marked| marked + 1 >= pass)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::button_box::{MessageSpec, StandardButton};
+
+    /// The letter's text goes with its key: a field that kept egui's focus
+    /// under the box does not get it.
+    #[test]
+    fn a_mnemonic_takes_its_text_too() {
+        let key = |key, modifiers| egui::Event::Key {
+            key,
+            physical_key: Some(key),
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        let mut input = egui::InputState::default();
+        input.events = vec![
+            key(Key::Y, Modifiers::CTRL),
+            key(Key::N, Modifiers::NONE),
+            egui::Event::Text("n".into()),
+            egui::Event::Text("x".into()),
+        ];
+        assert!(take_key_and_text(&mut input, Key::N));
+        assert_eq!(
+            input.events,
+            vec![key(Key::Y, Modifiers::CTRL), egui::Event::Text("x".into())]
+        );
+        assert!(!take_key_and_text(&mut input, Key::Y), "Ctrl+Y is not it");
+    }
+
+    #[test]
+    fn a_letter_presses_the_button_of_its_mnemonic() {
+        // QMessageBox::keyPressEvent: Y and N (and Alt+Y) answer a box with
+        // Yes and No, whose buttons take no focus and have no default, as
+        // the unsaved-changes boxes have (work item 358).
+        let answer_with = |key: Key, modifiers: Modifiers| {
+            let ctx = Context::default();
+            // Mnemonics are off on macOS; the rule is checked as on Linux.
+            crate::mnemonic::set_os(&ctx, crate::mnemonic::Os::Linux);
+            let id = Id::NULL.with("mnemonic-box");
+            let mut answer = None;
+            for events in [
+                vec![],
+                vec![],
+                vec![egui::Event::Key {
+                    key,
+                    physical_key: Some(key),
+                    pressed: true,
+                    repeat: false,
+                    modifiers,
+                }],
+            ] {
+                let input = egui::RawInput {
+                    events,
+                    ..Default::default()
+                };
+                let mut out = ctx.run_ui(input, |ui| {
+                    if let Some(a) = message_box(ui.ctx(), id, || {
+                        let mut spec = MessageSpec::question(
+                            "Quit Application",
+                            "Save it?",
+                            &[
+                                StandardButton::Yes,
+                                StandardButton::No,
+                                StandardButton::Cancel,
+                            ],
+                            None,
+                        );
+                        for b in &mut spec.buttons {
+                            b.focusable = false;
+                        }
+                        spec
+                    }) {
+                        answer = Some(a);
+                    }
+                });
+                out.textures_delta.clear();
+            }
+            answer.and_then(|a| a.standard)
+        };
+        // macOS: no mnemonics (Qt), so the letters press nothing there.
+        let on = |b| crate::button_box::MNEMONICS.then_some(b);
+        assert_eq!(
+            answer_with(Key::Y, Modifiers::NONE),
+            on(StandardButton::Yes)
+        );
+        assert_eq!(answer_with(Key::N, Modifiers::NONE), on(StandardButton::No));
+        assert_eq!(answer_with(Key::Y, Modifiers::ALT), on(StandardButton::Yes));
+        assert_eq!(
+            answer_with(Key::Y, Modifiers::CTRL),
+            None,
+            "Ctrl+Y is not the mnemonic"
+        );
+        assert_eq!(
+            answer_with(Key::C, Modifiers::NONE),
+            None,
+            "Cancel has no mnemonic"
+        );
+    }
+
+    #[test]
+    fn an_open_message_box_counts_as_modal() {
+        let ctx = Context::default();
+        let frame = |open: bool| {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                if open {
+                    message_box(ui.ctx(), Id::NULL.with("test-box"), || {
+                        MessageSpec::question(
+                            "Close",
+                            "Save changes?",
+                            &[StandardButton::Yes, StandardButton::No],
+                            None,
+                        )
+                    });
+                }
+            });
+            out.textures_delta.clear();
+        };
+        frame(false);
+        assert!(!modal_box_open(&ctx));
+        frame(true);
+        frame(true);
+        assert!(modal_box_open(&ctx), "the box keeps the keys");
+        frame(false);
+        frame(false);
+        assert!(!modal_box_open(&ctx));
+    }
+
+    #[test]
+    fn a_message_box_plays_its_sound_once_when_it_appears() {
+        use crate::attention::{take_sounds, SystemSound};
+        let ctx = Context::default();
+        ctx.enable_accesskit();
+        let frame = |name: &str, spec: fn() -> MessageSpec| {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                message_box(ui.ctx(), Id::NULL.with(name), spec);
+            });
+            out.textures_delta.clear();
+        };
+        let warning = || MessageSpec::warning("Not Started", "The scanner did not start.");
+        frame("warn-box", warning);
+        frame("warn-box", warning);
+        frame("warn-box", warning);
+        assert_eq!(take_sounds(&ctx), [SystemSound::Exclamation]);
+        let question =
+            || MessageSpec::question("Close", "Save changes?", &[StandardButton::Yes], None);
+        frame("question-box", question);
+        assert!(take_sounds(&ctx).is_empty(), "a question box is silent");
+    }
+
+    #[test]
+    fn a_message_box_is_an_alert_to_screen_readers() {
+        let ctx = Context::default();
+        ctx.enable_accesskit();
+        let id = Id::NULL.with("alert-box");
+        let roles = || {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                message_box(ui.ctx(), id, || MessageSpec::information("Saved", "Done."));
+            });
+            out.textures_delta.clear();
+            let update = out
+                .platform_output
+                .accesskit_update
+                .expect("accesskit is on");
+            update
+                .nodes
+                .iter()
+                .map(|(_, n)| n.role())
+                .collect::<Vec<_>>()
+        };
+        // The first pass lays the box out unseen.
+        roles();
+        let roles = roles();
+        assert!(
+            roles.contains(&egui::accesskit::Role::AlertDialog),
+            "{roles:?}"
+        );
+        assert!(!roles.contains(&egui::accesskit::Role::Dialog), "{roles:?}");
+    }
 }

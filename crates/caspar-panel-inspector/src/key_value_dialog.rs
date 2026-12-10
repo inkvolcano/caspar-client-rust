@@ -37,6 +37,8 @@ pub struct KeyValueDialog {
     /// Where it opens: [`crate::dialog_position::move_near_cursor`] at the press.
     position: Option<egui::Pos2>,
     focus_value: bool,
+    /// `selectAll()` on the value box at the next draw.
+    select_value: bool,
 }
 
 /// What a frame of the dialog came to.
@@ -61,6 +63,7 @@ impl KeyValueDialog {
             cycle_values: String::new(),
             position: None,
             focus_value: false,
+            select_value: false,
         }
     }
 
@@ -73,6 +76,8 @@ impl KeyValueDialog {
     /// Sets the value field.
     pub fn set_value(&mut self, value: &str) {
         self.value = value.to_string();
+        // `setPlainText(value)` then `selectAll()`.
+        self.select_value = true;
     }
 
     /// `setMode`: an unknown mode leaves the current one.
@@ -147,6 +152,8 @@ impl KeyValueDialog {
 
     /// Draws the dialog for one frame.
     pub fn show(&mut self, ctx: &egui::Context) -> DialogOutcome {
+        // `exec()`'d in the original: the window's shortcuts stop behind it.
+        caspar_common::dialog::mark_exec(ctx);
         let mut outcome = DialogOutcome::Open;
         let mut open = true;
         let mut window = egui::Window::new(self.title.clone())
@@ -163,14 +170,17 @@ impl KeyValueDialog {
                 .num_columns(2)
                 .show(ui, |ui| {
                     ui.label("Key");
-                    ui.text_edit_singleline(&mut self.key);
+                    ui.add(caspar_common::text_field::TextField::singleline(
+                        &mut self.key,
+                    ));
                     ui.end_row();
 
                     ui.label("Value");
                     // The .ui sets tabChangesFocus on this field.
                     let value = ui.add(
-                        egui::TextEdit::multiline(&mut self.value)
-                            .lock_focus(false)
+                        caspar_common::text_field::TextField::multiline(&mut self.value)
+                            .tab_changes_focus(true)
+                            .select_all(std::mem::take(&mut self.select_value))
                             .desired_rows(3),
                     );
                     if self.focus_value {
@@ -193,8 +203,10 @@ impl KeyValueDialog {
                     if self.cycle_values_visible() {
                         ui.label("Values");
                         ui.add(
-                            egui::TextEdit::singleline(&mut self.cycle_values)
-                                .hint_text("option1|option2|option3"),
+                            caspar_common::text_field::TextField::singleline(
+                                &mut self.cycle_values,
+                            )
+                            .hint_text("option1|option2|option3"),
                         );
                         ui.end_row();
                     }
@@ -202,8 +214,8 @@ impl KeyValueDialog {
             // "&OK" after a spacer, focusable: as the first auto-default
             // button after the fields it is the default, so Enter in a field
             // presses it; Alt+O too, and Esc rejects.
-            // Enter in the value box is a new line (a QTextEdit eats
-            // Return), not the default button.
+            // A QTextEdit takes Return itself (a new line), so the dialog never
+            // sees it: the value box has already used this frame's Enter.
             if value_focused {
                 ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
             }
@@ -305,6 +317,8 @@ mod tests {
             // keypad-Enter accept (an event filter on textEditValue) is gone.
             assert_eq!(outcome, DialogOutcome::Open, "frame {frame}");
         }
-        assert_eq!(dialog.value(), "x\n");
+        // `setValue` selected all of it (setPlainText, selectAll), so the
+        // new line replaced it, as in the C++.
+        assert_eq!(dialog.value(), "\n");
     }
 }

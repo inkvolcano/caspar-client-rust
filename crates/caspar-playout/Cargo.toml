@@ -12,6 +12,14 @@ caspar-commands = { path = "../caspar-commands" }
 caspar-common = { path = "../caspar-common" }
 qtcompat = { path = "../qtcompat" }
 
+# Shell Command output is fromLocal8Bit: the ANSI code page on Windows.
+[target.'cfg(unix)'.dependencies]
+# poll/FIONREAD on the Shell Command output pipe.
+libc = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Globalization", "Win32_System_Pipes", "Win32_System_Threading"] }
+
 [dev-dependencies]
 proptest = { workspace = true }
 tempfile = { workspace = true }

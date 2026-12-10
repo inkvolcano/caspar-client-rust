@@ -3,6 +3,7 @@
 //!
 //! Source: src/Widgets/LayoutEditorWidget.{h,cpp}, LayoutPresetBar.{h,cpp}.
 
+use caspar_common::cursor::QtCursor;
 use std::collections::BTreeMap;
 
 use egui::Ui;
@@ -308,12 +309,19 @@ impl LayoutEditor {
             for (i, column) in self.columns.iter().enumerate() {
                 // Keyed by the column, not its place, so focus follows a move.
                 let id = egui::Id::unique(("layout-editor-column", &self.key_prefix, column));
-                let response = ui.dnd_drag_source(id, ColumnDrag(i), |ui| {
-                    ui.add(
-                        egui::Button::new(column_display_name(column)).sense(egui::Sense::hover()),
-                    );
-                });
-                let response = response.response;
+                // `QListWidget::startDrag`: the column stays in the list and
+                // its picture follows the cursor where it was grabbed.
+                let response = caspar_common::drag_look::list_drag_source(
+                    ui,
+                    id,
+                    || ColumnDrag(i),
+                    |ui| {
+                        ui.add(
+                            egui::Button::new(column_display_name(column))
+                                .sense(egui::Sense::hover()),
+                        );
+                    },
+                );
                 // The drag handle is read out as the column it carries.
                 response.widget_info(|| {
                     egui::WidgetInfo::labeled(
@@ -328,6 +336,15 @@ impl LayoutEditor {
                     if let Some(step) = nudge_from_keys(ui, true) {
                         column_nudge = Some((column.clone(), step));
                     }
+                }
+                // A QListWidget row keeps the arrow (egui's drag source
+                // shows a hand); a drag over the list moves
+                // (setDefaultDropAction(Qt::MoveAction)).
+                if response.hovered() && !response.dragged() {
+                    QtCursor::Arrow.set(ui.ctx());
+                }
+                if response.dnd_hover_payload::<ColumnDrag>().is_some() {
+                    caspar_common::cursor::drop_here(ui.ctx(), QtCursor::DragMove);
                 }
                 if let Some(payload) = response.dnd_release_payload::<ColumnDrag>() {
                     column_move = Some((payload.0, i));
@@ -491,41 +508,47 @@ fn panel_list(
         ui.set_min_width(120.0);
         ui.vertical(|ui| {
             ui.strong(title);
-            let (_, payload) =
-                ui.dnd_drop_zone::<PanelDrag, _>(egui::Frame::default().inner_margin(4.0), |ui| {
-                    ui.set_min_height(120.0);
-                    for (i, id) in ids.iter().enumerate() {
-                        // Keyed by the panel alone, so focus follows it to
-                        // another list.
-                        let response = ui
-                            .dnd_drag_source(
-                                egui::Id::unique(("layout-editor-panel", salt, id)),
-                                PanelDrag(id.clone()),
-                                |ui| {
-                                    ui.label(catalog.display_name(id));
-                                },
-                            )
-                            .response;
-                        // The drag handle is read out as the panel it carries.
-                        response.widget_info(|| {
-                            egui::WidgetInfo::labeled(
-                                egui::accesskit::Role::ListItem,
-                                true,
-                                catalog.display_name(id),
-                            )
-                        });
-                        movable_entry(ui, &response, i, ids.len(), &keys);
-                        if response.has_focus() {
-                            out.focused = true;
-                            if let Some(step) = nudge_from_keys(ui, false) {
-                                out.nudge = Some((id.clone(), step));
-                            }
-                        }
-                        if let Some(payload) = response.dnd_release_payload::<PanelDrag>() {
-                            out.dropped = Some((payload.0.clone(), i));
+            // A `QListWidget` takes drops without changing colour.
+            let zone = egui::Frame::default().inner_margin(4.0).show(ui, |ui| {
+                ui.set_min_height(120.0);
+                for (i, id) in ids.iter().enumerate() {
+                    // Keyed by the panel alone, so focus follows it to
+                    // another list.
+                    let response = caspar_common::drag_look::list_drag_source(
+                        ui,
+                        egui::Id::unique(("layout-editor-panel", salt, id)),
+                        || PanelDrag(id.clone()),
+                        |ui| {
+                            ui.label(catalog.display_name(id));
+                        },
+                    );
+                    // The drag handle is read out as the panel it carries.
+                    response.widget_info(|| {
+                        egui::WidgetInfo::labeled(
+                            egui::accesskit::Role::ListItem,
+                            true,
+                            catalog.display_name(id),
+                        )
+                    });
+                    if response.hovered() && !response.dragged() {
+                        QtCursor::Arrow.set(ui.ctx());
+                    }
+                    movable_entry(ui, &response, i, ids.len(), &keys);
+                    if response.has_focus() {
+                        out.focused = true;
+                        if let Some(step) = nudge_from_keys(ui, false) {
+                            out.nudge = Some((id.clone(), step));
                         }
                     }
-                });
+                    if let Some(payload) = response.dnd_release_payload::<PanelDrag>() {
+                        out.dropped = Some((payload.0.clone(), i));
+                    }
+                }
+            });
+            let payload = zone.response.dnd_release_payload::<PanelDrag>();
+            if zone.response.dnd_hover_payload::<PanelDrag>().is_some() {
+                caspar_common::cursor::drop_here(ui.ctx(), QtCursor::DragMove);
+            }
             if let (Some(payload), None) = (payload, &out.dropped) {
                 out.dropped = Some((payload.0.clone(), ids.len()));
             }

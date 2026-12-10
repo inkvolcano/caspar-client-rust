@@ -109,9 +109,18 @@ impl PresetDialog {
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
+                    // labelLogo: Preset.png at its own 48x48 (fixed size
+                    // policy), left of Name.
+                    if let Some(texture) = caspar_common::images::texture(ui.ctx(), PRESET_PICTURE)
+                    {
+                        let size = texture.resolution_vec2();
+                        ui.add(egui::Image::new((texture.id(), size)).fit_to_exact_size(size));
+                    }
                     ui.label("Name");
-                    let response =
-                        ui.add(egui::TextEdit::singleline(&mut self.name).desired_width(220.0));
+                    let response = ui.add(
+                        caspar_common::text_field::TextField::singleline(&mut self.name)
+                            .desired_width(220.0),
+                    );
                     if self.name.is_empty() {
                         ui.painter().rect_stroke(
                             response.rect,
@@ -139,6 +148,9 @@ impl PresetDialog {
     }
 }
 
+/// The Save Preset dialog's picture (`labelLogo`).
+pub const PRESET_PICTURE: &str = "Preset.png";
+
 /// Qt's `firebrick`.
 pub const FIREBRICK: egui::Color32 = egui::Color32::from_rgb(178, 34, 34);
 
@@ -159,6 +171,36 @@ mod tests {
             Some(PresetDialogResult::Accepted("Opening".into()))
         );
         assert!(!dialog.is_open());
+    }
+
+    /// Item 362: Preset.png at its own 48x48 left of the name, as
+    /// PresetDialog.ui's labelLogo.
+    #[test]
+    fn the_dialog_shows_the_preset_picture() {
+        let ctx = egui::Context::default();
+        let mut dialog = PresetDialog::new();
+        dialog.open();
+        let mut shown = Vec::new();
+        for _ in 0..2 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let _ = dialog.show(ui.ctx());
+            });
+            output.textures_delta.clear();
+            shown = output
+                .shapes
+                .iter()
+                .filter_map(|c| match &c.shape {
+                    egui::Shape::Rect(r) if r.fill_texture_id() != egui::TextureId::default() => {
+                        Some(r.rect.size())
+                    }
+                    egui::Shape::Mesh(m) if m.texture_id != egui::TextureId::default() => {
+                        Some(m.calc_bounds().size())
+                    }
+                    _ => None,
+                })
+                .collect();
+        }
+        assert_eq!(shown, vec![egui::vec2(48.0, 48.0)]);
     }
 
     #[test]

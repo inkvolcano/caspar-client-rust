@@ -3,6 +3,7 @@
 
 use caspar_common::button_box::{ButtonBoxSpec, ButtonRole, FixedRow, MessageSpec, StandardButton};
 use caspar_common::dialog::{ButtonBox, MessageBox};
+use caspar_common::item_view;
 use chrono::NaiveDateTime;
 use egui::{Color32, Context, RichText, Ui};
 
@@ -127,14 +128,80 @@ fn list_view(
         rect.max - egui::vec2(1.0, 1.0),
     );
     let mut clicked = None;
+    // The tree's one keyboard stop (a QTreeWidget is one widget), single
+    // selection: every key `QTreeView::keyPressEvent` takes, type-ahead on
+    // the first column included (caspar_common::item_view, work item 395).
+    let stop_id = egui::Id::unique(("list-view-keys", salt));
+    let stop = ui.interact(body, stop_id, egui::Sense::FOCUSABLE);
+    stop.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Tree, true, salt));
+    let cfg = item_view::Config::tree(item_view::Mode::Single);
+    // Type-ahead searches the current index's column: the one last clicked
+    // (keyboard moves keep it), the first before any click.
+    let column_id = stop_id.with("column");
+    let search_column: usize = ui.data(|d| d.get_temp(column_id).unwrap_or(0));
+    let mut model = item_view::Rows::list(rows.iter().enumerate().map(|(i, cells)| {
+        (
+            i,
+            cells.get(search_column).copied().unwrap_or("").to_string(),
+        )
+    }));
+    let mut view: item_view::ItemView<usize> = ui.data(|d| d.get_temp(stop_id)).unwrap_or_default();
+    // The dialog owns the current row (`currentItem()`): follow it.
+    if view.current().copied() != selected {
+        match selected {
+            Some(r) if r < rows.len() => {
+                view.set_current(&model, &cfg, &r);
+            }
+            _ => view.clear(),
+        }
+    }
+    let mut moved_to = None;
+    if stop.has_focus() {
+        ui.memory_mut(|m| {
+            m.set_focus_lock_filter(
+                stop_id,
+                egui::EventFilter {
+                    vertical_arrows: true,
+                    horizontal_arrows: true,
+                    ..Default::default()
+                },
+            )
+        });
+        // Focus that came by Tab (not a click) makes the first row current.
+        let had_focus: bool = ui.data(|d| d.get_temp(stop_id.with("had-focus")).unwrap_or(false));
+        let by_mouse = ui.input(|i| i.pointer.any_pressed() || i.pointer.any_released());
+        let heights = vec![ROW_HEIGHT; rows.len()];
+        let (out, shown) = item_view::drive(
+            ui,
+            &mut view,
+            &mut model,
+            &cfg,
+            !had_focus && !by_mouse,
+            &heights,
+            body.height(),
+        );
+        if out.current_changed {
+            moved_to = shown;
+            clicked = view.current().map(|&row| Clicked { row, double: false });
+        }
+    }
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(body).id_salt(salt));
+    // Rows touch, as a QTreeWidget's do; set before the scroll area, which
+    // counts the spacing into each row's height.
+    child.spacing_mut().item_spacing.y = 0.0;
     egui::ScrollArea::vertical()
         .auto_shrink([false, false])
         .max_height(body.height())
-        .show(&mut child, |ui| {
-            // Rows touch, as a QTreeWidget's do.
-            ui.spacing_mut().item_spacing.y = 0.0;
-            for (r, cells) in rows.iter().enumerate() {
+        // Only the rows in view are laid out: Find All over a big show lists
+        // a thousand rows and more, which cost every frame 20 ms while the
+        // window was open (item 289).
+        .show_rows(&mut child, ROW_HEIGHT, rows.len(), |ui, in_view| {
+            for (r, cells) in rows
+                .iter()
+                .enumerate()
+                .skip(in_view.start)
+                .take(in_view.len())
+            {
                 let (row_rect, response) = ui.allocate_exact_size(
                     egui::vec2(body.width(), ROW_HEIGHT),
                     egui::Sense::click(),
@@ -143,11 +210,11 @@ fn list_view(
                     Some(tip) if !tip.is_empty() => response.on_hover_text(*tip),
                     _ => response,
                 };
-                if selected == Some(r) {
+                if view.is_selected(&r) {
                     ui.painter()
                         .rect_filled(row_rect, 0.0, visuals.selection.bg_fill);
                 }
-                let colour = if selected == Some(r) {
+                let colour = if view.is_selected(&r) {
                     visuals.selection.stroke.color
                 } else {
                     text
@@ -172,7 +239,26 @@ fn list_view(
                     );
                     x += w;
                 }
+                if moved_to == Some(r) {
+                    ui.scroll_to_rect(row_rect, None);
+                }
                 if response.clicked() || response.double_clicked() {
+                    stop.request_focus();
+                    let mods = item_view::mods(ui.input(|i| i.modifiers));
+                    if response.clicked() {
+                        view.click(&model, &cfg, Some(&r), mods);
+                        if let Some(p) = response.interact_pointer_pos() {
+                            let mut right = row_rect.left();
+                            let column = widths
+                                .iter()
+                                .position(|w| {
+                                    right += w;
+                                    p.x < right
+                                })
+                                .unwrap_or(widths.len().saturating_sub(1));
+                            ui.data_mut(|d| d.insert_temp(column_id, column));
+                        }
+                    }
                     clicked = Some(Clicked {
                         row: r,
                         double: response.double_clicked(),
@@ -180,6 +266,11 @@ fn list_view(
                 }
             }
         });
+    let focused = stop.has_focus();
+    ui.data_mut(|d| {
+        d.insert_temp(stop_id, view);
+        d.insert_temp(stop_id.with("had-focus"), focused);
+    });
     painter.rect_stroke(rect, 0.0, border, egui::StrokeKind::Inside);
     clicked
 }
@@ -225,8 +316,27 @@ impl Default for FindReplaceWindow {
     }
 }
 
+/// What a frame of [`FindReplaceWindow::ui`] asks the host to do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum FindReplaceClick {
+    /// Nothing.
+    #[default]
+    None,
+    /// Find All was pressed: call [`FindReplace::find_all`] with the
+    /// rundowns the options name.
+    FindAll,
+    /// Replace All was pressed: call [`FindReplace::replace_all`].
+    ReplaceAll,
+    /// Show (or a double click) on a row: bring this rundown and row
+    /// forward.
+    Show(ShowTarget),
+}
+
 impl FindReplaceWindow {
-    /// Draws the window; returns the row Show asks for.
+    /// Draws the window; returns the row Show asks for. The rundowns are
+    /// only read when Find All or Replace All is pressed: a host that would
+    /// have to build them for every frame should use
+    /// [`FindReplaceWindow::ui`] and build them on the click.
     pub fn show(
         &mut self,
         ctx: &Context,
@@ -234,8 +344,27 @@ impl FindReplaceWindow {
         on_screen: Option<usize>,
         events: &mut Vec<OpsEvent>,
     ) -> Option<ShowTarget> {
+        match self.ui(ctx) {
+            FindReplaceClick::None => None,
+            FindReplaceClick::FindAll => {
+                self.model.find_all(rundowns, on_screen);
+                None
+            }
+            FindReplaceClick::ReplaceAll => {
+                self.model.replace_all(rundowns, on_screen, events);
+                None
+            }
+            FindReplaceClick::Show(target) => Some(target),
+        }
+    }
+
+    /// Draws the window; says which button was pressed. The host runs Find
+    /// All and Replace All itself, after this returns, over the rundowns it
+    /// builds then.
+    pub fn ui(&mut self, ctx: &Context) -> FindReplaceClick {
         let mut open = self.open;
         let mut show = None;
+        let mut click = FindReplaceClick::None;
         let mut close = false;
         egui::Window::new("Find and Replace")
             .open(&mut open)
@@ -264,10 +393,10 @@ impl FindReplaceWindow {
                 if r.rejected {
                     close = true;
                 } else if r.clicked == Some(b_replace) {
-                    m.replace_all(rundowns, on_screen, events);
+                    click = FindReplaceClick::ReplaceAll;
                     self.selected = None;
                 } else if r.clicked == Some(b_find) {
-                    m.find_all(rundowns, on_screen);
+                    click = FindReplaceClick::FindAll;
                     self.selected = None;
                 } else if r.clicked == Some(b_show) {
                     show = self.selected.and_then(|i| m.target_of_row(i));
@@ -359,7 +488,10 @@ impl FindReplaceWindow {
             open = false;
         }
         self.open = open;
-        show
+        match show {
+            Some(target) => FindReplaceClick::Show(target),
+            None => click,
+        }
     }
 }
 
@@ -383,6 +515,12 @@ impl Default for ReadinessWindow {
 }
 
 impl ReadinessWindow {
+    /// The id the window's keyboard state is kept under
+    /// (`caspar_common::dialog::window_is_active`).
+    pub fn window_id() -> egui::Id {
+        egui::Id::unique("readiness")
+    }
+
     /// Draws the window; `check_again` is true when the operator pressed
     /// Check Again (the shell then calls `model.run_checks`). Returns the row
     /// Show asks for.
@@ -409,11 +547,12 @@ impl ReadinessWindow {
                     .is_some_and(|r| r.id >= 0);
                 let row = FixedRow::new()
                     .button("Show")
+                    .tooltip("Select the item in the rundown")
                     .button("Check Again")
                     .stretch()
                     .button("Close");
                 let keys =
-                    caspar_common::dialog::window_is_active(ui, egui::Id::unique("readiness"));
+                    caspar_common::dialog::window_is_active(ui, ReadinessWindow::window_id());
                 let r = button_row(ui, "ready-buttons", |ui| {
                     caspar_common::dialog::fixed_row(ui, &row, &|i| i != 0 || can_show, keys, false)
                 });
@@ -532,7 +671,9 @@ impl RundownVersionsWindow {
                 let chosen = self.model.chosen.is_some();
                 let row = FixedRow::new()
                     .button("Open in a New Tab")
+                    .tooltip("Open this version on its own, to look at it or copy items from it. The rundown is not changed.")
                     .button("Put Back...")
+                    .tooltip("Make this version the rundown again. The rundown as it is now is kept as a version first.")
                     .stretch()
                     .button("Open Folder")
                     .button("Close");
@@ -616,5 +757,150 @@ impl RundownVersionsWindow {
         }
         self.open = open;
         folder
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn key(key: egui::Key, modifiers: egui::Modifiers) -> egui::Event {
+        egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        }
+    }
+
+    /// One frame of a 100-row list `height` high with `selected`; the row a
+    /// key or click chose.
+    fn frame(
+        ctx: &egui::Context,
+        selected: Option<usize>,
+        height: f32,
+        events: Vec<egui::Event>,
+    ) -> Option<usize> {
+        let cells: Vec<String> = (0..100).map(|i| format!("row {i}")).collect();
+        let rows: Vec<Vec<&str>> = cells.iter().map(|c| vec![c.as_str()]).collect();
+        let columns = [Column("Item", Col::Stretch, false)];
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(500.0, height + 50.0),
+            )),
+            events,
+            ..Default::default()
+        };
+        let mut chosen = None;
+        let mut output = ctx.run_ui(input, |ui| {
+            chosen =
+                list_view(ui, "fr-list", &columns, &rows, &[], selected, height).map(|c| c.row);
+        });
+        output.textures_delta.clear();
+        chosen
+    }
+
+    /// Typing a name jumps to it, as `QTreeView::keyboardSearch` does: a
+    /// repeated first letter steps through the rows starting with it, more
+    /// letters within 400 ms narrow the search, a pause starts a new one.
+    #[test]
+    fn typing_jumps_to_the_row_that_starts_with_it() {
+        let names = ["Alpha", "Bravo", "Charlie", "bravo2", "Chess"];
+        let rows: Vec<Vec<&str>> = names.iter().map(|c| vec![*c]).collect();
+        let columns = [Column("Item", Col::Stretch, false)];
+        let ctx = egui::Context::default();
+        let mut selected = None;
+        let run = |events: Vec<egui::Event>, time: f64, selected: &mut Option<usize>| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(500.0, 300.0),
+                )),
+                time: Some(time),
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                if let Some(c) = list_view(ui, "fr-list", &columns, &rows, &[], *selected, 200.0) {
+                    *selected = Some(c.row);
+                }
+            });
+            output.textures_delta.clear();
+        };
+        run(Vec::new(), 0.0, &mut selected);
+        ctx.memory_mut(|m| m.request_focus(egui::Id::unique(("list-view-keys", "fr-list"))));
+        // Tab focus: the first row is current.
+        run(Vec::new(), 0.1, &mut selected);
+        assert_eq!(selected, Some(0));
+        let text = |t: &str| egui::Event::Text(t.into());
+        run(vec![text("b")], 1.0, &mut selected);
+        assert_eq!(selected, Some(1));
+        run(vec![text("b")], 1.1, &mut selected);
+        assert_eq!(selected, Some(3), "a repeated letter steps on");
+        run(vec![text("c")], 2.0, &mut selected);
+        assert_eq!(selected, Some(4), "from the row after the current one");
+        run(vec![text("c")], 3.0, &mut selected);
+        run(vec![text("h")], 3.1, &mut selected);
+        run(vec![text("a")], 3.2, &mut selected);
+        assert_eq!(selected, Some(2), "cha");
+    }
+
+    /// Find and Replace's results (and the Readiness and Versions lists)
+    /// take the keys a QTreeWidget does; Page Up/Down move by the list's
+    /// visible height, at two heights.
+    #[test]
+    fn page_keys_move_by_the_visible_height() {
+        let none = egui::Modifiers::NONE;
+        for height in [200.0, 400.0] {
+            let ctx = egui::Context::default();
+            frame(&ctx, None, height, Vec::new());
+            ctx.memory_mut(|m| m.request_focus(egui::Id::unique(("list-view-keys", "fr-list"))));
+            frame(&ctx, None, height, Vec::new());
+            // The body under the header is what scrolls.
+            let viewport = height - HEADER_HEIGHT - 1.0;
+            let page = (viewport.round() / ROW_HEIGHT).floor() as usize;
+            assert_eq!(
+                frame(&ctx, None, height, vec![key(egui::Key::PageDown, none)]),
+                Some(0)
+            );
+            assert_eq!(
+                frame(&ctx, Some(0), height, vec![key(egui::Key::PageDown, none)]),
+                Some(page),
+                "{height}"
+            );
+            assert_eq!(
+                frame(
+                    &ctx,
+                    Some(page),
+                    height,
+                    vec![key(egui::Key::PageDown, egui::Modifiers::SHIFT)]
+                ),
+                Some(2 * page)
+            );
+            let up = 2 * page - (viewport.round() / ROW_HEIGHT).ceil() as usize;
+            assert_eq!(
+                frame(
+                    &ctx,
+                    Some(2 * page),
+                    height,
+                    vec![key(egui::Key::PageUp, none)]
+                ),
+                Some(up)
+            );
+            assert_eq!(
+                frame(&ctx, Some(98), height, vec![key(egui::Key::PageDown, none)]),
+                Some(99)
+            );
+            assert_eq!(
+                frame(&ctx, Some(5), height, vec![key(egui::Key::ArrowDown, none)]),
+                Some(6)
+            );
+            assert_eq!(
+                frame(&ctx, Some(5), height, vec![key(egui::Key::End, none)]),
+                Some(99)
+            );
+        }
     }
 }

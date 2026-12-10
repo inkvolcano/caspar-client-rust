@@ -4,7 +4,7 @@
 //! button calls the method of [`caspar_push::window::PushWindow`] or
 //! [`caspar_push::assignments::AssignmentsDialog`] that the original's button was
 //! connected to; this file only draws.
-
+#![deny(missing_docs)]
 #![cfg_attr(windows, windows_subsystem = "windows")]
 #![forbid(unsafe_code)]
 
@@ -48,7 +48,7 @@ impl App {
         ui.horizontal(|ui| {
             ui.label("Templates folder:");
             let browse_width = 80.0;
-            let edit = egui::TextEdit::singleline(&mut self.window.source)
+            let edit = caspar_common::text_field::TextField::singleline(&mut self.window.source)
                 .hint_text(if cfg!(windows) { r"C:\CasparCG\templates" } else { "/srv/casparcg/templates" })
                 .desired_width(ui.available_width() - browse_width);
             let response = ui.add(edit).on_hover_text(
@@ -56,7 +56,7 @@ impl App {
                  Each subfolder is one pack: point this at ...\\templates, not at ...\\templates\\SEVILLE.",
             );
             // editingFinished: Enter, or leaving the field.
-            if response.lost_focus() {
+            if caspar_common::text_field::editing_finished(&response) {
                 self.window.refresh_packs();
             }
             if ui.button("Browse...").clicked() {
@@ -128,17 +128,22 @@ impl App {
                                 );
                                 let name = ui.add_sized(
                                     [widths[1], height],
-                                    egui::TextEdit::singleline(&mut row.name),
+                                    caspar_common::text_field::TextField::singleline(&mut row.name),
                                 );
                                 let address = ui
                                     .add_sized(
                                         [widths[2], height],
-                                        egui::TextEdit::singleline(&mut row.address),
+                                        caspar_common::text_field::TextField::singleline(
+                                            &mut row.address,
+                                        ),
                                     )
                                     .on_hover_text(TARGETS_TOOLTIP);
                                 let token = ui.add_sized(
                                     [ui.available_width(), height],
-                                    egui::TextEdit::singleline(&mut row.token).background_color(
+                                    caspar_common::text_field::TextField::singleline(
+                                        &mut row.token,
+                                    )
+                                    .background_color(
                                         if selected {
                                             ui.visuals().selection.bg_fill.gamma_multiply(0.3)
                                         } else {
@@ -290,13 +295,13 @@ impl App {
             .stick_to_bottom(true)
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                let mut text = self.window.log_text();
+                // logView->setReadOnly(true): selectable and copyable.
+                let text = self.window.log_text();
                 ui.add_sized(
                     ui.available_size(),
-                    egui::TextEdit::multiline(&mut text)
+                    caspar_common::text_field::TextField::multiline_read_only(&text)
                         .font(egui::TextStyle::Monospace)
                         .desired_width(f32::INFINITY)
-                        .interactive(true)
                         .code_editor(),
                 );
             });
@@ -446,7 +451,7 @@ impl App {
             egui::Modal::new(egui::Id::unique("add_machine")).show(ctx, |ui| {
                 ui.heading("Add machine");
                 ui.label("Machine name, exactly as that computer reports it:");
-                let edit = ui.text_edit_singleline(name);
+                let edit = ui.add(caspar_common::text_field::TextField::singleline(name));
                 if ui.memory(|m| m.focused().is_none()) {
                     edit.request_focus();
                 }

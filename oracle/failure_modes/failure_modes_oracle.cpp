@@ -9,6 +9,8 @@
 //   rundown <file>          RundownTreeWidget::openRundown's read and parseRundownXml
 //   server-config <file>    ServerConfigDialog::load's read and ServerConfigXml::parse
 //   qfile-full <bytes>      QFile on a full disk (/dev/full): what write() and close() say
+//   db-write <file>         Main.cpp's mkpath + loadDatabase + initialize, then a
+//                           settings write read back (item 299: permissions)
 //
 // Every message the client logs is printed as "[L] text"; a qFatal ends the run
 // as it ends the client.
@@ -17,6 +19,7 @@
 #include "ServerConfigXml.h"
 
 #include <QtCore/QCoreApplication>
+#include <QtCore/QDir>
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
 #include <QtSql/QSqlDatabase>
@@ -118,6 +121,20 @@ int main(int argc, char* argv[])
         loadDatabase(path);
         DatabaseManager::getInstance().initialize();
         std::printf("(initialized; Theme is \"%s\")\n",
+                    qPrintable(DatabaseManager::getInstance().getConfigurationByName("Theme").getValue()));
+        return 0;
+    }
+    if (mode == "db-write")
+    {
+        // Main.cpp makes the folder first and does not look at the answer.
+        const bool made = QDir().mkpath(QFileInfo(path).absolutePath());
+        std::printf("(folder %s)\n", made ? "there" : "could not be made");
+        loadDatabase(path);
+        DatabaseManager::getInstance().initialize();
+        std::printf("(initialized; Theme is \"%s\")\n",
+                    qPrintable(DatabaseManager::getInstance().getConfigurationByName("Theme").getValue()));
+        DatabaseManager::getInstance().updateConfiguration(ConfigurationModel(0, "Theme", "Light"));
+        std::printf("(updateConfiguration returned; Theme is \"%s\")\n",
                     qPrintable(DatabaseManager::getInstance().getConfigurationByName("Theme").getValue()));
         return 0;
     }

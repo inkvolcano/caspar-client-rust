@@ -124,6 +124,22 @@ impl Prompt {
         }
     }
 
+    /// A box with OK and the client's `Attention.png` (`setIconPixmap`).
+    pub fn attention(title: &str, text: impl Into<String>) -> Self {
+        Prompt {
+            icon: Icon::Attention,
+            ..Self::info(title, text)
+        }
+    }
+
+    /// A box with OK and the client's `Information.png` (`setIconPixmap`).
+    pub fn information_picture(title: &str, text: impl Into<String>) -> Self {
+        Prompt {
+            icon: Icon::InformationPicture,
+            ..Self::info(title, text)
+        }
+    }
+
     /// A Yes/No question.
     pub fn question(title: &str, text: impl Into<String>) -> Self {
         Prompt {
@@ -216,7 +232,7 @@ fn input_dialog(
         ui.label(RichText::new(title).strong());
         ui.add_space(6.0);
         ui.label(label);
-        let edit = ui.text_edit_singleline(text);
+        let edit = ui.add(caspar_common::text_field::TextField::singleline(text));
         if ui.memory(|m| m.focused().is_none()) {
             edit.request_focus();
         }

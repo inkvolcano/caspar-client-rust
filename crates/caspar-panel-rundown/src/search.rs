@@ -1,17 +1,19 @@
 //! The search bar over every open rundown (`RundownWidget::searchTextChanged`,
 //! `searchNext`, `searchPrev`).
 
-use qtcompat::string::contains_case_insensitive;
+use qtcompat::string::CaseInsensitiveNeedle;
 
-use crate::model::{ItemId, Pane, RundownItem};
+use crate::model::{ItemId, Pane, RundownItem, TabId};
 
 /// A row that matches, and where it is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SearchHit {
     /// The pane.
     pub pane: usize,
-    /// The tab's index in the pane.
-    pub tab_index: usize,
+    /// The tab, by id: an index would name another rundown once a tab
+    /// before it closes or moves (the original keeps the tab's pointer and
+    /// checks it is still in the pane).
+    pub tab: TabId,
     /// The row.
     pub item: ItemId,
 }
@@ -24,32 +26,32 @@ pub fn find(panes: &[Pane], text: &str) -> Vec<SearchHit> {
     if text.is_empty() {
         return hits;
     }
-    let needle = text;
+    // Folded once for the whole walk: a keystroke looks at every row of
+    // every tab (20,000 in the stress show).
+    let needle = CaseInsensitiveNeedle::new(text);
 
     fn collect(
         items: &[RundownItem],
-        needle: &str,
+        needle: &CaseInsensitiveNeedle,
         pane: usize,
-        tab_index: usize,
+        tab: TabId,
         out: &mut Vec<SearchHit>,
     ) {
         for item in items {
-            if contains_case_insensitive(&item.label, needle)
-                || contains_case_insensitive(&item.name, needle)
-            {
+            if needle.is_in(&item.label) || needle.is_in(&item.name) {
                 out.push(SearchHit {
                     pane,
-                    tab_index,
+                    tab,
                     item: item.id,
                 });
             }
-            collect(item.children(), needle, pane, tab_index, out);
+            collect(item.children(), needle, pane, tab, out);
         }
     }
 
     for (pane_index, pane) in panes.iter().enumerate() {
-        for (tab_index, tab) in pane.tabs.iter().enumerate() {
-            collect(&tab.items, needle, pane_index, tab_index, &mut hits);
+        for tab in &pane.tabs {
+            collect(&tab.items, &needle, pane_index, tab.id, &mut hits);
         }
     }
     hits
@@ -64,11 +66,15 @@ pub struct SearchState {
     pub hits: Vec<SearchHit>,
     /// The match landed on.
     pub current: Option<usize>,
+    /// How many panes there were at the last search: opening or closing
+    /// the split searches again (`splitView`, `closeSplitView`).
+    pub panes: usize,
 }
 
 impl SearchState {
     /// The text changed: search again and land on the first hit.
     pub fn update(&mut self, panes: &[Pane]) -> Option<SearchHit> {
+        self.panes = panes.len();
         self.hits = find(panes, &self.text);
         self.current = if self.hits.is_empty() { None } else { Some(0) };
         self.current.map(|i| self.hits[i])
@@ -94,6 +100,16 @@ impl SearchState {
         let i = self.current.map_or(n - 1, |c| (c + n - 1) % n);
         self.current = Some(i);
         Some(self.hits[i])
+    }
+
+    /// The split opened or closed since the last search while the field
+    /// holds text: search again, as the original's `splitView` and
+    /// `closeSplitView` do, and land on the first hit. `None` otherwise.
+    pub fn panes_changed(&mut self, panes: &[Pane]) -> Option<Option<SearchHit>> {
+        if self.text.is_empty() || self.panes == panes.len() {
+            return None;
+        }
+        Some(self.update(panes))
     }
 
     /// Escape: empty the field and forget the hits.

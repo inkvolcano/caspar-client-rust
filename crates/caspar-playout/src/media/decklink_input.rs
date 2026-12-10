@@ -96,7 +96,7 @@ impl DeckLinkInput {
     /// `executePlay`.
     pub fn execute_play(&mut self, ctx: &Context) -> Vec<Effect> {
         let c = &self.command;
-        let content = if self.state.loaded {
+        let content = if self.state.loaded_on(c.channel) {
             layer::play_loaded(c.channel, c.videolayer)
         } else {
             amcp::play_device_input(c.channel, c.videolayer, c.device, &c.format)
@@ -118,7 +118,7 @@ impl DeckLinkInput {
             c.device,
             &c.format,
         )]);
-        self.state.loaded();
+        self.state.loaded(self.command.channel);
         out
     }
 

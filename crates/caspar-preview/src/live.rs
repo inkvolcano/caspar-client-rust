@@ -6,6 +6,10 @@
 //! handed the port to libVLC; here a [`MediaBackend`] plays it (FFmpeg, see
 //! the README).
 
+// difference: preview/ffmpeg-child-process
+// "Setting VLC_PLUGIN_PATH to: %s" (macOS, LiveWidget.cpp) is never written:
+// there is no libVLC whose plugins need finding.
+
 use crate::media::{AudioTrack, MediaBackend, StreamOptions, StreamPlayer};
 use crate::services::{global, is_panel_collapsed, set_panel_collapsed, Services};
 use crate::widgets::{self, VideoSurface};
@@ -224,6 +228,11 @@ impl LivePanel {
             network_cache_ms: settings.get("NetworkCache"),
             no_audio: settings.get("DisableAudioInStream") == "true",
             muted: self.muted,
+            height_hint: if self.window_mode {
+                0
+            } else {
+                global::STREAM_COMPACT_HEIGHT as u32
+            },
         };
         // Listening first, then asking: nothing of the stream's start is lost.
         self.player = Some(self.media.open_stream(&options));
@@ -392,7 +401,9 @@ impl LivePanel {
         // `#tabWidgetLive QTabBar::tab` is transparent, selected or not.
         TabBar::new(&["Live".to_string()], 0)
             .plain_selected()
+            .live_button()
             .show(ui, |ui| {
+                caspar_common::panel_layout_menu::ui::entries(ui, "Live");
                 ui.menu_button("Connect to", |ui| {
                     for entry in &entries {
                         if ui.button(&entry.label).clicked() {
@@ -626,7 +637,8 @@ mod tests {
                 log_level: "2".into(),
                 network_cache_ms: "300".into(),
                 no_audio: true,
-                muted: true
+                muted: true,
+                height_hint: 162,
             }
         );
         let sent = mocks.devices.take_sent();

@@ -21,7 +21,7 @@ use caspar_rundown::autoloop::{AutoLoop, AutoLoopCountdown, AutoLoopTick};
 
 use crate::env::Env;
 use crate::item::{Outside, PlayItem};
-use crate::osc::{MovieOsc, MovieOscUpdate};
+use crate::osc::{MovieOsc, MovieOscUpdate, RecorderOsc, RecorderOscMessage, RecorderOscUpdate};
 use crate::timers::{Pass, SchedulerId, TimerKind, TimerQueue};
 
 /// What the item that fired autoplay writes to its own flags once the
@@ -60,38 +60,128 @@ pub enum AfterAutoPlay {
 pub enum Output<K> {
     /// One AMCP command for one server. `device` is the server's name; it
     /// was connected when the item decided to send.
-    Send { device: String, command: String },
+    Send {
+        /// The server's name, as `model.getDeviceName()` gives it.
+        device: String,
+        /// The AMCP command line, without its line end.
+        command: String,
+    },
     /// `fireAutoPlayRundownItemEvent(item)`: the rundown moves on. Once the
     /// rundown has acted on it, pass `then` to [`Engine::after_auto_play`].
-    AutoPlay { item: K, then: AfterAutoPlay },
+    AutoPlay {
+        /// The item that fired the event.
+        item: K,
+        /// What the item writes to its flags afterwards.
+        then: AfterAutoPlay,
+    },
     /// A group's Auto-Loop ran out: `ExecuteRundownItemEvent(Play, item)`.
-    GroupPlay { item: K },
+    GroupPlay {
+        /// The group to play again.
+        item: K,
+    },
     /// `setUsed(true)` on the row.
-    MarkUsed { item: K },
+    MarkUsed {
+        /// The row to mark.
+        item: K,
+    },
     /// `AutoLoopCountdownEvent` for the Activity panel.
     AutoLoopCountdown(AutoLoopCountdown),
+    /// `DurationChangedEvent` for the Duration (iNews) panel, in
+    /// milliseconds; 0 resets it. A group sends it on Play, Stop and clears.
+    DurationChanged {
+        /// Duration, in milliseconds.
+        duration: i32,
+    },
     /// The still's progress bar: started for so many milliseconds, or
     /// stopped.
-    Progress { item: K, duration_ms: Option<i32> },
+    Progress {
+        /// The still's row.
+        item: K,
+        /// How long the bar runs, or `None` to stop it.
+        duration_ms: Option<i32>,
+    },
     /// A movie reported its position (`PlaybackProgressEvent`).
-    MovieProgress { item: K, update: MovieOscUpdate },
+    MovieProgress {
+        /// The movie's row.
+        item: K,
+        /// The position as the row shows it.
+        update: MovieOscUpdate,
+    },
+    /// An audio row's set of OSC values was complete
+    /// (`RundownAudioWidget::fireProgressEvent`): the Activity panel's
+    /// `PlaybackProgressEvent`, and the live run sheet's clip time
+    /// (`clipTime`), which counts only while the row plays. `playing` and
+    /// `paused` are the row's own state, not the server's.
+    AudioProgress {
+        /// The audio row.
+        item: K,
+        /// The position as the row shows it.
+        update: MovieOscUpdate,
+        /// Whether the row plays.
+        playing: bool,
+        /// Whether the row is paused.
+        paused: bool,
+    },
+    /// A File Recorder row's set of OSC values was complete
+    /// (`RundownFileRecorderWidget::updateOscWidget`): the row's time and
+    /// the Activity panel's `PlaybackProgressEvent`.
+    RecorderProgress {
+        /// The File Recorder row.
+        item: K,
+        /// The recording time as the row shows it.
+        update: RecorderOscUpdate,
+    },
+    /// A File Recorder row started or stopped recording: its time turns
+    /// red or back (`widgetOscTime->setRecording`).
+    Recording {
+        /// The File Recorder row.
+        item: K,
+        /// `true` when it started recording.
+        on: bool,
+    },
     /// `RundownMovieWidget::setFrozen`: the clip's time stood still while
     /// it played (`on`), or moved again or stopped (`!on`). `device` and
     /// `channel` are the item's server and effective channel.
     Frozen {
+        /// The movie's row.
         item: K,
+        /// The server the item plays on.
         device: String,
+        /// The item's effective channel.
         channel: i32,
+        /// `true` when the time stopped moving, `false` when it moved again.
         on: bool,
     },
     /// What a control item asks for besides AMCP: GPO, OSC, HTTP, a
     /// program, a key press.
-    Control { item: K, effect: ControlEffect },
+    Control {
+        /// The control item's row.
+        item: K,
+        /// What to do outside the servers.
+        effect: ControlEffect,
+    },
     /// A timer of this item panicked. Nothing it decided was sent, the item
     /// was dropped with all its timers (it starts fresh the next time it is
     /// executed), and the rest of the rundown's timers carry on. The panic
     /// is in the client log. The original would have crashed.
-    TimerFailed { item: K, message: String },
+    TimerFailed {
+        /// The item whose timer panicked.
+        item: K,
+        /// The panic's message.
+        message: String,
+    },
+    /// `EventManager::fireChannelClearedEvent` from a Clear Output item:
+    /// this engine's own Auto-Loops there are stopped already; the caller
+    /// passes it to the other rundowns, the Shotbox and the Activity panel.
+    /// `device` is the item's server.
+    ChannelCleared {
+        /// The Clear Output item's server.
+        device: String,
+        /// The channel cleared.
+        channel: i32,
+        /// The layer cleared, or -1 for the whole channel.
+        videolayer: i32,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -101,12 +191,33 @@ struct Slot {
     device: String,
     auto_loop: AutoLoop,
     osc: MovieOsc,
+    /// A File Recorder row's `OscFileModel`.
+    recorder: RecorderOsc,
     frozen: FrozenWatch,
     /// A movie's current run: its `Movie::runs` count and when it started.
     run: Option<MovieRun>,
     /// The last time message came while the layer named another file, so
     /// a set it completes mixes that file's time with this one's name.
     foreign_time: bool,
+    /// A playing movie's Loop as the row last told the server (by its PLAY
+    /// or a `CALL ... LOOP`): what a switched Loop is noticed against. Kept
+    /// apart from the item's command, which every refresh replaces. `None`
+    /// while the movie is not playing.
+    loop_seen: Option<bool>,
+}
+
+/// The Loop a playing movie last told the server (noted from its command
+/// the first time it is asked); `None`, and forgotten, while it does not play.
+fn seen_loop(slot: &mut Slot) -> Option<bool> {
+    match &slot.item {
+        PlayItem::Movie(movie) if movie.state.playing => {
+            Some(*slot.loop_seen.get_or_insert(movie.command.looping))
+        }
+        _ => {
+            slot.loop_seen = None;
+            None
+        }
+    }
 }
 
 /// When a movie's run started, so that reports of an earlier run of the
@@ -144,11 +255,17 @@ impl Default for FrozenWatch {
     }
 }
 
+/// Every executed item of one rundown with its timers and auto-loops: the
+/// rundown's item widgets with their `ItemScheduler`s and
+/// `AutoLoopController`s, keyed by the caller's row key `K`. See the module
+/// documentation.
 #[derive(Debug, Clone)]
 pub struct Engine<K> {
     slots: BTreeMap<K, Slot>,
     timers: TimerQueue<K>,
     shell_running: BTreeSet<K>,
+    /// Off only in the timeline oracle: see [`Engine::without_earlier_run_guard`].
+    earlier_run_guard: bool,
 }
 
 impl<K> Default for Engine<K> {
@@ -157,13 +274,25 @@ impl<K> Default for Engine<K> {
             slots: BTreeMap::new(),
             timers: TimerQueue::default(),
             shell_running: BTreeSet::new(),
+            earlier_run_guard: true,
         }
     }
 }
 
 impl<K: Copy + Ord> Engine<K> {
+    /// An engine with no items and no timers.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Acts on every complete OSC set as the original does, including sets
+    /// of an earlier run of the same file (issue #194). For the timeline
+    /// oracle only: a case that parts from the original must match it
+    /// exactly with the guard off, so that only that deliberate difference
+    /// is excused.
+    #[doc(hidden)]
+    pub fn without_earlier_run_guard(&mut self) {
+        self.earlier_run_guard = false;
     }
 
     /// The item as it stands, if it has been executed or set.
@@ -171,10 +300,13 @@ impl<K: Copy + Ord> Engine<K> {
         self.slots.get(&key).map(|slot| &slot.item)
     }
 
+    /// Whether the row has been executed or set, so the engine holds an
+    /// item for it.
     pub fn contains(&self, key: K) -> bool {
         self.slots.contains_key(&key)
     }
 
+    /// The rows the engine holds items for, in key order.
     pub fn keys(&self) -> impl Iterator<Item = K> + '_ {
         self.slots.keys().copied()
     }
@@ -195,9 +327,11 @@ impl<K: Copy + Ord> Engine<K> {
                         device: device.to_string(),
                         auto_loop: AutoLoop::new(),
                         osc: MovieOsc::default(),
+                        recorder: RecorderOsc::default(),
                         run: None,
                         foreign_time: false,
                         frozen: FrozenWatch::default(),
+                        loop_seen: None,
                     },
                 );
             }
@@ -527,28 +661,85 @@ impl<K: Copy + Ord> Engine<K> {
         now_ms: u64,
     ) -> Vec<Output<K>> {
         let mut out = Vec::new();
-        self.with_item(key, env, now_ms, &mut out, |item, ctx, _| match item {
+        self.with_item(key, env, now_ms, &mut out, |item, _, _| match item {
             PlayItem::Movie(movie) => Some(movie.set_auto_loop(auto_loop)),
             PlayItem::Still(still) => Some(still.set_auto_loop(auto_loop)),
             PlayItem::Template(template) => Some(template.set_auto_loop(auto_loop)),
-            PlayItem::Group(group) => {
-                group.auto_loop = auto_loop;
-                if auto_loop {
-                    // The same arming as a Play, without the used mark.
-                    Some(
-                        group
-                            .execute(PlayoutType::Play, ctx)
-                            .into_iter()
-                            .filter(|effect| matches!(effect, Effect::AutoLoopRestart { .. }))
-                            .collect(),
-                    )
-                } else {
-                    Some(vec![Effect::AutoLoopStop])
-                }
-            }
+            // autoLoopChanged: the countdown restarts even on a disabled
+            // group; its firePlay gate stops it.
+            PlayItem::Group(group) => Some(group.auto_loop_changed(auto_loop)),
             _ => None,
         });
         out
+    }
+
+    /// The Loop a playing movie row last told the server, noted the first
+    /// time it is asked while the movie plays; `None` for a row that is not
+    /// a playing movie. What [`Engine::loop_changed`] is called against.
+    pub fn movie_loop_seen(&mut self, key: K) -> Option<bool> {
+        let slot = self.slots.get_mut(&key)?;
+        seen_loop(slot)
+    }
+
+    /// [`Engine::movie_loop_seen`] of every playing movie row.
+    pub fn playing_movie_loops(&mut self) -> Vec<(K, bool)> {
+        self.slots
+            .iter_mut()
+            .filter_map(|(key, slot)| seen_loop(slot).map(|seen| (*key, seen)))
+            .collect()
+    }
+
+    /// `loopChanged` on a movie row (`RundownMovieWidget::loopChanged`): the
+    /// row's Loop was switched (Inspector, Paste Item Properties, a linked
+    /// clone's sync), and while the clip plays `CALL <channel>-<layer> LOOP`
+    /// tells the row's server at once, so a clip whose loop is turned off
+    /// runs out. `device` and `fresh` are the row as it is now (its server,
+    /// channel and layer, as the widget reads them from its model and
+    /// command).
+    pub fn loop_changed(
+        &mut self,
+        key: K,
+        device: &str,
+        fresh: PlayItem,
+        env: &dyn Env,
+        now_ms: u64,
+    ) -> Vec<Output<K>> {
+        let PlayItem::Movie(new) = &fresh else {
+            return Vec::new();
+        };
+        let looping = new.command.looping;
+        self.set_item(key, device, fresh);
+        if let Some(slot) = self.slots.get_mut(&key) {
+            slot.loop_seen = Some(looping);
+        }
+        let mut out = Vec::new();
+        self.with_item(key, env, now_ms, &mut out, |item, ctx, _| match item {
+            PlayItem::Movie(movie) => Some(movie.set_looping(looping, ctx)),
+            _ => None,
+        });
+        out
+    }
+
+    /// The row's clip and Loop as its command has them now (the Inspector's
+    /// Target and Loop box). The clip is what its OSC is matched with
+    /// (`nameSubscriptionReceived` compares with `model.getName()`); the
+    /// Loop is what is noted as told when OSC turns the row playing, so
+    /// that a Loop switched while the row was idle sends nothing later (the
+    /// widget sends `CALL ... LOOP` only from the setter, and only while it
+    /// plays). Call it after the player's Loop check, which sends a switch
+    /// made while the row plays. The rest of the engine's copy is refreshed
+    /// where the row is acted on.
+    pub fn set_movie_name_and_loop(&mut self, key: K, name: &str, looping: bool) {
+        if let Some(Slot {
+            item: PlayItem::Movie(movie),
+            ..
+        }) = self.slots.get_mut(&key)
+        {
+            if movie.command.video_name != name {
+                movie.command.video_name = name.to_string();
+            }
+            movie.command.looping = looping;
+        }
     }
 
     /// `autoLoopDelayChanged`: the item's `AutoLoopController` takes the new
@@ -573,6 +764,42 @@ impl<K: Copy + Ord> Engine<K> {
             PlayItem::Group(group) => Some(group.disabled_changed(disabled)),
             _ => None,
         });
+        out
+    }
+
+    /// `setRundownDisabled(disabled)` on a row's widget (its command's
+    /// `disabledChanged`): a disabled movie, still, template or group stops
+    /// its Auto-Loop. A group also takes the flag for its loop's gate.
+    pub fn disabled_changed(
+        &mut self,
+        key: K,
+        disabled: bool,
+        env: &dyn Env,
+        now_ms: u64,
+    ) -> Vec<Output<K>> {
+        let is_group = matches!(
+            self.slots.get(&key),
+            Some(Slot {
+                item: PlayItem::Group(_),
+                ..
+            })
+        );
+        if is_group {
+            return self.group_disabled(key, disabled, env, now_ms);
+        }
+        let mut out = Vec::new();
+        if disabled {
+            self.stop_auto_loop(key, &mut out);
+        }
+        out
+    }
+
+    /// `autoLoopController.stop()` on one item, as a disabled group's
+    /// cascade does to its rows (`setRundownDisabled(true)`) without
+    /// touching their own flag.
+    pub fn stop_item_auto_loop(&mut self, key: K) -> Vec<Output<K>> {
+        let mut out = Vec::new();
+        self.stop_auto_loop(key, &mut out);
         out
     }
 
@@ -606,6 +833,25 @@ impl<K: Copy + Ord> Engine<K> {
         now_ms: u64,
     ) -> Vec<Output<K>> {
         let mut out = Vec::new();
+        if let Some(Slot {
+            item: PlayItem::Audio(audio),
+            osc,
+            ..
+        }) = self.slots.get_mut(&key)
+        {
+            // `RundownAudioWidget`: the same set as a movie's (time, frame
+            // rate and this file's name; `fireProgressEvent` clears all but
+            // the clip), with no autoplay, no freeze check and no run.
+            if let Some(update) = osc.receive(message, &audio.command.audio_name) {
+                out.push(Output::AudioProgress {
+                    item: key,
+                    update,
+                    playing: audio.state.playing,
+                    paused: audio.state.paused,
+                });
+            }
+            return out;
+        }
         let Some(Slot {
             item: PlayItem::Movie(movie),
             device,
@@ -692,12 +938,13 @@ impl<K: Copy + Ord> Engine<K> {
         // Seek counts frames of the channel's format (25 a second on
         // 1080i50), but OSC `framerate` is the field rate on an interlaced
         // channel (50), so the channel's frame rate from its format is
-        // used, and the OSC rate only when the format gives none.
+        // used (`Env::seek_fps`; 30000/1001 on 1080i5994, whose Format
+        // row says 59.94), and the OSC rate only when the format gives none.
         let played = if update.total_clip > 0.0 {
             update.elapsed
         } else {
             let format_fps = env
-                .channel_fps(device)
+                .seek_fps(device)
                 .and_then(|rates| {
                     let index = usize::try_from(movie.command.channel)
                         .ok()?
@@ -717,7 +964,8 @@ impl<K: Copy + Ord> Engine<K> {
         // it as this file's start, and so does the port, so that a clip that
         // follows a longer one on its layer reports its start in the same
         // batch as in the original.
-        let this_run = *foreign_time
+        let this_run = !self.earlier_run_guard
+            || *foreign_time
             || run.is_none_or(|run| {
                 crate::osc::from_this_run(played, now_ms.saturating_sub(run.started_ms))
             });
@@ -753,6 +1001,25 @@ impl<K: Copy + Ord> Engine<K> {
         movie.state.playing = true;
         out.push(Output::MovieProgress { item: key, update });
         out
+    }
+
+    /// What a File Recorder row's server said on its output's OSC
+    /// (`frameSubscriptionReceived`, `fpsSubscriptionReceived`,
+    /// `pathSubscriptionReceived`). A complete set is reported once and
+    /// cleared. Other rows ignore it.
+    pub fn recorder_osc(&mut self, key: K, message: RecorderOscMessage) -> Vec<Output<K>> {
+        let Some(Slot {
+            item: PlayItem::FileRecorder(recorder),
+            recorder: osc,
+            ..
+        }) = self.slots.get_mut(&key)
+        else {
+            return Vec::new();
+        };
+        osc.receive(message, &recorder.command.output)
+            .map(|update| Output::RecorderProgress { item: key, update })
+            .into_iter()
+            .collect()
     }
 
     /// The program a shell command item started is running, or has ended.
@@ -809,9 +1076,13 @@ impl<K: Copy + Ord> Engine<K> {
             shell_running: self.shell_running.contains(&key),
         };
         let is_group = matches!(slot.item, PlayItem::Group(_));
+        let was_recording = recording(&slot.item);
         let Some(effects) = act(&mut slot.item, &ctx, &outside) else {
             return;
         };
+        if let Some(on) = recording(&slot.item).filter(|on| Some(*on) != was_recording) {
+            out.push(Output::Recording { item: key, on });
+        }
         if let PlayItem::Movie(movie) = &slot.item {
             if movie.runs > 0 && slot.run.map(|run| run.count) != Some(movie.runs) {
                 // A new run: sets that say the clip has played longer than
@@ -918,6 +1189,7 @@ impl<K: Copy + Ord> Engine<K> {
                 item: key,
                 duration_ms: None,
             }),
+            Effect::DurationChanged { duration } => out.push(Output::DurationChanged { duration }),
             Effect::Control(ControlEffect::StopAllAutoLoops) => {
                 // The event reaches every item of every rundown; this
                 // engine's own are stopped here, and the output lets the
@@ -928,7 +1200,31 @@ impl<K: Copy + Ord> Engine<K> {
                     effect: ControlEffect::StopAllAutoLoops,
                 });
             }
+            Effect::Control(ControlEffect::ChannelCleared {
+                channel,
+                videolayer,
+            }) => {
+                // Every item of every rundown hears it; this engine's own
+                // stop here, the output reaches the rest.
+                let Some(device) = self.slots.get(&key).map(|slot| slot.device.clone()) else {
+                    return;
+                };
+                out.extend(self.channel_cleared(&device, channel, videolayer));
+                out.push(Output::ChannelCleared {
+                    device,
+                    channel,
+                    videolayer,
+                });
+            }
             Effect::Control(effect) => out.push(Output::Control { item: key, effect }),
         }
+    }
+}
+
+/// A File Recorder's recording flag; `None` for other items.
+fn recording(item: &PlayItem) -> Option<bool> {
+    match item {
+        PlayItem::FileRecorder(recorder) => Some(recorder.recording),
+        _ => None,
     }
 }

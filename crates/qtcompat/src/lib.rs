@@ -21,15 +21,26 @@ use std::cmp::Ordering;
 
 pub mod case;
 pub mod color;
+pub mod dir;
+pub mod edit_menu;
+pub mod file;
 pub mod file_info;
+pub mod hash;
+pub mod io;
 pub mod ip;
+pub mod key_bindings;
+pub mod line_control;
 #[cfg(feature = "net")]
 pub mod net;
 pub mod percent;
+pub mod proxy;
 pub mod qchar;
 mod qchar_tables;
 pub mod size;
+pub mod socket;
 pub mod string;
+pub mod text_boundary;
+pub mod text_control;
 #[cfg(feature = "url")]
 pub mod url;
 pub mod utf8;
@@ -316,6 +327,58 @@ pub fn to_long_long(text: &str) -> Option<i64> {
 /// C `isspace` in the C locale: the whitespace `QString::toInt` skips.
 fn is_c_space(c: char) -> bool {
     matches!(c, ' ' | '\t' | '\n' | '\x0b' | '\x0c' | '\r')
+}
+
+/// `QString::toLongLong(&ok, base)` for bases 2 to 36: surrounding ASCII
+/// whitespace and a sign allowed, and for base 16 a `0x`/`0X` prefix after the
+/// sign (`"-0x10"` is -16), nothing else. Text ends at a NUL as in
+/// [`to_long_long`]. Checked against Qt 6.4 by `oracle/qtcompat`.
+pub fn to_long_long_base(text: &str, base: u32) -> Option<i64> {
+    if !(2..=36).contains(&base) {
+        return None;
+    }
+    let text = text.split('\0').next().unwrap_or("");
+    let trimmed = text.trim_matches(is_c_space);
+    let (negative, body) = match trimmed.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, trimmed.strip_prefix('+').unwrap_or(trimmed)),
+    };
+    let body = if base == 16 {
+        body.strip_prefix("0x")
+            .or_else(|| body.strip_prefix("0X"))
+            .unwrap_or(body)
+    } else {
+        body
+    };
+    if body.is_empty() || !body.chars().all(|c| c.is_digit(base)) {
+        return None;
+    }
+    let magnitude = u64::from_str_radix(body, base).ok()?;
+    if negative {
+        if magnitude == 1 << 63 {
+            Some(i64::MIN)
+        } else {
+            i64::try_from(magnitude).ok().map(|v| -v)
+        }
+    } else {
+        i64::try_from(magnitude).ok()
+    }
+}
+
+/// `QString::toInt(&ok, base)`: [`to_long_long_base`] that fits an `int`.
+pub fn to_int_base(text: &str, base: u32) -> Option<i32> {
+    to_long_long_base(text, base).and_then(|v| i32::try_from(v).ok())
+}
+
+/// `qBound(min, value, max)`: `qMax(min, qMin(max, value))`, so `min` wins
+/// when the range is empty.
+pub fn q_bound<T: PartialOrd + Copy>(min: T, value: T, max: T) -> T {
+    let inner = if max < value { max } else { value };
+    if min > inner {
+        min
+    } else {
+        inner
+    }
 }
 
 /// `QString::toInt(&ok)` in base 10.

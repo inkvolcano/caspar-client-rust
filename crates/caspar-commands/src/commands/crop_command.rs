@@ -136,15 +136,12 @@ impl CropCommand {
     }
 
     pub(crate) fn write_own(&self, writer: &mut XmlWriter) {
-        writer.write_text_element("left", &qt::number_f32(self.left));
-        writer.write_text_element("top", &qt::number_f32(self.top));
-        writer.write_text_element("right", &qt::number_f32(self.right));
-        writer.write_text_element("bottom", &qt::number_f32(self.bottom));
-        writer.write_text_element(
-            "transitionDuration",
-            &qt::number_i32(self.transition_duration),
-        );
+        writer.write_text_element("left", &qtcompat::fmt_g(f64::from(self.left)));
+        writer.write_text_element("top", &qtcompat::fmt_g(f64::from(self.top)));
+        writer.write_text_element("right", &qtcompat::fmt_g(f64::from(self.right)));
+        writer.write_text_element("bottom", &qtcompat::fmt_g(f64::from(self.bottom)));
+        writer.write_text_element("transitionDuration", &self.transition_duration.to_string());
         writer.write_text_element("tween", &self.tween);
-        writer.write_text_element("defer", qt::bool_text(self.defer));
+        writer.write_text_element("defer", text::bool_text(self.defer));
     }
 }
