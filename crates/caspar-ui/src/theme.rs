@@ -615,13 +615,40 @@ pub fn font_size(value: &str) -> f32 {
     }
 }
 
-/// Whether glyph outlines are hinted (snapped to the pixel grid), as Qt
-/// draws them where the client runs: hinted on Windows (Qt 6.5's GDI engine)
-/// and on Linux desktops (fontconfig's default `hintslight`), unhinted on
-/// macOS (Core Text never hints). Measured against Qt glyph by glyph in
-/// `docs/visual/text.md`; egui's other text options (hinting target,
-/// sub-pixel binning) are closest to Qt at their defaults.
+/// Whether glyph outlines are hinted (snapped to the pixel grid) when no
+/// screen is scaled, as Qt draws them where the client runs: hinted on
+/// Windows (Qt 6.5's GDI engine) and on Linux desktops (fontconfig's default
+/// `hintslight`), unhinted on macOS (Core Text never hints). Measured against
+/// Qt glyph by glyph in `docs/visual/text.md`; egui's other text options
+/// (hinting target, sub-pixel binning) are closest to Qt at their defaults.
+/// With a scaled screen, [`font_hinting`] decides.
 pub const FONT_HINTING: bool = !cfg!(target_os = "macos");
+
+/// Whether glyphs are hinted, as Qt 6.5 draws them (measured glyph by glyph
+/// in `docs/visual/text.md` at 100 %, 150 % and 250 %):
+///
+/// - `high_dpi`: `QHighDpiScaling::isActive()`, true as soon as any screen's
+///   scale factor is not 1 (with Qt 6's `PassThrough` rounding, 125 % counts),
+///   for every window, also one on a 100 % screen;
+/// - Linux: fontconfig's hint style is replaced by none while high DPI
+///   scaling is active (`defaultHintStyleFromMatch`), so unhinted then;
+/// - Windows: hinted at every scale. Qt leaves GDI for DirectWrite once high
+///   DPI scaling is active, in a "natural" rendering mode, but DirectWrite
+///   still grid-fits Open Sans vertically (its `gasp` table asks for it at
+///   every size), which is what egui's hinting does: hinted egui measures
+///   closer to Qt on Windows at 150 % and 250 % too;
+/// - macOS: never.
+pub fn font_hinting(high_dpi: bool) -> bool {
+    FONT_HINTING && (cfg!(windows) || !high_dpi)
+}
+
+/// Sets egui's hinting to [`font_hinting`] if it is not that already
+/// (changing it clears the glyph cache, so only on a change).
+pub fn set_font_hinting(ctx: &egui::Context, hinted: bool) {
+    if ctx.global_style().visuals.text_options.font_hinting != hinted {
+        ctx.all_styles_mut(|style| style.visuals.text_options.font_hinting = hinted);
+    }
+}
 
 /// The ten Open Sans faces `loadFonts` registers, by file stem.
 pub const FACES: [(&str, &[u8]); 10] = [
@@ -1077,6 +1104,26 @@ pub fn color(c: Rgba) -> Color32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hinting_follows_qt_at_100_and_250_percent() {
+        // No scaled screen: as FONT_HINTING (hinted except on macOS).
+        assert_eq!(font_hinting(false), FONT_HINTING);
+        // A scaled screen: Qt stops hinting on Linux (fontconfig); on
+        // Windows DirectWrite still grid-fits; macOS never hints.
+        assert_eq!(font_hinting(true), cfg!(windows));
+    }
+
+    #[test]
+    fn set_font_hinting_changes_both_styles() {
+        let ctx = egui::Context::default();
+        set_font_hinting(&ctx, false);
+        assert!(!ctx.global_style().visuals.text_options.font_hinting);
+        ctx.set_theme(egui::Theme::Light);
+        assert!(!ctx.global_style().visuals.text_options.font_hinting);
+        set_font_hinting(&ctx, true);
+        assert!(ctx.global_style().visuals.text_options.font_hinting);
+    }
 
     // difference: ui/unknown-theme-values-flat
     #[test]
