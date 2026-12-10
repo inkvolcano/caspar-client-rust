@@ -13,6 +13,7 @@ The client has been rewritten in Rust. It is the same client: the same panels, r
 - The database (devices, settings, layouts, library) is used as it is; nothing is converted
 - Every AMCP command, OSC message and HTTP request is the same text
 - Odd behaviour that a show may depend on is kept, for example a still item never sends AUTO on Load
+- Moving over, running both clients side by side and going back are described step by step in the [migration guide](https://github.com/inkvolcano/caspar-client-rust/blob/main/docs/user/migrating.md)
 - Build numbers carry on from the previous client: the first Rust build is build 322, so Check for Updates offers it to a machine on build 321 and can put that build back afterwards
 - Check for Updates looks for new builds in both places they are published, so updates keep arriving if releases move; an update source the previous client stored is accepted without a warning
 
