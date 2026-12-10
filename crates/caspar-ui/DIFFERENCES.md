@@ -368,6 +368,35 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
 - **On Wayland** nothing says where screens are, so the cap is the size of
   the monitor egui reports (task bars included) and the window is not
   moved; the compositor keeps it on screen. <!-- difference: ui/wayland -->
+
+Display changes while the client runs (item 248): the C++ client has no handler for them; Qt and
+the OS move and rescale its windows, and `constrainToScreen` runs only on a layout rebuild. The
+port goes further, so nothing an operator set up is lost after a scale or resolution change, a
+Remote Desktop session or a monitor coming and going:
+
+- **A window shrunk for a smaller screen grows back** to the size it had once its screen has room
+  again (back to 100%, the Remote Desktop session ended), unless someone resized it in between.
+  In the C++ the window keeps whatever size the OS gave it. <!-- difference: ui/window-grows-back-after-display-change -->
+- **A window brought back from an unplugged monitor returns to it** when a screen of the same name
+  shows its old place again, unless someone moved it in between. Windows 11 does this itself for
+  windows it moved; Qt does not. <!-- difference: ui/window-returns-to-replugged-monitor -->
+- **Nothing is moved or resized while the OS reports no screens** (a locked or disconnected
+  session) or while the window is minimized (Windows reports it at -32000,-32000). <!-- difference: ui/window-untouched-without-screens -->
+- **The Live window comes back from an unplugged monitor** too, to the middle of the primary
+  screen, as the main window does. <!-- difference: ui/other-windows-brought-back -->
+- **Columns squeezed by a narrow window come back.** The column minimums (`dock::MinWidths`) remember
+  the width each column had before the window narrowed and give it back when the window widens, as
+  a QSplitter column with no stretch keeps its width. A column dragged meanwhile keeps where it was
+  dropped (within its minimum). <!-- difference: ui/columns-come-back-after-narrow-window -->
+- **A new window's frame is fitted inside the work area.** The window shrinks so that its frame
+  (title bar and borders) fits, not only its inside, and a window that opens past the right or
+  bottom edge (Windows' default spot, 488,488 at 250%) is moved in, once after it opens and once
+  after each display change. Later, as `constrainToScreen`, only the top and left edges are
+  enforced. `constrainToScreen` caps only the inside (`QWidget::size`), so the C++ frame can run
+  over the task bar; Qt centres a new window only when it fits. <!-- difference: ui/new-window-frame-fitted-work-area -->
+- **Not tested on real hardware here:** a GPU driver reset or an OpenGL context lost across a
+  Remote Desktop switch. eframe's glow renderer does not recreate a lost context; Windows 10 and
+  later keep the session's GPU context across RDP, which is what the port relies on. <!-- difference: ui/gl-context-across-rdp (no test: needs a Windows RDP session and a GPU) -->
 - **Panel heights are fitted to the work area of the window's screen**, as
   `availableScreenHeight` does. Before the first frame that is the primary
   screen's; if the window opens on another screen, the layout is fitted

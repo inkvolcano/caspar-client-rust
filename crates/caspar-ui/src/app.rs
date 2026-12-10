@@ -72,6 +72,8 @@ pub struct CasparApp {
     /// Keeps each column of panels sized as its QVBoxLayout would.
     column_fit: crate::dock::ColumnFit,
     status_bar_fit: crate::dock::HeightFit,
+    /// Column minimums, remembering the widths they squeezed (item 248).
+    min_widths: crate::dock::MinWidths,
     /// The layout rows the panels' Size Mode / Anchor / Move / Span entries read.
     layout_menu_rows: crate::panel_menu::LayoutMenuRows,
     /// The panels' heights when the mouse went down, to see which one a drag
@@ -419,6 +421,7 @@ impl CasparApp {
             dock,
             column_fit,
             status_bar_fit: crate::dock::HeightFit,
+            min_widths: crate::dock::MinWidths::default(),
             layout_menu_rows: crate::panel_menu::LayoutMenuRows::default(),
             drag_heights: None,
             chrome: crate::dock::Chrome::DEFAULT,
@@ -2393,7 +2396,8 @@ impl CasparApp {
                     .apply(&mut self.dock, separator_width, chrome);
                 // A QSplitter column is never narrower than its panels (#52).
                 let clock = &viewer.cx.hosted.clock.settings;
-                crate::dock::enforce_min_widths_with(&mut self.dock, clock.dual && !clock.stacked);
+                self.min_widths
+                    .apply(&mut self.dock, clock.dual && !clock.stacked);
                 // The Status Bar is as tall as its row (collapsed) or its
                 // history (open), as its fixed size policy makes it in Qt.
                 let margin = dock_style.tab.tab_body.inner_margin;
