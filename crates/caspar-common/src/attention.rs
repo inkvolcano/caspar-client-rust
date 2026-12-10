@@ -116,15 +116,17 @@ pub fn take_sounds(ctx: &Context) -> Vec<SystemSound> {
 /// Call once a frame, after everything is drawn. Allocates nothing while no
 /// popup is up.
 pub fn watch_menus(ctx: &Context) {
-    let foreground: Vec<LayerId> = ctx.viewport(|v| {
-        v.this_pass
-            .widgets
-            .layer_ids()
-            .filter(|l| l.order == Order::Foreground)
-            .collect()
-    });
-    let active = accessibility_active(ctx);
-    let menus: Vec<LayerId> = if active {
+    // Only layers that drew something this pass: egui keeps an empty list for
+    // every layer it has ever seen, so after the first popup every idle frame
+    // would otherwise go through all of them.
+    let menus: Vec<LayerId> = if accessibility_active(ctx) {
+        let foreground: Vec<LayerId> = ctx.viewport(|v| {
+            let widgets = &v.this_pass.widgets;
+            widgets
+                .layer_ids()
+                .filter(|l| l.order == Order::Foreground && widgets.get_layer(*l).next().is_some())
+                .collect()
+        });
         foreground
             .into_iter()
             .filter(|l| role_of(ctx, l.id) == Some(Role::Menu))
@@ -153,6 +155,14 @@ pub fn combo_list(ctx: &Context, popup_id: Id) {
     ctx.accesskit_node_builder(popup_id, |node| node.set_role(Role::ListBox));
 }
 
+/// A window that stands in for a `QMessageBox` (an `AlertMessage` to screen
+/// readers): call inside the window while it shows the box's content, and
+/// screen readers announce it as an alert dialog.
+pub fn alert_window(ui: &egui::Ui) {
+    ui.ctx()
+        .accesskit_node_builder(ui.layer_id().id, |node| node.set_role(Role::AlertDialog));
+}
+
 /// [`combo_list`] for a `menu_button`'s popup, after the call that drew it.
 pub fn combo_list_button<R>(ctx: &Context, menu: &egui::InnerResponse<Option<R>>) {
     if menu.inner.is_some() {
@@ -177,9 +187,12 @@ pub fn raise_window(ctx: &Context, id: Id) {
 }
 
 /// `activateWindow()` on the main window: activates the OS window when it is
-/// not the active one. On Windows that is `SetForegroundWindow`, which
-/// flashes the taskbar button instead when another application is in front,
-/// as Qt's does; X11 window managers and macOS decide for themselves.
+/// not the active one. Unlike Qt's plain `SetForegroundWindow` (which lets
+/// Windows flash the taskbar button instead when another application is in
+/// front), winit's `focus_window` forces the window to the front on Windows
+/// (a synthetic Alt press, then `SetForegroundWindow`). Call it only at the
+/// operator's own click in the client, never from a moment that can happen
+/// from behind (a remote trigger, a finished download).
 pub fn activate_main_window(ctx: &Context) {
     if !ctx.input(|i| i.focused) {
         ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, ViewportCommand::Focus);
@@ -350,5 +363,50 @@ mod tests {
             draw(true);
         }
         assert!(take_sounds(&ctx).is_empty());
+    }
+
+    #[test]
+    fn a_window_marked_an_alert_is_an_alert_dialog() {
+        let ctx = Context::default();
+        ctx.enable_accesskit();
+        let roles = || {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                egui::Window::new("Bug Report").show(ui.ctx(), |ui| {
+                    ui.label("Collected to");
+                    alert_window(ui);
+                });
+            });
+            out.textures_delta.clear();
+            let update = out
+                .platform_output
+                .accesskit_update
+                .expect("accesskit is on");
+            update
+                .nodes
+                .iter()
+                .map(|(_, n)| n.role())
+                .collect::<Vec<_>>()
+        };
+        roles();
+        assert!(roles().contains(&Role::AlertDialog));
+    }
+
+    #[test]
+    fn idle_frames_after_a_menu_find_no_menus() {
+        let ctx = Context::default();
+        ctx.enable_accesskit();
+        for _ in 0..3 {
+            menus_frame(&ctx, true, false, false);
+        }
+        assert_eq!(take_sounds(&ctx), [SystemSound::MenuPopup]);
+        egui::Popup::close_all(&ctx);
+        for _ in 0..3 {
+            menus_frame(&ctx, false, false, false);
+        }
+        let stored = ctx.data_mut(|d| d.get_temp::<Vec<LayerId>>(menus_id()));
+        assert!(
+            stored.is_none(),
+            "nothing kept once the menu closed: {stored:?}"
+        );
     }
 }

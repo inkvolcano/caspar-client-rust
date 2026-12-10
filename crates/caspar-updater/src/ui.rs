@@ -742,6 +742,8 @@ impl BugReportDialog {
             };
             caspar_common::attention::message_box_shown(ui.ctx(), icon);
         }
+        // The result is a QMessageBox: an alert to screen readers.
+        caspar_common::attention::alert_window(ui);
         let text = RichText::new(&shown.text);
         ui.label(if shown.warning {
             text.color(PROBLEM)

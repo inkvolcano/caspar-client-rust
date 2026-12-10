@@ -70,7 +70,7 @@ Read from Qt 6.5.3 (`qwindowsuiaaccessibility.cpp`, `qmessagebox.cpp`,
 | Warning box appears | `SystemExclamation` (Windows) | same | same |
 | Critical box appears | `SystemHand` (Windows) | same (the client has none) | same |
 | Question / picture / no-icon box | silent | silent | same |
-| Bug report result (Warning or Information box) | its sound | same | `caspar_updater::ui::BugReportDialog::ui` |
+| Bug report result (Warning or Information box) | its sound, an alert to screen readers | same (`attention::alert_window`) | `caspar_updater::ui::BugReportDialog::ui` |
 | Any menu or submenu opens | `MenuPopup` (Windows, if set) | same | `caspar_common::attention::watch_menus` (egui popups whose role is Menu; combo lists are list boxes) |
 | Combo box list opens | silent | silent | same; the Inspector's Output Target, Invoke function, watch Folder and NDI Source lists (QComboBoxes in the C++, egui menus in Rust) are marked list boxes by `attention::combo_list` |
 | Before an accessibility client asked | silent | silent | `attention::accessibility_active` (AccessKit turns on at the same first request) |
@@ -88,7 +88,8 @@ frame after it by `caspar_ui::attention::pump` (called from
 `CasparApp::ui`), through `caspar_screens::sound::play_system_sound`
 (`PlaySoundW` with `SND_ALIAS | SND_ASYNC | SND_NODEFAULT | SND_NOWAIT`, as
 Qt). On Linux and macOS that is a no-op, as in Qt. `watch_menus` allocates
-nothing while no popup is up (the per-frame allocation gates, item 344).
+nothing while no popup is up and no accessibility client has asked: it looks
+only at layers that drew this pass (the per-frame allocation gates, item 344).
 
 ## Left, and why
 
