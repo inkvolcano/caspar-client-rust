@@ -4,6 +4,7 @@
 //! 11 px margins, 6 px spacing, 22 px rows and tool buttons, a 106 px
 //! sidebar, 23 px header and 19 px rows, 26 px sidebar rows.
 
+use caspar_common::tool_tip::QtToolTip;
 use std::collections::HashMap;
 
 use eframe::egui;
@@ -539,7 +540,7 @@ impl DialogView {
                 uv(),
                 Color32::WHITE,
             );
-            let response = response.on_hover_text(tip);
+            let response = response.qt_tooltip(tip);
             if response.clicked() {
                 self.popup = None;
                 match which {
@@ -635,7 +636,7 @@ impl DialogView {
             );
             let response = ui.interact(row, Id::unique(("place", i)), Sense::click());
             if let Root::Dir(p) = place {
-                response.clone().on_hover_text(p.display().to_string());
+                response.clone().qt_tooltip(p.display().to_string());
             }
             if response.clicked() && exists && !blocked {
                 self.popup = None;

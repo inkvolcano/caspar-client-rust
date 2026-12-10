@@ -4,6 +4,7 @@
 
 use crate::panel::{SheetsActionDef, SheetsTabActions};
 use caspar_common::os_window::OsWindow;
+use caspar_common::qt_chrome::QtScrollArea as _;
 use egui::{Color32, RichText};
 
 /// The editor's form for one definition (`editDefinition`).
@@ -219,14 +220,20 @@ impl SheetsActionsDialog {
         let window = OsWindow::new(self.title())
             .behaviour(&caspar_common::dialog_behaviour::SHEETS_ACTIONS)
             .show(ctx, |ui| {
-                result = self.ui(ui);
+                // Edit Action is `exec()`ed over this dialog (`QDialog
+                // dialog(this)`): drawn from this window, it blocks this
+                // window, not the main one behind.
+                let form_open = self.form.is_some();
+                if form_open {
+                    self.form_window(ui.ctx());
+                }
+                // While it is up, this dialog's own buttons and list take
+                // nothing (Qt blocks the parent of an exec()ed dialog).
+                ui.add_enabled_ui(!form_open, |ui| result = self.ui(ui));
             });
         open &= !window.close_requested;
-        if !open {
+        if !open && self.form.is_none() {
             result = Some(DialogResult::Cancelled);
-        }
-        if self.form.is_some() {
-            self.form_window(ctx);
         }
         result
     }
@@ -239,7 +246,7 @@ impl SheetsActionsDialog {
         let tree = egui::ScrollArea::vertical()
             .max_height(300.0)
             .auto_shrink([false, false])
-            .show(ui, |ui| {
+            .show_qt(ui, |ui| {
                 egui::Grid::new("sheets-actions-list")
                     .striped(true)
                     .num_columns(6)
@@ -391,11 +398,20 @@ Data format: key=value,key2={COLUMN} \u{2014} sent to the template as componentD
                         ui.end_row();
 
                         ui.label("Channel:");
-                        ui.add(egui::DragValue::new(&mut form.channel).range(1..=99));
+                        let response =
+                            ui.add(egui::DragValue::new(&mut form.channel).range(1..=99));
+                        caspar_common::text_menu::stepped(response, &mut form.channel, 1..=99, 1.0);
                         ui.end_row();
 
                         ui.label("Video layer:");
-                        ui.add(egui::DragValue::new(&mut form.videolayer).range(1..=999));
+                        let response =
+                            ui.add(egui::DragValue::new(&mut form.videolayer).range(1..=999));
+                        caspar_common::text_menu::stepped(
+                            response,
+                            &mut form.videolayer,
+                            1..=999,
+                            1.0,
+                        );
                         ui.end_row();
 
                         ui.label("Data:");
