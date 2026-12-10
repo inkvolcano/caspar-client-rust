@@ -50,8 +50,9 @@ Severity:
 | 26 | AMCP | Kept | `loadStill` never sends `AUTO` | always (kept on purpose in the port too) |
 | 27 | NDI | Minor | A runtime missing an expected function is called through a null pointer | an old or partial NDI runtime |
 | 28 | DB | Minor | `getTypeByValue` always returns an empty name | no caller today |
-| 29 | Server config | Minor | Saving a server config turns tabs and line breaks written as `&#9;`/`&#10;`/`&#13;` in attribute values (and `&#13;` in text) into spaces or line feeds | a hand-edited config |
-| 30 | Server config | Minor | Saving a server config that uses a namespace prefix writes a file that no longer opens | a config with `xmlns:` declarations |
+| 29 | Rundown | Degraded | Each edit to a linked clone duplicates the template data / HTTP key-value rows of its siblings | clone groups with Template, HTTP GET or HTTP POST items |
+| 30 | Server config | Minor | Saving a server config turns tabs and line breaks written as `&#9;`/`&#10;`/`&#13;` in attribute values (and `&#13;` in text) into spaces or line feeds | a hand-edited config |
+| 31 | Server config | Minor | Saving a server config that uses a namespace prefix writes a file that no longer opens | a config with `xmlns:` declarations |
 
 ## 1. AMCP: the client goes deaf to a server after a `400` reply
 
@@ -385,7 +386,23 @@ Severity:
   reads `value(1)`.
 - **Effect:** none today; nothing calls it.
 
-## 29. Server config: whitespace character references lost on save
+## 29. Rundown: clone sync duplicates template data and HTTP rows
+
+- **Where:** `src/Core/Commands/TemplateCommand.cpp`, `HttpGetCommand.cpp` and
+  `HttpPostCommand.cpp` `readProperties` append each `<templatedata>` /
+  `<httpdata>` row to the models they already hold (`push_back`, no clear).
+  `src/Core/CloneGroupRegistry.cpp:76-98` syncs a clone group by writing the
+  edited command and calling `readProperties` on each sibling.
+- **Effect:** every edit to a linked Template clone adds another copy of all
+  its template data rows to the other members, so after a few edits a clone
+  sends the same `<componentData>` fields several times; HTTP items send their
+  key/value pairs several times. Opening a rundown is not affected (the
+  commands start empty).
+- **Rust:** kept as the original does it (caspar-commands DIFFERENCES.md), so
+  files and behaviour match. Fixing it means clearing the models before
+  reading, in both clients; nick to decide.
+
+## 30. Server config: whitespace character references lost on save
 
 - **Where:** `src/Common/ServerConfigXml.h:404-417` (`escapeText`,
   `escapeAttribute`) escape only `&`, `<`, `>` and `"`.
@@ -402,7 +419,7 @@ Severity:
   `&#9;`, `&#10;`, `&#13;`; in `escapeText` replace `\r` with `&#13;`.
 - **Rust:** does that; found by the `server_config_xml` fuzz target.
 
-## 30. Server config: namespace prefixes make a saved config unreadable
+## 31. Server config: namespace prefixes make a saved config unreadable
 
 - **Where:** `src/Common/ServerConfigXml.h:336-340` builds the node from
   `reader.name()` (local name) and `reader.attributes()`, which does not

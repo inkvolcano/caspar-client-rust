@@ -15,5 +15,5 @@ g++ -std=c++17 -fPIC -O1 -w $(pkg-config --cflags Qt6Gui) -I"$client/src" -I"$cl
     "$here/oracle.cpp" $(pkg-config --libs Qt6Gui) -o "$build/oracle"
 "$build/oracle" "$build/batch_c.jsonl" 2>/dev/null
 gzip -9 -n -c "$build/batch_c.jsonl" > "$root/crates/caspar-common/tests/golden/batch_c.jsonl.gz"
-git -C "$client" rev-parse HEAD > "$root/crates/caspar-common/tests/golden/batch_c.ORIGINAL_COMMIT" 2>/dev/null || true
+git -C "$client" rev-parse HEAD > "$root/crates/caspar-common/tests/golden/batch_c.ORIGINAL_COMMIT"
 echo "wrote crates/caspar-common/tests/golden/batch_c.jsonl.gz"

@@ -643,7 +643,7 @@ pub mod channel_color {
 /// startup and updated from the settings dialog, so painting never reads the
 /// database.
 ///
-/// The values live in a [`ColorCache`]; [`color_cache`] is the one the client
+/// The values live in a [`color_cache::ColorCache`]; [`color_cache::color_cache`] is the one the client
 /// shares, as the original's statics are.
 pub mod color_cache {
     use std::collections::HashMap;

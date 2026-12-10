@@ -1,0 +1,13 @@
+# One JSON document per line, as QJsonDocument::fromJson reads it.
+{}
+[]
+{"a":{},"b":[],"c":[{}],"d":[[]]}
+{"b":1,"a":2,"B":3,"_":4,"aa":5,"a b":6}
+{"int":1,"neg":-7,"zero":0,"big":9007199254740993,"huge":12345678901234567890}
+{"f":0.5,"g":1.25,"h":-0.001,"i":0.0001,"j":0.00001,"k":123456.789,"l":1e21,"m":1e20,"n":1.5e300,"o":1733800000000.5,"p":100.0,"q":1e6,"r":1.0e-7,"s":3.14159265358979}
+{"t":true,"f":false,"n":null}
+{"s":"plain","q":"a \"quote\" and \\\\ backslash","c":"\\b\\f\\n\\r\\t","u":"\\u0001\\u001f\\u007f","slash":"a/b","uni":"caf\u00e9 \u2013 \ud83d\ude00","html":"<b>&amp;</b>"}
+{"nested":{"deep":{"deeper":[1,[2,[3,{"x":"y"}]]]}},"list":[1,"two",3.5,true,null,{}]}
+["top","level","array"]
+{"é":1,"z":2,"\ud83d\ude00":3,"\uffff":4}
+{"neg0":-0.0,"maxish":9.2e18,"over":9.3e18,"e19":1e19,"tiny":5e-324,"frac":0.30000000000000004,"neg":-123.456e-10}

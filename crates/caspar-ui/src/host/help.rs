@@ -1,0 +1,707 @@
+//! The Help menu and the server tools behind the Server Status panel:
+//! `MainWindow::showHelpDialog`, `showWhatsNewDialog`, `showUpdateDialog`,
+//! `showLogViewer`, `collectBugReport` and `showAboutDialog`, and the
+//! `ServerDownloadDialog`, `ServerProcessControl` and `ServerReleaseWatcher`
+//! the Server Status panel reaches.
+//!
+//! | Command | Original | Here |
+//! |---|---|---|
+//! | View Help (Ctrl+H) | `HelpDialog`; the action is disabled | [`info_dialogs::help_ui`]; still disabled in the menu |
+//! | What's New... | `WhatsNewDialog` over `:/CHANGES.html` | [`WhatsNewDialog`] over `docs/user/CHANGES.html`, built in |
+//! | Check for Updates... | `UpdateDialog` | [`UpdateDialog`]; Install and Put Back quit the window for the script |
+//! | Show Log... | `LogViewerDialog`, one at a time | [`LogViewer`] on today's `Client_*.log` |
+//! | Collect a Bug Report... | `BugReport::collect` + a message box | [`BugReportDialog`]; Windows only in the menu, as there |
+//! | About CasparCG Client... | `AboutDialog` | [`info_dialogs::about_ui`] |
+//! | Server Status > Download Server Build... | `ServerDownloadDialog` per server | [`ServerDownloadDialog`], one window per server |
+//! | Server Status start/stop/restart | `ServerProcessControl` | [`SystemProcesses`] over `caspar_updater::process_control` |
+//! | Server Status "newer release" mark | `ServerReleaseWatcher` | [`ServerReleaseWatcher`] on the client's runtime |
+//!
+//! Settings > Check for Updates... opens the same update window
+//! ([`Help::open_update`]).
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use caspar_db::Database;
+use caspar_panel_settings::deps::SettingsBackend;
+use caspar_panel_settings::info_dialogs::{self, BuildInfo, WhatsNewDialog};
+use caspar_panel_settings::mock::MemoryBackend;
+use caspar_panel_status::deps::process_control::{ProcessControl, Running};
+use caspar_panel_status::log_viewer::{LogViewer, LogViewerHost};
+use caspar_updater::bug_report::BugReportEnv;
+use caspar_updater::client_update::{ClientUpdater, UpdaterEnv};
+use caspar_updater::deps::{ClientFacts, Device, Devices, Settings};
+use caspar_updater::http::{Http, ReqwestHttp};
+use caspar_updater::process_control::{self as pc, Processes};
+use caspar_updater::release_watcher::ServerReleaseWatcher;
+use caspar_updater::server_download::ServerDownload;
+use caspar_updater::ui::{Action, BugReportDialog, ServerDownloadDialog, UpdateDialog};
+use eframe::egui;
+
+use crate::menu::Command;
+use crate::services::Services;
+use crate::settings_host::DbBackend;
+use crate::shell::{version, Shell};
+
+/// The commands this module runs.
+/// About is the shell's own ([`Effect::ShowAbout`](crate::shell::Effect))
+/// and opens [`Help::about`].
+pub const COMMANDS: [Command; 5] = [
+    Command::ViewHelp,
+    Command::WhatsNew,
+    Command::CheckForUpdates,
+    Command::ShowLog,
+    Command::CollectBugReport,
+];
+
+/// What `CHANGES.html` the What's New window shows: the fork's change list,
+/// built in as the original's Qt resource is.
+pub const CHANGES_HTML: &str = include_str!("../../../../docs/user/CHANGES.html");
+
+/// What the window has to do after [`Help::ui`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    None,
+    /// An updater or restore script waits for this process to end.
+    Quit,
+}
+
+/// The Help menu's windows and the server tools, open or not.
+pub struct Help {
+    /// Only when the client has no runtime of its own (no database).
+    _runtime: Option<tokio::runtime::Runtime>,
+    handle: tokio::runtime::Handle,
+    http: Arc<dyn Http>,
+    settings: Arc<dyn Settings>,
+    devices: Arc<dyn Devices>,
+    facts: Arc<dyn ClientFacts>,
+    backend: Box<dyn SettingsBackend>,
+    home: PathBuf,
+    watcher: Arc<ServerReleaseWatcher>,
+    /// The What's New window (`HideWhatsNew` is read when it opens).
+    pub whats_new: Option<WhatsNewDialog>,
+    pub view_help: bool,
+    pub about: bool,
+    pub update: Option<UpdateDialog>,
+    pub log: Option<LogViewer>,
+    pub bug_report: Option<BugReportDialog>,
+    /// One per server, by name, in the order they were opened.
+    pub server_downloads: Vec<ServerDownloadDialog>,
+}
+
+impl Help {
+    /// The real client when `services` is there (its database, servers and
+    /// runtime), otherwise settings in memory and no servers.
+    pub fn new(services: Option<&Services>) -> Self {
+        let home = caspar_core::client::home_dir();
+        let (runtime, handle) = match services.and_then(|s| s.core.handle()) {
+            Some(handle) => (None, handle),
+            None => {
+                let runtime = tokio::runtime::Builder::new_multi_thread()
+                    .worker_threads(1)
+                    .thread_name("help")
+                    .enable_all()
+                    .build()
+                    .expect("a tokio runtime for the Help menu");
+                let handle = runtime.handle().clone();
+                (Some(runtime), handle)
+            }
+        };
+        let http: Arc<dyn Http> = Arc::new(ReqwestHttp::new());
+        let (settings, devices, backend): (
+            Arc<dyn Settings>,
+            Arc<dyn Devices>,
+            Box<dyn SettingsBackend>,
+        ) = match services {
+            Some(services) => {
+                let database = services.core.database.clone();
+                (
+                    Arc::new(DbSettings(database.clone())),
+                    Arc::new(CoreDevices {
+                        database: database.clone(),
+                        servers: services.core.devices.clone(),
+                        handle: handle.clone(),
+                    }),
+                    Box::new(DbBackend::new(database)),
+                )
+            }
+            None => (
+                Arc::new(MemorySettings::default()),
+                Arc::new(NoDevices),
+                Box::new(MemoryBackend::new()),
+            ),
+        };
+        let facts: Arc<dyn ClientFacts> = Arc::new(SettingsFacts(settings.clone()));
+        let watcher = ServerReleaseWatcher::new(settings.clone(), http.clone());
+        if services.is_some() {
+            // `MainWindow` starts the watcher with the window; it waits a
+            // minute before its first look.
+            let _guard = handle.enter();
+            watcher.start();
+        }
+        Help {
+            _runtime: runtime,
+            handle,
+            http,
+            settings,
+            devices,
+            facts,
+            backend,
+            home,
+            watcher,
+            whats_new: None,
+            view_help: false,
+            about: false,
+            update: None,
+            log: None,
+            bug_report: None,
+            server_downloads: Vec::new(),
+        }
+    }
+
+    /// Whether any of these windows is open, so the main window's shortcuts
+    /// stand aside as they do for a modal Qt dialog.
+    pub fn any_open(&self) -> bool {
+        self.whats_new.is_some()
+            || self.view_help
+            || self.about
+            || self.update.is_some()
+            || self.bug_report.is_some()
+            || !self.server_downloads.is_empty()
+    }
+
+    /// `ServerReleaseWatcher::latestStable`: "2.5.1", or `None` until a
+    /// check found one.
+    pub fn latest_stable_release(&self) -> Option<String> {
+        Some(self.watcher.latest_stable()).filter(|v| !v.is_empty())
+    }
+
+    /// `ServerProcessControl::serverExecutableFor` of the server's
+    /// configured path; `None` when it has none.
+    pub fn server_executable(&self, server: &str) -> Option<String> {
+        let device = self.devices.by_name(server)?;
+        Some(pc::server_executable_for(&device.server_path)).filter(|e| !e.is_empty())
+    }
+
+    /// `UpdateDialog`: one window; asking again keeps the one open.
+    pub fn open_update(&mut self) {
+        if self.update.is_some() {
+            return;
+        }
+        let env = UpdaterEnv::current(updater_version());
+        let updater = ClientUpdater::new(env, self.settings.clone(), self.http.clone());
+        let _guard = self.handle.enter();
+        self.update = Some(UpdateDialog::new(updater, self.handle.clone()));
+    }
+
+    /// `ServerDownloadDialog(deviceName)`. A second ask for the same server
+    /// keeps the window already open.
+    pub fn open_server_download(&mut self, server: &str) {
+        if self
+            .server_downloads
+            .iter()
+            .any(|d| d.download.device_name == server)
+        {
+            return;
+        }
+        let download = ServerDownload::new(
+            server,
+            self.settings.clone(),
+            self.devices.clone(),
+            self.http.clone(),
+        );
+        let _guard = self.handle.enter();
+        self.server_downloads.push(ServerDownloadDialog::new(
+            download,
+            self.handle.clone(),
+            Arc::new(pc::System),
+        ));
+    }
+
+    /// `WhatsNewDialog::showOnStartupIfEnabled`: unless the operator ticked
+    /// "Don't show on startup".
+    pub fn whats_new_on_startup(&mut self) {
+        if WhatsNewDialog::show_on_startup(self.backend.as_ref()) {
+            self.open_whats_new();
+        }
+    }
+
+    fn open_whats_new(&mut self) {
+        self.whats_new = Some(WhatsNewDialog::new(
+            self.backend.as_ref(),
+            Some(CHANGES_HTML),
+        ));
+    }
+
+    fn open_log(&mut self) {
+        match self.log.as_mut() {
+            // One viewer: asking again brings it back.
+            Some(log) => log.open = true,
+            None => {
+                self.log = Some(LogViewer::new(
+                    caspar_log::file::log_folder(&self.home),
+                    chrono::Local::now().date_naive(),
+                ))
+            }
+        }
+    }
+
+    fn collect_bug_report(&mut self, ctx: &egui::Context) {
+        if self.bug_report.is_some() {
+            return;
+        }
+        // ~/.CasparCG/Client, as the original: `--dbmemory` and a database
+        // elsewhere are not copied into the report.
+        self.bug_report = Some(BugReportDialog::start(
+            BugReportEnv::current(),
+            version_line(),
+            self.devices.clone(),
+            self.facts.clone(),
+            ctx,
+        ));
+    }
+
+    /// Draws every open window. Called once a frame.
+    pub fn ui(&mut self, ctx: &egui::Context) -> Outcome {
+        let mut outcome = Outcome::None;
+        if self.view_help {
+            let mut open = true;
+            let mut ok = false;
+            egui::Window::new("Help")
+                .collapsible(false)
+                .default_size([560.0, 520.0])
+                .open(&mut open)
+                .show(ctx, |ui| ok = info_dialogs::help_ui(ui));
+            self.view_help = open && !ok;
+        }
+        if self.about {
+            let mut open = true;
+            let mut ok = false;
+            let info = BuildInfo::current(
+                version::MAJOR,
+                version::MINOR,
+                version::REVISION,
+                version::DATABASE_VERSION,
+            );
+            egui::Window::new("About CasparCG Client")
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                .open(&mut open)
+                .show(ctx, |ui| ok = info_dialogs::about_ui(ui, &info));
+            self.about = open && !ok;
+        }
+        if let Some(dialog) = self.whats_new.as_mut() {
+            let mut open = true;
+            let mut ok = false;
+            let backend = self.backend.as_mut();
+            egui::Window::new("What's New")
+                .collapsible(false)
+                .default_size([640.0, 560.0])
+                .open(&mut open)
+                .show(ctx, |ui| ok = dialog.ui(ui, backend));
+            // The title bar's close is Qt's reject: the tick is not saved.
+            if !open || ok {
+                self.whats_new = None;
+            }
+        }
+        if let Some(dialog) = self.update.as_mut() {
+            let mut action = Action::None;
+            // No title-bar close: the dialog's own Close says no to a
+            // download in progress.
+            egui::Window::new(UpdateDialog::title())
+                .collapsible(false)
+                .default_width(620.0)
+                .show(ctx, |ui| action = dialog.ui(ui));
+            match action {
+                Action::None => {}
+                Action::Close => self.update = None,
+                Action::QuitForScript => outcome = Outcome::Quit,
+            }
+        }
+        if let Some(log) = self.log.as_mut() {
+            if log.open {
+                log.show(ctx, &mut LogHost);
+            }
+        }
+        if let Some(dialog) = self.bug_report.as_mut() {
+            let mut action = Action::None;
+            egui::Window::new("Bug Report")
+                .collapsible(false)
+                .resizable(false)
+                .show(ctx, |ui| action = dialog.ui(ui));
+            if action == Action::Close {
+                self.bug_report = None;
+            }
+        }
+        let mut closed = Vec::new();
+        for (index, dialog) in self.server_downloads.iter_mut().enumerate() {
+            let mut action = Action::None;
+            egui::Window::new(dialog.title())
+                .id(egui::Id::unique((
+                    "server-download",
+                    dialog.download.device_name.as_str(),
+                )))
+                .collapsible(false)
+                .default_width(680.0)
+                .show(ctx, |ui| action = dialog.ui(ui));
+            match action {
+                Action::None => {}
+                Action::Close => closed.push(index),
+                Action::QuitForScript => outcome = Outcome::Quit,
+            }
+        }
+        for index in closed.into_iter().rev() {
+            self.server_downloads.remove(index);
+        }
+        outcome
+    }
+}
+
+/// Runs `command` if it is one of [`COMMANDS`] and takes it off
+/// `shell.queued`. Returns whether it ran.
+pub fn run(command: Command, shell: &mut Shell, help: &mut Help, ctx: &egui::Context) -> bool {
+    if !COMMANDS.contains(&command) {
+        return false;
+    }
+    if shell.queued.last() == Some(&command) {
+        shell.queued.pop();
+    }
+    match command {
+        Command::ViewHelp => help.view_help = true,
+        Command::WhatsNew => help.open_whats_new(),
+        Command::CheckForUpdates => help.open_update(),
+        Command::ShowLog => help.open_log(),
+        Command::CollectBugReport => help.collect_bug_report(ctx),
+        _ => unreachable!("COMMANDS lists every command handled above"),
+    }
+    true
+}
+
+/// `MAJOR_VERSION`, `MINOR_VERSION`, `REVISION_VERSION`, `DEV_BUILD_ID`.
+pub fn updater_version() -> (i32, i32, i32, i32) {
+    (
+        version::MAJOR as i32,
+        version::MINOR as i32,
+        version::REVISION as i32,
+        version::DEV_BUILD_ID.parse().unwrap_or(0),
+    )
+}
+
+/// The first line of the bug report's about.txt.
+pub fn version_line() -> String {
+    format!(
+        "CasparCG Client {}.{}.{} build {}",
+        version::MAJOR,
+        version::MINOR,
+        version::REVISION,
+        version::DEV_BUILD_ID
+    )
+}
+
+struct LogHost;
+
+impl LogViewerHost for LogHost {
+    fn now_ms(&self) -> i64 {
+        chrono::Utc::now().timestamp_millis()
+    }
+    fn today(&self) -> chrono::NaiveDate {
+        // The log file is named by the local day (`QDate::currentDate`).
+        chrono::Local::now().date_naive()
+    }
+    fn open_folder(&mut self, folder: &Path) {
+        caspar_updater::platform::open_folder(&folder.display().to_string());
+    }
+}
+
+// ── The updater's view of the client ──────────────────────────
+
+/// The Configuration table.
+pub struct DbSettings(pub Arc<Database>);
+
+impl Settings for DbSettings {
+    fn get(&self, name: &str) -> String {
+        self.0.get_configuration_by_name(name).value
+    }
+    fn set(&self, name: &str, value: &str) {
+        self.0
+            .update_configuration(&caspar_db::ConfigurationModel::new(0, name, value));
+    }
+}
+
+/// Settings without a database (the examples).
+#[derive(Default)]
+pub struct MemorySettings(Mutex<HashMap<String, String>>);
+
+impl Settings for MemorySettings {
+    fn get(&self, name: &str) -> String {
+        self.0
+            .lock()
+            .unwrap()
+            .get(name)
+            .cloned()
+            .unwrap_or_default()
+    }
+    fn set(&self, name: &str, value: &str) {
+        self.0
+            .lock()
+            .unwrap()
+            .insert(name.to_string(), value.to_string());
+    }
+}
+
+fn device_from_db(m: caspar_db::DeviceModel) -> Device {
+    Device {
+        name: m.name,
+        address: m.address,
+        port: m.port,
+        version: m.version,
+        template_path: m.template_path,
+        media_path: m.media_path,
+        server_path: m.server_path,
+    }
+}
+
+/// The Device table and the device manager.
+pub struct CoreDevices {
+    pub database: Arc<Database>,
+    pub servers: caspar_core::DeviceManager,
+    pub handle: tokio::runtime::Handle,
+}
+
+impl Devices for CoreDevices {
+    fn all(&self) -> Vec<Device> {
+        self.database
+            .get_devices()
+            .into_iter()
+            .map(device_from_db)
+            .collect()
+    }
+    fn by_name(&self, name: &str) -> Option<Device> {
+        let model = self.database.get_device_by_name(name);
+        (!model.name.is_empty()).then(|| device_from_db(model))
+    }
+    fn set_server_path(&self, name: &str, path: &str) {
+        let mut model = self.database.get_device_by_name(name);
+        if model.name.is_empty() {
+            return;
+        }
+        model.server_path = path.to_string();
+        self.database.update_device(&model);
+        let _guard = self.handle.enter();
+        self.servers.refresh();
+    }
+    fn connect_if_disconnected(&self, name: &str) {
+        if let Some(device) = self.servers.device_by_name(name) {
+            if !device.is_connected() {
+                let _guard = self.handle.enter();
+                device.connect_device();
+            }
+        }
+    }
+}
+
+/// No servers (no database).
+pub struct NoDevices;
+
+impl Devices for NoDevices {
+    fn all(&self) -> Vec<Device> {
+        Vec::new()
+    }
+    fn set_server_path(&self, _: &str, _: &str) {}
+    fn connect_if_disconnected(&self, _: &str) {}
+}
+
+/// What the bug report says about the client, read from the settings the
+/// owning parts read. The relay's last poll is "never" until the relay runs
+/// in the shell.
+pub struct SettingsFacts(pub Arc<dyn Settings>);
+
+impl SettingsFacts {
+    fn on(&self, name: &str) -> bool {
+        self.0.get(name) == "true"
+    }
+}
+
+impl ClientFacts for SettingsFacts {
+    fn preview_legacy(&self) -> bool {
+        self.on("PreviewLegacyMode")
+    }
+    fn preview_stills_from_file(&self) -> bool {
+        self.on("PreviewShowStills")
+    }
+    fn preview_movies(&self) -> bool {
+        self.on("PreviewShowMovies")
+    }
+    fn preview_templates(&self) -> bool {
+        self.on("PreviewTemplates")
+    }
+    fn preview_audio_meters(&self) -> bool {
+        self.on("PreviewAudioMeters")
+    }
+    fn preview_autoplay(&self) -> bool {
+        self.on("PreviewAutoPlayVideo")
+    }
+    fn ograf_enabled(&self) -> bool {
+        self.on("OgrafEnabled")
+    }
+    fn relay_enabled(&self) -> bool {
+        self.on("RelayEnabled")
+    }
+    fn relay_url(&self) -> String {
+        self.0.get("RelayUrl").trim().to_string()
+    }
+    fn relay_source_label(&self) -> String {
+        self.relay_url()
+    }
+    fn relay_pack_filter(&self) -> Vec<String> {
+        self.0
+            .get("RelayPacks")
+            .split(',')
+            .map(str::trim)
+            .filter(|p| !p.is_empty())
+            .map(str::to_string)
+            .collect()
+    }
+    fn relay_last_summary(&self) -> String {
+        "never".to_string()
+    }
+    fn template_push_enabled(&self) -> bool {
+        self.on("TemplatePushEnabled")
+    }
+    fn is_master(&self) -> bool {
+        self.on("RelayMaster")
+    }
+    fn toolkit_version(&self) -> String {
+        "egui 0.38".to_string()
+    }
+}
+
+// ── Server Status's process control ──────────────────────────
+
+/// `ServerProcessControl` on this machine, for the Server Status panel.
+/// Finding and stopping work on Windows only, as in the original.
+pub struct SystemProcesses;
+
+impl ProcessControl for SystemProcesses {
+    fn supported(&self) -> bool {
+        pc::supported()
+    }
+    fn scanner_path_for(&self, server_executable: &str) -> String {
+        pc::scanner_path_for(server_executable)
+    }
+    fn running_named(&self, file_name: &str) -> Vec<Running> {
+        pc::running_named(file_name)
+            .into_iter()
+            .map(|r| Running {
+                pid: r.pid,
+                path: r.path,
+            })
+            .collect()
+    }
+    fn running_from(&self, executable: &str) -> Vec<u32> {
+        pc::running_from(executable)
+    }
+    fn same_path(&self, left: &str, right: &str) -> bool {
+        pc::same_path(left, right)
+    }
+    fn is_file(&self, path: &str) -> bool {
+        pc::System.is_file(path)
+    }
+    fn is_running(&self, pid: u32) -> bool {
+        pc::is_running(pid)
+    }
+    fn terminate(&self, pid: u32) -> bool {
+        pc::terminate(pid)
+    }
+    fn start_detached(&self, executable: &str) -> bool {
+        pc::start_detached(executable, &[])
+    }
+    fn native_separators(&self, path: &str) -> String {
+        caspar_updater::platform::to_native_separators(path)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn version_matches_the_title() {
+        assert_eq!(updater_version(), (2, 3, 1, 321));
+        assert_eq!(version_line(), "CasparCG Client 2.3.1 build 321");
+    }
+
+    #[test]
+    fn changes_html_is_built_in_and_shown() {
+        let dialog = WhatsNewDialog::new(&MemoryBackend::new(), Some(CHANGES_HTML));
+        assert!(
+            dialog.blocks.len() > 3,
+            "CHANGES.html gave {:?}",
+            dialog.blocks
+        );
+    }
+
+    #[test]
+    fn facts_read_the_settings() {
+        let settings: Arc<dyn Settings> = Arc::new(MemorySettings::default());
+        settings.set("PreviewLegacyMode", "true");
+        settings.set("RelayPacks", "news, sport,,");
+        settings.set("RelayUrl", " https://relay.example/ ");
+        let facts = SettingsFacts(settings);
+        assert!(facts.preview_legacy());
+        assert!(!facts.preview_movies());
+        assert_eq!(facts.relay_pack_filter(), ["news", "sport"]);
+        assert_eq!(facts.relay_url(), "https://relay.example/");
+    }
+
+    #[test]
+    fn processes_match_the_updater() {
+        let control = SystemProcesses;
+        assert_eq!(control.supported(), cfg!(windows));
+        assert!(control.same_path("C:/CasparCG/casparcg.exe", "c:/casparcg/CASPARCG.EXE."));
+        assert!(control.scanner_path_for("").is_empty());
+        assert!(control.running_from("").is_empty());
+    }
+
+    #[test]
+    fn commands_open_their_windows_once() {
+        let ctx = egui::Context::default();
+        let mut shell = Shell::new(crate::config::Config::schema_defaults(), false);
+        let mut help = Help::new(None);
+        assert!(!help.any_open());
+        for command in [Command::WhatsNew, Command::ViewHelp] {
+            shell.queued.push(command);
+            assert!(run(command, &mut shell, &mut help, &ctx));
+            assert!(shell.queued.is_empty());
+        }
+        assert!(help.whats_new.is_some() && help.view_help);
+        assert!(!run(Command::About, &mut shell, &mut help, &ctx));
+        assert!(!run(Command::Save, &mut shell, &mut help, &ctx));
+
+        assert!(run(Command::CheckForUpdates, &mut shell, &mut help, &ctx));
+        assert!(help.update.is_some());
+
+        help.open_server_download("Studio A");
+        help.open_server_download("Studio A");
+        assert_eq!(help.server_downloads.len(), 1);
+        assert_eq!(
+            help.server_downloads[0].title(),
+            "Download CasparCG Server - Studio A"
+        );
+        assert!(help.server_executable("Studio A").is_none());
+        assert!(help.latest_stable_release().is_none());
+    }
+
+    #[test]
+    fn whats_new_on_startup_follows_the_tick() {
+        let mut help = Help::new(None);
+        help.whats_new_on_startup();
+        assert!(help.whats_new.is_some());
+        help.whats_new = None;
+        help.backend.set_config("HideWhatsNew", "true");
+        help.whats_new_on_startup();
+        assert!(help.whats_new.is_none());
+    }
+}

@@ -116,7 +116,7 @@ fn actual(record: &Value, parsed: &mut HashMap<String, (Document, Vec<NodePtr>)>
         }
         "source" => json!({
             "out": client_release::normalise_source(s(&r["in"])),
-            "allowed": client_release::is_allowed_source(s(&r["in"])),
+            "allowed": client_release::is_allowed_source_in(s(&r["in"]), &[client_release::ORIGINAL_SOURCE]),
         }),
         "sha" => json!(client_release::sha256_for("app.zip", s(&r["in"])).unwrap_or_default()),
         "loglines" => Value::Array(

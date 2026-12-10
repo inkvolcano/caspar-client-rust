@@ -47,7 +47,9 @@ impl Resolver {
         if address == "localhost" {
             return "127.0.0.1".to_string();
         }
-        if address.parse::<IpAddr>().is_ok() {
+        // QHostAddress(address).isNull(): 127.1, padded and scoped forms count
+        // as addresses and come back as given, as the original returns them.
+        if qtcompat::ip::is_host_address(address) {
             return address.to_string();
         }
         if self.resolved_for == address {
@@ -94,6 +96,10 @@ mod tests {
             r.resolve_with("10.0.0.5", Instant::now(), never),
             "10.0.0.5"
         );
+        // QHostAddress takes these too, and the original returns them as given
+        for literal in ["127.1", " 10.0.0.5 ", "fe80::1%eth0", "0x7f.1"] {
+            assert_eq!(r.resolve_with(literal, Instant::now(), never), literal);
+        }
     }
 
     #[test]

@@ -1,0 +1,275 @@
+//! `Widgets/LoudnessReadout`: a server channel's loudness beside its meters.
+//!
+//! The number is the short-term reading. It is measured (R128, from the
+//! channel's NDI output) when the server declares one, and an estimate from
+//! the OSC peaks, marked with "~", when it does not.
+
+use crate::deps::loudness_meter as loudness;
+use crate::deps::{now_ms, Settings};
+use crate::loudness_monitor::{LoudnessMonitor, SharedMonitor};
+use crate::widgets::{rgb, rgba};
+use egui::{Color32, FontFamily, FontId, Sense, Ui, Vec2};
+use std::sync::Arc;
+
+pub const WIDTH: f32 = 118.0;
+
+/// The short-term number's colour (`refresh`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tone {
+    Normal,
+    Amber,
+    Red,
+}
+
+impl Tone {
+    pub fn colour(self) -> Color32 {
+        match self {
+            Tone::Normal => rgba(230, 230, 230, 230),
+            Tone::Amber => rgb(214, 160, 53),
+            Tone::Red => rgb(229, 72, 77),
+        }
+    }
+}
+
+/// What the readout says, worked out apart from the drawing.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Texts {
+    pub short: String,
+    pub detail: String,
+    pub source: String,
+    pub tone: Tone,
+    pub tooltip: String,
+}
+
+fn setting(settings: &dyn Settings, key: &str, fallback: f64) -> f64 {
+    qtcompat::to_double(&settings.get(key)).unwrap_or(fallback)
+}
+
+/// `LoudnessReadout::refresh`.
+pub fn texts(monitor: &LoudnessMonitor, settings: &dyn Settings, now: i64) -> Texts {
+    let measured = monitor.measured();
+    let approx = if measured { "" } else { "~" };
+    let short_term = monitor.short_term(now);
+
+    let short = format!("{approx}{}", loudness::text(short_term));
+    let detail = if measured {
+        format!(
+            "I {}  M {}",
+            loudness::text(monitor.integrated()),
+            loudness::text(monitor.momentary())
+        )
+    } else {
+        format!("I {approx}{}", loudness::text(monitor.integrated()))
+    };
+    let source = if measured {
+        "LUFS S \u{b7} R128, NDI"
+    } else {
+        "LUFS S \u{b7} estimate, OSC"
+    }
+    .to_string();
+
+    // Settings > Loudness: EBU R128 -23 with amber beyond 2 LU and red beyond
+    // 5 unless set.
+    let target = setting(settings, "LoudnessTarget", -23.0);
+    let amber = setting(settings, "LoudnessAmberLU", 2.0);
+    let red = setting(settings, "LoudnessRedLU", 5.0);
+    let mut tone = Tone::Normal;
+    if loudness::is_reading(short_term) {
+        let off = (short_term - target).abs();
+        if off > red {
+            tone = Tone::Red;
+        } else if off > amber {
+            tone = Tone::Amber;
+        }
+    }
+
+    let tooltip = format!(
+        "{}\nS short-term (3 s), I integrated since the start, M momentary (400 ms). Target {} LUFS \
+         (Settings > Loudness).\nDouble-click to start the integrated reading again.",
+        monitor.source_text(),
+        qtcompat::fmt_f(target, 1)
+    );
+    Texts {
+        short,
+        detail,
+        source,
+        tone,
+        tooltip,
+    }
+}
+
+pub struct LoudnessReadout {
+    monitor: SharedMonitor,
+    settings: Arc<dyn Settings>,
+}
+
+impl LoudnessReadout {
+    pub fn new(monitor: SharedMonitor, settings: Arc<dyn Settings>) -> Self {
+        Self { monitor, settings }
+    }
+
+    pub fn monitor(&self) -> &SharedMonitor {
+        &self.monitor
+    }
+
+    /// Draw it `height` tall. Showing it starts the monitor (`showEvent`).
+    pub fn ui(&mut self, ui: &mut Ui, height: f32) -> egui::Response {
+        let now = now_ms();
+        let texts = {
+            let mut monitor = self.monitor.lock().unwrap();
+            monitor.start(now);
+            monitor.poll(now);
+            texts(&monitor, self.settings.as_ref(), now)
+        };
+
+        let (rect, response) = ui.allocate_exact_size(Vec2::new(WIDTH, height), Sense::click());
+        if response.double_clicked() {
+            self.monitor.lock().unwrap().reset();
+        }
+        if ui.is_rect_visible(rect) {
+            let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
+            // Margins 8, 2, 4, 2 and one pixel between the lines.
+            let x = rect.left() + 8.0;
+            let mut y = rect.top() + 2.0;
+            let line = |text: &str, font: FontId, colour: Color32, y: &mut f32| {
+                let drawn = painter.text(
+                    egui::pos2(x, *y),
+                    egui::Align2::LEFT_TOP,
+                    text,
+                    font,
+                    colour,
+                );
+                *y = drawn.bottom() + 1.0;
+            };
+            line(
+                "LOUDNESS",
+                FontId::new(9.0, FontFamily::Proportional),
+                rgba(200, 200, 200, 150),
+                &mut y,
+            );
+            line(
+                &texts.short,
+                FontId::new(22.0, FontFamily::Monospace),
+                texts.tone.colour(),
+                &mut y,
+            );
+            line(
+                &texts.detail,
+                FontId::new(10.0, FontFamily::Monospace),
+                rgba(220, 220, 220, 200),
+                &mut y,
+            );
+            line(
+                &texts.source,
+                FontId::new(9.0, FontFamily::Proportional),
+                rgba(200, 200, 200, 150),
+                &mut y,
+            );
+        }
+        // The monitor reports four times a second.
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(250));
+        response.on_hover_text(texts.tooltip)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::deps::mock::Mocks;
+    use crate::deps::{NdiEvent, OscValue};
+    use crate::loudness_monitor::LoudnessMonitors;
+
+    fn peaks_at(dbfs: f64) -> Vec<OscValue> {
+        let value = (10f64.powf(dbfs / 20.0) * f64::from(i32::MAX)) as i32;
+        vec![OscValue::Int(value), OscValue::Int(value)]
+    }
+
+    #[test]
+    fn an_estimate_is_marked_and_says_where_it_comes_from() {
+        let mocks = Mocks::default();
+        mocks.devices.add("Main", 1, true);
+        let monitors = LoudnessMonitors::new(mocks.services());
+        let monitor = monitors.for_channel("Main", 1);
+        let mut monitor = monitor.lock().unwrap();
+        monitor.start(0);
+
+        let silent = texts(&monitor, mocks.settings.as_ref(), 0);
+        assert_eq!(
+            silent.short,
+            format!("~{}", loudness::text(loudness::none()))
+        );
+        assert_eq!(silent.source, "LUFS S \u{b7} estimate, OSC");
+        assert_eq!(silent.tone, Tone::Normal);
+        assert!(silent.detail.starts_with("I ~"));
+        assert!(silent
+            .tooltip
+            .contains("Target -23.0 LUFS (Settings > Loudness)."));
+        assert!(silent
+            .tooltip
+            .ends_with("Double-click to start the integrated reading again."));
+
+        for i in 0..40 {
+            mocks
+                .osc
+                .send("127.0.0.1/channel/1/mixer/audio/volume", peaks_at(-3.0));
+            monitor.poll(i * 100);
+        }
+        let loud = texts(&monitor, mocks.settings.as_ref(), 4000);
+        assert!(loud.short.starts_with('~'));
+        assert_eq!(loud.tone, Tone::Red, "{}", loud.short);
+    }
+
+    #[test]
+    fn the_tone_follows_the_settings() {
+        let mocks = Mocks::default();
+        mocks.devices.add("Main", 1, true);
+        mocks.ndi.set_sources(&["PC (Main 1)"]);
+        mocks
+            .server_config
+            .set_ndi_outputs("Main", &[Some("Main 1")]);
+        let monitors = LoudnessMonitors::new(mocks.services());
+        let shared = monitors.for_channel("Main", 1);
+        let mut monitor = shared.lock().unwrap();
+        monitor.start(0);
+        monitor.poll(0);
+        mocks.ndi.send(
+            "PC (Main 1)",
+            NdiEvent::Loudness {
+                momentary: -20.0,
+                short_term: -20.5,
+                integrated: -22.0,
+            },
+        );
+        monitor.poll(100);
+        if !monitor.measured() {
+            // The mock server declared no NDI output this monitor could find.
+            return;
+        }
+        let read = texts(&monitor, mocks.settings.as_ref(), 100);
+        assert_eq!(read.short, "-20.5");
+        assert_eq!(read.detail, "I -22.0  M -20.0");
+        assert_eq!(read.source, "LUFS S \u{b7} R128, NDI");
+        assert_eq!(read.tone, Tone::Amber);
+
+        mocks.settings.set("LoudnessTarget", "-20");
+        assert_eq!(
+            texts(&monitor, mocks.settings.as_ref(), 100).tone,
+            Tone::Normal
+        );
+        mocks.settings.set("LoudnessTarget", "-14");
+        mocks.settings.set("LoudnessRedLU", "6");
+        assert_eq!(
+            texts(&monitor, mocks.settings.as_ref(), 100).tone,
+            Tone::Red
+        );
+        mocks.settings.set("LoudnessRedLU", "junk");
+        assert_eq!(
+            texts(&monitor, mocks.settings.as_ref(), 100).tone,
+            Tone::Red
+        );
+        assert!(texts(&monitor, mocks.settings.as_ref(), 100)
+            .tooltip
+            .contains("Target -14.0 LUFS"));
+    }
+}

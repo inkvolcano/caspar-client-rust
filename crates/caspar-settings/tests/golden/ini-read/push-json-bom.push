@@ -1,0 +1,3 @@
+source /t
+target checked||bom:3000|
+rows 1

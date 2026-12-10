@@ -118,6 +118,14 @@ impl CasparDevice for AmcpDevice {
         self.connection.write(commands::retrieve_thumbnail(name));
     }
 
+    fn set_disable_commands(&self, disable: bool) {
+        self.connection.set_disable_commands(disable);
+    }
+
+    fn write(&self, command: &str) {
+        self.connection.write(command);
+    }
+
     fn subscribe(&self) -> Subscription<DeviceEvent> {
         self.signals.subscribe()
     }

@@ -34,11 +34,13 @@ pub fn translate_command(command: &str) -> RrupCommand {
 /// Splits the byte stream into messages at each "\r\n\r\n".
 ///
 /// The original decodes with a streaming UTF-8 decoder and searches the
-/// decoded text; searching the bytes is the same, because "\r\n\r\n" is ASCII
-/// and UTF-8 never uses ASCII bytes inside a multi-byte character.
+/// decoded text, so this does too: Qt's decoder drops the first byte of a read
+/// that fails to complete a sequence cut off by the previous one, and that
+/// byte can be part of the separator.
 #[derive(Default, Debug)]
 pub struct RrupParser {
-    fragments: Vec<u8>,
+    decoder: qtcompat::Utf8Decoder,
+    fragments: String,
 }
 
 impl RrupParser {
@@ -49,25 +51,25 @@ impl RrupParser {
     /// Add received bytes; returns every message they complete, without its
     /// terminating empty line.
     pub fn feed(&mut self, data: &[u8]) -> Vec<String> {
-        self.fragments.extend_from_slice(data);
+        self.decoder.decode_into(data, &mut self.fragments);
         let mut responses = Vec::new();
-        while let Some(pos) = self.fragments.windows(4).position(|w| w == b"\r\n\r\n") {
-            let response: Vec<u8> = self.fragments.drain(..pos + 4).take(pos).collect();
-            responses.push(String::from_utf8_lossy(&response).into_owned());
+        while let Some(pos) = self.fragments.find("\r\n\r\n") {
+            responses.push(self.fragments[..pos].to_string());
+            self.fragments.drain(..pos + 4);
         }
         responses
     }
 
     /// Drop a partial message (used when a new connection starts).
     pub fn clear(&mut self) {
+        self.decoder = qtcompat::Utf8Decoder::new();
         self.fragments.clear();
     }
 }
 
-/// `QString::trimmed()`: Qt's whitespace set is Unicode White_Space, the
-/// same as Rust's.
+/// `QString::trimmed()`.
 fn trimmed(s: &str) -> String {
-    s.trim().to_string()
+    qtcompat::string::trimmed(s).to_string()
 }
 
 /// What `RepositoryDevice::sendNotification` makes of one message.

@@ -17,8 +17,8 @@
 use std::path::{Path, PathBuf};
 
 use crate::ograf_library::strip_suffix_ci;
-use crate::qt_extra::trimmed;
 use crate::qt_json::{self, Json, JsonObject, JsonValue};
+use qtcompat::string::trimmed;
 
 /// The one switch. Off by default, and every entry point asks first.
 pub fn is_enabled_in(setting_value: &str) -> bool {
@@ -156,7 +156,7 @@ pub fn render_default(value: &Json) -> String {
             if number == whole as f64 {
                 whole.to_string()
             } else {
-                crate::qt_extra::fmt_g(number)
+                qtcompat::fmt_g(number)
             }
         }
         Json::Array(_) | Json::Object(_) => trimmed(&qt_json::to_compact(value)).to_string(),

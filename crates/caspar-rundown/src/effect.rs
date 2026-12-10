@@ -15,6 +15,13 @@ pub enum Effect {
     /// item is decided by the layer that knows the command types.
     Execute { item: ItemId, playout: PlayoutType },
 
+    /// `executePlay()` on the item's widget, called directly: what a mixer
+    /// row's `preview(const PreviewEvent&)` slot does. Unlike
+    /// [`Effect::Execute`] it skips `executeCommand` entirely: no delay or
+    /// duration timers, no channel lock, no preview redirect, no activity or
+    /// log line. It is the call the item's play timer makes when it fires.
+    ExecutePlay { item: ItemId },
+
     /// `RundownMovieWidget::requestEndOfClipAutoPlay`: the movie is to report
     /// again when it is within two frames of its end.
     RequestEndOfClip { item: ItemId },
@@ -129,6 +136,9 @@ pub enum Effect {
 
     /// `BankAssignmentChangedEvent`.
     BankAssignmentChanged { bank: i32, assigned: bool },
+
+    /// `DurationChangedEvent`, in milliseconds: a group played over OSC.
+    DurationChanged { duration: i32 },
 }
 
 impl Effect {

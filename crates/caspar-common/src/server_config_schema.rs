@@ -1081,7 +1081,7 @@ pub fn value_problem<S: AsRef<str>>(
                 .any(|mode| equal_ci(mode, value));
             if known {
                 None
-            } else if crate::qchar::starts_with_ci(value, "dci") {
+            } else if qtcompat::string::starts_with_case_insensitive(value, "dci") {
                 Some(format!(
                     "\"{value}\" is not a video mode. The example in the shipped config is wrong: \
                      the DCI modes are called 4kDCIp2500 and so on."

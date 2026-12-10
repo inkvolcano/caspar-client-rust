@@ -35,7 +35,7 @@ Bugs these targets found (2026-12-10), each with a regression test:
 
 - `server_config_xml`: whitespace written as `&#9;`/`&#10;`/`&#13;` in a value
   changed on save, and a config using a namespace prefix was saved unreadable
-  (both also in the C++ client: docs/known-issues-in-cpp-client.md #29, #30).
+  (both also in the C++ client: docs/known-issues-in-cpp-client.md #30, #31).
 - `http_response`: a head ended by LF LF before a CRLF CRLF was split
   differently depending on how the response arrived (port only).
 - `qurl`: an IPv6 zone id could carry a line break into the Host header (port
