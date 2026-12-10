@@ -64,6 +64,8 @@ pub struct CasparApp {
     last_modifiers: egui::Modifiers,
     had_focus: bool,
     dock: DockState<Tab>,
+    /// Keeps each column of panels sized as its QVBoxLayout would.
+    column_fit: crate::dock::ColumnFit,
     status_bar_fit: crate::dock::HeightFit,
     data: MockData,
     started: Instant,
@@ -135,9 +137,16 @@ fn screen_height(screen: &mut crate::window::ScreenClamp) -> i32 {
         .map_or(ASSUMED_SCREEN_HEIGHT, |h| h.round() as i32)
 }
 
-fn build_dock(config: &Config, height: f32, available_height: i32) -> DockState<Tab> {
-    let layout = layout::build(config, &Panels, available_height);
-    dock::to_dock_state(&dock::plan(&layout, height))
+fn build_dock(
+    config: &Config,
+    height: f32,
+    available_height: i32,
+) -> (DockState<Tab>, dock::ColumnFit) {
+    let layout = layout::build(config, &Panels::new(config), available_height);
+    (
+        dock::to_dock_state(&dock::plan(&layout, height)),
+        dock::ColumnFit::new(&layout),
+    )
 }
 
 /// How long after start a different screen height still re-fits the layout
@@ -149,7 +158,7 @@ impl CasparApp {
     /// window's screen, then `constrainToScreen`.
     fn rebuild_dock(&mut self, height: f32) {
         self.fitted_to = screen_height(&mut self.screen);
-        self.dock = build_dock(&self.shell.config, height, self.fitted_to);
+        (self.dock, self.column_fit) = build_dock(&self.shell.config, height, self.fitted_to);
         self.screen.request();
     }
 
@@ -183,7 +192,7 @@ impl CasparApp {
         let keyboard = Keyboard::new(&shell.config, &menus);
         let mut screen = crate::window::ScreenClamp::default();
         let fitted_to = screen_height(&mut screen);
-        let dock = build_dock(&shell.config, 900.0, fitted_to);
+        let (dock, column_fit) = build_dock(&shell.config, 900.0, fitted_to);
         let mut hosted = HostedPanels::new(&shell.config, opened.as_ref(), options.safe_start);
         let help = crate::host::help::Help::new(opened.as_ref());
         if options.demo {
@@ -224,6 +233,7 @@ impl CasparApp {
             last_modifiers: egui::Modifiers::NONE,
             had_focus: true,
             dock,
+            column_fit,
             status_bar_fit: crate::dock::HeightFit::default(),
             data: MockData::new(),
             started: Instant::now(),
@@ -1604,6 +1614,8 @@ impl CasparApp {
         self.hosted.post_status(messages, local_now);
         let palette = self.shell.theme.effective_palette();
         let dock_style = palette.dock_style(&ctx.global_style());
+        let (separator_width, tab_bar_height) =
+            (dock_style.separator.width, dock_style.tab_bar.height);
         let compact = self.shell.is_checked(Command::CompactView);
         let time = self.started.elapsed().as_secs_f64();
         let servers = self.server_infos();
@@ -1654,6 +1666,9 @@ impl CasparApp {
                     .show_leaf_collapse_buttons(false)
                     .draggable_tabs(true)
                     .show_inside(ui, &mut viewer);
+                // Each column's panels at the heights its QVBoxLayout gives them.
+                self.column_fit
+                    .apply(&mut self.dock, separator_width, tab_bar_height);
                 // A QSplitter column is never narrower than its panels (#52).
                 let clock = &viewer.cx.hosted.clock.settings;
                 crate::dock::enforce_min_widths_with(&mut self.dock, clock.dual && !clock.stacked);

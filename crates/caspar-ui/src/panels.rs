@@ -124,11 +124,34 @@ impl PanelKind {
 }
 
 /// The layout's view of which panels exist.
-pub struct Panels;
+pub struct Panels {
+    /// The Clock's `panelFixedHeight`: `expandedHeight()` for its settings.
+    clock_height: i32,
+}
+
+impl Panels {
+    /// The panels as `config` sets them up.
+    pub fn new(config: &crate::config::Config) -> Self {
+        Self {
+            clock_height: crate::hosted::clock_settings(config).expanded_height(),
+        }
+    }
+}
 
 impl crate::layout::PanelSource for Panels {
     fn exists(&self, id: &str) -> bool {
         PanelKind::from_id(id).is_some()
+    }
+
+    /// ClockWidget sets `panelFixedHeight` to its `expandedHeight()` (93 px
+    /// for two clocks side by side with labels), which wins over the
+    /// registry's 58.
+    fn fixed_height(&self, id: &str) -> i32 {
+        if id == "Clock" {
+            self.clock_height
+        } else {
+            0
+        }
     }
 }
 

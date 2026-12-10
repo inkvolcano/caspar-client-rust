@@ -378,6 +378,11 @@ impl Palette {
         let body = TextStyle::Body.resolve(style).size;
         dock.tab_bar.height = (body * 1.37 + 5.0).round().max(21.0);
         dock.separator.width = 4.0;
+        // egui_dock keeps both sides of every split at least `extra` tall
+        // (175 px by default), which evens out a column of short panels.
+        // A Qt column lets a panel be as short as its own size; here the
+        // floor is a panel showing just its tab bar.
+        dock.separator.extra = dock.tab_bar.height;
         dock.separator.color_idle = c(self.window);
         dock.separator.color_hovered = c(self.border);
         dock.separator.color_dragged = c(self.accent);

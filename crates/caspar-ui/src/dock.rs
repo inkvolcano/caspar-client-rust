@@ -42,19 +42,63 @@ pub enum Plan {
     },
 }
 
-/// A panel that neither has a height nor expands keeps its own size hint in
-/// Qt. These are those sizes, tab header included, for the panels whose
-/// registry entry has no default height.
+/// What a panel's C++ widget tells its column's QVBoxLayout, in pixels:
+/// `sizeHint`, `minimumSizeHint` and the minimum height its `.ui` sets
+/// (0 for none). Measured from the C++ client under Xvfb (Qt 6.4, Fusion,
+/// the default 12 px font, `tools/layout-probe/`), the panel's own header
+/// row included. The dock tab above each Rust panel is extra and not in
+/// these ([`ColumnFit`] adds it).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct QtHints {
+    /// `sizeHint().height()`.
+    pub hint: f32,
+    /// `minimumSizeHint().height()`.
+    pub min_hint: f32,
+    /// `minimumHeight()` from the widget's `.ui`, before the layout sets any.
+    pub own_min: f32,
+}
+
+/// [`QtHints`] of panel `id`; an unknown panel gets [`NATURAL_HEIGHT`].
+pub fn qt_hints(id: &str) -> QtHints {
+    let (hint, min_hint, own_min) = match id {
+        "AudioLevels" => (27.0, 27.0, 0.0),
+        "Preview" => (27.0, 27.0, 0.0),
+        "Library" => (443.0, 351.0, 0.0),
+        "Duration" => (144.0, 140.0, 190.0),
+        "StatusBar" => (20.0, 20.0, 0.0),
+        "Clock" => (96.0, 96.0, 0.0),
+        "ServerStatus" => (80.0, 80.0, 0.0),
+        "Activity" => (63.0, 63.0, 0.0),
+        "TriggerBanks" => (54.0, 54.0, 0.0),
+        "Live" => (44.0, 44.0, 0.0),
+        "NDI" => (95.0, 95.0, 0.0),
+        "Performance" => (105.0, 105.0, 0.0),
+        "HttpLog" => (219.0, 129.0, 0.0),
+        "Sheets" => (248.0, 156.0, 0.0),
+        "Shotbox" => (88.0, 73.0, 0.0),
+        "Inspector" => (218.0, 126.0, 0.0),
+        "SimpleInspector" => (303.0, 213.0, 0.0),
+        _ => (NATURAL_HEIGHT, NATURAL_HEIGHT, 0.0),
+    };
+    QtHints {
+        hint,
+        min_hint,
+        own_min,
+    }
+}
+
+/// The size of a panel no measurement covers.
 const NATURAL_HEIGHT: f32 = 150.0;
 
+/// The tab bar egui_dock draws over each panel when no style is at hand
+/// (the theme's at the default font).
+pub const DOCK_TAB_BAR: f32 = 21.0;
+
+/// What a panel that neither has a height nor expands keeps in Qt: its
+/// `smartSizeHint`, the size hint raised to the widget's own minimum.
 fn natural_height(id: &str) -> f32 {
-    match id {
-        "StatusBar" => 50.0,
-        "Duration" => 70.0,
-        "TriggerBanks" => 110.0,
-        "ServerStatus" => 120.0,
-        _ => NATURAL_HEIGHT,
-    }
+    let q = qt_hints(id);
+    q.hint.max(q.own_min)
 }
 
 fn slot_height(slot: &PanelSlot) -> Option<f32> {
@@ -72,52 +116,452 @@ fn slot_height(slot: &PanelSlot) -> Option<f32> {
     Some(h.max(slot.min_height.unwrap_or(0) as f32))
 }
 
-/// Weights of one column of panels, `reference` pixels tall.
-fn stack(items: &[ColumnItem], reference: f32, spacer: &mut usize) -> Plan {
-    let mut parts: Vec<(Option<f32>, Tab)> = Vec::new();
-    // Index of the panel each spacer's height goes to.
-    let mut stretch_owner: Option<usize> = None;
+/// One item of a Qt box layout, as `qGeomCalc` sees it (vertical sizes).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BoxItem {
+    /// `minimumSize`: never smaller.
+    pub min: f32,
+    /// `smartSizeHint`: what the item asks for.
+    pub hint: f32,
+    /// `maximumSize`: never taller.
+    pub max: f32,
+    /// The stretch factor it was added with.
+    pub stretch: u32,
+    /// Its size policy has the expand flag (a spacer from `addStretch`).
+    pub expansive: bool,
+    /// An empty item (a spacer): no spacing next to it.
+    pub empty: bool,
+}
+
+impl BoxItem {
+    /// A panel with a fixed height (`setFixedHeight`).
+    pub fn fixed(height: f32) -> Self {
+        Self {
+            min: height,
+            hint: height,
+            max: height,
+            stretch: 0,
+            expansive: false,
+            empty: false,
+        }
+    }
+
+    /// A panel added with stretch 0 and a preferred policy: its size hint.
+    pub fn preferred(hint: f32, min: f32) -> Self {
+        Self {
+            min: min.min(hint),
+            hint,
+            max: f32::INFINITY,
+            stretch: 0,
+            expansive: false,
+            empty: false,
+        }
+    }
+
+    /// An expanding panel: `setMinimumHeight(0)`, preferred policy, stretch 1.
+    pub fn stretching(hint: f32, min: f32) -> Self {
+        Self {
+            stretch: 1,
+            ..Self::preferred(hint, min)
+        }
+    }
+
+    /// `addStretch()`: an empty, expanding spacer with stretch 0.
+    pub fn spacer() -> Self {
+        Self {
+            min: 0.0,
+            hint: 0.0,
+            max: f32::INFINITY,
+            stretch: 0,
+            expansive: true,
+            empty: true,
+        }
+    }
+}
+
+/// The QVBoxLayout spacing of a side column (`buildSideColumn`): 5 on macOS,
+/// 4 elsewhere.
+pub const COLUMN_SPACING: f32 = if cfg!(target_os = "macos") { 5.0 } else { 4.0 };
+
+/// The heights a Qt box layout gives `items` in `space` pixels, `spacing`
+/// between neighbouring non-empty items: `qGeomCalc` from
+/// `qlayoutengine.cpp`, in pixels rounded the way it rounds them. Fixed
+/// panels keep their height, stretch-0 panels their size hint, and the
+/// stretching panels share the rest by stretch, each never below its own
+/// size hint while the space allows: an Inspector that asks for more than
+/// half keeps what it asks for and the Activity panel next to it gets the
+/// remainder. With too little room every item gives up the same amount
+/// below its hint, down to its minimum.
+pub fn box_layout(items: &[BoxItem], space: f32, spacing: f32) -> Vec<f32> {
+    let count = items.len();
+    let mut size = vec![0.0f32; count];
+    let mut done = vec![false; count];
+    let mut c_hint = 0.0f32;
+    let mut c_min = 0.0f32;
+    let mut sum_stretch: u32 = 0;
+    let mut sum_spacing = 0.0f32;
+    let mut want_grow = false;
+    let mut all_empty_nonstretch = true;
+    let mut seen_non_empty = false;
     for item in items {
-        match item {
-            ColumnItem::Panel(slot) => parts.push((slot_height(slot), Tab::Panel(slot.id.clone()))),
-            ColumnItem::Stretch => {
-                if stretch_owner.is_none() {
-                    // The panel above, or the first one below when it is on top.
-                    stretch_owner = Some(parts.len().saturating_sub(1));
+        c_hint += item.hint;
+        c_min += item.min;
+        sum_stretch += item.stretch;
+        if !item.empty {
+            if seen_non_empty {
+                sum_spacing += spacing;
+            }
+            seen_non_empty = true;
+        }
+        want_grow = want_grow || item.expansive || item.stretch > 0;
+        all_empty_nonstretch = all_empty_nonstretch && !want_grow && item.empty;
+    }
+    let space = space.round();
+    if space < c_min + sum_spacing {
+        // Below every minimum: each item gets its share of the minimums.
+        let available = (space - sum_spacing).max(0.0);
+        let mut fp = 0.0f64;
+        for (i, item) in items.iter().enumerate() {
+            fp += if c_min > 0.0 {
+                f64::from(available) * f64::from(item.min) / f64::from(c_min)
+            } else {
+                0.0
+            };
+            let w = fp.round();
+            size[i] = w as f32;
+            fp -= w;
+        }
+        return size;
+    }
+    if space < c_hint + sum_spacing {
+        // Between the minimums and the hints: take the same from each.
+        let mut n = count;
+        let mut overdraft = c_hint - (space - sum_spacing);
+        for (i, item) in items.iter().enumerate() {
+            if item.min >= item.hint {
+                size[i] = item.hint;
+                done[i] = true;
+                n -= 1;
+            }
+        }
+        let mut finished = n == 0;
+        while !finished {
+            finished = true;
+            let mut fp = 0.0f64;
+            for (i, item) in items.iter().enumerate() {
+                if done[i] {
+                    continue;
+                }
+                fp += f64::from(overdraft) / n as f64;
+                let w = fp.round();
+                size[i] = item.hint - w as f32;
+                fp -= w;
+                if size[i] < item.min {
+                    done[i] = true;
+                    size[i] = item.min;
+                    finished = false;
+                    overdraft -= item.hint - item.min;
+                    n -= 1;
+                    break;
                 }
             }
         }
+        return size;
     }
-    if parts.is_empty() {
+    // Room to spare.
+    let mut n = count;
+    let mut space_left = space - sum_spacing;
+    for (i, item) in items.iter().enumerate() {
+        if item.max <= item.hint
+            || (want_grow && !item.expansive && item.stretch == 0)
+            || (!all_empty_nonstretch && item.empty && !item.expansive && item.stretch == 0)
+        {
+            size[i] = item.hint;
+            done[i] = true;
+            space_left -= item.hint;
+            sum_stretch -= item.stretch;
+            n -= 1;
+        }
+    }
+    loop {
+        if n == 0 {
+            break;
+        }
+        let mut surplus = 0.0f32;
+        let mut deficit = 0.0f32;
+        let mut fp = 0.0f64;
+        for (i, item) in items.iter().enumerate() {
+            if done[i] {
+                continue;
+            }
+            fp += if sum_stretch > 0 {
+                f64::from(space_left) * f64::from(item.stretch) / f64::from(sum_stretch)
+            } else {
+                f64::from(space_left) / n as f64
+            };
+            let w = fp.round();
+            size[i] = w as f32;
+            fp -= w;
+            if size[i] < item.hint {
+                deficit += item.hint - size[i];
+            }
+            if size[i] > item.max {
+                surplus += size[i] - item.max;
+            }
+        }
+        if deficit > 0.0 && surplus <= deficit {
+            for (i, item) in items.iter().enumerate() {
+                if !done[i] && size[i] < item.hint {
+                    size[i] = item.hint;
+                    done[i] = true;
+                    space_left -= item.hint;
+                    sum_stretch -= item.stretch;
+                    n -= 1;
+                }
+            }
+        }
+        if surplus > 0.0 && surplus >= deficit {
+            for (i, item) in items.iter().enumerate() {
+                if !done[i] && size[i] > item.max {
+                    size[i] = item.max;
+                    done[i] = true;
+                    space_left -= item.max;
+                    sum_stretch -= item.stretch;
+                    n -= 1;
+                }
+            }
+        }
+        if surplus == deficit {
+            break;
+        }
+    }
+    size
+}
+
+fn slot_item(slot: &PanelSlot) -> BoxItem {
+    let min = slot.min_height.unwrap_or(0) as f32;
+    let floor = |item: BoxItem| BoxItem {
+        min: item.min.max(min),
+        hint: item.hint.max(min),
+        max: item.max.max(min),
+        ..item
+    };
+    if slot.expands {
+        // setMinimumHeight(0): the .ui minimum is gone, the size hints stay.
+        let q = qt_hints(&slot.id);
+        return floor(BoxItem::stretching(q.hint, q.min_hint));
+    }
+    match slot.height {
+        Some(h) => floor(BoxItem::fixed(h as f32)),
+        None => {
+            let d = panel_registry::default_height(&slot.id);
+            if d > 0 {
+                floor(BoxItem::fixed(d as f32))
+            } else {
+                let q = qt_hints(&slot.id);
+                floor(BoxItem::preferred(natural_height(&slot.id), q.min_hint.max(q.own_min)))
+            }
+        }
+    }
+}
+
+/// One side column (or one sub-column of a spanned group) as its QVBoxLayout
+/// sees it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ColumnBoxes {
+    /// The layout items, top to bottom, spacers included.
+    pub items: Vec<BoxItem>,
+    /// Each item's panel (index into `tabs`), `None` for a spacer.
+    owners: Vec<Option<usize>>,
+    /// The panels, top to bottom.
+    pub tabs: Vec<Tab>,
+}
+
+impl ColumnBoxes {
+    fn new(items: &[ColumnItem]) -> Self {
+        let mut column = Self {
+            items: Vec::new(),
+            owners: Vec::new(),
+            tabs: Vec::new(),
+        };
+        for item in items {
+            match item {
+                ColumnItem::Panel(slot) => {
+                    column.items.push(slot_item(slot));
+                    column.owners.push(Some(column.tabs.len()));
+                    column.tabs.push(Tab::Panel(slot.id.clone()));
+                }
+                ColumnItem::Stretch => {
+                    column.items.push(BoxItem::spacer());
+                    column.owners.push(None);
+                }
+            }
+        }
+        column
+    }
+
+    /// Each panel's height in a column `height` pixels tall with `spacing`
+    /// between panels, `chrome` of each panel being the dock's tab bar,
+    /// which the C++ panel does not have: the Qt layout runs on what is
+    /// left and each panel gets its tab bar on top. egui_dock leaves no
+    /// empty space, so what a spacer holds goes to the panel above it, or
+    /// the first one below when it is on top.
+    pub fn heights(&self, height: f32, spacing: f32, chrome: f32) -> Vec<f32> {
+        let space = height - chrome * self.tabs.len() as f32;
+        let sizes = box_layout(&self.items, space.max(0.0), spacing);
+        let mut heights = vec![chrome; self.tabs.len()];
+        let mut last_panel: Option<usize> = None;
+        let mut pending = 0.0f32;
+        for (size, owner) in sizes.iter().zip(&self.owners) {
+            match owner {
+                Some(i) => {
+                    heights[*i] += size + pending;
+                    pending = 0.0;
+                    last_panel = Some(*i);
+                }
+                None => match last_panel {
+                    Some(i) => heights[i] += size,
+                    None => pending += size,
+                },
+            }
+        }
+        heights
+    }
+}
+
+/// Weights of one column of panels, `reference` pixels tall: the heights
+/// the column's QVBoxLayout gives its panels ([`box_layout`]).
+fn stack(items: &[ColumnItem], reference: f32, spacer: &mut usize) -> Plan {
+    let column = ColumnBoxes::new(items);
+    if column.tabs.is_empty() {
         *spacer += 1;
         return Plan::Leaf(Tab::Spacer(*spacer));
     }
-    let fixed: f32 = parts.iter().filter_map(|(h, _)| *h).sum();
-    let spare = (reference - fixed).max(0.0);
-    let expanding = parts.iter().filter(|(h, _)| h.is_none()).count();
-    let mut weights: Vec<f32> = parts.iter().map(|(h, _)| h.unwrap_or(0.0)).collect();
-    if expanding > 0 {
-        let share = (spare / expanding as f32).max(NATURAL_HEIGHT);
-        for (w, (h, _)) in weights.iter_mut().zip(&parts) {
-            if h.is_none() {
-                *w = share;
-            }
-        }
-    } else if let Some(owner) = stretch_owner {
-        weights[owner] += spare;
+    if column.tabs.len() == 1 {
+        return Plan::Leaf(column.tabs[0].clone());
     }
-    let tabs: Vec<Tab> = parts.into_iter().map(|(_, t)| t).collect();
-    if tabs.len() == 1 {
-        return Plan::Leaf(tabs.into_iter().next().unwrap_or(Tab::Spacer(0)));
-    }
+    let heights = column.heights(reference, COLUMN_SPACING, DOCK_TAB_BAR);
     Plan::Split {
         horizontal: false,
-        parts: weights
+        parts: heights
             .into_iter()
-            .zip(tabs)
+            .zip(column.tabs)
             .map(|(w, t)| (w.max(1.0), Plan::Leaf(t)))
             .collect(),
     }
+}
+
+/// Every column of panels in `layout` with more than one panel.
+pub fn columns(layout: &Layout) -> Vec<ColumnBoxes> {
+    let mut out = Vec::new();
+    for column in &layout.columns {
+        match &column.content {
+            ColumnContent::Side { items } => out.push(ColumnBoxes::new(items)),
+            ColumnContent::Compound { rows } => {
+                for row in rows {
+                    if let CompoundRow::Segment { columns, .. } = row {
+                        out.extend(columns.iter().map(|c| ColumnBoxes::new(c)));
+                    }
+                }
+            }
+            ColumnContent::Main { .. } | ColumnContent::Empty => {}
+        }
+    }
+    out.retain(|c| c.tabs.len() > 1);
+    out
+}
+
+/// Keeps every column of panels laid out as its QVBoxLayout would: fixed
+/// panels at their height, the others at their size hint, expanding panels
+/// sharing the rest ([`box_layout`]). Qt does this on every resize; here a
+/// column is fitted again whenever its height changes (window resized,
+/// layout rebuilt), so a separator dragged by hand stays where it was put
+/// until then. A column whose panels were moved apart by dragging tabs is
+/// left alone.
+#[derive(Default, Debug)]
+pub struct ColumnFit {
+    columns: Vec<(ColumnBoxes, Option<f32>)>,
+}
+
+impl ColumnFit {
+    /// For the columns of `layout`, none fitted yet.
+    pub fn new(layout: &Layout) -> Self {
+        Self {
+            columns: columns(layout).into_iter().map(|c| (c, None)).collect(),
+        }
+    }
+
+    /// Call after the dock is drawn (the split rects are then known).
+    /// `separator` is the dock's separator width, `tab_bar` its tab bar
+    /// height.
+    pub fn apply(&mut self, state: &mut DockState<Tab>, separator: f32, tab_bar: f32) {
+        let tree = state.main_surface_mut();
+        for (column, fitted) in &mut self.columns {
+            let Some(chain) = chain(tree, &column.tabs) else {
+                continue;
+            };
+            let Node::Vertical(top) = &tree[chain[0]] else {
+                continue;
+            };
+            let rect = top.rect();
+            let height = rect.height();
+            if !(height.is_finite() && height > 0.0) {
+                continue;
+            }
+            if fitted.is_some_and(|f| (f - height).abs() < 0.5) {
+                continue;
+            }
+            *fitted = Some(height);
+            let heights = column.heights(height, separator, tab_bar);
+            let mut y = rect.min.y;
+            for (node, h) in chain.iter().zip(&heights) {
+                let Node::Vertical(split) = &mut tree[*node] else {
+                    break;
+                };
+                let node_height = rect.max.y - y;
+                if node_height <= 0.0 {
+                    break;
+                }
+                let fraction = (h + separator * 0.5) / node_height;
+                split.fraction = fraction.clamp(0.0, 1.0);
+                y += h + separator;
+            }
+        }
+    }
+}
+
+/// The vertical splits that stack `tabs` top to bottom as [`to_dock_state`]
+/// builds them (each split's top child is a leaf holding the next tab, the
+/// last split's bottom child the last tab), top first; `None` when the
+/// dock no longer has them that way.
+fn chain(tree: &egui_dock::Tree<Tab>, tabs: &[Tab]) -> Option<Vec<NodeIndex>> {
+    let holds = |node: NodeIndex, tab: &Tab| {
+        node.0 < tree.len()
+            && matches!(&tree[node], Node::Leaf(leaf) if leaf.tabs().contains(tab))
+    };
+    let first = (0..tree.len())
+        .map(NodeIndex)
+        .find(|&n| holds(n, &tabs[0]))?;
+    let mut node = first.parent()?;
+    if node.left() != first {
+        return None;
+    }
+    let mut out = Vec::new();
+    for (i, tab) in tabs.iter().enumerate().take(tabs.len() - 1) {
+        if !matches!(tree[node], Node::Vertical(_)) || !holds(node.left(), tab) {
+            return None;
+        }
+        out.push(node);
+        let next = node.right();
+        if i + 2 == tabs.len() {
+            return holds(next, &tabs[i + 1]).then_some(out);
+        }
+        if next.0 >= tree.len() {
+            return None;
+        }
+        node = next;
+    }
+    None
 }
 
 fn compound(rows: &[CompoundRow], reference: f32, spacer: &mut usize) -> Plan {
@@ -629,5 +1073,33 @@ mod tests {
         );
         fit.apply(&mut state, "StatusBar", None);
         assert_eq!(fraction(&state), 0.9, "collapsed: back to its own size");
+    }
+}
+#[cfg(test)]
+mod debug_probe {
+    use super::*;
+    use crate::config::Config;
+    use crate::layout::{self, PanelSource};
+    struct AllPanels;
+    impl PanelSource for AllPanels {
+        fn exists(&self, id: &str) -> bool {
+            panel_registry::contains(id)
+        }
+    }
+    #[test]
+    fn print_default() {
+        let layout = layout::build(&Config::schema_defaults(), &AllPanels, 1000);
+        println!("{:#?}", layout.columns[2]);
+        println!("{:#?}", plan(&layout, 900.0));
+        let st = to_dock_state(&plan(&layout, 900.0));
+        let tree = st.main_surface();
+        for i in 0..tree.len() {
+            match &tree[NodeIndex(i)] {
+                Node::Vertical(s) => println!("{i} V {}", s.fraction),
+                Node::Horizontal(s) => println!("{i} H {}", s.fraction),
+                Node::Leaf(l) => println!("{i} L {:?}", l.tabs()),
+                Node::Empty => {}
+            }
+        }
     }
 }
