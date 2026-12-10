@@ -1,0 +1,234 @@
+//! The Windows scripts that outlive the client: the updater, the restore and
+//! the restart. Ported from `UpdateDialog::writeUpdaterScript`,
+//! `UpdateDialog::writeRestoreScript` and `ClientRestart::restart`.
+//!
+//! Byte for byte: `tests/golden/*.cmd` are reconstructed from the original's
+//! source by `oracle/updater_scripts.py` (the reconstruction
+//! tools/test-updater.py uses) and these must equal them. The shipped
+//! standalone updater, tools/install-update.cmd, is carried as it is.
+
+/// What the scripts are written with. Every path is already in native form
+/// (`QDir::toNativeSeparators`), as the original passes them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScriptPaths {
+    /// The installation: the folder the client's executable is in.
+    pub install_dir: String,
+    /// The verified package.
+    pub zip: String,
+    /// The updates folder, inside the installation.
+    pub folder: String,
+    /// The client's executable.
+    pub exe: String,
+    /// Where the script itself is written.
+    pub script_path: String,
+    /// `UpdateDialog::runningVersionText()`.
+    pub running_version: String,
+    /// The settings database.
+    pub database_file: String,
+}
+
+/// `UpdateDialog::writeUpdaterScript`'s text.
+pub fn updater_script(p: &ScriptPaths) -> String {
+    let mut text = String::new();
+    text += "@echo off\r\n";
+    text += "setlocal\r\n";
+    text += "title CasparCG Client update\r\n";
+    text += "echo Updating the CasparCG Client.\r\n";
+    text += "echo.\r\n";
+    text += "\r\n";
+    text += &format!("set \"INSTALL={}\"\r\n", p.install_dir);
+    text += &format!("set \"ZIP={}\"\r\n", p.zip);
+    text += &format!("set \"WORK={}\\staged\"\r\n", p.folder);
+    text += &format!("set \"BACKUP={}\\previous\"\r\n", p.folder);
+    text += "\r\n";
+
+    // 1. Wait for the client to actually be gone.
+    push_wait_loop(&mut text, &p.script_path);
+
+    // 2. Unpack with Expand-Archive, which every Windows 10 and later has.
+    text += "echo Unpacking...\r\n";
+    text += "if exist \"%WORK%\" rmdir /s /q \"%WORK%\"\r\n";
+    text += "powershell -NoProfile -ExecutionPolicy Bypass -Command \"Expand-Archive -LiteralPath '%ZIP%' -DestinationPath '%WORK%' -Force\"\r\n";
+    text += "if errorlevel 1 goto :unpackfailed\r\n";
+    text += "\r\n";
+
+    // 3. The package holds one folder named for the build: copy what is in it.
+    text += "set \"SOURCE=%WORK%\"\r\n";
+    text += "for /d %%D in (\"%WORK%\\*\") do set \"SOURCE=%%~fD\"\r\n";
+    text += "if not exist \"%SOURCE%\\casparcg-client.exe\" goto :noexe\r\n";
+    text += "\r\n";
+
+    // 4. Keep what is there, excluding the updates folder inside it.
+    text += "echo Backing up the current build...\r\n";
+    text += "if exist \"%BACKUP%\" rmdir /s /q \"%BACKUP%\"\r\n";
+    text += &format!(
+        "robocopy \"%INSTALL%\" \"%BACKUP%\" /E /XD \"{}\" /NFL /NDL /NP /NJH /NJS /R:1 /W:1 >nul\r\n",
+        p.folder
+    );
+    text += "if errorlevel 8 goto :backupfailed\r\n";
+    text += &format!(
+        "(echo {})>\"%BACKUP%\\update-backup-of.txt\"\r\n",
+        p.running_version
+    );
+    text += &format!(
+        "if exist \"{0}\" copy /y \"{0}\" \"%BACKUP%\\Database-at-update.s3db\" >nul\r\n",
+        p.database_file
+    );
+    text += "\r\n";
+
+    text += "echo Installing...\r\n";
+    text += "robocopy \"%SOURCE%\" \"%INSTALL%\" /E /NFL /NDL /NP /NJH /NJS /R:3 /W:2 >nul\r\n";
+    text += "if errorlevel 8 goto :copyfailed\r\n";
+    text += "\r\n";
+
+    text += "echo Done. Starting the new build.\r\n";
+    text += &format!("start \"\" \"{}\"\r\n", p.exe);
+    text += "exit /b 0\r\n";
+    text += "\r\n";
+
+    text += ":unpackfailed\r\n";
+    text += "echo Could not unpack the download. Nothing has been changed.\r\n";
+    text += "pause\r\n";
+    text += "exit /b 1\r\n";
+    text += "\r\n";
+    text += ":noexe\r\n";
+    text += "echo The package does not contain casparcg-client.exe. Nothing has been changed.\r\n";
+    text += "pause\r\n";
+    text += "exit /b 1\r\n";
+    text += "\r\n";
+    text += ":backupfailed\r\n";
+    text += "echo Could not back up the current build, so nothing was replaced.\r\n";
+    text += "pause\r\n";
+    text += "exit /b 1\r\n";
+    text += "\r\n";
+    text += ":copyfailed\r\n";
+    text += "echo The copy failed. Putting the previous build back...\r\n";
+    text += "robocopy \"%BACKUP%\" \"%INSTALL%\" /E /XF update-backup-of.txt Database-at-update.s3db /NFL /NDL /NP /NJH /NJS /R:3 /W:2 >nul\r\n";
+    text += "if errorlevel 8 (\r\n";
+    text += "  echo The restore ALSO failed. The previous build is in:\r\n";
+    text += "  echo   %BACKUP%\r\n";
+    text += ") else (\r\n";
+    text += "  echo The previous build is back. Nothing has changed.\r\n";
+    text += ")\r\n";
+    text += "pause\r\n";
+    text += "exit /b 1\r\n";
+    text
+}
+
+/// The wait for casparcg-client.exe to be gone, the same in both scripts.
+fn push_wait_loop(text: &mut String, script_path: &str) {
+    *text += "echo Waiting for the client to close...\r\n";
+    *text += "set /a TRIES=0\r\n";
+    *text += ":waitloop\r\n";
+    *text += "set /a TRIES+=1\r\n";
+    *text += "if %TRIES% GTR 60 goto :stillrunning\r\n";
+    *text += "tasklist /fi \"IMAGENAME eq casparcg-client.exe\" 2>nul | find /i \"casparcg-client.exe\" >nul\r\n";
+    *text += "if errorlevel 1 goto :closed\r\n";
+    *text += "ping -n 2 127.0.0.1 >nul\r\n";
+    *text += "goto :waitloop\r\n";
+    *text += "\r\n";
+    *text += ":stillrunning\r\n";
+    *text += "echo The client is still running after a minute. Nothing has been changed.\r\n";
+    *text += "echo Close it and run this file again:\r\n";
+    *text += &format!("echo   {script_path}\r\n");
+    *text += "pause\r\n";
+    *text += "exit /b 1\r\n";
+    *text += "\r\n";
+    *text += ":closed\r\n";
+}
+
+/// `UpdateDialog::writeRestoreScript`'s text. Uses `install_dir`, `folder`,
+/// `exe`, `script_path` and `running_version`.
+pub fn restore_script(p: &ScriptPaths) -> String {
+    let mut text = String::new();
+    text += "@echo off\r\n";
+    text += "setlocal\r\n";
+    text += "title CasparCG Client - put back the previous build\r\n";
+    text += "echo Putting back the previous CasparCG Client build.\r\n";
+    text += "echo.\r\n";
+    text += "\r\n";
+    text += &format!("set \"INSTALL={}\"\r\n", p.install_dir);
+    text += &format!("set \"BACKUP={}\\previous\"\r\n", p.folder);
+    text += &format!("set \"SWAP={}\\replaced\"\r\n", p.folder);
+    text += "\r\n";
+
+    push_wait_loop(&mut text, &p.script_path);
+    text += "if not exist \"%BACKUP%\\casparcg-client.exe\" goto :nobackup\r\n";
+    text += "\r\n";
+
+    // 1. Keep the build being replaced, named, so the two trade places.
+    text += "echo Keeping the build being replaced...\r\n";
+    text += "if exist \"%SWAP%\" rmdir /s /q \"%SWAP%\"\r\n";
+    text += &format!(
+        "robocopy \"%INSTALL%\" \"%SWAP%\" /E /XD \"{}\" /NFL /NDL /NP /NJH /NJS /R:1 /W:1 >nul\r\n",
+        p.folder
+    );
+    text += "if errorlevel 8 goto :keepfailed\r\n";
+    text += &format!(
+        "(echo {})>\"%SWAP%\\update-backup-of.txt\"\r\n",
+        p.running_version
+    );
+    text += "\r\n";
+
+    // 2. Put the kept build back.
+    text += "echo Putting the previous build back...\r\n";
+    text += "robocopy \"%BACKUP%\" \"%INSTALL%\" /E /XF update-backup-of.txt Database-at-update.s3db /NFL /NDL /NP /NJH /NJS /R:3 /W:2 >nul\r\n";
+    text += "if errorlevel 8 goto :copyfailed\r\n";
+    text += "\r\n";
+
+    // 3. Trade places.
+    text += "rmdir /s /q \"%BACKUP%\"\r\n";
+    text += "move \"%SWAP%\" \"%BACKUP%\" >nul\r\n";
+    text += "if errorlevel 1 echo The replaced build could not be renamed and is in %SWAP%.\r\n";
+    text += "\r\n";
+
+    text += "echo Done. Starting the previous build.\r\n";
+    text += &format!("start \"\" \"{}\"\r\n", p.exe);
+    text += "exit /b 0\r\n";
+    text += "\r\n";
+
+    text += ":nobackup\r\n";
+    text += "echo There is no previous build kept in %BACKUP%. Nothing has been changed.\r\n";
+    text += "pause\r\n";
+    text += "exit /b 1\r\n";
+    text += "\r\n";
+    text += ":keepfailed\r\n";
+    text += "echo Could not keep a copy of the build being replaced, so nothing was changed.\r\n";
+    text += "pause\r\n";
+    text += "exit /b 1\r\n";
+    text += "\r\n";
+    text += ":copyfailed\r\n";
+    text += "echo The copy failed. Putting the build that was running back...\r\n";
+    text += "robocopy \"%SWAP%\" \"%INSTALL%\" /E /XF update-backup-of.txt /NFL /NDL /NP /NJH /NJS /R:3 /W:2 >nul\r\n";
+    text += "if errorlevel 8 (\r\n";
+    text += "  echo That ALSO failed. The build that was running is in:\r\n";
+    text += "  echo   %SWAP%\r\n";
+    text += ") else (\r\n";
+    text += "  echo The build that was running is back. Nothing has changed.\r\n";
+    text += ")\r\n";
+    text += "pause\r\n";
+    text += "exit /b 1\r\n";
+    text
+}
+
+/// `ClientRestart::restart`'s script: wait for this process, by its id, for
+/// up to a minute, then start the client from where it ran.
+pub fn restart_script(exe: &str, pid: u32) -> String {
+    let mut text = String::new();
+    text += "@echo off\r\n";
+    text += "set /a TRIES=0\r\n";
+    text += ":wait\r\n";
+    text += "set /a TRIES+=1\r\n";
+    text += "if %TRIES% GTR 60 exit /b 1\r\n";
+    text += &format!("tasklist /fi \"PID eq {pid}\" 2>nul | find \"{pid}\" >nul\r\n");
+    text += "if errorlevel 1 goto :start\r\n";
+    text += "ping -n 2 127.0.0.1 >nul\r\n";
+    text += "goto :wait\r\n";
+    text += ":start\r\n";
+    text += &format!("start \"\" \"{exe}\"\r\n");
+    text
+}
+
+/// tools/install-update.cmd, the standalone updater published with every
+/// release for clients older than build 210. Carried unchanged.
+pub const INSTALL_UPDATE_CMD: &[u8] = include_bytes!("../assets/install-update.cmd");
