@@ -245,6 +245,16 @@ static void whole(const char* kind, W* w, QSize size, bool checkable, bool press
         release(w, mid);
     }
     unhover(w);
+    // A combo box with its list open is `:on` (Curve and Light style
+    // `QComboBox:!editable:on`).
+    if constexpr (std::is_same_v<W, QComboBox>)
+    {
+        w->showPopup();
+        settle();
+        shot("open");
+        w->hidePopup();
+        settle();
+    }
     if (checkable)
     {
         if constexpr (std::is_base_of_v<QAbstractButton, W>)

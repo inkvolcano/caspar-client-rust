@@ -327,7 +327,9 @@ mod tests {
             for (visuals, state) in [
                 (&w.inactive, State::NORMAL),
                 (&w.hovered, State::NORMAL.hovered()),
-                (&w.active, State::NORMAL.pressed()),
+                // egui paints a focused widget `active`; Qt has no
+                // `:focus` rule here, so a focused button looks normal.
+                (&w.active, State::NORMAL),
             ] {
                 let l = theme_look(theme, Kind::PushButton, state);
                 assert_eq!(Some(visuals.bg_fill), mid(&l), "{name} {state:?}");
@@ -337,6 +339,12 @@ mod tests {
                     "{name} {state:?}"
                 );
             }
+            let pressed = theme_look(theme, Kind::PushButton, State::NORMAL.pressed());
+            assert_eq!(
+                Some(palette.button_pressed.to_color32()),
+                mid(&pressed),
+                "{name}"
+            );
             // Text at the disabled fade, over the window.
             let a = v.disabled_alpha;
             let disabled = theme_look(theme, Kind::PushButton, State::NORMAL.disabled()).text;

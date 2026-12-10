@@ -93,6 +93,43 @@ pub fn control_style(theme: Theme) -> ControlStyle {
     from_stylesheet(theme.stylesheet(), theme)
 }
 
+/// The controls under Windows high contrast: every colour from the system
+/// palette, as `theme::apply` does for the rest of the window (fills the
+/// window colour, borders and arrows the text colour, hover the highlight,
+/// disabled text GrayText), so their text stays readable whatever theme is
+/// chosen (ui/windows-high-contrast-followed). Geometry stays the theme's.
+pub fn from_palette(theme: Theme, palette: &super::Palette) -> ControlStyle {
+    let fill = Some(Brush::Solid(palette.window.to_color32()));
+    let face = Some(Brush::Solid(palette.button.to_color32()));
+    let text = palette.text.to_color32();
+    let highlight = palette.selection.to_color32();
+    let mut style = control_style(theme);
+    for field in [&mut style.spin, &mut style.combo] {
+        field.background = fill;
+        field.hover_background = None;
+        field.disabled_background = None;
+        field.border = text;
+    }
+    for sub in [&mut style.spin_buttons, &mut style.drop_down] {
+        sub.background = None;
+        sub.hover_background = None;
+        sub.border = text;
+    }
+    style.indicator.background = palette.window.to_color32();
+    style.indicator.border = text;
+    style.indicator.hover_border = Some(highlight);
+    style.indicator.tick = text;
+    style.button.background = face;
+    style.button.hover_background = None;
+    style.button.pressed_background = None;
+    style.button.disabled_background = None;
+    style.button.border = text;
+    style.button.hover_border = Some(highlight);
+    style.arrow = text;
+    style.disabled_text = palette.disabled.to_color32();
+    style
+}
+
 /// The controls a style sheet describes. `theme` only decides the arrow and
 /// tick colour on Light (see DIFFERENCES.md).
 pub fn from_stylesheet(sheet: &Stylesheet, theme: Theme) -> ControlStyle {
@@ -197,6 +234,40 @@ pub fn from_stylesheet(sheet: &Stylesheet, theme: Theme) -> ControlStyle {
 
 #[cfg(test)]
 mod tests {
+    /// The combo box paints its open list state (`:on`) with the hover fill:
+    /// in every sheet the cascade gives the two the same fill.
+    #[test]
+    fn an_open_combo_box_is_filled_as_a_hovered_one() {
+        for theme in [Theme::Flat, Theme::Curve, Theme::Light] {
+            let sheet = theme.stylesheet();
+            let open = look(sheet, Kind::ComboBox, State::NORMAL.on()).background;
+            let hover = look(sheet, Kind::ComboBox, State::NORMAL.hovered()).background;
+            assert_eq!(open, hover, "{theme:?}");
+        }
+    }
+
+    // difference: ui/windows-high-contrast-followed
+    #[test]
+    fn high_contrast_controls_take_the_system_colours() {
+        use super::super::high_contrast::{BLACK, WHITE};
+        for theme in [Theme::Flat, Theme::Curve, Theme::Light] {
+            for system in [WHITE, BLACK] {
+                let palette = system.palette();
+                let style = from_palette(theme, &palette);
+                let window = palette.window.to_color32();
+                let text = palette.text.to_color32();
+                for field in [&style.spin, &style.combo] {
+                    assert_eq!(field.background, Some(Brush::Solid(window)), "{theme:?}");
+                    assert_eq!(field.border, text);
+                }
+                assert_eq!(style.disabled_text, palette.disabled.to_color32());
+                assert_eq!(style.arrow, text);
+                assert_eq!(style.indicator.tick, text);
+                assert_eq!(palette.disabled_alpha(), 0.5);
+            }
+        }
+    }
+
     use super::*;
 
     #[test]
