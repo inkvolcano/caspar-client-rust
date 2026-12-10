@@ -416,6 +416,10 @@ pub fn neighbour(tab: &RundownTab, below: bool) -> Option<ItemId> {
     rows.get(target).map(|r| r.item.id)
 }
 
+/// How far outside the rundown's visible area rows are still drawn, so a
+/// row scrolled into view is complete on its first frame.
+pub const OFFSCREEN_MARGIN: f32 = 200.0;
+
 /// Up and Down pressed in the tree (`QTreeView::moveCursor` with `MoveUp`
 /// and `MoveDown`; `RundownTreeBaseWidget::keyPressEvent` passes them on):
 /// the row above or below on screen, into an open group as into any other

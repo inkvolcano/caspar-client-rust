@@ -465,11 +465,18 @@ impl HostedPanels {
         }
     }
 
+    /// Whether [`play`](Self::play) left on-air events the panels have not
+    /// seen yet.
+    pub fn has_onair_events(&self) -> bool {
+        !self.onair_events.is_empty()
+    }
+
     /// Plays what the rundown decided since the last call (its
     /// `Effect::Execute`s and the rest), and the items' timers and movie OSC
     /// that are due. Cheap when there is nothing to do. Called before each
-    /// frame and while the window is hidden (`App::logic`), and from
-    /// [`pump`](Self::pump); what comes out waits for the panels there.
+    /// frame and while the window is hidden (`App::logic`), from
+    /// [`pump`](Self::pump), and after the frame for what its keys and menus
+    /// played; what comes out waits for the panels there.
     pub fn play(&mut self, services: Option<&Services>) {
         let mut effects: BTreeMap<TabId, Vec<caspar_rundown::Effect>> = BTreeMap::new();
         for (tab, effect) in self.rundown.model.take_effects() {
