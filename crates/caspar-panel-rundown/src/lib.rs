@@ -18,6 +18,7 @@ pub mod rows;
 pub mod search;
 pub mod tabs;
 pub mod timing;
+pub mod unsaved;
 
 pub use model::{RundownAction, RundownViewModel};
 pub use panel::RundownPanel;

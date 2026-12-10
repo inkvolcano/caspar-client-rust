@@ -699,8 +699,8 @@ fn settings_from(services: &Services) -> Config {
 pub fn run(options: Options) -> eframe::Result {
     let viewport = egui::ViewportBuilder::default()
         .with_title(crate::shell::window_title(options.safe_start))
-        .with_inner_size([1440.0, 900.0])
-        .with_min_inner_size([800.0, 500.0])
+        // MainWindow.ui's size; no minimum beyond the layout's (#50).
+        .with_inner_size(crate::window::DEFAULT_SIZE)
         .with_fullscreen(options.fullscreen)
         .with_icon(
             eframe::icon_data::from_png_bytes(include_bytes!("../assets/CasparCG.png"))
