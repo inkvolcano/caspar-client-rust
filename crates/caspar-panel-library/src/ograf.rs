@@ -17,6 +17,7 @@ use crate::deps::{DeviceModel, OgrafManifest};
 use crate::rows::{Row, TEMPLATE_ICON};
 use qtcompat::string::contains_case_insensitive;
 
+/// The OGraf library's limits (`OgrafLibrary`).
 pub mod rules {
     /// `OgrafLibrary::maxDepth()`.
     pub fn max_depth() -> usize {
