@@ -45,6 +45,7 @@ order the work happens in, and states the rules the port follows.
 | `Core/Commands` (45 command types) | ~9,000 | `caspar-core` | commands, XML (de)serialisation, registries |
 | `Core/` managers (Device, Event, Gpi, Osc, Library, Thumbnail) | ~5,000 | `caspar-core` | event bus replaces Qt signals |
 | `Widgets/Rundown` (autoplay, groups, timing) | 42,294 | `caspar-rundown` + `caspar-panel-rundown` | logic split out of the widgets first; the view is `caspar-panel-rundown` |
+| `Widgets/Utils/ItemScheduler`, `AutoLoopController`, the item widgets' device and shadow calls | 250 + in the widgets | `caspar-onair` | joins `caspar-rundown`, `caspar-playout` and `caspar-core`: timers in Qt's order, auto-loop, shadows, autoplay hand-over |
 | `Widgets/Inspector` | 11,103 | `caspar-ui` | |
 | `Widgets/Library`, other panels and dialogs | ~50,000 | `caspar-ui` | egui_dock panels |
 | `Shell/` | 607 | `caspar-client` (bin) | application entry; window shell, layout, themes in `caspar-ui` |

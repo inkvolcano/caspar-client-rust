@@ -368,7 +368,7 @@ fn stills_with_autoplay_hand_over_when_their_duration_ends() {
 }
 
 #[test]
-fn a_hand_over_schedules_the_next_item_and_plays_it_in_the_same_pass() {
+fn a_hand_over_schedules_the_next_item_for_the_next_pass_of_the_same_moment() {
     let mut stage = Stage::new(FakeEnv::new());
     let g = stage.add(None, group("G", |b, _| b.auto_play = true));
     stage.add(
@@ -389,8 +389,13 @@ fn a_hand_over_schedules_the_next_item_and_plays_it_in_the_same_pass() {
     stage.run_until(999);
     assert_eq!(stage.take_sent().len(), 1);
     // The first still's stop timer starts the second's play timer with
-    // nothing to wait for; Qt serves it in the same pass of the event loop,
-    // and so does one poll here.
+    // nothing to wait for. Qt serves a timer started during a pass of the
+    // event loop in the next pass; so the pass that ends the first still
+    // sends nothing, and the next one, in the same millisecond, plays the
+    // second.
+    let events = stage.player.poll(&FakeHost, &stage.env, 1000);
+    assert_eq!(caspar_onair::player::sent(&events), []);
+    assert_eq!(stage.player.next_deadline(), Some(1000));
     let events = stage.player.poll(&FakeHost, &stage.env, 1000);
     assert_eq!(
         caspar_onair::player::sent(&events),
