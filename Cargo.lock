@@ -426,6 +426,7 @@ dependencies = [
  "caspar-perf",
  "criterion",
  "qtcompat",
+ "socket2",
  "tokio",
  "tracing",
 ]
@@ -760,6 +761,21 @@ version = "2.3.1"
 dependencies = [
  "log",
  "qtcompat",
+ "tokio",
+]
+
+[[package]]
+name = "caspar-resilience"
+version = "2.3.1"
+dependencies = [
+ "caspar-amcp",
+ "caspar-core",
+ "caspar-db",
+ "caspar-onair",
+ "caspar-playout",
+ "caspar-rundown",
+ "rusqlite",
+ "tempfile",
  "tokio",
 ]
 
