@@ -60,11 +60,11 @@ INSPECTOR_EDIT = '<label>Lower third (guest)</label>'
 # What the Rust client needs for each step, named in the report while the
 # Rust client fails that step: opening and saving from the window (#121),
 # rows played on real commands, not the panel's stand-in (#148, on top of
-# #130's playout), and the rundown tree keeping the keyboard (#163).
+# #130's playout), and the rundown tree keeping the keyboard (#187).
 WIRED_BY = {
-    'open': '#121', 'autoplay': '#148', 'group': '#148, #163', 'osc-item': '#148', 'gpi': '#148, #163',
-    'hotkey-next': '#148, #163', 'inspector': '#148, #163', 'osc-rundown': '#148, #163', 'load-play': '#148, #163',
-    'library': '', 'stop': '#148, #163', 'save': '#121', 'quit': '',
+    'open': '#121', 'autoplay': '#148', 'group': '#148, #187', 'osc-item': '#148', 'gpi': '#148, #187',
+    'hotkey-next': '#148, #187', 'inspector': '#148, #187', 'osc-rundown': '#148, #187', 'load-play': '#148, #187',
+    'library': '', 'stop': '#148, #187', 'save': '#121', 'quit': '',
 }
 
 # Where to click, relative to the main window, for the steps the keyboard
