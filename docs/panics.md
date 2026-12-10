@@ -47,7 +47,10 @@ the process with exit code 101, as before.
 Catching a panic needs unwinding, so the workspace sets `panic = "unwind"` for
 `dev` and `release` (the default, written down so nobody changes it for size)
 and `caspar-client` refuses to compile with `abort`
-(`#[cfg(panic = "abort")] compile_error!`). `test` and `bench` inherit from
+(`#[cfg(panic = "abort")] compile_error!`), and
+`crates/caspar-client/tests/panic_profile.rs` fails if any profile in the
+workspace `Cargo.toml` says anything but `unwind` or `dev`/`release` stop
+saying it. `test` and `bench` inherit from
 `dev` and `release`. The fuzz workspace (`fuzz/`) is separate and keeps
 cargo-fuzz's own settings; it never builds the client.
 
