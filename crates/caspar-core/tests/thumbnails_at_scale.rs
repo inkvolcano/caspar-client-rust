@@ -60,7 +60,7 @@ fn database(folder: &std::path::Path, clips: usize) -> Arc<Database> {
             &picture,
             "20261210",
             "256x144",
-            &clip_name(n),
+            clip_name(n),
             "10.0.0.1",
         ));
     }
