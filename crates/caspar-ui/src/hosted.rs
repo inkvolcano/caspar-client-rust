@@ -237,8 +237,10 @@ impl Library {
 
     /// One frame's events: the bus with a database, the mock's queue
     /// without. Returns what the Library asked of the other panels, oldest
-    /// first.
-    pub fn pump(&mut self, services: Option<&Services>) -> Vec<LibraryRequest> {
+    /// first, and whether the panel changed what it shows (a list rebuilt
+    /// after a refresh, the server filter, the lock), so the window draws it
+    /// at once (item 427).
+    pub fn pump(&mut self, services: Option<&Services>) -> (Vec<LibraryRequest>, bool) {
         match (self, services) {
             (
                 Library::Db {
@@ -249,18 +251,25 @@ impl Library {
                 },
                 Some(services),
             ) => {
-                caspar_panel_library::bridge::pump(panel, &services.core.events, bus, devices);
-                requests
+                let changed =
+                    caspar_panel_library::bridge::pump(panel, &services.core.events, bus, devices);
+                let requests = requests
                     .drain()
                     .iter()
                     .filter_map(LibraryRequest::from_event)
-                    .collect()
+                    .collect();
+                (requests, changed)
             }
-            (Library::Mock(panel), _) => MockViewModel::deliver(panel)
-                .iter()
-                .filter_map(LibraryRequest::from_panel)
-                .collect(),
-            (Library::Db { .. }, None) => Vec::new(),
+            (Library::Mock(panel), _) => {
+                let fired = MockViewModel::deliver(panel);
+                let changed = !fired.is_empty();
+                let requests = fired
+                    .iter()
+                    .filter_map(LibraryRequest::from_panel)
+                    .collect();
+                (requests, changed)
+            }
+            (Library::Db { .. }, None) => (Vec::new(), false),
         }
     }
 }
@@ -340,6 +349,10 @@ pub struct HostedPanels {
     /// Rescans after a Library refresh, when `RescanAfterLibraryRefresh` is
     /// on (off by default, as the C++ has none).
     pub rescan: crate::host::rescan::RescanAfterRefresh,
+    /// The last [`pump`](Self::pump) changed what the Library shows: the
+    /// window asks for a frame at once (the pump runs after the dock is
+    /// drawn).
+    pub library_changed: bool,
     /// Where items play instead of the window's servers: tests point this at
     /// a recorder to see the AMCP the window writes. `None` in the client.
     pub(crate) outside_override: Option<OutsideFactory>,
@@ -500,6 +513,7 @@ impl HostedPanels {
             inspector: crate::host::inspector::InspectorHosting::new(),
             live_run_sheet,
             rescan: crate::host::rescan::RescanAfterRefresh::new(),
+            library_changed: false,
             outside_override: None,
             missing_media: Default::default(),
         };
@@ -1269,7 +1283,8 @@ impl HostedPanels {
         let now_ms = now.timestamp_millis();
         let time = clock_text(now);
         let mut status = Vec::new();
-        let requests = self.library.pump(services);
+        let (requests, library_changed) = self.library.pump(services);
+        self.library_changed = library_changed;
         crate::frame_stats::mark("library-pump");
         let (channel, videolayer) = self.library.drop_target();
         self.rundown.model.set_library_drop(channel, videolayer);
@@ -2232,6 +2247,69 @@ mod tests {
         let panels = HostedPanels::new(&config, None, false);
         assert!(panels.activity.model.settings.big_bold);
         let _ = panels;
+    }
+
+    /// A Library refresh (what LibraryManager fires once a server's list
+    /// changed) is applied in the pump and flagged, so the window draws it at
+    /// once instead of at its idle poll (item 427; what the panel keeps
+    /// across it is caspar-panel-library's refresh oracle test). Other bus
+    /// traffic does not ask for a frame.
+    #[test]
+    fn a_library_refresh_asks_for_a_frame_at_once() {
+        use caspar_panel_library::Page;
+        let services =
+            Services::start(&caspar_core::client::DatabaseSource::Memory).expect("database");
+        let db = services.core.database.clone();
+        db.insert_device(&caspar_db::DeviceModel {
+            name: "Studio".into(),
+            address: "127.0.0.1".into(),
+            port: 5250,
+            shadow: "No".into(),
+            ..Default::default()
+        })
+        .expect("device");
+        let clip = |name: &str| caspar_db::LibraryModel {
+            name: name.into(),
+            label: name.into(),
+            device_name: "Studio".into(),
+            r#type: "MOVIE".into(),
+            ..Default::default()
+        };
+        let clips: Vec<_> = (0..50).map(|i| clip(&format!("CLIP{i:02}"))).collect();
+        db.update_library_media("127.0.0.1", &[], &clips);
+
+        let mut panels = HostedPanels::new(&Config::schema_defaults(), Some(&services), false);
+        panels.pump(chrono::Local::now(), Some(&services));
+        let Library::Db { panel, .. } = &mut panels.library else {
+            panic!("a database Library");
+        };
+        panel.set_page(Page::Movie);
+        assert_eq!(panel.tree(Page::Movie).rows.len(), 50);
+
+        // Nothing for the Library: no frame asked for.
+        services
+            .core
+            .events
+            .fire(caspar_core::events::StatusbarEvent::new("hello"));
+        panels.pump(chrono::Local::now(), Some(&services));
+        assert!(!panels.library_changed);
+
+        // The server gained a clip.
+        db.update_library_media("127.0.0.1", &[], &[clip("AAA")]);
+        services
+            .core
+            .events
+            .fire(caspar_core::events::MediaChangedEvent::default());
+        panels.pump(chrono::Local::now(), Some(&services));
+        assert!(panels.library_changed);
+        let Library::Db { panel, .. } = &panels.library else {
+            panic!("a database Library");
+        };
+        assert_eq!(panel.tree(Page::Movie).rows.len(), 51);
+        assert_eq!(panel.page(), Page::Movie);
+
+        panels.pump(chrono::Local::now(), Some(&services));
+        assert!(!panels.library_changed);
     }
 
     /// With a database the Library reads it and the Server Status buttons

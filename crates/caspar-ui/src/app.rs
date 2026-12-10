@@ -2581,6 +2581,12 @@ impl CasparApp {
         self.rundown_tabs();
         crate::frame_stats::mark("rundown-tabs");
         let produced = self.hosted.pump(local_now, self.services.as_ref());
+        // The dock was drawn before the pump: a Library refresh that just
+        // arrived is shown in the next frame, now rather than at the idle
+        // poll (item 427). The C++ list repaints as soon as it is refilled.
+        if self.hosted.library_changed {
+            ctx.request_repaint();
+        }
         crate::frame_stats::mark("hosted-pump");
         self.shell.status.extend(produced);
         crate::host::ops::OpsHost::pump(
