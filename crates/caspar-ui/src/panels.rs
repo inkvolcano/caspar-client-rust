@@ -5,7 +5,7 @@
 //! `MainWindow::widgetById`. A placeholder is deliberately plain: enough to
 //! see the layout, the theme and the header colours working.
 
-use eframe::egui::{self, Color32, RichText, Ui, Vec2};
+use eframe::egui::{self, Color32, RichText, Ui};
 
 use crate::color::Rgba;
 use crate::hosted::{HostedPanels, HttpLogHostOf, PerformanceHostOf, ShellHost};
