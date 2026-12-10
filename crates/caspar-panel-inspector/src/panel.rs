@@ -1,0 +1,508 @@
+//! `InspectorWidget`: the Inspector panel. It holds every section in a fixed
+//! order, shows the ones the selected item uses, and delivers events between
+//! the sections and the rest of the client.
+
+use crate::deps::{InspectorEvent, InspectorHost, ItemKind, LibraryItem};
+use crate::form::{specs, FormSection};
+use crate::invoke::InvokeSection;
+use crate::output::OutputSection;
+use crate::section::{Ctx, Section, Selection};
+use crate::sections::{
+    GatewaySection, GroupSection, HttpSection, MetadataSection, NdiInputSection, SimpleModeSection, TransformSection,
+};
+use crate::template::TemplateSection;
+use crate::undo::{take_probed, FieldEvent};
+
+/// The colour of a section header: rgb(45, 45, 45) behind white.
+pub const HEADER_FILL: egui::Color32 = egui::Color32::from_rgb(45, 45, 45);
+
+/// The multi-select banner's text.
+pub fn multi_select_banner(count: usize) -> String {
+    format!(
+        "{count} items selected. A change here is made to all of them - transitions, clip and template settings to those of the same kind."
+    )
+}
+
+/// Where each section sits, in display order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SectionId {
+    SimpleMode,
+    Metadata,
+    Output,
+    Invoke,
+    Template,
+    TemplateSettings,
+    /// A section that belongs to one kind of item.
+    Kind(ItemKind),
+    EmbeddedTransform,
+}
+
+/// The kind sections between Template Settings and Embedded Transform, in the
+/// order the C++ declares them (4 to 40), with their headers. Shell Command
+/// and NDI Input follow Embedded Transform.
+pub const KIND_SECTIONS: [(ItemKind, &str); 37] = [
+    (ItemKind::Movie, "Video"),
+    (ItemKind::BlendMode, "Blend Mode"),
+    (ItemKind::Brightness, "Brightness"),
+    (ItemKind::Contrast, "Contrast"),
+    (ItemKind::Clip, "Clipping"),
+    (ItemKind::Fill, "Transform"),
+    (ItemKind::Grid, "Grid"),
+    (ItemKind::Levels, "Levels"),
+    (ItemKind::Opacity, "Opacity"),
+    (ItemKind::Saturation, "Saturation"),
+    (ItemKind::Volume, "Volume"),
+    (ItemKind::DeckLinkInput, "DeckLink Input"),
+    (ItemKind::GpiOutput, "GPI Output"),
+    (ItemKind::ImageScroller, "Image Scroller"),
+    (ItemKind::FileRecorder, "File Recorder"),
+    (ItemKind::Keyer, "Mask"),
+    (ItemKind::Print, "Channel Snapshot"),
+    (ItemKind::ClearOutput, "Clear Output"),
+    (ItemKind::Group, "Group"),
+    (ItemKind::SolidColor, "Solid Color"),
+    (ItemKind::Audio, "Audio"),
+    (ItemKind::Still, "Image"),
+    (ItemKind::Custom, "Custom Command"),
+    (ItemKind::Chroma, "Chroma Key"),
+    (ItemKind::OscOutput, "OSC Output"),
+    (ItemKind::Playout, "Playout Command"),
+    (ItemKind::FadeToBlack, "Fade Out"),
+    (ItemKind::Perspective, "Free Transform"),
+    (ItemKind::Rotation, "Rotation"),
+    (ItemKind::Anchor, "Anchor Point"),
+    (ItemKind::Crop, "Crop"),
+    (ItemKind::HttpGet, "HTTP GET Request"),
+    (ItemKind::HttpPost, "HTTP POST Request"),
+    (ItemKind::Html, "HTML Page"),
+    (ItemKind::RouteChannel, "Route Channel"),
+    (ItemKind::RouteVideolayer, "Route Video Layer"),
+    (ItemKind::Gateway, "Gateway"),
+];
+
+/// The headers in display order, as the panel builds them.
+pub fn section_order() -> Vec<(SectionId, &'static str)> {
+    let mut order = vec![
+        (SectionId::SimpleMode, "Simple Mode"),
+        (SectionId::Metadata, "Metadata"),
+        (SectionId::Output, "Output"),
+        (SectionId::Invoke, "Invoke"),
+        (SectionId::Template, "Template"),
+        (SectionId::TemplateSettings, "Template Settings"),
+    ];
+    order.extend(KIND_SECTIONS.iter().map(|(kind, title)| (SectionId::Kind(*kind), *title)));
+    order.push((SectionId::EmbeddedTransform, "Embedded Transform"));
+    order.push((SectionId::Kind(ItemKind::Shell), "Shell Command"));
+    order.push((SectionId::Kind(ItemKind::NdiInput), "NDI Input"));
+    order
+}
+
+/// `setDefaultVisibleWidgets` then `rundownItemSelected`: the sections shown
+/// for a selection. `None` for a selection without an item.
+pub fn visible_sections(kind: Option<ItemKind>) -> Vec<SectionId> {
+    let mut shown = vec![SectionId::SimpleMode, SectionId::Metadata, SectionId::Output];
+    let Some(kind) = kind else {
+        return shown;
+    };
+    if crate::sections::has_transform(kind) {
+        shown.push(SectionId::EmbeddedTransform);
+    }
+    match kind {
+        ItemKind::Template => shown.extend([SectionId::Invoke, SectionId::Template, SectionId::TemplateSettings]),
+        // A commit has only Output, which always shows.
+        ItemKind::Commit => {}
+        kind if section_order().iter().any(|(id, _)| *id == SectionId::Kind(kind)) => shown.push(SectionId::Kind(kind)),
+        _ => {}
+    }
+    shown
+}
+
+/// `setDefaultVisibleWidgets` alone: a library selection or an empty rundown.
+pub fn default_sections() -> Vec<SectionId> {
+    vec![SectionId::Metadata, SectionId::Output]
+}
+
+enum Slot {
+    Boxed(Box<dyn Section>),
+    Template,
+    TemplateSettings,
+    Invoke,
+    Http(HttpSection),
+}
+
+struct Entry {
+    id: SectionId,
+    title: &'static str,
+    slot: Slot,
+    expanded: bool,
+    hidden: bool,
+}
+
+/// The Inspector panel.
+pub struct InspectorPanel {
+    entries: Vec<Entry>,
+    template: TemplateSection,
+    invoke: InvokeSection,
+    selection: Option<Selection>,
+    repository: bool,
+    collapsed: bool,
+    out: Vec<InspectorEvent>,
+    probed: Vec<FieldEvent>,
+}
+
+impl Default for InspectorPanel {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// How many rounds of section-to-section events one call delivers before it
+/// gives up: a guard against two sections answering each other forever.
+const MAX_EVENT_ROUNDS: usize = 16;
+
+impl InspectorPanel {
+    pub fn new() -> Self {
+        let mut forms: Vec<Option<FormSection>> = Vec::new();
+        let mut form_kinds = Vec::new();
+        for spec in specs() {
+            form_kinds.push(spec.kind);
+            forms.push(Some(FormSection::new(spec)));
+        }
+        let mut take_form = |kind: ItemKind| -> Option<Box<dyn Section>> {
+            let index = form_kinds.iter().position(|k| *k == kind)?;
+            forms[index].take().map(|f| Box::new(f) as Box<dyn Section>)
+        };
+        let entries = section_order()
+            .into_iter()
+            .map(|(id, title)| {
+                let slot = match id {
+                    SectionId::SimpleMode => Slot::Boxed(Box::new(SimpleModeSection::default())),
+                    SectionId::Metadata => Slot::Boxed(Box::new(MetadataSection::default())),
+                    SectionId::Output => Slot::Boxed(Box::new(OutputSection::new())),
+                    SectionId::Invoke => Slot::Invoke,
+                    SectionId::Template => Slot::Template,
+                    SectionId::TemplateSettings => Slot::TemplateSettings,
+                    SectionId::EmbeddedTransform => Slot::Boxed(Box::new(TransformSection::default())),
+                    SectionId::Kind(kind @ (ItemKind::HttpGet | ItemKind::HttpPost)) => Slot::Http(HttpSection::new(kind)),
+                    SectionId::Kind(kind) => Slot::Boxed(match kind {
+                        ItemKind::Gateway => Box::new(GatewaySection::default()),
+                        ItemKind::Group => Box::new(GroupSection::default()),
+                        ItemKind::NdiInput => Box::new(NdiInputSection::default()),
+                        kind => take_form(kind).unwrap_or_else(|| panic!("no section for {kind:?}")),
+                    }),
+                };
+                // Embedded Transform, Simple Mode and Template Settings start collapsed.
+                let expanded =
+                    !matches!(id, SectionId::EmbeddedTransform | SectionId::SimpleMode | SectionId::TemplateSettings);
+                Entry { id, title, slot, expanded, hidden: true }
+            })
+            .collect();
+        let mut panel = Self {
+            entries,
+            template: TemplateSection::new(),
+            invoke: InvokeSection::new(),
+            selection: None,
+            repository: false,
+            collapsed: false,
+            out: Vec::new(),
+            probed: Vec::new(),
+        };
+        panel.show_only(&default_sections());
+        panel
+    }
+
+    fn show_only(&mut self, shown: &[SectionId]) {
+        for entry in &mut self.entries {
+            entry.hidden = !shown.contains(&entry.id);
+        }
+    }
+
+    /// The headers shown now, in order.
+    pub fn visible(&self) -> Vec<&'static str> {
+        self.entries.iter().filter(|e| !e.hidden).map(|e| e.title).collect()
+    }
+
+    pub fn is_expanded(&self, id: SectionId) -> bool {
+        self.entries.iter().any(|e| e.id == id && e.expanded)
+    }
+
+    /// `toggleExpandItem`: a click on a header.
+    pub fn toggle_section(&mut self, id: SectionId) {
+        if let Some(entry) = self.entries.iter_mut().find(|e| e.id == id) {
+            entry.expanded = !entry.expanded;
+        }
+    }
+
+    /// The panel menu's Collapse/Expand. The shell sizes the panel's cell
+    /// (`Panel::COMPACT_AUDIOLEVELS_HEIGHT` collapsed).
+    pub fn toggle_collapsed(&mut self) {
+        self.collapsed = !self.collapsed;
+    }
+
+    pub fn is_collapsed(&self) -> bool {
+        self.collapsed
+    }
+
+    pub fn selection(&self) -> Option<&Selection> {
+        self.selection.as_ref()
+    }
+
+    pub fn template(&self) -> &TemplateSection {
+        &self.template
+    }
+
+    pub fn invoke(&self) -> &InvokeSection {
+        &self.invoke
+    }
+
+    /// The field events the sections reported in the last [`Self::ui`]: hand
+    /// them to [`crate::undo::InspectorUndo::field_event`].
+    pub fn take_field_events(&mut self) -> Vec<FieldEvent> {
+        std::mem::take(&mut self.probed)
+    }
+
+    /// Runs `f` on every section, in the order the C++ connects them.
+    fn each(&mut self, host: &mut dyn InspectorHost, mut f: impl FnMut(&mut dyn Section, &mut Ctx)) {
+        let Self { entries, template, invoke, selection, out, .. } = self;
+        let mut cx = Ctx { host, selection: selection.as_ref(), out };
+        for entry in entries.iter_mut() {
+            match &mut entry.slot {
+                Slot::Boxed(section) => f(section.as_mut(), &mut cx),
+                Slot::Template => f(template, &mut cx),
+                Slot::Invoke => f(invoke, &mut cx),
+                Slot::Http(http) => f(http, &mut cx),
+                Slot::TemplateSettings => {}
+            }
+        }
+    }
+
+    /// Delivers what the sections fired: first to the sections themselves,
+    /// then to the host.
+    fn flush(&mut self, host: &mut dyn InspectorHost) {
+        for _ in 0..MAX_EVENT_ROUNDS {
+            let events = std::mem::take(&mut self.out);
+            if events.is_empty() {
+                return;
+            }
+            for event in events {
+                match &event {
+                    InspectorEvent::DeviceChanged(device) => {
+                        let device = device.clone();
+                        self.each(host, |s, cx| s.device_changed(cx, &device));
+                    }
+                    InspectorEvent::ChannelChanged(channel) => {
+                        let channel = *channel;
+                        self.each(host, |s, cx| s.channel_changed(cx, channel));
+                    }
+                    InspectorEvent::TargetChanged(target) => {
+                        let target = target.clone();
+                        self.each(host, |s, cx| s.target_changed(cx, &target));
+                    }
+                    InspectorEvent::LabelChanged(label) => {
+                        let label = label.clone();
+                        self.each(host, |s, cx| s.label_changed(cx, &label));
+                    }
+                    _ => {}
+                }
+                host.emit(event);
+            }
+        }
+        self.out.clear();
+    }
+
+    // ---- events from the rest of the client ----
+
+    /// `rundownItemSelected`. Record the undo gesture in progress first
+    /// ([`crate::undo::InspectorUndo::commit`]).
+    pub fn rundown_item_selected(&mut self, host: &mut dyn InspectorHost, selection: Option<Selection>) {
+        self.selection = selection;
+        self.each(host, |s, cx| s.rundown_item_selected(cx));
+        let kind = self.selection.as_ref().map(|s| s.kind);
+        self.show_only(&visible_sections(kind));
+        self.flush(host);
+    }
+
+    pub fn library_item_selected(&mut self, host: &mut dyn InspectorHost, library: &LibraryItem) {
+        self.selection = None;
+        self.each(host, |s, cx| s.library_item_selected(cx, library));
+        self.show_only(&default_sections());
+        self.flush(host);
+    }
+
+    pub fn empty_rundown(&mut self, host: &mut dyn InspectorHost) {
+        self.selection = None;
+        self.each(host, |s, cx| s.empty_rundown(cx));
+        self.show_only(&default_sections());
+        self.flush(host);
+    }
+
+    /// A repository rundown is read only: every section is disabled.
+    pub fn repository_rundown(&mut self, host: &mut dyn InspectorHost, repository: bool) {
+        self.repository = repository;
+        self.each(host, |s, cx| s.repository_rundown(cx, repository));
+        self.flush(host);
+    }
+
+    pub fn device_changed(&mut self, host: &mut dyn InspectorHost, device: &str) {
+        self.each(host, |s, cx| s.device_changed(cx, device));
+        self.flush(host);
+    }
+
+    pub fn channel_changed(&mut self, host: &mut dyn InspectorHost, channel: i32) {
+        self.each(host, |s, cx| s.channel_changed(cx, channel));
+        self.flush(host);
+    }
+
+    pub fn target_changed(&mut self, host: &mut dyn InspectorHost, target: &str) {
+        self.each(host, |s, cx| s.target_changed(cx, target));
+        self.flush(host);
+    }
+
+    pub fn label_changed(&mut self, host: &mut dyn InspectorHost, label: &str) {
+        self.each(host, |s, cx| s.label_changed(cx, label));
+        self.flush(host);
+    }
+
+    pub fn library_changed(&mut self, host: &mut dyn InspectorHost) {
+        self.each(host, |s, cx| s.library_changed(cx));
+        self.flush(host);
+    }
+
+    pub fn osc_output_changed(&mut self, host: &mut dyn InspectorHost) {
+        self.each(host, |s, cx| s.osc_output_changed(cx));
+        self.flush(host);
+    }
+
+    pub fn bank_assignment_changed(&mut self, host: &mut dyn InspectorHost) {
+        self.each(host, |s, cx| s.bank_assignment_changed(cx));
+        self.flush(host);
+    }
+
+    pub fn library_filter_changed(&mut self, host: &mut dyn InspectorHost, filter: &str) {
+        self.each(host, |s, cx| s.library_filter_changed(cx, filter));
+        self.flush(host);
+    }
+
+    /// `showAddTemplateDataDialog`, from the rundown's menu.
+    pub fn show_add_template_data_dialog(&mut self) {
+        self.template.show_add_dialog();
+    }
+
+    /// `addTemplateData`: a value dropped on the template table.
+    pub fn add_template_data(&mut self, host: &mut dyn InspectorHost, value: &str, stored_data: bool) {
+        let Self { template, selection, out, .. } = self;
+        let mut cx = Ctx { host, selection: selection.as_ref(), out };
+        template.add_template_data(&mut cx, value, stored_data);
+        self.flush(host);
+    }
+
+    /// `showAddHttpGetDataDialog` / `showAddHttpPostDataDialog`.
+    pub fn show_add_http_data_dialog(&mut self, kind: ItemKind) {
+        for entry in &mut self.entries {
+            if let (true, Slot::Http(http)) = (entry.id == SectionId::Kind(kind), &mut entry.slot) {
+                http.show_add_dialog();
+            }
+        }
+    }
+
+    // ---- drawing ----
+
+    pub fn ui(&mut self, ui: &mut egui::Ui, host: &mut dyn InspectorHost) {
+        let mut toggle = false;
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new("Inspector").strong());
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.menu_button("\u{2261}", |ui| {
+                    if ui.button(if self.collapsed { "Expand" } else { "Collapse" }).clicked() {
+                        toggle = true;
+                        ui.close();
+                    }
+                });
+            });
+        });
+        if toggle {
+            self.toggle_collapsed();
+        }
+        if self.collapsed {
+            return;
+        }
+        if let Some(count) = self.selection.as_ref().map(|s| s.all.len()).filter(|n| *n > 1) {
+            egui::Frame::new()
+                .fill(egui::Color32::from_rgba_unmultiplied(76, 154, 255, 60))
+                .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(76, 154, 255, 150)))
+                .corner_radius(3.0)
+                .inner_margin(egui::Margin::symmetric(6, 4))
+                .outer_margin(4.0)
+                .show(ui, |ui| {
+                    ui.add(egui::Label::new(multi_select_banner(count)).wrap());
+                });
+        }
+
+        egui::ScrollArea::vertical().id_salt("inspector-sections").auto_shrink([false, false]).show(ui, |ui| {
+            let Self { entries, template, invoke, selection, out, repository, .. } = self;
+            let mut cx = Ctx { host: &mut *host, selection: selection.as_ref(), out };
+            for entry in entries.iter_mut().filter(|e| !e.hidden) {
+                let header = egui::Button::new(egui::RichText::new(entry.title).color(egui::Color32::WHITE))
+                    .fill(HEADER_FILL)
+                    .min_size(egui::vec2(ui.available_width(), 20.0));
+                if ui.add(header).clicked() {
+                    entry.expanded = !entry.expanded;
+                }
+                if !entry.expanded {
+                    continue;
+                }
+                ui.push_id(entry.title, |ui| {
+                    ui.add_enabled_ui(!*repository, |ui| match &mut entry.slot {
+                        Slot::Boxed(section) => section.ui(ui, &mut cx),
+                        Slot::Template => template.ui(ui, &mut cx),
+                        Slot::TemplateSettings => template.settings_ui(ui, &mut cx),
+                        Slot::Invoke => invoke.ui(ui, &mut cx),
+                        Slot::Http(http) => http.ui(ui, &mut cx),
+                    });
+                });
+                ui.add_space(2.0);
+            }
+        });
+        self.probed.extend(take_probed(ui.ctx()));
+        self.flush(host);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn simple_mode_comes_first_and_template_settings_follows_template() {
+        let order: Vec<&str> = section_order().iter().map(|(_, t)| *t).collect();
+        assert_eq!(order[0], "Simple Mode");
+        assert_eq!(&order[1..6], &["Metadata", "Output", "Invoke", "Template", "Template Settings"]);
+        assert_eq!(order[6], "Video");
+        assert_eq!(&order[order.len() - 4..], &["Gateway", "Embedded Transform", "Shell Command", "NDI Input"]);
+        assert_eq!(order.len(), 46);
+    }
+
+    #[test]
+    fn a_template_shows_invoke_template_settings_and_transform() {
+        let shown = visible_sections(Some(ItemKind::Template));
+        for id in [SectionId::SimpleMode, SectionId::Invoke, SectionId::Template, SectionId::TemplateSettings, SectionId::EmbeddedTransform] {
+            assert!(shown.contains(&id), "{id:?}");
+        }
+    }
+
+    #[test]
+    fn a_commit_shows_only_the_defaults() {
+        assert_eq!(visible_sections(Some(ItemKind::Commit)), vec![SectionId::SimpleMode, SectionId::Metadata, SectionId::Output]);
+    }
+
+    #[test]
+    fn every_panel_section_has_a_body() {
+        let panel = InspectorPanel::new();
+        assert_eq!(panel.visible(), vec!["Metadata", "Output"]);
+    }
+
+    #[test]
+    fn the_banner_counts_the_selection() {
+        assert!(multi_select_banner(3).starts_with("3 items selected. A change here is made to all of them"));
+    }
+}

@@ -10,3 +10,5 @@ pub mod output;
 pub mod sections;
 pub mod template;
 pub mod invoke;
+pub mod simple_inspector;
+pub mod panel;
