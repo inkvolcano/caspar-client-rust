@@ -18,7 +18,6 @@ hex = { workspace = true }
 image = { workspace = true }
 log = { workspace = true }
 md-5 = { workspace = true }
-log = { workspace = true }
 percent-encoding = "2.3.2"
 qtcompat = { path = "../qtcompat", features = ["net"] }
 regex = { workspace = true }
