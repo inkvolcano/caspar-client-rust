@@ -119,8 +119,9 @@ pub fn menu_button<'a, R>(
     let SubMenuButton { button, sub_menu } = SubMenuButton::new(atoms);
     // SubMenuButton::ui, with the popup held back until the delay is up.
     let my_id = ui.next_auto_id();
-    let open = MenuState::from_ui(ui, |state, _| {
-        state.open_item == Some(SubMenu::id_from_widget_id(my_id))
+    let my_submenu = SubMenu::id_from_widget_id(my_id);
+    let (open, menu) = MenuState::from_ui(ui, |state, stack| {
+        (state.open_item == Some(my_submenu), stack.unique_id)
     });
     let inactive = ui.style().visuals.widgets.inactive;
     if open {
@@ -133,15 +134,86 @@ pub fn menu_button<'a, R>(
     let delay = submenu_popup_delay(ui.ctx());
     let held_back =
         !open && rested.is_some_and(|s| s < delay) && !response.clicked() && !response.has_focus();
+    // Every submenu entry of this menu, so an open sibling can tell that
+    // the pointer went onto one of us (QMenuPrivate::setCurrentAction
+    // leaves it up until our delay is over and we take its place).
+    let entries_key = menu.with("qt-submenu-entries");
+    let pass = ui.ctx().cumulative_pass_nr();
+    ui.data_mut(|d| {
+        let entries = d.get_temp_mut_or_default::<Vec<SubmenuEntry>>(entries_key);
+        // Entries not drawn last pass are gone (another menu, other rows).
+        entries.retain(|e| e.pass + 1 >= pass && e.id != response.id);
+        entries.push(SubmenuEntry {
+            id: response.id,
+            rect: response.rect,
+            pass,
+        });
+    });
     let inner = if held_back {
         let left = delay - rested.unwrap_or(0.0);
         ui.ctx()
             .request_repaint_after(std::time::Duration::from_secs_f64(left.max(0.0)));
         None
     } else {
-        sub_menu.show(ui, &response, add_contents)
+        // Our delay is over (or we were clicked): we replace the sibling's
+        // submenu, which egui would otherwise keep while it is open.
+        if !open && rested.is_some() {
+            MenuState::from_id(ui.ctx(), menu, |state| {
+                if state.open_item.is_some_and(|o| o != my_submenu) {
+                    state.open_item = None;
+                }
+            });
+        }
+        let inner = sub_menu.show(ui, &response, add_contents);
+        if open {
+            keep_open_for_sibling_entry(ui, menu, my_submenu, entries_key, response.id);
+        }
+        inner
     };
     egui::InnerResponse::new(inner.map(|i| i.inner), response)
+}
+
+/// A submenu entry of a menu as last drawn.
+#[derive(Clone, Copy, Debug)]
+struct SubmenuEntry {
+    id: egui::Id,
+    rect: egui::Rect,
+    pass: u64,
+}
+
+/// egui closes an open submenu as soon as the pointer is on another entry
+/// of its menu. When that entry is another submenu entry, Qt keeps the open
+/// one up until the other's delay is over (it then closes this one itself):
+/// put it back.
+fn keep_open_for_sibling_entry(
+    ui: &Ui,
+    menu: egui::Id,
+    mine: egui::Id,
+    entries_key: egui::Id,
+    my_entry: egui::Id,
+) {
+    use egui::containers::menu::MenuState;
+    let Some(pos) = ui.ctx().pointer_hover_pos() else {
+        return;
+    };
+    let pad = ui.spacing().item_spacing / 2.0;
+    let pass = ui.ctx().cumulative_pass_nr();
+    let on_sibling = ui.data(|d| {
+        d.get_temp::<Vec<SubmenuEntry>>(entries_key)
+            .is_some_and(|entries| {
+                entries.iter().any(|e| {
+                    e.id != my_entry && e.pass + 1 >= pass && e.rect.expand2(pad).contains(pos)
+                })
+            })
+    });
+    if !on_sibling || ui.input(|i| i.pointer.any_click()) {
+        return;
+    }
+    MenuState::from_id(ui.ctx(), menu, |state| {
+        if state.open_item.is_none() {
+            state.open_item = Some(mine);
+        }
+    });
 }
 
 /// How long the pointer has rested on `response` (since it came onto it),
@@ -185,6 +257,10 @@ mod tests {
         ctx: egui::Context,
         time: f64,
         entry: Option<egui::Rect>,
+        /// A second submenu entry below the first, when `Some`: its rect.
+        second: Option<egui::Rect>,
+        two: bool,
+        second_open: bool,
     }
 
     impl Harness {
@@ -200,6 +276,8 @@ mod tests {
             };
             let mut sub_open = false;
             let mut entry = None;
+            let mut second = None;
+            let two = self.two;
             let mut out = self.ctx.run_ui(input, |ui| {
                 egui::containers::menu::MenuButton::new("Menu").ui(ui, |ui| {
                     let r = menu_button(ui, "Sub", |ui| {
@@ -207,23 +285,40 @@ mod tests {
                     });
                     sub_open = r.inner.is_some();
                     entry = Some(r.response.rect);
+                    if two {
+                        let r = menu_button(ui, "Other", |ui| {
+                            ui.label("other inside");
+                        });
+                        second = Some((r.inner.is_some(), r.response.rect));
+                    }
                 });
             });
             out.textures_delta.clear();
             if entry.is_some() {
                 self.entry = entry;
             }
+            if let Some((open, rect)) = second {
+                self.second = Some(rect);
+                self.second_open = open;
+            }
             sub_open
         }
     }
 
     fn harness() -> Harness {
+        harness_with(false)
+    }
+
+    fn harness_with(two: bool) -> Harness {
         let ctx = egui::Context::default();
         set_submenu_popup_delay(&ctx, 225);
         let mut h = Harness {
             ctx,
             time: 0.0,
             entry: None,
+            second: None,
+            two,
+            second_open: false,
         };
         // Open the menu with a click on its button at (10, 10).
         let at = Pos2::new(15.0, 8.0);
@@ -278,5 +373,39 @@ mod tests {
         h.frame(vec![Event::PointerMoved(at), click(at, true)]);
         h.time += 0.01;
         assert!(h.frame(vec![click(at, false)]));
+    }
+
+    // Qt: QMenuPrivate::setCurrentAction keeps the open submenu until the
+    // next one's delay is over (QMenu::internalDelayedPopup swaps them).
+    #[test]
+    fn moving_to_another_submenu_entry_keeps_the_open_one_until_the_swap() {
+        let mut h = harness_with(true);
+        let a = h.entry.expect("open").center();
+        h.time += 0.01;
+        h.frame(vec![Event::PointerMoved(a), click(a, true)]);
+        h.time += 0.01;
+        assert!(h.frame(vec![click(a, false)]), "A opens on a click");
+        let b = h.second.expect("two entries").center();
+        h.time += 0.01;
+        let start = h.time;
+        h.frame(vec![Event::PointerMoved(b)]);
+        let mut swapped = None;
+        for _ in 0..60 {
+            h.time += 1.0 / 120.0;
+            let a_open = h.frame(vec![]);
+            if h.second_open {
+                swapped = Some(h.time - start);
+                break;
+            }
+            assert!(a_open, "A stays up while B waits ({} s)", h.time - start);
+        }
+        let swapped = swapped.expect("B opens");
+        assert!(
+            (0.225..0.225 + 2.0 / 120.0 + 1e-9).contains(&swapped),
+            "after {swapped} s"
+        );
+        h.time += 1.0 / 120.0;
+        assert!(!h.frame(vec![]), "B replaced A");
+        assert!(h.second_open);
     }
 }

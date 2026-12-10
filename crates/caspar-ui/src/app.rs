@@ -167,8 +167,6 @@ pub struct CasparApp {
     frame_stats: crate::frame_stats::FrameStats,
     /// The performance gates' first-frame hook ([`crate::perf`]).
     first_frame: crate::perf::FirstFrame,
-    /// Qt's tooltip timers over egui's tooltips (item 388).
-    qt_timing: crate::qt_timing::QtTiming,
     /// The cold-start gate's servers-connected and Library-listed marks.
     milestones: crate::perf::Milestones,
     /// The title last given to the window.
@@ -479,7 +477,6 @@ impl CasparApp {
             frame_stats: crate::frame_stats::FrameStats::new(),
             remote_synced: None,
             first_frame: crate::perf::FirstFrame::from_env(building.elapsed()),
-            qt_timing: crate::qt_timing::QtTiming::default(),
             milestones: crate::perf::Milestones::from_env(),
             window_title: None,
             waker,
@@ -2807,6 +2804,36 @@ impl Viewer<'_> {
         );
         let mut page = frame.page_ui(ui, egui::Id::unique(("caspar-panel", key.as_str())));
         let ui = &mut page;
+        // A panel without a title tab draws the header itself (its own tab
+        // row): Settings > Appearance's header colours go to that row. The
+        // panels of `dock::OWN_TAB_WIDGET` get theirs through
+        // `own_tab_widget_header` below.
+        let own_tab_widget =
+            matches!(tab, Tab::Panel(id) if dock::OWN_TAB_WIDGET.contains(&id.as_str()));
+        let tab_colors = (!dock::has_title_tab(tab) && !own_tab_widget)
+            .then(|| {
+                let owner = match tab {
+                    Tab::Rundown => HeaderOwner::Rundown,
+                    Tab::Panel(_) | Tab::SimpleMode => HeaderOwner::Panel(&key),
+                };
+                let header = self.cx.host.shell.appearance.header(owner);
+                (header != Default::default()).then(|| {
+                    let saved = caspar_common::panel_tabs::colors(ui.ctx());
+                    let mut colors = saved;
+                    if let Some(block) = header.block {
+                        colors.tab_selected = block.to_color32();
+                    }
+                    if let Some(text) = header.text {
+                        colors.selected_text = text.to_color32();
+                    }
+                    if let Some(line) = header.line {
+                        colors.pane_line = line.to_color32();
+                    }
+                    caspar_common::panel_tabs::set_colors(ui.ctx(), colors);
+                    saved
+                })
+            })
+            .flatten();
         let Viewer {
             cx,
             compact,
@@ -2840,9 +2867,14 @@ impl Viewer<'_> {
                 })
             })
         });
+        if let Some(saved) = tab_colors {
+            caspar_common::panel_tabs::set_colors(ui.ctx(), saved);
+        }
         if crate::dock::sizes_to_content(&key) {
             content_heights.push((key, ui.min_rect().bottom() - content_top));
         }
+        // Curve's and Light's box, over the panel's edge.
+        frame.paint_pane(ui, self.style);
     }
 
     /// The title tab's colours: the theme's, the panel's own tab fill
@@ -2868,6 +2900,15 @@ impl Viewer<'_> {
                 look.outline = Color32::TRANSPARENT;
             }
         }
+        // The panel's page under its tab bar, where the theme colours it
+        // (`#tabServer { background-color }`): the whole page, edge to
+        // edge, as Qt's page fills its `QTabWidget`. A panel that draws its
+        // own tab row (Audio Levels) fills its page under that row itself
+        // (`panel_tabs::pane`).
+        look.page = theme
+            .panel_page_fill(tab.key())
+            .filter(|_| !theme.effective_palette().high_contrast && dock::has_title_tab(tab))
+            .map(|fill| fill.to_color32());
         if let Some(block) = colors.block {
             look.fill = block.to_color32();
         }
@@ -2942,8 +2983,6 @@ impl eframe::App for CasparApp {
         if let Some(areas) = self.visual_areas.as_mut() {
             areas.frame(&ctx);
         }
-        // After everything that may show a tooltip.
-        self.qt_timing.end_pass(&ctx);
         self.frame_stats.frame(&ctx, began, frame.info().cpu_usage);
         self.first_frame.frame_built();
         if self.milestones.pending() {
@@ -3130,7 +3169,10 @@ impl CasparApp {
         self.hosted.post_status(messages, local_now);
         let palette = self.shell.theme.effective_palette();
         let theme_name = self.shell.theme.name();
-        let frame_style = palette.frame_style(&ctx.global_style());
+        // Curve and Light box each panel (`QTabWidget::pane`).
+        let frame_style = palette
+            .frame_style(&ctx.global_style())
+            .with_pane(self.shell.theme.pane_frame());
         let chrome = frame_style.chrome();
         self.chrome = chrome;
         let compact = self.shell.is_checked(Command::CompactView);
@@ -3403,7 +3445,9 @@ impl CasparApp {
 /// up: an invisible layer over the window on top of every other.
 fn block_input(ctx: &egui::Context) {
     let screen = ctx.content_rect();
-    egui::Area::new(egui::Id::unique("caspar-file-dialog-up"))
+    let id = egui::Id::unique("caspar-file-dialog-up");
+    crate::qt_timing::not_a_tooltip(ctx, id);
+    egui::Area::new(id)
         .order(egui::Order::Tooltip)
         .fixed_pos(screen.min)
         .interactable(true)

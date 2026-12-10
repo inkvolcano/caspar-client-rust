@@ -14,7 +14,7 @@
 
 use caspar_common::qt_timing::{self, TooltipClock, TooltipInput};
 use eframe::egui::{self, emath::TSTransform, Context, Event, LayerId, Order};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// What the OS says, read once at start: Windows' caret blink and menu show
 /// delay (both `None` elsewhere, and on Windows if the call fails).
@@ -70,12 +70,51 @@ pub fn apply_style(ctx: &Context, os: OsTiming) {
         o.input_options.max_click_duration = f64::INFINITY;
     });
     caspar_common::menu::set_submenu_popup_delay(ctx, os.submenu_popup_delay_ms());
+    // The gate runs at the end of every pass of every window, dialogs drawn
+    // as their own OS windows included (added once; later calls are no-ops).
+    ctx.add_plugin(QtTimingPlugin::default());
+}
+
+/// Runs a [`QtTiming`] at the end of each pass of each viewport: egui keeps
+/// areas per viewport, so each window needs its own gate.
+#[derive(Default)]
+struct QtTimingPlugin {
+    windows: HashMap<egui::ViewportId, QtTiming>,
+}
+
+impl egui::Plugin for QtTimingPlugin {
+    fn debug_name(&self) -> &'static str {
+        "caspar_ui::qt_timing"
+    }
+
+    fn on_end_pass(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx();
+        self.windows
+            .entry(ctx.viewport_id())
+            .or_default()
+            .end_pass(ctx);
+    }
+}
+
+/// Marks the `Order::Tooltip` area `id` as not a tooltip for this pass, so
+/// the gate never moves it (the window's input blocker behind file dialogs).
+pub fn not_a_tooltip(ctx: &Context, id: egui::Id) {
+    ctx.data_mut(|d| {
+        d.get_temp_mut_or_default::<Vec<egui::Id>>(not_a_tooltip_id())
+            .push(id)
+    });
+}
+
+fn not_a_tooltip_id() -> egui::Id {
+    egui::Id::unique("caspar_ui::qt_timing::not_a_tooltip")
 }
 
 /// Far enough to put a tooltip off every screen while Qt would not show it.
 const AWAY: f32 = -1.0e6;
 
 /// Gates egui's tooltips by Qt's tooltip timers; one per window.
+/// [`apply_style`] installs one per viewport; [`Self::end_pass`] is public for
+/// harnesses that drive a context without the style.
 #[derive(Debug)]
 pub struct QtTiming {
     clock: TooltipClock,
@@ -118,16 +157,39 @@ impl QtTiming {
                     _ => {}
                 }
             }
-            (i.time * 1000.0, input, i.pointer.any_down())
+            // A still press is a click and hides the tip like Qt; only a
+            // real drag (whose payload may be on a tooltip layer) is let be.
+            (i.time * 1000.0, input, i.pointer.is_decidedly_dragging())
         });
-        // A drag's payload is drawn on a tooltip layer too: leave it be.
         if held {
             input.moved = false;
         }
-        let tips: Vec<LayerId> = ctx.memory(|m| {
-            m.layer_ids()
-                .filter(|l| l.order == Order::Tooltip && m.areas().is_visible(l))
-                .collect()
+        // Only egui's own tooltips: the app's own tooltip-order areas, such
+        // as the input blocker behind a file dialog, say so with
+        // [`not_a_tooltip`], and interactable areas are left too (moving
+        // those would let clicks through; a tooltip with links in it is the
+        // only egui tooltip that is interactable).
+        let exempt: Vec<egui::Id> =
+            ctx.data_mut(|d| d.remove_temp(not_a_tooltip_id()).unwrap_or_default());
+        let tips: Vec<LayerId> = ctx
+            .memory(|m| {
+                m.layer_ids()
+                    .filter(|l| l.order == Order::Tooltip && m.areas().is_visible(l))
+                    .collect::<Vec<_>>()
+            })
+            .into_iter()
+            .filter(|l| {
+                !exempt.contains(&l.id)
+                    && !egui::AreaState::load(ctx, l.id).is_some_and(|a| a.interactable)
+            })
+            .collect();
+        // A layer that stopped being a tip (gone, or now exempt) goes back.
+        self.hidden.retain(|layer| {
+            let keep = tips.contains(layer);
+            if !keep {
+                ctx.set_transform_layer(*layer, TSTransform::IDENTITY);
+            }
+            keep
         });
         let wanted = tips.first().map(|l| l.id.value());
         self.clock.step(now, input, wanted);
@@ -201,12 +263,14 @@ mod tests {
     use egui::{Pos2, RawInput};
 
     /// A window with one button that has a tooltip, run at 120 frames a
-    /// second with [`apply_style`] and the gate.
+    /// second with [`apply_style`] (which installs the gate), and optionally
+    /// an interactable tooltip-order area over it, like the file-dialog
+    /// blocker.
     struct Window {
         ctx: Context,
-        timing: QtTiming,
         time: f64,
         button: egui::Rect,
+        blocker: bool,
     }
 
     impl Window {
@@ -215,9 +279,9 @@ mod tests {
             apply_style(&ctx, OsTiming::default());
             let mut w = Self {
                 ctx,
-                timing: QtTiming::default(),
                 time: 0.0,
                 button: egui::Rect::NOTHING,
+                blocker: false,
             };
             w.frame(vec![]);
             w
@@ -235,7 +299,7 @@ mod tests {
                 ..RawInput::default()
             };
             let mut button = egui::Rect::NOTHING;
-            let mut timing = std::mem::take(&mut self.timing);
+            let blocker = self.blocker;
             let mut out = self.ctx.run_ui(input, |ui| {
                 button = ui
                     .button("Refresh")
@@ -243,10 +307,18 @@ mod tests {
                     .rect;
                 ui.add_space(40.0);
                 let _ = ui.button("Other").on_hover_text("Another tip");
-                timing.end_pass(ui.ctx());
+                if blocker {
+                    not_a_tooltip(ui.ctx(), egui::Id::unique("blocker"));
+                    egui::Area::new(egui::Id::unique("blocker"))
+                        .order(Order::Tooltip)
+                        .fixed_pos(Pos2::ZERO)
+                        .show(ui.ctx(), |ui| {
+                            let rect = ui.ctx().content_rect();
+                            ui.allocate_rect(rect, egui::Sense::click_and_drag());
+                        });
+                }
             });
             out.textures_delta.clear();
-            self.timing = timing;
             self.button = button;
             self.time += 1.0 / 120.0;
         }
@@ -303,6 +375,56 @@ mod tests {
             up += 1.0 / 120.0;
         }
         assert!((9.95..10.05).contains(&up), "up {up} s");
+    }
+
+    // Qt: a press hides the tip and stops its timers (QTipLabel::eventFilter).
+    #[test]
+    fn a_still_press_shows_no_tip_and_hides_a_shown_one() {
+        let mut w = Window::new();
+        let at = w.button.center();
+        w.frame(vec![Event::PointerMoved(at)]);
+        let press = |pressed| Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        w.frame(vec![press(true)]);
+        for _ in 0..120 {
+            w.frame(vec![]);
+            assert!(!w.tooltip_on_screen(), "no tip while held");
+        }
+        w.frame(vec![press(false)]);
+        // egui keeps a clicked widget's tip back until a move 0.1 s after
+        // the click.
+        for _ in 0..24 {
+            w.frame(vec![]);
+        }
+        w.frame(vec![Event::PointerMoved(at + egui::vec2(1.0, 0.0))]);
+        w.wait_for_tip(2.0).expect("back after a move");
+        w.frame(vec![press(true)]);
+        assert!(!w.tooltip_on_screen(), "a press hides the shown tip");
+    }
+
+    #[test]
+    fn an_interactable_tooltip_order_area_is_never_moved() {
+        let mut w = Window::new();
+        w.blocker = true;
+        w.frame(vec![Event::PointerMoved(w.button.center())]);
+        for _ in 0..10 {
+            w.frame(vec![]);
+        }
+        let layer = LayerId::new(Order::Tooltip, egui::Id::unique("blocker"));
+        let moved = w
+            .ctx
+            .layer_transform_to_global(layer)
+            .is_some_and(|t| t.translation.x < -1.0e5);
+        assert!(!moved, "the blocker stays over the window");
+        assert_eq!(
+            w.ctx.layer_id_at(w.button.center()),
+            Some(layer),
+            "clicks still land on the blocker"
+        );
     }
 
     #[test]
