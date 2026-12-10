@@ -295,8 +295,6 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
 - **One player per rundown tab**, as each `RundownTreeWidget` runs its own
   items' timers; a closed tab's timers stop with it. The Shotbox has a player
   of its own.
-- **Simple Mode's invoke override is dropped**: the row's own invoke runs.
-
 ## Quitting (`src/shutdown.rs`)
 
 The order is `Main.cpp`'s (`CloseApplicationEvent`, the markers, then the
