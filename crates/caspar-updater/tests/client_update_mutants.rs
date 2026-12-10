@@ -335,3 +335,14 @@ fn without_cmd_exe_the_restore_does_not_start() {
         std::path::Path::new(&format!("{}/restore-previous.cmd", u.env.staging_folder())).exists()
     );
 }
+
+#[test]
+fn same_path_needs_two_paths() {
+    use caspar_updater::process_control::{same_path, supported};
+    assert!(!same_path("", ""));
+    assert!(!same_path("  ", "C:/x.exe"));
+    assert!(!same_path("C:/x.exe", ""));
+    assert!(same_path("C:/Caspar//Server.EXE.", "c:/caspar/server.exe"));
+    assert!(!same_path("C:/a/server.exe", "C:/b/server.exe"));
+    assert_eq!(supported(), cfg!(windows));
+}

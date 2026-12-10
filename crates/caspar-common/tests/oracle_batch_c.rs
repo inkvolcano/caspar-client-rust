@@ -122,6 +122,22 @@ pub(crate) fn actual(
             "allowed": client_release::is_allowed_source_in(s(&r["in"]), &[client_release::ORIGINAL_SOURCE]),
         }),
         "sha" => json!(client_release::sha256_for("app.zip", s(&r["in"])).unwrap_or_default()),
+        "asset" => {
+            let names: Vec<String> = r["in"].as_array().unwrap().iter().map(|n| s(n).to_string()).collect();
+            json!(client_release::asset_for(s(&r["platform"]), &names).unwrap_or_default())
+        }
+        "label" => json!(client_release::choice_label(
+            &client_release::parse(s(&r["in"])),
+            &client_release::parse(s(&r["running"])),
+            r["newest"].as_bool().unwrap(),
+        )),
+        "record" => {
+            let d = client_release::parse_record(s(&r["in"]));
+            json!({
+                "valid": d.valid, "tag": d.tag, "asset": d.asset, "sha256": d.sha256,
+                "size": d.size.to_string(), "when": d.when,
+            })
+        }
         "loglines" => Value::Array(
             log_lines::parse(s(&r["in"]))
                 .iter()
@@ -236,6 +252,10 @@ pub(crate) fn expected(r: &Value) -> Value {
             "build": r["build"], "text": r["text"], "describe": r["describe"],
         }),
         "source" => json!({"out": r["out"], "allowed": r["allowed"]}),
+        "record" => json!({
+            "valid": r["valid"], "tag": r["tag"], "asset": r["asset"], "sha256": r["sha256"],
+            "size": r["size"], "when": r["when"],
+        }),
         "item" => json!({"title": r["title"], "new": r["new"]}),
         "carry" => json!({"xml": r["xml"], "changed": r["changed"]}),
         _ => r["out"].clone(),

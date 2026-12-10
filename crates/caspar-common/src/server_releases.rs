@@ -722,3 +722,87 @@ mod tests {
         assert_eq!(carried.changed, ["data-path: data/ -> C:/old/data/"]);
     }
 }
+
+#[cfg(test)]
+mod mutants_tests {
+    //! Added by mutation testing (item 364).
+    use super::*;
+
+    #[test]
+    fn names_the_c_plus_plus_dialog_shows() {
+        assert_eq!(kind_text(Kind::Stable), "Stable");
+        assert_eq!(kind_text(Kind::PreRelease), "Pre-release");
+        assert_eq!(kind_text(Kind::Nightly), "Nightly");
+        assert_eq!(shipped_config_name(), "casparcg.config.shipped");
+    }
+
+    #[test]
+    fn a_github_release_carries_every_field() {
+        let json = br#"[
+            {"tag_name":"v2.5.0-stable","name":"  ","draft":false,"prerelease":true,
+             "published_at":"2026-01-02T03:04:05Z","body":"Notes",
+             "assets":[{"name":"casparcg-server-v2.5.0-linux.zip","size":1},
+                       {"name":"casparcg-server-v2.5.0-WINDOWS.tar.gz","size":2},
+                       {"name":"casparcg-server-v2.5.0-Windows.zip","size":3000,
+                        "browser_download_url":"https://x/w.zip","digest":"sha256:ABCD"}]},
+            {"tag_name":"v2.4.0","name":"Old","published_at":"2025-01-02T03:04:05",
+             "assets":[{"name":"server-windows.zip","size":5}]}]"#;
+        let builds = parse_github_releases(json);
+        assert_eq!(builds.len(), 2);
+        let b = &builds[0];
+        assert_eq!(b.kind, Kind::PreRelease);
+        assert_eq!(b.title, b.version, "a blank name falls back to the version");
+        assert!(!b.version.is_empty());
+        assert_eq!(
+            b.date,
+            NaiveDate::from_ymd_opt(2026, 1, 2)
+                .unwrap()
+                .and_hms_opt(3, 4, 5)
+        );
+        assert_eq!(b.size, 3000);
+        assert_eq!(b.url, "https://x/w.zip");
+        assert_eq!(b.notes, "Notes");
+        assert_eq!(b.sha256, "abcd");
+        assert_eq!(builds[1].title, "Old");
+        assert_eq!(builds[1].kind, Kind::Stable);
+        assert_eq!(
+            builds[1].date,
+            NaiveDate::from_ymd_opt(2025, 1, 2)
+                .unwrap()
+                .and_hms_opt(3, 4, 5),
+            "a time without a zone is read too"
+        );
+        assert_eq!(parse_github_time("yesterday"), None);
+    }
+
+    #[test]
+    fn a_nightly_row_carries_its_version_and_size() {
+        let html = r#"<a href="casparcg-server-0123456789abcdef-windows.zip">x</a>   2026-03-04 05:06   296M"#;
+        let builds = parse_nightly_index(html, "master", "https://n/master/", 5);
+        assert_eq!(builds.len(), 1);
+        assert_eq!(builds[0].version, "master");
+        assert_eq!(builds[0].size, 296 * 1024 * 1024);
+        assert_eq!(builds[0].commit, "0123456");
+        assert_eq!(parse_listing_time("2026-03-04 5:06"), None);
+        assert_eq!(parse_listing_time("2026-03-04 05:6x"), None);
+    }
+
+    #[test]
+    fn paths_in_any_comment_are_left_alone() {
+        let xml = "<configuration><!-- a --><!-- <media-path>c/</media-path> --><paths><media-path>media/</media-path></paths></configuration>";
+        let carried = carry_config(xml, "C:/Old");
+        assert!(
+            carried.xml.contains("<!-- <media-path>c/</media-path> -->"),
+            "{}",
+            carried.xml
+        );
+        assert!(
+            carried
+                .xml
+                .contains("<media-path>C:/Old/media/</media-path>"),
+            "{}",
+            carried.xml
+        );
+        assert_eq!(carried.changed.len(), 1);
+    }
+}
