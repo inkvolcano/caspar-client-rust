@@ -17,7 +17,7 @@ A rundown with seven Simple Mode keys: a key with an icon and a Next button, a t
 
 ## Accepted differences
 
-- The C++ grid shows the first key selected (green border) because the C++ rundown selects its first row when it opens; the Rust rundown opens with nothing selected. That is rundown behaviour, not this panel's.
+- The rundown makes its first row current when it opens, and the Simple Mode grid follows the rundown's current row (`SimpleModeWidget::rundownItemSelected`), so both show the first key selected. Before the follow-up to this item the Rust grid did not follow the rundown.
 - The C++ capture shows the empty-grid hint ('No items flagged for Simple Mode yet...') through the keys: the hint label is left visible behind the grid after a refresh while the panel is hidden. Not copied.
 - Glyphs on the 16 px buttons are drawn at 14 px; Qt draws them at their computed size and cuts them off.
 
