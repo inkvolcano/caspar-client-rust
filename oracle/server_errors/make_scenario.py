@@ -38,8 +38,10 @@ def main():
             out.append("select %s  # %s" % (row, name))
             for key, what in keys:
                 out.append("key %s  # %s" % (key, what))
-        if kind in ("drop", "silent"):
-            out.append("wait 6000  # a dropped connection comes back after 5 s")
+                if kind == "drop":
+                    # Back before the next key, so each command meets a
+                    # connection (both clients retry 5 s after a drop).
+                    out.append("wait 6000")
         out.append("fault play ok")
         out.append("select 14  # MOVIE, answered normally again")
         out.append("key F2")

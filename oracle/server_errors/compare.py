@@ -23,9 +23,12 @@ fixes both on purpose (docs/known-issues-in-cpp-client.md):
 
 DIFFERENCES excuses other lines: each entry is
 
-    <id> cpp-only|rust-only <regular expression>
+    <id> cpp-only|rust-only[:FAULTS] <regular expression>
 
 and drops the matching lines from that side's step before the comparison.
+With :FAULTS the entry applies only while exactly those faults are set
+(`fault` steps since the last `fault reset`, as `TARGET_KIND` joined by `+`,
+for example `cpp-only:VERSION_501`).
 Prints a summary and every remaining difference; exits 1 if there is any.
 """
 import collections
@@ -86,7 +89,17 @@ def main():
     failures = []
     deaf = False
     seen = set()
+    faults = {}
     for number, ((head, c), (_, r)) in enumerate(zip(cpp, rust), 1):
+        if head.startswith("== fault "):
+            target, _, kind = head[len("== fault "):].partition(" ")
+            if target == "reset":
+                faults = {}
+            elif kind == "ok":
+                faults.pop(target, None)
+            else:
+                faults[target] = kind
+        label = "+".join("%s_%s" % item for item in faults.items())
         if head == "== restart":
             deaf = False
             seen = set()
@@ -94,7 +107,8 @@ def main():
         def keep(lines, side):
             kept = []
             for line in lines:
-                hit = [i for i, s, p in excuses if s == side and p.search(line)]
+                hit = [i for i, s, p in excuses
+                       if (s == side or s == "%s:%s" % (side, label)) and p.search(line)]
                 if hit:
                     used.add(hit[0])
                 else:
@@ -105,7 +119,7 @@ def main():
         if collections.Counter(c_kept) == collections.Counter(r_kept):
             counts["same"] += 1
         elif not shape(r_kept) - shape(c_kept) and all(
-                isinstance(k, tuple) and k[0] == "log" and l in seen
+                isinstance(k, tuple) and k[0] == "log" and (l in seen or c_kept.count(l) > 1)
                 for k in shape(c_kept) - shape(r_kept)
                 for l in c_kept if REPLY.match(l) and REPLY.match(l).group(2) == k[1]):
             # The same failures named differently, and answered replies

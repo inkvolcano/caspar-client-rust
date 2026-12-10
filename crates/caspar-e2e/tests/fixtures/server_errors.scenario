@@ -245,7 +245,6 @@ key F2  # ADD FILE
 key F1  # REMOVE
 select 26  # CUSTOMCOMMAND
 key F2  # the row's own command
-wait 6000  # a dropped connection comes back after 5 s
 fault play ok
 select 14  # MOVIE, answered normally again
 key F2
@@ -255,25 +254,39 @@ restart
 fault play drop
 select 14  # MOVIE
 key F3  # LOADBG
+wait 6000
 key F2  # PLAY
+wait 6000
 key F4  # PAUSE
+wait 6000
 key F4  # RESUME
+wait 6000
 key F1  # STOP
+wait 6000
 key F10  # CLEAR layer
+wait 6000
 key F12  # CLEAR channel, MIXER CLEAR
+wait 6000
 select 18  # TEMPLATE
 key F2  # CG ADD
+wait 6000
 key F6  # CG UPDATE
+wait 6000
 key F5  # CG NEXT
+wait 6000
 key F1  # CG STOP
+wait 6000
 select 16  # OPACITY
 key F2  # MIXER OPACITY
+wait 6000
 select 7  # FILERECORDER
 key F2  # ADD FILE
+wait 6000
 key F1  # REMOVE
+wait 6000
 select 26  # CUSTOMCOMMAND
 key F2  # the row's own command
-wait 6000  # a dropped connection comes back after 5 s
+wait 6000
 fault play ok
 select 14  # MOVIE, answered normally again
 key F2
