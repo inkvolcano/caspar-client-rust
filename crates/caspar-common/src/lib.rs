@@ -19,6 +19,8 @@ pub mod global;
 pub mod hotkey_release;
 pub mod inspector_undo_rules;
 pub mod layout_preset;
+#[cfg(feature = "egui")]
+pub mod line_edit;
 pub mod live_run_sheet_rules;
 pub mod log_lines;
 pub mod log_retention;
@@ -59,7 +61,13 @@ pub mod undo_snapshot;
 pub mod watch_folder_rules;
 pub mod xml;
 
-mod qchar;
-mod qt;
 mod qt_extra;
 mod xml_stream;
+
+/// Qt's number formatting with Qt's rounding (an exact tie goes away from
+/// zero), for crates that show numbers the way the original did.
+/// `qtcompat::fmt_f` and `fmt_g` still round ties half-to-even; these replace
+/// them until qtcompat is fixed.
+pub mod qt_number {
+    pub use crate::qt_extra::{fmt_f, fmt_g, fmt_g_precision};
+}

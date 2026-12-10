@@ -92,7 +92,8 @@ fn run(f: &[String]) -> String {
         "isNewer" => yes(cr::is_newer(&cr::parse(&a(1)), &cr::parse(&a(2)))),
         "choiceLabel" => cr::choice_label(&cr::parse(&a(1)), &cr::parse(&a(2)), a(3) == "1"),
         "normaliseSource" => cr::normalise_source(&a(1)),
-        "isAllowedSource" => yes(cr::is_allowed_source(&a(1))),
+        // The original's list, whatever CASPAR_UPDATE_SOURCE this was built with.
+        "isAllowedSource" => yes(cr::is_allowed_source_in(&a(1), &[cr::ORIGINAL_SOURCE])),
         "assetFor" => {
             let names: Vec<String> = a(2).split('|').map(str::to_string).collect();
             cr::asset_for(&a(1), &names)

@@ -1,7 +1,7 @@
 //! `src/Widgets/DurationWidget`: counts down the duration of the item just
 //! played, on an LCD and a bar.
 
-use egui::{Color32, RichText};
+use egui::Color32;
 
 use caspar_common::timecode::{from_time_of_day, TimeOfDay};
 
@@ -92,38 +92,95 @@ impl Duration {
         }
     }
 
+    /// Draws the panel as `DurationWidget.ui` lays it out: a fixed 451x120
+    /// frame holding the 430x100 LCD at (9, 10), over a row of the zero
+    /// label, a 20 px gap, a progress bar at most 4 px tall, a 20 px gap and
+    /// the duration label. The block is centred by spacers both ways.
     pub fn ui(&mut self, ui: &mut egui::Ui, now: i64, colour: Color32, shadow: Color32) {
         let display = self.display(now);
         let shadow_text: String = display
             .chars()
             .map(|c| if c.is_ascii_digit() { '8' } else { c })
             .collect();
-        lcd::readout(
-            ui,
-            egui::vec2(220.0, 48.0),
-            &display,
-            colour,
-            Some((&shadow_text, shadow)),
-        );
         let fraction = self.fraction(now);
-        ui.horizontal(|ui| {
-            ui.label(
-                RichText::new(zero_time(self.use_drop_frame_notation))
-                    .size(10.0)
-                    .monospace(),
+        let zero = zero_time(self.use_drop_frame_notation);
+        let total = self.total_text();
+
+        let label_font = egui::FontId::monospace(10.0);
+        let row_height = ui
+            .fonts_mut(|f| f.row_height(&label_font))
+            .max(BAR_MAX_HEIGHT);
+        let block = egui::vec2(FRAME_SIZE.x, FRAME_SIZE.y + row_height);
+        // Centre in the space the panel has, but never take more height than
+        // the original's fixed panel height.
+        let mut avail = ui.available_rect_before_wrap();
+        avail.set_height(avail.height().min(PANEL_MIN_SIZE.y).max(block.y));
+        let origin = egui::pos2(
+            avail.left() + ((avail.width() - block.x) / 2.0).max(0.0),
+            avail.top() + ((avail.height() - block.y) / 2.0).max(0.0),
+        );
+        let block_rect = egui::Rect::from_min_size(origin, block);
+        ui.allocate_rect(
+            egui::Rect::from_min_max(avail.min, block_rect.max.max(avail.min)),
+            egui::Sense::hover(),
+        );
+        let painter = ui.painter_at(avail.union(block_rect));
+
+        let lcd_rect = egui::Rect::from_min_size(origin + LCD_OFFSET, LCD_SIZE);
+        lcd::text(&painter, lcd_rect, &shadow_text, shadow);
+        lcd::text(&painter, lcd_rect, &display, colour);
+
+        let row_top = origin.y + FRAME_SIZE.y;
+        let text_colour = ui.visuals().text_color();
+        let left = painter.text(
+            egui::pos2(origin.x, row_top + row_height / 2.0),
+            egui::Align2::LEFT_CENTER,
+            zero,
+            label_font.clone(),
+            text_colour,
+        );
+        let right = painter.text(
+            egui::pos2(origin.x + block.x, row_top + row_height / 2.0),
+            egui::Align2::RIGHT_CENTER,
+            total,
+            label_font,
+            text_colour,
+        );
+        let bar_left = left.right() + BAR_SPACER;
+        let bar_right = right.left() - BAR_SPACER;
+        if bar_right > bar_left {
+            let bar = egui::Rect::from_min_max(
+                egui::pos2(bar_left, row_top + (row_height - BAR_MAX_HEIGHT) / 2.0),
+                egui::pos2(bar_right, row_top + (row_height + BAR_MAX_HEIGHT) / 2.0),
             );
-            ui.add(
-                egui::ProgressBar::new(fraction)
-                    .desired_width((ui.available_width() - 90.0).max(20.0)),
-            );
-            ui.label(RichText::new(self.total_text()).size(10.0).monospace());
-        });
+            let visuals = ui.visuals();
+            painter.rect_filled(bar, 0.0, visuals.extreme_bg_color);
+            if fraction > 0.0 {
+                let mut filled = bar;
+                filled.set_right(bar.left() + bar.width() * fraction.clamp(0.0, 1.0));
+                painter.rect_filled(filled, 0.0, visuals.selection.bg_fill);
+            }
+        }
         if self.started.is_some() {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(UPDATE_MS as u64));
         }
     }
 }
+
+/// `frameDuration`'s fixed size.
+pub const FRAME_SIZE: egui::Vec2 = egui::vec2(451.0, 120.0);
+/// `lcdNumber`'s geometry inside the frame.
+pub const LCD_OFFSET: egui::Vec2 = egui::vec2(9.0, 10.0);
+/// `lcdNumber`'s size.
+pub const LCD_SIZE: egui::Vec2 = egui::vec2(430.0, 100.0);
+/// `progressBarDuration`'s maximum height.
+pub const BAR_MAX_HEIGHT: f32 = 4.0;
+/// The fixed spacers either side of the bar.
+pub const BAR_SPACER: f32 = 20.0;
+/// MainWindow.ui gives the Duration panel this minimum size and a fixed
+/// vertical policy, so the host should keep it at this height.
+pub const PANEL_MIN_SIZE: egui::Vec2 = egui::vec2(200.0, 190.0);
 
 #[cfg(test)]
 mod tests {

@@ -27,6 +27,13 @@ use crate::osc_device_manager::OscDeviceManager;
 use crate::osc_websocket_manager::OscWebSocketManager;
 use caspar_osc::OscSubscriptionRegistry;
 
+/// The user's home folder, as `QDir::homePath` gives it.
+pub fn home_dir() -> PathBuf {
+    std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
 /// `loadDatabase`: `~/.CasparCG/Client`, made if it is not there.
 pub fn client_directory(home: &Path) -> PathBuf {
     home.join(".CasparCG").join("Client")
@@ -50,7 +57,18 @@ pub enum DatabaseSource {
 }
 
 /// Opens and initializes the database, as `loadDatabase` and
-/// `DatabaseManager::initialize` do. The directory of a file is made first.
+/// `DatabaseManager::initialize` do. `~/.CasparCG/Client` is made first
+/// whatever the source, as the original does (logs, autosaves and the as-run
+/// log live under it), and so is the folder of a database file elsewhere.
+pub fn open_database_in(
+    home: &Path,
+    source: &DatabaseSource,
+) -> Result<caspar_db::Database, String> {
+    let _ = std::fs::create_dir_all(client_directory(home));
+    open_database(source)
+}
+
+/// [`open_database_in`] without making the client directory (tests).
 pub fn open_database(source: &DatabaseSource) -> Result<caspar_db::Database, String> {
     let database = match source {
         DatabaseSource::Memory => {
@@ -312,6 +330,15 @@ pub fn server_states(store: &dyn Store, devices: &DeviceManager) -> Vec<ServerSt
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_client_directory_is_made_even_for_a_memory_database() {
+        let home = std::env::temp_dir().join(format!("caspar-home-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        open_database_in(&home, &DatabaseSource::Memory).unwrap();
+        assert!(client_directory(&home).is_dir());
+        let _ = std::fs::remove_dir_all(&home);
+    }
 
     #[test]
     fn the_database_is_where_load_database_puts_it() {

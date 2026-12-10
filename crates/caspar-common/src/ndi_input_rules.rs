@@ -14,7 +14,7 @@
 //! A source that does not exist is accepted (202) and stays black until it
 //! appears, so the item cannot tell a typo from a source that is not up yet.
 
-use crate::qt_extra::trimmed;
+use qtcompat::string::trimmed;
 
 /// AMCP strings are quoted; a quote or backslash inside the name is escaped.
 pub fn quoted(source: &str) -> String {

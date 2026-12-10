@@ -132,7 +132,7 @@ pub fn pack(xml: &str) -> Vec<u8> {
 
 /// An undo step's rundown, given back exactly.
 pub fn unpack(packed: &[u8]) -> String {
-    with_pictures(&crate::qt::from_utf8(&q_uncompress(packed)))
+    with_pictures(&qtcompat::from_utf8(&q_uncompress(packed)))
 }
 
 #[cfg(test)]

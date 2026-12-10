@@ -46,9 +46,11 @@ ITEMS = {
     22: ("caspar-ops (simple mode, shotbox, triggers)", "started"),
     23: ("caspar-updater (updates, server mgmt, bug reports)", "started"),
     24: ("caspar-push (second binary)", "started"),
+    58: ("caspar-panel-rundown open_from_url (Open Rundown from URL)", "started"),
     34: ("packaging: Windows", "backlog"),
     35: ("packaging: macOS and Linux", "backlog"),
     39: ("docs", "backlog"),
+    59: ("caspar-panel-action (ActionWidget, AddActionItemEvent)", "started"),
     "n/a": ("not ported on purpose", "n/a"),
 }
 
@@ -177,6 +179,8 @@ def classify(path, root):
         return 8
     if d == "src/Ndi":
         return 9
+    if d in ("src/Widgets/Action", "src/Core/Events/Action"):
+        return 59
     if d.startswith("src/Core/Events") or stem in CORE:
         return 12
     if d == "src/Core" and stem == "CMakeLists":
@@ -191,6 +195,8 @@ def classify(path, root):
             return 17
         if stem in RUNDOWN_LOGIC:
             return 10
+        if stem == "OpenRundownFromUrlDialog":
+            return 58
         return None
     if d == "src/Widgets/Utils":
         return 10
@@ -227,6 +233,8 @@ def classify(path, root):
 
 # What an item's PR leaves out, found by reading the PR against its files.
 NOTES = {
+    58: "Dialog, listing and download only. Host glue in RundownWidget::openRundownFromUrl (new tab with the path as "
+        "tooltip, pasteXml of the data, menu and status events, RundownRepository from the db) is not done yet.",
     5: "GpiManager glue is item 12's.",
     9: "NdiSourceQuery (NDI LIST) is item 20's; NdiInputRules is item 2's. Audio playback is behind the `playback` feature.",
     11: "Bundles 3 of the 10 OpenSans weights (Bold, Regular, Semibold); the italics, Light and ExtraBold are not used yet. "
@@ -243,8 +251,6 @@ GAP_NOTES = {
         "formatDuration, timecodeToSeconds, getChannelFps) fit caspar-common; badges/styles/config cache/pixmaps "
         "fit item 17. Item 10 has only logPlayoutAction names and the channel-lock check",
     "src/Widgets/Rundown/RundownItemFactory": "item type name -> item mapping; needs a Rust registry (item 8 or 17)",
-    "src/Widgets/Rundown/OpenRundownFromUrlDialog": "Open Rundown from URL dialog and its download",
-    "src/Widgets/Action/ActionWidget": "the Action panel (in MainWindow.ui) and its AddActionItemEvent",
     "tools/check-all": "one command running every suite; the Rust side needs a CI equivalent",
     "tools/check-panels": "panel id -> widget check; must become a Rust test once panels are wired (item 29)",
     "tools/check-settings-tabs": "every Settings tab scrolls; a test for caspar-panel-settings",

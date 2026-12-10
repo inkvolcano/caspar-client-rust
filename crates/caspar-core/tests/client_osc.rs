@@ -17,7 +17,7 @@ fn osc_message(path: &str, value: i32) -> Vec<u8> {
     fn padded(bytes: &[u8]) -> Vec<u8> {
         let mut out = bytes.to_vec();
         out.push(0);
-        while out.len() % 4 != 0 {
+        while !out.len().is_multiple_of(4) {
             out.push(0);
         }
         out

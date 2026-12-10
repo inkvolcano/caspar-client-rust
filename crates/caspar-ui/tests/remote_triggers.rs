@@ -4,9 +4,7 @@
 use std::sync::Arc;
 
 use caspar_osc::{OscSubscriptionRegistry, OscValue};
-use caspar_rundown::{
-    BasicCommand, Effect, Host, Item, ItemData, PlayoutType, Rundown, TriggerBanks,
-};
+use caspar_rundown::{BasicCommand, Effect, Host, Item, ItemData, Rundown, TriggerBanks};
 use caspar_ui::remote::{deliver, RemoteTriggers, Situation};
 
 struct TestHost {

@@ -6,10 +6,18 @@ license.workspace = true
 description = "The client's window: egui + egui_dock shell, theme, layout and panels"
 
 [dependencies]
+caspar-common = { path = "../caspar-common" }
 eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
 egui_dock = "0.23"
+caspar-panel-ndi = { path = "../caspar-panel-ndi" }
 qtcompat = { path = "../qtcompat" }
+egui_extras = { version = "0.38", default-features = false, features = ["image"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "gif"] }
+caspar-panel-library = { path = "../caspar-panel-library" }
+caspar-panel-rundown = { path = "../caspar-panel-rundown" }
+caspar-panel-status = { path = "../caspar-panel-status" }
 caspar-core = { path = "../caspar-core" }
+caspar-log = { path = "../caspar-log" }
 caspar-db = { path = "../caspar-db" }
 caspar-panel-settings = { path = "../caspar-panel-settings" }
 tokio = { version = "1.54.1", features = ["rt"] }
@@ -17,8 +25,8 @@ rfd = "0.18"
 caspar-gpi = { path = "../caspar-gpi" }
 caspar-rundown = { path = "../caspar-rundown" }
 caspar-osc = { path = "../caspar-osc" }
-caspar-common = { path = "../caspar-common" }
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 
 [dev-dependencies]
+read-fonts = "0.46"
 tokio = { version = "1.54.1", features = ["rt", "sync"] }

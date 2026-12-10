@@ -1,0 +1,47 @@
+# Discovery and project.js edits over a sandbox folder.
+file|dev1/project.js|const spreadsheetId = "SHEET1";\nconst apiKey = 'KEY1';\nlet local = false;\nvar mainurl = "https://proxy.example/json";\n
+file|dev1/SEVILLE/project.js|spreadsheetId="SHEET2"; apiKey="KEY2"; local=true; // comment\r\n
+file|dev1/NOKEY/project.js|spreadsheetId = "SHEET3";\n
+file|dev1/EMPTYKEY/project.js|spreadsheetId = "SHEET4"; apiKey = "";\n
+file|dev1/BOM/project.js|\xef\xbb\xbfconst spreadsheetId = 'SHEET5'; const apiKey = 'KEY5'; const islocal = true;\n
+file|dev1/SEVILLE/lineup.html|<html></html>
+mkdir|dev1/EMPTY
+file|dev2/MARSEILLE/project.js|spreadsheetId = 'SHEET6'; apiKey = 'KEY6';\n
+devices|A=<sandbox>/dev1;B=<sandbox>/dev1;C=<sandbox>/dev2;D=;E=<sandbox>/missing
+discover
+fortemplate|SEVILLE/lineup
+fortemplate|lineup
+fortemplate|/lineup
+fortemplate|NOPE/lineup
+fortemplate|SEVILLE/sub/deep
+byid|SHEET6
+byid|NOPE
+byname|BOM
+templatepath|A|SEVILLE/lineup
+templatepath|A|SEVILLE/missing
+templatepath|D|x
+templatepath||x
+readlocal|dev1
+readlocal|dev1/SEVILLE
+readlocal|dev1/NOKEY
+readlocal|dev1/BOM
+readlocal|nowhere
+writelocal|dev1|1
+cat|dev1/project.js
+writelocal|dev1/SEVILLE|0
+cat|dev1/SEVILLE/project.js
+writelocal|dev1/NOKEY|1
+writelocal|nowhere|1
+readkey|dev1
+readkey|dev1/EMPTYKEY
+readkey|dev1/NOKEY
+writekey|dev1|NEWKEY
+cat|dev1/project.js
+writekey|dev1/EMPTYKEY|FILLED
+cat|dev1/EMPTYKEY/project.js
+writekey|dev1/NOKEY|X
+writekey|nowhere|X
+discover
+fingerprint|KEY1
+fingerprint|
+fingerprint|Ünïcode key

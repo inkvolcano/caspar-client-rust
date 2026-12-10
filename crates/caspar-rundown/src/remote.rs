@@ -352,7 +352,7 @@ impl<C: RundownCommand> Rundown<C> {
     /// it, `None` when there is none. Acts on an argument above zero while the
     /// row allows remote triggering: the preview channel override is cleared,
     /// a row on a locked channel is skipped, and otherwise the row executes
-    /// and the log panel gets "<Action> (OSC)".
+    /// and the log panel gets "`<Action> (OSC)`".
     ///
     /// A plain row executes by itself ([`Effect::Execute`]), as the widget's
     /// own `executeCommand` did: the rundown's disabled and lock rules are not
@@ -417,7 +417,7 @@ impl<C: RundownCommand> Rundown<C> {
     /// on a locked channel is skipped (checked before the preview override is
     /// cleared, as the original does), otherwise the row is shown active, the
     /// override is cleared, the row executes ([`Effect::Execute`], groups
-    /// too) and the log panel gets "<Action> (OSC)".
+    /// too) and the log panel gets "`<Action> (OSC)`".
     ///
     /// Returns whether the row acted.
     pub fn bank_remote_trigger(

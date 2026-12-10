@@ -1,38 +1,7 @@
-//! Qt string behaviour this crate needs that `qtcompat` does not have yet.
-//! To move into `qtcompat` at merge.
+//! A Qt-style `fmt_f` until `qtcompat::fmt_f` rounds ties as Qt does. The
+//! other `QString` helpers this crate uses are in `qtcompat::string`.
 
-/// `QString::size()`: the length in UTF-16 code units.
-pub fn len_utf16(text: &str) -> usize {
-    text.encode_utf16().count()
-}
-
-/// `QString::left(n)`: the first `n` UTF-16 code units.
-///
-/// Where `n` falls between the halves of a surrogate pair Qt keeps the lone
-/// high surrogate; a Rust `String` cannot hold one, so the pair is left out.
-pub fn left_utf16(text: &str, n: usize) -> &str {
-    let mut units = 0;
-    for (index, ch) in text.char_indices() {
-        let width = ch.len_utf16();
-        if units + width > n {
-            return &text[..index];
-        }
-        units += width;
-    }
-    text
-}
-
-/// `QString::contains(needle, Qt::CaseInsensitive)`. Qt folds each UTF-16
-/// unit; lower-casing both sides gives the same answer for every text a log
-/// or a search box holds.
-pub fn contains_case_insensitive(haystack: &str, needle: &str) -> bool {
-    haystack.to_lowercase().contains(&needle.to_lowercase())
-}
-
-/// `QString::trimmed()`: whitespace off both ends.
-pub fn trimmed(text: &str) -> &str {
-    text.trim()
-}
+pub use qtcompat::string::{contains_case_insensitive, left_utf16, len_utf16};
 
 /// `QString::arg(double, 0, 'f', decimals)`: fixed notation, rounding the
 /// exact binary value half away from zero, as Qt's double-conversion does.
@@ -91,16 +60,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn left_counts_utf16_units() {
-        assert_eq!(left_utf16("abcdef", 3), "abc");
-        assert_eq!(left_utf16("ab", 5), "ab");
-        // U+1F600 is two units: cutting between them leaves it out.
-        assert_eq!(left_utf16("a\u{1F600}b", 2), "a");
-        assert_eq!(left_utf16("a\u{1F600}b", 3), "a\u{1F600}");
-        assert_eq!(len_utf16("a\u{1F600}b"), 4);
-    }
-
-    #[test]
     fn fixed_rounds_half_away_from_zero() {
         assert_eq!(fmt_f(3.25, 1), "3.3");
         assert_eq!(fmt_f(12.345, 1), "12.3");
@@ -108,11 +67,5 @@ mod tests {
         assert_eq!(fmt_f(0.0, 1), "0.0");
         assert_eq!(fmt_f(-0.04, 1), "0.0");
         assert_eq!(fmt_f(-2.5, 0), "-3");
-    }
-
-    #[test]
-    fn contains_ignores_case() {
-        assert!(contains_case_insensitive("Connection REFUSED", "refused"));
-        assert!(!contains_case_insensitive("abc", "abd"));
     }
 }

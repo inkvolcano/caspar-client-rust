@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use crate::bus::{Bus, Subscription};
 use crate::deps::{rundown, LibraryModel};
 use crate::events::{AddRundownItemEvent, Event};
-use crate::qt::lock;
+use crate::sync::lock;
 
 /// Labels for the exits of a gateway, by gateway id.
 pub type GatewayExitLabelProvider = Arc<dyn Fn(&str) -> Vec<String> + Send + Sync>;
