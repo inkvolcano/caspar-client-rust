@@ -7,6 +7,7 @@
 
 use crate::playout::PlayoutType;
 use crate::tree::ItemId;
+pub use caspar_common::scroll_to::ScrollHint;
 
 /// Something the rundown asks its owner to do, or tells it about: the
 /// signals, events and widget calls of the original, as data.
@@ -142,10 +143,14 @@ pub enum Effect {
         previous: Option<ItemId>,
     },
 
-    /// `QTreeWidget::scrollToItem`.
+    /// `QTreeWidget::scrollToItem`: the tree scrolls the row into view as
+    /// the hint says, even when it was current already.
     ScrollTo {
         /// The item.
         item: ItemId,
+        /// How (`EnsureVisible`, or the top or bottom for the first and
+        /// last rows).
+        hint: ScrollHint,
     },
 
     /// `requestCrossTabGateway`: autoplay reached a gateway whose exit is not
