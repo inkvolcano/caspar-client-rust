@@ -57,7 +57,15 @@ pub fn button_row_sized(
                 // Qt::NoFocus: clickable, never a Tab stop.
                 button = button.sense(Sense::CLICK);
             }
-            let response = ui.add_enabled(enabled(i), button);
+            let on = enabled(i);
+            let mut response = ui.add_enabled(on, button);
+            if !b.tooltip.is_empty() {
+                response = if on {
+                    response.on_hover_text(&b.tooltip)
+                } else {
+                    response.on_disabled_hover_text(&b.tooltip)
+                };
+            }
             if response.has_focus() {
                 out.focused = Some(i);
             }
