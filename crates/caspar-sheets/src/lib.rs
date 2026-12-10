@@ -12,5 +12,6 @@ pub mod connection;
 pub mod deps;
 pub mod project;
 pub mod qjson;
+pub mod relay;
 pub mod resolver;
 pub mod rows;
