@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::deps::{ConfigStore, TriggerBankSource};
+use crate::host::{ConfigStore, TriggerBankSource};
 use crate::rules::qt::to_int;
 
 /// How many banks there are.
@@ -192,7 +192,7 @@ impl TriggerBanks {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::{ItemData, MemoryConfig};
+    use crate::host::{ItemData, MemoryConfig};
     use std::collections::HashMap;
 
     struct Banks(HashMap<i32, ItemData>);

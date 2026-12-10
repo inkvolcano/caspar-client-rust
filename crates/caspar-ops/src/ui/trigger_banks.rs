@@ -3,7 +3,7 @@
 use egui::{Align, Layout, RichText, Ui, Vec2};
 
 use super::{channel_color, chip, rgba};
-use crate::deps::ConfigStore;
+use crate::host::ConfigStore;
 use crate::trigger_banks::{row_sizes, TriggerBanks, BANK_COUNT, MIN_HEIGHTS};
 
 /// The Trigger Banks panel.

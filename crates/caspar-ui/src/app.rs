@@ -97,6 +97,8 @@ pub struct CasparApp {
     menu_enabled: BTreeMap<Command, bool>,
     /// The startup line and, when asked for, the per-frame record.
     frame_stats: crate::frame_stats::FrameStats,
+    /// The performance gates' first-frame hook ([`crate::perf`]).
+    first_frame: crate::perf::FirstFrame,
     /// The title last given to the window.
     window_title: Option<String>,
     /// Asks for a frame when the core has something for the window.
@@ -115,8 +117,8 @@ pub struct CasparApp {
     /// Events the rundown tabs fired themselves and will hear back on the
     /// bus; they have acted on them already.
     rundown_echo: std::collections::VecDeque<caspar_core::events::Event>,
-    /// Save as Preset...: the name being typed, while the dialog is up.
-    preset_name: Option<String>,
+    /// Save as Preset...: the name dialog.
+    preset_dialog: caspar_panel_library::PresetDialog,
     dialogs: Box<dyn FileDialogs>,
     /// Panels that panicked, shown as errors while playout carries on
     /// ([`crate::panel_guard`]).
@@ -276,13 +278,14 @@ impl CasparApp {
             notices,
             menu_enabled: BTreeMap::new(),
             frame_stats: crate::frame_stats::FrameStats::new(building.elapsed()),
+            first_frame: crate::perf::FirstFrame::from_env(building.elapsed()),
             window_title: None,
             waker,
             files,
             tab_files: TabFiles::new(),
             rundown_bus: None,
             rundown_echo: std::collections::VecDeque::new(),
-            preset_name: None,
+            preset_dialog: caspar_panel_library::PresetDialog::new(),
             smoke: crate::smoke::Smoke::from_env(),
             menu_labels: BTreeMap::new(),
             guard: crate::panel_guard::PanelGuard::new(),
@@ -403,7 +406,11 @@ impl CasparApp {
                 }
             }
             Command::CloseRundown => {
-                self.with_files(|files, tabs, store, _| files.close_rundown(tabs, store))
+                // `RundownWidget::closeRundown`: the focused pane's only tab
+                // in split view closes the split, not the rundown.
+                if !self.hosted.rundown_vm_mut().close_split_instead() {
+                    self.with_files(|files, tabs, store, _| files.close_rundown(tabs, store))
+                }
             }
             _ => return false,
         }
@@ -673,7 +680,7 @@ impl CasparApp {
         }
 
         if self.hosted.rundown.model.take_preset_dialog().is_some() {
-            self.preset_name = Some(String::new());
+            self.preset_dialog.open();
         }
 
         // At `Rundown::MAX_NUMBER_OF_RUNDONWS` tabs New, Open and Open from
@@ -696,58 +703,26 @@ impl CasparApp {
 
     /// `PresetDialog`: Save as Preset... asks for the preset's name. The
     /// rows are on the clipboard already; OK stores them under the name.
+    /// The dialog is the ported one (caspar-panel-library): "Save Preset",
+    /// a firebrick border while the name is empty, OK refused until then,
+    /// Esc to close.
     fn preset_dialog(&mut self, ctx: &egui::Context) {
-        let Some(name) = self.preset_name.as_mut() else {
+        use caspar_panel_library::PresetDialogResult;
+        let Some(PresetDialogResult::Accepted(name)) = self.preset_dialog.show(ctx) else {
             return;
         };
-        let mut accepted = false;
-        let mut rejected = false;
-        egui::Window::new("New Preset")
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-            .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label("Name:");
-                    let edit = ui.text_edit_singleline(name);
-                    edit.request_focus();
-                    if edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                        accepted = true;
-                    }
-                });
-                ui.horizontal(|ui| {
-                    // The original's OK is off until a name is typed.
-                    if ui
-                        .add_enabled(!name.is_empty(), egui::Button::new("OK"))
-                        .clicked()
-                    {
-                        accepted = true;
-                    }
-                    if ui.button("Cancel").clicked() {
-                        rejected = true;
-                    }
-                });
-                if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                    rejected = true;
-                }
-            });
-        if accepted && !name.is_empty() {
-            let name = self.preset_name.take().unwrap_or_default();
-            match self.services.as_ref() {
-                Some(services) => {
-                    let mut store = services.core.database.clone();
-                    self.hosted
-                        .rundown
-                        .model
-                        .finish_save_as_preset(&name, &mut store);
-                }
-                None => self.shell.status.push(StatusMessage::timed(
-                    "Save as Preset: no database is open",
-                    4000,
-                )),
+        match self.services.as_ref() {
+            Some(services) => {
+                let mut store = services.core.database.clone();
+                self.hosted
+                    .rundown
+                    .model
+                    .finish_save_as_preset(&name, &mut store);
             }
-        } else if rejected {
-            self.preset_name = None;
+            None => self.shell.status.push(StatusMessage::timed(
+                "Save as Preset: no database is open",
+                4000,
+            )),
         }
     }
 
@@ -1043,7 +1018,12 @@ impl CasparApp {
             }
             Effect::Restyle => self.shell.reload_appearance(),
             Effect::ShowSettings => match self.services.as_mut() {
-                Some(services) => services.open_settings(""),
+                Some(services) => {
+                    services.set_template_rendering(
+                        self.hosted.media.preview.template_rendering_available(),
+                    );
+                    services.open_settings("")
+                }
                 None => self.show_settings = true,
             },
             Effect::ShowAbout => self.help.about = true,
@@ -1145,6 +1125,23 @@ impl CasparApp {
                     action: Action::Command(command),
                     ..
                 } => self.execute(ctx, command),
+                // `RundownWidget`'s tab cycling actions.
+                shortcuts::Effect::Run {
+                    action: Action::NextRundownTab,
+                    ..
+                } => self.hosted.rundown_vm_mut().cycle_tab(true),
+                shortcuts::Effect::Run {
+                    action: Action::PreviousRundownTab,
+                    ..
+                } => self.hosted.rundown_vm_mut().cycle_tab(false),
+                // `RundownWidget::showSearch`: the window took Ctrl+F, so the
+                // rundown's search field is focused from here.
+                shortcuts::Effect::Run {
+                    action: Action::ShowSearch,
+                    ..
+                } => ctx.memory_mut(|m| {
+                    m.request_focus(caspar_panel_rundown::panel::search_field_id())
+                }),
                 shortcuts::Effect::Run { action, .. } => {
                     self.shell.status.push(StatusMessage::timed(
                         format!("{action:?}: waits for the part of the client that does it"),
@@ -1563,6 +1560,8 @@ fn rundown_title(hosted: &mut HostedPanels) -> String {
 
 struct Viewer<'a> {
     cx: PanelContext<'a>,
+    /// The dock's style, for where a tab's bar is.
+    dock_style: &'a egui_dock::Style,
     compact: bool,
     guard: &'a mut crate::panel_guard::PanelGuard,
     focus: &'a mut crate::a11y::PanelFocus,
@@ -1599,25 +1598,29 @@ impl TabViewer for Viewer<'_> {
         let title = tab_title(tab, self.cx.hosted);
         let Viewer {
             cx,
+            dock_style,
             compact,
             guard,
             focus,
         } = self;
+        let bar = panels::tab_bar_above(ui, dock_style);
         // Each panel is a named region; Ctrl+F6 lands here (item 120).
         focus.region(ui, &title);
         let _timed = crate::frame_stats::PanelTimer::start(&key);
         // A panic in a panel is caught here: the panel shows the error and
         // the rest of the client, playout included, carries on (#105).
-        guard.show(ui, &key, &name, |ui| match tab {
-            Tab::Panel(id) => match PanelKind::from_id(id) {
-                Some(kind) => panels::draw(kind, ui, cx),
-                None => {
-                    ui.label(format!("{id}: no such panel"));
-                }
-            },
-            Tab::Rundown => panels::rundown(ui, cx, *compact),
-            Tab::SimpleMode => panels::simple_mode(ui, cx),
-            Tab::EmptyColumn(_) | Tab::Spacer(_) => {}
+        caspar_panel_status::style::in_tab(ui, bar, |ui| {
+            guard.show(ui, &key, &name, |ui| match tab {
+                Tab::Panel(id) => match PanelKind::from_id(id) {
+                    Some(kind) => panels::draw(kind, ui, cx),
+                    None => {
+                        ui.label(format!("{id}: no such panel"));
+                    }
+                },
+                Tab::Rundown => panels::rundown(ui, cx, *compact),
+                Tab::SimpleMode => panels::simple_mode(ui, cx),
+                Tab::EmptyColumn(_) | Tab::Spacer(_) => {}
+            })
         });
     }
 
@@ -1678,6 +1681,7 @@ impl eframe::App for CasparApp {
         }
         self.guard.window_banner(&ctx);
         self.frame_stats.frame(&ctx, began, frame.info().cpu_usage);
+        self.first_frame.frame_built();
     }
 
     /// The window has closed: `main` after `application.exec()`.
@@ -1794,12 +1798,13 @@ impl CasparApp {
                         release_outline: release_outline
                             .map(|[r, g, b]| Color32::from_rgb(r, g, b)),
                     },
+                    dock_style: &dock_style,
                     compact,
                     guard: &mut self.guard,
                     focus: &mut self.panel_focus,
                 };
                 DockArea::new(&mut self.dock)
-                    .style(dock_style)
+                    .style(dock_style.clone())
                     .show_close_buttons(false)
                     .show_add_buttons(false)
                     .show_leaf_close_all_buttons(false)
@@ -1877,8 +1882,7 @@ impl CasparApp {
             local_now,
         );
         // Simple Mode, time triggers and the Shotbox play now.
-        let ops = self.hosted.ops_playout(self.services.as_ref());
-        self.shell.status.extend(ops);
+        self.hosted.ops_playout(self.services.as_ref());
         crate::host::commands::sync_checks(&mut self.shell, &self.hosted);
         crate::host::sheets::sync_checks(&mut self.shell, &self.hosted);
         crate::frame_stats::mark("ops-pump");

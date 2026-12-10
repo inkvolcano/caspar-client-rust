@@ -399,6 +399,46 @@ pub struct RundownView {
     pub settings: DisplaySettings,
     /// Paths for Open Recent, newest first.
     pub recent: Vec<String>,
+    /// Which entries of the ≡ menu are enabled.
+    pub menu: DropdownEnabled,
+}
+
+/// The entries of the ≡ menu that `RundownWidget` switches on and off
+/// (`newRundownMenu`, `repositoryRundown`, `reloadRundownMenu`...).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DropdownEnabled {
+    /// New Rundown: off at `Rundown::MAX_NUMBER_OF_RUNDONWS` tabs.
+    pub new_rundown: bool,
+    /// Open Rundown...: off at the tab limit.
+    pub open_rundown: bool,
+    /// Open Rundown from repository...: off at the tab limit.
+    pub open_from_repository: bool,
+    /// Save: off for a repository rundown.
+    pub save: bool,
+    /// Save As...: off for a repository rundown.
+    pub save_as: bool,
+    /// Allow Remote Triggering: off for a repository rundown.
+    pub allow_remote_triggering: bool,
+    /// Insert Repository Changes: on for a repository rundown.
+    pub insert_repository_changes: bool,
+    /// Reload Rundown (`ReloadRundownMenuEvent`).
+    pub reload: bool,
+}
+
+impl Default for DropdownEnabled {
+    /// As `setupMenus` leaves them.
+    fn default() -> Self {
+        DropdownEnabled {
+            new_rundown: true,
+            open_rundown: true,
+            open_from_repository: true,
+            save: true,
+            save_as: true,
+            allow_remote_triggering: true,
+            insert_repository_changes: false,
+            reload: true,
+        }
+    }
 }
 
 /// What a drag carries, as far as the view can tell.
@@ -561,6 +601,14 @@ pub enum RundownAction {
     },
     /// Move a tab to the other pane.
     MoveTabToOtherPane {
+        /// From this pane.
+        pane: usize,
+        /// This tab.
+        index: usize,
+    },
+    /// A tab dragged out of its bar and dropped on the other pane
+    /// (`application/rundown-tab`): the tab moves and the focus follows it.
+    DropTabOnOtherPane {
         /// From this pane.
         pane: usize,
         /// This tab.

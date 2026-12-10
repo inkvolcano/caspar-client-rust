@@ -4,8 +4,8 @@
 use caspar_commands::item_types;
 use caspar_commands::Command;
 use caspar_panel_inspector::command_props::{get, set};
-use caspar_panel_inspector::deps::{ItemKind, TransformData, TransformFill, Value};
 use caspar_panel_inspector::form::{specs, Row};
+use caspar_panel_inspector::host::{ItemKind, TransformData, TransformFill, Value};
 
 fn command_of(kind: ItemKind) -> Command {
     item_types::ALL

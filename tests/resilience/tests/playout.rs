@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use caspar_amcp::connection::ConnectOptions;
 use caspar_amcp::resolve::SharedResolver;
-use caspar_core::deps::Store;
+use caspar_core::interfaces::Store;
 use caspar_core::{AmcpDevice, DeviceManager, EventManager};
 use caspar_db::{ConfigurationModel, DeviceModel};
 use caspar_onair::{CoreEnv, CoreHost, OnAir};

@@ -1,7 +1,7 @@
 //! The sections with logic of their own: metadata, simple mode, embedded
 //! transform, gateway, group, HTTP GET/POST and NDI input.
 
-use crate::deps::{
+use crate::host::{
     rundown_type, watch_folder_rules, InspectorEvent, ItemId, ItemKind, KeyValue, LibraryItem,
     ListKind, MediaInfo, Pending, TransformAnchor, TransformClip, TransformCrop, TransformData,
     TransformEntrance, TransformFill, Value,

@@ -6,7 +6,7 @@
 use egui::{Align, Button, Frame, Layout, RichText, Sense, Stroke, Ui, Vec2};
 
 use super::{badge_text, channel_color, chip, rgba};
-use crate::deps::{ConfigStore, Devices, OpsEvent, PlayoutType};
+use crate::host::{ConfigStore, Devices, OpsEvent, PlayoutType};
 use crate::shotbox::{label_of, ItemFactory, ShotPlayout, Shotbox};
 
 /// `Panel::DEFAULT_SHOTBOX_HEIGHT` and `COMPACT_SHOTBOX_HEIGHT`.

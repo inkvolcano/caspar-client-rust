@@ -138,7 +138,7 @@ mod tests {
     use crate::services::{Services, WindowEvent};
     use crate::shell::Shell;
     use caspar_common::drop_rules::Place as ViewPlace;
-    use caspar_panel_inspector::deps::{InspectorHost, Value};
+    use caspar_panel_inspector::host::{InspectorHost, Value};
     use caspar_panel_rundown::keys::KeyCommand;
     use caspar_panel_rundown::model::{DragPayload, ItemId as ViewId};
     use caspar_panel_rundown::{RundownAction, RundownViewModel};

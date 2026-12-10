@@ -4,7 +4,7 @@
 //! power settings is changed; it ends when the client closes. Elsewhere it does
 //! nothing.
 
-use crate::deps::ConfigStore;
+use crate::host::ConfigStore;
 
 /// The setting that keeps the machine awake.
 pub const SETTING: &str = "KeepAwake";
@@ -48,7 +48,7 @@ pub fn apply(config: &dyn ConfigStore) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::MemoryConfig;
+    use crate::host::MemoryConfig;
 
     #[test]
     fn on_unless_switched_off() {
