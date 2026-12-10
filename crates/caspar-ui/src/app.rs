@@ -1598,6 +1598,13 @@ impl CasparApp {
             crate::host::undo::commit_inspector_edit(&mut self.hosted.rundown.model);
         }
         self.follow_undo();
+        // Keys a modeless dialog window (Client Log, Presenter View) with
+        // the keyboard did not use: the application shortcuts still see
+        // them, as Qt's do for any of the client's windows.
+        let forwarded = caspar_common::os_window::take_forwarded_keys(ctx);
+        if !forwarded.is_empty() {
+            ctx.input_mut(|i| i.events.extend(forwarded));
+        }
         let focused = ctx.input(|i| i.focused);
         if self.had_focus && !focused {
             let effects = self.keyboard.focus_lost();
@@ -1648,7 +1655,9 @@ impl CasparApp {
                     && !popup_open
                     && !modeless_active
                     && !self.menu_keys.active(),
-                application_active: focused && !modal_open,
+                // Any of the client's windows active: the main window, or a
+                // modeless dialog window that has the keys.
+                application_active: (focused || modeless_active) && !modal_open,
                 search_visible,
             },
             // egui says only that a text field has the keys, not which kind.

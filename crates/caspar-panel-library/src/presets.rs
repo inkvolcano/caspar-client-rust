@@ -3,6 +3,7 @@
 //!
 //! The file dialogs are the shell's: it asks for a path and hands it here.
 
+use caspar_common::os_window::OsWindow;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -103,11 +104,15 @@ impl PresetDialog {
         }
 
         let mut result = None;
-        egui::Window::new("Save Preset")
-            .collapsible(false)
+        // PresetDialog.ui: fixed 290x98, `exec()`ed.
+        let window = OsWindow::new("Save Preset")
+            .default_size([290.0, 98.0])
             .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .modal(true)
             .show(ctx, |ui| {
+                // PresetDialog.ui's grid: the 48 px Preset picture, "Name" and
+                // the field on the first row, OK under the field on the right.
+                ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
                 ui.horizontal(|ui| {
                     // labelLogo: Preset.png at its own 48x48 (fixed size
                     // policy), left of Name.
@@ -119,7 +124,7 @@ impl PresetDialog {
                     ui.label("Name");
                     let response = ui.add(
                         caspar_common::text_field::TextField::singleline(&mut self.name)
-                            .desired_width(220.0),
+                            .desired_width(ui.available_width()),
                     );
                     if self.name.is_empty() {
                         ui.painter().rect_stroke(
@@ -144,6 +149,9 @@ impl PresetDialog {
                     result = Some(self.reject());
                 }
             });
+        if window.close_requested && result.is_none() {
+            result = Some(self.reject());
+        }
         result
     }
 }

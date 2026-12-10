@@ -4,6 +4,7 @@
 use caspar_common::button_box::{ButtonBoxSpec, ButtonRole, FixedRow, MessageSpec, StandardButton};
 use caspar_common::dialog::{ButtonBox, MessageBox};
 use caspar_common::item_view;
+use caspar_common::os_window::OsWindow;
 use chrono::NaiveDateTime;
 use egui::{Color32, Context, RichText, Ui};
 
@@ -379,8 +380,7 @@ impl FindReplaceWindow {
         let mut show = None;
         let mut click = FindReplaceClick::None;
         let mut close = false;
-        egui::Window::new("Find and Replace")
-            .open(&mut open)
+        let window = OsWindow::new("Find and Replace")
             .default_size([780.0, 520.0])
             .show(ctx, |ui| {
                 let m = &mut self.model;
@@ -497,6 +497,7 @@ impl FindReplaceWindow {
                     ui.add(egui::Label::new(&m.summary).wrap());
                 }
             });
+        open &= !window.close_requested;
         if close {
             open = false;
         }
@@ -546,8 +547,7 @@ impl ReadinessWindow {
         let mut open = self.open;
         let mut show = None;
         let mut close = false;
-        egui::Window::new("Check Before Going Live")
-            .open(&mut open)
+        let window = OsWindow::new("Check Before Going Live")
             .default_size([760.0, 420.0])
             .show(ctx, |ui| {
                 let rows = self.model.rows();
@@ -616,6 +616,7 @@ impl ReadinessWindow {
                     }
                 }
             });
+        open &= !window.close_requested;
         if close {
             open = false;
         }
@@ -675,8 +676,7 @@ impl RundownVersionsWindow {
         let mut open = self.open;
         let mut folder = None;
         let mut close = false;
-        egui::Window::new(self.model.title.clone())
-            .open(&mut open)
+        let window = OsWindow::new(self.model.title.clone())
             .default_size([560.0, 380.0])
             .show(ctx, |ui| {
                 // Plain QPushButtons: Open in a New Tab, Put Back..., a stretch,
@@ -733,6 +733,7 @@ impl RundownVersionsWindow {
                     self.model.chosen = Some(c.row);
                 }
             });
+        open &= !window.close_requested;
         if close {
             open = false;
         }

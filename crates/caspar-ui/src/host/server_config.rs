@@ -11,6 +11,7 @@
 //!
 //! Source: src/Widgets/ServerConfigDialog.cpp (openFor, load, save, restart).
 
+use caspar_common::os_window::OsWindow;
 use std::io::Write as _;
 use std::sync::{Arc, Mutex};
 
@@ -305,19 +306,22 @@ impl ServerConfigWindow {
         self.poll(devices);
         let id = egui::Id::unique("server-config-window");
         if std::mem::take(&mut self.raise) {
-            // `raise()` + `activateWindow()`.
-            caspar_common::attention::raise_window(ctx, id);
+            ctx.move_to_top(egui::LayerId::new(egui::Order::Middle, id));
+            ctx.send_viewport_cmd_to(
+                caspar_common::os_window::viewport_id(id),
+                egui::ViewportCommand::Focus,
+            );
         }
         let mut open = true;
         let mut request = Request::None;
-        egui::Window::new(self.dialog.window_title())
+        let r = OsWindow::new(self.dialog.window_title())
             .id(id)
-            .collapsible(false)
             .default_size([1000.0, 760.0])
-            .open(&mut open)
+            .keep_on_close(true)
             .show(ctx, |ui| {
                 request = self.dialog.ui(ui, &CommonServerConfig, &mut self.host);
             });
+        open &= !r.close_requested;
         if !open && request == Request::None {
             // The title bar's close is the dialog's reject.
             request = self.dialog.press_close();

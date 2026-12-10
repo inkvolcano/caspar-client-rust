@@ -666,12 +666,19 @@ impl SimpleModePanel {
             return;
         };
         let mut done = None;
-        let modal = egui::Modal::new(egui::Id::unique("simple-icon")).show(ui.ctx(), |ui| {
-            ui.heading(SimpleIconDialog::TITLE);
-            done = dialog.ui(ui);
-        });
-        // Esc or a click outside is the dialog's reject().
-        if done.is_none() && modal.should_close() {
+        // SimpleIconDialog: "Select Icon", `exec()`ed, a window of its own.
+        let window = caspar_common::os_window::OsWindow::new(SimpleIconDialog::TITLE)
+            .id(egui::Id::unique("simple-icon"))
+            // Six 44 px buttons 4 px apart and the 11 px margins wide; as high
+            // as its layout, like Qt's size hint.
+            .default_size([306.0, 300.0])
+            .min_size([306.0, 0.0])
+            .fit_content(true)
+            .resizable(false)
+            .modal(true)
+            .show(ui.ctx(), |ui| done = dialog.ui(ui));
+        // The title bar's close is the dialog's reject().
+        if done.is_none() && window.close_requested {
             done = Some(IconChoice::Cancelled);
         }
         match done {

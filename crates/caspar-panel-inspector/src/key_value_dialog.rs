@@ -156,15 +156,13 @@ impl KeyValueDialog {
         caspar_common::dialog::mark_exec(ctx);
         let mut outcome = DialogOutcome::Open;
         let mut open = true;
-        let mut window = egui::Window::new(self.title.clone())
+        // KeyValueDialog.ui: 400x400, `exec()`ed.
+        let window = caspar_common::os_window::OsWindow::new(self.title.clone())
             .id(egui::Id::unique(("key-value-dialog", self.title.as_str())))
-            .collapsible(false)
-            .resizable(true)
-            .open(&mut open);
-        if let Some(pos) = self.position.take() {
-            window = window.current_pos(pos);
-        }
-        window.show(ctx, |ui| {
+            .default_size([400.0, 400.0])
+            .modal(true)
+            .at(self.position.take());
+        let window = window.show(ctx, |ui| {
             let mut value_focused = false;
             egui::Grid::new("key-value-grid")
                 .num_columns(2)
@@ -231,6 +229,7 @@ impl KeyValueDialog {
                 outcome = DialogOutcome::Rejected;
             }
         });
+        open &= !window.close_requested;
         if !open {
             outcome = DialogOutcome::Rejected;
         }

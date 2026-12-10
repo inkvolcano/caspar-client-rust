@@ -23,6 +23,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use caspar_common::os_window::OsWindow;
 use caspar_db::Database;
 use caspar_panel_settings::host::SettingsBackend;
 use caspar_panel_settings::info_dialogs::{self, BuildInfo, WhatsNewDialog};
@@ -313,37 +314,35 @@ impl Help {
         if self.view_help {
             let mut open = true;
             let mut ok = false;
-            // HelpDialog.ui: 540 x 460.
-            egui::Window::new("Help")
-                .collapsible(false)
+            let r = OsWindow::new("Help")
                 .default_size([540.0, 460.0])
-                .open(&mut open)
+                .modal(true)
                 .show(ctx, |ui| ok = info_dialogs::help_ui(ui));
+            open &= !r.close_requested;
             self.view_help = open && !ok;
         }
         if self.about {
             let mut open = true;
             let mut ok = false;
             let info = about_info();
-            egui::Window::new("About CasparCG Client")
-                .collapsible(false)
+            let r = OsWindow::new(info_dialogs::ABOUT_TITLE)
+                .default_size(info_dialogs::ABOUT_SIZE)
+                .margin(0)
                 .resizable(false)
-                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-                .open(&mut open)
-                .show(ctx, |ui| {
-                    ok = info_dialogs::about_ui_with_logo(ui, &info, crate::window_chrome::logo())
-                });
+                .modal(true)
+                .show(ctx, |ui| ok = info_dialogs::about_ui(ui, &info));
+            open &= !r.close_requested;
             self.about = open && !ok;
         }
         if let Some(dialog) = self.whats_new.as_mut() {
             let mut open = true;
             let mut ok = false;
             let backend = self.backend.as_mut();
-            egui::Window::new("What's New")
-                .collapsible(false)
-                .default_size([640.0, 560.0])
-                .open(&mut open)
+            let r = OsWindow::new("What's New")
+                .default_size([700.0, 740.0])
+                .modal(true)
                 .show(ctx, |ui| ok = dialog.ui(ui, backend));
+            open &= !r.close_requested;
             // The title bar's close is Qt's reject: the tick is not saved.
             if !open || ok {
                 self.whats_new = None;
@@ -351,13 +350,18 @@ impl Help {
         }
         if let Some(dialog) = self.update.as_mut() {
             let mut action = Action::None;
-            // No title-bar close: the dialog's own Close (or dropping it)
-            // stops a download in progress, as closing the C++ dialog
-            // aborts its reply.
-            egui::Window::new(UpdateDialog::title())
-                .collapsible(false)
-                .default_width(620.0)
+            let r = OsWindow::new(UpdateDialog::title())
+                // `setMinimumWidth(600)`, as tall as its layout.
+                .default_size([600.0, 160.0])
+                .min_size([600.0, 100.0])
+                .fit_content(true)
+                .modal(true)
                 .show(ctx, |ui| action = dialog.ui(ui));
+            // The title bar's close is the dialog's reject, as its Close:
+            // dropping the dialog stops a download in progress.
+            if r.close_requested && action == Action::None {
+                action = Action::Close;
+            }
             match action {
                 Action::None => {}
                 Action::Close => self.update = None,
@@ -371,9 +375,11 @@ impl Help {
         }
         if let Some(dialog) = self.bug_report.as_mut() {
             let mut action = Action::None;
-            egui::Window::new("Bug Report")
-                .collapsible(false)
+            OsWindow::new("Bug Report")
+                .default_size([520.0, 300.0])
                 .resizable(false)
+                .modal(true)
+                .keep_on_close(true)
                 .show(ctx, |ui| action = dialog.ui(ui));
             if action == Action::Close {
                 self.bug_report = None;
@@ -382,11 +388,21 @@ impl Help {
         let mut closed = Vec::new();
         for (index, dialog) in self.server_downloads.iter_mut().enumerate() {
             let mut action = Action::None;
-            egui::Window::new(dialog.title())
+            let close = OsWindow::new(dialog.title())
                 .id(download_window_id(&dialog.download.device_name))
-                .collapsible(false)
-                .default_width(680.0)
-                .show(ctx, |ui| action = dialog.ui(ui));
+                .default_size([760.0, 640.0])
+                .keep_on_close(true)
+                .show(ctx, |ui| action = dialog.ui(ui))
+                .close_requested;
+            if close && action == Action::None {
+                action = dialog.reject();
+            }
+            if let Some(start) = dialog.take_choose_parent() {
+                // `QFileDialog::getExistingDirectory(this, "Install Into", ...)`.
+                if let Some(folder) = install_into(&start) {
+                    dialog.set_parent_folder(&folder);
+                }
+            }
             match action {
                 Action::None => {}
                 Action::Close => closed.push(index),
@@ -403,9 +419,28 @@ impl Help {
         }
         if let Some(id) = self.raise.take() {
             caspar_common::attention::raise_window(ctx, id);
+            // The dialog is a window of its own: bring that one forward.
+            ctx.send_viewport_cmd_to(
+                caspar_common::os_window::viewport_id(id),
+                egui::ViewportCommand::Focus,
+            );
         }
         outcome
     }
+}
+
+/// Server download's Choose...: `QFileDialog::getExistingDirectory(this,
+/// "Install Into", editParent->text())`.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a native file dialog like the Server Config and Settings folder pickers; PR #291 moves them off the frame"
+)]
+fn install_into(start: &str) -> Option<String> {
+    rfd::FileDialog::new()
+        .set_title(caspar_updater::ui::INSTALL_INTO_TITLE)
+        .set_directory(start)
+        .pick_folder()
+        .map(|p| p.display().to_string())
 }
 
 fn download_window_id(server: &str) -> egui::Id {
@@ -805,7 +840,6 @@ mod tests {
         assert!(control.running_from("").is_empty());
     }
 
-    // difference: ui/help-windows-not-modal
     #[test]
     fn commands_open_their_windows_once() {
         let ctx = egui::Context::default();

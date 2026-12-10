@@ -371,9 +371,29 @@ pub struct ServerDownloadDialog {
     ask_switch: Option<(String, String)>,
     ask_stop: bool,
     cancel: Option<Arc<AtomicBool>>,
+    /// Choose... was pressed: the host asks for a folder
+    /// ([`Self::take_choose_parent`]).
+    choose_parent: bool,
 }
 
+/// The folder picker's title for Choose... (`getExistingDirectory`).
+pub const INSTALL_INTO_TITLE: &str = "Install Into";
+
 impl ServerDownloadDialog {
+    /// Choose... beside "Install into" was pressed: the host shows a folder
+    /// picker titled [`INSTALL_INTO_TITLE`] starting at the field's folder,
+    /// and puts a chosen folder in with [`Self::set_parent_folder`].
+    pub fn take_choose_parent(&mut self) -> Option<String> {
+        std::mem::take(&mut self.choose_parent).then(|| self.download.parent_folder.clone())
+    }
+
+    /// What the folder picker chose, written with native separators.
+    pub fn set_parent_folder(&mut self, folder: &str) {
+        if !folder.is_empty() {
+            self.download.parent_folder = platform::to_native_separators(folder);
+        }
+    }
+
     /// A dialog over `download`, which starts listing builds at once.
     pub fn new(
         download: ServerDownload,
@@ -392,9 +412,33 @@ impl ServerDownloadDialog {
             ask_switch: None,
             ask_stop: false,
             cancel: None,
+            choose_parent: false,
         };
         dialog.refresh(None);
         dialog
+    }
+
+    /// `ServerDownloadDialog::reject` (Close, Esc or the title bar's close):
+    /// asks before stopping a download, refuses while unpacking, otherwise
+    /// closes.
+    pub fn reject(&mut self) -> Action {
+        let busy = self.download.busy;
+        self.reject_while(busy)
+    }
+
+    fn reject_while(&mut self, busy: bool) -> Action {
+        if self.cancel.is_some() {
+            self.ask_stop = true;
+            Action::None
+        } else if busy {
+            self.download.said = Said {
+                text: "Unpacking - this window closes once it is done.".into(),
+                problem: false,
+            };
+            Action::None
+        } else {
+            Action::Close
+        }
     }
 
     /// The window title.
@@ -581,6 +625,9 @@ impl ServerDownloadDialog {
                 ui.label("Install into");
                 ui.add(caspar_common::text_field::TextField::singleline(&mut self.download.parent_folder))
                     .on_hover_text("Each build gets a new folder of its own inside this one. Nothing in it is replaced.");
+                if ui.button("Choose...").clicked() {
+                    self.choose_parent = true;
+                }
             });
             let has_config = self.download.has_config();
             let tooltip = self.download.keep_config_tooltip();
@@ -634,16 +681,7 @@ impl ServerDownloadDialog {
             _ => {}
         }
         if close {
-            if self.cancel.is_some() {
-                self.ask_stop = true;
-            } else if busy {
-                self.download.said = Said {
-                    text: "Unpacking - this window closes once it is done.".into(),
-                    problem: false,
-                };
-            } else {
-                action = Action::Close;
-            }
+            action = self.reject_while(busy);
         }
 
         if let Some(text) = self.ask_install.clone() {

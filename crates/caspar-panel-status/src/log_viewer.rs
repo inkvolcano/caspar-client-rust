@@ -2,6 +2,7 @@
 //! in the client. Pick the day, filter to warnings and errors or errors only,
 //! search; today's log is followed as it is written.
 
+use caspar_common::os_window::OsWindow;
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -270,9 +271,8 @@ impl LogViewer {
         }
 
         let mut open = self.open;
-        egui::Window::new("Client Log")
+        let window = OsWindow::new("Client Log")
             .id(window_id())
-            .open(&mut open)
             .default_size([980.0, 600.0])
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
@@ -357,6 +357,7 @@ impl LogViewer {
                     });
                 });
             });
+        open &= !window.close_requested;
         self.open = self.open && open;
         if self.open {
             ctx.request_repaint_after(std::time::Duration::from_millis(SEARCH_DELAY_MS as u64));
