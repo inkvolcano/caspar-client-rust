@@ -78,6 +78,9 @@ pub struct ScreenClamp {
     /// The screen the window was on last frame.
     screen: Option<String>,
     applied_max: Option<Vec2>,
+    /// The room the inside has once the title bar and borders are counted
+    /// in the work area (points), once known.
+    framed_room: Option<Vec2>,
     pending: bool,
     /// The work area height in points, once known.
     available_height: Option<f32>,
@@ -157,6 +160,7 @@ impl ScreenClamp {
             reread_every: REREAD_EVERY,
             screen: None,
             applied_max: None,
+            framed_room: None,
             pending: true,
             available_height: None,
             shrunk: None,
@@ -167,10 +171,11 @@ impl ScreenClamp {
         }
     }
 
-    /// The work area's inside size last given to the window as its maximum
-    /// (points), once known.
+    /// The biggest inside the window can have with its title bar and
+    /// borders still inside the work area (points), once known. A minimum
+    /// size above it puts the frame off the screen.
     pub fn max_inner(&self) -> Option<Vec2> {
-        self.applied_max
+        self.framed_room
     }
 
     /// Constrain again on the next frame (`rebuildLayout` ends with
@@ -391,6 +396,7 @@ impl ScreenClamp {
         // includes the invisible resize borders, so a window snapped to half
         // the screen would otherwise lose ~7 px every frame.
         let framed_room = (available_size - decorations).max(Vec2::ZERO);
+        self.framed_room = Some(framed_room);
         let shrink_room = if self.placed {
             available_size
         } else {
@@ -1168,6 +1174,22 @@ mod tests {
         // Dragged partly off the right edge later: kept, as in the C++.
         let commands = framed(&mut clamp, Pos2::new(900.0, 0.0), fitted, ppp);
         assert!(positions(&commands).is_empty(), "{commands:?}");
+    }
+
+    // difference: ui/window-fits-screen-below-layout-minimum
+    #[test]
+    fn the_inside_room_leaves_space_for_the_frame() {
+        let mut clamp = opening(Rc::new(RefCell::new(uhd_250())));
+        assert_eq!(clamp.max_inner(), None);
+        let ppp = 2.5;
+        framed(&mut clamp, Pos2::new(488.0, 488.0), DEFAULT_SIZE, ppp);
+        // The work area is 1536x912 points; the frame takes 12.8x37.6, so a
+        // minimum at most this big keeps the whole frame above the task bar.
+        let room = clamp.max_inner().expect("known after a frame");
+        assert!(
+            near(room, Vec2::new(1536.0 - 32.0 / ppp, 912.0 - 94.0 / ppp)),
+            "{room:?}"
+        );
     }
 
     // difference: ui/new-window-frame-fitted-work-area

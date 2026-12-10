@@ -308,8 +308,9 @@ fn min_size_for(config: &Config, dock: &dock::PanelDock) -> egui::Vec2 {
     crate::window_chrome::min_window_size(dock.layout(), clock_side_by_side)
 }
 
-/// The window's minimum, no larger than the work area's inside (`max`, the
-/// maximum the window was given). The C++ minimum wins over its maximum, so
+/// The window's minimum, no larger than the room its inside has once the
+/// title bar and borders are counted in the work area (`max`,
+/// [`ScreenClamp::max_inner`](crate::window::ScreenClamp::max_inner)). The C++ minimum wins over its maximum, so
 /// on a screen smaller than the layout's minimum the C++ window runs off the
 /// screen; the Rust one stays inside it and its columns are squeezed (nick's
 /// choice, item 409).
@@ -5156,16 +5157,17 @@ mod min_size_tests {
     // difference: ui/window-fits-screen-below-layout-minimum
     #[test]
     fn the_minimum_never_outgrows_the_work_area() {
-        // The default layout's C++ minimum on a 1280x720 screen's work area.
+        // The default layout's C++ minimum on a 1366x768 Windows laptop at
+        // 100 %: a 728 px work area, less 16x39 of borders and title bar.
         let min = egui::vec2(685.0, 762.0);
-        let work = egui::vec2(1280.0, 690.0);
-        assert_eq!(fitting_min_size(min, Some(work)), egui::vec2(685.0, 690.0));
+        let room = egui::vec2(1366.0 - 16.0, 728.0 - 39.0);
+        assert_eq!(fitting_min_size(min, Some(room)), egui::vec2(685.0, 689.0));
         assert_eq!(
             fitting_min_size(min, Some(egui::vec2(512.0, 258.0))),
             egui::vec2(512.0, 258.0)
         );
         // Work area not known yet, or big enough: the layout's own.
         assert_eq!(fitting_min_size(min, None), min);
-        assert_eq!(fitting_min_size(min, Some(egui::vec2(1920.0, 1050.0))), min);
+        assert_eq!(fitting_min_size(min, Some(egui::vec2(1904.0, 1001.0))), min);
     }
 }
