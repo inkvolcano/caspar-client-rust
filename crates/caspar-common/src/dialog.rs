@@ -503,16 +503,33 @@ fn box_mnemonic(
         let Some(key) = Key::from_name(&letter.to_string()) else {
             continue;
         };
-        let pressed = ui.input_mut(|i| {
-            i.consume_key(Modifiers::NONE, key)
-                || i.consume_key(Modifiers::SHIFT, key)
-                || i.consume_key(Modifiers::ALT, key)
-        });
+        let pressed = ui.input_mut(|i| take_key_and_text(i, key));
         if pressed {
             return Some(index);
         }
     }
     None
+}
+
+/// Takes a press of `key` with no modifier, Shift or Alt, and the text egui
+/// sends right after it for the same press: the box has the keyboard in Qt,
+/// so the letter is not typed into a field that kept egui's focus under it.
+fn take_key_and_text(input: &mut egui::InputState, key: Key) -> bool {
+    let at = input.events.iter().position(|e| {
+        matches!(e, egui::Event::Key { key: k, pressed: true, modifiers, .. }
+            if *k == key
+                && [Modifiers::NONE, Modifiers::SHIFT, Modifiers::ALT]
+                    .iter()
+                    .any(|m| modifiers.matches_exact(*m)))
+    });
+    let Some(at) = at else {
+        return false;
+    };
+    input.events.remove(at);
+    if matches!(input.events.get(at), Some(egui::Event::Text(_))) {
+        input.events.remove(at);
+    }
+    true
 }
 
 /// Shows the message box `spec` under `id` until it is answered, keeping its
@@ -596,6 +613,32 @@ pub fn exec_open(ctx: &Context) -> bool {
 mod tests {
     use super::*;
     use crate::button_box::{MessageSpec, StandardButton};
+
+    /// The letter's text goes with its key: a field that kept egui's focus
+    /// under the box does not get it.
+    #[test]
+    fn a_mnemonic_takes_its_text_too() {
+        let key = |key, modifiers| egui::Event::Key {
+            key,
+            physical_key: Some(key),
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        let mut input = egui::InputState::default();
+        input.events = vec![
+            key(Key::Y, Modifiers::CTRL),
+            key(Key::N, Modifiers::NONE),
+            egui::Event::Text("n".into()),
+            egui::Event::Text("x".into()),
+        ];
+        assert!(take_key_and_text(&mut input, Key::N));
+        assert_eq!(
+            input.events,
+            vec![key(Key::Y, Modifiers::CTRL), egui::Event::Text("x".into())]
+        );
+        assert!(!take_key_and_text(&mut input, Key::Y), "Ctrl+Y is not it");
+    }
 
     #[test]
     fn a_letter_presses_the_button_of_its_mnemonic() {

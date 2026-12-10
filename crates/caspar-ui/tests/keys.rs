@@ -530,6 +530,7 @@ fn alt_opens_the_menu_bar_without_a_mouse() {
 /// A letter with the bar highlighted (Alt tapped) leaves the bar and is not
 /// delivered (QMenuBar; the C++ titles have no mnemonics): its text does not
 /// type ahead in the Library tree the focus goes back to.
+#[cfg(not(target_os = "macos"))]
 #[test]
 fn a_letter_after_alt_reaches_nothing() {
     let mut w = Window::open(RUNDOWN, &[]);
@@ -561,6 +562,43 @@ fn a_letter_after_alt_reaches_nothing() {
         before,
         "focus came back"
     );
+}
+
+/// F2 with the bar lit (Alt brushed by mistake) still plays: QMenuBar's
+/// ShortcutOverride takes only Esc, so the window shortcut fires.
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn a_hotkey_after_alt_still_runs() {
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.frames(3);
+    w.tap_alt();
+    w.frames(1);
+    assert_ne!(
+        w.app.menu_mode(),
+        caspar_ui::menu_keys::Mode::Off,
+        "Alt lit the bar"
+    );
+    w.app.record_keys(KeyRecording::RecordOnly);
+    w.press("F2");
+    assert_eq!(w.ran(), [Action::Command(Command::Play)]);
+    assert_eq!(w.app.menu_mode(), caspar_ui::menu_keys::Mode::Off);
+}
+
+/// Alt in Find and Replace (a window of its own in Qt) does not light the
+/// main window's menu bar.
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn alt_in_a_modeless_dialog_leaves_the_menu_bar_alone() {
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.frames(3);
+    w.press("Ctrl+Shift+F");
+    w.frames(3);
+    assert!(w.shows("Find and Replace"), "Ctrl+Shift+F opened it");
+    w.click_text("Find and Replace", |_| true);
+    w.frames(2);
+    w.tap_alt();
+    w.frames(1);
+    assert_eq!(w.app.menu_mode(), caspar_ui::menu_keys::Mode::Off);
 }
 
 // ---------------------------------------------------------------------------

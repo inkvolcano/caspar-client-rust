@@ -1371,6 +1371,7 @@ impl CasparApp {
     /// the focused field, the shortcut map, the window's filter, the widget.
     /// Keys a shortcut took are removed, so no widget sees them as well.
     fn handle_keys(&mut self, ctx: &egui::Context) {
+        let shortcut_only = self.menu_keys.take_shortcut_only();
         // What the rundowns' selection reads as Qt's selection model reads
         // `keyboardModifiers()`, for every key and click of this frame.
         let held = ctx.input(|i| caspar_rundown::Held {
@@ -1517,6 +1518,16 @@ impl CasparApp {
         // otherwise also type ahead on a plain-letter hotkey. Paired by
         // order, not by character (keyboard layouts, Shift).
         mark_taken_text(&events, &mut taken);
+        // A key the lit menu bar let go of is the window shortcuts' only.
+        for (key, modifiers) in shortcut_only {
+            if let Some(i) = events.iter().enumerate().position(|(i, e)| {
+                !taken[i]
+                    && matches!(e, egui::Event::Key { key: k, modifiers: m, pressed: true, .. }
+                        if *k == key && *m == modifiers)
+            }) {
+                taken[i] = true;
+            }
+        }
         // An Esc a shortcut took (the ambiguous Esc with the panic clear on,
         // the panic's own press) leaves the focus where it was in Qt. egui
         // dropped it on Esc before these keys were read, so it is given back;
@@ -2300,7 +2311,11 @@ impl CasparApp {
         if cfg!(target_os = "macos") {
             return;
         }
-        let blocked = !raw_input.focused || self.modal_open(ctx);
+        // Find and Replace and the other modeless dialogs are windows of
+        // their own in Qt: the main window's bar never sees their Alt.
+        let blocked = !raw_input.focused
+            || self.modal_open(ctx)
+            || caspar_common::dialog::modeless_active(ctx);
         self.menu_keys.raw_input(ctx, raw_input, blocked);
     }
 

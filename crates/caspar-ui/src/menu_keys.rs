@@ -55,6 +55,11 @@ pub struct MenuKeys {
     /// Highlight the first entry once the menu is past its first frame
     /// (egui lays a new popup out in a sizing pass that takes no keys).
     pending_down: Option<Event>,
+    /// Keys the lit bar let go for and ignored: they may still be window
+    /// shortcuts (QMenuBar overrides only Esc), but reach no widget.
+    shortcut_only: Vec<(Key, Modifiers)>,
+    /// The key just handled was passed on as shortcut-only.
+    passed: bool,
 }
 
 impl Default for MenuKeys {
@@ -69,6 +74,8 @@ impl Default for MenuKeys {
             open_request: None,
             opened_at: 0,
             pending_down: None,
+            shortcut_only: Vec::new(),
+            passed: false,
         }
     }
 }
@@ -164,6 +171,11 @@ impl MenuKeys {
                             swallow_text = true;
                             continue;
                         }
+                        if std::mem::take(&mut self.passed) {
+                            // Its text is the bar's too (QMenuBar ignores
+                            // it: no mnemonics in the C++ titles).
+                            swallow_text = true;
+                        }
                     }
                     out.push(event);
                 }
@@ -171,6 +183,12 @@ impl MenuKeys {
             }
         }
         raw.events = out;
+    }
+
+    /// The key presses passed on this frame for the window shortcuts only:
+    /// one the shortcut map does not take must not reach a widget.
+    pub fn take_shortcut_only(&mut self) -> Vec<(Key, Modifiers)> {
+        std::mem::take(&mut self.shortcut_only)
     }
 
     fn alt_tap(&mut self, ctx: &egui::Context) {
@@ -220,9 +238,16 @@ impl MenuKeys {
                         self.pending_down = Some(down(event));
                     }
                     Key::Escape => self.leave(ctx, true),
-                    // QMenuBar: any other key leaves the bar and is not
-                    // delivered.
-                    _ => self.leave(ctx, true),
+                    // QMenuBar: any other key leaves the bar and reaches no
+                    // widget. Its ShortcutOverride takes only Esc, so a
+                    // window shortcut (F2) still fires: the key goes on for
+                    // the shortcut map alone (`take_shortcut_only`).
+                    _ => {
+                        self.leave(ctx, true);
+                        self.shortcut_only.push((key, modifiers));
+                        self.passed = true;
+                        return false;
+                    }
                 }
                 true
             }
