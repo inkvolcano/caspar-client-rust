@@ -334,6 +334,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "caspar-playout"
+version = "0.1.0"
+dependencies = [
+ "caspar-amcp",
+ "caspar-common",
+ "qtcompat",
+]
+
+[[package]]
 name = "caspar-ui"
 version = "0.1.0"
 dependencies = [
