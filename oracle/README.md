@@ -1,0 +1,23 @@
+# Oracle
+
+Programs that compile the original C++ client's own code, unmodified, against
+Qt 6 and print what it does. The Rust tests compare against their output, so
+"the same as the original" is checked rather than remembered.
+
+```
+sudo apt install qt6-base-dev qt6-5compat-dev
+git clone https://github.com/inkvolcano/casparcg-client /tmp/casparcg-client
+oracle/build.sh /tmp/casparcg-client
+```
+
+`build.sh` regenerates every `*.golden` file and records the original's commit
+in `ORIGINAL_COMMIT` beside them. Commit the regenerated files with the change
+that needed them; a diff in a golden file is a change in the original's
+behaviour and needs reading.
+
+| Program | Drives | Golden files |
+|---|---|---|
+| `amcp_oracle` | `Caspar/AmcpDevice`, `Caspar/CasparDevice` (commands, replies, and `readMessage` framing through Qt's UTF-8 decoder) | `crates/caspar-amcp/tests/golden/` |
+
+The only liberty taken is `#define private public` around the original's
+headers, so the reply parser can be fed lines without a socket.
