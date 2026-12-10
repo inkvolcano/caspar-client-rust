@@ -1351,6 +1351,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "caspar-visual-ops"
+version = "2.3.1"
+dependencies = [
+ "caspar-common",
+ "caspar-core",
+ "caspar-rundown-tabs",
+ "caspar-settings",
+ "caspar-ui",
+ "chrono",
+ "eframe",
+ "egui_dock",
+ "image",
+ "rusqlite",
+]
+
+[[package]]
 name = "caspar-web"
 version = "2.3.1"
 dependencies = [
