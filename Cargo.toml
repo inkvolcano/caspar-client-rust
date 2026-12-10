@@ -70,6 +70,11 @@ panic = "unwind"
 [profile.release]
 panic = "unwind"
 
+# Used by cargo-mutants (.cargo/mutants.toml): no debug info, so each mutant builds faster.
+[profile.mutants]
+inherits = "test"
+debug = "none"
+
 # Patched copies of egui crates. Each one lists what changed and why in its
 # PATCHES.md; docs/egui-limits.md says which limit each patch closes.
 [patch.crates-io]

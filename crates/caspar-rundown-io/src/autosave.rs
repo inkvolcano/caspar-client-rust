@@ -596,6 +596,7 @@ mod tests {
             start,
         );
         assert_eq!(timer.interval(), Some(Duration::from_secs(120)));
+        assert_eq!(timer.next(), Some(start + Duration::from_secs(120)));
         assert!(!timer.due(start + Duration::from_secs(119)));
         assert!(timer.due(start + Duration::from_secs(120)));
         // Started over from when it fired.
