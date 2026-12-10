@@ -410,6 +410,30 @@ pub fn tab_drop(
     })
 }
 
+/// `QTabBar::tab` in the rundown's bar: 10 px padding each side
+/// (`padding-left/right`), the close button's 16 px box at the right.
+const TAB_PADDING: f32 = 10.0;
+/// The close button's box (`QTabBar::close-button`, Close.png).
+const TAB_CLOSE: f32 = 16.0;
+/// The tab icon's box (RemoteTriggeringSmall.png).
+const TAB_ICON: f32 = 16.0;
+/// The tab row's height above the line under it (`min-height: 17px` plus
+/// 2 + 3 px padding), measured on the original: 22 px.
+const TAB_HEIGHT: f32 = 22.0;
+
+/// What a tab measures, as `QTabBar` lays a tab with an icon, a title and
+/// a close button out (measured on the C++ client in Flat): the title
+/// starts 8 px after the icon and the close button 9 px after the title,
+/// 16 px when the tab has an icon.
+fn tab_widths(title_width: f32, icon: bool) -> (f32, f32) {
+    let before = TAB_PADDING + if icon { TAB_ICON + 8.0 } else { 0.0 };
+    let after = if icon { 16.0 } else { 9.0 };
+    (
+        before,
+        before + title_width + after + TAB_CLOSE + TAB_PADDING,
+    )
+}
+
 fn tab_bar(
     ui: &mut Ui,
     view: &RundownView,
@@ -419,24 +443,97 @@ fn tab_bar(
     actions: &mut Vec<RundownAction>,
 ) {
     let split = view.split.is_some();
-    ui.horizontal(|ui| {
-        for (index, tab) in pane.tabs.iter().enumerate() {
-            let title = format::tab_title(&tab.path, tab.locked);
-            // The tab icon `allowRemoteTriggering` sets
-            // (RemoteTriggeringSmall.png): a lightning glyph here.
-            let title = if tab.allow_remote_triggering {
-                format!("\u{26a1}{title}")
+    // The theme's tab colours (and the Rundown header colours of Settings >
+    // Appearance, which the window puts there): Qt tabs standing on the
+    // pane's line, the current one filled, none boxed.
+    let colors = caspar_common::panel_tabs::colors(ui.ctx());
+    let (bar, _) =
+        ui.allocate_exact_size(vec2(ui.available_width(), TAB_HEIGHT + 1.0), Sense::hover());
+    let painter = ui.painter_at(bar);
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let mut x = bar.left();
+    for (index, tab) in pane.tabs.iter().enumerate() {
+        let title = format::tab_title(&tab.path, tab.locked);
+        let selected = index == pane.current;
+        let id = stable_id(("rundown-tab", pane_index, tab.id.0));
+        let galley = ui
+            .painter()
+            .layout_no_wrap(title.clone(), font.clone(), Color32::WHITE);
+        // The tab icon `allowRemoteTriggering` sets
+        // (RemoteTriggeringSmall.png): a lightning glyph here.
+        let icon = tab.allow_remote_triggering;
+        let (text_offset, width) = tab_widths(galley.size().x, icon);
+        let rect = Rect::from_min_size(pos2(x, bar.top()), vec2(width, TAB_HEIGHT));
+        x += width;
+        let close_rect = Rect::from_center_size(
+            pos2(
+                rect.right() - TAB_PADDING - TAB_CLOSE / 2.0,
+                rect.center().y,
+            ),
+            vec2(TAB_CLOSE, TAB_CLOSE),
+        );
+        let response = ui
+            .interact(rect, id, Sense::click_and_drag())
+            .on_hover_text(&tab.path);
+        response
+            .widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, selected, &title));
+        if selected {
+            painter.rect_filled(rect, 0.0, colors.tab_selected);
+        }
+        let text_color = if selected {
+            colors.selected_text
+        } else if response.hovered() {
+            // `QTabBar::tab:!selected:hover { color }`.
+            colors.selected_text
+        } else {
+            colors.text_dim
+        };
+        if icon {
+            painter.text(
+                pos2(rect.left() + TAB_PADDING + TAB_ICON / 2.0, rect.center().y),
+                Align2::CENTER_CENTER,
+                "\u{26a1}",
+                font.clone(),
+                Color32::from_rgb(220, 40, 40),
+            );
+        }
+        painter.galley(
+            pos2(
+                rect.left() + text_offset,
+                rect.center().y - galley.size().y / 2.0,
+            ),
+            galley,
+            text_color,
+        );
+        // QTabBar's close button reads "Close Tab".
+        let close = ui.interact(close_rect, id.with("close"), Sense::click());
+        close.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Close Tab"));
+        painter.text(
+            close_rect.center(),
+            Align2::CENTER_CENTER,
+            "\u{00d7}",
+            font.clone(),
+            if close.hovered() {
+                colors.selected_text
             } else {
-                title
-            };
+                Color32::from_gray(140)
+            },
+        );
+        if close.clicked() {
+            match tabs::close_effect(split, pane.tabs.len(), total_tabs) {
+                CloseEffect::CloseSplit => {
+                    actions.push(RundownAction::Rundown(RundownCommand::CloseSplit))
+                }
+                CloseEffect::Nothing => {}
+                CloseEffect::CloseTab => actions.push(RundownAction::CloseTab {
+                    pane: pane_index,
+                    index,
+                }),
+            }
+        }
+        {
             // `setMovable(true)`: a tab is dragged along its bar, and in
             // split view out of it onto the other pane.
-            let response = ui
-                .add(
-                    egui::Button::selectable(index == pane.current, title)
-                        .sense(Sense::click_and_drag()),
-                )
-                .on_hover_text(&tab.path);
             if response.drag_started() {
                 response.dnd_set_drag_payload(TabDrag {
                     pane: pane_index,
@@ -499,60 +596,59 @@ fn tab_bar(
                     }
                 });
             }
-            // QTabBar's close button reads "Close Tab".
+        }
+    }
+    // `#treeWidgetRundown { border-top: 1px }`: the line the tabs stand on,
+    // across the pane.
+    painter.hline(
+        bar.x_range(),
+        bar.bottom() - 0.5,
+        Stroke::new(1.0, colors.pane_line),
+    );
+
+    let mut corner = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(Rect::from_min_max(
+                bar.min,
+                pos2(bar.right(), bar.bottom() - 1.0),
+            ))
+            .layout(egui::Layout::right_to_left(egui::Align::Center)),
+    );
+    {
+        let ui = &mut corner;
+        ui.menu_button("\u{2261}", |ui| {
+            if view.focused_pane != pane_index {
+                actions.push(RundownAction::FocusPane(pane_index));
+            }
+            dropdown_menu(ui, view, pane, actions);
+        })
+        .response
+        .accessible_name("Menu");
+        if let Some(tab) = pane.tabs.get(pane.current) {
             if ui
-                .small_button("\u{00d7}")
-                .accessible_name("Close Tab")
+                // setFocusPolicy(Qt::NoFocus): Ctrl+Home/End do it from the keyboard.
+                .add(egui::Button::new("\u{2913}").small().sense(Sense::CLICK))
+                .tip("Go to the bottom: select the last item (Ctrl+End)")
                 .clicked()
             {
-                match tabs::close_effect(split, pane.tabs.len(), total_tabs) {
-                    CloseEffect::CloseSplit => {
-                        actions.push(RundownAction::Rundown(RundownCommand::CloseSplit))
-                    }
-                    CloseEffect::Nothing => {}
-                    CloseEffect::CloseTab => actions.push(RundownAction::CloseTab {
-                        pane: pane_index,
-                        index,
-                    }),
-                }
+                actions.push(RundownAction::GoToEdge {
+                    tab: tab.id,
+                    bottom: true,
+                });
+            }
+            if ui
+                // setFocusPolicy(Qt::NoFocus): Ctrl+Home/End do it from the keyboard.
+                .add(egui::Button::new("\u{2912}").small().sense(Sense::CLICK))
+                .tip("Go to the top: select the first item (Ctrl+Home)")
+                .clicked()
+            {
+                actions.push(RundownAction::GoToEdge {
+                    tab: tab.id,
+                    bottom: false,
+                });
             }
         }
-
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.menu_button("\u{2261}", |ui| {
-                if view.focused_pane != pane_index {
-                    actions.push(RundownAction::FocusPane(pane_index));
-                }
-                dropdown_menu(ui, view, pane, actions);
-            })
-            .response
-            .accessible_name("Menu");
-            if let Some(tab) = pane.tabs.get(pane.current) {
-                if ui
-                    // setFocusPolicy(Qt::NoFocus): Ctrl+Home/End do it from the keyboard.
-                    .add(egui::Button::new("\u{2913}").small().sense(Sense::CLICK))
-                    .tip("Go to the bottom: select the last item (Ctrl+End)")
-                    .clicked()
-                {
-                    actions.push(RundownAction::GoToEdge {
-                        tab: tab.id,
-                        bottom: true,
-                    });
-                }
-                if ui
-                    // setFocusPolicy(Qt::NoFocus): Ctrl+Home/End do it from the keyboard.
-                    .add(egui::Button::new("\u{2912}").small().sense(Sense::CLICK))
-                    .tip("Go to the top: select the first item (Ctrl+Home)")
-                    .clicked()
-                {
-                    actions.push(RundownAction::GoToEdge {
-                        tab: tab.id,
-                        bottom: false,
-                    });
-                }
-            }
-        });
-    });
+    }
 }
 
 /// The panel's ≡ menu, `RundownWidget::setupMenus`.
@@ -904,6 +1000,14 @@ fn tree_ui(
 
     let mut drop_line: Option<f32> = None;
     let mut last_row_bottom: Option<f32> = None;
+
+    // `#treeWidgetRundown { background-color }` fills the tree to its
+    // bottom, under the last row too, as the QTreeWidget's viewport does.
+    ui.painter().rect_filled(
+        ui.available_rect_before_wrap(),
+        0.0,
+        rgba(settings.tree.base),
+    );
 
     egui::ScrollArea::vertical()
         .id_salt(("rundown-scroll", tab.id.0))
@@ -2901,7 +3005,12 @@ mod tree_keys {
     #[test]
     fn a_remote_triggering_tab_has_the_lightning_glyph() {
         let texts = tab_bar_texts();
-        assert!(texts.iter().any(|(t, _)| t == "\u{26a1}a"), "{texts:?}");
+        let x_of = |text: &str| texts.iter().find(|(t, _)| t == text).map(|(_, p)| p.x);
+        let glyph = x_of("\u{26a1}").expect("lightning");
+        assert!(
+            glyph < x_of("a").expect("a"),
+            "icon before the title: {texts:?}"
+        );
         assert!(texts.iter().any(|(t, _)| t == "b"), "{texts:?}");
     }
 

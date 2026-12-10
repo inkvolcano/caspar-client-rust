@@ -1978,6 +1978,53 @@ impl TabViewer for Viewer<'_> {
         } = self;
         let content_top = ui.min_rect().top();
         let bar = panels::tab_bar_above(ui, dock_style);
+        let theme = cx.host.shell.theme;
+        let high_contrast = theme.effective_palette().high_contrast;
+        // The panel's page under its tab bar, where the theme colours it
+        // (`#tabServer { background-color }`): the whole body, edge to edge,
+        // as Qt's page fills its `QTabWidget`.
+        // A panel that draws its own tab row (Audio Levels) fills its page
+        // under that row itself (`panel_tabs::pane`).
+        let page_fill = theme
+            .panel_page_fill(&key)
+            .filter(|_| !high_contrast && crate::dock::has_title_tab(tab));
+        if let Some(fill) = page_fill {
+            let margin = dock_style.tab.tab_body.inner_margin;
+            let body = egui::Rect::from_min_max(
+                egui::pos2(bar.left(), bar.bottom()),
+                egui::pos2(
+                    bar.right(),
+                    ui.max_rect().bottom() + f32::from(margin.bottom),
+                ),
+            );
+            ui.painter().rect_filled(body, 0.0, fill.to_color32());
+        }
+        // A panel without a title tab draws the header itself (its own tab
+        // row): Settings > Appearance's header colours go to that row.
+        let tab_colors = (!crate::dock::has_title_tab(tab))
+            .then(|| {
+                let owner = match tab {
+                    Tab::Rundown => HeaderOwner::Rundown,
+                    _ => HeaderOwner::Panel(&key),
+                };
+                let header = cx.host.shell.appearance.header(owner);
+                (header != Default::default()).then(|| {
+                    let saved = caspar_common::panel_tabs::colors(ui.ctx());
+                    let mut colors = saved;
+                    if let Some(block) = header.block {
+                        colors.tab_selected = block.to_color32();
+                    }
+                    if let Some(text) = header.text {
+                        colors.selected_text = text.to_color32();
+                    }
+                    if let Some(line) = header.line {
+                        colors.pane_line = line.to_color32();
+                    }
+                    caspar_common::panel_tabs::set_colors(ui.ctx(), colors);
+                    saved
+                })
+            })
+            .flatten();
         // Each panel is a named region; Ctrl+F6 lands here (item 120).
         focus.region(ui, &title);
         let _timed = crate::frame_stats::PanelTimer::start(&key);
@@ -1996,9 +2043,20 @@ impl TabViewer for Viewer<'_> {
                 Tab::EmptyColumn(_) | Tab::Spacer(_) => {}
             })
         });
+        if let Some(saved) = tab_colors {
+            caspar_common::panel_tabs::set_colors(ui.ctx(), saved);
+        }
         if crate::dock::sizes_to_content(&key) {
             content_heights.push((key, ui.min_rect().bottom() - content_top));
         }
+    }
+
+    fn scroll_bars(&self, tab: &Tab) -> [bool; 2] {
+        // The rundown and Simple Mode scroll inside themselves; the dock's
+        // own scroll area round them only ever showed a bar down the
+        // column's right edge, which the original does not have.
+        let own_scroll = matches!(tab, Tab::Rundown | Tab::SimpleMode);
+        [!own_scroll, !own_scroll]
     }
 
     fn is_closeable(&self, _tab: &Tab) -> bool {

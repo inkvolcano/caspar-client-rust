@@ -422,7 +422,10 @@ mod tests {
     // difference: ui/title-says-rust
     #[test]
     fn title_carries_version_and_build() {
-        assert_eq!(window_title(false), "CasparCG Client v2.3.1 build 322 - RUST");
+        assert_eq!(
+            window_title(false),
+            "CasparCG Client v2.3.1 build 322 - RUST"
+        );
         assert_eq!(
             window_title(true),
             "CasparCG Client v2.3.1 build 322 - RUST - SAFE START"

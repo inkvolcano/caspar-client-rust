@@ -42,13 +42,15 @@ why.
 - **Go to top / bottom buttons** sit at the right of the tab bar instead of
   inside the ends of the scroll bar, and are always shown. egui's scroll area
   has no place for widgets in its bar. <!-- difference: panel-rundown/go-top-bottom-buttons -->
-- **Tab close buttons** are a small × after each tab title rather than
-  inside the tab. What closing does (`tabs::close_effect`) is the original's. <!-- difference: panel-rundown/tab-close-buttons -->
+- **Tab close buttons** are a × glyph at the right of each tab, where Qt
+  draws Close.png in the same 16 px box; the tab itself is laid out as
+  `QTabBar` lays it (10 px padding, icon, title, close box). What closing
+  does (`tabs::close_effect`) is the original's. <!-- difference: panel-rundown/tab-close-buttons -->
 - **Tabs are dragged and dropped, not slid.** A tab dragged along its bar
   moves when it is let go on another tab (`tab_drop`), where `QTabBar` slid
   it live; dragged onto the other split pane it moves there, as in the
-  original. The remote triggering icon on a tab is a ⚡ glyph in front of
-  the title, shown for every tab whose rundown allows remote triggering. <!-- difference: panel-rundown/tabs-dragged-dropped-not-slid -->
+  original. The remote triggering icon on a tab is a red ⚡ glyph in the
+  icon's place in front of the title, shown for every tab whose rundown allows remote triggering. <!-- difference: panel-rundown/tabs-dragged-dropped-not-slid -->
 - **Selection and alternating-row colours** come from the egui theme; the
   original's came from the application style sheet, which the shell ports. <!-- difference: panel-rundown/selection-alternating-row-colours-2 -->
 - **Selection and alternating-row colours** are the theme's own rules

@@ -499,6 +499,7 @@ impl ColumnBoxes {
             .iter()
             .map(|t| match t {
                 Tab::Panel(id) => chrome.over(id),
+                Tab::Rundown | Tab::SimpleMode => chrome.body_margin,
                 _ => chrome.tab_bar + chrome.body_margin,
             })
             .collect();
@@ -993,20 +994,34 @@ pub fn enforce_min_widths_with(state: &mut DockState<Tab>, clock_side_by_side: b
 /// Panels that have no title tab in the original: their leaf's tab bar is
 /// hidden while the panel is the leaf's only tab. `StatusBarWidget` is a
 /// bare row added to the column; it is not wrapped in a tab widget, so
-/// nothing is drawn above it (window-chrome item 7). Item 224 adds the
-/// panels whose tabs are their content.
-pub const NO_TITLE_TAB: &[&str] = &["StatusBar"];
+/// nothing is drawn above it (window-chrome item 7). Audio Levels' tabs are
+/// its channels (`tabWidgetAudioLevels`), drawn by the panel itself, so a
+/// title tab above them is one the original does not have (item 224). The
+/// rundown column and Simple Mode ([`Tab::Rundown`], [`Tab::SimpleMode`])
+/// have none either: see [`has_title_tab`].
+pub const NO_TITLE_TAB: &[&str] = &["StatusBar", "AudioLevels"];
 
-/// Hides the tab bar of every leaf that holds only one of [`NO_TITLE_TAB`],
-/// and shows it again on every other leaf (a panel dragged in beside it
-/// brings its title back). Call before the dock is drawn, with
-/// `DockArea::hidable_tab_bars(true)`.
+/// Whether `tab` shows a title tab above it when it is alone in its leaf:
+/// not the panels of [`NO_TITLE_TAB`], the rundown column (its own tab row
+/// of rundowns is its header) or Simple Mode (a bare grid over the main
+/// column).
+pub fn has_title_tab(tab: &Tab) -> bool {
+    match tab {
+        Tab::Panel(p) => !NO_TITLE_TAB.contains(&p.as_str()),
+        Tab::Rundown | Tab::SimpleMode => false,
+        Tab::EmptyColumn(_) | Tab::Spacer(_) => true,
+    }
+}
+
+/// Hides the tab bar of every leaf that holds only a tab without a title
+/// tab ([`has_title_tab`]), and shows it again on every other leaf (a panel
+/// dragged in beside it brings its title back). Call before the dock is
+/// drawn, with `DockArea::hidable_tab_bars(true)`.
 pub fn hide_title_tabs(state: &mut DockState<Tab>) {
     let tree = state.main_surface_mut();
     for n in 0..tree.len() {
         if let Node::Leaf(leaf) = &mut tree[NodeIndex(n)] {
-            let hidden =
-                matches!(leaf.tabs(), [Tab::Panel(p)] if NO_TITLE_TAB.contains(&p.as_str()));
+            let hidden = matches!(leaf.tabs(), [tab] if !has_title_tab(tab));
             leaf.tab_bar_hidden = hidden;
         }
     }
@@ -1353,6 +1368,39 @@ mod tests {
         leaf.append_tab(Tab::Panel("Clock".into()));
         assert!(!HeightFit.apply(&mut state, "StatusBar", 32.0));
         assert_eq!(root_fraction(&state), 0.9);
+    }
+
+    #[test]
+    fn panels_whose_tabs_are_their_content_have_no_title_tab() {
+        // Window-chrome item 2 / work item 224: the C++ has no tab above the
+        // channel tabs, the rundown tabs or Simple Mode's grid.
+        for tab in [
+            Tab::Panel("AudioLevels".into()),
+            Tab::Panel("StatusBar".into()),
+            Tab::Rundown,
+            Tab::SimpleMode,
+        ] {
+            assert!(!has_title_tab(&tab), "{tab:?}");
+        }
+        for id in ["Library", "Clock", "Inspector", "Preview", "HttpLog"] {
+            assert!(has_title_tab(&Tab::Panel(id.into())), "{id}");
+        }
+        let mut state = DockState::new(vec![Tab::Rundown]);
+        hide_title_tabs(&mut state);
+        let Node::Leaf(leaf) = &state.main_surface()[NodeIndex::root()] else {
+            unreachable!()
+        };
+        assert!(leaf.tab_bar_hidden);
+        let mut state = DockState::new(vec![Tab::Panel("AudioLevels".into())]);
+        hide_title_tabs(&mut state);
+        let Node::Leaf(leaf) = &state.main_surface()[NodeIndex::root()] else {
+            unreachable!()
+        };
+        assert!(leaf.tab_bar_hidden);
+        assert_eq!(
+            Chrome::DEFAULT.over("AudioLevels"),
+            Chrome::DEFAULT.body_margin
+        );
     }
 
     #[test]

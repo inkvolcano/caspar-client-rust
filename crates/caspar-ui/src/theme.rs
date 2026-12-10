@@ -211,6 +211,18 @@ impl Theme {
         .map(|fill| fill.representative())
     }
 
+    /// The background of a panel's page, under its tab bar, where the theme
+    /// gives that page its own (`#tabServer, #tabActivity, #tabBanks {
+    /// background-color }`: 35 in Flat, against the window's 45). `None`
+    /// where the page is the window's colour.
+    pub fn panel_page_fill(self, panel_id: &str) -> Option<Rgba> {
+        let page = panel_tab_widget(panel_id)?.replacen("tabWidget", "tab", 1);
+        self.stylesheet()
+            .fill(&format!("#{page}"), "background-color")
+            .map(|fill| fill.representative())
+            .filter(|fill| fill.a > 0)
+    }
+
     /// The theme's colours, read from its stylesheets.
     pub fn palette(self) -> Palette {
         static PALETTES: [OnceLock<Palette>; 3] =
@@ -293,6 +305,10 @@ pub struct Palette {
     pub selected_text: Rgba,
     /// `QWidget { border-radius }`: 2 px in Curve and Light, square in Flat.
     pub radius: u8,
+    /// Flat's tabs: `QTabBar::tab` has no border width, so no tab is boxed,
+    /// and `QTabWidget::pane` (`top: -1px`, transparent but for its blue top
+    /// edge) lays its line under every tab, the selected one too.
+    pub flat_tabs: bool,
     /// The OS high-contrast colours ([`high_contrast`]), not a theme's.
     pub high_contrast: bool,
 }
@@ -378,6 +394,10 @@ impl Palette {
             radius: sheet
                 .px("QWidget", "border-radius")
                 .map_or(0, |r| r.clamp(0.0, 255.0) as u8),
+            flat_tabs: sheet.px("QTabBar::tab", "border-width").unwrap_or(0.0) <= 0.0
+                && sheet
+                    .color("QTabWidget::pane", "border-color")
+                    .is_none_or(|c| c.a == 0),
             high_contrast: false,
         }
         .with_readable_link()
@@ -495,6 +515,22 @@ impl Palette {
         dock.tab.active_with_kb_focus = dock.tab.active.clone();
         dock.tab.focused_with_kb_focus = dock.tab.active.clone();
         dock.tab.inactive_with_kb_focus = dock.tab.inactive.clone();
+        if self.flat_tabs {
+            // Flat: tabs stand on the pane's line, unboxed (item 224 and the
+            // borders pass after it).
+            dock.tab.hline_below_active_tab_name = true;
+            for s in [
+                &mut dock.tab.active,
+                &mut dock.tab.focused,
+                &mut dock.tab.hovered,
+                &mut dock.tab.inactive,
+                &mut dock.tab.active_with_kb_focus,
+                &mut dock.tab.focused_with_kb_focus,
+                &mut dock.tab.inactive_with_kb_focus,
+            ] {
+                s.outline_color = Color32::TRANSPARENT;
+            }
+        }
         dock.overlay.selection_color = c(self.selection);
         dock
     }
@@ -854,6 +890,44 @@ mod tests {
                 theme.name()
             );
         }
+    }
+
+    #[test]
+    fn flat_tabs_stand_on_the_pane_line_unboxed() {
+        let flat = Theme::Flat.palette();
+        assert!(flat.flat_tabs);
+        let dock = flat.dock_style(&egui::Style::default());
+        assert!(dock.tab.hline_below_active_tab_name);
+        assert_eq!(dock.tab.active.outline_color, Color32::TRANSPARENT);
+        assert_eq!(dock.tab.inactive.outline_color, Color32::TRANSPARENT);
+        for theme in [Theme::Curve, Theme::Light] {
+            let palette = theme.palette();
+            assert!(!palette.flat_tabs, "{theme:?}");
+            let dock = palette.dock_style(&egui::Style::default());
+            assert!(!dock.tab.hline_below_active_tab_name, "{theme:?}");
+        }
+    }
+
+    #[test]
+    fn status_panel_pages_take_their_own_background() {
+        // `#tabServer, #tabActivity, #tabBanks { background-color }`.
+        for id in ["ServerStatus", "Activity", "TriggerBanks"] {
+            assert_eq!(
+                Theme::Flat.panel_page_fill(id),
+                Some(Rgba::opaque(35, 35, 35)),
+                "{id}"
+            );
+            assert_eq!(
+                Theme::Curve.panel_page_fill(id),
+                Some(Rgba::opaque(60, 60, 60)),
+                "{id}"
+            );
+        }
+        // The Clock's page is the window's colour (its pane rule is covered
+        // by the page widget), as measured on the C++ client.
+        assert_eq!(Theme::Flat.panel_page_fill("Clock"), None);
+        assert_eq!(Theme::Flat.panel_page_fill("Inspector"), None);
+        assert_eq!(Theme::Flat.panel_page_fill("NoSuchPanel"), None);
     }
 
     #[test]
