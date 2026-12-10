@@ -77,6 +77,8 @@ Severity:
 | 71 | Shadow | On-air | Route Video Layer sends shadow servers `PLAY <layer>-<layer>` on Play after Load | any loaded Route Video Layer row with a shadow server |
 | 73 | Preview | On-air | With PVW on, an auto-play group plays its later rows on program, and Stop leaves them there | F2 on an auto-play group in preview mode |
 | 74 | Preview | On-air | Load on the preview channel, then Play, sends a bare `PLAY` to an empty program layer | Shift+F3 then F2 on a media row |
+| 71 | Network | Degraded | On Linux with `http_proxy` set, server connections are tunnelled through the web proxy and usually never connect | a proxy in the environment |
+| 72 | Rundown | Degraded | A clock set back while a clip plays hides its frozen-clip alarm | NTP correction, setting the time |
 
 ## 1. AMCP: the client goes deaf to a server after a `400` reply
 
@@ -1208,6 +1210,39 @@ Severity:
   session) and leave those of a client that is still running.
 - **Rust:** each client claims its copies with a locked session file
   (caspar-rundown-io `rundown-io/two-clients-keep-their-copies`, PR #292).
+
+## 71. Linux proxy: server connections go through the web proxy
+
+- **Where:** Qt 6 asks the system for a proxy for every `QTcpSocket`
+  (`QT_USE_SYSTEM_PROXIES`, on by default). With the distribution's Qt on
+  Linux that is libproxy, which answers `http_proxy` for a TCP connection too.
+  `AmcpDevice`, `RepositoryDevice` and the Inspector's NDI LIST never set a
+  proxy of their own.
+- **Effect:** on a Linux machine with `http_proxy` set (common on managed
+  desktops), every server connection is sent as `CONNECT host:5250` to the
+  web proxy. Most proxies only tunnel port 443, so the servers never connect,
+  unless each is listed in `no_proxy`.
+- **Reproduce:** `oracle/network_env/build.sh` (the `proxy` golden shows
+  `tcp=http ...`); by hand, `http_proxy=http://127.0.0.1:3128 casparcg-client`
+  with a recording proxy on 3128 sees `CONNECT <server>:5250 HTTP/1.1`.
+- **Fix in C++:** `socket->setProxy(QNetworkProxy::NoProxy)` in `AmcpDevice`,
+  `RrupDevice` and the NDI LIST socket.
+- **Rust:** server, repository and NDI LIST connections never use a proxy;
+  web requests use the system proxy as Qt does (`docs/network-environment.md`).
+
+## 72. Frozen-clip alarm: a clock set back hides a freeze
+
+- **Where:** `RundownMovieWidget::checkFrozen` compares
+  `QDateTime::currentMSecsSinceEpoch()` with the wall time of the clip's last
+  time change (`FrozenRules::isFrozen`), while the check itself runs on a
+  monotonic `QTimer`.
+- **Effect:** if the clock is set back (NTP correction, an operator fixing
+  the time) between a clip's last time change and the check, the check finds
+  less than the alarm time has passed, does not raise the alarm and is not
+  looked at again: a frozen clip is never flagged.
+- **Fix in C++:** keep the last change as a `QElapsedTimer`.
+- **Rust:** the on-air engine's clock is monotonic for every timer, the frozen
+  check included (`docs/clocks.md`).
 
 ## Kept up to date
 

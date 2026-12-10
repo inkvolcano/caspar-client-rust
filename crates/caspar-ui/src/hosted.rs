@@ -315,6 +315,11 @@ pub struct HostedPanels {
     /// `HttpResponseLog::responseReceived`: the replies of HTTP items and
     /// the ends of Shell Command programs, for the HTTP log panel.
     http_responses: std::sync::mpsc::Receiver<caspar_web::HttpResponse>,
+    /// The clock of the panels the original ran on `QTimer` and
+    /// `QElapsedTimer` (status bar message timeouts, the Duration
+    /// countdown): monotonic, so a wall clock jump (NTP, someone setting the
+    /// time) does not stretch or cut them. See `docs/clocks.md`.
+    pub mono: Monotonic,
     /// Replies heard, with the time they were heard (HttpResponsePanelWidget
     /// stamps them on receipt), for the HTTP log at the next frame.
     http_received: Vec<(String, caspar_web::HttpResponse)>,
@@ -465,6 +470,7 @@ impl HostedPanels {
             crate::host::live_run_sheet::LiveRunSheetHost::new(sheets.services.clone());
         live_run_sheet.live.set_monitors(media.monitors.clone());
         let mut hosted = HostedPanels {
+            mono: Monotonic::default(),
             library,
             rundown,
             status_bar: StatusBar::default(),
@@ -519,7 +525,7 @@ impl HostedPanels {
         messages: Vec<StatusMessage>,
         now: chrono::DateTime<chrono::Local>,
     ) {
-        let now_ms = now.timestamp_millis();
+        let mono = self.mono.now_ms();
         let time = clock_text(now);
         for m in messages {
             let event = Statusbar {
@@ -529,7 +535,7 @@ impl HostedPanels {
                     .map_or(0, |t| t.as_millis().min(i32::MAX as u128) as i32),
                 is_error: m.important,
             };
-            self.status_bar.model.message(&event, &time, now_ms);
+            self.status_bar.model.message(&event, &time, mono);
         }
     }
 
@@ -1175,7 +1181,9 @@ impl HostedPanels {
                             timeout: 8000,
                             is_error: true,
                         };
-                        self.status_bar.model.message(&event, time, now_ms);
+                        self.status_bar
+                            .model
+                            .message(&event, time, self.mono.now_ms());
                     }
                 }
             }
@@ -1335,7 +1343,9 @@ impl HostedPanels {
                 }) => {
                     let shown = tab.and_then(|tab| self.frozen(tab, item, &device, channel, on));
                     if let Some(event) = shown {
-                        self.status_bar.model.message(&event, &time, now_ms);
+                        self.status_bar
+                            .model
+                            .message(&event, &time, self.mono.now_ms());
                     }
                 }
                 Event::Item(Output::MovieProgress { item, update }) => {
@@ -1482,7 +1492,9 @@ impl HostedPanels {
                     timeout: timeout_ms,
                     is_error: error,
                 };
-                self.status_bar.model.message(&event, time, now_ms);
+                self.status_bar
+                    .model
+                    .message(&event, time, self.mono.now_ms());
             }
             E::ChannelActivity {
                 channel,
@@ -1512,7 +1524,7 @@ impl HostedPanels {
                 .playout_action(time, &action, &label, &device, channel, videolayer),
             E::DurationChanged { duration } => self
                 .duration
-                .duration_changed(DurationChanged { duration }, now_ms),
+                .duration_changed(DurationChanged { duration }, self.mono.now_ms()),
             // ActivityPanelWidget::channelCleared, in its turn among the
             // rows played.
             E::ChannelCleared {
@@ -1591,6 +1603,37 @@ pub struct ShellHost<'a> {
     /// The sheet cache and the relay, for the Server Status panel's rows.
     /// `None` in tests.
     pub sheets: Option<crate::host::sheets::SheetStatus>,
+}
+
+/// Milliseconds on a monotonic clock (`QElapsedTimer`, what `QTimer` runs
+/// on), from when the window was made. Tests move it on with
+/// [`Monotonic::advance`].
+#[derive(Debug, Clone)]
+pub struct Monotonic {
+    started: std::time::Instant,
+    offset_ms: i64,
+}
+
+impl Default for Monotonic {
+    fn default() -> Self {
+        Monotonic {
+            started: std::time::Instant::now(),
+            // Never 0: the panels take 0 as "not started".
+            offset_ms: 1,
+        }
+    }
+}
+
+impl Monotonic {
+    /// Now.
+    pub fn now_ms(&self) -> i64 {
+        self.started.elapsed().as_millis() as i64 + self.offset_ms
+    }
+
+    /// Moves the clock on by `ms`, as if that much time had passed.
+    pub fn advance(&mut self, ms: i64) {
+        self.offset_ms += ms;
+    }
 }
 
 /// The server a lock on every server is kept under in `Shell::locked`.
@@ -2376,12 +2419,51 @@ mod tests {
         let current = panels
             .status_bar
             .model
-            .current(now.timestamp_millis())
+            .current(panels.mono.now_ms())
             .cloned()
             .unwrap();
         assert_eq!(current.message, "second");
         assert!(current.is_error);
         assert_eq!(panels.status_bar.model.history().count(), 2);
+    }
+
+    /// Work item 296: the original cleared a status message with a QTimer
+    /// and counted the Duration panel down with a QElapsedTimer, both
+    /// monotonic. The wall clock jumping (NTP, an operator setting the time)
+    /// neither keeps a message up nor ends a countdown early.
+    #[test]
+    fn status_timeouts_and_duration_ignore_wall_clock_jumps() {
+        let config = Config::schema_defaults();
+        let mut panels = HostedPanels::new(&config, None, false);
+        let at = |h| {
+            chrono::Local
+                .with_ymd_and_hms(2026, 12, 10, h, 0, 0)
+                .unwrap()
+        };
+        panels.post_status(vec![StatusMessage::timed("saved", 3000)], at(20));
+        // The clock goes back an hour: the message still goes after 3 s.
+        panels.pump(at(19), None);
+        panels.mono.advance(2000);
+        assert!(panels
+            .status_bar
+            .model
+            .current(panels.mono.now_ms())
+            .is_some());
+        panels.mono.advance(1500);
+        assert!(panels
+            .status_bar
+            .model
+            .current(panels.mono.now_ms())
+            .is_none());
+
+        // A 10 s countdown, then the clock jumps forward a day: still 10 s.
+        panels
+            .duration
+            .duration_changed(DurationChanged { duration: 10_000 }, panels.mono.now_ms());
+        panels.pump(at(20) + chrono::Duration::days(1), None);
+        panels.mono.advance(4000);
+        let left = panels.duration.remaining(panels.mono.now_ms()).unwrap();
+        assert!((5_900..=6_000).contains(&left), "{left} ms left");
     }
 }
 

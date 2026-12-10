@@ -33,6 +33,10 @@ timers. See `src/lib.rs` for how the pieces map.
   modal dialog delays a scheduled play. Here the timers of a rundown are
   served by a tokio task and are not held up by drawing. The order of
   commands is unchanged: they are decided and written under one lock. <!-- difference: onair/rundown-plays-own-task-not-window -->
+- **The frozen-clip alarm ignores wall clock changes.** The original's
+  `RundownMovieWidget::checkFrozen` compares wall clock times, so setting the
+  clock back while a clip plays hid its alarm (known issue 72). The engine
+  measures both times on its monotonic clock. See docs/clocks.md. <!-- difference: onair/frozen-alarm-monotonic (no test: the engine has no wall clock to move) -->
 
 - **A panic in the engine does not stop the rundown.** In the original a
   crash in an item's timer slot ends the client. Here each timer runs under

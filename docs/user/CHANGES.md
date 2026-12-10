@@ -12,6 +12,7 @@ The client has been rewritten in Rust. It is the same client: the same panels, r
 - Rundowns, presets and exports saved by either client open in the other
 - The database (devices, settings, layouts, library) is used as it is; nothing is converted
 - Every AMCP command, OSC message and HTTP request is the same text
+- Web requests (HTTP items, Check for Updates, bug reports, sheets, the scanner's media details) go through the computer's proxy settings as before: on Linux `http_proxy`, `https_proxy` and `no_proxy`, on Windows the Internet Options proxy, on macOS the network's proxy settings
 - Odd behaviour that a show may depend on is kept, for example a still item never sends AUTO on Load
 - Moving over, running both clients side by side and going back are described step by step in the [migration guide](https://github.com/inkvolcano/caspar-client-rust/blob/main/docs/user/migrating.md)
 - Build numbers carry on from the previous client: the first Rust build is build 322, so Check for Updates offers it to a machine on build 321 and can put that build back afterwards
@@ -51,6 +52,10 @@ These were faults in the previous client that the rewrite found and does not rep
 - **Replies after a failed command.** After a one-line failure (such as `404`) the next reply was reported as that failure. Each reply is now reported as itself
 - **Reconnecting.** A half-received reply from before a reconnect is no longer glued to the new connection's first reply, and Disconnect now cancels a reconnect that was about to happen
 - **Servers that vanish or stop reading.** A server that was switched off or unplugged without closing the connection showed as connected for about fifteen minutes; it is now shown as disconnected within about 20 seconds and reconnected as soon as it is back. A server that stopped reading could leave the client unable to disconnect from it or ever connect again; Disconnect now works at once. A server that cannot be reached is tried again every five seconds instead of waiting up to two minutes per attempt, and a server name the network has stopped resolving no longer freezes the window
+- **Server names with more than one address.** A server name that resolves to several addresses (IPv6 and IPv4, or two network cards) whose first address does not answer is now reached on the next one after five seconds; the previous client waited 30 seconds per address
+- **A database the client may not open.** A settings database the user may not read, or a home folder where the client cannot make its folder, is reported in the window; the previous client closed at start without a word
+- **Status messages and the Duration counter after a clock change.** They count real time, as before; a clock set back or forward while the client runs no longer keeps a status message up or ends a countdown early
+- **Servers behind a proxy setting (Linux).** With `http_proxy` set, the previous client sent its connections to CasparCG servers, the rundown repository and NDI LIST through the web proxy, which most proxies refuse, so the servers never connected unless they were listed in `no_proxy`. They now always connect directly
 - **Hotkeys and OSC while the Library refreshes.** A Library refresh from a server with many clips froze the window for up to half a second, so an F2 or an OSC trigger that came in during it reached the server that much later. Plays now go out within a few tens of milliseconds, refresh or not, even with a 2,000-item rundown open
 - **Unusual server replies.** A malformed line in a server's reply (for example a thumbnail row with no size) is skipped instead of crashing the client
 - **Percent signs in names.** A clip, template or file named like `50%2.mov` is sent with its name as typed; it used to be mangled
