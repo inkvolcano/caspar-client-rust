@@ -66,7 +66,7 @@ Each has a GitHub issue; the owner is the crate named.
 
 ## Not compared yet
 
-The forms whose crates have not merged: the 42 Inspector forms, the 47
+The forms whose crates have not merged: the 42 Inspector forms, the 46
 rundown item row forms (drawn by caspar-panel-rundown but not yet checked
 row by row against `Rundown*Widget.ui`), ActionWidget, AudioLevelsWidget,
 AudioMeterWidget, PreviewWidget, LiveWidget, LiveDialog, NdiPanelWidget,
