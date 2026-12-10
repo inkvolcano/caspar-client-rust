@@ -6,6 +6,9 @@
 //! does not start the client (help, version, a bad command line) through the
 //! real binary as well: its output, its exit code and its log line.
 
+// The golden is Qt on xcb: Linux and the BSDs only.
+#![cfg(all(unix, not(target_os = "macos")))]
+
 #[allow(dead_code)]
 #[path = "../src/command_line.rs"]
 mod command_line;
@@ -69,7 +72,6 @@ fn render(parsed: &Parsed) -> String {
 }
 
 #[test]
-#[cfg(all(unix, not(target_os = "macos")))]
 fn the_parser_matches_qt_on_every_case() {
     let cases = cases();
     assert!(cases.len() > 70, "golden has {} cases", cases.len());
@@ -90,7 +92,6 @@ fn the_parser_matches_qt_on_every_case() {
 /// The cases that end before the window: through the binary, named
 /// caspar-client as the oracle was.
 #[test]
-#[cfg(all(unix, not(target_os = "macos")))]
 fn the_binary_answers_like_the_original() {
     use std::os::unix::process::CommandExt;
     use std::process::Command;

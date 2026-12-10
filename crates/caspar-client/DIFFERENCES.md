@@ -18,6 +18,10 @@ the binary by `tests/startup.rs`.
 
 Kept as the original does it (not differences):
 
+- Holding Shift for a safe start does nothing under Wayland. The port
+  cannot read the key there, and Qt's `queryKeyboardModifiers` gets the
+  compositor's state, which is empty before a window has focus.
+
 - `--help-all` starts the client normally: `parse()` (unlike `process()`)
   does nothing with it and `parseCommandLine` only checks "help".
 - Help, version and a bad command line exit 0; the parse error goes to the
