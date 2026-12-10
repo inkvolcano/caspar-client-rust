@@ -15,27 +15,76 @@ use caspar_common::global::osc;
 #[derive(Debug, Clone, PartialEq)]
 pub enum MovieOscMessage {
     /// `.../foreground/file/time`: seconds into the file, and its length.
-    Time { time: f64, total: f64 },
+    Time {
+        /// Seconds into the file.
+        time: f64,
+        /// The file's length in seconds.
+        total: f64,
+    },
     /// `.../foreground/file/clip`: the in point and the length played.
-    Clip { clip_in: f64, length: f64 },
+    Clip {
+        /// The in point, in seconds.
+        clip_in: f64,
+        /// The length played, in seconds.
+        length: f64,
+    },
     /// `/channel/N/framerate`.
     FramesPerSecond(f64),
     /// `.../foreground/file/name`.
     Name(String),
+    /// `.../foreground/loop` (`loopSubscriptionReceived`): whether the
+    /// server loops the clip. It completes no set; it is kept for the next.
+    Loop(bool),
+    /// `.../foreground/paused` (`RundownAudioWidget::pausedSubscriptionReceived`):
+    /// whether the server holds the clip. Only audio rows listen to it; like
+    /// the loop flag it completes no set and is kept for the next.
+    Paused(bool),
 }
 
 /// A complete set of values: one run of `updateOscWidget`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MovieOscUpdate {
+    /// `FileModel::getTime()`: seconds into the file.
     pub time: f64,
+    /// `FileModel::getTotalTime()`: the file's length in seconds.
     pub total_time: f64,
+    /// `FileModel::getClip()`: the in point in seconds.
     pub clip: f64,
+    /// `FileModel::getTotalClip()`: the length played in seconds.
     pub total_clip: f64,
+    /// `FileModel::getFramesPerSecond()`: the channel's frame rate.
     pub frames_per_second: f64,
     /// `ClipWindow::from(...)`'s time played and time left.
     pub elapsed: f64,
+    /// The time left until the clip's out point, in seconds.
     pub remaining: f64,
+    /// The clip window's length in seconds.
     pub length: f64,
+    /// The last `foreground/loop` value (`oscLoop`), kept across sets.
+    pub looping: bool,
+    /// The last `foreground/paused` value (`oscPaused`), kept across sets.
+    /// Always false for a movie row, which does not listen to it.
+    pub paused: bool,
+}
+
+impl MovieOscUpdate {
+    /// The time `PlaybackProgressEvent` carries: `file/time` less
+    /// `file/clip`'s in point (`getTime() - getClip()`), so a seeked clip
+    /// counts from its in point and the Activity panel's time left is
+    /// measured against the length that plays.
+    pub fn progress_time(&self) -> f64 {
+        self.time - self.clip
+    }
+}
+
+/// How long a clip has played, from `file/time` and the Seek (in frames)
+/// it was started with, for a set with no `file/clip`. A negative Seek
+/// counts as 0.
+pub fn played_from_seek(time: f64, seek: i32, frames_per_second: f64) -> f64 {
+    if frames_per_second <= 0.0 {
+        return time.max(0.0);
+    }
+    (time - f64::from(seek.max(0)) / frames_per_second).max(0.0)
 }
 
 /// The widget's `FileModel`.
@@ -47,6 +96,8 @@ pub struct MovieOsc {
     total_clip: f64,
     frames_per_second: f64,
     name: String,
+    looping: bool,
+    paused: bool,
 }
 
 /// Whether the file a layer reports (`.../foreground/file/name`) is the
@@ -100,6 +151,14 @@ impl MovieOsc {
                 }
                 self.name = name;
             }
+            MovieOscMessage::Loop(looping) => {
+                self.looping = looping;
+                return None;
+            }
+            MovieOscMessage::Paused(paused) => {
+                self.paused = paused;
+                return None;
+            }
         }
         if !(self.time > 0.0
             && self.total_time > 0.0
@@ -118,6 +177,8 @@ impl MovieOsc {
             elapsed: window.elapsed,
             remaining: window.remaining,
             length: window.length,
+            looping: self.looping,
+            paused: self.paused,
         };
         // The clip values stay; the rest waits for the next set.
         self.name.clear();
@@ -159,8 +220,216 @@ pub fn filters(ip_address: &str, channel: i32, videolayer: i32) -> [String; 4] {
     ]
 }
 
+/// `VIDEOLAYER_LOOP_FILTER` for a channel and layer: where the widget
+/// hears whether the server loops the clip (`oscLoop`). It is kept apart
+/// from [`filters`], whose four values make up a set.
+pub fn loop_filter(ip_address: &str, channel: i32, videolayer: i32) -> String {
+    osc::VIDEOLAYER_LOOP_FILTER
+        .replace("#IPADDRESS#", ip_address)
+        .replace("#CHANNEL#", &channel.to_string())
+        .replace("#VIDEOLAYER#", &videolayer.to_string())
+}
+
+/// `VIDEOLAYER_PAUSED_FILTER` for a channel and layer: where an audio row
+/// hears whether the server holds its clip (`oscPaused`). Movie rows do
+/// not listen to it.
+pub fn paused_filter(ip_address: &str, channel: i32, videolayer: i32) -> String {
+    osc::VIDEOLAYER_PAUSED_FILTER
+        .replace("#IPADDRESS#", ip_address)
+        .replace("#CHANNEL#", &channel.to_string())
+        .replace("#VIDEOLAYER#", &videolayer.to_string())
+}
+
+/// What a File Recorder row hears from its server
+/// (`RundownFileRecorderWidget::configureOscSubscriptions`).
+#[derive(Debug, Clone, PartialEq)]
+pub enum RecorderOscMessage {
+    /// `.../output/port/N/file/frame`: frames recorded, read with
+    /// `QVariant::toInt`.
+    Frame(i32),
+    /// `.../output/port/N/file/fps`.
+    FramesPerSecond(f64),
+    /// `.../output/port/N/file/path`: the file the consumer writes.
+    Path(String),
+}
+
+/// A complete set of a recorder's values: one firing of
+/// `RundownFileRecorderWidget::updateOscWidget`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RecorderOscUpdate {
+    /// What `file/frame` said. The widget hands it to
+    /// `OscTimeWidget::setTime` and `PlaybackProgressEvent` as it is, as a
+    /// time in seconds.
+    pub frames: i32,
+    /// `file/fps`.
+    pub frames_per_second: f64,
+}
+
+/// The recorder widget's `OscFileModel`: the last frame count, rate and
+/// path, cleared after each complete set.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct RecorderOsc {
+    frames: i32,
+    frames_per_second: f64,
+    name: String,
+}
+
+impl RecorderOsc {
+    /// Takes one message. `output` is the item's file name
+    /// (`command.getOutput()`): a path message for another file is dropped,
+    /// compared without case (the whole name, extension and all).
+    pub fn receive(
+        &mut self,
+        message: RecorderOscMessage,
+        output: &str,
+    ) -> Option<RecorderOscUpdate> {
+        match message {
+            RecorderOscMessage::Frame(frames) => self.frames = frames,
+            RecorderOscMessage::FramesPerSecond(fps) => self.frames_per_second = fps,
+            RecorderOscMessage::Path(path) => {
+                if output.to_lowercase() != path.to_lowercase() {
+                    return None;
+                }
+                self.name = path;
+            }
+        }
+        if !(self.frames > 0 && self.frames_per_second > 0.0 && !self.name.is_empty()) {
+            return None;
+        }
+        let update = RecorderOscUpdate {
+            frames: self.frames,
+            frames_per_second: self.frames_per_second,
+        };
+        self.name.clear();
+        self.frames = 0;
+        self.frames_per_second = 0.0;
+        Some(update)
+    }
+}
+
+/// The three OSC addresses a File Recorder row listens to, in the order the
+/// widget subscribes: frame, frame rate, path. The consumer's port is the
+/// CRC-16 of the file name, as `ADD` gave it (`qChecksum(output.toUtf8())`).
+pub fn recorder_filters(ip_address: &str, channel: i32, output: &str) -> [String; 3] {
+    let port = caspar_amcp::commands::file_recorder_index(output).to_string();
+    let fill = |filter: &str| {
+        filter
+            .replace("#IPADDRESS#", ip_address)
+            .replace("#CHANNEL#", &channel.to_string())
+            .replace("#PORT#", &port)
+    };
+    [
+        fill(osc::FILERECORDER_FRAME_FILTER),
+        fill(osc::FILERECORDER_FPS_FILTER),
+        fill(osc::FILERECORDER_PATH_FILTER),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_paused_flag_completes_no_set_and_is_kept_across_sets() {
+        let mut osc = MovieOsc::default();
+        assert_eq!(osc.receive(MovieOscMessage::Paused(true), "AMB"), None);
+        assert!(feed(&mut osc, 2.0).expect("a set").paused);
+        assert!(
+            feed(&mut osc, 2.0).expect("a set").paused,
+            "oscPaused stays"
+        );
+        osc.receive(MovieOscMessage::Paused(false), "AMB");
+        assert!(!feed(&mut osc, 3.0).expect("a set").paused);
+    }
+
+    #[test]
+    fn a_recorder_set_needs_frames_rate_and_its_own_file() {
+        let mut osc = RecorderOsc::default();
+        let out = "Show.mxf";
+        assert_eq!(
+            osc.receive(RecorderOscMessage::FramesPerSecond(25.0), out),
+            None
+        );
+        assert_eq!(osc.receive(RecorderOscMessage::Frame(100), out), None);
+        // Another file is dropped; the name compares without case, whole.
+        assert_eq!(
+            osc.receive(RecorderOscMessage::Path("Show.mov".into()), out),
+            None
+        );
+        let update = osc
+            .receive(RecorderOscMessage::Path("SHOW.MXF".into()), out)
+            .expect("a set");
+        assert_eq!((update.frames, update.frames_per_second), (100, 25.0));
+        // Used up: all three again.
+        assert_eq!(
+            osc.receive(RecorderOscMessage::Path("Show.mxf".into()), out),
+            None
+        );
+        assert_eq!(osc.receive(RecorderOscMessage::Frame(101), out), None);
+        assert!(osc
+            .receive(RecorderOscMessage::FramesPerSecond(25.0), out)
+            .is_some());
+        // Frame 0 never shows (`getTime() > 0`).
+        osc.receive(RecorderOscMessage::Frame(0), out);
+        osc.receive(RecorderOscMessage::FramesPerSecond(25.0), out);
+        assert_eq!(
+            osc.receive(RecorderOscMessage::Path("Show.mxf".into()), out),
+            None
+        );
+    }
+
+    #[test]
+    fn recorder_filters_name_the_consumer_by_the_files_checksum() {
+        let [frame, fps, path] = recorder_filters("10.0.0.1", 2, "Show.mxf");
+        let port = caspar_amcp::commands::file_recorder_index("Show.mxf");
+        assert_eq!(
+            frame,
+            format!("10.0.0.1/channel/2/output/port/{port}/file/frame")
+        );
+        assert_eq!(
+            fps,
+            format!("10.0.0.1/channel/2/output/port/{port}/file/fps")
+        );
+        assert_eq!(
+            path,
+            format!("10.0.0.1/channel/2/output/port/{port}/file/path")
+        );
+        assert_eq!(
+            paused_filter("10.0.0.1", 1, 30),
+            "10.0.0.1/channel/1/stage/layer/30/foreground/paused"
+        );
+    }
+
+    #[test]
+    fn the_loop_flag_completes_no_set_and_is_kept_across_sets() {
+        let mut osc = MovieOsc::default();
+        assert_eq!(osc.receive(MovieOscMessage::Loop(true), "AMB"), None);
+        let first = feed(&mut osc, 2.0).expect("a set");
+        assert!(first.looping);
+        let second = feed(&mut osc, 3.0).expect("a set");
+        assert!(second.looping, "oscLoop is a member, not cleared per set");
+        osc.receive(MovieOscMessage::Loop(false), "AMB");
+        assert!(!feed(&mut osc, 4.0).expect("a set").looping);
+    }
+
+    #[test]
+    fn progress_time_counts_from_the_in_point() {
+        let mut osc = MovieOsc::default();
+        osc.receive(
+            MovieOscMessage::Clip {
+                clip_in: 4.0,
+                length: 6.0,
+            },
+            "AMB",
+        );
+        let update = feed(&mut osc, 6.5).expect("a set");
+        assert_eq!(update.progress_time(), 2.5);
+    }
+
+    #[test]
+    fn played_from_seek_takes_a_negative_seek_as_zero() {
+        assert_eq!(played_from_seek(30.5, 1_500, 50.0), 0.5);
+        assert_eq!(played_from_seek(0.5, -100, 50.0), 0.5);
+        assert_eq!(played_from_seek(10.0, 1_500, 50.0), 0.0);
+    }
     use super::*;
 
     fn feed(osc: &mut MovieOsc, time: f64) -> Option<MovieOscUpdate> {

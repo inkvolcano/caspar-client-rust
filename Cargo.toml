@@ -5,8 +5,8 @@ members = ["crates/*", "xtask", "tests/resilience", "tests/leaks", "tests/visual
 
 [workspace.package]
 edition = "2021"
-# The oldest Rust that builds the workspace (MSRV). egui 0.38, egui_dock 0.23
-# and sysinfo 0.40 need 1.95; CI checks it in the `msrv` job. Raise it only
+# The oldest Rust that builds the workspace (MSRV). egui 0.38 and sysinfo 0.40
+# need 1.95; CI checks it in the `msrv` job. Raise it only
 # with a dependency that needs it, see docs/dependencies.md.
 rust-version = "1.95"
 license = "GPL-3.0-only"
@@ -28,8 +28,8 @@ chrono-tz = "0.10.4"
 cpal = "0.15"
 criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
 eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "system_fonts", "wayland", "x11"] }
+dirs = "7"
 egui = "0.38"
-egui_dock = "0.23"
 egui_kittest = { version = "0.38", default-features = false }
 flate2 = "1.1.11"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
@@ -42,9 +42,10 @@ md-5 = "0.10"
 proptest = { version = "1.9", default-features = false, features = ["std"] }
 raw-window-handle = "0.6"
 regex = "1.13.2"
+# tests/real_server reads the server's XML replies (item 140).
+roxmltree = "0.21.2"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }
 rfd = "0.18"
-roxmltree = "0.21.2"
 rusqlite = { version = "0.43", features = ["bundled"] }
 serde_json = "1.0.157"
 sha1 = "0.10"

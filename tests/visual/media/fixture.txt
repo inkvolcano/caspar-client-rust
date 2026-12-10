@@ -13,6 +13,16 @@
 #   select NAME|DEVICE|TYPE    a library item selected (LibraryItemSelectedEvent)
 #   levels V1 .. V8            one OSC audio reading for the first server's
 #                              channel 1 (int32 peaks, as the server sends)
+#   levels-after MS V1 .. V8   another reading, MS milliseconds after the one
+#                              before (the meters fall and hold their peaks)
+#   media-path DIR             the last server's Media path, relative to this
+#                              file (media/CLIP.webm is a 2 s VP8 test clip)
+#   ndi-tile N|NAME|STATE      NDI tile N given source NAME, then STATE:
+#                              connecting (no frame yet), frame (thumbnail.png
+#                              arrived as its first frame) or lost (a frame,
+#                              then Signal Lost)
+#   wait MS                    keep the event loop running MS milliseconds
+#                              before the picture (a movie's first frame)
 #   safe-start                 SafeStart::setActive(true)
 #   ndi-available              the NDI panel as if the runtime had loaded
 #                              (the C++ client loads it on Windows only)
@@ -122,3 +132,59 @@ config PresenterOutputOn true
 config PresenterOutputServer Studio A
 config PresenterOutputChannel 2
 config PresenterOutputLayer 999
+
+# Work item 379: more states.
+
+scene 20-preview-movie
+panel preview
+size 300 188
+config PreviewLegacyMode false
+config PreviewShowMovies true
+device Studio A|2
+media-path media
+select CLIP|Studio A|MOVIE
+wait 1500
+
+scene 21-levels-falling
+panel levels
+size 386 147
+device Studio A|2
+levels 2147483647 1518500249 1073741824 760318634 536870912 268435456 2147483647 1073741824
+levels-after 700 214748364 107374182 67882551 21474836 6788255 2147483 0 0
+# The C++ readout redraws on its monitor's 250 ms tick: wait for one.
+wait 400
+
+scene 22-levels-two-servers-reading
+panel levels
+size 386 147
+device Studio A|8
+device Studio B|2
+levels 1518500249 1073741824 536870912 214748364 67882551 21474836 2147483647 0
+
+scene 23-ndi-connecting
+panel ndi
+size 300 188
+ndi-available
+ndi-tile 0|STUDIO-PC (Camera 1)|connecting
+
+scene 24-ndi-frame
+panel ndi
+size 300 188
+ndi-available
+ndi-tile 0|STUDIO-PC (Camera 1)|frame
+
+scene 25-ndi-signal-lost
+panel ndi
+size 300 188
+ndi-available
+ndi-tile 0|STUDIO-PC (Camera 1)|lost
+
+scene 26-ndi-four-mixed
+panel ndi
+size 300 188
+ndi-available
+config NdiOutputCount 4
+config NdiLayout 2x2
+ndi-tile 0|STUDIO-PC (Camera 1)|frame
+ndi-tile 1|STUDIO-PC (Camera 2)|connecting
+ndi-tile 2|GFX (Program)|lost

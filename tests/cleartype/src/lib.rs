@@ -23,7 +23,7 @@ pub fn draw_meshes(canvas: &mut ColorImage, meshes: &[Mesh], atlas: &ColorImage,
         .iter()
         .filter(|m| m.texture_id == TextureId::default())
     {
-        for quad in mesh.indices.chunks_exact(6) {
+        for quad in mesh.indices.as_chunks::<6>().0 {
             let corners: Vec<_> = quad.iter().map(|&i| mesh.vertices[i as usize]).collect();
             draw_quad(canvas, &corners, atlas, lcd);
         }

@@ -86,7 +86,7 @@ pub fn step_value(mode: i32, text: &str, cycle_values: &str, up: bool) -> Option
                 let result = int.to_string();
                 let pad_now = zero_padded && (up || int >= 0);
                 Some(if pad_now {
-                    crate::qt::right_justified(&result, pad)
+                    qtcompat::string::right_justified(&result, pad, '0')
                 } else {
                     result
                 })

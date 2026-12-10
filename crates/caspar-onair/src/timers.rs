@@ -37,9 +37,13 @@ pub enum TimerKind {
 /// [`caspar_playout::Scheduler`] as a key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum SchedulerId {
+    /// The item's own timers.
     Main,
+    /// The template's preview-channel timers.
     Preview,
+    /// The Clear Output item's clear-channel timer.
     ClearChannel,
+    /// The Clear Output item's clear-videolayer timer.
     ClearVideolayer,
 }
 
@@ -57,13 +61,17 @@ impl From<Scheduler> for SchedulerId {
 /// A timer that has come due.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Fired<K> {
+    /// The item the timer belongs to.
     pub item: K,
+    /// Which of the item's timers it is.
     pub kind: TimerKind,
     /// When it was due, which for a repeating timer is what the next round
     /// is counted from.
     pub due_ms: u64,
 }
 
+/// Every running timer of every item, the `QTimer`s of the item widgets,
+/// in the order they come due. Time is the caller's count of milliseconds.
 #[derive(Clone, Debug)]
 pub struct TimerQueue<K> {
     /// Ordered by due time, then by the order the timers were started.
@@ -81,6 +89,7 @@ impl<K> Default for TimerQueue<K> {
 }
 
 impl<K: Copy + PartialEq> TimerQueue<K> {
+    /// A queue with no timers.
     pub fn new() -> Self {
         Self::default()
     }
@@ -111,10 +120,12 @@ impl<K: Copy + PartialEq> TimerQueue<K> {
         self.queue.retain(|_, entry| entry.0 != item);
     }
 
+    /// `QTimer::isActive`.
     pub fn is_running(&self, item: K, kind: TimerKind) -> bool {
         self.queue.values().any(|entry| *entry == (item, kind))
     }
 
+    /// Whether no timer runs at all.
     pub fn is_empty(&self) -> bool {
         self.queue.is_empty()
     }
