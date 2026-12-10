@@ -34,9 +34,12 @@ const KNOWN: &str = include_str!("golden/settings_window.known");
 struct Case {
     section: String,
     part: String,
+    /// Only printed (`{case:?}`) when a case fails.
+    #[allow(dead_code)]
     group: String,
     label: String,
     kind: String,
+    #[allow(dead_code)]
     key: String,
     /// "toggle off -> on", "set 12 -> 13", ... or the reason it was skipped.
     change: String,
@@ -55,7 +58,10 @@ impl Case {
         } else {
             String::new()
         };
-        format!("{} / {} / {} ({}){}", self.section, self.part, self.label, self.kind, n)
+        format!(
+            "{} / {} / {} ({}){}",
+            self.section, self.part, self.label, self.kind, n
+        )
     }
 
     fn changed(&self) -> bool {
@@ -102,7 +108,10 @@ fn cases() -> (String, Vec<Case>) {
         let f: Vec<String> = line.split(" | ").map(unescape).collect();
         let get = |i: usize| f.get(i).cloned().unwrap_or_default().trim().to_string();
         let slot = (get(1), get(3), get(4));
-        let occurrence = *seen.entry(slot.clone()).and_modify(|n| *n += 1).or_insert(0);
+        let occurrence = *seen
+            .entry(slot.clone())
+            .and_modify(|n| *n += 1)
+            .or_insert(0);
         out.push(Case {
             section: get(0),
             part: get(1),
@@ -129,7 +138,9 @@ type Dump = BTreeMap<String, Vec<String>>;
 fn dump(services: &Services) -> Dump {
     services.core.database.with_connection(|c| {
         let tables: Vec<String> = c
-            .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+            .prepare(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+            )
             .unwrap()
             .query_map([], |r| r.get(0))
             .unwrap()
@@ -138,7 +149,11 @@ fn dump(services: &Services) -> Dump {
         let mut out = Dump::new();
         for table in tables {
             let mut statement = c.prepare(&format!("SELECT * FROM {table}")).unwrap();
-            let names: Vec<String> = statement.column_names().iter().map(|s| s.to_string()).collect();
+            let names: Vec<String> = statement
+                .column_names()
+                .iter()
+                .map(|s| s.to_string())
+                .collect();
             let mut rows: Vec<String> = statement
                 .query_map([], |r| {
                     let mut fields = Vec::new();
@@ -311,7 +326,10 @@ impl Window {
             .filter(|n| rect_of(n).is_some_and(|r| r.min.x >= min_x))
             .min_by(|a, b| {
                 let (a, b) = (rect_of(a).unwrap(), rect_of(b).unwrap());
-                a.min.y.total_cmp(&b.min.y).then(b.min.x.total_cmp(&a.min.x))
+                a.min
+                    .y
+                    .total_cmp(&b.min.y)
+                    .then(b.min.x.total_cmp(&a.min.x))
             })
     }
 
@@ -320,8 +338,7 @@ impl Window {
         let section = self
             .harness
             .query_all_by_label(&case.section)
-            .filter(|n| rect_of(n).is_some_and(|r| r.min.x < 200.0))
-            .next()
+            .find(|n| rect_of(n).is_some_and(|r| r.min.x < 200.0))
             .ok_or("section not found")?;
         section.click();
         self.frames(2);
@@ -330,7 +347,13 @@ impl Window {
                 .harness
                 .query_all_by_label(&case.part)
                 .filter(|n| rect_of(n).is_some_and(|r| r.min.x >= 200.0))
-                .min_by(|a, b| rect_of(a).unwrap().min.y.total_cmp(&rect_of(b).unwrap().min.y))
+                .min_by(|a, b| {
+                    rect_of(a)
+                        .unwrap()
+                        .min
+                        .y
+                        .total_cmp(&rect_of(b).unwrap().min.y)
+                })
                 .ok_or("part not found")?;
             tab.click();
             self.frames(2);
@@ -370,7 +393,7 @@ impl Window {
         if case.kind == "check" || case.kind == "radio" {
             for n in &all {
                 if role_matches(n) && normalized(&text_of(n)) == wanted {
-                    found.push(n.clone());
+                    found.push(*n);
                 }
             }
             // A row whose text says what this build lacks ("... (needs Qt
@@ -378,8 +401,10 @@ impl Window {
             if found.is_empty() {
                 let stem = wanted.split(" (").next().unwrap_or(&wanted).to_string();
                 for n in &all {
-                    if role_matches(n) && normalized(&text_of(n)).split(" (").next() == Some(stem.as_str()) {
-                        found.push(n.clone());
+                    if role_matches(n)
+                        && normalized(&text_of(n)).split(" (").next() == Some(stem.as_str())
+                    {
+                        found.push(*n);
                     }
                 }
             }
@@ -404,13 +429,22 @@ impl Window {
                     })
                     .cloned()
                     .collect();
-                row.sort_by(|a, b| rect_of(a).unwrap().min.x.total_cmp(&rect_of(b).unwrap().min.x));
+                row.sort_by(|a, b| {
+                    rect_of(a)
+                        .unwrap()
+                        .min
+                        .x
+                        .total_cmp(&rect_of(b).unwrap().min.x)
+                });
                 found.extend(row);
             }
         }
         found.sort_by(|a, b| {
             let (a, b) = (rect_of(a).unwrap(), rect_of(b).unwrap());
-            a.min.y.total_cmp(&b.min.y).then(a.min.x.total_cmp(&b.min.x))
+            a.min
+                .y
+                .total_cmp(&b.min.y)
+                .then(a.min.x.total_cmp(&b.min.x))
         });
         let count = found.len();
         found
@@ -442,7 +476,13 @@ impl Window {
         self.settle(case);
         let editor = self.editor(case)?;
         if std::env::var("SETTINGS_WINDOW_DEBUG").is_ok() {
-            eprintln!("{}: editor at {:?} toggled {:?} value {:?}", case.id(), rect_of(&editor), editor.accesskit_node().toggled(), editor.accesskit_node().value());
+            eprintln!(
+                "{}: editor at {:?} toggled {:?} value {:?}",
+                case.id(),
+                rect_of(&editor),
+                editor.accesskit_node().toggled(),
+                editor.accesskit_node().value()
+            );
         }
         match case.kind.as_str() {
             "check" | "radio" => editor.click_accesskit(),
@@ -474,11 +514,14 @@ impl Window {
                     .harness
                     .query_all_by_label(&target)
                     .filter(|n| {
-                        rect_of(n).is_some_and(|r| r != combo_rect && (r.min.x - combo_rect.min.x).abs() < 40.0)
-                            && n.accesskit_node().role() != egui::accesskit::Role::ComboBox
+                        rect_of(n).is_some_and(|r| {
+                            r != combo_rect && (r.min.x - combo_rect.min.x).abs() < 40.0
+                        }) && n.accesskit_node().role() != egui::accesskit::Role::ComboBox
                     })
                     .min_by(|a, b| {
-                        let d = |n: &Node<'_>| (rect_of(n).unwrap().center().y - combo_rect.center().y).abs();
+                        let d = |n: &Node<'_>| {
+                            (rect_of(n).unwrap().center().y - combo_rect.center().y).abs()
+                        };
                         d(a).total_cmp(&d(b))
                     })
                     .ok_or_else(|| format!("no item \"{target}\" in the list"))?;
@@ -500,7 +543,8 @@ impl Window {
                 self.frames(2);
                 // Ctrl as egui-winit reports it on Windows and Linux: ctrl
                 // and command both set.
-                let mods = egui::Modifiers::CTRL | egui::Modifiers::COMMAND | egui::Modifiers::SHIFT;
+                let mods =
+                    egui::Modifiers::CTRL | egui::Modifiers::COMMAND | egui::Modifiers::SHIFT;
                 self.harness.key_press_modifiers(mods, egui::Key::F12);
             }
             other => return Err(format!("no way to change a {other}")),
@@ -508,7 +552,12 @@ impl Window {
         self.frames(3);
         if std::env::var("SETTINGS_WINDOW_DEBUG").is_ok() {
             if let Ok(editor) = self.editor(case) {
-                eprintln!("  after: at {:?} toggled {:?} value {:?}", rect_of(&editor), editor.accesskit_node().toggled(), editor.accesskit_node().value());
+                eprintln!(
+                    "  after: at {:?} toggled {:?} value {:?}",
+                    rect_of(&editor),
+                    editor.accesskit_node().toggled(),
+                    editor.accesskit_node().value()
+                );
             }
         }
         Ok(())
@@ -518,7 +567,12 @@ impl Window {
 // ── What the change did ─────────────────────────────────────────────────────
 
 fn config_of(services: &Services) -> caspar_ui::config::Config {
-    services.core.database.get_all_configurations().into_iter().collect()
+    services
+        .core
+        .database
+        .get_all_configurations()
+        .into_iter()
+        .collect()
 }
 
 struct Outcome {
@@ -540,7 +594,12 @@ fn probe(services: &Services) -> Probes {
     let g = |v: f64| qtcompat::fmt_g(v);
     Probes {
         // `KeepAwake::isEnabled`: on unless the setting is "false".
-        awake: services.core.database.get_configuration_by_name("KeepAwake").value != "false",
+        awake: services
+            .core
+            .database
+            .get_configuration_by_name("KeepAwake")
+            .value
+            != "false",
         channel_color: format!(
             "{},{},{},{}",
             g(channel_color::angle()),
@@ -588,7 +647,8 @@ fn run(case: &Case) -> Result<Outcome, String> {
     if !changes.is_empty() {
         let config = config_of(window.harness.state());
         let mut shell = caspar_ui::shell::Shell::new(config.clone(), false);
-        let mut hosted = caspar_ui::hosted::HostedPanels::new(&config, Some(window.harness.state()), false);
+        let mut hosted =
+            caspar_ui::hosted::HostedPanels::new(&config, Some(window.harness.state()), false);
         caspar_ui::settings_services::appearance::apply(&changes, &mut shell, &mut hosted);
     }
 
@@ -611,16 +671,25 @@ fn run(case: &Case) -> Result<Outcome, String> {
         effects.push(format!("channel-color={}", now.channel_color));
     }
     if now.headers != was.headers {
-        effects.push(format!("headers={}", if now.headers { "on" } else { "off" }));
+        effects.push(format!(
+            "headers={}",
+            if now.headers { "on" } else { "off" }
+        ));
     }
     if now.awake != was.awake {
-        effects.push(format!("keep-awake={}", if now.awake { "on" } else { "off" }));
+        effects.push(format!(
+            "keep-awake={}",
+            if now.awake { "on" } else { "off" }
+        ));
     }
     if now.clip != was.clip {
         effects.push(format!("clip={}", qtcompat::fmt_g(now.clip)));
     }
     if now.cache != was.cache {
-        effects.push(format!("cache-server={}", if now.cache { "running" } else { "stopped" }));
+        effects.push(format!(
+            "cache-server={}",
+            if now.cache { "running" } else { "stopped" }
+        ));
     }
     // The original's style sheet changes with the font size only; the
     // colours live in ColorCache and ChannelColor (probed above).
@@ -635,7 +704,12 @@ fn run(case: &Case) -> Result<Outcome, String> {
 }
 
 fn same_set(a: &str, b: &str) -> bool {
-    let set = |s: &str| s.split(' ').filter(|w| !w.is_empty()).map(str::to_string).collect::<BTreeSet<_>>();
+    let set = |s: &str| {
+        s.split(' ')
+            .filter(|w| !w.is_empty())
+            .map(str::to_string)
+            .collect::<BTreeSet<_>>()
+    };
     set(a) == set(b)
 }
 
@@ -680,13 +754,22 @@ fn every_setting_changed_in_the_window_matches_the_original() {
                 Ok(rust) => {
                     let mut problems = Vec::new();
                     if !same_set(&rust.writes, &case.writes) {
-                        problems.push(format!("writes {:?}, original {:?}", rust.writes, case.writes));
+                        problems.push(format!(
+                            "writes {:?}, original {:?}",
+                            rust.writes, case.writes
+                        ));
                     }
                     if !same_set(&rust.signals, &case.signals) {
-                        problems.push(format!("signals {:?}, original {:?}", rust.signals, case.signals));
+                        problems.push(format!(
+                            "signals {:?}, original {:?}",
+                            rust.signals, case.signals
+                        ));
                     }
                     if !same_set(&rust.effects, &case.effects) {
-                        problems.push(format!("effects {:?}, original {:?}", rust.effects, case.effects));
+                        problems.push(format!(
+                            "effects {:?}, original {:?}",
+                            rust.effects, case.effects
+                        ));
                     }
                     if problems.is_empty() {
                         Ok(())
@@ -740,8 +823,14 @@ fn ok_alone_writes_what_the_original_writes() {
     let known = known();
     let id = "OK alone";
     match known.get(id) {
-        None => assert!(same_set(&rust, &ok_alone), "OK alone wrote {rust:?}\noriginal: {ok_alone:?}"),
+        None => assert!(
+            same_set(&rust, &ok_alone),
+            "OK alone wrote {rust:?}\noriginal: {ok_alone:?}"
+        ),
         Some(why) if pending(why) => {}
-        Some(_) => assert!(!same_set(&rust, &ok_alone), "OK alone now matches: remove it from settings_window.known"),
+        Some(_) => assert!(
+            !same_set(&rust, &ok_alone),
+            "OK alone now matches: remove it from settings_window.known"
+        ),
     }
 }

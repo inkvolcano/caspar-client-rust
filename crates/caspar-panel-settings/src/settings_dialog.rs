@@ -1544,7 +1544,8 @@ impl SettingsDialog {
                     });
                 if let Some(parameters) = chosen {
                     // The preset goes into the Parameters field, which OK saves.
-                    self.texts.insert("StreamParameters".to_string(), parameters.clone());
+                    self.texts
+                        .insert("StreamParameters".to_string(), parameters.clone());
                     self.ok_fields.text.insert("StreamParameters", parameters);
                 }
             }
@@ -1856,7 +1857,9 @@ impl SettingsDialog {
                         for (n, e) in EDGES.iter().enumerate() {
                             ui.selectable_value(&mut edge, n, *e);
                         }
-                    });
+                    })
+                    .response
+                    .accessible_name(format!("GPI Input {} Edge", i + 1));
                 self.set_gpi(env, i, edge == 0, PlayoutType::ALL[action]);
                 ui.end_row();
             }
