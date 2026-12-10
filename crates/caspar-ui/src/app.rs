@@ -2156,6 +2156,61 @@ mod window_prompt_tests {
         out.textures_delta.clear();
     }
 
+    // difference: ui/sheet-cache-bypass-greyed-from-setting
+    #[test]
+    fn sheet_cache_bypass_is_greyed_from_the_setting_every_frame() {
+        let (ctx, mut app) = app();
+        frame(&ctx, &mut app);
+        assert_eq!(
+            app.menu_enabled.get(&Command::SheetCacheBypass),
+            Some(&false)
+        );
+        // Turned on behind the menu's back: the next frame follows, with no
+        // menu opened.
+        app.hosted.sheets.settings.set("SheetsHostCache", "true");
+        frame(&ctx, &mut app);
+        assert_eq!(
+            app.menu_enabled.get(&Command::SheetCacheBypass),
+            Some(&true)
+        );
+        app.hosted.sheets.settings.set("SheetsHostCache", "false");
+        frame(&ctx, &mut app);
+        assert_eq!(
+            app.menu_enabled.get(&Command::SheetCacheBypass),
+            Some(&false)
+        );
+    }
+
+    // difference: ui/settings-start-fullscreen
+    #[test]
+    fn settings_start_in_fullscreen_is_honoured_besides_dash_f() {
+        let (_, app) = app();
+        assert!(!app.fullscreen);
+        let mut config = Config::schema_defaults();
+        config.set("StartFullscreen", "true");
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let app = CasparApp::new(
+            &cc,
+            Options {
+                config: Some(config),
+                ..Default::default()
+            },
+        );
+        assert!(app.fullscreen);
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let app = CasparApp::new(
+            &cc,
+            Options {
+                config: Some(Config::schema_defaults()),
+                fullscreen: true,
+                ..Default::default()
+            },
+        );
+        assert!(app.fullscreen);
+    }
+
     #[test]
     fn a_notice_is_shown_as_an_information_box() {
         let (ctx, mut app) = app();

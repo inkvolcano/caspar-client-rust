@@ -1552,6 +1552,7 @@ mod tests {
         f(&mut bridge);
     }
 
+    // difference: ui/stored-data-drop-template-row-one-undo
     #[test]
     fn an_invoke_button_plays_its_function_on_the_server_and_shadow() {
         let (mut hosted, recorder, template) = window_with_template();
@@ -1647,6 +1648,7 @@ mod tests {
         assert_eq!(recorder.take().len(), 2, "Update reached the servers");
     }
 
+    // difference: ui/stored-data-drop-template-row-one-undo
     #[test]
     fn stored_data_dropped_on_a_template_row_fills_the_table_with_one_undo_step() {
         let (mut hosted, _, template) = window_with_template();
@@ -1818,6 +1820,7 @@ mod tests {
         );
     }
 
+    // difference: ui/stored-data-drop-template-row-one-undo
     #[test]
     fn label_device_and_target_go_to_the_selected_rows() {
         let (mut vm, ids) = rundown();
@@ -2186,6 +2189,7 @@ mod tests {
         port
     }
 
+    // difference: ui/inspector-network-answers
     #[test]
     fn ndi_sources_are_asked_of_the_server_and_polled_until_they_come() {
         let port = ndi_server(
@@ -2215,6 +2219,7 @@ mod tests {
         assert!(kept.waits.ndi.is_none());
     }
 
+    // difference: ui/inspector-network-answers
     #[test]
     fn an_ndi_list_the_server_refuses_or_cannot_take_says_why() {
         let port = ndi_server("501 NDI LIST FAILED\r\n");

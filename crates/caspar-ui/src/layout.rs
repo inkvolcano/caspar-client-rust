@@ -907,6 +907,7 @@ mod tests {
         assert_eq!(p.height, Some(25));
     }
 
+    // difference: ui/panel-heights-fitted-work-area-window
     #[test]
     fn a_tall_column_is_fitted_to_the_screen() {
         // 600 + 400 wanted, 700 available, 120 of chrome: 580 / 1000. The

@@ -542,6 +542,7 @@ mod tests {
         assert_eq!(tabs.len(), layout.panel_ids().len() + 1);
     }
 
+    // difference: ui/panel-listed-two-layout-columns
     #[test]
     fn a_panel_in_two_columns_shows_once_in_the_last() {
         // The four-column preset of tests/visual/window-chrome: Clock is in
@@ -669,6 +670,7 @@ mod tests {
         assert!(tabs.iter().any(|t| matches!(t, Tab::Spacer(_))));
     }
 
+    // difference: ui/no-panelresizehandle
     #[test]
     fn side_columns_keep_their_panel_minimums() {
         let mut state = DockState::new(vec![Tab::Panel("Library".into())]);

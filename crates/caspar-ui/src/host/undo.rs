@@ -323,6 +323,7 @@ mod tests {
         assert_eq!(action_text("Redo", Some("Edit Logo")), "Redo Edit Logo");
     }
 
+    // difference: ui/edit-undo-redo-rundown-copy-paste
     #[test]
     fn the_menu_follows_the_stack() {
         let mut shell = Shell::new(Config::schema_defaults(), false);
@@ -474,6 +475,7 @@ mod tests {
         assert_eq!(layer_of(&hosted, "Opening titles"), 20);
     }
 
+    // difference: ui/edit-undo-redo-rundown-copy-paste
     /// Opening the Edit menu records the gesture in progress, so the Undo it
     /// offers is that edit.
     #[test]
