@@ -1057,6 +1057,7 @@ mod tests {
         }
     }
 
+    // difference: panel-settings/layout-editor-keyboard-moves
     #[test]
     fn the_editor_moves_the_focused_entry_from_the_keyboard() {
         let ctx = egui::Context::default();

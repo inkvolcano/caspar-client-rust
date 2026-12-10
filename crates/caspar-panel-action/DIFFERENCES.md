@@ -12,16 +12,16 @@ Differences:
 
 - `ActionList::handle(&AddActionItemEvent)` adds a tile. The original has no
   handler. Nothing calls it unless the shell wires it, so behaviour is the
-  same.
+  same. <!-- difference: panel-action/actionlist-handle-addactionitemevent-adds-tile-original -->
 - Labels are measured with egui's fonts. The layout rules are Qt's, but a
   label's width can differ by a pixel or so from Open Sans under Qt, which can
-  move a wrap point for labels wider than the 64 px minimum tile.
+  move a wrap point for labels wider than the 64 px minimum tile. <!-- difference: panel-action/labels-measured-egui-s-fonts-layout -->
 - Up/Down move to the tile in the row above/below whose centre is nearest.
   Qt's `QListView::moveCursor` uses a rectangle hit-test; the result is the
-  same for equal-width tiles but was not checked by the oracle for uneven ones.
+  same for equal-width tiles but was not checked by the oracle for uneven ones. <!-- difference: panel-action/up-down-move-tile-row-above -->
 - The vertical scroll bar is egui's. The wrap points still keep the theme's
   Qt scroll-bar width free (17 px Flat, 12 px Curve/Light), as Qt does, so
-  tiles wrap where they did in the original.
+  tiles wrap where they did in the original. <!-- difference: panel-action/vertical-scroll-bar-egui-s-wrap -->
 
 Stand-in to move at merge: `event::AddActionItemEvent` belongs in
 `caspar-core`'s `events` module.
