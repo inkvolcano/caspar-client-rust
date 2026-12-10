@@ -61,7 +61,9 @@ tokio-tungstenite 0.30 and the digest family to 0.11 together; `sha1_smol`
 the client (caspar-updater, caspar-sheets), and caspar-web used ring, so the
 client carried both. caspar-web now uses aws-lc-rs too (the workspace
 `rustls` entry). rustls itself deprecates its ring provider (no post-quantum
-key exchange). Do not turn ring back on in a client crate:
+key exchange). Building aws-lc-sys for Windows needs NASM on PATH (and
+CMake), as reqwest already did: install them, or set `AWS_LC_SYS_PREBUILT_NASM=1`
+to use the objects aws-lc-sys ships. Do not turn ring back on in a client crate:
 `cargo tree -p caspar-client --features release -i ring` must print nothing.
 
 **ureq 2 stays in caspar-push.** ureq 3 has only per-phase total timeouts,

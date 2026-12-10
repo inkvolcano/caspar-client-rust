@@ -63,13 +63,6 @@ concurrency:
 jobs:
   windows:
     runs-on: windows-2022
-    env:
-      # Size (item 370, docs/binary-size.md): one codegen unit and fat LTO
-      # make the client about 16 % smaller at about 5 more minutes of build.
-      # Set here and not in [profile.release], so the test and perf builds
-      # stay fast. Unwinding is untouched (panic = "unwind", docs/panics.md).
-      CARGO_PROFILE_RELEASE_LTO: fat
-      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable

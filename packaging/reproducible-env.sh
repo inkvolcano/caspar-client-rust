@@ -28,6 +28,12 @@
 #                             -oso_prefix on macOS.
 #   TZ, LC_ALL                UTC and C, for any tool that formats a date or
 #                             sorts by locale.
+#   CARGO_PROFILE_RELEASE_LTO, CARGO_PROFILE_RELEASE_CODEGEN_UNITS
+#                             fat and 1: the release size settings
+#                             (docs/binary-size.md). Here, so the packages and
+#                             check-reproducible.sh build the same thing; not
+#                             in [profile.release], which every test and perf
+#                             build uses. size.yml sets the same two.
 #
 # Run it from the checkout the build will use: the remapped folders are this
 # script's checkout and its environment.
@@ -106,3 +112,5 @@ case "$(uname -s)" in
 esac
 line TZ UTC
 line LC_ALL C
+line CARGO_PROFILE_RELEASE_LTO fat
+line CARGO_PROFILE_RELEASE_CODEGEN_UNITS 1

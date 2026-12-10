@@ -43,7 +43,8 @@ permissions:
 
 env:
   CARGO_INCREMENTAL: 0
-  # The release workflows' size settings, so this measures what ships.
+  # The release size settings, as packaging/reproducible-env.sh sets them for
+  # the release jobs and the reproducibility check: keep the two the same.
   CARGO_PROFILE_RELEASE_LTO: fat
   CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1"
 

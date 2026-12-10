@@ -56,15 +56,24 @@ table above has none of its own.
 
 * **Fat LTO and one codegen unit for release builds.** Set as
   `CARGO_PROFILE_RELEASE_LTO=fat` and `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1`
-  in the release jobs (`release-unix.yml`, `release-windows.yml`) and in
-  `size.yml`, not in `[profile.release]`: every test, perf, soak and latency
-  workflow also builds `--release`, and would all pay the longer link for
-  nothing. A local `cargo build --release` is therefore bigger than the
-  shipped binary; set the two variables to build what ships.
+  by `packaging/reproducible-env.sh`, which the release jobs
+  (`release-unix.yml`, `release-windows.yml`, `packaging/linux/build-release.sh`)
+  and the reproducibility check (`check-reproducible.sh`) all use, so the
+  check covers what ships. `size.yml` sets the same two. Not in
+  `[profile.release]`: every test, perf, soak and latency workflow also builds
+  `--release`, and would all pay the longer link for nothing. A local
+  `cargo build --release` is therefore bigger than the shipped binary; use
+  `eval "$(packaging/reproducible-env.sh --export)"` to build what ships.
 * **`panic = "unwind"` is unchanged.** The window catches a panel's panic and
   keeps playout running (docs/panics.md), which needs unwinding; LTO does not
   change that. The packaged LTO build was started under Xvfb (it ran until
   stopped, as the release smoke test checks).
+* **Crash reports still resolve.** A fat-LTO build made with
+  `reproducible-env.sh` and `symbols.sh` was made to panic (stripped binary,
+  libxkbcommon-x11 hidden), and `cargo xtask symbolicate` turned its frames
+  block into functions and lines with the symbols archive, down to
+  `caspar_ui::app::run` and `caspar_client::main`. LTO inlines more, so a
+  frame lists more "inlined into" lines; nothing is lost (2026-12-10).
 * **No `strip = true` in the profile.** The release jobs split the line tables
   into the symbol files (`packaging/symbols.sh`) before the packaging scripts
   strip the binary; stripping in the profile would leave nothing to split.
