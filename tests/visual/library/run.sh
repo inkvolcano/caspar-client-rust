@@ -27,7 +27,7 @@ export FIXTURE="$HERE/fixture.sql"
 export STYLESHEETS="$CLIENT/src/Widgets/Stylesheets"
 
 # name:state. Every state in every theme (work item 379), at 100 % and 250 %
-# (SCALES="1 2.5"; a 250 % shot is named <Theme>-250-<state>). THEMES and
+# (SCALES="1 2.5"; a 250 % shot is named <Theme>-25-<state>). THEMES and
 # STATES narrow the run.
 states=(${STATES:-tools audio images templates videos data presets filter filter-none device selected action-empty action-tiles})
 themes=(${THEMES:-Flat Curve Light})

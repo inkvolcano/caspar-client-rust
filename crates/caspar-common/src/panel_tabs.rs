@@ -108,18 +108,31 @@ impl Gradient {
     /// Fills `rect` a row at a time, each row the colour at its middle, as
     /// `QLinearGradient` paints over the widget's bounding box.
     pub fn paint(&self, painter: &egui::Painter, rect: Rect) {
+        self.paint_part(painter, rect, rect);
+    }
+
+    /// Fills the rows of `part` with the gradient laid over `over`: a widget
+    /// whose border covers some of its bounding box (a `QToolBox` page
+    /// button) still has its brush spread over the whole box.
+    pub fn paint_part(&self, painter: &egui::Painter, over: Rect, part: Rect) {
         if self.top == self.bottom {
-            painter.rect_filled(rect, 0.0, self.top);
+            painter.rect_filled(part, 0.0, self.top);
             return;
         }
-        let rows = rect.height().round().max(1.0) as usize;
+        let rows = over.height().round().max(1.0) as usize;
         let mut mesh = egui::Mesh::default();
         for row in 0..rows {
             let t = (row as f32 + 0.5) / rows as f32;
-            let y0 = rect.top() + row as f32;
-            let y1 = (y0 + 1.0).min(rect.bottom());
+            let y0 = over.top() + row as f32;
+            let y1 = (y0 + 1.0).min(over.bottom());
+            if y1 <= part.top() || y0 >= part.bottom() {
+                continue;
+            }
             mesh.add_colored_rect(
-                Rect::from_min_max(egui::pos2(rect.left(), y0), egui::pos2(rect.right(), y1)),
+                Rect::from_min_max(
+                    egui::pos2(part.left(), y0.max(part.top())),
+                    egui::pos2(part.right(), y1.min(part.bottom())),
+                ),
                 lerp(self.top, self.bottom, t),
             );
         }
@@ -441,7 +454,8 @@ impl TabBar<'_> {
         let line = Rect::from_min_size(
             egui::pos2(
                 bar.left(),
-                bar.top() + tab_h + if overlap { 0.0 } else { 1.0 } - if squeezed { 1.0 } else { 0.0 },
+                bar.top() + tab_h + if overlap { 0.0 } else { 1.0 }
+                    - if squeezed { 1.0 } else { 0.0 },
             ),
             Vec2::new(bar.width(), 1.0),
         );

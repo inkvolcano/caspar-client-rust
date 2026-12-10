@@ -27,6 +27,8 @@ images!(
     "Add",
     "AddHover",
     "AnchorSmall",
+    "ArrowDown",
+    "ArrowRight",
     "Attention",
     "AudioSmall",
     "BlendModeSmall",
