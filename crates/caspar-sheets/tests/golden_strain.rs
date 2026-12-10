@@ -36,13 +36,23 @@ pub fn scrub(text: &str) -> String {
 
 #[test]
 fn strain_is_counted_and_reported_as_the_original_does() {
+    replay_strain("strain");
+}
+
+/// Random cases from `oracle/sheets/gen_cases.py` (item 176).
+#[test]
+fn strain_is_counted_and_reported_as_the_original_does_on_random_cases() {
+    replay_strain("random/strain");
+}
+
+fn replay_strain(mode: &str) {
     let settings = MemorySettings::new();
     let mut projects = Vec::new();
     let mut state = ResolverState::new();
     let mut out = String::new();
     let now = 1_765_000_000_000i64;
 
-    for line in cases("strain") {
+    for line in cases(mode) {
         let a: Vec<&str> = line.split('|').collect();
         out += &format!("case {}\n", shows(&line));
         let registry = SheetsProjectRegistry::with_projects(projects.clone());
@@ -108,5 +118,5 @@ fn strain_is_counted_and_reported_as_the_original_does() {
             other => panic!("unknown case {other}"),
         }
     }
-    assert_golden("strain", &out);
+    assert_golden(mode, &out);
 }
