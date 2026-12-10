@@ -80,6 +80,21 @@ Each step is one or more reviewable pull requests.
 - Where the original would index past the end of a malformed server reply
   (for example a `THUMBNAIL LIST` line with no size), the port skips the line
   instead of crashing.
+- GPI box (`caspar-gpi`): when a box that has already reported its port
+  counts goes away, the original sets an already-fulfilled promise, the IO
+  thread throws `promise_already_satisfied` and the client terminates. The
+  port keeps the known counts and reconnects.
+- GPI box: a read or write error in the half second between opening the port
+  and the first keep-alive check leaves the original's writer marked busy for
+  good, so the box never connects until the client restarts. The port closes
+  the port and retries.
+- GPI box: `gpo_switch` never stores its state, so `get()`, `toggle()` and the
+  level re-sent on reconnect read an uninitialised member. The port keeps the
+  state. (`GpiDevice` uses only pulse outputs, so the client never hit this.)
+- GPI box: on Unix the serial port is opened exclusively (the `serialport`
+  crate sets `TIOCEXCL`), so a second program cannot open it at the same
+  time. Port counts are `async` and wait up to the same one second instead of
+  blocking the caller.
 
 ## Working in parallel
 
