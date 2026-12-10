@@ -9,6 +9,12 @@ description = "CasparCG Client, the application entry (src/Shell)"
 name = "caspar-client"
 path = "src/main.rs"
 
+[features]
+default = []
+# See caspar-ui: template previews in the system web view, and sound.
+webview = ["caspar-ui/webview"]
+audio-out = ["caspar-ui/audio-out"]
+
 [dependencies]
 caspar-log = { path = "../caspar-log" }
 caspar-ui = { path = "../caspar-ui" }

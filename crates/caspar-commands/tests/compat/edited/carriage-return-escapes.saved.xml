@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<items>
+    <allowremotetriggering>false</allowremotetriggering>
+    <item>
+        <type>CUSTOMCOMMAND</type>
+        <devicename></devicename>
+        <label>kept
+both</label>
+        <name></name>
+        <channel>1</channel>
+        <videolayer>10</videolayer>
+        <delay>0</delay>
+        <duration>0</duration>
+        <allowgpi>false</allowgpi>
+        <allowremotetriggering>false</allowremotetriggering>
+        <remotetriggerid></remotetriggerid>
+        <storyid></storyid>
+        <triggerbank>0</triggerbank>
+        <stopCommand></stopCommand>
+        <playCommand>ab	c</playCommand>
+        <loadCommand></loadCommand>
+        <pauseCommand></pauseCommand>
+        <nextCommand></nextCommand>
+        <updateCommand></updateCommand>
+        <invokeCommand></invokeCommand>
+        <previewCommand></previewCommand>
+        <clearCommand></clearCommand>
+        <clearVideolayerCommand></clearVideolayerCommand>
+        <clearChannelCommand></clearChannelCommand>
+        <triggeronnext>false</triggeronnext>
+        <color>Transparent</color>
+    </item>
+</items>

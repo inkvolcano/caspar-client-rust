@@ -7,8 +7,8 @@
 //! returns the answer once, when there is one. Dropping the capture is the
 //! original's "the Inspector moved on": nothing more happens.
 
-use crate::deps::reference_capture_rules::{self as rules, Plan, Route, Setting, Situation};
-use crate::deps::{reference_image, NdiEvent, NdiReceiver, NdiReceiverOptions, Services};
+use crate::services::reference_capture_rules::{self as rules, Plan, Route, Setting, Situation};
+use crate::services::{reference_image, NdiEvent, NdiReceiver, NdiReceiverOptions, Services};
 use std::path::{Path, PathBuf};
 
 const NDI_DISCOVERY_MS: i64 = 4000;
@@ -397,9 +397,9 @@ impl ReferenceCapture {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::mock::Mocks;
-    use crate::deps::{NdiRuntime, Settings};
     use crate::media::Frame;
+    use crate::services::mock::Mocks;
+    use crate::services::{NdiRuntime, Settings};
     use std::sync::Arc;
 
     fn with_server(media_path: &str) -> Mocks {
