@@ -28,6 +28,17 @@ pixels yet), or given as `x,y`. The picture is the screen from the window's
 corner, so a menu that leaves the window (the C++ ≡ menus of the right-hand
 column do) is in it.
 
+## Pictures
+
+C++ on the left, Rust on the right, cropped around each open menu.
+
+- Menu bar (File; Rundown; Help > Bug Report): ![](menus/Flat-menu-bar.png)
+- Right-click menus (rundown row; row > Colorize Item; Library tree): ![](menus/Flat-right-click.png)
+- Panel ≡ menus (rundown; Activity; Library > Size Mode): ![](menus/Flat-panel-menus.png)
+- Curve (Rundown menu, rundown row, rundown ≡): ![](menus/Curve.png)
+- Light (same three; the C++ CMake build loads no Light stylesheet, known
+  issue 51, so its Light menus are unstyled Fusion): ![](menus/Light.png)
+
 ## What the C++ menus do, measured
 
 Qt 6.4 with the client's stylesheets (`QMenu`, `QMenu::item`,
@@ -75,7 +86,8 @@ the menu). Fixed.
   standard Undo, Redo, Cut, Copy, Paste, Delete, Select All menu (scene
   `Flat-field`). egui keeps a field's text outside the widget, so a menu
   added from the window cannot tell which entries are enabled; it needs a
-  shared text field widget that every panel uses. Left for a follow-up item.
+  shared text field widget that every panel uses; the thread making text
+  fields behave like `QLineEdit` owns it and can draw it with `menu::Item`.
 - **A menu stays inside the window** (`common/menus-stay-inside-the-window`
   in `crates/caspar-common/DIFFERENCES.md`): Qt's ≡ menus in the right-hand
   column open past the window's edge, egui's flip to the left of the button.
