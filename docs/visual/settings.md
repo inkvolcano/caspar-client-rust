@@ -88,13 +88,13 @@ are left as they are.
 
 ## Not visual: values that come from services not merged yet
 
-On `main` when this was captured, the Settings dialog's misc and relay
-services were still the recording stand-ins (items 116 and 112, PRs #129 and
-#134). So these differ until those merge, and are not layout problems:
-"Keep this machine awake" is off (the original reads `KeepAwake` as on unless
-`false`), Live Stream > Try is empty (stream presets), and Templates > GitHub
-API shows a value where the original shows the placeholder. Capture again
-after they merge.
+When this was captured, the Settings dialog's misc services were still the
+recording stand-in (item 116, PR #129), so "Keep this machine awake" shows
+off (the original reads `KeepAwake` as on unless `false`) and Live Stream >
+Try is empty (stream presets) until it merges. These are values, not layout.
+Templates > GitHub API showed a value where the original shows its
+placeholder before the relay service (item 112, PR #134) merged; capture
+again to check it now that it has.
 
 ## Results (after the fixes)
 
