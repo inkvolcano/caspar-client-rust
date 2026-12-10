@@ -1,12 +1,14 @@
 //! A [`Layout`] as an `egui_dock` tree.
 //!
-//! Qt lays a column out with fixed heights, stretch factors and spacers;
-//! `egui_dock` only has binary splits with a fraction each and no empty space.
-//! So the column is first turned into weights ([`plan`]): fixed panels weigh
-//! their height, expanding panels share what is left of a reference height, and
-//! when nothing expands, the spare height a Qt spacer would have kept goes to
-//! the panel above the spacer instead. Then the n-way splits are folded into
-//! binary ones ([`to_dock_state`]).
+//! Qt lays a side column out with a QVBoxLayout: fixed heights, size hints,
+//! stretch factors and spacers; `egui_dock` only has binary splits with a
+//! fraction each and no empty space. So each column is laid out as Qt would
+//! ([`box_layout`], a port of `qGeomCalc`, on the C++ panels' size hints
+//! from [`qt_hints`]), the spare height a Qt spacer would have kept going to
+//! the panel above it, and the n-way splits are folded into binary ones
+//! ([`to_dock_state`]). [`ColumnFit`] lays each column out again whenever
+//! its height changes, as Qt does on a resize, so fixed panels keep their
+//! height and only the expanding ones grow.
 
 use eframe::egui;
 use std::collections::BTreeMap;
@@ -74,19 +76,114 @@ pub enum Plan {
     },
 }
 
-/// A panel that neither has a height nor expands keeps its own size hint in
-/// Qt. These are those sizes, tab header included, for the panels whose
-/// registry entry has no default height.
+/// What a panel's C++ widget tells its column's QVBoxLayout, in pixels:
+/// `sizeHint`, `minimumSizeHint` and the minimum height its `.ui` sets
+/// (0 for none). Measured from the C++ client under Xvfb (Qt 6.4, Fusion,
+/// the default 12 px font, `tools/layout-probe/`), the panel's own header
+/// row included. The dock tab above each Rust panel is extra and not in
+/// these ([`ColumnFit`] adds it).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct QtHints {
+    /// `sizeHint().height()`.
+    pub hint: f32,
+    /// `minimumSizeHint().height()`.
+    pub min_hint: f32,
+    /// `minimumHeight()` from the widget's `.ui`, before the layout sets any.
+    pub own_min: f32,
+}
+
+/// [`QtHints`] of panel `id`; an unknown panel gets [`NATURAL_HEIGHT`].
+pub fn qt_hints(id: &str) -> QtHints {
+    let (hint, min_hint, own_min) = match id {
+        "AudioLevels" => (27.0, 27.0, 0.0),
+        "Preview" => (27.0, 27.0, 0.0),
+        "Library" => (443.0, 351.0, 0.0),
+        "Duration" => (144.0, 140.0, 190.0),
+        "StatusBar" => (20.0, 20.0, 0.0),
+        "Clock" => (96.0, 96.0, 0.0),
+        "ServerStatus" => (80.0, 80.0, 0.0),
+        "Activity" => (63.0, 63.0, 0.0),
+        "TriggerBanks" => (54.0, 54.0, 0.0),
+        "Live" => (44.0, 44.0, 0.0),
+        "NDI" => (95.0, 95.0, 0.0),
+        "Performance" => (105.0, 105.0, 0.0),
+        "HttpLog" => (219.0, 129.0, 0.0),
+        "Sheets" => (248.0, 156.0, 0.0),
+        "Shotbox" => (88.0, 73.0, 0.0),
+        "Inspector" => (218.0, 126.0, 0.0),
+        "SimpleInspector" => (303.0, 213.0, 0.0),
+        _ => (NATURAL_HEIGHT, NATURAL_HEIGHT, 0.0),
+    };
+    QtHints {
+        hint,
+        min_hint,
+        own_min,
+    }
+}
+
+/// The size of a panel no measurement covers.
 const NATURAL_HEIGHT: f32 = 150.0;
 
-fn natural_height(id: &str) -> f32 {
-    match id {
-        "StatusBar" => 50.0,
-        "Duration" => 70.0,
-        "TriggerBanks" => 110.0,
-        "ServerStatus" => 120.0,
-        _ => NATURAL_HEIGHT,
+/// How much taller a Rust dock leaf is than the C++ panel it shows.
+///
+/// A C++ panel's height includes its own header row ([`CPP_HEADER`], the
+/// `QTabWidget` bar or title row). A Rust leaf has the dock's tab bar and
+/// the tab body's margins; panels whose title is the dock tab
+/// ([`header_in_tab_bar`]) draw no header of their own, the others still
+/// draw one inside the body.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Chrome {
+    /// The dock's tab bar height.
+    pub tab_bar: f32,
+    /// The tab body's inner margin, top and bottom together.
+    pub body_margin: f32,
+}
+
+impl Chrome {
+    /// The theme's at the default font: a 21 px tab bar, 4 px margins.
+    pub const DEFAULT: Chrome = Chrome {
+        tab_bar: 21.0,
+        body_margin: 8.0,
+    };
+
+    /// What panel `id`'s leaf has on top of the C++ panel's height.
+    pub fn over(&self, id: &str) -> f32 {
+        // A leaf of a panel without a title tab (`NO_TITLE_TAB`) has no
+        // tab bar (`hide_title_tabs`).
+        let tab_bar = if NO_TITLE_TAB.contains(&id) {
+            0.0
+        } else {
+            self.tab_bar
+        };
+        let own = tab_bar + self.body_margin;
+        if header_in_tab_bar(id) {
+            own - CPP_HEADER
+        } else {
+            own
+        }
     }
+}
+
+/// The header row of a C++ panel (`PanelHelper` title row, `QTabWidget`
+/// bar), part of its height: the Clock's 93 is this and its digits.
+pub const CPP_HEADER: f32 = 25.0;
+
+/// The panels whose title is the dock tab, with their ≡ in its corner
+/// (`caspar_panel_status::style::panel_header` under `in_tab`, and
+/// [`tab_bar_corner`]), so no header row of their own. Add a panel here
+/// when it moves its header into the tab bar.
+pub fn header_in_tab_bar(id: &str) -> bool {
+    matches!(
+        id,
+        "Clock" | "ServerStatus" | "Activity" | "HttpLog" | "Performance" | "Library"
+    )
+}
+
+/// What a panel that neither has a height nor expands keeps in Qt: its
+/// `smartSizeHint`, the size hint raised to the widget's own minimum.
+fn natural_height(id: &str) -> f32 {
+    let q = qt_hints(id);
+    q.hint.max(q.own_min)
 }
 
 fn slot_height(slot: &PanelSlot) -> Option<f32> {
@@ -104,52 +201,497 @@ fn slot_height(slot: &PanelSlot) -> Option<f32> {
     Some(h.max(slot.min_height.unwrap_or(0) as f32))
 }
 
-/// Weights of one column of panels, `reference` pixels tall.
-fn stack(items: &[ColumnItem], reference: f32, spacer: &mut usize) -> Plan {
-    let mut parts: Vec<(Option<f32>, Tab)> = Vec::new();
-    // Index of the panel each spacer's height goes to.
-    let mut stretch_owner: Option<usize> = None;
+/// One item of a Qt box layout, as `qGeomCalc` sees it (vertical sizes).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BoxItem {
+    /// `minimumSize`: never smaller.
+    pub min: f32,
+    /// `smartSizeHint`: what the item asks for.
+    pub hint: f32,
+    /// `maximumSize`: never taller.
+    pub max: f32,
+    /// The stretch factor it was added with.
+    pub stretch: u32,
+    /// Its size policy has the expand flag (a spacer from `addStretch`).
+    pub expansive: bool,
+    /// An empty item (a spacer): no spacing next to it.
+    pub empty: bool,
+}
+
+impl BoxItem {
+    /// A panel with a fixed height (`setFixedHeight`).
+    pub fn fixed(height: f32) -> Self {
+        Self {
+            min: height,
+            hint: height,
+            max: height,
+            stretch: 0,
+            expansive: false,
+            empty: false,
+        }
+    }
+
+    /// A panel added with stretch 0 and a preferred policy: its size hint.
+    pub fn preferred(hint: f32, min: f32) -> Self {
+        Self {
+            min: min.min(hint),
+            hint,
+            max: f32::INFINITY,
+            stretch: 0,
+            expansive: false,
+            empty: false,
+        }
+    }
+
+    /// An expanding panel: `setMinimumHeight(0)`, preferred policy, stretch 1.
+    pub fn stretching(hint: f32, min: f32) -> Self {
+        Self {
+            stretch: 1,
+            ..Self::preferred(hint, min)
+        }
+    }
+
+    /// `addStretch()`: an empty, expanding spacer with stretch 0.
+    pub fn spacer() -> Self {
+        Self {
+            min: 0.0,
+            hint: 0.0,
+            max: f32::INFINITY,
+            stretch: 0,
+            expansive: true,
+            empty: true,
+        }
+    }
+}
+
+/// The QVBoxLayout spacing of a side column (`buildSideColumn`): 5 on macOS,
+/// 4 elsewhere.
+pub const COLUMN_SPACING: f32 = if cfg!(target_os = "macos") { 5.0 } else { 4.0 };
+
+/// The heights a Qt box layout gives `items` in `space` pixels, `spacing`
+/// between neighbouring non-empty items: `qGeomCalc` from
+/// `qlayoutengine.cpp`, in pixels rounded the way it rounds them. Fixed
+/// panels keep their height, stretch-0 panels their size hint, and the
+/// stretching panels share the rest by stretch, each never below its own
+/// size hint while the space allows: an Inspector that asks for more than
+/// half keeps what it asks for and the Activity panel next to it gets the
+/// remainder. With too little room every item gives up the same amount
+/// below its hint, down to its minimum.
+pub fn box_layout(items: &[BoxItem], space: f32, spacing: f32) -> Vec<f32> {
+    let count = items.len();
+    let mut size = vec![0.0f32; count];
+    let mut done = vec![false; count];
+    let mut c_hint = 0.0f32;
+    let mut c_min = 0.0f32;
+    let mut sum_stretch: u32 = 0;
+    let mut sum_spacing = 0.0f32;
+    let mut want_grow = false;
+    let mut all_empty_nonstretch = true;
+    let mut seen_non_empty = false;
     for item in items {
-        match item {
-            ColumnItem::Panel(slot) => parts.push((slot_height(slot), Tab::Panel(slot.id.clone()))),
-            ColumnItem::Stretch => {
-                if stretch_owner.is_none() {
-                    // The panel above, or the first one below when it is on top.
-                    stretch_owner = Some(parts.len().saturating_sub(1));
+        c_hint += item.hint;
+        c_min += item.min;
+        sum_stretch += item.stretch;
+        if !item.empty {
+            if seen_non_empty {
+                sum_spacing += spacing;
+            }
+            seen_non_empty = true;
+        }
+        want_grow = want_grow || item.expansive || item.stretch > 0;
+        all_empty_nonstretch = all_empty_nonstretch && !want_grow && item.empty;
+    }
+    let space = space.round();
+    if space < c_min + sum_spacing {
+        // Below every minimum: each item gets its share of the minimums.
+        let available = (space - sum_spacing).max(0.0);
+        let mut fp = 0.0f64;
+        for (i, item) in items.iter().enumerate() {
+            fp += if c_min > 0.0 {
+                f64::from(available) * f64::from(item.min) / f64::from(c_min)
+            } else {
+                0.0
+            };
+            let w = fp.round();
+            size[i] = w as f32;
+            fp -= w;
+        }
+        return size;
+    }
+    if space < c_hint + sum_spacing {
+        // Between the minimums and the hints: take the same from each.
+        let mut n = count;
+        let mut overdraft = c_hint - (space - sum_spacing);
+        for (i, item) in items.iter().enumerate() {
+            if item.min >= item.hint {
+                size[i] = item.hint;
+                done[i] = true;
+                n -= 1;
+            }
+        }
+        let mut finished = n == 0;
+        while !finished {
+            finished = true;
+            let mut fp = 0.0f64;
+            for (i, item) in items.iter().enumerate() {
+                if done[i] {
+                    continue;
+                }
+                fp += f64::from(overdraft) / n as f64;
+                let w = fp.round();
+                size[i] = item.hint - w as f32;
+                fp -= w;
+                if size[i] < item.min {
+                    done[i] = true;
+                    size[i] = item.min;
+                    finished = false;
+                    overdraft -= item.hint - item.min;
+                    n -= 1;
+                    break;
                 }
             }
         }
+        return size;
     }
-    if parts.is_empty() {
+    // Room to spare.
+    let mut n = count;
+    let mut space_left = space - sum_spacing;
+    for (i, item) in items.iter().enumerate() {
+        if item.max <= item.hint
+            || (want_grow && !item.expansive && item.stretch == 0)
+            || (!all_empty_nonstretch && item.empty && !item.expansive && item.stretch == 0)
+        {
+            size[i] = item.hint;
+            done[i] = true;
+            space_left -= item.hint;
+            sum_stretch -= item.stretch;
+            n -= 1;
+        }
+    }
+    loop {
+        if n == 0 {
+            break;
+        }
+        let mut surplus = 0.0f32;
+        let mut deficit = 0.0f32;
+        let mut fp = 0.0f64;
+        for (i, item) in items.iter().enumerate() {
+            if done[i] {
+                continue;
+            }
+            fp += if sum_stretch > 0 {
+                f64::from(space_left) * f64::from(item.stretch) / f64::from(sum_stretch)
+            } else {
+                f64::from(space_left) / n as f64
+            };
+            let w = fp.round();
+            size[i] = w as f32;
+            fp -= w;
+            if size[i] < item.hint {
+                deficit += item.hint - size[i];
+            }
+            if size[i] > item.max {
+                surplus += size[i] - item.max;
+            }
+        }
+        if deficit > 0.0 && surplus <= deficit {
+            for (i, item) in items.iter().enumerate() {
+                if !done[i] && size[i] < item.hint {
+                    size[i] = item.hint;
+                    done[i] = true;
+                    space_left -= item.hint;
+                    sum_stretch -= item.stretch;
+                    n -= 1;
+                }
+            }
+        }
+        if surplus > 0.0 && surplus >= deficit {
+            for (i, item) in items.iter().enumerate() {
+                if !done[i] && size[i] > item.max {
+                    size[i] = item.max;
+                    done[i] = true;
+                    space_left -= item.max;
+                    sum_stretch -= item.stretch;
+                    n -= 1;
+                }
+            }
+        }
+        if surplus == deficit {
+            break;
+        }
+    }
+    size
+}
+
+fn slot_item(slot: &PanelSlot) -> BoxItem {
+    let min = slot.min_height.unwrap_or(0) as f32;
+    let floor = |item: BoxItem| BoxItem {
+        min: item.min.max(min),
+        hint: item.hint.max(min),
+        max: item.max.max(min),
+        ..item
+    };
+    if slot.expands {
+        // setMinimumHeight(0): the .ui minimum is gone, the size hints stay.
+        let q = qt_hints(&slot.id);
+        return floor(BoxItem::stretching(q.hint, q.min_hint));
+    }
+    match slot.height {
+        Some(h) => floor(BoxItem::fixed(h as f32)),
+        None => {
+            let d = panel_registry::default_height(&slot.id);
+            if d > 0 {
+                floor(BoxItem::fixed(d as f32))
+            } else {
+                let q = qt_hints(&slot.id);
+                floor(BoxItem::preferred(
+                    natural_height(&slot.id),
+                    q.min_hint.max(q.own_min),
+                ))
+            }
+        }
+    }
+}
+
+/// One side column (or one sub-column of a spanned group) as its QVBoxLayout
+/// sees it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ColumnBoxes {
+    /// The layout items, top to bottom, spacers included.
+    pub items: Vec<BoxItem>,
+    /// Each item's panel (index into `tabs`), `None` for a spacer.
+    owners: Vec<Option<usize>>,
+    /// The panels, top to bottom.
+    pub tabs: Vec<Tab>,
+}
+
+impl ColumnBoxes {
+    fn new(items: &[ColumnItem]) -> Self {
+        let mut column = Self {
+            items: Vec::new(),
+            owners: Vec::new(),
+            tabs: Vec::new(),
+        };
+        for item in items {
+            match item {
+                ColumnItem::Panel(slot) => {
+                    column.items.push(slot_item(slot));
+                    column.owners.push(Some(column.tabs.len()));
+                    column.tabs.push(Tab::Panel(slot.id.clone()));
+                }
+                ColumnItem::Stretch => {
+                    column.items.push(BoxItem::spacer());
+                    column.owners.push(None);
+                }
+            }
+        }
+        column
+    }
+
+    /// Each panel's height in a column `height` pixels tall with `spacing`
+    /// between panels. The Qt layout runs on what is left after each
+    /// leaf's [`Chrome`], which each panel then gets on top. egui_dock
+    /// leaves no empty space, so what a spacer holds goes to the panel
+    /// above it, or the first one below when it is on top.
+    pub fn heights(&self, height: f32, spacing: f32, chrome: Chrome) -> Vec<f32> {
+        let mut heights: Vec<f32> = self
+            .tabs
+            .iter()
+            .map(|t| match t {
+                Tab::Panel(id) => chrome.over(id),
+                _ => chrome.tab_bar + chrome.body_margin,
+            })
+            .collect();
+        let space = height - heights.iter().sum::<f32>();
+        let sizes = box_layout(&self.items, space.max(0.0), spacing);
+        let mut last_panel: Option<usize> = None;
+        let mut pending = 0.0f32;
+        for (size, owner) in sizes.iter().zip(&self.owners) {
+            match owner {
+                Some(i) => {
+                    heights[*i] += size + pending;
+                    pending = 0.0;
+                    last_panel = Some(*i);
+                }
+                None => match last_panel {
+                    Some(i) => heights[i] += size,
+                    None => pending += size,
+                },
+            }
+        }
+        heights
+    }
+}
+
+/// Weights of one column of panels, `reference` pixels tall: the heights
+/// the column's QVBoxLayout gives its panels ([`box_layout`]).
+fn stack(items: &[ColumnItem], reference: f32, spacer: &mut usize) -> Plan {
+    let column = ColumnBoxes::new(items);
+    if column.tabs.is_empty() {
         *spacer += 1;
         return Plan::Leaf(Tab::Spacer(*spacer));
     }
-    let fixed: f32 = parts.iter().filter_map(|(h, _)| *h).sum();
-    let spare = (reference - fixed).max(0.0);
-    let expanding = parts.iter().filter(|(h, _)| h.is_none()).count();
-    let mut weights: Vec<f32> = parts.iter().map(|(h, _)| h.unwrap_or(0.0)).collect();
-    if expanding > 0 {
-        let share = (spare / expanding as f32).max(NATURAL_HEIGHT);
-        for (w, (h, _)) in weights.iter_mut().zip(&parts) {
-            if h.is_none() {
-                *w = share;
-            }
-        }
-    } else if let Some(owner) = stretch_owner {
-        weights[owner] += spare;
+    if column.tabs.len() == 1 {
+        return Plan::Leaf(column.tabs[0].clone());
     }
-    let tabs: Vec<Tab> = parts.into_iter().map(|(_, t)| t).collect();
-    if tabs.len() == 1 {
-        return Plan::Leaf(tabs.into_iter().next().unwrap_or(Tab::Spacer(0)));
-    }
+    let heights = column.heights(reference, COLUMN_SPACING, Chrome::DEFAULT);
     Plan::Split {
         horizontal: false,
-        parts: weights
+        parts: heights
             .into_iter()
-            .zip(tabs)
+            .zip(column.tabs)
             .map(|(w, t)| (w.max(1.0), Plan::Leaf(t)))
             .collect(),
     }
+}
+
+/// Every column of panels in `layout` with more than one panel.
+pub fn columns(layout: &Layout) -> Vec<ColumnBoxes> {
+    let mut out = Vec::new();
+    for column in &layout.columns {
+        match &column.content {
+            ColumnContent::Side { items } => out.push(ColumnBoxes::new(items)),
+            ColumnContent::Compound { rows } => {
+                for row in rows {
+                    if let CompoundRow::Segment { columns, .. } = row {
+                        out.extend(columns.iter().map(|c| ColumnBoxes::new(c)));
+                    }
+                }
+            }
+            ColumnContent::Main { .. } | ColumnContent::Empty => {}
+        }
+    }
+    out.retain(|c| c.tabs.len() > 1);
+    out
+}
+
+/// Keeps every column of panels laid out as its QVBoxLayout would: fixed
+/// panels at their height, the others at their size hint, expanding panels
+/// sharing the rest ([`box_layout`]). Qt does this on every resize; here a
+/// column is fitted again whenever its height changes (window resized,
+/// layout rebuilt), so a separator dragged by hand stays where it was put
+/// until then. A column whose panels were moved apart by dragging tabs is
+/// left alone.
+#[derive(Default, Debug)]
+pub struct ColumnFit {
+    columns: Vec<(ColumnBoxes, Option<f32>)>,
+}
+
+/// Whether panel `id`'s C++ widget changes its size hint with what it
+/// shows, so its column lays out again: the Server Status grows a row per
+/// server and a grid of channel locks. Its Rust panel reports what it drew
+/// ([`ColumnFit::set_content_height`]).
+pub fn sizes_to_content(id: &str) -> bool {
+    id == "ServerStatus"
+}
+
+impl ColumnFit {
+    /// The size hint of panel `id` is now `height` (what its body drew,
+    /// margins included), as `updateGeometry` tells a Qt layout. Only a
+    /// panel that keeps its size hint takes it (not a fixed or an
+    /// expanding one); its column is fitted again when it changed.
+    pub fn set_content_height(&mut self, id: &str, height: f32) {
+        let tab = Tab::Panel(id.to_string());
+        for (column, fitted) in &mut self.columns {
+            let Some(index) = column.tabs.iter().position(|t| *t == tab) else {
+                continue;
+            };
+            let Some(item) = column
+                .owners
+                .iter()
+                .position(|o| *o == Some(index))
+                .map(|i| &mut column.items[i])
+            else {
+                continue;
+            };
+            if item.stretch != 0 || item.max.is_finite() {
+                continue;
+            }
+            let height = height.round();
+            if (item.hint - height).abs() >= 1.0 {
+                item.hint = height;
+                item.min = height;
+                *fitted = None;
+            }
+        }
+    }
+
+    /// For the columns of `layout`, none fitted yet.
+    pub fn new(layout: &Layout) -> Self {
+        Self {
+            columns: columns(layout).into_iter().map(|c| (c, None)).collect(),
+        }
+    }
+
+    /// Call after the dock is drawn (the split rects are then known).
+    /// `separator` is the dock's separator width.
+    pub fn apply(&mut self, state: &mut DockState<Tab>, separator: f32, chrome: Chrome) {
+        let tree = state.main_surface_mut();
+        for (column, fitted) in &mut self.columns {
+            let Some(chain) = chain(tree, &column.tabs) else {
+                continue;
+            };
+            let Node::Vertical(top) = &tree[chain[0]] else {
+                continue;
+            };
+            let rect = top.rect();
+            let height = rect.height();
+            if !(height.is_finite() && height > 0.0) {
+                continue;
+            }
+            if fitted.is_some_and(|f| (f - height).abs() < 0.5) {
+                continue;
+            }
+            *fitted = Some(height);
+            let heights = column.heights(height, separator, chrome);
+            let mut y = rect.min.y;
+            for (node, h) in chain.iter().zip(&heights) {
+                let Node::Vertical(split) = &mut tree[*node] else {
+                    break;
+                };
+                let node_height = rect.max.y - y;
+                if node_height <= 0.0 {
+                    break;
+                }
+                let fraction = (h + separator * 0.5) / node_height;
+                split.fraction = fraction.clamp(0.0, 1.0);
+                y += h + separator;
+            }
+        }
+    }
+}
+
+/// The vertical splits that stack `tabs` top to bottom as [`to_dock_state`]
+/// builds them (each split's top child is a leaf holding the next tab, the
+/// last split's bottom child the last tab), top first; `None` when the
+/// dock no longer has them that way.
+fn chain(tree: &egui_dock::Tree<Tab>, tabs: &[Tab]) -> Option<Vec<NodeIndex>> {
+    let holds = |node: NodeIndex, tab: &Tab| {
+        node.0 < tree.len() && matches!(&tree[node], Node::Leaf(leaf) if leaf.tabs().contains(tab))
+    };
+    let first = (0..tree.len())
+        .map(NodeIndex)
+        .find(|&n| holds(n, &tabs[0]))?;
+    let mut node = first.parent()?;
+    if node.left() != first {
+        return None;
+    }
+    let mut out = Vec::new();
+    for (i, tab) in tabs.iter().enumerate().take(tabs.len() - 1) {
+        if !matches!(tree[node], Node::Vertical(_)) || !holds(node.left(), tab) {
+            return None;
+        }
+        out.push(node);
+        let next = node.right();
+        if i + 2 == tabs.len() {
+            return holds(next, &tabs[i + 1]).then_some(out);
+        }
+        if next.0 >= tree.len() {
+            return None;
+        }
+        node = next;
+    }
+    None
 }
 
 fn compound(rows: &[CompoundRow], reference: f32, spacer: &mut usize) -> Plan {
@@ -464,57 +1006,6 @@ pub fn hide_title_tabs(state: &mut DockState<Tab>) {
     }
 }
 
-/// egui_dock's default floor for each side of a split (`SeparatorStyle::extra`),
-/// which every layout has been tuned against.
-pub const SPLIT_FLOOR: f32 = 175.0;
-
-/// The floor beside a panel in [`NO_TITLE_TAB`]: the Status Bar's collapsed
-/// row with the tab body's margins. The dock style's `separator.extra`.
-pub const FIXED_PANEL_FLOOR: f32 = 20.0;
-
-/// Keeps each side of every split at least [`SPLIT_FLOOR`] px, as egui_dock
-/// does with its default style, except a side that is a leaf holding only a
-/// [`NO_TITLE_TAB`] panel, which [`HeightFit`] sizes. Call after the dock is
-/// drawn, before [`HeightFit::apply`].
-pub fn enforce_split_floor(state: &mut DockState<Tab>) {
-    let tree = state.main_surface_mut();
-    let fixed = |tree: &egui_dock::Tree<Tab>, n: NodeIndex| {
-        n.0 < tree.len()
-            && matches!(&tree[n], Node::Leaf(leaf)
-                if matches!(leaf.tabs(), [Tab::Panel(p)] if NO_TITLE_TAB.contains(&p.as_str())))
-    };
-    for index in 0..tree.len() {
-        let node = NodeIndex(index);
-        let (left_fixed, right_fixed) = (fixed(tree, node.left()), fixed(tree, node.right()));
-        let (split, range) = match &mut tree[node] {
-            Node::Vertical(split) => {
-                let h = split.rect().height();
-                (split, h)
-            }
-            Node::Horizontal(split) => {
-                let w = split.rect().width();
-                (split, w)
-            }
-            _ => continue,
-        };
-        if !(range.is_finite() && range > 0.0) {
-            continue;
-        }
-        let floor = |is_fixed: bool| {
-            (if is_fixed {
-                FIXED_PANEL_FLOOR
-            } else {
-                SPLIT_FLOOR
-            } / range)
-                .min(1.0)
-        };
-        let min = floor(left_fixed);
-        let max = 1.0 - floor(right_fixed);
-        let (min, max) = (min.min(max), max.max(min));
-        split.fraction = split.fraction.clamp(min, max);
-    }
-}
-
 /// A panel with a fixed vertical size policy, as Qt lays it out: exactly as
 /// tall as its size hint, growing and shrinking with its content. The Status
 /// Bar is 20 px collapsed and grows while its history is open, and the panel
@@ -675,8 +1166,10 @@ mod tests {
         else {
             panic!()
         };
-        assert_eq!(column[0].0, 58.0);
-        assert_eq!(column[1].0, 842.0);
+        // Each panel has the dock's tab bar over what Qt gives it.
+        let clock = 58.0 + Chrome::DEFAULT.over("Clock");
+        assert_eq!(column[0].0, clock);
+        assert_eq!(column[1].0, 900.0 - clock - COLUMN_SPACING);
     }
 
     #[test]
@@ -694,8 +1187,9 @@ mod tests {
         let Plan::Split { parts: column, .. } = &parts[1].1 else {
             panic!()
         };
-        assert_eq!(column[0].0, 58.0);
-        assert_eq!(column[1].0, 900.0 - 58.0);
+        let clock = 58.0 + Chrome::DEFAULT.over("Clock");
+        assert_eq!(column[0].0, clock);
+        assert_eq!(column[1].0, 900.0 - clock - COLUMN_SPACING);
     }
 
     #[test]
@@ -876,28 +1370,194 @@ mod tests {
         assert_eq!(hidden(&state), [false, false]);
     }
 
-    #[test]
-    fn the_floor_is_kept_everywhere_but_beside_the_status_bar() {
-        // Library over the Status Bar, 1000 px: the bar may be 20 px.
-        let mut state = library_over_status_bar(100.0);
-        if let Node::Vertical(split) = &mut state.main_surface_mut()[NodeIndex::root()] {
-            split.fraction = 0.99;
+    /// The C++ client's right column at its default size under Xvfb (a
+    /// 1460x950 window, 920 px column), measured by `tools/layout-probe/`:
+    /// Clock 93, Server Status 80, Activity 237, Trigger Banks 54, Http Log
+    /// 200, Inspector 236.
+    const CPP_RIGHT_COLUMN: [(&str, f32); 6] = [
+        ("Clock", 93.0),
+        ("ServerStatus", 80.0),
+        ("Activity", 237.0),
+        ("TriggerBanks", 54.0),
+        ("HttpLog", 200.0),
+        ("Inspector", 236.0),
+    ];
+
+    fn default_right_column() -> ColumnBoxes {
+        struct WithClock;
+        impl PanelSource for WithClock {
+            fn exists(&self, id: &str) -> bool {
+                panel_registry::contains(id)
+            }
+            fn fixed_height(&self, id: &str) -> i32 {
+                if id == "Clock" {
+                    93
+                } else {
+                    0
+                }
+            }
         }
-        enforce_split_floor(&mut state);
-        assert!((root_fraction(&state) - 0.98).abs() < 1e-6);
-        // Two ordinary panels: neither under 175 px, as egui_dock had it.
-        let mut state = DockState::new(vec![Tab::Panel("Library".into())]);
+        let layout = layout::build(&Config::schema_defaults(), &WithClock, 1080);
+        let mut columns = columns(&layout);
+        assert_eq!(columns.len(), 2, "both side columns");
+        columns.remove(1)
+    }
+
+    #[test]
+    fn the_right_column_gets_the_heights_the_cpp_client_gives_it() {
+        let column = default_right_column();
+        let tabs: Vec<Tab> = CPP_RIGHT_COLUMN
+            .iter()
+            .map(|(id, _)| Tab::Panel((*id).into()))
+            .collect();
+        assert_eq!(column.tabs, tabs);
+        let cpp: Vec<f32> = CPP_RIGHT_COLUMN.iter().map(|(_, h)| *h).collect();
+        assert_eq!(cpp_heights(&column, 920.0), cpp);
+    }
+
+    /// What `column` gives each panel in C++ terms (leaf minus [`Chrome`])
+    /// when the C++ column would be `height` tall.
+    fn cpp_heights(column: &ColumnBoxes, height: f32) -> Vec<f32> {
+        let chrome = Chrome::DEFAULT;
+        let over: Vec<f32> = column
+            .tabs
+            .iter()
+            .map(|t| match t {
+                Tab::Panel(id) => chrome.over(id),
+                _ => unreachable!(),
+            })
+            .collect();
+        let leaves = column.heights(height + over.iter().sum::<f32>(), COLUMN_SPACING, chrome);
+        leaves.iter().zip(&over).map(|(h, o)| h - o).collect()
+    }
+
+    #[test]
+    fn a_panel_with_its_own_header_row_gets_room_for_it() {
+        let chrome = Chrome::DEFAULT;
+        // Title in the tab: the tab bar and margins stand in for the C++
+        // header row.
+        assert_eq!(chrome.over("Clock"), 21.0 + 8.0 - CPP_HEADER);
+        // Still a header row of its own under the tab.
+        assert_eq!(chrome.over("Inspector"), 21.0 + 8.0);
+    }
+
+    #[test]
+    fn an_expanding_panel_keeps_its_size_hint_before_sharing() {
+        let items = [
+            BoxItem::stretching(300.0, 100.0),
+            BoxItem::stretching(50.0, 50.0),
+            BoxItem::spacer(),
+        ];
+        // Room for both hints: an even share would give 200 each, but the
+        // first asks for 300, keeps it, and the other gets the rest.
+        assert_eq!(box_layout(&items, 400.0, 0.0), [300.0, 100.0, 0.0]);
+        // Plenty of room: even shares, the spacer gets nothing.
+        assert_eq!(box_layout(&items, 1000.0, 0.0), [500.0, 500.0, 0.0]);
+        // Short of the hints: each gives up the same, down to its minimum.
+        assert_eq!(box_layout(&items, 250.0, 0.0), [200.0, 50.0, 0.0]);
+    }
+
+    #[test]
+    fn without_a_stretching_panel_the_spacer_takes_the_rest() {
+        let items = [
+            BoxItem::fixed(100.0),
+            BoxItem::preferred(80.0, 80.0),
+            BoxItem::spacer(),
+        ];
+        assert_eq!(box_layout(&items, 500.0, 4.0), [100.0, 80.0, 316.0]);
+    }
+
+    #[test]
+    fn the_column_is_fitted_when_its_height_changes_and_left_alone_otherwise() {
+        let column = default_right_column();
+        let tabs = column.tabs.clone();
+        let mut state = DockState::new(vec![tabs[0].clone()]);
+        let mut node = NodeIndex::root();
+        for tab in &tabs[1..] {
+            let [_, new] =
+                state
+                    .main_surface_mut()
+                    .split(node, Split::Below, 0.5, Node::leaf(tab.clone()));
+            node = new;
+        }
+        let set_top = |state: &mut DockState<Tab>, height: f32| {
+            state.main_surface_mut()[NodeIndex::root()].set_rect(
+                eframe::egui::Rect::from_min_size(
+                    eframe::egui::Pos2::ZERO,
+                    eframe::egui::vec2(267.0, height),
+                ),
+            );
+        };
+        let top_fraction = |state: &DockState<Tab>| match &state.main_surface()[NodeIndex::root()] {
+            Node::Vertical(split) => split.fraction,
+            _ => unreachable!(),
+        };
+        let mut fit = ColumnFit {
+            columns: vec![(column, None)],
+        };
+        let chrome = Chrome::DEFAULT;
+        let height = 1000.0;
+        set_top(&mut state, height);
+        fit.apply(&mut state, 4.0, chrome);
+        // The Clock: 93 px, its tab bar and margins in place of its C++
+        // header, then half the separator.
+        let clock_leaf = 93.0 + chrome.over("Clock");
+        let clock = (clock_leaf + 2.0) / height;
+        assert!((top_fraction(&state) - clock).abs() < 1e-6);
+        // A separator dragged by hand stays while the height does.
+        if let Node::Vertical(split) = &mut state.main_surface_mut()[NodeIndex::root()] {
+            split.fraction = 0.3;
+        }
+        fit.apply(&mut state, 4.0, chrome);
+        assert_eq!(top_fraction(&state), 0.3);
+        // The window grows: fitted again, the Clock keeps its height.
+        set_top(&mut state, 1200.0);
+        fit.apply(&mut state, 4.0, chrome);
+        assert!((top_fraction(&state) - (clock_leaf + 2.0) / 1200.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_column_whose_panels_were_moved_apart_is_left_alone() {
+        let column = default_right_column();
+        let mut state = DockState::new(vec![Tab::Panel("Clock".into())]);
         state.main_surface_mut().split(
             NodeIndex::root(),
             Split::Below,
-            0.99,
-            Node::leaf(Tab::Panel("Clock".into())),
+            0.5,
+            Node::leaf(Tab::Panel("Inspector".into())),
         );
         state.main_surface_mut()[NodeIndex::root()].set_rect(eframe::egui::Rect::from_min_size(
             eframe::egui::Pos2::ZERO,
-            eframe::egui::vec2(300.0, 1000.0),
+            eframe::egui::vec2(267.0, 900.0),
         ));
-        enforce_split_floor(&mut state);
-        assert!((root_fraction(&state) - 0.825).abs() < 1e-6);
+        let mut fit = ColumnFit {
+            columns: vec![(column, None)],
+        };
+        fit.apply(&mut state, 4.0, Chrome::DEFAULT);
+        let Node::Vertical(split) = &state.main_surface()[NodeIndex::root()] else {
+            unreachable!()
+        };
+        assert_eq!(split.fraction, 0.5);
+    }
+
+    #[test]
+    fn the_server_status_grows_with_what_it_shows() {
+        let column = default_right_column();
+        let mut fit = ColumnFit {
+            columns: vec![(column, Some(1046.0))],
+        };
+        // A server row and the lock grid: 170 px instead of the empty 80.
+        fit.set_content_height("ServerStatus", 170.0);
+        let (column, fitted) = &fit.columns[0];
+        assert_eq!(*fitted, None, "laid out again");
+        let heights = cpp_heights(column, 920.0);
+        assert_eq!(heights[1], 170.0);
+        // The Activity panel gives up the room, the Inspector keeps its share.
+        assert_eq!(heights[2] + heights[5], 237.0 + 236.0 - 90.0);
+        // Fixed and expanding panels do not take a drawn height.
+        fit.columns[0].1 = Some(1046.0);
+        fit.set_content_height("HttpLog", 400.0);
+        fit.set_content_height("Inspector", 400.0);
+        assert_eq!(fit.columns[0].1, Some(1046.0));
     }
 }

@@ -459,11 +459,11 @@ impl Palette {
         dock.tab_bar.corner_radius = CornerRadius::ZERO;
         dock.tab_bar.height = tab_bar_height(style);
         dock.separator.width = 4.0;
-        // egui_dock keeps both sides of every split at least `extra` px on
-        // every frame. Its 175 px default is kept by `dock::enforce_split_floor`
-        // for every split but the one beside a panel with a fixed height (the
-        // Status Bar's 20 px row), so the dock's own floor is that row.
-        dock.separator.extra = crate::dock::FIXED_PANEL_FLOOR;
+        // egui_dock keeps both sides of every split at least `extra` tall
+        // (175 px by default), which evens out a column of short panels.
+        // A Qt column lets a panel be as short as its own size; here the
+        // floor is a panel showing just its tab bar.
+        dock.separator.extra = dock.tab_bar.height;
         dock.separator.color_idle = c(self.window);
         dock.separator.color_hovered = c(self.border);
         dock.separator.color_dragged = c(self.accent);
@@ -830,6 +830,21 @@ pub fn color(c: Rgba) -> Color32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_dock_split_lets_a_panel_be_as_short_as_its_tab_bar() {
+        // egui_dock's default floor (175 px each side of a split) evened out
+        // the side columns, hiding the Inspector's Label field.
+        for theme in Theme::ALL {
+            let dock = theme.palette().dock_style(&egui::Style::default());
+            assert_eq!(
+                dock.separator.extra,
+                dock.tab_bar.height,
+                "{}",
+                theme.name()
+            );
+        }
+    }
 
     #[test]
     fn theme_names_round_trip() {

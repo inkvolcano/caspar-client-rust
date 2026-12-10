@@ -119,9 +119,8 @@ they are listed rather than fixed here.
    the bottom of its column showing only ▴ (and the newest message), with
    no title tab, as `StatusBarWidget` (a fixed-height widget added straight
    to the column). Two things held it open before: egui_dock keeps both
-   sides of every split at least 175 px (`SeparatorStyle::extra`), and the
-   fit only ever grew the leaf. `dock::enforce_split_floor` keeps the
-   175 px floor everywhere except beside a `dock::NO_TITLE_TAB` leaf, and
+   sides of every split at least `SeparatorStyle::extra` px (175 by default;
+   one tab bar since #245's column fit), and the fit only ever grew the leaf.
    `dock::HeightFit` now sizes the Status Bar's leaf exactly, collapsed or
    open. Panel tabs also lost egui_dock's own context menu (Eject), which a
    Qt panel tab never had.
