@@ -615,6 +615,26 @@ fn arrow_keys_move_the_current_row() {
     assert_eq!(selected.len(), 3, "one change per row actually moved to");
 }
 
+#[test]
+fn home_and_end_move_the_current_row_to_the_ends() {
+    // QAbstractItemView::moveCursor's MoveHome/MoveEnd: the keyboard-only
+    // show (work item 358) walks the Tools list from Home.
+    use caspar_panel_library::panel::Move;
+    let mut panel = loaded();
+    panel.move_current(Page::Movie, Move::End);
+    assert_eq!(
+        panel.tree(Page::Movie).current(),
+        Some(0),
+        "no current row: the first"
+    );
+    panel.move_current(Page::Movie, Move::End);
+    let last = panel.tree(Page::Movie).current();
+    assert!(last.is_some_and(|r| r > 0));
+    assert_eq!(panel.tree(Page::Movie).selection(), [last.unwrap()]);
+    panel.move_current(Page::Movie, Move::Home);
+    assert_eq!(panel.tree(Page::Movie).current(), Some(0));
+}
+
 // difference: panel-library/click-tools-category-selects-inspector-empty
 #[test]
 fn a_tools_category_selects_an_empty_item_and_adds_one_with_no_type() {
