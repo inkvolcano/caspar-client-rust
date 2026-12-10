@@ -436,7 +436,9 @@ impl SettingsServices for CoreServices {
     }
 
     fn new_token(&mut self) -> String {
-        self.pending.new_token()
+        // Never the recording stand-in's fixed token: whoever knows a token
+        // can write into the template folder over the network.
+        caspar_ops::template_installer::new_token()
     }
 
     fn relay_enabled(&self) -> bool {
