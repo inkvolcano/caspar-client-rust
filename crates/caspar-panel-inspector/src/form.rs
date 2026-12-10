@@ -1229,12 +1229,15 @@ impl FormSection {
             }
             Row::Check { label, .. } => {
                 let st = &mut self.state[i];
-                let text = if self.spec.quirk == Quirk::Shell && *label == "Wait for it" {
-                    "hold the rundown until it exits"
+                if self.spec.quirk == Quirk::Shell && *label == "Wait for it" {
+                    let response = ui
+                        .add_enabled(st.enabled, egui::Checkbox::new(&mut st.on, "hold the rundown until it exits"))
+                        .on_hover_text("The client stops responding until the program exits or the timeout runs out.");
+                    crate::undo::probe(ui, &response);
+                    changed = response.changed();
                 } else {
-                    ""
-                };
-                changed = section::check(ui, &mut st.on, text, st.enabled);
+                    changed = section::check(ui, &mut st.on, "", st.enabled);
+                }
                 ui.label("");
             }
             Row::Ratio { .. } | Row::Scaled { .. } => {
@@ -1442,6 +1445,10 @@ impl Section for FormSection {
                     let label_enabled = self.state[i].enabled;
                     if output_warn && i == 0 {
                         ui.colored_label(FIREBRICK, row.label());
+                    } else if let Some(tip) = label_tip(self.spec.kind, row.label()) {
+                        ui.add_enabled(label_enabled, egui::Label::new(row.label()))
+                            .on_hover_text(tip)
+                            .on_disabled_hover_text(tip);
                     } else {
                         section::label(ui, row.label(), label_enabled);
                     }
@@ -1453,9 +1460,39 @@ impl Section for FormSection {
     }
 }
 
+/// The tooltip a field label carries in the .ui file, where it has one.
+pub fn label_tip(kind: ItemKind, label: &str) -> Option<&'static str> {
+    match (kind, label) {
+        (ItemKind::Movie, "Seek") => Some("Start playback at this frame"),
+        (ItemKind::Movie, "Length") => {
+            Some("Stop playback at this frame relative to the seek frame")
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn movie_seek_and_length_labels_carry_their_tooltips() {
+        let specs = specs();
+        let movie = specs.iter().find(|s| s.kind == ItemKind::Movie).unwrap();
+        let tips: Vec<_> = movie
+            .rows
+            .iter()
+            .filter_map(|r| label_tip(movie.kind, r.label()))
+            .collect();
+        assert_eq!(
+            tips,
+            [
+                "Start playback at this frame",
+                "Stop playback at this frame relative to the seek frame"
+            ]
+        );
+    }
 
     #[test]
     fn every_form_kind_is_unique() {

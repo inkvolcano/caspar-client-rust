@@ -53,3 +53,29 @@ different, and why.
   after a backslash (`C:\\replaced`) turns into a carriage return or a newline.
   None of the paths it uses begin with those letters, so it never failed. The
   oracle's `updater_scripts.py` unescapes left to right instead.
+- **The update source is set when the client is compiled**
+  (`CASPAR_UPDATE_SOURCE`, comma-separated, the first is the one asked). The
+  original has `inkvolcano/casparcg-builds` written into
+  `ClientRelease::allowedSources()`. Unset, the port uses the same repository.
+  It is still never a setting: the release workflows set it to the repository
+  they publish to, so a Rust build checks where its own releases go. The oracle
+  cases compare against the original's list whatever the build was given.
+
+## End to end
+
+`tests/end_to_end.rs` (no test harness) runs Check for Updates, Download, the
+SHA256 check, Install and Restart and Put Back Previous Build against a GitHub
+releases API on a real socket (`tests/common/release_server.rs`: the rules of
+tools/mock-github.php, plus the release routes and the redirect to a CDN that
+refuses a forwarded token). On Windows it updates a C++ client installation,
+while it is open, to a Rust build and puts the C++ build back; the
+release-windows workflow runs it against the package it has just built
+(`CASPAR_E2E_PACKAGE`, `CASPAR_E2E_VERSION`). Found on the way:
+
+- A Rust build published under the C++ client's last number (2.3.1 build 321)
+  is "Up to date" to a venue on that build and is never offered. The first Rust
+  release for C++ venues needs a higher `DEV_BUILD_ID`.
+- Installing over a C++ installation leaves the C++ build's Qt DLLs and
+  `platforms\` beside the Rust exe (the script adds and overwrites, it never
+  deletes, as in the original). The Rust client does not load them, and Put
+  Back needs nothing from them.

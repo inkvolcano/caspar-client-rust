@@ -62,3 +62,10 @@ pub mod watch_folder_rules;
 pub mod xml;
 
 mod xml_stream;
+
+/// Qt's number formatting with Qt's rounding (an exact tie goes away from
+/// zero). Kept as a path for existing callers; it is `qtcompat`'s now, so new
+/// code calls `qtcompat::fmt_f` / `fmt_g` directly.
+pub mod qt_number {
+    pub use qtcompat::{fmt_f, fmt_g, fmt_g_precision};
+}

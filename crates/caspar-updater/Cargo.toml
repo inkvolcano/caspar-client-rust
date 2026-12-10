@@ -51,3 +51,8 @@ tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "time", "
 [[example]]
 name = "updater"
 required-features = ["ui"]
+
+# Its own main: the test binary is also the client the Windows case updates.
+[[test]]
+name = "end_to_end"
+harness = false

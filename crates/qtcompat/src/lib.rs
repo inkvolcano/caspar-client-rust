@@ -16,6 +16,9 @@ use std::cmp::Ordering;
 
 pub mod color;
 pub mod file_info;
+pub mod ip;
+#[cfg(feature = "net")]
+pub mod net;
 pub mod percent;
 pub mod qchar;
 mod qchar_tables;
@@ -27,18 +30,18 @@ pub mod utf8;
 pub use string::Utf16Key;
 pub use utf8::{from_utf8, Utf8Decoder};
 
-/// `QString::arg(double)` and `QString::number(double)` with their defaults:
-/// `%g` with six significant digits.
+/// `QString::arg(double)` with its defaults: `%g` with six significant digits.
 ///
 /// Qt 6 hands this to its own double-to-string conversion, which follows printf
-/// `%g` except that an exact tie rounds away from zero (Rust's `format!` and
-/// glibc round it to even) and a negative zero is written as `0`.
+/// `%g` except that a negative zero is written as `0`.
 pub fn fmt_g(value: f64) -> String {
     fmt_g_precision(value, 6)
 }
 
-/// `QString::number(value, 'g', precision)`: `%g` with the given number of
-/// significant digits, an exact tie rounded away from zero.
+/// `%g` with the given number of significant digits, as
+/// `QString::number(d, 'g', precision)` writes it: an exact tie rounded away
+/// from zero (Rust's `format!` rounds it to even: 12345.25 is "12345.2" there
+/// and "12345.3" in Qt), negative zero written as "0".
 pub fn fmt_g_precision(value: f64, precision: usize) -> String {
     if value.is_nan() {
         return "nan".to_string();
@@ -82,47 +85,6 @@ pub fn fmt_g_precision(value: f64, precision: usize) -> String {
     }
 }
 
-/// `QString::arg(double, 0, 'f', decimals)` and `QString::number(value, 'f',
-/// decimals)`: fixed notation, the exact binary value rounded with a tie away
-/// from zero (`0.25` to one decimal is `0.3`; `0.15`, a hair under in binary,
-/// is `0.1`). A negative number keeps its sign when it rounds to zero (`-0.04`
-/// is `-0.0`); negative zero itself is written without one.
-pub fn fmt_f(value: f64, decimals: usize) -> String {
-    if !value.is_finite() {
-        return fmt_g(value);
-    }
-    let sign = if value < 0.0 { "-" } else { "" };
-    let (digits, point) = if value == 0.0 {
-        (Vec::new(), 0)
-    } else {
-        let (digits, point) = exact_decimal(value);
-        round_digits(&digits, point, point + decimals as i32)
-    };
-    // Lay the digits out around the point, padding with zeros either side.
-    let at = |i: i32| -> char {
-        if i >= 0 && (i as usize) < digits.len() {
-            digits[i as usize] as char
-        } else {
-            '0'
-        }
-    };
-    let mut out = String::from(sign);
-    if point <= 0 {
-        out.push('0');
-    } else {
-        for i in 0..point {
-            out.push(at(i));
-        }
-    }
-    if decimals > 0 {
-        out.push('.');
-        for i in 0..decimals as i32 {
-            out.push(at(point + i));
-        }
-    }
-    out
-}
-
 /// The exact decimal expansion of a finite, non-zero `|d|`: its significant
 /// digits and where the point goes (`value = 0.DIGITS x 10^point`).
 fn exact_decimal(d: f64) -> (Vec<u8>, i32) {
@@ -138,7 +100,7 @@ fn exact_decimal(d: f64) -> (Vec<u8>, i32) {
 }
 
 /// Keeps the first `keep` digits, rounding half away from zero as Qt's
-/// double-to-string conversion does.
+/// double-to-string conversion does on an exact tie.
 fn round_digits(digits: &[u8], point: i32, keep: i32) -> (Vec<u8>, i32) {
     if keep < 0 {
         return (Vec::new(), point);
@@ -167,6 +129,46 @@ fn round_digits(digits: &[u8], point: i32, keep: i32) -> (Vec<u8>, i32) {
         }
     }
     (kept, point)
+}
+
+/// `QString::arg(double, 0, 'f', decimals)`: fixed notation, rounded.
+///
+/// An exact tie rounds away from zero, a negative number keeps its sign even
+/// when it rounds to zero (`-0.04` is "-0.0"), and negative zero is written
+/// without one. Infinity and NaN are written as `%g` writes them.
+pub fn fmt_f(value: f64, decimals: usize) -> String {
+    if !value.is_finite() {
+        return fmt_g(value);
+    }
+    let sign = if value < 0.0 { "-" } else { "" };
+    let (digits, point) = if value == 0.0 {
+        (Vec::new(), 0)
+    } else {
+        let (digits, point) = exact_decimal(value);
+        round_digits(&digits, point, point + decimals as i32)
+    };
+    let at = |i: i32| -> char {
+        if i >= 0 && (i as usize) < digits.len() {
+            digits[i as usize] as char
+        } else {
+            '0'
+        }
+    };
+    let mut out = String::from(sign);
+    if point <= 0 {
+        out.push('0');
+    } else {
+        for i in 0..point {
+            out.push(at(i));
+        }
+    }
+    if decimals > 0 {
+        out.push('.');
+        for i in 0..decimals as i32 {
+            out.push(at(point + i));
+        }
+    }
+    out
 }
 
 /// `qChecksum(data)` with Qt's default, `Qt::ChecksumIso3309`: CRC-16/X-25.

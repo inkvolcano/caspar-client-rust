@@ -29,6 +29,9 @@ env:
   # Dry runs on a pull request get a version that sorts below every release.
   VERSION: ${{ inputs.version || 'v0.0.0-0' }}
   CARGO_TERM_COLOR: always
+  # Where the build's Check for Updates looks (ClientRelease::allowedSources,
+  # fixed at compile time): the repository the release is published to.
+  CASPAR_UPDATE_SOURCE: ${{ vars.RELEASE_REPO || github.repository }}
 
 jobs:
   linux:

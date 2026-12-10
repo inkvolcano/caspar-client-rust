@@ -1,7 +1,8 @@
 //! `PushJob` and the small rules around it from `src/Push/PushWindow.cpp`.
 
-use crate::deps::{git_blob_sha, sha1_hex, template_root};
 use crate::target::PushTarget;
+use caspar_common::git_blob_sha::git_blob_sha_of as git_blob_sha;
+use caspar_common::template_root;
 use std::cmp::Ordering;
 use std::path::Path;
 
@@ -75,13 +76,18 @@ pub fn human_bytes(bytes: u64) -> String {
     if bytes >= 1024 * 1024 {
         return format!(
             "{} MB",
-            qtcompat::fmt_f(bytes as f64 / (1024.0 * 1024.0), 1)
+            caspar_common::qt_number::fmt_f(bytes as f64 / (1024.0 * 1024.0), 1)
         );
     }
     if bytes >= 1024 {
         return format!("{} KB", bytes / 1024);
     }
     format!("{bytes} B")
+}
+
+/// Plain sha1 as lowercase hex, `QCryptographicHash::hash(..., Sha1).toHex()`.
+pub fn sha1_hex(content: &[u8]) -> String {
+    sha1_smol::Sha1::from(content).digest().to_string()
 }
 
 /// Ordered as a `QMap<QString, ...>` orders its keys.
@@ -199,6 +205,9 @@ mod tests {
         assert_eq!(human_bytes(1024 * 1024 - 1), "1023 KB");
         assert_eq!(human_bytes(1024 * 1024), "1.0 MB");
         assert_eq!(human_bytes(1_572_864), "1.5 MB");
+        // An exact tie: Qt rounds it away from zero, Rust's `{:.1}` to even.
+        assert_eq!(human_bytes(1_310_720), "1.3 MB");
+        assert_eq!(human_bytes(3_407_872), "3.3 MB");
     }
 
     #[test]
