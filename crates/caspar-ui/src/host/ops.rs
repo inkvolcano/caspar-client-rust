@@ -24,9 +24,8 @@
 //! Compact View.
 //!
 //! Items the operations fire (a Simple Mode key, a Shotbox row, a time
-//! trigger) are queued as [`OpsPlayout`] for the playout wiring to take with
-//! [`OpsHost::take_playout`]; the rundown's own playout engine does not run
-//! in the shell yet.
+//! trigger) are queued as [`OpsPlayout`]; `HostedPanels::ops_playout` takes
+//! them with [`OpsHost::take_playout`] and plays them.
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
@@ -219,9 +218,9 @@ impl Sheets for NoSheets {
 // The rundown
 // ---------------------------------------------------------------------------
 
-/// What the rundown row does not hold yet (`BasicCommand` has no template
-/// data, custom commands, watch settings or Simple Mode properties): kept
-/// beside the row by its id until the commands port is joined on.
+/// The last [`ItemData`] read for each row, by its id. What caspar-ops
+/// changes is written back to the row's command; this keeps what the
+/// command does not carry.
 pub type Extras = HashMap<u64, ItemData>;
 
 fn kind_of(type_name: &str) -> CommandKind {

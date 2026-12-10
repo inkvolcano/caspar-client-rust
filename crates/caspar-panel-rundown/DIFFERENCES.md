@@ -10,11 +10,13 @@ why.
   The images come across with the shell's resources (caspar-ui); `type_glyph`
   in `panel.rs` is the one place to swap. <!-- difference: panel-rundown/item-icons-glyphs -->
 - **Fonts.** The row texts are the original's, with its symbols (⏳ ⏱ ⧉ ⇥ 🔌
-  🔗). egui's built-in fonts lack several; the shell must load a font that has
-  them (the example loads DejaVu Sans where it is installed). <!-- difference: panel-rundown/fonts -->
+  🔗). egui's built-in fonts lack several; the window bundles fonts that have
+  them (caspar-ui `assets/fonts`), and the example loads DejaVu Sans where it
+  is installed. <!-- difference: panel-rundown/fonts -->
 - **The playing clip's time display** is a minimal stand-in for
-  `OscTimeWidget` (time text, progress bar, paused colour, loop mark), which is
-  item 18's to port in full. <!-- difference: panel-rundown/playing-clip-s-time-display -->
+  `OscTimeWidget` (time text, progress bar, paused colour, loop mark). Item 18
+  ported the whole widget as `caspar_panel_status::osc_time`; the row does not
+  draw with it yet. <!-- difference: panel-rundown/playing-clip-s-time-display -->
 - **Reference image hover** decodes the stored data URI and shows it with
   `egui::Image`, which needs the app to install egui's image loaders
   (`egui_extras::install_image_loaders`). The original's tooltip is HTML; here
@@ -25,12 +27,11 @@ why.
   difference: the missing-media tooltip now carries `MediaCheck::explain`'s
   full text ("\"clip\" was not found." and which sources were checked)
   instead of the scanner's own short line. <!-- difference: panel-rundown/channel-colours-colorize-menu-row-sizes -->
-- **Stand-ins** remain in `src/qt.rs` for Qt behaviour that
-  belongs in `qtcompat`: `QColor::fromHslF` and `name()`, `qRound`, and
-  `QString::arg(double, 0, 'f', n)`. `qtcompat::fmt_f` rounds ties to even
-  where Qt rounds them away from zero (0.25 at one decimal: Rust "0.2", Qt
-  "0.3"); the oracle caught it in `humanReadableDuration`. `qtcompat` should
-  take the fix. <!-- difference: panel-rundown/stand-ins -->
+- **No Qt stand-ins left.** `QColor::fromHslF` and `name()`, `qRound` and
+  `QString::arg(double, 0, 'f', n)` come from `qtcompat`, whose `fmt_f` now
+  rounds ties away from zero as Qt does (0.25 at one decimal is "0.3"; the
+  oracle caught it in `humanReadableDuration`). `src/qt.rs` keeps only the
+  rundown's own reading of style-sheet colours. <!-- difference: panel-rundown/stand-ins -->
 
 ## Layout
 

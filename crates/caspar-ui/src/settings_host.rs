@@ -56,7 +56,7 @@ pub struct DbBackend {
 }
 
 impl DbBackend {
-    /// A backend over `database`, with layout preset writes refused.
+    /// A backend over `database`.
     pub fn new(database: Arc<caspar_db::Database>) -> Self {
         Self { database }
     }

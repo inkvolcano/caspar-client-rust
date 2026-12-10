@@ -339,11 +339,12 @@ Without a window, `caspar_onair::OnAir` does the same on tokio's clock, and
 (`crates/caspar-e2e`, on `Rundown<caspar_commands::Command>`, the client's
 real rows) and the soak test drive those.
 
-One gap to know about: the shell's rundown panel still holds a single
-`Rundown<BasicCommand>` (`rundown_vm.rs`; see `crates/caspar-ui/DIFFERENCES.md`),
-and `caspar-rundown-tabs` and `caspar-rundown-io` are not yet dependencies of
-`caspar-ui`. Until they are joined on, the shell plays one rundown tab, and
-`caspar-onair`'s `PlayoutSource` impl for `BasicCommand` is what it plays.
+The window's rundown panel holds a `caspar_rundown_tabs::Workspace` of
+`Rundown<caspar_commands::Command>` tabs (`rundown_vm.rs`), with files through
+`caspar-rundown-io` (`host/rundown_file.rs`). Each tab has its own
+`OnAirHost`, which plays the real rows through `caspar-onair`'s
+`PlayoutSource` impl for `Command`; a gateway into another tab goes to the
+workspace, which executes it there (`HostedPanels::played`).
 
 ## How to port the next thing
 

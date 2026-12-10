@@ -216,28 +216,25 @@ What to know when you go back:
 The parts below are ported and tested on their own but were not yet joined to
 the window. Until each is, do not use the Rust client for a show that needs it.
 
-- **Playing from the rundown.** Play, Stop, Load, Pause, Next, Update, Invoke,
+- ~~**Playing from the rundown.** Play, Stop, Load, Pause, Next, Update, Invoke,
   Preview, Clear, Play Now and Panic, with their hotkeys, GPI and OSC triggers.
   Rows fired by Simple Mode, the Shotbox and time triggers are logged but not
-  sent. (Work item 100.)
+  sent. (Work item 100.)~~ Joined.
 - ~~**File menu.** New, Open, Open Recent, Save, Save As, Reload and Close,
   auto-save and the crash recovery prompt.~~ Joined.
 - ~~**Rundown tabs and split view.** Several rundowns in tabs, the split
   view, copy and paste between rundowns, presets and gateways.~~ Joined.
   Each tab plays its own items, as in the C++ client.
-- **Inspector.** Item properties cannot be edited in the window yet. (Item 102.)
-- **Live, Preview, audio meters and loudness.** (Item 103.)
-- **Server configuration** from Server Status says "not ported yet". (Item 104.)
+- ~~**Inspector.** Item properties cannot be edited in the window yet. (Item 102.)~~ Joined.
+- ~~**Live, Preview, audio meters and loudness.** (Item 103.)~~ Joined.
+- ~~**Server configuration** from Server Status says "not ported yet". (Item 104.)~~ Joined.
 - **Watch folders** are not polled.
 - **Stored data dragged onto the Inspector's template data** is not taken
   yet; double click it in the Library, or drop it on the selected template
   row in the rundown, instead.
-- **Layout presets** can be used but not saved from Settings.
-- **Server Status** process control and release checks are empty. (The sheet
-  cache and relay rows work.)
-- Services still to be joined from Settings: GPI box and keep-awake.
-  (Template push, Push my changes..., the relay, Settings > Sheets, the web
-  server address and the Live Run Sheet check are joined.)
+- ~~**Layout presets** can be used but not saved from Settings.~~ Joined.
+- ~~**Server Status** process control and release checks are empty.~~ Joined.
+- ~~Services still to be joined from Settings: GPI box and keep-awake.~~ Joined.
 - **Install and Put Back on macOS and Linux** are by hand, as above.
 - Keypad Enter as a hotkey (see *Keyboard*), and HTTP cookies and non-Basic
   authentication (see *Network items*) are not planned for the first release.

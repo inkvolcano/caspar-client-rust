@@ -58,27 +58,13 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   that ambiguous. Changing it would change which of the two an operator gets. <!-- difference: ui/panic-double-esc-esc-does-nothing -->
 - In split view, holding Left or Right switches panes over and over (the
   double tap does not skip auto-repeat). <!-- difference: ui/split-view-holding-left-or-right -->
-- **The rundown's own playout keys, reference images and drops from the
-  Library** still say in the status bar that they wait for the part of the
-  client that does them (`rundown_vm.rs`). Tabs, split view, the clipboard,
-  presets and files are hosted: the model holds a
-  `caspar_rundown_tabs::Workspace` of rundowns whose rows are
-  `caspar_commands::Command`. <!-- difference: ui/rundown-s-own-playout-keys-reference -->
-- **The hosted rundown runs on `caspar_rundown::BasicCommand`** until the
-  real command types (caspar-commands) are joined on. Row colours, which the
-  original keeps on each command, are kept beside the rundown by item
-  (`rundown_vm.rs`). One rundown tab only for now; tabs, split view, file
-  I/O, reference images and drops from the Library say in the status bar
-  that they wait for their port instead of doing nothing. <!-- difference: ui/hosted-rundown-runs-caspar-rundown-basiccommand -->
-- **The Inspector edits what `BasicCommand` carries** while the hosted
-  rundown runs on it: channel, layer, duration, GPI, disabled, bank, auto
-  play, loop, dropdown, note and the gateway fields. Other properties read
-  as unset and are not kept. The same host runs every property once the rows
-  hold caspar-commands' `Command` (`host/inspector.rs` implements `Inspected`
-  for both). The Inspector's Invoke and Update play on the rundown's current
-  row (`HostedPanels::ops_playout`). Stored data dropped on a template row
-  becomes one undo step ("Edit <item>"); the C++ `InspectorUndo` only sees
-  gestures in the Inspector, so there the drop is not undoable. A new target changes the row's name and media property but
+- **The Inspector edits the row's `caspar_commands::Command`**
+  (`host/inspector.rs` implements `Inspected` for it, and still for
+  `caspar_rundown::BasicCommand`). The Inspector's Invoke and Update play on
+  the rundown's current row (`HostedPanels::ops_playout`). Stored data
+  dropped on a template row becomes one undo step ("Edit <item>"); the C++
+  `InspectorUndo` only sees gestures in the Inspector, so there the drop is
+  not undoable. A new target changes the row's name and media property but
   not yet its duration or thumbnail (the Library lookup the row widgets do).
   Without a running client there is no event bus, so a Library selection
   does not reach the Inspector in that mode. <!-- difference: ui/inspector-edits-what-basiccommand-carries -->
@@ -94,20 +80,20 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   shell bundles a FreeSerif symbol subset and Noto Emoji (see
   `assets/fonts/README`); `tests/glyphs.rs` fails if a panel draws a
   character no font has. <!-- difference: ui/symbols-emoji-come-from-bundled-fonts -->
-- **Server Status's process control, sheet cache, relay and release checks
-  are empty** in the shell host until those services are wired in, and its
-  per-server listing refresh says so in the status bar. Connect, Disconnect
-  and the channel locks belong to the device manager when a database is open
-  (the lock border is redrawn from it each frame); without one the window
-  keeps them. <!-- difference: ui/server-status-s-process-control-sheet -->
+- **Server Status without a database.** With one, its process control,
+  sheet cache, relay, release checks and per-server listing refresh are the
+  running client's (`hosted.rs`), and Connect, Disconnect and the channel
+  locks belong to the device manager (the lock border is redrawn from it
+  each frame). Without one (the examples) the window keeps the locks, no
+  server is started or stopped, and the listing refresh does nothing. <!-- difference: ui/server-status-s-process-control-sheet -->
 ## Settings and the running client (`src/services.rs`, `src/settings_host.rs`)
 
 - **Settings is caspar-panel-settings' dialog on the real database.** `DbBackend` is its
   `SettingsBackend` over `caspar_db::Database`; `CoreServices` its `SettingsServices`, real
   for the event bus (status bar, library refresh, auto refresh, OSC output, layout, units, undo
-  limit) and Test Connection. Services whose crates have not merged (relay, template push,
-  updater, GPI box, keep-awake) answer from the settings crate's recording stand-in until they
-  land. <!-- difference: ui/settings-caspar-panel-settings-dialog-real -->
+  limit) and Test Connection. The relay, template push, updater, GPI box, keep-awake and the
+  rest are the real services in `src/settings_services/`; the settings crate's recording
+  stand-in is no longer used by the window. <!-- difference: ui/settings-caspar-panel-settings-dialog-real -->
 - **Sheets, the web server and the live run sheet are `caspar-sheets`** (`src/settings_services/sheets.rs`).
   One `SheetsServices` (registry, resolver, cache server, live run sheet) is made by `Services`
   and shared with the Sheets panel, as the original's singletons are, so a key or `local` flag
@@ -119,9 +105,6 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   Countdowns start from every `Execute`/`ExecutePlay` the on-air player acts on
   (`caspar_onair::Playout::take_executed` -> `note_executed`); the item is looked up by id in the
   open tabs, the first tab holding it wins. <!-- difference: ui/live-run-sheet-reads-copy-open -->
-- **Layout presets are not written from Settings yet.** Their JSON comes with caspar-common
-  batch C; the dialog's stand-in rules would put another format into a real database, so
-  `DbBackend` refuses those three writes until then (reading works). <!-- difference: ui/layout-presets-not-written-from-settings -->
 - **The window follows the database after OK.** The configuration is reread, the appearance
   reloaded and the layout rebuilt, where the original reloads its style sheet and layout. <!-- difference: ui/window-follows-database-after-ok -->
 - **File and folder pickers are the platform's** (rfd), with the original's titles and Qt
@@ -172,7 +155,7 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
 - **Settings > Start in fullscreen** is honoured as `loadConfiguration` does,
   besides `-f`. **File > Open Recent Rundown** reads the database's list each
   time it opens and **Clear Menu** deletes it there (`openRecentMenuHovered`,
-  `clearOpenRecent`); opening an entry still waits for the rundown file port. <!-- difference: ui/settings-start-fullscreen -->
+  `clearOpenRecent`); opening an entry opens the rundown (`host/rundown_file.rs`). <!-- difference: ui/settings-start-fullscreen -->
 
 ## Menu bar chrome (`src/theme/menu_chrome.rs`)
 
@@ -217,13 +200,13 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   one is open, as they do for a modal dialog, but the panels stay clickable.
   One Download window per server can be open at a time. <!-- difference: ui/help-windows-not-modal -->
 - **What's New reads the change list built into the binary**
-  (`docs/user/CHANGES.html`), as the original reads its Qt resource. It is not
-  shown on startup from here: `Help::whats_new_on_startup` is for the startup
-  sequence to call. <!-- difference: ui/what-s-new-reads-change-list -->
+  (`docs/user/CHANGES.html`), as the original reads its Qt resource. The window
+  calls `Help::whats_new_on_startup` ten seconds after it is up, as
+  `MainWindow` does. <!-- difference: ui/what-s-new-reads-change-list -->
 - **The bug report's about.txt reads the client's facts from Settings**
   (preview, OGraf, relay, template push and master flags). The relay's last
-  poll says "never" until the relay runs in the shell, and the toolkit line
-  names egui instead of Qt. <!-- difference: ui/bug-report-s-about-txt-reads -->
+  poll is the shell's relay client's (empty before its first poll, as in the
+  original), and the toolkit line names egui instead of Qt. <!-- difference: ui/bug-report-s-about-txt-reads -->
 - **Server start and stop are offered only for the real client's servers.**
   Without a database (the examples), the Server Status panel gets no process
   control, so pretend servers never start anything on this machine. <!-- difference: ui/server-start-stop-offered-only-real -->
@@ -305,9 +288,6 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
 - **An HTTP item's reply is logged with the URL as Qt's `QUrl::toString`
   writes it** (`caspar_web`), as the original logs it; a client without a
   database (the examples) has no network runtime and sends nothing. <!-- difference: ui/http-item-s-reply-logged-url -->
-- **The Shotbox plays movies and stills only**: it keeps a copy of the row's
-  basic fields (`caspar_ops::host::ItemData`), not the whole command, so other
-  types report that they wait. Transitions of a Shotbox copy are the defaults. <!-- difference: ui/shotbox-plays-movies-stills-only -->
 - **One player per rundown tab**, as each `RundownTreeWidget` runs its own
   items' timers; a closed tab's timers stop with it. The Shotbox has a player
   of its own. <!-- difference: ui/one-player-per-rundown-tab -->
