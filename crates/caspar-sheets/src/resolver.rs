@@ -1073,6 +1073,25 @@ mod mutants_tests {
         assert_eq!(cache_service_url(&settings), "http://cache.example/sheets");
     }
 
+    #[test]
+    fn when_the_cache_says_it_wrote_a_copy() {
+        use reqwest::header::{HeaderMap, HeaderValue, LAST_MODIFIED};
+        let mut headers = HeaderMap::new();
+        assert_eq!(cached_at_of(&headers), None);
+        headers.insert(
+            LAST_MODIFIED,
+            HeaderValue::from_static("Tue, 01 Sep 2026 10:00:00 GMT"),
+        );
+        assert_eq!(cached_at_of(&headers), Some(1_788_256_800_000));
+        headers.insert(
+            "X-Sheet-Cached-At",
+            HeaderValue::from_static("2026-09-01T10:00:01.500Z"),
+        );
+        assert_eq!(cached_at_of(&headers), Some(1_788_256_801_500));
+        headers.insert("X-Sheet-Cached-At", HeaderValue::from_static("garbage"));
+        assert_eq!(cached_at_of(&headers), Some(1_788_256_800_000));
+    }
+
     fn project(id: &str) -> SheetsProject {
         SheetsProject {
             name: "SEVILLE".into(),
