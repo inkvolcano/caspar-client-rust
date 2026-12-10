@@ -430,6 +430,40 @@ mod tests {
         assert_eq!(keys, [(Key::C, ctrl), (Key::V, ctrl)]);
     }
 
+    /// Ctrl held at the start of the frame, released, then C pressed: eframe
+    /// sends a plain C key (no Copy), which stays a plain C; a Copy that came
+    /// before the release in the same frame keeps Ctrl.
+    #[test]
+    fn a_release_before_the_key_leaves_it_plain() {
+        let ctrl = Modifiers::COMMAND | Modifiers::CTRL;
+        let plain_c = egui::Event::Key {
+            key: Key::C,
+            physical_key: Some(Key::C),
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        };
+        let mut events = vec![
+            egui::Event::ModifiersChanged(Modifiers::NONE),
+            plain_c.clone(),
+        ];
+        clipboard_keys_on(&mut events, ctrl, false);
+        assert_eq!(
+            events,
+            [egui::Event::ModifiersChanged(Modifiers::NONE), plain_c]
+        );
+
+        let mut events = vec![
+            egui::Event::Copy,
+            egui::Event::ModifiersChanged(Modifiers::NONE),
+        ];
+        clipboard_keys_on(&mut events, ctrl, false);
+        assert!(matches!(
+            events[1],
+            egui::Event::Key { key: Key::C, modifiers, .. } if modifiers == ctrl
+        ));
+    }
+
     /// The Windows-only combinations come back as Insert and Delete.
     #[test]
     fn windows_insert_and_delete_combinations_stay_insert_and_delete() {

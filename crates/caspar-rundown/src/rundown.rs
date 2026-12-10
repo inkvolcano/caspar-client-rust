@@ -39,11 +39,15 @@ pub struct Rundown<C> {
     pub(crate) last_paste_count: usize,
 
     undo: UndoStack<Snapshot<C>>,
-    pending_before: Option<Snapshot<C>>,
+    pending_before: Option<(Snapshot<C>, Vec<u64>)>,
     pending_description: String,
     undo_depth: u32,
     restoring: bool,
-    edit_capture: Option<(String, Snapshot<C>)>,
+    edit_capture: Option<(String, Snapshot<C>, Vec<u64>)>,
+    /// Each row's identity across Undo/Redo (see [`UndoStep::before_keys`]),
+    /// given out when a snapshot is taken.
+    row_keys: std::collections::HashMap<ItemId, u64>,
+    next_row_key: u64,
 
     // Playout state: `RundownTreeWidget`'s members.
     pub(crate) queues: Vec<AutoPlayQueue>,
@@ -96,6 +100,8 @@ impl<C: RundownCommand> Rundown<C> {
             undo_depth: 0,
             restoring: false,
             edit_capture: None,
+            row_keys: std::collections::HashMap::new(),
+            next_row_key: 1,
             queues: Vec::new(),
             current_auto_play: None,
             auto_play_highlight: None,
@@ -455,7 +461,8 @@ impl<C: RundownCommand> Rundown<C> {
         self.undo_depth += 1;
         if self.undo_depth == 1 {
             self.pending_description = description.to_string();
-            self.pending_before = Some(self.tree.snapshot());
+            let keys = self.keys_now();
+            self.pending_before = Some((self.tree.snapshot(), keys));
         }
     }
 
@@ -467,14 +474,17 @@ impl<C: RundownCommand> Rundown<C> {
         }
         self.undo_depth -= 1;
         if self.undo_depth == 0 {
-            let before = self.pending_before.take().unwrap_or_default();
+            let (before, before_keys) = self.pending_before.take().unwrap_or_default();
             let description = std::mem::take(&mut self.pending_description);
             let after = self.tree.snapshot();
             if before != after {
+                let after_keys = self.keys_now();
                 self.undo.push(UndoStep {
                     description,
                     before,
                     after,
+                    before_keys,
+                    after_keys,
                 });
             }
         }
@@ -482,18 +492,47 @@ impl<C: RundownCommand> Rundown<C> {
 
     /// `pushSnapshotStep`: one step from a capture taken earlier to the
     /// rundown as it is now, if they differ. Ignored inside an open step.
+    /// The rows of `before` are taken to be the rows there are now when
+    /// there are as many (an edit in place); otherwise who they were is not
+    /// known.
     pub fn push_snapshot_step(&mut self, description: &str, before: Snapshot<C>) {
+        let keys = if count_rows(&before) == self.tree.len() {
+            self.keys_now()
+        } else {
+            Vec::new()
+        };
+        self.push_keyed_step(description, before, keys);
+    }
+
+    fn push_keyed_step(&mut self, description: &str, before: Snapshot<C>, before_keys: Vec<u64>) {
         if self.restoring || self.undo_depth > 0 {
             return;
         }
         let after = self.tree.snapshot();
         if before != after {
+            let after_keys = self.keys_now();
             self.undo.push(UndoStep {
                 description: description.to_string(),
                 before,
                 after,
+                before_keys,
+                after_keys,
             });
         }
+    }
+
+    /// The key of every row, in document order; rows without one get one.
+    fn keys_now(&mut self) -> Vec<u64> {
+        let mut keys = Vec::new();
+        for id in self.tree.all() {
+            let next = &mut self.next_row_key;
+            let key = *self.row_keys.entry(id).or_insert_with(|| {
+                *next += 1;
+                *next
+            });
+            keys.push(key);
+        }
+        keys
     }
 
     /// Starts capturing an Inspector edit (`InspectorUndo`): the rundown as
@@ -503,14 +542,15 @@ impl<C: RundownCommand> Rundown<C> {
         if self.restoring || self.edit_capture.is_some() {
             return;
         }
-        self.edit_capture = Some((description.to_string(), self.tree.snapshot()));
+        let keys = self.keys_now();
+        self.edit_capture = Some((description.to_string(), self.tree.snapshot(), keys));
     }
 
     /// Ends an Inspector edit and records it as an undo step if it changed
     /// anything. Also runs before any rundown operation opens its own step.
     pub fn commit_edit_capture(&mut self) {
-        if let Some((description, before)) = self.edit_capture.take() {
-            self.push_snapshot_step(&description, before);
+        if let Some((description, before, keys)) = self.edit_capture.take() {
+            self.push_keyed_step(&description, before, keys);
         }
     }
 
@@ -518,8 +558,8 @@ impl<C: RundownCommand> Rundown<C> {
     /// edit ends: `InspectorUndo::commit` names the step after the item as it
     /// is then, so a label typed during the edit is the one in the step.
     pub fn commit_edit_capture_as(&mut self, description: &str) {
-        if let Some((_, before)) = self.edit_capture.take() {
-            self.push_snapshot_step(description, before);
+        if let Some((_, before, keys)) = self.edit_capture.take() {
+            self.push_keyed_step(description, before, keys);
         }
     }
 
@@ -530,9 +570,10 @@ impl<C: RundownCommand> Rundown<C> {
 
     /// Edit > Undo. Returns whether there was a step to take back.
     pub fn undo(&mut self) -> bool {
-        match self.undo.undo().cloned() {
-            Some(snapshot) => {
-                self.restore_from_snapshot(&snapshot);
+        match self.undo.undo_keyed() {
+            Some((snapshot, keys)) => {
+                let (snapshot, keys) = (snapshot.clone(), keys.to_vec());
+                self.restore_keyed(&snapshot, &keys);
                 true
             }
             None => false,
@@ -541,9 +582,10 @@ impl<C: RundownCommand> Rundown<C> {
 
     /// Edit > Redo.
     pub fn redo(&mut self) -> bool {
-        match self.undo.redo().cloned() {
-            Some(snapshot) => {
-                self.restore_from_snapshot(&snapshot);
+        match self.undo.redo_keyed() {
+            Some((snapshot, keys)) => {
+                let (snapshot, keys) = (snapshot.clone(), keys.to_vec());
+                self.restore_keyed(&snapshot, &keys);
                 true
             }
             None => false,
@@ -554,55 +596,73 @@ impl<C: RundownCommand> Rundown<C> {
     /// snapshot. Every row is new afterwards, so every id held elsewhere is
     /// stale; `StructureChanged` says so.
     pub fn restore_from_snapshot(&mut self, snapshot: &Snapshot<C>) {
+        self.restore_keyed(snapshot, &[]);
+    }
+
+    /// [`Self::restore_from_snapshot`] with who each snapshot row was
+    /// (`keys`, in document order; empty when not known). A rebuilt row
+    /// whose key a row had before the restore is that row again, and
+    /// `Effect::Rebuilt` names the pair; a row the restore brings back, or
+    /// one whose key is not known, pairs with nothing.
+    fn restore_keyed(&mut self, snapshot: &Snapshot<C>, keys: &[u64]) {
         // A capture in progress describes a rundown that is about to be
         // replaced (`s_beforeRestore`).
         self.edit_capture = None;
         self.restoring = true;
 
-        // Where each old row stood, so the rebuilt row at the same place can
-        // be named to on-air (`Effect::Rebuilt`).
-        let before: Vec<(Vec<usize>, ItemId)> = self
+        let before: std::collections::HashMap<u64, ItemId> = self
             .tree
             .all()
             .into_iter()
-            .map(|id| (self.tree_path(id), id))
+            .filter_map(|id| self.row_keys.get(&id).map(|&key| (key, id)))
             .collect();
+        self.row_keys.clear();
         let mark = self.effects.len();
 
         self.remove_all_items();
+        let mut at = 0;
+        let mut rows = Vec::new();
         for data in snapshot {
             let end = self.tree.child_count(None);
             let id = self.tree.insert_data(None, end, data, 2);
             self.note_read(id);
+            self.key_rebuilt(data, Some(id), keys, &mut at, &before, &mut rows);
         }
         self.register_banks_after_restore();
 
-        let after: std::collections::HashMap<Vec<usize>, ItemId> = self
-            .tree
-            .all()
-            .into_iter()
-            .map(|id| (self.tree_path(id), id))
-            .collect();
-        let rows: Vec<(ItemId, ItemId)> = before
-            .into_iter()
-            .filter_map(|(path, old)| after.get(&path).map(|&new| (old, new)))
-            .collect();
         // Ahead of the `StructureChanged` that `remove_all_items` pushed, so
         // on-air still holds the old rows' state when it hears it.
         self.effects.insert(mark, Effect::Rebuilt { rows });
         self.restoring = false;
     }
 
-    /// The row's place in the tree: its row under each ancestor, from the top.
-    fn tree_path(&self, id: ItemId) -> Vec<usize> {
-        let mut path = Vec::new();
-        let mut at = Some(id);
-        while let Some(row) = at {
-            path.push(self.tree.row(row).unwrap_or(0));
-            at = self.tree.parent(row);
+    /// Gives the rebuilt row `id` (made from `data`) and its children the
+    /// keys their data had, walking `keys` in document order as the data
+    /// does (rows deeper than the rebuild keeps still use up their keys).
+    fn key_rebuilt(
+        &mut self,
+        data: &ItemData<C>,
+        id: Option<ItemId>,
+        keys: &[u64],
+        at: &mut usize,
+        before: &std::collections::HashMap<u64, ItemId>,
+        rows: &mut Vec<(ItemId, ItemId)>,
+    ) {
+        let key = keys.get(*at).copied();
+        *at += 1;
+        if let (Some(id), Some(key)) = (id, key) {
+            self.row_keys.insert(id, key);
+            self.next_row_key = self.next_row_key.max(key);
+            if let Some(&old) = before.get(&key) {
+                rows.push((old, id));
+            }
         }
-        path.reverse();
-        path
+        let children = id
+            .map(|id| self.tree.children(Some(id)).to_vec())
+            .unwrap_or_default();
+        for (n, child) in data.children.iter().enumerate() {
+            self.key_rebuilt(child, children.get(n).copied(), keys, at, before, rows);
+        }
     }
 
     /// Bank assignments come back from the commands of the rebuilt rows. The
@@ -622,4 +682,9 @@ impl<C: RundownCommand> Rundown<C> {
             }
         }
     }
+}
+
+/// Rows in detached data, children included.
+fn count_rows<C>(data: &[ItemData<C>]) -> usize {
+    data.iter().map(|d| 1 + count_rows(&d.children)).sum()
 }
