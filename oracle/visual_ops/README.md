@@ -20,8 +20,8 @@ shows grabs one panel or dialog with `QWidget::grab()`:
 The grab is the widget's client area: the C++ dialogs' title bars belong to
 the window manager and are not in it.
 
-`tests/visual/run.sh <build dir> [panel...]` runs this and the Rust harness
-(`tests/visual/ops-harness`, which draws the same panel through the shell's
+`tests/visual/ops/run.sh <build dir> [panel...]` runs this and the Rust harness
+(`tests/visual/ops`, which draws the same panel through the shell's
 own hosting code in one dock tab, or the dialog over a magenta backdrop that
 is trimmed off) under Xvfb, and writes `docs/visual/<panel>/{cpp,rust,side,diff}.png`.
 Each panel's findings are in `docs/visual/<panel>.md`.

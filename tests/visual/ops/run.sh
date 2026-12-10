@@ -3,12 +3,12 @@
 # Simple Mode, Sheets, Find and Replace, readiness check and Rundown Versions,
 # drawn from the same fixture, side by side and as a difference image.
 #
-#   tests/visual/run.sh <casparcg-client build dir> [panel...]
+#   tests/visual/ops/run.sh <casparcg-client build dir> [panel...]
 #
 # The C++ client must be built with oracle/visual_ops/build.sh first. Writes
 # docs/visual/<panel>/{cpp,rust,side,diff}.png. Needs Xvfb and imagemagick.
 set -euo pipefail
-root=$(cd "$(dirname "$0")/../.." && pwd)
+root=$(cd "$(dirname "$0")/../../.." && pwd)
 cpp_bin=$1/Shell/casparcg-client
 shift
 panels=("$@")
@@ -18,7 +18,7 @@ panels=("$@")
 declare -A SIZE=([shotbox]=320x0 [trigger-banks]=320x260 [simple-mode]=900x560 [sheets]=420x0)
 declare -A FIND=([find-replace]=anna)
 
-python3 "$root/tests/visual/make_fixtures.py" >/dev/null
+python3 "$root/tests/visual/ops/make_fixtures.py" >/dev/null
 (cd "$root" && cargo build -q -p caspar-visual-ops)
 rust_bin=$root/target/debug/visual-ops
 
@@ -30,7 +30,7 @@ export DISPLAY=$display
 sleep 1
 
 for panel in "${panels[@]}"; do
-  fixture=$root/tests/visual/$panel
+  fixture=$root/tests/visual/ops/fixtures/$panel
   out=$root/docs/visual/$panel
   mkdir -p "$out"
   # The same rundown path for both clients: names and titles show it.

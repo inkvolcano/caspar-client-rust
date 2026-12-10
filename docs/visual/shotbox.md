@@ -27,7 +27,7 @@ second title. The C++ tab pane is also a shade darker (35 against 45).
 
 How to regenerate: build the C++ client with the capture hook
 (`oracle/visual_ops/build.sh <client clone>`), then run
-`tests/visual/run.sh <client>/build shotbox`. The fixture is
-`tests/visual/shotbox/` (written by `tests/visual/make_fixtures.py`); both
+`tests/visual/ops/run.sh <client>/build shotbox`. The fixture is
+`tests/visual/ops/fixtures/shotbox/` (written by `tests/visual/ops/make_fixtures.py`); both
 clients read it from the same path, with the default Flat theme on a fresh
 database. See `oracle/visual_ops/README.md`.

@@ -6,7 +6,7 @@ same path (see run.sh). Edit this script, not the generated files."""
 import pathlib
 from xml.sax.saxutils import escape
 
-HERE = pathlib.Path(__file__).resolve().parent
+HERE = pathlib.Path(__file__).resolve().parent / "fixtures"
 
 COMMON_SQL = """-- Written by make_fixtures.py.
 DELETE FROM Configuration WHERE Name IN ('HideWhatsNew'{names});

@@ -696,6 +696,42 @@ Severity:
   `setConnected`.
 - **Rust:** each connection gets a new decoder (caspar-repository
   `DIFFERENCES.md`). Found by the differential test (item 177).
+## 50. Readiness: a name with %1 in it reads wrong in Check Before Going Live
+
+- **What happens:** the locked-channel finding is built with
+  `QString(...).arg(item.label).arg(item.channel).arg(item.device)`. Each
+  `.arg()` fills the lowest `%N` left, so a label like `%1` or `Promo %2`
+  (or a server name with `%N`) is filled again by the next call: an item
+  labelled `%1` on channel 2 of `Main` reads "'2' goes to channel Main on
+  %3, which is locked".
+- **Reproduce:** label an item `%1`, lock its channel, Rundown > Check
+  Before Going Live. Found by `oracle/ops_differential` (item 175), 81 of
+  600 random readiness cases.
+- **Fix in C++:** one call, `.arg(item.label, QString::number(item.channel), item.device)`.
+- **Rust:** names are written as typed (caspar-ops `DIFFERENCES.md`).
+
+## 49. OSC: one UDP datagram crashes the client
+
+- **Where:** oscpack `osc/OscReceivedElements.cpp:690-700`
+  (`ReceivedMessage::Init`, the `BLOB_TYPE_TAG` case). When a blob's declared
+  size runs past the end of the message, oscpack builds
+  `MalformedMessageException("arguments exceed message size")` without
+  `throw`, so the check does nothing. A second `b` tag then reads its size
+  with `ToUInt32(argument)` at wherever the first size pointed, up to 4 GB past
+  the datagram.
+- **Effect:** the client dies with SIGSEGV (no exception the listeners'
+  guard could catch). Anything that can send UDP to the OSC monitor (6250) or
+  control (3250) port can do it, both on by default. Smallest form, 20 bytes:
+  address `/a`, tags `,bb`, first blob size `0x80000000`.
+- **Reproduce:**
+  `python3 -c "import socket;socket.socket(2,2).sendto(bytes.fromhex('2f6100002c626200800000000000000000000000'),('CLIENT_IP',6250))"`.
+  The OSC differential oracle (`oracle/osc/differential.sh`) records it as
+  `CRASH 11`; AddressSanitizer points at `OscReceivedElements.cpp:696`.
+- **Fix in C++:** add the missing `throw` on both lines in the blob case
+  (or check `argument > end` before reading the next size).
+- **Rust:** never reads past the datagram; a blob past the end makes any
+  later argument with data fail as "arguments exceed message size". Found by
+  the differential test (item 167).
 
 ## Kept up to date
 

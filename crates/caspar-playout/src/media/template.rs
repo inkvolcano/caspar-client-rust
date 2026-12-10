@@ -70,7 +70,7 @@ impl TemplateData {
         }
         let upper = |s: String| {
             if self.use_uppercase_data {
-                s.to_uppercase()
+                qtcompat::case::to_upper(&s)
             } else {
                 s
             }

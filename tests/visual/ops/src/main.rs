@@ -1,6 +1,6 @@
 //! Item 187: draws one of the shell's show-operation panels or dialogs from a
 //! fixture and writes a PNG, for the side-by-side images in `docs/visual/`.
-//! `tests/visual/run.sh` runs it beside the C++ client's capture hook
+//! `tests/visual/ops/run.sh` runs it beside the C++ client's capture hook
 //! (`oracle/visual_ops`).
 //!
 //! ```text
