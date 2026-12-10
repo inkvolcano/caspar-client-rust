@@ -21,6 +21,7 @@
 //! by the ops panels, the activity badges and the active-item animation) are
 //! filled by [`load_globals`], at startup and on every change.
 
+use crate::color::ToColor32;
 use caspar_common::global::{channel_color, color_cache};
 use caspar_common::meter_ballistics;
 use caspar_panel_rundown::model::DisplaySettings;
@@ -28,7 +29,6 @@ use caspar_panel_rundown::palette::channel_color::ChannelColorSettings;
 use caspar_panel_rundown::RundownViewModel;
 
 use crate::appearance::{Appearance, HEADER_PANELS};
-use crate::color;
 use crate::config::Config;
 use crate::hosted::HostedPanels;
 use crate::shell::Shell;
@@ -188,7 +188,8 @@ fn restyle_clock(config: &Config, hosted: &mut HostedPanels) {
         "",
         [None, None, None],
     );
-    let colour = |key: &str| color::parse(config.get(key)).map(|c| c.to_color32());
+    let colour =
+        |key: &str| qtcompat::color::from_style_sheet(config.get(key)).map(|c| c.to_color32());
     settings.colour1 = colour("ClockColor1").unwrap_or(defaults.colour1);
     settings.colour2 = colour("ClockColor2").unwrap_or(defaults.colour2);
     settings.shadow = colour("ClockShadowColor").unwrap_or(defaults.shadow);

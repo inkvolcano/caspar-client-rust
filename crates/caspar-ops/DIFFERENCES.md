@@ -53,8 +53,6 @@ Still open:
 
 - `Sheets` is off in the shell (`NoSheets`: the readiness check skips the
   sheet rows) until Sheets is hosted for caspar-ops. <!-- difference: ops/missingmedia-sheets-off-shell-readiness-check -->
-- `src/rules/qt.rs` (mostly re-exports of qtcompat; `mid16`, `first_section`
-  and `last_part` are still local). <!-- difference: ops/src-rules-qt-rs-mostly-re -->
 - `as_run_writer::home()` uses `std::env::home_dir()`. Switch to
   `caspar_settings::paths::home_path` (the `QDir::homePath()` port, now on
   main) so the AsRun, Logs and AutoSave folders resolve through one function. <!-- difference: ops/run-writer-home-uses-std-env -->
@@ -82,8 +80,6 @@ Still open:
 - `MediaInfoClient::forget` runs on every `RefreshLibraryEvent` on the bus,
   as `MediaInfoClient.cpp` connects it; `AutoRefreshLibraryEvent` does not
   clear it, as in the original. <!-- difference: ops/mediainfoclient-forget-runs-every-refreshlibraryevent-bus -->
-- Watch folders are not polled yet: they need the media listing (`CLS`)
-  per server delivered to `WatchFolders::apply`. <!-- difference: ops/watch-folders-not-polled-yet-they (no test: wiring not done yet, nothing runs to assert on) -->
 
 ## Daylight saving (item 146)
 

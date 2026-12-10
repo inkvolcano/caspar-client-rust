@@ -7,6 +7,7 @@
 //! crash records (`caspar-log`), the startup guard and its safe start prompt,
 //! and the library, device, OSC and GPI managers (`caspar_core::ClientCore`,
 //! `caspar_ui::services`).
+#![deny(missing_docs)]
 #![deny(
     unsafe_code,
     unsafe_op_in_unsafe_fn,
