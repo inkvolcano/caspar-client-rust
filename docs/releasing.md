@@ -81,3 +81,10 @@ WebView2 runtime that Windows 10 and 11 carry; macOS uses WKWebView.
 
 Try a release build locally with
 `cargo build --release -p caspar-client --features release`.
+
+## Debug symbols
+
+Every release keeps its debug symbols as assets (`-symbols.zip` for Windows,
+`-<platform>-symbols.tar.xz` for macOS and Linux), so a crash report from a
+venue can be read back to function and line with `cargo xtask symbolicate`.
+The packages themselves carry none. See [crash-reports.md](crash-reports.md).

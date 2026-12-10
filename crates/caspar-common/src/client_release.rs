@@ -660,6 +660,31 @@ mod tests {
     }
 
     #[test]
+    fn the_macos_and_linux_symbols_are_never_the_client() {
+        // packaging/symbols.sh (docs/crash-reports.md).
+        let assets = [
+            "casparcg-client-v2.3.1-322-linux-x86_64-symbols.tar.xz",
+            "casparcg-client-v2.3.1-322-macos-arm64-symbols.tar.xz",
+            "casparcg-client-v2.3.1-322-macos-x86_64-symbols.tar.xz",
+            "casparcg-client-v2.3.1-322-symbols.zip",
+        ];
+        for platform in ["windows", "linux", "macos-arm64", "macos-x86_64"] {
+            assert_eq!(asset_for(platform, &assets), None, "{platform}");
+        }
+        let mut with_packages = assets.to_vec();
+        with_packages.push("casparcg-client-v2.3.1-322-linux-amd64.deb");
+        with_packages.push("casparcg-client-v2.3.1-322-macos-arm64.dmg");
+        assert_eq!(
+            asset_for("linux", &with_packages),
+            Some("casparcg-client-v2.3.1-322-linux-amd64.deb")
+        );
+        assert_eq!(
+            asset_for("macos-arm64", &with_packages),
+            Some("casparcg-client-v2.3.1-322-macos-arm64.dmg")
+        );
+    }
+
+    #[test]
     fn nothing_else_in_a_release_is_mistaken_for_the_client() {
         let assets = [
             "casparcg-client-v2.3.1-211-windows.zip",
