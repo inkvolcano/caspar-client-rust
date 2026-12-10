@@ -620,10 +620,51 @@ impl DragPayload {
 /// Which item of the Tools menu was picked: the `Rundown::` type to add.
 pub type NewItemType = &'static str;
 
+/// A mouse button on the tree.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum MouseButton {
+    /// The left (primary) button.
+    Left,
+    /// The right (secondary) button.
+    Right,
+    /// The middle button.
+    Middle,
+}
+
 /// A request from the view. The model decides what each one does.
 #[derive(Debug, Clone, PartialEq)]
 pub enum RundownAction {
     // Selection and playout.
+    /// A mouse button went down on the tree (`mousePressEvent`; the second
+    /// press of a double click is `double`). The model selects as Qt's
+    /// item view does: see `caspar_rundown::mouse`.
+    MousePress {
+        /// In this tab.
+        tab: TabId,
+        /// The row under the pointer, `None` under the last row.
+        item: Option<ItemId>,
+        /// The button.
+        button: MouseButton,
+        /// Ctrl (Command on macOS) was held.
+        ctrl: bool,
+        /// Shift was held.
+        shift: bool,
+        /// The second press of a double click.
+        double: bool,
+    },
+    /// A mouse button came up over the tree (`mouseReleaseEvent`).
+    MouseRelease {
+        /// In this tab.
+        tab: TabId,
+        /// The row under the pointer, `None` under the last row.
+        item: Option<ItemId>,
+        /// The button.
+        button: MouseButton,
+        /// Ctrl (Command on macOS) was held.
+        ctrl: bool,
+        /// Shift was held.
+        shift: bool,
+    },
     /// Click a row.
     Select {
         /// In this tab.

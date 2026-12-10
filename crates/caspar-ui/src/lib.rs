@@ -24,6 +24,7 @@ pub mod color;
 pub mod config;
 pub mod dock;
 pub mod emoji_font;
+pub mod file_dialog;
 pub mod focus_return;
 pub mod frame_stats;
 #[cfg(test)]
@@ -37,6 +38,7 @@ pub mod layout;
 pub mod menu;
 pub mod menu_keys;
 pub mod native_cursor;
+pub mod native_dialogs;
 pub mod native_menu;
 pub mod ndi;
 pub mod number_locale;
@@ -50,6 +52,8 @@ pub mod panic;
 pub mod perf;
 pub mod picker;
 pub mod pointer;
+pub mod qt_file_dialog;
+pub mod qt_timing;
 pub mod remote;
 pub mod repaint;
 #[cfg(test)]

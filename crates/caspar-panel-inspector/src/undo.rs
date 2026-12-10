@@ -174,13 +174,56 @@ pub fn step_description(label_and_name: Option<(String, String)>) -> String {
 }
 
 /// Reports an input the panel drew. Call it with the response of every field.
+///
+/// A spin box is two fields here, as it is to the C++'s event filter: a
+/// press on its text part lands on `QAbstractSpinBox`'s line edit, while the
+/// arrows and every key (the line edit's focus proxy is the box) land on the
+/// box. So clicking into a spin box ends the gesture its keys began, and
+/// editing the same spin box twice is two undo steps (item 349).
 pub fn probe(ui: &egui::Ui, response: &egui::Response) {
+    let on_line_edit = caspar_widgets::line_edit_rect(ui.ctx(), response.id).is_some_and(|r| {
+        ui.input(|i| i.pointer.press_origin())
+            .is_some_and(|p| r.contains(p))
+    });
+    let press = if on_line_edit {
+        response.id.with("qt_spinbox_lineedit")
+    } else {
+        response.id
+    };
+    probe_fields(ui, response, press, response.id);
+}
+
+/// [`probe`] for the line edit of an editable combo box: a press on it is
+/// the line edit's, the keys typed in it go to the combo box (`box_id`, the
+/// id its drop-down button reports), its focus proxy in Qt.
+pub fn probe_line_edit(ui: &egui::Ui, edit: &egui::Response, box_id: egui::Id) {
+    probe_fields(ui, edit, edit.id, box_id);
+}
+
+/// [`probe`] for a part of a field that Qt draws inside another widget: a
+/// press on it (and a key, if it takes the focus) is reported as `field`. For
+/// an editable list's drop-down button, which belongs to the `QComboBox`.
+pub fn probe_as(ui: &egui::Ui, response: &egui::Response, field: egui::Id) {
+    probe_fields(ui, response, field, field);
+}
+
+fn probe_fields(ui: &egui::Ui, response: &egui::Response, press: egui::Id, keys: egui::Id) {
     let pressed = ui.input(|i| i.pointer.any_pressed());
     let popup_open = egui::Popup::is_any_open(ui.ctx());
+    // A disabled field takes no press, but the C++'s filter on the whole
+    // application sees the press on it before QWidget::event drops it, so a
+    // click on a greyed-out field still ends the gesture (item 349).
+    let on_disabled = !response.enabled()
+        && ui.input(|i| i.pointer.press_origin()).is_some_and(|p| {
+            response.interact_rect.contains(p)
+                    && ui.clip_rect().contains(p)
+                    // Not through a window floating over the Inspector.
+                    && ui.ctx().layer_id_at(p) == Some(ui.layer_id())
+        });
     let mut events = Vec::new();
-    if pressed && response.is_pointer_button_down_on() {
+    if pressed && (response.is_pointer_button_down_on() || on_disabled) {
         events.push(FieldEvent::Press {
-            field: response.id,
+            field: press,
             popup_open,
         });
     }
@@ -195,12 +238,12 @@ pub fn probe(ui: &egui::Ui, response: &egui::Response) {
                 } = event
                 {
                     events.push(FieldEvent::Key {
-                        field: response.id,
+                        field: keys,
                         key: Key::from_egui(*key, modifiers.shift),
                     });
                 } else if let egui::Event::Text(_) = event {
                     events.push(FieldEvent::Key {
-                        field: response.id,
+                        field: keys,
                         key: Key::OTHER,
                     });
                 }

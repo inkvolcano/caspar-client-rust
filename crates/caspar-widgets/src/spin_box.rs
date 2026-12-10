@@ -82,6 +82,15 @@ pub fn line_edit(ctx: &Context, id: Id) -> Option<(String, usize, usize)> {
     ctx.data(|d| d.get_temp::<(String, usize, usize)>(id.with("line")))
 }
 
+/// Where the line edit of the spin box with this response id was last
+/// frame: the text part left of the arrows. A press there is a press on
+/// `QAbstractSpinBox`'s line edit, a widget of its own in Qt (the arrows and
+/// the keys belong to the box, the line edit's focus proxy), which the
+/// Inspector's undo tells apart.
+pub fn line_edit_rect(ctx: &Context, id: Id) -> Option<Rect> {
+    ctx.data(|d| d.get_temp::<Rect>(id.with("line_rect")))
+}
+
 /// A spin box over any number, with the original's look. Builder methods
 /// mirror `egui::DragValue`'s where they mean the same.
 pub struct SpinBox<'a> {
@@ -798,6 +807,7 @@ impl Widget for SpinBox<'_> {
             node.add_action(Action::Decrement);
         });
         ui.data_mut(|d| d.insert_temp(response.id.with("spin_config"), config));
+        ui.data_mut(|d| d.insert_temp(response.id.with("line_rect"), text_rect));
         response
     }
 }

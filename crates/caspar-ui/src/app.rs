@@ -105,6 +105,10 @@ pub struct CasparApp {
     last_modifiers: egui::Modifiers,
     /// An input method's open pre-edit: its keys reach no shortcut.
     composition: shortcuts::egui_input::Composition,
+    /// The modifiers last seen in the Live window's keys.
+    live_modifiers: egui::Modifiers,
+    /// The modifiers egui held at the end of the last frame.
+    frame_modifiers: egui::Modifiers,
     had_focus: bool,
     /// The panels, laid out as `rebuildLayout` lays them out.
     dock: dock::PanelDock,
@@ -173,6 +177,8 @@ pub struct CasparApp {
     milestones: crate::perf::Milestones,
     /// The title last given to the window.
     window_title: Option<String>,
+    /// Qt's Wayland frame, drawn here where the compositor draws none.
+    wayland_frame: caspar_common::wayland_frame::Frame,
     /// Asks for a frame when the core has something for the window.
     waker: crate::repaint::RepaintWaker,
     /// The packaged-build smoke test's quit hook, when its variable is set.
@@ -438,6 +444,8 @@ impl CasparApp {
             key_order: Default::default(),
             last_modifiers: egui::Modifiers::NONE,
             composition: Default::default(),
+            live_modifiers: egui::Modifiers::NONE,
+            frame_modifiers: egui::Modifiers::NONE,
             had_focus: true,
             dock,
             min_size,
@@ -484,6 +492,9 @@ impl CasparApp {
             first_frame: crate::perf::FirstFrame::from_env(building.elapsed()),
             milestones: crate::perf::Milestones::from_env(),
             window_title: None,
+            wayland_frame: caspar_common::wayland_frame::Frame::new(
+                crate::window_chrome::WINDOW_ICON_PNG,
+            ),
             waker,
             files,
             tab_files: TabFiles::new(),
@@ -1863,11 +1874,13 @@ impl CasparApp {
         // shortcut map read (found by tests/keys.rs: the rundown's Ctrl+C
         // never reached it in the real window).
         if !ctx.text_edit_focused() {
-            ctx.input_mut(|i| {
-                let modifiers = i.modifiers;
-                shortcuts::egui_input::clipboard_keys(&mut i.events, modifiers);
-            });
+            let start = self.frame_modifiers;
+            ctx.input_mut(|i| shortcuts::egui_input::clipboard_keys(&mut i.events, start));
         }
+        // Where the next frame's clipboard presses start: the modifiers egui
+        // holds at the end of this one (`ModifiersChanged` included; a
+        // modifier's own key event can be stamped before its change).
+        self.frame_modifiers = ctx.input(|i| i.modifiers);
         let events = ctx.input(|i| i.events.clone());
         let mut taken = vec![false; events.len()];
         let mut effects = Vec::new();
@@ -1973,6 +1986,23 @@ impl CasparApp {
                 });
             });
         }
+        // The Live window (a modeless top-level `QDialog` in the C++): Qt
+        // fires the application shortcuts from it, the window shortcuts not.
+        let live_keys = self.hosted.media.live.take_window_keys();
+        if !live_keys.is_empty() {
+            let live = Situation {
+                context: shortcuts::map::Context {
+                    main_window_active: false,
+                    application_active: !modal_open,
+                    search_visible,
+                },
+                focus: shortcuts::field::Focus::Other,
+                ..situation
+            };
+            for key_event in shortcuts::key_events(&live_keys, &mut self.live_modifiers) {
+                effects.extend(self.keyboard.key(key_event, live));
+            }
+        }
         // What is left goes to the focused widget. egui's text fields also
         // edit on Ctrl+H/K/U/W (Emacs style); Qt's do not (tests/keys.rs).
         if ctx.text_edit_focused() {
@@ -2070,7 +2100,7 @@ impl CasparApp {
                     chrome.separator(ui);
                 }
                 Entry::Submenu { label, entries } => {
-                    let button = ui.menu_button(*label, |ui| {
+                    let button = caspar_common::menu::menu_button(ui, *label, |ui| {
                         crate::a11y::name_menu(ui, label);
                         self.menu_entries(ui, chrome, entries, fired)
                     });
@@ -2083,55 +2113,56 @@ impl CasparApp {
                     self.menu_keys.submenu_button(button.response.id);
                 }
                 Entry::OpenRecent => {
-                    let button = ui.menu_button("Open Recent Rundown", |ui| {
-                        crate::a11y::name_menu(ui, "Open Recent Rundown");
-                        // `openRecentMenuHovered`: the list is read from the
-                        // database again each time the submenu shows.
-                        if !self.recent_menu_open {
-                            self.refresh_recent();
-                        }
-                        self.recent_menu_seen = true;
-                        // The paths are QAction texts: an `&` in a path is a
-                        // mnemonic (drawn underlined, its letter triggers the
-                        // entry), as in the C++ menu (caspar_common::mnemonic).
-                        let recent = self.files.recent();
-                        let mut responses = Vec::with_capacity(recent.len() + 1);
-                        for (i, path) in recent.iter().enumerate() {
-                            let text = mnemonic::text(
-                                ui,
-                                path,
-                                egui::TextStyle::Button,
-                                mnemonic::Place::Menu,
-                            );
-                            let r = ui.button(text);
-                            if r.clicked() {
-                                fired.push(Command::OpenRecent(i));
+                    let button =
+                        caspar_common::menu::menu_button(ui, "Open Recent Rundown", |ui| {
+                            crate::a11y::name_menu(ui, "Open Recent Rundown");
+                            // `openRecentMenuHovered`: the list is read from the
+                            // database again each time the submenu shows.
+                            if !self.recent_menu_open {
+                                self.refresh_recent();
                             }
-                            responses.push(r);
-                        }
-                        if !recent.is_empty() {
-                            chrome.separator(ui);
-                            let r = ui.button("Clear Menu");
-                            if r.clicked() {
-                                fired.push(Command::ClearOpenRecent);
+                            self.recent_menu_seen = true;
+                            // The paths are QAction texts: an `&` in a path is a
+                            // mnemonic (drawn underlined, its letter triggers the
+                            // entry), as in the C++ menu (caspar_common::mnemonic).
+                            let recent = self.files.recent();
+                            let mut responses = Vec::with_capacity(recent.len() + 1);
+                            for (i, path) in recent.iter().enumerate() {
+                                let text = mnemonic::text(
+                                    ui,
+                                    path,
+                                    egui::TextStyle::Button,
+                                    mnemonic::Place::Menu,
+                                );
+                                let r = ui.button(text);
+                                if r.clicked() {
+                                    fired.push(Command::OpenRecent(i));
+                                }
+                                responses.push(r);
                             }
-                            responses.push(r);
-                        }
-                        let mut texts: Vec<&str> = recent.iter().map(String::as_str).collect();
-                        if !texts.is_empty() {
-                            texts.push("Clear Menu");
-                        }
-                        let entries: Vec<(&str, &egui::Response)> =
-                            texts.iter().copied().zip(responses.iter()).collect();
-                        if let Some(i) = mnemonic::menu_letters(ui, &entries) {
-                            fired.push(if i < recent.len() {
-                                Command::OpenRecent(i)
-                            } else {
-                                Command::ClearOpenRecent
-                            });
-                            ui.close();
-                        }
-                    });
+                            if !recent.is_empty() {
+                                chrome.separator(ui);
+                                let r = ui.button("Clear Menu");
+                                if r.clicked() {
+                                    fired.push(Command::ClearOpenRecent);
+                                }
+                                responses.push(r);
+                            }
+                            let mut texts: Vec<&str> = recent.iter().map(String::as_str).collect();
+                            if !texts.is_empty() {
+                                texts.push("Clear Menu");
+                            }
+                            let entries: Vec<(&str, &egui::Response)> =
+                                texts.iter().copied().zip(responses.iter()).collect();
+                            if let Some(i) = mnemonic::menu_letters(ui, &entries) {
+                                fired.push(if i < recent.len() {
+                                    Command::OpenRecent(i)
+                                } else {
+                                    Command::ClearOpenRecent
+                                });
+                                ui.close();
+                            }
+                        });
                     crate::a11y::menu_role(
                         ui.ctx(),
                         button.response.id,
@@ -2817,6 +2848,51 @@ impl Viewer<'_> {
         );
         let mut page = frame.page_ui(ui, egui::Id::unique(("caspar-panel", key.as_str())));
         let ui = &mut page;
+        // A panel without a title tab draws the header itself (its own tab
+        // row): Settings > Appearance's header colours go to that row. The
+        // panels of `dock::OWN_TAB_WIDGET` get theirs through
+        // `own_tab_widget_header` below.
+        let own_tab_widget =
+            matches!(tab, Tab::Panel(id) if dock::OWN_TAB_WIDGET.contains(&id.as_str()));
+        // The rundown's own tab row takes the Rundown header colours
+        // (`#tabWidgetRundown QTabBar::tab:selected`, `#treeWidgetRundown {
+        // border-top-color }`).
+        if matches!(tab, Tab::Rundown) {
+            let header = self.cx.host.shell.appearance.header(HeaderOwner::Rundown);
+            caspar_panel_rundown::panel::set_header_colors(
+                ui.ctx(),
+                caspar_panel_rundown::panel::HeaderColors {
+                    block: header.block.map(|c| c.to_color32()),
+                    text: header.text.map(|c| c.to_color32()),
+                    line: header.line.map(|c| c.to_color32()),
+                },
+            );
+        }
+        let tab_colors =
+            (!dock::has_title_tab(tab) && !own_tab_widget && !matches!(tab, Tab::Rundown))
+                .then(|| {
+                    let owner = match tab {
+                        Tab::Rundown => HeaderOwner::Rundown,
+                        Tab::Panel(_) | Tab::SimpleMode => HeaderOwner::Panel(&key),
+                    };
+                    let header = self.cx.host.shell.appearance.header(owner);
+                    (header != Default::default()).then(|| {
+                        let saved = caspar_common::panel_tabs::colors(ui.ctx());
+                        let mut colors = saved;
+                        if let Some(block) = header.block {
+                            colors.tab_selected = block.to_color32();
+                        }
+                        if let Some(text) = header.text {
+                            colors.selected_text = text.to_color32();
+                        }
+                        if let Some(line) = header.line {
+                            colors.pane_line = line.to_color32();
+                        }
+                        caspar_common::panel_tabs::set_colors(ui.ctx(), colors);
+                        saved
+                    })
+                })
+                .flatten();
         let Viewer {
             cx,
             compact,
@@ -2850,8 +2926,18 @@ impl Viewer<'_> {
                 })
             })
         });
+        if let Some(saved) = tab_colors {
+            caspar_common::panel_tabs::set_colors(ui.ctx(), saved);
+        }
         if crate::dock::sizes_to_content(&key) {
             content_heights.push((key, ui.min_rect().bottom() - content_top));
+        }
+        // Curve's and Light's box, over the panel's edge. Not round the
+        // rundown column or Simple Mode: `#tabWidgetRundown::pane {
+        // border-width: 0px }` in every theme, and Simple Mode is a bare
+        // widget in a margin-less container.
+        if !matches!(tab, Tab::Rundown | Tab::SimpleMode) {
+            frame.paint_pane(ui, self.style);
         }
     }
 
@@ -2878,24 +2964,48 @@ impl Viewer<'_> {
                 look.outline = Color32::TRANSPARENT;
             }
         }
+        // The panel's page under its tab bar, where the theme colours it
+        // (`#tabServer { background-color }`): the whole page, edge to
+        // edge, as Qt's page fills its `QTabWidget`. A panel that draws its
+        // own tab row (Audio Levels) fills its page under that row itself
+        // (`panel_tabs::pane`).
+        look.page = theme
+            .panel_page_fill(tab.key())
+            .filter(|_| !theme.effective_palette().high_contrast && dock::has_title_tab(tab))
+            .map(|fill| fill.to_color32());
         if let Some(block) = colors.block {
             look.fill = block.to_color32();
         }
         if let Some(text) = colors.text {
             look.text = text.to_color32();
         }
+        // `WidgetHeaderCSS`: the line colour is the pane's top edge, the
+        // line the tab stands on; it never boxes the tab.
         if let Some(line) = colors.line {
-            look.outline = line.to_color32();
+            look.line = Some(line.to_color32());
         }
         look
     }
 }
 
 impl eframe::App for CasparApp {
+    fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
+        if caspar_common::wayland_frame::drawn() {
+            // Transparent around the frame's rounded corners; the frame
+            // paints everything else.
+            [0.0; 4]
+        } else {
+            // eframe's default.
+            let _ = visuals;
+            egui::Color32::from_rgba_unmultiplied(12, 12, 12, 180).to_normalized_gamma_f32()
+        }
+    }
+
     /// While an input method composes in a text field, the keys are its own
     /// (Qt's `QInputMethod` sees them before the shortcut map and the field).
     /// Taken out before egui reads them: egui already drops the focus on
     /// Esc when the frame begins.
+    ///
     /// Item 282: wheel notches scroll as Qt's lists do.
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         let field = ctx
@@ -2918,6 +3028,7 @@ impl eframe::App for CasparApp {
         let began = Instant::now();
         // When the frame had no `logic` call first.
         crate::frame_stats::watchdog_begin();
+        crate::native_dialogs::install();
         self.waker.frame_began();
         self.frame_stats.begin();
         let ctx = ui.ctx().clone();
@@ -2925,17 +3036,33 @@ impl eframe::App for CasparApp {
         #[cfg(feature = "webview")]
         self.hosted.media.attach_template_view(frame);
         self.os_drags.attach(frame, &ctx);
+        // The drawn Wayland frame (and the opaque fill under the panels) goes
+        // first and on its own: a panic in the rest of the frame then still
+        // leaves a window the operator can see, move and close.
+        if caspar_common::wayland_frame::drawn() {
+            let title = self.window_title.clone().unwrap_or_default();
+            let frame = &mut self.wayland_frame;
+            if let Err(caught) =
+                caspar_log::crash::catch("the window frame", || frame.show(ui, &title))
+            {
+                self.guard.record(crate::panel_guard::FRAME, caught);
+            }
+        }
         // A panic outside the panels (a menu, a dialog) skips the rest of the
         // frame rather than ending the process and playout with it.
-        match caspar_log::crash::catch("the window", || self.frame(ui)) {
+        let frame_panicked = match caspar_log::crash::catch("the window", || self.frame(ui)) {
             // Open dialogs keep their place across frames that draw none
             // (minimized, a panic): os_window::frame_drawn.
-            Ok(()) => caspar_common::os_window::frame_drawn(&ctx),
+            Ok(()) => {
+                caspar_common::os_window::frame_drawn(&ctx);
+                false
+            }
             Err(caught) => {
                 self.guard.record(crate::panel_guard::FRAME, caught);
                 ctx.request_repaint();
+                true
             }
-        }
+        };
         // What this frame's keys, clicks, menus and OSC triggers played goes
         // to the servers now, as the original sends from inside the key or
         // signal handler, not at the start of the next frame, which may be
@@ -2955,6 +3082,9 @@ impl eframe::App for CasparApp {
         self.os_drags
             .after_frame(&ctx, &mut self.hosted.rundown.model);
         self.guard.window_banner(&ctx);
+        // Every dialog has been shown: their owners and the modal block
+        // (Qt's exec()) go to the operating system before the pass ends.
+        crate::native_dialogs::sync(&ctx, frame_panicked);
         // Qt's message box and menu sounds (Windows), after the frame drew
         // every box and menu.
         crate::attention::pump(&ctx);
@@ -2978,6 +3108,7 @@ impl eframe::App for CasparApp {
 
     /// The window has closed: `main` after `application.exec()`.
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        crate::native_dialogs::release_all();
         self.finish_restart();
         self.shut_down();
     }
@@ -3067,7 +3198,13 @@ impl CasparApp {
         // frame at once, so sending it each frame kept the window drawing
         // flat out (item 119).
         if self.sent_min_size != Some(self.min_size) {
-            ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(self.min_size));
+            // The drawn Wayland frame sits inside the window's surface.
+            let min = if caspar_common::wayland_frame::drawn() {
+                caspar_common::wayland_frame::outer_size(self.min_size)
+            } else {
+                self.min_size
+            };
+            ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(min));
             self.sent_min_size = Some(self.min_size);
         }
         if self.window_title.as_deref() != Some(title.as_str()) {
@@ -3147,7 +3284,10 @@ impl CasparApp {
         self.hosted.post_status(messages, local_now);
         let palette = self.shell.theme.effective_palette();
         let theme_name = self.shell.theme.name();
-        let frame_style = palette.frame_style(&ctx.global_style());
+        // Curve and Light box each panel (`QTabWidget::pane`).
+        let frame_style = palette
+            .frame_style(&ctx.global_style())
+            .with_pane(self.shell.theme.pane_frame());
         let chrome = frame_style.chrome();
         self.chrome = chrome;
         let compact = self.shell.is_checked(Command::CompactView);
@@ -3420,7 +3560,9 @@ impl CasparApp {
 /// up: an invisible layer over the window on top of every other.
 fn block_input(ctx: &egui::Context) {
     let screen = ctx.content_rect();
-    egui::Area::new(egui::Id::unique("caspar-file-dialog-up"))
+    let id = egui::Id::unique("caspar-file-dialog-up");
+    crate::qt_timing::not_a_tooltip(ctx, id);
+    egui::Area::new(id)
         .order(egui::Order::Tooltip)
         .fixed_pos(screen.min)
         .interactable(true)
@@ -3442,11 +3584,22 @@ pub(crate) fn settings_from(services: &Services) -> Config {
 /// Opens the window and runs until it closes (`main` after the splash).
 pub fn run(options: Options) -> eframe::Result {
     let zoom = qt_scale_factor(std::env::var_os("QT_SCALE_FACTOR").as_deref());
+    // On a Wayland desktop without server-side frames (GNOME) the window
+    // draws Qt's own frame around the contents (caspar_common::wayland_frame).
+    let own_frame = caspar_common::wayland_frame::decide();
+    let inner = if own_frame {
+        // The frame is drawn in egui points, which QT_SCALE_FACTOR zooms too.
+        caspar_common::wayland_frame::outer_size(crate::window::DEFAULT_SIZE) * zoom
+    } else {
+        crate::window::DEFAULT_SIZE * zoom
+    };
     let viewport = egui::ViewportBuilder::default()
         .with_title(crate::shell::window_title(options.safe_start))
+        .with_decorations(!own_frame && !caspar_common::wayland_frame::frameless())
+        .with_transparent(own_frame)
         // MainWindow.ui's size; the minimum comes from the layout once it is
         // built (window_chrome::min_window_size, #50).
-        .with_inner_size(crate::window::DEFAULT_SIZE * zoom)
+        .with_inner_size(inner)
         .with_fullscreen(options.fullscreen)
         // MainWindow::setWindowIcon: Widgets/Images/CasparCG.png.
         .with_icon(crate::window_chrome::window_icon());

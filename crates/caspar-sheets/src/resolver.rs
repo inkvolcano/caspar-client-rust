@@ -654,6 +654,10 @@ pub struct SheetDataResolver {
     http: reqwest::Client,
     sheets_api: Arc<RwLock<String>>,
     warm_wake: Arc<tokio::sync::Notify>,
+    /// The two timers [`start`](Self::start) runs, for [`stop`](Self::stop).
+    /// Each holds a clone of the resolver, so without a stop they would run
+    /// (and keep the resolver) until the runtime itself went.
+    timers: Arc<Mutex<Vec<tokio::task::AbortHandle>>>,
 }
 
 impl SheetDataResolver {
@@ -670,6 +674,7 @@ impl SheetDataResolver {
                 .expect("an HTTP client"),
             sheets_api: Arc::new(RwLock::new("https://sheets.googleapis.com".into())),
             warm_wake: Arc::new(tokio::sync::Notify::new()),
+            timers: Arc::new(Mutex::new(Vec::new())),
         }
     }
 
@@ -707,7 +712,7 @@ impl SheetDataResolver {
     /// queue. Must be called inside a tokio runtime.
     pub fn start(&self) {
         let tick = self.clone();
-        tokio::spawn(async move {
+        let tick = tokio::spawn(async move {
             let mut interval = tokio::time::interval(Duration::from_secs(10));
             // One catch-up tick after a sleep, as the original's QTimer.
             interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -720,7 +725,7 @@ impl SheetDataResolver {
         });
 
         let warm = self.clone();
-        tokio::spawn(async move {
+        let warm = tokio::spawn(async move {
             loop {
                 let next = warm.state().warm_queue.pop_front();
                 match next {
@@ -739,6 +744,18 @@ impl SheetDataResolver {
                 }
             }
         });
+        let mut timers = self.timers.lock().unwrap();
+        timers.push(tick.abort_handle());
+        timers.push(warm.abort_handle());
+    }
+
+    /// Stop the timers [`start`](Self::start) started: the original's
+    /// `QTimer`s stopped with the application. Called on quit, so that no
+    /// task is left for the runtime to cancel.
+    pub fn stop(&self) {
+        for timer in self.timers.lock().unwrap().drain(..) {
+            timer.abort();
+        }
     }
 
     /// The declaration a template carries, remembered per device and template.
