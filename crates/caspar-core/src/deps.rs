@@ -5,9 +5,8 @@
 //! without a file, a socket or a serial port; each trait is implemented for
 //! the real type, here or in [`crate::amcp_device`] and [`crate::osc`].
 //!
-//! Two crates are not merged yet. The part of each that is used here is a
-//! stand-in, and says which crate replaces it: the item type names and OSC
-//! defaults (caspar-common, batch C) and a command (caspar-commands).
+//! One crate is not merged yet, caspar-commands: `CommandRef` stands in for
+//! its command type.
 
 use std::any::Any;
 use std::collections::BTreeMap;
@@ -18,65 +17,13 @@ use std::sync::{Arc, Mutex};
 use crate::bus::Subscription;
 
 // ---------------------------------------------------------------------------
-// caspar-common (wave 1, item 3, not merged): Global.h
+// caspar-common: Global.h
 // ---------------------------------------------------------------------------
 
-/// `Rundown::` item type names from `Common/Global.h`.
-pub mod rundown {
-    pub const BLENDMODE: &str = "BLENDMODE";
-    pub const BRIGHTNESS: &str = "BRIGHTNESS";
-    pub const CONTRAST: &str = "CONTRAST";
-    pub const CLIP: &str = "CLIP";
-    pub const CROP: &str = "CROP";
-    pub const IMAGESCROLLER: &str = "IMAGESCROLLER";
-    pub const DECKLINKINPUT: &str = "DECKLINKINPUT";
-    pub const NDIINPUT: &str = "NDIINPUT";
-    pub const PRINT: &str = "PRINT";
-    pub const CLEAROUTPUT: &str = "CLEAROUTPUT";
-    pub const FILL: &str = "FILL";
-    pub const GPIOUTPUT: &str = "GPIOUTPUT";
-    pub const HTTPGET: &str = "HTTPGET";
-    pub const HTTPPOST: &str = "HTTPPOST";
-    pub const FILERECORDER: &str = "FILERECORDER";
-    pub const SEPARATOR: &str = "SEPARATOR";
-    pub const GRID: &str = "GRID";
-    pub const SOLIDCOLOR: &str = "SOLIDCOLOR";
-    pub const KEYER: &str = "KEYER";
-    pub const LEVELS: &str = "LEVELS";
-    pub const OPACITY: &str = "OPACITY";
-    pub const SATURATION: &str = "SATURATION";
-    pub const VOLUME: &str = "VOLUME";
-    pub const HTML: &str = "HTML";
-    pub const COMMIT: &str = "COMMIT";
-    pub const AUDIO: &str = "AUDIO";
-    pub const STILL: &str = "STILL";
-    pub const TEMPLATE: &str = "TEMPLATE";
-    pub const MOVIE: &str = "MOVIE";
-    pub const CUSTOMCOMMAND: &str = "CUSTOMCOMMAND";
-    pub const PLAYOUTCOMMAND: &str = "PLAYOUTCOMMAND";
-    pub const FADETOBLACK: &str = "FADETOBLACK";
-    pub const CHROMAKEY: &str = "CHROMAKEY";
-    pub const OSCOUTPUT: &str = "OSCOUTPUT";
-    pub const PERSPECTIVE: &str = "PERSPECTIVE";
-    pub const ROTATION: &str = "ROTATION";
-    pub const RESET: &str = "RESET";
-    pub const ANCHOR: &str = "ANCHOR";
-    pub const ROUTECHANNEL: &str = "ROUTECHANNEL";
-    pub const ROUTEVIDEOLAYER: &str = "ROUTEVIDEOLAYER";
-    pub const AUTOPLAYGATEWAY: &str = "AUTOPLAYGATEWAY";
-    pub const FOCUSGATEWAY: &str = "FOCUSGATEWAY";
-    pub const COMMANDGATEWAY: &str = "COMMANDGATEWAY";
-    pub const STOPAUTOLOOPS: &str = "STOPAUTOLOOPS";
-    pub const SHELLCOMMAND: &str = "SHELLCOMMAND";
-}
-
 /// `Osc::` defaults from `Common/Global.h`.
-pub mod osc_defaults {
-    pub const DEFAULT_REFRESH_RATE: i32 = 200;
-    pub const DEFAULT_MONITOR_PORT: i32 = 6250;
-    pub const DEFAULT_CONTROL_PORT: i32 = 3250;
-    pub const DEFAULT_WEBSOCKET_PORT: i32 = 4250;
-}
+pub use caspar_common::global::osc as osc_defaults;
+/// `Rundown::` item type names from `Common/Global.h`.
+pub use caspar_common::global::rundown;
 
 // ---------------------------------------------------------------------------
 // caspar-db: Core/Models and DatabaseManager

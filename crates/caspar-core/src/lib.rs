@@ -22,8 +22,8 @@
 //!
 //! [`deps`] is what this crate uses of the crates beneath it: the database,
 //! a server, the GPI box and the OSC listeners as traits (implemented for the
-//! real types: see [`amcp_device`] and [`osc`]), and stand-ins for the two
-//! crates that are not merged yet.
+//! real types: see [`amcp_device`] and [`osc`]), and a stand-in for the one
+//! crate that is not merged yet (caspar-commands).
 
 pub mod amcp_device;
 pub mod bus;

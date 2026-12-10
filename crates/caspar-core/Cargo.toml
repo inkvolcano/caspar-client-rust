@@ -8,6 +8,7 @@ license.workspace = true
 tokio = { version = "1.54.1", features = ["sync", "time", "rt", "macros"] }
 tracing = "0.1.44"
 qtcompat = { path = "../qtcompat" }
+caspar-common = { path = "../caspar-common" }
 caspar-amcp = { path = "../caspar-amcp" }
 caspar-db = { path = "../caspar-db" }
 caspar-gpi = { path = "../caspar-gpi" }
