@@ -28,6 +28,7 @@ on:
       - .github/workflows/release-windows.yml
       - crates/caspar-client/**
       - crates/caspar-updater/**
+      - tests/smoke/**
       - crates/caspar-push/**
       - packaging/push/**
 
@@ -43,6 +44,12 @@ env:
   PHP_FROM: 073ece65c43ec839684cb21506ea091b814a373a
   # The NDI 6 Runtime installer (Inno Setup). The DLL in it ships beside the exe.
   NDI_RUNTIME_URL: https://downloads.ndi.tv/SDK/NDI_SDK/NDI%206%20Runtime.exe
+  # Mesa's software OpenGL for the smoke test only: the runner has no GPU,
+  # and Windows' own OpenGL is 1.1, too old for the window. Never shipped.
+  MESA_DIST_WIN: "26.0.3"
+  # SHA-256 of mesa3d-26.0.3-release-msvc.7z: a re-tagged or replaced asset
+  # fails the job instead of running. Move both together.
+  MESA_DIST_WIN_SHA256: de1ec45c906164de2c046288a8969e83cf2d51d031dc8dfd1f9371bb31cd6755
 
 jobs:
   windows:
@@ -190,3 +197,67 @@ jobs:
           name: release-windows
           path: dist/*
           if-no-files-found: error
+
+  # The zip as a venue gets it, on the newest Windows runner: unpacked into a
+  # folder with a space, started against a fake CasparCG Server with a
+  # rundown on the command line, closed, and checked (exit code, log errors,
+  # database and logs in %USERPROFILE%\.CasparCG\Client, the Localhost
+  # server a new database lists on Windows). See tests/smoke/README.md.
+  smoke-windows:
+    needs: windows
+    runs-on: windows-latest
+    # Runs a downloaded third-party binary (Mesa): read-only token, no secrets.
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tests/smoke
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-windows
+          path: dist
+
+      - name: Unpack
+        id: unpack
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem dist -Filter *-windows.zip | Select-Object -First 1
+          $into = Join-Path $env:RUNNER_TEMP "Program Files\CasparCG"
+          Expand-Archive $zip.FullName -DestinationPath $into
+          $exe = Get-ChildItem $into -Recurse -Filter casparcg-client.exe | Select-Object -First 1
+          "exe=$($exe.FullName)" >> $env:GITHUB_OUTPUT
+
+      # Beside the exe in this copy only, where Windows looks for opengl32.dll
+      # before System32.
+      - name: Software OpenGL
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $mesa = Join-Path $env:RUNNER_TEMP "mesa"
+          $archive = Join-Path $mesa "mesa3d-$env:MESA_DIST_WIN-release-msvc.7z"
+          gh release download $env:MESA_DIST_WIN --repo pal1000/mesa-dist-win --pattern (Split-Path $archive -Leaf) --dir $mesa
+          $hash = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -ne $env:MESA_DIST_WIN_SHA256) { throw "Mesa archive SHA-256 is $hash, expected $env:MESA_DIST_WIN_SHA256" }
+          $archive = Get-Item $archive
+          7z x $archive.FullName "-o$mesa\x" "x64\*.dll" -y | Out-Null
+          $dir = Split-Path "${{ steps.unpack.outputs.exe }}"
+          foreach ($dll in "opengl32.dll", "libgallium_wgl.dll", "libglapi.dll") {
+            $from = Join-Path "$mesa\x\x64" $dll
+            if (Test-Path $from) { Copy-Item $from $dir; Write-Host "copied $dll" }
+          }
+          if (-not (Test-Path (Join-Path $dir "opengl32.dll"))) { throw "no opengl32.dll in $($archive.Name)" }
+
+      - name: Smoke test
+        shell: pwsh
+        env:
+          GALLIUM_DRIVER: llvmpipe
+        run: python tests/smoke/smoke.py "${{ steps.unpack.outputs.exe }}" --work "$env:RUNNER_TEMP\smoke"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-windows
+          path: ${{ runner.temp }}/smoke
+          if-no-files-found: ignore

@@ -28,6 +28,12 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      # Item 132: rundowns, recovery, the database and the update scripts in
+      # non-ASCII, long, UNC, OneDrive and read-only folders, run by name so
+      # a failure here is easy to find (docs/windows-paths.md).
+      - name: Windows path edge cases
+        if: runner.os == 'Windows'
+        run: cargo test -p caspar-client --test windows_paths -- --nocapture
       # Releases compile in one update source (casparcg-builds). The updater
       # can ask several and merge them; keep that tested with a second one.
       - name: Updater with two compiled-in sources
@@ -63,6 +69,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: packaging/test-check-build-number.sh
+
+  # The Python tools that read this repository's audits (tools/tests).
+  tools:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -I -m unittest discover -s tools/tests -v
 
   # THIRD-PARTY-NOTICES.txt still generates (packaging/notices): every crate
   # built into the client has an accepted licence and a licence text, and

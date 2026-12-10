@@ -493,7 +493,25 @@ pub fn auto_save_stem_for(active_rundown: &str) -> String {
     if active_rundown == DEFAULT_NAME {
         return auto_save_naming::stem_for("");
     }
-    auto_save_naming::stem_for(active_rundown)
+    cap_stem(auto_save_naming::stem_for(active_rundown))
+}
+
+/// The longest stem a recovery copy gets, in bytes. A file name can be at
+/// most 255 (UTF-16 units on NTFS, bytes on ext4), and the copy's name adds
+/// a number when stems collide and `.xml.part` while it is written: the
+/// original used the whole stem, so a rundown named close to the limit never
+/// got a recovery copy at all (DIFFERENCES.md).
+const STEM_MAX_BYTES: usize = 200;
+
+fn cap_stem(stem: String) -> String {
+    if stem.len() <= STEM_MAX_BYTES {
+        return stem;
+    }
+    let mut end = STEM_MAX_BYTES;
+    while !stem.is_char_boundary(end) {
+        end -= 1;
+    }
+    stem[..end].trim_end().to_string()
 }
 
 /// `path.toLower().endsWith(".xml")`.

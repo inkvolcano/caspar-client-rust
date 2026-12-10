@@ -39,6 +39,22 @@ different, and why.
   is the same behaviour as the original. It is listed because the Rust
   `regex` default would differ.
 
+- **Paths that mean something to cmd.exe are escaped, and non-ASCII paths
+  are readable** (`scripts::to_cmd_file`, `quoted`, `echoed`). `cmd.exe`
+  reads a batch file in the console's OEM code page, but the original wrote
+  the update and put-back scripts as UTF-8 and the restart script in the ANSI
+  code page, so an installation, download or profile under a non-ASCII name
+  (`C:\Users\Jürgen`) was not found. A script holding non-ASCII now starts
+  `chcp 65001 >nul` on its second line and is UTF-8. `%` in a path is doubled,
+  `& | < > ^` in the "run this file again" line are escaped with `^`, and when
+  the download's path holds `'` PowerShell reads it from `%ZIP%`/`%WORK%` via
+  `$env:` instead of a `'...'` literal. An installation at a drive root
+  (`D:\`) is written `D:\.`, so robocopy doesn't read `"D:\"` as an escaped
+  quote. Scripts for ordinary (ASCII, no `%`
+  or `'`) paths are still byte for byte the original's, which
+  `tests/golden/*.cmd` checks. Run for real on Windows by
+  `caspar-client/tests/windows_paths` (item 132, `docs/windows-paths.md`).
+
 ## Kept on purpose
 
 - `QFile::copy` semantics: a copy never overwrites an existing file. When the
