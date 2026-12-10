@@ -227,6 +227,35 @@ pub fn clipboard_keys(events: &mut [egui::Event], modifiers: Modifiers) {
     }
 }
 
+/// Keys egui's `TextEdit` edits with that Qt's `QLineEdit` and `QTextEdit`
+/// leave alone: Ctrl+H (Backspace), Ctrl+K (delete to the end), Ctrl+U
+/// (delete to the start) and Ctrl+W (delete a word), where Ctrl is the
+/// Control key. Checked against Qt 6.4's key table (`QPlatformThemePrivate::
+/// keyBindings`) and real widgets on X11: on the Windows and GNOME keyboard
+/// schemes none of the four edits; on the plain X11 scheme (no desktop
+/// theme) Ctrl+K and Ctrl+U do, which is not followed. On macOS Control+H
+/// is Qt's Backspace too (`Meta+H`), so there it stays; Control+K is Qt's
+/// Cut there, not a delete to the end, so it goes with U and W.
+pub fn is_emacs_edit_key(event: &egui::Event, macos: bool) -> bool {
+    let egui::Event::Key {
+        key,
+        pressed: true,
+        modifiers,
+        ..
+    } = event
+    else {
+        return false;
+    };
+    if !modifiers.ctrl || modifiers.alt {
+        return false;
+    }
+    match key {
+        Key::H => !macos,
+        Key::K | Key::U | Key::W => true,
+        _ => false,
+    }
+}
+
 /// A key press as `QKeySequence::toString(PortableText)` gives it, the text
 /// Settings stores a hotkey in. Empty for a key Qt has no code for.
 pub fn portable_text(k: Key, m: Modifiers) -> String {
@@ -276,6 +305,30 @@ mod tests {
             })
             .collect();
         assert_eq!(keys, [Some(Key::C), Some(Key::X), Some(Key::V), None]);
+    }
+
+    #[test]
+    fn emacs_keys_are_not_edits_as_in_qt() {
+        let press = |key, modifiers| egui::Event::Key {
+            key,
+            physical_key: Some(key),
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        let ctrl = Modifiers::CTRL | Modifiers::COMMAND;
+        for key in [Key::H, Key::K, Key::U, Key::W] {
+            assert!(is_emacs_edit_key(&press(key, ctrl), false), "{key:?}");
+        }
+        assert!(!is_emacs_edit_key(&press(Key::H, Modifiers::CTRL), true));
+        assert!(is_emacs_edit_key(&press(Key::K, Modifiers::CTRL), true));
+        // Cmd+W on a Mac is not Control+W.
+        assert!(!is_emacs_edit_key(
+            &press(Key::W, Modifiers::MAC_CMD | Modifiers::COMMAND),
+            true
+        ));
+        assert!(!is_emacs_edit_key(&press(Key::A, ctrl), false));
+        assert!(!is_emacs_edit_key(&press(Key::H, Modifiers::NONE), false));
     }
 
     #[test]

@@ -407,7 +407,9 @@ maps a C++ commit range to the Rust crates, files and oracles to update.
 - **Keys in the window.** eframe does not send Ctrl+X/C/V as key presses
   but as `Event::Cut`/`Copy`/`Paste` (and Paste only with text on the
   clipboard); the window hands them back as keys when no text field has the
-  focus (`shortcuts::egui_input::clipboard_keys`). A panel's keys act while
+  focus (`shortcuts::egui_input::clipboard_keys`), and egui's Emacs-style
+  Ctrl+H/K/U/W edits are dropped in text fields, as Qt's fields have none
+  (`is_emacs_edit_key`). A panel's keys act while
   it has the keyboard focus, not while the mouse is over it. A new shortcut
   or a panel's own key goes in `SHORTCUTS.md` (generated) and then in
   `crates/caspar-ui/tests/keys.rs`, which presses every row of it in the
