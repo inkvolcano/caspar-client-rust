@@ -1394,8 +1394,9 @@ struct RowContext<'a> {
 /// (`updatePreviewChannelBadgeForSelection`); drawn from the selection every
 /// frame, so a row that leaves it goes back at once.
 fn badge_channel(item: &RundownItem, selected: bool, settings: &DisplaySettings) -> i32 {
-    if item.item_type == "SEPARATOR" {
-        // `setupChannelBadge(frameItem, labelColor, 0)`.
+    if rows::badge_is_zero(&item.item_type) {
+        // `setupChannelBadge(frameItem, labelColor, 0)`, and no channel
+        // signal sets it again.
         0
     } else if selected && item.active && settings.preview_redirect && item.preview_channel > 0 {
         item.preview_channel
@@ -1727,6 +1728,45 @@ fn row_ui(
         .on_hover_text(detail.as_str());
     }
 
+    // A row with a "Fire at" time: `TimeTriggers::tick`'s badge, a QLabel
+    // made in the row's frame at (BADGE_WIDTH + 128, 18), sized to its
+    // text, raised over the row's other labels. Its style sheet: 9 px text,
+    // 4 px padding left and right, 3 px corners; warm and bold while armed
+    // and the row is enabled, grey otherwise.
+    if let Some(fire_at) = &item.fire_at {
+        let font = if fire_at.lit {
+            named_font(ui, "OpenSans-Bold", 9.0)
+        } else {
+            FontId::proportional(9.0)
+        };
+        let (fill, text) = if fire_at.lit {
+            (
+                Color32::from_rgba_unmultiplied(200, 140, 30, 220),
+                Color32::WHITE,
+            )
+        } else {
+            (
+                Color32::from_rgba_unmultiplied(60, 60, 60, 200),
+                Color32::from_rgb(190, 190, 190),
+            )
+        };
+        let galley = ui.fonts_mut(|f| f.layout_no_wrap(fire_at.text.clone(), font, text));
+        let size = vec2(galley.size().x + 8.0, galley.size().y.max(13.0));
+        let r = Rect::from_min_size(at(BADGE_WIDTH + 128.0, 18.0), size);
+        painter.rect_filled(r, 3.0, fill);
+        painter.galley(
+            pos2(r.left() + 4.0, r.center().y - galley.size().y / 2.0),
+            galley,
+            text,
+        );
+        ui.interact(
+            r,
+            stable_id(("rundown-fire-at", tab.id.0, item.id.0)),
+            Sense::hover(),
+        )
+        .on_hover_text(fire_at.tooltip.as_str());
+    }
+
     // A gateway's buttons under its label (`rebuildExitButtons`).
     let buttons = rows::exit_buttons(item);
     if !buttons.is_empty() {
@@ -1813,7 +1853,7 @@ fn row_ui(
             small.clone()
         };
         for (i, text) in columns.iter().enumerate() {
-            if let Some(text) = text {
+            if let Some(text) = text.as_ref().filter(|t| !t.is_empty()) {
                 painter.text(
                     at(LABEL_X + i as f32 * (column_width + gap), BOTTOM_Y + 8.0),
                     Align2::LEFT_CENTER,
@@ -1838,8 +1878,13 @@ fn row_ui(
                 faded(dim_text, frame_opacity),
             );
         }
-        let computed = timing.group_lengths.get(&item.id).copied().unwrap_or(0.0);
-        let length = format::group_length_text(computed, item.duration);
+        // `labelLength` is built the first time the timing bar walks the
+        // group, which it never does for a disabled one.
+        let length = timing
+            .group_lengths
+            .get(&item.id)
+            .map(|&computed| format::group_length_text(computed, item.duration))
+            .unwrap_or_default();
         if !length.is_empty() {
             let pos = at(320.0 + BADGE_SHIFT + 70.0 + 8.0, BOTTOM_Y);
             painter.text(
@@ -1887,7 +1932,9 @@ fn row_ui(
             Color32::WHITE,
         );
     }
-    if !item.clone_group_id.is_empty() {
+    // The three gateway widgets have no clone support (`setupCloneSupport`
+    // is called by every other row widget), so no link badge.
+    if !item.clone_group_id.is_empty() && item.gateway.is_none() {
         let r = Rect::from_min_size(at(BADGE_WIDTH, 18.0), vec2(14.0, 14.0));
         painter.rect_filled(
             r,
@@ -3387,6 +3434,80 @@ mod tree_keys {
                 _ => None,
             })
             .collect()
+    }
+
+    struct OneTab(RundownView);
+
+    impl RundownViewModel for OneTab {
+        fn view(&self) -> &RundownView {
+            &self.0
+        }
+        fn apply(&mut self, _action: RundownAction) {}
+        fn now_seconds(&self) -> i32 {
+            0
+        }
+    }
+
+    /// The panel drawn once with `items` in its one tab: every text painted.
+    fn row_texts(items: Vec<RundownItem>) -> Vec<String> {
+        let mut tab = RundownTab::new(1, "/shows/a.xml");
+        tab.items = items;
+        let view = RundownView {
+            panes: vec![Pane {
+                tabs: vec![tab],
+                current: 0,
+            }],
+            split: None,
+            focused_pane: 0,
+            settings: DisplaySettings::default(),
+            recent: Vec::new(),
+            menu: Default::default(),
+        };
+        let mut panel = RundownPanel::new(OneTab(view));
+        let ctx = egui::Context::default();
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, vec2(1600.0, 400.0))),
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| panel.ui(ui));
+        output.textures_delta.clear();
+        output
+            .shapes
+            .iter()
+            .filter_map(|c| match &c.shape {
+                egui::Shape::Text(t) => Some(t.galley.text().to_string()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// `TimeTriggers::tick`'s `labelFireAt` on the row's second line.
+    #[test]
+    fn a_row_with_a_fire_at_time_draws_its_badge() {
+        let mut row = RundownItem::new(1, "STILL", "Opening");
+        row.fire_at = Some(crate::model::FireAt {
+            text: "\u{23f0} 19:00:00  in 3:12  (not armed)".into(),
+            tooltip: "Fires at 19:00:00 every day".into(),
+            lit: false,
+        });
+        let texts = row_texts(vec![row, RundownItem::new(2, "STILL", "Plain")]);
+        let badges: Vec<&String> = texts.iter().filter(|t| t.starts_with('\u{23f0}')).collect();
+        assert_eq!(
+            badges,
+            ["\u{23f0} 19:00:00  in 3:12  (not armed)"],
+            "{texts:?}"
+        );
+    }
+
+    /// Gateways have no clone support in the original: no 🔗, even with a
+    /// clone group id read from a file.
+    #[test]
+    fn a_gateway_shows_no_clone_badge() {
+        let mut row = RundownItem::new(1, "AUTOPLAYGATEWAY", "Gate");
+        row.clone_group_id = "group".into();
+        row.gateway = Some(crate::model::Gateway::default());
+        let texts = row_texts(vec![row]);
+        assert!(!texts.iter().any(|t| t.contains('\u{1f517}')), "{texts:?}");
     }
 
     // difference: panel-rundown/tab-close-buttons

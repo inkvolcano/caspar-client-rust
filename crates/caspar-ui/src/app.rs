@@ -484,6 +484,14 @@ impl CasparApp {
             // reloaded.
             let table = channel_fps(&services.core.database);
             self.hosted.rundown.model.set_channel_fps(table);
+            let previews = services
+                .core
+                .database
+                .get_devices()
+                .into_iter()
+                .map(|d| (d.name, d.preview_channel))
+                .collect();
+            self.hosted.rundown.model.set_preview_channels(previews);
         }
         let mut tabs = WorkspaceTabs::new(&mut self.tab_files, &mut self.hosted.rundown.model);
         let result = f(&mut self.files, &mut tabs, store, self.dialogs.as_mut());

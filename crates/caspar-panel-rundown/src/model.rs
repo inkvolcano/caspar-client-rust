@@ -107,6 +107,18 @@ pub struct AudioTime {
     pub paused: bool,
 }
 
+/// The badge of a row with a "Fire at" time (`TimeTriggers::tick`): the
+/// time and how long is left, on the row's second line.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FireAt {
+    /// "⏰ HH:mm:ss  in ..." and "(disabled)" or "(not armed)".
+    pub text: String,
+    /// "Fires at HH:mm:ss every day ...".
+    pub tooltip: String,
+    /// Armed and not disabled: the warm, bold style; otherwise grey.
+    pub lit: bool,
+}
+
 /// A gateway or its exit: the badge shows arrows instead of a channel.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Gateway {
@@ -223,6 +235,8 @@ pub struct RundownItem {
     pub preview_channel: i32,
     /// A Shell Command row's command line, which the row shows as its label.
     pub command_line: String,
+    /// The time trigger's badge, for a row with a "Fire at" time.
+    pub fire_at: Option<FireAt>,
     /// Counts the item's executions. The active strip flashes each time it
     /// goes up while the item is active, as `ActiveAnimation::start(1)` does
     /// at the end of every `executeCommand`.
@@ -272,6 +286,7 @@ impl RundownItem {
             preview_channel: 0,
             command_line: String::new(),
             play_count: 0,
+            fire_at: None,
         }
     }
 
