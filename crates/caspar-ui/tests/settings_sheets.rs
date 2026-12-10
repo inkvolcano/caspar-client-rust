@@ -3,6 +3,11 @@
 //! `/runsheet`, and Clear Sheet Cache, the project list and the API key act
 //! on the files the Sheets panel reads.
 
+#![allow(
+    clippy::disallowed_methods,
+    reason = "tests and examples may wait for threads, servers and clocks"
+)]
+
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;

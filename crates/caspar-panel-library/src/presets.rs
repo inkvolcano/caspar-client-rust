@@ -133,7 +133,7 @@ impl PresetDialog {
                         }
                         ui.label("Name");
                         let response = ui.add(
-                            egui::TextEdit::singleline(&mut self.name)
+                            caspar_common::text_field::TextField::singleline(&mut self.name)
                                 .desired_width(ui.available_width()),
                         );
                         if self.name.is_empty() {

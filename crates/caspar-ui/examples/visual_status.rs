@@ -18,7 +18,6 @@ use caspar_panel_status::server_status::ServerInfo;
 use caspar_ui::color::ToColor32;
 use caspar_ui::config::Config;
 use caspar_ui::hosted::{HostedPanels, ShellHost, TimedLocks};
-use caspar_ui::mock::MockData;
 use caspar_ui::panels::{self, PanelContext, PanelKind};
 use caspar_ui::shell::Shell;
 use caspar_ui::theme;
@@ -87,6 +86,10 @@ impl Fixture {
                 _ => {}
             }
         }
+        // The sweep over the three themes (Settings > Appearance > Theme).
+        if let Ok(theme) = std::env::var("VISUAL_THEME") {
+            fixture.config.set("Theme".to_string(), theme);
+        }
         // The device manager lists servers by name (`ORDER BY d.Name`).
         fixture.servers.sort_by(|a, b| a.name.cmp(&b.name));
         fixture.lines = lines;
@@ -112,8 +115,6 @@ struct Visual {
     shell: Shell,
     hosted: HostedPanels,
     osc: OscTime,
-    data: MockData,
-    selected: Option<usize>,
     timed_locks: TimedLocks,
     out: String,
     frames: u32,
@@ -193,8 +194,6 @@ impl Visual {
             shell,
             hosted,
             osc,
-            data: MockData::new(),
-            selected: None,
             timed_locks: TimedLocks::new(),
             out,
             frames: 0,
@@ -226,6 +225,14 @@ impl Viewer<'_> {
         let kind = PanelKind::from_id(id).expect("a panel id");
         let title = caspar_common::panel_registry::display_name(id);
         let rect = ui.max_rect();
+        // The status bar and the Duration counter are bare widgets in the
+        // column (dock::NO_TITLE_TAB).
+        if !caspar_ui::dock::has_title_tab(&caspar_ui::dock::Tab::Panel(id.to_string())) {
+            let frame = caspar_ui::dock::PanelFrame::new(rect, false, style);
+            let mut page = frame.page_ui(ui, egui::Id::unique(("caspar-panel", id)));
+            panels::draw(kind, &mut page, &mut self.cx);
+            return;
+        }
         caspar_ui::dock::PanelFrame::show(ui, rect, style, &title, |ui, frame| {
             caspar_panel_status::style::in_tab(ui, frame.bar, |ui| {
                 panels::draw(kind, ui, &mut self.cx)
@@ -262,10 +269,8 @@ impl eframe::App for Visual {
                 };
                 let mut viewer = Viewer {
                     cx: PanelContext {
-                        data: &self.data,
                         palette: &palette,
                         time: 0.0,
-                        selected: &mut self.selected,
                         hosted: &mut self.hosted,
                         host,
                         rebuild_layout: false,

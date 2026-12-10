@@ -120,7 +120,7 @@ impl MenuKeys {
         }
         for event in std::mem::take(&mut raw.events) {
             match &event {
-                Event::ModifiersChanged(m) => {
+                egui::Event::ModifiersChanged(m) => {
                     let alt_only = m.alt && !m.ctrl && !m.shift && !m.mac_cmd && !m.command;
                     if alt_only && !self.alt_down {
                         self.alt_down = true;
@@ -138,11 +138,11 @@ impl MenuKeys {
                 }
                 // eframe reports a modifier going down as its own key too;
                 // the change of modifiers above is what counts for those.
-                Event::Key { key, .. } if is_modifier(*key) => out.push(event),
-                Event::Key { pressed: true, .. }
-                | Event::Text(_)
-                | Event::PointerButton { pressed: true, .. }
-                | Event::MouseWheel { .. } => {
+                egui::Event::Key { key, .. } if is_modifier(*key) => out.push(event),
+                egui::Event::Key { pressed: true, .. }
+                | egui::Event::Text(_)
+                | egui::Event::PointerButton { pressed: true, .. }
+                | egui::Event::MouseWheel { .. } => {
                     self.alt_alone = false;
                     if matches!(event, Event::PointerButton { .. }) && self.mode != Mode::Off {
                         // A click goes where it was meant; the bar lets go.
@@ -366,7 +366,7 @@ fn is_modifier(key: Key) -> bool {
 /// `event` as an ArrowDown press with no modifiers.
 fn down(event: &Event) -> Event {
     match event {
-        Event::Key {
+        egui::Event::Key {
             physical_key,
             repeat,
             ..

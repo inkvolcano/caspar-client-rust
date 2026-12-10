@@ -63,7 +63,13 @@ impl GalleyCache {
             job.wrap.max_width = job.wrap.max_width.round();
         }
 
-        let hash = crate::util::hash((&job, OrderedFloat(pixels_per_point))); // TODO(emilk): even faster hasher?
+        // Patch (CasparCG client): GDI whole-pixel advances (EL-12a): part of the key, so
+        // that turning them on or off lays text out again.
+        let hash = crate::util::hash((
+            &job,
+            OrderedFloat(pixels_per_point),
+            super::whole_pixel::whole_pixel_advances(),
+        )); // TODO(emilk): even faster hasher?
 
         let galley = match self.cache.entry(hash) {
             std::collections::hash_map::Entry::Occupied(entry) => {

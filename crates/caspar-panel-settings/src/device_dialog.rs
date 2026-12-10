@@ -454,7 +454,7 @@ fn grid_field(
         red_border(ui, bad);
         ui.add_sized(
             [ui.available_width(), 22.0],
-            egui::TextEdit::singleline(text)
+            caspar_common::text_field::TextField::singleline(text)
                 .hint_text(hint)
                 .password(password),
         )
@@ -582,7 +582,7 @@ impl DeviceDialog {
                     caspar_common::focus::click_focus(ui, |ui| {
                         ui.add_sized(
                             [ui.available_width(), 22.0],
-                            egui::TextEdit::singleline(&mut form.port)
+                            caspar_common::text_field::TextField::singleline(&mut form.port)
                                 .hint_text(DeviceForm::PORT_PLACEHOLDER),
                         )
                     });

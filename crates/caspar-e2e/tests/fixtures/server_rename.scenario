@@ -1,0 +1,37 @@
+# Item 301: servers renamed, deleted and added while rundowns use them.
+# One step per line; tests/server_rename.rs runs them. S1 is 127.0.0.1, S2 127.0.0.2.
+# Settings starts with A on S1 and B on S2. C++ code each step follows is named.
+
+# Every item widget's executePlay: getDeviceByName(deviceName), nothing if null.
+play on A
+play on B
+play on C                 # no server named C: nothing sent, nothing said
+
+# A held item on air on A when A is renamed.
+play held on A
+
+# SettingsDialog::deviceItemDoubleClicked -> updateDevice, fireRefreshLibraryEvent
+# -> LibraryManager::refresh -> DeviceManager::refresh. A's address is still in
+# Settings, so the "A" connection stays; no connection is named C, so a second
+# connection to S1 is made under the new name.
+rename A C
+play on A                 # still plays on S1, over the old connection
+play on C                 # plays on S1 over the new one
+wait 3200                 # the held item's timer ends on the old connection
+
+# SettingsDialog::removeDevice -> deleteDevice, fireRefreshLibraryEvent. No
+# server in Settings has S2's address: B is disconnected and forgotten.
+delete B
+play on B                 # nothing sent, nothing said
+
+# DeviceDialog (add mode): the name B is free again. A new connection to S2.
+add B 127.0.0.2
+play on B
+
+# Deleting C: S1's address is in no server now, so both connections to S1 go,
+# the renamed one and the one still named A.
+play held on A
+delete C
+stop held on A            # nothing sent: A is gone
+play on A
+play on C

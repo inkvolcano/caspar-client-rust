@@ -295,8 +295,10 @@ impl AmcpConnection {
     }
 }
 
-/// One attempt: look the address up and try each answer in turn, as
-/// `QTcpSocket::connectToHost` does. The lookup, and each address, may take
+/// One attempt: look the address up and try each answer in turn, the whole
+/// list twice ([`qtcompat::socket::connect_order`]), as
+/// `QTcpSocket::connectToHost` does, so a refused server sees two SYNs per
+/// attempt from both clients (oracle/wire). The lookup, and each address, may take
 /// up to `options.connect_timeout`: an address whose packets vanish is given
 /// up and the next one tried, as Qt gives one up after `QT_CONNECT_TIMEOUT`
 /// (30 s) and moves on. A host name with a dead first address (an AAAA record
@@ -309,7 +311,7 @@ async fn attempt(shared: &Shared, options: &ConnectOptions) -> Option<TcpStream>
             .await
             .ok()?
             .ok()?;
-    for address in addresses {
+    for address in qtcompat::socket::connect_order(&addresses) {
         if let Ok(Ok(stream)) = tokio::time::timeout(limit, TcpStream::connect(address)).await {
             return Some(stream);
         }
@@ -401,7 +403,9 @@ async fn run(
             continue;
         };
 
-        let _ = stream.set_nodelay(true);
+        // Nagle stays on, as on the original's QTcpSocket (no LowDelayOption),
+        // nick's call (item 413): a command written while an earlier one is
+        // unanswered waits for the server's ACK, as in the C++ client.
         if let Some(keepalive) = &options.keepalive {
             set_keepalive(&stream, keepalive);
         }
@@ -578,5 +582,47 @@ async fn wait_until(
                 Some(Control::Connect) | Some(Control::Write(_)) => {}
             },
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn with_interval_also_bounds_each_attempt() {
+        let options = ConnectOptions::with_interval(Duration::from_millis(250));
+        assert_eq!(options.interval, Duration::from_millis(250));
+        assert_eq!(options.connect_timeout, Duration::from_millis(250));
+        assert_eq!(options.keepalive, Some(Keepalive::default()));
+    }
+
+    #[tokio::test]
+    async fn set_keepalive_turns_keepalive_on_with_the_given_times() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        let socket = socket2::SockRef::from(&stream);
+        assert!(!socket.keepalive().unwrap());
+
+        let keepalive = Keepalive {
+            idle: Duration::from_secs(13),
+            interval: Duration::from_secs(3),
+            probes: 4,
+            unacknowledged: Duration::from_secs(21),
+        };
+        set_keepalive(&stream, &keepalive);
+        assert!(socket.keepalive().unwrap());
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        {
+            assert_eq!(socket.tcp_keepalive_time().unwrap(), keepalive.idle);
+            assert_eq!(socket.tcp_keepalive_interval().unwrap(), keepalive.interval);
+            assert_eq!(socket.tcp_keepalive_retries().unwrap(), keepalive.probes);
+        }
+        #[cfg(target_os = "linux")]
+        assert_eq!(
+            socket.tcp_user_timeout().unwrap(),
+            Some(keepalive.unacknowledged)
+        );
     }
 }

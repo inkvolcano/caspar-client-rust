@@ -3,6 +3,11 @@
 //! real `RelayClient`, and a relay answering on a local socket the way
 //! `php/relay/relay.php` does (ping, manifest, fetch, check-in).
 
+#![allow(
+    clippy::disallowed_methods,
+    reason = "tests and examples may wait for threads, servers and clocks"
+)]
+
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::sync::{Arc, Mutex};

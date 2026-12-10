@@ -85,6 +85,19 @@ mod wry_view {
         }).observe(document, { childList: true });\
     })();";
 
+    /// GTK, started on this thread. GTK belongs to the thread that started
+    /// it: `gtk::init` panics when another thread did, which happens when
+    /// several window tests run in one process (`cargo test` gives each its
+    /// own thread). The client has one window thread, so there it never
+    /// fails; elsewhere the view is simply unavailable.
+    #[cfg(target_os = "linux")]
+    fn init_gtk() -> Result<(), String> {
+        if gtk::is_initialized() && !gtk::is_initialized_main_thread() {
+            return Err("GTK was started on another thread".into());
+        }
+        gtk::init().map_err(|e| e.to_string())
+    }
+
     impl WryTemplateView {
         /// Make the view inside `window`. On Linux this needs an X11 window
         /// and GTK, which is initialised here.
@@ -96,8 +109,11 @@ mod wry_view {
             window: &impl raw_window_handle::HasWindowHandle,
             data_folder: Option<std::path::PathBuf>,
         ) -> Result<Self, String> {
+            // No window to sit in (a test's window has no OS window): no
+            // web view, and GTK is not started for nothing.
+            window.window_handle().map_err(|e| e.to_string())?;
             #[cfg(target_os = "linux")]
-            gtk::init().map_err(|e| e.to_string())?;
+            init_gtk()?;
 
             let (sender, finished) = mpsc::channel();
             let mut context = wry::WebContext::new(data_folder);

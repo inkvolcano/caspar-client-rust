@@ -532,6 +532,12 @@ impl Default for ReadinessWindow {
 }
 
 impl ReadinessWindow {
+    /// The id the window's keyboard state is kept under
+    /// (`caspar_common::dialog::window_is_active`).
+    pub fn window_id() -> egui::Id {
+        egui::Id::unique("readiness")
+    }
+
     /// Draws the window; `check_again` is true when the operator pressed
     /// Check Again (the shell then calls `model.run_checks`). Returns the row
     /// Show asks for.
@@ -562,7 +568,7 @@ impl ReadinessWindow {
                     .stretch()
                     .button("Close");
                 let keys =
-                    caspar_common::dialog::window_is_active(ui, egui::Id::unique("readiness"));
+                    caspar_common::dialog::window_is_active(ui, ReadinessWindow::window_id());
                 let bottom = reserve_button_row(ui);
                 let colour = if self.model.summary_is_ready() {
                     Color32::from_rgb(110, 200, 120)

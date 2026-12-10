@@ -50,6 +50,17 @@ fn fifteen_seconds_of_soak_exercise_everything() {
     #[cfg(target_os = "linux")]
     assert!(last.process.rss_kib.is_some() && last.process.threads.is_some());
 
+    // The client's log is written as the client writes it: every command
+    // and reply, nothing on stderr.
+    let logged = last
+        .log_bytes
+        .expect("the soak installs the client's logger");
+    assert!(
+        logged >= last.amcp_commands * 60,
+        "{logged} bytes of log for {} commands",
+        last.amcp_commands
+    );
+
     let csv = std::fs::read_to_string(config.csv.as_ref().unwrap()).unwrap();
     let mut lines = csv.lines();
     assert_eq!(lines.next(), Some(Sample::CSV_HEADER));

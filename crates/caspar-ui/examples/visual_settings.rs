@@ -224,6 +224,10 @@ impl eframe::App for Capture {
             let title = self.title.clone();
             // The dialog's own system window, as X has it (eframe takes no
             // pictures of immediate viewports).
+            #[allow(
+                clippy::disallowed_methods,
+                reason = "runs on its own thread, never the frame's"
+            )]
             std::thread::spawn(move || {
                 let id = std::process::Command::new("xdotool")
                     .args(["search", "--onlyvisible", "--name"])

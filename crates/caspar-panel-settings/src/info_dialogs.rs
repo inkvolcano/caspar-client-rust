@@ -180,9 +180,8 @@ pub fn help_ui(ui: &mut Ui) -> bool {
         .max_height((ui.available_height() - ok_row_height).max(60.0))
         .auto_shrink([false, false])
         .show(ui, |ui| {
-            let mut text = HELP_TEXT;
             ui.add(
-                egui::TextEdit::multiline(&mut text)
+                caspar_common::text_field::TextField::multiline_read_only(HELP_TEXT)
                     .desired_width(f32::INFINITY)
                     .font(egui::TextStyle::Body),
             );
