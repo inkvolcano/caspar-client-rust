@@ -4,4 +4,6 @@
 
 pub mod action;
 pub mod commands;
+pub mod help;
+pub mod repository;
 pub mod sheets;

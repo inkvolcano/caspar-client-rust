@@ -96,7 +96,7 @@ impl ShellSheetsHost {
             .as_ref()
             .and_then(|devices| devices.device_by_name(device))
         {
-            device.write(command);
+            device.write(&command);
         }
     }
 }

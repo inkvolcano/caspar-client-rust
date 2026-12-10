@@ -122,7 +122,7 @@ impl CasparDevice for AmcpDevice {
         self.connection.set_disable_commands(disable);
     }
 
-    fn write(&self, command: String) {
+    fn write(&self, command: &str) {
         self.connection.write(command);
     }
 
