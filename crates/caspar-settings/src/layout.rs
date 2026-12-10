@@ -178,3 +178,30 @@ pub fn same_name(left: &str, right: &str) -> bool {
     )
     .is_eq()
 }
+
+#[cfg(test)]
+mod mutants_tests {
+    //! Added by mutation testing (item 365).
+    use super::*;
+
+    #[test]
+    fn known_scopes() {
+        assert!(is_known_scope(SCOPE_PANEL));
+        assert!(is_known_scope(SCOPE_SIMPLE));
+        assert!(!is_known_scope("Panel"));
+        assert!(!is_known_scope(""));
+    }
+
+    #[test]
+    fn names_are_simplified_like_qstring() {
+        assert_eq!(sanitise_name(" a\u{a0}\u{85}\u{2003}b\t"), "a b");
+        assert_eq!(sanitise_name("中文 name"), "中文 name");
+        assert_eq!(sanitise_name("a\u{1}b\u{7f}"), "ab");
+        let sixty = "x".repeat(60);
+        assert_eq!(sanitise_name(&sixty), sixty);
+        assert_eq!(
+            sanitise_name(&format!("{} yz", "x".repeat(59))),
+            "x".repeat(59)
+        );
+    }
+}

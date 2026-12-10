@@ -36,12 +36,6 @@ why.
   has no place for widgets in its bar. <!-- difference: panel-rundown/go-top-bottom-buttons -->
 - **Tab close buttons** are a small × after each tab title rather than
   inside the tab. What closing does (`tabs::close_effect`) is the original's. <!-- difference: panel-rundown/tab-close-buttons -->
-- **Tabs are dragged and dropped, not slid.** A tab dragged along its bar
-  moves when it is let go on another tab (`tab_drop`), where `QTabBar` slid
-  it live; dragged onto the other split pane it moves there, as in the
-  original. <!-- difference: panel-rundown/tabs-dragged-dropped-not-slid -->
-- **Selection and alternating-row colours** come from the egui theme; the
-  original's came from the application style sheet, which the shell ports. <!-- difference: panel-rundown/selection-alternating-row-colours-2 -->
 - **Selection and alternating-row colours** are the theme's own rules
   (`DisplaySettings::tree`, which the shell reads from the stylesheets). The
   visual comparison with the original is docs/visual/rundown.md; what it
@@ -86,8 +80,6 @@ missing here is now drawn; where the port still differs:
 - **Library drags reach the rundown.** The rundown reads the Library's own
   drag payload (`DragPayload::from_dnd`), so it depends on
   `caspar-panel-library` for that one type. <!-- difference: panel-rundown/library-drags-reach-rundown -->
-- **Stored data dropped on a template row** outlines the row while it hovers;
-  the original gave no sign. <!-- difference: panel-rundown/stored-data-dropped-template-row -->
 
 ## Open Rundown from URL (`open_from_url`)
 
@@ -129,3 +121,26 @@ original dialog against a local server). What differs:
   entries stay enabled with nothing selected and in a repository rundown (where
   Remove then removes rows the repository owns). The port disables them where
   the original's comments say it means to. <!-- difference: panel-rundown/colorize-item-save-preset-remove-follow -->
+
+## Row texts against the original (item 411)
+
+`oracle/row_text` dumps every label each C++ row widget shows, for every item
+type in every state; `caspar-ui`'s `row_text_oracle` test draws the same rows
+and compares. Where the original shows something stale or nothing at all, the
+port shows the row's real state; each case is a rule in
+`crates/caspar-ui/tests/golden/row_text.known`.
+
+- **A movie row shows its time display while it plays.** The original's
+  `OscTimeWidget` has no layout, so the `frameStatus` overlay lays it out at
+  zero width and none of it (in point, time, out point, bar) is ever seen
+  (C++ KI 75). The port draws it. <!-- difference: panel-rundown/movie-time-display-shown -->
+- **A row's channel badge reads its channel and layer from the start.** In the
+  original, rows with no channel slot (Custom Command, GPI/OSC Output, HTTP
+  GET/POST, Playout Command, Shell Command) keep the constructor's "1-10", and
+  Clear Output, Commit, File Recorder, Print and Reset keep layer 10, until
+  the row is first deselected and the tree rewrites the badge (C++ KI 76). The
+  port shows the rewritten badge at once. <!-- difference: panel-rundown/badge-channel-from-start -->
+- **A linked clone shows what it was synced to.** The original syncs linked
+  clones with the sibling's signals blocked, so a row keeps showing its old
+  notes and bank badge after its command took the source's (C++ KI 77). The
+  port's rows show the command as it is. <!-- difference: panel-rundown/linked-clone-rows-show-synced -->

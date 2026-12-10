@@ -1388,7 +1388,8 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
         }
 
         ui.horizontal(|ui| {
-            ui.label(&self.file_label);
+            // labelFile: Qt::TextSelectableByMouse.
+            ui.add(egui::Label::new(&self.file_label).selectable(true));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let before = self.version;
                 egui::ComboBox::from_id_salt("server version")
@@ -1544,9 +1545,8 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                 .id_salt("source")
                 .max_height(160.0)
                 .show(ui, |ui| {
-                    let mut text = self.source.as_str();
                     ui.add(
-                        egui::TextEdit::multiline(&mut text)
+                        caspar_common::text_field::TextField::multiline_read_only(&self.source)
                             .code_editor()
                             .desired_width(f32::INFINITY),
                     );
@@ -1559,7 +1559,12 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
             } else {
                 ui.visuals().text_color()
             };
-            ui.colored_label(color, &self.result.0);
+            // labelResult: Qt::TextSelectableByMouse.
+            ui.add(
+                egui::Label::new(egui::RichText::new(&self.result.0).color(color))
+                    .wrap()
+                    .selectable(true),
+            );
         }
 
         ui.horizontal(|ui| {
@@ -1681,9 +1686,11 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                                 let mut value = text.clone();
                                 if ui
                                     .add(
-                                        egui::TextEdit::singleline(&mut value)
-                                            .hint_text(placeholder)
-                                            .desired_width(260.0),
+                                        caspar_common::text_field::TextField::singleline(
+                                            &mut value,
+                                        )
+                                        .hint_text(placeholder)
+                                        .desired_width(260.0),
                                     )
                                     .on_hover_text(&row.tip)
                                     .changed()

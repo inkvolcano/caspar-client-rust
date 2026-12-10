@@ -154,6 +154,9 @@ impl Operator {
                     cc,
                     Options {
                         database: Some(DatabaseSource::File(database)),
+                        // The snapshots are drawn with the bundled fonts
+                        // whatever emoji font the machine has.
+                        no_system_emoji: true,
                         ..Default::default()
                     },
                 );
@@ -323,8 +326,11 @@ impl Operator {
         self.click(menu);
         let wanted = format!(" {entry} ");
         let find = |op: &Operator| {
+            // Menu entries carry QMenu's roles (a11y::menu_role).
             op.harness
-                .query_all_by_role(Role::Button)
+                .query_all_by_role(Role::MenuItem)
+                .chain(op.harness.query_all_by_role(Role::MenuItemCheckBox))
+                .chain(op.harness.query_all_by_role(Role::Button))
                 .find(|n| {
                     let label = n.accesskit_node().label().unwrap_or_default();
                     format!(" {} ", label.trim()).contains(&wanted)

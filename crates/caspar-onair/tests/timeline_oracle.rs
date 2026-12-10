@@ -1428,6 +1428,68 @@ fn opening_a_rundown_with_auto_loop_rows() {
     );
 }
 
+/// Two Auto-Loop rows switched on in the same millisecond, one every second
+/// and one every two: from the second round on, both are due at once. The
+/// row that played (and so restarted its countdown) in the round before
+/// goes first, because Qt places a timer by when it was started and the
+/// other row's repeating timer is re-armed after that slot returns. (The
+/// oracle used to make coarse timers precise only after the pass, which put
+/// the restarted one last: a random restart case found it, seed 7.)
+#[test]
+fn auto_loop_rows_due_together_keep_qt_s_start_order() {
+    let movie = |label: &str, layer: u32, delay: u32| {
+        format!(
+            "<item><type>MOVIE</type><devicename>Studio A</devicename><label>{label}</label>\
+            <name>CLIPS/{label}_50</name><channel>1</channel><videolayer>{layer}</videolayer><delay>0</delay>\
+            <duration>0</duration>{COMMON}<transition>CUT</transition><transitionDuration>0</transitionDuration>\
+            <tween>Linear</tween><direction>RIGHT</direction><seek>0</seek><length>0</length><loop>false</loop>\
+            <freezeonload>false</freezeonload><triggeronnext>false</triggeronnext><autoplay>false</autoplay>\
+            <autoloop>false</autoloop><autoloopdelay>{delay}</autoloopdelay><color>Transparent</color><timecode></timecode></item>"
+        )
+    };
+    let case = Case {
+        name: "autoloop-same-ms".into(),
+        delay_type: "Frames".into(),
+        duration_unit: "Frames".into(),
+        xml: format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><items><allowremotetriggering>false</allowremotetriggering>{}{}</items>",
+            movie("One", 10, 1),
+            movie("Two", 20, 2)
+        ),
+        steps: vec![
+            (1000, "autoloop".into(), "0".into()),
+            (1000, "autoloop".into(), "1".into()),
+        ],
+        end: 5500,
+    };
+    // The steps alone: the rows play no movie long enough to need OSC.
+    let steps = Transcript {
+        lines: case
+            .steps
+            .iter()
+            .map(|(at, action, row)| Line::Do {
+                at: *at,
+                action: action.clone(),
+                row: row.clone(),
+            })
+            .collect(),
+        ..Transcript::default()
+    };
+    let sent = replay(&case, &steps);
+    let at_3000: Vec<&str> = sent["Studio A"]
+        .iter()
+        .filter(|(ms, _)| *ms == 3000)
+        .map(|(_, command)| command.as_str())
+        .collect();
+    assert_eq!(at_3000.len(), 2, "{sent:?}");
+    assert!(at_3000[0].contains("CLIPS/One_50"), "{at_3000:?}");
+    assert!(at_3000[1].contains("CLIPS/Two_50"), "{at_3000:?}");
+    // The original does the same, at every round (needs the oracle).
+    let Some(oracle) = oracle() else { return };
+    let transcripts = parse_transcripts(&run_oracle(&oracle, std::slice::from_ref(&case)));
+    check_all(std::slice::from_ref(&case), &transcripts, None);
+}
+
 /// Writes the golden cases and the oracle's transcript of them.
 #[test]
 #[ignore = "rewrites the golden files; run by oracle/autoplay/build.sh"]

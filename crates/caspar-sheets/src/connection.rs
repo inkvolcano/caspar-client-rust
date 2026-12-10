@@ -111,3 +111,28 @@ pub fn parse_connection_text(content: &str) -> TemplateSheetConnection {
     }
     connection
 }
+
+#[cfg(test)]
+mod mutants_tests {
+    //! Added by mutation testing (item 365).
+    use super::*;
+
+    #[test]
+    fn the_accessors_read_the_declaration() {
+        let none = TemplateSheetConnection::default();
+        assert!(!none.counts_sets() && !none.has_blocks() && !none.is_valid());
+        assert!(none.fields().is_empty());
+        let c = parse_connection_text(
+            r#"<script>window.sheetConnection = { "tab": "LINEUP", "homelineup": "12", "awaylineup": "3", "sets": "B:digit" };</script>"#,
+        );
+        assert!(c.is_valid() && c.has_blocks() && c.counts_sets());
+        assert_eq!(c.fields(), vec!["homelineup", "awaylineup"]);
+        assert_eq!(
+            c.blocks,
+            vec![
+                ("homelineup".to_string(), 12),
+                ("awaylineup".to_string(), 3)
+            ]
+        );
+    }
+}

@@ -6,7 +6,11 @@ one 1080i5000 channel, two clips and one template answers, and appends every
 line a client writes to a log as `<ms since start>\t<line>`. The same script
 serves the C++ client (the capture) and the Rust client.
 
-    fake_server.py PORT LOGFILE
+    fake_server.py PORT LOGFILE [FORMATS [HOST]]
+
+FORMATS (default 1080i5000) is the comma-separated video format of each
+channel, as INFO lists them; HOST (default 127.0.0.1) the address to listen
+on, so that a second server can have an address of its own (127.0.0.2).
 
 Faults (oracle/server_errors): a client line `FAKE <target> <kind>` sets how
 the server answers from then on, and is answered `202 FAKE OK` on that
@@ -23,6 +27,7 @@ import threading
 import time
 
 START = time.monotonic()
+FORMATS = (sys.argv[3] if len(sys.argv) > 3 else "1080i5000").split(",")
 LOCK = threading.Lock()
 
 CLIPS = ['"AMB"  MOVIE  6445960 20170413094041 268 1/25',
@@ -90,7 +95,8 @@ def reply(line):
     if verb == "VERSION":
         return "201 VERSION OK\r\n2.3.3 LTS\r\n"
     if verb == "INFO" and not rest:
-        return "200 INFO OK\r\n1 1080i5000 PLAYING\r\n\r\n"
+        return "200 INFO OK\r\n" + "".join("%d %s PLAYING\r\n" % (n + 1, f)
+                                             for n, f in enumerate(FORMATS)) + "\r\n"
     if verb == "INFO":
         return "201 INFO OK\r\n<channel/>\r\n"
     if verb == "CLS":
@@ -143,7 +149,7 @@ def main():
     log = open(path, "w", encoding="utf-8")
     server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    server.bind(("127.0.0.1", port))
+    server.bind((sys.argv[4] if len(sys.argv) > 4 else "127.0.0.1", port))
     server.listen(4)
     print("listening", flush=True)
     while True:
