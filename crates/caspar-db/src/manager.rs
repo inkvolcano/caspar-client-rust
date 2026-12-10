@@ -379,6 +379,24 @@ impl Database {
         f(&self.lock().conn)
     }
 
+    /// A second connection to the same database file, read only, for reads
+    /// that run on another thread (the Library's lists of tens of thousands
+    /// of clips) without holding this connection's lock: the window keeps
+    /// using this one meanwhile. `None` for a database that is not a file
+    /// (`--dbmemory`) or a file that cannot be opened again.
+    pub fn reader(&self) -> Option<Database> {
+        let path = self.lock().conn.path().map(str::to_string)?;
+        if path.is_empty() {
+            return None;
+        }
+        Connection::open_with_flags(
+            path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )
+        .ok()
+        .map(Self::from_connection)
+    }
+
     /// Gives the connection back.
     pub fn into_connection(self) -> Connection {
         self.inner
