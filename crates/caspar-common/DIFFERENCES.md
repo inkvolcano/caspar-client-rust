@@ -10,7 +10,10 @@
   smooth transformation. Pictures written by either client read in both, and
   the hover HTML around them is byte-identical (checked by the oracle). <!-- difference: common/reference-images-encoded-image-crate-not -->
 - **A lone UTF-16 surrogate in JSON reads as U+FFFD** (`qt_json`). Qt keeps
-  `"\ud800"` as that code unit; a Rust `String` cannot hold one. Everything else
+  `"\ud800"` as that code unit; a Rust `String` cannot hold one.
+  `qt_json::parse_as_utf8` reads it as the `?` that `QString::toUtf8` writes,
+  for callers that only send the strings on (the OSC WebSocket listener, whose
+  oracle checks it). Everything else
   about Qt's JSON reader and compact writer (lenient escapes, sorted keys, last
   duplicate wins, integer/double split, number formatting, error wording) is
   ported and checked against Qt 6.4.2. <!-- difference: common/lone-utf-16-surrogate-json-reads -->
@@ -81,3 +84,46 @@ as undated. The port keeps the wall time. The client's own clock never writes
 such a stamp; only a file from another time zone (or a server whose clock is
 in one) can carry it. `crates/caspar-ui/tests/locale_time.rs` checks that
 these are the only stamps where the two differ.
+
+## JSON readers moved onto qt_json (item 331)
+
+- **Layout presets and release lists read JSON as Qt does** (item 331). Moved layout
+  presets (`layout_preset::deserialise`) and GitHub release lists
+  (`server_releases::parse_github_releases`) from serde_json onto `qt_json`,
+  with 600 more cases built to tell the two apart (unknown escapes such as
+  `C:\CasparCG`, a byte order mark, raw control characters, `1e400`, trailing
+  commas and garbage, repeated keys); about 100 of them were read differently
+  by serde_json and now match the original. <!-- difference: common/presets-releases-read-qt-json -->
+
+## Found by the random differential check (item 168)
+
+`tests/differential.rs` replays about 23,500 random inputs through the
+original (`oracle/common_differential/build.sh`). Fixed on the way: Qt JSON
+key order for a key opening with a BOM and a backslash ending the input;
+server config XML now refuses control characters, U+FFFE/U+FFFF and
+references to them, scans names to the next delimiter as Qt does (so
+`<a{b>` is "Invalid XML name."), takes `<!DOCTYPE` inside and after the root
+element, checks repeated attributes after the whole tag, and words the `<`,
+`<!`, `</`, `<?` and XML declaration errors as Qt does. What is left:
+
+- **Server config error wording** (`server_config_xml::parse`). On a
+  malformed file both refuse, and a file both accept is written back the
+  same, but for rarer malformations (a `<` inside the XML declaration's
+  values, a broken character or entity reference, a name with a stray
+  control character) the message or line is not Qt's: Qt's messages come
+  from its generated LALR grammar, which the hand-written reader only
+  follows for the common cases. 47 of the 2,000 random documents; the test
+  fails if that number grows. <!-- difference: common/server-config-error-wording -->
+- **The as-run line after a refused command** is not compared: the client
+  writes one only after `AsRun::fromCommand` accepted the command
+  (AsRunLogWriter.cpp:69); the oracle also calls `csvLine` with the
+  half-filled entry a refusal leaves. <!-- difference: common/as-run-line-refused-command-not-compared -->
+
+## Programs the client owns (`child_process.rs`)
+
+- **Letting go of a running program waits 20 ms at most.** `~QProcess` kills
+  the program and waits up to 30 s for it on the thread that deletes it,
+  which for a Shell Command row or the preview is the GUI thread.
+  `TrackedChild` kills it, waits `DROP_WAIT` (20 ms), and leaves the rest of
+  the wait to a `child-reaper` thread; the program stays tracked, so the
+  quit sequence still waits for it. <!-- difference: common/tracked-child-drop-waits-briefly -->

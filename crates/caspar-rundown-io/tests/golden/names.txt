@@ -1,0 +1,240 @@
+# The names auto-save and the recent-rundowns list depend on, per operating
+# system. oracle/rundown_io/build.sh runs these through the original
+# (names_oracle.cpp) into tests/golden/names.txt; tests/names.rs checks the
+# port against the column of the system it runs on.
+
+# Recovery copy names
+stem 
+  unix: Untitled
+  windows: Untitled
+stem New Rundown
+  unix: Untitled
+  windows: Untitled
+stem Show.xml
+  unix: Show
+  windows: Show
+stem /shows/Show.xml
+  unix: Show
+  windows: Show
+stem /shows/Show.XML
+  unix: Show
+  windows: Show
+stem /shows/Show
+  unix: Show
+  windows: Show
+stem /shows/show.tar.xml
+  unix: show_tar
+  windows: show_tar
+stem /shows/.hidden.xml
+  unix: _hidden
+  windows: _hidden
+stem /shows/.xml
+  unix: Untitled
+  windows: Untitled
+stem /shows/..xml
+  unix: _
+  windows: _
+stem /shows/...xml
+  unix: __
+  windows: __
+stem /shows/../../etc/passwd
+  unix: passwd
+  windows: passwd
+stem /shows/  spaced  .xml
+  unix: spaced
+  windows: spaced
+stem /shows/tab\there.xml
+  unix: tab_here
+  windows: tab_here
+stem /shows/new\nline.xml
+  unix: new_line
+  windows: new_line
+stem /shows/é🎬-_x y.xml
+  unix: é__-_x y
+  windows: é__-_x y
+stem /shows/Ünïcödé Šhøw.xml
+  unix: Ünïcödé Šhøw
+  windows: Ünïcödé Šhøw
+stem /shows/e\xcc\x81 decomposed.xml
+  unix: e_ decomposed
+  windows: e_ decomposed
+stem /shows/日本語のショー.xml
+  unix: 日本語のショー
+  windows: 日本語のショー
+stem /shows/عرض.xml
+  unix: عرض
+  windows: عرض
+stem /shows/٣٤ digits.xml
+  unix: ٣٤ digits
+  windows: ٣٤ digits
+stem /shows/x²³.xml
+  unix: x²³
+  windows: x²³
+stem /shows/emoji 🎬🎥.xml
+  unix: emoji ____
+  windows: emoji ____
+stem /shows/a:b*c?d"e<f>g|h.xml
+  unix: a_b_c_d_e_f_g_h
+  windows: a_b_c_d_e_f_g_h
+stem /shows/100%.xml
+  unix: 100_
+  windows: 100_
+stem /shows/#1 show.xml
+  unix: _1 show
+  windows: _1 show
+stem /shows/trailing.
+  unix: trailing
+  windows: trailing
+stem /shows/dir/
+  unix: Untitled
+  windows: Untitled
+stem C:/shows/Tonight.xml
+  unix: Tonight
+  windows: Tonight
+stem C:\\shows\\Back.xml
+  unix: C__shows_Back
+  windows: Back
+stem C:\\shows/Mixed\\Seps.xml
+  unix: Mixed_Seps
+  windows: Seps
+stem C:Tonight.xml
+  unix: C_Tonight
+  windows: Tonight
+stem C:
+  unix: C_
+  windows: Untitled
+stem D:\\
+  unix: D__
+  windows: Untitled
+stem \\\\server\\share\\Venue Show.xml
+  unix: __server_share_Venue Show
+  windows: Venue Show
+stem //server/share/Venue Show.xml
+  unix: Venue Show
+  windows: Venue Show
+stem \\\\?\\C:\\long\\Path.xml
+  unix: ____C__long_Path
+  windows: Path
+stem shows\\Relative.xml
+  unix: shows_Relative
+  windows: Relative
+stem http://example.com/rundowns/Show.xml
+  unix: Show
+  windows: Show
+stem https://example.com/rundowns/Show.xml?token=a.b
+  unix: Show_xml_token_a
+  windows: Show_xml_token_a
+stem file:///C:/shows/Url.xml
+  unix: Url
+  windows: Url
+stem /shows/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA.xml
+  unix: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+  windows: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+stem /shows/ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé.xml
+  unix: ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé
+  windows: ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé
+
+# The marker line in front of a recovery copy, and reading it back
+marker 
+  line: <!-- casparcg-client autosave of:  -->
+  back: ""
+marker New Rundown
+  line: <!-- casparcg-client autosave of: New%20Rundown -->
+  back: "New Rundown"
+marker /shows/Show.xml
+  line: <!-- casparcg-client autosave of: %2Fshows%2FShow.xml -->
+  back: "/shows/Show.xml"
+marker C:/shows/Tonight.xml
+  line: <!-- casparcg-client autosave of: C%3A%2Fshows%2FTonight.xml -->
+  back: "C:/shows/Tonight.xml"
+marker C:\\shows\\Back.xml
+  line: <!-- casparcg-client autosave of: C%3A%5Cshows%5CBack.xml -->
+  back: "C:\\shows\\Back.xml"
+marker \\\\server\\share\\Venue Show.xml
+  line: <!-- casparcg-client autosave of: %5C%5Cserver%5Cshare%5CVenue%20Show.xml -->
+  back: "\\\\server\\share\\Venue Show.xml"
+marker /shows/We ird --> name%20.x.xml
+  line: <!-- casparcg-client autosave of: %2Fshows%2FWe%20ird%20--%3E%20name%2520.x.xml -->
+  back: "/shows/We ird --> name%20.x.xml"
+marker /shows/new\nline.xml
+  line: <!-- casparcg-client autosave of: %2Fshows%2Fnew%0Aline.xml -->
+  back: "/shows/new\nline.xml"
+marker /shows/é🎬-_x y.xml
+  line: <!-- casparcg-client autosave of: %2Fshows%2F%C3%A9%F0%9F%8E%AC-_x%20y.xml -->
+  back: "/shows/é🎬-_x y.xml"
+marker /shows/~user/a+b=c&d.xml
+  line: <!-- casparcg-client autosave of: %2Fshows%2F~user%2Fa%2Bb%3Dc%26d.xml -->
+  back: "/shows/~user/a+b=c&d.xml"
+marker http://example.com/rundowns/Show.xml?a=1&b=2
+  line: <!-- casparcg-client autosave of: http%3A%2F%2Fexample.com%2Frundowns%2FShow.xml%3Fa%3D1%26b%3D2 -->
+  back: "http://example.com/rundowns/Show.xml?a=1&b=2"
+
+# First lines as they may be found on disk
+line <!-- casparcg-client autosave of:  -->
+  back: ""
+line <!-- casparcg-client autosave of: C%3A%2Fshows%2FB.xml -->
+  back: "C:/shows/B.xml"
+line <!-- casparcg-client autosave of: C:/plain/Not Encoded.xml -->
+  back: "C:/plain/Not Encoded.xml"
+line <!-- casparcg-client autosave of: %zz%4 -->
+  back: "�%4"
+line <!-- casparcg-client autosave of: %FF%FE -->
+  back: "��"
+line <!-- casparcg-client autosave of: a --> b -->
+  back: "a --> b"
+line <!-- casparcg-client autosave of: -->
+  back: null
+line <!-- casparcg-client autosave of:-->
+  back: null
+line <!-- casparcg-client autosave of: x -->\r
+  back: "x"
+line <!-- casparcg-client autosave of: x --
+  back: null
+line <?xml version="1.0"?>
+  back: null
+line \xef\xbb\xbf<!-- casparcg-client autosave of: bom -->
+  back: null
+line 
+  back: null
+
+# Where the files live (QDir::homePath)
+home /home/nick
+  homePath: /home/nick
+  autosave: /home/nick/.CasparCG/Client/AutoSave
+  database: /home/nick/.CasparCG/Client/Database.s3db
+home /home/nick/
+  homePath: /home/nick
+  autosave: /home/nick/.CasparCG/Client/AutoSave
+  database: /home/nick/.CasparCG/Client/Database.s3db
+home /home//nick
+  homePath: /home/nick
+  autosave: /home/nick/.CasparCG/Client/AutoSave
+  database: /home/nick/.CasparCG/Client/Database.s3db
+home /home/./nick/../nick
+  homePath: /home/nick
+  autosave: /home/nick/.CasparCG/Client/AutoSave
+  database: /home/nick/.CasparCG/Client/Database.s3db
+home /
+  homePath: /
+  autosave: //.CasparCG/Client/AutoSave
+  database: //.CasparCG/Client/Database.s3db
+home //
+  homePath: /
+  autosave: //.CasparCG/Client/AutoSave
+  database: //.CasparCG/Client/Database.s3db
+home relative/home
+  homePath: relative/home
+  autosave: relative/home/.CasparCG/Client/AutoSave
+  database: relative/home/.CasparCG/Client/Database.s3db
+home /home/ünïcode
+  homePath: /home/ünïcode
+  autosave: /home/ünïcode/.CasparCG/Client/AutoSave
+  database: /home/ünïcode/.CasparCG/Client/Database.s3db
+home 
+  homePath: /
+  autosave: //.CasparCG/Client/AutoSave
+  database: //.CasparCG/Client/Database.s3db
+home unset
+  homePath: /
+  autosave: //.CasparCG/Client/AutoSave
+  database: //.CasparCG/Client/Database.s3db

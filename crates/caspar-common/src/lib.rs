@@ -11,19 +11,25 @@ pub mod as_run_log;
 pub mod audio_level_track;
 pub mod auto_save_naming;
 pub mod bug_report_rules;
+pub mod button_box;
 pub mod channel_badge;
 pub mod check_in_target;
 pub mod child_process;
 pub mod client_release;
 pub mod clip_window;
 pub mod contrast;
+#[cfg(feature = "egui")]
+pub mod dialog;
 pub mod drop_rules;
 pub mod find_replace_rules;
 pub mod frozen_rules;
 pub mod git_blob_sha;
 pub mod global;
 pub mod hotkey_release;
+#[cfg(feature = "egui")]
+pub mod images;
 pub mod inspector_undo_rules;
+pub mod join_later;
 pub mod layout_preset;
 #[cfg(feature = "egui")]
 pub mod line_edit;
@@ -34,11 +40,15 @@ pub mod loudness_meter;
 pub mod media_check;
 pub mod media_info_summary;
 pub mod media_listing;
+#[cfg(feature = "egui")]
+pub mod menu;
 pub mod meter_ballistics;
 pub mod ndi_input_rules;
 pub mod ograf_library;
 pub mod ograf_manifest;
+pub mod page_keys;
 pub mod panel_fit;
+pub mod panel_layout_menu;
 pub mod panel_placement;
 pub mod panel_registry;
 #[cfg(feature = "egui")]
@@ -73,3 +83,29 @@ pub mod watch_folder_rules;
 pub mod xml;
 
 mod xml_stream;
+
+/// Entry points for `fuzz/`: internal readers the fuzz targets drive
+/// directly. Not an API; nothing in the client uses them.
+#[doc(hidden)]
+pub mod fuzzing {
+    /// Every token `QXmlStreamReader` (the `xml_stream` port) hands out for
+    /// `text`, one line each (`<name`, `>`, `"text`, `!comment`), or the
+    /// error's message and line.
+    pub fn xml_stream_tokens(text: &str) -> Result<Vec<String>, (String, usize)> {
+        use crate::xml_stream::{Reader, Token};
+        let mut reader = Reader::new(text);
+        let mut out = Vec::new();
+        loop {
+            match reader.next_token() {
+                Ok(None) => return Ok(out),
+                Ok(Some(Token::StartElement { qualified_name, .. })) => {
+                    out.push(format!("<{qualified_name}"))
+                }
+                Ok(Some(Token::EndElement)) => out.push(">".to_string()),
+                Ok(Some(Token::Characters { text, .. })) => out.push(format!("\"{text}")),
+                Ok(Some(Token::Comment(text))) => out.push(format!("!{text}")),
+                Err(error) => return Err((error.message, error.line)),
+            }
+        }
+    }
+}

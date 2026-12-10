@@ -1,0 +1,21 @@
+{
+    "page": {
+        "calls": [
+            {
+                "args": [
+                    "{\"f0\":\"STRASSE   \\\"Q\\\" \\\\\",\"f1\":\"LINE\\nBREAK\"}"
+                ],
+                "fn": "update"
+            }
+        ],
+        "html": "\n<pre id=\"out\">update(string, 46)\n\n{\"f0\":\"STRASSE   \\\"Q\\\" \\\\\",\"f1\":\"LINE\\nBREAK\"}\n\n15:U+2028</pre>\n\n\n\n"
+    },
+    "scenario": "rundown-echo-json-upper",
+    "scripts": [
+        "(function () { var id = 'casparcg-preview-fit'; var style = document.getElementById(id); if (!style) { style = document.createElement('style'); style.id = id;   (document.head || document.documentElement).appendChild(style); } style.textContent = 'html { width: 1920px; height: 1080px; overflow: hidden; transform-origin: 0 0; transform: translate(0.00px, 0.00px) scale(0.33333); } body { overflow: hidden; }';})();",
+        "try { if (window.update) window.update(\"{\\\"f0\\\":\\\"STRASSE \\u2028 \\\\\\\"Q\\\\\\\" \\\\\\\\\\\",\\\"f1\\\":\\\"LINE\\\\nBREAK\\\"}\"); } catch (e) {}"
+    ],
+    "shots": [
+        "updated"
+    ]
+}

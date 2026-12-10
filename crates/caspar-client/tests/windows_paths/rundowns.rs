@@ -219,6 +219,7 @@ fn recovery_copies_round_trip() {
 /// A file name as long as the file system allows: the rundown saves, and
 /// its recovery copy and version (whose names are longer still) do not
 /// stop that.
+// difference: rundown-io/rundown-very-long-name-gets-recovery
 #[test]
 fn longest_file_name() {
     places::each(|_place, folder| {
@@ -285,8 +286,14 @@ fn read_only_rundown() {
     });
 }
 
-/// A folder that can't be written to: the save fails with a warning and
-/// nothing is half-written.
+/// A folder that can't be written to. The save first removes the old file,
+/// which the folder refuses, and then opens the path for writing, as
+/// `saveRundown` does (`QFile::remove`, then `QFile::open(WriteOnly)`, the
+/// remove's failure unchecked). So a read-only rundown there can't be saved:
+/// the save fails with a warning and nothing is half-written. A rundown that
+/// is itself writable is overwritten in place, by the original as well; this
+/// test once expected that to fail too and went red on every Linux run that
+/// was not root (docs/testing/flakes.md).
 #[cfg(unix)]
 #[test]
 fn read_only_folder() {
@@ -296,6 +303,8 @@ fn read_only_folder() {
         let shows = folder.path.join("Locked");
         fs::create_dir(&shows).unwrap();
         fs::write(shows.join("Show.xml"), "<items><item>before</item></items>").unwrap();
+        fs::write(shows.join("Open.xml"), "<items><item>before</item></items>").unwrap();
+        fs::set_permissions(shows.join("Show.xml"), fs::Permissions::from_mode(0o444)).unwrap();
         fs::set_permissions(&shows, fs::Permissions::from_mode(0o555)).unwrap();
         if fs::write(shows.join("probe"), "").is_ok() {
             // Running as root: permissions don't apply.
@@ -303,6 +312,17 @@ fn read_only_folder() {
             fs::set_permissions(&shows, fs::Permissions::from_mode(0o755)).unwrap();
             return;
         }
+        let names = || {
+            let mut names: Vec<_> = fs::read_dir(&shows)
+                .unwrap()
+                .flatten()
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .collect();
+            names.sort();
+            names
+        };
+
+        // A read-only rundown: neither removed nor written.
         let path = format!("{}/Show.xml", places::qt_path(&shows));
         let mut file = RundownFile::new();
         let mut rows = Rows::default();
@@ -312,17 +332,31 @@ fn read_only_folder() {
             file.save_to(&path, &rows, &mut world.env()),
             SaveOutcome::Failed(path.clone())
         );
+        assert_eq!(world.seen.warnings.len(), 1);
         assert_eq!(
             fs::read(&path).unwrap(),
             b"<items><item>before</item></items>"
         );
-        let left: Vec<_> = fs::read_dir(&shows)
-            .unwrap()
-            .flatten()
-            .map(|e| e.file_name())
-            .collect();
-        assert_eq!(left.len(), 1, "{left:?}");
+        assert_eq!(names(), ["Open.xml", "Show.xml"]);
+
+        // A writable rundown in the same folder: written in place.
+        let path = format!("{}/Open.xml", places::qt_path(&shows));
+        let mut file = RundownFile::new();
+        let mut rows = Rows::default();
+        file.open(&path, &mut rows, &mut world.env());
+        rows.0 = b"<items><item>after</item></items>".to_vec();
+        assert_eq!(
+            file.save_to(&path, &rows, &mut world.env()),
+            SaveOutcome::Saved(path.clone())
+        );
+        assert_eq!(
+            fs::read(&path).unwrap(),
+            b"<items><item>after</item></items>"
+        );
+        assert_eq!(names(), ["Open.xml", "Show.xml"]);
+
         fs::set_permissions(&shows, fs::Permissions::from_mode(0o755)).unwrap();
+        fs::set_permissions(shows.join("Show.xml"), fs::Permissions::from_mode(0o644)).unwrap();
     });
 }
 

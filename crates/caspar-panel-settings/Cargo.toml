@@ -12,11 +12,13 @@ caspar-widgets = { path = "../caspar-widgets" }
 chrono = { workspace = true }
 chrono-tz = { workspace = true }
 egui = { workspace = true }
+caspar-commands = { path = "../caspar-commands" }
 caspar-common = { path = "../caspar-common", features = ["egui"] }
 caspar-db = { path = "../caspar-db" }
 caspar-sheets = { path = "../caspar-sheets" }
+log = { workspace = true }
 qtcompat = { path = "../qtcompat" }
-roxmltree = { workspace = true }
 
 [dev-dependencies]
+caspar-log = { path = "../caspar-log" }
 eframe = { workspace = true }

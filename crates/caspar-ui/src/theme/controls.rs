@@ -12,13 +12,14 @@ use eframe::egui::Color32;
 
 use super::qss::{Fill, Stylesheet};
 use super::Theme;
+use crate::color::ToColor32;
 
 /// The brush a `background-color` paints: `None` for transparent. A
 /// gradient becomes its colours at the widget's top and bottom edge (the
 /// sheets only use vertical two-stop gradients for controls).
 pub fn brush(fill: &Fill) -> Option<Brush> {
     match fill {
-        Fill::Solid(c) => (c.a > 0).then(|| Brush::Solid(c.to_color32())),
+        Fill::Solid(c) => (c.a > 0).then(|| Brush::Solid((*c).to_color32())),
         Fill::Linear { start, end, .. } => {
             let t = |y: f32| {
                 let axis = [end[0] - start[0], end[1] - start[1]];

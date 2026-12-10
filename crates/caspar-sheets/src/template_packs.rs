@@ -9,9 +9,9 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
+use caspar_common::qt_json::Json;
 use caspar_ops::host::{ConfigStore, DeviceInfo};
 use caspar_ops::template_installer::{self as installer, Throttle};
-use serde_json::Value;
 
 use crate::settings::Settings;
 
@@ -26,7 +26,7 @@ pub trait TemplatePacks: Send + Sync {
     /// Where packs live.
     fn templates_root(&self) -> String;
     /// Who this client is, for a pusher that has only an address.
-    fn identify(&self) -> Value;
+    fn identify(&self) -> Json;
     /// Wrong tokens from `peer` have it blocked for now.
     fn is_throttled(&self, peer: &str) -> bool;
     /// `peer` sent a wrong token.
@@ -36,9 +36,9 @@ pub trait TemplatePacks: Send + Sync {
     /// Relative path -> digest; Git blob digests when `git_style`.
     fn pack_digests(&self, pack: &str, git_style: bool) -> BTreeMap<String, String>;
     /// The packs on this machine.
-    fn list_packs(&self) -> Value;
+    fn list_packs(&self) -> Json;
     /// The description and whether the pack was found.
-    fn describe_pack(&self, pack: &str) -> (Value, bool);
+    fn describe_pack(&self, pack: &str) -> (Json, bool);
     /// The HTTP status to answer with, and the reason when it is not 200.
     fn install_file(
         &self,
@@ -104,7 +104,7 @@ impl TemplatePacks for InstallerPacks {
         installer::templates_root(&self.config(), &devices)
     }
 
-    fn identify(&self) -> Value {
+    fn identify(&self) -> Json {
         installer::identify(&self.config(), &self.templates_root())
     }
 
@@ -124,11 +124,11 @@ impl TemplatePacks for InstallerPacks {
         installer::pack_digests(&self.templates_root(), pack, git_style)
     }
 
-    fn list_packs(&self) -> Value {
+    fn list_packs(&self) -> Json {
         installer::list_packs(&self.templates_root())
     }
 
-    fn describe_pack(&self, pack: &str) -> (Value, bool) {
+    fn describe_pack(&self, pack: &str) -> (Json, bool) {
         installer::describe_pack(&self.templates_root(), pack)
     }
 
@@ -174,6 +174,7 @@ mod tests {
         assert_eq!(packs.templates_root(), "/srv/templates");
     }
 
+    // difference: sheets/templatepacks-src-template-packs-rs-implemented
     #[test]
     fn installs_through_caspar_ops_and_refuses_protected_files() {
         let dir = tempfile::tempdir().unwrap();

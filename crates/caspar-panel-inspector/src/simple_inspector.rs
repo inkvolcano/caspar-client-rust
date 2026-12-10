@@ -78,6 +78,19 @@ impl SimpleInspector {
     }
 
     /// `syncDataToCommand`.
+    /// The key/value dialog was accepted: the current row changes, or a new
+    /// row is appended at the end, unlike the full inspector.
+    fn accept_row(&mut self, row: KeyValue, editing: bool) {
+        if editing {
+            if let Some(current) = self.current.and_then(|i| self.rows.get_mut(i)) {
+                *current = row;
+            }
+        } else {
+            self.rows.push(row);
+            self.current = Some(self.rows.len() - 1);
+        }
+    }
+
     fn sync(&self, cx: &mut Ctx) {
         if let Some(item) = self.template_item(cx) {
             cx.set(
@@ -137,6 +150,7 @@ impl Section for SimpleInspector {
         }
         let mut toggle = false;
         let collapsed = self.collapsed;
+        caspar_common::panel_layout_menu::ui::entries(ui, "SimpleInspector");
         caspar_widgets::panel_header(ui, "Inspector", |ui| {
             if ui
                 .button(if collapsed { "Expand" } else { "Collapse" })
@@ -186,14 +200,18 @@ impl Section for SimpleInspector {
         ui.horizontal(|ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if self.template {
-                    remove = ui
-                        .button("-")
-                        .on_hover_text("Remove selected key")
-                        .clicked();
-                    add = ui
-                        .button("+")
-                        .on_hover_text("Add a key/value (with edit mode)")
-                        .clicked();
+                    remove = crate::section::dark_image_button(
+                        ui,
+                        "Remove.png",
+                        "RemoveHover.png",
+                        "Remove selected key",
+                    );
+                    add = crate::section::dark_image_button(
+                        ui,
+                        "Add.png",
+                        "AddHover.png",
+                        "Add a key/value (with edit mode)",
+                    );
                 }
                 let update = egui::Button::new(
                     egui::RichText::new("Update")
@@ -290,15 +308,8 @@ impl Section for SimpleInspector {
                         mode: result.mode,
                         cycle_values: result.cycle_values,
                     };
-                    if *editing {
-                        if let Some(current) = self.current.and_then(|i| self.rows.get_mut(i)) {
-                            *current = row;
-                        }
-                    } else {
-                        // Appended at the end, unlike the full inspector.
-                        self.rows.push(row);
-                        self.current = Some(self.rows.len() - 1);
-                    }
+                    let editing = *editing;
+                    self.accept_row(row, editing);
                     self.dialog = None;
                     self.sync(cx);
                 }
@@ -316,5 +327,28 @@ mod tests {
         assert_eq!(short_label("folder/sub/name"), "name");
         assert_eq!(short_label("name"), "name");
         assert_eq!(short_label("folder/"), "");
+    }
+
+    // difference: panel-inspector/simple-inspector-appends-new-key-end
+    #[test]
+    fn a_new_key_goes_at_the_end_not_after_the_current_row() {
+        let rows = vec![
+            KeyValue::new("f0", "a"),
+            KeyValue::new("f1", "b"),
+            KeyValue::new("f2", "c"),
+        ];
+        let mut simple = SimpleInspector::new();
+        simple.rows = rows.clone();
+        simple.current = Some(0);
+        simple.accept_row(KeyValue::new("new", "x"), false);
+        assert_eq!(simple.rows[3].key, "new");
+        assert_eq!(simple.current, Some(3));
+
+        // The full inspector's table puts it after the current row.
+        let mut table = crate::sections::KeyValueTable {
+            rows,
+            current: Some(0),
+        };
+        assert_eq!(table.insert_after_current(KeyValue::new("new", "x")), 1);
     }
 }

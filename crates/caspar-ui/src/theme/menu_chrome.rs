@@ -14,6 +14,7 @@ use eframe::egui::{
 };
 
 use super::{Palette, Theme};
+use crate::color::ToColor32;
 
 /// How the menu bar and the menus it opens look.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -334,6 +335,7 @@ impl MenuChrome {
 mod tests {
     use super::*;
 
+    // difference: ui/light-open-menu-title-darker-blue
     #[test]
     fn every_theme_keeps_menu_text_readable() {
         for theme in Theme::ALL {
@@ -351,6 +353,24 @@ mod tests {
                 );
             }
         }
+    }
+
+    // difference: ui/light-open-menu-title-darker-blue
+    #[test]
+    fn lights_open_title_is_fusions_blue_darkened_to_aa() {
+        let chrome = MenuChrome::of(Theme::Light, &Theme::Light.palette());
+        let fusion = [0x30, 0x8c, 0xc6, 255u8];
+        let fill = chrome.open_fill;
+        let rgb = |c: Color32| [c.r(), c.g(), c.b(), 255u8];
+        assert_ne!(rgb(fill), fusion, "Qt's 3.6:1 highlight is not kept");
+        let ratio = caspar_common::contrast::ratio(rgb(chrome.open_text), rgb(fill));
+        assert!(ratio >= 4.5, "{ratio:.2}");
+        // Darker, still blue.
+        assert!(
+            fill.r() <= 0x30 && fill.g() < 0x8c && fill.b() < 0xc6,
+            "{fill:?}"
+        );
+        assert!(fill.b() > fill.g() && fill.g() > fill.r(), "{fill:?}");
     }
 
     #[test]

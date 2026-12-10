@@ -155,6 +155,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
     /// the title in its own tab bar (see [`LibraryPanel::set_own_header`]).
     pub fn menu_button(&mut self, ui: &mut Ui) -> egui::Response {
         ui.menu_button("\u{2261}", |ui| {
+            caspar_common::panel_layout_menu::ui::entries(ui, "Library");
             let text = if self.collapsed { "Expand" } else { "Collapse" };
             if ui.button(text).clicked() {
                 self.toggle_collapsed();
@@ -286,55 +287,71 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         let mut chosen: Option<MenuAction> = None;
         let menu = self.context_menu(page);
 
-        egui::ScrollArea::vertical()
+        let height = row_height(ui, page);
+        let mut area = egui::ScrollArea::vertical()
             .id_salt(page.tree_name())
-            .auto_shrink([false, false])
-            .show_rows(ui, row_height(ui, page), visible.len(), |ui, range| {
-                ui.spacing_mut().item_spacing.y = 0.0;
-                for &row in &visible[range] {
-                    let response = self.row_ui(ui, page, row, enabled);
-                    if !enabled {
-                        continue;
-                    }
-                    if response.double_clicked() {
-                        double_clicked = Some(row);
-                    } else if response.clicked() {
-                        let m = ui.input(|i| i.modifiers);
-                        clicked = Some((
-                            row,
-                            Modifiers {
-                                command: m.command,
-                                shift: m.shift,
-                            },
-                        ));
-                    }
-                    if response.secondary_clicked() {
-                        secondary = Some(row);
-                    }
-                    if response.drag_started() {
-                        drag_started = Some(row);
-                    }
-                    if let Some(entries) = &menu {
-                        if self.tree(page).is_selected(row) {
-                            response.context_menu(|ui| {
-                                for entry in entries {
-                                    match entry {
-                                        MenuEntry::Separator => {
-                                            ui.separator();
-                                        }
-                                        MenuEntry::Action(action) => {
-                                            if ui.button(action.text()).clicked() {
-                                                chosen = Some(*action);
-                                                ui.close();
-                                            }
+            .auto_shrink([false, false]);
+        // `scrollTo(current, EnsureVisible)` after a keyboard move: the least
+        // scrolling that shows the whole row.
+        if let Some((_, to)) = self.reveal.take_if(|(p, _)| *p == page) {
+            let (viewport, offset) = self.tree_views[page.index()];
+            let top = to as f32 * height;
+            if top < offset {
+                area = area.vertical_scroll_offset(top);
+            } else if top + height > offset + viewport {
+                area = area.vertical_scroll_offset(top + height - viewport);
+            }
+        }
+        let scrolled = area.show_rows(ui, height, visible.len(), |ui, range| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            for &row in &visible[range] {
+                let response = self.row_ui(ui, page, row, enabled);
+                if !enabled {
+                    continue;
+                }
+                if response.double_clicked() {
+                    double_clicked = Some(row);
+                } else if response.clicked() {
+                    let m = ui.input(|i| i.modifiers);
+                    clicked = Some((
+                        row,
+                        Modifiers {
+                            command: m.command,
+                            shift: m.shift,
+                        },
+                    ));
+                }
+                if response.secondary_clicked() {
+                    secondary = Some(row);
+                }
+                if response.drag_started() {
+                    drag_started = Some(row);
+                }
+                if let Some(entries) = &menu {
+                    if self.tree(page).is_selected(row) {
+                        response.context_menu(|ui| {
+                            for entry in entries {
+                                match entry {
+                                    MenuEntry::Separator => {
+                                        ui.separator();
+                                    }
+                                    MenuEntry::Action(action) => {
+                                        if ui.button(action.text()).clicked() {
+                                            chosen = Some(*action);
+                                            ui.close();
                                         }
                                     }
                                 }
-                            });
-                        }
+                            }
+                        });
                     }
                 }
-            });
+            }
+        });
+        self.tree_views[page.index()] = (
+            scrolled.inner_rect.height(),
+            scrolled.state.clamped_offset().y,
+        );
 
         if clicked.is_some() || double_clicked.is_some() || secondary.is_some() {
             ui.memory_mut(|m| m.request_focus(tree_focus_id(page)));
@@ -605,6 +622,9 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         if delete {
             self.delete_key(page);
         }
+        if let Some((down, shift)) = caspar_common::page_keys::take(ui) {
+            self.page_step(page, down, shift, row_height(ui, page));
+        }
     }
 }
 
@@ -714,6 +734,278 @@ mod tests {
         assert!(
             !sizes.iter().any(|s| s.x >= 130.0),
             "sort combo in {sizes:?}"
+        );
+    }
+
+    /// One frame `height` pixels high with `events`.
+    fn frame_at(
+        ctx: &egui::Context,
+        panel: &mut LibraryPanel<MockViewModel>,
+        events: Vec<egui::Event>,
+        height: f32,
+    ) {
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(
+                egui::Pos2::ZERO,
+                Vec2::new(400.0, height),
+            )),
+            events,
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| panel.ui(ui));
+        output.textures_delta.clear();
+    }
+
+    fn page_key(key: egui::Key, modifiers: egui::Modifiers) -> egui::Event {
+        egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        }
+    }
+
+    /// Page Up/Down on a Library tree move by its visible height
+    /// (`QTreeView::moveCursor`) at two window heights, scroll the row into
+    /// view, and with Shift extend the selection (extended selection).
+    #[test]
+    fn page_keys_move_by_the_visible_height() {
+        use crate::view_model::{DeviceModel, LibraryModel};
+        for height in [500.0, 900.0] {
+            let mut vm = MockViewModel::new();
+            vm.devices = vec![DeviceModel {
+                name: "Studio".into(),
+                address: "10.0.0.1".into(),
+                shadow: "No".into(),
+                ..DeviceModel::default()
+            }];
+            vm.library = (0..200)
+                .map(|i| {
+                    let name = format!("CLIP{i:03}");
+                    LibraryModel::new(i, &name, &name, "Studio", "MOVIE", 0, "")
+                })
+                .collect();
+            let mut panel = LibraryPanel::new(vm);
+            panel.load_library();
+            MockViewModel::deliver(&mut panel);
+            panel.set_page(Page::Movie);
+            let ctx = egui::Context::default();
+            let mut rh = 0.0;
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                rh = row_height(ui, Page::Movie);
+            });
+            out.textures_delta.clear();
+            frame_at(&ctx, &mut panel, Vec::new(), height);
+            frame_at(&ctx, &mut panel, Vec::new(), height);
+            panel.focus = Some(Page::Movie);
+            ctx.memory_mut(|m| m.request_focus(tree_focus_id(Page::Movie)));
+            frame_at(&ctx, &mut panel, Vec::new(), height);
+
+            let (viewport, _) = panel.tree_views[Page::Movie.index()];
+            assert!(viewport > 100.0, "{viewport}");
+            let per_page = (viewport.round() / rh.round()).floor() as usize;
+
+            let none = egui::Modifiers::NONE;
+            // From no current row: the first.
+            frame_at(
+                &ctx,
+                &mut panel,
+                vec![page_key(egui::Key::PageDown, none)],
+                height,
+            );
+            assert_eq!(panel.tree(Page::Movie).current(), Some(0));
+            frame_at(
+                &ctx,
+                &mut panel,
+                vec![page_key(egui::Key::PageDown, none)],
+                height,
+            );
+            assert_eq!(
+                panel.tree(Page::Movie).current(),
+                Some(per_page),
+                "{height}"
+            );
+            assert_eq!(panel.tree(Page::Movie).selection(), [per_page]);
+            // Scrolled so the new row shows, at the bottom.
+            frame_at(&ctx, &mut panel, Vec::new(), height);
+            let (_, offset) = panel.tree_views[Page::Movie.index()];
+            let bottom = (per_page + 1) as f32 * rh;
+            assert!(
+                offset > 0.0 && bottom <= offset + viewport + 0.5,
+                "{offset} {bottom} {viewport}"
+            );
+            // Shift+Page Down: from the anchor to a page further.
+            frame_at(
+                &ctx,
+                &mut panel,
+                vec![page_key(egui::Key::PageDown, egui::Modifiers::SHIFT)],
+                height,
+            );
+            let mut selection = panel.tree(Page::Movie).selection().to_vec();
+            selection.sort_unstable();
+            assert_eq!(selection, (per_page..=2 * per_page).collect::<Vec<_>>());
+            // Page Up by the same; past the top, the first row.
+            frame_at(
+                &ctx,
+                &mut panel,
+                vec![page_key(egui::Key::PageUp, none)],
+                height,
+            );
+            let up = 2 * per_page - (viewport.round() / rh.round()).ceil() as usize;
+            assert_eq!(panel.tree(Page::Movie).current(), Some(up));
+            for _ in 0..3 {
+                frame_at(
+                    &ctx,
+                    &mut panel,
+                    vec![page_key(egui::Key::PageUp, none)],
+                    height,
+                );
+            }
+            assert_eq!(panel.tree(Page::Movie).current(), Some(0));
+        }
+    }
+
+    /// Draws one frame with the body font at `size` px and returns the
+    /// tree row heights, the tool box header height and the spin box sizes.
+    fn sizes_at(size: f32) -> (f32, f32, f32, Vec2, Vec2) {
+        let ctx = egui::Context::default();
+        ctx.global_style_mut(|s| {
+            s.text_styles
+                .insert(egui::TextStyle::Body, egui::FontId::proportional(size));
+        });
+        let mut got = None;
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            got = Some((
+                row_height(ui, Page::Tools),
+                row_height(ui, Page::Movie),
+                header_height(ui),
+                spin_size(ui, CHANNEL_SPIN_SIZE),
+                spin_size(ui, LAYER_SPIN_SIZE),
+            ));
+        });
+        output.textures_delta.clear();
+        got.unwrap()
+    }
+
+    // difference: panel-library/fixed-sizes-grow-font-size-setting
+    #[test]
+    fn fixed_sizes_hold_at_the_default_font_and_grow_above_it() {
+        let (tools, media, header, ch, layer) = sizes_at(12.0);
+        assert_eq!(tools, crate::style::TOOL_ROW_HEIGHT);
+        assert_eq!(media, crate::style::MEDIA_ROW_HEIGHT);
+        assert_eq!(header, crate::style::TOOLBOX_TAB_HEIGHT);
+        assert_eq!(ch, CHANNEL_SPIN_SIZE);
+        assert_eq!(layer, LAYER_SPIN_SIZE);
+
+        let (tools, media, header, ch, layer) = sizes_at(30.0);
+        assert!(tools > crate::style::TOOL_ROW_HEIGHT);
+        assert!(media > crate::style::MEDIA_ROW_HEIGHT);
+        assert!(header > crate::style::TOOLBOX_TAB_HEIGHT);
+        assert!(ch.y > 22.0 && layer.y > 22.0);
+        // Spin boxes keep their shape.
+        assert!((ch.x / ch.y - 45.0 / 22.0).abs() < 0.05, "{ch:?}");
+        assert!((layer.x / layer.y - 50.0 / 22.0).abs() < 0.05, "{layer:?}");
+    }
+
+    /// The texts painted by one frame of `panel`.
+    fn painted_texts(panel: &mut LibraryPanel<MockViewModel>) -> Vec<String> {
+        let ctx = egui::Context::default();
+        let mut texts = Vec::new();
+        for _ in 0..2 {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    Vec2::new(400.0, 700.0),
+                )),
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| panel.ui(ui));
+            output.textures_delta.clear();
+            texts = output
+                .shapes
+                .iter()
+                .filter_map(|c| match &c.shape {
+                    egui::Shape::Text(t) => Some(t.galley.text().to_string()),
+                    _ => None,
+                })
+                .collect();
+        }
+        texts
+    }
+
+    // difference: panel-library/one-header-window
+    #[test]
+    fn the_header_row_is_drawn_only_when_the_host_asks_for_it() {
+        let mut panel = LibraryPanel::new(MockViewModel::new());
+        let own = painted_texts(&mut panel);
+        assert!(own.iter().any(|t| t == "\u{2261}"), "{own:?}");
+
+        panel.set_own_header(false);
+        let hosted = painted_texts(&mut panel);
+        assert!(!hosted.iter().any(|t| t == "\u{2261}"), "{hosted:?}");
+        // The host draws the menu button in its own tab bar.
+        let ctx = egui::Context::default();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            panel.menu_button(ui);
+        });
+        output.textures_delta.clear();
+        assert!(output
+            .shapes
+            .iter()
+            .any(|c| matches!(&c.shape, egui::Shape::Text(t) if t.galley.text() == "\u{2261}")));
+    }
+
+    #[test]
+    fn the_panel_menu_has_no_move_actions() {
+        let mut panel = LibraryPanel::new(MockViewModel::new());
+        let ctx = egui::Context::default();
+        let mut at = None;
+        let mut texts = Vec::new();
+        for frame in 0..6 {
+            let events = match (frame, at) {
+                (2, Some(p)) => vec![egui::Event::PointerMoved(p)],
+                (3, Some(p)) | (4, Some(p)) => vec![egui::Event::PointerButton {
+                    pos: p,
+                    button: egui::PointerButton::Primary,
+                    pressed: frame == 3,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+                _ => vec![],
+            };
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                at = Some(panel.menu_button(ui).rect.center());
+            });
+            output.textures_delta.clear();
+            texts = output
+                .shapes
+                .iter()
+                .filter_map(|c| match &c.shape {
+                    egui::Shape::Text(t) => Some(t.galley.text().to_string()),
+                    _ => None,
+                })
+                .collect();
+        }
+        // The menu is open and holds Collapse alone: Size Mode, Anchor, Move
+        // and Span are the shell's (egui_dock).
+        assert_eq!(texts, ["\u{2261}", "Collapse"]);
+    }
+
+    // difference: panel-library/sort-control-shown
+    #[test]
+    fn the_sort_control_is_shown_with_the_stored_sort() {
+        let mut vm = MockViewModel::new();
+        vm.configuration
+            .insert("LibrarySortBy".into(), SortBy::ALL[1].to_key().into());
+        let mut panel = LibraryPanel::new(vm);
+        let texts = painted_texts(&mut panel);
+        assert!(
+            texts.iter().any(|t| t == SortBy::ALL[1].label()),
+            "{texts:?}"
         );
     }
 }

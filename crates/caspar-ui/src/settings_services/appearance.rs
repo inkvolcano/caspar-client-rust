@@ -21,6 +21,7 @@
 //! by the ops panels, the activity badges and the active-item animation) are
 //! filled by [`load_globals`], at startup and on every change.
 
+use crate::color::ToColor32;
 use caspar_common::global::{channel_color, color_cache};
 use caspar_common::meter_ballistics;
 use caspar_panel_rundown::model::DisplaySettings;
@@ -28,7 +29,6 @@ use caspar_panel_rundown::palette::channel_color::ChannelColorSettings;
 use caspar_panel_rundown::RundownViewModel;
 
 use crate::appearance::{Appearance, HEADER_PANELS};
-use crate::color;
 use crate::config::Config;
 use crate::hosted::HostedPanels;
 use crate::shell::Shell;
@@ -152,6 +152,15 @@ pub fn display_settings(config: &Config) -> DisplaySettings {
         autostep_highlight: appearance.autostep_highlight.clone(),
         preview_redirect: false,
         allow_shell_commands: config.get("AllowShellCommands") == "true",
+        // `RundownWidgetHelper`'s ConfigCache and OscTimeWidget compare to
+        // "true"; the gateways' `conditionTimer` takes 1-3600 s, else 30.
+        reverse_osc_time: config.get("ReverseOscTime") == "true",
+        disable_in_and_out_points: config.get("DisableInAndOutPoints") == "true",
+        gateway_recheck_seconds: match qtcompat::to_int_or_zero(config.get("GatewayRecheckSeconds"))
+        {
+            n @ 1..=3600 => n as u32,
+            _ => 30,
+        },
         tree: crate::theme::Theme::from_config(config.get("Theme")).rundown_tree_colors(),
     }
 }
@@ -163,6 +172,9 @@ fn refresh_rundown(config: &Config, hosted: &mut HostedPanels) {
     let mut settings = display_settings(config);
     settings.preview_redirect = vm.view().settings.preview_redirect;
     vm.set_settings(settings);
+    vm.set_factory_settings(caspar_commands::item_factory::FactorySettings::from_config(
+        |key| config.get(key).to_string(),
+    ));
 }
 
 /// The clock's colours follow `ColorCache` on every paint in the original.
@@ -176,7 +188,8 @@ fn restyle_clock(config: &Config, hosted: &mut HostedPanels) {
         "",
         [None, None, None],
     );
-    let colour = |key: &str| color::parse(config.get(key)).map(|c| c.to_color32());
+    let colour =
+        |key: &str| qtcompat::color::from_style_sheet(config.get(key)).map(|c| c.to_color32());
     settings.colour1 = colour("ClockColor1").unwrap_or(defaults.colour1);
     settings.colour2 = colour("ClockColor2").unwrap_or(defaults.colour2);
     settings.shadow = colour("ClockShadowColor").unwrap_or(defaults.shadow);
@@ -216,4 +229,36 @@ pub fn apply(changes: &AppearanceChanges, shell: &mut Shell, hosted: &mut Hosted
 /// delay and duration labels again, in the units now stored.
 pub fn unit_settings_changed(config: &Config, hosted: &mut HostedPanels) {
     refresh_rundown(config, hosted);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rows_read_the_playback_and_gateway_settings_as_stored() {
+        let defaults = display_settings(&Config::schema_defaults());
+        assert!(defaults.reverse_osc_time);
+        assert!(defaults.disable_in_and_out_points);
+        assert_eq!(defaults.gateway_recheck_seconds, 30);
+
+        let mut config = Config::schema_defaults();
+        config.set("ReverseOscTime", "false");
+        config.set("DisableInAndOutPoints", "false");
+        for (stored, seconds) in [("45", 45), (" 7 ", 7), ("1", 1), ("3600", 3600)] {
+            config.set("GatewayRecheckSeconds", stored);
+            let settings = display_settings(&config);
+            assert!(!settings.reverse_osc_time && !settings.disable_in_and_out_points);
+            assert_eq!(settings.gateway_recheck_seconds, seconds, "{stored:?}");
+        }
+        // Outside 1-3600, or not a number: the timer's 30 s.
+        for stored in ["0", "-5", "3601", "abc", ""] {
+            config.set("GatewayRecheckSeconds", stored);
+            assert_eq!(
+                display_settings(&config).gateway_recheck_seconds,
+                30,
+                "{stored:?}"
+            );
+        }
+    }
 }

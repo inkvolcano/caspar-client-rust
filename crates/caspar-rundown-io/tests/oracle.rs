@@ -37,11 +37,7 @@ const DIFFERENT: [&str; 3] = [
 type Log = Rc<RefCell<Vec<String>>>;
 
 fn md5(bytes: &[u8]) -> String {
-    use md5::{Digest, Md5};
-    Md5::digest(bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    qtcompat::hash::md5_hex(bytes)
 }
 
 /// The oracle's `TreeWidget`: what it holds is the bytes it serialises to.
@@ -738,6 +734,11 @@ fn assert_same(name: &str, ours: &[String], theirs: &[String]) {
     assert_eq!(ours.len(), theirs.len(), "section \"{name}\": length");
 }
 
+// difference: rundown-io/recovered-rundown-never-had-file-listed
+// difference: rundown-io/recovery-copy-stays-folder-after-rundown
+// difference: rundown-io/yes-quit-prompt-rundown-without-file
+// difference: rundown-io/opening-file-drops-every-carriage-return
+// difference: rundown-io/opening-file-cannot-read-does-nothing
 #[test]
 fn the_script_runs_as_it_does_in_the_original() {
     let ours = sections();
@@ -757,6 +758,10 @@ fn the_script_runs_as_it_does_in_the_original() {
     assert!(compared > 700, "only {compared} lines compared");
 }
 
+// difference: rundown-io/save-cannot-written-says-so
+// difference: rundown-io/two-rundowns-one-name-each-get
+// difference: rundown-io/recovery-copy-cannot-opened-kept
+// difference: rundown-io/message-damaged-recovery-copy-names-copy
 #[test]
 fn the_deliberate_differences_are_the_ones_written_down() {
     let ours = sections();

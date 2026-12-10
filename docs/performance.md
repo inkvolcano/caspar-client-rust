@@ -122,6 +122,84 @@ it has one:
   prepared statements against `QSqlQuery`'s per-call preparation and
   `QVariant` boxing.
 
+## On-air latency
+
+Work item 190. The time from a key press (F2, Play) on the selected rundown
+row, and from an OSC remote trigger (`/control/<id>/play`), to the first byte
+of the `PLAY` on the server's socket. Measured in the real window of each
+client by [`tools/latency/run.py`](../tools/latency/run.py): Xvfb, the key
+sent through XTest, a fake CasparCG server that notes when each line's first
+byte arrives, a 2,000-item rundown open (the OSC trigger names the last row),
+and the Library refreshing every second from 10,000 clips. Both clients run
+in the same harness on the same machine. Milliseconds, 100 samples each:
+
+| Client | F2 p50 | F2 p95 | F2 max | OSC p50 | OSC p95 | OSC max |
+|---|---:|---:|---:|---:|---:|---:|
+| C++ (`073ece65`) | 10.3 | 452 | 559 | 1.5 | 385 | 510 |
+| Rust | 12.6 | 39.2 | 67.2 | 5.0 | 22.3 | 43.0 |
+
+The C++ client is quick while idle and very slow while a Library refresh is
+being parsed on its GUI thread (`docs/known-issues-in-cpp-client.md` #57),
+so its median is the idle figure and its 95th percentile the refresh figure.
+The Rust client's figures are about one frame: a key or a trigger waits for
+the frame being drawn (with Mesa's software renderer under Xvfb, most of a
+frame is drawing), then goes out from the next one.
+
+### The budget and the gate
+
+[`tools/latency/budget.json`](../tools/latency/budget.json), checked by
+`.github/workflows/latency.yml`:
+
+| | p50 | p95 |
+|---|---:|---:|
+| F2 | 30 ms | 60 ms |
+| OSC | 25 ms | 50 ms |
+
+The 95th percentiles are well under the C++ client's (452 and 385 ms). The
+medians are not: the C++ client's idle path (10 ms for F2, 1.5 ms for OSC)
+is faster than one egui frame under a software renderer, so they are set
+from the Rust figures with room for a slower CI runner instead.
+
+Every PR and push to main is held to the median budgets only, and a run
+over budget is measured once more (`--retries 1`) before the job fails: the
+tail on a shared runner with a software renderer moves with the neighbours,
+the median much less. Every night (and by hand, with `with_cpp`) the
+workflow builds the C++ client and measures both in the same run, strictly
+(no retry): Rust is then held to the p95 budgets too, and its 95th
+percentiles must not be above the C++ ones.
+
+```
+sudo apt install xvfb openbox xdotool python3-xlib imagemagick sqlite3 libxkbcommon-x11-0
+cargo build --release -p caspar-client
+tools/latency/run.py --client rust=target/release/caspar-client --check tools/latency/budget.json
+tools/latency/run.py --client cpp=<casparcg-client>/build/Shell/casparcg-client \
+    --client rust=target/release/caspar-client --samples 100     # both, as in the table
+```
+
+Results, logs and a screenshot of each window go to `target/latency/`.
+`--refresh 0` turns the Library refresh off to see the idle path alone.
+
+### What the measurement found and fixed
+
+The first run had F2 at 42 ms median and 71 ms at the 95th percentile. Each
+frame did work in proportion to the rundown, and a play waited for a frame:
+
+* A play from a key or a menu went out at the start of the *next* frame,
+  up to 50 ms later: it now goes out at the end of the frame that saw the key
+  (`CasparApp::ui`), as the original sends from inside its key handler.
+* An OSC trigger waited for the next timed repaint: the control subscriptions
+  now wake the window (`RemoteTriggers::set_waker`), and the triggers are
+  taken before the frame is drawn (`App::logic`).
+* The rundown panel drew all 2,000 rows every frame: it now draws the rows
+  in view (and 200 px around), as a `QTreeWidget` paints only what is on
+  screen.
+* The rundown view model was rebuilt from every row several times a frame
+  (fixed on main at the same time with a fingerprint of each rundown in
+  `CoreRundownVm::pump`, which this PR's first version did with a lazy
+  view), and the repository host settled the rundowns every frame.
+* The Find and Replace, Readiness and Versions windows read the whole rundown
+  every frame even when none was open; they now read it only while one is.
+
 ## Not measured yet
 
 Startup, a 2,000-item rundown opened in the window, a Library load through

@@ -31,6 +31,7 @@ fn rows_are_read_from_the_cache_and_the_api_as_the_original_reads_them() {
 }
 
 /// Random cases from `oracle/sheets/gen_cases.py` (item 176).
+// difference: sheets/reading-json
 #[test]
 fn rows_are_read_from_the_cache_and_the_api_as_the_original_reads_them_on_random_cases() {
     replay_rows("random/rows");

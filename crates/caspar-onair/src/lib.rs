@@ -27,6 +27,7 @@
 //! * [`onair`] - a [`Player`] on tokio's clock, writing to the real servers.
 //!
 //! See `DIFFERENCES.md` beside this crate's `Cargo.toml`.
+#![deny(missing_docs)]
 #![forbid(unsafe_code)]
 
 pub mod core;
@@ -42,11 +43,11 @@ pub mod player;
 pub mod timers;
 
 pub use crate::core::{CoreEnv, CoreHost};
-pub use engine::{Engine, Output};
+pub use engine::{AfterAutoPlay, Engine, Output};
 pub use env::{Env, Settings};
 pub use gateway::{TabsPlayout, WindowEvent};
 pub use group::GroupItem;
 pub use item::PlayItem;
 pub use onair::{OnAir, OnAirEvents};
-pub use osc::{MovieOscMessage, MovieOscUpdate};
+pub use osc::{MovieOscMessage, MovieOscUpdate, RecorderOscMessage, RecorderOscUpdate};
 pub use player::{Event, Player, Playout, PlayoutSource};

@@ -1248,6 +1248,7 @@ impl ServerStatusPanel {
         }
 
         style::panel_header(ui, "Server", |ui| {
+            caspar_common::panel_layout_menu::ui::entries(ui, "ServerStatus");
             if ui
                 .button(if self.model.collapsed {
                     "Expand"
@@ -1590,12 +1591,15 @@ impl ServerStatusPanel {
     fn dialogs(&mut self, ui: &mut egui::Ui, host: &mut dyn ServerStatusHost) {
         let ctx = ui.ctx().clone();
         if let Some(warning) = self.model.warnings.first().cloned() {
-            let modal = egui::Modal::new(ui.scope_id().with("warning")).show(&ctx, |ui| {
-                ui.heading(&warning.title);
-                ui.label(&warning.text);
-                ui.button("OK").clicked()
-            });
-            if modal.inner || modal.should_close() {
+            // QMessageBox::warning(title, text): OK, Enter and Esc close it.
+            use caspar_common::button_box::MessageSpec;
+            let id = ui.scope_id().with("warning");
+            let w = warning.clone();
+            if caspar_common::dialog::message_box(&ctx, id, || {
+                MessageSpec::warning(w.title, w.text)
+            })
+            .is_some()
+            {
                 self.model.warnings.remove(0);
             }
             return;
@@ -1606,21 +1610,18 @@ impl ServerStatusPanel {
         };
         match dialog {
             Dialog::Confirm { title, text, then } => {
-                let modal = egui::Modal::new(ui.scope_id().with("confirm")).show(&ctx, |ui| {
-                    ui.heading(&title);
-                    ui.label(&text);
-                    ui.horizontal(|ui| {
-                        if ui.button("Yes").clicked() {
-                            return Some(true);
-                        }
-                        if ui.button("No").clicked() {
-                            return Some(false);
-                        }
-                        None
-                    })
-                    .inner
-                });
-                let answer = modal.inner.or(modal.should_close().then_some(false));
+                // QMessageBox::question(title, text, Yes | No); Esc is No.
+                use caspar_common::button_box::{MessageSpec, StandardButton};
+                let id = ui.scope_id().with("confirm");
+                let answer = caspar_common::dialog::message_box(&ctx, id, || {
+                    MessageSpec::question(
+                        title,
+                        text,
+                        &[StandardButton::Yes, StandardButton::No],
+                        None,
+                    )
+                })
+                .map(|a| a.is(StandardButton::Yes));
                 if let Some(yes) = answer {
                     self.dialog = None;
                     if yes {
@@ -1640,18 +1641,22 @@ impl ServerStatusPanel {
                     ui.heading("Timed Channel Lock");
                     ui.label(format!("Lock Ch{channel} for how many minutes?"));
                     ui.add(caspar_widgets::SpinBox::new(&mut minutes).range(1..=120));
-                    ui.horizontal(|ui| {
-                        if ui.button("OK").clicked() {
-                            return Some(true);
-                        }
-                        if ui.button("Cancel").clicked() {
-                            return Some(false);
-                        }
+                    // QInputDialog::getInt: OK | Cancel in the platform's
+                    // order, the spin box has focus, Enter is OK, Esc Cancel.
+                    use caspar_common::button_box::{ButtonBoxSpec, StandardButton};
+                    let spec = ButtonBoxSpec::new(&[StandardButton::Ok, StandardButton::Cancel]);
+                    let r = caspar_common::dialog::ButtonBox::new(&spec)
+                        .field_first(true)
+                        .show(ui);
+                    if r.accepted {
+                        Some(true)
+                    } else if r.rejected {
+                        Some(false)
+                    } else {
                         None
-                    })
-                    .inner
+                    }
                 });
-                match modal.inner.or(modal.should_close().then_some(false)) {
+                match modal.inner {
                     Some(true) => {
                         self.dialog = None;
                         host.set_timed_channel_lock(&server, channel, minutes * 60);
@@ -2123,6 +2128,7 @@ mod tests {
         );
     }
 
+    // difference: panel-status/process-menu-actions
     #[test]
     fn confirmations() {
         assert_eq!(confirmation(ProcessAction::StartScanner, "A", SERVER), None);
@@ -2138,6 +2144,7 @@ mod tests {
         );
     }
 
+    // difference: panel-status/no-stand-ins-left
     #[test]
     fn starting_a_server_starts_its_scanner_too() {
         let fake = Fake {

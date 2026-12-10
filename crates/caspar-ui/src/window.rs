@@ -1,7 +1,7 @@
 //! The main window's size and title rules (`MainWindow`).
 
 use caspar_screens::Screens;
-use eframe::egui::{Context, Pos2, Rect, Vec2, ViewportCommand};
+use eframe::egui::{Context, Pos2, Rect, Vec2, ViewportCommand, ViewportId};
 use std::time::{Duration, Instant};
 
 /// MainWindow.ui's geometry: the window opens at 1460x950.
@@ -49,7 +49,14 @@ pub type ScreenSource = Box<dyn FnMut() -> Option<Screens>>;
 /// Also, unlike the original (DIFFERENCES.md):
 /// - it runs again when the window lands on another screen or the scale
 ///   changes, since the maximum belongs to the screen;
-/// - a window that no screen shows any more comes back to the primary one.
+/// - a window that no screen shows any more comes back to the primary one,
+///   and goes back to where it was when that screen returns (item 248);
+/// - a window it shrank for a smaller screen grows back to the size it had
+///   once the screen has room again (a resolution or scale change, a
+///   Remote Desktop session ending), unless someone resized it meanwhile;
+/// - while the OS reports no screens at all (a locked or disconnected
+///   session) and while the window is minimized, nothing is changed;
+/// - other windows of the client (the Live window) are brought back too.
 ///
 /// The screens are asked of the OS ([`caspar_screens::query`]) at start and
 /// when egui reports another monitor size or scale. Where the OS does not
@@ -58,6 +65,9 @@ pub type ScreenSource = Box<dyn FnMut() -> Option<Screens>>;
 pub struct ScreenClamp {
     source: ScreenSource,
     screens: Option<Screens>,
+    /// The OS had screens and now reports none: keep the last ones, change
+    /// nothing until they are back.
+    lost: bool,
     /// The monitor size and scale the screens were read for.
     read_for: Option<(Vec2, f32)>,
     /// When the screens were last read.
@@ -71,6 +81,37 @@ pub struct ScreenClamp {
     pending: bool,
     /// The work area height in points, once known.
     available_height: Option<f32>,
+    /// The window was shrunk to fit a smaller screen.
+    shrunk: Option<Shrunk>,
+    /// The window was brought back from a screen that went away.
+    stranded: Option<Stranded>,
+    /// The window's frame has been fitted inside its screen's work area
+    /// since it opened or since the screens last changed.
+    placed: bool,
+}
+
+/// A size the clamp set because the screen was too small.
+#[derive(Clone, Copy, Debug)]
+struct Shrunk {
+    /// The size the window had before (points).
+    wanted: Vec2,
+    /// The size it was given.
+    set: Vec2,
+    /// Whether the window has reported that size yet: until then a
+    /// different size is the old one still, not someone resizing it.
+    seen: bool,
+}
+
+/// A window moved off a screen that went away.
+#[derive(Clone, Debug)]
+struct Stranded {
+    /// That screen's name.
+    screen: String,
+    /// Where the frame was on it (desktop units).
+    from: caspar_screens::Point,
+    /// Where it was put (desktop units).
+    to: caspar_screens::Point,
+    seen: bool,
 }
 
 impl Default for ScreenClamp {
@@ -85,12 +126,28 @@ const HIDDEN_TICK: Duration = Duration::from_secs(1);
 /// How often the screens are read again when nothing else says they changed.
 const REREAD_EVERY: Duration = Duration::from_secs(3);
 
+/// Window sizes and positions within this many points (or desktop units)
+/// count as the same: the OS rounds them to whole pixels.
+const SLACK: f32 = 1.5;
+
+/// Where Windows reports a minimized window to be.
+const MINIMIZED_AT: i32 = -32000;
+
+fn near(a: Vec2, b: Vec2) -> bool {
+    (a.x - b.x).abs() <= SLACK && (a.y - b.y).abs() <= SLACK
+}
+
+fn near_point(a: caspar_screens::Point, b: caspar_screens::Point) -> bool {
+    (a.x - b.x).abs() as f32 <= SLACK && (a.y - b.y).abs() as f32 <= SLACK
+}
+
 impl ScreenClamp {
     /// A clamp reading screens from `source` instead of the OS.
     pub fn with_source(source: ScreenSource) -> Self {
         Self {
             source,
             screens: None,
+            lost: false,
             read_for: None,
             read_at: None,
             reread_every: REREAD_EVERY,
@@ -98,6 +155,9 @@ impl ScreenClamp {
             applied_max: None,
             pending: true,
             available_height: None,
+            shrunk: None,
+            stranded: None,
+            placed: false,
         }
     }
 
@@ -128,30 +188,49 @@ impl ScreenClamp {
     }
 
     fn read_screens(&mut self) {
-        self.screens = (self.source)();
+        let read = (self.source)();
         self.read_at = Some(Instant::now());
+        match read {
+            // A locked or disconnected session can report no screens for a
+            // while; Wayland never reports any (`screens` stays `None`).
+            None if self.screens.is_some() => self.lost = true,
+            read => {
+                if std::mem::take(&mut self.lost) {
+                    self.pending = true;
+                    self.placed = false;
+                }
+                self.screens = read;
+            }
+        }
     }
 
     /// Call once per frame, from `App::logic` so that it also runs while
     /// the window is hidden or off every screen.
     pub fn apply(&mut self, ctx: &Context) {
-        let (monitor, inner, outer, ppp, fullscreen, maximized, occluded) = ctx.input(|i| {
-            let v = i.viewport();
-            (
-                v.monitor_size.filter(|m| m.x > 0.0 && m.y > 0.0),
-                v.inner_rect,
-                v.outer_rect,
-                v.native_pixels_per_point.unwrap_or(1.0),
-                v.fullscreen.unwrap_or(false),
-                v.maximized.unwrap_or(false),
-                v.occluded.unwrap_or(false) || v.minimized.unwrap_or(false),
-            )
-        });
-        if occluded {
+        let (monitor, inner, outer, ppp, fullscreen, maximized, occluded, minimized) =
+            ctx.input(|i| {
+                let v = i.viewport();
+                (
+                    v.monitor_size.filter(|m| m.x > 0.0 && m.y > 0.0),
+                    v.inner_rect,
+                    v.outer_rect,
+                    v.native_pixels_per_point.unwrap_or(1.0),
+                    v.fullscreen.unwrap_or(false),
+                    v.maximized.unwrap_or(false),
+                    v.occluded.unwrap_or(false),
+                    v.minimized.unwrap_or(false),
+                )
+            });
+        if occluded || minimized {
             // eframe stops painting a window nothing shows, so this runs
             // from `App::logic` only when asked: keep asking, so that a
             // window stranded on an unplugged monitor still comes back.
             ctx.request_repaint_after(HIDDEN_TICK);
+        }
+        if minimized {
+            // Its frame is not where it will come back to (Windows reports
+            // -32000), and the OS restores it on a screen of its choosing.
+            return;
         }
         let Some(monitor) = monitor else {
             return;
@@ -161,6 +240,7 @@ impl ScreenClamp {
                 // Another monitor, or the scale changed: the maximum belongs
                 // to the screen, so work it out again.
                 self.pending = true;
+                self.placed = false;
             }
             self.read_for = Some((monitor, ppp));
             self.read_screens();
@@ -170,17 +250,44 @@ impl ScreenClamp {
         {
             self.read_screens();
         }
+        if self.lost {
+            // No screens (session locked or disconnected): what egui reports
+            // now says nothing about where the window will be shown next.
+            ctx.request_repaint_after(HIDDEN_TICK);
+            return;
+        }
+        self.bring_back_other_windows(ctx);
 
         let per_point = self
             .screens
             .as_ref()
             .map_or(1.0, |s| s.units_per_point(ppp));
         let frame = outer.map(|r| to_desktop(r, per_point));
+        if frame.is_some_and(|f| f.x <= MINIMIZED_AT && f.y <= MINIMIZED_AT) {
+            return;
+        }
+        if let Some(frame) = frame {
+            if self.return_to_screen(ctx, frame, per_point) {
+                return;
+            }
+        }
         // Off every screen (its monitor went away): bring the window back.
         if let Some(to) = frame
             .zip(self.screens.as_ref())
             .and_then(|(frame, screens)| caspar_screens::bring_back(frame, screens))
         {
+            if self.stranded.is_none() {
+                self.stranded = self
+                    .screen
+                    .clone()
+                    .zip(frame)
+                    .map(|(screen, frame)| Stranded {
+                        screen,
+                        from: frame.top_left(),
+                        to,
+                        seen: false,
+                    });
+            }
             ctx.send_viewport_cmd(ViewportCommand::OuterPosition(
                 Pos2::new(to.x as f32, to.y as f32) / per_point,
             ));
@@ -206,6 +313,7 @@ impl ScreenClamp {
         });
         self.available_height = Some(available_size.y);
         if fullscreen {
+            self.placed = true;
             return;
         }
         if self.applied_max != Some(available_size) {
@@ -214,10 +322,34 @@ impl ScreenClamp {
         }
         if maximized {
             self.pending = false;
+            self.placed = true;
             return;
         }
-        if let Some(size) = inner.and_then(|inner| constrained_size(inner.size(), available_size)) {
-            ctx.send_viewport_cmd(ViewportCommand::InnerSize(size));
+        // The title bar and borders: the work area has to hold them too, or
+        // at 250% the frame runs ~90 px over the task bar.
+        let decorations = inner
+            .zip(outer)
+            .map_or(Vec2::ZERO, |(i, o)| (o.size() - i.size()).max(Vec2::ZERO));
+        let resized = inner.is_some_and(|inner| {
+            self.fit_size(
+                ctx,
+                inner.size(),
+                (available_size - decorations).max(Vec2::ZERO),
+            )
+        });
+        if !self.placed && !resized {
+            // Just opened, or the screens changed: Windows opens a window at
+            // its default spot without checking that it fits.
+            if let (Some(frame), Some(available)) = (frame, available) {
+                self.placed = true;
+                if let Some(to) = caspar_screens::fit_inside(frame, available) {
+                    ctx.send_viewport_cmd(ViewportCommand::OuterPosition(
+                        Pos2::new(to.x as f32, to.y as f32) / per_point,
+                    ));
+                    self.pending = false;
+                    return;
+                }
+            }
         }
         if !std::mem::take(&mut self.pending) {
             return;
@@ -231,6 +363,119 @@ impl ScreenClamp {
             }
         }
     }
+
+    /// Shrinks a window larger than `available` (the room its inside has),
+    /// and grows a window it shrank back towards its old size when there is
+    /// room again. Returns whether it asked for another size.
+    fn fit_size(&mut self, ctx: &Context, inner: Vec2, available: Vec2) -> bool {
+        if let Some(shrunk) = &mut self.shrunk {
+            if near(inner, shrunk.set) {
+                shrunk.seen = true;
+            } else if shrunk.seen {
+                // Resized by someone else since: that size is the one to keep.
+                self.shrunk = None;
+            }
+        }
+        if let Some(size) = constrained_size(inner, available) {
+            ctx.send_viewport_cmd(ViewportCommand::InnerSize(size));
+            let wanted = self.shrunk.map_or(inner, |s| s.wanted);
+            self.shrunk = Some(Shrunk {
+                wanted,
+                set: size,
+                seen: false,
+            });
+            return true;
+        }
+        let Some(shrunk) = self.shrunk.filter(|s| s.seen) else {
+            return false;
+        };
+        let target = shrunk.wanted.min(available);
+        if target.x > shrunk.set.x + SLACK || target.y > shrunk.set.y + SLACK {
+            ctx.send_viewport_cmd(ViewportCommand::InnerSize(target));
+            self.shrunk = (!near(target, shrunk.wanted)).then_some(Shrunk {
+                wanted: shrunk.wanted,
+                set: target,
+                seen: false,
+            });
+            return true;
+        }
+        false
+    }
+
+    /// Puts a window brought back from a screen that went away back where
+    /// it was, once that screen is there again and nobody moved the window
+    /// in between. Returns whether it sent the window there.
+    fn return_to_screen(
+        &mut self,
+        ctx: &Context,
+        frame: caspar_screens::Rect,
+        per_point: f32,
+    ) -> bool {
+        let Some(stranded) = &mut self.stranded else {
+            return false;
+        };
+        if near_point(frame.top_left(), stranded.to) {
+            stranded.seen = true;
+        } else if stranded.seen {
+            self.stranded = None;
+            return false;
+        }
+        if !stranded.seen {
+            return false;
+        }
+        let back =
+            caspar_screens::Rect::new(stranded.from.x, stranded.from.y, frame.width, frame.height);
+        let returned = self.screens.as_ref().is_some_and(|screens| {
+            screens
+                .screens
+                .iter()
+                .any(|s| s.name == stranded.screen && s.geometry.overlap(&back) > 0)
+        });
+        if !returned {
+            return false;
+        }
+        ctx.send_viewport_cmd(ViewportCommand::OuterPosition(
+            Pos2::new(stranded.from.x as f32, stranded.from.y as f32) / per_point,
+        ));
+        self.stranded = None;
+        self.pending = true;
+        true
+    }
+
+    /// The client's other windows (egui viewports, such as the Live
+    /// window): any that no screen shows comes back to the primary screen,
+    /// as Qt and the OS do for the original's dialogs.
+    fn bring_back_other_windows(&self, ctx: &Context) {
+        let Some(screens) = &self.screens else {
+            return;
+        };
+        let stranded = ctx.input(|i| stranded_viewports(&i.raw.viewports, screens));
+        for (id, to) in stranded {
+            ctx.send_viewport_cmd_to(id, ViewportCommand::OuterPosition(to));
+        }
+    }
+}
+
+/// The viewports other than the main window that no screen shows, with
+/// where each goes (points).
+fn stranded_viewports(
+    viewports: &eframe::egui::ViewportIdMap<eframe::egui::ViewportInfo>,
+    screens: &Screens,
+) -> Vec<(ViewportId, Pos2)> {
+    viewports
+        .iter()
+        .filter(|(id, _)| **id != ViewportId::ROOT)
+        .filter(|(_, v)| !v.minimized.unwrap_or(false))
+        .filter_map(|(id, v)| {
+            let per_point = screens.units_per_point(v.native_pixels_per_point?);
+            let frame = to_desktop(v.outer_rect?, per_point);
+            if frame.x <= MINIMIZED_AT && frame.y <= MINIMIZED_AT {
+                return None;
+            }
+            let to = caspar_screens::bring_back(frame, screens)?;
+            Some((*id, Pos2::new(to.x as f32, to.y as f32) / per_point))
+        })
+        .collect()
 }
 
 /// egui's points to the desktop's units, rounded as Qt rounds geometry.
@@ -290,7 +535,7 @@ mod tests {
     }
 
     use caspar_screens::{Rect as SRect, Screen, Units};
-    use eframe::egui::{RawInput, ViewportId};
+    use eframe::egui::RawInput;
     use std::cell::RefCell;
     use std::rc::Rc;
 
@@ -389,6 +634,7 @@ mod tests {
         assert!(commands.contains(&ViewportCommand::OuterPosition(Pos2::new(100.0, 33.0))));
     }
 
+    // difference: ui/window-constrained-again-when-changes-screen
     #[test]
     fn moving_to_a_screen_at_another_scale_takes_that_screens_cap() {
         let screens = Rc::new(RefCell::new(desk(2.0, true)));
@@ -408,6 +654,7 @@ mod tests {
         assert_eq!(clamp.available_height(), Some(1440.0));
     }
 
+    // difference: ui/window-stranded-unplugged-monitor-comes-back
     #[test]
     fn a_window_on_an_unplugged_monitor_comes_back() {
         let screens = Rc::new(RefCell::new(desk(1.0, true)));
@@ -429,6 +676,7 @@ mod tests {
         );
     }
 
+    // difference: ui/wayland
     #[test]
     fn without_screen_positions_the_cap_is_the_monitor() {
         // Wayland: no screens, no outer position.
@@ -446,5 +694,368 @@ mod tests {
         assert!(commands.contains(&ViewportCommand::MaxInnerSize(Vec2::new(1280.0, 720.0))));
         assert!(commands.contains(&ViewportCommand::InnerSize(Vec2::new(1280.0, 720.0))));
         assert_eq!(clamp.available_height(), Some(720.0));
+    }
+
+    /// One frame as [`frame`], with the window's `minimized` flag and other
+    /// viewports' outer rects (points, at scale 1); returns every
+    /// viewport's commands.
+    fn frame_with(
+        clamp: &mut ScreenClamp,
+        outer: Rect,
+        minimized: bool,
+        others: &[(ViewportId, Rect)],
+    ) -> eframe::egui::ViewportIdMap<Vec<ViewportCommand>> {
+        let ctx = Context::default();
+        let mut input = RawInput::default();
+        let info = input.viewports.entry(ViewportId::ROOT).or_default();
+        info.native_pixels_per_point = Some(1.0);
+        info.monitor_size = Some(Vec2::new(1920.0, 1080.0));
+        info.outer_rect = Some(outer);
+        info.inner_rect = Some(Rect::from_min_size(
+            outer.min + Vec2::new(0.0, 30.0),
+            outer.size(),
+        ));
+        info.minimized = Some(minimized);
+        for (id, rect) in others {
+            let info = input.viewports.entry(*id).or_default();
+            info.native_pixels_per_point = Some(1.0);
+            info.outer_rect = Some(*rect);
+        }
+        let mut out = ctx.run_ui(input, |ui| clamp.apply(ui.ctx()));
+        out.textures_delta.clear();
+        out.viewport_output
+            .into_iter()
+            .map(|(id, v)| (id, v.commands))
+            .collect()
+    }
+
+    fn sizes(commands: &[ViewportCommand]) -> Vec<Vec2> {
+        commands
+            .iter()
+            .filter_map(|c| match c {
+                ViewportCommand::InnerSize(s) => Some(*s),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn positions(commands: &[ViewportCommand]) -> Vec<Pos2> {
+        commands
+            .iter()
+            .filter_map(|c| match c {
+                ViewportCommand::OuterPosition(p) => Some(*p),
+                _ => None,
+            })
+            .collect()
+    }
+
+    // difference: ui/window-grows-back-after-display-change
+    #[test]
+    fn a_scale_change_shrinks_the_window_and_changing_back_restores_it() {
+        let screens = Rc::new(RefCell::new(desk(1.0, false)));
+        let mut clamp = clamp_on(screens.clone());
+        clamp.reread_every = Duration::ZERO;
+        let at = |ppp: f32, size: Vec2| Rect::from_min_size(Pos2::new(20.0, 20.0) / ppp, size);
+        // 100%: 1460x950 fits the 1920x1032 work area.
+        let commands = frame(
+            &mut clamp,
+            at(1.0, DEFAULT_SIZE),
+            DEFAULT_SIZE,
+            Vec2::new(1920.0, 1080.0),
+            1.0,
+        );
+        assert!(sizes(&commands).is_empty(), "{commands:?}");
+        // 150% while running: Windows keeps the window's size in points, the
+        // work area is now 1280x688 points.
+        *screens.borrow_mut() = desk(1.5, false);
+        let monitor = Vec2::new(1280.0, 720.0);
+        let commands = frame(
+            &mut clamp,
+            at(1.5, DEFAULT_SIZE),
+            DEFAULT_SIZE,
+            monitor,
+            1.5,
+        );
+        assert_eq!(sizes(&commands), [Vec2::new(1280.0, 688.0)]);
+        let small = Vec2::new(1280.0, 688.0);
+        let commands = frame(&mut clamp, at(1.5, small), small, monitor, 1.5);
+        assert!(sizes(&commands).is_empty(), "{commands:?}");
+        // Back to 100%: the window gets its size back.
+        *screens.borrow_mut() = desk(1.0, false);
+        let commands = frame(
+            &mut clamp,
+            at(1.0, small),
+            small,
+            Vec2::new(1920.0, 1080.0),
+            1.0,
+        );
+        assert_eq!(sizes(&commands), [DEFAULT_SIZE]);
+        // And leaves it alone from then on.
+        let commands = frame(
+            &mut clamp,
+            at(1.0, DEFAULT_SIZE),
+            DEFAULT_SIZE,
+            Vec2::new(1920.0, 1080.0),
+            1.0,
+        );
+        assert!(sizes(&commands).is_empty(), "{commands:?}");
+    }
+
+    /// A Remote Desktop client's single 1280x720 screen, at 100%.
+    fn rdp() -> Screens {
+        let mut screen = Screen::whole("\\\\.\\DISPLAY1", SRect::new(0, 0, 1280, 720), 1.0, true);
+        screen.available = SRect::new(0, 0, 1280, 680);
+        Screens {
+            screens: vec![screen],
+            units: Units::Physical,
+        }
+    }
+
+    // difference: ui/window-grows-back-after-display-change
+    #[test]
+    fn a_remote_desktop_session_comes_and_goes_and_the_size_comes_back() {
+        let screens = Rc::new(RefCell::new(desk(1.0, false)));
+        let mut clamp = clamp_on(screens.clone());
+        clamp.reread_every = Duration::ZERO;
+        let at = |size: Vec2| Rect::from_min_size(Pos2::new(20.0, 20.0), size);
+        let big = Vec2::new(1800.0, 1000.0);
+        frame(&mut clamp, at(big), big, Vec2::new(1920.0, 1080.0), 1.0);
+        *screens.borrow_mut() = rdp();
+        let commands = frame(&mut clamp, at(big), big, Vec2::new(1280.0, 720.0), 1.0);
+        assert_eq!(sizes(&commands), [Vec2::new(1280.0, 680.0)]);
+        let small = Vec2::new(1280.0, 680.0);
+        frame(&mut clamp, at(small), small, Vec2::new(1280.0, 720.0), 1.0);
+        // Back at the desk.
+        *screens.borrow_mut() = desk(1.0, false);
+        let commands = frame(&mut clamp, at(small), small, Vec2::new(1920.0, 1080.0), 1.0);
+        assert_eq!(sizes(&commands), [big]);
+    }
+
+    #[test]
+    fn a_window_resized_while_small_keeps_its_new_size() {
+        let screens = Rc::new(RefCell::new(desk(1.0, false)));
+        let mut clamp = clamp_on(screens.clone());
+        clamp.reread_every = Duration::ZERO;
+        let at = |size: Vec2| Rect::from_min_size(Pos2::new(20.0, 20.0), size);
+        let big = Vec2::new(1800.0, 1000.0);
+        let monitor = Vec2::new(1280.0, 720.0);
+        frame(&mut clamp, at(big), big, Vec2::new(1920.0, 1080.0), 1.0);
+        *screens.borrow_mut() = rdp();
+        frame(&mut clamp, at(big), big, monitor, 1.0);
+        let small = Vec2::new(1280.0, 680.0);
+        frame(&mut clamp, at(small), small, monitor, 1.0);
+        // The operator makes it smaller still over Remote Desktop.
+        let own = Vec2::new(900.0, 600.0);
+        frame(&mut clamp, at(own), own, monitor, 1.0);
+        *screens.borrow_mut() = desk(1.0, false);
+        let commands = frame(&mut clamp, at(own), own, Vec2::new(1920.0, 1080.0), 1.0);
+        assert!(sizes(&commands).is_empty(), "{commands:?}");
+    }
+
+    // difference: ui/window-untouched-without-screens
+    #[test]
+    fn nothing_moves_while_the_session_reports_no_screens() {
+        let screens = Rc::new(RefCell::new(Some(desk(1.0, true))));
+        let source = screens.clone();
+        let mut clamp = ScreenClamp::with_source(Box::new(move || source.borrow().clone()));
+        clamp.reread_every = Duration::ZERO;
+        let size = Vec2::new(1800.0, 1000.0);
+        let on_monitor = Rect::from_min_size(Pos2::new(2200.0, 100.0), size);
+        frame(&mut clamp, on_monitor, size, Vec2::new(2560.0, 1440.0), 1.0);
+        // Locked / disconnected: no screens, and egui reports some small
+        // stand-in monitor.
+        *screens.borrow_mut() = None;
+        for _ in 0..3 {
+            let commands = frame(&mut clamp, on_monitor, size, Vec2::new(1024.0, 768.0), 1.0);
+            assert!(
+                !commands.iter().any(|c| matches!(
+                    c,
+                    ViewportCommand::InnerSize(_)
+                        | ViewportCommand::MaxInnerSize(_)
+                        | ViewportCommand::OuterPosition(_)
+                )),
+                "{commands:?}"
+            );
+        }
+        // Unlocked: as before.
+        *screens.borrow_mut() = Some(desk(1.0, true));
+        let commands = frame(&mut clamp, on_monitor, size, Vec2::new(2560.0, 1440.0), 1.0);
+        assert!(
+            sizes(&commands).is_empty() && positions(&commands).is_empty(),
+            "{commands:?}"
+        );
+    }
+
+    // difference: ui/window-returns-to-replugged-monitor
+    #[test]
+    fn a_window_brought_back_returns_when_its_monitor_does() {
+        let screens = Rc::new(RefCell::new(desk(1.0, true)));
+        let mut clamp = clamp_on(screens.clone());
+        clamp.reread_every = Duration::ZERO;
+        let size = Vec2::new(1200.0, 800.0);
+        let on_monitor = Rect::from_min_size(Pos2::new(2200.0, 100.0), size);
+        let monitor = Vec2::new(2560.0, 1440.0);
+        frame(&mut clamp, on_monitor, size, monitor, 1.0);
+        screens.borrow_mut().screens.pop();
+        let commands = frame(&mut clamp, on_monitor, size, monitor, 1.0);
+        assert_eq!(positions(&commands), [Pos2::new(360.0, 116.0)]);
+        // Still the old frame once (the move has not landed), then the new.
+        frame(&mut clamp, on_monitor, size, monitor, 1.0);
+        let on_laptop = Rect::from_min_size(Pos2::new(360.0, 116.0), size);
+        let commands = frame(&mut clamp, on_laptop, size, Vec2::new(1920.0, 1080.0), 1.0);
+        assert!(positions(&commands).is_empty(), "{commands:?}");
+        // The monitor is plugged in again.
+        *screens.borrow_mut() = desk(1.0, true);
+        let commands = frame(&mut clamp, on_laptop, size, Vec2::new(1920.0, 1080.0), 1.0);
+        assert_eq!(positions(&commands), [Pos2::new(2200.0, 100.0)]);
+        let commands = frame(&mut clamp, on_monitor, size, monitor, 1.0);
+        assert!(positions(&commands).is_empty(), "{commands:?}");
+    }
+
+    #[test]
+    fn a_window_moved_meanwhile_stays_where_it_was_put() {
+        let screens = Rc::new(RefCell::new(desk(1.0, true)));
+        let mut clamp = clamp_on(screens.clone());
+        clamp.reread_every = Duration::ZERO;
+        let size = Vec2::new(1200.0, 800.0);
+        let on_monitor = Rect::from_min_size(Pos2::new(2200.0, 100.0), size);
+        let monitor = Vec2::new(2560.0, 1440.0);
+        frame(&mut clamp, on_monitor, size, monitor, 1.0);
+        screens.borrow_mut().screens.pop();
+        frame(&mut clamp, on_monitor, size, monitor, 1.0);
+        let laptop = Vec2::new(1920.0, 1080.0);
+        frame(
+            &mut clamp,
+            Rect::from_min_size(Pos2::new(360.0, 116.0), size),
+            size,
+            laptop,
+            1.0,
+        );
+        let moved = Rect::from_min_size(Pos2::new(100.0, 50.0), size);
+        frame(&mut clamp, moved, size, laptop, 1.0);
+        *screens.borrow_mut() = desk(1.0, true);
+        let commands = frame(&mut clamp, moved, size, laptop, 1.0);
+        assert!(positions(&commands).is_empty(), "{commands:?}");
+    }
+
+    #[test]
+    fn a_minimized_window_is_left_alone() {
+        let mut clamp = clamp_on(Rc::new(RefCell::new(desk(1.0, false))));
+        // Where Windows reports a minimized window, with and without the
+        // minimized flag.
+        let parked = Rect::from_min_size(Pos2::new(-32000.0, -32000.0), Vec2::new(160.0, 28.0));
+        for minimized in [true, false] {
+            let commands = frame_with(&mut clamp, parked, minimized, &[]);
+            let root = commands.get(&ViewportId::ROOT).cloned().unwrap_or_default();
+            assert!(
+                positions(&root).is_empty() && sizes(&root).is_empty(),
+                "{root:?}"
+            );
+        }
+    }
+
+    // difference: ui/other-windows-brought-back
+    #[test]
+    fn the_live_window_comes_back_from_an_unplugged_monitor() {
+        let screens = desk(1.0, false);
+        let live = ViewportId::from_hash_of("caspar-live-dialog");
+        let viewports = |rect: Rect, minimized: bool| {
+            let mut map = eframe::egui::ViewportIdMap::default();
+            map.insert(ViewportId::ROOT, Default::default());
+            map.insert(
+                live,
+                eframe::egui::ViewportInfo {
+                    native_pixels_per_point: Some(1.0),
+                    outer_rect: Some(rect),
+                    minimized: Some(minimized),
+                    ..Default::default()
+                },
+            );
+            map
+        };
+        let stranded = Rect::from_min_size(Pos2::new(2400.0, 200.0), Vec2::new(1280.0, 750.0));
+        assert_eq!(
+            stranded_viewports(&viewports(stranded, false), &screens),
+            [(live, Pos2::new(320.0, 141.0))]
+        );
+        assert!(stranded_viewports(&viewports(stranded, true), &screens).is_empty());
+        // One the laptop shows is left where it is.
+        let shown = Rect::from_min_size(Pos2::new(1500.0, 200.0), Vec2::new(1280.0, 750.0));
+        assert!(stranded_viewports(&viewports(shown, false), &screens).is_empty());
+    }
+
+    /// nick's PC: 3840x2400 at 250% (240 DPI), a 48 px task bar (120 px),
+    /// physical pixels.
+    fn uhd_250() -> Screens {
+        let mut screen = Screen::whole("\\\\.\\DISPLAY1", SRect::new(0, 0, 3840, 2400), 2.5, true);
+        screen.available = SRect::new(0, 0, 3840, 2280);
+        Screens {
+            screens: vec![screen],
+            units: Units::Physical,
+        }
+    }
+
+    /// One frame of a window whose inside is `inner` with Windows 11's
+    /// frame around it at `ppp`, its frame's top-left at `at` (physical).
+    fn framed(clamp: &mut ScreenClamp, at: Pos2, inner: Vec2, ppp: f32) -> Vec<ViewportCommand> {
+        // 16 px of borders across, 94 px of title bar and borders down.
+        let decorations = Vec2::new(32.0, 94.0) / ppp;
+        let ctx = Context::default();
+        let mut input = RawInput::default();
+        let info = input.viewports.entry(ViewportId::ROOT).or_default();
+        info.native_pixels_per_point = Some(ppp);
+        info.monitor_size = Some(Vec2::new(3840.0, 2400.0) / ppp);
+        let outer = Rect::from_min_size(at / ppp, inner + decorations);
+        info.outer_rect = Some(outer);
+        info.inner_rect = Some(Rect::from_min_size(
+            outer.min + Vec2::new(16.0, 78.0) / ppp,
+            inner,
+        ));
+        let mut out = ctx.run_ui(input, |ui| clamp.apply(ui.ctx()));
+        out.textures_delta.clear();
+        out.viewport_output
+            .get(&ViewportId::ROOT)
+            .map(|v| v.commands.clone())
+            .unwrap_or_default()
+    }
+
+    // difference: ui/new-window-frame-fitted-work-area
+    #[test]
+    fn a_window_opening_at_250_percent_fits_its_frame_on_the_screen() {
+        let mut clamp = clamp_on(Rc::new(RefCell::new(uhd_250())));
+        let ppp = 2.5;
+        // eframe opens 1460x950 points at Windows' default spot, 488,488.
+        let commands = framed(&mut clamp, Pos2::new(488.0, 488.0), DEFAULT_SIZE, ppp);
+        // The work area is 1536x912 points; the frame takes 12.8x37.6.
+        let fitted = Vec2::new(1460.0, 912.0 - 94.0 / ppp);
+        let sent = sizes(&commands);
+        assert!(sent.len() == 1 && near(sent[0], fitted), "{commands:?}");
+        assert!(positions(&commands).is_empty(), "{commands:?}");
+        // The size has landed: now the frame is moved inside, 3682 px wide
+        // and 2280 tall in a 3840x2280 work area.
+        let commands = framed(&mut clamp, Pos2::new(488.0, 488.0), fitted, ppp);
+        assert!(sizes(&commands).is_empty(), "{commands:?}");
+        assert_eq!(positions(&commands), [Pos2::new(158.0, 0.0) / ppp]);
+        // Where it fits, it is left alone.
+        let commands = framed(&mut clamp, Pos2::new(158.0, 0.0), fitted, ppp);
+        assert!(
+            sizes(&commands).is_empty() && positions(&commands).is_empty(),
+            "{commands:?}"
+        );
+        // Dragged partly off the right edge later: kept, as in the C++.
+        let commands = framed(&mut clamp, Pos2::new(900.0, 0.0), fitted, ppp);
+        assert!(positions(&commands).is_empty(), "{commands:?}");
+    }
+
+    #[test]
+    fn a_window_that_fits_where_it_opens_is_not_moved() {
+        let mut clamp = clamp_on(Rc::new(RefCell::new(uhd_250())));
+        // 2500x1500 px inside: 488 + 2532 < 3840 and 488 + 1594 < 2280.
+        let inner = Vec2::new(1000.0, 600.0);
+        let commands = framed(&mut clamp, Pos2::new(488.0, 488.0), inner, 2.5);
+        assert!(
+            sizes(&commands).is_empty() && positions(&commands).is_empty(),
+            "{commands:?}"
+        );
     }
 }

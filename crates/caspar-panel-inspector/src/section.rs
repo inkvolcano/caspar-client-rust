@@ -427,7 +427,7 @@ pub fn double_spin(
     );
     probe(ui, &response);
     if response.changed() {
-        *value = crate::qt::round_decimals(*value, decimals);
+        *value = crate::widget_values::round_decimals(*value, decimals);
     }
     response.changed()
 }
@@ -501,6 +501,49 @@ pub fn button_tip(ui: &mut egui::Ui, text: &str, tip: &str, enabled: bool) -> bo
         .add_enabled(enabled, egui::Button::new(text))
         .on_hover_text(tip)
         .on_disabled_hover_text(tip);
+    probe(ui, &response);
+    response.clicked()
+}
+
+/// A 33x22 `QToolButton` that the application style sheet gives an
+/// `image: url(...)` and a `:hover` image (the Add/Remove device buttons),
+/// in the theme's button colours. Its tip is also its accessible name.
+pub fn image_button(ui: &mut egui::Ui, image: &str, hover_image: &str, tip: &str) -> bool {
+    let look = caspar_common::images::ToolButtonLook::from_visuals(ui.visuals());
+    let response = caspar_common::images::tool_button(
+        ui,
+        true,
+        egui::vec2(33.0, 22.0),
+        image,
+        hover_image,
+        tip,
+        look,
+    );
+    probe(ui, &response);
+    response.clicked()
+}
+
+/// A 40x20 `QToolButton` on the dark box its own style sheet sets
+/// (`rgba(50, 50, 50, 200)`, 1 px `rgba(70, 70, 70, 200)` border, 3 px
+/// corners, lighter on hover), with the original's picture and its hover
+/// picture: the invoke rows', Simple Inspector's and template data's
+/// Add/Remove buttons.
+pub fn dark_image_button(ui: &mut egui::Ui, image: &str, hover_image: &str, tip: &str) -> bool {
+    let look = caspar_common::images::ToolButtonLook {
+        fill: egui::Color32::from_rgba_unmultiplied(50, 50, 50, 200),
+        hover_fill: egui::Color32::from_rgba_unmultiplied(70, 70, 70, 200),
+        border: egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(70, 70, 70, 200)),
+        rounding: 3.0,
+    };
+    let response = caspar_common::images::tool_button(
+        ui,
+        true,
+        egui::vec2(40.0, 20.0),
+        image,
+        hover_image,
+        tip,
+        look,
+    );
     probe(ui, &response);
     response.clicked()
 }

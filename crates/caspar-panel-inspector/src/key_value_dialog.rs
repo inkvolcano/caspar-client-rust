@@ -147,6 +147,8 @@ impl KeyValueDialog {
 
     /// Draws the dialog for one frame.
     pub fn show(&mut self, ctx: &egui::Context) -> DialogOutcome {
+        // `exec()`'d in the original: the window's shortcuts stop behind it.
+        caspar_common::dialog::mark_exec(ctx);
         let mut outcome = DialogOutcome::Open;
         let mut open = true;
         let mut window = egui::Window::new(self.title.clone())
@@ -158,6 +160,7 @@ impl KeyValueDialog {
             window = window.current_pos(pos);
         }
         window.show(ctx, |ui| {
+            let mut value_focused = false;
             egui::Grid::new("key-value-grid")
                 .num_columns(2)
                 .show(ui, |ui| {
@@ -176,6 +179,7 @@ impl KeyValueDialog {
                         value.request_focus();
                         self.focus_value = false;
                     }
+                    value_focused = value.has_focus();
                     ui.end_row();
 
                     ui.label("Mode");
@@ -197,15 +201,23 @@ impl KeyValueDialog {
                         ui.end_row();
                     }
                 });
-            ui.horizontal(|ui| {
-                let alt_o = ui.input(|i| i.modifiers.alt && i.key_pressed(egui::Key::O));
-                if ui.button("OK").clicked() || alt_o {
-                    if let Some(result) = self.accept() {
-                        outcome = DialogOutcome::Accepted(result);
-                    }
+            // "&OK" after a spacer, focusable: as the first auto-default
+            // button after the fields it is the default, so Enter in a field
+            // presses it; Alt+O too, and Esc rejects.
+            // A QTextEdit takes Return itself (a new line), so the dialog never
+            // sees it: the value box has already used this frame's Enter.
+            if value_focused {
+                ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+            }
+            let row = caspar_common::button_box::FixedRow::new()
+                .stretch()
+                .button("&OK");
+            let r = caspar_common::dialog::fixed_row(ui, &row, &|_| true, true, true);
+            if r.clicked.is_some() {
+                if let Some(result) = self.accept() {
+                    outcome = DialogOutcome::Accepted(result);
                 }
-            });
-            if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            } else if r.rejected {
                 outcome = DialogOutcome::Rejected;
             }
         });
@@ -262,5 +274,39 @@ mod tests {
         dialog.set_mode(2);
         dialog.set_mode(42);
         assert_eq!(dialog.mode(), 2);
+    }
+
+    fn enter() -> egui::Event {
+        egui::Event::Key {
+            key: egui::Key::Enter,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    // difference: panel-inspector/keypad-enter-does-not-accept-key
+    #[test]
+    fn enter_in_the_value_box_is_a_new_line_not_accept() {
+        let ctx = egui::Context::default();
+        let mut dialog = KeyValueDialog::new("New Template Data");
+        dialog.set_key("f0");
+        // Focuses the value box, as the C++ does.
+        dialog.set_value("x");
+        for frame in 0..4 {
+            let events = if frame == 2 { vec![enter()] } else { vec![] };
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut outcome = DialogOutcome::Open;
+            let mut output = ctx.run_ui(input, |ui| outcome = dialog.show(ui.ctx()));
+            output.textures_delta.clear();
+            // egui has one Enter for Return and keypad Enter: the C++'s
+            // keypad-Enter accept (an event filter on textEditValue) is gone.
+            assert_eq!(outcome, DialogOutcome::Open, "frame {frame}");
+        }
+        assert_eq!(dialog.value(), "x\n");
     }
 }

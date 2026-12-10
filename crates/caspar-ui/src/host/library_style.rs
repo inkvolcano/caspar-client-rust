@@ -2,10 +2,10 @@
 //! parity): what Qt applies to `LibraryWidget`'s tool box and trees, looked up
 //! rule by rule as `QStyleSheetStyle` resolves them.
 
+use crate::color::ToColor32;
 use caspar_panel_library::LibraryStyle;
 use eframe::egui::Color32;
 
-use crate::color;
 use crate::theme::qss::{Fill, Stylesheet};
 use crate::theme::Theme;
 
@@ -42,7 +42,7 @@ fn from_sheet(sheet: &Stylesheet, section_line: &str) -> LibraryStyle {
         "background-color",
         flat.category_background,
     );
-    let line_selected = color::parse(section_line)
+    let line_selected = qtcompat::color::from_style_sheet(section_line)
         .map(|c| c.to_color32())
         .unwrap_or_else(|| colour(&["QToolBox::tab:selected"], "border-bottom-color", tab_line));
     let tab_fill = sheet
@@ -111,6 +111,7 @@ mod tests {
         assert_eq!(library_style(Theme::Flat, ""), LibraryStyle::default());
     }
 
+    // difference: panel-library/light-s-tools-category-rows
     #[test]
     fn curve_and_light_have_gradient_headers_and_their_own_trees() {
         let curve = library_style(Theme::Curve, "");

@@ -6,8 +6,9 @@
   channel list: nothing is scheduled. The original would index before the
   start of the list (`channelFormats[channel - 1]`). <!-- difference: playout/channel-below-1-treated-like-channel -->
 - `NdiInputRules::command` and `quoted` are duplicated in
-  `media::ndi_input` until the common rules port owns them; same output
-  (checked against the oracle). <!-- difference: playout/ndiinputrules-command-quoted-duplicated-media-ndi -->
+  `media::ndi_input`. The common rules port has them now
+  (`caspar_common::ndi_input_rules`); this copy has not switched to it yet.
+  Same output (checked against the oracle). <!-- difference: playout/ndiinputrules-command-quoted-duplicated-media-ndi -->
 
 ## Original behaviour kept on purpose
 

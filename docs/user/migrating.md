@@ -89,8 +89,15 @@ the client it belongs to, for anyone who needs the detail.
 - **Ctrl+F6 / Ctrl+Shift+F6** move the keyboard from panel to panel (new). If
   you bound a hotkey to Ctrl+F6, the hotkey wins and the panel key does
   nothing.
-- **Safe start:** holding Shift at start asks for a safe start on Windows only.
-  On macOS and Linux the "did not finish starting" question still offers one.
+- **Safe start:** holding Shift at start asks for a safe start on Windows,
+  macOS and Linux on X11, as before. Under Wayland the key cannot be read (Qt
+  could not read it there either); the "did not finish starting" question
+  still offers one.
+- **Command line:** the client's own options (`-f`, `-m`, `-r`, `-t`, their
+  long forms, `--help`, `--version`) work as before, with the same help text
+  and exit codes. Qt's own options (`-style`, `-platform`, `-reverse`,
+  `-stylesheet`, ...) are still accepted, so start scripts keep working, but
+  do nothing.
 
 ### Panels and dialogs
 
@@ -166,7 +173,10 @@ number, every command goes to every shadow).
 - **HTML template preview** uses the system's web view: Edge WebView2 on
   Windows, WebKit on macOS and Linux. On Windows it is Chromium, as before; on
   macOS and Linux a template that relies on Chromium-only features may look
-  different in Preview (not on air).
+  different in Preview (not on air). Data, play, next, update and stop reach
+  the template exactly as before on every system. One known difference on
+  macOS and Linux: a background image or gradient set on the template's
+  `body` shows only in the top-left part of the preview.
 
 ### Network items and services
 
@@ -210,37 +220,41 @@ What to know when you go back:
 
 ## Known gaps in the first release
 
-> This list is written against main on 2026-12-10 and must be checked again on
-> the day of the release. Strike out each line as it closes.
+> Checked against main on 2026-12-10 09:30 UTC for the release notes of build
+> 322. Check it again on the day of the release and strike out each line as it
+> closes; the same list is in CHANGES.md under *Known gaps on the day*.
 
-The parts below are ported and tested on their own but were not yet joined to
-the window. Until each is, do not use the Rust client for a show that needs it.
+Joined to the window since the first version of this list, and tested there:
 
-- **Playing from the rundown.** Play, Stop, Load, Pause, Next, Update, Invoke,
-  Preview, Clear, Play Now and Panic, with their hotkeys, GPI and OSC triggers.
-  Rows fired by Simple Mode, the Shotbox and time triggers are logged but not
-  sent. (Work item 100.)
-- ~~**File menu.** New, Open, Open Recent, Save, Save As, Reload and Close,
-  auto-save and the crash recovery prompt.~~ Joined.
-- ~~**Rundown tabs and split view.** Several rundowns in tabs, the split
-  view, copy and paste between rundowns, presets and gateways.~~ Joined.
-  Each tab plays its own items, as in the C++ client.
-- **Inspector.** Item properties cannot be edited in the window yet. (Item 102.)
-- **Live, Preview, audio meters and loudness.** (Item 103.)
-- **Server configuration** from Server Status says "not ported yet". (Item 104.)
+- ~~**Playing from the rundown**, with hotkeys, GPI and OSC.~~ The venue
+  acceptance run ([docs/acceptance.md](../acceptance.md)) and the 60-step
+  smoke show send the C++ client's AMCP byte for byte. Shotbox rows play too.
+- ~~**File menu**, auto-save and crash recovery.~~
+- ~~**Rundown tabs and split view.**~~ Each tab plays its own items, as in the
+  C++ client.
+- ~~**Inspector.**~~ Every field edits from the window.
+- ~~**Live, Preview, audio meters and loudness.**~~
+- ~~**Server configuration** from Server Status.~~
+- ~~**Server Status** process control and release checks.~~
+- ~~**Layout presets** saved from Settings.~~
+- ~~GPI box and keep-awake from Settings.~~
+
+Still open:
+
 - **Watch folders** are not polled.
 - **Stored data dragged onto the Inspector's template data** is not taken
   yet; double click it in the Library, or drop it on the selected template
   row in the rundown, instead.
-- **Layout presets** can be used but not saved from Settings.
-- **Server Status** process control and release checks are empty. (The sheet
-  cache and relay rows work.)
-- Services still to be joined from Settings: GPI box and keep-awake.
-  (Template push, Push my changes..., the relay, Settings > Sheets, the web
-  server address and the Live Run Sheet check are joined.)
 - **Install and Put Back on macOS and Linux** are by hand, as above.
+- **Durations on a new database.** Until a duration unit is chosen once (in
+  Settings or the Inspector), a row shows its Duration in frames but plays it
+  in milliseconds, as the C++ client does (KI 59). Whether to change this is
+  still open: Q12 in [decisions-for-nick.md](../decisions-for-nick.md).
 - Keypad Enter as a hotkey (see *Keyboard*), and HTTP cookies and non-Basic
   authentication (see *Network items*) are not planned for the first release.
+  The HTTP question is still open: see Q3 in
+  [decisions-for-nick.md](../decisions-for-nick.md), which lists every choice
+  still to be made with what the build does today.
 
 If you hit anything that is not on this page, note what you did, the time, and
 attach the day's log from `~/.CasparCG/Client/Logs/`; Help > Bug Report > Collect a Bug Report

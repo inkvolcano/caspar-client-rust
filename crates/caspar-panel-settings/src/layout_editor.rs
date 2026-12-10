@@ -212,27 +212,124 @@ impl LayoutEditor {
         target.insert(index, id.to_string());
     }
 
+    /// The lists a panel can be in, left to right as drawn: the panel columns
+    /// in column order, then Hidden (`None`).
+    pub fn lists(&self) -> Vec<Option<String>> {
+        self.columns
+            .iter()
+            .filter(|c| c.as_str() != "mainwindow")
+            .map(|c| Some(c.clone()))
+            .chain(std::iter::once(None))
+            .collect()
+    }
+
+    /// Where a panel is: its list and row.
+    pub fn find_panel(&self, id: &str) -> Option<(Option<String>, usize)> {
+        for (column, list) in &self.panels {
+            if let Some(at) = list.iter().position(|p| p == id) {
+                return Some((Some(column.clone()), at));
+            }
+        }
+        self.hidden
+            .iter()
+            .position(|p| p == id)
+            .map(|at| (None, at))
+    }
+
+    /// Alt+Left / Alt+Right on a focused column: one place along the order.
+    /// Returns whether it moved.
+    pub fn nudge_column(&mut self, column: &str, step: Nudge) -> bool {
+        let Some(from) = self.columns.iter().position(|c| c == column) else {
+            return false;
+        };
+        let to = match step {
+            Nudge::Left | Nudge::Up => from.checked_sub(1),
+            Nudge::Right | Nudge::Down => Some(from + 1).filter(|&t| t < self.columns.len()),
+        };
+        let Some(to) = to else { return false };
+        self.move_column(from, to);
+        true
+    }
+
+    /// Alt+arrows on a focused panel: Up and Down move it within its list,
+    /// Left and Right into the list beside it (the last list is Hidden), at
+    /// the same row or the end of a shorter list. Returns whether it moved.
+    pub fn nudge_panel(&mut self, id: &str, step: Nudge) -> bool {
+        let Some((list, at)) = self.find_panel(id) else {
+            return false;
+        };
+        match step {
+            Nudge::Up => {
+                if at == 0 {
+                    return false;
+                }
+                self.move_panel(id, list.as_deref(), at - 1);
+            }
+            Nudge::Down => {
+                let len = self.list(list.as_deref()).len();
+                if at + 1 >= len {
+                    return false;
+                }
+                // Before the entry after the next one (the gap it leaves counts).
+                self.move_panel(id, list.as_deref(), at + 2);
+            }
+            Nudge::Left | Nudge::Right => {
+                let lists = self.lists();
+                let Some(here) = lists.iter().position(|l| *l == list) else {
+                    return false;
+                };
+                let there = match step {
+                    Nudge::Left => here.checked_sub(1),
+                    _ => Some(here + 1).filter(|&t| t < lists.len()),
+                };
+                let Some(there) = there else { return false };
+                let target = lists[there].clone();
+                self.move_panel(id, target.as_deref(), at);
+            }
+        }
+        true
+    }
+
+    fn list(&self, column: Option<&str>) -> &[String] {
+        match column {
+            Some(c) => self.panels.get(c).map(Vec::as_slice).unwrap_or(&[]),
+            None => &self.hidden,
+        }
+    }
+
     /// Draws the editor.
     pub fn ui(&mut self, ui: &mut Ui, catalog: &dyn PanelCatalog) {
         ui.label("Column Order (drag to reorder):");
         let mut column_move = None;
+        let mut column_nudge = None;
+        let mut keyboard_hint = false;
+        let count = self.columns.len();
         ui.horizontal(|ui| {
             for (i, column) in self.columns.iter().enumerate() {
-                let id = ui.scope_id().with(("column", &self.key_prefix, i));
+                // Keyed by the column, not its place, so focus follows a move.
+                let id = egui::Id::unique(("layout-editor-column", &self.key_prefix, column));
                 let response = ui.dnd_drag_source(id, ColumnDrag(i), |ui| {
                     ui.add(
                         egui::Button::new(column_display_name(column)).sense(egui::Sense::hover()),
                     );
                 });
+                let response = response.response;
                 // The drag handle is read out as the column it carries.
-                response.response.widget_info(|| {
+                response.widget_info(|| {
                     egui::WidgetInfo::labeled(
                         egui::accesskit::Role::ListItem,
                         true,
                         column_display_name(column),
                     )
                 });
-                if let Some(payload) = response.response.dnd_release_payload::<ColumnDrag>() {
+                movable_entry(ui, &response, i, count, "Alt+Left and Alt+Right move it.");
+                if response.has_focus() {
+                    keyboard_hint = true;
+                    if let Some(step) = nudge_from_keys(ui, true) {
+                        column_nudge = Some((column.clone(), step));
+                    }
+                }
+                if let Some(payload) = response.dnd_release_payload::<ColumnDrag>() {
                     column_move = Some((payload.0, i));
                 }
             }
@@ -240,8 +337,12 @@ impl LayoutEditor {
         if let Some((from, to)) = column_move {
             self.move_column(from, to);
         }
+        if let Some((column, step)) = column_nudge {
+            self.nudge_column(&column, step);
+        }
 
         let mut panel_move: Option<(String, Option<String>, usize)> = None;
+        let mut panel_nudge: Option<(String, Nudge)> = None;
         ui.horizontal_top(|ui| {
             let columns: Vec<String> = self
                 .columns
@@ -251,28 +352,41 @@ impl LayoutEditor {
                 .collect();
             for column in &columns {
                 let list = self.panels.get(column).cloned().unwrap_or_default();
-                if let Some(drop) = panel_list(
+                let out = panel_list(
                     ui,
                     &column_display_name(column),
                     &list,
                     catalog,
                     &self.key_prefix,
-                ) {
+                );
+                if let Some(drop) = out.dropped {
                     panel_move = Some((drop.0, Some(column.clone()), drop.1));
                 }
+                keyboard_hint |= out.focused;
+                if out.nudge.is_some() {
+                    panel_nudge = out.nudge;
+                }
             }
-            if let Some(drop) = panel_list(
+            let out = panel_list(
                 ui,
                 "Hidden",
                 &self.hidden.clone(),
                 catalog,
                 &self.key_prefix,
-            ) {
+            );
+            if let Some(drop) = out.dropped {
                 panel_move = Some((drop.0, None, drop.1));
+            }
+            keyboard_hint |= out.focused;
+            if out.nudge.is_some() {
+                panel_nudge = out.nudge;
             }
         });
         if let Some((id, to, index)) = panel_move {
             self.move_panel(&id, to.as_deref(), index);
+        }
+        if let Some((id, step)) = panel_nudge {
+            self.nudge_panel(&id, step);
         }
 
         ui.horizontal(|ui| {
@@ -281,7 +395,67 @@ impl LayoutEditor {
                 self.reset_defaults();
             }
         });
+        // Only while an entry has focus, so the page looks as before otherwise.
+        if keyboard_hint {
+            ui.weak(KEYBOARD_HINT);
+        }
     }
+}
+
+/// Shown under the editor while one of its entries has keyboard focus.
+pub const KEYBOARD_HINT: &str =
+    "Keyboard: Alt+arrow keys move the focused column or widget (Alt+Left/Right between panels).";
+
+/// Which way Alt+arrow moves a focused entry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Nudge {
+    /// Alt+Up.
+    Up,
+    /// Alt+Down.
+    Down,
+    /// Alt+Left.
+    Left,
+    /// Alt+Right.
+    Right,
+}
+
+/// The Alt+arrow pressed this frame, consumed. Columns lie in a row, so only
+/// Left and Right count for them.
+fn nudge_from_keys(ui: &Ui, row: bool) -> Option<Nudge> {
+    use egui::{Key, Modifiers};
+    ui.input_mut(|i| {
+        if i.consume_key(Modifiers::ALT, Key::ArrowLeft) {
+            Some(Nudge::Left)
+        } else if i.consume_key(Modifiers::ALT, Key::ArrowRight) {
+            Some(Nudge::Right)
+        } else if row {
+            None
+        } else if i.consume_key(Modifiers::ALT, Key::ArrowUp) {
+            Some(Nudge::Up)
+        } else if i.consume_key(Modifiers::ALT, Key::ArrowDown) {
+            Some(Nudge::Down)
+        } else {
+            None
+        }
+    })
+}
+
+/// A keyboard-movable entry: a focus ring, and its place and the keys for a
+/// screen reader ("2 of 5", then the hint as its description).
+fn movable_entry(ui: &Ui, response: &egui::Response, at: usize, of: usize, keys: &str) {
+    if response.has_focus() {
+        ui.painter().rect_stroke(
+            response.rect.expand(1.0),
+            2.0,
+            ui.visuals().selection.stroke,
+            egui::StrokeKind::Outside,
+        );
+    }
+    ui.ctx().accesskit_node_builder(response.id, |node| {
+        node.set_position_in_set(at + 1);
+        node.set_size_of_set(of);
+        node.set_description(keys.to_string());
+    });
 }
 
 #[derive(Clone, Copy)]
@@ -290,15 +464,29 @@ struct ColumnDrag(usize);
 #[derive(Clone)]
 struct PanelDrag(String);
 
-/// One column's list; `Some((panel, index))` when something was dropped on it.
+/// What one column's list saw this frame.
+#[derive(Default)]
+struct ListOutput {
+    /// `(panel, index)` dropped on it.
+    dropped: Option<(String, usize)>,
+    /// One of its entries has keyboard focus.
+    focused: bool,
+    /// The focused entry and the Alt+arrow pressed on it.
+    nudge: Option<(String, Nudge)>,
+}
+
+/// Draws one column's list.
 fn panel_list(
     ui: &mut Ui,
     title: &str,
     ids: &[String],
     catalog: &dyn PanelCatalog,
     salt: &str,
-) -> Option<(String, usize)> {
-    let mut dropped = None;
+) -> ListOutput {
+    let mut out = ListOutput::default();
+    let keys = format!(
+        "In {title}. Alt+Up and Alt+Down move it, Alt+Left and Alt+Right to the next list."
+    );
     ui.group(|ui| {
         ui.set_min_width(120.0);
         ui.vertical(|ui| {
@@ -307,9 +495,11 @@ fn panel_list(
                 ui.dnd_drop_zone::<PanelDrag, _>(egui::Frame::default().inner_margin(4.0), |ui| {
                     ui.set_min_height(120.0);
                     for (i, id) in ids.iter().enumerate() {
+                        // Keyed by the panel alone, so focus follows it to
+                        // another list.
                         let response = ui
                             .dnd_drag_source(
-                                ui.scope_id().with((salt, title, id)),
+                                egui::Id::unique(("layout-editor-panel", salt, id)),
                                 PanelDrag(id.clone()),
                                 |ui| {
                                     ui.label(catalog.display_name(id));
@@ -324,17 +514,24 @@ fn panel_list(
                                 catalog.display_name(id),
                             )
                         });
+                        movable_entry(ui, &response, i, ids.len(), &keys);
+                        if response.has_focus() {
+                            out.focused = true;
+                            if let Some(step) = nudge_from_keys(ui, false) {
+                                out.nudge = Some((id.clone(), step));
+                            }
+                        }
                         if let Some(payload) = response.dnd_release_payload::<PanelDrag>() {
-                            dropped = Some((payload.0.clone(), i));
+                            out.dropped = Some((payload.0.clone(), i));
                         }
                     }
                 });
-            if let (Some(payload), None) = (payload, &dropped) {
-                dropped = Some((payload.0.clone(), ids.len()));
+            if let (Some(payload), None) = (payload, &out.dropped) {
+                out.dropped = Some((payload.0.clone(), ids.len()));
             }
         });
     });
-    dropped
+    out
 }
 
 // ── Saved layouts ───────────────────────────────────────────
@@ -443,7 +640,8 @@ impl LayoutPresetBar {
                             existing.name
                         ),
                     )
-                    .with_buttons(Buttons::YesNo),
+                    .with_buttons(Buttons::YesNo)
+                    .with_default(Answer::No),
                 );
             }
         }
@@ -549,6 +747,7 @@ impl LayoutPresetBar {
                 self.selected_name()
             ),
         )
+        .with_default(Answer::No)
     }
 
     /// Deletes the selected preset.
@@ -787,6 +986,140 @@ mod tests {
         assert_eq!(editor.columns.last().map(String::as_str), Some("panel1"));
     }
 
+    #[test]
+    fn alt_arrows_move_panels_within_and_between_lists() {
+        let mut editor = LayoutEditor::new("");
+        editor.reset_defaults();
+        // Lists left to right: panel1, panel2, panel3, panel4, Hidden.
+        assert!(editor.nudge_panel("Clock", Nudge::Down));
+        assert_eq!(editor.panels["panel2"][..2], ["ServerStatus", "Clock"]);
+        assert!(editor.nudge_panel("Clock", Nudge::Up));
+        assert!(!editor.nudge_panel("Clock", Nudge::Up), "already first");
+        // Sideways keeps the row, or goes to the end of a shorter list.
+        assert!(editor.nudge_panel("Inspector", Nudge::Left));
+        assert_eq!(editor.panels["panel1"].last().unwrap(), "Inspector");
+        assert!(editor.nudge_panel("Preview", Nudge::Right));
+        assert_eq!(editor.panels["panel2"][1], "Preview");
+        for _ in 0..3 {
+            assert!(editor.nudge_panel("Preview", Nudge::Right));
+        }
+        assert_eq!(editor.hidden, vec!["Preview"]);
+        assert!(
+            !editor.nudge_panel("Preview", Nudge::Right),
+            "Hidden is last"
+        );
+        let last = editor.panels["panel1"].last().cloned().unwrap();
+        assert!(!editor.nudge_panel(&last, Nudge::Down), "already last");
+        assert!(!editor.nudge_panel("Nope", Nudge::Down));
+    }
+
+    #[test]
+    fn alt_arrows_move_columns() {
+        let mut editor = LayoutEditor::new("");
+        editor.reset_defaults();
+        assert!(editor.nudge_column("mainwindow", Nudge::Left));
+        assert_eq!(editor.columns[..2], ["mainwindow", "panel1"]);
+        assert!(!editor.nudge_column("mainwindow", Nudge::Left));
+        assert!(editor.nudge_column("panel4", Nudge::Left));
+        assert_eq!(editor.columns[3..], ["panel4", "panel3"]);
+        assert!(!editor.nudge_column("panel3", Nudge::Right));
+    }
+
+    /// Draws the editor for a few frames with these events in the first.
+    fn run_editor(
+        ctx: &egui::Context,
+        editor: &mut LayoutEditor,
+        events: Vec<egui::Event>,
+    ) -> egui::accesskit::TreeUpdate {
+        let mut events = Some(events);
+        let mut tree = None;
+        for _ in 0..2 {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1000.0, 800.0),
+                )),
+                events: events.take().unwrap_or_default(),
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| editor.ui(ui, &CommonPanels));
+            output.textures_delta.clear();
+            tree = output.platform_output.accesskit_update;
+        }
+        tree.expect("AccessKit is on")
+    }
+
+    fn alt(key: egui::Key) -> egui::Event {
+        egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::ALT,
+        }
+    }
+
+    // difference: panel-settings/layout-editor-keyboard-moves
+    #[test]
+    fn the_editor_moves_the_focused_entry_from_the_keyboard() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut editor = LayoutEditor::new("Simple");
+        editor.reset_defaults();
+        run_editor(&ctx, &mut editor, vec![]);
+
+        let clock = egui::Id::unique(("layout-editor-panel", "Simple", "Clock"));
+        ctx.memory_mut(|m| m.request_focus(clock));
+        run_editor(&ctx, &mut editor, vec![]);
+        let tree = run_editor(&ctx, &mut editor, vec![alt(egui::Key::ArrowDown)]);
+        assert_eq!(editor.panels["panel2"][1], "Clock");
+        // Focus stays on the entry it moved, which reads its new place.
+        assert_eq!(ctx.memory(|m| m.focused()), Some(clock));
+        let node = tree
+            .nodes
+            .iter()
+            .find(|(id, _)| *id == clock.accesskit_id())
+            .map(|(_, n)| n.clone())
+            .expect("the entry is in the tree");
+        assert_eq!(node.label(), Some("Clock"));
+        assert_eq!(node.position_in_set(), Some(2));
+        assert_eq!(node.size_of_set(), Some(8));
+        assert!(node.description().unwrap().contains("In Panel 2"));
+
+        run_editor(&ctx, &mut editor, vec![alt(egui::Key::ArrowRight)]);
+        assert_eq!(editor.panels["panel3"], vec!["Clock"]);
+        assert_eq!(ctx.memory(|m| m.focused()), Some(clock));
+
+        let column = egui::Id::unique(("layout-editor-column", "Simple", "panel1"));
+        ctx.memory_mut(|m| m.request_focus(column));
+        run_editor(&ctx, &mut editor, vec![]);
+        run_editor(&ctx, &mut editor, vec![alt(egui::Key::ArrowRight)]);
+        assert_eq!(editor.columns[..2], ["mainwindow", "panel1"]);
+        assert_eq!(ctx.memory(|m| m.focused()), Some(column));
+        // Up and Down do nothing on a column.
+        run_editor(&ctx, &mut editor, vec![alt(egui::Key::ArrowDown)]);
+        assert_eq!(editor.columns[..2], ["mainwindow", "panel1"]);
+    }
+
+    #[test]
+    fn tab_reaches_the_editor_entries() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut editor = LayoutEditor::new("");
+        editor.reset_defaults();
+        let tab = egui::Event::Key {
+            key: egui::Key::Tab,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        run_editor(&ctx, &mut editor, vec![]);
+        run_editor(&ctx, &mut editor, vec![tab.clone()]);
+        let first = egui::Id::unique(("layout-editor-column", "", "panel1"));
+        assert_eq!(ctx.memory(|m| m.focused()), Some(first));
+    }
+
     fn setup() -> (MemoryBackend, RecordingServices) {
         let backend = MemoryBackend::new()
             .with("LayoutColumnOrder", "panel1,mainwindow")
@@ -794,6 +1127,7 @@ mod tests {
         (backend, RecordingServices::default())
     }
 
+    // difference: panel-settings/saved-layouts-written-layoutpreset-s-json
     #[test]
     fn saving_a_layout_keeps_only_set_keys() {
         let (mut backend, mut services) = setup();

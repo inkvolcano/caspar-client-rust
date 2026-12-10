@@ -1,0 +1,18 @@
+config|OgrafEnabled|false
+config|UseDropFrameNotation|True
+config|LibrarySortBy|newest
+server|2|𝔖erver|127.0.0.3|No
+server|29|All|127.0.0.6|No
+item|2808|NEWS/2025/SSé0AMB|2|4|49|01:23:52:02|-1|20111216054851
+item|4734|Aσ|29|4|36|90:01:10:11|908273552321|20270823083217
+item|4960|٣%CLIP|29|4|38|01:45:53:06|930638362315|20100222080436
+item|112|OPENERclip|2|3|47|00:00:10:00:00|299997649793|20251200120000
+item|465|a b/_|29|2|4|02:23:27:17|1024|20251201120000
+preset|62|Clipgo|<items/>
+preset|58|カ|
+preset|43|NEWS/2025/É|<items/>
+step|sort|newest
+step|server|2
+step|sort|newest
+step|sort|newest
+step|server|2

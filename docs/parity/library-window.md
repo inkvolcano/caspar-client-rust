@@ -20,6 +20,7 @@ it did not, and this PR makes it; **handed on** = larger work listed at the end;
 | Library > Refresh Library (Ctrl+R) | `RefreshLibraryEvent()` (delay 0); `LibraryManager::refresh` after the delay; the media info cache forgets | `RefreshLibraryEvent::new(0)` on the bus; the ops host forgets the media info cache; without a database the mock Library reloads | same | `host/commands.rs` tests |
 | Refresh: what it asks each server | `refreshServerVersion`, `refreshChannels`, `refreshMedia`, `refreshTemplate`, `refreshData`, `refreshThumbnail` on each connected, non-shadow server; nothing without servers | `caspar_core::library_manager::refresh`, same order and filters | same | caspar-core `library_manager` tests |
 | Status bar on refresh | "Refreshing library..." | same text, through `StatusbarEvent` | same | caspar-core tests, status bar host |
+| Rescans after a refresh | none: missing media is swept on open and on watch-folder changes, Sheets projects on Refresh Projects/"Rescan"/Readiness | the same by default; `RescanAfterLibraryRefresh` (off by default) adds a Sheets rediscovery and a missing-media sweep request (item 214) | same by default; option is a difference (caspar-ui DIFFERENCES.md) |
 | Auto refresh | `AutoRefreshLibraryEvent(AutoRefreshLibrary == "true", RefreshLibraryInterval * 1000)` at start; the timer interval re-read after each refresh | same in `LibraryManager::initialize` / `auto_refresh_library`; Settings fires the event on change | same | caspar-core tests, `settings_host.rs` |
 | Refresh on connect | `connectionStateChanged`: the six refreshes for that server only, not for a shadow server | same | same | caspar-core tests |
 | Server removed | `MediaChanged`, `TemplateChanged`, `DataChanged` fired; the device filter is rebuilt | same | same | caspar-core tests, `bridge::deliver_device` |
@@ -66,7 +67,7 @@ it did not, and this PR makes it; **handed on** = larger work listed at the end;
 | Tools, Audio, Images, Templates, Videos | `application/library-item`, every selected row; `dropMimeData` aims at the row half, makes rows at the drop on the Library's CH/L, one "Drag & Drop" step | `drag_drop::drop_library_items` | same, except several rows dropped on an upper half keep their order (difference, caspar-ui DIFFERENCES.md) |
 | Presets | `<treeWidgetPreset>`, the first selected preset; `presetItemDropped` pastes it where the cursor aimed and moves the selection down | `drag_drop::drop_preset` on the target tab (#148) | same |
 | Stored Data on a selected template row | `application/library-dataitem`; `RundownTemplateWidget::dropEvent` fires `AddTemplateDataEvent(name, true)` | was "Stored data on a template row: waits..." | **fixed here**: the rundown hands it to the Inspector |
-| Stored Data on the Inspector's template data table | `TemplateDataTreeBaseWidget::dropMimeData` fires `AddTemplateDataEvent` | the Inspector's table takes no Library drop | handed on (1) |
+| Stored Data on the Inspector's template data table | `TemplateDataTreeBaseWidget::dropMimeData` fires `AddTemplateDataEvent` | was: the table took no Library drop | **fixed** (item 215): `key_value_table` reads the drop on the template table, `InspectorHosting` applies it as one undo step (`stored_data_dropped_on_the_inspector_table_is_one_undo_step`) |
 | Rows of a locked Library (repository rundown) | no drag | no drag | same |
 
 ## Presets
@@ -90,13 +91,15 @@ it did not, and this PR makes it; **handed on** = larger work listed at the end;
 
 ## Handed on to the main thread
 
-1. **Stored data dropped on the Inspector's template data table.** The
-   Inspector's table (`caspar-panel-inspector` template section) accepts no
-   `application/library-dataitem` drop; the C++ `TemplateDataTreeBaseWidget`
-   does. Small, but in the Inspector crate (item 161's area).
-2. **The rundown's own Add menu and the Library's CH/L.** Since #191 the
-   rundown's Add menu uses the C++ labels and adds gateway pairs, but its rows
-   keep their type's channel and layer. The C++ menu goes through
-   `insertRundownItem`, which sets the Library panel's CH/L selectors on every
-   new row. The fix is to set `library_drop` on those rows too, or to route the
-   menu through `CoreRundownVm::add_library_item`.
+Both hand-offs are done (wave 16):
+
+1. **Stored data dropped on the Inspector's template data table** (item 215).
+   The template table takes an `application/library-dataitem` drop as
+   `TemplateDataTreeBaseWidget` does; the host applies it through
+   `addTemplateData` as one "Edit <item>" undo step, saved as the C++ saves
+   it (`<usestoreddata>`, one `f0` row).
+2. **The rundown's own Add menu and the Library's CH/L** (item 216). The Add
+   menu builds the same `LibraryModel` as `fireAddRudnownItemEvent` and goes
+   through the shared `insertRundownItem` path, so each new row takes the
+   Library panel's channel and layer; gateway pairs keep their defaults, as in
+   the C++ (`the_add_menu_uses_the_librarys_channel_and_layer`).

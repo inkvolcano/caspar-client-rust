@@ -220,6 +220,7 @@ mod tests {
         }
     }
 
+    // difference: panel-library/ograf-walk-s-rules-caspar-common
     #[test]
     fn graphics_one_level_down_are_found_and_named_for_the_resolver() {
         let folder = Folder::new("found");
@@ -252,6 +253,7 @@ mod tests {
         assert_eq!(rows[0].tooltip.as_deref(), Some("OGraf graphic: plain"));
     }
 
+    // difference: panel-library/ograf-walk-s-rules-caspar-common
     #[test]
     fn the_walk_stops_at_the_depth_and_skips_asset_folders() {
         let folder = Folder::new("depth");

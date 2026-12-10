@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/*", "xtask", "tests/resilience", "tests/leaks", "tests/visual/inspector", "tests/visual/library", "tests/visual/media", "tests/visual/ops"]
+members = ["crates/*", "xtask", "tests/resilience", "tests/leaks", "tests/visual/inspector", "tests/visual/library", "tests/visual/media", "tests/visual/ops", "tests/visual/text", "tests/real_server"]
 
 [workspace.package]
 edition = "2021"
@@ -24,9 +24,11 @@ chrono = { version = "0.4.45", default-features = false, features = ["clock", "s
 chrono-tz = "0.10.4"
 cpal = "0.15"
 criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
-eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
+eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "system_fonts", "wayland", "x11"] }
+dirs = "7"
 egui = "0.38"
 egui_dock = "0.23"
+egui_kittest = { version = "0.38", default-features = false }
 flate2 = "1.1.11"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 gethostname = "1.1.0"
@@ -38,9 +40,10 @@ md-5 = "0.10"
 proptest = { version = "1.9", default-features = false, features = ["std"] }
 raw-window-handle = "0.6"
 regex = "1.13.2"
+# tests/real_server reads the server's XML replies (item 140).
+roxmltree = "0.21.2"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }
 rfd = "0.18"
-roxmltree = "0.21.2"
 rusqlite = { version = "0.43", features = ["bundled"] }
 serde_json = "1.0.157"
 sha1 = "0.10"

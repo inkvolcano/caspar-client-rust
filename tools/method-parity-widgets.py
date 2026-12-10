@@ -172,6 +172,9 @@ COMMANDS = "crates/caspar-commands/src/**/*.rs"
 COMMON = "crates/caspar-common/src/**/*.rs"
 CORE = "crates/caspar-core/src/**/*.rs"
 UI = "crates/caspar-ui/src/**/*.rs"
+ONAIR = "crates/caspar-onair/src/**/*.rs"
+RUNDOWN_IO = "crates/caspar-rundown-io/src/**/*.rs"
+TABS = "crates/caspar-rundown-tabs/src/**/*.rs"
 OWNED = "|".join([RUNDOWN, PANEL_RUNDOWN, INSPECTOR, LIBRARY])
 ALL = "crates/*/src/**/*.rs"
 
@@ -391,7 +394,7 @@ RULES = [
     Rule(ROW, r"setUsed", Fn(RUNDOWN, "fn:set_used")),
     Rule(ROW, r"setSelected", Fn(RUNDOWN, "fn:select", "fn:selected")),
     Rule(ROW, r"setRundownDisabled", Fn(RUNDOWN, "fn:effective_disabled")),
-    Rule(ROW, r"clearDelayedCommands", Pending(91, "caspar-playout clear_delayed.rs, one per item type")),
+    Rule(ROW, r"clearDelayedCommands", Fn(PLAYOUT, "fn:clear_delayed_commands", note="clear_delayed.rs, one per item type; caspar-onair Engine::clear_delayed_commands")),
     Rule(ROW, r"executeCommand", Fn(RUNDOWN, "fn:execute_command", note="dispatch; Effect::Execute is turned into the item's commands by caspar-playout")),
     Rule(ROW, r"executeOscCommand", Fn(RUNDOWN, "fn:item_remote_trigger", note="a group's own /control/<id>/... triggers execute the group's row")),
     Rule(ROW, r"allowGpiChanged", Fn(PANEL_RUNDOWN, "fn:status_icons", "sym:allow_gpi")),
@@ -400,7 +403,8 @@ RULES = [
     Rule(ROW, r"targetChanged", Fn(INSPECTOR, "fn:target_edited", note="the Inspector writes the media name to the command")),
     Rule(ROW, r"setThumbnail", Qt("dead in the original: the thumbnail label is hidden in the constructor and nothing shows it")),
     Rule(r"RundownMovieWidget", r"updateOscWidget", Fn(RUNDOWN, "fn:osc_update", note="item_state.rs: end-of-clip autoplay; the time display is Playback")),
-    Rule(r"RundownFileRecorderWidget", r"updateOscWidget", Pending(91, "caspar-onair: the recorder's OSC progress")),
+    Rule(r"RundownFileRecorderWidget", r"(updateOscWidget|(frame|fps|path)SubscriptionReceived)", Gap("file recorder rows: the FILERECORDER frame/fps/path OSC is not subscribed in caspar-ui, so the row shows no recording time and no PlaybackProgressEvent reaches the Activity panel")),
+    Rule(r"RundownAudioWidget", r"((time|clip|fps|name|paused|loopOsc)SubscriptionReceived|fireProgressEvent|clipTime)", Gap("audio rows: the OSC time/clip/fps/name/paused/loop of the layer is not subscribed in caspar-ui onair_host.rs (only movies are), so no PlaybackProgressEvent (\"AUDIO\") reaches the Activity panel and the live run sheet has no clip time for audio")),
     Rule(r"RundownShellCommandWidget", r"(updateCommandLabel|commandLineChanged)", Fn(PANEL_RUNDOWN, "fn:label_text", "text:SHELLCOMMAND", note="the row shows the command line, with a no-entry sign when shell commands are off")),
     Rule(r"RundownTemplateWidget", r"(dragEnterEvent|dropEvent)", Fn(PANEL_RUNDOWN, "sym:AddTemplateData", note="stored data dropped on the selected template row")),
     Rule(r"RundownMovieWidget", r"(checkFrozen|setFrozen)", Fn(PANEL_RUNDOWN, "sym:frozen", "text:FROZEN", note="the host sets RundownItem.frozen from caspar_common::frozen_rules")),
@@ -414,10 +418,10 @@ RULES = [
     Rule(ROW, r"(configureOscSubscriptions|queueOscSubscriptions)", Fn(RUNDOWN, "fn:item_controls", "fn:item_control_addresses", note="the item's /control/<id>/... addresses")),
     Rule(ROW, r"\w+ControlSubscriptionReceived", Fn(RUNDOWN, "fn:item_remote_trigger", "fn:from_address")),
     Rule(ROW, r"preview", Fn(RUNDOWN, "fn:preview_event")),
-    Rule(ROW, r"(time|clip|fps|name|paused|loop|loopOsc|frame|path)SubscriptionReceived", Pending(91, "caspar-onair osc.rs: movie/audio/recorder OSC feeds into the engine")),
+    Rule(ROW, r"(time|clip|fps|name|paused|loop|loopOsc|frame|path)SubscriptionReceived", Fn(ONAIR, "fn:movie_osc", "sym:MovieOscMessage", note="caspar-ui onair_host.rs subscribes each movie row's layer; Engine::movie_osc")),
     Rule(ROW, r"(requestEndOfClipAutoPlay)", Fn(RUNDOWN, "fn:request_end_of_clip")),
-    Rule(ROW, r"(fireProgressEvent|updateProgress)", Pending(91, "caspar-onair: playback progress of clips and stills")),
-    Rule(ROW, r"clipTime", Host("crates/caspar-sheets/src/**/*.rs", "sym:ClipTime", note="the live run sheet's clip countdown; the LiveRundowns host fills it from the clip's OSC time")),
+    Rule(ROW, r"(fireProgressEvent|updateProgress)", Fn(ONAIR, "sym:StartProgress", "sym:MovieProgress", note="Output::Progress (stills) and Output::MovieProgress, to the Activity panel")),
+    Rule(ROW, r"clipTime", Fn(UI, "sym:ClipTime", note="caspar-ui host/live_run_sheet.rs fills the live run sheet's clip countdown from the movie's OSC")),
     Rule(ROW, r"setTimecode", Fn(COMMANDS, "sym:timecode", note="ItemData.timecode")),
     Rule(ROW, r"(setComputedLength|updateGroupInfo)", Fn(RUNDOWN, "fn:group_info")),
     Rule(ROW, r"fireGroupPlay", Fn(RUNDOWN, "fn:execute_command", note="group play in playout_engine")),
@@ -455,7 +459,7 @@ RULES = [
 
     # --- RundownTreeWidget (one rundown tab) ------------------------------------------
     Rule(TREE, r"(openRundown|saveRundown|reloadRundown|checkForSave|serialiseRundown|writeAutoSaveCopy|autoSaveStemFor|openAutoSaveCopy)",
-         Pending("item 49, thread \"Port rundown saving, autosave and recovery\"", "rundown file open/save/reload and autosave (caspar-rundown-io)")),
+         Fn(RUNDOWN_IO, "fn:open", "fn:save_to", "fn:reload", "fn:check_for_save", "fn:write_auto_save_copy", "fn:auto_save_stem_for", "fn:open_auto_save_copy", note="caspar-rundown-io; caspar-ui host/rundown_file.rs RundownFiles calls it")),
     Rule(TREE, r"(openRundownFromUrl|doOpenRundownFromUrl)", Fn(PANEL_RUNDOWN, "fn:open", "fn:download_rundown", note="open_from_url.rs")),
     Rule(TREE, r"(getActiveRundown|setActive)", Fn(PANEL_RUNDOWN, "sym:focused_pane", "sym:SelectTab")),
     Rule(TREE, r"getTimingBar", Fn(PANEL_RUNDOWN, "fn:compute", note="timing.rs")),
@@ -476,7 +480,7 @@ RULES = [
     Rule(TREE, r"handleFocusJumpToEntrance", Fn(RUNDOWN, "fn:focus_jump_to_entrance")),
     Rule(TREE, r"(gpiBindingChanged)", Fn(CORE, "sym:GpiBindings", note="caspar-core gpi bindings")),
     Rule(TREE, r"gpiPortTriggered", Fn(UI, "fn:deliver", note="caspar-ui ShellGpi::deliver -> Rundown::execute_command (GpiPulse)")),
-    Rule(TREE, r"sendItemSelected", Gap("the 500 ms duplicate-selection filter before RundownItemSelectedEvent is not ported; the inspector host must not re-select on an unchanged selection")),
+    Rule(TREE, r"sendItemSelected", Fn(UI, "fn:rundown_selection", "sym:RESEND_MS", note="caspar-ui host/inspector.rs: the same selection again within 500 ms (and the same inspector target generation) is not sent")),
     Rule(TREE, r"insertRundownItem", Fn(RUNDOWN, "fn:insert_item")),
     Rule(TREE, r"(insertPresetItem|addPresetItem)", Fn(RUNDOWN, "fn:paste", note="a preset's XML is read and pasted after the current row")),
     Rule(TREE, r"(colorizeItems|contextMenuColorTriggered|colorLookup)", Fn(PANEL_RUNDOWN, "sym:Colorize", note="the colour names are menus.rs COLORS")),
@@ -492,14 +496,14 @@ RULES = [
     Rule(TREE, r"contextMenuRundownTriggered", Fn(PANEL_RUNDOWN, "sym:ContextCommand")),
     Rule(TREE, r"autoLoopEnableTriggered", Fn(PANEL_RUNDOWN, "sym:SetAutoLoop")),
     Rule(TREE, r"autoLoopDelayPresetTriggered", Fn(PANEL_RUNDOWN, "sym:SetAutoLoopDelay")),
-    Rule(TREE, r"autoLoopDelayCustomTriggered", Fn(PANEL_RUNDOWN, "sym:CustomAutoLoopDelay")),
+    Rule(TREE, r"autoLoopDelayCustomTriggered", Fn(PANEL_RUNDOWN, "fn:custom_delay_dialog", "sym:SetAutoLoopDelay", note="the QInputDialog::getInt; OK sends SetAutoLoopDelay")),
     Rule(TREE, r"customContextMenuRequested", Fn(PANEL_RUNDOWN, "fn:context_menu_state")),
     Rule(TREE, r"contextMenuNewTriggered", Qt("empty in the original")),
     Rule(TREE, r"(currentItemChanged|itemClicked|itemSelectionChanged)", Fn(RUNDOWN, "fn:select", note="panel-rundown RundownAction::Select")),
     Rule(TREE, r"itemDoubleClicked", Fn(PANEL_RUNDOWN, "sym:SetExpanded", note="a double click opens or closes a group")),
     Rule(TREE, r"executePreview", Fn(RUNDOWN, "sym:Preview", note="F8 path: PlayoutType::Preview through execute_command")),
     Rule(TREE, r"(executePlayoutCommand|executeRundownItem)", Fn(RUNDOWN, "fn:execute_command", note="ExecutePlayoutCommandEvent / ExecuteRundownItemEvent")),
-    Rule(TREE, r"saveAsPreset", Pending("thread \"Port rundown tabs and presets\"", "Save as Preset: the menu entry exists (ContextCommand::SaveAsPreset), the preset write is that thread's")),
+    Rule(TREE, r"saveAsPreset", Fn(TABS, "fn:save_as_preset", "fn:finish_save_as_preset", note="ContextCommand::SaveAsPreset -> Workspace::save_as_preset")),
     Rule(TREE, r"(removeItemFromAutoPlayQueue|clearCurrentPlayingItem|autoPlayRundownItem|autoPlayChanged|autoPlayNextRundownItem|autostepModeChanged|assignBank|bankTriggered|removeSelectedItems|selectItemBelow|selectItemAbove|duplicateSelectedItems|copySelectedItems|setUsed|setAllUsed|isLocked|setLocked|appendToGroup|executeCommand)", Same(RUNDOWN)),
     Rule(TREE, r"(playNowIfChannel|up|down|stop|play|playNow|load|pause|next|update|invoke|preview|clear|clearVideolayer|clearChannel)ControlSubscriptionReceived", Fn(RUNDOWN, "fn:remote_control", "fn:from_address")),
     Rule(TREE, r"goToEdge", Fn(RUNDOWN, "fn:select_edge_item")),
@@ -507,15 +511,15 @@ RULES = [
     Rule(TREE, r"(markAllItemsAsUsed|markAllItemsAsUnused)", Fn(RUNDOWN, "fn:set_all_used")),
     Rule(TREE, r"pasteItemProperties", Fn(RUNDOWN, "fn:paste_item_properties")),
     Rule(TREE, r"(createLinkedClone|unlinkClone|absorbTransforms|extractTransforms|pasteAsLinkedClones|groupItems|ungroupItems|moveItemUp|moveItemDown|moveItemIntoGroup|moveItemOutOfGroup|moveCurrentItemInto|toggleDisableSelectedItems|removeAllItems|selectEdgeItem|hasItemBelow|applyRepositoryChanges|addRepositoryChange|restoreFromSnapshot|isUndoRestoring|pushSnapshotStep|undoStack|setExpanded)", Same(RUNDOWN)),
-    Rule(TREE, r"(repositoryConnectionStateChanged|repositoryChanged|insertRepositoryChanges)", Pending(94, "the Repository in the shell: live changes and Insert")),
-    Rule(TREE, r"clearDelayedCommands", Pending(91, "clear_delayed on every row of the tab")),
+    Rule(TREE, r"(repositoryConnectionStateChanged|repositoryChanged|insertRepositoryChanges)", Fn(UI, "fn:pump_changes", "fn:insert_changes", "fn:is_connected", note="caspar-ui host/repository.rs RepositorySource")),
+    Rule(TREE, r"clearDelayedCommands", Fn(ONAIR, "fn:clear_delayed_commands", note="the original's slot hangs off EventManager::clearDelayedCommands, which nothing fires")),
     Rule(TREE, r"refreshUnitLabels", Fn(PANEL_RUNDOWN, "fn:format_delay", "fn:format_duration", note="the unit settings are read when each row is drawn")),
     Rule(TREE, r"channelChanged", Fn(RUNDOWN, "fn:group_info", note="group summaries are recomputed when drawn")),
 
     # --- RundownWidget (the panel: tabs, split view, menu, search) ---------------------
     Rule(r"RundownWidget", r"RundownWidget", Fn(PANEL_RUNDOWN, "sym:RundownPanel"), kind="ctor"),
     Rule(r"RundownWidget", r"(checkForSaveBeforeQuit|autoSaveDirectory|pendingAutoSaves|autoSaveEnabled|autoSaveMinutes|autoSaveOriginalPath|clearAutoSaves|applyAutoSaveSettings|autoSaveTick)",
-         Pending("item 49, thread \"Port rundown saving, autosave and recovery\"", "autosave and the quit prompt (prompt drawing is unsaved.rs)")),
+         Fn(RUNDOWN_IO, "fn:quit_prompt", "fn:directory", "fn:pending", "fn:enabled", "fn:minutes", "fn:original_path", "fn:clear", "fn:apply", "fn:tick", note="caspar-rundown-io AutoSave; caspar-ui host/rundown_file.rs drives it")),
     Rule(r"RundownWidget", r"undoGroup", Fn(RUNDOWN, "fn:undo", "fn:redo", note="one undo stack per Rundown; the shell's Edit menu picks the active tab's")),
     Rule(r"RundownWidget", r"(activeTreeWidget|paneOf|otherPane|totalTabCount|activeRundownChanged|selectTab)", Fn(PANEL_RUNDOWN, "sym:focused_pane", "sym:SelectTab", "sym:FocusPane")),
     Rule(r"RundownWidget", r"startTabDrag", Fn(PANEL_RUNDOWN, "sym:MoveTab", note="tabs move by their context menu; see DIFFERENCES.md")),
@@ -527,7 +531,8 @@ RULES = [
     Rule(r"RundownWidget", r"moveTabToOtherPane", Fn(PANEL_RUNDOWN, "sym:MoveTabToOtherPane")),
     Rule(r"RundownWidget", r"connectRundownTreeSignals", Qt("Qt signal wiring between tabs")),
     Rule(r"RundownWidget", r"(handleCrossTabGateway|handleCrossTabGatewayRelay|handleCrossTabFocusGateway)",
-         Pending("thread \"Port rundown tabs and presets\"", "cross-tab gateways: answering Effect::CrossTab* across tabs needs the multi-tab host")),
+         Fn("crates/caspar-rundown-tabs/src/**/*.rs", "fn:handle_cross_tab_gateway", "fn:handle_cross_tab_gateway_relay", "fn:handle_cross_tab_focus_gateway",
+            note="Workspace::pump; the window follows them in the same call (HostedPanels::follow_gateways, item 264)")),
     Rule(r"RundownWidget", r"(refreshOpenRecent|openRecentMenuActionTriggered|clearOpenRecent)", Fn(PANEL_RUNDOWN, "sym:OpenRecent", "sym:ClearRecent")),
     Rule(r"RundownWidget", r"(openRundownFromDisk|createNewRundown|saveRundownToDisk|saveAsRundownToDisk|reloadCurrentRundown|newRundownMenu|openRundownMenu|newRundown|openRundown|saveRundown|reloadRundown|reloadRundownMenu)",
          Fn(PANEL_RUNDOWN, "sym:New", "sym:Open", "sym:Save", "sym:SaveAs", "sym:Reload", note="menu entries exist; file I/O is item 49's")),
@@ -539,7 +544,7 @@ RULES = [
     Rule(r"RundownWidget", r"(remoteTriggering|allowRemoteTriggering)", Fn(PANEL_RUNDOWN, "sym:AllowRemoteTriggering")),
     Rule(r"RundownWidget", r"lockRundown", Fn(PANEL_RUNDOWN, "sym:Lock")),
     Rule(r"RundownWidget", r"insertRepositoryChanges", Fn(PANEL_RUNDOWN, "sym:InsertRepositoryChanges")),
-    Rule(r"RundownWidget", r"repositoryRundown", Pending(94, "repository rundowns in the shell")),
+    Rule(r"RundownWidget", r"repositoryRundown", Fn(TABS, "fn:set_repository_rundown", "fn:is_repository_rundown")),
 
     # --- the smaller Rundown classes ---------------------------------------------------
     Rule(r"AbstractRundownWidget", r"cloneItem", Differs("crates/caspar-rundown/DIFFERENCES.md", "Moving or grouping a row keeps the row", "rows are moved, not rebuilt through cloneItem")),
@@ -597,7 +602,7 @@ RULES = [
     Rule(r"InspectorInvokeWidget", r"(moveInvokeRow|dragInvokeRowTo)", Fn(INSPECTOR, "fn:move_row")),
     Rule(r"InspectorInvokeWidget", r"scanTemplateFunctions", Fn(INSPECTOR, "fn:discover_functions", "fn:remember_template_functions")),
     Rule(r"InspectorInvokeWidget", r"invokePlayClicked", Fn(INSPECTOR, "fn:invoke")),
-    Rule(r"InspectorMetadataWidget", r"showReference", Fn(INSPECTOR, "fn:reference_preview", "fn:reference_tooltip")),
+    Rule(r"InspectorMetadataWidget", r"showReference", Fn(INSPECTOR, "fn:reference_preview", "sym:hover_size", note="the hover shows the picture again, fitted by caspar_common::reference_image::hover_size")),
     Rule(r"InspectorNdiInputWidget", r"fillSources", Fn(INSPECTOR, "fn:find_sources", "fn:ndi_sources")),
     Rule(r"InspectorSolidColorWidget", r"colorDialogClicked", Fn(INSPECTOR, "fn:argb_hex", "fn:parse_argb_hex", note="egui colour picker")),
     Rule(r"InspectorSimpleModeWidget", r"\w+", Fn(INSPECTOR, "sym:showInSimpleMode", "sym:treatAsDropdown", "sym:treatAsShotbox", note="sections.rs simple mode")),
@@ -620,13 +625,13 @@ RULES = [
     # --- context menus ----------------------------------------------------------------
     # The shell's rundown model (caspar-ui rundown_vm.rs) still answers these with "waits for
     # the part of the client that does it"; the panel offers them and the rundown logic exists.
-    Rule(r"RundownTreeWidget", r"Add Gateway Exit", Host(RUNDOWN, "fn:add_gateway_exit", note="rundown_vm.rs stub; rundown host threads"), kind="menu"),
-    Rule(r"RundownTreeWidget", r"Enable Auto-Loop|Every \d+ seconds|Custom Delay\.\.\.", Host(PANEL_RUNDOWN, "sym:SetAutoLoop", "sym:SetAutoLoopDelay", "sym:CustomAutoLoopDelay", note="rundown_vm.rs stub; auto-loop runs in caspar-onair (PR #91)"), kind="menu"),
-    Rule(r"RundownTreeWidget", r"Save as Preset\.\.\.", Pending("thread \"Port rundown tabs and presets\"", "menu entry exists (ContextCommand::SaveAsPreset); the preset write"), kind="menu"),
-    Rule(r"RundownWidget", r"New Rundown|Open Rundown\.\.\.|Save|Save As\.\.\.|Reload Rundown|Close Rundown|Clear Menu", Pending("item 49 and thread \"Port rundown tabs and presets\"", "menu entry exists; rundown_vm.rs answers it with a status line"), kind="menu"),
-    Rule(r"RundownWidget", r"Split Horizontal|Split Vertical|Close Split|Move Left|Move Right|Move to Other Pane", Pending("thread \"Port rundown tabs and presets\"", "menu entry exists; the shell has one tab today"), kind="menu"),
-    Rule(r"RundownWidget", r"Open Rundown from repository\.\.\.|Insert Repository Changes", Pending(94, "menu entry exists; the shell wiring"), kind="menu"),
-    Rule(r"RundownWidget", r"Allow Remote Triggering", Host(RUNDOWN, "fn:set_allow_remote_triggering", note="rundown_vm.rs stub"), kind="menu"),
+    Rule(r"RundownTreeWidget", r"Add Gateway Exit", Fn(RUNDOWN, "fn:add_gateway_exit", note="rundown_vm.rs ContextCommand::AddGatewayExit (item 151)"), kind="menu"),
+    Rule(r"RundownTreeWidget", r"Enable Auto-Loop|Every \d+ seconds|Custom Delay\.\.\.", Fn(PANEL_RUNDOWN, "sym:SetAutoLoop", "sym:SetAutoLoopDelay", "fn:custom_delay_dialog", note="caspar-ui rundown_vm.rs hands them to caspar-rundown auto_loop_menu and on-air (item 151)"), kind="menu"),
+    Rule(r"RundownTreeWidget", r"Save as Preset\.\.\.", Fn(TABS, "fn:save_as_preset"), kind="menu"),
+    Rule(r"RundownWidget", r"New Rundown|Open Rundown\.\.\.|Save|Save As\.\.\.|Reload Rundown|Close Rundown|Clear Menu", Fn(UI, "sym:NewRundown", "sym:OpenRundown", "sym:Save", "sym:SaveAs", "sym:ReloadRundown", "sym:CloseRundown", "sym:ClearOpenRecent", note="rundown_vm.rs and app.rs run them on caspar-rundown-tabs/-io"), kind="menu"),
+    Rule(r"RundownWidget", r"Split Horizontal|Split Vertical|Close Split|Move Left|Move Right|Move to Other Pane", Fn(TABS, "fn:split_horizontal", "fn:split_vertical", "fn:close_split_view", "fn:move_tab", "fn:move_tab_to_other_pane"), kind="menu"),
+    Rule(r"RundownWidget", r"Open Rundown from repository\.\.\.|Insert Repository Changes", Fn(UI, "sym:OpenRundownFromRepository", "sym:InsertRepositoryChanges", note="host/repository.rs"), kind="menu"),
+    Rule(r"RundownWidget", r"Allow Remote Triggering", Fn(RUNDOWN, "fn:set_allow_remote_triggering", note="rundown_vm.rs MenuCommand::AllowRemoteTriggering -> Workspace::toggle_allow_remote_triggering"), kind="menu"),
     Rule(r"RundownTreeWidget", r".*", Fn(PANEL_RUNDOWN, "text:\"{name}\"", note="menus.rs / panel.rs context menu"), kind="menu"),
     Rule(r"RundownWidget", r"Move Left|Move Right|Move to Other Pane", Fn(PANEL_RUNDOWN, "fn:tab_menu", "text:\"{name}\""), kind="menu"),
     Rule(r"RundownWidget", r".*", Fn(PANEL_RUNDOWN, "text:\"{name}\"", note="the panel's dropdown menu"), kind="menu"),

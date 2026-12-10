@@ -16,7 +16,6 @@ image = { workspace = true }
 log = { workspace = true }
 qtcompat = { path = "../qtcompat" }
 regex = { workspace = true }
-serde_json = { workspace = true }
 sha1_smol = { workspace = true }
 
 [features]
@@ -25,6 +24,7 @@ sha1_smol = { workspace = true }
 egui = ["dep:egui", "dep:caspar-widgets"]
 
 [dev-dependencies]
+serde_json = { workspace = true }
 criterion = { workspace = true }
 caspar-perf = { path = "../caspar-perf" }
 

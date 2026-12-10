@@ -15,6 +15,7 @@
 //! | `LiveRunSheet::noteExecuted` from `AbstractPlayoutCommand::executeCommand` | [`LiveRunSheetHost::note_executed`] on the rundown's `Execute` / `ExecutePlay` effects |
 //! | `LoudnessMonitor::started()` | [`LiveViews::loudness`] over the window's [`LoudnessMonitors`] |
 //! | `OscTimeWidget` clip time | the row's `Playback` (elapsed, length, paused) |
+//! | `RundownAudioWidget::clipTime` | the row's `AudioTime` |
 
 use std::sync::{Arc, Mutex};
 
@@ -125,11 +126,25 @@ pub fn live_view_of(
                 .iter()
                 .find(|leaf| leaf.item == item.id)
                 .map_or(-1.0, |leaf| leaf.seconds),
-            clip: item.playback.as_ref().map(|p| ClipTime {
-                elapsed: f64::from(p.progress) * p.length_seconds,
-                total: p.length_seconds,
-                paused: p.paused,
-            }),
+            // A movie's clip from its time display; an audio row's from
+            // what its server last said while it played. A File Recorder's
+            // time display is no clip (`clipTime` is not overridden).
+            clip: item
+                .playback
+                .as_ref()
+                .filter(|p| !p.record_only)
+                .map(|p| ClipTime {
+                    elapsed: f64::from(p.progress) * p.length_seconds,
+                    total: p.length_seconds,
+                    paused: p.paused,
+                })
+                .or_else(|| {
+                    item.audio_time.map(|a| ClipTime {
+                        elapsed: a.elapsed,
+                        total: a.total,
+                        paused: a.paused,
+                    })
+                }),
             current: tab.current == Some(item.id),
         })
         .collect();
@@ -253,6 +268,7 @@ mod tests {
         }
     }
 
+    // difference: ui/live-run-sheet-reads-copy-open
     #[test]
     fn the_page_lists_the_open_rundowns_and_follows_the_playing_item() {
         let sheets = SheetsServices::in_memory();
@@ -332,6 +348,29 @@ mod tests {
     }
 
     #[test]
+    fn an_audio_clip_counts_and_a_recorder_time_does_not() {
+        let vm = CoreRundownVm::demo();
+        let view = vm.view().clone();
+        let pane = &view.panes[view.focused_pane];
+        let mut tab = pane.tabs[pane.current].clone();
+        tab.items[0].audio_time = Some(caspar_panel_rundown::model::AudioTime {
+            elapsed: 12.5,
+            total: 60.0,
+            paused: false,
+        });
+        tab.items[1].playback = Some(caspar_panel_rundown::model::Playback {
+            time_text: "00:00:10:00".into(),
+            record_only: true,
+            recording: true,
+            ..Default::default()
+        });
+        let live = live_view_of(&tab, &view.settings, true);
+        let clip = live.items[0].clip.expect("the audio clip");
+        assert_eq!((clip.elapsed, clip.total, clip.paused), (12.5, 60.0, false));
+        assert_eq!(live.items[1].clip, None, "a recorder has no clipTime");
+    }
+
+    #[test]
     fn a_playing_clip_carries_its_time() {
         let vm = CoreRundownVm::demo();
         let view = vm.view().clone();
@@ -352,6 +391,7 @@ mod tests {
         assert_eq!(live.hard_out, "22:00:00");
     }
 
+    // difference: ui/live-run-sheet-reads-copy-open
     #[test]
     fn play_in_the_window_puts_the_row_on_air_on_the_page() {
         use crate::config::Config;

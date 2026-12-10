@@ -85,6 +85,24 @@ overwrite an existing release of that name, and reads the assets back.
 2. Merge, then tag `v2.3.1-<build>` on that commit. `release.yml` refuses a
    tag that does not match `shell.rs`.
 
+### Release notes
+
+A release's notes are written by the `notes` job of `release.yml` with
+`packaging/release-body.sh`: first `## What's new`, which is what
+`docs/user/CHANGES.md` gained since the newest build below this one in
+casparcg-builds (`release-notes --since-build N`, crates/caspar-docs, the port
+of `tools/release-notes.py`), then `## Installing` from
+`packaging/release-notes.md`. Check for Updates shows the *What's new* part of
+every build between the running one and the one chosen, so a user-visible
+change has to be in CHANGES.md (and CHANGES.html) before the tag.
+
+Since a C++ build (at or below `LAST_CPP_BUILD`) the notes are the whole
+*The Rust Client* section: the C++ changelog is this repository's first
+CHANGES.md without that section. A dry run keeps the notes as the
+`release-body` artifact; read it before tagging. Try it locally with
+`RELEASE_REPO=inkvolcano/casparcg-builds packaging/release-body.sh 2.3.1-322`
+(`packaging/test-release-body.sh` tests the script).
+
 ## Feature set
 
 Release builds compile `caspar-client` with `--features release`, which turns
@@ -115,3 +133,13 @@ Every release keeps its debug symbols as assets (`-symbols.zip` for Windows,
 `-<platform>-symbols.tar.xz` for macOS and Linux), so a crash report from a
 venue can be read back to function and line with `cargo xtask symbolicate`.
 The packages themselves carry none. See [crash-reports.md](crash-reports.md).
+
+## Reproducible builds
+
+A release build of a commit is the same, byte for byte, wherever and whenever
+it is built: paths remapped, every package time the commit's, the AppImage
+runtime pinned. The Linux build runs through `packaging/linux/build-release.sh`,
+which `.github/workflows/reproducible.yml` runs twice and compares. What is
+done, how to check a release, and what still differs on Windows and macOS
+(signatures, the dmg container) is in
+[reproducible-builds.md](reproducible-builds.md).

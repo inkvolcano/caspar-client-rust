@@ -5,6 +5,7 @@
 //! `MainWindow::widgetById`. A placeholder is deliberately plain: enough to
 //! see the layout, the theme and the header colours working.
 
+use crate::color::ToColor32;
 use eframe::egui::{self, Color32, Ui};
 
 use crate::color::Rgba;
@@ -124,11 +125,34 @@ impl PanelKind {
 }
 
 /// The layout's view of which panels exist.
-pub struct Panels;
+pub struct Panels {
+    /// The Clock's `panelFixedHeight`: `expandedHeight()` for its settings.
+    clock_height: i32,
+}
+
+impl Panels {
+    /// The panels as `config` sets them up.
+    pub fn new(config: &crate::config::Config) -> Self {
+        Self {
+            clock_height: crate::hosted::clock_settings(config).expanded_height(),
+        }
+    }
+}
 
 impl crate::layout::PanelSource for Panels {
     fn exists(&self, id: &str) -> bool {
         PanelKind::from_id(id).is_some()
+    }
+
+    /// ClockWidget sets `panelFixedHeight` to its `expandedHeight()` (93 px
+    /// for two clocks side by side with labels), which wins over the
+    /// registry's 58.
+    fn fixed_height(&self, id: &str) -> i32 {
+        if id == "Clock" {
+            self.clock_height
+        } else {
+            0
+        }
     }
 }
 
@@ -191,7 +215,7 @@ pub fn draw(kind: PanelKind, ui: &mut Ui, cx: &mut PanelContext<'_>) {
             }
         }
         PanelKind::Ndi => {
-            let requests = cx.hosted.ndi.ui(ui, &mut cx.host, None);
+            let requests = cx.hosted.ndi.ui(ui, &mut cx.host);
             cx.rebuild_layout |= requests.rebuild_layout;
         }
         PanelKind::Library => cx.hosted.library.ui(ui),
@@ -227,7 +251,9 @@ pub fn draw(kind: PanelKind, ui: &mut Ui, cx: &mut PanelContext<'_>) {
         }
         PanelKind::Shotbox => {
             let host = &mut cx.host;
-            let preview = host.shell.preview_mode;
+            // `previewRequested()`: the PVW toggle, or the preview
+            // modifier held as the button is pressed.
+            let preview = host.shell.preview_redirect();
             cx.hosted.ops.shotbox_ui(
                 ui,
                 crate::host::ops::OpsConfig {
@@ -261,7 +287,7 @@ pub fn draw(kind: PanelKind, ui: &mut Ui, cx: &mut PanelContext<'_>) {
 /// The duration counter is drawn in the clock's first colour and shadow.
 fn duration_colours(config: &crate::config::Config) -> (Color32, Color32) {
     let pick = |name: &str, default: Color32| {
-        crate::color::parse(config.get(name)).map_or(default, Rgba::to_color32)
+        qtcompat::color::from_style_sheet(config.get(name)).map_or(default, Rgba::to_color32)
     };
     (
         pick(

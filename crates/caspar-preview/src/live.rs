@@ -6,6 +6,10 @@
 //! handed the port to libVLC; here a [`MediaBackend`] plays it (FFmpeg, see
 //! the README).
 
+// difference: preview/ffmpeg-child-process
+// "Setting VLC_PLUGIN_PATH to: %s" (macOS, LiveWidget.cpp) is never written:
+// there is no libVLC whose plugins need finding.
+
 use crate::media::{AudioTrack, MediaBackend, StreamOptions, StreamPlayer};
 use crate::services::{global, is_panel_collapsed, set_panel_collapsed, Services};
 use crate::widgets::{self, VideoSurface};
@@ -393,6 +397,7 @@ impl LivePanel {
         TabBar::new(&["Live".to_string()], 0)
             .plain_selected()
             .show(ui, |ui| {
+                caspar_common::panel_layout_menu::ui::entries(ui, "Live");
                 ui.menu_button("Connect to", |ui| {
                     for entry in &entries {
                         if ui.button(&entry.label).clicked() {
@@ -502,6 +507,42 @@ mod tests {
                 "Device: Backup, Channel: 1 (Key)",
             ]
         );
+    }
+
+    // difference: preview/server-names-comma-or-colon-work
+    #[test]
+    fn a_server_name_with_a_comma_or_colon_connects_to_that_server() {
+        let (mocks, _, mut panel) = rig();
+        mocks.devices.add("Studio A, Channel: 9", 1, true);
+        let entry = panel
+            .stream_entries()
+            .into_iter()
+            .find(|e| e.label == "Device: Studio A, Channel: 9, Channel: 1 (Key)")
+            .unwrap();
+        mocks.devices.take_sent();
+        panel.connect(&entry);
+        let sent = mocks.devices.take_sent();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].0, "Studio A, Channel: 9");
+        assert_eq!(panel.connection(), Some(("Studio A, Channel: 9", 1, true)));
+    }
+
+    // difference: preview/mute-survives-reconnect
+    #[test]
+    fn a_ticked_mute_mutes_every_new_player() {
+        let (_, media, mut panel) = rig();
+        let entries = panel.stream_entries();
+        panel.connect(&entries[0]);
+        panel.mute_audio(true);
+        panel.connect(&entries[2]);
+        assert!(
+            media.stream.lock().unwrap().options.as_ref().unwrap().muted,
+            "the new player starts muted"
+        );
+        panel.disconnect_stream();
+        panel.connect(&entries[0]);
+        assert!(media.stream.lock().unwrap().options.as_ref().unwrap().muted);
+        assert!(panel.is_muted());
     }
 
     #[test]

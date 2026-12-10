@@ -21,13 +21,12 @@
 //! the bytes are compared against the original (`server.golden`).
 
 use crate::project::file_path;
-use crate::qjson;
 use crate::resolver::SheetDataResolver;
 use crate::settings::Settings;
 use crate::template_packs::TemplatePacks;
+use caspar_common::qt_json::{self, Json};
 use chrono::{DateTime, Utc};
 use regex::Regex;
-use serde_json::{json, Value};
 use std::net::IpAddr;
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -372,7 +371,9 @@ impl Response {
         out.extend_from_slice(b"Access-Control-Allow-Origin: *\r\n");
         out.extend_from_slice(b"Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n");
         out.extend_from_slice(
-            b"Access-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\n",
+            // X-Template-Token added: a page that pushes templates must be
+            // allowed to send it after the preflight (DIFFERENCES.md).
+            b"Access-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin, X-Template-Token\r\n",
         );
         out.extend_from_slice(b"Cache-Control: no-store\r\n");
         if let Some(at) = self.cached_at {
@@ -432,6 +433,25 @@ impl Query {
     }
 }
 
+/// Whether a web page started the request (script, `<img>`, prefetch, link):
+/// an `Origin` header, or `Sec-Fetch-Site` other than absent (a tool) or
+/// `none` (a typed URL or a bookmark).
+fn started_by_a_page(request: &Request) -> bool {
+    !request.origin.is_empty() || !matches!(request.sec_fetch_site.as_str(), "" | "none")
+}
+
+/// Who wrong tokens are counted against. A page in this machine's browser
+/// arrives from the same address as the operator's Push tool, so pages are
+/// counted apart: a page's guesses lock out pages, never the tool
+/// (DIFFERENCES.md).
+fn lockout_key(peer: IpAddr, request: &Request) -> String {
+    if started_by_a_page(request) {
+        format!("{peer} (web page)")
+    } else {
+        peer.to_string()
+    }
+}
+
 /// Answer one request. `peer` is who sent it.
 pub fn handle(ctx: &CacheContext, request: &Request, peer: IpAddr) -> Response {
     let settings = &*ctx.settings;
@@ -479,13 +499,18 @@ pub fn handle(ctx: &CacheContext, request: &Request, peer: IpAddr) -> Response {
     // ---- strain ----
     if path.ends_with("/strain") || path == "/strain" {
         if method == "POST" {
-            let document = match qjson::parse(&request.body) {
-                Some(Value::Object(o)) => o,
+            let document = match qt_json::document(&request.body) {
+                Some(Json::Object(o)) => o,
                 _ => return Response::json(400, r#"{"error":"Expected a JSON object"}"#),
             };
             return match ctx.resolver.accept_external_report(&document) {
                 Ok(()) => Response::json(200, r#"{"ok":true}"#),
-                Err(reason) => Response::json(400, qjson::compact(&json!({ "error": reason }))),
+                Err(reason) => Response::json(
+                    400,
+                    qt_json::to_compact(&Json::from(
+                        caspar_common::json_object! { "error" => reason },
+                    )),
+                ),
             };
         }
         if query.has("tick") {
@@ -503,7 +528,7 @@ pub fn handle(ctx: &CacheContext, request: &Request, peer: IpAddr) -> Response {
             }
             return Response::json(200, r#"{"ok":true}"#);
         }
-        return Response::json(200, qjson::indented(&ctx.resolver.strain_report()));
+        return Response::json(200, qt_json::to_indented(&ctx.resolver.strain_report()));
     }
 
     // ---- bypass ----
@@ -514,22 +539,24 @@ pub fn handle(ctx: &CacheContext, request: &Request, peer: IpAddr) -> Response {
             // request no page started counts as this machine: no Origin, and
             // Sec-Fetch-Site absent (a tool) or "none" (a typed URL or a
             // bookmark). Anything else needs the token (DIFFERENCES.md).
-            let from = peer.to_string();
-            let started_by_a_page = !request.origin.is_empty()
-                || !matches!(request.sec_fetch_site.as_str(), "" | "none");
-            let peer = if started_by_a_page {
+            let from = lockout_key(peer, request);
+            let peer = if started_by_a_page(request) {
                 IpAddr::from([0, 0, 0, 0])
             } else {
                 peer
             };
-            if ctx.packs.is_throttled(&from) {
+            // This machine itself needs no token, so neither the lockout nor
+            // a token it happens to send applies: a page that guessed wrong
+            // five times from loopback must not lock the operator out.
+            let this_machine = may_change_bypass(peer, "", "");
+            if !this_machine && ctx.packs.is_throttled(&from) {
                 return Response::json(
                     429,
                     r#"{"error":"Too many wrong tokens from this address; try later"}"#,
                 );
             }
             let expected = ctx.packs.token();
-            if !may_change_bypass(peer, &request.push_token, &expected) {
+            if !this_machine && !may_change_bypass(peer, &request.push_token, &expected) {
                 // Guesses count towards the template push lockout, so this
                 // route is no quicker way to try tokens than /templates.
                 if !request.push_token.is_empty() {
@@ -540,11 +567,17 @@ pub fn handle(ctx: &CacheContext, request: &Request, peer: IpAddr) -> Response {
                     "{\"error\":\"Bypass can only be changed from this machine, or with the template push token\"}",
                 );
             }
+            if !this_machine {
+                // The right token clears the count, as on /templates.
+                ctx.packs.note_good_token(&from);
+            }
             let value = query.value("on").to_lowercase();
             set_bypassing(settings, value == "1" || value == "true" || value == "yes");
         }
-        let state = json!({ "bypass": is_bypassing(settings), "cacheDirectory": cache_directory(settings) });
-        return Response::json(200, qjson::compact(&state));
+        let state = Json::from(
+            caspar_common::json_object! { "bypass" => is_bypassing(settings), "cacheDirectory" => cache_directory(settings) },
+        );
+        return Response::json(200, qt_json::to_compact(&state));
     }
 
     // ---- template push ----
@@ -603,7 +636,7 @@ fn templates(
             r#"{"error":"Template push is switched off on this client"}"#,
         );
     }
-    let peer = peer.to_string();
+    let peer = lockout_key(peer, request);
     if packs.is_throttled(&peer) {
         return Response::json(
             429,
@@ -623,13 +656,13 @@ fn templates(
     }
 
     if remainder == "info" {
-        return Response::json(200, qjson::indented(&packs.identify()));
+        return Response::json(200, qt_json::to_indented(&packs.identify()));
     }
     if remainder.is_empty() {
         if method != "GET" {
             return Response::json(405, r#"{"error":"Method not allowed"}"#);
         }
-        return Response::json(200, qjson::indented(&packs.list_packs()));
+        return Response::json(200, qt_json::to_indented(&packs.list_packs()));
     }
 
     let (pack, relative) = match remainder.find('/') {
@@ -642,7 +675,10 @@ fn templates(
             return Response::json(405, r#"{"error":"Method not allowed"}"#);
         }
         let (described, found) = packs.describe_pack(pack);
-        return Response::json(if found { 200 } else { 404 }, qjson::indented(&described));
+        return Response::json(
+            if found { 200 } else { 404 },
+            qt_json::to_indented(&described),
+        );
     }
 
     if method != "PUT" {
@@ -651,11 +687,15 @@ fn templates(
 
     let (status, reason) = packs.install_file(pack, relative, &request.body, &request.content_sha1);
     if status == 200 {
-        let ok = json!({ "ok": true, "pack": pack, "path": relative, "bytes": request.body.len() });
-        return Response::json(200, qjson::compact(&ok));
+        let ok = Json::from(
+            caspar_common::json_object! { "ok" => true, "pack" => pack, "path" => relative, "bytes" => request.body.len() },
+        );
+        return Response::json(200, qt_json::to_compact(&ok));
     }
-    let failure = json!({ "error": reason, "pack": pack, "path": relative });
-    Response::json(status, qjson::compact(&failure))
+    let failure = Json::from(
+        caspar_common::json_object! { "error" => reason, "pack" => pack, "path" => relative },
+    );
+    Response::json(status, qt_json::to_compact(&failure))
 }
 
 /// The server: started when any of the cache, template push or the live run
@@ -714,7 +754,19 @@ impl SheetCacheServer {
         // QHostAddress(bind): 127.1, padded and scoped (fe80::1%eth0) forms
         // included; anything it rejects means every network.
         let address = qtcompat::ip::HostAddress::parse(&bind);
-        let listener = qtcompat::net::listen(address.as_ref(), port)?;
+        let listener = match qtcompat::net::listen(address.as_ref(), port) {
+            Ok(listener) => {
+                log::debug!(
+                    "Hosting the sheet cache on port {port}, files in {}",
+                    cache_directory(&*ctx.settings)
+                );
+                listener
+            }
+            Err(error) => {
+                log::warn!("Unable to host the sheet cache on port {port}: {error}");
+                return Err(error);
+            }
+        };
         *self.port.lock().unwrap() = listener.local_addr()?.port();
 
         let task = tokio::spawn(async move {
@@ -775,6 +827,7 @@ pub fn join(base: &str, name: &str) -> String {
 mod bind_tests {
     use super::*;
 
+    // difference: sheets/listening-every-network
     #[tokio::test]
     async fn every_network_takes_ipv4_too() {
         let listener = qtcompat::net::listen_any(0).unwrap();

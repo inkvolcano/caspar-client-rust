@@ -31,9 +31,6 @@ different, and why.
   worded differently. <!-- difference: updater/operating-system-line-about-txt-approximated -->
 - **`about.txt` names the UI toolkit version instead of `qVersion()`.** The
   line reads `egui <version>` where the original wrote `Qt <version>`. <!-- difference: updater/about-txt-names-ui-toolkit-version -->
-- **Exact decimal ties in sizes round away from zero**, as Qt does: 1.25 GB is
-  written "1.3 GB". This uses a crate-local `qt::fmt_f`, because
-  `qtcompat::fmt_f` still rounds ties to even. Swap it when qtcompat is fixed. <!-- difference: updater/exact-decimal-ties-sizes-round-away -->
 - **Non-ASCII digits in release tags are separators.** Qt's `\d` is
   ASCII-only, and the port's patterns spell out `[0-9]` to match it, so this
   is the same behaviour as the original. It is listed because the Rust
@@ -59,8 +56,23 @@ different, and why.
 
 - `QFile::copy` semantics: a copy never overwrites an existing file. When the
   staging folder already has the file, the step fails, exactly as before. <!-- difference: updater/qfile-copy-semantics-copy-never-overwrites -->
-- The updater waits for the client to exit by PID and restores the previous
-  build when the new one fails to start, in the same steps and the same order. <!-- difference: updater/updater-waits-client-exit-pid-restores -->
+- The update and put-back scripts wait for the client to be gone **by image
+  name** (`tasklist /fi "IMAGENAME eq casparcg-client.exe"`, polled once a
+  second for up to a minute), not by process id, so any other running
+  `casparcg-client.exe` holds them too. Only the restart script waits by PID.
+  The previous build is put back automatically **only when the copy into the
+  installation fails** (robocopy exit code 8 or more). Nothing checks that the
+  new build starts: if it copies but will not run, Put Back Previous Build
+  (`restore.cmd`) is the way back. The C++ updater does exactly this, step for
+  step. <!-- difference: updater/scripts-wait-by-image-name-restore-on-copy-failure -->
+- Close in Check for Updates stops a download in progress and throws away the
+  `.part` file, nothing recorded, as closing the original's dialog destroys
+  its `QNetworkAccessManager` and aborts the reply. The cancel is raced
+  against the request and each chunk, so a stalled server does not hold it.
+  Each download writes its own part file, `<package>.<pid>-<n>.part` (the
+  original's is `<package>.part`), so a canceled job still cleaning up never
+  removes the next download's file. Opening the window still removes every
+  `*.part`, as the original does. <!-- difference: updater/close-cancels-download -->
 
 ## Found in the original
 

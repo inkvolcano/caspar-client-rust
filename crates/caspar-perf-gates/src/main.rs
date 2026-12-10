@@ -15,6 +15,7 @@
 //! ```
 //!
 //! `compare` exits with 1 when a gate fails, 2 on a usage or input error.
+#![deny(missing_docs)]
 #![forbid(unsafe_code)]
 
 use std::collections::BTreeMap;
@@ -190,6 +191,7 @@ fn run(options: &Options) -> Result<(), String> {
                 results.add("idle_cpu_percent", [idle.cpu_percent]);
                 results.add("idle_rss_mb", [idle.rss_mb]);
                 results.add("idle_rss_growth_mb", [idle.rss_growth_mb]);
+                results.add("idle_long_frames", [idle.long_frames]);
             }
         }
     }

@@ -92,6 +92,7 @@ fn load_library_asks_for_all_four_lists() {
     assert_eq!(panel.page(), Page::Tools);
 }
 
+// difference: panel-library/filter-applies-enter-only-clearing-box
 #[test]
 fn filter_library_applies_on_enter_to_every_list() {
     let mut panel = loaded();
@@ -108,7 +109,9 @@ fn filter_library_applies_on_enter_to_every_list() {
     assert_eq!(panel.title(Page::Movie), "Videos (1)");
     assert_eq!(panel.title(Page::Preset), "Presets (0)");
 
+    // Clearing the box (its clear button) does not refresh until Enter.
     panel.set_filter_text("");
+    assert_eq!(names(&panel, Page::Movie), ["GO1080p25"]);
     panel.filter_library();
     MockViewModel::deliver(&mut panel);
     assert_eq!(names(&panel, Page::Movie).len(), 3);
@@ -146,6 +149,35 @@ fn a_shadow_server_never_joins_the_device_filter() {
 }
 
 #[test]
+fn servers_at_start_join_the_filter_as_the_original_announced_them() {
+    // The Device table in getDevice() order (by name). The original adds one
+    // entry per row while its name-keyed map fills, naming the first server
+    // (UTF-16 order) at that row's address (item 366).
+    let mut panel = LibraryPanel::new(view_model());
+    let studio_a = device("Studio", "10.0.0.1");
+    let studio_b = device("Studio", "10.0.0.2");
+    let shadow = DeviceModel {
+        shadow: "Yes".into(),
+        ..device("Mirror", "10.0.0.3")
+    };
+    // U+FF33 sorts before U+1D516 in the table (UTF-8) but after it in the
+    // map (UTF-16): once both are in, the address names the U+1D516 one.
+    let high = device("\u{1D516}erver", "10.0.0.4");
+    let private = device("\u{FF33}tudio", "10.0.0.4");
+    panel.on_devices_at_start(&[shadow, studio_a, studio_b, private, high]);
+    let names: Vec<&str> = panel
+        .device_filter()
+        .items()
+        .iter()
+        .map(|(name, _)| name.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        ["All", "Studio", "Studio", "\u{FF33}tudio", "\u{1D516}erver"]
+    );
+}
+
+#[test]
 fn media_changed_applies_the_stored_sort_and_drop_frame_notation() {
     let mut vm = view_model();
     vm.configuration
@@ -164,6 +196,7 @@ fn media_changed_applies_the_stored_sort_and_drop_frame_notation() {
     assert_eq!(panel.tree(Page::Movie).rows[0].text(6), "00:00:30.00");
 }
 
+// difference: panel-library/sort-control-shown
 #[test]
 fn choosing_a_sort_stores_it_and_rebuilds_the_media() {
     let mut panel = loaded();
@@ -580,4 +613,39 @@ fn arrow_keys_move_the_current_row() {
     assert_eq!(panel.tree(Page::Movie).selection(), [2]);
     let selected: Vec<LibraryEvent> = take(&mut panel);
     assert_eq!(selected.len(), 3, "one change per row actually moved to");
+}
+
+// difference: panel-library/click-tools-category-selects-inspector-empty
+#[test]
+fn a_tools_category_selects_an_empty_item_and_adds_one_with_no_type() {
+    let mut panel = loaded();
+    panel.set_page(Page::Tools);
+    panel.click(Page::Tools, 6, Modifiers::NONE); // "Mixer"
+                                                  // The category's text only: no type, device or label.
+    let mut empty = LibraryModel::new(0, "", "Mixer", "", "", 0, "");
+    empty.size = -1;
+    assert_eq!(
+        take(&mut panel),
+        [LibraryEvent::LibraryItemSelected(empty.clone())]
+    );
+    // The click still folds the category and clears the selection.
+    assert!(!panel.tree(Page::Tools).is_expanded(6));
+    assert!(panel.tree(Page::Tools).selection().is_empty());
+
+    panel.double_click(Page::Tools, 6);
+    assert_eq!(take(&mut panel), [LibraryEvent::AddRundownItem(empty)]);
+}
+
+// difference: panel-library/preset-drag-nothing-selected-does-nothing
+#[test]
+fn a_preset_drag_with_nothing_to_select_does_nothing() {
+    let mut vm = view_model();
+    vm.presets.clear();
+    let mut panel = LibraryPanel::new(vm);
+    panel.load_library();
+    MockViewModel::deliver(&mut panel);
+    assert!(panel.tree(Page::Preset).selected_rows().is_empty());
+    assert_eq!(panel.start_drag(Page::Preset, 0), None);
+    assert_eq!(panel.start_drag(Page::Data, 3), None);
+    assert!(take(&mut panel).is_empty());
 }
