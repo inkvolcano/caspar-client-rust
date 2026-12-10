@@ -1,11 +1,11 @@
 OK
 DatabaseVersion = Configuration{131|DatabaseVersion|262}
-TwiceStored = Configuration{133|TwiceStored|second}
-EmptySetting = Configuration{134|EmptySetting|}
+TwiceStored = Configuration{134|TwiceStored|second}
+EmptySetting = Configuration{135|EmptySetting|}
 PreviewLegacyMode = Configuration{90|PreviewLegacyMode|false}
 MeterPeakHold = Configuration{0||}
 NetworkCache = Configuration{25|NetworkCache|C:\Users\Öffentlich\cache}
-getAllConfigurations -> 138
+getAllConfigurations -> 139
   ActiveIndicatorPerChannel=true
   ActivityGrowMode=grow
   AllowShellCommands=false
@@ -19,6 +19,7 @@ getAllConfigurations -> 138
   DisableAudioInStream=true
   DisableInAndOutPoints=true
   DisconnectMode=ask
+  DurationUnit=Milliseconds
   EmptySetting=
   EnableOscInputControl=true
   EnableOscInputMonitor=true

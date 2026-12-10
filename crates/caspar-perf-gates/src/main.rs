@@ -188,6 +188,11 @@ fn run(options: &Options) -> Result<(), String> {
         if client.exists() {
             eprintln!("perf-gates: measuring {} stripped", client.display());
             results.add("client_binary_mib", size::run(&client, dir)?);
+            let wgpu = size::has_wgpu(&client)?;
+            results.add(
+                caspar_perf_gates::gates::CLIENT_HAS_WGPU,
+                [f64::from(u8::from(wgpu))],
+            );
         } else {
             eprintln!("perf-gates: size skipped, {} not found", client.display());
         }

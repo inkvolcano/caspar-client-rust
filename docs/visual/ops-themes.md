@@ -35,7 +35,7 @@ no `THEMES`/`SCALES` it writes `docs/visual/<fixture>/` as item 187 did.
   before either client reads it. The scale is `QT_SCALE_FACTOR` for Qt and
   `WINIT_X11_SCALE_FACTOR` for the Rust window, on a 3800 x 2500 Xvfb.
 - `patch_client.py` adds the Light style sheets to the scratch C++ checkout's
-  CMake resources. The CMake build leaves them out (C++ known issue 51), so
+  CMake resources. The CMake build leaves them out (C++ known issue 54), so
   without this the C++ Light pictures are plain Fusion, not the Light the
   shipped (qmake) build draws.
 - `@playing` presses Play on the Shotbox rows listed in the fixture's `play`
